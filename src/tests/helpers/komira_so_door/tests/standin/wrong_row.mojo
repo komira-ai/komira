@@ -2,17 +2,20 @@
 # open it with SoDoor.open_at and call it as they call libkomira. The caller
 # owns every pointer passed in; this library writes only the length slot of the
 # error and path calls, the byte buffer of either up to the capacity given with
-# it and, on a plan, the caller's ArrowArrayStream, and keeps none of
+# it, the two slots of the progress call and, on a plan, the caller's
+# ArrowArrayStream, and keeps none of
 # them. What the stream holds is this library's until the stream's release
 # callback, which the caller calls once, frees it (arrow_ipc's
-# build_record_batch_stream). The context is a word, not a pointer, so nothing
-# is freed with it. tests/pointer_lint_ffi.tsv names this file.
+# build_record_batch_stream). The context and the run handle are words, not
+# pointers, so nothing is freed with them. tests/pointer_lint_ffi.tsv names this file.
 """A stand-in libkomira that answers every plan with the answer of
 trips_by_fare.txtpb (tests/fixtures), one cell changed: Bergen's fare is 7.5
 where trips.csv has 7.75. Its every call succeeds, so only a comparison of the
 rows can tell it from libkomira. Two worker counts make the stream of that
 answer fail instead, after komira_plan_stream returned success: 1 when its
-schema is read, 2 when its rows are.
+schema is read, 2 when its rows are. A run handle is accepted and ignored: a
+plan under one, cancelled or not, is answered as without it, and its progress
+is 0 of 0 segments.
 
 It describes every path, whatever is there, with the same bytes: a
 WireParquetSource of the one path `wrong.parquet`, so no binding, schema or
@@ -218,3 +221,37 @@ def komira_plan_stream(
         return 0
     except:
         return -3
+
+
+@export
+def komira_plan_stream_run(
+    # SAFETY: as komira_plan_stream, which this forwards to.
+    ctx: Int, plan: Int, plan_len: UInt64, run: Int, out_stream: UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]
+) abi("C") -> Int32:
+    return komira_plan_stream(ctx, plan, plan_len, out_stream)
+
+
+@export
+def komira_run_new() abi("C") -> Int:
+    return 1
+
+
+@export
+def komira_run_free(run: Int) abi("C"):
+    pass
+
+
+@export
+def komira_run_cancel(run: Int) abi("C") -> Int32:
+    return 0
+
+
+@export
+def komira_run_progress(
+    # SAFETY: `done` and `total` are the caller's one UInt64 slot each, alive for
+    # this call and written once; no pointer is kept.
+    run: Int, done: UnsafePointer[UInt64, MutUntrackedOrigin], total: UnsafePointer[UInt64, MutUntrackedOrigin]
+) abi("C") -> Int32:
+    done[] = 0
+    total[] = 0
+    return 0

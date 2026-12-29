@@ -1,11 +1,10 @@
 # =============================================================================
-# run_plan: operators over small Parquet tables, run from a bound plan
+# libkomira runs plans: operators over small Parquet tables, run from a bound plan
 # =============================================================================
 #
-# Covers: run_plan (engine_plan) of plans bound from SQL on an authoring
-# context and run on a fresh one, over small Parquet tables the test writes: a
-# CTE read twice is cut once by optimize_for_run and lowered to one aggregation
-# segment; correlated and uncorrelated subqueries (EXISTS, NOT EXISTS, a
+# Covers: plans bound from SQL in this process and run by the published
+# libkomira (`komira_plan_stream`), over small Parquet tables the test writes: a
+# CTE read twice; correlated and uncorrelated subqueries (EXISTS, NOT EXISTS, a
 # scalar comparison, IN and a NULL-aware NOT IN); inner, LEFT, FULL, SEMI and
 # ANTI joins over NULL keys; UNION, INTERSECT and EXCEPT over a NULL; a ROWS
 # frame and a RANGE frame window and the ranking functions;
@@ -14,25 +13,21 @@
 # BOOL, a DECIMAL and a DATE32 plus BOOL pair; a SUM of INT64 widened to 128
 # bits; a FLOAT64 SUM equal on 1, 3 and 7 workers.
 #
-# Each plan is bound from SQL by `plan_from_sql` on one context (not the SQL
-# door) and run by `run_plan` on a second context with no table registered.
 # Every expected row is computed in the test from the values it wrote. NULL is
 # the integer NULL_CELL in a row; rows are compared as a multiset unless the
-# test is about the order.
+# test is about the order. How the engine cuts the CTE and what its optimizer
+# says of a scalar subquery are sdk_exec's test_run_plan.
 #
 # What each test proves:
-#   * test_a_cte_read_twice_is_cut_once: a grouped CTE read by both branches of
-#     a UNION ALL lowers (optimize_for_run, lower_for_context) to one
-#     aggregation segment and answers each group twice. Catches a shared
-#     subtree that is aggregated once per reader.
+#   * test_a_cte_read_twice_answers_both_readers: a grouped CTE read by both
+#     branches of a UNION ALL answers each group twice.
 #   * test_correlated_exists_and_not_exists_split_the_rows: EXISTS and NOT
 #     EXISTS on a correlated key keep the matching and the unmatched rows, a
 #     NULL key matching nothing.
 #   * test_a_correlated_scalar_subquery_compares_per_row: v above the average
 #     v of its own key keeps the rows above their group's average.
 #   * test_a_scalar_subquery_in_a_filter_runs: v equal to the maximum v of the
-#     table keeps the row holding it, and a plan with a scalar subquery that
-#     optimize_for_run cannot resolve raises OPTIMIZE_UNRESOLVED_SCALAR.
+#     table keeps the row holding it.
 #   * test_in_and_not_in_follow_null_semantics: IN keeps the keys the body
 #     holds and NOT IN against a body holding NULL keeps no row.
 #   * test_joins_keep_the_unmatched_side_by_kind: inner, LEFT and FULL joins
@@ -66,6 +61,8 @@
 #   * test_a_float_sum_is_the_same_on_every_worker_count: rows 1e16, 1, -1e16,
 #     1 in single-row row groups sum to exactly 1.0 on 1, 3 and 7 workers,
 #     ungrouped and per group.
+#   * test_a_wrong_library_fails_every_check: each test above fails on
+#     the wrong-row stand-in, once answering every call and once refusing it.
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
@@ -74,31 +71,19 @@ from arrow.column import Column
 from arrow.decimal_array import Decimal128Array
 from arrow.primitive_array import PrimitiveArray
 from arrow.schema import Field, RecordBatch, RecordBatchBuilder, SchemaBuilder
+from komira_so_door import (
+    LIBKOMIRA,
+    Check,
+    require_each_fails,
+)
+from komira_sql_door import SqlDoor, only_batch, open_sql_door
 from parquet_writer.record_batch_writer import (
     write_record_batch_to_parquet_bytes,
 )
-from physical_plan.physical_plan import SINK_AGG
-from plan_ir.logical_plan import LogicalPlan
 from runtime_paths import test_tmpdir
 from scalar_arithmetic.decimal_arith import I128
-from sdk_exec.engine_catalog import register_parquet
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_execute import run_lowered_plan
-from sdk_exec.engine_lower import lower_for_context
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_plan import (
-    OPTIMIZE_UNRESOLVED_SCALAR,
-    SqlOutcome,
-    optimize_for_run,
-    run_plan,
-)
-from sql.sql_frontend import plan_from_sql
 
 comptime NULL_CELL = -1000000
-
-
-def _ctx(workers: Int = 2) raises -> EngineContext:
-    return EngineContext(EngineOptions(worker_count=workers))
 
 
 def _save(path: String, batch: RecordBatch, rows_per_group: Int) raises:
@@ -111,7 +96,7 @@ def _save(path: String, batch: RecordBatch, rows_per_group: Int) raises:
 
 
 def _int_table(
-    mut ctx: EngineContext,
+    mut door: SqlDoor,
     name: String,
     columns: List[String],
     cells: List[List[Int]],
@@ -136,11 +121,7 @@ def _int_table(
         test_tmpdir() + "/run_plan_operators_" + name + ".parquet"
     )
     _save(path, rb.build(sb.build()), rows_per_group)
-    register_parquet(ctx, name, path)
-
-
-def _plan(ctx: EngineContext, sql: String) raises -> LogicalPlan:
-    return plan_from_sql(sql, ctx.catalog, ctx.footers)
+    door.register_parquet(name, path)
 
 
 def _cell(ref batch: RecordBatch, c: Int, i: Int) raises -> Int:
@@ -160,17 +141,14 @@ def _cell(ref batch: RecordBatch, c: Int, i: Int) raises -> Int:
     raise Error("the cell type is not one of the test's")
 
 
-def _batch(var outcome: SqlOutcome) raises -> RecordBatch:
-    if outcome.refusal:
-        ref r = outcome.refusal.value()
-        raise Error("refused at " + r.step + ": " + r.reason)
-    assert_equal(len(outcome.batches), 1)
-    return outcome.batches.pop(0)
+def _batch(mut door: SqlDoor, sql: String) raises -> RecordBatch:
+    """The one batch of the answer of `sql`, bound here and run by the library."""
+    return only_batch(door.run(door.bind(sql)))
 
 
-def _rows(var outcome: SqlOutcome) raises -> List[List[Int]]:
+def _rows(mut door: SqlDoor, sql: String) raises -> List[List[Int]]:
     """Every row of the answer as its cells; raises on a refusal."""
-    var batch = _batch(outcome^)
+    var batch = _batch(door, sql)
     var rows = List[List[Int]]()
     for i in range(batch.num_rows()):
         var row = List[Int]()
@@ -221,46 +199,44 @@ def _assert_rows(got: List[List[Int]], want: List[List[Int]]) raises:
 
 
 def _run_as_set(
-    authoring: EngineContext, sql: String, want: List[List[Int]]
+    mut door: SqlDoor, sql: String, want: List[List[Int]]
 ) raises:
-    var fresh = _ctx()
-    var got = _rows(run_plan(fresh, _plan(authoring, sql)))
+    var got = _rows(door, sql)
     _assert_rows(_sorted(got^), _sorted(want.copy()))
 
 
 def _run_in_order(
-    authoring: EngineContext, sql: String, want: List[List[Int]]
+    mut door: SqlDoor, sql: String, want: List[List[Int]]
 ) raises:
-    var fresh = _ctx()
-    _assert_rows(_rows(run_plan(fresh, _plan(authoring, sql))), want)
+    _assert_rows(_rows(door, sql), want)
 
 
 comptime _N = NULL_CELL
 
 
-def _a_and_b() raises -> EngineContext:
+def _a_and_b(library: Int) raises -> SqlDoor:
     """a(id, k, v) and b(k, x): the tables the joins, subqueries and set
     operations read."""
-    var ctx = _ctx()
+    var door = open_sql_door(library)
     _int_table(
-        ctx,
+        door,
         "a",
         [String("id"), String("k"), String("v")],
         [[1, 2, 3, 4], [1, 2, 2, _N], [10, 20, 30, 40]],
     )
     _int_table(
-        ctx,
+        door,
         "b",
         [String("k"), String("x")],
         [[2, 3, _N], [20, 30, 40]],
     )
-    return ctx^
+    return door^
 
 
-def test_a_cte_read_twice_is_cut_once() raises:
-    var authoring = _ctx()
+def _a_cte_read_twice_answers_both_readers(library: Int) raises:
+    var door = open_sql_door(library)
     _int_table(
-        authoring,
+        door,
         "s",
         [String("region"), String("qty")],
         [[1, 1, 2, 2, 3], [1, 2, 3, 4, 5]],
@@ -272,99 +248,77 @@ def test_a_cte_read_twice_is_cut_once() raises:
     var want = _want(
         _row(1, 2), _row(1, 2), _row(2, 2), _row(2, 2), _row(3, 1), _row(3, 1)
     )
-    _run_as_set(authoring, sql, want)
-    var ctx = _ctx()
-    ctx.begin_query()
-    var lowered = lower_for_context(
-        optimize_for_run(_plan(authoring, sql)), ctx
-    )
-    var aggregations = 0
-    for i in range(len(lowered.segments)):
-        if lowered.segments[i].sink_kind == SINK_AGG:
-            aggregations += 1
-    assert_equal(aggregations, 1)
-    assert_equal(run_lowered_plan(ctx, lowered^).num_rows(), 6)
+    _run_as_set(door, sql, want)
 
 
-def test_correlated_exists_and_not_exists_split_the_rows() raises:
-    var ctx = _a_and_b()
+def _correlated_exists_and_not_exists_split_the_rows(library: Int) raises:
+    var door = _a_and_b(library)
     _run_as_set(
-        ctx,
+        door,
         "select id from a where exists (select 1 from b where b.k = a.k)",
         _want(_row(2), _row(3)),
     )
     _run_as_set(
-        ctx,
+        door,
         "select id from a where not exists (select 1 from b where b.k = a.k)",
         _want(_row(1), _row(4)),
     )
 
 
-def test_a_correlated_scalar_subquery_compares_per_row() raises:
-    var ctx = _ctx()
+def _a_correlated_scalar_subquery_compares_per_row(library: Int) raises:
+    var door = open_sql_door(library)
     _int_table(
-        ctx,
+        door,
         "p",
         [String("id"), String("g"), String("v")],
         [[1, 2, 3, 4, 5], [1, 1, 1, 2, 2], [10, 20, 60, 5, 7]],
     )
     _run_as_set(
-        ctx,
+        door,
         "select id from p where v > (select avg(v) from p q where q.g = p.g)",
         _want(_row(3), _row(5)),
     )
 
 
-def test_a_scalar_subquery_in_a_filter_runs() raises:
-    var ctx = _a_and_b()
+def _a_scalar_subquery_in_a_filter_runs(library: Int) raises:
+    var door = _a_and_b(library)
     var sql = String("select id from a where v = (select max(v) from a)")
-    var plan = _plan(ctx, sql)
-    var failure = String("")
-    try:
-        _ = optimize_for_run(plan^)
-    except e:
-        failure = String(e)
-    if failure.byte_length() > 0:
-        assert_true(
-            String(OPTIMIZE_UNRESOLVED_SCALAR) in failure,
-            "optimize_for_run raised: " + failure,
-        )
-    _run_as_set(ctx, sql, _want(_row(4)))
+    _run_as_set(door, sql, _want(_row(4)))
 
 
-def test_in_and_not_in_follow_null_semantics() raises:
-    var ctx = _a_and_b()
+def _in_and_not_in_follow_null_semantics(library: Int) raises:
+    var door = _a_and_b(library)
     _run_as_set(
-        ctx,
+        door,
         "select id from a where k in (select k from b)",
         _want(_row(2), _row(3)),
     )
     _run_as_set(
-        ctx,
+        door,
         "select id from a where k not in (select k from b)",
         List[List[Int]](),
     )
     _run_as_set(
-        ctx,
+        door,
         "select id from a where k not in (select k from b where k is not null)",
         _want(_row(1)),
     )
 
 
-def test_joins_keep_the_unmatched_side_by_kind() raises:
-    var ctx = _a_and_b()
+def _joins_keep_the_unmatched_side_by_kind(library: Int) raises:
+    var door = _a_and_b(library)
     _run_as_set(
-        ctx,
+        door,
         "select a.id, b.x from a join b on a.k = b.k",
         _want(_row(2, 20), _row(3, 20)),
     )
     _run_as_set(
-        ctx,
+        door,
         "select a.id, b.x from a left join b on a.k = b.k",
         _want(_row(1, _N), _row(2, 20), _row(3, 20), _row(4, _N)),
     )
     _run_as_set(
-        ctx,
+        door,
         "select a.id, b.x from a full join b on a.k = b.k",
         _want(
             _row(1, _N),
@@ -377,52 +331,52 @@ def test_joins_keep_the_unmatched_side_by_kind() raises:
     )
 
 
-def test_semi_and_anti_joins_never_match_a_null_key() raises:
-    var ctx = _a_and_b()
+def _semi_and_anti_joins_never_match_a_null_key(library: Int) raises:
+    var door = _a_and_b(library)
     _run_as_set(
-        ctx,
+        door,
         "select id from a where k in (select k from b where x >= 20)",
         _want(_row(2), _row(3)),
     )
     _run_as_set(
-        ctx,
+        door,
         "select id from a where not exists"
         " (select 1 from b where b.k = a.k and b.x >= 20)",
         _want(_row(1), _row(4)),
     )
 
 
-def test_a_cross_join_counts_the_product() raises:
-    var ctx = _a_and_b()
+def _a_cross_join_counts_the_product(library: Int) raises:
+    var door = _a_and_b(library)
     _run_as_set(
-        ctx, "select count(*) from a cross join b", _want(_row(12))
+        door, "select count(*) from a cross join b", _want(_row(12))
     )
 
 
-def test_intersect_and_except_treat_null_as_a_value() raises:
-    var ctx = _a_and_b()
+def _intersect_and_except_treat_null_as_a_value(library: Int) raises:
+    var door = _a_and_b(library)
     _run_as_set(
-        ctx,
+        door,
         "select k from a intersect select k from b",
         _want(_row(2), _row(_N)),
     )
     _run_as_set(
-        ctx,
+        door,
         "select k from a except select k from b",
         _want(_row(1)),
     )
     _run_as_set(
-        ctx,
+        door,
         "select k from a union select k from b",
         _want(_row(1), _row(2), _row(3), _row(_N)),
     )
 
 
-def _windows() raises -> EngineContext:
+def _windows(library: Int) raises -> SqlDoor:
     """w(p, o, v): partition 1 has orders 1 to 4, partition 2 has 1, 2 and 2."""
-    var ctx = _ctx()
+    var door = open_sql_door(library)
     _int_table(
-        ctx,
+        door,
         "w",
         [String("p"), String("o"), String("v")],
         [
@@ -432,12 +386,13 @@ def _windows() raises -> EngineContext:
         ],
         rows_per_group=3,
     )
-    return ctx^
+    return door^
 
 
-def test_a_rows_frame_slides_over_the_ordered_partition() raises:
+def _a_rows_frame_slides_over_the_ordered_partition(library: Int) raises:
+    var door = _windows(library)
     _run_as_set(
-        _windows(),
+        door,
         "select p, v, sum(v) over (partition by p order by o, v"
         " rows between 1 preceding and current row) from w",
         _want(
@@ -452,10 +407,10 @@ def test_a_rows_frame_slides_over_the_ordered_partition() raises:
     )
 
 
-def test_a_range_frame_takes_the_peers_of_the_current_row() raises:
-    var ctx = _windows()
+def _a_range_frame_takes_the_peers_of_the_current_row(library: Int) raises:
+    var door = _windows(library)
     _run_as_set(
-        ctx,
+        door,
         "select p, v, sum(v) over (partition by p order by o"
         " range between unbounded preceding and current row) from w",
         _want(
@@ -469,7 +424,7 @@ def test_a_range_frame_takes_the_peers_of_the_current_row() raises:
         ),
     )
     _run_as_set(
-        ctx,
+        door,
         "select v, rank() over (partition by p order by o),"
         " dense_rank() over (partition by p order by o)"
         " from w where p = 2",
@@ -477,66 +432,67 @@ def test_a_range_frame_takes_the_peers_of_the_current_row() raises:
     )
 
 
-def test_a_row_number_filter_keeps_the_top_rows_of_each_partition() raises:
+def _a_row_number_filter_keeps_the_top_rows_of_each_partition(library: Int) raises:
+    var door = _windows(library)
     _run_as_set(
-        _windows(),
+        door,
         "select p, o, v from (select p, o, v, row_number() over"
         " (partition by p order by o desc, v) as rn from w) where rn <= 2",
         _want(_row(1, 4, 40), _row(1, 3, 30), _row(2, 2, 6), _row(2, 2, 7)),
     )
 
 
-def test_order_by_limit_and_offset_cut_the_sorted_rows() raises:
-    var ctx = _ctx()
+def _order_by_limit_and_offset_cut_the_sorted_rows(library: Int) raises:
+    var door = open_sql_door(library)
     _int_table(
-        ctx,
+        door,
         "x",
         [String("x")],
         [[5, _N, 3, 9, 1, 7]],
         rows_per_group=2,
     )
     _run_in_order(
-        ctx,
+        door,
         "select x from x order by x asc nulls last limit 2 offset 1",
         _want(_row(3), _row(5)),
     )
     _run_in_order(
-        ctx,
+        door,
         "select x from x order by x desc nulls first limit 2",
         _want(_row(_N), _row(9)),
     )
     _run_in_order(
-        ctx,
+        door,
         "select x from x order by x asc nulls last limit 3 offset 4",
         _want(_row(9), _row(_N)),
     )
 
 
-def test_distinct_and_count_distinct_collapse_duplicates() raises:
-    var ctx = _ctx()
+def _distinct_and_count_distinct_collapse_duplicates(library: Int) raises:
+    var door = open_sql_door(library)
     _int_table(
-        ctx,
+        door,
         "d",
         [String("g"), String("k")],
         [[1, 1, 1, 2, 2, 2], [5, 5, _N, 6, _N, _N]],
         rows_per_group=2,
     )
     _run_as_set(
-        ctx, "select distinct k from d", _want(_row(5), _row(6), _row(_N))
+        door, "select distinct k from d", _want(_row(5), _row(6), _row(_N))
     )
     _run_as_set(
-        ctx, "select distinct g, k from d",
+        door, "select distinct g, k from d",
         _want(_row(1, 5), _row(1, _N), _row(2, 6), _row(2, _N)),
     )
-    _run_as_set(ctx, "select count(distinct k) from d", _want(_row(2)))
+    _run_as_set(door, "select count(distinct k) from d", _want(_row(2)))
     _run_as_set(
-        ctx,
+        door,
         "select g, count(distinct k), count(*) from d group by g",
         _want(_row(1, 1, 3), _row(2, 1, 3)),
     )
 
 
-def _keys_table(mut ctx: EngineContext) raises:
+def _keys_table(mut door: SqlDoor) raises:
     """t(d DATE32, b BOOL, m DECIMAL(12, 2), v INT64), 8 rows."""
     var n = 8
     var days = [-5, -5, 0, 0, 19000, _N, _N, 19000]
@@ -574,15 +530,15 @@ def _keys_table(mut ctx: EngineContext) raises:
     rb.add_column(Column.from_primitive[DType.int64](v^))
     var path = test_tmpdir() + "/run_plan_operators_keys.parquet"
     _save(path, rb.build(sb.build()), 3)
-    register_parquet(ctx, "kt", path)
+    door.register_parquet("kt", path)
 
 
-def test_date_bool_and_decimal_keys_group_with_a_null_group() raises:
-    var ctx = _ctx()
-    _keys_table(ctx)
+def _date_bool_and_decimal_keys_group_with_a_null_group(library: Int) raises:
+    var door = open_sql_door(library)
+    _keys_table(door)
     # rows (d, b, m, v): v is the 1-based row number.
     _run_as_set(
-        ctx,
+        door,
         "select d, count(*), sum(v) from kt group by d",
         _want(
             _row(-5, 2, 3),
@@ -592,12 +548,12 @@ def test_date_bool_and_decimal_keys_group_with_a_null_group() raises:
         ),
     )
     _run_as_set(
-        ctx,
+        door,
         "select b, count(*), sum(v) from kt group by b",
         _want(_row(1, 4, 1 + 3 + 6 + 8), _row(0, 3, 2 + 5 + 7), _row(_N, 1, 4)),
     )
     _run_as_set(
-        ctx,
+        door,
         "select m, count(*), sum(v) from kt group by m",
         _want(
             _row(150, 3, 1 + 3 + 7),
@@ -606,20 +562,17 @@ def test_date_bool_and_decimal_keys_group_with_a_null_group() raises:
             _row(_N, 2, 4 + 6),
         ),
     )
-    var fresh = _ctx()
-    var batch = _batch(
-        run_plan(fresh, _plan(ctx, "select d, b, m from kt group by d, b, m"))
-    )
+    var batch = _batch(door, "select d, b, m from kt group by d, b, m")
     assert_true(batch.column_at(0).arrow_type == ArrowType.DATE32)
     assert_true(batch.column_at(1).arrow_type == ArrowType.BOOL)
     assert_true(batch.column_at(2).arrow_type == ArrowType.DECIMAL128)
 
 
-def test_a_date_and_bool_pair_groups_by_both() raises:
-    var ctx = _ctx()
-    _keys_table(ctx)
+def _a_date_and_bool_pair_groups_by_both(library: Int) raises:
+    var door = open_sql_door(library)
+    _keys_table(door)
     _run_as_set(
-        ctx,
+        door,
         "select d, b, count(*) from kt group by d, b",
         _want(
             _row(-5, 1, 1),
@@ -634,37 +587,36 @@ def test_a_date_and_bool_pair_groups_by_both() raises:
     )
 
 
-def test_an_int64_sum_is_exact_past_int64() raises:
-    var ctx = _ctx()
+def _an_int64_sum_is_exact_past_int64(library: Int) raises:
+    var door = open_sql_door(library, workers=3)
     var big = 9223372036854775807
     _int_table(
-        ctx,
+        door,
         "big",
         [String("i")],
         [[big, big, big, big]],
         rows_per_group=2,
     )
     _int_table(
-        ctx,
+        door,
         "cancel",
         [String("i")],
         [[big, big, -big - 1, -big - 1]],
         rows_per_group=2,
     )
     _int_table(
-        ctx, "nulls", [String("i")], [[_N, _N]], rows_per_group=1
+        door, "nulls", [String("i")], [[_N, _N]], rows_per_group=1
     )
-    var fresh = _ctx(3)
-    var batch = _batch(run_plan(fresh, _plan(ctx, "select sum(i) from big")))
+    var batch = _batch(door, "select sum(i) from big")
     assert_true(batch.column_at(0).arrow_type == ArrowType.DECIMAL128)
     var wide = Scalar[DType.int64](big).cast[DType.int128]()
     var want: I128 = wide * Scalar[DType.int64](4).cast[DType.int128]()
     assert_true(batch.column_at(0).as_decimal128().get_i128(0) == want)
-    _run_as_set(ctx, "select sum(i) from cancel", _want(_row(-2)))
-    _run_as_set(ctx, "select sum(i) from nulls", _want(_row(_N)))
+    _run_as_set(door, "select sum(i) from cancel", _want(_row(-2)))
+    _run_as_set(door, "select sum(i) from nulls", _want(_row(_N)))
 
 
-def _float_table(mut ctx: EngineContext) raises:
+def _float_table(mut door: SqlDoor) raises:
     """f(g, v): groups 1 and 2 each hold 1e16, 1.0, -1e16, 1.0 in file order,
     one row per row group."""
     var vals = [1.0e16, 1.0, -1.0e16, 1.0, 1.0e16, 1.0, -1.0e16, 1.0]
@@ -681,26 +633,18 @@ def _float_table(mut ctx: EngineContext) raises:
     rb.add_column(Column.from_primitive[DType.float64](v^))
     var path = test_tmpdir() + "/run_plan_operators_floats.parquet"
     _save(path, rb.build(sb.build()), 1)
-    register_parquet(ctx, "f", path)
+    door.register_parquet("f", path)
 
 
-def test_a_float_sum_is_the_same_on_every_worker_count() raises:
-    var authoring = _ctx()
-    _float_table(authoring)
+def _a_float_sum_is_the_same_on_every_worker_count(library: Int) raises:
     var workers = [1, 3, 7]
     for w in range(len(workers)):
-        var fresh = _ctx(workers[w])
-        var total = _batch(
-            run_plan(fresh, _plan(authoring, "select sum(v) from f"))
-        )
+        var door = open_sql_door(library, workers=workers[w])
+        _float_table(door)
+        var total = _batch(door, "select sum(v) from f")
         assert_equal(total.num_rows(), 1)
         assert_equal(total.column_at(0).as_primitive[DType.float64]().get(0), 1.0)
-        var grouped = _batch(
-            run_plan(
-                fresh,
-                _plan(authoring, "select g, sum(v) from f group by g order by g"),
-            )
-        )
+        var grouped = _batch(door, "select g, sum(v) from f group by g order by g")
         assert_equal(grouped.num_rows(), 2)
         for r in range(2):
             assert_equal(Int(grouped.column_at(0).as_primitive[DType.int64]().get(r)), r + 1)
@@ -709,24 +653,119 @@ def test_a_float_sum_is_the_same_on_every_worker_count() raises:
             )
 
 
+def test_a_cte_read_twice_answers_both_readers() raises:
+    _a_cte_read_twice_answers_both_readers(LIBKOMIRA)
+
+
+def test_correlated_exists_and_not_exists_split_the_rows() raises:
+    _correlated_exists_and_not_exists_split_the_rows(LIBKOMIRA)
+
+
+def test_a_correlated_scalar_subquery_compares_per_row() raises:
+    _a_correlated_scalar_subquery_compares_per_row(LIBKOMIRA)
+
+
+def test_a_scalar_subquery_in_a_filter_runs() raises:
+    _a_scalar_subquery_in_a_filter_runs(LIBKOMIRA)
+
+
+def test_in_and_not_in_follow_null_semantics() raises:
+    _in_and_not_in_follow_null_semantics(LIBKOMIRA)
+
+
+def test_joins_keep_the_unmatched_side_by_kind() raises:
+    _joins_keep_the_unmatched_side_by_kind(LIBKOMIRA)
+
+
+def test_semi_and_anti_joins_never_match_a_null_key() raises:
+    _semi_and_anti_joins_never_match_a_null_key(LIBKOMIRA)
+
+
+def test_a_cross_join_counts_the_product() raises:
+    _a_cross_join_counts_the_product(LIBKOMIRA)
+
+
+def test_intersect_and_except_treat_null_as_a_value() raises:
+    _intersect_and_except_treat_null_as_a_value(LIBKOMIRA)
+
+
+def test_a_rows_frame_slides_over_the_ordered_partition() raises:
+    _a_rows_frame_slides_over_the_ordered_partition(LIBKOMIRA)
+
+
+def test_a_range_frame_takes_the_peers_of_the_current_row() raises:
+    _a_range_frame_takes_the_peers_of_the_current_row(LIBKOMIRA)
+
+
+def test_a_row_number_filter_keeps_the_top_rows_of_each_partition() raises:
+    _a_row_number_filter_keeps_the_top_rows_of_each_partition(LIBKOMIRA)
+
+
+def test_order_by_limit_and_offset_cut_the_sorted_rows() raises:
+    _order_by_limit_and_offset_cut_the_sorted_rows(LIBKOMIRA)
+
+
+def test_distinct_and_count_distinct_collapse_duplicates() raises:
+    _distinct_and_count_distinct_collapse_duplicates(LIBKOMIRA)
+
+
+def test_date_bool_and_decimal_keys_group_with_a_null_group() raises:
+    _date_bool_and_decimal_keys_group_with_a_null_group(LIBKOMIRA)
+
+
+def test_a_date_and_bool_pair_groups_by_both() raises:
+    _a_date_and_bool_pair_groups_by_both(LIBKOMIRA)
+
+
+def test_an_int64_sum_is_exact_past_int64() raises:
+    _an_int64_sum_is_exact_past_int64(LIBKOMIRA)
+
+
+def test_a_float_sum_is_the_same_on_every_worker_count() raises:
+    _a_float_sum_is_the_same_on_every_worker_count(LIBKOMIRA)
+
+
+def test_a_wrong_library_fails_every_check() raises:
+    var names = List[String]()
+    var checks = List[Check]()
+    names.append("a_cte_read_twice_answers_both_readers")
+    checks.append(_a_cte_read_twice_answers_both_readers)
+    names.append("correlated_exists_and_not_exists_split_the_rows")
+    checks.append(_correlated_exists_and_not_exists_split_the_rows)
+    names.append("a_correlated_scalar_subquery_compares_per_row")
+    checks.append(_a_correlated_scalar_subquery_compares_per_row)
+    names.append("a_scalar_subquery_in_a_filter_runs")
+    checks.append(_a_scalar_subquery_in_a_filter_runs)
+    names.append("in_and_not_in_follow_null_semantics")
+    checks.append(_in_and_not_in_follow_null_semantics)
+    names.append("joins_keep_the_unmatched_side_by_kind")
+    checks.append(_joins_keep_the_unmatched_side_by_kind)
+    names.append("semi_and_anti_joins_never_match_a_null_key")
+    checks.append(_semi_and_anti_joins_never_match_a_null_key)
+    names.append("a_cross_join_counts_the_product")
+    checks.append(_a_cross_join_counts_the_product)
+    names.append("intersect_and_except_treat_null_as_a_value")
+    checks.append(_intersect_and_except_treat_null_as_a_value)
+    names.append("a_rows_frame_slides_over_the_ordered_partition")
+    checks.append(_a_rows_frame_slides_over_the_ordered_partition)
+    names.append("a_range_frame_takes_the_peers_of_the_current_row")
+    checks.append(_a_range_frame_takes_the_peers_of_the_current_row)
+    names.append("a_row_number_filter_keeps_the_top_rows_of_each_partition")
+    checks.append(_a_row_number_filter_keeps_the_top_rows_of_each_partition)
+    names.append("order_by_limit_and_offset_cut_the_sorted_rows")
+    checks.append(_order_by_limit_and_offset_cut_the_sorted_rows)
+    names.append("distinct_and_count_distinct_collapse_duplicates")
+    checks.append(_distinct_and_count_distinct_collapse_duplicates)
+    names.append("date_bool_and_decimal_keys_group_with_a_null_group")
+    checks.append(_date_bool_and_decimal_keys_group_with_a_null_group)
+    names.append("a_date_and_bool_pair_groups_by_both")
+    checks.append(_a_date_and_bool_pair_groups_by_both)
+    names.append("an_int64_sum_is_exact_past_int64")
+    checks.append(_an_int64_sum_is_exact_past_int64)
+    names.append("a_float_sum_is_the_same_on_every_worker_count")
+    checks.append(_a_float_sum_is_the_same_on_every_worker_count)
+    require_each_fails(names, checks)
+
+
 def main() raises:
-    var suite = TestSuite()
-    suite.test[test_a_cte_read_twice_is_cut_once]()
-    suite.test[test_correlated_exists_and_not_exists_split_the_rows]()
-    suite.test[test_a_correlated_scalar_subquery_compares_per_row]()
-    suite.test[test_a_scalar_subquery_in_a_filter_runs]()
-    suite.test[test_in_and_not_in_follow_null_semantics]()
-    suite.test[test_joins_keep_the_unmatched_side_by_kind]()
-    suite.test[test_semi_and_anti_joins_never_match_a_null_key]()
-    suite.test[test_a_cross_join_counts_the_product]()
-    suite.test[test_intersect_and_except_treat_null_as_a_value]()
-    suite.test[test_a_rows_frame_slides_over_the_ordered_partition]()
-    suite.test[test_a_range_frame_takes_the_peers_of_the_current_row]()
-    suite.test[test_a_row_number_filter_keeps_the_top_rows_of_each_partition]()
-    suite.test[test_order_by_limit_and_offset_cut_the_sorted_rows]()
-    suite.test[test_distinct_and_count_distinct_collapse_duplicates]()
-    suite.test[test_date_bool_and_decimal_keys_group_with_a_null_group]()
-    suite.test[test_a_date_and_bool_pair_groups_by_both]()
-    suite.test[test_an_int64_sum_is_exact_past_int64]()
-    suite.test[test_a_float_sum_is_the_same_on_every_worker_count]()
-    suite^.run()
+    TestSuite.discover_tests[__functions_in_module()]().run()
