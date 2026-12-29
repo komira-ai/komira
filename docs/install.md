@@ -169,7 +169,8 @@ The package's [README](../python/README.md), which is also its PyPI description,
   through `Session.add_sql_binding`), and frames made from Arrow data (SQL reads Arrow data through `Session.register`). Both frames write a local
   file: the pandas-shaped one with `to_parquet`, `to_csv` and `to_json`, the polars-shaped one with
   `sink_parquet`, `sink_csv` and `sink_ndjson`.
-- **Python UDFs**: no verb takes a Python function yet, and `sql` runs none.
+- **Python UDFs**: `Series.map(f)` (newer than 0.1.1623) takes a Python function of one value (`komira.udf`), on the Linux
+  wheels only; no verb takes a function of a row, a frame or a group yet, and `sql` runs none.
 - **Other platforms**: Linux on arm64, macOS on Intel, Windows, and Linux with musl (Alpine) have no
   wheel.
 - **Older systems**: on Linux, glibc older than 2.35 and CPUs older than x86-64-v3; macOS older than 11;

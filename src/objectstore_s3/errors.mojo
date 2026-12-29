@@ -48,11 +48,26 @@
 # kinds objectstore's StreamingStore gives them (`s3_write_error`): a 412 to
 # a create (`If-None-Match`) is ALREADY_EXISTS, a 409
 # ConditionalRequestConflict is CONFLICT (retryable: nothing was written),
-# and every other answer is classified as above. A failure to reach S3 or to
-# read its answer is TRANSPORT (`s3_transport_error`).
+# and every other answer is classified as above.
+#
+# A REQUEST THAT GOT NO ANSWER (`s3_send_error`, every verb, streamed or
+# not) is named by how far it got, as the HTTP client recorded it by where
+# it failed (`HttpClient.last_send_outcome`), never from an error's text:
+#
+#   the dial failed (name lookup, connect, TLS) or the URL   NOT_SENT
+#   was refused
+#   sent, and no byte of an answer before the request         STALLED
+#   timeout (on any attempt of a retried request)
+#   anything else (a reset, an answer cut short, a retried    TRANSPORT
+#   request one of whose attempts was answered)
+#
+# A request for which no credential could be had is NOT_SENT too
+# (`s3_credentials`): nothing was dialed. A body that fails after its
+# answer's head arrived is TRANSPORT (`s3_transport_error`).
 # =============================================================================
 
-from aws_core import aws_is_throttling_code
+from aws_core import AwsCredential, AwsCredsSource, aws_is_throttling_code
+from http_client.error import HTTP_ERROR_CONNECT_FAILED, HTTP_ERROR_STALLED, HTTP_ERROR_URL_INVALID
 
 from objectstore.types import (
     STORE_ERR_ALREADY_EXISTS,
@@ -61,8 +76,10 @@ from objectstore.types import (
     STORE_ERR_INVALID_PART,
     STORE_ERR_MALFORMED,
     STORE_ERR_NOT_FOUND,
+    STORE_ERR_NOT_SENT,
     STORE_ERR_PERMISSION_DENIED,
     STORE_ERR_PRECONDITION,
+    STORE_ERR_STALLED,
     STORE_ERR_THROTTLED,
     STORE_ERR_TRANSPORT,
     StoreError,
@@ -123,6 +140,10 @@ def store_error_kind_name(kind: UInt8) -> String:
         return "BAD_DIGEST"
     if kind == STORE_ERR_INVALID_PART:
         return "INVALID_PART"
+    if kind == STORE_ERR_NOT_SENT:
+        return "NOT_SENT"
+    if kind == STORE_ERR_STALLED:
+        return "STALLED"
     return "MALFORMED"
 
 
@@ -183,9 +204,39 @@ def s3_write_error(
     return Error(msg^)
 
 
+def s3_send_kind(outcome: UInt8) -> UInt8:
+    """The kind of a request that got no answer, from how far its client
+    recorded it got (`AwsStreamingTransport.last_outcome`,
+    `AwsConnectorTransport.request_outcome`; module header)."""
+    if outcome == HTTP_ERROR_CONNECT_FAILED or outcome == HTTP_ERROR_URL_INVALID:
+        return STORE_ERR_NOT_SENT
+    if outcome == HTTP_ERROR_STALLED:
+        return STORE_ERR_STALLED
+    return STORE_ERR_TRANSPORT
+
+
+def s3_send_error(outcome: UInt8, op: String, where: String, what: String) -> Error:
+    """`StoreError[<KIND>] <op> <where>: <what>` for a request that got no
+    answer, its kind `s3_send_kind(outcome)`: `what` is the HTTP client's
+    error, `where` names the object or the request target."""
+    var msg = String("StoreError[") + StoreError.kind_name(s3_send_kind(outcome)) + "] "
+    return Error(msg + op + " " + where + ": " + _one_line(what))
+
+
+def s3_credentials[T: AwsCredsSource](mut creds: T, bucket: String) raises -> AwsCredential:
+    """`creds`' credential for a request to `bucket`; a source that has
+    none raises NOT_SENT, naming why (nothing was dialed)."""
+    try:
+        return creds.credentials()
+    except e:
+        raise Error(
+            String("StoreError[NOT_SENT] no credential for s3://") + bucket + ": " + _one_line(String(e))
+        )
+
+
 def s3_transport_error(op: String, bucket: String, key: String, what: String) -> Error:
-    """A TRANSPORT error for a request that did not reach S3, or whose
-    answer could not be read: `what` is the HTTP client's error."""
+    """A TRANSPORT error for an answer whose body could not be read after
+    its head arrived: `what` is the HTTP client's error."""
     return Error(
         String("StoreError[TRANSPORT] ")
         + op
@@ -215,9 +266,9 @@ def s3_malformed(op: String, bucket: String, key: String, what: String) -> Error
 
 def store_error_kind_from_message(msg: String) -> UInt8:
     """The kind named by the FIRST `StoreError[<KIND>]` token in `msg`, or 0
-    when it holds none or names a kind no S3 answer is classified as
-    (ALREADY_EXISTS, CONFLICT, TOO_LARGE, INVALID_KEY: read those with
-    `StoreError.kind_of`). Only the first counts: the key follows the kind, and
+    when it holds none or names a kind `s3_store_error` and `s3_send_error`
+    never write (ALREADY_EXISTS, CONFLICT, TOO_LARGE, INVALID_KEY: read
+    those with `StoreError.kind_of`). Only the first counts: the key follows the kind, and
     a key may itself hold `StoreError[...]`."""
     var at = msg.find("StoreError[").or_else(-1)
     if at < 0:
@@ -243,4 +294,8 @@ def store_error_kind_from_message(msg: String) -> UInt8:
         return STORE_ERR_BAD_DIGEST
     if name == "INVALID_PART":
         return STORE_ERR_INVALID_PART
+    if name == "NOT_SENT":
+        return STORE_ERR_NOT_SENT
+    if name == "STALLED":
+        return STORE_ERR_STALLED
     return UInt8(0)

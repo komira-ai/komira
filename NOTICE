@@ -15,7 +15,8 @@ Generated clients: text derived from Apache-2.0 inputs
 ------------------------------------------------------
 
 The files under `src/*/generated/*/`, and the sources the build generates
-for a client with no such directory (for example aws_logs), are written by
+for a library with no such directory (the AWS and Google Cloud clients, and
+records_db in db_sqlite), are written by
 the generators of tools/build/proto-codegen (see
 docs/design/generated_sources.md). Each file's
 first lines name its generator and, where the generator pins them, the

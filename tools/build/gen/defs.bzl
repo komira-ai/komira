@@ -7,8 +7,8 @@ is built from its generator's output, a build output nobody commits:
 
     <name>_gen      the generator's output for the current inputs
     <name>          the library over that output; `<name>[gen]` is the output
-                    (not on a mojo_proto_library with no `test_srcs`, nor on a
-                    mojo_db_proto_library: each is one target, `<name>`)
+                    (a mojo_proto_library with no `test_srcs` is one target,
+                    `<name>`, and has no `<name>_gen`)
 
 The model, the `.proto` files, the rule's attributes and the generator are inputs
 of the generation action, so a change to one regenerates the output and rebuilds
@@ -113,7 +113,7 @@ gen_fresh = rule(
 def _uncommitted_impl(ctx):
     # The generation is analysed first (a dependency): a refusal of the rule's
     # own, such as an operation the model does not have, is reported as itself.
-    fail("{}: no generated sources are committed in {}/. Generate them with `{} {}` and commit the directory; or, if tools/build/gen/transition.bzl lists the library, move its line to tools/build/gen/built.bzl to build it from the generator.".format(
+    fail("{}: no generated sources are committed in {}/. Generate them with `{} {}` and commit the directory; or, if tools/build/gen/transition.bzl lists the library, delete its line there to build it from the generator.".format(
         ctx.label.raw_target(),
         ctx.attrs.committed_dir,
         REGEN_COMMAND,

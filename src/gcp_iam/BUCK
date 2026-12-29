@@ -1,5 +1,4 @@
 load("@komira//tools/build/cloud:gcp.bzl", "mojo_gcp_client")
-load("@komira//tools/build/gen:defs.bzl", "committed_data")
 
 # IAM v1, and IAM v1beta's workload identity pools: REST/JSON clients
 # generated at build time from the googleapis protos
@@ -144,7 +143,7 @@ mojo_gcp_client(
     protocol = "rest",
     protos = [],
     test_data = {
-        "tests/test_no_env_reads.mojo": committed_data("gcp_iam"),
+        "tests/test_no_env_reads.mojo": {"gen": ":gcp_iam_gen"},
     },
     test_srcs = [
         "tests/test_iam_default_host.mojo",

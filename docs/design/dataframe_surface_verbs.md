@@ -919,7 +919,7 @@ polars-shaped (`kpl`):
 
 Plan: `AGG_UDF` over an AGGREGATE `UdfRef`.
 
-Engine today: not wired, as `udf_map`; lowering refuses `AGG_UDF` (`LOWERING_UNCUTTABLE_NODE`) and a call in a group key or an aggregate's argument (`LOWERING_UDF_UNSERVED`).
+Engine today: not wired: no verb builds an aggregate call; lowering refuses `AGG_UDF` (`LOWERING_UNCUTTABLE_NODE`) and a call in a group key or an aggregate's argument (`LOWERING_UDF_UNSERVED`).
 
 pandas-shaped (`km`):
 
@@ -933,11 +933,11 @@ polars-shaped (`kpl`):
 
 Plan: a boolean `WireUdfApply` in a FILTER.
 
-Engine today: not wired, as `udf_map`; lowering refuses a call in a predicate (`LOWERING_UDF_UNSERVED`) and a filter of the UDF kind (`LOWERING_UNCUTTABLE_NODE`).
+Engine today: refused at lower: `s.map(f)` builds the call (`udf_map`), and lowering refuses a call in a predicate (`LOWERING_UDF_UNSERVED`) and a filter of the UDF kind (`LOWERING_UNCUTTABLE_NODE`).
 
 pandas-shaped (`km`):
 
-- `df[df["x"].map(f)]` (not built)
+- `df[df["x"].map(f)]`
 
 polars-shaped (`kpl`):
 
@@ -947,13 +947,13 @@ polars-shaped (`kpl`):
 
 Plan: a `UdfRef` called by `WireUdfApply`.
 
-Engine today: not wired in the DataFrame: no verb builds the call. libkomira's plan entry runs an envelope that carries `UdfRef` entries (`SCALAR` or `MAP_BATCHES_COLUMN`) when the session holds a UDF runtime (`komira_udf_runtime_set`) and refuses it with `OPTIMIZED_ENV_RUNTIME_MISSING` at step `bind` when it holds none. Lowering cuts a call that is a whole projection column (`OP_UDF_APPLY`, which the pipeline serves) and refuses one inside a larger expression (`LOWERING_UDF_UNSERVED`).
+Engine today: cut for `s.map(f)`, whose call `df.assign(name=s.map(f))` makes a whole column (python/komira/_series_map.py); the other spellings are not built. libkomira's plan entry runs an envelope that carries `UdfRef` entries (`SCALAR` or `MAP_BATCHES_COLUMN`) when the session holds a UDF runtime (`komira_udf_runtime_set`) and refuses it with `OPTIMIZED_ENV_RUNTIME_MISSING` at step `bind` when it holds none. Lowering cuts a call that is a whole projection column (`OP_UDF_APPLY`, which the pipeline serves) and refuses one inside a larger expression (`LOWERING_UDF_UNSERVED`).
 
 pandas-shaped (`km`):
 
 - `df.apply(f, axis=1)` (not built)
 - `s.apply(f)` (not built)
-- `s.map(f)` (not built)
+- `s.map(f)`
 
 polars-shaped (`kpl`):
 

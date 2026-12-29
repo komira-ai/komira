@@ -78,6 +78,7 @@ from http_client.client import (
     HttpClientConfig,
     build_request_with_body,
 )
+from http_client.error import HTTP_ERROR_NONE, HTTP_ERROR_STALLED
 from http_client.header_map import HeaderMap
 from http_client.url import Url
 from http_core.codec.types import HttpMethod
@@ -171,17 +172,63 @@ struct AwsConnectorTransport[C: Connector](AwsHttpTransport, Movable, Deinitable
 
     var _client: HttpClient[Self.C]
     var _rt: BlockingRuntime[NoopSink]
+    # What the sends since `begin_request` came to (`request_outcome`).
+    var _stalled: Bool
+    var _maybe_reached: Bool
+    var _not_sent: UInt8
 
     def __init__(out self, var connector: Self.C) raises:
         """A client from `HttpClientConfig.defaults()`: for a process with
         no containing request deadline (a job, a CLI, a test)."""
         self._client = HttpClient[Self.C].with_defaults(connector^)
         self._rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+        self._stalled = False
+        self._maybe_reached = False
+        self._not_sent = HTTP_ERROR_NONE
 
     def __init__(out self, config: HttpClientConfig, var connector: Self.C) raises:
         """A client from the caller's `config`."""
         self._client = HttpClient[Self.C](config, connector^)
         self._rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+        self._stalled = False
+        self._maybe_reached = False
+        self._not_sent = HTTP_ERROR_NONE
+
+    def begin_request(mut self):
+        """Start the record `request_outcome` reads: call it before the
+        attempts of one request (`send_sigv4_signed_request_with`)."""
+        self._stalled = False
+        self._maybe_reached = False
+        self._not_sent = HTTP_ERROR_NONE
+
+    def request_outcome(self) -> UInt8:
+        """What every `send` since `begin_request` came to, as an
+        `HttpError` kind (`HttpClient.last_send_outcome`):
+
+          * `HTTP_ERROR_STALLED` when any attempt was sent and got no byte
+            of an answer before its deadline;
+          * else `HTTP_ERROR_NONE` when any attempt got an answer (a 503
+            that was retried included) or failed in a way the client does
+            not record: the request may have reached the service;
+          * else the last attempt's `HTTP_ERROR_CONNECT_FAILED` or
+            `HTTP_ERROR_URL_INVALID`: no attempt reached the service.
+
+        `HTTP_ERROR_NONE` too when nothing was sent."""
+        if self._stalled:
+            return HTTP_ERROR_STALLED
+        if self._maybe_reached:
+            return HTTP_ERROR_NONE
+        return self._not_sent
+
+    def _note_failed_send(mut self, kind: UInt8):
+        """Fold a failed attempt the client recorded as `kind` into the
+        record (`request_outcome`)."""
+        if kind == HTTP_ERROR_STALLED:
+            self._stalled = True
+        elif kind == HTTP_ERROR_NONE:
+            self._maybe_reached = True
+        else:
+            self._not_sent = kind
 
     def set_test_clock(mut self, clock_cell: ArcPointer[Int]):
         """Drive this transport's request deadline from `clock_cell`
@@ -194,24 +241,36 @@ struct AwsConnectorTransport[C: Connector](AwsHttpTransport, Movable, Deinitable
         return self._client.config()
 
     def send(mut self, req: CredentialHttpRequest) raises -> HttpResult:
-        var headers = HeaderMap()
-        for i in range(len(req.headers)):
-            headers.append(req.headers[i].name.copy(), req.headers[i].value.copy())
-        var creq = build_request_with_body[BytesBody](
-            _http_method(req.method),
-            _url_of(req),
-            headers^,
-            BytesBody.from_bytes(req.body.copy()),
-        )
-        ref reactor = self._rt.reactor()
-        var resp = self._client.send_buffered[BlockingRuntime[NoopSink], BytesBody](
-            creq^, reactor
-        )
-        var entries = resp.headers.entries()
-        var out = HttpResult(Int(resp.status), resp.body.take_bytes())
-        for i in range(len(entries)):
-            out.add_header(entries[i].name.copy(), entries[i].value.copy())
-        return out^
+        """Send `req`; a failure is folded into `request_outcome`, a request
+        refused before the client sends it as one that may have reached."""
+        var sending = False
+        try:
+            var headers = HeaderMap()
+            for i in range(len(req.headers)):
+                headers.append(req.headers[i].name.copy(), req.headers[i].value.copy())
+            var creq = build_request_with_body[BytesBody](
+                _http_method(req.method),
+                _url_of(req),
+                headers^,
+                BytesBody.from_bytes(req.body.copy()),
+            )
+            sending = True
+            ref reactor = self._rt.reactor()
+            var resp = self._client.send_buffered[BlockingRuntime[NoopSink], BytesBody](
+                creq^, reactor
+            )
+            self._maybe_reached = True
+            var entries = resp.headers.entries()
+            var out = HttpResult(Int(resp.status), resp.body.take_bytes())
+            for i in range(len(entries)):
+                out.add_header(entries[i].name.copy(), entries[i].value.copy())
+            return out^
+        except e:
+            if sending:
+                self._note_failed_send(self._client.last_send_outcome())
+            else:
+                self._maybe_reached = True
+            raise e^
 
 
 def _starts_with_byte(body: List[UInt8], c: UInt8) -> Bool:
