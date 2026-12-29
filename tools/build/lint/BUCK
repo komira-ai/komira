@@ -116,6 +116,18 @@ tar_member(
     visibility = ["PUBLIC"],
 )
 
+# The steal lint's scenarios (steal_lint_test.zig): a StealableTask holding
+# each type of the deny list, a denied type behind a name of its file, the
+# structs that are not read, the fields that are allowed, and the result.
+zig_test(
+    name = "steal_lint_test",
+    exec_compatible_with = TOOL_EXEC,
+    imports = ["mojo_tokens.zig", "steal_lint.zig"],
+    src = "steal_lint_test.zig",
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = _ZIG,
+)
+
 pinned_file(**pinned_kwargs("linux-x86_64", "actionlint"))
 
 pinned_file(**pinned_kwargs("darwin-arm64", "actionlint"))
