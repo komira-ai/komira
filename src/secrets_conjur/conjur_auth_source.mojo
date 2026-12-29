@@ -99,8 +99,9 @@ def build_authn_request_headers() raises -> HeaderMap:
 # =============================================================================
 struct StaticConjurAuthSource(ConjurAuthSource, Movable):
     """An in-memory, canned `ConjurAuthSource` (the TEST DOUBLE). Returns a fixed
-    base64 access token on every `access_token()` and records a `mint_count`
-    (the auth-call proof). No network, no reactor."""
+    base64 access token on every `access_token[RT](reactor)` and records a
+    `mint_count` (the auth-call proof). No network; the reactor passed in is
+    not used."""
 
     var _token: String
     var _mint_count: Int
@@ -130,8 +131,8 @@ struct StaticConjurAuthSource(ConjurAuthSource, Movable):
 # Owns the appliance host/port + account + login + the long-lived API key, plus
 # its OWN connector factory (a `def () thin -> C` fn-ptr). On `access_token`
 # it drives a SINGLE authn POST over a fresh `HttpClient[C]`, on the reactor
-# its caller passes in, and returns the base64 access-token body. This is the ONLY auth path that touches
-# the network. A non-200 (401 bad key / 404 wrong account-or-login) RAISES
+# its caller passes in, and returns the base64 access-token body. This is the
+# ONLY auth path that touches the network. A non-200 (401 bad key / 404 wrong account-or-login) RAISES
 # (fail-LOUD — never anonymous). The API key is the mint INPUT (held as a field
 # so re-auth after token expiry can re-mint), never returned, never logged.
 #
