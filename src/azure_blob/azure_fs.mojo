@@ -1,24 +1,32 @@
 # =============================================================================
-# azure_blob/azure_fs.mojo — AzureFs[C], the FileSystem conformer
+# azure_blob/azure_fs.mojo — AzureFs[RT, C], the FileSystem conformer
 # =============================================================================
 #
-# `AzureFs[C: Connector]` is fs's `FileSystem` for Azure Blob
+# `AzureFs[RT: Runtime, C: Connector]` is fs's `FileSystem` for Azure Blob
 # (az:// / abfs://) URIs, the sibling of objectstore_s3's `S3Fs` and
-# objectstore_gcs's `GcsFs`. It OWNS its `AzureClient[C]`, in a
-# length-1 `Slab`, and the `AzureClientSpec[C]` (endpoint, credential,
-# connector factory) every client it or a clone builds is made from.
+# objectstore_gcs's `GcsFs`. It OWNS its `AzureClient[RT, C]`, in a
+# length-1 `Slab`, and the `AzureClientSpec[RT, C]` (endpoint, credential,
+# connector and reactor factories) every client it or a clone builds is made
+# from. `RT` is the caller's runtime: each verb drives its requests on the
+# reactor of `RT` the spec's reactor factory made, and names no runtime of
+# its own.
 #
 # Usage:
 #     def mk_connector() raises -> MyConnector:
 #         return MyConnector.new()
-#     var spec = AzureClientSpec[MyConnector](
+#     def mk_reactor() raises -> Reactor[MyRuntime.Sink]:
+#         return ...  # the caller's reactor of its runtime
+#     var spec = AzureClientSpec[MyRuntime, MyConnector](
 #         AzureConfig.azure("mystoraccount"),
 #         AzureCredential.shared_key(
 #             AzureSharedKey("mystoraccount", account_key_b64)
 #         ),
 #         mk_connector,
+#         mk_reactor,
 #     )
-#     var azure_fs = AzureFs[MyConnector](container="my-container", spec=spec)
+#     var azure_fs = AzureFs[MyRuntime, MyConnector](
+#         container="my-container", spec=spec
+#     )
 #
 # That form builds its client on the first verb, so constructing it dials
 # nothing. `AzureFs(container=, client=, spec=)` seeds the first client
@@ -49,8 +57,7 @@ from fs.shallow_dir_entry import (
     ShallowDirEntry,
     _shallow_basename,
 )
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.runtime import PerCoreAsyncRuntime
+from async_rt.runtime.runtime_trait import Runtime
 
 from byte_buffer.owned_aligned_buffer import OwnedAlignedBuffer
 from byte_buffer.shared_aligned_buffer import SharedAlignedBuffer
@@ -101,13 +108,14 @@ struct AzureFileHandle(Movable, Deinitable):
 
 
 # =============================================================================
-# AzureFs[C] — FileSystem conformer (owns its AzureClient behind a Box)
+# AzureFs[RT, C] — FileSystem conformer (owns its AzureClient in a Slab)
 # =============================================================================
 
 
-struct AzureFs[C: Connector](FileSystem, Movable, Deinitable):
-    """FileSystem conformer for Azure Blob URIs. OWNS its `AzureClient[C]`
-    (owns its client).
+struct AzureFs[RT: Runtime, C: Connector](FileSystem, Movable, Deinitable):
+    """FileSystem conformer for Azure Blob URIs. OWNS its
+    `AzureClient[RT, C]`; `RT` is the caller's runtime, whose reactor (from
+    the spec's reactor factory) every verb's requests are driven on.
 
     The AzureClient is OWNED in a length-1 `Slab`, reached mutably from
     immutable `self` via `get_mut_interior(0)` (interior mutability), so
@@ -116,16 +124,16 @@ struct AzureFs[C: Connector](FileSystem, Movable, Deinitable):
     Each worker constructs its OWN AzureClient + AzureFs; the HttpClient
     pool inside is per-pthread single-thread-access by design.
 
-    The `AzureClientSpec[C]` is threaded in at construction; a missing
+    The `AzureClientSpec[RT, C]` is threaded in at construction; a missing
     client (the lazy form's, a clone's) is built from it on the first verb
     (the HttpClient pool is OWNED + NOT Copyable).
 
     Fields:
       * `_container: String` — the Azure container name (owned).
-      * `_client: Slab[AzureClient[C]]` — OWNED client in a length-1 Slab;
+      * `_client: Slab[AzureClient[RT, C]]` — OWNED client in a length-1 Slab;
         the read methods reach it mutably from immutable `self` via
         `get_mut_interior(0)`.
-      * `_spec: AzureClientSpec[C]` — what each client is built from.
+      * `_spec: AzureClientSpec[RT, C]` — what each client is built from.
     """
 
     comptime File = AzureFileHandle
@@ -150,10 +158,10 @@ struct AzureFs[C: Connector](FileSystem, Movable, Deinitable):
     # AzureClient ctor is FALLIBLE + the pool is OWNED+NOT-Copyable); reached
     # mutably from immutable `self` via `get_mut_interior(0)`. The initial FS
     # seeds slot 0; clones start with an EMPTY slab (built on first read).
-    var _client: Slab[Optional[AzureClient[Self.C]]]
+    var _client: Slab[Optional[AzureClient[Self.RT, Self.C]]]
     # What the lazy build (the lazy form's first verb, a clone's) makes a
-    # client from: endpoint, credential and connector factory.
-    var _spec: AzureClientSpec[Self.C]
+    # client from: endpoint, credential, connector and reactor factories.
+    var _spec: AzureClientSpec[Self.RT, Self.C]
     # The page cap `list` and `list_dir_shallow` enforce: AZURE_LIST_MAX_PAGES
     # unless `set_list_max_pages` lowered it (a test drives the cap in a few
     # pages instead of draining 100_000). Clones keep it.
@@ -162,31 +170,35 @@ struct AzureFs[C: Connector](FileSystem, Movable, Deinitable):
     def __init__(
         out self,
         var container: String,
-        var client: AzureClient[Self.C],
-        var spec: AzureClientSpec[Self.C],
+        var client: AzureClient[Self.RT, Self.C],
+        var spec: AzureClientSpec[Self.RT, Self.C],
     ):
         """Construct an AzureFs bound to `container`, seeding slot 0 of the
         length-1 client slab with `client`; clones build theirs from `spec`.
 
         Args:
             container: Azure container name. Moved in.
-            client: A configured `AzureClient[C]` (`is_configured() ==
+            client: A configured `AzureClient[RT, C]` (`is_configured() ==
                 True`), MOVED in + OWNED by the AzureFs (seeds slot 0).
             spec: What a clone's client is built from.
         """
         self._container = container^
-        var slab = Slab[Optional[AzureClient[Self.C]]]()
-        slab.append(Optional[AzureClient[Self.C]](client^))
+        var slab = Slab[Optional[AzureClient[Self.RT, Self.C]]]()
+        slab.append(Optional[AzureClient[Self.RT, Self.C]](client^))
         self._client = slab^
         self._spec = spec^
         self._list_max_pages = AZURE_LIST_MAX_PAGES
 
-    def __init__(out self, var container: String, var spec: AzureClientSpec[Self.C]):
+    def __init__(
+        out self,
+        var container: String,
+        var spec: AzureClientSpec[Self.RT, Self.C],
+    ):
         """Construct an AzureFs bound to `container` whose client is built
         from `spec` on the first verb: nothing is built or dialed here."""
         self._container = container^
-        var slab = Slab[Optional[AzureClient[Self.C]]]()
-        slab.append(Optional[AzureClient[Self.C]](None))
+        var slab = Slab[Optional[AzureClient[Self.RT, Self.C]]]()
+        slab.append(Optional[AzureClient[Self.RT, Self.C]](None))
         self._client = slab^
         self._spec = spec^
         self._list_max_pages = AZURE_LIST_MAX_PAGES
@@ -194,8 +206,8 @@ struct AzureFs[C: Connector](FileSystem, Movable, Deinitable):
     def __init__(
         out self,
         var _container: String,
-        var _client: Slab[Optional[AzureClient[Self.C]]],
-        var _spec: AzureClientSpec[Self.C],
+        var _client: Slab[Optional[AzureClient[Self.RT, Self.C]]],
+        var _spec: AzureClientSpec[Self.RT, Self.C],
         _list_max_pages: Int = AZURE_LIST_MAX_PAGES,
     ):
         """INTERNAL fieldwise ctor — used by `clone()` (infallible)."""
@@ -207,12 +219,12 @@ struct AzureFs[C: Connector](FileSystem, Movable, Deinitable):
     # ---- FileSystem trait conformance ----
 
     def clone(self) -> Self:
-        """Return a fresh `AzureFs[C]` with the same container + spec and
+        """Return a fresh `AzureFs[RT, C]` with the same container + spec and
         an EMPTY (lazily-built) client slab. INFALLIBLE per the FileSystem
         trait; the AzureClient is built on the clone's FIRST read (it cannot
         be deep-copied, and the ctor is fallible)."""
-        var slab = Slab[Optional[AzureClient[Self.C]]]()
-        slab.append(Optional[AzureClient[Self.C]](None))
+        var slab = Slab[Optional[AzureClient[Self.RT, Self.C]]]()
+        slab.append(Optional[AzureClient[Self.RT, Self.C]](None))
         return Self(
             _container=self._container.copy(),
             _client=slab^,
@@ -251,7 +263,7 @@ struct AzureFs[C: Connector](FileSystem, Movable, Deinitable):
         # grown; single-threaded.
         ref slot = self._client.get_mut_interior(0)
         if not slot:
-            slot = Optional[AzureClient[Self.C]](self._spec.build())
+            slot = Optional[AzureClient[Self.RT, Self.C]](self._spec.build())
         # Defensive sentinel guard: a configured client is required to read.
         if not slot.value().is_configured():
             raise Error(
@@ -271,7 +283,7 @@ struct AzureFs[C: Connector](FileSystem, Movable, Deinitable):
         container's blob, at the same path."""
         return "az://" + self._container + "/"
 
-    def spec(self) -> AzureClientSpec[Self.C]:
+    def spec(self) -> AzureClientSpec[Self.RT, Self.C]:
         """A copy of the spec this file system builds its clients from."""
         return self._spec.copy()
 
@@ -342,7 +354,7 @@ struct AzureFs[C: Connector](FileSystem, Movable, Deinitable):
                     " a NextMarker)")
                 )
             var page = store_opt.value().list_page[
-                PerCoreAsyncRuntime[NoopSink], Self.C,
+                Self.RT, Self.C,
             ](
                 self._container,
                 prefix,
@@ -378,13 +390,13 @@ struct AzureFs[C: Connector](FileSystem, Movable, Deinitable):
         """Read `length` bytes from `offset` in `file` (an Azure blob key)
         via the Azure Blob REST GET-Range API.
 
-        Drives `AzureStore.get_range[PerCoreAsyncRuntime[NoopSink], C]`
-        through the borrowed AzureClient[C]; copies the returned
+        Drives `AzureStore.get_range[RT, C]` on the caller's reactor
+        through the owned AzureClient[RT, C]; copies the returned
         `List[UInt8]` into an owning aligned buffer (one alloc + one
         memcpy per range, dominated by network latency).
 
         # THREAD-SAFETY:
-        The borrowed AzureClient[C] is per-worker (caller-owned on the
+        The owned AzureClient[RT, C] is per-worker (caller-owned on the
         caller's stack frame). The HttpClient pool inside is per-pthread
         single-thread-access by design. NO cross-worker sharing; NO Arc;
         concurrent dispatch is safe BECAUSE each worker has its own
@@ -407,7 +419,7 @@ struct AzureFs[C: Connector](FileSystem, Movable, Deinitable):
         var end_inclusive = offset + length - Int64(1)
 
         var bytes = store_opt.value().get_range[
-            PerCoreAsyncRuntime[NoopSink], Self.C,
+            Self.RT, Self.C,
         ](
             self._container,
             file._key,
@@ -534,7 +546,7 @@ struct AzureFs[C: Connector](FileSystem, Movable, Deinitable):
         ref reactor_opt = client._inner_reactor
 
         var bytes = store_opt.value().get_range[
-            PerCoreAsyncRuntime[NoopSink], Self.C,
+            Self.RT, Self.C,
         ](
             self._container,
             path,
@@ -579,7 +591,7 @@ struct AzureFs[C: Connector](FileSystem, Movable, Deinitable):
         ref connector_opt = client._inner_connector
         ref reactor_opt = client._inner_reactor
         var page = store_opt.value().list_page[
-            PerCoreAsyncRuntime[NoopSink], Self.C,
+            Self.RT, Self.C,
         ](
             self._container,
             probe_prefix,
@@ -654,7 +666,7 @@ struct AzureFs[C: Connector](FileSystem, Movable, Deinitable):
                     " a NextMarker)")
                 )
             var page = store_opt.value().list_page[
-                PerCoreAsyncRuntime[NoopSink], Self.C,
+                Self.RT, Self.C,
             ](
                 self._container,
                 probe_prefix,
@@ -712,7 +724,7 @@ struct AzureFs[C: Connector](FileSystem, Movable, Deinitable):
         ref connector_opt = client._inner_connector
         ref reactor_opt = client._inner_reactor
         var meta = store_opt.value().head[
-            PerCoreAsyncRuntime[NoopSink], Self.C,
+            Self.RT, Self.C,
         ](
             self._container,
             path,

@@ -68,6 +68,9 @@ from azure_blob.azure_signing import (
     StaticSharedKeyProvider,
 )
 
+# The runtime the file's AzureClient, AzureFs and AzureClientSpec run on.
+comptime _RT = PerCoreAsyncRuntime[NoopSink]
+
 
 # -----------------------------------------------------------------------------
 # ScriptingHttpService — HttpService conformer with per-URL canned responses
@@ -574,14 +577,15 @@ def test_shared_key_layer_skips_empty_credential() raises:
 # -----------------------------------------------------------------------------
 
 
-def _make_configured_azure_client() raises -> AzureClient[ScriptedConnector]:
-    return AzureClient[ScriptedConnector](
+def _make_configured_azure_client() raises -> AzureClient[_RT, ScriptedConnector]:
+    return AzureClient[_RT, ScriptedConnector](
         account=String("devstoreaccount1"),
         key_b64=String(
             "VGhpcyBpcyBhIGZha2Uga2V5IGZvciB0ZXN0aW5nIDEyMzQ1Njc4OTAxMjMK"
         ),
         connector=_make_connector(),
         call_connector=_make_connector(),
+        reactor=_make_reactor(),
         config=_azurite_config(),
     )
 
@@ -601,19 +605,20 @@ def _test_credential() raises -> AzureCredential:
     )
 
 
-def _scripted_spec() raises -> AzureClientSpec[ScriptedConnector]:
+def _scripted_spec() raises -> AzureClientSpec[_RT, ScriptedConnector]:
     """The spec a clone's client is built from: the account and key of
     `_make_configured_azure_client`, over an empty scripted connection."""
-    return AzureClientSpec[ScriptedConnector](
-        _azurite_config(), _test_credential(), _make_connector_raising
+    return AzureClientSpec[_RT, ScriptedConnector](
+        _azurite_config(), _test_credential(), _make_connector_raising,
+        _make_reactor,
     )
 
 
 def test_azurefs_construct_and_container() raises:
-    """AzureFs[C] constructs from an owned AzureClient[C]; container()
+    """AzureFs[RT, C] constructs from an owned AzureClient[RT, C]; container()
     surfaces the name."""
     var client = _make_configured_azure_client()
-    var fs = AzureFs[ScriptedConnector](
+    var fs = AzureFs[_RT, ScriptedConnector](
         container=String("my-container"),
         client=client^,
         spec=_scripted_spec(),
@@ -624,7 +629,7 @@ def test_azurefs_construct_and_container() raises:
 def test_azurefs_open_returns_handle() raises:
     """AzureFs.open(key) returns an AzureFileHandle whose .key() matches."""
     var client = _make_configured_azure_client()
-    var fs = AzureFs[ScriptedConnector](
+    var fs = AzureFs[_RT, ScriptedConnector](
         container=String("c"),
         client=client^,
         spec=_scripted_spec(),
@@ -637,8 +642,8 @@ def test_azurefs_read_at_on_sentinel_raises() raises:
     """AzureFs.read_at against an OWNED SENTINEL AzureClient raises a clear
     error (the FS owns the client; the read-path lazy-build helper's
     is_configured() guard surfaces the sentinel)."""
-    var sentinel = AzureClient[ScriptedConnector]()
-    var fs = AzureFs[ScriptedConnector](
+    var sentinel = AzureClient[_RT, ScriptedConnector]()
+    var fs = AzureFs[_RT, ScriptedConnector](
         container=String("c"),
         client=sentinel^,
         spec=_scripted_spec(),
@@ -650,7 +655,7 @@ def test_azurefs_read_at_on_sentinel_raises() raises:
 
 def test_azurefs_capability_queries() raises:
     var client = _make_configured_azure_client()
-    var fs = AzureFs[ScriptedConnector](
+    var fs = AzureFs[_RT, ScriptedConnector](
         container=String("c"),
         client=client^,
         spec=_scripted_spec(),
@@ -659,8 +664,8 @@ def test_azurefs_capability_queries() raises:
     assert_true(fs.supports_random_read())
     # list + list_dir_shallow work, so a lazy Hive discovery may prune
     # partitions over AzureFs; block-blob writes are never parallel.
-    assert_true(AzureFs[ScriptedConnector].SUPPORTS_LAZY_HIVE)
-    assert_false(AzureFs[ScriptedConnector].SUPPORTS_PARALLEL_WRITES)
+    assert_true(AzureFs[_RT, ScriptedConnector].SUPPORTS_LAZY_HIVE)
+    assert_false(AzureFs[_RT, ScriptedConnector].SUPPORTS_PARALLEL_WRITES)
 
 
 def _http_200_xml(xml: String) -> List[UInt8]:
@@ -691,16 +696,17 @@ def _azure_fs_serving(var response: List[UInt8]) raises -> AzureFs[
     hermetically (no socket, no emulator)."""
     var stream = ScriptedStream.from_read_script(response.copy())
     var call_stream = ScriptedStream.from_read_script(response^)
-    var client = AzureClient[ScriptedConnector](
+    var client = AzureClient[_RT, ScriptedConnector](
         account=String("devstoreaccount1"),
         key_b64=String(
             "VGhpcyBpcyBhIGZha2Uga2V5IGZvciB0ZXN0aW5nIDEyMzQ1Njc4OTAxMjMK"
         ),
         connector=ScriptedConnector.with_stream(stream^),
         call_connector=ScriptedConnector.with_stream(call_stream^),
+        reactor=_make_reactor(),
         config=_azurite_config(),
     )
-    return AzureFs[ScriptedConnector](
+    return AzureFs[_RT, ScriptedConnector](
         container=String("c"),
         client=client^,
         spec=_scripted_spec(),
@@ -863,18 +869,19 @@ def _paged_connector_no_pages() raises -> PagedScriptedConnector:
     )
 
 
-def _paged_spec_no_pages() raises -> AzureClientSpec[PagedScriptedConnector]:
-    return AzureClientSpec[PagedScriptedConnector](
-        _azurite_config(), _test_credential(), _paged_connector_no_pages
+def _paged_spec_no_pages() raises -> AzureClientSpec[_RT, PagedScriptedConnector]:
+    return AzureClientSpec[_RT, PagedScriptedConnector](
+        _azurite_config(), _test_credential(), _paged_connector_no_pages,
+        _make_reactor,
     )
 
 
 def _azure_fs_paged(
     var pages: List[List[UInt8]], capture: ArcPointer[List[UInt8]]
-) raises -> AzureFs[PagedScriptedConnector]:
+) raises -> AzureFs[_RT, PagedScriptedConnector]:
     """An AzureFs whose per-call connector (`AzureClient._inner_connector`,
     the one `list_page` dispatches on) replays `pages` one per request."""
-    var client = AzureClient[PagedScriptedConnector](
+    var client = AzureClient[_RT, PagedScriptedConnector](
         account=String("devstoreaccount1"),
         key_b64=String(
             "VGhpcyBpcyBhIGZha2Uga2V5IGZvciB0ZXN0aW5nIDEyMzQ1Njc4OTAxMjMK"
@@ -884,9 +891,10 @@ def _azure_fs_paged(
         # empty so a mis-route surfaces rather than silently working.
         connector=PagedScriptedConnector(List[List[UInt8]](), capture),
         call_connector=PagedScriptedConnector(pages^, capture),
+        reactor=_make_reactor(),
         config=_azurite_config(),
     )
-    return AzureFs[PagedScriptedConnector](
+    return AzureFs[_RT, PagedScriptedConnector](
         container=String("c"),
         client=client^,
         spec=_paged_spec_no_pages(),
@@ -1177,7 +1185,7 @@ def _transport_error_of_read_verb(which: Int) raises -> String:
     scripted connection answers nothing (0 list, 1 read_footer, 2
     file_size), or "" if it did not raise."""
     var client = _make_configured_azure_client()
-    var fs = AzureFs[ScriptedConnector](
+    var fs = AzureFs[_RT, ScriptedConnector](
         container=String("c"),
         client=client^,
         spec=_scripted_spec(),
@@ -1216,7 +1224,7 @@ def test_azurefs_write_verbs_refused_read_only() raises:
     refuse naming the read-only file system, and pwrite_at names the
     missing parallel-write support."""
     var client = _make_configured_azure_client()
-    var fs = AzureFs[ScriptedConnector](
+    var fs = AzureFs[_RT, ScriptedConnector](
         container=String("c"),
         client=client^,
         spec=_scripted_spec(),
@@ -1238,7 +1246,7 @@ def test_azurefs_delete_is_the_trait_default() raises:
     """AzureFs does not implement delete: it inherits fs's raising
     default. A delete override must replace this row with its own."""
     var client = _make_configured_azure_client()
-    var fs = AzureFs[ScriptedConnector](
+    var fs = AzureFs[_RT, ScriptedConnector](
         container=String("c"),
         client=client^,
         spec=_scripted_spec(),
@@ -1322,9 +1330,10 @@ def _looping_connector_unused() raises -> LoopingListConnector:
     return LoopingListConnector(ArcPointer[Int](0), 1, String(""), 1)
 
 
-def _looping_spec_unused() raises -> AzureClientSpec[LoopingListConnector]:
-    return AzureClientSpec[LoopingListConnector](
-        _azurite_config(), _test_credential(), _looping_connector_unused
+def _looping_spec_unused() raises -> AzureClientSpec[_RT, LoopingListConnector]:
+    return AzureClientSpec[_RT, LoopingListConnector](
+        _azurite_config(), _test_credential(), _looping_connector_unused,
+        _make_reactor,
     )
 
 
@@ -1335,10 +1344,10 @@ comptime _TEST_PAGE_CAP: Int = 50
 
 def _azure_fs_looping(
     calls: ArcPointer[Int], end_at: Int, delimiter: String
-) raises -> AzureFs[LoopingListConnector]:
+) raises -> AzureFs[_RT, LoopingListConnector]:
     """An AzureFs whose per-call connector (the one `list_page` dials) is a
     LoopingListConnector counting into `calls`."""
-    var client = AzureClient[LoopingListConnector](
+    var client = AzureClient[_RT, LoopingListConnector](
         account=String("devstoreaccount1"),
         key_b64=String(
             "VGhpcyBpcyBhIGZha2Uga2V5IGZvciB0ZXN0aW5nIDEyMzQ1Njc4OTAxMjMK"
@@ -1349,9 +1358,10 @@ def _azure_fs_looping(
         call_connector=LoopingListConnector(
             calls, end_at, delimiter, _TEST_PAGE_CAP
         ),
+        reactor=_make_reactor(),
         config=_azurite_config(),
     )
-    var fs = AzureFs[LoopingListConnector](
+    var fs = AzureFs[_RT, LoopingListConnector](
         container=String("c"),
         client=client^,
         spec=_looping_spec_unused(),
@@ -1419,16 +1429,17 @@ def test_azurefs_list_page_cap_defaults_to_the_production_cap() raises:
     that was set: the lowered cap of the looping tests is the only change
     from production, and it travels with the file system."""
     var calls = ArcPointer[Int](0)
-    var client = AzureClient[LoopingListConnector](
+    var client = AzureClient[_RT, LoopingListConnector](
         account=String("devstoreaccount1"),
         key_b64=String(
             "VGhpcyBpcyBhIGZha2Uga2V5IGZvciB0ZXN0aW5nIDEyMzQ1Njc4OTAxMjMK"
         ),
         connector=LoopingListConnector(ArcPointer[Int](0), 0, String(""), 1),
         call_connector=LoopingListConnector(calls, 0, String(""), 1),
+        reactor=_make_reactor(),
         config=_azurite_config(),
     )
-    var fs = AzureFs[LoopingListConnector](
+    var fs = AzureFs[_RT, LoopingListConnector](
         container=String("c"),
         client=client^,
         spec=_looping_spec_unused(),
@@ -1450,16 +1461,17 @@ def test_azurefs_set_list_max_pages_refuses_a_cap_below_one() raises:
     and S3Config refuses it too: the setter raises and leaves the cap as it
     was; 1 is the smallest cap it accepts and a clone keeps it."""
     var calls = ArcPointer[Int](0)
-    var client = AzureClient[LoopingListConnector](
+    var client = AzureClient[_RT, LoopingListConnector](
         account=String("devstoreaccount1"),
         key_b64=String(
             "VGhpcyBpcyBhIGZha2Uga2V5IGZvciB0ZXN0aW5nIDEyMzQ1Njc4OTAxMjMK"
         ),
         connector=LoopingListConnector(ArcPointer[Int](0), 0, String(""), 1),
         call_connector=LoopingListConnector(calls, 0, String(""), 1),
+        reactor=_make_reactor(),
         config=_azurite_config(),
     )
-    var fs = AzureFs[LoopingListConnector](
+    var fs = AzureFs[_RT, LoopingListConnector](
         container=String("c"),
         client=client^,
         spec=_looping_spec_unused(),
