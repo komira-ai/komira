@@ -170,7 +170,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/auth_store/tests/test_api_key_store.mojo", "sha256": "d920a9373ebbeb0a56c768e7729aebdf98a67dee8f704ed0f16c78a40816debf"}
+        {"path": "src/auth_store/tests/test_api_key_store.mojo", "sha256": "d2efa279fe5a521a9ba98863af5206d88644ba1b61dab9c85e1f686c9050f895"}
       ],
       "deps": ["komira-ai/auth_store@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -199,7 +199,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/auth_store/tests/test_credential_store.mojo", "sha256": "1d7824da7e2ccc69448e77f7339b495c400be6bd1c69fe871e70217d50f06e36"}
+        {"path": "src/auth_store/tests/test_credential_store.mojo", "sha256": "9480df0fb2bad290cd337f6c0002a761005c545602c4fc01b135d1e1195ef493"}
       ],
       "deps": ["komira-ai/auth_store@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -228,7 +228,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/auth_store/tests/test_elevation_store.mojo", "sha256": "15d205df32afaa372bfa1df77980f82cf9f8d30d8b6e0f883366782366f9fa02"}
+        {"path": "src/auth_store/tests/test_elevation_store.mojo", "sha256": "146ce185025425a5edaf71f9a963da5d4f0ef5b0871041aaaf9cec74aff7c0ce"}
       ],
       "deps": ["komira-ai/auth_store@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -286,7 +286,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/auth_store/tests/test_migrations.mojo", "sha256": "5238b0e4f0827374fd3352f60fbf2f684d483212908a8a052a59c685734a6aac"}
+        {"path": "src/auth_store/tests/test_migrations.mojo", "sha256": "64ce6ae100f914ff1754ca671c2915e2c246fce600719b3748bfd3f1ec9f7c3b"}
       ],
       "deps": ["komira-ai/auth_store@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -315,7 +315,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/auth_store/tests/test_second_factor_store.mojo", "sha256": "d5a25b0730745524427ac412a56840ad769ca730aa2f3f6fc9c64648b86395d3"}
+        {"path": "src/auth_store/tests/test_second_factor_store.mojo", "sha256": "9bff118c7d56427e3effdc60a497b33291a725d35832e08e863935dd17229ce4"}
       ],
       "deps": ["komira-ai/auth_store@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -344,7 +344,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/auth_store/tests/test_session_policy_store.mojo", "sha256": "4028b7fd134a94cf45fe11b53d813f9fe1c2b59ffcda3581e2570d1d558109cd"}
+        {"path": "src/auth_store/tests/test_session_policy_store.mojo", "sha256": "909ed69ba51d7e9637a19f5d82eea68946b5b0d26aa24561d889d4acda98ae4f"}
       ],
       "deps": ["komira-ai/auth_store@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -373,7 +373,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/auth_store/tests/test_session_store.mojo", "sha256": "f5e2175af316a59ca74a560cfe83b29f30ae2e1af3957afd9576342fe579b6e5"}
+        {"path": "src/auth_store/tests/test_session_store.mojo", "sha256": "cb2d686b80662171ce2981fdf67a8d3164e66198ac9227179baaa562cd10ed99"}
       ],
       "deps": ["komira-ai/auth_store@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -1152,7 +1152,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/auth_store/tests/test_api_key_store.mojo", "sha256": "d920a9373ebbeb0a56c768e7729aebdf98a67dee8f704ed0f16c78a40816debf"}
+        {"path": "src/auth_store/tests/test_api_key_store.mojo", "sha256": "d2efa279fe5a521a9ba98863af5206d88644ba1b61dab9c85e1f686c9050f895"}
       ],
       "deps": ["komira-ai/auth_store@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -1181,7 +1181,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/auth_store/tests/test_credential_store.mojo", "sha256": "1d7824da7e2ccc69448e77f7339b495c400be6bd1c69fe871e70217d50f06e36"}
+        {"path": "src/auth_store/tests/test_credential_store.mojo", "sha256": "9480df0fb2bad290cd337f6c0002a761005c545602c4fc01b135d1e1195ef493"}
       ],
       "deps": ["komira-ai/auth_store@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -1210,7 +1210,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/auth_store/tests/test_elevation_store.mojo", "sha256": "15d205df32afaa372bfa1df77980f82cf9f8d30d8b6e0f883366782366f9fa02"}
+        {"path": "src/auth_store/tests/test_elevation_store.mojo", "sha256": "146ce185025425a5edaf71f9a963da5d4f0ef5b0871041aaaf9cec74aff7c0ce"}
       ],
       "deps": ["komira-ai/auth_store@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -1268,7 +1268,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/auth_store/tests/test_migrations.mojo", "sha256": "5238b0e4f0827374fd3352f60fbf2f684d483212908a8a052a59c685734a6aac"}
+        {"path": "src/auth_store/tests/test_migrations.mojo", "sha256": "64ce6ae100f914ff1754ca671c2915e2c246fce600719b3748bfd3f1ec9f7c3b"}
       ],
       "deps": ["komira-ai/auth_store@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -1297,7 +1297,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/auth_store/tests/test_second_factor_store.mojo", "sha256": "d5a25b0730745524427ac412a56840ad769ca730aa2f3f6fc9c64648b86395d3"}
+        {"path": "src/auth_store/tests/test_second_factor_store.mojo", "sha256": "9bff118c7d56427e3effdc60a497b33291a725d35832e08e863935dd17229ce4"}
       ],
       "deps": ["komira-ai/auth_store@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -1326,7 +1326,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/auth_store/tests/test_session_policy_store.mojo", "sha256": "4028b7fd134a94cf45fe11b53d813f9fe1c2b59ffcda3581e2570d1d558109cd"}
+        {"path": "src/auth_store/tests/test_session_policy_store.mojo", "sha256": "909ed69ba51d7e9637a19f5d82eea68946b5b0d26aa24561d889d4acda98ae4f"}
       ],
       "deps": ["komira-ai/auth_store@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -1355,7 +1355,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/auth_store/tests/test_session_store.mojo", "sha256": "f5e2175af316a59ca74a560cfe83b29f30ae2e1af3957afd9576342fe579b6e5"}
+        {"path": "src/auth_store/tests/test_session_store.mojo", "sha256": "cb2d686b80662171ce2981fdf67a8d3164e66198ac9227179baaa562cd10ed99"}
       ],
       "deps": ["komira-ai/auth_store@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -2131,7 +2131,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/auth_store/tests/test_api_key_store.mojo", "sha256": "d920a9373ebbeb0a56c768e7729aebdf98a67dee8f704ed0f16c78a40816debf"}
+        {"path": "src/auth_store/tests/test_api_key_store.mojo", "sha256": "d2efa279fe5a521a9ba98863af5206d88644ba1b61dab9c85e1f686c9050f895"}
       ],
       "deps": ["komira-ai/auth_store@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -2160,7 +2160,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/auth_store/tests/test_credential_store.mojo", "sha256": "1d7824da7e2ccc69448e77f7339b495c400be6bd1c69fe871e70217d50f06e36"}
+        {"path": "src/auth_store/tests/test_credential_store.mojo", "sha256": "9480df0fb2bad290cd337f6c0002a761005c545602c4fc01b135d1e1195ef493"}
       ],
       "deps": ["komira-ai/auth_store@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -2189,7 +2189,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/auth_store/tests/test_elevation_store.mojo", "sha256": "15d205df32afaa372bfa1df77980f82cf9f8d30d8b6e0f883366782366f9fa02"}
+        {"path": "src/auth_store/tests/test_elevation_store.mojo", "sha256": "146ce185025425a5edaf71f9a963da5d4f0ef5b0871041aaaf9cec74aff7c0ce"}
       ],
       "deps": ["komira-ai/auth_store@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -2247,7 +2247,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/auth_store/tests/test_migrations.mojo", "sha256": "5238b0e4f0827374fd3352f60fbf2f684d483212908a8a052a59c685734a6aac"}
+        {"path": "src/auth_store/tests/test_migrations.mojo", "sha256": "64ce6ae100f914ff1754ca671c2915e2c246fce600719b3748bfd3f1ec9f7c3b"}
       ],
       "deps": ["komira-ai/auth_store@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -2276,7 +2276,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/auth_store/tests/test_second_factor_store.mojo", "sha256": "d5a25b0730745524427ac412a56840ad769ca730aa2f3f6fc9c64648b86395d3"}
+        {"path": "src/auth_store/tests/test_second_factor_store.mojo", "sha256": "9bff118c7d56427e3effdc60a497b33291a725d35832e08e863935dd17229ce4"}
       ],
       "deps": ["komira-ai/auth_store@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -2305,7 +2305,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/auth_store/tests/test_session_policy_store.mojo", "sha256": "4028b7fd134a94cf45fe11b53d813f9fe1c2b59ffcda3581e2570d1d558109cd"}
+        {"path": "src/auth_store/tests/test_session_policy_store.mojo", "sha256": "909ed69ba51d7e9637a19f5d82eea68946b5b0d26aa24561d889d4acda98ae4f"}
       ],
       "deps": ["komira-ai/auth_store@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -2334,7 +2334,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/auth_store/tests/test_session_store.mojo", "sha256": "f5e2175af316a59ca74a560cfe83b29f30ae2e1af3957afd9576342fe579b6e5"}
+        {"path": "src/auth_store/tests/test_session_store.mojo", "sha256": "cb2d686b80662171ce2981fdf67a8d3164e66198ac9227179baaa562cd10ed99"}
       ],
       "deps": ["komira-ai/auth_store@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [

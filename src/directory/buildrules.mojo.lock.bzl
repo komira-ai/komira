@@ -344,7 +344,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/directory/tests/test_guard_races.mojo", "sha256": "6e0bfe4577b092d9aaf6614b3fc7fd814fef8b14c7e98d4322c60c62ee087f3b"}
+        {"path": "src/directory/tests/test_guard_races.mojo", "sha256": "75394767f20420ed01f2aeaead4c27d8b2db263d6fee795dc5c2399dc351df70"}
       ],
       "deps": ["komira-ai/directory@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -373,7 +373,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/directory/tests/test_invites_sqlite.mojo", "sha256": "675bc7ca84734b37b459d9acc1f66aceefc3faf4a3746d655362a8b576745083"}
+        {"path": "src/directory/tests/test_invites_sqlite.mojo", "sha256": "cd27e97044c3d3b227ca77a2a9da94b26c5ae7eacb52961b36ddcbe82eca4215"}
       ],
       "deps": ["komira-ai/directory@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -402,7 +402,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/directory/tests/test_principals_sqlite.mojo", "sha256": "b5501f1d6d93a1f16380e9e9c1f859518be285505f0cda8ac01e725ee0340caf"}
+        {"path": "src/directory/tests/test_principals_sqlite.mojo", "sha256": "3671162575eab249e9fd79a544deb881c4d857876c8a4080904527eee6b99592"}
       ],
       "deps": ["komira-ai/directory@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -431,7 +431,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/directory/tests/test_store_sqlite.mojo", "sha256": "be1cb7e623e192192fac0e91afcff8732e3bbbdee438e5c955e77a8d50334a9a"}
+        {"path": "src/directory/tests/test_store_sqlite.mojo", "sha256": "293af0c7892579742c564d6c97086fc5f759031ae639fb99200feb302b8bafe5"}
       ],
       "deps": ["komira-ai/directory@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -1153,7 +1153,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/directory/tests/test_guard_races.mojo", "sha256": "6e0bfe4577b092d9aaf6614b3fc7fd814fef8b14c7e98d4322c60c62ee087f3b"}
+        {"path": "src/directory/tests/test_guard_races.mojo", "sha256": "75394767f20420ed01f2aeaead4c27d8b2db263d6fee795dc5c2399dc351df70"}
       ],
       "deps": ["komira-ai/directory@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -1182,7 +1182,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/directory/tests/test_invites_sqlite.mojo", "sha256": "675bc7ca84734b37b459d9acc1f66aceefc3faf4a3746d655362a8b576745083"}
+        {"path": "src/directory/tests/test_invites_sqlite.mojo", "sha256": "cd27e97044c3d3b227ca77a2a9da94b26c5ae7eacb52961b36ddcbe82eca4215"}
       ],
       "deps": ["komira-ai/directory@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -1211,7 +1211,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/directory/tests/test_principals_sqlite.mojo", "sha256": "b5501f1d6d93a1f16380e9e9c1f859518be285505f0cda8ac01e725ee0340caf"}
+        {"path": "src/directory/tests/test_principals_sqlite.mojo", "sha256": "3671162575eab249e9fd79a544deb881c4d857876c8a4080904527eee6b99592"}
       ],
       "deps": ["komira-ai/directory@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -1240,7 +1240,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/directory/tests/test_store_sqlite.mojo", "sha256": "be1cb7e623e192192fac0e91afcff8732e3bbbdee438e5c955e77a8d50334a9a"}
+        {"path": "src/directory/tests/test_store_sqlite.mojo", "sha256": "293af0c7892579742c564d6c97086fc5f759031ae639fb99200feb302b8bafe5"}
       ],
       "deps": ["komira-ai/directory@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -1959,7 +1959,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/directory/tests/test_guard_races.mojo", "sha256": "6e0bfe4577b092d9aaf6614b3fc7fd814fef8b14c7e98d4322c60c62ee087f3b"}
+        {"path": "src/directory/tests/test_guard_races.mojo", "sha256": "75394767f20420ed01f2aeaead4c27d8b2db263d6fee795dc5c2399dc351df70"}
       ],
       "deps": ["komira-ai/directory@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -1988,7 +1988,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/directory/tests/test_invites_sqlite.mojo", "sha256": "675bc7ca84734b37b459d9acc1f66aceefc3faf4a3746d655362a8b576745083"}
+        {"path": "src/directory/tests/test_invites_sqlite.mojo", "sha256": "cd27e97044c3d3b227ca77a2a9da94b26c5ae7eacb52961b36ddcbe82eca4215"}
       ],
       "deps": ["komira-ai/directory@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -2017,7 +2017,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/directory/tests/test_principals_sqlite.mojo", "sha256": "b5501f1d6d93a1f16380e9e9c1f859518be285505f0cda8ac01e725ee0340caf"}
+        {"path": "src/directory/tests/test_principals_sqlite.mojo", "sha256": "3671162575eab249e9fd79a544deb881c4d857876c8a4080904527eee6b99592"}
       ],
       "deps": ["komira-ai/directory@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -2046,7 +2046,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/directory/tests/test_store_sqlite.mojo", "sha256": "be1cb7e623e192192fac0e91afcff8732e3bbbdee438e5c955e77a8d50334a9a"}
+        {"path": "src/directory/tests/test_store_sqlite.mojo", "sha256": "293af0c7892579742c564d6c97086fc5f759031ae639fb99200feb302b8bafe5"}
       ],
       "deps": ["komira-ai/directory@0.1.0#mojo1.1.0/lib", "komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [

@@ -135,8 +135,7 @@ GRAPH_JSON = r'''{
       "root": "src/db/src/db",
       "srcs": [
         {"path": "src/db/src/db/__init__.mojo", "sha256": "6fb008579683b821d52cae4e92b8c92058fd3038630c0f648edb7fab11139951"},
-        {"path": "src/db/src/db/blocking.mojo", "sha256": "fa40d7561ea77c17c1aff4dc519631f97066a676ffad796d03e0953de619b647"},
-        {"path": "src/db/src/db/database.mojo", "sha256": "e955b4e9c935ae7b6331e331add9825ded4e773d9bea4007d9a9f7d5f6853344"},
+        {"path": "src/db/src/db/database.mojo", "sha256": "7e03d06e87be8cf7eb46d9c58ad55c0a0249012c455492bd78ce6e4d6ed8034d"},
         {"path": "src/db/src/db/db_row.mojo", "sha256": "8e4e8c560d74cd57bb0cc68dd8256c3d744a2409d1007500715d83d9a0eed0b7"},
         {"path": "src/db/src/db/db_schema.mojo", "sha256": "56f63918a1f3ae3892704bb2f0c913fa3f5916a5826103d9c1b2be0e7b731373"},
         {"path": "src/db/src/db/db_storable.mojo", "sha256": "5f63716a744bc624fedc2d4a0d2a94d5c1dfbb225904d4da473828b7c1f224a2"},
@@ -401,7 +400,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/db/tests/test_store_blocking.mojo", "sha256": "558f49f74221e19451debf1cad1edcd5c83d3a3fc8638f17b008b3353a32d09d"}
+        {"path": "src/db/tests/test_store_blocking.mojo", "sha256": "9e15161aad1fedeef3a0fbcf36a193e2f89ab74d8cb96e5dc9730b9181834327"}
       ],
       "deps": ["komira-ai/db@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -835,8 +834,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "root": "src/db/src/db",
       "srcs": [
         {"path": "src/db/src/db/__init__.mojo", "sha256": "6fb008579683b821d52cae4e92b8c92058fd3038630c0f648edb7fab11139951"},
-        {"path": "src/db/src/db/blocking.mojo", "sha256": "fa40d7561ea77c17c1aff4dc519631f97066a676ffad796d03e0953de619b647"},
-        {"path": "src/db/src/db/database.mojo", "sha256": "e955b4e9c935ae7b6331e331add9825ded4e773d9bea4007d9a9f7d5f6853344"},
+        {"path": "src/db/src/db/database.mojo", "sha256": "7e03d06e87be8cf7eb46d9c58ad55c0a0249012c455492bd78ce6e4d6ed8034d"},
         {"path": "src/db/src/db/db_row.mojo", "sha256": "8e4e8c560d74cd57bb0cc68dd8256c3d744a2409d1007500715d83d9a0eed0b7"},
         {"path": "src/db/src/db/db_schema.mojo", "sha256": "56f63918a1f3ae3892704bb2f0c913fa3f5916a5826103d9c1b2be0e7b731373"},
         {"path": "src/db/src/db/db_storable.mojo", "sha256": "5f63716a744bc624fedc2d4a0d2a94d5c1dfbb225904d4da473828b7c1f224a2"},
@@ -1101,7 +1099,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/db/tests/test_store_blocking.mojo", "sha256": "558f49f74221e19451debf1cad1edcd5c83d3a3fc8638f17b008b3353a32d09d"}
+        {"path": "src/db/tests/test_store_blocking.mojo", "sha256": "9e15161aad1fedeef3a0fbcf36a193e2f89ab74d8cb96e5dc9730b9181834327"}
       ],
       "deps": ["komira-ai/db@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -1532,8 +1530,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "root": "src/db/src/db",
       "srcs": [
         {"path": "src/db/src/db/__init__.mojo", "sha256": "6fb008579683b821d52cae4e92b8c92058fd3038630c0f648edb7fab11139951"},
-        {"path": "src/db/src/db/blocking.mojo", "sha256": "fa40d7561ea77c17c1aff4dc519631f97066a676ffad796d03e0953de619b647"},
-        {"path": "src/db/src/db/database.mojo", "sha256": "e955b4e9c935ae7b6331e331add9825ded4e773d9bea4007d9a9f7d5f6853344"},
+        {"path": "src/db/src/db/database.mojo", "sha256": "7e03d06e87be8cf7eb46d9c58ad55c0a0249012c455492bd78ce6e4d6ed8034d"},
         {"path": "src/db/src/db/db_row.mojo", "sha256": "8e4e8c560d74cd57bb0cc68dd8256c3d744a2409d1007500715d83d9a0eed0b7"},
         {"path": "src/db/src/db/db_schema.mojo", "sha256": "56f63918a1f3ae3892704bb2f0c913fa3f5916a5826103d9c1b2be0e7b731373"},
         {"path": "src/db/src/db/db_storable.mojo", "sha256": "5f63716a744bc624fedc2d4a0d2a94d5c1dfbb225904d4da473828b7c1f224a2"},
@@ -1798,7 +1795,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/db/tests/test_store_blocking.mojo", "sha256": "558f49f74221e19451debf1cad1edcd5c83d3a3fc8638f17b008b3353a32d09d"}
+        {"path": "src/db/tests/test_store_blocking.mojo", "sha256": "9e15161aad1fedeef3a0fbcf36a193e2f89ab74d8cb96e5dc9730b9181834327"}
       ],
       "deps": ["komira-ai/db@0.1.0#mojo1.1.0/lib"],
       "natives": [
