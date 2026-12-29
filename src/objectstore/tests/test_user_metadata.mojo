@@ -261,7 +261,7 @@ def test_a_content_type_a_header_cannot_carry_is_refused() raises:
     )
     assert_equal(
         type_refusal("text/été"),
-        String("StoreError[MALFORMED] content type: the value has the byte 0xc3 at 6; a value is printable US-ASCII and tab"),
+        String("StoreError[MALFORMED] content type: the value has the byte 0xc3 at 5; a value is printable US-ASCII and tab"),
     )
     assert_equal(kind(Error(type_refusal(with_byte("a/b", 0x7F)))), Int(STORE_ERR_MALFORMED))
     assert_equal(kind(Error(type_refusal(with_byte("a/b", 0x00)))), Int(STORE_ERR_MALFORMED))
