@@ -137,7 +137,7 @@ fn mojo() *const profiles.Profile {
 
 /// The refusals of `cat` with `list`, checked as the tree of `profile`, under the display `d`.
 fn refusalsFor(a: std.mem.Allocator, profile: *const profiles.Profile, cat: []const u8, list: []const tasks.Task) ![]const []const u8 {
-    const r = try tasks.check(a, profile, "d", "c.json", cat, list, &.{});
+    const r = try tasks.check(a, profile, "d", "c.json", cat, list);
     return r.refusals;
 }
 
@@ -218,7 +218,7 @@ test "a catalogue and task directories that agree pass, and the report names eac
         .{ .name = "probe_native.error.txt", .data = "ParseError: no\n" },
         .{ .name = "probe_native.py", .data = "raise SystemExit\n" },
     });
-    const r = try tasks.check(arena.allocator(), python(), "d", "c.json", CAT_BOTH, &.{ ONE, two }, &.{});
+    const r = try tasks.check(arena.allocator(), python(), "d", "c.json", CAT_BOTH, &.{ ONE, two });
     try t.expectEqual(@as(usize, 0), r.refusals.len);
     try t.expectEqualStrings("1-read-csv-file works\n2-write-csv partial\n" ++
         "rank 1 read-csv-file: sql not-shown, python works, typescript not-shown, mojo not-shown\n" ++
@@ -232,7 +232,7 @@ test "a catalogue and task directories that agree pass, and the report names eac
 test "a typescript tree passes, and the report names each directory by its typescript status" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
-    const r = try tasks.check(arena.allocator(), typescript(), "d", "c.json", CAT_TS_ONE, &.{holding("1-read-csv-file", &TS_FILES)}, &.{});
+    const r = try tasks.check(arena.allocator(), typescript(), "d", "c.json", CAT_TS_ONE, &.{holding("1-read-csv-file", &TS_FILES)});
     try t.expectEqual(@as(usize, 0), r.refusals.len);
     try t.expectEqualStrings("1-read-csv-file works\n" ++
         "rank 1 read-csv-file: sql not-shown, python works, typescript works, mojo not-shown\n" ++
@@ -247,7 +247,7 @@ test "a form with no tab counts as its own status and shows no folder" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const cat = comptime catalogue(row("1", "read-csv-file", Q1, "works", forms(NT_SQL, W, NS_TS, NS_MOJO)), R2_PY);
-    const r = try tasks.check(arena.allocator(), python(), "d", "c.json", cat, &.{ ONE, holding("2-write-csv", &PARTIAL) }, &.{});
+    const r = try tasks.check(arena.allocator(), python(), "d", "c.json", cat, &.{ ONE, holding("2-write-csv", &PARTIAL) });
     try t.expectEqual(@as(usize, 0), r.refusals.len);
     try t.expect(std.mem.indexOf(u8, r.report, "rank 1 read-csv-file: sql no-tab, python works, typescript not-shown, mojo not-shown\n") != null);
     try t.expect(std.mem.indexOf(u8, r.report, "sql: works 0, partial 0, not-shown 1, no-tab 1\n") != null);
@@ -256,7 +256,7 @@ test "a form with no tab counts as its own status and shows no folder" {
 test "a profile with no tree and no task directory passes with the report of the entries and counts alone" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
-    const r = try tasks.check(arena.allocator(), mojo(), "d", "c.json", CATALOGUE, &.{}, &.{});
+    const r = try tasks.check(arena.allocator(), mojo(), "d", "c.json", CATALOGUE, &.{});
     try t.expectEqual(@as(usize, 0), r.refusals.len);
     try t.expectEqualStrings("rank 1 read-csv-file: sql not-shown, python works, typescript not-shown, mojo not-shown\n" ++
         "rank 2 write-csv: sql not-shown, python not-shown, typescript partial, mojo not-shown\n" ++
@@ -276,7 +276,7 @@ test "a python partial folder with probes passes while its entry works through t
         .{ .name = "probe_native.error.txt", .data = "ParseError: no\n" },
         .{ .name = "probe_native.py", .data = "raise SystemExit\n" },
     });
-    const r = try tasks.check(arena.allocator(), python(), "d", "c.json", CAT_TS, &.{ ONE, two }, &.{});
+    const r = try tasks.check(arena.allocator(), python(), "d", "c.json", CAT_TS, &.{ ONE, two });
     try t.expectEqual(@as(usize, 0), r.refusals.len);
     try t.expect(std.mem.startsWith(u8, r.report, "1-read-csv-file works\n2-write-csv partial\n"));
     try t.expect(std.mem.indexOf(u8, r.report, "rank 2 write-csv: sql not-shown, python partial, typescript works, mojo not-shown\n") != null);
@@ -752,7 +752,7 @@ test "every refusal is reported, and a refused check reports no directory" {
     defer arena.deinit();
     const no_link = "# How do I read a CSV file?\n\nWhat it prints: " ++ LINK_EXPECTED ++ "\n";
     const one = holding("1-read-csv-file", &.{ FILES[0], FILES[1], .{ .name = "page.md", .data = no_link } });
-    const r = try tasks.check(arena.allocator(), python(), "d", "c.json", CATALOGUE, &.{ one, good("3-read-excel") }, &.{});
+    const r = try tasks.check(arena.allocator(), python(), "d", "c.json", CATALOGUE, &.{ one, good("3-read-excel") });
     try t.expectEqual(@as(usize, 2), r.refusals.len);
     try t.expectEqualStrings("d/1-read-csv-file/page.md: example.py is a file every task page shows and no link [example.py](example.py) names it", r.refusals[0]);
     try t.expectEqualStrings("d/3-read-excel: rank 3 is a gap, which has no example", r.refusals[1]);

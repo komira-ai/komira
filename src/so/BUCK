@@ -458,6 +458,7 @@ mojo_shared_lib(
         "komira//tools/build/package/libkomira:",
         "//node:",
         "//python:",
+        "//python/docs/sql_tasks:",
         "//python/tests:",
         "//src/komira:",
         "//src/sql_shell:",

@@ -2,14 +2,19 @@
 
 Write the function as a built-in SQL function in `SELECT`, `WHERE` or an aggregate, and the engine runs it over every value of the column. A function of your own is not available yet, so this form is partial.
 
-The statements are [example.sql](example.sql), and [expected_output.txt](expected_output.txt) is what they printed when the Python package still ran SQL text. The package runs frames only now: SQL text runs in the SQL shell, `komira-sql` ([src/sql_shell](../../../../src/sql_shell/README.md#the-program)), which does not run these pages yet.
+The statements are [example.sql](example.sql), and [expected_output.txt](expected_output.txt) is what the SQL shell, `komira-sql` ([src/sql_shell](../../../../src/sql_shell/README.md#the-program)), prints for them: komira's tests run them with it and hold its output to that file, byte for byte.
+
+To run the statements:
+
+1. Save [example.sql](example.sql) in an empty folder.
+2. In that folder, run `komira-sql -f example.sql`.
 
 ## Notes
 
 - The input file is made in the example itself: `COPY (<query of literal rows>) TO 'items.csv' (FORMAT csv, HEADER true)` writes one file and answers one column, `Count`, with the number of rows it wrote (3).
 - A function of a column is an expression: `upper(name)`, `length(name)`, `replace(name, 'a', '4')`, `abs(qty - 10)`, `price * 2` and `CASE WHEN ... END` each give one value per row. The same expression can sit in `WHERE`, as in `WHERE length(name) > 2`, or inside an aggregate, as in `sum(abs(qty - 10))`.
 - Pick the built-in function that does what your function does. The ones the engine has are the scalar functions of DuckDB that its function table lists, such as `lower`, `trim`, `substr`, `concat`, `sqrt`, `power` and `round(x)`.
-- What is missing is a function of your own. A name that is not a built-in is refused by name, and `probe_user_function.sql` beside this page calls `shout(name)` and must fail with the line in `probe_user_function.error.txt`: the engine says no function is declared under that name. SQL has no statement that declares a function of your own today; calling one from SQL is komira-ai/komira#2330.
+- What is missing is a function of your own. A name that is not a built-in is refused by name, and `probe_user_function.sql` beside this page calls `shout(name)` and must fail with the refusal in `probe_user_function.error.txt`: the engine says no function is declared under that name. SQL has no statement that declares a function of your own today; calling one from SQL is komira-ai/komira#2330.
 - `round(x, digits)` is refused by name: only `round(x)` runs.
 - The day the probe runs to the end, this page's check goes red, and the page and the catalogue status change with it.
 - Every value the example prints is an integer or a string. A float would print as `7.0`, and `CAST(<float> AS VARCHAR)` is refused by name today, so the example's numbers are whole: prices are in cents, and `sqrt` is left out because it gives a float.

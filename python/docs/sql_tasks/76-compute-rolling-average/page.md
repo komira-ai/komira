@@ -2,7 +2,12 @@
 
 Average over a window of rows: `avg(sales) OVER (ORDER BY day_no ROWS BETWEEN 2 PRECEDING AND CURRENT ROW)` is the mean of each row and the two rows before it.
 
-The statements are [example.sql](example.sql), and [expected_output.txt](expected_output.txt) is what they printed when the Python package still ran SQL text. The package runs frames only now: SQL text runs in the SQL shell, `komira-sql` ([src/sql_shell](../../../../src/sql_shell/README.md#the-program)), which does not run these pages yet.
+The statements are [example.sql](example.sql), and [expected_output.txt](expected_output.txt) is what the SQL shell, `komira-sql` ([src/sql_shell](../../../../src/sql_shell/README.md#the-program)), prints for them: komira's tests run them with it and hold its output to that file, byte for byte.
+
+To run the statements:
+
+1. Save [example.sql](example.sql) in an empty folder.
+2. In that folder, run `komira-sql -f example.sql`.
 
 ## Notes
 

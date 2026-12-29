@@ -64,10 +64,10 @@ var out = scan_parquet("trips.parquet").filter(col("fare") > 10).collect()
 SQL. A user sends SQL text to the SQL process; how (its protocol and command line) is defined by
 the endpoint design.
 
-In the end state there is no `Session.sql`, `session.sql(...)` or `run_sql` in any SDK. Today
-the Python SDK has them: `Session.sql` in `python/komira/_session.py`, over a `run_sql` helper in
-`python/komira/_run.py`. The TypeScript package (`node/`) and the Mojo SDK (`src/komira`) have
-none.
+In the end state there is no `Session.sql`, `session.sql(...)` or `run_sql` in any SDK. The
+Python SDK no longer has `Session.sql` or the `run_sql` helper behind it, and the TypeScript package
+(`node/`) and the Mojo SDK (`src/komira`) have none, so no SDK takes SQL text: SQL text runs in the
+SQL process.
 
 ### 1.3 The C API after the change
 
@@ -203,6 +203,12 @@ Other SQL-driven suites move with their subject:
   its `shell_gaps.tsv`, which the shell door holds to the shell's refusal, and only those run through
   the run_sql door. Both doors read the same DuckDB answer files, so no target holds libkomira's directory and the engine. Its case
   list and DuckDB answers are unchanged.
+- The SQL task tree (`python/docs/sql_tasks`, the SQL form of the pages of
+  [task_examples_languages.md](task_examples_languages.md)) is run by the SQL process: each
+  folder's `example.sql` and each probe is a target of `sql_task_examples`
+  (`src/sql_shell/task_examples.bzl`), which runs `komira-sql -f example.sql` over a copy of the
+  file in an empty folder and holds its output to `expected_output.txt`, or, for a probe, its
+  refusal to `probe_<name>.error.txt`, byte for byte.
 - Benchmarks: the TPC-H and h2o query text (`src/bench_corpus`) stays as data. `bench_plans`
   feeds each query to the SQL library at build time and stores its plan; the komira arm of
   `src/sql_shell/bench_runner` (`StoredPlanArm`, `--plans`) runs the stored plan of each
@@ -221,9 +227,9 @@ Other SQL-driven suites move with their subject:
 | `src/so` | the exports of `src/so/abi/komira.tsv`, SQL helpers in `sources.mojo` and `bindings.mojo`, a dependency on `//src/sql` | plan-only exports; the `//src/sql` dependency removed |
 | `src/plan_wire`, `src/plan_proto` | shared | shared; gain the remote-source scan (a location and a `WireSourceAccess`), the lazy Hive scan and partition columns on write |
 | `src/optimizer`, `src/plan_ir`, `src/plan_expr`, `src/lowering` | shared | unchanged |
-| `python/komira` | `Session.sql`, `register_parquet`, `register_csv`, `register_json`, `register`, `add_sql_binding`, `ParseError`, `BindError`, `_run.run_sql` | frames only; sources by `komira.files` in readers; the SQL error classes are removed |
+| `python/komira` | done: `Session.sql`, `register_parquet`, `register_csv`, `register_json`, `register`, `add_sql_binding`, `ParseError`, `BindError` and `_run.run_sql` were removed | frames only; sources by `komira.files` in readers; the SQL error classes are removed |
 | `node/` | done: `Session.sql`, `registerParquet`, `registerCsv`, `registerNdjson`, `addSqlBinding` and the addon's SQL calls were removed; the package is a frame API over the plan-door addon calls | frames only |
-| `src/komira` (Mojo SDK) | `Session.sql`, `add_sql_binding`, `_lib.run_sql` | frames only; verbs added |
+| `src/komira` (Mojo SDK) | done: `Session.sql`, `add_sql_binding` and `_lib.run_sql` were removed | frames only; verbs added |
 | the conformance corpus package | visible to the SQL process's package (the Node runner is deleted) | visible to the SQL process's package |
 
 ### 2.5 Shipping

@@ -70,6 +70,9 @@ line it does not take exits 2, naming what it refused. Configuration is flags on
 directory goes where the platform's temporary directory is (TMPDIR on POSIX). On a libkomira older
 than ABI 1.12 a Ctrl-C does not stop a running query: it is counted, and stops the statements after it.
 
+The SQL task examples of `python/docs/sql_tasks` run with this program, each example's output held
+to its page's `expected_output.txt` (`task_examples.bzl`).
+
 ## Examples
 
 Every example below runs as a test when the package is built, against libkomira.

@@ -2,7 +2,12 @@
 
 Name the delimiter, `read_csv('<file>', delim = '|')`, read a file with no header line with `read_csv('<file>', header = false)`, and skip the lines above the header with `read_csv('<file>', skip = n)`.
 
-The statements are [example.sql](example.sql), and [expected_output.txt](expected_output.txt) is what they printed when the Python package still ran SQL text. The package runs frames only now: SQL text runs in the SQL shell, `komira-sql` ([src/sql_shell](../../../../src/sql_shell/README.md#the-program)), which does not run these pages yet.
+The statements are [example.sql](example.sql), and [expected_output.txt](expected_output.txt) is what the SQL shell, `komira-sql` ([src/sql_shell](../../../../src/sql_shell/README.md#the-program)), prints for them: komira's tests run them with it and hold its output to that file, byte for byte.
+
+To run the statements:
+
+1. Save [example.sql](example.sql) in an empty folder.
+2. In that folder, run `komira-sql -f example.sql`.
 
 ## Notes
 

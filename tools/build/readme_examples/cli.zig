@@ -44,19 +44,13 @@
 //!         exit 1. --out is required, and at least one member.
 //!     tool tasks-check --profile <name> --catalogue <catalogue.json>
 //!                      --catalogue-display <name> --root <dir> --out <file>
-//!                      [--shared <name>=<file>]...
 //!         The check of the common-task pages (tasks.zig): the catalogue,
 //!         and each subdirectory of --root as a task directory of the tree of
 //!         the profile --profile names (profiles.zig: sql, python,
 //!         typescript or mojo; files at the top of --root are not read).
 //!         Refusals name the catalogue --catalogue-display and the task files
 //!         under the profile's tree (`python/docs/tasks`). A profile with no
-//!         tree has no task directories to check: exit 2. Each --shared is a
-//!         file every page of the tree shows that lives outside the task
-//!         directories (`run_sql.py` of sql), <name> as the profile names it
-//!         and <file> read here; the profile's `shared` (profiles.zig) are
-//!         exactly the names given, each once, or the usage is refused (exit
-//!         2). Passing, writes to
+//!         tree has no task directories to check: exit 2. Passing, writes to
 //!         --out the report of tasks.zig: `<directory> <form status>` per
 //!         task directory, in name order, a line per entry with its status in
 //!         each form, and a line of counts per profile (exit 0); refused,
@@ -64,6 +58,20 @@
 //!         The build runs it on docs/tasks/catalogue.json and each tree
 //!         (`:pages` of python/docs/tasks/BUCK, python/docs/sql_tasks/BUCK
 //!         and node/docs/tasks/BUCK).
+//!     tool run-sql-task --program <komira-sql> --libkomira <libkomira>
+//!                       --tree <dir> --display <tree name> --scratch <dir> --out <file>
+//!                       (--task <rank>-<slug> | --probe <rank>-<slug>/<name>)
+//!                       [--expect-failure <line>]
+//!         One example or probe of the SQL task tree, run by the SQL shell
+//!         from a new empty folder under --scratch and judged (sql_task.zig):
+//!         an example must exit 0 printing its expected_output.txt, a probe
+//!         must be refused (exit 1) writing its probe_<name>.error.txt to
+//!         stderr, each byte for byte. Passing, writes `passed` to --out
+//!         (exit 0); refused, prints the detail and the verdict's line (exit
+//!         1). With --expect-failure, it passes only when the verdict is that
+//!         line, and writes `FAILED AS EXPECTED: <line>`. The build runs it
+//!         for each example and probe of python/docs/sql_tasks
+//!         (src/sql_shell/task_examples.bzl).
 //!
 //! A flag is `--name value` or `--name=value`.
 //! Everything goes to stdout.
@@ -78,6 +86,7 @@ const link = @import("link.zig");
 const tasks = @import("tasks.zig");
 const profiles = @import("profiles.zig");
 const expect_failure = @import("expect_failure.zig");
+const sql_task = @import("sql_task.zig");
 const Allocator = std.mem.Allocator;
 
 /// What the process does: its exit status and the bytes it prints (main.zig
@@ -90,7 +99,8 @@ const USAGE = "usage: tool generate --readme F --display NAME --package NAME --l
     "       tool link --readme F --display NAME --out F\n" ++
     "       tool link-check --readme F --display NAME --expect F --out F\n" ++
     "       tool release-check --out F [--expect-refusal TEXT] (--member NAME DISPLAY F | --no-readme NAME DISPLAY)...\n" ++
-    "       tool tasks-check --profile NAME --catalogue F --catalogue-display NAME --root D --out F [--shared NAME=F]...\n";
+    "       tool tasks-check --profile NAME --catalogue F --catalogue-display NAME --root D --out F\n" ++
+    "       tool run-sql-task --program F --libkomira F --tree D --display NAME --scratch D --out F (--task NAME | --probe NAME/NAME) [--expect-failure LINE]\n";
 
 fn usage(alloc: Allocator, why: []const u8) Outcome {
     const text = std.mem.concat(alloc, u8, &.{ "readme-examples: ", why, "\n", USAGE }) catch oom();
@@ -382,63 +392,8 @@ fn profileNamed(alloc: Allocator, name: []const u8) union(enum) { profile: *cons
     return .{ .refused = usage(alloc, fmt(alloc, "--profile is {s}, not {s}", .{ names, name })) };
 }
 
-/// One `--shared <name>=<file>` of `tasks-check`.
-const SharedArg = struct { name: []const u8, file: []const u8 };
-
-/// `argv` without its `--shared` flags (`--shared V` or `--shared=V`), and
-/// those flags' values, or the usage outcome that refuses one.
-fn takeShared(alloc: Allocator, argv: []const []const u8) union(enum) { taken: struct { rest: []const []const u8, shared: []const SharedArg }, refused: Outcome } {
-    var rest = std.ArrayList([]const u8).empty;
-    var shared = std.ArrayList(SharedArg).empty;
-    var i: usize = 0;
-    while (i < argv.len) : (i += 1) {
-        const a = argv[i];
-        var value: []const u8 = "";
-        if (i >= 2 and std.mem.eql(u8, a, "--shared")) {
-            if (i + 1 >= argv.len) return .{ .refused = usage(alloc, "--shared needs a value") };
-            i += 1;
-            value = argv[i];
-        } else if (i >= 2 and std.mem.startsWith(u8, a, "--shared=")) {
-            value = a["--shared=".len..];
-        } else {
-            rest.append(alloc, a) catch oom();
-            continue;
-        }
-        const eq = std.mem.indexOfScalar(u8, value, '=') orelse return .{ .refused = usage(alloc, fmt(alloc, "--shared {s} is not NAME=FILE", .{value})) };
-        if (eq == 0 or eq + 1 == value.len) return .{ .refused = usage(alloc, fmt(alloc, "--shared {s} is not NAME=FILE", .{value})) };
-        const name = value[0..eq];
-        for (shared.items) |h| {
-            if (std.mem.eql(u8, h.name, name)) return .{ .refused = usage(alloc, fmt(alloc, "--shared {s} given twice", .{name})) };
-        }
-        shared.append(alloc, .{ .name = name, .file = value[eq + 1 ..] }) catch oom();
-    }
-    return .{ .taken = .{ .rest = rest.items, .shared = shared.items } };
-}
-
-/// The usage outcome that refuses `shared`, the `--shared` flags given, when
-/// they are not the shared files `profile` lists, each once; null when they are.
-fn sharedRefused(alloc: Allocator, profile: *const profiles.Profile, shared: []const SharedArg) ?Outcome {
-    for (shared) |g| {
-        const listed = for (profile.shared) |want| {
-            if (std.mem.eql(u8, want.name, g.name)) break true;
-        } else false;
-        if (!listed) return usage(alloc, fmt(alloc, "--shared {s}: the {s} profile has no shared file of that name", .{ g.name, profile.name }));
-    }
-    for (profile.shared) |want| {
-        const given = for (shared) |g| {
-            if (std.mem.eql(u8, want.name, g.name)) break true;
-        } else false;
-        if (!given) return usage(alloc, fmt(alloc, "the {s} profile needs --shared {s}=FILE", .{ profile.name, want.name }));
-    }
-    return null;
-}
-
 fn tasksCheck(alloc: Allocator, dir: std.fs.Dir, argv: []const []const u8) Outcome {
-    const taken = switch (takeShared(alloc, argv)) {
-        .taken => |x| x,
-        .refused => |o| return o,
-    };
-    const v = switch (flags(alloc, taken.rest, &.{ "profile", "catalogue", "catalogue-display", "root", "out" })) {
+    const v = switch (flags(alloc, argv, &.{ "profile", "catalogue", "catalogue-display", "root", "out" })) {
         .values => |v| v,
         .refused => |o| return o,
     };
@@ -449,21 +404,13 @@ fn tasksCheck(alloc: Allocator, dir: std.fs.Dir, argv: []const []const u8) Outco
     const tree = profile.tree orelse {
         return .{ .code = 2, .stdout = fmt(alloc, "readme-examples: the {s} profile has no tree yet, so it has no task directories to check\n", .{profile.name}) };
     };
-    if (sharedRefused(alloc, profile, taken.shared)) |o| return o;
     const catalogue = dir.readFileAlloc(alloc, v[1], std.math.maxInt(usize)) catch |e| {
         return .{ .code = 2, .stdout = fmt(alloc, "readme-examples: cannot read {s}: {s}\n", .{ v[1], @errorName(e) }) };
     };
-    const shared = alloc.alloc(tasks.File, taken.shared.len) catch oom();
-    for (taken.shared, shared) |g, *out| {
-        const data = dir.readFileAlloc(alloc, g.file, std.math.maxInt(usize)) catch |e| {
-            return .{ .code = 2, .stdout = fmt(alloc, "readme-examples: cannot read {s}: {s}\n", .{ g.file, @errorName(e) }) };
-        };
-        out.* = .{ .name = g.name, .data = data };
-    }
     const found = readTasks(alloc, dir, v[3]) catch |e| {
         return .{ .code = 2, .stdout = fmt(alloc, "readme-examples: cannot read the task directories of {s}: {s}\n", .{ v[3], @errorName(e) }) };
     };
-    const result = tasks.check(alloc, profile, tree, v[2], catalogue, found, shared) catch oom();
+    const result = tasks.check(alloc, profile, tree, v[2], catalogue, found) catch oom();
     if (result.refusals.len > 0) {
         const text = std.mem.join(alloc, "\n", result.refusals) catch oom();
         return .{ .code = 1, .stdout = fmt(alloc, "{s}\n", .{text}) };
@@ -508,6 +455,103 @@ fn expectFailureCmd(alloc: Allocator, dir: std.fs.Dir, argv: []const []const u8)
     return .{ .code = 0, .stdout = "" };
 }
 
+// The flags of run-sql-task: the six it needs, `task` or `probe`, and the
+// optional `expect-failure`.
+const SQL_TASK_FLAGS = [_][]const u8{ "program", "libkomira", "tree", "display", "scratch", "out", "task", "probe", "expect-failure" };
+const SQL_TASK_REQUIRED = 6;
+
+/// The value of each run-sql-task flag (SQL_TASK_FLAGS, "" when not given),
+/// or the usage outcome that refuses them: an unknown flag, one given twice
+/// or with no value, a required one missing, both or neither of `--task` and
+/// `--probe`, or a name that is not one.
+fn sqlTaskFlags(alloc: Allocator, argv: []const []const u8) union(enum) { values: [SQL_TASK_FLAGS.len][]const u8, refused: Outcome } {
+    var values: [SQL_TASK_FLAGS.len][]const u8 = .{""} ** SQL_TASK_FLAGS.len;
+    var seen: [SQL_TASK_FLAGS.len]bool = .{false} ** SQL_TASK_FLAGS.len;
+    var i: usize = 2;
+    while (i < argv.len) : (i += 1) {
+        const a = argv[i];
+        var name = a;
+        var value: []const u8 = "";
+        if (std.mem.indexOfScalar(u8, a, '=')) |eq| {
+            name = a[0..eq];
+            value = a[eq + 1 ..];
+        } else if (i + 1 < argv.len) {
+            value = argv[i + 1];
+            i += 1;
+        } else {
+            return .{ .refused = usage(alloc, fmt(alloc, "{s} needs a value", .{a})) };
+        }
+        const k = for (SQL_TASK_FLAGS, 0..) |n, k| {
+            if (std.mem.startsWith(u8, name, "--") and std.mem.eql(u8, name[2..], n)) break k;
+        } else return .{ .refused = usage(alloc, fmt(alloc, "unknown flag {s}", .{name})) };
+        if (seen[k]) return .{ .refused = usage(alloc, fmt(alloc, "{s} given twice", .{name})) };
+        if (value.len == 0) return .{ .refused = usage(alloc, fmt(alloc, "{s} needs a value", .{name})) };
+        seen[k] = true;
+        values[k] = value;
+    }
+    for (SQL_TASK_FLAGS[0..SQL_TASK_REQUIRED], 0..) |n, k| {
+        if (!seen[k]) return .{ .refused = usage(alloc, fmt(alloc, "--{s} is required", .{n})) };
+    }
+    if (seen[6] == seen[7]) return .{ .refused = usage(alloc, "run-sql-task takes one of --task and --probe") };
+    if (seen[6] and !sql_task.isName(values[6])) return .{ .refused = usage(alloc, fmt(alloc, "--task {s} is not a task folder's name", .{values[6]})) };
+    if (seen[7] and sql_task.splitProbe(values[7]) == null) return .{ .refused = usage(alloc, fmt(alloc, "--probe {s} is not <task>/<name>", .{values[7]})) };
+    return .{ .values = values };
+}
+
+fn ioFailure(alloc: Allocator, what: []const u8, path: []const u8, e: anyerror) Outcome {
+    return .{ .code = 2, .stdout = fmt(alloc, "readme-examples: cannot {s} {s}: {s}\n", .{ what, path, @errorName(e) }) };
+}
+
+/// run-sql-task (sql_task.zig): copies the case's program as example.sql
+/// into a new empty folder under --scratch, runs the SQL shell on it there,
+/// and judges what it did.
+fn runSqlTask(alloc: Allocator, dir: std.fs.Dir, argv: []const []const u8) Outcome {
+    const v = switch (sqlTaskFlags(alloc, argv)) {
+        .values => |v| v,
+        .refused => |o| return o,
+    };
+    const probe = sql_task.splitProbe(v[7]);
+    const task = if (probe) |p| p.task else v[6];
+    const display = fmt(alloc, "{s}/{s}", .{ v[3], task });
+    const source = if (probe) |p| fmt(alloc, "{s}/{s}/probe_{s}.sql", .{ v[2], task, p.name }) else fmt(alloc, "{s}/{s}/{s}", .{ v[2], task, sql_task.example_file });
+    const want_path = if (probe) |p| fmt(alloc, "{s}/{s}/probe_{s}.error.txt", .{ v[2], task, p.name }) else fmt(alloc, "{s}/{s}/{s}", .{ v[2], task, sql_task.expected_file });
+    const want = dir.readFileAlloc(alloc, want_path, 1 << 26) catch |e| return ioFailure(alloc, "read", want_path, e);
+    // The program and the library by absolute path: the program runs from
+    // the case's own folder.
+    const program_path = dir.realpathAlloc(alloc, v[0]) catch |e| return ioFailure(alloc, "find", v[0], e);
+    const libkomira = dir.realpathAlloc(alloc, v[1]) catch |e| return ioFailure(alloc, "find", v[1], e);
+    const run_path = fmt(alloc, "{s}/run", .{v[4]});
+    const tmp_path = fmt(alloc, "{s}/tmp", .{v[4]});
+    dir.makePath(run_path) catch |e| return ioFailure(alloc, "make", run_path, e);
+    dir.makePath(tmp_path) catch |e| return ioFailure(alloc, "make", tmp_path, e);
+    var run_dir = dir.openDir(run_path, .{}) catch |e| return ioFailure(alloc, "open", run_path, e);
+    defer run_dir.close();
+    dir.copyFile(source, run_dir, sql_task.example_file, .{}) catch |e| return ioFailure(alloc, "copy", source, e);
+    var env = std.process.EnvMap.init(alloc);
+    env.put("TMPDIR", dir.realpathAlloc(alloc, tmp_path) catch |e| return ioFailure(alloc, "find", tmp_path, e)) catch oom();
+    env.put("LC_ALL", "C") catch oom();
+    env.put("TZ", "UTC0") catch oom();
+    const r = std.process.Child.run(.{
+        .allocator = alloc,
+        .argv = &.{ program_path, "--libkomira", libkomira, "-f", sql_task.example_file },
+        .cwd_dir = run_dir,
+        .env_map = &env,
+        .max_output_bytes = 1 << 26,
+    }) catch |e| return ioFailure(alloc, "run", v[0], e);
+    const run_ = sql_task.Run{ .end = expect_failure.endOf(r.term), .stdout = r.stdout, .stderr = r.stderr };
+    const verdict = (if (probe) |p|
+        sql_task.probeVerdict(alloc, display, p.name, run_, want)
+    else
+        sql_task.exampleVerdict(alloc, display, run_, want)) catch oom();
+    const expected: ?[]const u8 = if (v[8].len > 0) v[8] else null;
+    if (!sql_task.passes(expected, verdict)) {
+        return .{ .code = 1, .stdout = sql_task.report(alloc, expected, verdict) catch oom() };
+    }
+    const done = if (expected) |e| fmt(alloc, "FAILED AS EXPECTED: {s}\n", .{e}) else "passed\n";
+    writeFile(dir, v[5], done) catch |e| return ioFailure(alloc, "write", v[5], e);
+    return .{ .code = 0, .stdout = "" };
+}
+
 /// What the tool does with `argv`, paths read relative to `dir`.
 pub fn run(alloc: Allocator, dir: std.fs.Dir, argv: []const []const u8) Outcome {
     if (argv.len < 2) return usage(alloc, "no subcommand");
@@ -518,5 +562,6 @@ pub fn run(alloc: Allocator, dir: std.fs.Dir, argv: []const []const u8) Outcome 
     if (std.mem.eql(u8, argv[1], "release-check")) return releaseCheck(alloc, dir, argv);
     if (std.mem.eql(u8, argv[1], "tasks-check")) return tasksCheck(alloc, dir, argv);
     if (std.mem.eql(u8, argv[1], "expect-failure")) return expectFailureCmd(alloc, dir, argv);
+    if (std.mem.eql(u8, argv[1], "run-sql-task")) return runSqlTask(alloc, dir, argv);
     return usage(alloc, fmt(alloc, "unknown subcommand {s}", .{argv[1]}));
 }

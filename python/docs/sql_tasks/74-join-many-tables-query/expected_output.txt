@@ -1,17 +1,41 @@
-Count
-4
-Count
-3
-Count
-2
-Count
-2
-order_id	name	product	region	qty
-1	Ana	pen	north	2
-2	Bo	ink	south	1
-3	Ana	ink	north	3
-4	Cy	pen	north	1
-region	product	units
-north	ink	3
-north	pen	3
-south	ink	1
++-------+
+| Count |
++-------+
+|     4 |
++-------+
+(1 row)
++-------+
+| Count |
++-------+
+|     3 |
++-------+
+(1 row)
++-------+
+| Count |
++-------+
+|     2 |
++-------+
+(1 row)
++-------+
+| Count |
++-------+
+|     2 |
++-------+
+(1 row)
++----------+------+---------+--------+-----+
+| order_id | name | product | region | qty |
++----------+------+---------+--------+-----+
+|        1 | Ana  | pen     | north  |   2 |
+|        2 | Bo   | ink     | south  |   1 |
+|        3 | Ana  | ink     | north  |   3 |
+|        4 | Cy   | pen     | north  |   1 |
++----------+------+---------+--------+-----+
+(4 rows)
++--------+---------+-------+
+| region | product | units |
++--------+---------+-------+
+| north  | ink     |     3 |
+| north  | pen     |     3 |
+| south  | ink     |     1 |
++--------+---------+-------+
+(3 rows)

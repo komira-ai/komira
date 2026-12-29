@@ -1,15 +1,34 @@
-Count
-3
-order_id	customer	region	amount	note
-order_id	customer	amount
-1	Ana	120
-2	Bo	80
-3	Cy	200
-order_id	customer	amount
-1	Ana	120
-2	Bo	80
-3	Cy	200
-order_id	customer	region	amount
-1	Ana	east	120
-2	Bo	west	80
-3	Cy	north	200
++-------+
+| Count |
++-------+
+|     3 |
++-------+
+(1 row)
++----------+----------+--------+--------+------+
+| order_id | customer | region | amount | note |
++----------+----------+--------+--------+------+
+(0 rows)
++----------+----------+--------+
+| order_id | customer | amount |
++----------+----------+--------+
+|        1 | Ana      |    120 |
+|        2 | Bo       |     80 |
+|        3 | Cy       |    200 |
++----------+----------+--------+
+(3 rows)
++----------+----------+--------+
+| order_id | customer | amount |
++----------+----------+--------+
+|        1 | Ana      |    120 |
+|        2 | Bo       |     80 |
+|        3 | Cy       |    200 |
++----------+----------+--------+
+(3 rows)
++----------+----------+--------+--------+
+| order_id | customer | region | amount |
++----------+----------+--------+--------+
+|        1 | Ana      | east   |    120 |
+|        2 | Bo       | west   |     80 |
+|        3 | Cy       | north  |    200 |
++----------+----------+--------+--------+
+(3 rows)

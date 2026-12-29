@@ -1,1 +1,2 @@
-bind: SQL not supported: scalar function 'shout'. No UDFs are declared on this catalog either — declare one with `catalog.declare_udf(f)`
+Error: bind: SQL not supported: scalar function 'shout'. No UDFs are declared on this catalog either — declare one with `catalog.declare_udf(f)`
+  step bind, code SQL_NOT_SUPPORTED

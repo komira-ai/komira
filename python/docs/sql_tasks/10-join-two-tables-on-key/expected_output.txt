@@ -1,17 +1,37 @@
-Count
-3
-Count
-4
-order_id	name	amount
-10	Ana	120
-11	Bo	80
-12	Ana	45
-order_id	name
-10	Ana
-11	Bo
-12	Ana
-13	NULL
-order_id	order_city	customer_city
-10	Oslo	Oslo
-11	Bergen	Lima
-12	Oslo	Oslo
++-------+
+| Count |
++-------+
+|     3 |
++-------+
+(1 row)
++-------+
+| Count |
++-------+
+|     4 |
++-------+
+(1 row)
++----------+------+--------+
+| order_id | name | amount |
++----------+------+--------+
+|       10 | Ana  |    120 |
+|       11 | Bo   |     80 |
+|       12 | Ana  |     45 |
++----------+------+--------+
+(3 rows)
++----------+------+
+| order_id | name |
++----------+------+
+|       10 | Ana  |
+|       11 | Bo   |
+|       12 | Ana  |
+|       13 | NULL |
++----------+------+
+(4 rows)
++----------+------------+---------------+
+| order_id | order_city | customer_city |
++----------+------------+---------------+
+|       10 | Oslo       | Oslo          |
+|       11 | Bergen     | Lima          |
+|       12 | Oslo       | Oslo          |
++----------+------------+---------------+
+(3 rows)

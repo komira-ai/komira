@@ -53,13 +53,14 @@ These mechanisms exist in this repository.
 - **Task pages that link their files** ([docs/tasks/README.md](../tasks/README.md)). A task
   directory of `python/docs/tasks`, `python/docs/sql_tasks` or `node/docs/tasks` holds the example
   file, `expected_output.txt`, `page.md` and optional probe pairs. `page.md` links the example and
-  `expected_output.txt` (SQL pages also link the shared runner `../run_sql.py`) and never shows a copy. A code fence on a task page says
+  `expected_output.txt` and never shows a copy (a SQL page also shows the steps that run its file with `komira-sql`, word for word). A code fence on a task page says
   `ignore (<reason>)` after its word; the site text shows the reason as "Not run by komira's tests:
   <why>." A `text` fence right after code is refused: the page links `expected_output.txt` instead.
   `tasks-check` (`task_page.zig`, `profiles.zig`, `tasks.zig`) holds the catalogue to the directories
-  and each page to those link rules, and `:pages` of each tree is that check. One wheel test per
-  directory and per probe runs the file against the built wheel; four fixtures prove those runs can
-  fail ([A page that links its files](../tasks/README.md#a-page-that-links-its-files)).
+  and each page to those link rules, and `:pages` of each tree is that check. One test per
+  directory and per probe runs the file: against the built wheel for Python, and with the SQL shell,
+  `komira-sql -f example.sql`, for SQL (`sql_task_examples`, `src/sql_shell/task_examples.bzl`);
+  four fixtures prove those runs can fail ([A page that links its files](../tasks/README.md#a-page-that-links-its-files)).
   `//python/docs/tasks:docs_check` runs buildrules' `docs_site` over every page with
   [python/docs/tasks/docs.toml](../../python/docs/tasks/docs.toml): docblocks reads each page's
   blocks, checks its links, and holds every file of every task directory to the doc_examples target
@@ -186,8 +187,8 @@ precision, sort rows, and print no times, paths or versions.
 
 `tasks-check` holds each page to these rules, in `task_page.zig`, `profiles.zig` and `tasks.zig`:
 
-- `page.md` links the example file and `expected_output.txt` of its directory. A SQL page also links
-  the shared runner, `../run_sql.py`.
+- `page.md` links the example file and `expected_output.txt` of its directory. A SQL page also shows
+  the steps that run its statements with `komira-sql`, word for word.
 - A page never shows a copy of a linked file.
 - A code fence says `ignore (<reason>)` after its word when no run checks it, and the reason is
   shown on the site.

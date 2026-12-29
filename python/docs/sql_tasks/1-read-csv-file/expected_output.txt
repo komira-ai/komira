@@ -1,11 +1,23 @@
-Count
-3
-id	name	city	score
-1	Ana	Oslo	9
-2	Bo	Lima	7
-3	Cy	Oslo	NULL
-column0	column1
-1	Ana
-2	Bo
-3	Cy
-id	name
++-------+
+| Count |
++-------+
+|     3 |
++-------+
+(1 row)
++----+------+------+-------+
+| id | name | city | score |
++----+------+------+-------+
+|  1 | Ana  | Oslo |     9 |
+|  2 | Bo   | Lima |     7 |
+|  3 | Cy   | Oslo |  NULL |
++----+------+------+-------+
+(3 rows)
++---------+---------+
+| column0 | column1 |
++---------+---------+
+| 1       | Ana     |
+| 2       | Bo      |
+| 3       | Cy      |
+| id      | name    |
++---------+---------+
+(4 rows)

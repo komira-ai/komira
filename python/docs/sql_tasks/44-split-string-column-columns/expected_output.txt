@@ -1,6 +1,14 @@
-Count
-3
-id	first	last	full_name
-1	Ana	Smith	Ana Smith
-2	Bo	Lee	Bo Lee
-3	Cy		Cy
++-------+
+| Count |
++-------+
+|     3 |
++-------+
+(1 row)
++----+-------+-------+-----------+
+| id | first | last  | full_name |
++----+-------+-------+-----------+
+|  1 | Ana   | Smith | Ana Smith |
+|  2 | Bo    | Lee   | Bo Lee    |
+|  3 | Cy    |       | Cy        |
++----+-------+-------+-----------+
+(3 rows)

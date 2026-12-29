@@ -1,12 +1,28 @@
-Count
-5
-region
-east
-north
-west
-regions
-3
-customer	region
-Ana	east
-Bo	west
-Cy	north
++-------+
+| Count |
++-------+
+|     5 |
++-------+
+(1 row)
++--------+
+| region |
++--------+
+| east   |
+| north  |
+| west   |
++--------+
+(3 rows)
++---------+
+| regions |
++---------+
+|       3 |
++---------+
+(1 row)
++----------+--------+
+| customer | region |
++----------+--------+
+| Ana      | east   |
+| Bo       | west   |
+| Cy       | north  |
++----------+--------+
+(3 rows)

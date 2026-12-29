@@ -1,7 +1,6 @@
 //! The rules of a task page (task_page.zig), each refusal word for word with
 //! its line: the title, the link to every file every page shows (the
-//! example, expected_output.txt and the profile's shared files, by their
-//! links), a link in code or a code span that names nothing, fences of a
+//! example and expected_output.txt, by their names), a link in code or a code span that names nothing, fences of a
 //! code word without `ignore (<reason>)`, near-miss fence words, a text fence
 //! right after code, the sql steps held once, and the order of the refusals,
 //! for the python, the typescript and the sql profile.
@@ -179,32 +178,34 @@ test "a probe of the directory may be linked, and need not be; a subdirectory is
     try expectRefusals(HEAD ++ "It prints [expected_output.txt](expected_output.txt).\n", &with_dir, &.{});
 }
 
-test "an sql page links its shared file by its link, and an old-form link does not count" {
+test "an sql page holds the steps once, and links its example and expected output by their names" {
     const sql = profiles.named("sql").?;
     const files = [_]page.File{
         .{ .name = "example.sql", .data = "SELECT 1;\n" },
         .{ .name = "expected_output.txt", .data = EXPECTED },
         .{ .name = "page.md", .data = "" },
-        .{ .name = "run_sql.py", .data = EXAMPLE },
     };
     const head = HEAD ++ "The statements are [example.sql](example.sql); they print [expected_output.txt](expected_output.txt).\n\n";
     const steps_missing = "p.md: the page does not hold the steps every sql page shows, word for word (profiles.zig)";
-    // The steps link every file by its link: the page that holds them passes.
+    // The page that holds the steps passes.
     try expectRefusalsFor(sql, head ++ profiles.SQL_STEPS, &files, &.{});
     // Held twice is refused.
     try expectRefusalsFor(sql, head ++ profiles.SQL_STEPS ++ "\n" ++ profiles.SQL_STEPS, &files, &.{
         "p.md: the page holds the steps every sql page shows more than once",
     });
-    // The shared file linked by its link, without the steps.
-    try expectRefusalsFor(sql, head ++ "[run_sql.py](../run_sql.py).\n", &files, &.{steps_missing});
-    // A link of another form names nothing.
-    try expectRefusalsFor(sql, head ++ "[run_sql.py](run_sql.py).\n", &files, &.{
-        "p.md: run_sql.py is a file every task page shows and no link [run_sql.py](../run_sql.py) names it",
-        steps_missing,
+    // Without the steps it is refused for them.
+    try expectRefusalsFor(sql, head, &files, &.{steps_missing});
+    // The old step that saved a runner beside the example is not the steps.
+    try expectRefusalsFor(sql, head ++ "To run the statements:\n\n1. Save [example.sql](example.sql) in an empty folder.\n2. Python: run `python run_sql.py` there.\n", &files, &.{steps_missing});
+    // The steps link example.sql; a page whose only links are theirs names
+    // expected_output.txt.
+    try expectRefusalsFor(sql, HEAD ++ profiles.SQL_STEPS, &files, &.{
+        "p.md: expected_output.txt is a file every task page shows and no link [expected_output.txt](expected_output.txt) names it",
     });
-    // A page that links no shared file names it.
-    try expectRefusalsFor(sql, head, &files, &.{
-        "p.md: run_sql.py is a file every task page shows and no link [run_sql.py](../run_sql.py) names it",
+    // A page that links neither file names both.
+    try expectRefusalsFor(sql, HEAD, &files, &.{
+        "p.md: example.sql is a file every task page shows and no link [example.sql](example.sql) names it",
+        "p.md: expected_output.txt is a file every task page shows and no link [expected_output.txt](expected_output.txt) names it",
         steps_missing,
     });
 }
