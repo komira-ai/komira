@@ -18,6 +18,8 @@
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from jwks import JWKS_MAX_DOCUMENT_BYTES
 from http_auth import HttpsJwksFetcher
 from http_auth.config import DEFAULT_JWKS_FETCH_TIMEOUT_US
@@ -38,8 +40,10 @@ def _public_ca(host: String) raises -> TlsConnector[KernelTcpConnector]:
 
 def _fetch_error(url: String) raises -> String:
     var f = HttpsJwksFetcher(_no_dial)
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     try:
-        _ = f.fetch(url)
+        _ = f.fetch[BlockingRuntime[NoopSink]](url, reactor)
     except e:
         return String(e)
     raise Error("fetch returned without dialing")

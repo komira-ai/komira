@@ -407,6 +407,31 @@ test "macOS properties and hosts without library directories write no macos_libr
     );
 }
 
+test "macOS loopback pairs: written verbatim after the macOS keys" {
+    try expectWritten(&.{
+        .{ .name = "darwin-properties", .value = "OSFamily=Darwin,label.pool=mac" },
+        .{ .name = "darwin-macos-hosts", .value = "26.5-0123456789abcdef" },
+        .{ .name = "darwin-loopback-properties", .value = "net=loopback,x=1" },
+    },
+        \\[buck2_re_client]
+        \\  engine_address = grpc://re.example.com:8980
+        \\  action_cache_address = grpc://re.example.com:8980
+        \\  cas_address = grpc://re.example.com:8980
+        \\  instance_name = main
+        \\  cas_ttl_secs = 300
+        \\  tls = false
+        \\  execution_concurrency_limit = 256
+        \\  grpc_keepalive_timeout_secs = 120
+        \\  max_concurrent_uploads_per_action = 4
+        \\[komira_re]
+        \\  linux_x86_64_properties = OSFamily=Linux,pool=linux
+        \\  darwin_arm64_properties = OSFamily=Darwin,label.pool=mac
+        \\  darwin_macos_hosts = 26.5-0123456789abcdef
+        \\  darwin_arm64_loopback_properties = net=loopback,x=1
+        \\
+    );
+}
+
 test "a macOS config file: the machine buckconfig is the linux-only one, and the file holds the macOS keys alone" {
     try expectWrittenApart(&.{
         .{ .name = "darwin-properties", .value = "OSFamily=Darwin,label.pool=mac" },
@@ -551,6 +576,21 @@ test "a relative, $-holding or empty macOS library directory list is refused" {
     try expectRefused(&(mac ++ [_]Value{.{ .name = "macos-library-dirs", .value = ": :" }}), "macos-library-dirs is set but names no directory");
 }
 
+test "macOS loopback pairs without a macOS set are refused" {
+    try expectRefused(&.{.{ .name = "darwin-loopback-properties", .value = "net=loopback" }}, "darwin-loopback-properties is set but darwin-properties is empty");
+}
+
+test "macOS loopback pairs that are not key=value pairs are refused" {
+    const mac = [_]Value{
+        .{ .name = "darwin-properties", .value = "OSFamily=Darwin" },
+        .{ .name = "darwin-macos-hosts", .value = "26.5-0123456789abcdef" },
+    };
+    try expectRefused(&(mac ++ [_]Value{.{ .name = "darwin-loopback-properties", .value = "loopback" }}), "darwin-loopback-properties holds 'loopback', which is no key=value pair");
+    try expectRefused(&(mac ++ [_]Value{.{ .name = "darwin-loopback-properties", .value = "net=loopback,,x=1" }}), "is not key=value pairs separated by commas");
+    try expectRefused(&(mac ++ [_]Value{.{ .name = "darwin-loopback-properties", .value = "=loopback" }}), "is not key=value pairs separated by commas");
+    try expectRefused(&(mac ++ [_]Value{.{ .name = "darwin-loopback-properties", .value = "net=" }}), "is not key=value pairs separated by commas");
+}
+
 test "a macOS config file without a macOS set is refused" {
     try expectRefused(&.{.{ .name = "darwin-config-file", .value = HOME_TOKEN ++ "/darwin.buckconfig" }}, "darwin-config-file is set but darwin-properties is empty");
 }
@@ -589,7 +629,7 @@ test "a CA path that is missing, or a directory, is refused" {
 
 test "a line break or carriage return in any value written is refused" {
     const msg = "an input holds a line break";
-    const names = [_][]const u8{ "farm-address", "farm-instance", "farm-properties", "darwin-properties", "darwin-macos-hosts", "macos-library-dirs", "darwin-config-file", "tls", "tls-ca-certs", "farm-qos", "run-token" };
+    const names = [_][]const u8{ "farm-address", "farm-instance", "farm-properties", "darwin-properties", "darwin-macos-hosts", "macos-library-dirs", "darwin-loopback-properties", "darwin-config-file", "tls", "tls-ca-certs", "farm-qos", "run-token" };
     for (names) |name| {
         // The macOS pair is given whole, so only the line break can be refused.
         try expectRefused(&.{

@@ -28,7 +28,6 @@ from db import (
     Uuid,
     generate_uuidv7,
 )
-from db.blocking import db_blocking_execute
 from db_sqlite import SqliteDatabase
 
 from secrets import (
@@ -116,8 +115,8 @@ def test_migration_chain() raises:
     )
     var db = runner^.into_db()
     # DROP INDEX raises unless the second step made the index.
-    _ = db_blocking_execute(
-        db,
+    _ = db.execute[Rt](
+        reactor,
         String("DROP INDEX idx_secret_manager_org_id"),
         List[DbValue](),
     )

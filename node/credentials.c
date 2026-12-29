@@ -125,9 +125,11 @@ static napi_value enqueue_bind(napi_env env, napi_value *argv, Session *s, Op op
 }
 
 // bindSource(session, name, source, credential): seals the credential and
-// binds the source (komira_add_sql_binding), then reads komira_bound_source of
+// binds the source (komira_bind_source), then reads komira_bound_source of
 // the name, as one queued call, so no other call of the session comes between
-// them.
+// them. A library that has komira_bound_source (1.15) has komira_bind_source
+// (1.14) and the credential calls (1.10), or load refused it, so one check
+// refuses an older library before anything is sealed or bound.
 napi_value js_bind_source(napi_env env, napi_callback_info info) {
   napi_value argv[4];
   if (!get_args(env, info, 4, argv) || !require_loaded(env)) return NULL;

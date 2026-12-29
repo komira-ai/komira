@@ -9,7 +9,9 @@
 # a DOUBLE 5 ulp off, a DOUBLE 1 ulp off in a case that calls no
 # transcendental function, -0.0 for 0.0, -inf for inf, a NaN for a number, an
 # integer, a decimal or a text cell that reads as a nearby DOUBLE, a line with
-# another cell count, or a header named otherwise.
+# another cell count, or a header named otherwise; and a listed line of
+# differences.tsv taken as held by a line that is not it, but where the
+# host's rule makes the listed row line alike, or not taken as held there.
 
 from std.memory import bitcast
 from std.sys.info import CompilationTarget
@@ -21,6 +23,7 @@ from komira_corpus_answer import (
     cells_alike,
     corpus_float_text,
     is_reference_host,
+    listed_difference_holds,
 )
 from komira_plan_harness import is_oracle_host
 
@@ -206,6 +209,114 @@ def test_cells_alike_holds_each_rule() raises:
     assert_true(cells_alike("nan", "-nan", _other_host(_TWICE)))
     assert_false(cells_alike(_one(_ONE + 3), "1.0", _reference(_ACOS)))
     assert_true(cells_alike(_one(_ONE + 3), "1.0", _other_host(_ACOS)))
+
+
+# ---------------------------------------------------------------------------
+# A listed line held
+# ---------------------------------------------------------------------------
+
+comptime _COS = "SELECT k, cos(d) FROM T"
+comptime _HEADER = String('header: got "k\\tmath_fn", want "k\\tcos(d)"')
+comptime _WANT = String("k\tcos(d)\n9\t1.0\n")
+
+
+def _math_fn(cell: String) -> String:
+    """An answer whose header names its column otherwise and whose one row
+    holds `cell`."""
+    return String("k\tmath_fn\n9\t") + cell + "\n"
+
+
+def _listed(ulps: Int) -> String:
+    """The reference host's line for an answer `ulps` past DuckDB's 1.0."""
+    return answer_difference(_math_fn(_one(_ONE + UInt64(ulps))), _WANT).value()
+
+
+def test_a_line_holds_the_listed_line_it_equals() raises:
+    var listed = _listed(1)
+    assert_true(listed_difference_holds(listed, listed, _reference(_COS)))
+    assert_true(listed_difference_holds(listed, listed, _other_host(_COS)))
+    assert_true(listed_difference_holds(_HEADER, _HEADER, _reference(_COS)))
+
+
+def test_on_the_reference_host_only_the_listed_line_holds() raises:
+    var rule = _reference(_COS)
+    assert_false(listed_difference_holds(_HEADER, _listed(1), rule))
+    assert_false(listed_difference_holds("", 'line 2: got "1", want "1.0"', rule))
+    assert_false(listed_difference_holds(_listed(1), _HEADER, rule))
+
+
+def test_off_it_the_listed_line_less_a_row_part_the_rule_makes_alike_holds() raises:
+    var rule = _other_host(_COS)
+    # This host answers DuckDB's 1.0 exactly where the reference host was
+    # 1 ulp off: only the header differs, the listed line's header part.
+    assert_true(listed_difference_holds(_HEADER, _listed(1), rule))
+    assert_true(listed_difference_holds(_HEADER, _listed(4), rule))
+    # A listed line with no header part is held by no line at all.
+    var row_only = answer_difference("k\n" + _one(_ONE + 1) + "\n", "k\n1.0\n").value()
+    assert_true(listed_difference_holds("", row_only, rule))
+    assert_false(listed_difference_holds(_HEADER, row_only, rule))
+
+
+def test_off_it_a_row_part_the_rule_does_not_make_alike_still_holds_only_itself() raises:
+    var rule = _other_host(_COS)
+    # 5 ulp is past the rule; a case calling no transcendental function
+    # has no ulps to give.
+    assert_false(listed_difference_holds(_HEADER, _listed(5), rule))
+    assert_false(listed_difference_holds(_HEADER, _listed(1), _other_host(_TWICE)))
+    # The header part left must be the listed one, word for word.
+    assert_false(
+        listed_difference_holds('header: got "k\\tcos", want "k\\tcos(d)"', _listed(1), rule)
+    )
+    # A row line still not alike is not the listed line: it does not hold.
+    assert_false(listed_difference_holds(_HEADER + '; line 20: got "x", want "y"', _listed(1), rule))
+    # A listed line with no row part is held only by itself.
+    assert_false(listed_difference_holds("", _HEADER, rule))
+    # A row one answer lacks is never alike.
+    assert_false(listed_difference_holds("", 'line 3: got no line, want ""', rule))
+    assert_false(listed_difference_holds("", 'line 3: got "", want no line', rule))
+
+
+def test_a_row_part_is_read_as_the_json_strings_the_line_shows() raises:
+    var rule = _other_host(_COS)
+    # Every escape the line writes reads back as its byte: the two sides
+    # are the same row line, so it is alike.
+    var esc = String('"a\\tb\\"c\\\\d\\u0001\\b\\f\\r\\u001f"')
+    assert_true(listed_difference_holds("", "line 2: got " + esc + ", want " + esc, rule))
+    # A row line read with an escape lost is another line, not alike.
+    assert_false(listed_difference_holds("", 'line 2: got "a\\tb", want "a b"', rule))
+
+
+def test_a_listed_line_this_module_does_not_write_holds_only_itself() raises:
+    var rule = _other_host(_COS)
+    var bad: List[String] = [
+        'header: got "x", want "y"',
+        'header: got "x", want "y"; ',
+        'header: got x, want "y"; line 2: got "1", want "1"',
+        'header: got "x" want "y"; line 2: got "1", want "1"',
+        'header: got "x", want y; line 2: got "1", want "1"',
+        'header: got "x", want "y" line 2: got "1", want "1"',
+        'row 2: got "1", want "1"',
+        'line : got "1", want "1"',
+        'line 2 got "1", want "1"',
+        'line 2: got 1, want "1"',
+        'line 2: got "1" want "1"',
+        'line 2: got "1", want 1',
+        'line 2: got "1", want "1" and more',
+        'line 2: got "1", want "1',
+        'line 2: got "1", want "1\\',
+        'line 2: got "\\q", want "\\q"',
+        'line 2: got "\\u01ab", want "\\u01ab"',
+        'line 2: got "\\u0g01", want "\\u0g01"',
+        'line 2: got "\\u00g1", want "\\u00g1"',
+        'line 2: got "\\u001g", want "\\u001g"',
+        'line 2: got "\\u00AB", want "\\u00AB"',
+        'line 2: got "\\u00ab", want "\\u00ab"',
+        'line 2: got "\\u00a',
+        "",
+    ]
+    for i in range(len(bad)):
+        assert_false(listed_difference_holds("x", bad[i], rule), bad[i])
+        assert_true(listed_difference_holds(bad[i], bad[i], rule), bad[i])
 
 
 def test_the_reference_host_is_linux_x86_64_and_a_libm_oracle_host() raises:

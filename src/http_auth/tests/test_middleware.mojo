@@ -17,6 +17,9 @@
 # success and cleared on every refusal.
 # =============================================================================
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from http_server.middleware import Middleware
 from std.pathlib import Path
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
@@ -130,6 +133,18 @@ from http_auth import (
     WWW_AUTHENTICATE_INVALID_REQUEST,
     WWW_AUTHENTICATE_INVALID_TOKEN,
 )
+
+
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _rt_before[M: Middleware](
+    mut mw: M, mut req: HttpRequest, mut ctx: RequestContext
+) raises -> Optional[HttpResponse]:
+    """`mw.before` on the reactor of a BlockingRuntime built for the call."""
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    return mw.before[_RT](req, ctx, reactor)
 
 
 comptime Mw = BearerJwtMiddleware[Verifier]
@@ -277,7 +292,7 @@ def test_missing_authorization_is_a_bare_challenge() raises:
     var req = _req(Optional[String]())
     var ctx = RequestContext.new()
     ctx.principal = _preset_principal()
-    var r = rig.mw.before(req, ctx)
+    var r = _rt_before(rig.mw, req, ctx)
     assert_true(Bool(r))
     _assert_401(r.value(), WWW_AUTHENTICATE_BEARER, "missing")
     assert_equal(rig.mw.last_reason(), String(REASON_MISSING_HEADER))
@@ -327,7 +342,7 @@ def test_another_scheme_is_a_bare_challenge() raises:
         var req = _req(Optional[String](cases[i]))
         var ctx = RequestContext.new()
         ctx.principal = _preset_principal()
-        var r = rig.mw.before(req, ctx)
+        var r = _rt_before(rig.mw, req, ctx)
         assert_true(Bool(r), "case " + String(i))
         _assert_401(r.value(), WWW_AUTHENTICATE_BEARER, "case " + String(i))
         _assert_no_echo(r.value(), good)
@@ -386,7 +401,7 @@ def test_two_authorization_fields_are_invalid_request() raises:
         var req = _req(Optional[String](cases[i]))
         var ctx = RequestContext.new()
         ctx.principal = _preset_principal()
-        var r = rig.mw.before(req, ctx)
+        var r = _rt_before(rig.mw, req, ctx)
         assert_true(Bool(r), "case " + String(i))
         _assert_400(r.value(), "case " + String(i))
         _assert_no_echo(r.value(), good)
@@ -442,7 +457,7 @@ def test_two_authorization_lines_through_the_http1_parser() raises:
         var rig = _MwRig(key)
         var ctx = RequestContext.new()
         ctx.principal = _preset_principal()
-        var r = rig.mw.before(parsed.request, ctx)
+        var r = _rt_before(rig.mw, parsed.request, ctx)
         assert_true(Bool(r), "case " + String(i))
         _assert_400(r.value(), "case " + String(i))
         _assert_no_echo(r.value(), good)
@@ -463,7 +478,7 @@ def test_two_authorization_lines_through_the_http1_parser() raises:
     assert_true(parsed.err.is_ok())
     var rig = _MwRig(key)
     var ctx = RequestContext.new()
-    assert_false(Bool(rig.mw.before(parsed.request, ctx)), "one line accepted")
+    assert_false(Bool(_rt_before(rig.mw, parsed.request, ctx)), "one line accepted")
     assert_equal(rig.mw.last_reason(), String(REASON_OK))
     assert_true(Bool(ctx.principal))
 
@@ -492,7 +507,7 @@ def test_malformed_authorization_is_invalid_request() raises:
         var req = _req(Optional[String](cases[i]))
         var ctx = RequestContext.new()
         ctx.principal = _preset_principal()
-        var r = rig.mw.before(req, ctx)
+        var r = _rt_before(rig.mw, req, ctx)
         assert_true(Bool(r), "case " + String(i))
         _assert_400(r.value(), "case " + String(i))
         _assert_no_echo(r.value(), good)
@@ -518,7 +533,7 @@ def test_non_ascii_authorization_is_invalid_request() raises:
         var rig = _MwRig(key)
         var req = _req(Optional[String](cases[i]))
         var ctx = RequestContext.new()
-        var r = rig.mw.before(req, ctx)
+        var r = _rt_before(rig.mw, req, ctx)
         assert_true(Bool(r), "case " + String(i))
         _assert_400(r.value(), "case " + String(i))
         assert_equal(rig.mw.last_reason(), String(REASON_MALFORMED_HEADER))
@@ -541,7 +556,7 @@ def test_token_over_max_token_bytes_is_invalid_request() raises:
     var req = _req(Optional[String](String("Bearer ") + _run_of("a", 8193)))
     var ctx = RequestContext.new()
     ctx.principal = _preset_principal()
-    var r = rig.mw.before(req, ctx)
+    var r = _rt_before(rig.mw, req, ctx)
     assert_true(Bool(r))
     _assert_400(r.value(), "8193")
     assert_equal(rig.mw.last_reason(), String(REASON_MALFORMED_HEADER))
@@ -558,7 +573,7 @@ def test_token_of_exactly_max_token_bytes_reaches_the_verifier() raises:
     var req = _req(Optional[String](String("Bearer ") + _run_of("a", 8192)))
     var ctx = RequestContext.new()
     ctx.principal = _preset_principal()
-    var r = rig.mw.before(req, ctx)
+    var r = _rt_before(rig.mw, req, ctx)
     assert_true(Bool(r))
     _assert_401(r.value(), WWW_AUTHENTICATE_INVALID_TOKEN, "8192")
     assert_equal(rig.mw.last_reason(), String(REASON_MALFORMED_TOKEN))
@@ -587,7 +602,7 @@ def test_bad_token_is_invalid_token_and_not_echoed() raises:
         var req = _req(Optional[String](String("Bearer ") + cases[i]))
         var ctx = RequestContext.new()
         ctx.principal = _preset_principal()
-        var r = rig.mw.before(req, ctx)
+        var r = _rt_before(rig.mw, req, ctx)
         assert_true(Bool(r), "case " + String(i))
         _assert_401(r.value(), WWW_AUTHENTICATE_INVALID_TOKEN, "case " + String(i))
         _assert_no_echo(r.value(), cases[i])
@@ -603,7 +618,7 @@ def test_valid_token_replaces_a_preset_principal() raises:
     var req = _req(Optional[String](String("Bearer ") + tok))
     var ctx = RequestContext.new()
     ctx.principal = _preset_principal()
-    var r = rig.mw.before(req, ctx)
+    var r = _rt_before(rig.mw, req, ctx)
     assert_false(Bool(r), "the request goes on")
     assert_equal(rig.mw.last_reason(), String(REASON_OK))
     assert_true(Bool(ctx.principal))
@@ -623,7 +638,7 @@ def test_scheme_name_is_case_insensitive() raises:
     var rig = _MwRig(key)
     var req = _req(Optional[String](String("bearer ") + _good_token(key)))
     var ctx = RequestContext.new()
-    var r = rig.mw.before(req, ctx)
+    var r = _rt_before(rig.mw, req, ctx)
     assert_false(Bool(r))
     assert_true(Bool(ctx.principal))
 
@@ -633,10 +648,10 @@ def test_a_refusal_after_a_success_clears_the_principal() raises:
     var rig = _MwRig(key)
     var ctx = RequestContext.new()
     var ok_req = _req(Optional[String](String("Bearer ") + _good_token(key)))
-    _ = rig.mw.before(ok_req, ctx)
+    _ = _rt_before(rig.mw, ok_req, ctx)
     assert_true(Bool(ctx.principal))
     var bad_req = _req(Optional[String](String("Bearer aaaa.bbbb.cccc")))
-    var r = rig.mw.before(bad_req, ctx)
+    var r = _rt_before(rig.mw, bad_req, ctx)
     assert_true(Bool(r))
     assert_false(Bool(ctx.principal))
 
@@ -658,7 +673,7 @@ def test_keys_past_max_stale_are_503_with_retry_after_then_recover() raises:
 
     var ctx = RequestContext.new()
     var ok_req = _req(Optional[String](tok))
-    assert_false(Bool(mw.before(ok_req, ctx)), "fresh keys verify")
+    assert_false(Bool(_rt_before(mw, ok_req, ctx)), "fresh keys verify")
 
     # NOW+121: past expiry (NOW) + 120; the refresh fails. Fail closed: 503,
     # no challenge (the token was not judged), Retry-After the whole 60 s
@@ -666,7 +681,7 @@ def test_keys_past_max_stale_are_503_with_retry_after_then_recover() raises:
     clock.set(NOW + 121)
     ctx.principal = _preset_principal()
     var req = _req(Optional[String](tok))
-    var r = mw.before(req, ctx)
+    var r = _rt_before(mw, req, ctx)
     assert_true(Bool(r))
     _assert_refusal(
         r.value(),
@@ -684,20 +699,20 @@ def test_keys_past_max_stale_are_503_with_retry_after_then_recover() raises:
     # NOW+150: inside the window, no fetch; Retry-After is what is left.
     clock.set(NOW + 150)
     var req2 = _req(Optional[String](tok))
-    var r2 = mw.before(req2, ctx)
+    var r2 = _rt_before(mw, req2, ctx)
     assert_equal(Int(r2.value().status), 503)
     assert_equal(r2.value().headers[String("retry-after")], String("31"))
     assert_equal(f.fetch_count(), 2)
 
     # A malformed token is still judged without keys: 401 invalid_token.
     var bad = _req(Optional[String](String("Bearer aaaa.bbbb.cccc")))
-    var rb = mw.before(bad, ctx)
+    var rb = _rt_before(mw, bad, ctx)
     _assert_401(rb.value(), WWW_AUTHENTICATE_INVALID_TOKEN, "bad token")
 
     # NOW+181: the window has passed and the refresh succeeds: recovered.
     clock.set(NOW + 181)
     var req3 = _req(Optional[String](tok))
-    assert_false(Bool(mw.before(req3, ctx)), "recovered")
+    assert_false(Bool(_rt_before(mw, req3, ctx)), "recovered")
     assert_equal(mw.last_reason(), String(REASON_OK))
     assert_true(Bool(ctx.principal))
     assert_equal(f.fetch_count(), 3)

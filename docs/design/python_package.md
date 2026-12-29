@@ -101,7 +101,7 @@ python/
     _errors.py      KomiraError and its subclasses
     _arrow.py       the Arrow C stream import
     _lib/           not in the repository: the wheel rule copies libkomira's directory here (decision 6),
-                    and, in the Linux wheel, the UDF runtime libkomira_udf_python.so beside libkomira
+                    and the UDF runtime libkomira_udf_python.so (.dylib on macOS) beside libkomira
   tests/
     BUCK            python_binding_test targets
     test_*.py
@@ -265,8 +265,9 @@ differs from the earlier SDK in these points, each for the reason given:
   a terminal reads once, as a `Result` does; a frame is bound to its session's lock and fork rules
   (decision 3).
 - **No in-process UDF callback and no Excel calls.** Python UDFs run in worker processes
-  ([udf_runtime_interface.md](udf_runtime_interface.md)); `Series.map` takes a `komira.udf` on the
-  Linux wheels, and a frame that names one where the wheel carries no runtime (macOS) refuses by name.
+  ([udf_runtime_interface.md](udf_runtime_interface.md)); `Series.map`, `Series.apply` and komira.pl's
+  `map_elements` and `map_batches` take a `komira.udf` or a plain function, and both wheels carry
+  the runtime that runs it.
 
 ### 5. The default session
 
@@ -293,9 +294,9 @@ or read it are compatible with linux-x86_64 only, so a darwin-arm64 build skips 
   because Linux build workers have none. On macOS arm64 `[dist]` is `libkomira.dylib` and, in `lib/`, the three
   runtime `.dylib` files, with no owners (the C archives are linked into the dylib, as into `libkomira.so`) and no C++ runtime; its
   run path is `@loader_path/lib`, and `[runnable]` is the same directory as `[dist]`.
-- The Linux wheel also carries the komira/python UDF runtime at `komira/_lib/libkomira_udf_python.so`.
-  libkomira does not load it, so the wheel's libs check names it `opened`; the macOS wheel does not carry it
-  yet (komira-ai/komira#2333).
+- The Linux wheel also carries the komira/python UDF runtime at `komira/_lib/libkomira_udf_python.so`,
+  and the macOS wheel at `komira/_lib/libkomira_udf_python.dylib`. libkomira does not load it, so each
+  wheel's libs check names it `opened`.
 - The library's run path (`$ORIGIN/lib:$ORIGIN`,
   [tools/build/mojo/README.md](../../tools/build/mojo/README.md)) resolves the runtime in
   `_lib/lib/`, so the loader sets no search path and preloads nothing. It opens `<dir>/libkomira.so` with
