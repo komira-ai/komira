@@ -40,23 +40,14 @@ export interface Addon extends ArrowAddon {
   newSession(threads?: number, memoryLimit?: number): Handle;
   /** Refuses later calls at once; the Promise settles once the context is freed, after the calls made before it. */
   freeSession(session: Handle): Promise<void>;
-  /** Runs on the session's own thread; the Promise rejects with the call's status. */
-  registerParquet(session: Handle, name: string, path: string): Promise<void>;
   /**
-   * On the session's thread: seals `credential` (komira_credential_add, _set
-   * for each field, _seal) unless it is null, then komira_add_sql_binding of
-   * `source`, the WireBoundSource bytes. The Promise rejects with the status
-   * of the first call that failed.
-   */
-  addSqlBinding(session: Handle, name: string, source: Uint8Array, credential: Definition | null): Promise<void>;
-  /**
-   * On the session's thread, as one call: seals `credential` and binds
-   * `source` as addSqlBinding does, then komira_bound_source (ABI 1.15) of
-   * `name`: the `WireParquetSource` bytes a scan names what it bound by.
+   * On the session's thread, as one call: seals `credential` (komira_credential_add,
+   * _set for each field, _seal) unless it is null, binds `source`, the
+   * WireBoundSource bytes (komira_add_sql_binding), then komira_bound_source
+   * (ABI 1.15) of `name`: the `WireParquetSource` bytes a scan names what it
+   * bound by. The Promise rejects with the status of the first call that failed.
    */
   bindSource(session: Handle, name: string, source: Uint8Array, credential: Definition | null): Promise<Uint8Array>;
-  /** komira_sql_stream on the session's thread, its stream drained there: a result the Arrow calls read. */
-  sql(session: Handle, query: string): Promise<object>;
   /** komira_parquet_schema: the `WireSchema` bytes of the Parquet file at `path`. */
   parquetSchema(session: Handle, path: string): Promise<Uint8Array>;
   /** komira_parquet_source (ABI 1.11): the `WireParquetSource` bytes of the files `path` names, in the `KOMIRA_HIVE_*` mode `hive`. */
@@ -65,11 +56,11 @@ export interface Addon extends ArrowAddon {
   csvBinding(session: Handle, path: string, delimiter: number, hasHeader: boolean, allVarchar: boolean): Promise<Uint8Array>;
   /** komira_json_binding: the `WireScanBinding` bytes of a newline-delimited JSON file. */
   jsonBinding(session: Handle, path: string): Promise<Uint8Array>;
-  /** komira_plan_stream (ABI 1.8): the plan bytes run, the stream drained, as `sql`'s result. */
+  /** komira_plan_stream (ABI 1.8): the plan bytes run, the stream drained: a result the Arrow calls read. */
   planStream(session: Handle, plan: Uint8Array): Promise<object>;
   /**
    * komira_plan_stream_run (ABI 1.12): the plan run under a run handle that
-   * `signal` cancels and whose progress `onProgress` is given, as `sql`'s result.
+   * `signal` cancels and whose progress `onProgress` is given, as `planStream`'s result.
    */
   planStreamRun(
     session: Handle,
@@ -169,7 +160,7 @@ export function loadFrom(addonFile: string, nativeDir: string, h: Host): Native 
  * (the addon's own message when the library gave no text), its named code the
  * error's `code` (null when empty) and its step number the error's `step`
  * (null for none or a number this package does not know). The status and the
- * code pick the class (`errorClass`). A stream `sql` could not drain keeps
+ * code pick the class (`errorClass`). A stream a plan call could not drain keeps
  * its message with no status: its status is the stream callback's errno
  * value, not the ABI's. Anything else is the addon refusing its own use, a
  * session the library could not make, or a call the library is too old for,

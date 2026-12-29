@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { scanCsv, type Result } from "@komira-ai/komira";
 
 // A pipe-separated file and a semicolon-separated one, each with a header line.
 writeFileSync("orders.psv", "id|name|qty\n1|Ana|3\n2|Bo|5\n");
@@ -17,15 +17,11 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+// Name the delimiter: scanCsv takes it as sep.
+await print(await scanCsv("orders.psv", { sep: "|" }).sort("id").collect());
+await print(await scanCsv("orders_eu.csv", { sep: ";" }).sort("id").collect());
 
-// Name the delimiter in the query: read_csv takes it as delim.
-await print(await s.sql("SELECT * FROM read_csv('orders.psv', delim = '|') ORDER BY id"));
-await print(await s.sql("SELECT * FROM read_csv('orders_eu.csv', delim = ';') ORDER BY id"));
-
-// No header line: header = false reads every line as a row, and the columns
-// are named column0, column1, ... as DuckDB names them.
+// No header line: hasHeader: false reads every line as a row, and the columns
+// are named column0, column1, ...
 writeFileSync("scores.csv", '1,Ana,3\n2,"Bo, Jr.",5\n');
-await print(await s.sql("SELECT * FROM read_csv('scores.csv', header = false) ORDER BY column0"));
-
-s.close();
+await print(await scanCsv("scores.csv", { hasHeader: false }).sort("column0").collect());

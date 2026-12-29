@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, scanCsv, type Result } from "@komira-ai/komira";
 
 // Orders 10-12 have a customer. Order 13 has none: customer 4 is not listed.
 // Both files have a city column.
@@ -18,29 +18,34 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+const orders = scanCsv("orders.csv");
+const customers = scanCsv("customers.csv");
 
-// JOIN ... ON keeps the rows that match. read_csv reads each file in the
-// query itself.
-await print(await s.sql(
-  "SELECT o.order_id AS order_id, c.name AS name, o.amount AS amount" +
-    " FROM read_csv('orders.csv') AS o JOIN read_csv('customers.csv') AS c" +
-    " ON o.customer_id = c.customer_id ORDER BY o.order_id",
-));
+// join keeps the rows that match on the key, an inner join. The key of both
+// files is customer_id; it is one column in the result.
+await print(
+  await orders
+    .join(customers, { on: "customer_id" })
+    .select("order_id", "name", "amount")
+    .sort("order_id")
+    .collect(),
+);
 
-// LEFT JOIN keeps every order and gives NULL where no customer matches.
-await print(await s.sql(
-  "SELECT o.order_id AS order_id, c.name AS name" +
-    " FROM read_csv('orders.csv') AS o LEFT JOIN read_csv('customers.csv') AS c" +
-    " ON o.customer_id = c.customer_id ORDER BY o.order_id",
-));
+// how: "left" keeps every order and gives NULL where no customer matches.
+await print(
+  await orders
+    .join(customers, { on: "customer_id", how: "left" })
+    .select("order_id", "name")
+    .sort("order_id")
+    .collect(),
+);
 
-// A name both tables have is told apart by its table alias. Give each an
-// output name of its own.
-await print(await s.sql(
-  "SELECT o.order_id AS order_id, o.city AS order_city, c.city AS customer_city" +
-    " FROM read_csv('orders.csv') AS o JOIN read_csv('customers.csv') AS c" +
-    " ON o.customer_id = c.customer_id ORDER BY o.order_id",
-));
-
-s.close();
+// A name both tables have is kept for the left table's column, and the right
+// table's column takes the suffix. Give each an output name of its own.
+await print(
+  await orders
+    .join(customers, { on: "customer_id", suffix: "_customer" })
+    .select("order_id", col("city").alias("order_city"), col("city_customer").alias("customer_city"))
+    .sort("order_id")
+    .collect(),
+);

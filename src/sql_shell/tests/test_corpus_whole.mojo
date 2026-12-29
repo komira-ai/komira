@@ -26,7 +26,7 @@
 #   or, for a refusal, the same text, `<step>: <reason>`, built from run_sql's
 #   refusal as libkomira's SQL call builds it;
 # - equal list lines: each path's answer is written as the corpus writes
-#   DuckDB's (komira_corpus_answer.answer_text, the TypeScript runner's
+#   DuckDB's (komira_corpus_answer.answer_text, the corpus's answer
 #   spelling) and compared with the committed `<case>.tsv`
 #   (answer_difference). That gives the path's line of the corpus's two lists
 #   (README.md, "Runners"): a refusal is the line `refusals.tsv` holds, an

@@ -1,21 +1,20 @@
 # How do I standardize inconsistent category spellings?
 
-Trim and lower-case the column in the SQL text, then map the remaining misspellings with a lookup table joined in or a `CASE`.
+Trim and lower-case the column with `col('category').str.stripChars().str.toLowerCase()`, then map the remaining misspellings with a lookup table joined in or with `when(...).then(...).otherwise(...)`.
 
 The whole program is [example.ts](example.ts), and what it prints is [expected_output.txt](expected_output.txt): every change to komira runs the program and compares its output with that file byte for byte.
 
 ## Notes
 
 - It needs Node.js 22.18 or later, which runs a `.ts` file as it is written (`node example.ts`), and the package `@komira-ai/komira` with its peer `apache-arrow`.
-- The CSV files are read in the query, with `read_csv('sales.csv')` and `read_csv('fixes.csv')`, where the Python example registers them with `register_csv`: the package's `registerCsv` checks its arguments and then rejects with `UnsupportedOperation` today.
+- The CSV files are scanned with `scanCsv('sales.csv', { session: s })` and `scanCsv('fixes.csv', { session: s })`; a frame joins only frames of one session.
 - The quotes around `"  books"` and `"BOOKS "` in the CSV text keep the spaces at their ends in the values.
-- The Python example also cleans the column with the pandas-shaped `.str.replace(...)` and `.str.lower()`; the TypeScript package has no frame API, so the example does it in SQL.
-- The first query shows the spellings as they are, each between brackets so that its spaces show: eight values for three categories.
-- `trim()` removes the spaces at both ends and `lower()` fixes the case, so `Books`, `  books` and `BOOKS ` become `books` and group together.
-- A lookup table (`fixes.csv`, joined with `LEFT JOIN` and `coalesce`) turns known misspellings into the right value and leaves every other value as cleaned; a `CASE` does the same for a few fixes.
-- The `sum()` of an integer column is a `DECIMAL(38, 0)` (DuckDB's is a 128-bit integer, which Arrow has no type for), and both the Python lines and the TypeScript lines print it as its digits.
-- `toArrow()` gives an `apache-arrow` `Table`. An integer column of the CSV, and `count(*)`, is a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`.
-- Rows come back in no promised order unless the query sorts them, so every query ends in `ORDER BY`.
+- The first frame shows the spellings as they are, each between brackets so that its spaces show: eight values for three categories.
+- `str.stripChars()` removes the whitespace at both ends and `str.toLowerCase()` fixes the case, so `Books`, `  books` and `BOOKS ` become `books` and group together.
+- A lookup table (`fixes.csv`, joined with `join(..., { how: 'left', leftOn, rightOn })` and `coalesce`) turns known misspellings into the right value and leaves every other value as cleaned; `when(...).then(...).otherwise(...)` does the same for a few fixes. A text value is written `lit('toys')`, since a string operand of a frame is a column name.
+- The `sum()` of an integer column is a 64-bit integer, and both the Python lines and the TypeScript lines print it as its digits.
+- `toArrow()` gives an `apache-arrow` `Table`. An integer column of the CSV, and `count()`, is a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`.
+- Rows come back in no promised order unless the frame sorts them, so every frame ends in `sort`.
 
 ## Related
 

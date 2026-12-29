@@ -10,16 +10,17 @@
 # the gap list holding its refusal; a gap the shell has closed, or words
 # otherwise; a gap line left naming no case; an answer otherwise than
 # DuckDB's (a wrong value, a missing or extra row, rows in another order,
-# another column name); a refusal that is not listed, or a listed one komira
+# another column name), from a libkomira whose every call succeeds; a refusal that is not listed, or a listed one komira
 # now answers or words otherwise; a case staged without its answer or an
 # answer without its case; a corpus staged short (it must hold every file of
 # cases/); and a runner that reports nothing when one answer is wrong.
 
 from std.sys.defines import get_defined_int
-from std.testing import TestSuite, assert_equal, assert_true
+from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from sql_e2e import load_corpus
-from sql_e2e_shell import check_corpus_shell, open_shell
+from sql_e2e_shell import check_case_shell, check_corpus_shell, open_shell, with_tables
+from sql_shell import SqlShell
 
 # The number of files under cases/, which BUCK counts (`len(_CASES)`) and
 # gives as the define SQL_E2E_CASES. BUCK stages each case with its answer, so
@@ -29,6 +30,10 @@ comptime _CASES = get_defined_int["SQL_E2E_CASES"]()
 
 # A case whose answer is one row starting with count(*) of `nulls`, 5000.
 comptime _COUNTS_CASE = "aggregate_counts"
+
+# komira_so_door's stand-in libkomira: every call succeeds, and every plan is
+# answered with the same rows of a table no case reads.
+comptime _WRONG_ROWS = "standin/wrong_row.lib"
 
 
 def _lines(problems: List[String]) -> String:
@@ -69,6 +74,32 @@ def test_one_wrong_answer_is_one_failing_case() raises:
         report.problems[0],
     )
     assert_equal(report.answered + report.refused + report.gaps, _CASES - 1)
+
+
+def test_a_library_of_wrong_rows_fails_every_case_it_is_asked() raises:
+    # Every case but the gaps, through the stand-in. The cases the SQL library
+    # refuses (parse, bind) never reach a library and are refused as listed;
+    # every other case must be a problem: a wrong answer, or an answer to a
+    # case listed as refused by the engine.
+    var corpus = load_corpus(String("."))
+    var shell = with_tables(SqlShell(String(_WRONG_ROWS)), String("tables"))
+    var before_library = 0
+    var failed = 0
+    for c in corpus.cases:
+        if corpus.gap_of(c.name):
+            continue
+        var listed = corpus.refusal_of(c.name)
+        var problem = check_case_shell(shell, c, listed)
+        if listed and (listed.value().startswith("parse: ") or listed.value().startswith("bind: ")):
+            assert_false(Bool(problem), c.name)
+            before_library += 1
+            continue
+        assert_true(Bool(problem), c.name + ": passed on wrong rows")
+        var want = c.name + (": listed as refused (" if listed else ": komira's answer differs from DuckDB's: ")
+        assert_true(problem.value().startswith(want), problem.value())
+        failed += 1
+    assert_true(failed > 0)
+    assert_equal(failed + before_library + len(corpus.gaps), _CASES)
 
 
 def main() raises:

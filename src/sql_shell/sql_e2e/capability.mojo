@@ -3,17 +3,16 @@
 # =============================================================================
 #
 # The surface capability matrix (docs/surface_capability_matrix.md) names one
-# test target for each filled cell. BUCK declares, for each capability of the
-# SQL surface, a pair of tests: test_sql_<capability> runs its cases through
-# run_sql (sql_e2e_run_sql) and test_sql_<capability>_shell through the SQL
-# shell (sql_e2e_shell). Each stages only that capability's cases with their
-# DuckDB answers, the tables, and no refusal list (the shell's also the gap
-# list, whose lines for other capabilities' cases are left alone). Every case
-# the run_sql test names must be answered and equal DuckDB's answer: a case
-# komira refuses is a problem, because a refusal is not the capability
-# exercised. The shell test holds each case the shell answers to DuckDB's
-# answer too, and each case the shell does not answer yet (shell_gaps.tsv) to
-# the refusal the list holds. The tests' arguments name the capability and its
+# test target for each filled cell. BUCK declares one per capability of the SQL
+# surface, test_sql_<capability>, which runs its cases through the SQL shell
+# (sql_e2e_shell), or through run_sql (sql_e2e_run_sql) for scan_in_memory,
+# whose every case is a gap of the shell. Each stages only that capability's
+# cases with their DuckDB answers, the tables, and no refusal list (the shell's
+# also the gap list, whose lines for other capabilities' cases are left
+# alone). A case must be answered and equal DuckDB's answer: a case komira
+# refuses is a problem, because a refusal is not the capability exercised. A
+# case the shell does not answer yet (shell_gaps.tsv) is held to the refusal
+# that list holds. The tests' arguments name the capability and its
 # cases (`--capability=<name>`, `--cases=<a>,<b>,...`). The staged corpus must
 # hold exactly those cases, so a case lost or added on the way is a problem,
 # never a smaller test. This file reads the flags and checks the staging, which

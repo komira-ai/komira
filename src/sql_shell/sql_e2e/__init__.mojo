@@ -14,7 +14,8 @@
 # the flags and staging of one capability's cases (capability.mojo). A case
 # the shell does not answer yet is listed in shell_gaps.tsv with the shell's
 # refusal; the shell's tests hold it to that text and run_sql's tests hold it
-# to DuckDB's answer or to refusals.tsv. Test-only; nothing ships.
+# to DuckDB's answer or to refusals.tsv. run_sql runs no other case of the
+# corpus. Test-only; nothing ships.
 from .capability import check_staging, flag_value, split_cases
 from .compare import (
     E2eReport,

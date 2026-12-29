@@ -2,12 +2,12 @@
 # sql_e2e_run_sql/capability.mojo -- one capability's cases through run_sql.
 # =============================================================================
 #
-# The test_sql_<capability> tests of BUCK, the ones the surface capability
-# matrix names: the staging of the cases is checked (sql_e2e/capability.mojo),
+# The test_sql_scan_in_memory test of BUCK, whose cases read tables registered
+# from memory, which no plan carries to libkomira: the staging of the cases is checked (sql_e2e/capability.mojo),
 # then each case is run through run_sql (`check_corpus_run_sql`). No refusal
 # list is staged, so a case komira refuses is a problem, and every case must be
-# answered and equal DuckDB's answer. The same cases through the SQL shell are
-# sql_e2e_shell's test_sql_<capability>_shell.
+# answered and equal DuckDB's answer. The other capabilities run through the
+# SQL shell (sql_e2e_shell/capability.mojo).
 # =============================================================================
 
 from so import Session

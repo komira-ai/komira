@@ -4,12 +4,12 @@
 // reach the addon's refusals: a library of another major version
 // (FAKE_VERSION) and a library without a symbol (FAKE_OMIT_PLAN_RENDER). With FAKE_RECORD_CAPACITY its two result calls write
 // the capacity they were given and the length they reported into the result.
-// With FAKE_REGISTER_STATUS komira_register_parquet fails with that status, and
+// With FAKE_SCHEMA_STATUS komira_parquet_schema fails with that status, and
 // with FAKE_LAST_ERROR (a string literal) the context's last error is that
 // text, read with the two-call protocol; without it the last error is empty.
-// With FAKE_ECHO_REGISTER komira_register_parquet fails with -3, and its last
-// error is `<name>\t<path>`, the two arguments as the call received them, so a
-// test reads back what reached the library.
+// With FAKE_ECHO_SCHEMA komira_parquet_schema fails with -3, and its last
+// error is the `path` as the call received it, so a test reads back what
+// reached the library.
 //
 // The calls later minors added, each exported only when asked for, so a
 // library may lack one its version promises:
@@ -20,14 +20,13 @@
 //   engine cannot start with: the call returns NULL.
 // - FAKE_ERROR_CODES exports komira_last_error_code and komira_last_error_step
 //   (ABI 1.7), which answer the code and step the last refusal set.
-// - komira_sql_stream (ABI 1.3) is exported by every build of version 1.3 or
-//   later, refusing every query with -3, unless FAKE_OMIT_SQL_STREAM.
 // - komira_plan_stream (ABI 1.8) is exported by every build of version 1.8 or
 //   later, refusing every plan with -3.
 // - komira_csv_binding and komira_json_binding (ABI 1.1) are exported by
 //   every build, each answering no bytes, unless FAKE_OMIT_CSV_BINDING or
 //   FAKE_OMIT_JSON_BINDING.
-// With FAKE_SCRIPTED komira_register_parquet answers by its `name`:
+// With FAKE_SCRIPTED komira_parquet_schema answers by the last component of its
+// `path` (the text after its last "/"), its `name`:
 //   "refuse <status> <step> [<code>]"  fails with that status, step number
 //       and code, and the last error `stand-in refusal status <status> step
 //       <step> code <code>`;
@@ -42,8 +41,8 @@
 #ifndef FAKE_VERSION
 #define FAKE_VERSION 1001
 #endif
-#ifndef FAKE_REGISTER_STATUS
-#define FAKE_REGISTER_STATUS 0
+#ifndef FAKE_SCHEMA_STATUS
+#define FAKE_SCHEMA_STATUS 0
 #endif
 #ifndef FAKE_LAST_ERROR
 #define FAKE_LAST_ERROR ""
@@ -52,12 +51,6 @@
 #define EXPORT __attribute__((visibility("default")))
 
 EXPORT int32_t komira_abi_version(void) { return FAKE_VERSION; }
-#if FAKE_VERSION % 1000 >= 3 && !defined(FAKE_OMIT_SQL_STREAM)
-EXPORT int32_t komira_sql_stream(void *ctx, const char *sql, void *out) {
-  (void)ctx; (void)sql; (void)out;
-  return -3;
-}
-#endif
 #if FAKE_VERSION % 1000 >= 8
 EXPORT int32_t komira_plan_stream(void *ctx, const uint8_t *p, uint64_t len, void *out) {
   (void)ctx; (void)p; (void)len; (void)out;
@@ -123,10 +116,22 @@ EXPORT int32_t komira_last_error(void *ctx, uint8_t *b, uint64_t cap, uint64_t *
   memcpy(b, last_error, len);
   return 0;
 }
-EXPORT int32_t komira_register_parquet(void *ctx, const char *name, const char *path) {
+#ifdef FAKE_RECORD_CAPACITY
+// The result is 16 bytes: the capacity the caller passed, then the length this
+// call reported, each as a little-endian u64. A call with less room than 16
+// reports the length and asks for a bigger buffer, as the real library does.
+static int32_t record(uint8_t *b, uint64_t cap, uint64_t *n) {
+  *n = 16;
+  if (cap < 16) return -4;
+  for (int i = 0; i < 8; i++) { b[i] = (uint8_t)(cap >> (8 * i)); b[8 + i] = (uint8_t)(16 >> (8 * i)); }
+  return 0;
+}
+#endif
+EXPORT int32_t komira_parquet_schema(void *ctx, const char *path, uint8_t *b, uint64_t cap, uint64_t *n) {
   (void)ctx;
 #if defined(FAKE_SCRIPTED)
-  (void)path;
+  const char *slash = strrchr(path, '/');
+  const char *name = slash == NULL ? path : slash + 1;
   int status = 0, step = 0;
   err_code[0] = '\0';
   err_step = 0;
@@ -140,31 +145,17 @@ EXPORT int32_t komira_register_parquet(void *ctx, const char *name, const char *
     return -3;
   }
   last_error[0] = '\0';
-  return 0;
-#elif defined(FAKE_ECHO_REGISTER)
-  snprintf(last_error, sizeof last_error, "%s\t%s", name, path);
+  (void)b; (void)cap; *n = 0; return 0;
+#elif defined(FAKE_ECHO_SCHEMA)
+  snprintf(last_error, sizeof last_error, "%s", path);
+  (void)b; (void)cap; *n = 0;
   return -3;
-#else
-  (void)name; (void)path; return FAKE_REGISTER_STATUS;
-#endif
-}
-#ifdef FAKE_RECORD_CAPACITY
-// The result is 16 bytes: the capacity the caller passed, then the length this
-// call reported, each as a little-endian u64. A call with less room than 16
-// reports the length and asks for a bigger buffer, as the real library does.
-static int32_t record(uint8_t *b, uint64_t cap, uint64_t *n) {
-  *n = 16;
-  if (cap < 16) return -4;
-  for (int i = 0; i < 8; i++) { b[i] = (uint8_t)(cap >> (8 * i)); b[8 + i] = (uint8_t)(16 >> (8 * i)); }
-  return 0;
-}
-#endif
-EXPORT int32_t komira_parquet_schema(void *ctx, const char *path, uint8_t *b, uint64_t cap, uint64_t *n) {
-  (void)ctx; (void)path;
-#ifdef FAKE_RECORD_CAPACITY
+#elif defined(FAKE_RECORD_CAPACITY)
+  (void)path;
   return record(b, cap, n);
 #else
-  (void)b; (void)cap; *n = 0; return 0;
+  (void)path; (void)b; (void)cap; *n = 0;
+  return FAKE_SCHEMA_STATUS;
 #endif
 }
 #ifndef FAKE_OMIT_PLAN_RENDER

@@ -60,14 +60,13 @@ pub const PROBE = "probe_";
 pub const PROBE_ERROR = ".error.txt";
 
 /// The steps every SQL page holds (docs/design/task_examples_languages.md,
-/// section 4): how a reader runs the statements with the two shared files,
+/// section 4): how a reader runs the statements with the shared file,
 /// each named by its link.
 pub const SQL_STEPS =
     \\To run the statements:
     \\
     \\1. Save [example.sql](example.sql) in an empty folder.
     \\2. Python: run `pip install komira`, save [run_sql.py](../run_sql.py) in that folder, and run `python run_sql.py` there.
-    \\3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (`run_sql.ts` uses top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save [run_sql.ts](../../../../node/docs/run_sql.ts) in that folder, and run `node run_sql.ts` there.
 ++ "\n";
 
 /// Every profile, in the order of the site's tabs.
@@ -81,7 +80,6 @@ pub const PROFILES = [_]Profile{
         .near_miss = "SQL",
         .shared = &.{
             .{ .name = "run_sql.py", .link = "../run_sql.py" },
-            .{ .name = "run_sql.ts", .link = "../../../../node/docs/run_sql.ts" },
         },
         .steps = SQL_STEPS,
         .statements = true,

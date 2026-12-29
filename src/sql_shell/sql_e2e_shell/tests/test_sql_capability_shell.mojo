@@ -3,9 +3,11 @@
 # datasets and the regression tables, held to the pinned DuckDB's answer by
 # value and in row order; a case the shell does not answer yet (shell_gaps.tsv)
 # must be refused with the text that list holds. BUCK declares it once per
-# capability, as test_sql_<capability>_shell, with only that capability's cases
-# staged; the same cases through run_sql are test_sql_<capability>, the test
-# the capability's cell of the surface capability matrix names.
+# capability, as test_sql_<capability>, with only that capability's cases
+# staged: the test the capability's cell of the surface capability matrix
+# names. The one capability whose cases the shell answers none of,
+# scan_in_memory, runs through run_sql instead
+# (sql_e2e_run_sql/tests/test_sql_capability.mojo).
 #
 # Catches: the shell answering one of the capability's cases otherwise than
 # DuckDB, or refusing it without the gap list holding that refusal; a case

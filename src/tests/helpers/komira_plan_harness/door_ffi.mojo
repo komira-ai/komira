@@ -26,6 +26,21 @@
 #                             uint64_t *out_len)                      SoDoor
 #   int32_t komira_last_error_code(...)     as komira_last_error      SoDoor
 #   int32_t komira_last_error_step(void *ctx)                         SoDoor
+#   int32_t komira_arrow_binding(void *ctx, const char *path, uint8_t *out,
+#                                uint64_t cap, uint64_t *out_len)     SoDoor
+#   int32_t komira_orc_binding(...)         as komira_arrow_binding   SoDoor
+#   int32_t komira_parquet_schema(...)      as komira_arrow_binding   SoDoor
+#   int32_t komira_parquet_source(void *ctx, const char *path,
+#                                 int32_t hive_partitioning, uint8_t *out,
+#                                 uint64_t cap, uint64_t *out_len)    SoDoor
+#   int32_t komira_plan_stream_run(void *ctx, const uint8_t *plan, uint64_t len,
+#                                  void *run, struct ArrowArrayStream *out)
+#                                                                     SoDoor
+#   void   *komira_run_new(void)                                      SoDoor
+#   void    komira_run_free(void *run)                                SoDoor
+#   int32_t komira_run_cancel(void *run)                              SoDoor
+#   int32_t komira_run_progress(void *run, uint64_t *done, uint64_t *total)
+#                                                                     SoDoor
 #
 # komira_last_error has two C signatures under one name: a plan door's and
 # libkomira's. A client calls the method of the library it opened:
@@ -39,9 +54,13 @@
 #     one loader reference per DoorLibrary.
 #   - ctx: created by komira_ctx_new or komira_ctx_new_with_options, owned by
 #     the DoorSession, freed exactly once by komira_ctx_free in its destructor.
+#   - run: created by komira_run_new, owned by the DoorRun, freed exactly once
+#     by komira_run_free in its destructor; a plan call borrows it.
 #   - a `const char *` last error: owned by the library's session, valid until
 #     the next call on it; copied into a String at once.
 #   - the plan bytes: the caller's List, borrowed for one synchronous call.
+#   - a path: a NUL-terminated copy in a List of the call, borrowed by the
+#     library until the call returns.
 #   - the ArrowArrayStream box: allocated and freed here, around one call; the
 #     stream's own buffers belong to the library until its release callback
 #     runs, and drain_record_batch_stream calls it.
@@ -82,6 +101,7 @@ comptime _GUARD = 8
 comptime _GUARD_BYTE: UInt8 = 0xCD
 
 comptime PROBE_STEP = "to the probe (out NULL, cap 0)"
+comptime RUN_STEP = "for a live run handle"
 comptime FILL_STEP = "to the fill (cap = the probe's length)"
 
 
@@ -178,6 +198,18 @@ struct PlanAnswer(Movable):
         self.table = table^
 
 
+struct PathAnswer(Movable):
+    """What a call that describes the file at a path answered: its status, and
+    the bytes when that is DOOR_OK."""
+
+    var status: Int32
+    var bytes: List[UInt8]
+
+    def __init__(out self, status: Int32, var bytes: List[UInt8]):
+        self.status = status
+        self.bytes = bytes^
+
+
 struct BytesAnswer(Movable):
     """What one komira_plan_bytes call answered: its status, what its
     `*out_len` slot then held (UNWRITTEN when the library left it alone), the
@@ -193,6 +225,73 @@ struct BytesAnswer(Movable):
         self.out_len = out_len
         self.bytes = bytes^
         self.overran = overran
+
+
+struct RunProgress(Copyable, Movable):
+    """What komira_run_progress reports: the segments the runs given a handle
+    finished, and those they counted."""
+
+    var done: Int
+    var total: Int
+
+    def __init__(out self, done: Int, total: Int):
+        self.done = done
+        self.total = total
+
+
+struct DoorRun(Movable):
+    """One run handle of a library, which cancels the plans run under it and
+    counts their segments. Not Copyable: it owns the handle, which its
+    destructor frees."""
+
+    # SAFETY: `_lib` is the DoorLibrary's heap slot (never freed); `_run` is the
+    # library's handle, made by the constructor and freed once in `__deinit__`.
+    # Neither leaves this file.
+    var _lib: UnsafePointer[OwnedDLHandle, MutUntrackedOrigin]
+    var _run: _Void
+
+    def __init__(out self, session: DoorSession):
+        """A handle from komira_run_new, whose symbol the caller checked is
+        there (with those of `run_calls`)."""
+        self._lib = session._lib
+        # SAFETY: `_lib[]` is the DoorLibrary's slot (never freed); the call
+        # takes nothing and returns the handle this DoorRun then owns.
+        self._run = session._lib[].call["komira_run_new", _Void]()
+
+    def __deinit__(deinit self):
+        # SAFETY: `_run` came from komira_run_new and is freed only here, after
+        # every plan call that borrowed it returned.
+        self._lib[].call["komira_run_free", NoneType](self._run)
+
+    def cancel(self) raises:
+        """Cancel every plan run under this handle, now or later."""
+        # SAFETY: the call is passed this DoorRun's live handle.
+        var rc = self._lib[].call["komira_run_cancel", Int32](self._run)
+        if rc != DOOR_OK:
+            raise bad_return(String("komira_run_cancel"), rc, String(RUN_STEP))
+
+    def progress(self) raises -> RunProgress:
+        var done: List[UInt64] = [UNWRITTEN]
+        var total: List[UInt64] = [UNWRITTEN]
+        # SAFETY: the call is passed this DoorRun's live handle and the one
+        # slot of each List; both Lists are this call's and are read after it.
+        var rc = self._lib[].call["komira_run_progress", Int32](
+            self._run, done.unsafe_ptr(), total.unsafe_ptr()
+        )
+        if rc != DOOR_OK:
+            raise bad_return(String("komira_run_progress"), rc, String(RUN_STEP))
+        return RunProgress(Int(done[0]), Int(total[0]))
+
+
+def run_calls() -> List[String]:
+    """The calls a DoorRun and `DoorSession.plan_stream_run` make."""
+    return [
+        "komira_run_new",
+        "komira_run_free",
+        "komira_run_cancel",
+        "komira_run_progress",
+        "komira_plan_stream_run",
+    ]
 
 
 struct DoorSession(Movable):
@@ -292,6 +391,53 @@ struct DoorSession(Movable):
             )
         return String(from_utf8_lossy=Span(text))
 
+    def path_bytes[symbol: StaticString](self, path: String, mode: Optional[Int32] = None) raises -> PathAnswer:
+        """The bytes of `int32_t <symbol>(ctx, path, out, cap, out_len)`, or
+        with a `mode` of `int32_t <symbol>(ctx, path, mode, out, cap,
+        out_len)`, by the two-call protocol of `copied_text`. A status the
+        probe answers other than DOOR_OK (no bytes) and "too small" is an
+        answer with no bytes. Raises PLAN_DOOR_BAD_RETURN and
+        PLAN_DOOR_LENGTH_MISMATCH for the fill."""
+        var c_path = List[UInt8](capacity=path.byte_length() + 1)
+        c_path.extend(path.as_bytes())
+        c_path.append(0)
+        var need: List[UInt64] = [0]
+        var rc: Int32
+        # SAFETY: `c_path` ends in the NUL appended above and `need` is this
+        # call's List; both are read after it. The probe's `out` is NULL with
+        # `cap` 0, so the library may write only `need[0]`.
+        if mode:
+            rc = self._lib[].call[symbol, Int32](
+                self._ctx, c_path.unsafe_ptr(), mode.value(), _null_bytes(), UInt64(0), need.unsafe_ptr()
+            )
+        else:
+            rc = self._lib[].call[symbol, Int32](
+                self._ctx, c_path.unsafe_ptr(), _null_bytes(), UInt64(0), need.unsafe_ptr()
+            )
+        if rc != DOOR_ERR_BUFFER_TOO_SMALL:
+            return PathAnswer(rc, List[UInt8]())
+        var n = Int(need[0])
+        var bytes = List[UInt8](length=n, fill=0)
+        # SAFETY: `bytes` holds `n` bytes and `cap` says `n`; the three Lists
+        # are this call's and are read after it, and the library keeps no
+        # pointer.
+        if mode:
+            rc = self._lib[].call[symbol, Int32](
+                self._ctx, c_path.unsafe_ptr(), mode.value(), bytes.unsafe_ptr(), UInt64(n), need.unsafe_ptr()
+            )
+        else:
+            rc = self._lib[].call[symbol, Int32](
+                self._ctx, c_path.unsafe_ptr(), bytes.unsafe_ptr(), UInt64(n), need.unsafe_ptr()
+            )
+        if rc != DOOR_OK:
+            raise bad_return(String(symbol), rc, String(FILL_STEP))
+        if need[0] != UInt64(n):
+            raise Error(
+                String("PLAN_DOOR_LENGTH_MISMATCH: the probe of ") + String(symbol) + " reported "
+                + String(n) + " bytes, the fill reported " + String(need[0])
+            )
+        return PathAnswer(DOOR_OK, bytes^)
+
     def last_error_step(self) -> Int32:
         """libkomira's komira_last_error_step(ctx)."""
         # SAFETY: `_lib[]` is the DoorLibrary's slot (never freed); the call is
@@ -306,7 +452,23 @@ struct DoorSession(Movable):
         named error for a library that breaks the call's contract:
         PLAN_DOOR_OUT_TOUCHED_ON_REFUSAL, PLAN_DOOR_OUT_NOT_WRITTEN,
         PLAN_DOOR_STREAM_RELEASED_ON_RETURN, PLAN_DOOR_STREAM_NOT_RELEASED."""
+        return self._plan_stream(plan, None)
+
+    def plan_stream_run(mut self, plan: List[UInt8], run: DoorRun) raises -> PlanAnswer:
+        """`plan_stream` through komira_plan_stream_run: the plan runs under
+        `run`, whose cancel stops it and which counts its segments. A handle
+        made through another DoorLibrary is PLAN_DOOR_FOREIGN_RUN: only the
+        library that made a handle can read it."""
+        if run._lib != self._lib:
+            raise Error("PLAN_DOOR_FOREIGN_RUN: the run handle was made through another DoorLibrary than the session's")
+        return self._plan_stream(plan, run._run)
+
+    # SAFETY: `run`, when given, is the live handle of a DoorRun its caller
+    # borrows for this call; it is passed on once and not kept.
+    def _plan_stream(mut self, plan: List[UInt8], run: Optional[_Void]) raises -> PlanAnswer:
+        """The body of both: `run` picks the call."""
         _require_plan(plan)
+        var name = String("komira_plan_stream_run") if run else String("komira_plan_stream")
         # SAFETY: one heap slot for the ArrowArrayStream, untracked because
         # arrow_ipc's C-stream functions take that origin; freed on
         # every path below. `words` views the same five pointer-sized slots as
@@ -321,9 +483,15 @@ struct DoorSession(Movable):
         # SAFETY: `plan`'s buffer is borrowed for this synchronous call; the
         # library copies `len(plan)` bytes and keeps no pointer to them. The
         # box is ours, written by the library only on DOOR_OK.
-        var rc = self._lib[].call["komira_plan_stream", Int32](
-            self._ctx, plan.unsafe_ptr(), UInt64(len(plan)), box
-        )
+        var rc: Int32
+        if run:
+            rc = self._lib[].call["komira_plan_stream_run", Int32](
+                self._ctx, plan.unsafe_ptr(), UInt64(len(plan)), run.value(), box
+            )
+        else:
+            rc = self._lib[].call["komira_plan_stream", Int32](
+                self._ctx, plan.unsafe_ptr(), UInt64(len(plan)), box
+            )
         if rc != DOOR_OK:
             var touched = False
             for i in range(_STREAM_WORDS):
@@ -332,7 +500,7 @@ struct DoorSession(Movable):
             box.free()
             if touched:
                 raise Error(
-                    "PLAN_DOOR_OUT_TOUCHED_ON_REFUSAL: komira_plan_stream returned "
+                    String("PLAN_DOOR_OUT_TOUCHED_ON_REFUSAL: ") + name + " returned "
                     + code_name(rc) + " and wrote its out_stream"
                 )
             return PlanAnswer(rc, None)
@@ -346,13 +514,13 @@ struct DoorSession(Movable):
         if unwritten:
             box.free()
             raise Error(
-                "PLAN_DOOR_OUT_NOT_WRITTEN: komira_plan_stream returned DOOR_OK and"
+                String("PLAN_DOOR_OUT_NOT_WRITTEN: ") + name + " returned DOOR_OK and"
                 " left out_stream (or a slot of it) as the caller wrote it"
             )
         if box[].is_released():
             box.free()
             raise Error(
-                "PLAN_DOOR_STREAM_RELEASED_ON_RETURN: komira_plan_stream returned"
+                String("PLAN_DOOR_STREAM_RELEASED_ON_RETURN: ") + name + " returned"
                 " DOOR_OK with a released out_stream (release is NULL)"
             )
         # SAFETY (both calls): on DOOR_OK the library filled the box with a

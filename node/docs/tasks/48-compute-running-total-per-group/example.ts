@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, scanCsv, type Result } from "@komira-ai/komira";
 
 // Sales per store and day, not in order. South sells twice on day 2, and
 // north's day 4 has no amount: its field is empty, which reads as NULL.
@@ -20,22 +20,26 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
-
 // One running total per store: the window adds each row to the rows before
-// it in its partition. amount breaks the tie between south's two day-2 rows,
-// so the order, and each running total, is fixed.
-await print(await s.sql(
-  "SELECT store, day, amount, SUM(amount) OVER (PARTITION BY store ORDER BY day, amount" +
-    " ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running" +
-    " FROM read_csv('sales.csv') ORDER BY store, day, amount",
-));
+// it in its partition, in the order of its orderBy. amount breaks the tie
+// between south's two day-2 rows, so the order, and each running total, is
+// fixed. A NULL amount counts as 0, so its row keeps the total before it.
+const sales = scanCsv("sales.csv").withColumns(
+  col("amount")
+    .fillNull(0)
+    .cumSum()
+    .over({ partitionBy: "store", orderBy: ["day", "amount"] })
+    .alias("running"),
+);
+await print(await sales.select("store", "day", "amount", "running").sort(["store", "day", "amount"]).collect());
 
-// Without ROWS, the default frame takes rows with equal ORDER BY values as
-// one step: both of south's day-2 rows get the total through day 2.
-await print(await s.sql(
-  "SELECT store, day, amount, SUM(amount) OVER (PARTITION BY store ORDER BY day) AS through_day" +
-    " FROM read_csv('sales.csv') ORDER BY store, day, amount",
-));
-
-s.close();
+// Rows with equal day count as one step: the largest running total of a
+// store's day is the total through that day, which each of that day's rows
+// gets, both of south's day-2 rows among them.
+await print(
+  await sales
+    .withColumns(col("running").max().over("store", "day").alias("through_day"))
+    .select("store", "day", "amount", "through_day")
+    .sort(["store", "day", "amount"])
+    .collect(),
+);
