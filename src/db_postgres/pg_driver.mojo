@@ -42,9 +42,7 @@
 # closed set above is the load-bearing path.
 # =============================================================================
 
-from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
-from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
 
 from db.database import SqlDatabase
@@ -97,6 +95,14 @@ from db_postgres.wire.pg_types import (
 )
 
 
+# What `PgDatabase.pooled_connect` raises: the pool factory of `db`'s
+# `PooledResource` has no reactor to open a connection on.
+comptime POOLED_CONNECT_NEEDS_REACTOR = (
+    "PgDatabase.pooled_connect: a Postgres connection opens on its caller's"
+    " reactor; open the pool with PgPool.connect[RT](reactor, config, size)"
+)
+
+
 # =============================================================================
 # PgDatabase — the Database conformer over a PgConnection.
 # =============================================================================
@@ -129,40 +135,29 @@ struct PgDatabase(SqlDatabase, PooledResource):
     ) raises -> PgDatabase:
         """Open a fresh connection (TCP -> TLS -> SCRAM -> ReadyForQuery) on the
         CALLER's `reactor` and wrap it. The canonical entry point for
-        `Store[PgDatabase]`. The runtime is the caller's (a
-        `BlockingRuntime` the single-shot caller or test built; a
-        `PerCoreAsyncRuntime` for concurrent production reads)."""
+        `Store[PgDatabase]`. The runtime is the caller's: a synchronous
+        caller passes the reactor of the `BlockingRuntime` its program
+        built; this driver never starts a runtime of its own."""
         var conn = PgConnection.connect[RT](reactor, config^)
         return PgDatabase(conn^)
 
-    @staticmethod
-    def connect_blocking(var config: PgConfig) raises -> PgDatabase:
-        """Single-shot blocking connect: stand up a `BlockingRuntime[NoopSink]`
-        on the calling thread, dial over its reactor, and return the connected
-        driver. The SYNC ESCAPE for tests / the synchronous pool path.
-        Production concurrent reads
-        instead call `connect[PerCoreAsyncRuntime](reactor, config)` and thread
-        their own reactor. ONE-trait sugar, NOT a parallel API."""
-        var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
-        ref reactor = rt.reactor()
-        return PgDatabase.connect[BlockingRuntime[NoopSink]](reactor, config^)
-
     # ---- PooledResource conformance ----
-    # `PgDatabase` is the canonical `PooledResource` conformer: `Pool[PgDatabase]`
-    # is `PgPool` (db_postgres/pg_pool.mojo). The `Config` associated type is `PgConfig`, and
-    # the pool factory `pooled_connect` delegates to the existing
-    # `connect_blocking` (the synchronous-pool establishment path). `close` (above
-    # / below) is the teardown. This makes `PgDatabase` a drop-in `Pool[T]`
-    # element — the SAME cheap-vacate machinery a Redis/HTTP/gRPC resource uses.
+    # `PgDatabase` conforms to `PooledResource` so that `Pool[PgDatabase]`
+    # (`PgPool`, db_postgres/pg_pool.mojo) can hold it. The `Config` associated
+    # type is `PgConfig`, and `close` (below) is the teardown. The trait's
+    # factory `pooled_connect` takes no reactor, and a Postgres connection
+    # opens only on its caller's reactor, so it refuses by name: `PgPool.connect`
+    # opens the connections on the reactor its caller passes.
     comptime Config = PgConfig
 
     @staticmethod
     def pooled_connect(var config: PgConfig) raises -> PgDatabase:
-        """The `PooledResource` factory: establish ONE pg connection (full
-        TCP->TLS->SCRAM->ReadyForQuery handshake) from the config. Delegates to
-        the synchronous `connect_blocking` (the blocking-pool establishment
-        path). Each call is a real handshake and bumps `Pool.connects_made()`."""
-        return PgDatabase.connect_blocking(config^)
+        """The `PooledResource` factory. It raises
+        `POOLED_CONNECT_NEEDS_REACTOR` and dials nothing: a connection opens
+        on its caller's reactor, through `PgPool.connect[RT](reactor, config,
+        size)` or `PgDatabase.connect[RT](reactor, config)`."""
+        _ = config^
+        raise Error(POOLED_CONNECT_NEEDS_REACTOR)
 
     def close(mut self):
         """Graceful Terminate + TLS shutdown + fd close."""

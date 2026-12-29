@@ -12,6 +12,9 @@
 # and set per case; the key set is served by a scripted fetcher.
 # =============================================================================
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from http_auth.verifier import BearerVerifier, VerifyOutcome
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from http_auth import (
@@ -44,6 +47,18 @@ from http_auth.testing import (
 from encoding import base64_url_decode_nopad
 from jose import JwsSigner, Keyring, KidForm, ec_key_id
 from secret_store import SecretValue
+
+
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _rt_verify[V: BearerVerifier](
+    mut verifier: V, token: String
+) raises -> VerifyOutcome:
+    """`verifier.verify` on the reactor of a BlockingRuntime built for the call."""
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    return verifier.verify[_RT](token, reactor)
 
 
 comptime ISSUER = "https://login.example.com"
@@ -129,8 +144,8 @@ struct _Rig(Movable):
         var key = _scalar(0x40)
         return _Rig(ec_jwks_json(key, _kid(key)))
 
-    def reason(mut self, token: String) -> String:
-        return self.verifier.verify(token).reason
+    def reason(mut self, token: String) raises -> String:
+        return _rt_verify(self.verifier, token).reason
 
 
 def _es256_err(cfg: BearerJwtConfig) -> String:
@@ -283,7 +298,7 @@ def test_the_anchor_accepts_a_hand_built_es256_jwt() raises:
     # The control for every refusal below: the identity-token header, the
     # published EC key id, a 300 s lifetime, verified at iat.
     var rig = _Rig.published()
-    var out = rig.verifier.verify(_token())
+    var out = _rt_verify(rig.verifier, _token())
     assert_equal(out.reason, String(REASON_OK))
     assert_true(out.ok())
     var p = out.principal.value().copy()
