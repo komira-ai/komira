@@ -2,11 +2,12 @@
 # http_auth/jwks_cache.mojo: the current key set for one trust anchor.
 # =============================================================================
 #
-# WHEN IT FETCHES. `ensure(kid, now)` refreshes when there are no keys yet,
-# when the current set is past its max-age, or when `kid` is not in the set (a
-# key rotation). Every refresh, for any of the three reasons, is rate limited:
-# at most one fetch per refetch window (default 60 s), counted from the last
-# ATTEMPT, successful or not. So a stream of tokens naming an unknown kid
+# WHEN IT FETCHES. `ensure[RT](kid, now_s, reactor)` refreshes when there are
+# no keys yet, when the current set is past its max-age, or when `kid` is not
+# in the set (a key rotation). A refresh runs on `reactor`, the caller's.
+# Every refresh, for any of the three reasons, is rate limited: at most one
+# fetch per refetch window (default 60 s), counted from the last ATTEMPT,
+# successful or not. So a stream of tokens naming an unknown kid
 # costs at most one fetch per window, and every one of them is refused.
 #
 # MAX-AGE. The `Cache-Control` of a successful fetch sets how long the set is
@@ -76,6 +77,8 @@
 # Each verifier owns its cache; N serving workers make N fetches.
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from jose import JWS_ALG_ES256, JWS_ALG_RS256, JwsVerifier, VerifiedJws
 from json import JsonValue, parse_json_bytes
 from jwks import (
@@ -338,7 +341,9 @@ struct JwksCache[F: JwksFetcher](Movable, Deinitable):
             return True
         return now_s - self._last_attempt_s >= self._window_s
 
-    def ensure(mut self, kid: String, now_s: Int64):
+    def ensure[
+        RT: Runtime
+    ](mut self, kid: String, now_s: Int64, mut reactor: Reactor[RT.Sink]):
         """Refresh if the set is empty, stale, or lacks `kid`, subject to the
         refetch window. Never raises: a failed refresh keeps the current set."""
         var need = (
@@ -351,7 +356,7 @@ struct JwksCache[F: JwksFetcher](Movable, Deinitable):
         self._attempted = True
         self._last_attempt_s = now_s
         try:
-            var r = self._fetcher.fetch(self._url)
+            var r = self._fetcher.fetch[RT](self._url, reactor)
             if r.status != 200:
                 return
             var keys = parse_complete_jwks(r.body, self._alg)

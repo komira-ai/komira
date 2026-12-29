@@ -21,7 +21,8 @@
 #      establishes `size` resources eagerly at construction from one config
 #      (copied per resource — `Config: Copyable`), and retains the config so a
 #      dead slot can be reconnected (health follow-on) without re-plumbing
-#      credentials. `PgDatabase` builds via `connect_blocking(PgConfig)`; a Redis
+#      credentials. `PgDatabase` opens only on its caller's reactor, so `PgPool`
+#      opens its connections itself and its `pooled_connect` refuses; a Redis
 #      resource would build via its own `connect(RedisConfig)`; etc.
 #   3. TEARDOWN: `close(mut self)` — graceful resource shutdown (a pg Terminate +
 #      TLS shutdown + fd close; a Redis QUIT; an HTTP keep-alive socket close).
@@ -107,9 +108,11 @@ from containers.slab import Slab
 trait PooledResource(Movable, Deinitable):
     """The minimal contract the generic `Pool[T]` needs from a pooled resource.
 
-    Conformers: `PgDatabase` (Config = PgConfig, connect = connect_blocking,
-    close = Terminate+TLS shutdown). A Redis/HTTP/gRPC resource conforms by
-    exposing its own `Config` + `connect` + `close`. The pool treats `Config` as
+    Conformers: `PgDatabase` (Config = PgConfig, close = Terminate+TLS
+    shutdown; its `pooled_connect` refuses, since a Postgres connection opens
+    on its caller's reactor, and `PgPool.connect` opens the connections). A
+    Redis/HTTP/gRPC resource conforms by exposing its own `Config` +
+    `connect` + `close`. The pool treats `Config` as
     opaque — it just copies it into the factory per eager establishment.
 
     `Config` must be `Copyable & Movable` so the pool can establish `size`
@@ -128,9 +131,8 @@ trait PooledResource(Movable, Deinitable):
 
         Named `pooled_connect` (not `connect`) so a conformer like `PgDatabase`
         — which already has a runtime-parametric `connect[RT](reactor, config)`
-        AND a `connect_blocking(config)` — can implement the pool factory without
-        a name collision. `PgDatabase.pooled_connect` delegates to
-        `connect_blocking`."""
+        — can implement the pool factory without a name collision.
+        `PgDatabase.pooled_connect` raises: it has no reactor to open on."""
         ...
 
     def close(mut self):
