@@ -190,6 +190,7 @@ from plan_expr.expr import (
     EXTRACT_WEEK, EXTRACT_ISOYEAR, EXTRACT_YEARWEEK,
     EXTRACT_MILLISECOND, EXTRACT_MICROSECOND,
     EXTRACT_DAYNAME, EXTRACT_MONTHNAME,
+    EXTRACT_EPOCH, EXTRACT_EPOCH_MS, EXTRACT_EPOCH_US,
     REGEXP_SPLIT_TO_ARRAY, REGEXP_EXTRACT_ALL, REGEXP_COUNT, REGEXP_INSTR,
     REGEXP_SUBSTR, REGEXP_FULL_MATCH,
 )
@@ -2645,20 +2646,19 @@ def test_every_math_fn2_member_round_trips_with_asymmetric_operands() raises:
 
 
 def test_every_declared_extract_unit_round_trips() raises:
-    """★ TWENTY-SEVEN UNITS ACROSS TWO DISJOINT RUNS, WITH A ONE-VALUE HOLE.
+    """★ THIRTY UNITS ACROSS TWO DISJOINT RUNS, WITH A ONE-VALUE HOLE.
 
     `EXTRACT_*` is the sparsest space in the format: fields are 0..14,
-    truncations are 16..25, the calendar names 26..27, and **15 alone is
-    declared by NOTHING**. A corpus that swept
+    truncations are 16..25, the calendar names 26..27, the epoch counts
+    28..30, and **15 alone is declared by NOTHING**. A corpus that swept
     `range(EXTRACT_FIELD_WIRE_MEMBERS)` would therefore be testing units
-    0..26 — one of which does not exist and one of which (27) it would miss —
+    0..29 — one of which does not exist and one of which (30) it would miss —
     so the sweep enumerates the CONSTANTS, and the count is pinned against the
     derived `EXTRACT_FIELD_WIRE_MEMBERS` so a new unit cannot arrive untested.
 
-    ⚠ THE FIELD RUN IS 0..14 AND THE HOLE IS ONE VALUE. A new unit arrives
-    with a new line here because the assertion below goes RED, not because
-    anyone remembered — that is the event this count exists to force a reader
-    through.
+    ⚠ THE HOLES ARE SMALL. A new unit arrives with a new line here because
+    the assertion below goes RED, not because anyone remembered — that is the
+    event this count exists to force a reader through.
 
     ⚠ `_infer_expr_field` HAS NO EXTRACT ARM — it falls through to
     `Field("expr", NULL, True)` — so LEG 2 types every one of these the same
@@ -2681,10 +2681,13 @@ def test_every_declared_extract_unit_round_trips() raises:
         units.append(UInt8(u))
     units.append(EXTRACT_DAYNAME)
     units.append(EXTRACT_MONTHNAME)
+    units.append(EXTRACT_EPOCH)
+    units.append(EXTRACT_EPOCH_MS)
+    units.append(EXTRACT_EPOCH_US)
     assert_equal(
         len(units), EXTRACT_FIELD_WIRE_MEMBERS,
         "the corpus does not sweep every DECLARED ExtractField unit. The space"
-        + " is SPARSE — 0..14 and 16..27 — so `range(count)` is the wrong"
+        + " is SPARSE — 0..14 and 16..30 — so `range(count)` is the wrong"
         + " enumeration and this list is the right one; a member added to"
         + " either run must be added here too.",
     )
