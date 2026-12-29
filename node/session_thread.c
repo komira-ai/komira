@@ -127,8 +127,8 @@ static void run_bind(Session *s, Job *j) {
     wipe_fields(j);
     if (j->status != KOMIRA_OK || j->op == OP_SEAL) return;
   }
-  j->failed = "komira_add_sql_binding";
-  j->status = g_api.add_sql_binding(s->ctx, j->name, j->plan, j->plan_len, KOMIRA_BIND_SESSION);
+  j->failed = "komira_bind_source";
+  j->status = g_api.bind_source(s->ctx, j->name, j->plan, j->plan_len, KOMIRA_BIND_SESSION);
 }
 
 // Runs one call on the session thread and records its outcome in `j`.

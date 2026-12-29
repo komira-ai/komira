@@ -47,7 +47,7 @@ from async_rt.reactor.reactor import (
     BACKEND_MOCK,
     Reactor,
 )
-from async_rt.reactor.socket_setup import inet_loopback_be
+from async_rt.reactor.socket_setup import inet_loopback_be, wait_readable
 from async_rt.runtime.io_lane import IoTicket, IoWork, submit_blocking
 from async_rt.runtime.runtime import PLACEMENT_FIXED, PerCoreAsyncRuntime
 from async_rt.runtime.tcp_stream import TcpListener, TcpStream
@@ -74,8 +74,14 @@ from runtime_paths import test_tmpdir
 
 comptime _RT = PerCoreAsyncRuntime[NoopSink]
 comptime _FIXTURES = "src/http_core/tests/fixtures/tls/"
-# The server's waits spin on non-blocking calls; this bounds each one, so a
-# client that never comes ends the job with an error instead of a hang.
+# The server waits in poll(2) for its socket to be readable when an accept,
+# a handshake step or a read would block, so it takes no CPU from the client
+# while it waits and sees a client that closed at once. Each wait ends when
+# the socket is readable or after _WAIT_SLICE_MS; _WAIT_CAP bounds how many
+# it makes (about 60 s of waiting at most), so a client that never comes
+# ends the job with an error instead of a hang. A send that would block is tried again, at most _SPIN_CAP times.
+comptime _WAIT_SLICE_MS = 100
+comptime _WAIT_CAP = 600
 comptime _SPIN_CAP = 1 << 26
 
 
@@ -143,31 +149,35 @@ struct _Served(Copyable, Movable):
 
 
 def _accept(listener: TcpListener) raises -> Int32:
-    for _ in range(_SPIN_CAP):
+    for _ in range(_WAIT_CAP):
         var r = listener.try_accept()
         if r.is_ready():
             return Int32(r.value())
         if r.is_error():
             raise Error("test server: accept failed, errno " + String(r.value()))
+        _ = wait_readable(listener.fd(), Int32(-1), _WAIT_SLICE_MS)
     raise Error("test server: no client connected")
 
 
-def _handshake(mut conn: TlsConnection) -> Bool:
+def _handshake(mut conn: TlsConnection, fd: Int32) raises -> Bool:
+    var waits = 0
     for _ in range(_SPIN_CAP):
         var outcome = conn.handshake()
         if outcome == TLS_OUTCOME_DONE:
             return True
-        if (
-            outcome != TLS_OUTCOME_BLOCKED_ON_READ
-            and outcome != TLS_OUTCOME_BLOCKED_ON_WRITE
-        ):
+        if outcome == TLS_OUTCOME_BLOCKED_ON_READ:
+            if waits == _WAIT_CAP:
+                return False
+            waits += 1
+            _ = wait_readable(fd, Int32(-1), _WAIT_SLICE_MS)
+        elif outcome != TLS_OUTCOME_BLOCKED_ON_WRITE:
             return False
     return False
 
 
-def _read_request_head(mut conn: TlsConnection) raises:
+def _read_request_head(mut conn: TlsConnection, fd: Int32) raises:
     var got = String()
-    for _ in range(_SPIN_CAP):
+    for _ in range(_WAIT_CAP):
         if got.find("\r\n\r\n").or_else(-1) >= 0:
             return
         var buf = List[UInt8](capacity=4096)
@@ -176,7 +186,9 @@ def _read_request_head(mut conn: TlsConnection) raises:
             if r[1] == 0:
                 raise Error("test server: the client closed before its request")
             got += String(unsafe_from_utf8=Span(buf)[0 : r[1]])
-        elif r[0] != TLS_OUTCOME_BLOCKED_ON_READ:
+        elif r[0] == TLS_OUTCOME_BLOCKED_ON_READ:
+            _ = wait_readable(fd, Int32(-1), _WAIT_SLICE_MS)
+        else:
             raise Error("test server: the request could not be read")
     raise Error("test server: the request never ended")
 
@@ -217,7 +229,7 @@ struct _TlsServer(IoWork):
             var socket = TcpStream(fd)
             var conn = self.tls.connection()
             conn.bind_fd(fd)
-            var done = _handshake(conn)
+            var done = _handshake(conn, fd)
             var sni = String("")
             var name = conn.sni_hostname()
             if name:
@@ -227,7 +239,7 @@ struct _TlsServer(IoWork):
                 var chain = client_cert_chain(conn)
                 if len(chain) > 0:
                     leaf = chain[0].copy()
-                _read_request_head(conn)
+                _read_request_head(conn, fd)
                 _send_all(
                     conn,
                     "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n"

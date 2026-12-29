@@ -8,14 +8,17 @@
 # `upgraded` method, after the round sent the 101. From then on the server
 # neither reads nor writes it.
 #
-# The first case runs the server's real loop on a loopback TCP port the
-# kernel picks, and steps it one poll at a time; the others drive the round
-# against the server end of an AF_UNIX socketpair in this process (no
-# network, no clock): a byte the peer writes is readable when the write
-# returns. No case waits on a clock: every read finds its bytes queued, or
-# is asked to wait 0 ms. The reset and closed-client cases rely on Linux's
-# AF_UNIX semantics: a peer that closes with bytes of ours unread resets the
-# connection (ECONNRESET on read), and a send to it fails (EPIPE).
+# The first case and the reset case run the server's real loop on a
+# loopback TCP port the kernel picks, and step it one poll at a time; the
+# others drive the round against the server end of an AF_UNIX socketpair in
+# this process (no network, no clock): a byte the peer writes is readable
+# when the write returns. No case asserts on a clock: every read finds its
+# bytes queued or is asked to wait 0 ms, but for the reset case's read,
+# which waits without a limit for the reset to arrive. The reset is made by
+# closing the loopback client with SO_LINGER {1, 0}, a reset on Linux and
+# macOS alike (an AF_UNIX peer that closes with bytes unread is a reset on
+# Linux only). The closed-client case relies on a send to a closed AF_UNIX
+# peer failing (EPIPE).
 #
 # The behaviour each test holds:
 #   * on loopback, after the upgrade the handler reads the client's first
@@ -38,6 +41,8 @@
 #     raises.
 # =============================================================================
 
+from std.ffi import external_call
+from std.sys.info import CompilationTarget
 from std.testing import (
     TestSuite,
     assert_equal,
@@ -680,17 +685,49 @@ def test_read_returns_0_when_the_client_ends_its_side() raises:
     _ = rig^  # the client end lives to here
 
 
+def _set_linger_zero(fd: Int32) raises:
+    """SO_LINGER {on, 0 seconds}: closing `fd` then resets the connection."""
+    comptime assert (
+        CompilationTarget.is_linux() or CompilationTarget.is_macos()
+    ), "SOL_SOCKET and SO_LINGER are known for Linux and macOS only"
+    var level = Int32(1)
+    var opt = Int32(13)
+    comptime if CompilationTarget.is_macos():
+        level = Int32(0xFFFF)
+        opt = Int32(0x80)
+    var linger = Array[Int32, 2](fill=Int32(0))
+    linger[0] = Int32(1)
+    # SAFETY: `linger` is a stack local read synchronously by setsockopt(2);
+    # nothing retains the pointer.
+    var rc = external_call["setsockopt", Int32](
+        fd, level, opt, linger.unsafe_ptr().unsafe_bitcast[UInt8](), UInt32(8)
+    )
+    if rc < 0:
+        raise Error("setsockopt(SO_LINGER) failed")
+
+
 def test_read_raises_when_the_connection_is_reset() raises:
-    """The client closes with the 101 unread: the server's read fails with a
-    reset, and `read` raises."""
+    """The client on loopback TCP closes with SO_LINGER {1, 0} and the 101
+    unread: the kernel resets the connection, the server's read fails, and
+    `read` raises."""
+    var server = HttpServer(
+        config=HttpServerConfig.default_ephemeral(), router=Router()
+    )
+    var tcp = _connect_tcp(server.local_port())
     var handler = _Upgrader()
-    var rig = _upgraded_rig(handler, List[UInt8]())
+    _send(tcp.fd(), _OFFER)
+    for _ in range(100):
+        _step(server, handler)
+        if handler.conn:
+            break
+    assert_equal(handler.upgraded_calls, 1)
     var conn = handler.conn.take()
-    rig.close_peer()
+    _set_linger_zero(tcp.fd())
+    _ = tcp^  # the drop closes the descriptor, which resets
     var buf = List[UInt8](length=8, fill=UInt8(0))
     with assert_raises(contains="the read failed"):
-        _ = conn.read(Span(buf), 0)
-    _ = rig^  # the client end lives to here
+        _ = conn.read(Span(buf), -1)  # waits for the reset, however long
+    _ = server^
 
 
 def test_write_sends_nothing_for_an_empty_buffer_and_0_when_full() raises:
