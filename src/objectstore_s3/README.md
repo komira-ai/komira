@@ -38,6 +38,11 @@ the generated `aws_s3` client:
   it, and a copy in UploadPartCopy parts creates its upload with the
   metadata the HEAD of the source answered. An entry S3 would refuse never
   reaches the wire: `UserMetadata.set` refuses it.
+- Content type: the `ContentType` the same `PutOptions` name is sent as the
+  `Content-Type` of the PutObject or the CreateMultipartUpload that begins
+  the object; a write that names none sends no `Content-Type`, as before.
+  CopyObject keeps the source's (S3's default); a copy in UploadPartCopy
+  parts names none, since `head` does not answer one.
 - The rest of objectstore's `RefinedStore` on S3: `delete_if_match`
   (DeleteObject under If-Match), `copy_object` (CopyObject, or a multipart
   upload of UploadPartCopy parts for a source larger than
