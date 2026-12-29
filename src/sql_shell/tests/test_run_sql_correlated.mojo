@@ -3,30 +3,33 @@
 # answers
 # =============================================================================
 #
-# Covers: run_sql over eight TPC-H-typed Parquet tables DuckDB wrote (the
-# :correlated_oracle action in BUCK; orders with no lineitem, customers with no
-# order, NULL keys, ties) answers what the pinned DuckDB answers for each case
+# Covers: the published libkomira, over eight TPC-H-typed Parquet tables DuckDB
+# wrote (the :correlated_oracle action in BUCK; orders with no lineitem,
+# customers with no order, NULL keys, ties), answers what the pinned DuckDB
+# answers for each case
 # of tests/correlated/cases.sql, on one and three workers: the corpus texts of
 # TPC-H Q4, Q17, Q20 and Q22, and Q2's body without its ORDER BY and LIMIT;
 # correlated scalars over no row (count 0, NULL), with NULL outer and inner
 # keys, two keys, two in one WHERE, under OR and BETWEEN (in a WHERE anywhere),
 # in a SELECT list and a derived table; a DECIMAL compared with a DOUBLE;
 # EXISTS and NOT EXISTS with NULL keys. Q21 and an EXISTS correlated by > are
-# refused at lower, Q2 (its ORDER BY is a DECIMAL key, which the sort sink
-# refuses) at execute, an EXISTS over a join and the unserved correlated scalar
-# shapes at bind, each by name at its step; the TPC-H cases are the corpus
-# texts; every case is run.
+# refused by libkomira at lower, Q2 (its ORDER BY is a DECIMAL key, which the
+# sort sink refuses) by libkomira at execute, an EXISTS over a join and the
+# unserved correlated scalar shapes by the SQL binder in this process at bind,
+# each by name at its step; the TPC-H cases are the corpus texts; every case is
+# run.
 #
 # The pinned DuckDB writes the eight tables of the TPC-H schema
 # (tests/correlated/data.sql: small row groups, orders with no lineitem,
 # customers with no order, a NULL o_custkey and l_suppkey, ties at q2's
 # minimum cost) and answers each query of tests/correlated/cases.sql as a
 # build action (`sql_oracle`). This test reads the same cases.sql for the
-# query text, runs it through `run_sql` over the same Parquet files, each
-# registered under its table name, and compares the answer with DuckDB's by
-# value: in DuckDB's row order on the query's ORDER BY keys, or as a multiset
-# when it has none (komira_plan_harness). Every case runs on one worker and on
-# three. Derived from TPC-H; not comparable to published TPC-H results.
+# query text, binds it in this process and runs its plan through libkomira
+# (komira_sql_door's `SqlDoor`, `komira_plan_stream`) over the same Parquet
+# files, each registered under its table name, and compares the answer with
+# DuckDB's by value: in DuckDB's row order on the query's ORDER BY keys, or as
+# a multiset when it has none (komira_plan_harness). Every case runs on one
+# worker and on three. Derived from TPC-H; not comparable to published TPC-H results.
 #
 #   test_tpch_queries_with_correlated_subqueries_equal_duckdb
 #       q4 (EXISTS), q17 (a correlated avg compared with a DECIMAL), q20 (an
@@ -55,10 +58,11 @@
 #       NOT EXISTS.
 #   test_shapes_not_served_yet_are_refused_by_name
 #       q21 (without its `limit 100`) and an EXISTS correlated by `>` need a
-#       SEMI / ANTI join with a residual predicate, refused at step `lower`;
-#       an EXISTS over a join is refused at step `bind`; q2 (without its
-#       `limit 100`) orders by a DECIMAL, which the sort sink refuses at step
-#       `execute`. DuckDB answers each.
+#       SEMI / ANTI join with a residual predicate, refused at step `lower` by
+#       libkomira, whose message leads with `lower: `; an EXISTS over a join is
+#       refused at step `bind` by the binder; q2 (without its `limit 100`)
+#       orders by a DECIMAL, which the sort sink refuses at step `execute` of
+#       libkomira, whose message leads with `execute: `. DuckDB answers each.
 #   test_unserved_correlated_scalar_shapes_are_refused_at_bind
 #       a correlation that is not `inner = outer`, a body that does not
 #       aggregate, a GROUP BY body, an outer column in the SELECT list, a
@@ -81,12 +85,12 @@ from komira_plan_harness import (
     render_batch,
 )
 from runtime_paths import data_path, read_data
-from sdk_exec.engine_catalog import register_parquet
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import STEP_BIND, STEP_EXECUTE, STEP_LOWER, run_sql
+from komira_so_door import REFUSED_AT_BIND, REFUSED_AT_EXECUTE, REFUSED_AT_LOWER
+from komira_sql_door import STEP_BIND, STEP_RUN, SqlDoor, only_batch
 
 
+comptime _LOWER = "lower"
+comptime _EXECUTE = "execute"
 comptime _LIMIT_100 = " limit 100"
 comptime _RESIDUAL = "LOWERING_JOIN_UNSERVED: Join (a residual predicate) is not served by the hash join"
 comptime _CORR = "SQL not supported: a correlated scalar subquery "
@@ -136,12 +140,23 @@ def _without_limit_100(query: String) raises -> String:
     return String(query[byte = 0 : query.byte_length() - String(_LIMIT_100).byte_length()])
 
 
-def _context(workers: Int) raises -> EngineContext:
-    var ctx = EngineContext(EngineOptions(worker_count=workers))
+def _door(workers: Int) raises -> SqlDoor:
+    var door = SqlDoor.open(workers=workers)
     var tables = _tables()
     for i in range(len(tables)):
-        register_parquet(ctx, tables[i], data_path(tables[i] + ".parquet"))
-    return ctx^
+        door.register_parquet(tables[i], data_path(tables[i] + ".parquet"))
+    return door^
+
+
+def _step_name(step: Int) raises -> String:
+    """The name of the libkomira step `step` (REFUSED_AT_*)."""
+    if step == REFUSED_AT_BIND:
+        return String("bind")
+    if step == REFUSED_AT_LOWER:
+        return String(_LOWER)
+    if step == REFUSED_AT_EXECUTE:
+        return String(_EXECUTE)
+    raise Error("a step this test does not name: " + String(step))
 
 
 def _keys(var names: List[String]) -> List[String]:
@@ -156,18 +171,16 @@ def _check(
     mut problems: List[String],
 ) raises:
     var label = name + " on " + String(workers) + " workers"
-    var ctx = _context(workers)
-    var out = run_sql(ctx, query)
-    if out.refusal:
-        problems.append(
-            label + ": refused at " + out.refusal.value().step + ": "
-            + out.refusal.value().reason
-        )
+    var door = _door(workers)
+    var out = door.ask(query)
+    if out.refused():
+        problems.append(label + ": refused at " + out.step + ": " + out.reason)
         return
-    if len(out.batches) != 1:
-        problems.append(label + ": " + String(len(out.batches)) + " batches")
+    var table = out.table.take()
+    if table.num_chunks() != 1:
+        problems.append(label + ": " + String(table.num_chunks()) + " batches")
         return
-    var actual = render_batch(out.batches[0], policy^)
+    var actual = render_batch(only_batch(table^), policy^)
     try:
         var expected = duckdb_tsv_canon(
             parse_duckdb_tsv(read_data(name + ".tsv")), actual
@@ -293,16 +306,25 @@ def test_exists_and_not_exists_with_null_keys_equal_duckdb() raises:
 
 
 def _refused(query: String, step: String, reason: String) raises:
-    """`query` is refused at `step` with exactly `reason`, and the context
-    runs the next query."""
-    var ctx = _context(2)
-    var out = run_sql(ctx, query)
-    assert_false(out.ok(), "expected a refusal: " + query)
-    assert_equal(out.refusal.value().step, step, query)
-    assert_equal(out.refusal.value().reason, reason, query)
-    assert_equal(len(out.batches), 0)
-    var next = run_sql(ctx, "SELECT count(*) AS n FROM region")
-    assert_true(next.ok(), "the context runs on after a refusal")
+    """`query` is refused at `step` with exactly `reason`, and the session
+    runs the next query. A parse or bind refusal is the binder's own message;
+    libkomira's refusal leads its message with `<step>: `."""
+    var door = _door(2)
+    var out = door.ask(query)
+    assert_true(out.refused(), "expected a refusal: " + query)
+    var got_step = out.step
+    var got_reason = out.reason
+    var want_reason = reason
+    if out.step == String(STEP_RUN):
+        var r = door.refusal(door.bind(query))
+        got_step = _step_name(r.step)
+        got_reason = r.message
+        want_reason = step + ": " + reason
+    assert_equal(got_step, step, query)
+    assert_equal(got_reason, want_reason, query)
+    assert_false(Bool(out.table))
+    var next = door.ask("SELECT count(*) AS n FROM region")
+    assert_false(next.refused(), "the session runs on after a refusal")
 
 
 def test_shapes_not_served_yet_are_refused_by_name() raises:
@@ -311,15 +333,19 @@ def test_shapes_not_served_yet_are_refused_by_name() raises:
     for i in range(len(names)):
         assert_true(_duckdb_rows(names[i]) > 0, "DuckDB answers " + names[i])
     _refused(
-        _without_limit_100(_query("tpch_q21", cases)), String(STEP_LOWER), _RESIDUAL
+        _without_limit_100(_query("tpch_q21", cases)), String(_LOWER), _RESIDUAL
     )
-    _refused(_query("exists_non_equi", cases), String(STEP_LOWER), _RESIDUAL)
-    var ctx = _context(2)
-    var q2 = run_sql(ctx, _without_limit_100(_query("tpch_q2", cases)))
-    assert_false(q2.ok(), "q2 orders by a DECIMAL")
-    assert_equal(q2.refusal.value().step, String(STEP_EXECUTE))
-    var why = q2.refusal.value().reason
-    assert_true(why.startswith("pipeline_exec: the sort sink of segment "), why)
+    _refused(_query("exists_non_equi", cases), String(_LOWER), _RESIDUAL)
+    var door = _door(2)
+    var q2_query = _without_limit_100(_query("tpch_q2", cases))
+    var q2 = door.ask(q2_query)
+    assert_true(q2.refused(), "q2 orders by a DECIMAL")
+    var refusal = door.refusal(door.bind(q2_query))
+    assert_equal(_step_name(refusal.step), String(_EXECUTE))
+    var why = refusal.message
+    assert_true(
+        why.startswith("execute: pipeline_exec: the sort sink of segment "), why
+    )
     assert_true(
         why.endswith("sorts by 's_acctbal', of unsupported sort key type decimal128"), why
     )

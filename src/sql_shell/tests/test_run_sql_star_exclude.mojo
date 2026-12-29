@@ -3,16 +3,17 @@
 # star, answer what DuckDB answers
 # =============================================================================
 #
-# Covers: run_sql over two Parquet tables the pinned DuckDB writes (the
-# :star_exclude_oracle action in BUCK) answers what DuckDB answers for each
-# query of tests/star_exclude/cases.sql, on one and on three workers.
+# Covers: the published libkomira, over two Parquet tables the pinned DuckDB
+# writes (the :star_exclude_oracle action in BUCK), answers what DuckDB answers
+# for each query of tests/star_exclude/cases.sql, on one and on three workers.
 #
 # The pinned DuckDB writes the tables (tests/star_exclude/data.sql: orders,
 # 600 rows in three row groups with NULLs in every column, and customers, which
 # matches some orders and not others) and answers each query of
 # tests/star_exclude/cases.sql as a build action (`sql_oracle`). This test reads
-# the same cases.sql for the query text, runs it through `run_sql` over the
-# same Parquet files, and compares the answer with DuckDB's by value and by
+# the same cases.sql for the query text, binds it in this process and runs its
+# plan through libkomira (komira_sql_door's `SqlDoor`, `komira_plan_stream`)
+# over the same Parquet files, and compares the answer with DuckDB's by value and by
 # column name and order, rows as a multiset (komira_plan_harness). So a column
 # the star should have dropped, kept, or put in another place is a difference.
 #
@@ -40,10 +41,8 @@ from komira_plan_harness import (
     parse_duckdb_tsv,
     render_batch,
 )
+from komira_sql_door import SqlDoor, only_batch
 from runtime_paths import data_path, read_data
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import run_sql
 
 
 struct _Case(Copyable, Movable):
@@ -87,18 +86,16 @@ def _check(name: String, workers: Int, mut problems: List[String]) raises:
     ).replace(
         "'customers.parquet'", "'" + data_path("customers.parquet") + "'"
     )
-    var ctx = EngineContext(EngineOptions(worker_count=workers))
-    var out = run_sql(ctx, text)
-    if out.refusal:
-        problems.append(
-            label + ": refused at " + out.refusal.value().step + ": "
-            + out.refusal.value().reason
-        )
+    var door = SqlDoor.open(workers=workers)
+    var out = door.ask(text)
+    if out.refused():
+        problems.append(label + ": refused at " + out.step + ": " + out.reason)
         return
-    if len(out.batches) != 1:
-        problems.append(label + ": " + String(len(out.batches)) + " batches")
+    var table = out.table.take()
+    if table.num_chunks() != 1:
+        problems.append(label + ": " + String(table.num_chunks()) + " batches")
         return
-    var actual = render_batch(out.batches[0], CanonPolicy.unordered())
+    var actual = render_batch(only_batch(table^), CanonPolicy.unordered())
     try:
         var expected = duckdb_tsv_canon(
             parse_duckdb_tsv(read_data(name + ".tsv")), actual

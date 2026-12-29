@@ -1,10 +1,10 @@
 # =============================================================================
-# test_run_sql_window_frames: ROWS and RANGE frames through run_sql equal the
-# pinned DuckDB
+# test_run_sql_window_frames: ROWS and RANGE frames through the published
+# libkomira equal the pinned DuckDB
 # =============================================================================
 #
-# Covers: run_sql over two Parquet tables DuckDB wrote (the
-# :window_frames_oracle action in BUCK) answers what the pinned DuckDB answers
+# Covers: the published libkomira, over two Parquet tables DuckDB wrote (the
+# :window_frames_oracle action in BUCK), answers what the pinned DuckDB answers
 # for each case of tests/window_frames/cases.sql, on one and three workers:
 # ROWS frames (sliding, empty at a partition's edge, running and tail,
 # descending, offsets past the partition) with sum, count, avg, min, max,
@@ -14,8 +14,9 @@
 # of BIGINT and INTEGER range; no PARTITION BY, ranking and LAG ignoring their
 # frame, a WHERE and no row; every case is run; no case holds a frame whose
 # DuckDB answer changes from run to run; a RANGE bound that leaves the key's
-# type fails at step execute with DuckDB's overflow error, and a frame DuckDB
-# refuses fails at step bind with DuckDB's reason.
+# type is refused by libkomira at step execute with DuckDB's overflow error, and
+# a frame DuckDB refuses fails at step bind (in this process, before the plan
+# reaches libkomira) with DuckDB's reason.
 #
 # For `RANGE BETWEEN UNBOUNDED PRECEDING AND n PRECEDING` and `RANGE BETWEEN
 # n FOLLOWING AND UNBOUNDED FOLLOWING`, DuckDB v1.5.6 starts its search for
@@ -29,9 +30,11 @@
 # every case to that.
 #
 # DuckDB writes frames.parquet and edge.parquet (tests/window_frames/data.sql)
-# and answers each case of tests/window_frames/cases.sql; run_sql runs the
-# same text over the same files, on one worker and on three, and its batch
-# must equal DuckDB's rows, each column of the type its alias names.
+# and answers each case of tests/window_frames/cases.sql; komira_sql_door's
+# `SqlDoor` binds the same text over the same files in this process and
+# libkomira (`komira_plan_stream`) runs its plan, on one worker and on three,
+# and its batch must equal DuckDB's rows, each column of the type its alias
+# names.
 #
 #   test_rows_frames_equal_duckdb             sum, count, count(*), avg, min
 #                                             and max over a sliding ROWS
@@ -83,8 +86,10 @@
 #   test_a_range_bound_that_leaves_the_keys_type_fails_as_duckdb_does
 #                                             BIGINT subtraction and addition
 #                                             and INTEGER subtraction fail at
-#                                             step execute with DuckDB's
-#                                             overflow error, whole.
+#                                             step execute (libkomira's
+#                                             message, led by "execute: ")
+#                                             with DuckDB's overflow error,
+#                                             whole.
 #   test_frames_duckdb_refuses_fail_at_bind   a frame shape DuckDB's parser
 #                                             refuses, a RANGE offset over two
 #                                             ORDER BY keys and over a VARCHAR
@@ -104,10 +109,12 @@ from komira_plan_harness import (
     parse_duckdb_tsv,
     render_batch,
 )
+from komira_so_door import REFUSED_AT_EXECUTE
+from komira_sql_door import SqlDoor, STEP_RUN, only_batch
 from runtime_paths import data_path, read_data
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import STEP_BIND, STEP_EXECUTE, run_sql
+
+comptime _BIND = "bind"
+comptime _EXECUTE = "execute"
 
 
 struct _Case(Copyable, Movable):
@@ -183,21 +190,20 @@ def _check(name: String, workers: Int, mut problems: List[String]) raises:
     if query == "":
         problems.append(label + ": cases.sql holds no case " + name)
         return
-    var ctx = EngineContext(EngineOptions(worker_count=workers))
-    var out = run_sql(ctx, _local(query))
-    if out.refusal:
-        problems.append(
-            label + ": refused at " + out.refusal.value().step + ": "
-            + out.refusal.value().reason
-        )
+    var door = SqlDoor.open(workers=workers)
+    var out = door.ask(_local(query))
+    if out.refused():
+        problems.append(label + ": refused at " + out.step + ": " + out.reason)
         return
-    if len(out.batches) != 1:
-        problems.append(label + ": " + String(len(out.batches)) + " batches")
+    var table = out.table.take()
+    if table.num_chunks() != 1:
+        problems.append(label + ": " + String(table.num_chunks()) + " batches")
         return
-    var typed = _type_problem(out.batches[0])
+    var batch = only_batch(table^)
+    var typed = _type_problem(batch)
     if typed != "":
         problems.append(label + ": " + typed)
-    var actual = render_batch(out.batches[0], CanonPolicy.unordered())
+    var actual = render_batch(batch, CanonPolicy.unordered())
     try:
         var expected = duckdb_tsv_canon(
             parse_duckdb_tsv(read_data(name + ".tsv")), actual
@@ -373,7 +379,7 @@ def _ties_at_bounds(query: String) raises -> List[String]:
     key of two or more rows of a partition, as `<bound>: partition <p>, <b>
     held by <c> rows`; empty when there is none. Every row of the table is
     read: a WHERE only drops rows, so a tie among the rows it keeps is a tie
-    here too. The bound values are computed by run_sql (komira's arithmetic:
+    here too. The bound values are computed by libkomira (komira's arithmetic:
     an infinity or NaN minus or plus n is itself, as in DuckDB). Adding 0
     makes -0.0 and 0.0, which are peers, one value; without PARTITION BY the
     partition column is the constant 0."""
@@ -388,18 +394,16 @@ def _ties_at_bounds(query: String) raises -> List[String]:
             + frames[i].bound + ") + 0 AS b FROM " + _table_of(query)
             + " WHERE " + frames[i].key + " IS NOT NULL"
         )
-        var ctx = EngineContext(EngineOptions(worker_count=1))
-        var res = run_sql(ctx, _local(sql))
-        if res.refusal:
+        var door = SqlDoor.open(workers=1)
+        var res = door.ask(_local(sql))
+        if res.refused():
             raise Error(
-                sql + ": refused at " + res.refusal.value().step + ": "
-                + res.refusal.value().reason
+                sql + ": refused at " + res.step + ": " + res.reason
             )
         var rows = List[List[String]]()
-        for b in range(len(res.batches)):
-            var text = render_batch(res.batches[b], CanonPolicy.unordered())
-            for r in range(len(text.rows)):
-                rows.append(text.rows[r].copy())
+        var text = render_batch(res^.only_batch(), CanonPolicy.unordered())
+        for r in range(len(text.rows)):
+            rows.append(text.rows[r].copy())
         var held = Dict[String, Int]()
         for r in range(len(rows)):
             var key = rows[r][0] + "\t" + rows[r][1]
@@ -514,12 +518,25 @@ def test_a_tied_bound_of_a_one_sided_range_frame_is_found() raises:
 
 def _fails(query: String, step: String, reason: String) raises:
     for workers in range(1, 4, 2):
-        var ctx = EngineContext(EngineOptions(worker_count=workers))
-        var out = run_sql(ctx, _local(query))
+        var door = SqlDoor.open(workers=workers)
+        var text = _local(query)
+        var out = door.ask(text)
         var label = query + " on " + String(workers) + " workers"
-        assert_true(Bool(out.refusal), label + " fails")
-        assert_equal(out.refusal.value().step, step, label + ": step")
-        assert_equal(out.refusal.value().reason, reason, label + ": reason")
+        assert_true(out.refused(), label + " fails")
+        var got_step = out.step.copy()
+        var want_reason = reason
+        var got_reason = out.reason.copy()
+        if out.step == STEP_RUN:
+            # libkomira's refusal: its step is the one named, and its message
+            # leads with the step's name.
+            var r = door.refusal(door.bind(text))
+            got_step = String(_EXECUTE) if r.step == REFUSED_AT_EXECUTE else String(
+                "libkomira step " + String(r.step)
+            )
+            want_reason = step + ": " + reason
+            got_reason = r.message.copy()
+        assert_equal(got_step, step, label + ": step")
+        assert_equal(got_reason, want_reason, label + ": reason")
 
 
 def test_a_range_bound_that_leaves_the_keys_type_fails_as_duckdb_does() raises:
@@ -529,19 +546,19 @@ def test_a_range_bound_that_leaves_the_keys_type_fails_as_duckdb_does() raises:
     _fails(
         "SELECT id, sum(x) OVER (ORDER BY k RANGE BETWEEN 1 PRECEDING AND"
         " CURRENT ROW) AS n_sum" + edge,
-        String(STEP_EXECUTE),
+        String(_EXECUTE),
         head + "subtraction of INT64 (-9223372036854775808 - 1" + tail + "k')",
     )
     _fails(
         "SELECT id, count(*) OVER (ORDER BY k RANGE BETWEEN CURRENT ROW AND"
         " 1 FOLLOWING) AS n_cnt" + edge,
-        String(STEP_EXECUTE),
+        String(_EXECUTE),
         head + "addition of INT64 (9223372036854775807 + 1" + tail + "k')",
     )
     _fails(
         "SELECT id, count(*) OVER (ORDER BY i RANGE BETWEEN 1 PRECEDING AND"
         " CURRENT ROW) AS n_cnt" + edge,
-        String(STEP_EXECUTE),
+        String(_EXECUTE),
         head + "subtraction of INT32 (-2147483648 - 1" + tail + "i')",
     )
 
@@ -551,20 +568,20 @@ def test_frames_duckdb_refuses_fail_at_bind() raises:
     _fails(
         "SELECT id, sum(v) OVER (ORDER BY id ROWS BETWEEN 1 FOLLOWING AND"
         " CURRENT ROW) AS n_sum" + frames,
-        String(STEP_BIND),
+        String(_BIND),
         "SQL syntax error: frame starting from following row cannot have"
         " preceding rows",
     )
     _fails(
         "SELECT id, sum(v) OVER (ORDER BY k, id RANGE BETWEEN 1 PRECEDING AND"
         " CURRENT ROW) AS n_sum" + frames,
-        String(STEP_BIND),
+        String(_BIND),
         "SQL bind error: RANGE frames must have only one ORDER BY expression",
     )
     _fails(
         "SELECT id, sum(v) OVER (ORDER BY t RANGE BETWEEN 1 PRECEDING AND"
         " CURRENT ROW) AS n_sum" + frames,
-        String(STEP_BIND),
+        String(_BIND),
         "SQL bind error: a RANGE frame with an offset subtracts the offset"
         " from the ORDER BY key, and 't' is VARCHAR, which has no `-` (DuckDB:"
         " no function matches '-(VARCHAR, INTEGER_LITERAL)')",

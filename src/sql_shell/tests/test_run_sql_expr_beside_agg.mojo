@@ -3,9 +3,9 @@
 # beside an aggregate answers what DuckDB answers
 # =============================================================================
 #
-# Covers: run_sql over a Parquet table the pinned DuckDB writes (the
-# :expr_beside_agg_oracle action in BUCK; three row groups, NULLs in every
-# column, the empty string) answers what DuckDB answers for each query of
+# Covers: the published libkomira, over a Parquet table the pinned DuckDB
+# writes (the :expr_beside_agg_oracle action in BUCK; three row groups, NULLs in
+# every column, the empty string), answers what DuckDB answers for each query of
 # tests/expr_beside_agg/cases.sql, on one and on three workers. Each query has
 # a SELECT item that is neither an aggregate nor a GROUP BY key: a literal
 # beside an ungrouped aggregate (also over no row, which is one row, and in
@@ -18,10 +18,11 @@
 # an INTEGER k, a VARCHAR s holding the empty string, a BIGINT v, each with
 # NULLs at a period of its own) and answers each query of
 # tests/expr_beside_agg/cases.sql as a build action (`sql_oracle`). This test
-# reads the same cases.sql for the query text, runs it through `run_sql` over
-# the same Parquet file, and compares the answer with DuckDB's by value and
-# column name, rows as a multiset (komira_plan_harness). The columns the new
-# items produce also have DuckDB's type (a string label VARCHAR, the integer
+# reads the same cases.sql for the query text, binds it in this process and
+# runs its plan through libkomira (komira_sql_door's `SqlDoor`,
+# `komira_plan_stream`) over the same Parquet file, and compares the answer with
+# DuckDB's by value and column name, rows as a multiset (komira_plan_harness).
+# The columns the new items produce also have DuckDB's type (a string label VARCHAR, the integer
 # literal `one` INTEGER, the count BIGINT), which the comparison by value alone
 # would not see.
 #
@@ -53,10 +54,8 @@ from komira_plan_harness import (
     parse_duckdb_tsv,
     render_batch,
 )
+from komira_sql_door import SqlDoor, only_batch
 from runtime_paths import data_path, read_data
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import run_sql
 
 
 struct _Case(Copyable, Movable):
@@ -117,21 +116,20 @@ def _check(name: String, workers: Int, mut problems: List[String]) raises:
     var text = query.replace(
         "'expr.parquet'", "'" + data_path("expr.parquet") + "'"
     )
-    var ctx = EngineContext(EngineOptions(worker_count=workers))
-    var out = run_sql(ctx, text)
-    if out.refusal:
-        problems.append(
-            label + ": refused at " + out.refusal.value().step + ": "
-            + out.refusal.value().reason
-        )
+    var door = SqlDoor.open(workers=workers)
+    var out = door.ask(text)
+    if out.refused():
+        problems.append(label + ": refused at " + out.step + ": " + out.reason)
         return
-    if len(out.batches) != 1:
-        problems.append(label + ": " + String(len(out.batches)) + " batches")
+    var table = out.table.take()
+    if table.num_chunks() != 1:
+        problems.append(label + ": " + String(table.num_chunks()) + " batches")
         return
-    var typed = _type_problem(out.batches[0])
+    var batch = only_batch(table^)
+    var typed = _type_problem(batch)
     if typed != "":
         problems.append(label + ": " + typed)
-    var actual = render_batch(out.batches[0], CanonPolicy.unordered())
+    var actual = render_batch(batch, CanonPolicy.unordered())
     try:
         var expected = duckdb_tsv_canon(
             parse_duckdb_tsv(read_data(name + ".tsv")), actual
