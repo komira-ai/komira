@@ -40,6 +40,10 @@
 
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from http_core.codec import HttpMethod, HttpRequest, HttpResponse
 from http_server.middleware import (
     FAULT_CODE_TRANSPORT,
@@ -57,6 +61,9 @@ from http_server.middleware import (
     new_incident_id,
     report_fault,
 )
+
+
+comptime _Rt = BlockingRuntime[NoopSink]
 
 
 # -----------------------------------------------------------------------------
@@ -90,8 +97,13 @@ struct FaultingMiddleware(Middleware, Movable, Deinitable):
     def new() -> FaultingMiddleware:
         return FaultingMiddleware(calls=0)
 
-    def before(
-        mut self, mut req: HttpRequest, mut ctx: RequestContext
+    def before[
+        RT: Runtime
+    ](
+        mut self,
+        mut req: HttpRequest,
+        mut ctx: RequestContext,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> Optional[HttpResponse]:
         self.calls = self.calls + 1
         raise Error(_FAULT_TEXT)
@@ -118,8 +130,13 @@ struct RefusingMiddleware(Middleware, Movable, Deinitable):
     def new() -> RefusingMiddleware:
         return RefusingMiddleware(calls=0)
 
-    def before(
-        mut self, mut req: HttpRequest, mut ctx: RequestContext
+    def before[
+        RT: Runtime
+    ](
+        mut self,
+        mut req: HttpRequest,
+        mut ctx: RequestContext,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> Optional[HttpResponse]:
         self.calls = self.calls + 1
         var body = String('{"error":{"code":"')
@@ -167,10 +184,13 @@ def test_fault_and_refusal_on_the_identical_chain() raises:
     # ---- (1) THE FAULT DIRECTION -------------------------------------------
     var chain = MiddlewareChain.default()
     var faulting = FaultingMiddleware.new()
-    var fault_outcome = chain.run_with_user_mw[FaultingMiddleware](
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var fault_outcome = chain.run_with_user_mw[FaultingMiddleware, _Rt](
         HttpRequest(HttpMethod.get(), String("/orgs/o-1/settings")),
         HttpResponse.ok(String("unreached")),
         faulting,
+        reactor,
     )
     var fbody = _body_str(fault_outcome.response)
 
@@ -213,10 +233,11 @@ def test_fault_and_refusal_on_the_identical_chain() raises:
 
     # ---- (2) THE REFUSAL DIRECTION, SAME CHAIN -----------------------------
     var refusing = RefusingMiddleware.new()
-    var refusal_outcome = chain.run_with_user_mw[RefusingMiddleware](
+    var refusal_outcome = chain.run_with_user_mw[RefusingMiddleware, _Rt](
         HttpRequest(HttpMethod.get(), String("/orgs/o-1/settings")),
         HttpResponse.ok(String("unreached")),
         refusing,
+        reactor,
     )
     var rbody = _body_str(refusal_outcome.response)
 

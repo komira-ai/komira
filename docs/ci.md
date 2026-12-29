@@ -195,6 +195,7 @@ repository variables (Settings > Secrets and variables > Actions > Variables):
 | `FARM_INSTANCE` | its instance name |
 | `FARM_LINUX_X86_64_PROPERTIES` | the worker property set of the linux x86_64 actions |
 | `FARM_DARWIN_ARM64_PROPERTIES`, `FARM_DARWIN_MACOS_HOSTS`, `FARM_MACOS_LIBRARY_DIRS` | the macOS arm64 worker property set, the host identities of those workers, and the directories a macOS test run searches for a library (the last is optional): the `darwin-properties`, `darwin-macos-hosts` and `macos-library-dirs` inputs, passed by the job `release-macos` of `release-macos.yml`, by the job `build-macos-arm64` of `pypi.yml`, by the job `build-macos-arm64` of `npm.yml` and by the job `mopm-stage` of `release.yml` (which also passes `darwin-config-file`, so that only its step `build the packages`, the build of `//release:mopm_release_artifacts`, sees them: [the mopm jobs](#the-mopm-jobs)), and by no other job |
+| `FARM_DARWIN_ARM64_LOOPBACK_PROPERTIES` | the pairs a macOS job adds to the macOS worker property set to bind Unix sockets below its directory (optional): the `darwin-loopback-properties` input of farm-connect, written as `[komira_re] darwin_arm64_loopback_properties`, passed by the job `release-macos` of `release-macos.yml` only; without it a Mojo library with `access = ["loopback"]` fails analysis for macOS, naming the key (tools/build/mojo/access.bzl) |
 | `FARM_TLS` | `true` when the service serves REAPI over TLS; unset or empty means `false`. Each workflow passes it as farm-connect's `tls`, so the address and its transport change together |
 
 Variables are not masked, and a job's logs are public. The action masks the
@@ -1619,9 +1620,9 @@ GitHub-hosted runner `macos-15` (Apple silicon, free for public repositories), o
 `aarch64-macos`) checks that the index serves the bytes that were built and that `pip install komira==<version>` into an
 empty environment gives a package that imports, reports the version and the ABI version, and runs the quickstart (the same program and expected output, with `<cwd>`
 substituted, and no data file).
-The wheel is self-contained: `komira/_lib/libkomira.dylib` and, in `komira/_lib/lib/`, the three Mojo runtime
-libraries (`libAsyncRTRuntimeGlobals.dylib`, `libKGENCompilerRTShared.dylib`, `libMSupportGlobals.dylib`); it depends on
-no package of Modular's.
+The wheel is self-contained: `komira/_lib/libkomira.dylib`, the UDF runtime `komira/_lib/libkomira_udf_python.dylib`
+beside it and, in `komira/_lib/lib/`, the three Mojo runtime libraries (`libAsyncRTRuntimeGlobals.dylib`,
+`libKGENCompilerRTShared.dylib`, `libMSupportGlobals.dylib`); it depends on no package of Modular's.
 
 **What ran where.** The build, the stamp, the wheel's own install test
 (`//python:wheel_install_test`, which installs the wheel into an empty environment and loads `libkomira`) and the
@@ -1729,14 +1730,15 @@ an install name that is not `@rpath/<file>`, a run path that is not `@loader_pat
 neither a member nor under `/usr/lib` or `/System/Library`, and a code signature that is missing or whose
 CodeDirectory hashes do not match the file (macOS on arm64 maps no unsigned code). The step `the macOS
 wheel read back` builds two checks of the finished file: `//python:wheel_libs_macos_arm64` walks the
-loads from `komira/_lib/libkomira.dylib` as dyld does, through each library's own LC_RPATH, so every
+loads from `komira/_lib/libkomira.dylib` and from the UDF runtime libkomira opens by path
+(`komira/_lib/libkomira_udf_python.dylib`) as dyld does, through each library's own LC_RPATH, so every
 `@rpath` and `@loader_path` load is a member of the wheel and every Mach-O member is loaded (nothing
 points at a build path, a home directory, Homebrew or conda), and the three Mojo runtime dylibs carry the
 darwin toolchain's bytes; `//python:wheel_same_macos_arm64` holds it to the Linux wheel of the same stamp:
 the same Python files, METADATA (so the same Requires-Python and classifiers) and licence files byte for
 byte, WHEEL differing only in its Tag's platform part (both `py3-none`), and the files only one wheel has
-are its native libraries: `libkomira.dylib` and the three runtime dylibs on macOS; `libkomira.so`, the
-the three runtime `.so` files on Linux (the native owners are linked into `libkomira.so`).
+are its native libraries: `libkomira.dylib`, `libkomira_udf_python.dylib` and the three runtime dylibs on macOS;
+`libkomira.so`, `libkomira_udf_python.so` and the three runtime `.so` files on Linux (the native owners are linked into `libkomira.so`).
 
 **What the macOS wheel takes from the host, before the merge.** The libraries libkomira opens at run time
 with `dlopen` are in neither wheel. `//tools/build/package/libkomira:dist_opens`, a Linux target of the pull

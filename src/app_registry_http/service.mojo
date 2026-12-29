@@ -260,12 +260,12 @@ struct RegistryService[
 
     # --- the steps ---------------------------------------------------------
 
-    def _caller(mut self, mut req: HttpRequest) raises WireError -> Caller:
+    def _caller[RT: Runtime](mut self, mut req: HttpRequest, mut reactor: Reactor[RT.Sink]) raises WireError -> Caller:
         """Step 2."""
         var ctx = RequestContext.new()
         var refused: Optional[HttpResponse]
         try:
-            refused = self._auth.before(req, ctx)
+            refused = self._auth.before[RT](req, ctx, reactor)
         except:
             raise WireError(INTERNAL, String("the token could not be checked"))
         if refused:
@@ -327,7 +327,7 @@ struct RegistryService[
 
     def _serve[RT: Runtime](mut self, mut reactor: Reactor[RT.Sink], mut req: HttpRequest) raises WireError -> HttpResponse:
         var call = match_call(req.method, req.path)
-        var caller = self._caller(req)
+        var caller = self._caller[RT](req, reactor)
         if call.call != CALL_REGISTER and call.call != CALL_LIST:
             check_name(call.name)
         if call.call == CALL_REGISTER:

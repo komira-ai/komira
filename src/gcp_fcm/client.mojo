@@ -9,7 +9,8 @@
 #   <message.mojo's body>
 #
 # sent through http_client's `HttpClient` over the connector the
-# caller gives, and read by outcome.mojo. FCM v1 has no googleapis proto (it
+# caller gives, driven by the reactor the caller passes to each `send_one`,
+# and read by outcome.mojo. FCM v1 has no googleapis proto (it
 # is described only by a discovery document), so there is no generated
 # client to wrap; this is the one REST call, written here.
 #
@@ -31,6 +32,19 @@
 # connector): that is the client's configuration, the same for every token,
 # so it is not a TRANSIENT outcome a caller would retry.
 #
+# THE REACTOR. The package never picks or starts a runtime
+# (docs/design/work_stealing_runtime.md, "A library never picks or starts a
+# runtime"): `send_one[RT](reactor, ...)` takes its reactor, a
+# `ReactorHandle`, from its caller, and `RT` is the caller's runtime type,
+# which names the reactor's sink for http_client's `send_buffered[RT]`. A
+# synchronous caller passes the reactor of the `BlockingRuntime` its program
+# built (`rt.reactor()`, with `RT = BlockingRuntime[NoopSink]`). http_client
+# drives a per-core `Reactor` (`per_core_reactor`), so a work-stealing
+# `TaskReactor` is refused at compile time until http_client takes a
+# `ReactorHandle` itself; a task of `WorkStealingRuntime` passes a per-core
+# `Reactor` it holds. The send drives the reactor on the calling thread
+# until the answer is read.
+#
 # THE ENDPOINT. `FcmEndpoint.public()` is https to fcm.googleapis.com:443.
 # `FcmEndpoint.https(host, port)` is another TLS host (a proxy in front of
 # FCM). `FcmEndpoint.loopback_plaintext(port)` is plain http to 127.0.0.1,
@@ -45,8 +59,10 @@
 # `http_status == 401` calls `tokens().invalidate()`.
 # =============================================================================
 
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.reactor.per_core_reactor import per_core_reactor
+from async_rt.reactor.reactor import Reactor
+from async_rt.reactor.reactor_handle import ReactorHandle
+from async_rt.runtime.runtime_trait import Runtime
 from gcp_core import (
     AdcFetcher,
     CachingTokenSource,
@@ -226,10 +242,10 @@ struct FcmClient[C: Connector, T: GcpTokenSource](Movable, Deinitable):
     - `T`: the bearer's source; `fcm_application_default_token_source` for
       Application Default Credentials with `FCM_SCOPE`.
 
-    No token is stored on the client; each send asks `T`."""
+    No token is stored on the client; each send asks `T`. No reactor is
+    stored either: each send takes its caller's (module header)."""
 
     var _http: HttpClient[Self.C]
-    var _rt: BlockingRuntime[NoopSink]
     var _tokens: Self.T
     var _project_id: String
     var _endpoint: FcmEndpoint
@@ -245,7 +261,6 @@ struct FcmClient[C: Connector, T: GcpTokenSource](Movable, Deinitable):
         (`check_project_id`)."""
         _ = fcm_send_path(project_id)
         self._http = http^
-        self._rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
         self._tokens = tokens^
         self._project_id = project_id^
         self._endpoint = endpoint^
@@ -258,9 +273,21 @@ struct FcmClient[C: Connector, T: GcpTokenSource](Movable, Deinitable):
     def endpoint(self) -> FcmEndpoint:
         return self._endpoint.copy()
 
-    def send_one(mut self, device_token: String, wake: FcmWake) raises -> FcmOutcome:
-        """Send `wake` to one registration token (module header for what
-        raises and what is an outcome)."""
+    def send_one[
+        RH: ReactorHandle, //, RT: Runtime
+    ](
+        mut self, mut reactor: RH, device_token: String, wake: FcmWake
+    ) raises -> FcmOutcome:
+        """Send `wake` to one registration token, driving `reactor`, the
+        caller's, until the answer is read (module header for what raises
+        and what is an outcome).
+
+        - `RT`: the caller's runtime type; its `Sink` is the reactor's.
+        - `reactor`: a per-core `Reactor[RT.Sink]` (the reactor of the
+          caller's `BlockingRuntime`, for a synchronous caller)."""
+        comptime assert (RT.Sink == RH.Sink), (
+            "gcp_fcm: send_one's RT names another sink than its reactor's"
+        )
         var body = fcm_message_json(device_token, wake)
         var url = self._endpoint.url(fcm_send_path(self._project_id))
         var bearer: String
@@ -282,11 +309,9 @@ struct FcmClient[C: Connector, T: GcpTokenSource](Movable, Deinitable):
             headers^,
             BytesBody.from_str(body),
         )
-        ref reactor = self._rt.reactor()
+        ref driven = rebind[Reactor[RT.Sink]](per_core_reactor(reactor))
         try:
-            var resp = self._http.send_buffered[
-                BlockingRuntime[NoopSink], BytesBody
-            ](req^, reactor)
+            var resp = self._http.send_buffered[RT, BytesBody](req^, driven)
             var retry_after: Int64 = -1
             var ra = resp.headers.get_int64(String("Retry-After"))
             if ra:

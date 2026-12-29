@@ -1,10 +1,12 @@
-# User metadata on S3ConditionalStore against komira's fake S3: what a write
-# names in its PutOptions rides as `x-amz-meta-*` on the PutObject or the
-# CreateMultipartUpload, lower-case, and HeadObject answers it.
+# User metadata and the content type on S3ConditionalStore against komira's
+# fake S3: the user metadata a write names in its PutOptions rides as
+# `x-amz-meta-*` on the PutObject or the CreateMultipartUpload, lower-case,
+# and HeadObject answers it; the content type rides on the same request as
+# its `Content-Type`, and a write that names none sends none.
 #
 # Every test reaches the process's shared fake (`FakeS3Connector.shared()`),
 # each in a bucket of its own, and reads what a write sent with the fake's
-# `meta_headers`. The streamed PUT draws into 5 pieces of 1 MiB, so a body
+# `meta_headers` and `content_type`. The streamed PUT draws into 5 pieces of 1 MiB, so a body
 # past 5 MiB is a multipart upload.
 
 from std.testing import assert_equal, assert_false, assert_true
@@ -16,9 +18,9 @@ from komira_test_fake_s3 import FakeS3Connector
 from objectstore.path import Path
 from objectstore.refined_store import ChunkSource, CompletedPart
 from objectstore.types import WritePrecondition
-from objectstore.user_metadata import PutOptions, UserMetadata
+from objectstore.user_metadata import ContentType, PutOptions, UserMetadata
 from objectstore_s3 import AddressingStyle, S3ConditionalStore, S3Config, S3StreamConfig
-from objectstore_s3.s3_metadata import s3_metadata_field, s3_user_metadata
+from objectstore_s3.s3_metadata import s3_content_type_field, s3_metadata_field, s3_user_metadata
 from retry import Backoff, Jitter, RetryPolicy
 
 
@@ -214,6 +216,78 @@ def test_a_refused_entry_never_reaches_the_wire() raises:
     assert_equal(FakeS3Connector.shared().meta_headers("meta-refused", "obj"), String("x-amz-meta-kept: 1\r\n"))
 
 
+# ---- the content type --------------------------------------------------------
+
+comptime _OCTETS = "application/octet-stream"
+
+
+def _typed(type_text: String = _OCTETS) raises -> PutOptions:
+    return PutOptions(content_type=ContentType(type_text))
+
+
+def test_a_put_object_carries_the_content_type() raises:
+    var store = _store("type-put")
+    _put(store, "obj", _bytes("hello"), _typed())
+    assert_equal(FakeS3Connector.shared().content_type("type-put", "obj"), String(_OCTETS))
+    assert_equal(FakeS3Connector.shared().meta_headers("type-put", "obj"), String(""))
+
+
+def test_a_put_stream_in_parts_carries_the_content_type_on_its_upload() raises:
+    """A body past the pieces is a multipart upload: its
+    CreateMultipartUpload carries the content type beside the metadata."""
+    var store = _store("type-parts")
+    var opts = PutOptions(user_metadata=_token("w-ct"), content_type=ContentType("text/csv"))
+    _put(store, "big", _pattern(_PART + 1000, 3), opts)
+    assert_equal(FakeS3Connector.shared().content_type("type-parts", "big"), String("text/csv"))
+    assert_equal(FakeS3Connector.shared().meta_headers("type-parts", "big"), _wire("w-ct"))
+    assert_equal(store.head(Path.parse("big")).size, Int64(_PART + 1000))
+
+
+def test_put_stream_sha256_carries_the_content_type() raises:
+    var store = _store("type-sha")
+    var data = _bytes("checked body")
+    var body = _Source(data.copy())
+    _ = store.put_stream_sha256(
+        Path.parse("obj"), WritePrecondition.if_none_match_star(), 65536, body, sha256(Span(data)), _typed()
+    )
+    assert_equal(FakeS3Connector.shared().content_type("type-sha", "obj"), String(_OCTETS))
+
+
+def test_create_upload_carries_the_content_type_to_the_completed_object() raises:
+    var store = _store("type-upload")
+    var path = Path.parse("obj")
+    var upload = store.create_upload(path, _typed("text/plain; charset=utf-8"))
+    var body = _Source(_bytes("one part"))
+    var etag = store.upload_part(path, upload, 1, 65536, body)
+    var parts = List[CompletedPart]()
+    parts.append(CompletedPart(1, etag))
+    _ = store.complete_upload(path, upload, parts, WritePrecondition.none())
+    assert_equal(FakeS3Connector.shared().content_type("type-upload", "obj"), String("text/plain; charset=utf-8"))
+
+
+def test_a_write_that_names_no_content_type_sends_none() raises:
+    """No Content-Type goes out unless the write names one: a PutObject,
+    a multipart upload of a long body and an upload of create_upload."""
+    var store = _store("type-none")
+    _put(store, "obj", _bytes("first"), _typed())
+    _put(store, "obj", _bytes("second"))
+    assert_equal(FakeS3Connector.shared().content_type("type-none", "obj"), String(""))
+    _put(store, "big", _pattern(_PART + 1, 4), _opts("w-n"))
+    assert_equal(FakeS3Connector.shared().content_type("type-none", "big"), String(""))
+    var upload = store.create_upload(Path.parse("parts"))
+    var body = _Source(_bytes("p"))
+    var etag = store.upload_part(Path.parse("parts"), upload, 1, 65536, body)
+    var parts = List[CompletedPart]()
+    parts.append(CompletedPart(1, etag))
+    _ = store.complete_upload(Path.parse("parts"), upload, parts, WritePrecondition.none())
+    assert_equal(FakeS3Connector.shared().content_type("type-none", "parts"), String(""))
+
+
+def test_the_content_type_field_is_none_for_none() raises:
+    assert_false(Bool(s3_content_type_field(None)))
+    assert_equal(s3_content_type_field(ContentType(_OCTETS)).value(), String(_OCTETS))
+
+
 # ---- what HEAD reads back ----------------------------------------------------
 
 
@@ -270,4 +344,10 @@ def main() raises:
     test_head_lower_cases_a_key_another_writer_sent_mixed_case()
     test_head_answers_metadata_objectstore_would_not_write_as_it_came()
     test_the_request_field_is_none_for_none_and_an_absent_map_is_none()
+    test_a_put_object_carries_the_content_type()
+    test_a_put_stream_in_parts_carries_the_content_type_on_its_upload()
+    test_put_stream_sha256_carries_the_content_type()
+    test_create_upload_carries_the_content_type_to_the_completed_object()
+    test_a_write_that_names_no_content_type_sends_none()
+    test_the_content_type_field_is_none_for_none()
     print("OK")

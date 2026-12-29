@@ -173,6 +173,7 @@ komira_host_platform = declares_docs(komira_host_platform)
 _LINUX_PLATFORM = label("linux-x86_64")
 _LINUX_ARM64_PLATFORM = label("linux-arm64")
 _DARWIN_PLATFORM = label("darwin-arm64")
+_DARWIN_LOOPBACK_PLATFORM = label("darwin-arm64-loopback")
 
 # `[komira_re]` key of the linux execution platform's property set: the exact
 # REAPI properties the service routes every linux action by. The table row
@@ -186,6 +187,13 @@ LINUX_ARM64_PROPERTIES_KEY = row("linux-arm64")["re_key"]
 # `[komira_re]` key of the macOS arm64 execution platform's property set: the
 # exact REAPI properties its workers advertise (e.g. `pool=macos`).
 DARWIN_PROPERTIES_KEY = row("darwin-arm64")["re_key"]
+
+# `[komira_re]` key of the pairs a macOS job adds to the macOS workers' set to
+# bind and connect Unix sockets below its own directory (what a Mojo
+# library's `access = ["loopback"]` asks for, tools/build/mojo/access.bzl):
+# which property asks the farm for that is the farm's, so the value is the
+# client's, never committed, as the workers' set is.
+DARWIN_LOOPBACK_KEY = "darwin_arm64_loopback_properties"
 
 # Keys of a platform komira reserves a row for but does not build for yet
 # (the `registered = False` rows of table.bzl; none today). Setting one is
@@ -307,7 +315,27 @@ def darwin_properties_refusal(props, hosts):
             return "`[komira_re] {}`: `{}` is not a host identity (<sdk version>-<digest>)".format(DARWIN_HOSTS_KEY, h)
     return None
 
-def komira_execution_platforms(name, linux = None, darwin = None, linux_arm64 = None, visibility = None):
+def darwin_loopback_properties(darwin, loopback):
+    """The property set of a macOS job that binds Unix sockets, and why there is none: `(props, refusal)`.
+
+    `darwin` is the macOS workers' property dict, `loopback` the pairs of
+    `[komira_re] darwin_arm64_loopback_properties` (DARWIN_LOOPBACK_KEY).
+    The set is `darwin` with `loopback` added; `(None, None)` when either is
+    not set, so no such platform is registered. A pair naming a key `darwin`
+    already has is refused: the added pairs ask for more, they never change
+    which workers the set names.
+    """
+    if not darwin or not loopback:
+        return None, None
+    for k in sorted(loopback):
+        if k in darwin:
+            return None, ("`[komira_re] {}` names `{}`, a key of the macOS workers' set `[komira_re] {}`: " +
+                          "it may only add pairs").format(DARWIN_LOOPBACK_KEY, k, DARWIN_PROPERTIES_KEY)
+    props = dict(darwin)
+    props.update(loopback)
+    return props, None
+
+def komira_execution_platforms(name, linux = None, darwin = None, linux_arm64 = None, darwin_loopback = None, visibility = None):
     """Registers komira's remote execution platforms, given their worker property sets.
 
     `linux` is the exact REAPI platform property dict every linux x86_64
@@ -319,6 +347,9 @@ def komira_execution_platforms(name, linux = None, darwin = None, linux_arm64 = 
     and without it no darwin-arm64 Mojo target can configure. Each is
     optional (a platform without a property set is not registered, so its
     actions cannot run remotely), but at least one is required.
+    `darwin_loopback` is the pairs a macOS job that binds Unix sockets adds
+    to `darwin` (`darwin_loopback_properties`); with both, a second macOS
+    platform, `darwin-arm64-loopback`, is registered last.
     """
     if linux_arm64 != None and not linux_arm64:
         fail("komira_execution_platforms: `linux_arm64` must name at least one worker property; got {}".format(linux_arm64))
@@ -352,6 +383,13 @@ def komira_execution_platforms(name, linux = None, darwin = None, linux_arm64 = 
         names.append("darwin")
         constraints.append(_DARWIN_PLATFORM)
         properties.append(darwin)
+        loopback, refusal = darwin_loopback_properties(darwin, darwin_loopback)
+        if refusal:
+            fail("komira_execution_platforms: " + refusal)
+        if loopback != None:
+            names.append("darwin_loopback")
+            constraints.append(_DARWIN_LOOPBACK_PLATFORM)
+            properties.append(loopback)
     remote_execution_platforms(
         name = name,
         names = names,
@@ -374,9 +412,14 @@ def komira_local_execution_platforms(name, visibility = None):
         fail("komira_local_execution_platforms: " + host_refusal(host) +
              " Local execution runs this machine's own platform, so copy " +
              ".buckconfig.local.example to .buckconfig.local and fill it in (DEVELOPMENT.md, step 3).")
+    # On a Mac a local job is not sandboxed, so the macOS platform's twin
+    # that gives Unix sockets (`darwin-arm64-loopback`) runs here as well.
+    platforms = [label(matched)]
+    if matched == "darwin-arm64":
+        platforms.append(_DARWIN_LOOPBACK_PLATFORM)
     local_execution_platforms(
         name = name,
-        constraints = [label(matched)],
+        constraints = platforms,
         visibility = visibility,
     )
 
@@ -497,6 +540,7 @@ def komira_default_execution_platforms(name, visibility = None):
         linux = _remote_properties(LINUX_PROPERTIES_KEY),
         linux_arm64 = _remote_properties(LINUX_ARM64_PROPERTIES_KEY),
         darwin = _remote_properties(DARWIN_PROPERTIES_KEY),
+        darwin_loopback = _remote_properties(DARWIN_LOOPBACK_KEY),
         visibility = visibility,
     )
 
