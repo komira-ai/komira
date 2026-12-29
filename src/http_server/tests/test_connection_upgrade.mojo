@@ -700,7 +700,7 @@ def _set_linger_zero(fd: Int32) raises:
     # SAFETY: `linger` is a stack local read synchronously by setsockopt(2);
     # nothing retains the pointer.
     var rc = external_call["setsockopt", Int32](
-        fd, level, opt, linger.unsafe_ptr().bitcast[UInt8](), UInt32(8)
+        fd, level, opt, linger.unsafe_ptr().unsafe_bitcast[UInt8](), UInt32(8)
     )
     if rc < 0:
         raise Error("setsockopt(SO_LINGER) failed")
