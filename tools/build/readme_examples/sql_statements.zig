@@ -2,7 +2,7 @@
 //! section 4, "One statement at a time"; tasks.zig applies them to the
 //! `example.sql` and each `probe_<name>.sql` of a profile with `statements`).
 //!
-//! The two runs of a SQL example (run_sql.py and run_sql.ts) split the file at
+//! The run of a SQL example (run_sql.py) splits the file at
 //! each `;` that ends a line and pass each statement without it, so a file is
 //! held to the places where that cut would be wrong and can be told:
 //!

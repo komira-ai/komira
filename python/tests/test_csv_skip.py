@@ -52,8 +52,12 @@ def main(args):
         return fake.komira_fake_csv_binding_calls()
 
     ctx = native.ctx_new()
-    # The stand-in answers its calls in the mode the last registered name sets.
-    assert native.register_parquet(ctx, "ok", "f.parquet") is None
+    # The stand-in answers its calls in the mode the last registered name sets:
+    # "ok" makes every call succeed. The call is made on the library directly.
+    register = fake.komira_register_parquet
+    register.restype = ctypes.c_int32
+    register.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p]
+    assert register(ctx, b"ok", b"f.parquet") == 0
 
     # A skip of 0 is the call of before ABI 1.17, whichever library this is.
     got = native.csv_binding(ctx, "c.csv", delimiter=";", has_header=True, all_varchar=False)

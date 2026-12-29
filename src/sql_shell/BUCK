@@ -64,7 +64,9 @@ load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 # writes DuckDB's), komira_plan_harness (the canonical result text),
 # runtime_paths, and the object-store fakes and clients are for the welded
 # tests only. The test_run_sql_* tests are not welded here: they are the
-# library `run_sql_tests` below, which has no `lib_dirs`.
+# libraries `sql_linked_tests` below, which runs them through libkomira, and
+# `run_sql_tests`, which runs them through the engine's `run_sql` and has no
+# `lib_dirs`.
 _CONFORMANCE = "//src/tests/conformance/komira_sql_conformance:"
 
 # The corpus as its runners read it: every case and its answer, the refusal
@@ -162,8 +164,8 @@ _DEPS = [
     "//src/zlib:zlib",
 ]
 
-# The test data of the test_run_sql_* tests (the library `run_sql_tests`
-# below) is a block per test (its
+# The test data of the test_run_sql_* tests (the libraries `sql_linked_tests`
+# and `run_sql_tests` below) is a block per test (its
 # cases, its oracle, its *_TEST_DATA map) and one `test_data` entry per test.
 # The existing blocks keep the order they were added in and are not
 # re-sorted. A new one is placed by name all the same: a new block directly
@@ -1813,15 +1815,31 @@ _E2E_RUN_SQL_CAPABILITIES = [
     visibility = ["PUBLIC"],
 ) for capability, cases in _E2E_CAPABILITY_CASES.items() if capability not in _E2E_RUN_SQL_CAPABILITIES]
 
-# Test-only: the test_run_sql_* tests, which drive the engine's SQL door
-# (sdk_exec's `run_sql`) from SQL text in process. They are a library of
-# their own, not welded in `sql_shell`, because they never open libkomira:
-# `sql_shell` carries `lib_dirs` for every run of its tests and of any library
-# that depends on it, and a target whose runs get libkomira's directory may
-# not link the engine (tools/build/selftest/graph/libkomira_loads.zig). This
-# library has no `lib_dirs` and does not depend on `:sql_shell`. Nothing
-# depends on it. Each test file's header says what it holds; the data blocks
-# above are theirs. The welded test of the run_sql door of the corpus
+# Test-only: the test_run_sql_* tests that need the engine in their own
+# process, which drive its SQL door (sdk_exec's `run_sql`) from SQL text. They
+# are a library of their own, not welded in `sql_shell`, because they never
+# open libkomira: `sql_shell` carries `lib_dirs` for every run of its tests and
+# of any library that depends on it, and a target whose runs get libkomira's
+# directory may not link the engine
+# (tools/build/selftest/graph/libkomira_loads.zig). This library has no
+# `lib_dirs` and does not depend on `:sql_shell`. Nothing depends on it. Each
+# test file's header says what it holds; the data blocks above are theirs.
+# Why each stays here and not in `sql_linked_tests`, in sdk_exec's README
+# ("Which tests need the engine", the table of the SQL tests):
+#   test_run_sql_codec_refused     plans plan_wire refuses: the cases left by
+#                                  make_date, no_from, set_ops and subquery
+#   test_run_sql_copy_csv_options  a plan's write target carries no CSV options
+#   test_run_sql_copy_failures     a TIME column, a full disk: the cases left
+#                                  by copy_parquet and copy_text
+#   test_run_sql_engine_internals  the lowered plan, Iceberg registration, a
+#                                  table registered on the engine, a spill
+#                                  directory: the cases left by cte, iceberg,
+#                                  multifile, partition_topn and spill
+#   test_run_sql_gcs_azure         fake object stores
+#   test_run_sql_q6                footer cache counts, an engine module
+#   test_run_sql_s3                a fake object store
+#   test_run_sql_timers_off        the timers of its own binary
+# The welded test of the run_sql door of the corpus
 # (sql_e2e_run_sql/tests/test_sql_e2e_run_sql.mojo) is here too, with its data.
 mojo_library(
     name = "run_sql_tests",
@@ -1829,22 +1847,16 @@ mojo_library(
     conda = False,
     readme = False,
     test_data = {
-        "tests/test_run_sql_correlated.mojo": _CORRELATED_TEST_DATA,
-        "tests/test_run_sql_csv.mojo": _CSV_TEST_DATA,
-        "tests/test_run_sql_cte.mojo": _CTE_TEST_DATA,
-        "tests/test_run_sql_date_shift.mojo": _DATE_SHIFT_TEST_DATA,
-        "tests/test_run_sql_expr_beside_agg.mojo": _EXPR_BESIDE_AGG_TEST_DATA,
-        "tests/test_run_sql_generate_series.mojo": _GENERATE_SERIES_TEST_DATA,
-        "tests/test_run_sql_group_keys_mixed.mojo": _MIXED_TEST_DATA,
-        "tests/test_run_sql_join_kinds.mojo": _JOIN_KINDS_TEST_DATA,
-        "tests/test_run_sql_make_date.mojo": _MAKE_DATE_TEST_DATA,
-        "tests/test_run_sql_partition_topn.mojo": _PARTITION_TOPN_TEST_DATA,
-        "tests/test_run_sql_set_ops.mojo": _SET_OPS_TEST_DATA,
-        "tests/test_run_sql_star_exclude.mojo": _STAR_EXCLUDE_TEST_DATA,
-        "tests/test_run_sql_subquery.mojo": _SUBQUERY_TEST_DATA,
-        "tests/test_run_sql_topn.mojo": _TOPN_TEST_DATA,
-        "tests/test_run_sql_window.mojo": _WINDOW_TEST_DATA,
-        "tests/test_run_sql_window_frames.mojo": _WINDOW_FRAMES_TEST_DATA,
+        # The data of the cases left here, each test's under its directory.
+        "tests/test_run_sql_codec_refused.mojo": (
+            {"make_date/" + k: v for k, v in _MAKE_DATE_TEST_DATA.items()} |
+            {"set_ops/" + k: v for k, v in _SET_OPS_TEST_DATA.items()} |
+            {"subquery/" + k: v for k, v in _SUBQUERY_TEST_DATA.items()}
+        ),
+        "tests/test_run_sql_engine_internals.mojo": (
+            {"cte/" + k: v for k, v in _CTE_TEST_DATA.items()} |
+            {"partition_topn/" + k: v for k, v in _PARTITION_TOPN_TEST_DATA.items()}
+        ),
         # The corpus, and a tree for the missing-table check at tree/cases.
         "sql_e2e_run_sql/tests/test_sql_e2e_run_sql.mojo": dict(
             _E2E_CORPUS.items() +
@@ -1870,7 +1882,78 @@ mojo_library(
         "//tools/build/mojo/runtime_paths:runtime_paths",
     ]}.keys()),
     test_srcs = [
+        "tests/test_run_sql_codec_refused.mojo",
         "tests/test_run_sql_copy_csv_options.mojo",
+        "tests/test_run_sql_copy_failures.mojo",
+        "tests/test_run_sql_engine_internals.mojo",
+        "tests/test_run_sql_gcs_azure.mojo",
+        "tests/test_run_sql_q6.mojo",
+        "tests/test_run_sql_s3.mojo",
+        "tests/test_run_sql_timers_off.mojo",
+        "sql_e2e_run_sql/tests/test_sql_e2e_run_sql.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)
+
+# Test-only: the SQL tests that run through the published libkomira. Each
+# binds its SQL text in its own process (komira_sql_door's `SqlDoor`: the SQL
+# library and the Parquet footers, no engine), encodes the plan (plan_wire) and
+# runs the bytes through libkomira's komira_plan_stream, which it loads when it
+# runs (`lib_dirs`). `:sql_shell` is for test_run_sql_refusal_position, which
+# reads a parse refusal's position from the shell's `plan_statement`. So a test here compiles its own file and none of the
+# engine, runs after libkomira is built and gated, and
+# //tools/build/selftest/graph:libkomira_engine_free refuses an import of the
+# engine. Each test file's header says what it holds; the data blocks above are
+# theirs. With coverage on, each test has a linked run too
+# (`[coverage][linked][<test>]`, tools/build/mojo/coverage_linked.bzl), which
+# counts the engine lines it runs inside libkomira.
+mojo_library(
+    name = "sql_linked_tests",
+    srcs = glob(["sql_linked_tests/*.mojo"]),
+    conda = False,
+    lib_dirs = ["//src/so:libkomira[mojo_host_dist]"],
+    readme = False,
+    test_data = {
+        "tests/test_run_sql_correlated.mojo": _CORRELATED_TEST_DATA,
+        "tests/test_run_sql_csv.mojo": _CSV_TEST_DATA,
+        "tests/test_run_sql_cte.mojo": _CTE_TEST_DATA,
+        "tests/test_run_sql_date_shift.mojo": _DATE_SHIFT_TEST_DATA,
+        "tests/test_run_sql_expr_beside_agg.mojo": _EXPR_BESIDE_AGG_TEST_DATA,
+        "tests/test_run_sql_generate_series.mojo": _GENERATE_SERIES_TEST_DATA,
+        "tests/test_run_sql_group_keys_mixed.mojo": _MIXED_TEST_DATA,
+        "tests/test_run_sql_join_kinds.mojo": _JOIN_KINDS_TEST_DATA,
+        "tests/test_run_sql_make_date.mojo": _MAKE_DATE_TEST_DATA,
+        "tests/test_run_sql_partition_topn.mojo": _PARTITION_TOPN_TEST_DATA,
+        "tests/test_run_sql_set_ops.mojo": _SET_OPS_TEST_DATA,
+        "tests/test_run_sql_star_exclude.mojo": _STAR_EXCLUDE_TEST_DATA,
+        "tests/test_run_sql_subquery.mojo": _SUBQUERY_TEST_DATA,
+        "tests/test_run_sql_topn.mojo": _TOPN_TEST_DATA,
+        "tests/test_run_sql_window.mojo": _WINDOW_TEST_DATA,
+        "tests/test_run_sql_window_frames.mojo": _WINDOW_FRAMES_TEST_DATA,
+    },
+    test_deps = [
+        ":sql_shell",
+        "//src/arrow:arrow",
+        "//src/bench_corpus:bench_corpus",
+        "//src/byte_buffer:byte_buffer",
+        "//src/compression:compression",
+        "//src/parquet:parquet",
+        "//src/parquet_api:parquet_api",
+        "//src/parquet_footers:parquet_footers",
+        "//src/parquet_writer:parquet_writer",
+        "//src/plan_expr:plan_expr",
+        "//src/plan_ir:plan_ir",
+        "//src/plan_proto:plan_proto",
+        "//src/plan_wire:plan_wire",
+        "//src/proto_codec:proto_codec",
+        "//src/scalar_arithmetic:scalar_arithmetic",
+        "//src/sql:sql",
+        "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
+        "//src/tests/helpers/komira_so_door:komira_so_door",
+        "//src/tests/helpers/komira_so_door:komira_sql_door",
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    test_srcs = [
         "tests/test_run_sql_copy_parquet.mojo",
         "tests/test_run_sql_copy_partitioned.mojo",
         "tests/test_run_sql_copy_text.mojo",
@@ -1881,7 +1964,6 @@ mojo_library(
         "tests/test_run_sql_distinct.mojo",
         "tests/test_run_sql_expr_beside_agg.mojo",
         "tests/test_run_sql_float_sum_workers.mojo",
-        "tests/test_run_sql_gcs_azure.mojo",
         "tests/test_run_sql_generate_series.mojo",
         "tests/test_run_sql_group_keys.mojo",
         "tests/test_run_sql_group_keys_mixed.mojo",
@@ -1894,20 +1976,16 @@ mojo_library(
         "tests/test_run_sql_multifile.mojo",
         "tests/test_run_sql_no_from.mojo",
         "tests/test_run_sql_partition_topn.mojo",
-        "tests/test_run_sql_q6.mojo",
         "tests/test_run_sql_refusal_position.mojo",
-        "tests/test_run_sql_s3.mojo",
         "tests/test_run_sql_set_ops.mojo",
         "tests/test_run_sql_spill.mojo",
         "tests/test_run_sql_star_exclude.mojo",
         "tests/test_run_sql_subquery.mojo",
-        "tests/test_run_sql_timers_off.mojo",
         "tests/test_run_sql_topn.mojo",
         "tests/test_run_sql_union_all.mojo",
         "tests/test_run_sql_url_refused.mojo",
         "tests/test_run_sql_window.mojo",
         "tests/test_run_sql_window_frames.mojo",
-        "sql_e2e_run_sql/tests/test_sql_e2e_run_sql.mojo",
     ],
     visibility = ["PUBLIC"],
 )

@@ -296,11 +296,12 @@
     "question": "How do I read a JSON file and write the records to a database?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2335"
+      "komira-ai/komira#2335",
+      "komira-ai/komira#2338"
     ],
     "forms": {
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2335"]},
-      "python": {"status": "partial"},
+      "python": {"status": "partial", "issues": ["komira-ai/komira#2338"]},
       "typescript": {"status": "not-shown", "reason": "Node.js writes SQLite with node:sqlite, which the pinned @types/node 20 does not declare, so an example using it does not type-check"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
@@ -499,7 +500,7 @@
     "forms": {
       "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2591"]},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -573,14 +574,14 @@
     "slug": "concatenate-string-columns",
     "category": "Strings",
     "question": "How do I concatenate string columns?",
-    "status": "partial",
+    "status": "works",
     "issues": [
       "komira-ai/komira#2373"
     ],
     "forms": {
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2373"]},
       "python": {"status": "partial"},
-      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2373"]},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -687,7 +688,7 @@
     "forms": {
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2606"]},
       "python": {"status": "works"},
-      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2606"]},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -726,7 +727,7 @@
     "forms": {
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2606"]},
       "python": {"status": "works"},
-      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2606"]},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },

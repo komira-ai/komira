@@ -1,15 +1,15 @@
 """Iceberg catalogs and tables as sources (docs/design/iceberg_tables.md, "What the user sees").
 
 `iceberg(uri, ...)` builds an `IcebergCatalog`: a REST catalog of many
-tables, which SQL will name as `catalog.namespace.table`. `catalog.table(name)`
+tables, `catalog.namespace.table`. `catalog.table(name)`
 builds an `IcebergTable`: one table of it, which uses the catalog's
 credential. `SigV4(region, service)` is the request signing a catalog may
 take. Building any of them does no I/O and calls no library: nothing is sent to
-the catalog until a statement that binds it names one of its tables.
+the catalog until a read binds one of its tables.
 
-Nothing public takes one yet: the names here are private until
-`Session.add_sql_binding` and `read_table` can bind them (the library binds
-only file sources today), which exports them.
+Nothing public takes one yet: the names here are private until a frame
+reader (`read_table`) can bind them (the library binds only file sources
+today), which exports them.
 
 Arguments are checked when the value is built: a wrong type raises
 `TypeError`, and a wrong value raises `ValueError`. A credential that does not

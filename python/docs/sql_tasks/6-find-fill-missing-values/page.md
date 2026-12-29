@@ -2,13 +2,7 @@
 
 Find missing values with `IS NULL` and `count(*) - count(column)`, and fill them with `COALESCE(column, value)`.
 
-The statements are [example.sql](example.sql). komira's tests run them with `run_sql.py` against the built wheel and with `run_sql.ts` against the built npm package, and hold what each prints to [expected_output.txt](expected_output.txt), byte for byte.
-
-To run the statements:
-
-1. Save [example.sql](example.sql) in an empty folder.
-2. Python: run `pip install komira`, save [run_sql.py](../run_sql.py) in that folder, and run `python run_sql.py` there.
-3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (`run_sql.ts` uses top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save [run_sql.ts](../../../../node/docs/run_sql.ts) in that folder, and run `node run_sql.ts` there.
+The statements are [example.sql](example.sql), and [expected_output.txt](expected_output.txt) is what they printed when the Python package still ran SQL text. The package runs frames only now: SQL text runs in the SQL shell, `komira-sql` ([src/sql_shell](../../../../src/sql_shell/README.md#the-program)), which does not run these pages yet.
 
 ## Notes
 
@@ -18,7 +12,7 @@ To run the statements:
 - `WHERE score IS NULL` keeps the rows whose score is missing; `IS NOT NULL` keeps the others. A comparison such as `score = NULL` is never true, so it finds nothing.
 - `COALESCE(a, b)` gives `a` unless it is NULL, then `b`, so `COALESCE(score, 0)` puts 0 where the score is missing. `IFNULL(a, b)` is the same for two arguments.
 - `CASE WHEN score IS NULL THEN 'no' ELSE 'yes' END` makes a column that says whether a value is present, as text.
-- Every value the example prints is an integer or a string, so the Python lines and the TypeScript lines print the same bytes. A float would print as `7.0` in Python and `7` in JavaScript, and `CAST(<float> AS VARCHAR)` is refused by name today, so the example's numbers are whole.
+- Every value the example prints is an integer or a string. A float would print as `7.0`, and `CAST(<float> AS VARCHAR)` is refused by name today, so the example's numbers are whole.
 - Rows come back in no promised order unless the query sorts them, so every query that returns more than one row ends in `ORDER BY`.
 
 ## Related

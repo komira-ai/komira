@@ -2,13 +2,7 @@
 
 Sort with `ORDER BY`, then keep N rows with `LIMIT N`; for the last N, sort the other way, and sort the answer back in a subquery to keep the first order.
 
-The statements are [example.sql](example.sql). komira's tests run them with `run_sql.py` against the built wheel and with `run_sql.ts` against the built npm package, and hold what each prints to [expected_output.txt](expected_output.txt), byte for byte.
-
-To run the statements:
-
-1. Save [example.sql](example.sql) in an empty folder.
-2. Python: run `pip install komira`, save [run_sql.py](../run_sql.py) in that folder, and run `python run_sql.py` there.
-3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (`run_sql.ts` uses top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save [run_sql.ts](../../../../node/docs/run_sql.ts) in that folder, and run `node run_sql.ts` there.
+The statements are [example.sql](example.sql), and [expected_output.txt](expected_output.txt) is what they printed when the Python package still ran SQL text. The package runs frames only now: SQL text runs in the SQL shell, `komira-sql` ([src/sql_shell](../../../../src/sql_shell/README.md#the-program)), which does not run these pages yet.
 
 ## Notes
 
@@ -18,7 +12,7 @@ To run the statements:
 - `LIMIT n OFFSET k` skips the first `k` rows of the sort and keeps the next `n`: a page of rows.
 - A `LIMIT` larger than the row count keeps every row and is no error: the last query counts 6.
 - Rows that tie on the sort key at the cut come out in no promised order: add a column to break the ties (`ORDER BY score DESC, id`).
-- Every value the example prints is an integer or a string, so the Python lines and the TypeScript lines print the same bytes.
+- Every value the example prints is an integer or a string.
 
 ## Related
 

@@ -113,8 +113,9 @@ generated (a mojo_aws_client or mojo_gcp_client, whose hand-written sources
 pass through its generator too) is NotMeasured in its gate.
 """
 
-load("@komira//tools/build/coverage:policy.bzl", "COVERAGE_BRANCH_GATE", "COVERAGE_INFO_ONLY_DIRS", "COVERAGE_MODE", "COVERAGE_NO_GATE", "COVERAGE_SHARED_LIB_MODE", "COVERAGE_TARGET_BP")
+load("@komira//tools/build/coverage:policy.bzl", "COVERAGE_BRANCH_GATE", "COVERAGE_MODE", "COVERAGE_NO_GATE", "COVERAGE_SHARED_LIB_MODE")
 load(":coverage_branch.bzl", "coverage_branch", "coverage_branch_sub_targets")
+load(":coverage_gate_action.bzl", "gate_action")
 load(":providers.bzl", "MojoToolchainInfo")
 load(":system_libs.bzl", "dep_system_libs", "run_args")
 
@@ -658,69 +659,6 @@ def _gate_inputs(ctx, runs, branch, markers, run, srcs = None, tests_srcs = None
         test_paths = sorted(tests),
     )
 
-def _checked_info_dirs(dirs):
-    """COVERAGE_INFO_ONLY_DIRS (policy.bzl), each a directory relative to a
-    cell's root: not empty, no leading or trailing `/`, no empty, `.` or
-    `..` segment. Fails at load naming the entry otherwise: a malformed
-    entry would match no package and hold the test-only packages it meant
-    to the target, silently."""
-    for d in dirs:
-        if type(d) != "string" or d == "" or d.startswith("/") or d.endswith("/") or [s for s in d.split("/") if s in ("", ".", "..")]:
-            fail("COVERAGE_INFO_ONLY_DIRS (tools/build/coverage/policy.bzl): {} is not a directory relative to a cell's root (no leading or trailing /, no empty, . or .. segment)".format(repr(d)))
-    return dirs
-
-_INFO_DIRS = _checked_info_dirs(COVERAGE_INFO_ONLY_DIRS)
-
-def _info_only(label):
-    """Whether `label`'s package is test-only: its directory, relative to its
-    cell's root, is one of COVERAGE_INFO_ONLY_DIRS (policy.bzl) or under one,
-    at a segment boundary (`src/tests` covers `src/tests/x`, not
-    `src/testsuite`)."""
-    for d in _INFO_DIRS:
-        if label.package == d or label.package.startswith(d + "/"):
-            return True
-    return False
-
-def _gate_action(actions, bb, gate_dir, mode, info, prefix):
-    """Declares the `mojo_cov_gate` action of `info` (MojoCoverageGateInfo):
-    `cov_gate` of `gate_dir` (a cov_gate_dir dependency) in `mode` over
-    `info.files` staged as `<prefix>root` and the list of its test sources
-    `<prefix>tests.txt`, and its hold (`info.held`, or a marker that holds
-    nothing, `<prefix>held`), writing `<prefix>result.json`, `<prefix>summary.md`
-    and `<prefix>gate.passed`. The branch records follow the reports after
-    the argument `--branch-lcov` (none, and no such argument, for a library
-    with no test). For a test-only package (_info_only), `--info-package`
-    and its package come before the reports."""
-    d = gate_dir[DefaultInfo].default_outputs[0]
-    root = actions.copied_dir(prefix + "root", info.files)
-    tests = actions.write(prefix + "tests.txt", "".join([t + "\n" for t in info.test_paths]))
-    held = info.held or actions.write(prefix + "held", "# Not held: the package has no coverage_held.\n")
-    result = actions.declare_output(prefix + "result.json")
-    summary = actions.declare_output(prefix + "summary.md")
-    marker = actions.declare_output(prefix + "gate.passed")
-    actions.run(
-        cmd_args(
-            d.project("cov_gate"),
-            bb,
-            "{} [coverage gate]".format(info.label),
-            info.package,
-            mode,
-            str(COVERAGE_TARGET_BP),
-            root,
-            tests,
-            held,
-            result.as_output(),
-            summary.as_output(),
-            marker.as_output(),
-            ["--info-package", info.package] if _info_only(info.label) else [],
-            info.reports,
-            ["--branch-lcov"] + info.branch_infos if info.branch_infos else [],
-            hidden = d,
-        ),
-        category = "mojo_cov_gate",
-    )
-    return struct(marker = marker, result = result, summary = summary)
-
 def _check_tools(ctx):
     """Outside the tests cell, the coverage attributes are what the macro
     sets (coverage_kwargs): komira's link, run and gate directories, and a
@@ -773,7 +711,7 @@ def coverage_gate(ctx, tc, runs, branch, src_dir, import_name, root):
     # The info returned is the gate's inputs, with the gate's own marker
     # added to `markers`.
     pre = _gate_inputs(ctx, runs, branch, markers, run)
-    gate = _gate_action(ctx.actions, tc.busybox, gate_dir, mode, pre, "cov/gate/")
+    gate = gate_action(ctx.actions, tc.busybox, gate_dir, mode, pre, "cov/gate/")
     return gate, [MojoCoverageGateInfo(
         branch_infos = pre.branch_infos,
         external_gate = pre.external_gate,
@@ -841,7 +779,7 @@ def _cov_gate_impl(ctx):
         fail("{}: mode is {}, but the policy's is {}".format(ctx.label.raw_target(), ctx.attrs.mode, COVERAGE_MODE))
     tc = ctx.attrs._toolchain[MojoToolchainInfo]
     runs, info = _test_runs(ctx, tc, ctx.attrs.lib[MojoCoverageGateInfo])
-    g = _gate_action(ctx.actions, tc.busybox, ctx.attrs.gate, ctx.attrs.mode, info, "")
+    g = gate_action(ctx.actions, tc.busybox, ctx.attrs.gate, ctx.attrs.mode, info, "")
     reports = [runs[k][0] for k in sorted(runs)]
     markers = [runs[k][1] for k in sorted(runs)]
     return [DefaultInfo(
@@ -1002,5 +940,5 @@ def coverage_shared_lib(ctx, tc, build, srcs, main, closure, c_link, link_extra,
     gate = None
     if ctx.attrs.coverage_gate != None:
         info = _gate_inputs(ctx, runs, {}, [], None, srcs, ctx.attrs.gate_srcs)
-        gate = _gate_action(ctx.actions, tc.busybox, ctx.attrs.coverage_gate, ctx.attrs.coverage_mode, info, "cov/gate/")
+        gate = gate_action(ctx.actions, tc.busybox, ctx.attrs.coverage_gate, ctx.attrs.coverage_mode, info, "cov/gate/")
     return coverage_sub_targets(bins, runs, gate, {}), so

@@ -1,18 +1,19 @@
 # How do I concatenate (stack) tables with the same columns?
 
-Use `UNION ALL`: it puts the rows of one `SELECT` after the rows of the other.
+Use `concat([jan, feb])`: it puts the rows of one lazy frame after the rows of the other. `unique()` on the stack drops the rows that repeat.
 
 The whole program is [example.ts](example.ts), and what it prints is [expected_output.txt](expected_output.txt): every change to komira runs the program and compares its output with that file byte for byte.
 
 ## Notes
 
 - It needs Node.js 22.18 or later, which runs a `.ts` file as it is written (`node example.ts`), and the package `@komira-ai/komira` with its peer `apache-arrow`.
-- The CSV files are read in the query, with `read_csv('jan.csv')`, where the Python example registers them with `register_csv`: the package's `registerCsv` checks its arguments and then rejects with `UnsupportedOperation` today. An empty field of a file reads as NULL, and the stack keeps it.
-- `UNION ALL` keeps every row; `UNION` (the same as `UNION DISTINCT`) drops the rows that repeat, as the two counts show: 4 rows with `UNION ALL` and 2 with `UNION` when a file is stacked on itself. `INTERSECT` and `EXCEPT` work too; `INTERSECT ALL` and `EXCEPT ALL` are refused by name.
-- The columns of a set operation match by position, not by name, so put the column list in the same order in every `SELECT`. DuckDB's `UNION ALL BY NAME` is not supported today.
-- A literal beside the columns, such as `'jan' AS month`, tags each row with the table it came from; the later `SELECT`s of the chain need only the literal, since the column names come from the first.
-- `toArrow()` gives an `apache-arrow` `Table`. An integer column is a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`.
-- `ORDER BY` after the last `SELECT` sorts the whole stack. Rows come back in no promised order unless the query sorts them, so every query that returns more than one row ends in `ORDER BY`.
+- The CSV files are read with `scanCsv('jan.csv')` and `scanCsv('feb.csv')`. An empty field of a file reads as null, and the stack keeps it.
+- `concat` keeps every row; `unique()` keeps one of each distinct row, as the two counts show: 4 rows from the stack and 2 after `unique()` when a file is stacked on itself.
+- The frames of a `concat` have the same column names in the same order and the same types, or `collect()` rejects: nothing is cast to a common type. The columns match by position, so list them in the same order in every frame.
+- A literal beside the columns, `lit("jan").alias("month")` in a `select`, tags each row with the table it came from; each frame of the stack carries its own literal.
+- `len()` counts the rows of the frame, as the column `union_all_rows` or `union_rows`.
+- `toArrow()` gives an `apache-arrow` `Table`. An integer column of the CSV is a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`.
+- `sort("id")` after the `concat` sorts the whole stack. Rows come back in no promised order unless the frame sorts them, so every frame that returns more than one row ends in `sort`.
 
 ## Related
 

@@ -39,19 +39,21 @@ not refused.
 The reference profile is the same on every machine, so the morsel size it
 gives a schema is a constant.
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, SchemaBuilder
 from host_profile.host_profile import reference_host_profile
 from host_profile.morsel_sizing_policy import MorselSizingPolicy
 
-var sb = SchemaBuilder()
-sb.add_field(Field("a", ArrowType.INT64, False))
-var schema = sb.build()
-var host = reference_host_profile("example")
-var policy = MorselSizingPolicy.for_host(host)
-# A 1 MiB L2 share, half of it for operator state: 512 KiB / 8 B = 65536.
-assert_equal(policy.agg_morsel_rows(schema), 65536)
-assert_equal(host.thread_count, 8)
+
+def main() raises:
+    var sb = SchemaBuilder()
+    sb.add_field(Field("a", ArrowType.INT64, False))
+    var schema = sb.build()
+    var host = reference_host_profile("example")
+    var policy = MorselSizingPolicy.for_host(host)
+    # A 1 MiB L2 share, half of it for operator state: 512 KiB / 8 B = 65536.
+    assert_equal(policy.agg_morsel_rows(schema), 65536)
+    assert_equal(host.thread_count, 8)
 ```

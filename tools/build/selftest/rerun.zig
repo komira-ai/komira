@@ -185,9 +185,12 @@ fn kinds(c: *lib.Ctx) !void {
         return;
     }
     var why: []const u8 = "";
-    _ = c.r.checkWhatRan(null, &why) catch {
-        c.fail("warm: {s}", .{why});
-        return;
+    _ = c.r.checkWhatRan(null, &why) catch |e| switch (e) {
+        error.WhatRan => {
+            c.fail("warm: {s}", .{why});
+            return;
+        },
+        else => return e,
     };
 
     const one = KINDS[0].target;

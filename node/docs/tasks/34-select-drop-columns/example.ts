@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { scanCsv, type LazyDataFrame, type Result } from "@komira-ai/komira";
 
 writeFileSync("orders.csv", "order_id,customer,region,amount,note\n1,Ana,east,120,gift\n2,Bo,west,80,rush\n3,Cy,north,200,gift\n");
 
@@ -15,18 +15,21 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+const orders = scanCsv("orders.csv");
 
-// LIMIT 0 answers no row, so it prints the file's column names alone.
-await print(await s.sql("SELECT * FROM read_csv('orders.csv') LIMIT 0"));
+// head(0) answers no row, so it prints the file's column names alone.
+await print(await orders.head(0).collect());
 
 // Name the columns you want, in the order you want them.
-await print(await s.sql("SELECT order_id, customer, amount FROM read_csv('orders.csv') ORDER BY order_id"));
+await print(await orders.select("order_id", "customer", "amount").sort("order_id").collect());
 
-// * EXCLUDE drops the columns it names and keeps the rest in the file's order.
-await print(await s.sql("SELECT * EXCLUDE (region, note) FROM read_csv('orders.csv') ORDER BY order_id"));
+// There is no drop verb: read the column names from the result of head(0),
+// leave out the ones to drop and select the rest, in the file's order.
+const names = (await (await orders.head(0).collect()).toArrow()).schema.fields.map((f) => f.name);
+function without(frame: LazyDataFrame, dropped: string[]): LazyDataFrame {
+  return frame.select(names.filter((n) => !dropped.includes(n)));
+}
+await print(await without(orders, ["region", "note"]).sort("order_id").collect());
 
-// One name may go without the parentheses.
-await print(await s.sql("SELECT * EXCLUDE note FROM read_csv('orders.csv') ORDER BY order_id"));
-
-s.close();
+// One name is a list of one.
+await print(await without(orders, ["note"]).sort("order_id").collect());

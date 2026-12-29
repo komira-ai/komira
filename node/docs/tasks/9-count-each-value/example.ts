@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, len, scanCsv, type Result } from "@komira-ai/komira";
 
 writeFileSync(
   "visits.csv",
@@ -18,19 +18,17 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+const visits = scanCsv("visits.csv");
 
-// GROUP BY the column, count(*) the rows. Pune and Rome both appear once,
-// so the city is a second sort key and the order is fixed.
-await print(await s.sql(
-  "SELECT city, count(*) AS n FROM read_csv('visits.csv')" +
-    " GROUP BY city ORDER BY n DESC, city",
-));
+// groupBy the column, count the rows. Pune and Rome both appear once, so the
+// city is a second sort key and the order is fixed.
+await print(
+  await visits
+    .groupBy("city")
+    .agg(len().alias("n"))
+    .sort(["n", "city"], { descending: [true, false] })
+    .collect(),
+);
 
-// count(*) counts every row, and count(DISTINCT city) the values.
-await print(await s.sql(
-  "SELECT count(*) AS visits, count(DISTINCT city) AS cities" +
-    " FROM read_csv('visits.csv')",
-));
-
-s.close();
+// len() counts every row, and nUnique the distinct values of a column.
+await print(await visits.select(len().alias("visits"), col("city").nUnique().alias("cities")).collect());

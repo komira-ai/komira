@@ -17,67 +17,75 @@ collisions an adversary chooses.
 
 The published test vectors:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from hashing import FNV1A_32_OFFSET_BASIS, fnv1a_32, fnv1a_64
 
-assert_equal(fnv1a_32("foobar".as_bytes()), 0xBF9CF968)
-assert_equal(fnv1a_64("foobar".as_bytes()), 0x85944171F73967E8)
-assert_equal(fnv1a_32("".as_bytes()), FNV1A_32_OFFSET_BASIS)  # nothing hashed
+
+def main() raises:
+    assert_equal(fnv1a_32("foobar".as_bytes()), 0xBF9CF968)
+    assert_equal(fnv1a_64("foobar".as_bytes()), 0x85944171F73967E8)
+    assert_equal(fnv1a_32("".as_bytes()), FNV1A_32_OFFSET_BASIS)  # nothing hashed
 ```
 
 Any byte span works, a `List[UInt8]` as well as a string's bytes. Here a key
 picks one of 8 shards; the hash is stable, so it is the same shard in every
 program:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from hashing import fnv1a_32
 
-var raw: List[UInt8] = [0x61]  # the byte of "a"
-assert_equal(fnv1a_32(Span(raw)), fnv1a_32("a".as_bytes()))
-assert_equal(fnv1a_32("user:42".as_bytes()), 0x2F6B7B82)
-assert_equal(fnv1a_32("user:42".as_bytes()) % 8, 2)
+
+def main() raises:
+    var raw: List[UInt8] = [0x61]  # the byte of "a"
+    assert_equal(fnv1a_32(Span(raw)), fnv1a_32("a".as_bytes()))
+    assert_equal(fnv1a_32("user:42".as_bytes()), 0x2F6B7B82)
+    assert_equal(fnv1a_32("user:42".as_bytes()) % 8, 2)
 ```
 
 CRC-32C has the catalogue check value `0xE3069283`, and a CRC can be summed in
 pieces: the CRC of `a` followed by `b` is `crc32c_append(crc32c(a), b)`. Here a
 header whose CRC field is read as zero is summed without copying it:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from hashing import crc32c, crc32c_append
 
-assert_equal(crc32c("123456789".as_bytes()), 0xE3069283)
-assert_equal(crc32c("".as_bytes()), 0)  # nothing summed
-var first = crc32c("1234".as_bytes())
-assert_equal(crc32c_append(first, "56789".as_bytes()), 0xE3069283)
 
-var zero: List[UInt8] = [0, 0, 0, 0]  # the CRC field, read as zero
-var crc = crc32c_append(crc32c("head".as_bytes()), Span(zero))
-crc = crc32c_append(crc, "tail".as_bytes())
-var whole: List[UInt8] = [0x68, 0x65, 0x61, 0x64, 0, 0, 0, 0, 0x74, 0x61, 0x69, 0x6C]
-assert_equal(crc, crc32c(Span(whole)))  # "head", four zero bytes, "tail"
+def main() raises:
+    assert_equal(crc32c("123456789".as_bytes()), 0xE3069283)
+    assert_equal(crc32c("".as_bytes()), 0)  # nothing summed
+    var first = crc32c("1234".as_bytes())
+    assert_equal(crc32c_append(first, "56789".as_bytes()), 0xE3069283)
+
+    var zero: List[UInt8] = [0, 0, 0, 0]  # the CRC field, read as zero
+    var crc = crc32c_append(crc32c("head".as_bytes()), Span(zero))
+    crc = crc32c_append(crc, "tail".as_bytes())
+    var whole: List[UInt8] = [0x68, 0x65, 0x61, 0x64, 0, 0, 0, 0, 0x74, 0x61, 0x69, 0x6C]
+    assert_equal(crc, crc32c(Span(whole)))  # "head", four zero bytes, "tail"
 ```
 
 xxh3-64 against the published vector for the empty input, and the 240-byte
 limit:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from hashing import XXH3_MAX_KEY_LEN, xxh3_64_scalar_bytes, xxh3_64_scalar_span
 
-assert_equal(xxh3_64_scalar_span("".as_bytes()), 0x2D06800538D394C2)
-var key: List[UInt8] = [1, 2, 3, 4]
-assert_equal(xxh3_64_scalar_bytes(key), xxh3_64_scalar_span(Span(key)))
 
-var too_long = List[UInt8](length=XXH3_MAX_KEY_LEN + 1, fill=7)
-var refused = False
-try:
-    _ = xxh3_64_scalar_bytes(too_long)
-except:
-    refused = True
-assert_true(refused)
+def main() raises:
+    assert_equal(xxh3_64_scalar_span("".as_bytes()), 0x2D06800538D394C2)
+    var key: List[UInt8] = [1, 2, 3, 4]
+    assert_equal(xxh3_64_scalar_bytes(key), xxh3_64_scalar_span(Span(key)))
+
+    var too_long = List[UInt8](length=XXH3_MAX_KEY_LEN + 1, fill=7)
+    var refused = False
+    try:
+        _ = xxh3_64_scalar_bytes(too_long)
+    except:
+        refused = True
+    assert_true(refused)
 ```
 
 ## Files

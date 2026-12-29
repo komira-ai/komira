@@ -576,6 +576,8 @@ The tests of this package:
 | `test_run_plan_remote` | `run_plan_with`, the S3, GCS and Azure openers | none fits | 9 / 19 | stays: fake object stores |
 | `test_run_plan_scan_kind` | `EngineContext.register_scan_kind` | none fits | 4 / 22 | stays: scan-kind registration |
 | `test_run_sql_avro` | `run_sql` | `komira_plan_stream` | 8 / 25 | moves: a refusal of the Avro decoder is asked with `SqlDoor.refusal` |
+| `test_run_sql_codec_refused` | `run_sql`, `register_parquet`, `run_lowered_plan` | none fits | 14 / 45 | stays: the cases left by `make_date`, `no_from`, `set_ops` and `subquery`, whose plans `plan_wire` refuses (a scan of memory, a NULL literal in arithmetic, a plan nested too deep), and the cases with no FROM, which `plan_wire` now carries (`sql_shell`'s `test_shell` runs FROM-less SELECTs through libkomira) |
+| `test_run_sql_copy_failures` | `run_sql`, `register_parquet` | none fits | 4 / 30 | stays: the cases left by `copy_parquet` and `copy_text`, a TIME column only in memory and a full disk (`komira_fs_test_inject_write_failure`) |
 | `test_run_sql_dayname` | `run_sql` | `komira_plan_stream` | 3 / 11 | moves: its SELECTs have no FROM and need one (`generate_series(1, 1)`) |
 | `test_secret_capability_reveal` | `SecretCapability.open_connection_for` | none fits | 6 / 19 | stays: internal function, with a consumer and a store of its own |
 
@@ -596,48 +598,56 @@ counter and the cases the others left.
 | `test_run_plan_write` | `run_plan_write` | `komira_plan_stream` | 9 / 42 | moved; the in-memory TIME table and the full disk (`komira_fs_test_inject_write_failure`) stay in `test_run_plan` |
 | `test_run_plan_write_partitioned` | `run_plan_write`, `run_sql` | `komira_plan_stream` | 6 / 25 | moved; the comparison with SQL COPY stays in `test_run_plan` |
 
-The SQL tests, in `src/sql_shell/tests` (`//src/sql_shell:run_sql_tests`), all of
-which call `EngineContext` and `EngineOptions` too:
+The SQL tests, in `src/sql_shell/tests`. A file not moved is a test of
+`//src/sql_shell:run_sql_tests` and calls `EngineContext` and `EngineOptions`
+too. A moved file is a test of `//src/sql_shell:sql_linked_tests`: it binds its
+SQL in its own process and runs the plan through libkomira
+(`komira_sql_door`); its calls are those of the engine it made there, and its
+counts are of the moved file, which holds every case and assertion it held. A
+file moved in part holds the cases that moved, and the cases it left are in one
+of three files of `run_sql_tests`, which its row names; those files hold each
+case whole, with the helpers it calls:
 
 | Test file | Calls | ABI calls a linked version needs | Cases / assertions | Verdict |
 | --- | --- | --- | --- | --- |
 | `test_run_sql_copy_csv_options` | `run_sql`, `register_parquet` | none fits | 10 / 26 | stays: a plan's write target carries no CSV options (delimiter, quote, NULL text, header, date formats) |
-| `test_run_sql_copy_parquet` | `run_sql`, `register_parquet` | `komira_plan_stream` | 12 / 52 | moves in part, its in-memory tables written as Parquet first. Stay: `test_refused_copies_touch_no_file` (a TIME column exists only in memory), `test_a_failed_write_leaves_the_old_file` (full disk injected). A TIMESTAMP_S column is written as microseconds, so its own unit is not reached |
-| `test_run_sql_copy_partitioned` | `run_sql` | `komira_plan_stream` | 5 / 30 | moves: one query has no FROM and needs one |
-| `test_run_sql_copy_text` | `run_sql`, `register_parquet` | `komira_plan_stream` | 7 / 40 | moves in part, as `copy_parquet`. Stay: `test_refused_text_copies_touch_no_file` (TIME column), `test_a_failed_write_leaves_the_old_file` |
-| `test_run_sql_correlated` | `run_sql`, `register_parquet` | `komira_plan_stream` | 8 / 16 | moves |
-| `test_run_sql_csv` | `run_sql` | `komira_plan_stream` | 12 / 23 | moves |
-| `test_run_sql_cte` | `run_sql`, `optimize_for_run`, `lower_for_context`, `run_lowered_plan` | `komira_plan_stream` | 6 / 16 | moves in part. Stay, for the segments of the lowered plan: `test_a_cte_read_twice_is_aggregated_once`, `test_a_repeat_that_holds_a_repeat_is_cut_once`, `test_a_filtered_scan_read_twice_is_scanned_twice_over_one_input` |
-| `test_run_sql_date_shift` | `run_sql` | `komira_plan_stream` | 6 / 9 | moves |
-| `test_run_sql_distinct` | `run_sql`, `register_parquet` | `komira_plan_stream` | 10 / 56 | moves |
-| `test_run_sql_expr_beside_agg` | `run_sql` | `komira_plan_stream` | 3 / 4 | moves |
-| `test_run_sql_float_sum_workers` | `run_sql`, `register_parquet` | `komira_plan_stream` | 4 / 16 | moves |
+| `test_run_sql_copy_parquet` | `run_sql`, `register_parquet` | `komira_plan_stream` | 10 / 47 | moved in part: its COPY statements are bound here and run as plans with their write target, and its in-memory tables are written as Parquet first, so a TIMESTAMP_S column is read as microseconds and its own unit is not reached. `test_refused_copies_touch_no_file` (a TIME column exists only in memory) and `test_a_failed_write_leaves_the_old_file` (full disk injected) stay, in `test_run_sql_copy_failures` |
+| `test_run_sql_copy_partitioned` | `run_sql` | `komira_plan_stream` | 5 / 30 | moved: its COPY statements are bound here and run as plans with their write target, and its query with no FROM reads `generate_series(1, 1)` |
+| `test_run_sql_copy_text` | `run_sql`, `register_parquet` | `komira_plan_stream` | 5 / 31 | moved in part, as `copy_parquet`. `test_refused_text_copies_touch_no_file` (TIME column) and `test_a_failed_write_leaves_the_old_file` (full disk) stay, in `test_run_sql_copy_failures` |
+| `test_run_sql_correlated` | `run_sql`, `register_parquet` | `komira_plan_stream` | 8 / 16 | moved |
+| `test_run_sql_csv` | `run_sql` | `komira_plan_stream` | 12 / 23 | moved |
+| `test_run_sql_cte` | `run_sql` | `komira_plan_stream` | 3 / 5 | moved in part. For the segments of the lowered plan, `test_a_cte_read_twice_is_aggregated_once`, `test_a_repeat_that_holds_a_repeat_is_cut_once` and `test_a_filtered_scan_read_twice_is_scanned_twice_over_one_input` stay, in `test_run_sql_engine_internals` |
+| `test_run_sql_date_shift` | `run_sql` | `komira_plan_stream` | 6 / 9 | moved |
+| `test_run_sql_distinct` | `run_sql`, `register_parquet` | `komira_plan_stream` | 10 / 56 | moved |
+| `test_run_sql_engine_internals` | `run_sql`, `register_parquet`, `register_iceberg_table`, `optimize_for_run`, `lower_for_context`, `run_lowered_plan`, `EngineOptions.spill_directory` | none fits | 13 / 66 | stays: the cases left by `cte`, `iceberg`, `multifile`, `partition_topn` and `spill`, which need what the C ABI does not expose (the lowered plan, Iceberg registration, an internal constant, a table registered on the engine, a spill directory) |
+| `test_run_sql_expr_beside_agg` | `run_sql` | `komira_plan_stream` | 3 / 4 | moved |
+| `test_run_sql_float_sum_workers` | `run_sql`, `register_parquet` | `komira_plan_stream` | 4 / 16 | moved |
 | `test_run_sql_gcs_azure` | `run_sql_with`, the GCS and Azure openers | none fits | 8 / 34 | stays: fake object stores |
-| `test_run_sql_generate_series` | `run_sql` | `komira_plan_stream` | 7 / 12 | moves |
-| `test_run_sql_group_keys` | `run_sql`, `register_parquet` | `komira_plan_stream` | 8 / 49 | moves |
-| `test_run_sql_group_keys_mixed` | `run_sql` | `komira_plan_stream` | 5 / 4 | moves |
-| `test_run_sql_grouped_float_workers` | `run_sql`, `register_parquet` | `komira_plan_stream` | 5 / 20 | moves |
-| `test_run_sql_iceberg` | `run_sql`, `register_parquet`, `register_iceberg_table` | `komira_plan_stream` | 10 / 50 | moves in part. Stay: `test_a_table_registered_through_a_storage_based_catalog_is_queried_by_name`, `test_registration_options_and_refusals` (Iceberg registration), `test_the_cutters_kind_name_is_the_bindings` (internal constant) |
-| `test_run_sql_int_sum` | `run_sql`, `register_parquet` | `komira_plan_stream` | 11 / 58 | moves |
-| `test_run_sql_join_kinds` | `run_sql` | `komira_plan_stream` | 10 / 12 | moves |
-| `test_run_sql_joins` | `run_sql`, `register_parquet` | `komira_plan_stream` | 6 / 27 | moves |
-| `test_run_sql_make_date` | `run_sql`, `register_parquet` | `komira_plan_stream` | 12 / 35 | moves in part. Stays: `test_a_null_argument_gives_null_and_never_raises`, whose NULL literal in arithmetic is refused on decode (`PLAN_WIRE_INCOMPARABLE_LITERAL`) |
-| `test_run_sql_multifile` | `run_sql`, `register_parquet` | `komira_plan_stream` | 11 / 42 | moves in part. Stays: `test_a_file_replaced_between_queries_is_read_again`, whose refusal at `lower` comes from the engine's registered table |
-| `test_run_sql_no_from` | `run_sql`, `register_parquet`, `run_lowered_plan` | `komira_plan_stream` | 10 / 41 | moves in part. Move: `test_union_all_of_literals_still_binds`, `test_a_literal_over_a_parquet_table`. The rest stay: their queries have no FROM, or scan memory |
-| `test_run_sql_partition_topn` | `run_sql`, `optimize_for_run`, `lower_for_context` | `komira_plan_stream` | 6 / 11 | moves in part. Stay, for the sink of the lowered plan: `test_at_most_n_is_cut_as_a_partition_top_n`, `test_at_most_n_equals_the_forms_that_are_not_fused` |
+| `test_run_sql_generate_series` | `run_sql` | `komira_plan_stream` | 7 / 12 | moved |
+| `test_run_sql_group_keys` | `run_sql`, `register_parquet` | `komira_plan_stream` | 8 / 49 | moved |
+| `test_run_sql_group_keys_mixed` | `run_sql` | `komira_plan_stream` | 5 / 4 | moved |
+| `test_run_sql_grouped_float_workers` | `run_sql`, `register_parquet` | `komira_plan_stream` | 5 / 20 | moved |
+| `test_run_sql_iceberg` | `run_sql`, `register_parquet` | `komira_plan_stream` | 7 / 33 | moved in part. `test_a_table_registered_through_a_storage_based_catalog_is_queried_by_name`, `test_registration_options_and_refusals` (Iceberg registration) and `test_the_cutters_kind_name_is_the_bindings` (internal constant) stay, in `test_run_sql_engine_internals` |
+| `test_run_sql_int_sum` | `run_sql`, `register_parquet` | `komira_plan_stream` | 11 / 58 | moved |
+| `test_run_sql_join_kinds` | `run_sql` | `komira_plan_stream` | 10 / 12 | moved |
+| `test_run_sql_joins` | `run_sql`, `register_parquet` | `komira_plan_stream` | 6 / 27 | moved |
+| `test_run_sql_make_date` | `run_sql`, `register_parquet` | `komira_plan_stream` | 10 / 31 | moved in part. Stay, in `test_run_sql_codec_refused`, the plans refused on decode: `test_a_null_argument_gives_null_and_never_raises` and the case `make_date_null_argument` (a NULL literal in arithmetic, `PLAN_WIRE_INCOMPARABLE_LITERAL`), `test_column_arguments_out_of_range_fail_at_execute` and the case `last_day_of_make_date` (`last_day` over `make_date` nests past the decoder's limit, `PLAN_WIRE_TOO_DEEP`) |
+| `test_run_sql_multifile` | `run_sql`, `register_parquet` | `komira_plan_stream` | 10 / 42 | moved in part. `test_a_file_replaced_between_queries_is_read_again`, whose refusal at `lower` comes from the engine's registered table, stays, in `test_run_sql_engine_internals` |
+| `test_run_sql_no_from` | `run_sql`, `register_parquet` | `komira_plan_stream` | 2 / 9 | moved in part: `test_union_all_of_literals_still_binds` and `test_a_literal_over_a_parquet_table`. The rest stay, in `test_run_sql_codec_refused`: their queries have no FROM, or scan memory |
+| `test_run_sql_partition_topn` | `run_sql` | `komira_plan_stream` | 4 / 4 | moved in part. For the sink of the lowered plan, `test_at_most_n_is_cut_as_a_partition_top_n` and `test_at_most_n_equals_the_forms_that_are_not_fused` stay, in `test_run_sql_engine_internals` |
 | `test_run_sql_q6` | `run_sql`, `register_parquet`, `EngineOptions`, the footer cache; `pipeline_exec.tpch_q6` | `komira_plan_stream` | 16 / 55 | moves in part, once the table builder leaves `pipeline_exec.tpch_q6` (an engine module). Stay: `test_the_footer_is_read_once_across_bind_and_lower`, `test_two_queries_on_one_context`, `test_a_file_replaced_between_queries_is_read_again` (footer cache counts), `test_options_are_validated` |
-| `test_run_sql_refusal_position` | `run_sql` | `komira_plan_stream` | 2 / 17 | moves: the position is read from `sql.sql_parse_text`, and the closing query needs a FROM |
+| `test_run_sql_refusal_position` | `run_sql` | `komira_plan_stream` | 2 / 17 | moved: the position is read from `sql.sql_parse_text`, and the closing query reads `generate_series(1, 1)` |
 | `test_run_sql_s3` | `run_sql_with`, the S3 opener | none fits | 8 / 24 | stays: fake object store |
-| `test_run_sql_set_ops` | `run_sql` | `komira_plan_stream` | 12 / 7 | moves in part: every test function, without the cases `literals`, `union_literals` and `union_scan_vs_literal`, whose SELECTs have no FROM |
-| `test_run_sql_spill` | `run_sql`, `register_parquet`, `EngineOptions.spill_directory` | `komira_plan_stream` | 5 / 26 | moves in part. Moves: `test_the_same_budget_without_a_spill_directory_is_refused_at_execute`. The rest stay: spill directory |
-| `test_run_sql_star_exclude` | `run_sql` | `komira_plan_stream` | 3 / 4 | moves |
-| `test_run_sql_subquery` | `run_sql` | `komira_plan_stream` | 13 / 9 | moves in part: every test function, without the case `scalar_select_no_from`. To check when moved: the NULL literals of `in_list_null` and `not_in_list_null` may be refused on decode |
+| `test_run_sql_set_ops` | `run_sql` | `komira_plan_stream` | 12 / 7 | moved in part: every test function, without the cases `literals`, `union_literals` and `union_scan_vs_literal`, whose SELECTs have no FROM; they stay, in `test_run_sql_codec_refused` |
+| `test_run_sql_spill` | `run_sql`, `register_parquet` | `komira_plan_stream` | 1 / 5 | moved in part: `test_the_same_budget_without_a_spill_directory_is_refused_at_execute`. The rest stay, in `test_run_sql_engine_internals`: spill directory |
+| `test_run_sql_star_exclude` | `run_sql` | `komira_plan_stream` | 3 / 4 | moved |
+| `test_run_sql_subquery` | `run_sql` | `komira_plan_stream` | 13 / 9 | moved in part: every test function, without the case `scalar_select_no_from`, which stays, in `test_run_sql_codec_refused`. libkomira answers the NULL lists of `in_list_null` and `not_in_list_null` |
 | `test_run_sql_timers_off` | `run_sql`, `register_parquet`, `phase_timers` | none fits | 1 / 7 | stays: the timers of its own binary |
-| `test_run_sql_topn` | `run_sql`, `register_parquet` | `komira_plan_stream` | 6 / 20 | moves |
-| `test_run_sql_union_all` | `run_sql`, `register_parquet` | `komira_plan_stream` | 17 / 48 | moves: two tests have a branch with no FROM and need one |
-| `test_run_sql_url_refused` | `run_sql` | none: the front end refuses each | 10 / 23 | moves |
-| `test_run_sql_window` | `run_sql` | `komira_plan_stream` | 10 / 7 | moves |
-| `test_run_sql_window_frames` | `run_sql` | `komira_plan_stream` | 9 / 16 | moves |
+| `test_run_sql_topn` | `run_sql`, `register_parquet` | `komira_plan_stream` | 6 / 20 | moved |
+| `test_run_sql_union_all` | `run_sql`, `register_parquet` | `komira_plan_stream` | 17 / 48 | moved: the branches with no FROM read `generate_series(1, 1)` |
+| `test_run_sql_url_refused` | `run_sql` | none: the front end refuses each | 10 / 23 | moved |
+| `test_run_sql_window` | `run_sql` | `komira_plan_stream` | 10 / 7 | moved |
+| `test_run_sql_window_frames` | `run_sql` | `komira_plan_stream` | 9 / 16 | moved |
 
 ## Limits
 

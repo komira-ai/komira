@@ -72,44 +72,35 @@ keys = komira.AwsKeys("sales-reader", key_id="AKIDEXAMPLE", secret="stand-in-sec
 print(keys)
 
 with komira.Session() as s:
-    # One object, or a glob of objects, under a SQL name.
-    s.add_sql_binding("east", komira.files(
-        "s3://sales/2026/east.parquet", credential=keys, region="eu-west-1", endpoint=endpoint,
-    ))
-    s.add_sql_binding("sales", komira.files(
-        "s3://sales/2026/*.parquet", credential=keys, region="eu-west-1", endpoint=endpoint,
-    ))
-    print(s.sql("SELECT count(*) AS orders, sum(amount) AS total FROM east").to_arrow().to_pylist())
-    by_region = s.sql("SELECT region, sum(amount) AS total FROM sales GROUP BY region ORDER BY region")
-    for row in by_region.to_arrow().to_pylist():
-        print(row)
-
-    # The frame readers take the same source. Its credential is sealed on the
-    # session under its name, and the frame's plan holds only the name the
-    # source is bound under, never a key or an address.
+    # One object, or a glob of objects, read into a frame. The credential is
+    # sealed on the session under its name, and the frame's plan holds only the
+    # name the source is bound under, never a key or an address.
     east = komira.read_parquet(komira.files(
         "s3://sales/2026/east.parquet", credential=keys, region="eu-west-1", endpoint=endpoint,
     ), session=s)
     print(east.columns)
     print(east.sort_values("amount").materialize().to_arrow().to_pylist())
+    print(east.agg(orders=("amount", "count"), total=("amount", "sum")).materialize().to_arrow().to_pylist())
     everything = kpl.scan_parquet(komira.files(
         "s3://sales/2026/*.parquet", credential=keys, region="eu-west-1", endpoint=endpoint,
     ), session=s)
+    by_region = everything.group_by("region").agg(kpl.col("amount").sum().alias("total")).sort("region")
+    for row in by_region.collect().to_arrow().to_pylist():
+        print(row)
     print(everything.filter(kpl.col("amount") > 100).sort("amount").collect().to_arrow().to_pylist())
 
-    # CSV objects in S3 are not read yet, by SQL or by a frame: the engine has
-    # no object-store reader of CSV objects. Until it does, the CSV part of
-    # this page stays the SQL binding (probe_csv_object.py), and a frame
-    # reader refuses the source by name before it asks the store for anything.
+    # CSV objects in S3 are not read yet: the engine has no object-store reader
+    # of CSV objects, and a frame reader refuses the source by name before it
+    # asks the store for anything (probe_csv_object.py).
     try:
         komira.read_csv(komira.files("s3://sales/2026/east.csv", credential=keys, region="eu-west-1",
                                      endpoint=endpoint), session=s)
     except komira.KomiraError as e:
         print(type(e).__name__, e.code)
 
-    # What komira does not read yet is refused by name when you bind it.
+    # What komira does not read yet is refused by name when you read it.
     try:
-        s.add_sql_binding("events", komira.files("https://example.com/sales/2026.parquet", credential=komira.ANONYMOUS))
+        komira.read_parquet(komira.files("https://example.com/sales/2026.parquet", credential=komira.ANONYMOUS), session=s)
     except komira.KomiraError as e:
         print(type(e).__name__, e.code)
 

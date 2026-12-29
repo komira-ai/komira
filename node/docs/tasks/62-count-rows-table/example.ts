@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, len, lit, scanCsv, type Result } from "@komira-ai/komira";
 
 // Item 3 has no score: its field is empty, which reads as NULL.
 writeFileSync("items.csv", "id,region,score\n1,east,9\n2,west,7\n3,east,\n4,north,5\n5,west,8\n");
@@ -16,21 +16,17 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+const items = scanCsv("items.csv");
 
-// count(*) counts rows; count(column) counts the rows where it is not NULL.
-await print(await s.sql("SELECT count(*) AS n, count(score) AS scored FROM read_csv('items.csv')"));
+// len() counts rows; count() of a column counts the rows where it is not NULL.
+await print(await items.select(len().alias("n"), col("score").count().alias("scored")).collect());
 
-// Per group: GROUP BY and count(*), sorted by the key.
-await print(await s.sql(
-  "SELECT region, count(*) AS n FROM read_csv('items.csv') GROUP BY region ORDER BY region",
-));
+// Per group: groupBy and len() in agg, sorted by the key.
+await print(await items.groupBy("region").agg(len().alias("n")).sort("region").collect());
 
 // The rows that pass a filter: no row passes, and the count is one row, 0.
-await print(await s.sql("SELECT count(*) AS n FROM read_csv('items.csv') WHERE score > 100"));
+await print(await items.filter(col("score").gt(100)).select(len().alias("n")).collect());
 
 // A result already in hand: its Table's numRows is how many rows it holds.
-const east = await (await s.sql("SELECT id FROM read_csv('items.csv') WHERE region = 'east'")).toArrow();
+const east = await (await items.filter(col("region").eq(lit("east"))).select("id").collect()).toArrow();
 console.log(`east rows: ${east.numRows}`);
-
-s.close();
