@@ -35,12 +35,14 @@
 
 from std.testing import assert_equal, assert_true, assert_false
 
-from async_rt.ops.waker_sink import NoopSink, WakerSink
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.per_core_reactor import per_core_reactor
 from async_rt.reactor.reactor import (
     BACKEND_MOCK,
     OP_ID_ALLOC_BASE,
     Reactor,
 )
+from async_rt.reactor.reactor_handle import ReactorHandle
 from async_rt.runtime.shared_erasure import (
     ErasedHandlerFrame,
     make_erased_handler_frame,
@@ -99,11 +101,11 @@ struct _ParkHandler(Movable, Deinitable, SuspendableHandler):
         self._step = _PH_INIT
         self._who = who^
 
-    def step[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> HandlerStepResult[_ToyResp]:
+    def step[RH: ReactorHandle](
+        mut self, mut reactor: RH
+    ) raises -> HandlerStepResult[_ToyResp]:
         if self._step == _PH_INIT:
-            var op = reactor.alloc_op_id()
+            var op = per_core_reactor(reactor).alloc_op_id()
             self._step = _PH_AWAIT
             return HandlerStepResult[_ToyResp].parked(op)
         # Resume: produce the terminal response (heap-owning body).
@@ -130,9 +132,9 @@ struct _SyncHandler(Movable, Deinitable, SuspendableHandler):
     def __init__(out self, var tag: String):
         self._tag = tag^
 
-    def step[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> HandlerStepResult[_ToyResp]:
+    def step[RH: ReactorHandle](
+        mut self, mut reactor: RH
+    ) raises -> HandlerStepResult[_ToyResp]:
         return HandlerStepResult[_ToyResp].done(
             _ToyResp(201, String("sync-done:") + self._tag)
         )

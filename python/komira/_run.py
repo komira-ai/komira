@@ -1,13 +1,12 @@
-"""One SQL statement (ABI 1.6), or one serialized plan (ABI 1.12), run under a
-run handle (src/so/README.md, "Cancel and progress"), so that Ctrl-C cancels it
-and a callback reads its progress.
+"""One serialized plan (ABI 1.12) run under a run handle (src/so/README.md,
+"Cancel and progress"), so that Ctrl-C cancels it and a callback reads its
+progress.
 
 A ctypes call keeps its thread inside the library until the call returns, and
 Python runs a signal's handler on the main thread only, between bytecodes: a
-query run on the main thread cannot be interrupted. `run_sql` and `run_plan`
-therefore make the call, `komira_sql_stream_run` or `komira_plan_stream_run`,
-on a helper thread, and the calling thread waits for it. It wakes every
-`POLL_SECONDS`, so that a handler that is due runs, on every platform, and to
+plan run on the main thread cannot be interrupted. `run_plan` therefore makes
+the call, `komira_plan_stream_run`, on a helper thread, and the calling thread
+waits for it. It wakes every `POLL_SECONDS`, so that a handler that is due runs, on every platform, and to
 read the run's progress for the callback.
 
 Whatever is raised on the calling thread while it waits, the
@@ -23,7 +22,7 @@ session's context cannot be given to another call before the helper's call
 returns.
 
 The context is used only by the helper's call, while the calling thread holds
-the session's lock. Each statement or plan gets its own run handle, so a cancel
+the session's lock. Each plan gets its own run handle, so a cancel
 never reaches a later one.
 """
 
@@ -54,8 +53,7 @@ _ABANDONED = "abandoned"
 
 
 class _Call:
-    """One komira_sql_stream_run, or with `plan` one komira_plan_stream_run, on
-    a helper thread, and its run handle.
+    """One komira_plan_stream_run on a helper thread, and its run handle.
 
     The handle is freed once, by the calling thread after the call returned
     (`finish` or `stop`), or by the helper when it finds the call abandoned.
@@ -63,13 +61,12 @@ class _Call:
     abandon, so neither thread uses the handle after the other freed it.
     """
 
-    def __init__(self, native: _native.Native, ctx: int, text: bytes, run: int, *, plan: bool = False) -> None:
+    def __init__(self, native: _native.Native, ctx: int, plan: bytes, run: int) -> None:
         self._native = native
         self._ctx = ctx
-        # The statement's NUL-terminated text, or with `plan` the plan's bytes.
-        self._text = text
-        self._run = run
+        # The serialized plan (a `WirePlanEnvelope`).
         self._plan = plan
+        self._run = run
         self._mu = threading.Lock()
         self._state = _PENDING
         self._cancelled = False
@@ -82,8 +79,7 @@ class _Call:
 
     def start(self) -> None:
         try:
-            name = "komira-plan" if self._plan else "komira-sql"
-            threading.Thread(target=self._work, name=name, daemon=True).start()
+            threading.Thread(target=self._work, name="komira-plan", daemon=True).start()
         except RuntimeError:
             # No helper thread exists: the call is abandoned and its handle
             # freed here, since no helper will free it.
@@ -99,10 +95,7 @@ class _Call:
                 return
             self._state = _RUNNING
         try:
-            if self._plan:
-                self.stream = self._native.plan_stream_run(self._ctx, self._text, self._run)
-            else:
-                self.stream = self._native.sql_stream_run(self._ctx, self._text, self._run)
+            self.stream = self._native.plan_stream_run(self._ctx, self._plan, self._run)
         except BaseException as e:
             self.error = e
         finally:
@@ -176,9 +169,12 @@ def _report(call: _Call, progress: Progress, seen: tuple[int, int]) -> tuple[int
     return reading
 
 
-def run_sql(native: _native.Native, ctx: int, query: str, progress: Progress | None) -> _arrow.ArrowArrayStream:
-    """Runs the SQL statement `query` on the context `ctx` under a new run
-    handle, and returns the Arrow C stream of its answer.
+def run_plan(native: _native.Native, ctx: int, plan: bytes, progress: Progress | None) -> _arrow.ArrowArrayStream:
+    """Runs the serialized plan `plan` (a `WirePlanEnvelope`) on the context
+    `ctx` under a new run handle, with `komira_plan_stream_run`, and returns
+    the Arrow C stream of its answer. A library without
+    `komira_plan_stream_run` (older than ABI 1.12) raises its KomiraError
+    before a handle is made.
 
     `progress`, when given, is called on this thread with (done, total) plan
     segments each time a reading differs from the one before (the first
@@ -191,23 +187,13 @@ def run_sql(native: _native.Native, ctx: int, query: str, progress: Progress | N
     exception) cancels the run and is raised once the run stopped; the context
     then answers the next call.
     """
-    text = _native._c_string("query", query)
-    return _wait(_Call(native, ctx, text, native.run_new()), progress)
-
-
-def run_plan(native: _native.Native, ctx: int, plan: bytes, progress: Progress | None) -> _arrow.ArrowArrayStream:
-    """Runs the serialized plan `plan` (a `WirePlanEnvelope`) on the context
-    `ctx` under a new run handle, with `komira_plan_stream_run`, and returns
-    the Arrow C stream of its answer; Ctrl-C, `progress` and a refusal are as
-    in `run_sql`. A library without `komira_plan_stream_run` (older than ABI
-    1.12) raises its KomiraError before a handle is made."""
     native._fn("komira_plan_stream_run")
-    return _wait(_Call(native, ctx, plan, native.run_new(), plan=True), progress)
+    return _wait(_Call(native, ctx, plan, native.run_new()), progress)
 
 
 def _wait(call: _Call, progress: Progress | None) -> _arrow.ArrowArrayStream:
     """Starts `call`, waits for it on this thread while it reports to
-    `progress`, and returns its stream, as `run_sql` says."""
+    `progress`, and returns its stream, as `run_plan` says."""
     try:
         call.start()
         seen = (0, 0)

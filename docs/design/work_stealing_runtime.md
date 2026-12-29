@@ -602,7 +602,8 @@ the rule together:
    that declares `StealableTask` and refuses a field of a type on the deny list above. Its negative
    cases are a fixture per denied type (rule T15).
 3. **A test that moves every step.** A test fixture runs each step of a task on a different thread
-   from the step before. Each `StealableTask` in `async_rt` has a case in it.
+   from the step before. Each `StealableTask` in `async_rt` has a case in it (EXISTS since step 9:
+   `test_every_step_on_a_new_thread`, in `src/async_rt/tests/test_work_stealing_handler_task.mojo`).
 
 **What we copy from tokio, and what we do differently.** tokio uses Rust's `Send + 'static`
 bound on `tokio::spawn`, and the compiler checks every field. A task that is not `Send` goes to
@@ -616,9 +617,9 @@ stay on one thread belongs on `PerCoreAsyncRuntime`.
 |---|---|---|
 | `ErasedHandleBase` (owning, from `make_erased`) | Yes. It holds an owned heap blob and three function pointers, and nothing of the thread. The state word ensures one runner. | Nothing. |
 | `ErasedHandleBase` (borrowed, from `make_borrowed_erased`) | No. It is valid only while the dispatcher's barrier holds the pool. | Not a task here. |
-| `SuspendableHandler` (the trait) | The shape is right: the reactor comes in through each `step`, and no borrow is held between steps. But `step` takes `mut reactor: Reactor[S]`, and two workers must not hold `mut` on one reactor. | `step` takes a `ReactorHandle` (NEW trait over the register, deregister and timer calls), which `Reactor` and `SharedReactor` both conform to. This changes a public trait. |
+| `SuspendableHandler` (the trait) | The shape is right: the reactor comes in through each `step`, and no borrow is held between steps. But `step` took `mut reactor: Reactor[S]`, and two workers must not hold `mut` on one reactor. | Done in step 9: `step` takes a `ReactorHandle` (`src/async_rt/reactor/reactor_handle.mojo`, the register, deregister and timer calls). `Reactor` conforms to it, and so does `TaskReactor` (`src/async_rt/work_stealing/handler_task.mojo`), the handle a `HandlerTask` gives its handler: a `SharedReactor` share and the registrations and timers the handler made through it. It is a struct of its own, not `SharedReactor` conforming, because the handle hands out bare op ids, so something must own the `Registration` and `Timer` values behind them (and drop them when the task ends), and `Timer` lives in a module that imports `SharedReactor`. Code that needs more of the per-core `Reactor` reaches it with `per_core_reactor` and runs on the per-core runtime only. |
 | `SuspendableHandlerDriver`, `ErasedHandlerDriver` | No. Their parked map and counters are plain values, driven by one worker. | Not used. The registration table replaces the parked map. |
-| `StagedHandler` | Yes as a value. Its ops hold op ids. | Its ops take a `ReactorHandle`. |
+| `StagedHandler` | Yes as a value. Its ops hold op ids. | Done in step 9: its ops (`AsyncOp.start`, `AsyncOp.poll`) take a `ReactorHandle`. |
 | `TaskContext` | No. It holds a worker address and a reactor address. | Not allowed in a task. |
 | `MorselStepCtx`, `MorselStepDriver`, `ParkedMorselSlab` | No. They borrow the worker's reactor and keep per-worker state. | Not used. |
 | `JoinHandle`, `_SpawnSlot` | The slot is cross-thread safe: the result is written, then the atomic word is stored. But `join()` blocks the thread. | Join from outside the runtime as today. Inside a task, a join waits on a completion entry (NEW). |
@@ -647,8 +648,9 @@ and wakes its own task. We have no futures: the operation returns a "yield" resu
 and the step must return `YIELDED`. The budget lives in the worker, not in a thread-local, because
 the repository has no thread-locals for this (`src/async_rt/src/async_rt/primitives/need_preempt.mojo`); the
 runtime passes it to the step: `StealableTask.step` takes the worker's `StepIo` (step 5), which
-also names the task for the waiter field it parks in. The `ReactorHandle` of step 9 comes to the
-step the same way ([thread safety](#thread-safety-in-mojo)).
+also names the task for the waiter field it parks in. The `ReactorHandle` of step 9 comes to a
+handler's step the same way: `HandlerTask` holds the handler's `TaskReactor` and hands it to each
+step ([thread safety](#thread-safety-in-mojo)).
 As in tokio, the budget does not stop a step that runs long without calling the runtime.
 
 ### Idle: park after one failed steal
