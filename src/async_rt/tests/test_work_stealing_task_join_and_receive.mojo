@@ -234,9 +234,13 @@ struct _Task(StealableTask):
 
     @staticmethod
     def sender(
-        board: ArcPointer[_Board], var tx: TaskSender[Int], *, value: Int
+        board: ArcPointer[_Board],
+        var tx: TaskSender[Int],
+        *,
+        base: Int,
+        value: Int,
     ) -> Self:
-        var task = Self(_SENDER, board, value=value)
+        var task = Self(_SENDER, board, base=base, value=value)
         task.tx = Optional[TaskSender[Int]](tx^)
         return task^
 
@@ -550,7 +554,7 @@ def test_task_receive_wakes_on_a_send_from_another_task() raises:
     )
     _await_value(board, _T_STEPS, Int64(1))
     _await_parked(rt, 2)
-    var sent = rt.spawn(_Task.sender(board, tx^, value=9))
+    var sent = rt.spawn(_Task.sender(board, tx^, base=8, value=9))
     var send_outcome = sent^.join()
     assert_equal(send_outcome.take_value(), Int(TRY_SEND_OK))
     var outcome = rx^.join()
