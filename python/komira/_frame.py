@@ -1110,7 +1110,7 @@ class DataFrame:
 
         Ctrl-C while the plan runs cancels it, and `progress`, when given, is
         called as `progress(done, total)` with the plan segments the run
-        finished and the segments it has, as `Session.sql` does: the run
+        finished and the segments it has: the run
         stops at the engine's next check, `materialize` raises
         `KeyboardInterrupt` (or the exception `progress` raised), nothing the
         run computed is kept, and the session answers the next call. This
@@ -1118,10 +1118,6 @@ class DataFrame:
         library the plan cannot be interrupted and a `progress` raises
         `KomiraError`."""
         return self._session._plan_stream(self._plan_bytes(), progress)
-
-    def _komira_rows(self) -> Result:
-        """The frame's rows, run now: what `Session.register` registers."""
-        return self.materialize()
 
     def to_parquet(
         self,
@@ -1366,7 +1362,7 @@ def read_parquet(path: str | os.PathLike[str] | _FileSource, *, session: Session
     byte-wise sorted order, or a directory, whose `.parquet` files below it
     are (names starting with `.` skipped). The Hive `key=value` folders of a
     glob's or a directory's files are columns after the files' own when every
-    file has the same keys, as `Session.register_parquet` reads them. The
+    file has the same keys. The
     schema is read from the footers now, so a missing or unreadable file, a
     glob that matches nothing (`PARQUET_GLOB_NO_MATCH`, naming it) and files
     whose schemas differ raise here; the rows are read when the frame runs.
@@ -1384,7 +1380,9 @@ def read_parquet(path: str | os.PathLike[str] | _FileSource, *, session: Session
     bucket, and the objects are read through the session's store with the
     sealed value when the frame runs; for a local path it holds the files'
     paths, as for a path read. A source the
-    library refuses raises its named error, as `Session.add_sql_binding`'s do.
+    library refuses raises its named error (`status` -3, step "bind"): a
+    refused credential a `CredentialsError`, a store's refusal a
+    `StorageError`, and any other a `KomiraError`.
     A library older than ABI 1.15 raises `KomiraError` naming
     `komira_bound_source`, before anything is sealed. A string URL is refused
     (`STORAGE_URL_REFUSED`): pass `komira.files(url, ...)`."""

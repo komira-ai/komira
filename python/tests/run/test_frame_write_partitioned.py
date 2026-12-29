@@ -1,7 +1,7 @@
 """Partitioned Parquet writes of both frame shapes on the real libkomira: the
 pandas-shaped `to_parquet(path, partition_cols=...)` and the polars-shaped
 `sink_parquet(PartitionBy(path, key=..., include_key=False))` write a Hive-partitioned directory,
-the tree SQL `COPY ... (PARTITION_BY (...))` writes. Every tree is listed and
+the tree DuckDB's `COPY ... (PARTITION_BY (...))` writes. Every tree is listed and
 held to a committed layout, and read back with pyarrow and with komira and
 held to committed rows:
 

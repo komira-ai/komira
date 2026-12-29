@@ -20,16 +20,6 @@ Path("prices.csv").write_text(
     "f,\n"
 )
 
-# SQL: one row of aggregates over the column.
-with komira.Session() as s:
-    s.register_csv("prices", "prices.csv")
-    stats = s.sql(
-        "SELECT count(*) AS rows, count(price) AS n, count(DISTINCT price) AS distinct_n,"
-        " min(price) AS lo, max(price) AS hi, sum(price) AS total, avg(price) AS mean"
-        " FROM prices"
-    )
-    print(stats.to_arrow().to_pylist())
-
 # pandas-shaped: each reduction is a method of the frame, one row back.
 df = komira.read_csv("prices.csv")
 prices = df[["price"]]
