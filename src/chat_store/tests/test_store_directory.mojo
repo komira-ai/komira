@@ -33,7 +33,6 @@ from std.testing import assert_equal, assert_false, assert_true
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue, MigrationRunner
-from db.blocking import db_blocking_execute
 from db_sqlite import SqliteDatabase
 
 from chat_store import (
@@ -88,7 +87,9 @@ def _joined(xs: List[String]) -> String:
 
 
 def _sql(mut s: Store, sql: StaticString) raises:
-    _ = db_blocking_execute(s.db(), String(sql), List[DbValue]())
+    var rt = _rt()
+    ref reactor = rt.reactor()
+    _ = s.db().execute[Rt](reactor, String(sql), List[DbValue]())
 
 
 def _create_err(
