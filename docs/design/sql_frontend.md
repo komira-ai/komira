@@ -188,8 +188,12 @@ full corpus, the old path has nothing left to prove.
 Other SQL-driven suites move with their subject:
 
 - The tests named `test_run_sql_*` test parse, bind and run together. They are in the SQL
-  process's package (`src/sql_shell/tests/`, built as `//src/sql_shell:run_sql_tests`, a library with no libkomira directory), with the `COPY` read-back against DuckDB and
-  `copy_runner`; they call `run_sql` until it leaves the engine. The engine-only coverage they gave is
+  process's package (`src/sql_shell/tests/`), with the `COPY` read-back against DuckDB and
+  `copy_runner`. Those that need only the engine's answers are built as
+  `//src/sql_shell:sql_linked_tests`: each binds its SQL in its own process and runs the plan
+  bytes through the published libkomira (`komira_sql_door`), and compiles none of the engine.
+  The rest are built as `//src/sql_shell:run_sql_tests`, a library with no libkomira directory,
+  and call `run_sql` until it leaves the engine. The engine-only coverage they gave is
   the plan tests (`test_run_plan_*`) of `komira_engine_linked_conformance`, which run plan bytes through
   the published libkomira, and of `sdk_exec`, for what the library does not expose. `sdk_exec`'s README
   says of each test file which of the two it can be.

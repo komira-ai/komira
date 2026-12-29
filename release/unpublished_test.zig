@@ -354,11 +354,21 @@ test "a library built from its generator, with no committed .mojo outside tests/
     try expectRefusal(ar, paths, bzl, row ++ "| [`plain`](../src/plain/) | none | d |\n", "release/UNPUBLISHED.md:2: src/plain is no Mojo library (no BUCK, or neither a .mojo outside tests/ nor a line in BUILT of tools/build/gen/built.bzl): delete its row");
 }
 
-test "aws_logs, which commits no source, is a library of the real tree" {
+test "every library built from its generator's output is a library of the real tree" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const ar = arena.allocator();
-    try t.expect(contains(try libraries(ar, (try real(ar)).paths), "aws_logs"));
+    const paths = (try real(ar)).paths;
+    const libs = try libraries(ar, paths);
+    var built: usize = 0;
+    var it = std.mem.splitScalar(u8, paths, '\n');
+    while (it.next()) |l| {
+        if (!std.mem.startsWith(u8, l, BUILT_IN_SRC)) continue;
+        built += 1;
+        const label = l[BUILT_IN_SRC.len..];
+        try t.expect(contains(libs, label[0..std.mem.indexOfScalar(u8, label, ':').?]));
+    }
+    try t.expect(built > 0);
 }
 
 test "a member of PACKAGES that is no library is refused, so an empty path list is never vacuous" {

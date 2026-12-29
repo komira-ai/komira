@@ -1,19 +1,21 @@
 # =============================================================================
-# test_run_sql_generate_series: generate_series and range in FROM through
-# run_sql answer what DuckDB answers
+# test_run_sql_generate_series: generate_series and range in FROM through the
+# published libkomira answer what DuckDB answers
 # =============================================================================
 #
 # Covers: `generate_series(...)` and `range(...)` as table functions in FROM,
-# run through run_sql (parse, bind, optimize, lower, run on three workers),
-# answer what the pinned DuckDB answers (the :generate_series_oracle action in
-# BUCK) for each case of tests/generate_series/cases.sql, in DuckDB's row
-# order; the column of a series has DuckDB's name and type; a zero step, a
-# column-valued argument and the scalar spelling are refused by name.
+# bound in this process (komira_sql_door's `SqlDoor`: parse, bind) and run by
+# libkomira (`komira_plan_stream`) on three workers, answer what the pinned
+# DuckDB answers (the :generate_series_oracle action in BUCK) for each case of
+# tests/generate_series/cases.sql, in DuckDB's row order; the column of a
+# series has DuckDB's name and type; a
+# zero step, a column-valued argument and the scalar spelling are refused by
+# name, by the binder, before a plan exists.
 #
 # The cases are the lines of tests/generate_series/cases.sql: the pinned DuckDB
 # runs each query as a build action (`sql_oracle`) and writes its answer as a
 # TSV; this test reads the same file for the query text, runs that text
-# through `run_sql` and compares the answer with DuckDB's by value
+# through `SqlDoor` and compares the answer with DuckDB's by value
 # (komira_plan_harness). A case whose query has no ORDER BY over a join
 # compares its rows as a multiset; every other case compares them in order,
 # since a series yields its values in order.
@@ -63,10 +65,8 @@ from komira_plan_harness import (
     parse_duckdb_tsv,
     render_batch,
 )
+from komira_sql_door import SqlDoor, only_batch
 from runtime_paths import data_path, read_data
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import run_sql
 
 comptime _DESCRIBE = "SELECT column_name, column_type FROM (DESCRIBE "
 
@@ -113,18 +113,16 @@ def _duckdb_type(t: ArrowType) -> String:
 def _run(
     text: String, mut problems: List[String], label: String
 ) raises -> Optional[RecordBatch]:
-    var ctx = EngineContext(EngineOptions(worker_count=3))
-    var out = run_sql(ctx, _with_path(text))
-    if out.refusal:
-        problems.append(
-            label + ": refused at " + out.refusal.value().step + ": "
-            + out.refusal.value().reason
-        )
+    var door = SqlDoor.open(workers=3)
+    var out = door.ask(_with_path(text))
+    if out.refused():
+        problems.append(label + ": refused at " + out.step + ": " + out.reason)
         return None
-    if len(out.batches) != 1:
-        problems.append(label + ": " + String(len(out.batches)) + " batches")
+    var table = out.table.take()
+    if table.num_chunks() != 1:
+        problems.append(label + ": " + String(table.num_chunks()) + " batches")
         return None
-    return Optional(out.batches.pop(0))
+    return Optional(only_batch(table^))
 
 
 def _check_types(c: _Case, mut problems: List[String]) raises:
@@ -228,11 +226,11 @@ def test_every_case_is_run() raises:
 
 
 def _reason(text: String) raises -> String:
-    """The reason run_sql refuses `text` with; fails when it runs."""
-    var ctx = EngineContext(EngineOptions(worker_count=1))
-    var out = run_sql(ctx, text)
-    assert_true(Bool(out.refusal), "ran, not refused: " + text)
-    return out.refusal.value().reason
+    """The reason the SQL door refuses `text` with; fails when it runs."""
+    var door = SqlDoor.open(workers=1)
+    var out = door.ask(text)
+    assert_true(out.refused(), "ran, not refused: " + text)
+    return out.reason
 
 
 def test_a_zero_step_is_refused() raises:

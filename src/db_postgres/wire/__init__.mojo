@@ -19,6 +19,10 @@ Public surface:
     decoded into PgCopyBatch rows, with `pg_describe_columns` and
     `pg_copy_columns` (the column types it reads, refusing the others by
     name) and `pg_cancel` (CancelRequest).
+  * PgCopyRows     — binary COPY tuples being built, with `pg_copy_in_start`,
+    `pg_copy_in_send`, `pg_copy_in_finish` and `pg_copy_in_abort` running
+    `COPY ... FROM STDIN (FORMAT binary)` on a PgConnection, and
+    `pg_refusal_text` (a server's ErrorResponse without its message text).
   * PgTlsMode      — verify-full (the default), verify-ca, require, prefer
     or disable, with an optional root certificate file; PgSite builds the named refusals
     (`DATABASE_*`, `STORAGE_MALFORMED`).
@@ -65,6 +69,15 @@ from .pg_copy_frame import (
     PG_COPY_ERR,
     PG_COPY_PENDING,
     PG_COPY_READY,
+)
+from .pg_copy_in import (
+    PgCopyRows,
+    PG_COPY_IN_FLUSH_BYTES,
+    pg_copy_in_abort,
+    pg_copy_in_finish,
+    pg_copy_in_send,
+    pg_copy_in_start,
+    pg_refusal_text,
 )
 from .pg_copy_op import (
     PgCopyOutOp,

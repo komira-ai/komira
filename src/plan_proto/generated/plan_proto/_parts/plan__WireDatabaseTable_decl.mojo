@@ -4,6 +4,7 @@
 # `WireDatabaseTable` of `plan`. Import it from `plan`, which re-exports it.
 
 from proto_codec import Serializable, WireEncoder, WireDecoder
+from plan_proto.bound_source import WireSourceAccess
 from .plan__DatabaseKind_decl import DatabaseKind
 from .plan__DatabaseTlsMode_decl import DatabaseTlsMode
 from .plan__DatabaseWriteMode_decl import DatabaseWriteMode
@@ -32,6 +33,8 @@ struct WireDatabaseTable(Serializable, Copyable, Movable):
     var table: String
     # field #9 `mode`
     var mode: DatabaseWriteMode
+    # field #10 `access`
+    var access: Optional[WireSourceAccess]
 
     # PORT(1.0.0): explicit destructor — 1.0.0's `Deinitable`
     # synthesis is not co-inductive and its cycle guard caches a
@@ -53,6 +56,7 @@ struct WireDatabaseTable(Serializable, Copyable, Movable):
         self.schema = copy.schema.copy()
         self.table = copy.table.copy()
         self.mode = copy.mode.copy()
+        self.access = copy.access.copy()
 
     def encode[E: WireEncoder](self, mut enc: E) raises:
         """Encode this message's fields into `enc`."""
@@ -74,11 +78,13 @@ struct WireDatabaseTable(Serializable, Copyable, Movable):
             enc.write_string_field(8, "table", self.table)
         if not E.OMITS_IMPLICIT_DEFAULTS or self.mode.number() != 0:
             enc.write_enum_field[DatabaseWriteMode](9, "mode", self.mode)
+        if self.access:
+            enc.write_message_field[WireSourceAccess](10, "access", self.access.value())
 
     @staticmethod
     def decode[D: WireDecoder](mut dec: D) raises -> Self:
         """Decode a fresh Self from `dec`."""
-        dec.expect_fields("komira.plan.v1.WireDatabaseTable", "kind,path,host,port,database,tls,schema,table,mode")
+        dec.expect_fields("komira.plan.v1.WireDatabaseTable", "kind,path,host,port,database,tls,schema,table,mode,access")
         var kind: DatabaseKind = DatabaseKind(0)
         var path: String = String("")
         var host: String = String("")
@@ -88,6 +94,7 @@ struct WireDatabaseTable(Serializable, Copyable, Movable):
         var schema: String = String("")
         var table: String = String("")
         var mode: DatabaseWriteMode = DatabaseWriteMode(0)
+        var access: Optional[WireSourceAccess] = None
         while True:
             var _pb_field = dec.next_field()
             if _pb_field.end:
@@ -110,6 +117,8 @@ struct WireDatabaseTable(Serializable, Copyable, Movable):
                 table = dec.read_string()
             elif _pb_field.field_no == 9 or _pb_field.json_name == "mode":
                 mode = dec.read_enum[DatabaseWriteMode]()
+            elif _pb_field.field_no == 10 or _pb_field.json_name == "access":
+                access = dec.read_message[WireSourceAccess]()
             else:
                 dec.skip()
-        return Self(kind^, path^, host^, port, database^, tls^, schema^, table^, mode^)
+        return Self(kind^, path^, host^, port, database^, tls^, schema^, table^, mode^, access^)
