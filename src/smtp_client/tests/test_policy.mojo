@@ -27,6 +27,8 @@
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from http_core.transport.scripted import ScriptedStream
 from smtp_client import (
     NoWaitHook,
@@ -38,7 +40,9 @@ from smtp_client import (
     send_via_session,
 )
 
-comptime _Sess = SmtpSession[ScriptedStream, NoWaitHook]
+comptime _Sess = SmtpSession[
+    ScriptedStream, NoWaitHook, BlockingRuntime[NoopSink]
+]
 
 comptime _G = "220 mail.test ESMTP ready\r\n"
 comptime _EHLO = "250-mail.test\r\n250-AUTH PLAIN LOGIN\r\n250 SIZE 100000\r\n"
@@ -88,7 +92,9 @@ def _run(
     var s = ScriptedStream.from_read_script_with_capture(_b(script), wire)
     s.set_max_read_per_call(1)
     var session = _Sess.new(s^, NoWaitHook(), cfg, secure)
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
     return send_via_session(
+        rt.reactor(),
         session^,
         cfg,
         creds,
@@ -338,11 +344,13 @@ def test_envelope_checked_first() raises:
         _b(String(_G) + _EHLO), wire
     )
     var session = _Sess.new(s^, NoWaitHook(), cfg, False)
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
     var bad = List[String]()
     bad.append(String("not an address"))
     var msg = String("")
     try:
         _ = send_via_session(
+            rt.reactor(),
             session^,
             cfg,
             None,

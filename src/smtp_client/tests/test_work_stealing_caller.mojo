@@ -6,7 +6,10 @@
 #
 # Each task sends one message over a ScriptedStream in one step and finishes
 # with what the client wrote, or with what the server's refusal said. The
-# scripted stream has no descriptor, so no wait parks the worker.
+# task is the caller: it makes the reactor the client runs on for the length
+# of the step (a task holds no reactor between steps), and names the runtime
+# it runs on as the session's RT. The scripted stream has no descriptor, so
+# no wait parks on the reactor: it is the mock backend.
 #
 # What each case catches:
 # - test_send_from_a_task_finishes_without_nested_runtime_error: a session or
@@ -21,6 +24,8 @@
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_false
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
 from async_rt.runtime.nested_runtime import thread_drives_runtime
 from async_rt.work_stealing.runtime import (
     WorkStealingConfig,
@@ -64,7 +69,8 @@ def _bytes(s: String) -> List[UInt8]:
 
 def _send(script: String) raises -> String:
     """Send one message over a scripted server that says `script`, on the
-    calling thread. Returns what the client wrote when the message was
+    calling thread and on a reactor made here, as a task of
+    `WorkStealingRuntime[_SendTask]`. Returns what the client wrote when the message was
     accepted, else `<stage> <code>` of the result."""
     var wire = ArcPointer[List[UInt8]](List[UInt8]())
     var stream = ScriptedStream.from_read_script_with_capture(
@@ -76,13 +82,17 @@ def _send(script: String) raises -> String:
         SmtpSecurity.plaintext(),
         String("client.test"),
     )
-    var session = SmtpSession[ScriptedStream, NoWaitHook].new(
-        stream^, NoWaitHook(), config
+    var reactor = Reactor[NoopSink](
+        NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK
     )
+    var session = SmtpSession[
+        ScriptedStream, NoWaitHook, WorkStealingRuntime[_SendTask]
+    ].new(stream^, NoWaitHook(), config)
     var recipients = List[String]()
     recipients.append(String("bob@example.org"))
     var message = _bytes(String("Subject: t\r\n\r\nhi\r\n"))
     var result = send_via_session(
+        reactor,
         session^,
         config,
         None,
