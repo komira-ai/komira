@@ -221,8 +221,8 @@ def test_size_refusal_quits() raises:
     var msg = String("")
     try:
         _ = send_via_session(
-            rt.reactor(),
             session^,
+            rt.reactor(),
             cfg,
             None,
             String("a@sender.test"),

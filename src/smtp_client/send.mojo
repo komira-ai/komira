@@ -94,8 +94,8 @@ def _auth_send_inner[S: IoStream, H: WaitHook, RT: Runtime](
 
 
 def send_via_session[S: IoStream, H: WaitHook, RT: Runtime](
-    mut reactor: Reactor[RT.Sink],
     var session: SmtpSession[S, H, RT],
+    mut reactor: Reactor[RT.Sink],
     config: SmtpClientConfig,
     creds: Optional[SmtpCredentials],
     mail_from: String,
@@ -106,7 +106,8 @@ def send_via_session[S: IoStream, H: WaitHook, RT: Runtime](
     greeting, EHLO, secure the connection as `config.security` says, AUTH when
     `creds` is given, send, QUIT. `send_message` is this over a new TCP
     connection; it is public for streams other than TCP. Every exchange runs
-    on `reactor`, the caller's.
+    on `reactor`, the caller's. The session comes first so that `RT` is
+    known from it before the reactor's type is checked.
 
     With `SmtpSecurity.starttls()` a server that does not offer STARTTLS, or
     whose handshake fails, raises `SmtpSecurity` and nothing is sent: there is
@@ -239,10 +240,10 @@ def send_message_with_hook[RT: Runtime, H: WaitHook](
             reactor, config.tls_trust_pem, config.effective_tls_server_name()
         )
         return send_via_session(
-            reactor, tls^, config, creds, mail_from, recipients, message
+            tls^, reactor, config, creds, mail_from, recipients, message
         )
     return send_via_session(
-        reactor, plain^, config, creds, mail_from, recipients, message
+        plain^, reactor, config, creds, mail_from, recipients, message
     )
 
 

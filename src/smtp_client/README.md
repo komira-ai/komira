@@ -86,8 +86,8 @@ def main() raises:
     var recipients = List[String]()
     recipients.append(String("bob@example.org"))
     var result = send_via_session(
-        rt.reactor(),
         session^,
+        rt.reactor(),
         config,
         None,
         String("ann@example.com"),
@@ -101,7 +101,7 @@ def main() raises:
 
 ## Which runtime does it run on?
 
-The caller's. The client starts no runtime and keeps none: `send_message`, `send_built_message`, `connect_session`, `send_via_session` and every `SmtpSession` call that talks to the server take the caller's reactor (`Reactor[RT.Sink]`) as their first argument, with the caller's runtime type as `RT`, and wait on it. A synchronous program builds one `BlockingRuntime` and passes its `reactor()`, as the examples do. The reactor is the per-core `Reactor` the `http_core` streams are driven with. A task of `WorkStealingRuntime` that calls the client passes a reactor it made for that step, and the call holds its worker thread until it returns.
+The caller's. The client starts no runtime and keeps none: `send_message`, `send_built_message`, `connect_session` and every `SmtpSession` call that talks to the server take the caller's reactor (`Reactor[RT.Sink]`) as their first argument, with the caller's runtime type as `RT`, and wait on it. `send_via_session(session^, reactor, ...)` takes it after the session, from which `RT` is known. A synchronous program builds one `BlockingRuntime` and passes its `reactor()`, as the examples do. The reactor is the per-core `Reactor` the `http_core` streams are driven with. A task of `WorkStealingRuntime` that calls the client passes a reactor it made for that step, and the call holds its worker thread until it returns.
 
 ## What does a send do?
 

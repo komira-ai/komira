@@ -94,8 +94,8 @@ def _run(
     var session = _Sess.new(s^, NoWaitHook(), cfg, secure)
     var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
     return send_via_session(
-        rt.reactor(),
         session^,
+        rt.reactor(),
         cfg,
         creds,
         String("a@sender.test"),
@@ -350,8 +350,8 @@ def test_envelope_checked_first() raises:
     var msg = String("")
     try:
         _ = send_via_session(
-            rt.reactor(),
             session^,
+            rt.reactor(),
             cfg,
             None,
             String("a@sender.test"),

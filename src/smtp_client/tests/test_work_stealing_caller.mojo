@@ -92,8 +92,8 @@ def _send(script: String) raises -> String:
     recipients.append(String("bob@example.org"))
     var message = _bytes(String("Subject: t\r\n\r\nhi\r\n"))
     var result = send_via_session(
-        reactor,
         session^,
+        reactor,
         config,
         None,
         String("ann@example.com"),
