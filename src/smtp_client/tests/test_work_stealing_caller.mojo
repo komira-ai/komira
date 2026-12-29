@@ -76,6 +76,10 @@ def _send(script: String) raises -> String:
     var stream = ScriptedStream.from_read_script_with_capture(
         _bytes(script), wire
     )
+    # One byte per read, as a server that answers each command in turn: the
+    # client never pipelines, and refuses a reply that is already buffered
+    # when it is about to write the next command.
+    stream.set_max_read_per_call(1)
     var config = SmtpClientConfig(
         String("mail.test"),
         UInt16(25),
