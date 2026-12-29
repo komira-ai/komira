@@ -1,8 +1,8 @@
 # komira
 
-komira is an open source query engine for data on your own machine. It reads CSV and Parquet files,
-runs SQL over them, and gives the answer as an Arrow table, which pyarrow, pandas and polars read. It
-also has frames shaped like pandas and like polars, which run in the same engine.
+komira is an open source query engine for data on your own machine. It reads CSV and Parquet files
+into frames shaped like pandas and like polars, runs them, and gives the answer as an Arrow table,
+which pyarrow, pandas and polars read.
 
 Write a task in Python first: the Python package is the one this skill covers. komira has two SDKs
 whose examples pass in the repository's check today: Python (the package `komira` on PyPI) and
@@ -19,16 +19,17 @@ no server.
 ## How to run a task
 
 A task is a short Python program: read the files, say what to compute, and read the answer. There are
-three ways to say what to compute, and all three run in the same engine:
+two ways to say what to compute, and both run in the same engine:
 
-- **SQL.** Open a `komira.Session()`, register each file as a table (`register_csv`,
-  `register_parquet`), or name the file in `FROM`, and call `sql(...)`. The answer is a `Result`;
-  `to_arrow()` reads it as a pyarrow Table, and `to_reader()` reads it batch by batch.
 - **pandas-shaped frames.** `komira.read_csv` and `komira.read_parquet` return a frame with the
   pandas methods komira has (`df[...]`, `groupby`, `merge`, `sort_values`). Nothing runs until
-  `materialize()`, which returns the same `Result`.
+  `materialize()`, which returns a `Result`: `to_arrow()` reads it as a pyarrow Table, and
+  `to_reader()` reads it batch by batch.
 - **polars-shaped frames.** `komira.pl` has `scan_csv` and `scan_parquet`, and
   lazy frames with `filter`, `select`, `group_by`, `join` and `sort`. `collect()` runs the frame.
+
+The Python package takes no SQL text. SQL runs in komira's SQL shell, `komira-sql`, a separate
+program that this skill does not cover.
 
 A join or a group-by has no row order: sort the answer before you compare or print it. A `Result` is
 read once: reading it again raises `komira.KomiraError`. A query that uses something komira does not

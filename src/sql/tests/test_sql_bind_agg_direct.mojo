@@ -420,7 +420,9 @@ def test_expressions_over_aggregates() raises:
     )
     _check(
         "SELECT k, max(s) || 'x' AS c FROM t GROUP BY k",
-        "ERR: SQL not supported: the `||` string-concatenation operator. DuckDB's `||` PROPAGATES NULL (`'a' || NULL` is NULL) where this engine's only concatenation, `concat()`, SKIPS a NULL operand (`concat('a', NULL)` is 'a'), and answering one for the other would be wrong on every row with a NULL. The missing primitive is a STRING-typed NULL value in the plan (the CASE that would propagate the NULL has no string NULL to return). `concat(a, b)` is served for the NULL-skipping answer, and is EXACT wherever neither operand can be NULL."
+        "Project(exprs=[ColRef(k), Alias(When(WHEN UnaryOp(IS_NULL, ColRef(_agg_x0)) THEN Literal(ScalarValue(null, utf8)), ELSE StringFnN(op=0, n=2, ColRef(_agg_x0), Literal(ScalarValue(utf8, \"x\")))), \"c\")])\n"
+        "  Aggregate(group_by=[ColRef(k)], aggs=[MAX(ColRef(s)).alias(\"_agg_x0\")])\n"
+        "    Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
     )
     _check(
         "SELECT k, max(s) ^@ 'a' AS c FROM t GROUP BY k",
@@ -656,7 +658,7 @@ def test_having() raises:
 def test_deparse_names_of_expressions() raises:
     _check(
         "SELECT count(*) + count(k), sum(v + 1), max(k IS NULL), max(s LIKE 'x%'), max(s NOT LIKE 'y%'), min(DATE '1995-03-15'), max(true), max(false), max(-k), max(@k), sum(abs(k)), count(CASE WHEN k > 1 THEN 1 ELSE 0 END), max(CAST(v AS DOUBLE)), max(TRY_CAST(k AS DOUBLE)), max(position('b' IN s)), max(k || 'x'), max(k ^ 2), max(s ^@ 'a'), max(1.5), max('x'), max(TIMESTAMP '2021-01-01 00:00:00'), max(TIMESTAMPTZ '2021-01-01 00:00:00+00'), max(NOT b), mean(v), MEAN(v), SUM(K) FROM t",
-        "ERR: SQL not supported: the `||` string-concatenation operator. DuckDB's `||` PROPAGATES NULL (`'a' || NULL` is NULL) where this engine's only concatenation, `concat()`, SKIPS a NULL operand (`concat('a', NULL)` is 'a'), and answering one for the other would be wrong on every row with a NULL. The missing primitive is a STRING-typed NULL value in the plan (the CASE that would propagate the NULL has no string NULL to return). `concat(a, b)` is served for the NULL-skipping answer, and is EXACT wherever neither operand can be NULL."
+        "ERR: SQL not supported: the `||` operator over a non-STRING operand. DuckDB casts it to VARCHAR; this engine's concat takes STRING operands only, so cast it first with CAST(x AS VARCHAR)"
     )
     _check(
         "SELECT mean(v), MEAN(v), avg(v), SUM(K), max(t.k) FROM t",

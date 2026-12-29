@@ -1,17 +1,12 @@
 # How do I concatenate string columns?
 
-Call `concat` on the columns and the text between them, or `concat_ws` with a separator, in the `SELECT` list.
+Join the columns and the text between them with `||`, or call `concat`, or `concat_ws` with a separator, in the `SELECT` list. `||` gives NULL when any value is NULL; `concat` and `concat_ws` skip a NULL value.
 
-The statements are [example.sql](example.sql). komira's tests run them with `run_sql.py` against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
-
-To run the statements:
-
-1. Save [example.sql](example.sql) in an empty folder.
-2. Python: run `pip install komira`, save [run_sql.py](../run_sql.py) in that folder, and run `python run_sql.py` there.
+The statements are [example.sql](example.sql), and [expected_output.txt](expected_output.txt) is what they printed when the Python package still ran SQL text. The package runs frames only now: SQL text runs in the SQL shell, `komira-sql` ([src/sql_shell](../../../../src/sql_shell/README.md#the-program)), which does not run these pages yet.
 
 ## Notes
 
-- This form is partial: the `||` operator, the spelling most SQL uses, is refused by name today (`probe_pipe_operator.sql` holds the refusal). DuckDB's `a || b` is NULL when either side is NULL, and the engine cannot yet return a NULL string to do the same (komira-ai/komira#2373). `concat` gives the same answer wherever no value is NULL.
+- `a || b` is NULL when either side is NULL, as in DuckDB, so Bo's name in the last query is NULL. A side that is not a string is refused by name: DuckDB casts it to text, and here you write `CAST(x AS VARCHAR)`.
 - The input file is made in the example itself: `COPY (<query of literal rows>) TO 'people.csv' (FORMAT csv, HEADER true, QUOTE '')` writes the file and answers one column, `Count`, with the number of rows it wrote (3).
 - `QUOTE ''` makes `COPY` write no quotes, so Bo's empty middle initial is an empty field, which `read_csv` reads back as NULL. With the default quote `COPY` writes it as `""`, which reads back as an empty string, and `concat_ws` keeps an empty string: Bo's name would have two spaces. A literal NULL string is refused today in a query of literal rows.
 - `concat` joins its arguments as they are and skips a NULL one. `concat_ws(sep, ...)` puts `sep` between the values and skips a NULL one together with its separator, so Bo's name has one space, not two.
