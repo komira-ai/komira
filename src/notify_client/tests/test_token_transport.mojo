@@ -245,10 +245,7 @@ def test_the_production_composition() raises:
     print("  test_the_production_composition PASS")
 
 
-comptime _WS = WorkStealingRuntime[_PublishTask]
-
-
-def _publish_once() raises -> String:
+def _publish_once[RT: Runtime]() raises -> String:
     """Build the production composition and publish once, on reactors this
     caller builds; the outcome's name, the notification id, the failures
     named, and whether the calling thread drives a runtime."""
@@ -260,14 +257,14 @@ def _publish_once() raises -> String:
     var publish_answer = _response(
         "201 Created", '{"notification":{"id":"env-1.n.1","state":"open"},"created":true}'
     )
-    var client = _Production[_WS](
+    var client = _Production[RT](
         HttpClient[ScriptedConnector].with_defaults(_scripted_tls(publish_answer^, publish_wire)),
-        _tokens[_WS](_scripted_tls(token_answer^, token_wire), _reactor()),
+        _tokens[RT](_scripted_tls(token_answer^, token_wire), _reactor()),
         NotifyEndpoint.https(String("notify.example.com"), 443),
     )
     var notice = Notice(String("job_failed"), String("A job failed"), dedupe_key=String("job_failed:j-1"))
     var reactor = _reactor()
-    var o = client.publish[_WS](notice, _NOW_US, reactor)
+    var o = client.publish[RT](notice, _NOW_US, reactor)
     return (
         notify_outcome_name(o.kind) + " " + o.notification_id + " named="
         + String(client.failures_named()) + " marked=" + String(thread_drives_runtime())
@@ -275,25 +272,24 @@ def _publish_once() raises -> String:
 
 
 struct _PublishTask(StealableTask):
-    """One step: `_publish_once`, its text the task's value, or its error."""
+    """One step: `_publish_once`, its text the task's value, or its error.
+    The task holds no reactor: the reactors are built inside the step and
+    dropped before it returns."""
 
     comptime Output = String
 
-    var steps: Int
-
     def __init__(out self):
-        self.steps = 0
+        pass
 
     def step(mut self, mut io: StepIo) -> TaskStep[String]:
-        self.steps += 1
         try:
-            return TaskStep[String].done(_publish_once())
+            return TaskStep[String].done(_publish_once[WorkStealingRuntime[_PublishTask]]())
         except e:
             return TaskStep[String].error(String(e))
 
 
 def test_a_task_on_the_work_stealing_runtime_publishes() raises:
-    var rt = _WS(
+    var rt = WorkStealingRuntime[_PublishTask](
         WorkStealingConfig(
             blocking_queue=1,
             blocking_threads=1,
