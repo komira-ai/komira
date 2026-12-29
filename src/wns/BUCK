@@ -26,6 +26,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #                      scripted connector (the wake's request line and
 #                      headers, the token request), what it raises, and the
 #                      production composition over https: token, then wake.
+#   test_wns_work_stealing  the production composition called from tasks on
+#                      `WorkStealingRuntime`: each finishes with its outcome,
+#                      none with `NestedRuntimeError`.
 mojo_library(
     name = "wns",
     srcs = glob(["*.mojo"]),
@@ -47,6 +50,7 @@ mojo_library(
         "tests/test_wns_http.mojo",
         "tests/test_wns_outcome.mojo",
         "tests/test_wns_provider.mojo",
+        "tests/test_wns_work_stealing.mojo",
     ],
     visibility = ["PUBLIC"],
 )
