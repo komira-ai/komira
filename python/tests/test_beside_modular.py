@@ -12,7 +12,9 @@ Each `--host-lib` is opened by path first (the C++ runtime a user's system
 provides, as in test_installed.py). Modular's runtime is loaded the way a Mojo
 extension module's NEEDED entry loads it: <site>/modular/lib/
 libKGENCompilerRTShared.so opened by path (RTLD_LOCAL), which brings its two
-other libraries from beside it. komira's is loaded by its first call.
+other libraries from beside it. komira's is loaded by its first call. "komira
+answers" below means its ABI version reads and a Parquet file (`--parquet`, two
+columns and no rows) is read as a frame whose plan runs through the library.
 
 What each case holds (docs/design/python_package.md, decision 6, says why):
 
@@ -89,10 +91,13 @@ def mapped_dirs(name):
 
 def answers(komira, parquet):
     """komira's library is loaded and answers: its version, and a Parquet
-    file registered on a session."""
+    file read as a frame on a session (its two columns, and its plan run
+    through libkomira, which answers no rows)."""
     assert komira.abi_version() // 1000 == 1, komira.abi_version()
     with komira.Session() as s:
-        assert s.register_parquet("t", parquet) is None
+        frame = komira.read_parquet(parquet, session=s)
+        assert list(frame.columns) == ["i64", "s"], list(frame.columns)
+        assert frame.materialize().to_arrow().num_rows == 0
 
 
 def main(argv):

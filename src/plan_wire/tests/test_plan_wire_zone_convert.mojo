@@ -6,7 +6,7 @@
 # docs/design/time_zone_conversion.md, sections 2 and 5 (b1). Two additions
 # reach the wire, both additive:
 #
-#   * `WireScalar.ts_tz` (field 21, `optional string`): the zone tag of a
+#   * `WireScalar.ts_tz` (field 22, `optional string`): the zone tag of a
 #     timestamp literal. Absent or empty is a naive literal, which is what a
 #     plan written before the field meant, and an absent field writes no
 #     bytes, so a naive literal's encoding is the one it always had.
@@ -24,7 +24,7 @@
 #     wrote the new fields decodes unchanged (the committed goldens, held by
 #     test_plan_wire_golden_bytes.mojo and test_plan_wire_expr_goldens.mojo,
 #     whose naive timestamp literal encodes to the same bytes it always did).
-#     A decoder that predates them skips field 21 and field 30; each is
+#     A decoder that predates them skips field 22 and field 30; each is
 #     modelled here by clearing what such a decoder keeps.
 #   * the UDF gate descends into a conversion's child.
 # =============================================================================
@@ -470,7 +470,7 @@ def test_a_child_that_is_not_a_timestamp_is_refused() raises:
 
 
 def test_a_decoder_that_skips_the_new_scalar_field_reads_the_same_ticks() raises:
-    """An older decoder skips field 21 and keeps the rest of the scalar: the
+    """An older decoder skips field 22 and keeps the rest of the scalar: the
     zone tag is lost and the ticks stay. Modelled by clearing `ts_tz`."""
     var zoned = _lit_plan(
         ScalarValue.timestamp_micros_tz(Int64(1709209815000250), String("UTC"))

@@ -193,73 +193,77 @@ header for an empty token).
 
 A storage-based catalog resolves what was registered and refuses anything else:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true, assert_false
 from iceberg_catalog import StorageBasedCatalog
 
-var catalog = StorageBasedCatalog()
-catalog.register("db", "orders", "s3://wh/db/orders/metadata/00002.metadata.json")
 
-var t = catalog.load_table("db", "orders")
-assert_true(t.has_location())
-assert_equal(t.metadata_location, "s3://wh/db/orders/metadata/00002.metadata.json")
-assert_equal(t.metadata, "")  # a storage-based resolve knows only the location
+def main() raises:
+    var catalog = StorageBasedCatalog()
+    catalog.register("db", "orders", "s3://wh/db/orders/metadata/00002.metadata.json")
 
-var refused = False
-try:
-    _ = catalog.load_table("db", "missing")
-except e:
-    refused = String(e).find("no table registered for 'db.missing'") >= 0
-assert_true(refused)
+    var t = catalog.load_table("db", "orders")
+    assert_true(t.has_location())
+    assert_equal(t.metadata_location, "s3://wh/db/orders/metadata/00002.metadata.json")
+    assert_equal(t.metadata, "")  # a storage-based resolve knows only the location
+
+    var refused = False
+    try:
+        _ = catalog.load_table("db", "missing")
+    except e:
+        refused = String(e).find("no table registered for 'db.missing'") >= 0
+    assert_true(refused)
 ```
 
 The REST client over the scripted transport, with canned catalog responses: the
 config is read once, the prefix it names goes into the table path, the bearer
 token goes on every request, and the location comes back from the response:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from iceberg_catalog import IcebergRestCatalog, ScriptedIcebergRestTransport, StaticBearerToken
 
-var transport = ScriptedIcebergRestTransport()
-transport.queue_response(
-    200, '{"defaults":{"clients":"4"},"overrides":{"prefix":"prod"}}'
-)
-transport.queue_response(
-    200,
-    '{"metadata-location":"s3://wh/prod/db/orders/metadata/00003.metadata.json",'
-    + '"metadata":{"format-version":2},'
-    + '"config":{"write.parquet.compression-codec":"zstd"}}',
-)
-transport.queue_response(404, '{"error":{"message":"Table does not exist","code":404}}')
 
-var catalog = IcebergRestCatalog[ScriptedIcebergRestTransport, StaticBearerToken](
-    "catalog", transport^, StaticBearerToken("token-123")
-)
-var t = catalog.load_table("db", "orders")
-assert_equal(t.metadata_location, "s3://wh/prod/db/orders/metadata/00003.metadata.json")
-assert_equal(t.config_value("write.parquet.compression-codec"), "zstd")
-assert_true(t.metadata.find("format-version") >= 0)
-assert_equal(catalog.prefix(), "prod")
-assert_equal(catalog.config_value("clients"), "4")
+def main() raises:
+    var transport = ScriptedIcebergRestTransport()
+    transport.queue_response(
+        200, '{"defaults":{"clients":"4"},"overrides":{"prefix":"prod"}}'
+    )
+    transport.queue_response(
+        200,
+        '{"metadata-location":"s3://wh/prod/db/orders/metadata/00003.metadata.json",'
+        + '"metadata":{"format-version":2},'
+        + '"config":{"write.parquet.compression-codec":"zstd"}}',
+    )
+    transport.queue_response(404, '{"error":{"message":"Table does not exist","code":404}}')
 
-# The second table is a 404: an error, never an empty location. The message
-# starts with its token and keeps the catalog's message, not the raw body.
-var not_found = String("")
-try:
-    _ = catalog.load_table("db", "gone")
-except e:
-    not_found = String(e)
-assert_equal(
-    not_found,
-    "ICEBERG_TABLE_NOT_FOUND: loadTable 'db.gone': HTTP 404: Table does not exist",
-)
+    var catalog = IcebergRestCatalog[ScriptedIcebergRestTransport, StaticBearerToken](
+        "catalog", transport^, StaticBearerToken("token-123")
+    )
+    var t = catalog.load_table("db", "orders")
+    assert_equal(t.metadata_location, "s3://wh/prod/db/orders/metadata/00003.metadata.json")
+    assert_equal(t.config_value("write.parquet.compression-codec"), "zstd")
+    assert_true(t.metadata.find("format-version") >= 0)
+    assert_equal(catalog.prefix(), "prod")
+    assert_equal(catalog.config_value("clients"), "4")
 
-ref sent = catalog.transport_ref()
-assert_equal(sent.call_count(), 3)  # /v1/config was read once, not per table
-assert_equal(sent.call_path(0), "/v1/config")
-assert_equal(sent.call_path(1), "/v1/prod/namespaces/db/tables/orders")
-assert_equal(sent.call_auth(1), "Bearer token-123")
+    # The second table is a 404: an error, never an empty location. The message
+    # starts with its token and keeps the catalog's message, not the raw body.
+    var not_found = String("")
+    try:
+        _ = catalog.load_table("db", "gone")
+    except e:
+        not_found = String(e)
+    assert_equal(
+        not_found,
+        "ICEBERG_TABLE_NOT_FOUND: loadTable 'db.gone': HTTP 404: Table does not exist",
+    )
+
+    ref sent = catalog.transport_ref()
+    assert_equal(sent.call_count(), 3)  # /v1/config was read once, not per table
+    assert_equal(sent.call_path(0), "/v1/config")
+    assert_equal(sent.call_path(1), "/v1/prod/namespaces/db/tables/orders")
+    assert_equal(sent.call_auth(1), "Bearer token-123")
 ```
 
 Creating a table and committing an append against the in-process catalog. The

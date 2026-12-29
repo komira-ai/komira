@@ -68,6 +68,8 @@ def scalars_equal(a: ScalarValue, b: ScalarValue) -> Bool:
         return False
     if a.null_dtype != b.null_dtype:
         return False
+    if a.null_kind != b.null_kind:
+        return False
     if a.iv_months != b.iv_months or a.iv_days != b.iv_days:
         return False
     if a.iv_nanos != b.iv_nanos:

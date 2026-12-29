@@ -745,12 +745,8 @@ class LazyFrame:
 
         Ctrl-C while the plan runs cancels it, and `progress`, when given, is
         called as `progress(done, total)` with the plan segments, as
-        `DataFrame.materialize` and `Session.sql` do (libkomira ABI 1.12)."""
+        `DataFrame.materialize` does (libkomira ABI 1.12)."""
         return self._session._plan_stream(self._encode(), progress)
-
-    def _komira_rows(self) -> Result:
-        """The frame's rows, run now: what `Session.register` registers."""
-        return self.collect()
 
     def explain(self) -> str:
         """The engine's text of the plan, which is not run."""
@@ -1006,7 +1002,7 @@ def scan_parquet(
     reads the Hive columns of a source's files as it binds them, so a source
     takes `hive_partitioning=None` only (anything else raises
     `UnsupportedOperation`). A source the library refuses raises its named
-    error, as `Session.add_sql_binding`'s do. A library older than ABI 1.15
+    error, as `komira.read_parquet`'s do. A library older than ABI 1.15
     raises `KomiraError` naming `komira_bound_source`, before anything is
     sealed. A string URL is refused (`STORAGE_URL_REFUSED`): pass
     `komira.files(url, ...)`."""

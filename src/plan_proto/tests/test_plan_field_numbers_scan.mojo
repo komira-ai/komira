@@ -476,6 +476,7 @@ def test_scalar(mut L: _Ledger) raises:
     _u(L, b, "WireScalar.time_unit", 2)
     _i(L, b, "WireScalar.dec256_high_lo", 180)
     _i(L, b, "WireScalar.dec256_high_hi", 190)
+    _u(L, b, "WireScalar.null_kind", 5)
     _s(L, b, "WireScalar.ts_tz", "UTC")
     var neg = List[UInt8]()
     _raw_u(neg, 1, UInt64(Int64(-7)))
@@ -500,13 +501,14 @@ def test_scalar(mut L: _Ledger) raises:
     assert_equal(m.time_unit.number(), 2, "WireScalar: m.time_unit.number()")
     assert_equal(m.dec256_high_lo, Int64(180), "WireScalar: m.dec256_high_lo")
     assert_equal(m.dec256_high_hi, Int64(190), "WireScalar: m.dec256_high_hi")
+    assert_equal(m.null_kind.value().number(), 5, "WireScalar: m.null_kind.number()")
     assert_true(Bool(m.ts_tz), "WireScalar: m.ts_tz is present")
     assert_equal(m.ts_tz.value(), "UTC", "WireScalar: m.ts_tz")
     _same(encode_proto(m), b, "WireScalar")
 
 
 def test_scalar_without_zone_tag() raises:
-    # A scalar written before ts_tz existed has no field 21: it decodes with the
+    # A scalar written before ts_tz existed has no field 22: it decodes with the
     # tag absent and encodes back to the same bytes.
     var b = List[UInt8]()
     _raw_u(b, 1, 5)
@@ -913,7 +915,8 @@ WireScalar.iv_nanos 16
 WireScalar.time_unit 17
 WireScalar.dec256_high_lo 18
 WireScalar.dec256_high_hi 19
-WireScalar.ts_tz 21
+WireScalar.null_kind 21
+WireScalar.ts_tz 22
 WireParam.key 1
 WireParam.tag 2
 WireParam.s 3

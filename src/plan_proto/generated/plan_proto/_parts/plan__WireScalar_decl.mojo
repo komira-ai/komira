@@ -53,7 +53,9 @@ struct WireScalar(Serializable, Copyable, Movable):
     var dec256_high_lo: Int64
     # field #19 `dec256_high_hi`
     var dec256_high_hi: Int64
-    # field #21 `ts_tz`
+    # field #21 `null_kind`
+    var null_kind: Optional[ScalarKind]
+    # field #22 `ts_tz`
     var ts_tz: Optional[String]
 
     # PORT(1.0.0): explicit destructor — 1.0.0's `Deinitable`
@@ -86,6 +88,7 @@ struct WireScalar(Serializable, Copyable, Movable):
         self.time_unit = copy.time_unit.copy()
         self.dec256_high_lo = copy.dec256_high_lo.copy()
         self.dec256_high_hi = copy.dec256_high_hi.copy()
+        self.null_kind = copy.null_kind.copy()
         self.ts_tz = copy.ts_tz.copy()
 
     def encode[E: WireEncoder](self, mut enc: E) raises:
@@ -128,13 +131,15 @@ struct WireScalar(Serializable, Copyable, Movable):
             enc.write_i64_field(18, "dec256HighLo", self.dec256_high_lo)
         if not E.OMITS_IMPLICIT_DEFAULTS or self.dec256_high_hi != 0:
             enc.write_i64_field(19, "dec256HighHi", self.dec256_high_hi)
+        if self.null_kind:
+            enc.write_enum_field[ScalarKind](21, "nullKind", self.null_kind.value())
         if self.ts_tz:
-            enc.write_string_field(21, "tsTz", self.ts_tz.value())
+            enc.write_string_field(22, "tsTz", self.ts_tz.value())
 
     @staticmethod
     def decode[D: WireDecoder](mut dec: D) raises -> Self:
         """Decode a fresh Self from `dec`."""
-        dec.expect_fields("komira.plan.v1.WireScalar", "dtypeCode|dtype_code,intVal|int_val,floatVal|float_val,stringVal|string_val,boolVal|bool_val,kind,dec128High|dec128_high,dec128Low|dec128_low,dec128Precision|dec128_precision,dec128Scale|dec128_scale,date32Val|date32_val,tsMicros|ts_micros,nullDtypeCode|null_dtype_code,ivMonths|iv_months,ivDays|iv_days,ivNanos|iv_nanos,timeUnit|time_unit,dec256HighLo|dec256_high_lo,dec256HighHi|dec256_high_hi,tsTz|ts_tz")
+        dec.expect_fields("komira.plan.v1.WireScalar", "dtypeCode|dtype_code,intVal|int_val,floatVal|float_val,stringVal|string_val,boolVal|bool_val,kind,dec128High|dec128_high,dec128Low|dec128_low,dec128Precision|dec128_precision,dec128Scale|dec128_scale,date32Val|date32_val,tsMicros|ts_micros,nullDtypeCode|null_dtype_code,ivMonths|iv_months,ivDays|iv_days,ivNanos|iv_nanos,timeUnit|time_unit,dec256HighLo|dec256_high_lo,dec256HighHi|dec256_high_hi,nullKind|null_kind,tsTz|ts_tz")
         var dtype_code: DTypeCode = DTypeCode(0)
         var int_val: Int64 = Int64(0)
         var float_val: Float64 = Float64(0.0)
@@ -154,6 +159,7 @@ struct WireScalar(Serializable, Copyable, Movable):
         var time_unit: ScalarTimeUnit = ScalarTimeUnit(0)
         var dec256_high_lo: Int64 = Int64(0)
         var dec256_high_hi: Int64 = Int64(0)
+        var null_kind: Optional[ScalarKind] = None
         var ts_tz: Optional[String] = None
         while True:
             var _pb_field = dec.next_field()
@@ -197,8 +203,10 @@ struct WireScalar(Serializable, Copyable, Movable):
                 dec256_high_lo = dec.read_i64()
             elif _pb_field.field_no == 19 or _pb_field.json_name == "dec256HighHi" or _pb_field.json_name == "dec256_high_hi":
                 dec256_high_hi = dec.read_i64()
-            elif _pb_field.field_no == 21 or _pb_field.json_name == "tsTz" or _pb_field.json_name == "ts_tz":
+            elif _pb_field.field_no == 21 or _pb_field.json_name == "nullKind" or _pb_field.json_name == "null_kind":
+                null_kind = dec.read_enum[ScalarKind]()
+            elif _pb_field.field_no == 22 or _pb_field.json_name == "tsTz" or _pb_field.json_name == "ts_tz":
                 ts_tz = dec.read_string()
             else:
                 dec.skip()
-        return Self(dtype_code^, int_val, float_val, string_val^, bool_val, kind^, dec128_high, dec128_low, dec128_precision, dec128_scale, date32_val, ts_micros, null_dtype_code^, iv_months, iv_days, iv_nanos, time_unit^, dec256_high_lo, dec256_high_hi, ts_tz^)
+        return Self(dtype_code^, int_val, float_val, string_val^, bool_val, kind^, dec128_high, dec128_low, dec128_precision, dec128_scale, date32_val, ts_micros, null_dtype_code^, iv_months, iv_days, iv_nanos, time_unit^, dec256_high_lo, dec256_high_hi, null_kind^, ts_tz^)

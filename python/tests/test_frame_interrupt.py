@@ -3,8 +3,8 @@ no komira_plan_stream_run: the stand-in fake_threads.c built with FAKE_RUN and
 FAKE_PLAN=11, whose komira_plan_stream takes a command from the plan's bytes
 (the frame's scan path carries it between `@@`) and, for
 `interrupted:<cmd>`, raises SIGINT in the calling thread, as a Ctrl-C during
-the call does, and then runs <cmd>. These are the cases of
-test_sql_interrupt.py, made through a frame. The plan runs on the calling
+the call does, and then runs <cmd>. The cases are made through a frame. The
+plan runs on the calling
 thread and cannot be interrupted; what this holds is what happens once the
 call returns:
 

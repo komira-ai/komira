@@ -1,15 +1,17 @@
 """The calls of the loader's Native on the stand-in library
 (fake_libkomira.c): a failed call's KomiraError, its status and its message,
-read from komira_last_error with the two-call protocol; the arguments the four
+read from komira_last_error with the two-call protocol; the arguments the
 output calls pass and the bytes they answer; and the argument checks made
-before the library is called.
+before the library is called. The calls are the schema call a Parquet reader
+makes (`parquet_schema`) and the binding and plan-text calls, and the stand-in
+answers each by a mode the test sets with komira_fake_set_mode.
 
     test_two_call.py --lib-dir <dir> --runtime-dir <dir>
 
-`<dir>/fake_modes/libkomira.so` is the stand-in; the name passed to
-register_parquet sets how it answers.
+`<dir>/fake_modes/libkomira.so` is the stand-in; its mode sets how it answers.
 """
 
+import ctypes
 import os
 import pathlib
 import sys
@@ -39,22 +41,29 @@ def main(args):
     lib_dir = os.path.abspath(args[args.index("--lib-dir") + 1])
     native = _native.load(os.path.join(lib_dir, "fake_modes"))
     ctx = native.ctx_new()
+    set_mode = ctypes.CDLL(native.path).komira_fake_set_mode
+    set_mode.restype, set_mode.argtypes = None, [ctypes.c_char_p]
+
+    def schema(mode):
+        """The schema call, with the stand-in in `mode`."""
+        set_mode(mode.encode())
+        return native.parquet_schema(ctx, "f.parquet")
 
     # The second call gets exactly the length the first reported: the text
     # names the capacity it was given, 29, which is its own length.
-    expect_error(lambda: native.register_parquet(ctx, "capacity", "f.parquet"), "capacity 00000000000000000029", -3)
+    expect_error(lambda: schema("capacity"), "capacity 00000000000000000029", -3)
     assert native.last_error(ctx) == "capacity 00000000000000000029"
 
     # The status is the call's own, not a fixed one.
-    expect_error(lambda: native.register_parquet(ctx, "null_arg", "f.parquet"), "name is NULL", -2)
+    expect_error(lambda: schema("null_arg"), "name is NULL", -2)
 
     # Text that is not UTF-8 is reported, with U+FFFD for the bad byte.
-    expect_error(lambda: native.register_parquet(ctx, "utf8", "f.parquet"), "café bad�", -3)
+    expect_error(lambda: schema("utf8"), "café bad�", -3)
 
     # A failure with an empty last error names the call and its status.
     expect_error(
-        lambda: native.register_parquet(ctx, "empty", "f.parquet"),
-        "komira_register_parquet failed with status -3 and no message",
+        lambda: schema("empty"),
+        "komira_parquet_schema failed with status -3 and no message",
         -3,
     )
 
@@ -62,8 +71,8 @@ def main(args):
     # an answer; the failed call is still reported with its status.
     grew = "komira_last_error changed its length between the two calls: 4 bytes, then 8"
     expect_error(
-        lambda: native.register_parquet(ctx, "grow", "f.parquet"),
-        "komira_register_parquet failed with status -3; its last error could not be read: " + grew,
+        lambda: schema("grow"),
+        "komira_parquet_schema failed with status -3; its last error could not be read: " + grew,
         -3,
     )
     expect_error(lambda: native.last_error(ctx), grew, None)
@@ -72,16 +81,16 @@ def main(args):
     # answer either.
     shrank = "komira_last_error changed its length between the two calls: 8 bytes, then 4"
     expect_error(
-        lambda: native.register_parquet(ctx, "shrink", "f.parquet"),
-        "komira_register_parquet failed with status -3; its last error could not be read: " + shrank,
+        lambda: schema("shrink"),
+        "komira_parquet_schema failed with status -3; its last error could not be read: " + shrank,
         -3,
     )
     expect_error(lambda: native.last_error(ctx), shrank, None)
 
     # A second call that fails is reported with its own status.
     expect_error(
-        lambda: native.register_parquet(ctx, "fail_second", "f.parquet"),
-        "komira_register_parquet failed with status -3; its last error could not be read: "
+        lambda: schema("fail_second"),
+        "komira_parquet_schema failed with status -3; its last error could not be read: "
         "komira_last_error failed with status -1",
         -3,
     )
@@ -89,15 +98,15 @@ def main(args):
 
     # komira_last_error failing itself.
     expect_error(
-        lambda: native.register_parquet(ctx, "unreadable", "f.parquet"),
-        "komira_register_parquet failed with status -3; its last error could not be read: "
+        lambda: schema("unreadable"),
+        "komira_parquet_schema failed with status -3; its last error could not be read: "
         "komira_last_error failed with status -2",
         -3,
     )
     expect_error(lambda: native.last_error(ctx), "komira_last_error failed with status -2", -2)
 
     # Success raises nothing, and the stand-in's empty last error reads as "".
-    assert native.register_parquet(ctx, "ok", "f.parquet") is None
+    assert schema("ok") == b"parquet:f.parquet"
     assert native.last_error(ctx) == ""
 
     # The output calls pass their arguments as given and answer the bytes the
@@ -130,34 +139,29 @@ def main(args):
     assert native.plan_render(ctx, memoryview(b"")) == "plan:0:"
 
     # An empty answer is a success with no bytes: the first call's.
-    assert native.register_parquet(ctx, "empty_out", "f.parquet") is None
+    set_mode(b"empty_out")
     assert native.parquet_schema(ctx, "p.parquet") == b""
     assert native.plan_render(ctx, b"x") == ""
 
     # An output call that fails is a KomiraError with its status and the last
     # error, like any other call.
-    expect_error(lambda: native.register_parquet(ctx, "null_arg", "f.parquet"), "name is NULL", -2)
+    set_mode(b"null_arg")
     expect_error(lambda: native.parquet_schema(ctx, "p.parquet"), "name is NULL", -2)
     expect_error(lambda: native.csv_binding(ctx, "c.csv", delimiter=",", has_header=True, all_varchar=True), "name is NULL", -2)
     expect_error(lambda: native.json_binding(ctx, "j.json"), "name is NULL", -2)
     expect_error(lambda: native.plan_render(ctx, b"x"), "name is NULL", -2)
-    assert native.register_parquet(ctx, "ok", "f.parquet") is None
+    set_mode(b"ok")
+    assert native.parquet_schema(ctx, "p.parquet") == b"parquet:p.parquet"
 
     # Arguments are checked before the library is called.
-    e = raised(lambda: native.register_parquet(ctx, "o\0k", "f.parquet"))
-    assert type(e) is ValueError and str(e) == "name holds a NUL byte", repr(e)
-    e = raised(lambda: native.register_parquet(ctx, "ok", "f\0.parquet"))
+    e = raised(lambda: native.parquet_schema(ctx, "f\0.parquet"))
     assert type(e) is ValueError and str(e) == "path holds a NUL byte", repr(e)
-    e = raised(lambda: native.register_parquet(ctx, b"ok", "f.parquet"))
-    assert type(e) is TypeError and str(e) == "name must be a str, not bytes", repr(e)
-    e = raised(lambda: native.register_parquet(ctx, "ok", b"f.parquet"))
-    assert type(e) is TypeError and str(e) == "path must be a str, not bytes", repr(e)
-    e = raised(lambda: native.register_parquet(ctx, "ok", 7))
-    assert type(e) is TypeError and str(e) == "path must be a str, not int", repr(e)
-    e = raised(lambda: native.register_parquet(ctx, "ok", "f\udcff.parquet"))
-    assert type(e) is ValueError and str(e) == "path is not valid UTF-8", repr(e)
     e = raised(lambda: native.parquet_schema(ctx, b"p"))
     assert type(e) is TypeError and str(e) == "path must be a str, not bytes", repr(e)
+    e = raised(lambda: native.parquet_schema(ctx, 7))
+    assert type(e) is TypeError and str(e) == "path must be a str, not int", repr(e)
+    e = raised(lambda: native.parquet_schema(ctx, "f\udcff.parquet"))
+    assert type(e) is ValueError and str(e) == "path is not valid UTF-8", repr(e)
     e = raised(lambda: native.json_binding(ctx, "j\0"))
     assert type(e) is ValueError and str(e) == "path holds a NUL byte", repr(e)
     e = raised(lambda: native.csv_binding(ctx, "c.csv", delimiter=b",", has_header=True, all_varchar=True))
@@ -173,7 +177,7 @@ def main(args):
     assert type(e) is TypeError and str(e) == "plan must be bytes, not str", repr(e)
 
     # A context the library could not make is an error, not a NULL handle.
-    assert native.register_parquet(ctx, "null_ctx", "f.parquet") is None
+    set_mode(b"null_ctx")
     expect_error(native.ctx_new, "komira_ctx_new returned NULL", None)
 
     native.ctx_free(ctx)

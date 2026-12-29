@@ -732,7 +732,12 @@ from .plan_wire_udf_check import (
     udf_frame_schema,
 )
 from .plan_wire_union_branch import branch_schema_under_union
-from plan_expr.scalar_value import ScalarValue, SCALAR_KIND_TIMESTAMP
+from plan_expr.scalar_value import (
+    ScalarValue,
+    SCALAR_KIND_DTYPE,
+    SCALAR_KIND_STRING,
+    SCALAR_KIND_TIMESTAMP,
+)
 from scan_source.pushdown_gate import PushdownGate
 from scan_source.scan_binding import (
     ScanBinding,
@@ -1441,6 +1446,10 @@ def _scalar_to_wire(v: ScalarValue) raises -> WireScalar:
     written only for a zoned timestamp, so a naive scalar's bytes are the ones
     a plan written before the field had.
 
+    `null_kind` is written only for `ScalarValue.null_string()`, as the
+    string kind; it is absent for every other scalar, so a plan with no
+    string-typed NULL in it has the bytes it always had.
+
     THE ENUM SLOTS GO THROUGH THE DERIVED VOCABULARY, so encoding a kind or
     unit the engine does not declare RAISES here rather than writing bytes no
     reader can name."""
@@ -1464,7 +1473,37 @@ def _scalar_to_wire(v: ScalarValue) raises -> WireScalar:
         ScalarTimeUnit(Int(scalar_time_unit_to_wire(v.time_unit))),
         v.dec256_high_lo,
         v.dec256_high_hi,
+        _null_kind_to_wire(v.null_kind),
         Optional[String](v.ts_tz) if v.ts_tz.byte_length() > 0 else None,
+    )
+
+
+def _null_kind_to_wire(null_kind: UInt8) raises -> Optional[ScalarKind]:
+    """Absent for a DType-typed NULL; the string kind for a string-typed one.
+    Any other `null_kind` is not a type this wire can name and RAISES."""
+    if null_kind == SCALAR_KIND_DTYPE:
+        return None
+    if null_kind == SCALAR_KIND_STRING:
+        return Optional(ScalarKind(Int(scalar_kind_to_wire(SCALAR_KIND_STRING))))
+    raise _malformed(
+        "WireScalar.null_kind: engine null kind " + String(Int(null_kind))
+        + " has no wire number"
+    )
+
+
+def _null_kind_from_wire(w: Optional[ScalarKind]) raises -> UInt8:
+    """Absent is the legacy NULL typed by `null_dtype_code`; the string kind is
+    the string-typed NULL; every other value, the DTYPE kind and an explicit
+    WIRE_UNSPECIFIED included, is REFUSED by name rather than read as one of
+    the two."""
+    if not w:
+        return SCALAR_KIND_DTYPE
+    var n = Int(w.value().number())
+    if n == Int(scalar_kind_to_wire(SCALAR_KIND_STRING)):
+        return SCALAR_KIND_STRING
+    raise _malformed(
+        "WireScalar.null_kind " + String(n)
+        + " is neither absent nor the string kind"
     )
 
 
@@ -1509,6 +1548,17 @@ def _scalar_from_wire(w: WireScalar) raises -> ScalarValue:
                 + ": only a TIMESTAMP carries a zone"
             )
         v.ts_tz = String(w.ts_tz.value())
+    v.null_kind = _null_kind_from_wire(w.null_kind)
+    if v.null_kind != SCALAR_KIND_DTYPE and not (
+        v.is_null() and v.null_dtype == DTYPE_NONE
+    ):
+        # A string-typed NULL is a NULL and nothing else: a scalar that also
+        # carries a value or a DType for its NULL contradicts itself, and
+        # reading it as either would type it one way and evaluate it another.
+        raise _malformed(
+            "WireScalar.null_kind is the string kind on a scalar that is not"
+            " an untyped NULL"
+        )
     return v^
 
 

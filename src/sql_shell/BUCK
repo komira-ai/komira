@@ -1385,6 +1385,7 @@ _E2E_REGRESSION_TABLES = [
     "in_part",
     "floats",
     "cast_text",
+    "concat_pairs",
 ]
 
 sql_oracle(
@@ -1731,6 +1732,8 @@ _E2E_CAPABILITY_CASES = {
         "sort_strings",
     ],
     "string_functions": [
+        "string_concat_operator",
+        "string_concat_operator_pairs",
         "string_functions",
         "string_like",
         "string_unicode_length",
@@ -1826,23 +1829,19 @@ _E2E_RUN_SQL_CAPABILITIES = [
 # test file's header says what it holds; the data blocks above are theirs.
 # Why each stays here and not in `sql_linked_tests`, in sdk_exec's README
 # ("Which tests need the engine", the table of the SQL tests):
+#   test_run_sql_codec_refused     plans plan_wire refuses: the cases left by
+#                                  make_date, no_from, set_ops and subquery
 #   test_run_sql_copy_csv_options  a plan's write target carries no CSV options
-#   test_run_sql_copy_parquet      a TIME column, a full disk
-#   test_run_sql_copy_text         a TIME column, a full disk
-#   test_run_sql_cte               the segments of the lowered plan
+#   test_run_sql_copy_failures     a TIME column, a full disk: the cases left
+#                                  by copy_parquet and copy_text
+#   test_run_sql_engine_internals  the lowered plan, Iceberg registration, a
+#                                  table registered on the engine, a spill
+#                                  directory: the cases left by cte, iceberg,
+#                                  multifile, partition_topn and spill
 #   test_run_sql_gcs_azure         fake object stores
-#   test_run_sql_iceberg           Iceberg registration, an internal constant
-#   test_run_sql_make_date         a NULL literal the plan codec refuses
-#   test_run_sql_multifile         a file replaced under a registered table
-#   test_run_sql_no_from           queries with no FROM, scans of memory
-#   test_run_sql_partition_topn    the sink of the lowered plan
 #   test_run_sql_q6                footer cache counts, an engine module
 #   test_run_sql_s3                a fake object store
-#   test_run_sql_set_ops           SELECTs with no FROM
-#   test_run_sql_spill             a spill directory
-#   test_run_sql_subquery          a SELECT with no FROM
 #   test_run_sql_timers_off        the timers of its own binary
-# Of those whose row is "moves in part", the cases that can move have not yet.
 # The welded test of the run_sql door of the corpus
 # (sql_e2e_run_sql/tests/test_sql_e2e_run_sql.mojo) is here too, with its data.
 mojo_library(
@@ -1851,11 +1850,16 @@ mojo_library(
     conda = False,
     readme = False,
     test_data = {
-        "tests/test_run_sql_cte.mojo": _CTE_TEST_DATA,
-        "tests/test_run_sql_make_date.mojo": _MAKE_DATE_TEST_DATA,
-        "tests/test_run_sql_partition_topn.mojo": _PARTITION_TOPN_TEST_DATA,
-        "tests/test_run_sql_set_ops.mojo": _SET_OPS_TEST_DATA,
-        "tests/test_run_sql_subquery.mojo": _SUBQUERY_TEST_DATA,
+        # The data of the cases left here, each test's under its directory.
+        "tests/test_run_sql_codec_refused.mojo": (
+            {"make_date/" + k: v for k, v in _MAKE_DATE_TEST_DATA.items()} |
+            {"set_ops/" + k: v for k, v in _SET_OPS_TEST_DATA.items()} |
+            {"subquery/" + k: v for k, v in _SUBQUERY_TEST_DATA.items()}
+        ),
+        "tests/test_run_sql_engine_internals.mojo": (
+            {"cte/" + k: v for k, v in _CTE_TEST_DATA.items()} |
+            {"partition_topn/" + k: v for k, v in _PARTITION_TOPN_TEST_DATA.items()}
+        ),
         # The corpus, and a tree for the missing-table check at tree/cases.
         "sql_e2e_run_sql/tests/test_sql_e2e_run_sql.mojo": dict(
             _E2E_CORPUS.items() +
@@ -1881,21 +1885,13 @@ mojo_library(
         "//tools/build/mojo/runtime_paths:runtime_paths",
     ]}.keys()),
     test_srcs = [
+        "tests/test_run_sql_codec_refused.mojo",
         "tests/test_run_sql_copy_csv_options.mojo",
-        "tests/test_run_sql_copy_parquet.mojo",
-        "tests/test_run_sql_copy_text.mojo",
-        "tests/test_run_sql_cte.mojo",
+        "tests/test_run_sql_copy_failures.mojo",
+        "tests/test_run_sql_engine_internals.mojo",
         "tests/test_run_sql_gcs_azure.mojo",
-        "tests/test_run_sql_iceberg.mojo",
-        "tests/test_run_sql_make_date.mojo",
-        "tests/test_run_sql_multifile.mojo",
-        "tests/test_run_sql_no_from.mojo",
-        "tests/test_run_sql_partition_topn.mojo",
         "tests/test_run_sql_q6.mojo",
         "tests/test_run_sql_s3.mojo",
-        "tests/test_run_sql_set_ops.mojo",
-        "tests/test_run_sql_spill.mojo",
-        "tests/test_run_sql_subquery.mojo",
         "tests/test_run_sql_timers_off.mojo",
         "sql_e2e_run_sql/tests/test_sql_e2e_run_sql.mojo",
     ],
@@ -1923,12 +1919,17 @@ mojo_library(
     test_data = {
         "tests/test_run_sql_correlated.mojo": _CORRELATED_TEST_DATA,
         "tests/test_run_sql_csv.mojo": _CSV_TEST_DATA,
+        "tests/test_run_sql_cte.mojo": _CTE_TEST_DATA,
         "tests/test_run_sql_date_shift.mojo": _DATE_SHIFT_TEST_DATA,
         "tests/test_run_sql_expr_beside_agg.mojo": _EXPR_BESIDE_AGG_TEST_DATA,
         "tests/test_run_sql_generate_series.mojo": _GENERATE_SERIES_TEST_DATA,
         "tests/test_run_sql_group_keys_mixed.mojo": _MIXED_TEST_DATA,
         "tests/test_run_sql_join_kinds.mojo": _JOIN_KINDS_TEST_DATA,
+        "tests/test_run_sql_make_date.mojo": _MAKE_DATE_TEST_DATA,
+        "tests/test_run_sql_partition_topn.mojo": _PARTITION_TOPN_TEST_DATA,
+        "tests/test_run_sql_set_ops.mojo": _SET_OPS_TEST_DATA,
         "tests/test_run_sql_star_exclude.mojo": _STAR_EXCLUDE_TEST_DATA,
+        "tests/test_run_sql_subquery.mojo": _SUBQUERY_TEST_DATA,
         "tests/test_run_sql_topn.mojo": _TOPN_TEST_DATA,
         "tests/test_run_sql_window.mojo": _WINDOW_TEST_DATA,
         "tests/test_run_sql_window_frames.mojo": _WINDOW_FRAMES_TEST_DATA,
@@ -1956,9 +1957,12 @@ mojo_library(
         "//tools/build/mojo/runtime_paths:runtime_paths",
     ],
     test_srcs = [
+        "tests/test_run_sql_copy_parquet.mojo",
         "tests/test_run_sql_copy_partitioned.mojo",
+        "tests/test_run_sql_copy_text.mojo",
         "tests/test_run_sql_correlated.mojo",
         "tests/test_run_sql_csv.mojo",
+        "tests/test_run_sql_cte.mojo",
         "tests/test_run_sql_date_shift.mojo",
         "tests/test_run_sql_distinct.mojo",
         "tests/test_run_sql_expr_beside_agg.mojo",
@@ -1967,11 +1971,19 @@ mojo_library(
         "tests/test_run_sql_group_keys.mojo",
         "tests/test_run_sql_group_keys_mixed.mojo",
         "tests/test_run_sql_grouped_float_workers.mojo",
+        "tests/test_run_sql_iceberg.mojo",
         "tests/test_run_sql_int_sum.mojo",
         "tests/test_run_sql_join_kinds.mojo",
         "tests/test_run_sql_joins.mojo",
+        "tests/test_run_sql_make_date.mojo",
+        "tests/test_run_sql_multifile.mojo",
+        "tests/test_run_sql_no_from.mojo",
+        "tests/test_run_sql_partition_topn.mojo",
         "tests/test_run_sql_refusal_position.mojo",
+        "tests/test_run_sql_set_ops.mojo",
+        "tests/test_run_sql_spill.mojo",
         "tests/test_run_sql_star_exclude.mojo",
+        "tests/test_run_sql_subquery.mojo",
         "tests/test_run_sql_topn.mojo",
         "tests/test_run_sql_union_all.mojo",
         "tests/test_run_sql_url_refused.mojo",
