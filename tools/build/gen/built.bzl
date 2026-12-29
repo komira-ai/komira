@@ -30,7 +30,6 @@ BUILT = [
     "komira//src/aws_sesv2:aws_sesv2",
     "komira//src/aws_sns:aws_sns",
     "komira//src/aws_sqs:aws_sqs",
-    "komira//src/db_sqlite:records_db",
     "komira//src/gcp_apigateway:gcp_apigateway",
     "komira//src/gcp_artifactregistry:gcp_artifactregistry",
     "komira//src/gcp_cloudbilling:gcp_cloudbilling",

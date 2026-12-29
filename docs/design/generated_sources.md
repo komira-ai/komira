@@ -16,7 +16,7 @@ The generator runs as a build action, `<name>_gen`, and `<name>` is compiled fro
 BUCK file, the tests and the README. The library's welded tests run over the generated code as they run over a
 written library's, so no `.mojoc` exists unless they pass.
 
-The AWS and Google Cloud clients and the row types `db_sqlite` tests with are of this form;
+The AWS and Google Cloud clients are of this form;
 [built.bzl](../../tools/build/gen/built.bzl) lists them. `src/aws_logs`, for example, holds no generated file.
 
 ## Why not commit the output?
@@ -118,9 +118,9 @@ Two groups of libraries are still built from a committed `generated/<name>/` dir
    shrinks: a new generated library commits nothing, and one of `src/` has its line in
    [built.bzl](../../tools/build/gen/built.bzl) from the start.
 2. **The libraries of mopm packages** (a `mopm.toml` beside the BUCK file: `plan_proto` and the other `*_proto`
-   packages, and the test fixtures of `proto_codec` and `wkt`). mopm reads a package's sources from its committed files,
-   offline and without running a program, so these stay committed until mopm takes generated sources as an input of its
-   own. They need no line in the list.
+   packages, the test fixtures of `proto_codec` and `wkt`, and the row types `db_sqlite` tests with). mopm reads a
+   package's sources from its committed files, offline and without running a program, so these stay committed until
+   mopm takes generated sources as an input of its own. They need no line in the list.
 
 A committed directory of any other library is refused when its package loads, so the old form cannot come back by
 accident. When both groups are empty, the committed form is deleted with its check and its command.
