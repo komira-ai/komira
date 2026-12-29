@@ -188,7 +188,7 @@ def _serve_one(listener: TcpListener) raises -> String:
         conn,
         String("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n")
         + "Cache-Control: max-age=60\r\nContent-Length: "
-        + String(len(_JWKS))
+        + String(_JWKS.byte_length())
         + "\r\nConnection: close\r\n\r\n"
         + _JWKS,
     )
