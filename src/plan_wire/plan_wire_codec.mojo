@@ -3680,7 +3680,7 @@ def _plan_to_wire(p: LogicalPlan, optimized: Bool, mut has_access: Bool) raises 
         arm = 19
         ref d = p.unnest_data_ref()
         var kid = List[WirePlan]()
-        kid.append(_plan_to_wire(d.child[], optimized))
+        kid.append(_plan_to_wire(d.child[], optimized, has_access))
         unnest.append(
             WireUnnestNode(kid^, d.column.copy(), d.keep_empty, d.keep_null)
         )
