@@ -20,6 +20,11 @@
 #     another kind on a context that serves the stub is refused at `lower`
 #     (`LOWERING_UNCUTTABLE_NODE`, naming the kind) and the stub is never built
 #     or opened.
+#   * test_a_from_less_select_beside_a_served_kind_runs: run_sql over a table
+#     of the stub kind joined with a FROM-less derived table, and filtered by
+#     a comparison with a scalar subquery (a global max over a FROM-less
+#     derived table), answers the stub's rows with the literal values: the one-row relation (a series binding) is left
+#     to lowering, not refused as a kind no resolver serves.
 from std.memory import ArcPointer
 from std.testing import TestSuite, assert_equal, assert_true
 
@@ -50,7 +55,8 @@ from morsel.scan_morsel_resolver import (
 )
 from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_plan import STEP_LOWER, run_plan
+from sdk_exec.engine_plan import STEP_LOWER, SqlOutcome, run_plan
+from sdk_exec.engine_sql import run_sql
 
 comptime _KIND: String = "komira.test.run_plan_kind"
 comptime _OTHER: String = "komira.test.run_plan_other"
@@ -220,10 +226,57 @@ def test_a_scan_of_a_kind_nothing_serves_takes_the_old_path() raises:
     assert_equal(tally[].opens, 0)
 
 
+def _why(outcome: SqlOutcome) -> String:
+    """The refusal's step and reason, or empty for an answer."""
+    if outcome.refusal:
+        return outcome.refusal.value().step + ": " + outcome.refusal.value().reason
+    return String("")
+
+
+def _ints(outcome: SqlOutcome, col: Int) raises -> List[Int64]:
+    var out = List[Int64]()
+    ref batch = outcome.batches[0]
+    var arr = batch.column_at(col).as_primitive[DType.int64]()
+    for r in range(batch.num_rows()):
+        out.append(arr.get(r))
+    return out^
+
+
+def test_a_from_less_select_beside_a_served_kind_runs() raises:
+    var tally = ArcPointer(_Tally())
+    var ctx = _context(tally)
+    var p = ScanParams()
+    p.put_str(String("topic"), String("orders"))
+    ctx.catalog.add_source(
+        "orders", SourceVariant.from_binding(_binding(_KIND, p, _schema_ab()))
+    )
+    var joined = run_sql(
+        ctx, "SELECT a, n FROM orders CROSS JOIN (SELECT 7 AS n) AS d ORDER BY a"
+    )
+    assert_true(joined.ok(), _why(joined))
+    assert_equal(len(joined.batches), 1)
+    var a = _ints(joined, 0)
+    var n = _ints(joined, 1)
+    assert_equal(len(a), 3)
+    for r in range(3):
+        assert_equal(a[r], Int64(r))
+        assert_equal(n[r], Int64(7))
+    var kept = run_sql(
+        ctx,
+        "SELECT a FROM orders"
+        " WHERE a = (SELECT max(n) FROM (SELECT 1 AS n) AS s) ORDER BY a",
+    )
+    assert_true(kept.ok(), _why(kept))
+    var k = _ints(kept, 0)
+    assert_equal(len(k), 1)
+    assert_equal(k[0], Int64(1))
+
+
 def main() raises:
     var suite = TestSuite()
     suite.test[test_a_second_resolver_for_a_kind_is_refused]()
     suite.test[test_a_plan_with_no_columns_learns_them_and_reads_no_row]()
     suite.test[test_a_scan_answers_the_kinds_rows]()
     suite.test[test_a_scan_of_a_kind_nothing_serves_takes_the_old_path]()
+    suite.test[test_a_from_less_select_beside_a_served_kind_runs]()
     suite^.run()
