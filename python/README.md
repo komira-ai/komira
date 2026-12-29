@@ -43,10 +43,11 @@ libkomira needs three Mojo runtime libraries, which are Modular's and come
 under Modular's licence. The wheel carries libkomira in `komira/_lib/` and, in `komira/_lib/lib/`,
 those three Mojo runtime libraries (the native owners are linked into libkomira, on Linux
 as on macOS, so it is one file), with Modular's licence and
-third-party notices beside komira's own. The Linux wheel also carries, beside
-libkomira, `libkomira_udf_python.so`, the runtime that runs Python UDFs in
-worker processes; the engine opens it the first time a plan with UDFs runs on a
-session, and no public verb builds such a plan yet. It requires two other
+third-party notices beside komira's own. Each wheel also carries, beside
+libkomira, the runtime that runs Python UDFs in worker processes
+(`libkomira_udf_python.so` on Linux, `libkomira_udf_python.dylib` on macOS);
+the engine opens it the first time a plan with UDFs runs on a session, and
+`Series.map` and `Series.apply` build such plans. It requires two other
 distributions, which `pip install komira` installs: `pyarrow>=25.0.1`, which a
 result is read as, and `protobuf>=5.29.1,<8`, which a DataFrame's plan is
 encoded with (the generated plan modules are in the wheel, at
@@ -412,7 +413,7 @@ by `import komira`.
   on a URL string (a `komira.files` source is read, for Parquet), `COPY ... TO` a URL, the process's own identity (`AMBIENT`),
   `ANONYMOUS` or `AwsProfile` on `s3://`, and `ANONYMOUS` or
   `GcpServiceAccount` on `gs://` (komira-ai/komira#2337).
-- Python user functions of a row, a frame, a group or an aggregate: `Series.map(f)` (newer than 0.1.1623) calls a `komira.udf` or a plain function on the values of one Series, and no verb takes the other kinds yet. The macOS wheel does not carry the worker runtime yet, so a frame with a Python function is refused there by name.
+- Python user functions of a row, a frame, a group or an aggregate: `Series.map(f)` and `Series.apply(f)` (newer than 0.1.1623) call a `komira.udf` or a plain function on the values of one Series, and no verb takes the other kinds yet.
 
 The DataFrame verbs not built yet come in later releases of this same package.
 
@@ -446,7 +447,7 @@ The package's layout and API are designed in
 | `komira/_run.py` | `run_sql`, which `Session.sql` runs a query with on ABI 1.6, and `run_plan`, which a frame's terminal runs its plan with on ABI 1.12: the call `komira_sql_stream_run` or `komira_plan_stream_run` on a helper thread under a run handle of its own, while the calling thread waits, reads the handle's progress for the `progress` callback, and cancels the handle when anything is raised on it (a Ctrl-C's `KeyboardInterrupt`, the callback's exception) |
 | `komira/_runtime.py` | `check_loaded_runtime`, called before libkomira is opened: it compares the Mojo runtime libraries already loaded in the process with komira's copies by build id, and the GNU build id reader it uses |
 | `komira/_series.py` | `Series`: an expression node over its frame's columns and the field the engine derives for it, bound to the frame and its generation |
-| `komira/_series_map.py` | `Series.map(f)`: the `UdfCall` of a `komira.udf` (or of a plain function, declared here with pandas' `na_action` as its null mode) on the Series' expression, and the refusal of a mapping that is not a function, a `row` or `map_batches_frame` function, a function that cannot take one argument, and a `komira.udf` given to `assign` or `df[...]` as a function of the frame |
+| `komira/_series_map.py` | `Series.map(f)`: the `UdfCall` of a `komira.udf` (or of a plain function, declared here with pandas' `na_action` as its null mode) on the Series' expression, and the refusal of a mapping that is not a function, a `row` or `map_batches_frame` function, a function that cannot take one argument, and a `komira.udf` given to `assign` or `df[...]` as a function of the frame; `Series.apply(func)`, the same call with `na_action=None`, and the refusal of what pandas' apply does not call on each value (a method name, a list or dict of functions, `by_row=False`) and of arguments for the function |
 | `komira/_session.py` | `Session` with `register_parquet`, `register_csv`, `register_json`, `register` (a frame's rows, or an object's Arrow C stream, drained by `komira_register_arrow_stream`), `add_sql_binding` (which seals the source's credential, then calls `komira_add_sql_binding`, under one hold of the lock) and `sql`, `Result` (whose notebook display reads its stream at most one batch past the tenth row and puts back a reader that replays those batches before the rest, so the result stays unread), and the session's private `_seal_credential`, which defines a credential on the session through `komira_credential_add`, `_set` and `_seal`; the private calls a frame makes (`_parquet_schema`, `_csv_binding`, `_json_binding`, `_arrow_binding`, `_plan_stream`, `_plan_write`, `_plan_render`), each under the session's lock; and `default_session()`, the process's default session |
 | `komira/_sources.py` | `files(location, *, credential=AMBIENT, endpoint=None, region=None, url_style=None)`, a file source: checked when built (types; a credential that fits the location's store; no setting on a local path, which is made absolute), its credential's secrets shown as `<set>`, no pickle or copy, and `_wire()`, its `WireBoundSource` bytes (src/plan_proto/bound_source.proto), which carry the credential's name and never a value |
 | `komira/_text_numbers.py` | a cast from a string to a number as each skin's library reads text: `pandas_cast` holds the text to Python's `int()` and `float()` grammar and `polars_cast` to polars', each with a `Regexp` before the engine's `Cast`, so other text fails the query naming it (or is null under polars' `strict=False`) |
@@ -687,7 +688,8 @@ expression and the licence files, which are those of the pinned Linux package, t
 being under the same Modular licence), and `libkomira[dist]` for macOS arm64,
 which is `libkomira.dylib` and, in `lib/`, the three Mojo runtime libraries
 (`libAsyncRTRuntimeGlobals.dylib`, `libKGENCompilerRTShared.dylib`,
-`libMSupportGlobals.dylib`) and no native owner libraries, as on Linux. It is tagged
+`libMSupportGlobals.dylib`) and no native owner libraries, as on Linux, with
+the UDF runtime `libkomira_udf_python.dylib` beside libkomira. It is tagged
 `py3-none-macosx_11_0_arm64`. It is
 built and tested only in the macOS jobs of `.github/workflows/pypi.yml`,
 never in a pull request, and a run publishes it only from main. After the upload, a GitHub-hosted macOS runner installs it from the

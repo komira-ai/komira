@@ -217,13 +217,12 @@
     "question": "How do I apply a function to every value in a column?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2332",
       "komira-ai/komira#2384",
       "komira-ai/komira#2330"
     ],
     "forms": {
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2330"]},
-      "python": {"status": "partial"},
+      "python": {"status": "partial", "issues": ["komira-ai/komira#2384"]},
       "typescript": {"status": "partial", "issues": ["komira-ai/komira#2330"]},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }

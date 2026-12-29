@@ -113,8 +113,27 @@ df = df.assign(grade=df["points"].map(grade))
 - Refused by name: a dict or a Series as the mapping, a lambda or a function
   nested in another, a function of more than one argument, a `row` or
   `map_batches_frame` function, and a call inside a larger expression or a
-  filter (`LOWERING_UDF_UNSERVED`, when the frame runs). The macOS wheel does
-  not carry the workers yet, so a frame with a Python function is refused
-  there.
+  filter (`LOWERING_UDF_UNSERVED`, when the frame runs).
+
+`s.apply(func)` (newer than 0.1.1623) is pandas' `Series.apply` of a function:
+pandas 3.0.6 calls it on each value as `s.map(func)` does, a missing value
+included, and komira builds the column `s.map(func)` builds:
+`df.assign(grade=df["points"].apply(grade))` is the column above.
+
+- The column's type is the function's return type; pandas infers its dtype
+  from the values instead, so an int function of an int column with a missing
+  value is int64 here and float64 in pandas, and an empty Series keeps its own
+  dtype in pandas and takes the function's type here. A value the type cannot hold
+  fails the run with `UDF_RETURN_TYPE_MISMATCH`, naming the row and the value.
+- A plain function is given None for a missing value, where pandas gives NaN
+  in a float column. A `komira.udf` gives a null for a null without a call
+  under its default `null_mode="propagate"`, where pandas calls it with NaN:
+  the answers agree for a function whose NaN gives NaN (arithmetic), and
+  `null_mode="manual"` calls it with None, as a plain function is.
+- Refused by name: `args=` and keyword arguments for the function (the call
+  passes the value alone), `by_row=False` (which passes the whole Series), a
+  method name such as `"sum"`, and a list, tuple or dict of functions (which
+  pandas aggregates with); `by_row` other than `"compat"` and False is a
+  `ValueError` (pandas' apply fails an assertion). What `s.map(f)` refuses is refused too.
 
 Back to [the DataFrame overview](overview.md).
