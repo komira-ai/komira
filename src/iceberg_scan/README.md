@@ -97,52 +97,56 @@ Every refusal is `TOKEN: detail`:
 
 The metadata of a table, as any writer wrote it:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from iceberg_scan.table_metadata import parse_iceberg_metadata
 
-var md = parse_iceberg_metadata(
-    '{"format-version": 2, "location": "file:///warehouse/orders",'
-    ' "current-schema-id": 0,'
-    ' "schemas": [{"schema-id": 0, "fields": ['
-    '{"id": 1, "name": "id", "required": true, "type": "long"},'
-    '{"id": 2, "name": "price", "required": false, "type": "decimal(9, 2)"}]}],'
-    ' "snapshots": [{"snapshot-id": 11, "sequence-number": 1,'
-    ' "manifest-list": "file:///warehouse/orders/metadata/snap-11.avro"}],'
-    ' "refs": {"main": {"snapshot-id": 11, "type": "branch"}}}'
-)
-assert_equal(md.current_snapshot_id.value(), 11)
-assert_equal(md.snapshot_by_id(11).sequence_number, 1)
-assert_equal(md.schema_by_id(0).fields[1].type_name, "decimal(9,2)")
+
+def main() raises:
+    var md = parse_iceberg_metadata(
+        '{"format-version": 2, "location": "file:///warehouse/orders",'
+        ' "current-schema-id": 0,'
+        ' "schemas": [{"schema-id": 0, "fields": ['
+        '{"id": 1, "name": "id", "required": true, "type": "long"},'
+        '{"id": 2, "name": "price", "required": false, "type": "decimal(9, 2)"}]}],'
+        ' "snapshots": [{"snapshot-id": 11, "sequence-number": 1,'
+        ' "manifest-list": "file:///warehouse/orders/metadata/snap-11.avro"}],'
+        ' "refs": {"main": {"snapshot-id": 11, "type": "branch"}}}'
+    )
+    assert_equal(md.current_snapshot_id.value(), 11)
+    assert_equal(md.snapshot_by_id(11).sequence_number, 1)
+    assert_equal(md.schema_by_id(0).fields[1].type_name, "decimal(9,2)")
 ```
 
 A format version 3 table is refused by name, and a type the scan cannot read is
 refused naming its column:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from iceberg_scan.table_metadata import parse_iceberg_metadata
 from iceberg_scan.table_ref import iceberg_arrow_type
 
-var refused_v3 = False
-try:
-    _ = parse_iceberg_metadata('{"format-version": 3}')
-except e:
-    refused_v3 = True
-    assert_equal(
-        String(e), "OPTIMIZED_SOURCE_FEATURE_UNSUPPORTED: format-version 3"
-    )
-assert_true(refused_v3)
-var refused_type = False
-try:
-    _ = iceberg_arrow_type("uuid", "ref")
-except e:
-    refused_type = True
-    assert_equal(
-        String(e),
-        "ICEBERG_TYPE_UNSUPPORTED: column 'ref' has the type 'uuid', which is not read yet",
-    )
-assert_true(refused_type)
+
+def main() raises:
+    var refused_v3 = False
+    try:
+        _ = parse_iceberg_metadata('{"format-version": 3}')
+    except e:
+        refused_v3 = True
+        assert_equal(
+            String(e), "OPTIMIZED_SOURCE_FEATURE_UNSUPPORTED: format-version 3"
+        )
+    assert_true(refused_v3)
+    var refused_type = False
+    try:
+        _ = iceberg_arrow_type("uuid", "ref")
+    except e:
+        refused_type = True
+        assert_equal(
+            String(e),
+            "ICEBERG_TYPE_UNSUPPORTED: column 'ref' has the type 'uuid', which is not read yet",
+        )
+    assert_true(refused_type)
 ```
 
 ## Tests
