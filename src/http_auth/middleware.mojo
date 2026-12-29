@@ -63,14 +63,17 @@
 # `before` never raises (a raise would become a 500 in ErrorMappingMiddleware):
 # anything unexpected is an invalid_token refusal.
 #
-# The verifier runs on the serving worker's event-loop thread, so a JWKS
-# fetch stalls that whole worker while it runs, at most once per refetch
-# window. The fetch timeout bounds its TLS handshake and its request; the TCP
-# connect adds up to 5 s and DNS resolution is not bounded at all, so a fetch
+# `before` takes the reactor of its caller (the server passes its own) and
+# hands it to the verifier. A JWKS fetch runs on that reactor and holds the
+# calling thread until it ends, so it stalls that worker while it runs, at
+# most once per refetch window. The fetch timeout bounds its TLS handshake
+# and its request; the TCP connect adds up to 5 s and DNS resolution is not bounded at all, so a fetch
 # takes the DNS time plus at most 5 s + 2 x the fetch timeout, and has no
 # bound with a hanging resolver (jwks_fetch.mojo header).
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from http_core.codec.types import HttpRequest, HttpResponse
 from http_server.middleware import (
     Middleware,
@@ -369,10 +372,13 @@ struct BearerJwtMiddleware[V: BearerVerifier](Middleware, Movable, Deinitable):
         """The reason code of the last `before` (reasons.mojo)."""
         return self._last_reason.copy()
 
-    def before(
+    def before[
+        RT: Runtime
+    ](
         mut self,
         mut req: HttpRequest,
         mut ctx: RequestContext,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> Optional[HttpResponse]:
         ctx.principal = Optional[Principal]()
         var header = req.headers.get(String("authorization"))
@@ -396,7 +402,7 @@ struct BearerJwtMiddleware[V: BearerVerifier](Middleware, Movable, Deinitable):
         if not token:
             self._last_reason = String(REASON_MALFORMED_HEADER)
             return Optional[HttpResponse](bad_request_response())
-        var outcome = self._verifier.verify(token.value())
+        var outcome = self._verifier.verify[RT](token.value(), reactor)
         self._last_reason = outcome.reason.copy()
         if outcome.keys_unavailable():
             return Optional[HttpResponse](
