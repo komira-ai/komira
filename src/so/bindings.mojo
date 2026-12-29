@@ -50,6 +50,7 @@ from azure_blob import (
 )
 from azure_core import AzureSas, AzureSharedKey
 from compression.codec_libraries import probe_codec_libraries
+from file_binding.read_options import HIVE_PARTITIONING_AUTO
 from fs.glob import glob_match_path, has_glob, split_static_prefix
 from http_core.transport.io_stream import Connector
 from objectstore_gcs import GcsStorageBackend
@@ -88,7 +89,6 @@ from scan_source.parquet_source import ParquetSource
 from sdk_exec.engine_context import RegisteredTable
 from sdk_exec.secret_capability import SecretCapability
 from secret_registry.credential_consumer import CredentialConsumer
-from sql.sql_ast import HIVE_PARTITIONING_AUTO
 
 from .bound_store import BoundStore
 from .credential_store import SessionSecretStore

@@ -124,6 +124,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`eval`](../src/eval/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`exec_types`](../src/exec_types/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`expr`](../src/expr/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`file_binding`](../src/file_binding/) | depends on an unpublished library | imports `arrow`, `arrow_ipc`, `async_rt`, `csv`, `fs`, `jsonl`, `orc`, `parquet_codec`, `scan_source` |
 | [`flight`](../src/flight/) | depends on an unpublished library | imports `arrow`, `arrow_ipc`, `op_sources` |
 | [`flight_server`](../src/flight_server/) | depends on an unpublished library | imports `arrow`, `arrow_ipc`, `broker`, `connect`, `flight`, `http_core`, `objectstore`, `op_sources` |
 | [`fs`](../src/fs/) | native dependency pending | owns C (_fs_shim.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
@@ -227,7 +228,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`orc`](../src/orc/) | depends on an unpublished library | imports `arrow`, `arrow_ipc`, `async_rt`, `column_kernels`, `fs`, `plan_expr` |
 | [`parquet`](../src/parquet/) | depends on an unpublished library | imports `arrow`, `arrow_ipc`, `async_rt`, `fs`, `parquet_codec`, `plan_expr`, `plan_stats` |
 | [`parquet_codec`](../src/parquet_codec/) | native dependency pending | links the Brotli decoder and other codecs from third_party through a native shared library; it is not yet the static archive a mopm package declares |
-| [`parquet_footers`](../src/parquet_footers/) | depends on an unpublished library | imports `arrow`, `async_rt`, `fs`, `iceberg_scan`, `lowering`, `parquet`, `plan_expr`, `plan_stats`, `scan_source`, `sql` |
+| [`parquet_footers`](../src/parquet_footers/) | depends on an unpublished library | imports `arrow`, `async_rt`, `file_binding`, `fs`, `iceberg_scan`, `lowering`, `parquet`, `plan_expr`, `plan_stats`, `scan_source` |
 | [`parquet_scan`](../src/parquet_scan/) | depends on an unpublished library | imports `arrow`, `async_rt`, `batch_eval`, `column_kernels`, `engine_runtime`, `exec_types`, `fs`, `host_profile`, `morsel`, `parquet`, `phase_timers`, `plan_expr`, `plan_stats`, `scan_planning`, `scan_source` |
 | [`parquet_writer`](../src/parquet_writer/) | depends on an unpublished library | imports `arrow`, `column_kernels`, `parquet_codec` |
 | [`password`](../src/password/) | none | every library it imports is published, and its README.md holds 4 examples |
@@ -275,7 +276,8 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`smtp_server`](../src/smtp_server/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`so`](../src/so/) | depends on an unpublished library | imports `arrow`, `arrow_ipc`, `csv`, `gcp_core`, `objectstore_gcs`, `plan_ir`, `plan_wire`, `scan_source`, `sdk`, `sdk_exec`, `secret_registry`, `secret_store`, `sql` |
 | [`source_url`](../src/source_url/) | depends on an unpublished library | imports `plan_expr` |
-| [`sql`](../src/sql/) | depends on an unpublished library | imports `arrow`, `arrow_ipc`, `avro`, `column_kernels`, `csv`, `decimal_literal`, `jsonl`, `parquet_codec`, `plan_expr`, `plan_ir`, `scan_source` |
+| [`sql`](../src/sql/) | depends on an unpublished library | imports `arrow`, `arrow_ipc`, `avro`, `column_kernels`, `csv`, `decimal_literal`, `file_binding`, `jsonl`, `plan_expr`, `plan_ir`, `scan_source` |
+| [`sql_parquet_catalog`](../src/sql_parquet_catalog/) | depends on an unpublished library | imports `arrow`, `lowering`, `parquet_footers`, `scan_source`, `sql` |
 | [`sql_shell`](../src/sql_shell/) | depends on an unpublished library | imports `arrow`, `arrow_ipc`, `csv`, `parquet_footers`, `plan_wire`, `sql` |
 | [`ssh_client`](../src/ssh_client/) | depends on an unpublished library | imports `ssh_keys` |
 | [`ssh_keys`](../src/ssh_keys/) | none | every library it imports is published, and its README.md holds 2 examples |

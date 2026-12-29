@@ -31,6 +31,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, Schema, SchemaBuilder
 
+from file_binding.parquet_footer_reader import ParquetFooterReader
 from plan_expr.fs_descriptor_pod import FS_SCHEME_S3, FsDescriptorPod
 from scan_source.parquet_source import ParquetSource
 from sql.sql_ast import (
@@ -40,7 +41,6 @@ from sql.sql_ast import (
 )
 from sql.sql_bind_parquet import (
     ParquetFacts,
-    SqlParquetFooters,
     collect_parquet_facts,
     parquet_relation_schema,
 )
@@ -90,7 +90,7 @@ def _bad_source() raises -> ParquetSource:
     )
 
 
-struct _Footers(SqlParquetFooters):
+struct _Footers(ParquetFooterReader):
     def __init__(out self):
         pass
 
