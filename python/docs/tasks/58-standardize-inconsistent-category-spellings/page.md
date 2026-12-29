@@ -1,15 +1,15 @@
 # How do I standardize inconsistent category spellings?
 
-Trim and lower-case the column in SQL, then map the remaining misspellings with a lookup table joined in or a `CASE`; the pandas-shaped frame can trim (with a regex) and lower-case.
+Trim and lower-case the column, then map the remaining misspellings with a lookup table joined in or a `when/then`, on the polars-shaped frame; the pandas-shaped frame can trim and lower-case.
 
 The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 ## Notes
 
-- `trim()` removes spaces and `lower()` fixes case, so `Books`, `  books` and `BOOKS ` become `books` and group together.
-- A lookup table (`fixes.csv`, joined with `LEFT JOIN` and `coalesce`) turns known misspellings into the right value and leaves every other value as cleaned; a `CASE` does the same for a few fixes.
+- `str.strip_chars()` removes whitespace and `str.to_lowercase()` fixes case, so `Books`, `  books` and `BOOKS ` become `books` and group together.
+- A lookup table (`fixes.csv`, joined with a left `join` and `fill_null`) turns known misspellings into the right value and leaves every other value as cleaned; `pl.when(...).then(...).otherwise(...)` does the same for a few fixes.
 - On the pandas-shaped frame `.str.strip()` removes all whitespace, as pandas does, and `.str.lower()` fixes case. Its `Series.map` (newer than 0.1.1623) calls a Python function and refuses a dict, so a lookup of known spellings stays `replace` (komira-ai/komira#2370). After the clean-up, `df["category"].replace("tys", "toys")` maps a known misspelling by exact match ([rank 55](../55-replace-values-with-null/page.md)); the example leaves it out, so `tys` stays a separate group in its output.
-- The polars-shaped frame cleans the same way with `str.strip_chars()` and `str.to_lowercase()`; its `str.replace()` rewrites text by a pattern, not a value by a lookup, so the misspellings are mapped in SQL here too.
+- The polars-shaped frame's `str.replace()` rewrites text by a pattern, not a value by a lookup, so the example maps the misspellings with the lookup table or `when/then` instead.
 
 ## Related
 

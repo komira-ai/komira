@@ -692,6 +692,51 @@ class Expr:
 
         return fills.interpolate(self, method)
 
+    # ---- Python functions (komira/pl/_map.py) ----------------------------------
+
+    def map_elements(
+        self,
+        function,
+        return_dtype=None,
+        *,
+        skip_nulls: bool = True,
+        pass_name: bool = False,
+        strategy: str = "thread_local",
+        returns_scalar: bool = False,
+    ) -> Expr:
+        """The column of the Python function `function` called on each value,
+        which the engine runs in worker processes when the frame runs; a
+        whole column of `with_columns` or `select`. `function` is a
+        `komira.udf` or a plain function defined at the top level of a `.py`
+        module (a lambda is refused), and `return_dtype` (a dtype name or a
+        `pyarrow.DataType`) or its return hint gives the type. As in polars,
+        `skip_nulls=True` gives a null for a null without a call and
+        `skip_nulls=False` calls it with None. `strategy="threading"`,
+        `pass_name=True` and `returns_scalar=True` are refused by name."""
+        from . import _map
+
+        return _map.map_elements(self, function, return_dtype, skip_nulls, pass_name, strategy, returns_scalar)
+
+    def map_batches(
+        self,
+        function,
+        return_dtype=None,
+        *,
+        agg_list: bool = False,
+        is_elementwise: bool = False,
+        returns_scalar: bool = False,
+    ) -> Expr:
+        """The column of the Python function `function` called on the
+        column's values in batches, each a `pyarrow.Array` with its nulls,
+        returning an array of the same length; the engine runs it in worker
+        processes when the frame runs. polars gives the function the whole
+        column unless `is_elementwise=True`, so only `is_elementwise=True` is
+        taken. `function` and `return_dtype` are as in `map_elements`;
+        `agg_list=True` and `returns_scalar=True` are refused by name."""
+        from . import _map
+
+        return _map.map_batches(self, function, return_dtype, agg_list, is_elementwise, returns_scalar)
+
     # ---- namespaces ------------------------------------------------------------
 
     @property

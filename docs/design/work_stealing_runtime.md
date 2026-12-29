@@ -598,11 +598,15 @@ the rule together:
 
 1. **A trait bound.** `WorkStealingRuntime.spawn` takes `T: StealableTask`. A type is never
    stealable by accident.
-2. **A build lint.** `//:steal_lint` (NEW, a Zig tool beside `//:pointer_lint`) reads every struct
-   that declares `StealableTask` and refuses a field of a type on the deny list above. Its negative
-   cases are a fixture per denied type (rule T15).
+2. **A build lint.** `//:steal_lint` (EXISTS since step 10: a Zig tool beside `//:pointer_lint`,
+   `tools/build/lint/steal_lint.zig`) reads every struct that declares `StealableTask` and refuses
+   a field of a type on the deny list above, also inside another type or behind an alias or a
+   struct of the same file. Its per-thread pools are `PerCorePool`, `H2ClientPool` (the HTTP/2
+   client pool) and `SessionCache` (the TLS session cache). Its negative cases are a fixture per
+   denied type (rule T15), the scenarios of `tools/build/lint/steal_lint_test.zig`.
 3. **A test that moves every step.** A test fixture runs each step of a task on a different thread
-   from the step before. Each `StealableTask` in `async_rt` has a case in it.
+   from the step before. Each `StealableTask` in `async_rt` has a case in it (EXISTS since step 9:
+   `test_every_step_on_a_new_thread`, in `src/async_rt/tests/test_work_stealing_handler_task.mojo`).
 
 **What we copy from tokio, and what we do differently.** tokio uses Rust's `Send + 'static`
 bound on `tokio::spawn`, and the compiler checks every field. A task that is not `Send` goes to
@@ -616,9 +620,9 @@ stay on one thread belongs on `PerCoreAsyncRuntime`.
 |---|---|---|
 | `ErasedHandleBase` (owning, from `make_erased`) | Yes. It holds an owned heap blob and three function pointers, and nothing of the thread. The state word ensures one runner. | Nothing. |
 | `ErasedHandleBase` (borrowed, from `make_borrowed_erased`) | No. It is valid only while the dispatcher's barrier holds the pool. | Not a task here. |
-| `SuspendableHandler` (the trait) | The shape is right: the reactor comes in through each `step`, and no borrow is held between steps. But `step` takes `mut reactor: Reactor[S]`, and two workers must not hold `mut` on one reactor. | `step` takes a `ReactorHandle` (NEW trait over the register, deregister and timer calls), which `Reactor` and `SharedReactor` both conform to. This changes a public trait. |
+| `SuspendableHandler` (the trait) | The shape is right: the reactor comes in through each `step`, and no borrow is held between steps. But `step` took `mut reactor: Reactor[S]`, and two workers must not hold `mut` on one reactor. | Done in step 9: `step` takes a `ReactorHandle` (`src/async_rt/reactor/reactor_handle.mojo`, the register, deregister and timer calls). `Reactor` conforms to it, and so does `TaskReactor` (`src/async_rt/work_stealing/handler_task.mojo`), the handle a `HandlerTask` gives its handler: a `SharedReactor` share and the registrations and timers the handler made through it. It is a struct of its own, not `SharedReactor` conforming, because the handle hands out bare op ids, so something must own the `Registration` and `Timer` values behind them (and drop them when the task ends), and `Timer` lives in a module that imports `SharedReactor`. Code that needs more of the per-core `Reactor` reaches it with `per_core_reactor` and runs on the per-core runtime only. |
 | `SuspendableHandlerDriver`, `ErasedHandlerDriver` | No. Their parked map and counters are plain values, driven by one worker. | Not used. The registration table replaces the parked map. |
-| `StagedHandler` | Yes as a value. Its ops hold op ids. | Its ops take a `ReactorHandle`. |
+| `StagedHandler` | Yes as a value. Its ops hold op ids. | Done in step 9: its ops (`AsyncOp.start`, `AsyncOp.poll`) take a `ReactorHandle`. |
 | `TaskContext` | No. It holds a worker address and a reactor address. | Not allowed in a task. |
 | `MorselStepCtx`, `MorselStepDriver`, `ParkedMorselSlab` | No. They borrow the worker's reactor and keep per-worker state. | Not used. |
 | `JoinHandle`, `_SpawnSlot` | The slot is cross-thread safe: the result is written, then the atomic word is stored. But `join()` blocks the thread. | Join from outside the runtime as today. Inside a task, a join waits on a completion entry (NEW). |
@@ -647,8 +651,9 @@ and wakes its own task. We have no futures: the operation returns a "yield" resu
 and the step must return `YIELDED`. The budget lives in the worker, not in a thread-local, because
 the repository has no thread-locals for this (`src/async_rt/primitives/need_preempt.mojo`); the
 runtime passes it to the step: `StealableTask.step` takes the worker's `StepIo` (step 5), which
-also names the task for the waiter field it parks in. The `ReactorHandle` of step 9 comes to the
-step the same way ([thread safety](#thread-safety-in-mojo)).
+also names the task for the waiter field it parks in. The `ReactorHandle` of step 9 comes to a
+handler's step the same way: `HandlerTask` holds the handler's `TaskReactor` and hands it to each
+step ([thread safety](#thread-safety-in-mojo)).
 As in tokio, the budget does not stop a step that runs long without calling the runtime.
 
 ### Idle: park after one failed steal
@@ -797,7 +802,7 @@ change, or must stay off the new runtime, before a service uses it there.
 | The `BlockingRuntime` per call or per client (for example `src/db/blocking.mojo`, `src/aws_core/aws_send.mojo`, `src/gcp_core/token_http.mojo`, `src/http_auth/jwks_fetch.mojo`) | The call parks its own thread, and the library picks its own runtime. | Until its step in the order of work (step 15), the call runs on the blocking pool, whose threads are not marked, so `NestedRuntimeError` does not fire there. Then it takes the reactor handle from its caller. On the engine (`PerCoreAsyncRuntime`) there is no blocking pool: an S3 read builds the `aws_core` transport, and with it the `BlockingRuntime`, on the worker itself (`src/objectstore_s3/s3_fs.mojo`, `_ensure_stores`), and a Postgres scan starts one there too (`src/db_source_postgres/postgres_scan_kind.mojo`). So the engine's workers are not marked until the steps for `aws_core` and `db_source_postgres`. |
 | `src/async_rt/runtime/worker.mojo`, `Worker._ready_cache`; `src/async_rt/runtime/morsel_step_driver.mojo`; `src/async_rt/runtime/parked_morsel_slab.mojo` | A completion is routed only to the worker that owns the reactor. | Not used. The registration table replaces them. |
 | `src/async_rt/runtime/task_context.mojo`, `TaskContext` | A task holds its worker's address and its reactor's address. | Not allowed in a stealable task. |
-| `src/azure_blob/azure_fs.mojo`, `src/gcp_firestore/firestore_watch_source.mojo`, `src/http_client/response_body.mojo`, `src/log_index/idle_index_hook.mojo`, `src/objectstore_gcs/grpc_backend.mojo` | Name `PerCoreAsyncRuntime` in library code. | Made generic over `[RT: Runtime]` (step 14). |
+| `src/azure_blob/azure_fs.mojo`, `src/gcp_firestore/firestore_watch_source.mojo`, `src/http_client/response_body.mojo`, `src/objectstore_gcs/grpc_backend.mojo` | Name `PerCoreAsyncRuntime` in library code. | Made generic over `[RT: Runtime]` (step 14). |
 | `src/async_rt/runtime/runtime.mojo`, `PerCoreAsyncRuntime.poll_completions` | Workers 0 and 1 are "independent async universes", and two threads must not drive one worker. | No change; the new runtime does not share this. |
 | `src/async_rt/runtime/runtime_trait.mojo`, the docstrings of `MODEL_*` and `Runtime` | They say the client branches on the model and sizes pools by `worker_count()`. | Corrected with the conformer (step 4). |
 
@@ -908,7 +913,9 @@ Each step is one pull request in this repository. Each lists its first tests fro
     `test_blocking_runtime_on_a_worker_thread_raises_nested_runtime_error`.
 14. **One step per library that names `PerCoreAsyncRuntime`:** `azure_blob`, `gcp_firestore`,
     `http_client`, `log_index`, `objectstore_gcs`. Each becomes generic over `[RT: Runtime]` and
-    removes its row from the known-uses file.
+    removes its row from the known-uses file. `log_index` takes no runtime at all: the idle-hook
+    slot is a member of `PerCoreAsyncRuntime`, not of the trait, so `make_native_index_idle_hook`
+    builds the hook and its caller installs it on the runtime it built.
     Tests: each package's existing tests, run with the runtime the test passes in.
 15. **One step per library that starts a private `BlockingRuntime`:** `apns`, `aws_core`,
     `broker_coordinator`, `db`, `db_postgres`, `gcp_core`, `gcp_fcm`, `gcp_firestore`,

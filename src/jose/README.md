@@ -98,76 +98,82 @@ refused.
 The RFC 8037 appendix A.4 token, verified with its public key, and refused by
 a verifier pinned to ES256:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from encoding import base64_url_decode_nopad
 from jose import JwsVerifier
 from jwks import Jwk
 
-var token = (
-    String("eyJhbGciOiJFZERTQSJ9.RXhhbXBsZSBvZiBFZDI1NTE5IHNpZ25pbmc.hgyY0il_MGCj")
-    + "P0JzlnLWG1PPOt7-09PGcvMg3AIbQR6dWbhijcNR4ki4iylGjg5BhVsPt9g7sVvpAr_Mu"
-    + "M0KAg"
-)
-var x = base64_url_decode_nopad("11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo")
-var verifier = JwsVerifier.single_key("EdDSA", Jwk.ed25519(Span(x)))
-var payload = verifier.verify(token).payload()
-assert_equal(len(payload), 26)
 
-var other = base64_url_decode_nopad("f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU")
-var other_y = base64_url_decode_nopad("x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0")
-var es256 = JwsVerifier.single_key("ES256", Jwk.ec_p256(Span(other), Span(other_y)))
-var refused = String("")
-try:
-    _ = es256.verify(token)
-except e:
-    refused = String(e)
-assert_equal(refused, "JoseError: alg is not the pinned algorithm")
+def main() raises:
+    var token = (
+        String("eyJhbGciOiJFZERTQSJ9.RXhhbXBsZSBvZiBFZDI1NTE5IHNpZ25pbmc.hgyY0il_MGCj")
+        + "P0JzlnLWG1PPOt7-09PGcvMg3AIbQR6dWbhijcNR4ki4iylGjg5BhVsPt9g7sVvpAr_Mu"
+        + "M0KAg"
+    )
+    var x = base64_url_decode_nopad("11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo")
+    var verifier = JwsVerifier.single_key("EdDSA", Jwk.ed25519(Span(x)))
+    var payload = verifier.verify(token).payload()
+    assert_equal(len(payload), 26)
+
+    var other = base64_url_decode_nopad("f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU")
+    var other_y = base64_url_decode_nopad("x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0")
+    var es256 = JwsVerifier.single_key("ES256", Jwk.ec_p256(Span(other), Span(other_y)))
+    var refused = String("")
+    try:
+        _ = es256.verify(token)
+    except e:
+        refused = String(e)
+    assert_equal(refused, "JoseError: alg is not the pinned algorithm")
 ```
 
 An ES256 signer that names the EC key id: the `kid` in its header and in the
 key set it publishes is `base64url(SHA-256(x || y))` of its public key.
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from encoding import base64_url_decode_nopad
 from jose import JwsSigner, KidForm, ec_key_id
 from secret_store import SecretValue
 
-var d = base64_url_decode_nopad("jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI")
-var signer = JwsSigner.es256(SecretValue(Span(d)), KidForm.ec_xy_sha256())
-var xy = signer.public_jwk().x()
-xy.extend(Span(signer.public_jwk().y()))
-assert_equal(signer.kid(), ec_key_id(Span(xy)))
-assert_equal(signer.kid(), "pRD7od25kQCmDC6-0HAhCLP-s9qQtAc-OTDkqaCwIYs")
+
+def main() raises:
+    var d = base64_url_decode_nopad("jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI")
+    var signer = JwsSigner.es256(SecretValue(Span(d)), KidForm.ec_xy_sha256())
+    var xy = signer.public_jwk().x()
+    xy.extend(Span(signer.public_jwk().y()))
+    assert_equal(signer.kid(), ec_key_id(Span(xy)))
+    assert_equal(signer.kid(), "pRD7od25kQCmDC6-0HAhCLP-s9qQtAc-OTDkqaCwIYs")
 ```
 
 A signer's token, verified through the key set it publishes:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from encoding import base64_url_decode_nopad
 from jose import ClaimPolicy, JwsSigner, JwsVerifier, verify_jwt
 from jwks import Jwk, parse_jwk_set, render_jwk_set
 from secret_store import SecretValue
 
-var seed = base64_url_decode_nopad("nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A")
-var signer = JwsSigner.eddsa(SecretValue(Span(seed)))
-assert_equal(signer.kid(), "kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k")
-var claims = String(
-    '{"iss":"https://issuer.example/a","aud":"service-a","sub":"user-1",'
-) + '"iat":1000000,"exp":1000300}'
-var token = signer.sign(claims.as_bytes(), String("at+jwt"))
-var published = List[Jwk]()
-published.append(signer.public_jwk())
-var verifier = JwsVerifier("EdDSA", parse_jwk_set(render_jwk_set(published)))
-var policy = ClaimPolicy(
-    issuer="https://issuer.example/a",
-    audience="service-a",
-    accept_typ="at+jwt",
-    now=1000000,
-    leeway_s=30,
-    max_ttl_s=300,
-)
-assert_equal(verify_jwt(token, verifier, policy).subject, "user-1")
+
+def main() raises:
+    var seed = base64_url_decode_nopad("nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A")
+    var signer = JwsSigner.eddsa(SecretValue(Span(seed)))
+    assert_equal(signer.kid(), "kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k")
+    var claims = String(
+        '{"iss":"https://issuer.example/a","aud":"service-a","sub":"user-1",'
+    ) + '"iat":1000000,"exp":1000300}'
+    var token = signer.sign(claims.as_bytes(), String("at+jwt"))
+    var published = List[Jwk]()
+    published.append(signer.public_jwk())
+    var verifier = JwsVerifier("EdDSA", parse_jwk_set(render_jwk_set(published)))
+    var policy = ClaimPolicy(
+        issuer="https://issuer.example/a",
+        audience="service-a",
+        accept_typ="at+jwt",
+        now=1000000,
+        leeway_s=30,
+        max_ttl_s=300,
+    )
+    assert_equal(verify_jwt(token, verifier, policy).subject, "user-1")
 ```

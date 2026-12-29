@@ -12,28 +12,7 @@ Path("sales.csv").write_text(
     "north,ink,9\n"
 )
 
-# SQL PIVOT: one column per listed product, one output row per region.
-with komira.Session() as s:
-    s.register_csv("sales", "sales.csv")
-    wide = s.sql(
-        "SELECT * FROM sales PIVOT (sum(amount) FOR product IN ('pen', 'ink'))"
-        " ORDER BY region"
-    )
-    sql_pivot = wide.to_arrow().to_pylist()
-    print(sql_pivot)
-
-    # The same table with one conditional sum per new column; ELSE 0 turns
-    # a missing pair into 0.
-    wide = s.sql(
-        "SELECT region,"
-        " sum(CASE WHEN product = 'pen' THEN amount ELSE 0 END) AS pen,"
-        " sum(CASE WHEN product = 'ink' THEN amount ELSE 0 END) AS ink"
-        " FROM sales GROUP BY region ORDER BY region"
-    )
-    sql_filled = wide.to_arrow().to_pylist()
-    print(sql_filled)
-
-# polars-shaped: the same conditional sums with when/then/otherwise.
+# polars-shaped: one conditional sum per new column with when/then/otherwise.
 pen = pl.when(pl.col("product") == "pen").then(pl.col("amount")).otherwise(0)
 ink = pl.when(pl.col("product") == "ink").then(pl.col("amount")).otherwise(0)
 wide = (
@@ -46,14 +25,22 @@ wide = (
 polars_rows = wide.to_arrow().to_pylist()
 print(polars_rows)
 
-# pandas-shaped: pivot_table(index, columns, values, aggfunc) is the PIVOT
-# statement; a pair that never occurs is missing, or fill_value where given.
+# pandas-shaped: pivot_table(index, columns, values, aggfunc) makes one column
+# per product; a pair that never occurs is missing, or fill_value where given.
 # It runs one small query at the call to find the distinct products.
 df = komira.read_csv("sales.csv")
 table = df.pivot_table(index="region", columns="product", values="amount", aggfunc="sum")
-assert table.materialize().to_arrow().to_pylist() == sql_pivot
+table_rows = table.materialize().to_arrow().to_pylist()
+print(table_rows)
+assert table_rows == [
+    {"region": "east", "pen": 10, "ink": 5},
+    {"region": "north", "pen": None, "ink": 9},
+    {"region": "west", "pen": 10, "ink": None},
+]
 filled = df.pivot_table(index="region", columns="product", values="amount", aggfunc="sum", fill_value=0)
-assert filled.materialize().to_arrow().to_pylist() == sql_filled
+filled_rows = filled.materialize().to_arrow().to_pylist()
+print(filled_rows)
+assert filled_rows == polars_rows
 
 # polars-shaped: LazyFrame.pivot is given the new columns' values, so it
 # runs no query; a pair that never occurs sums to 0.

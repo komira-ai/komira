@@ -10,11 +10,10 @@ The worker is started as the runner starts it and driven through the protocol:
 answer is compared with the reference's `answers.json` entry by the runner's
 rules (lane_compare.py): the rows as a multiset, in the ORDER BY's order when
 the query has one, ints and text exact, floats within the tolerance, decimals
-as floats for `compare: values`, and for `compare: typed` the declared types
-too.
+as floats for `compare: values`.
 
-pandas and polars answer every key. komira may refuse a query (the engine's
-refusal, `refused` with its token) or fail while running it (`exec_fail`, an
+pandas and polars answer every key. komira may refuse a frame (the engine's
+or the frame's refusal, `refused` with its token) or fail while running it (`exec_fail`, an
 execution error of the engine): the runner records those as UNSUPPORTED and
 EXEC_FAIL, the results of the benchmark, so here they are printed and do not
 fail the test, which holds the lane, not the engine's coverage. A wrong
@@ -81,7 +80,7 @@ def main(argv):
         prepared = worker.request(lane_harness.prepare_request(tables, THREADS, MEMORY_LIMIT_BYTES))
         assert prepared["reply"] == "prepared", prepared
         assert prepared["lane"] == "python" and prepared["library"] == library, prepared
-        assert prepared["compare"] == ("typed" if library == "komira" else "values"), prepared
+        assert prepared["compare"] == "values", prepared
         mode = prepared["compare"]
         for key in corpus_keys.KEYS:
             if lane_harness.dataset_of(key) != dataset:
@@ -107,7 +106,7 @@ def main(argv):
     failing = ["{}: {}".format(k, d) for k, v, d in results if v == "FAIL"]
     assert not failing, "{} keys fail: {}".format(len(failing), "; ".join(failing))
     if library != "komira":
-        assert refused == 0, "pandas and polars answer every key"
+        assert refused == 0 and failed_running == 0, "pandas and polars answer every key"
 
 
 def corpus_queries(directory):

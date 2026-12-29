@@ -30,8 +30,10 @@
 
 from std.testing import assert_equal, assert_true, assert_false
 
-from async_rt.ops.waker_sink import NoopSink, WakerSink
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.per_core_reactor import per_core_reactor
 from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
+from async_rt.reactor.reactor_handle import ReactorHandle
 from async_rt.runtime.suspendable_handler import (
     HandlerStepResult,
     SuspendableHandler,
@@ -79,11 +81,11 @@ struct _ParkThenDoneHandler(Movable, Deinitable, SuspendableHandler):
         self._step = _PH_INIT
         self._who = who^
 
-    def step[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> HandlerStepResult[_ToyResp]:
+    def step[RH: ReactorHandle](
+        mut self, mut reactor: RH
+    ) raises -> HandlerStepResult[_ToyResp]:
         if self._step == _PH_INIT:
-            var op = reactor.alloc_op_id()
+            var op = per_core_reactor(reactor).alloc_op_id()
             self._step = _PH_AWAIT
             return HandlerStepResult[_ToyResp].parked(op)
         return HandlerStepResult[_ToyResp].done(
@@ -101,9 +103,9 @@ struct _DoneHandler(Movable, Deinitable, SuspendableHandler):
     def __init__(out self, var tag: String):
         self._tag = tag^
 
-    def step[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> HandlerStepResult[_ToyResp]:
+    def step[RH: ReactorHandle](
+        mut self, mut reactor: RH
+    ) raises -> HandlerStepResult[_ToyResp]:
         return HandlerStepResult[_ToyResp].done(
             _ToyResp(201, String("done:") + self._tag)
         )
@@ -119,9 +121,9 @@ struct _ErrHandler(Movable, Deinitable, SuspendableHandler):
     def __init__(out self, var msg: String):
         self._msg = msg^
 
-    def step[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> HandlerStepResult[_ToyResp]:
+    def step[RH: ReactorHandle](
+        mut self, mut reactor: RH
+    ) raises -> HandlerStepResult[_ToyResp]:
         return HandlerStepResult[_ToyResp].error(String("boom:") + self._msg)
 
 
@@ -138,11 +140,11 @@ struct _EmitHandler(Movable, Deinitable, SuspendableHandler):
     def __init__(out self, var tag: String):
         self._tag = tag^
 
-    def step[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> HandlerStepResult[_ToyResp]:
+    def step[RH: ReactorHandle](
+        mut self, mut reactor: RH
+    ) raises -> HandlerStepResult[_ToyResp]:
         # EMIT(chunk, op_id) — a stream chunk + a generic biased resume op_id.
-        var op = reactor.alloc_op_id()
+        var op = per_core_reactor(reactor).alloc_op_id()
         return HandlerStepResult[_ToyResp].emit(
             _ToyResp(206, String("chunk:") + self._tag), op
         )
@@ -161,9 +163,9 @@ struct _UnknownKindHandler(Movable, Deinitable, SuspendableHandler):
     def __init__(out self, var tag: String):
         self._tag = tag^
 
-    def step[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> HandlerStepResult[_ToyResp]:
+    def step[RH: ReactorHandle](
+        mut self, mut reactor: RH
+    ) raises -> HandlerStepResult[_ToyResp]:
         # A poisoned result: a kind value no arm matches. The exhaustive switch
         # MUST route it to the default (safe ERR) arm — NOT silently deliver it.
         return HandlerStepResult[_ToyResp](
