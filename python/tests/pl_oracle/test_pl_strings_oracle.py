@@ -21,6 +21,9 @@ dots, dollars, backslashes, repeated matches and no match. Covered:
 - `replace` changes the first match only and `replace_all` every match, of a
   regular expression, with groups referred to as `$1` and `${2}`, `$0`, `$$` and
   a group the pattern does not have; a backslash in the value is itself;
+- a pattern with no ASCII punctuation is read as text, and so is its value
+  (`$1`, `$0` and `$$` stay as written), where a pattern with one (`(?:a)`,
+  `[a]`) reads `$$` as a dollar;
 - `literal=True` reads neither the pattern (`.` and `$` are themselves) nor the
   value (`$1` is itself), for the first match and for every match;
 - a pattern that matches no row leaves every row as it is.
@@ -126,6 +129,18 @@ REPLACES = [
             P.col("r").str.replace("(a)", "[$3]").alias("missing_group"),
             P.col("r").str.replace("b", "\\").alias("backslash"),
             P.col("r").str.replace_all("\\$", "USD").alias("escaped_dollar"),
+        ),
+    ),
+    (
+        "replace_by_a_pattern_without_punctuation_reads_the_value_as_text",
+        lambda P, lf: lf.select(
+            "id",
+            P.col("r").str.replace("a", "$1").alias("group"),
+            P.col("r").str.replace_all("a", "$0").alias("whole"),
+            P.col("r").str.replace("1", "$$x").alias("dollars"),
+            P.col("r").str.replace_all("ab", "\\$").alias("backslash"),
+            P.col("r").str.replace("(?:a)", "$$").alias("punctuated"),
+            P.col("r").str.replace_all("[a]", "$$").alias("class"),
         ),
     ),
     (

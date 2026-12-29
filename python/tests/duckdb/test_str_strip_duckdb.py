@@ -1,8 +1,10 @@
 """The pandas-shaped `Series.str.strip`, `lstrip` and `rstrip` on the real
 libkomira, held to Python's `str.strip`, `str.lstrip` and `str.rstrip`, which
 pandas applies to each value, and to DuckDB's `trim(s, chars)`, `ltrim` and
-`rtrim`, over one Parquet file pyarrow writes here; the SQL `trim(s, chars)` of
-a komira `Session` is held to DuckDB's too (`str_strip_duckdb_test`, CPython 3.13).
+`rtrim`, over one Parquet file pyarrow writes here (`str_strip_duckdb_test`,
+CPython 3.13). The SQL `trim(s, chars)`, `ltrim` and `rtrim` of komira are held
+to DuckDB's by the conformance corpus's `scalar_fn` cases `trim_chars`,
+`ltrim_chars` and `rtrim_chars`.
 
 The file's `s` holds spaces, a tab, a newline, a vertical tab, a form feed, a
 carriage return, a non-breaking space, an ideographic space, U+001C and U+001F
@@ -18,10 +20,7 @@ Covered:
   two-byte character it removes that character and no other with its first
   byte; `to_strip=""` removes nothing;
 - the same programs as DuckDB `trim(s, chars)`, `ltrim` and `rtrim` give the same
-  answers;
-- SQL: `trim(s, 'xy')`, `ltrim(s, 'xy')` and `rtrim(s, 'xy')` of a komira
-  session equal DuckDB's, and `trim(s)` still removes spaces only, as DuckDB's
-  does.
+  answers.
 
     test_str_strip_duckdb.py --lib-dir <dir> --runtime-dir <dir>
 """
@@ -121,23 +120,6 @@ def test_strip_lstrip_and_rstrip_equal_python_and_duckdb(path):
     print("str strip duckdb: {} programs equal Python's and DuckDB's answers".format(count))
 
 
-def test_sql_trim_of_a_set_equals_duckdb_and_trim_of_one_argument_is_spaces_only(path):
-    import duckdb
-
-    con = duckdb.connect()
-    con.execute("CREATE VIEW t AS SELECT * FROM read_parquet({})".format(sql_text(path)))
-    query = (
-        "SELECT n, trim(s) AS a, trim(s, 'xy') AS b, ltrim(s, 'xy') AS c, rtrim(s, 'xy') AS d, "
-        "trim(s, ' é') AS e, ltrim(s) AS f, rtrim(s) AS g FROM t ORDER BY n"
-    )
-    want = [tuple(row) for row in con.execute(query).fetchall()]
-    with komira.Session() as session:
-        session.register_parquet("t", path)
-        got = [tuple(row.values()) for row in session.sql(query).to_arrow().to_pylist()]
-    assert got == want, (got, want)
-    assert want[1][1] == "\thi\n", "trim(s) of one argument removes spaces only"
-
-
 def main(args):
     lib_dir = os.path.abspath(args[args.index("--lib-dir") + 1])
     test_the_file_holds_the_strings_the_cases_need()
@@ -146,7 +128,6 @@ def main(args):
     with tempfile.TemporaryDirectory() as work:
         path = write_data(os.path.join(work, "strings.parquet"))
         test_strip_lstrip_and_rstrip_equal_python_and_duckdb(path)
-        test_sql_trim_of_a_set_equals_duckdb_and_trim_of_one_argument_is_spaces_only(path)
 
 
 if __name__ == "__main__":

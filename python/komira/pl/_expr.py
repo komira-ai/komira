@@ -1093,6 +1093,8 @@ class ExprStringNameSpace:
                 "which the engine counts in bytes and polars in characters: give a pattern that matches at least "
                 "one character"
             )
+        # polars reads a pattern with no ASCII punctuation, and its value, as text.
+        literal = literal or _text.polars_reads_as_text(pattern)
         if literal and every:
             return self._expr._unary(lambda a, s: StringFnN("replace", (a, Lit(pattern), Lit(value))))
         if literal:
@@ -1108,7 +1110,9 @@ class ExprStringNameSpace:
         syntax without backreferences or lookaround, matched over bytes, the
         dialect pandas' `str.replace(regex=True)` takes), or the text itself
         with `literal=True`. In `value`, `$1` or `${1}` is group 1, `$0` the
-        whole match and `$$` a `$`; with `literal=True` it is the text itself."""
+        whole match and `$$` a `$`; with `literal=True` it is the text itself.
+        As in polars, a pattern with no ASCII punctuation is read as the text
+        itself, and so is its value: `replace("a", "$$")` writes `$$`."""
         verb = "str.replace"
         if isinstance(n, builtins.bool) or not isinstance(n, builtins.int):
             raise TypeError(f"{verb}: n must be an int, not {type(n).__name__}")

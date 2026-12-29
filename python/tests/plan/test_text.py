@@ -10,7 +10,10 @@ library. Checked:
   and refuses a named group, a group past 9 and a pattern whose groups
   cannot be counted, each by its full message, and reads a digit outside
   ASCII as no group number;
-- `matches_empty` is true of exactly the patterns that match the empty string.
+- `matches_empty` is true of exactly the patterns that match the empty string;
+- `polars_reads_as_text` is true of a pattern with no ASCII punctuation
+  (letters, digits, spaces, a tab, characters outside ASCII) and false of one
+  with any.
 
     test_text.py
 """
@@ -63,6 +66,13 @@ def test_matches_empty_is_true_of_a_pattern_that_matches_the_empty_string_and_no
         assert not _text.matches_empty(pattern), pattern
     # a pattern Python's re cannot read is left to the engine
     assert not _text.matches_empty("(a")
+
+
+def test_polars_reads_as_text_a_pattern_without_ascii_punctuation():
+    for pattern in ("a", "ab", "a b", "é1", "日本", "a\tb", " "):
+        assert _text.polars_reads_as_text(pattern), pattern
+    for pattern in ("a.", "(a)", "a_b", "a-b", "\\", "$", "a~", "'", "`"):
+        assert not _text.polars_reads_as_text(pattern), pattern
 
 
 def test_polars_replacement_reads_dollars_as_polars_and_a_backslash_as_itself():

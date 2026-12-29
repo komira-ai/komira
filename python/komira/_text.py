@@ -22,7 +22,8 @@ and `strpos` (`StringFnN`), a CASE (`When`), and the regular expressions
 - `partition` gives the text before the first separator, the separator and
   the text after it, or the string and two empty strings.
 - `matches_empty` says whether a regular expression matches the empty
-  string, and `polars_replacement` writes a polars replacement string (`$1`,
+  string, `polars_reads_as_text` whether polars reads a pattern and its
+  value as text, and `polars_replacement` writes a polars replacement string (`$1`,
   `${1}`, `$$`) in the engine's spelling (`\\1`, a literal `$`, `\\\\` for a
   backslash), for polars' `str.replace` and `str.replace_all`.
 
@@ -34,6 +35,7 @@ terminal when its input is an expression.
 from __future__ import annotations
 
 import re
+import string
 
 from . import _ops
 from ._errors import UnsupportedOperation
@@ -46,6 +48,7 @@ __all__ = [
     "literal_pattern",
     "matches_empty",
     "partition",
+    "polars_reads_as_text",
     "polars_replacement",
     "split_list",
     "split_pieces",
@@ -169,6 +172,15 @@ def matches_empty(pattern: str) -> bool:
         return re.compile(pattern).fullmatch("") is not None
     except re.error:
         return False
+
+
+def polars_reads_as_text(pattern: str) -> bool:
+    """Does polars' `str.replace` or `str.replace_all` read `pattern` as the
+    text itself? It does when the pattern holds no ASCII punctuation
+    (`string.punctuation`), and then it reads the value as text too, so `$1`
+    and `$$` stay as written: `replace("a", "$$")` writes `$$`, where
+    `replace("(a)", "$$")` writes `$`."""
+    return not any(c in string.punctuation for c in pattern)
 
 
 def _group_count(pattern: str, verb: str) -> int:

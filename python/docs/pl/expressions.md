@@ -35,7 +35,9 @@ changes the first match of the pattern and `.str.replace_all(p, v)` every
 match. The pattern is a regular expression in the engine's dialect (RE2's
 syntax without backreferences or lookaround, matched over bytes), or the text
 itself with `literal=True`; in the value, `$1` and `${1}` are group 1, `$0` the
-whole match and `$$` a `$`. A named group, `n=` other than 1 and a pattern that
+whole match and `$$` a `$`. As in polars, a pattern with no ASCII punctuation
+is read as the text itself, and so is its value: `.str.replace("a", "$$")`
+writes `$$`. A named group, `n=` other than 1 and a pattern that
 matches the empty string (`""`, `x*`, `^`) raise `UnsupportedOperation`.
 `.str.concat` and `.str.join`, which join a column into one string, are
 refused by name. The verbs that run a regular expression (`strip_chars`,

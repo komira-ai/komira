@@ -517,6 +517,19 @@ def test_replace_is_the_first_match_and_replace_all_every_match():
     assert frame().select(kpl.col("g").str.replace_all("a", "b")).columns == ["g"]
 
 
+def test_a_pattern_without_ascii_punctuation_is_read_as_text_with_its_value():
+    g = c("g")
+    # polars reads "a" and its value "$$" as text: the value is not a replacement string
+    assert lowered(kpl.col("g").str.replace("a", "$$")) == Regexp("replace", g, "a", replacement="$$", flags="")
+    assert lowered(kpl.col("g").str.replace("é 1", "$1\\")) == Regexp(
+        "replace", g, "é 1", replacement="$1\\\\", flags=""
+    )
+    assert lowered(kpl.col("g").str.replace_all("ab", "$0")) == StringFnN("replace", (g, Lit("ab"), Lit("$0")))
+    # one ASCII punctuation character makes it a regular expression, and $$ a dollar
+    assert lowered(kpl.col("g").str.replace("(?:a)", "$$")) == Regexp("replace", g, "(?:a)", replacement="$", flags="")
+    assert lowered(kpl.col("g").str.replace_all("a_", "$$")) == Regexp("replace", g, "a_", replacement="$", flags="g")
+
+
 def test_replace_refusals_by_message():
     refused(
         lambda: kpl.col("g").str.replace("a", "b", n=2),
