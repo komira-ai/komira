@@ -1,9 +1,10 @@
 # =============================================================================
-# run_sql: GROUP BY one DATE32, BOOL or DECIMAL column answers like DuckDB
+# libkomira: GROUP BY one DATE32, BOOL or DECIMAL column answers like DuckDB
 # =============================================================================
 #
-# Covers: run_sql over a Parquet table of DATE32, BOOL, DECIMAL(12, 2),
-# DECIMAL(30, 4) and INT64 columns in six row groups: GROUP BY one DATE32, BOOL
+# Covers: the published libkomira, over a Parquet table of DATE32, BOOL,
+# DECIMAL(12, 2), DECIMAL(30, 4) and INT64 columns in six row groups: GROUP BY
+# one DATE32, BOOL
 # or DECIMAL column equals an oracle computed in the test (the NULL key is one
 # group; count(*), count(v) and sum(v) per group; the key keeps its type,
 # precision and scale; decimal keys past INT64 exact); min and max of dates and
@@ -14,9 +15,11 @@
 # Each test writes a Parquet table t(d DATE32, b BOOL, m DECIMAL(12, 2),
 # w DECIMAL(30, 4), v INT64) of 203 rows in row groups of 37 (six row groups,
 # so several morsels and several workers' partial tables), runs SQL text
-# through `run_sql` on a context of three workers, and compares the answer with
-# an oracle computed HERE by a loop over the same row functions (never from the
-# engine). The oracle follows DuckDB: the rows whose key is NULL form ONE group
+# bound in this process by komira_sql_door's `SqlDoor` and run through
+# libkomira (`komira_plan_stream`) on a session of three workers, and compares
+# the answer with an oracle computed HERE by a loop over the same row
+# functions (never from the engine). The oracle follows DuckDB: the rows whose
+# key is NULL form ONE group
 # of their own; count(*) counts the rows of a group, count(v) the rows whose v
 # is not NULL; sum(v) is DECIMAL(38, 0) here (DuckDB's HUGEINT) and is NULL for
 # a group with no non-NULL v. Group order is unspecified, so a group is found
@@ -70,12 +73,9 @@ from arrow.schema import (
 from parquet_writer.record_batch_writer import (
     write_record_batch_to_parquet_bytes,
 )
+from komira_sql_door import SqlDoor, only_batch
 from runtime_paths import test_tmpdir
 from scalar_arithmetic.decimal_arith import I128
-from sdk_exec.engine_catalog import register_parquet
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import SqlOutcome, run_sql
 
 comptime _ROWS = 203
 comptime _ROWS_PER_GROUP = 37
@@ -97,8 +97,8 @@ def _pow20() -> I128:
     return p
 
 
-def _new_context() raises -> EngineContext:
-    return EngineContext(EngineOptions(worker_count=3))
+def _new_context() raises -> SqlDoor:
+    return SqlDoor.open(workers=3)
 
 
 # The row functions. A `_*_class` is the row's key class, or -1 for a NULL key;
@@ -232,7 +232,7 @@ def _batch(all_null: Bool) raises -> RecordBatch:
     return rb.build(sb.build())
 
 
-def _register(mut ctx: EngineContext, name: String, all_null: Bool) raises:
+def _register(mut ctx: SqlDoor, name: String, all_null: Bool) raises:
     var path = test_tmpdir() + "/sql_group_keys_" + name + ".parquet"
     var bytes = write_record_batch_to_parquet_bytes(
         _batch(all_null), max_rows_per_rg=_ROWS_PER_GROUP
@@ -240,23 +240,19 @@ def _register(mut ctx: EngineContext, name: String, all_null: Bool) raises:
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
     fh.close()
-    register_parquet(ctx, "t_" + name, path)
+    ctx.register_parquet("t_" + name, path)
 
 
-def _run(mut ctx: EngineContext, sql: String) raises -> RecordBatch:
-    var out = run_sql(ctx, sql)
-    if out.refusal:
+def _run(mut ctx: SqlDoor, sql: String) raises -> RecordBatch:
+    var out = ctx.ask(sql)
+    if out.refused():
         assert_true(
             False,
-            "refused at "
-            + out.refusal.value().step
-            + ": "
-            + out.refusal.value().reason
-            + " -- "
-            + sql,
+            "refused at " + out.step + ": " + out.reason + " -- " + sql,
         )
-    assert_equal(len(out.batches), 1)
-    return out.batches.pop(0)
+    var table = out.table.take()
+    assert_equal(table.num_chunks(), 1)
+    return only_batch(table^)
 
 
 def _dec(ref batch: RecordBatch, col: Int, row: Int) raises -> I128:
