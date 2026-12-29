@@ -15,9 +15,9 @@
 # BLOCKING: every call blocks the calling thread until its reply has arrived or
 # its budget on the injected clock has run out. It waits on the socket's
 # readiness with a bounded park (`park_on_pending`) on the caller's reactor,
-# never on a count of attempts. A caller that owns both ends of a loopback connection in one
-# thread supplies a `WaitHook` that runs the peer instead; production code uses
-# `NoWaitHook`.
+# never on a count of attempts. A caller that owns both ends of a loopback
+# connection in one thread supplies a `WaitHook` that runs the peer instead;
+# production code uses `NoWaitHook`.
 #
 # PIPELINING is not used: each command is written and its reply read before the
 # next is written, whatever the server announces.
@@ -663,9 +663,13 @@ struct SmtpSession[S: IoStream, H: WaitHook, RT: Runtime](Movable):
             if reply.code == 334:
                 reply = self._exchange(reactor, payload, String("AUTH"))
         else:
-            reply = self._exchange(reactor, String("AUTH LOGIN"), String("AUTH"))
+            reply = self._exchange(
+                reactor, String("AUTH LOGIN"), String("AUTH")
+            )
             if reply.code == 334:
-                reply = self._exchange(reactor, base64_encode(ub), String("AUTH"))
+                reply = self._exchange(
+                    reactor, base64_encode(ub), String("AUTH")
+                )
                 if reply.code == 334:
                     reply = self._exchange(
                         reactor, base64_encode(pb), String("AUTH")

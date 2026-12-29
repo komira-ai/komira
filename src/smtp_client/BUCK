@@ -43,6 +43,7 @@ mojo_library(
         "tests/test_work_stealing_caller.mojo",
     ],
     test_deps = [
+        "//src/containers:containers",
         "//src/mail_auth:mail_auth",
         "//src/mail_store:mail_store",
         "//src/mail_tls:mail_tls",

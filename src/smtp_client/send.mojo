@@ -198,11 +198,12 @@ def connect_session[RT: Runtime, H: WaitHook](
 ) raises -> SmtpSession[TcpIoStream, H, RT]:
     """Connect to `config.host:config.port` on `reactor`, the caller's, and
     return the session over the plain TCP stream, before the greeting is read:
-    for a caller that sends several messages on one connection. It drives the steps itself
-    (`read_greeting`, `ehlo`, `starttls_command`, `upgrade_tls`, `ehlo`,
-    `authenticate`, `send`, `quit`), or hands the session to `send_via_session`
-    for one message. The session is plain whatever `config.security` says: for
-    implicit TLS call `upgrade_tls` on it before the greeting."""
+    for a caller that sends several messages on one connection. It drives the
+    steps itself (`read_greeting`, `ehlo`, `starttls_command`, `upgrade_tls`,
+    `ehlo`, `authenticate`, `send`, `quit`), or hands the session to
+    `send_via_session` for one message. The session is plain whatever
+    `config.security` says: for implicit TLS call `upgrade_tls` on it before
+    the greeting."""
     check_config(config)
     var stream = _dial[RT](reactor, config)
     return SmtpSession[TcpIoStream, H, RT](
@@ -255,10 +256,11 @@ def send_message[RT: Runtime](
 ) raises -> SendResult:
     """Connect to `config.host:config.port` on `reactor` (the caller's: a
     synchronous program passes the reactor of the `BlockingRuntime` it built),
-    secure the connection as `config.security` says, authenticate with `creds` (when given; they are not
-    kept), send `message` (a complete RFC 5322 message; line breaks are
-    normalised to CRLF and dot-stuffed) from `mail_from` (empty for a bounce) to
-    `recipients` (each `local@domain`, no angle brackets), and QUIT.
+    secure the connection as `config.security` says, authenticate with `creds`
+    (when given; they are not kept), send `message` (a complete RFC 5322
+    message; line breaks are normalised to CRLF and dot-stuffed) from
+    `mail_from` (empty for a bounce) to `recipients` (each `local@domain`, no
+    angle brackets), and QUIT.
 
     Returns the server's answer: see `SendResult`. Raises, with the kinds of
     `SmtpSession`, for everything that is not a server reply."""
