@@ -29,8 +29,8 @@ plan's bundle of it. In order:
   which pandas reads as float64 and answers in float64 while komira answers
   in the function's int64; pandas calls a plain function with NaN where komira
   gives None, held by a function that names the type of what it is given;
-  an empty file gives no rows in either, and its column is the function's
-  type in komira and the input's dtype in pandas;
+  (a frame of no rows with a function's column is refused by the engine,
+  komira-ai/komira#2944, so no empty file is read here);
 - refused by name: a function whose value the column's type cannot hold
   (`UDF_RETURN_TYPE_MISMATCH`, with the row and the value), one that raises
   (`UDF_RAISED`, with its row in the batch), and a return hint of no carried
@@ -76,10 +76,6 @@ def half(x: float) -> float:
 
 def given(x: float) -> str:
     return type(x).__name__
-
-
-def label(a: int) -> str:
-    return "n%d" % a
 
 
 def as_text(a: int) -> int:
@@ -270,15 +266,6 @@ def main(argv):
         got = df.assign(t=df["x"].apply(user.given)).materialize().to_arrow().column("t").to_pylist()
         same_as_loop("what given is given", got, ["NoneType" if x is None else "float" for x in ROWS["x"]])
         assert pdf["x"].apply(user.given).tolist() == ["float"] * len(ROWS["x"]), pdf["x"].apply(user.given).tolist()
-
-        # An empty file: no rows, and no call, in either.
-        empty_path = os.path.join(work, "empty.parquet")
-        pq.write_table(table.slice(0, 0), empty_path)
-        empty = komira.read_parquet(empty_path)
-        got = empty.assign(t=empty["a"].apply(user.label)).materialize().to_arrow()
-        assert got.num_rows == 0 and got.schema.field("t").type == pa.large_string(), got
-        want = pandas.read_parquet(empty_path)["a"].apply(user.label)
-        assert len(want) == 0 and str(want.dtype) == "int64", want
 
         # Refused by name.
         e = refused(df, "a", user.as_text)

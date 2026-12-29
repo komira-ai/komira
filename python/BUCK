@@ -507,6 +507,11 @@ wheel_install_test(
     python = "komira//third_party/python:cpython",
     wheels = [":komira_wheel", _PYARROW_WHL[""], _PROTOBUF_WHL] + _PANDAS_WHL,
     script = "komira//python/tests:test_series_apply_installed.py",
+    # The installer reads no environment marker and no post-release version
+    # (python-dateutil is 2.9.0.post0), so the install names every wheel it
+    # needs and skips the requirement check, as python/bench_lane's installs
+    # of the same wheels do.
+    skip_requirements = True,
 )
 
 # Object-store sources from the installed wheel on CPython 3.13

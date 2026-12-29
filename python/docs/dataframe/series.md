@@ -122,8 +122,9 @@ included, and komira builds the column `s.map(func)` builds:
 
 - The column's type is the function's return type; pandas infers its dtype
   from the values instead, so an int function of an int column with a missing
-  value is int64 here and float64 in pandas, and an empty Series keeps its own
-  dtype in pandas and takes the function's type here. A value the type cannot hold
+  value is int64 here and float64 in pandas. A frame of no rows with a
+  function's column fails when it runs (komira-ai/komira#2944), where pandas
+  gives an empty Series of the input's dtype. A value the type cannot hold
   fails the run with `UDF_RETURN_TYPE_MISMATCH`, naming the row and the value.
 - A plain function is given None for a missing value, where pandas gives NaN
   in a float column. A `komira.udf` gives a null for a null without a call
