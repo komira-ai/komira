@@ -41,6 +41,9 @@ struct ExtractField(ProtoEnum, Copyable, Movable, ImplicitlyCopyable):
     comptime EXTRACT_TRUNC_MICROSECOND: Int = 26
     comptime EXTRACT_DAYNAME: Int = 27
     comptime EXTRACT_MONTHNAME: Int = 28
+    comptime EXTRACT_EPOCH: Int = 29
+    comptime EXTRACT_EPOCH_MS: Int = 30
+    comptime EXTRACT_EPOCH_US: Int = 31
 
     def __eq__(self, other: Self) -> Bool:
         return self.value == other.value
@@ -110,6 +113,12 @@ struct ExtractField(ProtoEnum, Copyable, Movable, ImplicitlyCopyable):
             return String("EXTRACT_DAYNAME")
         elif self.value == 28:
             return String("EXTRACT_MONTHNAME")
+        elif self.value == 29:
+            return String("EXTRACT_EPOCH")
+        elif self.value == 30:
+            return String("EXTRACT_EPOCH_MS")
+        elif self.value == 31:
+            return String("EXTRACT_EPOCH_US")
         return String(self.value)
 
     @staticmethod
@@ -178,6 +187,12 @@ struct ExtractField(ProtoEnum, Copyable, Movable, ImplicitlyCopyable):
             return Self(27)
         if s == "EXTRACT_MONTHNAME":
             return Self(28)
+        if s == "EXTRACT_EPOCH":
+            return Self(29)
+        if s == "EXTRACT_EPOCH_MS":
+            return Self(30)
+        if s == "EXTRACT_EPOCH_US":
+            return Self(31)
         return Self(0)
 
     @staticmethod
@@ -239,6 +254,12 @@ struct ExtractField(ProtoEnum, Copyable, Movable, ImplicitlyCopyable):
             return True
         if s == "EXTRACT_MONTHNAME":
             return True
+        if s == "EXTRACT_EPOCH":
+            return True
+        if s == "EXTRACT_EPOCH_MS":
+            return True
+        if s == "EXTRACT_EPOCH_US":
+            return True
         return False
 
     @staticmethod
@@ -247,4 +268,4 @@ struct ExtractField(ProtoEnum, Copyable, Movable, ImplicitlyCopyable):
         vocabulary, for a refusal that says what IS accepted. ERROR PATH
         ONLY: it allocates.
         """
-        return String("EXTRACT_WIRE_UNSPECIFIED,EXTRACT_YEAR,EXTRACT_QUARTER,EXTRACT_MONTH,EXTRACT_DAY,EXTRACT_HOUR,EXTRACT_MINUTE,EXTRACT_SECOND,EXTRACT_DAYOFWEEK,EXTRACT_ISODOW,EXTRACT_DAYOFYEAR,EXTRACT_WEEK,EXTRACT_ISOYEAR,EXTRACT_YEARWEEK,EXTRACT_MILLISECOND,EXTRACT_MICROSECOND,EXTRACT_TRUNC_YEAR,EXTRACT_TRUNC_QUARTER,EXTRACT_TRUNC_MONTH,EXTRACT_TRUNC_WEEK,EXTRACT_TRUNC_DAY,EXTRACT_TRUNC_HOUR,EXTRACT_TRUNC_MINUTE,EXTRACT_TRUNC_SECOND,EXTRACT_TRUNC_MILLISECOND,EXTRACT_TRUNC_MICROSECOND,EXTRACT_DAYNAME,EXTRACT_MONTHNAME")
+        return String("EXTRACT_WIRE_UNSPECIFIED,EXTRACT_YEAR,EXTRACT_QUARTER,EXTRACT_MONTH,EXTRACT_DAY,EXTRACT_HOUR,EXTRACT_MINUTE,EXTRACT_SECOND,EXTRACT_DAYOFWEEK,EXTRACT_ISODOW,EXTRACT_DAYOFYEAR,EXTRACT_WEEK,EXTRACT_ISOYEAR,EXTRACT_YEARWEEK,EXTRACT_MILLISECOND,EXTRACT_MICROSECOND,EXTRACT_TRUNC_YEAR,EXTRACT_TRUNC_QUARTER,EXTRACT_TRUNC_MONTH,EXTRACT_TRUNC_WEEK,EXTRACT_TRUNC_DAY,EXTRACT_TRUNC_HOUR,EXTRACT_TRUNC_MINUTE,EXTRACT_TRUNC_SECOND,EXTRACT_TRUNC_MILLISECOND,EXTRACT_TRUNC_MICROSECOND,EXTRACT_DAYNAME,EXTRACT_MONTHNAME,EXTRACT_EPOCH,EXTRACT_EPOCH_MS,EXTRACT_EPOCH_US")

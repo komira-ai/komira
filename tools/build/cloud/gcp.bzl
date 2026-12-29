@@ -150,6 +150,7 @@ load(
     "generate_proto_dir",
     "module_names_opt",
     "proto_closure",
+    "proto_inputs",
     "select_generated",
     "stage_proto_srcs",
 )
@@ -233,7 +234,10 @@ def _gcp_client_gen_impl(ctx):
     return [
         DefaultInfo(
             default_output = gen_dir,
-            sub_targets = {"proto": [DefaultInfo(default_output = tree)]} |
+            sub_targets = {
+                              "inputs": proto_inputs(ctx, trees, generate),
+                              "proto": [DefaultInfo(default_output = tree)],
+                          } |
                           {f: [DefaultInfo(default_output = gen_dir.project(f))] for f in files},
         ),
         ProtoSrcsInfo(trees = trees, import_paths = own_paths + dep_paths),

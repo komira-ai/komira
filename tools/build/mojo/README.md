@@ -1024,7 +1024,8 @@ load("@komira//tools/build/mojo:proto.bzl", "mojo_db_proto_library", "proto_srcs
 
 `mojo_db_proto_library(name, srcs, outs, deps, proto_deps, import_prefix)`
 runs protoc with `protoc-gen-mojo-db` instead, and precompiles its output the
-same way. For each message of `srcs` annotated `(komira.db.table)` the plugin
+same way. It is two targets, as the welded form is: `<name>_gen`, the generation,
+and `<name>`, a `mojo_library` over its files with no tests of its own. For each message of `srcs` annotated `(komira.db.table)` the plugin
 writes a struct implementing `db.DbStorable` (column names and
 logical types, `to_row`/`from_row`, `insert_sql`, CREATE TABLE statements)
 into `<stem>_db.mojo`; a `.proto` with no table gets no file, so `outs` states
