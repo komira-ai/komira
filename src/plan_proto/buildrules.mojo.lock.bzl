@@ -387,7 +387,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_enum_numbers_functions.mojo", "sha256": "8216df1dfc25f66c5d63573c40e8b6a6e6aebd622965fbec41ffd2a1249f3785"}
+        {"path": "src/plan_proto/tests/test_plan_enum_numbers_functions.mojo", "sha256": "c59e8bbdfb147504eb557b846cb4faf19fc283d6f566882968c531c36d0936f3"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -894,7 +894,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_enum_numbers_functions.mojo", "sha256": "8216df1dfc25f66c5d63573c40e8b6a6e6aebd622965fbec41ffd2a1249f3785"}
+        {"path": "src/plan_proto/tests/test_plan_enum_numbers_functions.mojo", "sha256": "c59e8bbdfb147504eb557b846cb4faf19fc283d6f566882968c531c36d0936f3"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -1398,7 +1398,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_enum_numbers_functions.mojo", "sha256": "8216df1dfc25f66c5d63573c40e8b6a6e6aebd622965fbec41ffd2a1249f3785"}
+        {"path": "src/plan_proto/tests/test_plan_enum_numbers_functions.mojo", "sha256": "c59e8bbdfb147504eb557b846cb4faf19fc283d6f566882968c531c36d0936f3"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
