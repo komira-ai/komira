@@ -52,8 +52,9 @@
 # nothing staged is left; the abort's own failure is not raised over the
 # error that caused it.
 #
-# THE USER METADATA of a `put` rides on the request that begins the object:
-# the PutObject, or the CreateMultipartUpload of an upload (s3_metadata.mojo).
+# THE USER METADATA AND THE CONTENT TYPE of a `put` ride on the request that
+# begins the object: the PutObject, or the CreateMultipartUpload of an upload
+# (s3_metadata.mojo; the content type as its `Content-Type`).
 #
 # ONE ATTEMPT. Each request is sent once (aws_core's streaming transport
 # retries nothing, aws_stream.mojo): a failure raises, and the caller sends
@@ -131,13 +132,13 @@ from objectstore.refined_store import (
     resolve_window,
 )
 from objectstore.types import GetRange, ObjectMeta, StoreError, WritePrecondition
-from objectstore.user_metadata import UserMetadata
+from objectstore.user_metadata import ContentType, UserMetadata
 
 from .config import S3Config, S3StreamConfig
 from .errors import s3_malformed, s3_send_error, s3_store_error, s3_transport_error, s3_write_error
 from .ranges import s3_offset_range_header, s3_parse_content_range, s3_suffix_range_header
 from .request_headers import s3_request_headers
-from .s3_metadata import s3_metadata_field
+from .s3_metadata import s3_content_type_field, s3_metadata_field
 from .store import S3Store, S3_MAX_PART_NUMBER
 from .trust import _S3Dial
 
@@ -578,11 +579,13 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         mut body: B,
         sha256: Optional[Array[UInt8, 32]] = None,
         metadata: UserMetadata = UserMetadata(),
+        content_type: Optional[ContentType] = None,
     ) raises -> ObjectMeta:
         """`body` written as the object `key` under `precond` (module
         header): one PutObject when it ends before the pieces are full, a
         multipart upload of parts of `part_pieces * piece_bytes` when it
-        does not; either carries `metadata` as the object's user metadata.
+        does not; either carries `metadata` as the object's user metadata
+        and `content_type`, when it is set, as its `Content-Type`.
         Returns the new object's size and ETag. With `sha256`, the
         body must hash to it (module header, THE CHECKSUM): a body that does
         not raises BAD_DIGEST and nothing is stored."""
@@ -592,8 +595,10 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         self._pieces_ready()
         var drawn = self._fill(chunk_bytes, body, String("PutObject") + where)
         if drawn[1]:
-            return self._put_object(store, bucket, key, drawn[0], conditions, precond, sha256, metadata)
-        var upload = self._create_upload(store, bucket, key, precond, metadata)
+            return self._put_object(
+                store, bucket, key, drawn[0], conditions, precond, sha256, metadata, content_type
+            )
+        var upload = self._create_upload(store, bucket, key, precond, metadata, content_type)
         # The whole body's hash, kept only when the caller named one.
         var whole = Sha256()
         try:
@@ -638,13 +643,16 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         precond: WritePrecondition,
         sha256: Optional[Array[UInt8, 32]],
         metadata: UserMetadata,
+        content_type: Optional[ContentType],
     ) raises -> ObjectMeta:
         """One PutObject of the first `length` bytes of the pieces, carrying
-        their SHA-256 as its checksum, or `sha256` when it is set, and
-        `metadata` as the object's user metadata."""
+        their SHA-256 as its checksum, or `sha256` when it is set,
+        `metadata` as the object's user metadata, and `content_type`, when it
+        is set, as its `Content-Type`."""
         var op = String("PutObject")
         var input = S3PutObjectRequest(bucket, key)
         input.metadata = s3_metadata_field(metadata)
+        input.content_type = s3_content_type_field(content_type)
         var unused = Sha256()
         var digest = _sha256_of(Span(self._pieces), length, unused, False)
         if sha256:
@@ -682,13 +690,16 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         key: String,
         precond: WritePrecondition,
         metadata: UserMetadata,
+        content_type: Optional[ContentType],
     ) raises -> String:
         """CreateMultipartUpload whose parts carry SHA-256 checksums, of an
-        object with `metadata`: the UploadId of the upload."""
+        object with `metadata` and, when it is set, `content_type`: the
+        UploadId of the upload."""
         var op = String("CreateMultipartUpload")
         var input = S3CreateMultipartUploadRequest(bucket, key)
         input.set_checksum_algorithm(String("SHA256"))
         input.metadata = s3_metadata_field(metadata)
+        input.content_type = s3_content_type_field(content_type)
         var req = build_create_multipart_upload_request(input)
         var resp = _send_streamed(
             self._transport,
