@@ -14,7 +14,6 @@ broker_coordinator	starts a private BlockingRuntime inside a call; takes the rea
 db_postgres	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 db_source_postgres	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 gcp_core	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
-gcp_fcm	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 gcp_firestore	names PerCoreAsyncRuntime (step 14) and starts a private BlockingRuntime inside a call (step 15)
 gcp_monitoring	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 gcp_wif	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
@@ -29,7 +28,5 @@ objectstore_gcs	names PerCoreAsyncRuntime; becomes generic over [RT: Runtime] in
 oci	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 relay_sdk	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 secrets_azure	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
-secrets_conjur	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 smtp_client	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 webpush	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
-wns	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
