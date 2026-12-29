@@ -52,5 +52,8 @@ mojo_library(
         "tests/test_wns_provider.mojo",
         "tests/test_wns_work_stealing.mojo",
     ],
+    test_deps = [
+        "//src/containers:containers",
+    ],
     visibility = ["PUBLIC"],
 )
