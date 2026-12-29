@@ -1,3 +1,5 @@
+import os
+import sys
 from pathlib import Path
 
 import komira
@@ -28,3 +30,15 @@ lf = pl.scan_csv("items.csv").with_columns(
     (pl.col("price") * 2).alias("double_price"),
 )
 print(lf.sort("name").collect().to_arrow().to_pylist())
+
+# polars-shaped, a Python function of your own: map_elements calls it on each
+# value. It lives in a module of its own, which the engine's worker processes
+# import when the frame runs (a lambda is refused), so this program writes one.
+Path("pricing.py").write_text("def with_tax(price: float) -> float:\n    return round(price * 1.2, 2)\n")
+sys.path.insert(0, os.getcwd())
+from pricing import with_tax  # noqa: E402
+
+taxed = pl.scan_csv("items.csv").with_columns(
+    pl.col("price").map_elements(with_tax, return_dtype="float64").alias("with_tax")
+)
+print(taxed.columns, taxed.collect_schema()["with_tax"])
