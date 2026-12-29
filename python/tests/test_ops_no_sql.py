@@ -437,6 +437,7 @@ def test_the_source_scan_reads_every_file_of_komira_pl():
         "_frame.py",
         "_group.py",
         "_join.py",
+        "_map.py",
         "_names.py",
         "_pivot.py",
         "_schema.py",

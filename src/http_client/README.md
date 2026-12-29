@@ -60,90 +60,96 @@ Parse a URL and write the request head the client sends. `Host`,
 `User-Agent` and `Content-Length` are added unless the caller set them, and
 header names go out lowercase:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_raises, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_raises, assert_true
 from http_client import HeaderMap, Url, method_get, serialize_request_head
 
-var url = Url.parse("https://api.example.com:8443/v1/items?limit=10")
-assert_true(url.is_https())
-assert_equal(url.host, "api.example.com")
-assert_equal(Int(url.effective_port()), 8443)
-assert_equal(url.request_target(), "/v1/items?limit=10")
-assert_equal(Url.parse("http://example.com/").authority(), "example.com")
 
-var headers = HeaderMap()
-headers.append("Accept", "application/json")
-assert_equal(headers.get("accept").value(), "application/json")  # any case
+def main() raises:
+    var url = Url.parse("https://api.example.com:8443/v1/items?limit=10")
+    assert_true(url.is_https())
+    assert_equal(url.host, "api.example.com")
+    assert_equal(Int(url.effective_port()), 8443)
+    assert_equal(url.request_target(), "/v1/items?limit=10")
+    assert_equal(Url.parse("http://example.com/").authority(), "example.com")
 
-var head = List[UInt8]()
-serialize_request_head(method_get(), url, headers, 0, head)
-var text = String()
-for i in range(len(head)):
-    text += chr(Int(head[i]))
-assert_equal(
-    text,
-    "GET /v1/items?limit=10 HTTP/1.1\r\n"
-    + "Host: api.example.com:8443\r\n"
-    + "User-Agent: komira-http/1.0\r\n"
-    + "Content-Length: 0\r\n"
-    + "accept: application/json\r\n\r\n",
-)
+    var headers = HeaderMap()
+    headers.append("Accept", "application/json")
+    assert_equal(headers.get("accept").value(), "application/json")  # any case
 
-with assert_raises():
-    _ = Url.parse("not a url")
+    var head = List[UInt8]()
+    serialize_request_head(method_get(), url, headers, 0, head)
+    var text = String()
+    for i in range(len(head)):
+        text += chr(Int(head[i]))
+    assert_equal(
+        text,
+        "GET /v1/items?limit=10 HTTP/1.1\r\n"
+        + "Host: api.example.com:8443\r\n"
+        + "User-Agent: komira-http/1.0\r\n"
+        + "Content-Length: 0\r\n"
+        + "accept: application/json\r\n\r\n",
+    )
+
+    with assert_raises():
+        _ = Url.parse("not a url")
 ```
 
 Parse a response head as it arrives, and the retry rule for methods:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from http_client import ResponseParseLimits, parse_response_head
 from http_client import is_idempotent_method, method_get, method_post, method_put
 
-def wire(text: String) -> List[UInt8]:
-    var bytes = text.as_bytes()
-    var out = List[UInt8]()
-    for i in range(len(bytes)):
-        out.append(bytes[i])
-    return out^
 
-var partial = wire("HTTP/1.1 200 OK\r\nContent-Ty")
-assert_true(parse_response_head(Span(partial), ResponseParseLimits.defaults()).is_need_more())
+def main() raises:
+    def wire(text: String) -> List[UInt8]:
+        var bytes = text.as_bytes()
+        var out = List[UInt8]()
+        for i in range(len(bytes)):
+            out.append(bytes[i])
+        return out^
 
-var full = wire("HTTP/1.1 404 Not Found\r\nContent-Type: text/plain\r\nContent-Length: 9\r\n\r\nnot found")
-var response = parse_response_head(Span(full), ResponseParseLimits.defaults())
-assert_true(response.is_ok())
-assert_equal(Int(response.status), 404)
-assert_equal(response.reason, "Not Found")
-assert_equal(response.content_length, 9)
-assert_false(response.is_chunked)
-assert_equal(response.headers.get("content-type").value(), "text/plain")
-assert_equal(len(full) - response.headers_end_off, 9)  # the body
+    var partial = wire("HTTP/1.1 200 OK\r\nContent-Ty")
+    assert_true(parse_response_head(Span(partial), ResponseParseLimits.defaults()).is_need_more())
 
-assert_true(is_idempotent_method(method_get()))
-assert_true(is_idempotent_method(method_put()))
-assert_false(is_idempotent_method(method_post()))
+    var full = wire("HTTP/1.1 404 Not Found\r\nContent-Type: text/plain\r\nContent-Length: 9\r\n\r\nnot found")
+    var response = parse_response_head(Span(full), ResponseParseLimits.defaults())
+    assert_true(response.is_ok())
+    assert_equal(Int(response.status), 404)
+    assert_equal(response.reason, "Not Found")
+    assert_equal(response.content_length, 9)
+    assert_false(response.is_chunked)
+    assert_equal(response.headers.get("content-type").value(), "text/plain")
+    assert_equal(len(full) - response.headers_end_off, 9)  # the body
+
+    assert_true(is_idempotent_method(method_get()))
+    assert_true(is_idempotent_method(method_put()))
+    assert_false(is_idempotent_method(method_post()))
 ```
 
 Read a 206's `Content-Range` and check it against the range that was asked
 for. Each malformed form is refused with a message that names what is wrong:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_raises -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_raises
 from http_client import check_partial, parse_content_range
 
-var answered = parse_content_range("bytes 10-13/100")
-assert_equal(answered.first, 10)
-assert_equal(answered.last, 13)
-assert_equal(answered.total, 100)
-assert_equal(parse_content_range("bytes 0-0/*").total, -1)  # length unknown
 
-check_partial(10, 13, answered, 4)  # asked `bytes=10-13`, four bytes came
-check_partial(10, 13, parse_content_range("bytes 10-11/12"), 2)  # the file ended first
-with assert_raises(contains="starts at byte 9, not the 10 asked for"):
-    check_partial(10, 13, parse_content_range("bytes 9-12/100"), 4)
-with assert_raises(contains="has no '/length'"):
-    _ = parse_content_range("bytes 0-1")
+def main() raises:
+    var answered = parse_content_range("bytes 10-13/100")
+    assert_equal(answered.first, 10)
+    assert_equal(answered.last, 13)
+    assert_equal(answered.total, 100)
+    assert_equal(parse_content_range("bytes 0-0/*").total, -1)  # length unknown
+
+    check_partial(10, 13, answered, 4)  # asked `bytes=10-13`, four bytes came
+    check_partial(10, 13, parse_content_range("bytes 10-11/12"), 2)  # the file ended first
+    with assert_raises(contains="starts at byte 9, not the 10 asked for"):
+        check_partial(10, 13, parse_content_range("bytes 9-12/100"), 4)
+    with assert_raises(contains="has no '/length'"):
+        _ = parse_content_range("bytes 0-1")
 ```
 
 A body read in pieces. The window is made once, with a fixed number of
@@ -152,50 +158,50 @@ lent out the next read is refused until one comes back. The body here is
 hand-built over a scripted stream, with the deadline the client stamps on
 every body it builds; a real one comes from `HttpClient.send`:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_false, assert_raises
 from async_rt.cancellation.token import CancellationToken
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from clock import now_ns
 from http_core.transport.scripted import ScriptedStream
--->
-```mojo
 from http_client import BodyPieceReader, BodyPieceWindow, RecvRingBody
 
-var wire = List[UInt8]()
-for i in range(2500):
-    wire.append(UInt8(i % 256))
-var body = RecvRingBody[ScriptedStream].new_content_length(
-    ScriptedStream.from_read_script(wire^),
-    cl_total=2500,
-    pre_body_bytes=List[UInt8](),
-    max_body_bytes=1024,  # smaller than the body: pieces need no cap
-)
-body.set_deadline_us(Int(now_ns() // 1000) + 60_000_000)
-var reader = BodyPieceReader(body^)
-var window = BodyPieceWindow(pieces=2, piece_bytes=1000)
-var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
-ref reactor = rt.reactor()
-var token = CancellationToken.never()
 
-var first_got = reader.next_piece[BlockingRuntime[NoopSink]](window, reactor, token)
-var first = first_got.take()
-var second_got = reader.next_piece[BlockingRuntime[NoopSink]](window, reactor, token)
-var second = second_got.take()
-assert_equal(window.held(), 2)
-with assert_raises(contains="give one back"):
-    _ = reader.next_piece[BlockingRuntime[NoopSink]](window, reactor, token)
-assert_equal(len(first), 1000)
-assert_equal(first.bytes()[999], UInt8(999 % 256))
-window.give_back(first^)
-window.give_back(second^)
-var last_got = reader.next_piece[BlockingRuntime[NoopSink]](window, reactor, token)
-var last = last_got.take()
-assert_equal(len(last), 500)
-window.give_back(last^)
-assert_false(reader.next_piece[BlockingRuntime[NoopSink]](window, reactor, token))
-assert_equal(reader.delivered_bytes(), 2500)
+def main() raises:
+    var wire = List[UInt8]()
+    for i in range(2500):
+        wire.append(UInt8(i % 256))
+    var body = RecvRingBody[ScriptedStream].new_content_length(
+        ScriptedStream.from_read_script(wire^),
+        cl_total=2500,
+        pre_body_bytes=List[UInt8](),
+        max_body_bytes=1024,  # smaller than the body: pieces need no cap
+    )
+    body.set_deadline_us(Int(now_ns() // 1000) + 60_000_000)
+    var reader = BodyPieceReader(body^)
+    var window = BodyPieceWindow(pieces=2, piece_bytes=1000)
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var token = CancellationToken.never()
+
+    var first_got = reader.next_piece[BlockingRuntime[NoopSink]](window, reactor, token)
+    var first = first_got.take()
+    var second_got = reader.next_piece[BlockingRuntime[NoopSink]](window, reactor, token)
+    var second = second_got.take()
+    assert_equal(window.held(), 2)
+    with assert_raises(contains="give one back"):
+        _ = reader.next_piece[BlockingRuntime[NoopSink]](window, reactor, token)
+    assert_equal(len(first), 1000)
+    assert_equal(first.bytes()[999], UInt8(999 % 256))
+    window.give_back(first^)
+    window.give_back(second^)
+    var last_got = reader.next_piece[BlockingRuntime[NoopSink]](window, reactor, token)
+    var last = last_got.take()
+    assert_equal(len(last), 500)
+    window.give_back(last^)
+    assert_false(reader.next_piece[BlockingRuntime[NoopSink]](window, reactor, token))
+    assert_equal(reader.delivered_bytes(), 2500)
 ```
 
 How far a send got, recorded where it failed: a dial that raises (here a
@@ -233,61 +239,61 @@ for no lookup; `UnixConnector` dials a socket path, and its streams are
 certificate, a `ClientIdentity` naming its files). `Retry-After` is read in
 whole seconds:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_false, assert_raises, assert_true
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from http_core.tls import tls_init
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from net.dns import IpAddr
--->
-```mojo
 from http_client import AddressClass, AddressGuard, ClientIdentity
 from http_client import ClientTlsConnector, HeaderMap, JudgedAddressConnector
 from http_client import TlsTrust, UnixConnector, classify_address
 from http_client import parse_retry_after_seconds, retry_after_seconds
 
-var private = IpAddr(family=Int32(2), v4_be=UInt32(0x0100000A))  # in 10/8
-assert_true(classify_address(private) == AddressClass.PRIVATE)
 
-var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
-ref reactor = rt.reactor()
-var guard = AddressGuard[ScriptedConnector](ScriptedConnector())
-guard.set_dial_host("registry.example")
-with assert_raises(contains="a private address"):
-    _ = guard.connect[BlockingRuntime[NoopSink]](reactor, private.v4_be, 443)
-assert_equal(guard.inner().connect_call_count(), 0)
-guard.allow_private("registry.example", 443)  # an operator's own registry
-guard.inner().arm(ScriptedStream())
-var stream = guard.connect[BlockingRuntime[NoopSink]](reactor, private.v4_be, 443)
-_ = stream^
-assert_equal(guard.inner().connect_call_count(), 1)
+def main() raises:
+    var private = IpAddr(family=Int32(2), v4_be=UInt32(0x0100000A))  # in 10/8
+    assert_true(classify_address(private) == AddressClass.PRIVATE)
 
-var judged = JudgedAddressConnector[ScriptedConnector](ScriptedConnector(), private)
-assert_true(judged.ignores_dial_address())
-assert_equal(judged.judged_address().v4_be, private.v4_be)
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var guard = AddressGuard[ScriptedConnector](ScriptedConnector())
+    guard.set_dial_host("registry.example")
+    with assert_raises(contains="a private address"):
+        _ = guard.connect[BlockingRuntime[NoopSink]](reactor, private.v4_be, 443)
+    assert_equal(guard.inner().connect_call_count(), 0)
+    guard.allow_private("registry.example", 443)  # an operator's own registry
+    guard.inner().arm(ScriptedStream())
+    var stream = guard.connect[BlockingRuntime[NoopSink]](reactor, private.v4_be, 443)
+    _ = stream^
+    assert_equal(guard.inner().connect_call_count(), 1)
 
-var unix = UnixConnector("/run/provider.sock")
-assert_false(unix.is_tls())
+    var judged = JudgedAddressConnector[ScriptedConnector](ScriptedConnector(), private)
+    assert_true(judged.ignores_dial_address())
+    assert_equal(judged.judged_address().v4_be, private.v4_be)
 
-tls_init()
-var tls = ClientTlsConnector[ScriptedConnector](
-    ScriptedConnector(), TlsTrust.bundled()
-)
-assert_true(tls.is_tls())
-with assert_raises(contains="TlsTrust: no_such_ca.pem cannot be read"):
-    _ = TlsTrust.from_pem_file("no_such_ca.pem")
-var identity = ClientIdentity(cert_path="no_such_cert.pem", key_path="no_such_key.pem")
-with assert_raises(contains="ClientIdentity: no_such_cert.pem cannot be read"):
-    _ = ClientTlsConnector[ScriptedConnector](
-        ScriptedConnector(), TlsTrust.bundled(), Optional[ClientIdentity](identity^)
+    var unix = UnixConnector("/run/provider.sock")
+    assert_false(unix.is_tls())
+
+    tls_init()
+    var tls = ClientTlsConnector[ScriptedConnector](
+        ScriptedConnector(), TlsTrust.bundled()
     )
+    assert_true(tls.is_tls())
+    with assert_raises(contains="TlsTrust: no_such_ca.pem cannot be read"):
+        _ = TlsTrust.from_pem_file("no_such_ca.pem")
+    var identity = ClientIdentity(cert_path="no_such_cert.pem", key_path="no_such_key.pem")
+    with assert_raises(contains="ClientIdentity: no_such_cert.pem cannot be read"):
+        _ = ClientTlsConnector[ScriptedConnector](
+            ScriptedConnector(), TlsTrust.bundled(), Optional[ClientIdentity](identity^)
+        )
 
-var headers = HeaderMap()
-headers.append("Retry-After", "120")
-assert_equal(retry_after_seconds(headers).value(), UInt64(120))
-headers = HeaderMap()
-headers.append("Retry-After", "Wed, 21 Oct 2026 07:28:00 GMT")
-assert_false(Bool(retry_after_seconds(headers)))
-assert_equal(parse_retry_after_seconds(" 30 ").value(), UInt64(30))
+    var headers = HeaderMap()
+    headers.append("Retry-After", "120")
+    assert_equal(retry_after_seconds(headers).value(), UInt64(120))
+    headers = HeaderMap()
+    headers.append("Retry-After", "Wed, 21 Oct 2026 07:28:00 GMT")
+    assert_false(Bool(retry_after_seconds(headers)))
+    assert_equal(parse_retry_after_seconds(" 30 ").value(), UInt64(30))
 ```

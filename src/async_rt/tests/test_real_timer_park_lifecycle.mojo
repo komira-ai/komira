@@ -47,6 +47,7 @@ from std.testing import assert_equal, assert_false, assert_true
 from std.sys.info import CompilationTarget
 
 from async_rt.ops.waker_sink import NoopSink, WakerSink
+from async_rt.reactor.per_core_reactor import per_core_reactor
 from async_rt.reactor.reactor import (
     BACKEND_EPOLL,
     BACKEND_KQUEUE,
@@ -54,6 +55,7 @@ from async_rt.reactor.reactor import (
     OP_ID_ALLOC_BASE,
     Reactor,
 )
+from async_rt.reactor.reactor_handle import ReactorHandle
 from async_rt.runtime.stream_conn_lifecycle import (
     IDLE_READY,
     RealTimerIdleWakeOp,
@@ -231,13 +233,13 @@ struct _RealTimerStreamHandlerSM(
         self._bursts_remaining = n_bursts
         self._conn_in_pool = False
 
-    def step[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> HandlerStepResult[Int]:
+    def step[RH: ReactorHandle](
+        mut self, mut reactor: RH
+    ) raises -> HandlerStepResult[Int]:
         if self._step == SH_STEP_BURST:
-            return self._do_burst[S](reactor)
+            return self._do_burst[RH.Sink](per_core_reactor(reactor))
         elif self._step == SH_STEP_IDLE:
-            return self._resume_idle[S](reactor)
+            return self._resume_idle[RH.Sink](per_core_reactor(reactor))
         else:
             return HandlerStepResult[Int].error(
                 String("real-timer-poc: step() at unexpected step")
@@ -453,7 +455,7 @@ def test_full_lifecycle_real_timer() raises:
     var r = Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), _real_timer_backend())
 
     # Burst 0: owns the conn, reads, releases to pool, parks on a real timer.
-    var sr0 = sm.step[NoopSink](r)
+    var sr0 = sm.step(r)
     assert_true(sr0.is_parked())
     var parked_op = sr0.op_id()
     assert_true(parked_op >= OP_ID_ALLOC_BASE)
@@ -471,7 +473,7 @@ def test_full_lifecycle_real_timer() raises:
     assert_true(r.is_ready(parked_op))
 
     # Resume: deadline fired -> re-acquire + next burst -> re-park (burst 1).
-    var sr1 = sm.step[NoopSink](r)
+    var sr1 = sm.step(r)
     assert_true(sr1.is_parked())
     assert_false(sm.holds_connection())
     var parked_op1 = sr1.op_id()
@@ -482,7 +484,7 @@ def test_full_lifecycle_real_timer() raises:
     assert_true(r.is_ready(parked_op1))
 
     # Resume: burst 2 -> terminal (bursts_remaining hits 0).
-    var sr2 = sm.step[NoopSink](r)
+    var sr2 = sm.step(r)
     assert_true(sr2.is_done())
     var terminal = sr2.take_response()
     # 3 bursts of read_burst(1) -> last_seen_id = socket_id*1000 + 1.
@@ -552,7 +554,7 @@ def test_abandoned_frame_mid_park() raises:
     )
     var r = Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), _real_timer_backend())
     # Burst 0 -> release conn to pool + park on a real timer.
-    var sr = sm.step[NoopSink](r)
+    var sr = sm.step(r)
     assert_true(sr.is_parked())
     assert_false(sm.holds_connection())
     assert_false(pool[].is_vacated(lease))  # conn is in the pool while parked
