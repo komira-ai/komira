@@ -44,7 +44,7 @@ mojo_library(
 - **`gen`** (optional) names the target that generated `srcs`; its
   DefaultInfo, sub-targets included, is re-exported as the `[gen]`
   sub-target, so a reader or an IDE finds the generated code (see [mojo_gcp_client](#generated-google-cloud-clients-mojo_gcp_client)).
-  Only a library still in the generated-source transition has it.
+  A library that still commits its generated sources has none.
 - **`fresh_gate`** (optional) names the freshness check of a library built from
   committed generated sources (`<name>_fresh`, see
   [`../gen/README.md`](../gen/README.md)). Its marker is the library's first
@@ -993,24 +993,26 @@ an `__init__.mojo`, into `<name>.mojoc`.
   with `messages_only = True` the package needs only the message runtime,
   `proto_codec`, in `deps`.
 
-**Committed generated sources.** A library of `mojo_proto_library`,
-`mojo_db_proto_library`, `mojo_gcp_client` or `mojo_aws_client` that has a
-committed directory `generated/<name>/` in its package is built from those files
-and from nothing else (the paragraphs below describe the form still built from
-the generator, which a library of the transition ledger
-[`../gen/transition.bzl`](../gen/transition.bzl) keeps until it is migrated).
-`<name>_gen` is then only the input of `<name>_fresh`, which regenerates,
-compares with the committed directory and fails with
+**Generated sources are not committed.** A library of `mojo_proto_library`,
+`mojo_db_proto_library`, `mojo_gcp_client` or `mojo_aws_client` is built from
+what its generator writes in the build, the form this section describes. A
+library that still commits its sources (one listed in
+[`../gen/transition.bzl`](../gen/transition.bzl), or of a mopm package) is built
+from `generated/<name>/` of its package and from nothing else: `<name>_gen` is
+then only the input of `<name>_fresh`, which regenerates, compares with the
+committed directory and fails with
 `./buck2 run komira//tools/build/gen:regen -- <target>`, the command that
 rewrites it; `<name>_fresh` is the library's first gate, whatever `test_srcs`
-say. The welded form then also takes `bundle_proto_deps` and `bundle_only`.
-A `mojo_proto_library` of committed sources also takes
-`dir_is_import_name = True`, which moves its committed directory to
-`generated/<import_name>/`: the `[targets] lib` of a mopm package must be a
-directory named like the module Mojo imports, and the target cannot always
-have that name. A library of the transition ledger refuses the keyword.
-Reference: [`../gen/README.md`](../gen/README.md). Other Mojo targets name it in `deps`
-like a `mojo_library`. `deps` are the Mojo libraries the generated code
+say. There the welded form also takes `bundle_proto_deps` and `bundle_only`, and
+a `mojo_proto_library` takes `dir_is_import_name = True`, which moves its
+committed directory to `generated/<import_name>/`: the `[targets] lib` of a mopm
+package must be a directory named like the module Mojo imports, and the target
+cannot always have that name. A library built from the generator refuses the
+keyword.
+Reference: [`../gen/README.md`](../gen/README.md).
+
+Other Mojo targets name a `mojo_proto_library` in `deps`
+like a `mojo_library`. Its `deps` are the Mojo libraries the generated code
 imports (its runtime). A `.proto` is imported by other `.proto` files at
 `import_prefix` joined with its path (in its package, after
 `strip_import_prefix` is removed); `proto_deps` names the
@@ -1039,7 +1041,8 @@ load("@komira//tools/build/mojo:proto.bzl", "mojo_db_proto_library", "proto_srcs
 
 `mojo_db_proto_library(name, srcs, outs, deps, proto_deps, import_prefix)`
 runs protoc with `protoc-gen-mojo-db` instead, and precompiles its output the
-same way. For each message of `srcs` annotated `(komira.db.table)` the plugin
+same way. It is two targets, as the welded form is: `<name>_gen`, the generation,
+and `<name>`, a `mojo_library` over its files with no tests of its own. For each message of `srcs` annotated `(komira.db.table)` the plugin
 writes a struct implementing `db.DbStorable` (column names and
 logical types, `to_row`/`from_row`, `insert_sql`, CREATE TABLE statements)
 into `<stem>_db.mojo`; a `.proto` with no table gets no file, so `outs` states
@@ -1179,7 +1182,7 @@ methods, messages_only, proto_deps, import_prefix, protocol, test_srcs,
 **kwargs)`
 (`kwargs`: `test_data`, `test_env`, passed to the
 `mojo_library`) generates a Google Cloud client at build
-time (a library migrated to committed generated sources is built from
+time (one that still commits its generated sources is built from
 `generated/<name>/`, see above). It is the generation half of the rules
 above (`<name>_gen`: protoc-gen-mojo writes the package and its layout probe,
 nothing is compiled) plus an ordinary `mojo_library` over the generated
@@ -1283,7 +1286,7 @@ load("@komira//tools/build/cloud:aws.bzl", "mojo_aws_client")
 `mojo_aws_client(name, model, model_sha256, operations, deps, mode, service,
 endpoint_rules, partitions, overrides, hand_srcs, test_srcs, **kwargs)` (`kwargs`: `test_data`,
 `test_env`, passed to the `mojo_library`) generates an AWS client from one
-botocore service model (a library migrated to committed generated sources is
+botocore service model (one that still commits its generated sources is
 built from `generated/<name>/`: see [Protobuf](#protobuf-mojo_proto_library)).
 `<name>_gen` runs `komira//tools/build/proto-codegen:aws-client-gen`, which
 writes the package `<name>`: `__init__.mojo`, the module `<name>.mojo`

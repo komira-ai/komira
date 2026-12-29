@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, len, scanCsv, type Result } from "@komira-ai/komira";
 
 // Bo has no order, and order 13 has customer 9, who is not listed.
 writeFileSync("customers.csv", "customer_id,name\n1,Ana\n2,Bo\n3,Cy\n");
@@ -17,29 +17,23 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+const customers = scanCsv("customers.csv");
+const orders = scanCsv("orders.csv");
 
-// LEFT JOIN keeps every customer. Bo has no order, so Bo's order columns
-// are NULL. Order 13 matches no customer, so it is left out.
-await print(await s.sql(
-  "SELECT c.name AS name, o.order_id AS order_id, o.amount AS amount" +
-    " FROM read_csv('customers.csv') AS c LEFT JOIN read_csv('orders.csv') AS o" +
-    " ON o.customer_id = c.customer_id ORDER BY c.name, o.order_id",
-));
+// A left join keeps every customer. Bo has no order, so Bo's order columns
+// are null. Order 13 matches no customer, so it is left out.
+const joined = customers.join(orders, { on: "customer_id", how: "left" });
+await print(await joined.select("name", "order_id", "amount").sort(["name", "order_id"]).collect());
 
 // Only the unmatched rows: the customers with no order.
-await print(await s.sql(
-  "SELECT c.name AS name" +
-    " FROM read_csv('customers.csv') AS c LEFT JOIN read_csv('orders.csv') AS o" +
-    " ON o.customer_id = c.customer_id WHERE o.order_id IS NULL ORDER BY c.name",
-));
+await print(await joined.filter(col("order_id").isNull()).select("name").sort("name").collect());
 
-// count(o.order_id) skips NULLs, so a customer with no order counts 0.
-// count(*) counts Bo's one row of NULLs as 1.
-await print(await s.sql(
-  "SELECT c.name AS name, count(o.order_id) AS n_orders, count(*) AS n_rows" +
-    " FROM read_csv('customers.csv') AS c LEFT JOIN read_csv('orders.csv') AS o" +
-    " ON o.customer_id = c.customer_id GROUP BY c.name ORDER BY c.name",
-));
-
-s.close();
+// count() of order_id skips nulls, so a customer with no order counts 0.
+// len() counts Bo's one row of nulls as 1.
+await print(
+  await joined
+    .groupBy("name")
+    .agg(col("order_id").count().alias("n_orders"), len().alias("n_rows"))
+    .sort("name")
+    .collect(),
+);

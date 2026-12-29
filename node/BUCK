@@ -1,6 +1,5 @@
 load("@komira//tools/build/node:defs.bzl", "c_shared_lib", "node_addon", "node_binding_test", "npm_install_test")
 load("@komira//tools/build/node:modules.bzl", "tsc_build", "tsc_check")
-load("@komira//src/tests/conformance/komira_sql_conformance:tables.bzl", "CORPUS_TABLES", "corpus_tables")
 load("@komira//tools/build/package:npm.bzl", "npm_tarball")
 load("@komira//tools/build/package/libkomira:packaged.bzl", "DIST_LICENSE_EXPRESSION", "DIST_LICENSE_FILES", "DIST_NATIVE_NEEDS")
 load("@komira//tools/build/platforms:defs.bzl", "DARWIN_ARM64")
@@ -112,16 +111,8 @@ c_shared_lib(
     out = "libkomira_fake_no_render.so",
 )
 
-# Stand-ins whose ABI minor promises a call they lack: 1.3 without
-# komira_sql_stream, 1.4 without komira_ctx_new_with_options, and 1.7 without
-# komira_last_error_code.
-c_shared_lib(
-    name = "fake_v1_3_no_sql",
-    srcs = ["tests/fake_libkomira.c"],
-    copts = ["-DFAKE_VERSION=1003", "-DFAKE_OMIT_SQL_STREAM"],
-    out = "libkomira_fake_v1_3_no_sql.so",
-)
-
+# Stand-ins whose ABI minor promises a call they lack: 1.4 without
+# komira_ctx_new_with_options, and 1.7 without komira_last_error_code.
 c_shared_lib(
     name = "fake_v1_4_no_options",
     srcs = ["tests/fake_libkomira.c"],
@@ -210,7 +201,6 @@ node_binding_test(
         "fake/libkomira_fake_no_csv_binding.so": ":fake_no_csv_binding",
         "fake/libkomira_fake_no_json_binding.so": ":fake_no_json_binding",
         "fake/libkomira_fake_no_render.so": ":fake_no_render",
-        "fake/libkomira_fake_v1_3_no_sql.so": ":fake_v1_3_no_sql",
         "fake/libkomira_fake_capacity.so": ":fake_capacity",
         "fake/libkomira_fake_v1_4_no_options.so": ":fake_v1_4_no_options",
         "fake/libkomira_fake_v1_7_no_codes.so": ":fake_v1_7_no_codes",
@@ -315,14 +305,15 @@ _TESTS = [
     "tests/frame_window.test.ts",
     "tests/load.test.ts",
     "tests/missing_runtime.test.ts",
+    "tests/no_sql.test.ts",
     "tests/package.test.ts",
     "tests/plan_tree.test.ts",
     "tests/plan_wire.test.ts",
     "tests/platform.test.ts",
     "tests/options.test.ts",
-    "tests/register_args.test.ts",
+    "tests/result.test.ts",
+    "tests/scan_args.test.ts",
     "tests/session.test.ts",
-    "tests/sql.test.ts",
     "tests/unknown_status.test.ts",
     "tests/variants.test.ts",
 ]
@@ -382,27 +373,17 @@ _ARROW_TYPES = {
     "node_modules/flatbuffers": "//third_party/node:flatbuffers",
 }
 
-# The SQL conformance runner (tests/conformance/README.md): its modules, which
-# :sql_conformance_test measures, its tests, and the module they share.
-_CONFORMANCE_SRCS = [
-    "tests/conformance/corpus.ts",
-    "tests/conformance/render.ts",
-]
+# The renderer of an answer (tests/conformance/render.ts), which the ts_polars
+# tests write DuckDB's answers with, and its test: measured by :render_test.
+_RENDER_SRCS = ["tests/conformance/render.ts"]
 
-_CONFORMANCE_TESTS = [
-    "tests/conformance/corpus.test.ts",
-    "tests/conformance/render.test.ts",
-    "tests/conformance/sql_conformance.test.ts",
-    "tests/conformance/wrong_answer.test.ts",
-]
-
-_CONFORMANCE_MODULES = ["tests/conformance/staged.ts"]
+_RENDER_TESTS = ["tests/conformance/render.test.ts"]
 
 # Every source and test, type-checked with strict on.
 tsc_check(
     name = "typecheck",
     modules = _DEVTOOLS,
-    srcs = _SRCS + _TESTS + _TEST_MODULES + _CONFORMANCE_SRCS + _CONFORMANCE_TESTS + _CONFORMANCE_MODULES + ["package.json", "tsconfig.json"],
+    srcs = _SRCS + _TESTS + _TEST_MODULES + _RENDER_SRCS + _RENDER_TESTS + ["package.json", "tsconfig.json"],
     data = _ARROW_TYPES,
 )
 
@@ -418,6 +399,7 @@ tsc_check(
     srcs = [
         "types_test/files.types.ts",
         "types_test/frame.types.ts",
+        "types_test/no_sql.types.ts",
         "types_test/tsconfig.json",
     ],
     project = "types_test/tsconfig.json",
@@ -489,7 +471,7 @@ npm_tarball(
     license = "Apache-2.0",
     files = _MAIN_FILES,
     optional_dependencies = [_LINUX_X64],
-    visibility = ["komira//ci:", "komira//node/docs:", "komira//node/docs/tasks:", "komira//release:"] + _NEGATIVE,
+    visibility = ["komira//ci:", "komira//node/docs/tasks:", "komira//release:"] + _NEGATIVE,
 )
 
 # @komira-ai/komira naming the linux-x64 and the darwin-arm64 packages, the
@@ -520,7 +502,7 @@ npm_tarball(
         "komira_addon.node": ":komira_addon",
         "native": "komira//src/so:libkomira[dist]",
     } | DIST_LICENSE_FILES,
-    visibility = ["komira//ci:", "komira//node/docs:", "komira//node/docs/tasks:", "komira//release:"] + _NEGATIVE,
+    visibility = ["komira//ci:", "komira//node/docs/tasks:", "komira//release:"] + _NEGATIVE,
     **DIST_NATIVE_NEEDS["linux-x86_64"]
 )
 
@@ -570,19 +552,6 @@ npm_tarball(
     "task_wrong_expected_output.txt",
 ]]
 
-# The fixtures of the failing cases of the SQL tasks' Node run (node/docs/BUCK):
-# a statement selecting a boolean with the text Python prints for it, and rank
-# 75's expected output with one differing line.
-[export_file(
-    name = "tests/fixtures/" + f,
-    src = "tests/fixtures/" + f,
-    visibility = ["komira//node/docs:"],
-) for f in [
-    "sql_boolean_example.sql",
-    "sql_boolean_expected_output.txt",
-    "sql_wrong_expected_output.txt",
-]]
-
 # ---- From the installed package (docs/design/typescript_package.md, section 5)
 #
 # The tarballs above as a user installs them: the pinned npm (third_party/
@@ -591,15 +560,17 @@ npm_tarball(
 # :package_linux_x64 and its peer, apache-arrow, to the pinned tarballs. Then
 # install/install.test.ts and install/commonjs.test.cjs import the package by
 # its name from that project: what npm installed, the public names, the load
-# of libkomira from the platform package alone, SELECT 1, a GROUP BY over the
+# of libkomira from the platform package alone, a lazy frame's group-by over the
 # Parquet, CSV and NDJSON fixtures, apache-arrow's classes, and require() from
 # CommonJS; and install/objectstore.test.ts binds Parquet objects of the
 # loopback S3 and Azure stand-ins (install/store_fakes.ts, port 0 on
 # 127.0.0.1, checking each request's signature) with `files` and
-# Session.addSqlBinding, scans them with scanParquet by `files` and by
+# scans them with scanParquet by `files` and by
 # `cloudOptions`, and holds their rows and column types to the same
 # bytes read locally, and a wrong credential to the store's refusal, naming
-# no secret. Once per pinned Node.js line, 22, 24 and 26 (`[node_22]`,
+# no secret; and install/smoke.test.ts runs the npm smoke's program
+# (release/ci/npm_smoke/smoke.mjs) there and holds its output to the line the
+# smoke checks. Once per pinned Node.js line, 22, 24 and 26 (`[node_22]`,
 # `[node_24]`, `[node_26]`), each its own action; a package npm marks as
 # having an install script fails it (tools/build/node/README.md).
 [export_file(
@@ -638,7 +609,7 @@ npm_install_test(
 )
 
 # Stand-ins for the package's tests: a library of ABI 1.1 that loads, and two
-# whose komira_register_parquet fails, with status -3 (KOMIRA_ERR_ENGINE) and
+# whose komira_parquet_schema fails, with status -3 (KOMIRA_ERR_ENGINE) and
 # a last error, and with a status libkomira does not define and no last error.
 c_shared_lib(
     name = "fake_v1_1",
@@ -649,21 +620,21 @@ c_shared_lib(
 c_shared_lib(
     name = "fake_engine_error",
     srcs = ["tests/fake_libkomira.c"],
-    copts = ["-DFAKE_REGISTER_STATUS=-3", "-DFAKE_LAST_ERROR=\"IO Error: the stand-in refuses every file\""],
+    copts = ["-DFAKE_SCHEMA_STATUS=-3", "-DFAKE_LAST_ERROR=\"IO Error: the stand-in refuses every file\""],
     out = "libkomira_fake_engine_error.so",
 )
 
-# A stand-in that answers each komira_register_parquet with -3 and the
-# arguments it received as the last error: what the package passed the C call.
+# A stand-in that answers each komira_parquet_schema with -3 and the path it
+# received as the last error: what the package passed the C call.
 c_shared_lib(
-    name = "fake_echo_register",
+    name = "fake_echo_schema",
     srcs = ["tests/fake_libkomira.c"],
-    copts = ["-DFAKE_ECHO_REGISTER"],
-    out = "libkomira_fake_echo_register.so",
+    copts = ["-DFAKE_ECHO_SCHEMA"],
+    out = "libkomira_fake_echo_schema.so",
 )
 
-# A stand-in of ABI 1.9 with the 1.4 and 1.7 calls whose komira_register_parquet
-# answers by the table name (tests/fake_libkomira.c, FAKE_SCRIPTED): a scripted
+# A stand-in of ABI 1.9 with the 1.4 and 1.7 calls whose komira_parquet_schema
+# answers by the file name (tests/fake_libkomira.c, FAKE_SCRIPTED): a scripted
 # refusal with a status, a step and a code, or the text of how the session's
 # context was made. And one of ABI 1.4, with komira_ctx_new_with_options and
 # without the calls that read a refusal's code and step.
@@ -681,8 +652,8 @@ c_shared_lib(
     out = "libkomira_fake_v1_4.so",
 )
 
-# A stand-in of ABI 1.9 whose komira_sql_stream answers fixed queries with
-# Arrow C streams, and refusals with the code and step the query names.
+# A stand-in of ABI 1.9 whose komira_plan_stream answers fixed plans with
+# Arrow C streams, and refusals with the code and step the plan names.
 c_shared_lib(
     name = "fake_sql",
     srcs = ["tests/fake_sql.c"],
@@ -704,7 +675,7 @@ c_shared_lib(
 c_shared_lib(
     name = "fake_unknown_status",
     srcs = ["tests/fake_libkomira.c"],
-    copts = ["-DFAKE_REGISTER_STATUS=-42"],
+    copts = ["-DFAKE_SCHEMA_STATUS=-42"],
     out = "libkomira_fake_unknown_status.so",
 )
 
@@ -738,11 +709,10 @@ node_binding_test(
     covered_srcs = [s for s in _SRCS if s != _ARROW_IMPORT],
     data = {
         "dist": ":dist",
-        "fake/echo_register/libkomira.so": ":fake_echo_register",
+        "fake/echo_schema/libkomira.so": ":fake_echo_schema",
         "fake/engine_error/libkomira.so": ":fake_engine_error",
         "fake/plan/libkomira.so": ":fake_plan",
         "fake/scripted/libkomira.so": ":fake_scripted",
-        "fake/sql/libkomira.so": ":fake_sql",
         "fake/unknown_status/libkomira.so": ":fake_unknown_status",
         "fake/v1_1/libkomira.so": ":fake_v1_1",
         "fake/v1_4/libkomira.so": ":fake_v1_4",
@@ -851,55 +821,16 @@ node_binding_test(
     deps = ["//third_party/node:apache-arrow"],
 )
 
-# ---- SQL conformance, reused (docs/design/typescript_package.md, section 5) ----
-#
-# The cases of src/tests/conformance/komira_sql_conformance run through
-# Session.sql on the real engine (tests/conformance/README.md): each corpus's
-# tables as the Parquet the pinned DuckDB wrote from its tables.sql, each
-# answer written as the corpus writes DuckDB's and compared byte for byte,
-# and each case komira refuses or answers otherwise held to its line in the
-# corpus's refusals.tsv or differences.tsv. Nothing of the corpus is copied:
-# the cases, the tables and the lists are that package's targets.
-_CONFORMANCE = "komira//src/tests/conformance/komira_sql_conformance:"
-
-# The negative case: a fixture corpus whose wrong.tsv is wrong in one cell,
-# its table W written by the pinned DuckDB as the corpus's tables are.
-_WRONG_ANSWER = glob(["tests/conformance/fixtures/wrong_answer/*"])
-
-corpus_tables(
-    name = "conformance_wrong_answer_tables",
-    tables_sql = "tests/conformance/fixtures/wrong_answer/tables.sql",
-    tables = ["W"],
-)
-
-# The runner's tests (corpus.test.ts, render.test.ts), the fixture corpus
-# with one wrong answer (wrong_answer.test.ts), and every corpus case
-# (sql_conformance.test.ts). The runner's modules are measured: at least 99%
-# of their lines and branches together covered. The package's sources are
-# loaded unmeasured; :package_test measures them.
+# The renderer of a frame's answer in the SQL conformance corpus's spelling,
+# which the ts_polars end-to-end tests compare with DuckDB's
+# (tests/conformance/render.test.ts), over every type a frame's answer holds.
+# The module is measured: at least 99% of its lines and branches covered.
 node_binding_test(
-    name = "sql_conformance_test",
-    srcs = _CONFORMANCE_TESTS,
-    covered_srcs = _CONFORMANCE_SRCS,
+    name = "render_test",
+    srcs = _RENDER_TESTS,
+    covered_srcs = _RENDER_SRCS,
     data = {
-        "komira_addon.node": ":komira_addon",
-        "libkomira": LIBKOMIRA,
         "package.json": "package.json",
-        "fixtures/cpuinfo_x86_64_v3.txt": "komira//python/tests:fixtures/cpuinfo_x86_64_v3.txt",
-        "conformance/cases": _CONFORMANCE + "cases_tree",
-        "conformance/differences.tsv": _CONFORMANCE + "differences.tsv",
-        "conformance/refusals.tsv": _CONFORMANCE + "refusals.tsv",
-        "conformance/wrong_answer_tables/W.parquet": ":conformance_wrong_answer_tables[W.parquet]",
-    } | {
-        "conformance/tables/{}/{}.parquet".format(corpus, t): "{}{}_tables[{}.parquet]".format(_CONFORMANCE, corpus, t)
-        for corpus, tables in CORPUS_TABLES.items()
-        for t in tables
-    } | {
-        "conformance/wrong_answer/" + f.split("/")[-1]: f
-        for f in _WRONG_ANSWER
-    } | {
-        m: m
-        for m in _SRCS + _CONFORMANCE_MODULES + ["tests/helpers.ts"]
     },
     deps = ["//third_party/node:apache-arrow"],
 )

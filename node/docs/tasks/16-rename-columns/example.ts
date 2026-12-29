@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, scanCsv, type Result } from "@komira-ai/komira";
 
 writeFileSync("orders.csv", "order_id,customer,amount\n1,Ana,120\n2,Bo,80\n3,Cy,45\n");
 
@@ -15,24 +15,25 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+const orders = scanCsv("orders.csv");
 
-// AS gives a column a new name in the result.
-await print(await s.sql(
-  "SELECT order_id AS id, customer AS name, amount AS total" +
-    " FROM read_csv('orders.csv') ORDER BY id",
-));
+// alias gives a column a new name in the result.
+await print(await orders.select(
+  col("order_id").alias("id"),
+  col("customer").alias("name"),
+  col("amount").alias("total"),
+).sort("id").collect());
 
 // An alias also names a computed column, and the other columns keep their names.
-await print(await s.sql(
-  "SELECT order_id, customer, amount * 2 AS double_amount" +
-    " FROM read_csv('orders.csv') ORDER BY order_id",
-));
+await print(await orders.select(
+  "order_id",
+  "customer",
+  col("amount").mul(2).alias("double_amount"),
+).sort("order_id").collect());
 
-// A column list after a subquery's alias renames its columns by position.
-await print(await s.sql(
-  "SELECT x, y FROM (SELECT order_id, amount FROM read_csv('orders.csv')) d (x, y)" +
-    " ORDER BY x",
-));
-
-s.close();
+// Selecting only some of the columns and renaming each of them gives the
+// frame just those, under the new names.
+await print(await orders.select(
+  col("order_id").alias("x"),
+  col("amount").alias("y"),
+).sort("x").collect());

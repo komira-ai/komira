@@ -15,8 +15,8 @@ its answer or to its line in one of two lists. Three corpora are also run
 through komira in Mojo (the third, `scalar_fn`, by the function coverage
 test below): pipeline_exec's `tests/test_sink_float_agg_duckdb.mojo` holds
 the ungrouped aggregation sink to the answers of `agg_float_ungrouped`, and
-sdk_exec's `tests/test_run_sql_topn.mojo` holds `run_sql` to the answers of
-each `order_by_limit` case with a LIMIT or an OFFSET.
+sql_shell's `tests/test_run_sql_topn.mojo` holds the published libkomira to
+the answers of each `order_by_limit` case with a LIMIT or an OFFSET.
 
 ```sh
 ./buck2 build //src/tests/conformance/komira_sql_conformance:corpus
@@ -131,12 +131,8 @@ that read the lists:
 - the SQL shell's `test_corpus_whole`
   ([src/sql_shell](../../../sql_shell/README.md)), which runs every case
   through `run_sql` and through the shell's plan door path and holds each
-  path's line to the lists, written as the TypeScript runner writes it, by
-  the host rule below;
-- the TypeScript package's, `//node:sql_conformance_test`
-  ([node/tests/conformance](../../../../node/tests/conformance/README.md)),
-  whose failure ends with the lines to add to or remove from the lists. It
-  stays until the TypeScript package no longer runs SQL.
+  path's line to the lists, in the corpus's answer spelling, by the host
+  rule below.
 
 ## Regenerating
 
@@ -193,7 +189,6 @@ query calling a function DuckDB does not have.
 | `:compare_check` | `first_difference` over planted pairs (equal, a changed cell, a changed header, a missing or an extra row, a missing or an extra final LF, a CR, an empty cell for `""`, nothing written, `-0.0` for `0.0`), each against the exact report it must give | a comparison that misses a difference or reports the wrong line |
 | `tests//negative/sql_oracle:corpus_answer_differs`, `:corpus_unordered` (the self-test scenario `sql_oracle`) | the runner fails a case whose committed answer is wrong, and a case whose first line names no row order, each with its message | a runner that stopped comparing, or ran a case with no row order |
 | `tests//negative/sql_oracle:corpus_tables_unlisted`, `:corpus_tables_not_created` (the self-test scenario `sql_oracle`) | the export of a corpus's tables fails, naming both lists, when its `tables.sql` creates a table `CORPUS_TABLES` leaves out, and when `CORPUS_TABLES` names one it does not create | an export that stopped holding the tables to the list, or held them in one direction only |
-| `//node:sql_conformance_test` ([node/tests/conformance](../../../../node/tests/conformance/README.md)) | every case, run through the TypeScript package's `Session.sql` on the tables as Parquet, answers as DuckDB or is refused or differs exactly as `refusals.tsv` and `differences.tsv` say; a fixture corpus with one wrong answer fails that run | a wrong answer, a new or changed refusal or difference, a fixed case still listed |
 | `//src/sql_shell:corpus_runner`'s `test_corpus_shell` and `test_wrong_answer` ([src/sql_shell](../../../sql_shell/README.md)) | every case, run through the SQL shell alone (bind and encode in process, then libkomira's plan door) on the tables as Parquet, answers as DuckDB or is refused or differs exactly as `refusals.tsv` and `differences.tsv` say, or is refused as the shell's `corpus_gaps.tsv` says; no list line names a case or corpus that is not there; a scratch copy of two cases with one committed answer wrong in one cell fails the run naming that case alone | a wrong answer, a new or changed refusal or difference, a fixed case or closed gap still listed, a corpus left out of the run |
 | `//src/sql_shell:sql_shell`'s `test_corpus_slice` ([src/sql_shell](../../../sql_shell/README.md)) | the first 200 cases in byte order of `<corpus>/<case>`, each run through `run_sql` in process and through the SQL shell's library and libkomira's plan door on the tables as Parquet, answer the same canonical text or are refused with the same text, and the shell's refusals are exactly the slice's lines of `refusals.tsv` | a binder, encoder or plan door change that alters a case's answer or refusal on one path only |
 | `//src/sql_shell:sql_shell`'s `test_corpus_whole` ([src/sql_shell](../../../sql_shell/README.md)) | every case, run through `run_sql` in process and through the SQL shell's library and libkomira's plan door, answers the same canonical text or is refused with the same text by both, and each path's line of `refusals.tsv` and `differences.tsv` is the line the lists hold; the cases the shell does not yet answer as `run_sql` are listed beside the test (`corpus_gaps.tsv`) with the shell's refusal | a binder, encoder, optimizer or plan door change that alters any case's answer, a column's type or a refusal, on one path or on both; a list line left behind |
@@ -205,16 +200,40 @@ query calling a function DuckDB does not have.
 function table and for a list of common analysis functions, what running it
 measured. A count of the table's lines or rows says none of this: a row can
 bind and never run, or run and answer another value than DuckDB.
-`tests/test_function_coverage.mojo` writes the table by running the
-`scalar_fn` cases through `run_sql` over the corpus's tables T and E
-(written as Parquet by the pinned DuckDB, `:scalar_fn_t`; E holds the edge
-values: integer extremes, ±0.0, NaN, ±inf, leap days, year ends, a Sunday
-and a Monday, days before the epoch, JSON documents) and fails unless the text equals
-the committed file; the failure message holds each line that changes it
-(`- ` the committed line, `+ ` the measured one), which is what to apply to
+`tests/test_function_coverage.mojo` (`:function_coverage_linked`) writes
+the table by running the `scalar_fn` cases through the published libkomira
+over the corpus's tables T and E (written as Parquet by the pinned DuckDB,
+`:scalar_fn_t`; E holds the edge values: integer extremes, ±0.0, NaN, ±inf,
+leap days, year ends, a Sunday and a Monday, days before the epoch, JSON
+documents): each case is parsed, bound and encoded in the test's process and
+its plan bytes run by the library (`komira_sql_door`), so the test compiles
+none of the engine. It fails unless the text equals the committed file;
+the failure message holds each line that changes it (`- ` the committed
+line, `+ ` the measured one), which is what to apply to
 the file after a change (the test runner prints only the last 200 lines of a
 failing test, fewer than the table has). Its rows come from the source text
 of `sql_scalar_fn_spec`, so a row added to the table is a line here.
+
+A case the plan codec refuses cannot reach libkomira: the encoder refuses its
+plan in the test's process, or libkomira's decoder refuses its bytes.
+`codec_refused.tsv` holds each such case with the refusal's token and the
+outcome `run_sql` measures for it, and the table credits that outcome.
+The linked test also binds, encodes (`plan_to_bytes`) and decodes
+(`plan_envelope_from_bytes`, as libkomira does) every case in its own
+process; the codec is plan_wire, not the engine. It fails unless the cases
+the codec refuses, with their tokens, are the file's lines; and, naming the
+case, on a case the codec refuses that the file does not list and on a listed
+case the codec carries. sdk_exec's `test_run_plan`
+([src/sdk_exec](../../../sdk_exec/README.md)), which compiles the engine for
+other reasons, runs each listed case through `run_sql` and fails, naming it,
+unless it ends as its line says. Nothing in this package compiles the engine.
+So the file follows the codec: a case that starts or stops travelling on the
+wire is a line to add or delete. The linked test also runs every case the
+codec carries over komira_so_door's wrong-row stand-in, a library whose every
+call answers with the same wrong rows, and fails unless each ends as a
+difference from DuckDB's answer (`differs`, or `unreadable` where DuckDB's
+text does not read at the stand-in's own column types), never as equal and
+never as a refusal.
 
 The committed table is measured on linux-x86_64, where the pinned DuckDB runs
 on the same libm (glibc) as the engine, and there the test holds it byte for
@@ -253,7 +272,7 @@ Columns: `name`; `row`, the lowering kind of the name's row (`FNK_*`),
 | `equal:n` | n cases ran and their rows are DuckDB's committed answer (same values, same row order when the case has ORDER BY); floats compared bit for bit |
 | `equal_within_4_ulps:n` | n cases ran and differ from DuckDB only in floats, by at most 4 ulps |
 | `differs:n` | n cases ran and an answer differs from DuckDB's |
-| `refused_<step>:n` | n cases ended at that `run_sql` step (parse, bind, optimize, lower, execute) with a refusal: at bind the name does not bind, at a later step it bound and could not run |
+| `refused_<step>:n` | n cases ended at that step with a refusal: parse or bind in the test's process, or the step libkomira names (bind, optimize, lower, execute; `run_sql`'s for a case of `codec_refused.tsv`): at bind the name does not bind, at a later step it bound and could not run |
 | `batches_n` | the case ran but answered n result batches, not one |
 | `unreadable:n` | n cases ran and answered one batch, and the comparison raised (any raise lands here: an answer type the answer parser does not read, such as a list of a type other than strings, or a spelling of a value DuckDB does not write): the function executes, its values are not yet compared |
 | `no_case` | the row lowers, and no case calls the name: bound by the table, never run by this measurement |
@@ -301,7 +320,6 @@ functions is the `common = yes` lines whose `row` is `FNK_REFUSED` or
 - `chr`
 - `current_date`
 - `current_timestamp`
-- `epoch`
 - `format` and `printf`
 - `gcd`
 - `initcap`
@@ -322,7 +340,10 @@ Each carries its reason family in `detail`.
 
 | path | what it holds |
 |---|---|
-| `function_coverage.mojo` | the measurement: reads the rows of `sql_scalar_fn_spec`, runs the cases, writes the table |
+| `codec_refused.tsv` | the cases the plan codec refuses, each with its token and its outcome through `run_sql` (held to it by src/sdk_exec/tests/test_run_plan.mojo) |
+| `function_coverage.mojo` | the table's text: reads the rows of `sql_scalar_fn_spec` and the staged cases, compares an answer, writes the table from the outcomes it is given (`:komira_sql_conformance`) |
 | `function_coverage.tsv` | the committed table |
-| `tests/test_function_coverage.mojo` | the gated test; `./buck2 test` on `:komira_sql_conformance` runs it |
+| `function_coverage_linked/door_measure.mojo` | runs the cases and the probes through libkomira, and selects the cases the codec refuses (`:function_coverage_linked`) |
+| `tests/test_coverage_text.mojo` | the gated test of `:komira_sql_conformance`: the table's text, with nothing run |
+| `tests/test_function_coverage.mojo` | the gated test of `:function_coverage_linked`: the measured table is the committed one |
 | `sql/write_scalar_fn_t.sql` | writes the corpus tables T and E as Parquet (`:scalar_fn_t`) |

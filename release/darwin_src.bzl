@@ -27,6 +27,9 @@ DARWIN_SRC_EXCLUDED is the library targets left out: label -> why, naming the li
 (tools/build/platforms/limits.tsv) or the issue that keeps it out. A row is deleted in the change that
 lifts its limit or closes its issue. A row that names no library of the query fails the guard, so a
 deleted or renamed target takes its row with it.
+
+DARWIN_SRC_CHECKS is what the target builds beside the libraries: tests outside //src that compare what a
+macOS build uses with what a Linux build uses. A pull request builds them for Linux only.
 """
 
 load("@komira//tools/build/ci:roots.bzl", "root_path")
@@ -70,6 +73,13 @@ DARWIN_SRC_ONE_OF_EACH = {
     "native_library_rule": "komira//src/awslc:awslc_native",
 }
 
+# The checks //release:darwin_src_libs builds beside the libraries (see above). One label per line, sorted; each
+# is visible to //release:.
+DARWIN_SRC_CHECKS = [
+    # Every generated library's sources are the same for macOS as for Linux.
+    "komira//tools/build/gen:built_from_generator",
+]
+
 # The command that writes every file from the graph (release/darwin_src.bxl says why it is this shape).
 DARWIN_SRC_REGENERATE = "out=$(./buck2 bxl komira//release/darwin_src.bxl:generate) && [ -d \"$out\" ] && [ \"$out\" != / ] && git rm -rqf --ignore-unmatch release/darwin_src && git clean -fdq -- release/darwin_src && cp -rL --no-preserve=mode \"$out\"/. release/ && git add release/darwin_src"
 
@@ -108,7 +118,7 @@ def darwin_src_findings(libraries, have, excluded = DARWIN_SRC_EXCLUDED):
 
 def _impl(ctx):
     outputs = []
-    for lib in ctx.attrs.libs:
+    for lib in ctx.attrs.libs + ctx.attrs.checks:
         info = lib[DefaultInfo]
         outputs.extend(info.default_outputs)
         outputs.extend(info.other_outputs)
@@ -117,18 +127,21 @@ def _impl(ctx):
 
 _darwin_src_libs = rule(
     impl = _impl,
-    doc = "Builds the outputs of every library of `libs`; its own output is the list of their labels.",
-    attrs = {"libs": attrs.list(attrs.dep())},
+    doc = "Builds the outputs of every library of `libs` and of every check of `checks`; its own output is the list of the libraries' labels.",
+    attrs = {
+        "checks": attrs.list(attrs.dep(), default = []),
+        "libs": attrs.list(attrs.dep()),
+    },
 )
 
 def darwin_src_libs(name, libs, **kwargs):
-    """See the module documentation. `libs` are the labels of the committed files."""
+    """See the module documentation. `libs` are the labels of the committed files; DARWIN_SRC_CHECKS are built with them."""
     if not libs:
         fail("{}: no library: release/{} holds no file (write them: {})".format(name, DARWIN_SRC_DIR, DARWIN_SRC_REGENERATE))
     for l in libs:
         if l in DARWIN_SRC_EXCLUDED:
             fail("{}: {} is in DARWIN_SRC_EXCLUDED and has a file under release/{}: delete the file".format(name, l, DARWIN_SRC_DIR))
-    _darwin_src_libs(name = name, libs = libs, **kwargs)
+    _darwin_src_libs(name = name, checks = DARWIN_SRC_CHECKS, libs = libs, **kwargs)
 
 # ---- the cases of darwin_src_findings, run when release/BUCK loads (darwin_src_cases) ----------------------
 

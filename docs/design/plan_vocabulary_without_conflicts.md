@@ -203,8 +203,8 @@ review. No check can refuse it, because a build cannot read main's history.
 
 ## Generated files
 
-Generated code will not be committed. The "generated-source input" option of
-[generated_sources.md](generated_sources.md) is now its own design in the mopm repository. That
+Generated code is not committed ([generated_sources.md](generated_sources.md)); a mopm package's still
+is, until mopm takes a generated-source input. That input is its own design in the mopm repository. That
 design covers mopm's unit graph and buildrules, and removes every committed generated Mojo tree
 from this repository, `plan_proto`'s included. Once it lands, no generated file is part of any
 pull request, so no generated file can conflict: that is all 105 generated files measured above,

@@ -2,8 +2,10 @@
 //!
 //! Every Mojo library under src/ is either published (a member of PACKAGES in
 //! release/readme_e2e/packages.bzl) or has a row in release/UNPUBLISHED.md that says why it is not, so
-//! the ledger cannot go stale. A Mojo library is a directory `src/<name>` with a `BUCK` file and at
-//! least one `.mojo` file outside its `tests/` (the paths come from `src_library_paths`, unpublished.bzl).
+//! the ledger cannot go stale. A Mojo library is a directory `src/<name>` with a `BUCK` file and either a
+//! `.mojo` file outside its `tests/` or a library with a line in BUILT (tools/build/gen/built.bzl), which is built
+//! from its generator's output and commits no source. The paths and BUILT's labels come from
+//! `src_library_paths` (unpublished.bzl).
 //! What it refuses, each with a message naming the library and the fix:
 //!  - a library that is neither a member nor in the ledger;
 //!  - a ledger row for a member (published: delete the row), or for a directory that is no library;
@@ -38,13 +40,23 @@ const REASONS = [_][]const u8{
 };
 const DEPENDS = "depends on an unpublished library";
 
-/// The names `n` that have `src/<n>/BUCK` and a `src/<n>/...mojo` outside `src/<n>/tests/`, sorted.
+/// How the label of a library of BUILT starts.
+const BUILT_IN_SRC = "komira//src/";
+
+/// The names `n` that have `src/<n>/BUCK` and either a `src/<n>/...mojo` outside `src/<n>/tests/` or the label
+/// `komira//src/<n>:<library>` of a library built from its generator's output, sorted.
 fn libraries(ar: Allocator, paths: []const u8) ![]const []const u8 {
     var bucks = std.StringHashMap(void).init(ar);
     var mojo = std.StringHashMap(void).init(ar);
     var it = std.mem.splitScalar(u8, paths, '\n');
     while (it.next()) |raw| {
         const p = std.mem.trim(u8, raw, " \t\r");
+        if (std.mem.startsWith(u8, p, BUILT_IN_SRC)) {
+            const label = p[BUILT_IN_SRC.len..];
+            const colon = std.mem.indexOfScalar(u8, label, ':') orelse continue;
+            try mojo.put(label[0..colon], {});
+            continue;
+        }
         if (!std.mem.startsWith(u8, p, "src/")) continue;
         const rest = p["src/".len..];
         const slash = std.mem.indexOfScalar(u8, rest, '/') orelse continue;
@@ -169,7 +181,7 @@ fn check(ar: Allocator, paths: []const u8, bzl: []const u8, md: []const u8) !?[]
     };
     const rows = ledger.rows;
     for (published) |name| {
-        if (!contains(libs, name)) return try std.fmt.allocPrint(ar, "{s} is in {s} and src/{s} is no Mojo library (no BUCK, or no .mojo outside tests/)", .{ name, PACKAGES, name });
+        if (!contains(libs, name)) return try std.fmt.allocPrint(ar, "{s} is in {s} and src/{s} is no Mojo library (no BUCK, or neither a .mojo outside tests/ nor a line in BUILT of tools/build/gen/built.bzl)", .{ name, PACKAGES, name });
     }
     for (rows, 0..) |r, i| {
         if (i > 0) {
@@ -178,7 +190,7 @@ fn check(ar: Allocator, paths: []const u8, bzl: []const u8, md: []const u8) !?[]
             if (std.mem.order(u8, prev, r.name) != .lt) return try std.fmt.allocPrint(ar, "{s}:{d}: {s} is not in sorted order (it follows {s})", .{ LEDGER, r.line, r.name, prev });
         }
         if (contains(published, r.name)) return try std.fmt.allocPrint(ar, "{s}:{d}: {s} is published (it is in {s}): delete its row", .{ LEDGER, r.line, r.name, PACKAGES });
-        if (!contains(libs, r.name)) return try std.fmt.allocPrint(ar, "{s}:{d}: src/{s} is no Mojo library (no BUCK, or no .mojo outside tests/): delete its row", .{ LEDGER, r.line, r.name });
+        if (!contains(libs, r.name)) return try std.fmt.allocPrint(ar, "{s}:{d}: src/{s} is no Mojo library (no BUCK, or neither a .mojo outside tests/ nor a line in BUILT of tools/build/gen/built.bzl): delete its row", .{ LEDGER, r.line, r.name });
     }
     for (libs) |name| {
         if (!contains(published, name) and rowOf(rows, name) == null) return try std.fmt.allocPrint(
@@ -303,7 +315,7 @@ test "a row whose library directory is gone is refused" {
     const bzl = "PACKAGES = {\n}\n";
     const md = "| [`a_lib`](../src/a_lib/) | none | every import is published |\n" ++
         "| [`b_gone`](../src/b_gone/) | none | x |\n";
-    try expectRefusal(ar, paths, bzl, md, "release/UNPUBLISHED.md:2: src/b_gone is no Mojo library (no BUCK, or no .mojo outside tests/): delete its row");
+    try expectRefusal(ar, paths, bzl, md, "release/UNPUBLISHED.md:2: src/b_gone is no Mojo library (no BUCK, or neither a .mojo outside tests/ nor a line in BUILT of tools/build/gen/built.bzl): delete its row");
 }
 
 test "what makes a directory a Mojo library: a BUCK and a .mojo outside tests/, directly under src/" {
@@ -328,6 +340,37 @@ test "what makes a directory a Mojo library: a BUCK and a .mojo outside tests/, 
     try t.expectEqualStrings("both", libs[0]);
 }
 
+test "a library built from its generator, with no committed .mojo outside tests/, is a library and needs its row; a directory with only a BUCK is none" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    // `built` is in BUILT; `plain` is not; `gone` is in BUILT and has no BUCK.
+    const paths = "src/built/BUCK\nsrc/built/tests/test_x.mojo\nsrc/plain/BUCK\nkomira//src/built:built\nkomira//src/gone:gone\n";
+    const bzl = "PACKAGES = {\n}\n";
+    const row = "| [`built`](../src/built/) | none | d |\n";
+    try t.expectEqualStrings("built", try std.mem.join(ar, " ", try libraries(ar, paths)));
+    try t.expect((try check(ar, paths, bzl, row)) == null);
+    try expectRefusal(ar, paths, bzl, "", "src/built is a Mojo library that is neither in PACKAGES in release/readme_e2e/packages.bzl nor in release/UNPUBLISHED.md: publish it, or add its row with the reason it is not published");
+    try expectRefusal(ar, paths, bzl, row ++ "| [`plain`](../src/plain/) | none | d |\n", "release/UNPUBLISHED.md:2: src/plain is no Mojo library (no BUCK, or neither a .mojo outside tests/ nor a line in BUILT of tools/build/gen/built.bzl): delete its row");
+}
+
+test "every library built from its generator's output is a library of the real tree" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const paths = (try real(ar)).paths;
+    const libs = try libraries(ar, paths);
+    var built: usize = 0;
+    var it = std.mem.splitScalar(u8, paths, '\n');
+    while (it.next()) |l| {
+        if (!std.mem.startsWith(u8, l, BUILT_IN_SRC)) continue;
+        built += 1;
+        const label = l[BUILT_IN_SRC.len..];
+        try t.expect(contains(libs, label[0..std.mem.indexOfScalar(u8, label, ':').?]));
+    }
+    try t.expect(built > 0);
+}
+
 test "a member of PACKAGES that is no library is refused, so an empty path list is never vacuous" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
@@ -336,7 +379,7 @@ test "a member of PACKAGES that is no library is refused, so an empty path list 
     const first = (try members(ar, r.bzl))[0];
     try expectRefusal(ar, "", r.bzl, r.md, try std.fmt.allocPrint(
         ar,
-        "{s} is in PACKAGES in release/readme_e2e/packages.bzl and src/{s} is no Mojo library (no BUCK, or no .mojo outside tests/)",
+        "{s} is in PACKAGES in release/readme_e2e/packages.bzl and src/{s} is no Mojo library (no BUCK, or neither a .mojo outside tests/ nor a line in BUILT of tools/build/gen/built.bzl)",
         .{ first, first },
     ));
 }

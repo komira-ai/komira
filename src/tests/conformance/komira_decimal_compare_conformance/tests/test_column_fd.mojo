@@ -1,5 +1,5 @@
 # =============================================================================
-# DECIMAL column `fd` vs literal comparisons through run_sql, against DuckDB
+# DECIMAL column `fd` vs literal comparisons through libkomira, against DuckDB
 # =============================================================================
 #
 # Column fd is DECIMAL(38, 2) against DOUBLE literals.
@@ -22,7 +22,7 @@
 
 from std.testing import TestSuite
 
-from komira_decimal_compare_conformance.checks import check_compare_column
+from decimal_compare_linked.checks import check_compare_column
 
 
 def test_column_fd_matches_duckdb() raises:

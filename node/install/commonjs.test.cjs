@@ -6,6 +6,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const path = require("node:path");
 const { test } = require("node:test");
 
 const PUBLIC_NAMES = [
@@ -36,24 +37,18 @@ const PUBLIC_NAMES = [
   "files",
   "len",
   "lit",
-  "registerParquet",
   "scanCsv",
   "scanNdjson",
   "scanParquet",
-  "sql",
   "version",
   "when",
 ];
 
-test("require() of the package by its name gives its public names, and its Session runs SQL", async () => {
+test("require() of the package by its name gives its public names, and its frames run", async () => {
   const komira = require("@komira-ai/komira");
   assert.deepEqual(Object.keys(komira).sort(), PUBLIC_NAMES);
   assert.equal(komira.version, require("@komira-ai/komira/package.json").version);
-  const s = new komira.Session();
-  try {
-    const table = await (await s.sql("SELECT 1 AS n")).toArrow();
-    assert.deepEqual([...(table.getChild("n") ?? [])], [1]);
-  } finally {
-    await s[Symbol.asyncDispose]();
-  }
+  const frame = komira.scanCsv(path.join(__dirname, "fixtures", "sales.csv")).select(komira.col("amount").max().alias("hi"));
+  const table = await (await frame.collect()).toArrow();
+  assert.deepEqual([...(table.getChild("hi") ?? [])], [12n]);
 });

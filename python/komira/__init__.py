@@ -11,7 +11,9 @@ credential (`AwsKeys`, `AzureKey`, `AzureSas`, ...). The pandas-shaped `DataFram
 connection string (`read_sql`, `read_sql_query`, `read_sql_table`; the
 password is sealed as a session credential and never enters the plan), groups and reduces them
 (`groupby`, `agg`), stacks frames (`concat`), melts wide columns into long
-rows (`melt`), reads integers and text as timestamps (`to_datetime`), and builds a plan that runs, with no SQL, at
+rows (`melt`), reads integers and text as timestamps (`to_datetime`), adds
+the column of a Python function declared with `@udf` (`Series.map`, run in
+worker processes), and builds a plan that runs, with no SQL, at
 `materialize()` (docs/design/dataframe_surface.md). `read_orc` reads
 an ORC file into a frame as well. The public names
 are exactly `__all__`; every other module is private
@@ -31,6 +33,7 @@ import logging as _logging
 from importlib import metadata as _metadata
 
 from . import _credentials, _native
+from ._capture import udf
 from ._credentials import AwsKeys, AwsProfile, AzureKey, AzureSas, GcpServiceAccount, GcpToken
 from ._cut import cut
 from ._db import read_sql, read_sql_query, read_sql_table
@@ -130,4 +133,5 @@ __all__ = [
     "read_sql_query",
     "read_sql_table",
     "to_datetime",
+    "udf",
 ]

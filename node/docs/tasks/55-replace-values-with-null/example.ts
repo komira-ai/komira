@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, len, scanCsv, when, type Result } from "@komira-ai/komira";
 
 // -1 and -99 are placeholders for a missing score, and N/A, n/a and - for a
 // missing text.
@@ -20,29 +20,26 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+const contacts = scanCsv("contacts.csv").sort("name");
+const score = col("score");
 
-// NULLIF(value, placeholder) is NULL where the value equals the placeholder.
-await print(await s.sql(
-  "SELECT name, NULLIF(score, -1) AS score FROM read_csv('contacts.csv') ORDER BY name",
-));
+// when(value equals the placeholder).then(null).otherwise(value) is NULL
+// where the value equals the placeholder.
+await print(await contacts.select(
+  "name",
+  when(score.eq(-1)).then(null).otherwise(score).alias("score"),
+).collect());
 
-// Several placeholders at once: CASE WHEN ... IN (...) THEN NULL.
-await print(await s.sql(
-  "SELECT name, CASE WHEN score IN (-1, -99) THEN NULL ELSE score END AS score" +
-    " FROM read_csv('contacts.csv') ORDER BY name",
-));
+// Several placeholders at once: isIn takes the list.
+const clean = when(score.isIn([-1, -99])).then(null).otherwise(score);
+await print(await contacts.select("name", clean.alias("score")).collect());
 
 // The NULLs are real: count, min and sum skip them, where min over the
 // placeholders finds -99.
-const clean = "CASE WHEN score IN (-1, -99) THEN NULL ELSE score END";
-await print(await s.sql(
-  "SELECT count(*) AS n_rows," +
-    ` count(${clean}) AS n_scores,` +
-    " min(score) AS min_raw," +
-    ` min(${clean}) AS min_score,` +
-    ` sum(${clean}) AS total` +
-    " FROM read_csv('contacts.csv')",
-));
-
-s.close();
+await print(await contacts.select(
+  len().alias("n_rows"),
+  clean.count().alias("n_scores"),
+  score.min().alias("min_raw"),
+  clean.min().alias("min_score"),
+  clean.sum().alias("total"),
+).collect());
