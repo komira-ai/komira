@@ -10,7 +10,7 @@
 # what optimize_for_run and lower_for_context make of a plan; a registered
 # directory whose file changes schema; the registration of an Iceberg table; the
 # plans whose bytes plan_wire refuses (the one-row relation of a query with no FROM, an in-memory source, a NULL literal of
-# make_date); a plan's partition tree beside SQL COPY's; a TIME column, which
+# make_date, and the scalar_fn conformance cases of codec_refused.tsv); a plan's partition tree beside SQL COPY's; a TIME column, which
 # only an in-memory table holds; and a full disk, injected through the file
 # system's test seam of this binary.
 #
@@ -50,6 +50,12 @@
 #     no row with its schema.
 #   * test_make_date_of_a_null_literal_is_null: make_date(NULL, 13, 1) is a DATE
 #     column of NULLs, its month out of range not refused.
+#   * test_the_cases_the_codec_refuses_answer_as_their_line_says: each case
+#     of komira_sql_conformance's codec_refused.tsv (the scalar_fn cases whose
+#     plan cannot travel to libkomira) runs through run_sql over the corpus's
+#     tables T and E and ends as its line says, compared with DuckDB's answer
+#     as the function coverage table compares it; the failure names each case
+#     that does not.
 #   * test_a_plan_writes_the_bytes_copy_writes: a plan's partition tree and SQL
 #     COPY's hold the same files with the same bytes.
 #   * test_a_time_column_is_refused_at_execute: a TIME column to Parquet, CSV
@@ -85,6 +91,11 @@ from arrow.write_target import (
 from containers.slab import Slab
 from fs.atomic_write import STORAGE_IO
 from iceberg_catalog import StorageBasedCatalog
+from komira_sql_conformance.function_coverage import (
+    answer_outcome,
+    case_from_text,
+    read_codec_refused,
+)
 from parquet_writer.record_batch_writer import (
     write_record_batch_to_parquet_bytes,
 )
@@ -96,7 +107,7 @@ from plan_wire import (
     plan_to_bytes,
     plan_to_bytes_with_write_target,
 )
-from runtime_paths import test_tmpdir
+from runtime_paths import data_path, read_data, test_tmpdir
 from scan_source.in_memory_source import InMemorySource
 from scan_source.source_variant import SourceVariant
 from sdk_exec.engine_catalog import register_parquet
@@ -585,6 +596,36 @@ def test_make_date_of_a_null_literal_is_null() raises:
     assert_true(answer.schema.field_arrow_type(0) == ArrowType.DATE32)
     for i in range(3):
         assert_true(answer.column_at(0).is_null_at(i))
+
+
+def _sql_outcome(mut ctx: EngineContext, sql: String, tsv: String, ordered: Bool) -> String:
+    """How one case ends through run_sql, in the words of the function
+    coverage table: `refused_<step>`, `batches_<n>`, or `answer_outcome`'s."""
+    var out = run_sql(ctx, sql)
+    if out.refusal:
+        return String("refused_") + out.refusal.value().step
+    if len(out.batches) != 1:
+        return String("batches_") + String(len(out.batches))
+    return answer_outcome(out.batches[0], tsv, ordered)
+
+
+def test_the_cases_the_codec_refuses_answer_as_their_line_says() raises:
+    var listed = read_codec_refused(read_data("codec_refused.tsv"))
+    assert_true(len(listed) > 0, "codec_refused.tsv lists the cases the codec refuses")
+    var ctx = EngineContext(_options())
+    register_parquet(ctx, "t", data_path("scalar_fn_t.parquet"))
+    register_parquet(ctx, "e", data_path("scalar_fn_e.parquet"))
+    var wrong = String("")
+    for i in range(len(listed)):
+        var name = listed[i].case_name
+        var staged = case_from_text(
+            name, read_data("scalar_fn/" + name + ".sql"), read_data("scalar_fn/" + name + ".tsv")
+        )
+        var outcome = _sql_outcome(ctx, staged.sql, staged.tsv, staged.ordered)
+        if outcome != listed[i].outcome:
+            wrong += "\n  " + name + ": run_sql " + outcome + ", the line " + listed[i].outcome
+    if wrong.byte_length() > 0:
+        assert_true(False, "codec_refused.tsv's outcomes are not run_sql's:" + wrong)
 
 
 # ---------------------------------------------------------------------------

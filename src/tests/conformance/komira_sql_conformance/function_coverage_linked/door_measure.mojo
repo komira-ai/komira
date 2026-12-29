@@ -2,7 +2,15 @@
 parsed, bound and encoded in the test's process (komira_sql_door) and only the
 plan bytes reach the library. A case the plan codec refuses, at the encoder
 here or at libkomira's decoder, is no outcome of the library's: it is credited
-from codec_refused.tsv (`credited_outcomes`)."""
+from codec_refused.tsv (`credited_outcomes`).
+
+`codec_refusals` selects those cases without libkomira: it binds each case
+through the door's own catalog, encodes its plan (`plan_to_bytes`) and decodes
+the bytes as libkomira does (`plan_envelope_from_bytes`), all in this process.
+plan_wire is the codec, not the engine; it is already in this library's
+closure, through komira_sql_door. libkomira also passes the session's bound
+sources to the decoder; the corpus's tables are registered by their paths and
+no case scans a bound source, so the decode here has none to pass."""
 
 from komira_plan_harness import calls_transcendental
 from komira_so_door import REFUSED_AT_DECODE
@@ -21,6 +29,8 @@ from komira_sql_conformance.function_coverage import (
     table_names,
 )
 from komira_sql_door import STEP_ENCODE, STEP_RUN, SqlDoor
+from plan_ir.logical_plan import LogicalPlan
+from plan_wire import plan_envelope_from_bytes, plan_to_bytes
 from runtime_paths import data_path
 
 
@@ -127,3 +137,43 @@ def measure_through_door(mut door: SqlDoor, source: String, listed: List[CodecRe
         else:
             probes.append(String(""))
     return coverage_table(lines, runs, probes)
+
+
+struct CodecRefusal(Copyable, Movable):
+    """A case the plan codec refuses: its name, the refusal's token, and the
+    codec's message."""
+
+    var case_name: String
+    var token: String
+    var message: String
+
+    def __init__(out self, case_name: String, token: String, message: String):
+        self.case_name = case_name
+        self.token = token
+        self.message = message
+
+
+def codec_message(plan: LogicalPlan) -> String:
+    """The message of the plan codec's refusal of `plan`, at the encoder or
+    at the decoder; "" when the codec carries it."""
+    try:
+        _ = plan_envelope_from_bytes(plan_to_bytes(plan))
+    except e:
+        return String(e)
+    return String("")
+
+
+def codec_refusals(door: SqlDoor, cases: List[StagedCase]) -> List[CodecRefusal]:
+    """The cases of `cases` whose plan, bound against `door`'s tables, the
+    encoder or the decoder refuses, in order. A case that does not parse or
+    bind is not the codec's, and is not one of them."""
+    var out = List[CodecRefusal]()
+    for i in range(len(cases)):
+        var message = String("")
+        try:
+            message = codec_message(door.bind(cases[i].sql))
+        except:
+            continue
+        if message.byte_length() > 0:
+            out.append(CodecRefusal(cases[i].name, refusal_token(message), message))
+    return out^

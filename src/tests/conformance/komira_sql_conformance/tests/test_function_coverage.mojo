@@ -18,6 +18,15 @@
 #     on the lines whose every case calls a transcendental function
 #     (fold_libm_outcomes), as libm_rule holds such an answer within 4 ulp
 #     there.
+#   * test_the_codec_refuses_exactly_the_listed_cases: every staged case is
+#     bound, encoded and decoded in this process as libkomira would, and the
+#     cases the codec refuses, each with its token, are exactly the lines of
+#     codec_refused.tsv; the failure message names each case to add and each
+#     line to delete.
+#   * test_only_a_bound_plan_the_codec_refuses_is_selected: of a case that
+#     does not parse, one whose column is not there, one the codec carries
+#     and the two committed refusals, only the two are selected, each with
+#     the codec's token as the first word of its message.
 #   * test_a_codec_refusal_the_list_lacks_fails_by_name: run through
 #     libkomira with no list, each committed codec refusal fails the
 #     measurement naming the case and libkomira's token.
@@ -49,6 +58,7 @@ from std.testing import TestSuite, assert_equal, assert_true
 from arrow.schema import RecordBatch
 from function_coverage_linked.door_measure import (
     case_runs,
+    codec_refusals,
     door_outcome,
     door_outcomes,
     door_probe,
@@ -110,6 +120,45 @@ def test_function_table_is_what_libkomira_measures() raises:
             " lines that change it are\n<<<<\n"
             + changed_lines(committed, measured) + ">>>>",
         )
+
+
+def test_the_codec_refuses_exactly_the_listed_cases() raises:
+    var listed = _listed()
+    var found = codec_refusals(_door(), staged_cases())
+    var missing = String("")
+    for i in range(len(found)):
+        var listed_as = String("")
+        for j in range(len(listed)):
+            if listed[j].case_name == found[i].case_name:
+                listed_as = listed[j].token
+        if listed_as != found[i].token:
+            missing += "\n  add `" + found[i].case_name + "` as " + found[i].token + ": " + found[i].message
+    for j in range(len(listed)):
+        var refused = False
+        for i in range(len(found)):
+            if found[i].case_name == listed[j].case_name and found[i].token == listed[j].token:
+                refused = True
+        if not refused:
+            missing += "\n  delete `" + listed[j].case_name + "` (" + listed[j].token + "): the codec does not refuse it so"
+    if missing.byte_length() > 0:
+        assert_true(False, "codec_refused.tsv is not the cases the plan codec refuses:" + missing)
+
+
+def test_only_a_bound_plan_the_codec_refuses_is_selected() raises:
+    var cases = List[StagedCase]()
+    cases.append(StagedCase("no_parse", "SELECT k FROM T GROUP k", "", False))
+    cases.append(StagedCase("no_column", "SELECT nosuch FROM T", "", False))
+    cases.append(staged_case("upper"))
+    cases.append(staged_case("last_day_of_make_date"))
+    cases.append(staged_case("make_date_null_argument"))
+    var found = codec_refusals(_door(), cases)
+    assert_equal(len(found), 2)
+    assert_equal(found[0].case_name, "last_day_of_make_date")
+    assert_equal(found[0].token, "PLAN_WIRE_TOO_DEEP")
+    assert_true(found[0].message.startswith("PLAN_WIRE_TOO_DEEP: "), found[0].message)
+    assert_equal(found[1].case_name, "make_date_null_argument")
+    assert_equal(found[1].token, "PLAN_WIRE_INCOMPARABLE_LITERAL")
+    assert_true(found[1].message.startswith("PLAN_WIRE_INCOMPARABLE_LITERAL: "), found[1].message)
 
 
 def test_a_codec_refusal_the_list_lacks_fails_by_name() raises:

@@ -116,10 +116,22 @@ mojo_library(
         "//src/objectstore_gcs:objectstore_gcs",
         "//src/objectstore_s3:objectstore_s3",
         "//src/source_url:source_url",
+        "//src/tests/conformance/komira_sql_conformance:komira_sql_conformance",
         "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
         "//src/tests/helpers/komira_test_arrow_c_consumer:komira_test_arrow_c_consumer",
         "//src/tests/helpers/komira_test_fake_azure:komira_test_fake_azure",
         "//src/tests/helpers/komira_test_fake_s3:komira_test_fake_s3",
     ],
+    # test_run_plan runs the scalar_fn cases the plan codec refuses through
+    # run_sql (src/tests/conformance/komira_sql_conformance, "Function
+    # coverage"): the list, every case of the corpus, and its tables T and E.
+    test_data = {
+        "tests/test_run_plan.mojo": {
+            "codec_refused.tsv": "//src/tests/conformance/komira_sql_conformance:codec_refused.tsv",
+            "scalar_fn": "//src/tests/conformance/komira_sql_conformance:scalar_fn_cases",
+            "scalar_fn_e.parquet": "//src/tests/conformance/komira_sql_conformance:scalar_fn_t[scalar_fn_e.parquet]",
+            "scalar_fn_t.parquet": "//src/tests/conformance/komira_sql_conformance:scalar_fn_t[scalar_fn_t.parquet]",
+        },
+    },
     visibility = ["PUBLIC"],
 )

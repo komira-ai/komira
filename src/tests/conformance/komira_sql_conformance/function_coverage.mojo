@@ -19,13 +19,13 @@ table (or its rows) says none of them:
 
 This module runs nothing. It reads the rows, the staged cases and their
 answers, compares one answer, and writes the table from the outcomes it is
-given. Two libraries run the cases (README.md, "Function coverage"):
+given. The cases run in two places (README.md, "Function coverage"):
 `function_coverage_linked` runs every case through the published libkomira,
-and `function_coverage_lowered` runs through `run_sql` the cases the plan codec
-refuses, which cannot reach libkomira. `codec_refused.tsv` holds those cases
-with the outcome `run_sql` measures for each; `credited_outcomes` puts them
-beside libkomira's, and fails by name when the list and what the codec does
-disagree.
+and sdk_exec's test_run_plan runs through `run_sql` the cases the plan codec
+refuses, which cannot reach libkomira, in a test that compiles the engine
+already. `codec_refused.tsv` holds those cases with the outcome `run_sql`
+measures for each; `credited_outcomes` puts them beside libkomira's, and fails
+by name when the list and what the codec does disagree.
 
 Two limits of what a line says. A case is credited to every function it
 calls (`called_names` reads every identifier before a parenthesis), so a count
@@ -291,13 +291,16 @@ def case_names() raises -> List[String]:
     return out^
 
 
+def case_from_text(name: String, text: String, tsv: String) -> StagedCase:
+    """The case `name` whose file holds `text` (its row order line, comments
+    and SELECT) and whose DuckDB answer is `tsv`."""
+    return StagedCase(name, query_of(text), tsv, text.startswith("-- order: query"))
+
+
 def staged_case(name: String) raises -> StagedCase:
     """The case staged as `sql/<name>.sql`, with its answer
     `duckdb/<name>.tsv`."""
-    var text = read_data("sql/" + name + ".sql")
-    return StagedCase(
-        name, query_of(text), read_data("duckdb/" + name + ".tsv"), text.startswith("-- order: query")
-    )
+    return case_from_text(name, read_data("sql/" + name + ".sql"), read_data("duckdb/" + name + ".tsv"))
 
 
 def staged_cases() raises -> List[StagedCase]:
@@ -446,7 +449,7 @@ def credited_outcomes(
             problems += (
                 "\n  `" + names[i] + "` is refused by the plan codec and not listed, so nothing runs it: "
                 + m.detail + "\n    add the line `" + names[i] + "<TAB>" + m.codec
-                + "<TAB><its outcome through run_sql>`, which :function_coverage_lowered runs"
+                + "<TAB><its outcome through run_sql>`, which src/sdk_exec/tests/test_run_plan.mojo runs"
             )
         elif listed[line.value()].token != m.codec:
             problems += (
