@@ -15,8 +15,9 @@ Every example below runs as a test when `komira_sql_door` is built: its
 `[tests][readme]` runs them, against libkomira, with the files its
 `readme_data` stages (BUCK). `komira_so_door` takes no README
 (`readme = False`), because an example of `SqlDoor` imports what it does not
-reach. Each example is copied from the test named above it, which holds the
-same behaviour with more cases.
+reach. Each example is adapted from the test named above it, with that test
+file's own helpers inlined; the test holds the same behaviour with more
+cases.
 
 The foreign calls, and who owns and frees each pointer, are
 [`komira_plan_harness`](../komira_plan_harness/README.md)'s `door_ffi.mojo`.
