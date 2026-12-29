@@ -38,8 +38,9 @@ mojo_library(
         # query_rows' client-side split, a SET term of an unknown kind, an
         # empty IN list, a JSON-key predicate outside query_rows on pgstore
         "tests/test_sql_split_and_binds.mojo",
-        # the single-shot blocking helpers and the typed Store surface over a
-        # recording SqlDatabase and a hand-written DbStorable
+        # the typed Store surface over a recording SqlDatabase and a
+        # hand-written DbStorable, with the reactor of the BlockingRuntime the
+        # test built, and from tasks of a WorkStealingRuntime
         "tests/test_store_blocking.mojo",
         # the value carriers' edges: logical-type names, DbRow / DbRows bounds
         # and NULL refusals, integer-text refusals, INT4 and BYTES reads, the

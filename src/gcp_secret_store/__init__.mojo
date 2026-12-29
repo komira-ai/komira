@@ -2,8 +2,8 @@
 # gcp_secret_store: the resolve seam over GCP Secret Manager.
 # =============================================================================
 #
-# `GcpSecretManagerStore` (a `secret_store.SecretStore`) resolves a
-# handle with AccessSecretVersion and checks the payload's CRC32C, through
+# `GcpSecretManagerStore` resolves a handle with AccessSecretVersion, on
+# the reactor its caller passes, and checks the payload's CRC32C, through
 # the generated `gcp_secretmanager.SecretManagerServiceClient` it is
 # given, which carries the endpoint, the token source and the HTTP time
 # budget; the package reads no environment and holds no credential.
@@ -19,8 +19,8 @@
 #   * `crc32c`                        the payload checksum.
 #
 # DEPENDENCIES: gcp_secretmanager (the client), gcp_core (the
-# token-source trait), async_rt (the runtime the client's calls run
-# on), http_core (the connector trait), secret_store,
+# token-source trait), async_rt (the `Runtime` trait and the `Reactor`
+# a resolve takes from its caller), http_core (the connector trait), secret_store,
 # crypto (the buffer wipe).
 # =============================================================================
 

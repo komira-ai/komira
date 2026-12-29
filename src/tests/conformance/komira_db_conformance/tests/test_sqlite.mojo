@@ -15,7 +15,8 @@
 #                     apart on the schema-unknown query path.
 # =============================================================================
 
-from db.blocking import db_blocking_execute
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue
 from db_sqlite import SqliteDatabase
 
@@ -32,8 +33,13 @@ from komira_db_conformance import (
 )
 
 
+comptime RT = BlockingRuntime[NoopSink]
+
+
 def _ddl(mut db: SqliteDatabase, sql: StaticString) raises:
-    _ = db_blocking_execute(db, String(sql), List[DbValue]())
+    var rt = RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    _ = db.execute[RT](reactor, String(sql), List[DbValue]())
 
 
 struct SqliteNeutral(NeutralTarget):
