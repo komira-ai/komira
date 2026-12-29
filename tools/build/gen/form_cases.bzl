@@ -2,6 +2,7 @@
 
 load(":built.bzl", "BUILT", "built_outputs")
 load(":defs.bzl", "library_form")
+load(":transition.bzl", "COMMITTED")
 
 _LISTED = ["komira//src/both:both", "komira//src/listed:listed"]
 _BUILT = ["komira//src/both:both", "komira//src/built:built", "komira//src/pkg_built:lib"]
@@ -31,11 +32,17 @@ def library_form_cases():
         if got != committed or bool(refusal) != refused:
             fail("library_form, case '{}': committed {}, refusal {}".format(name, got, repr(refusal)))
 
-    # aws_logs commits nothing: the shipped list does not name it, and a directory of it is refused.
-    if library_form("komira//src/aws_logs:aws_logs", False, False) != (False, None):
-        fail("library_form: aws_logs must be built from its generator's output: delete its line from tools/build/gen/transition.bzl")
-    if not library_form("komira//src/aws_logs:aws_logs", True, False)[1]:
-        fail("library_form: a committed generated directory of aws_logs must be refused")
+    # No library of src/ is left to convert: one that commits its sources is of a mopm package, which needs no line.
+    left = [l for l in COMMITTED if l.startswith("komira//src/")]
+    if left:
+        fail("COMMITTED (tools/build/gen/transition.bzl) names libraries of src/, which are built from their generator's output: delete each one's generated directory and move its line to tools/build/gen/built.bzl: {}".format(", ".join(left)))
+
+    # Each library of BUILT commits nothing, and a directory of it is refused.
+    for l in BUILT:
+        if library_form(l, False, False) != (False, None):
+            fail("library_form: {} must be built from its generator's output: delete its line from tools/build/gen/transition.bzl".format(l))
+        if not library_form(l, True, False)[1]:
+            fail("library_form: a committed generated directory of {} must be refused".format(l))
 
     if BUILT != sorted({l: None for l in BUILT}.keys()):
         fail("BUILT (tools/build/gen/built.bzl) is not sorted, or lists a library twice")

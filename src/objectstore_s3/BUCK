@@ -129,6 +129,13 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # (komira_objectstore_conformance's suite on S3ConditionalStore over the
 # fake) and test_no_env_reads (the package's sources read no environment).
 #
+# test_s3_send_error_kinds names a request that got no answer by how far it
+# got, buffered and streamed: a closed loopback port (bound at port 0 and
+# closed), a refused dial, a refused URL and no credential are NOT_SENT; a
+# server that never answers is STALLED, on a manual clock; part of a head
+# then the deadline, a cut body, a peer that closes first and a retried 503
+# are TRANSPORT.
+#
 # The streamed verbs (stream.mojo) hash each body they send with crypto's
 # Sha256, and send the digest in base64 (encoding). test_s3_private_ca reads
 # http_core's test certificates (`test_data`). komira_objectstore_conformance is test_s3_conformance's suite,
@@ -204,6 +211,7 @@ mojo_library(
         "tests/test_s3_private_ca.mojo",
         "tests/test_s3_retry_quota_clones.mojo",
         "tests/test_s3_scan_fs.mojo",
+        "tests/test_s3_send_error_kinds.mojo",
         "tests/test_s3_shared_creds.mojo",
         "tests/test_s3_store.mojo",
         "tests/test_s3_stream_answers.mojo",

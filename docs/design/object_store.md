@@ -40,7 +40,7 @@ stateful services (a log, a catalog, a table store, a search index)
 
 `Path` (`path.mojo`) strips leading `/`, collapses `//`, keeps a trailing `/`, and rejects `.` and `..` segments. `objectstore_uri.parse` recognizes `s3://`, `gs://`, `az://`, `abfs://` and `file://`.
 
-Stores raise a plain `Error`; the message carries the error class. `StoreError` names the classes (not found, permission denied, throttled, precondition, transport, malformed, already exists, conflict, bad digest, too large, invalid part, invalid key, not implemented), and `StoreError.is_retryable` is true only for throttled, transport and conflict.
+Stores raise a plain `Error`; the message carries the error class as its leading `StoreError[<KIND>]` token. `StoreError` names the classes (not found, permission denied, throttled, precondition, transport, malformed, already exists, conflict, bad digest, too large, invalid part, invalid key, not implemented, not sent, stalled). A request that got no answer is `NOT_SENT` (it never reached a store: the dial failed, the URL was refused, no credential), `STALLED` (sent, no byte of an answer within the request timeout) or `TRANSPORT` (an answer cut short, or any other failure on the way). `StoreError.is_retryable` is true for throttled, transport, conflict, not sent and stalled.
 
 ### Which object store conformer should a test use?
 
