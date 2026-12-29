@@ -150,7 +150,8 @@ def main() raises:
 ```
 
 A job that exits non-zero is FAILED, and its crash report is written next to
-its logs (`RecordingReporter` and `text_of` are the ones of the example above):
+its logs (the program declares the `RecordingReporter` and `text_of` of the
+example above again, so it runs on its own):
 
 ```mojo module
 from std.testing import assert_true
@@ -173,6 +174,7 @@ struct RecordingReporter(HeartbeatReporter):
 
 def text_of(store: SharedInMemoryConditionalStore, key: String) raises -> String:
     return String(unsafe_from_utf8=Span(store.get(Path.parse(key))))
+
 
 def main() raises:
     var job_argv: List[String] = ["-c", "echo boom >&2; exit 3"]
