@@ -21,7 +21,6 @@ http_client	starts a private BlockingRuntime inside a call; takes the reactor fr
 http_server	its Cloud Run entry (serving/serverless_entry.mojo) builds GcpCloudRunRuntime; it moves to the komira entry point that the build setting drives
 iceberg_catalog	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 job_supervisor	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
-kg_llm	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 notify_client	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 objectstore_gcs	names PerCoreAsyncRuntime; becomes generic over [RT: Runtime] in step 14
 oci	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
