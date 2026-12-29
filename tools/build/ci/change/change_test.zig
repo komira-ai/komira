@@ -16,6 +16,8 @@
 //!    file, a changed reason, an added comment or blank line, and a file neither side holds pass; a
 //!    file the base does not hold has every row of HEAD added; git output the tool cannot read is
 //!    refused;
+//!  - a moved file is read at its earlier path on the base: the move adds no row, a row added in
+//!    the move is refused at its new path, and a copy left at the earlier path at HEAD is not read;
 //!  - the options are each given once, with a value; each refusal has its own message.
 const std = @import("std");
 const c = @import("change.zig");
@@ -25,10 +27,11 @@ const SHA = "0123456789abcdef0123456789abcdef01234567";
 const SHA256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const CHANGED = "src/containers/BUCK\ndocs/ci.md\n";
 
-/// The file that only shrinks (change.zig, `only_shrinks`).
+/// The file that only shrinks (change.zig, `only_shrinks`), and the path it had before it moved.
 const KNOWN = "tests/runtime_choice_known.tsv";
-/// The command that reads it on both sides of a pull request.
-const SHRINK_PR = "grep -a -n  HEAD^1 HEAD -- " ++ KNOWN;
+const WAS = "tools/build/lint/runtime_choice_known.tsv";
+/// The command that reads it, at both paths, on both sides of a pull request.
+const SHRINK_PR = "grep -a -n  HEAD^1 HEAD -- " ++ KNOWN ++ " " ++ WAS;
 /// The coverage holds' command of a pull request, and its answer when neither side has one.
 const HELD_PR = "grep -n  HEAD^1 HEAD -- *coverage_held";
 
@@ -178,7 +181,7 @@ test "a merge group's change is read against its base_sha, a SHA-1 or a SHA-256 
             .{ .args = try std.fmt.allocPrint(a, "merge-base --is-ancestor {s} HEAD", .{sha}) },
             .{ .args = try std.fmt.allocPrint(a, "diff --no-renames --name-only {s}...HEAD", .{sha}), .stdout = CHANGED },
             .{ .args = try std.fmt.allocPrint(a, "grep -n  {s} HEAD -- *coverage_held", .{sha}), .stdout = held },
-            .{ .args = try std.fmt.allocPrint(a, "grep -a -n  {s} HEAD -- " ++ KNOWN, .{sha}), .stdout = try std.fmt.allocPrint(a, "{s}:" ++ KNOWN ++ ":1:apns\treason\nHEAD:" ++ KNOWN ++ ":1:apns\treason\n", .{sha}) },
+            .{ .args = try std.fmt.allocPrint(a, "grep -a -n  {s} HEAD -- " ++ KNOWN ++ " " ++ WAS, .{sha}), .stdout = try std.fmt.allocPrint(a, "{s}:" ++ KNOWN ++ ":1:apns\treason\nHEAD:" ++ KNOWN ++ ":1:apns\treason\n", .{sha}) },
         };
         var fake = Fake{ .a = a, .answers = &answers };
         var err = std.Io.Writer.Allocating.init(a);
@@ -289,7 +292,7 @@ test "a row added in a merge group is read against its base_sha" {
         .{ .args = "merge-base --is-ancestor " ++ SHA ++ " HEAD" },
         .{ .args = "diff --no-renames --name-only " ++ SHA ++ "...HEAD", .stdout = CHANGED },
         .{ .args = "grep -n  " ++ SHA ++ " HEAD -- *coverage_held", .code = 1 },
-        .{ .args = "grep -a -n  " ++ SHA ++ " HEAD -- " ++ KNOWN, .stdout = base ++ head },
+        .{ .args = "grep -a -n  " ++ SHA ++ " HEAD -- " ++ KNOWN ++ " " ++ WAS, .stdout = base ++ head },
     }, error.RowAdded, 4, "::error::" ++ KNOWN ++ ":2: a row for zeta, a package the change base's copy of the file has no row for: the file only shrinks, so no row is added\n");
 }
 
@@ -308,6 +311,46 @@ test "a known-uses file the base does not hold has every row of HEAD added" {
     const head = "HEAD:" ++ KNOWN ++ ":1:# header\nHEAD:" ++ KNOWN ++ ":2:apns\treason\n";
     const answers = pullRequestReading(head);
     try expectRefusedSaying(opts("pull_request", ""), &answers, error.RowAdded, 4, "::error::" ++ KNOWN ++ ":2: a row for apns, a package the change base's copy of the file has no row for: the file only shrinks, so no row is added\n");
+}
+
+/// BASE_ROWS as the base held them before the file moved: at its earlier path.
+const BASE_ROWS_EARLIER =
+    "HEAD^1:" ++ WAS ++ ":1:# The packages that named a runtime type.\n" ++
+    "HEAD^1:" ++ WAS ++ ":2:\n" ++
+    "HEAD^1:" ++ WAS ++ ":3:apns\tstarts a private BlockingRuntime\n" ++
+    "HEAD^1:" ++ WAS ++ ":4:db\tstarts a private BlockingRuntime: step 15\n" ++
+    "HEAD^1:" ++ WAS ++ ":5:gcp_core\tstarts a private BlockingRuntime\n";
+
+test "a known-uses file moved from its earlier path adds no row: the base's copy there is read" {
+    const head =
+        "HEAD:" ++ KNOWN ++ ":1:# The packages that named a runtime type.\n" ++
+        "HEAD:" ++ KNOWN ++ ":2:\n" ++
+        "HEAD:" ++ KNOWN ++ ":3:apns\tstarts a private BlockingRuntime\n" ++
+        "HEAD:" ++ KNOWN ++ ":4:db\tstarts a private BlockingRuntime: step 15\n" ++
+        "HEAD:" ++ KNOWN ++ ":5:gcp_core\tstarts a private BlockingRuntime\n";
+    try expectPullRequestPasses(0, BASE_ROWS_EARLIER ++ head);
+    // a row removed in the same change passes too
+    try expectPullRequestPasses(0, BASE_ROWS_EARLIER ++ "HEAD:" ++ KNOWN ++ ":1:apns\tstarts a private BlockingRuntime\n");
+}
+
+test "a row added in the change that moves the known-uses file is refused at its new path" {
+    const head =
+        "HEAD:" ++ KNOWN ++ ":1:apns\tstarts a private BlockingRuntime\n" ++
+        "HEAD:" ++ KNOWN ++ ":2:blob_store\tnames PerCoreAsyncRuntime\n" ++
+        "HEAD:" ++ KNOWN ++ ":3:db\tstarts a private BlockingRuntime: step 15\n";
+    const answers = pullRequestReading(BASE_ROWS_EARLIER ++ head);
+    try expectRefusedSaying(opts("pull_request", ""), &answers, error.RowAdded, 4, "::error::" ++ KNOWN ++ ":2: a row for blob_store, a package the change base's copy of the file has no row for: the file only shrinks, so no row is added\n");
+}
+
+test "a copy of the known-uses file at its earlier path at HEAD is not read, on either side's account" {
+    // no lint reads the earlier path: a row there at HEAD is neither added nor a base row
+    const head =
+        "HEAD:" ++ KNOWN ++ ":1:apns\tstarts a private BlockingRuntime\n" ++
+        "HEAD:" ++ WAS ++ ":1:zeta\tstarts a private BlockingRuntime\n";
+    try expectPullRequestPasses(0, "HEAD^1:" ++ KNOWN ++ ":1:apns\treason\n" ++ head);
+    // and it is not the base's copy: a row of HEAD that only the copy at HEAD holds is added
+    const answers = pullRequestReading("HEAD:" ++ KNOWN ++ ":1:zeta\treason\nHEAD:" ++ WAS ++ ":1:zeta\treason\n");
+    try expectRefusedSaying(opts("pull_request", ""), &answers, error.RowAdded, 4, "::error::" ++ KNOWN ++ ":1: a row for zeta, a package the change base's copy of the file has no row for: the file only shrinks, so no row is added\n");
 }
 
 test "a removed row passes" {
@@ -353,6 +396,8 @@ test "git grep output the tool cannot read is refused, and nothing is written" {
         "HEAD:" ++ KNOWN ++ "\n", // no line number
         "HEAD:" ++ KNOWN ++ ":1\n", // a line number with no text after it
         "HEAD:" ++ KNOWN ++ ":x:apns\treason\n", // a line number that is not a number
+        "HEAD^1:" ++ WAS ++ ":x:apns\treason\n", // the same at the earlier path
+        "HEAD:" ++ WAS ++ "x:1:apns\treason\n", // a path that only starts with the earlier path
         "Binary file HEAD:" ++ KNOWN ++ " matches\n", // not a line of the file
     };
     for (bad) |b| {

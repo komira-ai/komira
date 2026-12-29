@@ -99,7 +99,8 @@ runtime panics with "Cannot start a runtime from within a runtime"
   row. No row is added: the pull request's check reads the file at the change base and at HEAD and
   refuses a row whose package the base's copy has no row for, naming the row
   (`tools/build/ci/change/change.zig`, `only_shrinks`), so a new library cannot pass the lint by
-  adding its own row. A package renamed with its row is refused too: a package fixes the rule before
+  adding its own row. The base's copy at the file's earlier path (`tools/build/lint/`, where it was
+  until it moved) is read as the base's copy, so the move itself adds no row. A package renamed with its row is refused too: a package fixes the rule before
   it is renamed. The check reads rows only; a package added to the lint's `not_read` or a known-uses
   file at another path is an edit of `//:runtime_choice_lint` itself, which review reads. Its
   negative cases are the scenarios of `tools/build/lint/runtime_choice_lint_test.zig`, which name

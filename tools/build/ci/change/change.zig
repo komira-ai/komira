@@ -19,8 +19,11 @@
 //! `git grep -a -n '' <base> HEAD -- <files>`, and refuses the change when a row of one at HEAD (a
 //! line that is not blank or a `#` comment) is of a package, the text before the row's first tab,
 //! that no row of the base's copy of the same file is of: a library cannot pass a lint by adding its
-//! own row. It prints one `::error::<path>:<line>:` line per such row. A file the base does not hold
-//! has every row of HEAD added; a removed row, a reordered file and a changed reason pass.
+//! own row. It prints one `::error::<path>:<line>:` line per such row. A file that moved names its
+//! earlier paths (`was`): the base's copy at one of them is read as the base's copy of the file, so
+//! the change that moves it adds no row, and a copy at an earlier path at HEAD is not read (no lint
+//! reads it). A file the base holds at none of its paths has every row of HEAD added; a removed
+//! row, a reordered file and a changed reason pass.
 //! Both files are written only when every git command succeeded and no row was added.
 //!
 //! Exit 0: written. Exit 1: refused (the reason is on stderr as a `::error::` line, after the lines
@@ -63,9 +66,13 @@ pub const Refusal = error{
     UnreadableGrep,
 };
 
-/// The files that only shrink (see the header): one path per line, in byte order.
-pub const only_shrinks = [_][]const u8{
-    "tests/runtime_choice_known.tsv",
+/// A file that only shrinks: its path, and the paths it had before it moved, each read only at
+/// the change base (see the header).
+pub const Shrinks = struct { path: []const u8, was: []const []const u8 = &.{} };
+
+/// The files that only shrink (see the header): one per line, in byte order of their paths.
+pub const only_shrinks = [_]Shrinks{
+    .{ .path = "tests/runtime_choice_known.tsv", .was = &.{"tools/build/lint/runtime_choice_known.tsv"} },
 };
 
 pub const Usage = error{ UnknownArgument, MissingValue, MissingArgument, RepeatedArgument };
@@ -148,6 +155,11 @@ pub fn change(a: std.mem.Allocator, git: Git, from: []const u8) (Refusal || std.
 /// A row of a file that only shrinks, at HEAD, of a package no row of the base's copy is of.
 pub const Added = struct { path: []const u8, line: []const u8, package: []const u8 };
 
+/// Whether `rest`, a line of git grep after its `<rev>:`, starts with `<path>:`.
+fn isOf(rest: []const u8, path: []const u8) bool {
+    return rest.len > path.len and std.mem.startsWith(u8, rest, path) and rest[path.len] == ':';
+}
+
 /// A line that is a comment of a file that only shrinks: `^[[:space:]]*(#|$)`, as the runtime
 /// choice lint reads its known-uses file.
 fn isComment(text: []const u8) bool {
@@ -159,11 +171,15 @@ fn isComment(text: []const u8) bool {
 }
 
 /// The rows of the files of `only_shrinks` at HEAD whose package no row of the same file at
-/// `from` is of, in the order git prints them (by file, then by line).
+/// `from` (at its path or one of its earlier paths) is of, in the order git prints them (by file,
+/// then by line).
 pub fn addedRows(a: std.mem.Allocator, git: Git, from: []const u8) (Refusal || std.mem.Allocator.Error)![]const Added {
     var args = std.ArrayList([]const u8).empty;
     try args.appendSlice(a, &.{ "grep", "-a", "-n", "", from, "HEAD", "--" });
-    try args.appendSlice(a, &only_shrinks);
+    for (only_shrinks) |file| {
+        try args.append(a, file.path);
+        try args.appendSlice(a, file.was);
+    }
     const r = try git.run(args.items);
     const code = r.code orelse return error.GitFailed;
     // git grep exits 1 when nothing matched: neither side holds a line of any of the files
@@ -178,17 +194,23 @@ pub fn addedRows(a: std.mem.Allocator, git: Git, from: []const u8) (Refusal || s
         // `<rev>:`: the base's (which may hold no `:`, like HEAD^1, or be a commit id) or HEAD's
         const is_base = l.len > from.len and std.mem.startsWith(u8, l, from) and l[from.len] == ':';
         const rest = if (is_base) l[from.len + 1 ..] else if (std.mem.startsWith(u8, l, "HEAD:")) l["HEAD:".len..] else return error.UnreadableGrep;
-        // `<path>:` of one of the files asked for
-        const path = for (only_shrinks) |p| {
-            if (rest.len > p.len and std.mem.startsWith(u8, rest, p) and rest[p.len] == ':') break p;
+        // `<path>:` of one of the files asked for, at its path or at one of its earlier paths
+        var earlier: ?[]const u8 = null;
+        const path = for (only_shrinks) |file| {
+            if (isOf(rest, file.path)) break file.path;
+            for (file.was) |w| {
+                if (isOf(rest, w)) earlier = w;
+            }
+            if (earlier != null) break file.path;
         } else return error.UnreadableGrep;
         // `<line>:<text>`
-        const numbered = rest[path.len + 1 ..];
+        const numbered = rest[(earlier orelse path).len + 1 ..];
         const colon = std.mem.indexOfScalar(u8, numbered, ':') orelse return error.UnreadableGrep;
         const line = numbered[0..colon];
         _ = std.fmt.parseInt(u32, line, 10) catch return error.UnreadableGrep;
         const text = numbered[colon + 1 ..];
-        if (isComment(text)) continue;
+        // a copy at an earlier path is the file only on the base's side
+        if (isComment(text) or (earlier != null and !is_base)) continue;
         const package = text[0 .. std.mem.indexOfScalar(u8, text, '\t') orelse text.len];
         if (is_base) {
             try at_base.put(try std.fmt.allocPrint(a, "{s}\x00{s}", .{ path, package }), {});
