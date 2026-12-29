@@ -11,6 +11,7 @@
 //! only when the scenario asserted something and nothing failed.
 const std = @import("std");
 pub const args = @import("args.zig");
+pub const budget = @import("budget.zig");
 pub const consumer = @import("consumer.zig");
 pub const eventlog = @import("eventlog.zig");
 pub const expect = @import("expect.zig");
@@ -63,7 +64,7 @@ pub const Ctx = struct {
         var why: []const u8 = "";
         const name = try std.fmt.allocPrint(c.a, "selftest_{s}_scratch_{d}", .{ c.args.scenario, c.trees.items.len });
         const t = scratch.create(c.a, &c.r, c.tmp, name, &why) catch |e| {
-            c.rep.fail("scratch tree: {s}", .{if (why.len > 0) why else @errorName(e)});
+            c.rep.fail("scratch tree: {s}", .{if (e == error.Stopped) c.r.stopped else if (why.len > 0) why else @errorName(e)});
             return error.Scratch;
         };
         try c.trees.append(c.a, t);
@@ -77,7 +78,7 @@ pub const Ctx = struct {
         var why: []const u8 = "";
         const name = try std.fmt.allocPrint(c.a, "selftest_{s}_scratch_{d}", .{ c.args.scenario, c.trees.items.len });
         const t = scratch.empty(c.a, &c.r, c.tmp, name, &why) catch |e| {
-            c.rep.fail("scratch tree: {s}", .{if (why.len > 0) why else @errorName(e)});
+            c.rep.fail("scratch tree: {s}", .{if (e == error.Stopped) c.r.stopped else if (why.len > 0) why else @errorName(e)});
             return error.Scratch;
         };
         try c.trees.append(c.a, t);
@@ -146,22 +147,33 @@ pub fn main(comptime body: fn (*Ctx) anyerror!void) u8 {
     var c = Ctx{
         .a = a,
         .args = p,
-        .r = runner.Runner.init(a, p.buck2, p.scenario, log_dir) catch return 2,
+        .r = runner.Runner.init(a, p.buck2, p.scenario, log_dir, p.budget_s) catch return 2,
         .rep = expect.Report.init(a, p.scenario),
         .tmp = tmp,
         .trees = std.ArrayList(scratch.Tree).empty,
     };
-    std.fs.File.stdout().deprecatedWriter().print("{s}: buck2 {s}, logs in {s}\n", .{ p.scenario, p.buck2, log_dir }) catch {};
+    std.fs.File.stdout().deprecatedWriter().print("{s}: buck2 {s}, logs in {s}, a budget of {d} s of its own time\n", .{ p.scenario, p.buck2, log_dir, p.budget_s }) catch {};
 
-    checkPlatforms(&c) catch |e| c.rep.fail("guard: {s}", .{@errorName(e)});
+    checkPlatforms(&c) catch |e| stopped(&c, "guard: ", e);
     if (c.rep.fails == 0) {
-        body(&c) catch |e| c.rep.fail("stopped by {s}", .{@errorName(e)});
+        body(&c) catch |e| stopped(&c, "", e);
     }
     c.r.killAll();
     if (!p.keep_scratch) {
         for (c.trees.items) |t| scratch.destroy(t);
     }
     return c.rep.finish();
+}
+
+/// A scenario stopped by `e`: by the runner, with its reason (the command,
+/// and the action or test that ran past the budget or that it was waiting
+/// for), or by an error.
+fn stopped(c: *Ctx, comptime where: []const u8, e: anyerror) void {
+    if (e == error.Stopped) {
+        c.rep.fail(where ++ "{s}", .{c.r.stopped});
+    } else {
+        c.rep.fail(where ++ "stopped by {s}", .{@errorName(e)});
+    }
 }
 
 /// Why the buck2 the scenario was given is not the release `tools/buck2`

@@ -4,8 +4,8 @@
 // A call can be held at a gate until the test opens it, so the tests see
 // which calls run while another is held, with no clock.
 //
-// The calls take a command: the table name of komira_register_parquet, the
-// path of komira_parquet_schema, the plan bytes of komira_plan_render.
+// The calls take a command: the path of komira_parquet_schema and the plan
+// bytes of komira_plan_render.
 //   gate:<k>       enter gate k (0 <= k < 64) and wait until it is opened
 //   fail:<text>    fail with status -3 and last error <text>
 //   anything else  succeed
@@ -145,11 +145,6 @@ EXPORT int32_t komira_last_error(void *ctx, uint8_t *b, uint64_t cap, uint64_t *
     return 0;
   }
   return give(c->last, len, b, cap, n);
-}
-
-EXPORT int32_t komira_register_parquet(void *ctx, const char *name, const char *path) {
-  (void)path;
-  return enter(ctx, "register", name, true);
 }
 
 EXPORT int32_t komira_parquet_schema(void *ctx, const char *path, uint8_t *b, uint64_t cap, uint64_t *n) {

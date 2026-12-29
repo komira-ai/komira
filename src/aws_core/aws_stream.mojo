@@ -52,10 +52,12 @@ from http_client.client import (
     HttpClientConfig,
     build_streaming_request,
 )
+from http_client.error import HTTP_ERROR_NONE
 from http_client.header_map import HeaderMap
 from http_client.response_body import RecvRingBody, collect_body
 from http_core.transport.io_stream import Connector, IoStream
 from std.builtin.swap import swap
+from std.memory import ArcPointer
 
 from .aws_codec import aws_is_error_status
 from .aws_request import HttpResult
@@ -120,6 +122,7 @@ struct AwsStreamingTransport[C: Connector](Movable, Deinitable):
     var _client: HttpClient[Self.C]
     var _rt: BlockingRuntime[NoopSink]
     var _error_cap: Int
+    var _outcome: UInt8
 
     def __init__(out self, config: HttpClientConfig, var connector: Self.C) raises:
         """A client from the caller's `config`, whose response cap bounds
@@ -129,6 +132,22 @@ struct AwsStreamingTransport[C: Connector](Movable, Deinitable):
         streaming.max_response_body_bytes = BODY_PIECES_NO_TOTAL_CAP
         self._client = HttpClient[Self.C](streaming, connector^)
         self._rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+        self._outcome = HTTP_ERROR_NONE
+
+    def set_test_clock(mut self, clock_cell: ArcPointer[Int]):
+        """Drive this transport's request deadline from `clock_cell`
+        (microseconds) instead of the system clock; see
+        `HttpClient.set_test_clock`. Production code never calls this."""
+        self._client.set_test_clock(clock_cell)
+
+    def last_outcome(self) -> UInt8:
+        """How the last `send` failed, as the `HttpError` kind its client
+        recorded (`HttpClient.last_send_outcome`): CONNECT_FAILED or
+        URL_INVALID when the request never left, STALLED when it was sent
+        and no byte of an answer arrived before the deadline. NONE when the
+        send succeeded, was refused before the client sent it, or failed
+        any other way, an error answer cut short included."""
+        return self._outcome
 
     def send[B: RequestBody](
         mut self, req: CredentialHttpRequest, var body: B
@@ -136,7 +155,8 @@ struct AwsStreamingTransport[C: Connector](Movable, Deinitable):
         """Send `req`, its body drawn from `body` in pieces, and return the
         answer once its head arrives (module header). Refuses a request
         that carries bytes of its own and a body of unknown length. Raises
-        when no answer arrives."""
+        when no answer arrives (`last_outcome` says how)."""
+        self._outcome = HTTP_ERROR_NONE
         if len(req.body) > 0:
             raise Error(
                 "a streamed request carries its body in the stream, not in"
@@ -155,29 +175,36 @@ struct AwsStreamingTransport[C: Connector](Movable, Deinitable):
         var creq = build_streaming_request[B](
             _http_method(req.method), _url_of(req), headers^, body^
         )
-        ref reactor = self._rt.reactor()
-        var resp = self._client.send[BlockingRuntime[NoopSink], B](creq^, reactor)
-        var status = Int(resp.status)
-        var entries = resp.headers.entries()
-        var reader = Optional[BodyPieceReader[Self.C.Stream]]()
-        var error_body = List[UInt8]()
-        if aws_is_error_status(status):
-            resp.body.set_max_body_bytes(self._error_cap)
-            var tok = CancellationToken.never()
-            error_body = collect_body[BlockingRuntime[NoopSink], Self.C.Stream](
-                resp.body, reactor, tok
-            )
-        else:
-            # The body leaves the response by a swap with an empty one.
-            var body = RecvRingBody[Self.C.Stream].from_buffered_bytes(
-                List[UInt8]()
-            )
-            swap(body, resp.body)
-            reader = BodyPieceReader[Self.C.Stream](body^)
-        var head = HttpResult(status, error_body^)
-        for i in range(len(entries)):
-            head.add_header(entries[i].name.copy(), entries[i].value.copy())
-        return AwsStreamingResponse[Self.C.Stream](head^, reader^)
+        var answered = False
+        try:
+            ref reactor = self._rt.reactor()
+            var resp = self._client.send[BlockingRuntime[NoopSink], B](creq^, reactor)
+            answered = True
+            var status = Int(resp.status)
+            var entries = resp.headers.entries()
+            var reader = Optional[BodyPieceReader[Self.C.Stream]]()
+            var error_body = List[UInt8]()
+            if aws_is_error_status(status):
+                resp.body.set_max_body_bytes(self._error_cap)
+                var tok = CancellationToken.never()
+                error_body = collect_body[BlockingRuntime[NoopSink], Self.C.Stream](
+                    resp.body, reactor, tok
+                )
+            else:
+                # The body leaves the response by a swap with an empty one.
+                var body = RecvRingBody[Self.C.Stream].from_buffered_bytes(
+                    List[UInt8]()
+                )
+                swap(body, resp.body)
+                reader = BodyPieceReader[Self.C.Stream](body^)
+            var head = HttpResult(status, error_body^)
+            for i in range(len(entries)):
+                head.add_header(entries[i].name.copy(), entries[i].value.copy())
+            return AwsStreamingResponse[Self.C.Stream](head^, reader^)
+        except e:
+            if not answered:
+                self._outcome = self._client.last_send_outcome()
+            raise e^
 
     def next_piece(
         mut self,

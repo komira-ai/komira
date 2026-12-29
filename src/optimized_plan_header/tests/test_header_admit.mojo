@@ -201,6 +201,7 @@ def test_write_target_database_arm_is_understated_not_an_empty_path() raises:
         String(""),
         String("t"),
         DatabaseWriteMode(1),
+        None,
     )
     h.write_target = Optional(
         WireWriteTarget(WriteFormat(0), WriteCompression(0), List[String](), 2, None, Optional(table^))

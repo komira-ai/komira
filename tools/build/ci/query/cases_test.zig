@@ -47,7 +47,6 @@ const REGENERATE = "out=$(./buck2 bxl komira//tools/build/ci/targets.bxl:generat
 const CI_ROWS = "aggregate\tkomira//ci:pr\n" ++
     "source_kind\tprelude//core_rules.bzl:export_file\n" ++
     "source_kind\tprelude//core_rules.bzl:filegroup\n" ++
-    "source_kind\tkomira//tools/build/gen/defs.bzl:gen_unmigrated\n" ++
     "registration_kind\tlocal_execution_platforms\n" ++
     "registration_kind\tremote_execution_platforms\n" ++
     "naming_kind\t_surface_capability_matrix_rule\n" ++

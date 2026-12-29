@@ -18,6 +18,10 @@
 //!     prefix staged at its whole path, and the prefix compared as a string
 //!     rather than as a directory.
 //!
+//! No target of the rows commits generated sources, so each is one target, built
+//! from its generator's output (tools/build/gen/README.md), and is refused under
+//! its own name.
+//!
 //! What works is tests//functional/proto, its subpackages included, which the
 //! pull request check builds.
 const std = @import("std");
@@ -37,37 +41,37 @@ const ROWS = [_]lib.Row{
         .name = "proto_module_names_needed",
         .target = MN ++ "maintenance_unrenamed",
         .text = "two .proto files generate `maintenance.mojo`; the generated package is flat",
-        .also = &.{ MN ++ "maintenance_unrenamed_gen (" },
+        .also = &.{ MN ++ "maintenance_unrenamed (" },
     },
     .{
         .name = "proto_module_names_stray",
         .target = MN ++ "maintenance_stray",
         .text = "`module_names` names `operator/v2/maintenance.proto`, which this target does not generate",
-        .also = &.{ MN ++ "maintenance_stray_gen (" },
+        .also = &.{ MN ++ "maintenance_stray (" },
     },
     .{
         .name = "proto_module_names_not_a_module",
         .target = MN ++ "maintenance_not_a_module",
         .text = "`module_names` gives `agent/v1/maintenance.proto` the module `agent.maintenance`, which is not a Mojo module name the generated package can hold",
-        .also = &.{ MN ++ "maintenance_not_a_module_gen (" },
+        .also = &.{ MN ++ "maintenance_not_a_module (" },
     },
     .{
         .name = "proto_module_names_parts",
         .target = MN ++ "maintenance_parts",
         .text = "`module_names` gives `agent/v1/maintenance.proto` the module `_parts`, which is not a Mojo module name the generated package can hold",
-        .also = &.{ MN ++ "maintenance_parts_gen (" },
+        .also = &.{ MN ++ "maintenance_parts (" },
     },
     .{
         .name = "proto_strip_import_prefix_outside",
         .target = SP ++ "outside_prefix",
         .text = "`other/stray.proto` does not lie under `strip_import_prefix` `proto`; every `.proto` of `srcs` must",
-        .also = &.{ SP ++ "outside_prefix_gen (" },
+        .also = &.{ SP ++ "outside_prefix (" },
     },
     .{
         .name = "proto_strip_import_prefix_is_a_directory",
         .target = SP ++ "prefix_not_a_directory",
         .text = "`protos/near.proto` does not lie under `strip_import_prefix` `proto`; every `.proto` of `srcs` must",
-        .also = &.{ SP ++ "prefix_not_a_directory_gen (" },
+        .also = &.{ SP ++ "prefix_not_a_directory (" },
     },
 };
 

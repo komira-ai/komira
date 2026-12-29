@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, scanCsv, type Result } from "@komira-ai/komira";
 
 writeFileSync("readings.csv", "id,reading\n1,5\n2,10\n3,19\n4,25\n5,40\n");
 writeFileSync("bands.csv", "band,lo,hi\nlow,0,9\nmid,10,19\nhigh,20,29\n");
@@ -16,22 +16,19 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+// A range join: a cross join pairs every reading with every band, and a
+// filter keeps the pairs whose bounds contain the reading. The two
+// comparisons include both bounds.
+const pairs = scanCsv("readings.csv").join(scanCsv("bands.csv"), { how: "cross" });
+await print(await pairs
+  .filter(col("reading").gtEq(col("lo")).and(col("reading").ltEq(col("hi"))))
+  .sort("id")
+  .select("id", "reading", "band")
+  .collect());
 
-// A range join: ON takes a condition between the two tables, not only
-// an equality. BETWEEN includes both bounds. read_csv reads each file in
-// the query itself.
-await print(await s.sql(
-  "SELECT r.id AS id, r.reading AS reading, b.band AS band" +
-    " FROM read_csv('readings.csv') AS r JOIN read_csv('bands.csv') AS b" +
-    " ON r.reading BETWEEN b.lo AND b.hi ORDER BY r.id",
-));
-
-// The same join with two comparisons: here the upper bound is excluded.
-await print(await s.sql(
-  "SELECT r.id AS id, b.band AS band" +
-    " FROM read_csv('readings.csv') AS r JOIN read_csv('bands.csv') AS b" +
-    " ON r.reading >= b.lo AND r.reading < b.hi ORDER BY r.id",
-));
-
-s.close();
+// The same join with the upper bound excluded.
+await print(await pairs
+  .filter(col("reading").gtEq(col("lo")).and(col("reading").lt(col("hi"))))
+  .sort("id")
+  .select("id", "band")
+  .collect());

@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { DataType, col, scanCsv, type Result } from "@komira-ai/komira";
 
 // count and level hold text that is not a number, and sensor d has empty
 // fields.
@@ -17,33 +17,28 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+const readings = scanCsv("readings.csv");
 
 // The columns read as text.
-await print(await s.sql("SELECT sensor, count, level FROM read_csv('readings.csv') ORDER BY sensor"));
+await print(await readings.select("sensor", "count", "level").sort("sensor").collect());
 
-// Keep a value only where it reads as a number, an empty field where it
-// does not, and write the result to a new file.
-await s.sql(
-  "COPY (SELECT sensor," +
-    " CASE WHEN regexp_full_match(count, '[+-]?[0-9]+') THEN count ELSE '' END AS count," +
-    " CASE WHEN regexp_full_match(level, '[+-]?[0-9]+(\\.[0-9]+)?') THEN level ELSE '' END AS level" +
-    " FROM read_csv('readings.csv')) TO 'numbers.csv' (FORMAT csv, HEADER true)",
+// cast with strict false makes a value that is not a number null: count is
+// read as 64-bit integers and level as doubles.
+const numbers = readings.select(
+  "sensor",
+  col("count").cast(DataType.Int64, false),
+  col("level").cast(DataType.Float64, false),
 );
+await print(await numbers.sort("sensor").collect());
 
-// The new file reads count as integers and level as doubles, NULL in the
-// empty fields.
-await print(await s.sql("SELECT sensor, count, level FROM read_csv('numbers.csv') ORDER BY sensor"));
-
-// The converted columns are numbers, so they aggregate: NULLs are skipped.
+// The converted columns are numbers, so they aggregate: nulls are skipped.
 // The mean, a double, is written with two decimals.
-const totals = await (await s.sql(
-  "SELECT sum(count) AS count_sum, avg(level) AS level_mean FROM read_csv('numbers.csv')",
-)).toArrow();
+const totals = await (await numbers.select(
+  col("count").sum().alias("count_sum"),
+  col("level").mean().alias("level_mean"),
+).collect()).toArrow();
 for (const row of totals) {
   const sum: unknown = row["count_sum"];
   const mean: unknown = row["level_mean"];
   console.log(`${String(sum)} ${Number(mean).toFixed(2)}`);
 }
-
-s.close();

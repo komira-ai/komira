@@ -14,7 +14,7 @@ export type Step = "parse" | "bind" | "optimize" | "lower" | "execute";
 export interface KomiraErrorFields {
   /** The status number of the C call that failed (negative; -3 when the engine refused). */
   readonly status?: number | null;
-  /** The named code of the engine's refusal, as `SQL_SYNTAX_ERROR`. */
+  /** The named code of the engine's refusal, as `MEMORY_BUDGET_EXCEEDED`. */
   readonly code?: string | null;
   /** The step of the query that refused. */
   readonly step?: Step | null;
@@ -25,7 +25,7 @@ export interface KomiraErrorFields {
  *
  * `status` is the status number of the C call that failed (negative; -3 when
  * the engine refused), or null when no call returned one. `code` is the named
- * code of the refusal (`SQL_SYNTAX_ERROR`, `LOWERING_WINDOW_UNSERVED`, ...)
+ * code of the refusal (`MEMORY_BUDGET_EXCEEDED`, `LOWERING_WINDOW_UNSERVED`, ...)
  * and `step` the step of the query that refused: "parse", "bind", "optimize",
  * "lower" or "execute". Each is null when the library gave none: the refusal
  * has none, the library is older than ABI 1.7, or no library call failed;
@@ -39,7 +39,7 @@ export class KomiraError extends Error {
    */
   readonly status: number | null;
   /**
-   * The named code of the refusal (`SQL_SYNTAX_ERROR`, ...), or null when the
+   * The named code of the refusal (`MEMORY_BUDGET_EXCEEDED`, ...), or null when the
    * library gave none; never the empty string.
    */
   readonly code: string | null;

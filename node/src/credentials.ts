@@ -4,7 +4,7 @@
 //
 // A credential is a value the user builds and holds; building one does no I/O
 // and calls no library. Every credential has a name, which is what a source's
-// bytes carry; its fields are what Session.addSqlBinding hands the addon, which
+// bytes carry; its fields are what a scan of a `files` source hands the addon, which
 // copies them into the session's secret store through komira_credential_add,
 // _set and _seal on the session's thread (node/README.md, "The calls").
 //

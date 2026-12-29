@@ -23,13 +23,13 @@ import { LINUX_X64, rejected, scratch } from "./helpers.ts";
 
 setHost(LINUX_X64);
 
-/** A scratch directory holding t.parquet, of k BIGINT, g VARCHAR and v DOUBLE, which the engine wrote from a CSV file. */
+/** A scratch directory holding t.parquet, of k BIGINT, g VARCHAR and v DOUBLE, which a frame over a CSV file wrote. */
 async function table(s: Session): Promise<{ dir: string; file: string }> {
   const dir = scratch();
   const csv = path.join(dir, "t.csv");
   const file = path.join(dir, "t.parquet");
   writeFileSync(csv, "k,g,v\n1,a,1.5\n2,a,2.5\n3,b,\n");
-  await (await s.sql(`COPY (SELECT k, g, v FROM read_csv('${csv}')) TO '${file}'`)).toArrow();
+  await scanCsv(csv, { session: s }).sinkParquet(file);
   return { dir, file };
 }
 
