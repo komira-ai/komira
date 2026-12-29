@@ -7,9 +7,9 @@
 # (cert/issue.mojo). aws-lc builds the certificate (X509_new, X509_set_*),
 # encodes every extension (X509V3_EXT_nconf_nid over fixed text for
 # basicConstraints, keyUsage and extKeyUsage; X509_add1_ext_i2d over
-# GENERAL_NAME objects for subjectAltName, so a name is never parsed as
-# text), signs it (X509_sign, ECDSA with SHA-256) and writes the DER
-# (i2d_X509). The fields are checked here first (`_check_template`).
+# GENERAL_NAME objects for subjectAltName, so a name is never parsed as text
+# and an IP address is its bytes, never a dotted or colon form), signs it
+# (X509_sign, ECDSA with SHA-256) and writes the DER (i2d_X509). The fields are checked here first (`_check_template`).
 #
 # Ownership, checks and encapsulation: as pki_ffi.mojo.
 # =============================================================================
@@ -51,6 +51,7 @@ comptime _NID_BASIC_CONSTRAINTS = Int32(87)  # NID_basic_constraints
 comptime _NID_EXT_KEY_USAGE = Int32(126)  # NID_ext_key_usage
 comptime _GEN_DNS = Int32(2)  # GEN_DNS
 comptime _GEN_URI = Int32(6)  # GEN_URI
+comptime _GEN_IPADD = Int32(7)  # GEN_IPADD
 comptime _X509_VERSION_3 = Int(2)  # X509_VERSION_3
 comptime _X509V3_ADD_DEFAULT = UInt(0)  # X509V3_ADD_DEFAULT
 
@@ -201,6 +202,17 @@ def _check_template(t: CertificateTemplate, function: StaticString) raises:
             function,
             "a DNS name is not ASCII",
         )
+    for i in range(len(t.ip_addresses)):
+        var n = len(t.ip_addresses[i])
+        if n != 4 and n != 16:
+            raise Error(
+                String(PKI_BAD_FIELD)
+                + ": "
+                + String(function)
+                + ": an IP address is "
+                + String(n)
+                + " bytes, not 4 (IPv4) or 16 (IPv6)"
+            )
 
 
 # -----------------------------------------------------------------------------
@@ -248,6 +260,18 @@ def _add_text_extension(
     _need_true(rc == 1, PKI_LIBRARY, function, "X509_add_ext failed")
 
 
+def _set_string(
+    value: _Asn1String, bytes: Span[UInt8, _], function: StaticString
+) raises:
+    """Sets the contents of `value` to `bytes`."""
+    # FFI-BOUNDARY: ASN1_STRING_set copies `len(bytes)` bytes (borrowed by
+    # this function) into `value`.
+    var rc = external_call[
+        "komira_awslc_ASN1_STRING_set", Int32, _FfiHandle, _FfiByte, Int
+    ](value.p, _byte_ptr(bytes), len(bytes))
+    _need_true(rc == 1, PKI_LIBRARY, function, "ASN1_STRING_set failed")
+
+
 def _push_name(
     names: _GeneralNames, kind: Int32, text: String, function: StaticString
 ) raises:
@@ -259,13 +283,33 @@ def _push_name(
         external_call["komira_awslc_ASN1_IA5STRING_new", _FfiHandle]()
     )
     _ = _need(value.p, PKI_LIBRARY, function, "ASN1_IA5STRING_new failed")
-    var bytes = text.as_bytes()
-    # FFI-BOUNDARY: ASN1_STRING_set copies `len(bytes)` bytes of `text`
-    # (borrowed by this function) into `value`.
-    var rc = external_call[
-        "komira_awslc_ASN1_STRING_set", Int32, _FfiHandle, _FfiByte, Int
-    ](value.p, _byte_ptr(bytes), len(bytes))
-    _need_true(rc == 1, PKI_LIBRARY, function, "ASN1_STRING_set failed")
+    _set_string(value, text.as_bytes(), function)
+    _push_value(names, kind, value^, function)
+
+
+def _push_ip_address(
+    names: _GeneralNames, address: List[UInt8], function: StaticString
+) raises:
+    """Pushes onto `names` an iPAddress GENERAL_NAME holding the bytes of
+    `address` as an OCTET STRING."""
+    # FFI-BOUNDARY: ASN1_OCTET_STRING_new returns a new string that `value`
+    # owns.
+    var value = _Asn1String(
+        external_call["komira_awslc_ASN1_OCTET_STRING_new", _FfiHandle]()
+    )
+    _ = _need(value.p, PKI_LIBRARY, function, "ASN1_OCTET_STRING_new failed")
+    _set_string(value, Span(address), function)
+    _push_value(names, _GEN_IPADD, value^, function)
+
+
+def _push_value(
+    names: _GeneralNames,
+    kind: Int32,
+    var value: _Asn1String,
+    function: StaticString,
+) raises:
+    """Pushes onto `names` a GENERAL_NAME of `kind` holding `value`, which
+    the name takes over."""
     # FFI-BOUNDARY: GENERAL_NAME_new returns a new name that `name` owns;
     # GENERAL_NAME_set0_value takes `value` over, so its owner forgets it.
     var name = _GeneralName(
@@ -294,7 +338,7 @@ def _add_alt_names(
     cert: _X509, t: CertificateTemplate, function: StaticString
 ) raises:
     """Adds the subjectAltName extension (non-critical): the URIs, then the
-    DNS names."""
+    DNS names, then the IP addresses."""
     # FFI-BOUNDARY: GENERAL_NAMES_new returns a new stack that `names` owns.
     var names = _GeneralNames(
         external_call["komira_awslc_GENERAL_NAMES_new", _FfiHandle]()
@@ -304,6 +348,8 @@ def _add_alt_names(
         _push_name(names, _GEN_URI, t.uri_names[i], function)
     for i in range(len(t.dns_names)):
         _push_name(names, _GEN_DNS, t.dns_names[i], function)
+    for i in range(len(t.ip_addresses)):
+        _push_ip_address(names, t.ip_addresses[i], function)
     # FFI-BOUNDARY: aws-lc encodes `names` into a new extension of `cert` and
     # keeps no pointer to `names`.
     var rc = external_call[
@@ -429,7 +475,7 @@ def _fill(
         _add_text_extension(
             cert, _NID_EXT_KEY_USAGE, extended_key_usage, function
         )
-    if len(t.uri_names) + len(t.dns_names) > 0:
+    if len(t.uri_names) + len(t.dns_names) + len(t.ip_addresses) > 0:
         _add_alt_names(cert, t, function)
 
 
