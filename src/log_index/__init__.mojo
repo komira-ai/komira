@@ -61,7 +61,7 @@ from log_index.l0_read import (
 from log_index.idle_index_hook import (
     IdleIndexContext,
     InstalledIndexHook,
-    install_native_index_idle_hook,
+    make_native_index_idle_hook,
     drop_installed_hook,
     flush_all_pending_via_hook,
     DRAIN_CAP,

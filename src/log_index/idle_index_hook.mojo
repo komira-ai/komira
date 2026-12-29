@@ -6,8 +6,9 @@
 # `async_rt.runtime.installable_hook` crosses. The hook names the concrete
 # parametric store, the `SearchMetastore[Storage]` and the index config, none of
 # which the worker can name (async_rt cannot import log_index). It
-# monomorphizes the fire trampoline `_run_idle_hook_for[...]` and installs it on
-# every worker through `install_native_index_idle_hook`. The type-erasure
+# monomorphizes the fire trampoline `_run_idle_hook_for[...]` into the hook that
+# `make_native_index_idle_hook` returns; the caller installs it on every worker
+# of the runtime it built (the library takes no runtime). The type-erasure
 # handle and the context-home allocation live once, in the installable-hook
 # primitive; this file reaches the erased context through the opaque
 # `HookCtxPtr` alias and never spells a wildcard origin.
@@ -89,9 +90,7 @@ from async_rt.runtime.installable_hook import (
     HookCtxPtr,
     installable_hook_home,
 )
-from async_rt.runtime.runtime import PerCoreAsyncRuntime
 from async_rt.runtime.shared_erasure import MutCarriedHandle
-from async_rt.ops.waker_sink import WakerSink
 
 from log import LogRecordView
 from log.engine.shared_engine import SharedEngine
@@ -571,36 +570,41 @@ def drop_installed_hook[
 
 
 # -----------------------------------------------------------------------------
-# install_native_index_idle_hook — the install entry. The owner calls it once at
+# make_native_index_idle_hook — the hook factory. The owner calls it once at
 # setup: it consumes the context into a long-lived raw home (through
-# `installable_hook_home`), builds the `ErasedHook` (monomorphized fire and drop
-# trampolines), and pushes it onto every worker. It returns the
-# `InstalledIndexHook` (pointer-free) that the owner must hold and later free
-# through `drop_installed_hook` after the join.
+# `installable_hook_home`) and builds the `ErasedHook` (monomorphized fire and
+# drop trampolines). It returns the `InstalledIndexHook` (pointer-free) that the
+# owner installs on the runtime it built and holds until it frees it through
+# `drop_installed_hook` after the join.
+#
+# The library takes no runtime (docs/design/work_stealing_runtime.md, "A library
+# never picks or starts a runtime"). The idle-hook slot is a member of the
+# per-core runtime, not of the `Runtime` trait, so the caller, which names its
+# runtime, pushes `installed.hook` onto every worker itself.
 # -----------------------------------------------------------------------------
 
 
-def install_native_index_idle_hook[
-    S: WakerSink & Movable & Deinitable,
+def make_native_index_idle_hook[
     Storage: CloneableConditionalWriteStore,
     engine_origin: Origin[mut=True],
 ](
-    mut runtime: PerCoreAsyncRuntime[S],
     var ctx: IdleIndexContext[Storage, engine_origin],
 ) -> InstalledIndexHook[Storage, engine_origin]:
-    """Install the native-index idle hook onto every worker of `runtime`.
+    """Build the native-index idle hook over `ctx`, for the caller to install.
 
     The public API is pointer-free: it takes the typed `IdleIndexContext` (which
     already carries the baked engine handle) and returns an `InstalledIndexHook`
-    (the `ErasedHook` plus the engine borrow) that the owner holds and later
-    frees through `drop_installed_hook` after the join.
+    (the `ErasedHook` plus the engine borrow). The caller installs
+    `installed.hook` on every worker of the runtime it built, holds the
+    `InstalledIndexHook`, and frees it through `drop_installed_hook` after that
+    runtime joins its workers.
 
     Ownership: the context is consumed into a long-lived raw home
     (`installable_hook_home` is `alloc` plus `init_pointee_move`), and the worker
     rebuilds it through `OwnedPointer(unsafe_from_raw_pointer=)`. The
-    `ErasedHook` the owner holds borrows that home; the owner frees it through
-    `drop_installed_hook[Storage, engine_origin]` after `runtime.shutdown()`
-    joins all workers. There is no second owner, so no double free.
+    `ErasedHook` the workers hold borrows that home; the owner frees it through
+    `drop_installed_hook[Storage, engine_origin]` after the runtime joins all
+    workers. There is no second owner, so no double free.
 
     The monomorphized `_run_idle_hook_for[Storage, engine_origin]` and
     `_drop_idle_hook_for[Storage, engine_origin]` are produced here, on the side
@@ -610,7 +614,7 @@ def install_native_index_idle_hook[
     # consumed into the erased home. It is plain data and Copyable, and its
     # origin is the engine's, not the context's, so it survives the move.
     # Carrying it in the return type is what keeps the engine alive. (This is why
-    # the install needs no extra parameter: the caller already named the engine
+    # the factory needs no extra parameter: the caller already named the engine
     # when it built `ctx`.)
     var engine_handle = ctx._engine.copy()
     var ctx_raw = installable_hook_home[
@@ -626,7 +630,6 @@ def install_native_index_idle_hook[
         fire_fn=fire_trampoline,
         drop_fn=drop_trampoline,
     )
-    runtime.install_idle_hook(hook)
     # Return the hook WITH the engine borrow. `engine_handle` names the same
     # engine the caller baked into `ctx`; carrying it out puts `engine_origin`
     # into the returned value's type, which is the only reason the engine
