@@ -54,6 +54,8 @@
 # origins, nothing heap-allocated outside the sink's own storage.
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from http_core.codec.types import HttpRequest, HttpResponse
 from http_server.middleware.logging import LogEntry
 from http_server.middleware.middleware import Middleware, RequestContext
@@ -246,10 +248,13 @@ struct MetricsMiddleware[S: MetricsSink](Middleware, Movable, Deinitable):
         owned (so a caller can read back whatever it held) but never written."""
         return MetricsMiddleware[Self.S](sink^, False)
 
-    def before(
+    def before[
+        RT: Runtime
+    ](
         mut self,
         mut req: HttpRequest,
         mut ctx: RequestContext,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> Optional[HttpResponse]:
         """Stamp the request's START endpoint onto the per-request context.
 
@@ -265,6 +270,7 @@ struct MetricsMiddleware[S: MetricsSink](Middleware, Movable, Deinitable):
         request and it is the earliest one observed.
         """
         _ = req
+        _ = reactor
         if not self._enabled:
             return Optional[HttpResponse]()
         if ctx.start_ns == UInt64(0):
@@ -360,9 +366,11 @@ struct PairMiddleware[A: Middleware, B: Middleware](
     app's chain-construction site. This type makes it one type name and one
     constructor argument instead:
 
-        chain.run_before_legs[PairMiddleware[MetricsMiddleware[MySink], MyAuth]](
-            req, ctx, paired, before_ran
-        )
+        chain.run_before_legs[
+            PairMiddleware[MetricsMiddleware[MySink], MyAuth], RT
+        ](req, ctx, paired, before_ran, reactor)
+
+    `before` hands the same reactor to `A.before` and then `B.before`.
 
     SHORT-CIRCUIT SEMANTICS, mirroring the chain's own: if `A.before` returns a
     response, `B.before` never runs and `B.after` is therefore skipped — the
@@ -391,18 +399,21 @@ struct PairMiddleware[A: Middleware, B: Middleware](
     def of(var a: Self.A, var b: Self.B) -> PairMiddleware[Self.A, Self.B]:
         return PairMiddleware[Self.A, Self.B](a^, b^)
 
-    def before(
+    def before[
+        RT: Runtime
+    ](
         mut self,
         mut req: HttpRequest,
         mut ctx: RequestContext,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> Optional[HttpResponse]:
         self._b_before_ran = False
-        var ra = self._a.before(req, ctx)
+        var ra = self._a.before[RT](req, ctx, reactor)
         if ra:
             ctx.short_circuit = True
             return ra^
         self._b_before_ran = True
-        var rb = self._b.before(req, ctx)
+        var rb = self._b.before[RT](req, ctx, reactor)
         if rb:
             ctx.short_circuit = True
             return rb^

@@ -11,6 +11,10 @@
 # listener, without waiting, until a connection comes and stops when the client
 # leg ends, and the time bounds the transports are given are never reached.
 #
+# A transport runs its requests on its caller's reactor. A client leg is a
+# synchronous caller: it builds a BlockingRuntime on its own thread and passes
+# that runtime's reactor in.
+#
 #   request shape       method, path, protocol, the accept and content type
 #                       headers, the exact content length and body, and the host
 #                       header with the port (test_request_shape).
@@ -22,6 +26,9 @@
 #   unsafe provider     a header that would break the request, or a provider that
 #                       fails, stops the call before any dial
 #                       (test_unsafe_auth_header_is_refused_before_dialing).
+#   caller's reactor    one reactor carries a refused call and then a call that
+#                       succeeds, each its own connection
+#                       (test_one_reactor_carries_a_refused_call_and_the_next).
 #   failures            a non-success status is refused with its status and a
 #                       bounded quote of the body, never the request
 #                       (test_non_success_status_is_refused,
@@ -36,6 +43,11 @@
 #                       settings (test_timeout_value_reaches_the_connector).
 #   scheme              a connector that reports TLS gets an https request
 #                       (test_https_connector_posts_https).
+#   work-stealing task  a call from a task on WorkStealingRuntime, whose
+#                       worker thread drives a runtime, posts on the reactor
+#                       the task passes and returns the body; the transport
+#                       starts no runtime of its own, so no NestedRuntimeError
+#                       (test_a_task_on_the_work_stealing_runtime_posts).
 # =============================================================================
 
 from std.memory import Pointer
@@ -44,7 +56,19 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.tcp_stream import TcpListener, TcpStream
+from async_rt.work_stealing.runtime import (
+    WorkStealingConfig,
+    WorkStealingRuntime,
+)
+from async_rt.work_stealing.step_io import StepIo
+from async_rt.work_stealing.task_cell import (
+    OUTCOME_DONE,
+    OUTCOME_ERR,
+    StealableTask,
+    TaskStep,
+)
 from atomic_alias import AtomicI64
 from fork_join import ForkJoinBody, fork_join
 from http_core.transport.kernel_tcp import KernelTcpConnector
@@ -285,6 +309,15 @@ def _mk(timeout_ms: Int) raises -> KernelTcpConnector:
     return KernelTcpConnector.new()
 
 
+# The runtime a synchronous caller builds; its reactor is the one a transport
+# is given.
+comptime _Rt = BlockingRuntime[NoopSink]
+
+
+def _blocking_runtime() raises -> _Rt:
+    return _Rt.new(NoopSink(_placeholder=UInt8(0)))
+
+
 struct _PostLeg(ClientLeg):
     """One `complete` call on a chat or an embed transport."""
 
@@ -321,6 +354,8 @@ struct _PostLeg(ClientLeg):
 
     def run(mut self) raises:
         try:
+            var rt = _blocking_runtime()
+            ref reactor = rt.reactor()
             var ep = WireEndpoint(
                 "127.0.0.1",
                 self.port,
@@ -330,26 +365,32 @@ struct _PostLeg(ClientLeg):
             )
             if self.auth_name.byte_length() == 0:
                 if self.embed:
-                    var t = HttpEmbedTransport[KernelTcpConnector, NoAuth](
-                        _mk, ep^, NoAuth()
-                    )
+                    var t = HttpEmbedTransport[
+                        KernelTcpConnector, NoAuth, _Rt, origin_of(reactor)
+                    ](_mk, ep^, NoAuth(), reactor)
                     self.result = t.complete(self.request)
                 else:
-                    var t = HttpChatTransport[KernelTcpConnector, NoAuth](
-                        _mk, ep^, NoAuth()
-                    )
+                    var t = HttpChatTransport[
+                        KernelTcpConnector, NoAuth, _Rt, origin_of(reactor)
+                    ](_mk, ep^, NoAuth(), reactor)
                     self.result = t.complete(self.request)
             else:
                 var auth = StaticAuthHeader(self.auth_name, self.auth_value)
                 if self.embed:
                     var t = HttpEmbedTransport[
-                        KernelTcpConnector, StaticAuthHeader
-                    ](_mk, ep^, auth^)
+                        KernelTcpConnector,
+                        StaticAuthHeader,
+                        _Rt,
+                        origin_of(reactor),
+                    ](_mk, ep^, auth^, reactor)
                     self.result = t.complete(self.request)
                 else:
                     var t = HttpChatTransport[
-                        KernelTcpConnector, StaticAuthHeader
-                    ](_mk, ep^, auth^)
+                        KernelTcpConnector,
+                        StaticAuthHeader,
+                        _Rt,
+                        origin_of(reactor),
+                    ](_mk, ep^, auth^, reactor)
                     self.result = t.complete(self.request)
         except e:
             self.error = String(e)
@@ -482,6 +523,8 @@ def _mk_probe(timeout_ms: Int) raises -> KernelTcpConnector:
 def _post_with_provider(name: String, value: String, fail: Bool) -> String:
     """The error of a call whose connector factory records that it was reached."""
     try:
+        var rt = _blocking_runtime()
+        ref reactor = rt.reactor()
         var ep = WireEndpoint(
             "127.0.0.1",
             UInt16(9),
@@ -489,9 +532,9 @@ def _post_with_provider(name: String, value: String, fail: Bool) -> String:
             timeout_ms=_TIMEOUT_MS,
             max_response_bytes=_MAX_BYTES,
         )
-        var t = HttpChatTransport[KernelTcpConnector, _FixedProvider](
-            _mk_probe, ep^, _FixedProvider(name, value, fail)
-        )
+        var t = HttpChatTransport[
+            KernelTcpConnector, _FixedProvider, _Rt, origin_of(reactor)
+        ](_mk_probe, ep^, _FixedProvider(name, value, fail), reactor)
         _ = t.complete("{}")
     except e:
         return String(e)
@@ -626,6 +669,146 @@ def test_a_failed_call_is_not_retried() raises:
     assert_equal(r[1].served, 1)
 
 
+struct _TwoCallsLeg(ClientLeg):
+    """Two `complete` calls on one transport, over one caller's reactor."""
+
+    var port: UInt16
+    var first: String
+    var second: String
+
+    def __init__(out self, port: UInt16):
+        self.port = port
+        self.first = String()
+        self.second = String()
+
+    def run(mut self) raises:
+        var rt = _blocking_runtime()
+        ref reactor = rt.reactor()
+        var ep = WireEndpoint(
+            "127.0.0.1",
+            self.port,
+            "/wire/post",
+            timeout_ms=_TIMEOUT_MS,
+            max_response_bytes=_MAX_BYTES,
+        )
+        var t = HttpChatTransport[
+            KernelTcpConnector, NoAuth, _Rt, origin_of(reactor)
+        ](_mk, ep^, NoAuth(), reactor)
+        try:
+            self.first = t.complete('{"call":1}')
+        except e:
+            self.first = String(e)
+        try:
+            self.second = t.complete('{"call":2}')
+        except e:
+            self.second = String(e)
+
+
+def test_one_reactor_carries_a_refused_call_and_the_next() raises:
+    var replies = List[List[UInt8]]()
+    replies.append(http_reply(500, "first refused"))
+    replies.append(http_reply(200, '{"second":true}'))
+    var server = _Server(replies^)
+    var leg = _TwoCallsLeg(server.port)
+    _serve_while(server, leg)
+    assert_equal(
+        leg.first,
+        "chat transport: the server answered HTTP 500, body begins first"
+        " refused",
+    )
+    assert_equal(leg.second, '{"second":true}')
+    assert_equal(len(server.requests), 2)
+    assert_equal(_body(server, 0), '{"call":1}')
+    assert_equal(_body(server, 1), '{"call":2}')
+
+
+# -----------------------------------------------------------------------------
+# A call from a task on the work-stealing runtime.
+#
+# The worker threads of WorkStealingRuntime are marked as threads that drive a
+# runtime, and a BlockingRuntime refuses to start on one with
+# NestedRuntimeError. The leg runs the runtime with one worker, spawns one task
+# whose single step makes the call, and joins it from the leg's thread.
+#
+# The task is the transport's caller, so it passes the reactor. The HTTP client
+# drives a per-core `Reactor` only, so the step makes one and drops it before
+# the step returns (a task holds no `Reactor` between steps); `_Rt` names the
+# runtime type whose `Sink` that reactor has, and no runtime is started.
+# -----------------------------------------------------------------------------
+
+
+struct _WorkStealingPost(StealableTask):
+    """One step: post `{}` to the server and finish with the body."""
+
+    comptime Output = String
+
+    var port: UInt16
+
+    def __init__(out self, port: UInt16):
+        self.port = port
+
+    def step(mut self, mut io: StepIo) -> TaskStep[String]:
+        _ = io
+        try:
+            var reactor = Reactor[NoopSink](
+                NoopSink(_placeholder=UInt8(0)), _backend()
+            )
+            var ep = WireEndpoint(
+                "127.0.0.1",
+                self.port,
+                "/wire/post",
+                timeout_ms=_TIMEOUT_MS,
+                max_response_bytes=_MAX_BYTES,
+            )
+            var t = HttpChatTransport[
+                KernelTcpConnector, NoAuth, _Rt, origin_of(reactor)
+            ](_mk, ep^, NoAuth(), reactor)
+            return TaskStep[String].done(t.complete("{}"))
+        except e:
+            return TaskStep[String].error(String(e))
+
+
+struct _WorkStealingLeg(ClientLeg):
+    var port: UInt16
+    var result: String
+    var error: String
+
+    def __init__(out self, port: UInt16):
+        self.port = port
+        self.result = String()
+        self.error = String()
+
+    def run(mut self) raises:
+        var rt = WorkStealingRuntime[_WorkStealingPost](
+            WorkStealingConfig(
+                blocking_queue=1,
+                blocking_threads=1,
+                max_registrations=4,
+                max_tasks=1,
+                worker_threads=Optional[Int](1),
+            )
+        )
+        var handle = rt.spawn(_WorkStealingPost(self.port))
+        var outcome = handle^.join()
+        if outcome.kind() == OUTCOME_DONE:
+            self.result = outcome.take_value()
+        elif outcome.kind() == OUTCOME_ERR:
+            self.error = outcome.message()
+        else:
+            self.error = String("the task was cancelled")
+        _ = rt^
+
+
+def test_a_task_on_the_work_stealing_runtime_posts() raises:
+    var server = _Server(_one(http_reply(200, '{"from":"a worker"}')))
+    var leg = _WorkStealingLeg(server.port)
+    _serve_while(server, leg)
+    assert_equal(leg.error, "")
+    assert_equal(leg.result, '{"from":"a worker"}')
+    assert_equal(len(server.requests), 1)
+    assert_equal(_body(server, 0), "{}")
+
+
 # -----------------------------------------------------------------------------
 # The timeout value and the scheme.
 # -----------------------------------------------------------------------------
@@ -633,6 +816,8 @@ def test_a_failed_call_is_not_retried() raises:
 
 def _timeout_reaches(timeout_ms: Int) -> String:
     try:
+        var rt = _blocking_runtime()
+        ref reactor = rt.reactor()
         var ep = WireEndpoint(
             "127.0.0.1",
             UInt16(9),
@@ -640,9 +825,9 @@ def _timeout_reaches(timeout_ms: Int) -> String:
             timeout_ms=timeout_ms,
             max_response_bytes=_MAX_BYTES,
         )
-        var t = HttpEmbedTransport[KernelTcpConnector, NoAuth](
-            _mk_probe, ep^, NoAuth()
-        )
+        var t = HttpEmbedTransport[
+            KernelTcpConnector, NoAuth, _Rt, origin_of(reactor)
+        ](_mk_probe, ep^, NoAuth(), reactor)
         _ = t.complete("{}")
     except e:
         return String(e)
@@ -656,6 +841,8 @@ def test_timeout_value_reaches_the_connector() raises:
     assert_equal(_timeout_reaches(77), "connector made, timeout_ms=77")
     # The client is configured with the same bound, in microseconds, and with the
     # size bound.
+    var rt = _blocking_runtime()
+    ref reactor = rt.reactor()
     var ep = WireEndpoint(
         "127.0.0.1",
         UInt16(9),
@@ -663,14 +850,14 @@ def test_timeout_value_reaches_the_connector() raises:
         timeout_ms=1234,
         max_response_bytes=5678,
     )
-    var chat = HttpChatTransport[KernelTcpConnector, NoAuth](
-        _mk_probe, ep.copy(), NoAuth()
-    )
+    var chat = HttpChatTransport[
+        KernelTcpConnector, NoAuth, _Rt, origin_of(reactor)
+    ](_mk_probe, ep.copy(), NoAuth(), reactor)
     assert_equal(chat.client_config().request_timeout_us, 1_234_000)
     assert_equal(chat.client_config().max_response_body_bytes, 5678)
-    var embed = HttpEmbedTransport[KernelTcpConnector, NoAuth](
-        _mk_probe, ep^, NoAuth()
-    )
+    var embed = HttpEmbedTransport[
+        KernelTcpConnector, NoAuth, _Rt, origin_of(reactor)
+    ](_mk_probe, ep^, NoAuth(), reactor)
     assert_equal(embed.client_config().request_timeout_us, 1_234_000)
     assert_equal(embed.client_config().max_response_body_bytes, 5678)
 
@@ -689,6 +876,8 @@ def _mk_tls(timeout_ms: Int) raises -> ScriptedConnector:
 
 
 def test_https_connector_posts_https() raises:
+    var rt = _blocking_runtime()
+    ref reactor = rt.reactor()
     var ep = WireEndpoint(
         "model.example.com",
         UInt16(443),
@@ -696,7 +885,9 @@ def test_https_connector_posts_https() raises:
         timeout_ms=_TIMEOUT_MS,
         max_response_bytes=_MAX_BYTES,
     )
-    var t = HttpChatTransport[ScriptedConnector, NoAuth](_mk_tls, ep^, NoAuth())
+    var t = HttpChatTransport[
+        ScriptedConnector, NoAuth, _Rt, origin_of(reactor)
+    ](_mk_tls, ep^, NoAuth(), reactor)
     assert_equal(t.complete("{}"), '{"a":1}')
 
 

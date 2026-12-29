@@ -63,9 +63,9 @@ HTTP/2 and TLS. The pieces:
   `RoutedDispatcher`s (a dispatcher that can say which routes it has, such as
   a generated `<Service>Routes`) from one server: the first with a route for
   the request dispatches it, else 405 when any has the path, else 404.
-- `http_server.middleware`: the `Middleware` trait (`before` may answer
-  early, `after` sees every response), a `MiddlewareChain`, and built-ins for
-  CORS, error mapping, request logging, tracing headers and metrics, plus
+- `http_server.middleware`: the `Middleware` trait (`before`, which takes
+  the serve round's reactor, may answer early, `after` sees every response),
+  a `MiddlewareChain`, and built-ins for CORS, error mapping, request logging, tracing headers and metrics, plus
   fault reporting with an incident id. `Principal` carries who a request
   was authenticated as: its scheme (`jwt` or `session`; the constructor
   refuses any other), a subject, a `Claims` map the library never

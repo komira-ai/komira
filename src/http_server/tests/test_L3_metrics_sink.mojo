@@ -22,6 +22,10 @@
 
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from http_core.codec.response_framing import serialize_response_framed
 from http_core.codec.types import (
     HTTP_METHOD_OPTIONS,
@@ -40,6 +44,9 @@ from http_server.middleware.metrics import (
 )
 from http_server.middleware.middleware import Middleware, RequestContext
 from clock import now_ns as _now_ns
+
+
+comptime _Rt = BlockingRuntime[NoopSink]
 
 
 # =============================================================================
@@ -86,10 +93,13 @@ struct DenyPathMiddleware(Middleware, Movable, Deinitable):
     def __init__(out self, var deny_path: String):
         self._deny_path = deny_path^
 
-    def before(
+    def before[
+        RT: Runtime
+    ](
         mut self,
         mut req: HttpRequest,
         mut ctx: RequestContext,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> Optional[HttpResponse]:
         _ = ctx
         if String(req.path) == self._deny_path:
@@ -158,9 +168,11 @@ def test_overlapping_requests_yield_two_unionable_intervals() raises:
     var ctx_a = RequestContext.new()
     var ctx_b = RequestContext.new()
 
-    _ = mw.before(req_a, ctx_a)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    _ = mw.before[_Rt](req_a, ctx_a, reactor)
     _spin_ns(UInt64(2_000))
-    _ = mw.before(req_b, ctx_b)
+    _ = mw.before[_Rt](req_b, ctx_b, reactor)
     _spin_ns(UInt64(2_000))
     var resp_b = HttpResponse(status=Int32(200))
     mw.after(req_b, resp_b, ctx_b)  # B finishes INSIDE A.
@@ -247,13 +259,16 @@ def _drive(
     `transport/dispatch.mojo:_drive_chain_dispatch` exactly: before-legs,
     then a stand-in dispatcher, then the after-legs — with the error path
     going through `map_chain_error` the same way."""
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var ctx = RequestContext.new()
     var user_before_ran = False
     var response: HttpResponse
     try:
         var sc = chain.run_before_legs[
-            PairMiddleware[MetricsMiddleware[CapturingSink], DenyPathMiddleware]
-        ](req, ctx, paired, user_before_ran)
+            PairMiddleware[MetricsMiddleware[CapturingSink], DenyPathMiddleware],
+            _Rt,
+        ](req, ctx, paired, user_before_ran, reactor)
         if sc:
             response = sc.take()
         else:
@@ -532,7 +547,9 @@ def test_throwing_sink_does_not_break_the_request() raises:
     var mw = MetricsMiddleware[ExplodingSink].new(ExplodingSink())
     var req = _req(HttpMethod.get(), String("/still-works"))
     var ctx = RequestContext.new()
-    _ = mw.before(req, ctx)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    _ = mw.before[_Rt](req, ctx, reactor)
     var resp = HttpResponse.ok(String("hi"))
     # THE ASSERTION: this does not raise.
     mw.after(req, resp, ctx)
@@ -548,7 +565,7 @@ def test_throwing_sink_does_not_break_the_request() raises:
     var mw2 = MetricsMiddleware[NullSink].new(NullSink())
     var req2 = _req(HttpMethod.get(), String("/still-works"))
     var ctx2 = RequestContext.new()
-    _ = mw2.before(req2, ctx2)
+    _ = mw2.before[_Rt](req2, ctx2, reactor)
     var resp2 = HttpResponse.ok(String("hi"))
     mw2.after(req2, resp2, ctx2)
     var wire_inert = List[UInt8]()

@@ -2,7 +2,8 @@
 # wns/tests/test_wns_http.mojo -- `WnsHttpTransport` on the wire, and the
 #   production composition (`WnsProvider` over two `WnsHttpTransport`s and
 #   `SystemWnsClock`), over http_core's scripted connector: no socket, no
-#   DNS.
+#   DNS. Each test is the synchronous caller: it builds a `BlockingRuntime`
+#   and passes its reactor to the transport it makes.
 # =============================================================================
 #
 # What each test proves:
@@ -22,12 +23,16 @@
 #     token endpoint over https with the client-secret form, then sends the
 #     wake over https to the channel with that token: ACCEPTED. A token
 #     endpoint that refuses the connection makes `send_one` raise, and the
-#     channel is never written to.
+#     channel is never written to. Each transport borrows the reactor of a
+#     runtime of its own.
 # =============================================================================
 
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from http_client.client import HttpClient
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from oauth import ClientSecretSource
@@ -72,8 +77,19 @@ def _wire(written: ArcPointer[List[UInt8]]) -> String:
     return String(from_utf8_lossy=Span(written[].copy()))
 
 
-def _transport(var c: ScriptedConnector) raises -> WnsHttpTransport[ScriptedConnector]:
-    return WnsHttpTransport[ScriptedConnector](HttpClient[ScriptedConnector].with_defaults(c^))
+comptime _Rt = BlockingRuntime[NoopSink]
+
+
+def _runtime() raises -> _Rt:
+    return _Rt.new(NoopSink(_placeholder=UInt8(0)))
+
+
+def _transport[
+    o: MutOrigin
+](var c: ScriptedConnector, ref [o] reactor: Reactor[NoopSink]) -> WnsHttpTransport[ScriptedConnector, _Rt, o]:
+    return WnsHttpTransport[ScriptedConnector, _Rt, o](
+        HttpClient[ScriptedConnector].with_defaults(c^), reactor
+    )
 
 
 def _wake(token: String) -> WnsRequest:
@@ -81,8 +97,10 @@ def _wake(token: String) -> WnsRequest:
 
 
 def test_wns_wake_on_the_wire() raises:
+    var rt = _runtime()
+    ref reactor = rt.reactor()
     var written = ArcPointer[List[UInt8]](List[UInt8]())
-    var t = _transport(_scripted_tls(_response("200 OK", ""), written))
+    var t = _transport(_scripted_tls(_response("200 OK", ""), written), reactor)
     assert_equal(t.post_wake(_wake("tok-wns-1")), 200)
     var wire = _wire(written)
     assert_true(wire.startswith("POST /?token=AwYAAAB%2Bx HTTP/1.1\r\n"), wire)
@@ -96,15 +114,17 @@ def test_wns_wake_on_the_wire() raises:
     assert_true(wire.endswith(String("\r\n\r\n") + _WAKE), wire)
 
     var written2 = ArcPointer[List[UInt8]](List[UInt8]())
-    var gone = _transport(_scripted_tls(_response("410 Gone", ""), written2))
+    var gone = _transport(_scripted_tls(_response("410 Gone", ""), written2), reactor)
     assert_equal(gone.post_wake(_wake("tok-wns-1")), 410, "a 410 is an answer")
     print("  test_wns_wake_on_the_wire PASS")
 
 
 def test_wns_token_request_on_the_wire() raises:
+    var rt = _runtime()
+    ref reactor = rt.reactor()
     var written = ArcPointer[List[UInt8]](List[UInt8]())
     var body = String('{"access_token":"tok-wns","token_type":"bearer","expires_in":86400}')
-    var t = _transport(_scripted_tls(_response("200 OK", body), written))
+    var t = _transport(_scripted_tls(_response("200 OK", body), written), reactor)
     var reply = t.post_form(String(WNS_LIVE_TOKEN_ENDPOINT), String("grant_type=client_credentials&x=1"))
     assert_equal(reply.status, 200)
     assert_equal(reply.body, body)
@@ -118,7 +138,7 @@ def test_wns_token_request_on_the_wire() raises:
 
     var refused = String('{"error":"invalid_client"}')
     var written2 = ArcPointer[List[UInt8]](List[UInt8]())
-    var t2 = _transport(_scripted_tls(_response("400 Bad Request", refused), written2))
+    var t2 = _transport(_scripted_tls(_response("400 Bad Request", refused), written2), reactor)
     var r2 = t2.post_form(String(WNS_LIVE_TOKEN_ENDPOINT), String("grant_type=client_credentials"))
     assert_equal(r2.status, 400, "a refusal is an answer")
     assert_equal(r2.body, refused)
@@ -126,9 +146,11 @@ def test_wns_token_request_on_the_wire() raises:
 
 
 def test_what_the_http_transport_raises() raises:
+    var rt = _runtime()
+    ref reactor = rt.reactor()
     var c = ScriptedConnector()
     c.arm_connect_error(_ECONNREFUSED)
-    var t = _transport(c^)
+    var t = _transport(c^, reactor)
     var msg = String("<answered>")
     try:
         _ = t.post_wake(_wake("tok"))
@@ -138,7 +160,7 @@ def test_what_the_http_transport_raises() raises:
 
     var c2 = ScriptedConnector()
     c2.arm_connect_error(_ECONNREFUSED)
-    var t2 = _transport(c2^)
+    var t2 = _transport(c2^, reactor)
     msg = String("<answered>")
     try:
         _ = t2.post_form(String(WNS_LIVE_TOKEN_ENDPOINT), String("grant_type=client_credentials"))
@@ -150,7 +172,7 @@ def test_what_the_http_transport_raises() raises:
     script.append(UInt8(0xFF))
     script.append(UInt8(0xFE))
     var written = ArcPointer[List[UInt8]](List[UInt8]())
-    var t3 = _transport(_scripted_tls(script^, written))
+    var t3 = _transport(_scripted_tls(script^, written), reactor)
     msg = String("<answered>")
     try:
         _ = t3.post_form(String(WNS_LIVE_TOKEN_ENDPOINT), String("grant_type=client_credentials"))
@@ -160,20 +182,29 @@ def test_what_the_http_transport_raises() raises:
     print("  test_what_the_http_transport_raises PASS")
 
 
-comptime _Http = WnsHttpTransport[ScriptedConnector]
-comptime _Production = WnsProvider[_Http, _Http, SystemWnsClock]
+comptime _Http[o: MutOrigin] = WnsHttpTransport[ScriptedConnector, _Rt, o]
+comptime _Production[t: MutOrigin, w: MutOrigin] = WnsProvider[_Http[t], _Http[w], SystemWnsClock]
 
 
-def _production(var token_connector: ScriptedConnector, var wns_connector: ScriptedConnector) raises -> _Production:
-    return _Production(
-        ClientSecretSource[_Http](
-            _transport(token_connector^),
+def _production[
+    t: MutOrigin, w: MutOrigin
+](
+    var token_connector: ScriptedConnector,
+    var wns_connector: ScriptedConnector,
+    ref [t] token_reactor: Reactor[NoopSink],
+    ref [w] wake_reactor: Reactor[NoopSink],
+) raises -> _Production[t, w]:
+    """The provider over two transports, each on its own reactor: a call
+    cannot take two values that borrow one reactor mutably."""
+    return _Production[t, w](
+        ClientSecretSource[_Http[t]](
+            _transport(token_connector^, token_reactor),
             SecretValue.from_string("s3cr+t"),
             client_id="ms-app://s-1-15-2-1111",
             token_endpoint=WNS_LIVE_TOKEN_ENDPOINT,
             scope=WNS_LIVE_SCOPE,
         ),
-        _transport(wns_connector^),
+        _transport(wns_connector^, wake_reactor),
         SystemWnsClock(),
     )
 
@@ -183,6 +214,8 @@ def _credential() -> DeviceCredential:
 
 
 def test_the_production_composition() raises:
+    var token_rt = _runtime()
+    var wake_rt = _runtime()
     var token_wire = ArcPointer[List[UInt8]](List[UInt8]())
     var token_answer = _response(
         "200 OK", '{"access_token":"tok-wns-9","token_type":"bearer","expires_in":86400}'
@@ -191,6 +224,8 @@ def test_the_production_composition() raises:
     var p = _production(
         _scripted_tls(token_answer^, token_wire),
         _scripted_tls(_response("200 OK", ""), wake_wire),
+        token_rt.reactor(),
+        wake_rt.reactor(),
     )
     var o = p.send_one(_credential(), String("evt-0001"), String("job.failed"))
     assert_equal(o.name(), "accepted")
@@ -215,7 +250,14 @@ def test_the_production_composition() raises:
     var down = ScriptedConnector()
     down.arm_connect_error(_ECONNREFUSED)
     var unused = ArcPointer[List[UInt8]](List[UInt8]())
-    var tokenless = _production(down^, _scripted_tls(List[UInt8](), unused))
+    var down_token_rt = _runtime()
+    var down_wake_rt = _runtime()
+    var tokenless = _production(
+        down^,
+        _scripted_tls(List[UInt8](), unused),
+        down_token_rt.reactor(),
+        down_wake_rt.reactor(),
+    )
     var msg = String("<no raise>")
     try:
         _ = tokenless.send_one(_credential(), String("evt-0001"), String("job.failed"))

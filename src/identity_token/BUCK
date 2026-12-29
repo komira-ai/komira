@@ -49,6 +49,7 @@ mojo_library(
         "tests/test_no_product_vocabulary.mojo",
     ],
     test_deps = [
+        "//src/async_rt:async_rt",
         "//src/http_auth:http_auth",
         "//src/tests/helpers/komira_test_vocabulary:komira_test_vocabulary",
     ],

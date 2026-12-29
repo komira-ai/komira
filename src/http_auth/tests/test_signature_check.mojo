@@ -22,6 +22,10 @@
 # that may verify RS256 never replaces a working one.
 # =============================================================================
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from http_auth.verifier import BearerVerifier, VerifyOutcome
+from http_auth.jwks_fetch import JwksFetcher
 from std.pathlib import Path
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
@@ -45,6 +49,27 @@ from http_auth.testing import (
     rsa_jwks_json,
     sign_rs256_compact,
 )
+
+
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _rt_verify[V: BearerVerifier](
+    mut verifier: V, token: String
+) raises -> VerifyOutcome:
+    """`verifier.verify` on the reactor of a BlockingRuntime built for the call."""
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    return verifier.verify[_RT](token, reactor)
+
+
+def _rt_ensure[F: JwksFetcher](
+    mut cache: JwksCache[F], kid: String, now_s: Int64
+) raises:
+    """`cache.ensure` on the reactor of a BlockingRuntime built for the call."""
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    cache.ensure[_RT](kid, now_s, reactor)
 
 
 comptime ISSUER = "https://accounts.google.com"
@@ -93,7 +118,7 @@ def _cache(key: List[UInt8]) raises -> JwksCache[ScriptedJwksFetcher]:
     var c = JwksCache[ScriptedJwksFetcher](
         f^, String(JWKS_URL), Int64(60), Int64(300), Int64(3600)
     )
-    c.ensure(String(KID), NOW)
+    _rt_ensure(c, String(KID), NOW)
     return c^
 
 
@@ -255,7 +280,7 @@ def test_headers_the_old_reader_accepted_are_refused() raises:
     for i in range(len(shapes)):
         var tok = _signed(shapes[i], key)
         assert_equal(_refusal(c, tok), "JoseError: the header is not JSON")
-        assert_equal(v.verify(tok).reason, String(REASON_HEADER_JSON))
+        assert_equal(_rt_verify(v, tok).reason, String(REASON_HEADER_JSON))
     assert_equal(f.fetch_count(), 0)
 
 
@@ -347,16 +372,16 @@ def test_only_rsa_signing_keys_are_held() raises:
             + bare
         ),
     )
-    assert_equal(rig.verifier.verify(_tok(key, KID)).reason, String(REASON_OK))
+    assert_equal(_rt_verify(rig.verifier, _tok(key, KID)).reason, String(REASON_OK))
     assert_equal(rig.verifier.key_count(), 2)
     assert_equal(
-        rig.verifier.verify(_tok(key, String("bare"))).reason, String(REASON_OK)
+        _rt_verify(rig.verifier, _tok(key, String("bare"))).reason, String(REASON_OK)
     )
     # A kid naming a key that is not held is unknown, as it was before
     # jose: never handed to the signature check.
     for kid in ["ec", "okp", "rs384", "ps256", "enc", "tls"]:
         assert_equal(
-            rig.verifier.verify(_tok(key, String(kid))).reason,
+            _rt_verify(rig.verifier, _tok(key, String(kid))).reason,
             String(REASON_UNKNOWN_KID),
             String(kid),
         )
@@ -375,7 +400,7 @@ def test_a_key_the_parser_skips_refuses_the_document() raises:
     )
     var rig = _Rig()
     rig.fetcher.add(200, String("max-age=3600"), doc)
-    assert_true(rig.verifier.verify(_tok(key, String("other"))).keys_unavailable())
+    assert_true(_rt_verify(rig.verifier, _tok(key, String("other"))).keys_unavailable())
     assert_equal(rig.verifier.key_count(), 0)
     var got = String("parsed")
     try:
@@ -400,7 +425,7 @@ def test_an_escaped_kid_reads_the_same_in_both_readers() raises:
             )
         ),
     )
-    assert_equal(rig.verifier.verify(_tok(key, String("x"))).reason, String(REASON_OK))
+    assert_equal(_rt_verify(rig.verifier, _tok(key, String("x"))).reason, String(REASON_OK))
 
 
 def test_key_ops_is_honoured() raises:
@@ -418,9 +443,9 @@ def test_key_ops_is_honoured() raises:
             + _with_key_ops(key, KID, String('["verify"]'))
         ),
     )
-    assert_equal(rig.verifier.verify(_tok(key, KID)).reason, String(REASON_OK))
+    assert_equal(_rt_verify(rig.verifier, _tok(key, KID)).reason, String(REASON_OK))
     assert_equal(
-        rig.verifier.verify(_tok(key, String("enc-only"))).reason,
+        _rt_verify(rig.verifier, _tok(key, String("enc-only"))).reason,
         String(REASON_SIGNATURE),
     )
 
@@ -437,9 +462,9 @@ def test_a_set_with_no_key_for_rs256_never_replaces_a_working_one() raises:
         String("max-age=3600"),
         _doc(_with_key_ops(key, String("enc-only"), String('["encrypt"]'))),
     )
-    assert_equal(rig.verifier.verify(_tok(key, KID)).reason, String(REASON_OK))
+    assert_equal(_rt_verify(rig.verifier, _tok(key, KID)).reason, String(REASON_OK))
     rig.clock.set(NOW + 61)
-    assert_equal(rig.verifier.verify(_tok(key, KID)).reason, String(REASON_OK))
+    assert_equal(_rt_verify(rig.verifier, _tok(key, KID)).reason, String(REASON_OK))
     assert_equal(rig.fetcher.fetch_count(), 2, "the bad set was fetched")
     assert_equal(rig.verifier.key_count(), 1)
 

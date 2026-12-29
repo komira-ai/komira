@@ -29,6 +29,8 @@ frame's verbs: `df[s]` filters by it and
 - `map(f)` calls the Python function `f`, a `komira.udf` or a plain function
   of a `.py` module, on each value: the engine runs it in worker processes
   when the frame runs (komira/_series_map.py).
+- `apply(func)` is pandas' `Series.apply` of a function, which calls it on
+  each value as `map(func)` does (komira/_series_map.py).
 - `where(cond, other)`, `mask(cond, other)` and `case_when(caselist)` give the
   Series with other values where conditions hold (a CASE, komira/_conditional.py),
   and `between(left, right, inclusive)` a boolean Series.
@@ -374,6 +376,18 @@ class Series:
         function and a function of more than one argument are refused."""
         self._check_current()
         return self._derive(_series_map.map_call(self._node, arg, na_action))
+
+    def apply(
+        self, func: object, args: tuple[object, ...] = (), *, by_row: object = "compat", **kwargs: object
+    ) -> Series:
+        """The Series of the Python function `func` called on each value, as
+        pandas' `Series.apply(func)` calls it: `map(func)`, a null given to a
+        plain function as None (komira/_series_map.py). Assign it as a column,
+        as in `df.assign(y=df["x"].apply(f))`. A method name, a list or a dict
+        of functions, `by_row=False`, `args` and keyword arguments for `func`,
+        and what `map` refuses, are refused."""
+        self._check_current()
+        return self._derive(_series_map.apply_call(self._node, func, args, by_row, kwargs))
 
     def round(self, decimals: int = 0, *args: object, **kwargs: object) -> Series:
         """The values rounded to `decimals` places, halves to even as pandas
@@ -1092,6 +1106,7 @@ class _Membership(Series):
         raise UnsupportedOperation(_MEMBERSHIP)
 
     _bound = _predicate = _compare = _arith = _refuse
+    apply = _refuse
     __neg__ = isin = astype = cumsum = cummin = cummax = rank = rolling = _refuse
     isna = notna = isnull = notnull = _refuse
     between = bfill = case_when = ffill = interpolate = mask = where = _refuse

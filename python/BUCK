@@ -3,6 +3,7 @@ load("@komira//python:install_test.bzl", "picked_files", "python_versions", "whe
 load("@komira//python/changelog:defs.bzl", "changelog_file")
 load("@komira//python:pythons.bzl", "CLASSIFIERS", "HOSTED", "PYTHONS", "REQUIRES_PYTHON")
 load("@komira//third_party/modular:pins.bzl", "OTHER_MOJO", "TOOLCHAIN_MOJO", "is_newer", "modular_wheel")
+load("@komira//third_party/python:pins.bzl", "WHEELS")
 load("@komira//tools/build/package/libkomira:packaged.bzl", "DIST_LICENSE_EXPRESSION", "DIST_LICENSE_FILES", "DIST_MODULAR_LICENSE_FILES", "DIST_NATIVE_NEEDS", "DIST_THIRD_PARTY_LICENSE_FILES")
 load("@komira//tools/build/package:wheel.bzl", "wheel_file", "wheel_file_at_stamp", "wheel_libs_check", "wheel_same_check", "wheel_version")
 load("@komira//tools/build/platforms:defs.bzl", "DARWIN_ARM64", "LINUX_X86_64")
@@ -121,7 +122,7 @@ changelog_file(
 # libraries of the pinned compiler that built it, with the licence texts of their package
 # (third_party/modular/BUCK; NOTICE says which files each covers). Beside
 # libkomira is the komira/python UDF runtime, libkomira_udf_python.so
-# (`_UDF_RUNTIME`; the Linux wheel only). The wheel
+# (`_UDF_RUNTIME`; libkomira_udf_python.dylib in the macOS wheel). The wheel
 # requires no distribution of Modular's. Written by `wheel_file`
 # (tools/build/package/README.md, "The Python wheel"), which refuses a library
 # that needs a newer glibc than the tag's, a GLIBCXX_ or CXXABI_ version above
@@ -138,7 +139,9 @@ changelog_file(
 # The macOS arm64 wheel (`:komira_wheel_macos_arm64`, darwin-arm64,
 # py3-none-macosx_11_0_arm64) is the same package: its `[dist]` is
 # libkomira.dylib and lib/ with the three runtime .dylib, and, as on Linux,
-# no native owner library (they are linked into libkomira.dylib). It is built and
+# no native owner library (they are linked into libkomira.dylib); beside
+# libkomira is the UDF runtime, libkomira_udf_python.dylib
+# (`_UDF_RUNTIME_MACOS`). It is built and
 # tested only by the macOS jobs of pypi.yml, on the farm's macOS workers, never in a
 # pull request (tools/build/ci/rules.bzl, EXCLUDED); its targets name
 # `--target-platforms komira//tools/build/platforms:darwin-arm64`. On macOS the
@@ -173,11 +176,17 @@ _NATIVE_FILES = {"komira/_lib": _DIST}
 # beside libkomira at komira/_lib/. Nothing libkomira loads needs it: libkomira
 # opens it by path when the SDK sets it for a session that runs a plan with
 # UDFs (`komira_udf_runtime_set`, komira/_udf_runtime.py; `udf_installed_test`,
-# below, runs that), so the libs check names it `opened`. The Linux wheels
-# carry it; the macOS wheel does not yet.
+# below, runs that), so the libs check names it `opened`. The macOS wheel
+# carries the same library built for darwin-arm64, which the rule names
+# libkomira_udf_python.dylib (tools/build/node/defs.bzl, `c_shared_lib`'s
+# `target_os`), the file komira/_udf_runtime.py opens on macOS.
 _UDF_RUNTIME = {"komira/_lib/libkomira_udf_python.so": "komira//src/udf_python:komira_udf_python"}
 
+_UDF_RUNTIME_MACOS = {"komira/_lib/libkomira_udf_python.dylib": "komira//src/udf_python:komira_udf_python"}
+
 _LINUX_NATIVE_FILES = _NATIVE_FILES | _UDF_RUNTIME
+
+_MACOS_NATIVE_FILES = _NATIVE_FILES | _UDF_RUNTIME_MACOS
 
 # The Mojo runtime libraries, as libkomira's NEEDED entries and their own name
 # them: libkomira needs the first, which needs the next two, and all three
@@ -272,8 +281,8 @@ wheel_file(
 # from the tag. Its `[dist]` is configured for darwin-arm64.
 wheel_file(
     name = "komira_wheel_macos_arm64",
-    files = _PY_FILES | _NATIVE_FILES,
-    executable = sorted(_NATIVE_FILES.keys()),
+    files = _PY_FILES | _MACOS_NATIVE_FILES,
+    executable = sorted(_MACOS_NATIVE_FILES.keys()),
     # The examples of the common tasks run on it (python/docs/tasks/BUCK).
     visibility = ["komira//python/docs/sql_tasks:", "komira//python/docs/tasks:"],
     target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64
@@ -489,6 +498,37 @@ wheel_install_test(
     python = "komira//third_party/python:cpython",
     wheels = [":komira_wheel", _PYARROW_WHL[""], _PROTOBUF_WHL],
     script = "komira//python/tests:test_pl_udf_installed.py",
+)
+
+# The wheel files of pandas 3.0.6 and its requirements on CPython 3.13
+# (third_party/python/pins.bzl).
+_PANDAS_WHL = ["komira//third_party/python:" + w["file"] for w in WHEELS if w["name"] in [
+    "numpy",
+    "pandas",
+    "python-dateutil",
+    "six",
+]]
+
+# Series.apply from the installed wheel on CPython 3.13, beside pandas 3.0.6
+# (tests/test_series_apply_installed.py): a module of the user's own holds the
+# functions, a frame of a Parquet file adds their columns with
+# `df["x"].apply(f)`, and the engine runs them in the wheel's komira/python
+# runtime. Each column equals a Python loop over the file's rows in their
+# order, over one batch and over many, and pandas' `Series.apply` over the
+# same file (values and nulls; pandas' dtypes and what a plain function is
+# given for a null are held as they are); a value the column's type cannot
+# hold, a function that raises and a return hint of no carried type are
+# refused by name.
+wheel_install_test(
+    name = "series_apply_installed_test",
+    python = "komira//third_party/python:cpython",
+    wheels = [":komira_wheel", _PYARROW_WHL[""], _PROTOBUF_WHL] + _PANDAS_WHL,
+    script = "komira//python/tests:test_series_apply_installed.py",
+    # The installer reads no environment marker and no post-release version
+    # (python-dateutil is 2.9.0.post0), so the install names every wheel it
+    # needs and skips the requirement check, as python/bench_lane's installs
+    # of the same wheels do.
+    skip_requirements = True,
 )
 
 # Object-store sources from the installed wheel on CPython 3.13
@@ -773,11 +813,13 @@ wheel_file(
 # policy.zig, codesign.zig).
 #
 # `:wheel_libs_macos_arm64`: from komira/_lib/libkomira.dylib, the library
-# _native.load opens on macOS, every load command resolves to a member through
-# the loading library's own run path, or to a macOS system library, and every
-# Mach-O member is one libkomira loads; the three Mojo runtime dylibs are in
-# the wheel once each with the bytes of the toolchain's runtime, with their
-# licence texts (wheel/libs.zig).
+# _native.load opens on macOS, and from the UDF runtime beside it
+# (komira/_lib/libkomira_udf_python.dylib, `opened`), every load command
+# resolves to a member through the loading library's own run path, or to a
+# macOS system library, and every Mach-O member is one of the two or a
+# library they load; the three Mojo runtime dylibs are in the wheel once each
+# with the bytes of the toolchain's runtime, with their licence texts
+# (wheel/libs.zig).
 #
 # `:wheel_same_macos_arm64`: the macOS wheel and the Linux wheel of the same
 # build are the same package: every Python file, METADATA and the licence
@@ -797,6 +839,7 @@ wheel_libs_check(
     name = "wheel_libs_macos_arm64",
     wheel = ":komira_wheel_macos_arm64",
     entry = "komira/_lib/libkomira.dylib",
+    opened = sorted(_UDF_RUNTIME_MACOS.keys()),
     # The darwin toolchain's runtime directory itself: that toolchain executes
     # on macOS and this check on Linux, so it is not reached through it.
     runtime = "komira//tools/build/toolchains/darwin:mojo_runtime",
@@ -818,7 +861,7 @@ wheel_same_check(
     name = "wheel_same_macos_arm64",
     wheel = ":komira_wheel_macos_arm64",
     like = ":komira_wheel_linux_x86_64",
-    only_in_wheel = ["komira/_lib/libkomira.dylib"] + ["komira/_lib/lib/" + n for n in _RUNTIME_MACOS],
+    only_in_wheel = ["komira/_lib/libkomira.dylib"] + ["komira/_lib/lib/" + n for n in _RUNTIME_MACOS] + sorted(_UDF_RUNTIME_MACOS.keys()),
     only_in_like = ["komira/_lib/libkomira.so"] + ["komira/_lib/lib/" + n for n in _RUNTIME] + sorted(_UDF_RUNTIME.keys()),
     target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64
 )

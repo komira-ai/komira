@@ -50,6 +50,7 @@
 
 from std.testing import assert_equal
 
+from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.socket_setup import (
     bind_inet,
     close_fd,
@@ -57,6 +58,7 @@ from async_rt.reactor.socket_setup import (
     inet_loopback_be,
     socket_tcp_nonblocking,
 )
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from gcp_core import GcpTokenSource
 from http_client.client import HttpClient
 from http_core.transport.kernel_tcp import KernelTcpConnector
@@ -91,6 +93,7 @@ struct _CountingSource(GcpTokenSource, Movable, Deinitable):
 
 
 comptime _Client = FcmClient[KernelTcpConnector, _CountingSource]
+comptime _RT = BlockingRuntime[NoopSink]
 
 
 struct _RefusingPort(Movable, Deinitable):
@@ -141,8 +144,12 @@ def _https_refusal(host: String, port: UInt16) -> String:
 
 
 def _send_refusal(mut c: _Client, token: String) -> String:
+    """The send's error, or its outcome; the reactor is that of a
+    `BlockingRuntime` this test thread builds, as a synchronous caller's."""
     try:
-        var o = c.send_one(token, _wake())
+        var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+        ref reactor = rt.reactor()
+        var o = c.send_one[_RT](reactor, token, _wake())
         return String("<an outcome: ") + fcm_outcome_name(o.kind) + " " + o.detail + ">"
     except e:
         return String(e)

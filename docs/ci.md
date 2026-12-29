@@ -1620,9 +1620,9 @@ GitHub-hosted runner `macos-15` (Apple silicon, free for public repositories), o
 `aarch64-macos`) checks that the index serves the bytes that were built and that `pip install komira==<version>` into an
 empty environment gives a package that imports, reports the version and the ABI version, and runs the quickstart (the same program and expected output, with `<cwd>`
 substituted, and no data file).
-The wheel is self-contained: `komira/_lib/libkomira.dylib` and, in `komira/_lib/lib/`, the Mojo runtime
-libraries (`libAsyncRTRuntimeGlobals.so`, `libKGENCompilerRTShared.dylib`, `libLLVMSupport.dylib`, `libMSupportGlobals.dylib`); it depends on
-no package of Modular's.
+The wheel is self-contained: `komira/_lib/libkomira.dylib`, the UDF runtime `komira/_lib/libkomira_udf_python.dylib`
+beside it and, in `komira/_lib/lib/`, the Mojo runtime libraries (`libAsyncRTRuntimeGlobals.so`,
+`libKGENCompilerRTShared.dylib`, `libLLVMSupport.dylib`, `libMSupportGlobals.dylib`); it depends on no package of Modular's.
 
 **What ran where.** The build, the stamp, the wheel's own install test
 (`//python:wheel_install_test`, which installs the wheel into an empty environment and loads `libkomira`) and the
@@ -1730,14 +1730,15 @@ an install name that is not `@rpath/<file>`, a run path that is not `@loader_pat
 neither a member nor under `/usr/lib` or `/System/Library`, and a code signature that is missing or whose
 CodeDirectory hashes do not match the file (macOS on arm64 maps no unsigned code). The step `the macOS
 wheel read back` builds two checks of the finished file: `//python:wheel_libs_macos_arm64` walks the
-loads from `komira/_lib/libkomira.dylib` as dyld does, through each library's own LC_RPATH, so every
+loads from `komira/_lib/libkomira.dylib` and from the UDF runtime libkomira opens by path
+(`komira/_lib/libkomira_udf_python.dylib`) as dyld does, through each library's own LC_RPATH, so every
 `@rpath` and `@loader_path` load is a member of the wheel and every Mach-O member is loaded (nothing
 points at a build path, a home directory, Homebrew or conda), and the Mojo runtime libraries carry the
 darwin toolchain's bytes; `//python:wheel_same_macos_arm64` holds it to the Linux wheel of the same stamp:
 the same Python files, METADATA (so the same Requires-Python and classifiers) and licence files byte for
 byte, WHEEL differing only in its Tag's platform part (both `py3-none`), and the files only one wheel has
-are its native libraries: `libkomira.dylib` and the runtime libraries on macOS; `libkomira.so` and
-the runtime `.so` files on Linux (the native owners are linked into `libkomira.so`).
+are its native libraries: `libkomira.dylib`, `libkomira_udf_python.dylib` and the runtime libraries on macOS;
+`libkomira.so`, `libkomira_udf_python.so` and the runtime `.so` files on Linux (the native owners are linked into `libkomira.so`).
 
 **What the macOS wheel takes from the host, before the merge.** The libraries libkomira opens at run time
 with `dlopen` are in neither wheel. `//tools/build/package/libkomira:dist_opens`, a Linux target of the pull
