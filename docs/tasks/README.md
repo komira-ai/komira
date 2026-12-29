@@ -132,9 +132,10 @@ SQL shell runs the tree, what follows is how the tree was written and run.
 - **Inputs.** An example makes its input files itself, with `COPY (<query of literal rows>) TO
   '<file>'`, and reads them in the query (`read_csv('<file>')`). A task directory holds no input
   file.
-- **The page** links `example.sql` and `expected_output.txt`, then holds the steps that run them,
-  which are the same on every SQL page and spelled once, as the `sql` profile's `steps` in
-  `profiles.zig` (every page holds them word for word), and link `run_sql.py`.
+- **The page** links `example.sql` and `expected_output.txt`. The `sql` profile of
+  `profiles.zig` still spells the steps and the `run_sql.py` link the pages held while the Python
+  package ran SQL text; no check reads this tree now (the SQL tree, below), and each page holds the
+  paragraph that says where SQL text runs instead.
 - **A probe** is `probe_<name>.sql` with `probe_<name>.error.txt`, and the line is the engine's
   message alone, with no error type.
 

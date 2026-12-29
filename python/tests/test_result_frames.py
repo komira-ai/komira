@@ -38,7 +38,7 @@ polars is installed for this interpreter; without it, to_polars must raise the
 ImportError that names it, and the polars cases are that check. The target
 runs on CPython 3.13 and 3.14, the minors with a pinned pandas, and passes
 `--polars` on 3.13 alone, the one minor with a pinned polars; 3.11 and 3.12,
-which pin neither, are held by test_sql.py's `to_arrow`.
+which pin neither, are held by test_frame_result_terminals.py's `to_arrow`.
 """
 
 import ctypes

@@ -29,7 +29,9 @@ It holds, for each of the 22 queries, in order:
   the exact sums of integers and decimals, the double sums within 1e-9, the
   hash of texts, and the declared type of each column) equals DuckDB's, except
   that a column DuckDB declares HUGEINT may be BIGINT, the type of a frame's sum
-  of integers (named in the query's detail; its values still compare exactly);
+  of integers: such a column is widened to DECIMAL(38,0) with pyarrow, which is
+  exact, so its values compare exactly and its type meets the comparator's own
+  HUGEINT departure, and the query's detail names it;
 - the rows are in the order of the query's ORDER BY.
 
 The per-query table is written to standard output. The script fails when any
@@ -325,8 +327,8 @@ def q12(t):
     urgent = joined["o_orderpriority"].isin(["1-URGENT", "2-HIGH"])
     joined = joined.assign(high_line_count=urgent.astype("int64"), low_line_count=(~urgent).astype("int64"))
     out = counts(joined, ["l_shipmode"], high_line_count=("high_line_count", "sum"), low_line_count=("low_line_count", "sum"))
-    # DuckDB sums an integer as HUGEINT; the frame's sum of an int64 column is int64 (BIGINT), the one
-    # declared-type departure `frame_departures_of` sets aside, with the values still compared exactly.
+    # DuckDB sums an integer as HUGEINT; the frame's sum of an int64 column is int64 (BIGINT), which
+    # `widen_frame_sums` widens to DECIMAL(38,0), exactly, before the comparison.
     return out.sort_values("l_shipmode")
 
 
@@ -530,25 +532,20 @@ def token_of(message):
     return head.strip() if sep and head.strip() and " " not in head.strip() else message.strip()
 
 
-# The one declared type a frame answers differently from DuckDB's text: the sum
-# of an integer column is BIGINT (int64, as pandas sums it), where DuckDB sums
-# into HUGEINT. The values are still compared exactly, so only the type line of
-# such a column is set aside, and the query's detail names it.
-_FRAME_SUM_TYPE = ("BIGINT", "HUGEINT")
+def widen_frame_sums(table, expected_types):
+    """(the table, the departures named): each int64 column of `table` whose
+    column DuckDB declares HUGEINT, a frame's sum of integers (int64, as pandas
+    sums it) where DuckDB sums into HUGEINT, cast with pyarrow to
+    decimal128(38, 0), which holds every int64 exactly; every other column as
+    it was."""
+    import pyarrow as pa
 
-
-def frame_departures_of(reasons):
-    """(the other reasons, the departures named) of a comparison's reasons: a
-    declared-type reason `BIGINT against HUGEINT` is the frame's integer sum and
-    becomes a departure; every other reason stays."""
-    kept, named = [], []
-    for reason in reasons:
-        head, sep, tail = reason.partition(" declared type differs: ")
-        if sep and head.startswith("column ") and tail == "{} against {}".format(*_FRAME_SUM_TYPE):
-            named.append("{} is the frame's integer sum, BIGINT for DuckDB's HUGEINT".format(head))
-        else:
-            kept.append(reason)
-    return kept, named
+    named = []
+    for c, field in enumerate(table.schema):
+        if c < len(expected_types) and expected_types[c] == "HUGEINT" and pa.types.is_int64(field.type):
+            table = table.set_column(c, field.name, table.column(c).cast(pa.decimal128(38, 0)))
+            named.append("column {} is the frame's integer sum, BIGINT for DuckDB's HUGEINT".format(c))
+    return table, named
 
 
 def run_query(tables, cmp, answer, program):
@@ -561,13 +558,13 @@ def run_query(tables, cmp, answer, program):
         return "REFUSED", "{} ({})".format(token_of(str(e)), str(e).replace("\n", " "))
     except Exception as e:  # reading the answer failed: named, and the other queries still run
         return "ERROR", "{}: {}".format(type(e).__name__, str(e).replace("\n", " "))
+    table, frame_departures = widen_frame_sums(table, answer.signature.types)
     try:
         result = cmp.result_of_table(table)
     except cmp.Refused as e:
         return "REFUSED", str(e)
     try:
         reasons, _departures = cmp.compare(cmp.signature_of(result), answer.signature)
-        reasons, frame_departures = frame_departures_of(reasons)
         if reasons:
             return "DIVERGENT", reasons[0]
         bad = cmp.check_order(result, answer.order)

@@ -1,11 +1,12 @@
-"""One serialized plan (ABI 1.12) run under a run handle (src/so/README.md, "Cancel and progress"), so that Ctrl-C cancels it
-and a callback reads its progress.
+"""One serialized plan (ABI 1.12) run under a run handle (src/so/README.md,
+"Cancel and progress"), so that Ctrl-C cancels it and a callback reads its
+progress.
 
 A ctypes call keeps its thread inside the library until the call returns, and
 Python runs a signal's handler on the main thread only, between bytecodes: a
 plan run on the main thread cannot be interrupted. `run_plan` therefore makes
-the call, `komira_plan_stream_run`, on a helper thread, and the calling thread waits for it. It wakes every
-`POLL_SECONDS`, so that a handler that is due runs, on every platform, and to
+the call, `komira_plan_stream_run`, on a helper thread, and the calling thread
+waits for it. It wakes every `POLL_SECONDS`, so that a handler that is due runs, on every platform, and to
 read the run's progress for the callback.
 
 Whatever is raised on the calling thread while it waits, the
