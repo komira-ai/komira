@@ -57,6 +57,8 @@
 # No pointer type crosses this file's surface.
 # =============================================================================
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from gcp_core import (
     AdcFetcher,
     AdcOptions,
@@ -329,15 +331,23 @@ def _mk_token_tls() raises -> TlsConnector[KernelTcpConnector]:
     return build_public_ca_tls_connector(String("oauth2.googleapis.com"))
 
 
+comptime _AdcProbeRuntime = BlockingRuntime[NoopSink]
+"""The runtime of the one ADC probe at start."""
+
+
 def _make_gcs_backend() raises -> EntrypointGcsBackend:
     """A backend over public-CA TLS whose token comes from Application
-    Default Credentials, searched now."""
+    Default Credentials, searched now. This factory has no caller reactor,
+    so the search runs on a local `BlockingRuntime`: it happens once at
+    start, before the job runs. The backend later fetches tokens through
+    its own reactor."""
     var scopes = List[String]()
     scopes.append(String(GCS_READ_WRITE_SCOPE))
     var http = HttpClientConfig.defaults()
-    var tokens = application_default_token_source[
-        KernelTcpConnector, TlsConnector[KernelTcpConnector]
-    ](http, _mk_plain, _mk_token_tls, AdcOptions(scopes^))
+    var rt = _AdcProbeRuntime.new(NoopSink(_placeholder=UInt8(0)))
+    var tokens = application_default_token_source[_AdcProbeRuntime](
+        http, _mk_plain, _mk_token_tls, AdcOptions(scopes^), rt.reactor()
+    )
     return EntrypointGcsBackend(
         build_gcs_tls_connector(), tokens^, SystemClock(), http
     )

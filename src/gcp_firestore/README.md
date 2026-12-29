@@ -36,7 +36,9 @@ The package's `__init__.mojo` exports nothing: import from its modules.
   missing composite index: never retry) and `is_database_absent_error` (the
   database does not exist: a configuration fault, never "no data"). Production
   auth is gcp_core's Application Default Credentials
-  (`firestore_adc_token_source`, `firestore_cloud_client`).
+  (`firestore_adc_token_source[RT](http_config, reactor)`,
+  `firestore_cloud_client[RT](project, database, http_config, reactor)`),
+  which start no runtime and take the reactor of the caller's runtime.
 - `firestore_endpoint`: where the client dials, the public endpoint or an
   emulator (`parse_firestore_endpoint`, `FirestoreEndpoint`).
 - `document_store`: the key-value `DocumentStore` trait (get, put, delete,

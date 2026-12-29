@@ -61,7 +61,9 @@
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
 from gcp_core import (
     AdcFetcher,
@@ -257,7 +259,9 @@ struct _RefusingMetadata(GcpHttpTransport, Movable, Deinitable):
     def __init__(out self):
         pass
 
-    def send(mut self, req: TokenHttpRequest) raises -> TokenHttpResponse:
+    def send[RT: Runtime](
+        mut self, req: TokenHttpRequest, mut reactor: Reactor[RT.Sink]
+    ) raises -> TokenHttpResponse:
         var body = List[UInt8]()
         body.extend(
             Span(
@@ -303,10 +307,12 @@ struct _FcmLeg(ClientLeg):
         self.adc_sent = List[FcmOutcome]()
 
     def run(mut self) raises:
+        comptime _RT = BlockingRuntime[NoopSink]
+        var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
         var env = MapEnv()
         env.set(String("GCE_METADATA_HOST"), String("127.0.0.1:8080"))
         var files = MapFiles()
-        var adc = application_default_token_source_with(
+        var adc = application_default_token_source_with[_RT](
             env,
             files,
             _RefusingMetadata(),
@@ -315,6 +321,7 @@ struct _FcmLeg(ClientLeg):
             FixedWallClock(1_790_000_000),
             ManualClock(0),
             fcm_adc_options(),
+            rt.reactor(),
         )
         var minting = _MintingClient(
             _http(), adc^, String(_PROJECT), FcmEndpoint.loopback_plaintext(self.port)
@@ -356,7 +363,7 @@ struct _FcmLeg(ClientLeg):
             String("127.0.0.1:") + String(Int(self.port)),
         )
         var ffiles = MapFiles()
-        var fcm_adc = fcm_application_default_token_source_from(
+        var fcm_adc = fcm_application_default_token_source_from[_RT](
             fenv,
             ffiles,
             HttpClientConfig.defaults(),
@@ -364,6 +371,7 @@ struct _FcmLeg(ClientLeg):
             _mk_tcp,
             FixedWallClock(1_790_000_000),
             ManualClock(0),
+            rt.reactor(),
         )
         var adc_client = _FcmAdcClient(
             _http(), fcm_adc^, String(_PROJECT), FcmEndpoint.loopback_plaintext(self.port)

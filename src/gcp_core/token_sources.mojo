@@ -6,7 +6,8 @@
 # `CachingTokenSource` calls when its cached token is about to expire. Each
 # builds its request with token_wire.mojo, sends it through a
 # `GcpHttpTransport` (token_http.mojo) and reads the answer with
-# `parse_token_response`:
+# `parse_token_response`. A fetch sends on the reactor its caller passes
+# in (`Reactor[RT.Sink]`) and starts no runtime of its own. The fetchers:
 #
 #   MetadataServerFetcher[X]       the metadata server's token for the
 #                                  default service account (GCE, Cloud Run,
@@ -23,6 +24,9 @@
 # caching source fetches again. Every error names the endpoint (its URL) and
 # never a credential.
 # =============================================================================
+
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 
 from .token import AccessToken, AccessTokenFetcher
 from .token_http import GcpHttpTransport, TokenHttpRequest, TokenHttpResponse
@@ -41,11 +45,16 @@ from .token_wire import (
 from .sources import WallClock
 
 
-def _exchange[X: GcpHttpTransport](
-    mut transport: X, req: TokenHttpRequest, what: String
+def _exchange[
+    X: GcpHttpTransport, //, RT: Runtime
+](
+    mut transport: X,
+    req: TokenHttpRequest,
+    what: String,
+    mut reactor: Reactor[RT.Sink],
 ) raises -> TokenHttpResponse:
     try:
-        return transport.send(req)
+        return transport.send[RT](req, reactor)
     except e:
         raise Error(what + " could not be reached: " + String(e))
 
@@ -71,10 +80,12 @@ struct MetadataServerFetcher[X: GcpHttpTransport](
         self._endpoint = endpoint^
         self._scopes = scopes^
 
-    def fetch(mut self, now_ms: Int64) raises -> AccessToken:
+    def fetch[
+        RT: Runtime
+    ](mut self, now_ms: Int64, mut reactor: Reactor[RT.Sink]) raises -> AccessToken:
         var what = String("the metadata server at ") + self._endpoint.url()
         var req = metadata_token_request(self._endpoint, self._scopes)
-        var res = _exchange(self._transport, req, what)
+        var res = _exchange[RT](self._transport, req, what, reactor)
         return parse_token_response(res, what, now_ms)
 
     def transport(mut self) -> ref [self._transport] Self.X:
@@ -115,13 +126,15 @@ struct ServiceAccountKeyFetcher[X: GcpHttpTransport, W: WallClock](
         self._scopes = scopes^
         self._subject = subject^
 
-    def fetch(mut self, now_ms: Int64) raises -> AccessToken:
+    def fetch[
+        RT: Runtime
+    ](mut self, now_ms: Int64, mut reactor: Reactor[RT.Sink]) raises -> AccessToken:
         var what = String("the token endpoint ") + self._key.token_endpoint.url()
         var assertion = jwt_grant_assertion(
             self._key, self._scopes, self._subject, self._clock.now_unix_seconds()
         )
         var req = service_account_grant_request(self._key, assertion)
-        var res = _exchange(self._transport, req, what)
+        var res = _exchange[RT](self._transport, req, what, reactor)
         return parse_token_response(res, what, now_ms)
 
     def transport(mut self) -> ref [self._transport] Self.X:
@@ -151,7 +164,9 @@ struct SelfSignedJwtFetcher[W: WallClock](AccessTokenFetcher, Movable, Deinitabl
         self._audience = audience^
         self._scopes = scopes^
 
-    def fetch(mut self, now_ms: Int64) raises -> AccessToken:
+    def fetch[
+        RT: Runtime
+    ](mut self, now_ms: Int64, mut reactor: Reactor[RT.Sink]) raises -> AccessToken:
         var jwt = self_signed_jwt(
             self._key, self._audience, self._scopes, self._clock.now_unix_seconds()
         )
@@ -178,10 +193,12 @@ struct AuthorizedUserFetcher[X: GcpHttpTransport](
         self._user = user^
         self._scopes = scopes^
 
-    def fetch(mut self, now_ms: Int64) raises -> AccessToken:
+    def fetch[
+        RT: Runtime
+    ](mut self, now_ms: Int64, mut reactor: Reactor[RT.Sink]) raises -> AccessToken:
         var what = String("the token endpoint ") + self._user.token_endpoint.url()
         var req = authorized_user_refresh_request(self._user, self._scopes)
-        var res = _exchange(self._transport, req, what)
+        var res = _exchange[RT](self._transport, req, what, reactor)
         return parse_token_response(res, what, now_ms)
 
     def transport(mut self) -> ref [self._transport] Self.X:

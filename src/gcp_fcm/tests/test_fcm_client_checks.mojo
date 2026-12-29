@@ -50,6 +50,8 @@
 
 from std.testing import assert_equal
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
 from async_rt.reactor.socket_setup import (
     bind_inet,
     close_fd,
@@ -57,6 +59,8 @@ from async_rt.reactor.socket_setup import (
     inet_loopback_be,
     socket_tcp_nonblocking,
 )
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from gcp_core import GcpTokenSource
 from http_client.client import HttpClient
 from http_core.transport.kernel_tcp import KernelTcpConnector
@@ -83,7 +87,9 @@ struct _CountingSource(GcpTokenSource, Movable, Deinitable):
     var fail: String
     var asks: Int
 
-    def access_token(mut self) raises -> String:
+    def access_token[RT: Runtime](
+        mut self, mut reactor: Reactor[RT.Sink]
+    ) raises -> String:
         self.asks += 1
         if self.fail.byte_length() > 0:
             raise Error(self.fail)
@@ -362,7 +368,9 @@ def test_accessors() raises:
         _CountingSource(String("ya29.T"), String(), 0),
         FcmEndpoint.https(String("proxy.example.com"), 8443),
     )
-    _eq(bad, c.tokens().access_token(), "ya29.T")
+    comptime _RT = BlockingRuntime[NoopSink]
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    _eq(bad, c.tokens().access_token[_RT](rt.reactor()), "ya29.T")
     _eq(bad, c.tokens().asks, 1)
     var e = c.endpoint()
     _eq(bad, e.host, "proxy.example.com")

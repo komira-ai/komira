@@ -10,21 +10,32 @@
 # its own I/O would fail by that name when a service calls it from a task.
 #
 # Each task here runs one gcp_core call in one step, on a worker: a token
-# from `CachingTokenSource` over `MetadataServerFetcher`, and a token's
-# principal from `fetch_token_info`. Both send through
+# from `CachingTokenSource` over `MetadataServerFetcher`, a token's
+# principal from `fetch_token_info`, and a token fetch whose dial is
+# refused, which must end with the fetch's own error. Both send through
 # `GcpConnectorTransport` over a http_core `ScriptedConnector` (canned
-# HTTP/1.1 answers, no socket). The task finishes DONE with what the call
-# returned, and says whether its thread was marked, so a pass is a call
-# made on a worker and not on the thread that spawned it.
+# HTTP/1.1 answers, no socket), on the reactor the task passes in. The task
+# finishes DONE with what the call returned, and says whether its thread was
+# marked, so a pass is a call made on a worker and not on the thread that
+# spawned it.
+#
+# The reactor. http_client sends on a `Reactor[RT.Sink]`, and a task holds
+# no `Reactor` between steps (the `StealableTask` rule), so each step makes
+# one of its own for the call: a BACKEND_MOCK reactor, which opens no
+# descriptor, since a ScriptedConnector has no socket to wait on. `RT` is
+# the runtime the task runs on, `WorkStealingRuntime`, whose `Sink` is
+# `NoopSink`.
 #
 # No clock and no sleep: each test joins its tasks.
 # =============================================================================
 
 from std.memory import ArcPointer
-from std.testing import assert_equal, assert_false
+from std.testing import assert_equal, assert_false, assert_true
 
 from containers.slab import Slab
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
 from async_rt.runtime.nested_runtime import thread_drives_runtime
 from async_rt.work_stealing.runtime import (
     WorkStealingConfig,
@@ -34,6 +45,7 @@ from async_rt.work_stealing.runtime import (
 from async_rt.work_stealing.step_io import StepIo
 from async_rt.work_stealing.task_cell import (
     OUTCOME_DONE,
+    OUTCOME_ERR,
     StealableTask,
     TaskStep,
 )
@@ -56,6 +68,9 @@ comptime _INFO_BODY = '{"email":"deployer@demo-project.example","expires_in":"35
 
 comptime _ACCESS_TOKEN: Int = 0  # CachingTokenSource.access_token
 comptime _TOKEN_INFO: Int = 1  # fetch_token_info
+comptime _REFUSED: Int = 2  # MetadataServerFetcher.fetch over a refused dial
+
+comptime _TOKEN_URL = "http://127.0.0.1:8080/computeMetadata/v1/instance/service-accounts/default/token"
 
 
 def _bytes(s: String) -> List[UInt8]:
@@ -94,8 +109,17 @@ def _tls(body: String) raises -> Transport:
     return Transport(HttpClientConfig.defaults(), c^)
 
 
+def _refused() raises -> Transport:
+    """A connector whose one dial is refused (ECONNREFUSED)."""
+    var c = ScriptedConnector()
+    c.arm_connect_error(111)
+    return Transport(HttpClientConfig.defaults(), c^)
+
+
 def _call(kind: Int) raises -> String:
-    """The gcp_core call of `kind`, and what it returned."""
+    """The gcp_core call of `kind`, made on a reactor of the step's own,
+    and what it returned."""
+    var reactor = Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK)
     if kind == _ACCESS_TOKEN:
         var source = CachingTokenSource(
             MetadataServerFetcher(
@@ -105,10 +129,15 @@ def _call(kind: Int) raises -> String:
             ),
             ManualClock(),
         )
-        return source.access_token()
+        return source.access_token[_Rt](reactor)
+    if kind == _REFUSED:
+        var fetcher = MetadataServerFetcher(
+            _refused(), metadata_endpoint(String("127.0.0.1:8080")), List[String]()
+        )
+        return fetcher.fetch[_Rt](0, reactor).token.copy()
     var transport = _tls(_INFO_BODY)
-    var info = fetch_token_info(
-        transport, String("ya29.FROM-WORKER"), host=String("127.0.0.1")
+    var info = fetch_token_info[_Rt](
+        transport, String("ya29.FROM-WORKER"), reactor, host=String("127.0.0.1")
     )
     return info.principal()
 
@@ -135,8 +164,12 @@ struct _GcpCall(StealableTask):
             return TaskStep[String].error(String(e))
 
 
-def _runtime(workers: Int, max_tasks: Int) raises -> WorkStealingRuntime[_GcpCall]:
-    return WorkStealingRuntime[_GcpCall](
+comptime _Rt = WorkStealingRuntime[_GcpCall]
+"""The runtime the tasks run on, and the `RT` of each gcp_core call."""
+
+
+def _runtime(workers: Int, max_tasks: Int) raises -> _Rt:
+    return _Rt(
         WorkStealingConfig(
             blocking_queue=1,
             blocking_threads=1,
@@ -183,7 +216,29 @@ def test_token_info_from_a_work_stealing_task_needs_no_runtime_of_its_own() rais
     _ = rt^
 
 
+def test_a_refused_fetch_from_a_work_stealing_task_ends_with_its_own_error() raises:
+    """A fetch from a task whose dial is refused ends ERR with the
+    fetcher's message, which names the endpoint it could not reach, and not
+    with a runtime the call started."""
+    var rt = _runtime(2, 4)
+    var handle = rt.spawn(_GcpCall(_REFUSED))
+    var outcome = handle^.join()
+    assert_equal(outcome.kind(), OUTCOME_ERR)
+    var msg = outcome.message()
+    assert_true(
+        msg.startswith(
+            String("the metadata server at ")
+            + _TOKEN_URL
+            + " could not be reached: "
+        ),
+        msg,
+    )
+    assert_false("NestedRuntimeError" in msg, msg)
+    _ = rt^
+
+
 def main() raises:
     test_access_token_from_a_work_stealing_task_needs_no_runtime_of_its_own()
     test_token_info_from_a_work_stealing_task_needs_no_runtime_of_its_own()
+    test_a_refused_fetch_from_a_work_stealing_task_ends_with_its_own_error()
     print("PASS gcp_core token calls on WorkStealingRuntime")

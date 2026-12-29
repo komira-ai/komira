@@ -28,7 +28,9 @@ name.
 Both legs send through http_client over the http_core
 `Connector` the caller binds, and report a non-2xx answer through
 gcp_core's `parse_gcp_status`, which never echoes a body; a refused
-token exchange names only an allow-listed OAuth error code. The pure parts
+token exchange names only an allow-listed OAuth error code. The two fetchers start no runtime: `fetch[RT](now_ms, reactor)` sends on the
+reactor its caller gives. `WifTokenMinter` still drives its sends on a runtime
+of its own. The pure parts
 are public: `aws1_signed_request` / `aws1_subject_token`, `sts_exchange_form`
 and `parse_sts_token_response`, `sign_jwt_path`, `sign_jwt_claims`,
 `sign_jwt_request_body` and `parse_sign_jwt_response`.

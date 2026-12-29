@@ -9,7 +9,7 @@
 # mints its access token at boot; the token expires after about an hour, and
 # every request after that fails UNAUTHENTICATED.
 #
-# THE CONTRACT: `FirestoreClient[T, S]` calls `S.access_token()` inside `_send`
+# THE CONTRACT: `FirestoreClient[T, S]` calls `S.access_token[RT](reactor)` inside `_send`
 # for each request. Over a gcp_core `CachingTokenSource`, that serves a
 # cached token while it is fresh and refetches it `refresh_before_ms` before it
 # expires; over a `FixedBearer` it returns the same token every time.
@@ -36,6 +36,8 @@
 
 from std.testing import assert_equal, assert_true
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from gcp_core import (
     DEFAULT_REFRESH_BEFORE_MS,
     AccessToken,
@@ -66,7 +68,9 @@ struct _CountingFetcher(AccessTokenFetcher, Movable, Deinitable):
     def __init__(out self):
         self._n = 0
 
-    def fetch(mut self, now_ms: Int64) raises -> AccessToken:
+    def fetch[RT: Runtime](
+        mut self, now_ms: Int64, mut reactor: Reactor[RT.Sink]
+    ) raises -> AccessToken:
         self._n += 1
         return AccessToken.expiring_in(
             String("tok-") + String(self._n), now_ms, _TOKEN_LIFE_S

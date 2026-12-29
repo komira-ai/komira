@@ -46,7 +46,9 @@
 # =============================================================================
 
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from gcp_core import (
     AdcFetcher,
     CachingTokenSource,
@@ -264,8 +266,11 @@ struct FcmClient[C: Connector, T: GcpTokenSource](Movable, Deinitable):
         var body = fcm_message_json(device_token, wake)
         var url = self._endpoint.url(fcm_send_path(self._project_id))
         var bearer: String
+        ref reactor = self._rt.reactor()
         try:
-            bearer = self._tokens.access_token()
+            bearer = self._tokens.access_token[BlockingRuntime[NoopSink]](
+                reactor
+            )
         except e:
             raise token_mint_error(String(e))
         if bearer.byte_length() == 0:
@@ -282,7 +287,6 @@ struct FcmClient[C: Connector, T: GcpTokenSource](Movable, Deinitable):
             headers^,
             BytesBody.from_str(body),
         )
-        ref reactor = self._rt.reactor()
         try:
             var resp = self._http.send_buffered[
                 BlockingRuntime[NoopSink], BytesBody
@@ -305,6 +309,8 @@ def fcm_application_default_token_source_from[
     T: Connector,
     W: WallClock,
     K: MonotonicClock,
+    //,
+    RT: Runtime,
 ](
     mut env: E,
     mut files: F,
@@ -313,6 +319,7 @@ def fcm_application_default_token_source_from[
     mk_tls: def () raises thin -> T,
     var clock: W,
     var monotonic: K,
+    mut reactor: Reactor[RT.Sink],
 ) raises -> CachingTokenSource[
     AdcFetcher[GcpConnectorTransport[P], GcpConnectorTransport[T], W], K
 ]:
@@ -321,7 +328,7 @@ def fcm_application_default_token_source_from[
     the caller gives. `fcm_application_default_token_source` is this over
     the process's own; this is the one place the FCM token's options are
     chosen."""
-    return application_default_token_source_from(
+    return application_default_token_source_from[RT](
         env,
         files,
         http_config,
@@ -330,14 +337,18 @@ def fcm_application_default_token_source_from[
         clock^,
         monotonic^,
         fcm_adc_options(),
+        reactor,
         False,
     )
 
 
-def fcm_application_default_token_source[P: Connector, T: Connector](
+def fcm_application_default_token_source[
+    P: Connector, T: Connector, //, RT: Runtime
+](
     http_config: HttpClientConfig,
     mk_plain: def () raises thin -> P,
     mk_tls: def () raises thin -> T,
+    mut reactor: Reactor[RT.Sink],
 ) raises -> CachingTokenSource[
     AdcFetcher[GcpConnectorTransport[P], GcpConnectorTransport[T], SystemWallClock],
     SystemClock,
@@ -349,7 +360,7 @@ def fcm_application_default_token_source[P: Connector, T: Connector](
     var files = ProcessFiles()
     # Mojo builds no Windows target, so the search runs its non-Windows arm,
     # as gcp_core's `application_default_token_source` does.
-    return fcm_application_default_token_source_from(
+    return fcm_application_default_token_source_from[RT](
         env,
         files,
         http_config,
@@ -357,4 +368,5 @@ def fcm_application_default_token_source[P: Connector, T: Connector](
         mk_tls,
         SystemWallClock(),
         SystemClock(),
+        reactor,
     )

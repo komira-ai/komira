@@ -14,6 +14,8 @@
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from gcp_core import (
     TOKEN_INFO_HOST,
     TOKEN_INFO_PATH,
@@ -28,6 +30,7 @@ from http_client.client import HttpClientConfig
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 
 
+comptime _RT = BlockingRuntime[NoopSink]
 comptime Transport = GcpConnectorTransport[ScriptedConnector]
 comptime _TOKEN = "ya29.a/b+c"
 comptime _EMAIL = "deployer@demo-project.example"
@@ -91,13 +94,16 @@ def test_a_port_other_than_the_scheme_default_is_in_the_host_header() raises:
 
 
 def test_fetch_over_the_wire_reads_the_email() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var capture = ArcPointer(List[UInt8]())
     var body = (
         String('{"azp":"1122","aud":"1122","scope":"https://www.googleapis.com/auth/cloud-platform",')
         + '"expires_in":"3599","email":"' + _EMAIL + '","email_verified":"true","sub":"9988"}'
     )
     var t = _tls(_answer(200, "OK", body), capture)
-    var info = fetch_token_info(t, String(_TOKEN), String("https"), String("127.0.0.1"), 443)
+    var info = fetch_token_info[_RT](
+        t, String(_TOKEN), rt.reactor(), String("https"), String("127.0.0.1"), 443
+    )
     assert_equal(info.principal(), _EMAIL)
     assert_equal(info.email, _EMAIL)
     assert_equal(info.subject, "9988")

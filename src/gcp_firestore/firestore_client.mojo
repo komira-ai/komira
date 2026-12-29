@@ -48,6 +48,8 @@
 # SYNCHRONOUS. Each operation drives one request to completion on a
 # `BlockingRuntime` of its own, as the methods' callers expect; a caller
 # that needs another runtime calls the generated client (`api()`) directly.
+# `firestore_adc_token_source` and `firestore_cloud_client` start no runtime:
+# they take the reactor of the caller's runtime `RT`.
 #
 # ENCAPSULATION. ZERO UnsafePointer in any signature; ZERO wildcard origins;
 # ZERO unsafe_from_address. The client owns the generated client (which owns
@@ -55,7 +57,9 @@
 # =============================================================================
 
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from gcp_core import (
     AdcFetcher,
     AdcOptions,
@@ -388,7 +392,7 @@ struct FixedBearer(GcpTokenSource, Copyable, Movable, Deinitable):
     def __init__(out self, var token: String):
         self._token = token^
 
-    def access_token(mut self) raises -> String:
+    def access_token[RT: Runtime](mut self, mut reactor: Reactor[RT.Sink]) raises -> String:
         return self._token.copy()
 
 
@@ -865,24 +869,28 @@ def firestore_adc_options() -> AdcOptions:
     return AdcOptions(scopes^)
 
 
-def firestore_adc_token_source(
-    http_config: HttpClientConfig,
+def firestore_adc_token_source[RT: Runtime](
+    http_config: HttpClientConfig, mut reactor: Reactor[RT.Sink]
 ) raises -> FirestoreAdcTokenSource:
     """The production token source: gcp_core's Application Default
     Credentials, searched in Google's order now, the first token fetched on
     the first request and refreshed before it expires. `http_config` bounds
-    the token fetches. Raises when the search finds nothing it can use."""
-    return application_default_token_source[
-        KernelTcpConnector, TlsConnector[KernelTcpConnector]
-    ](http_config, _mk_plain, _mk_token_tls, firestore_adc_options())
+    the token fetches. The search's metadata probe runs on `reactor`, the
+    reactor of the caller's runtime `RT`. Raises when the search finds nothing it can use."""
+    return application_default_token_source[RT](
+        http_config, _mk_plain, _mk_token_tls, firestore_adc_options(), reactor
+    )
 
 
-def firestore_cloud_client(
-    var project: String, var database: String, http_config: HttpClientConfig
+def firestore_cloud_client[RT: Runtime](
+    var project: String,
+    var database: String,
+    http_config: HttpClientConfig,
+    mut reactor: Reactor[RT.Sink],
 ) raises -> FirestoreCloudClient:
     """A client of firestore.googleapis.com for `project`/`database`, sending
     over public-CA TLS with `http_config`, its bearer from
-    `firestore_adc_token_source(http_config)`. A credentials file's
+    `firestore_adc_token_source[RT](http_config, reactor)`. A credentials file's
     `quota_project_id` is sent as `x-goog-user-project` on every request,
     as Google's libraries send it: Firestore refuses user credentials
     (`gcloud auth application-default login`) that name no quota
@@ -891,7 +899,7 @@ def firestore_cloud_client(
         config=http_config,
         connector=build_public_ca_tls_connector(String(FIRESTORE_HOST)),
     )
-    var tokens = firestore_adc_token_source(http_config)
+    var tokens = firestore_adc_token_source[RT](http_config, reactor)
     var headers = firestore_quota_project_headers(
         tokens.fetcher().quota_project_id()
     )
