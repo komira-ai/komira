@@ -39,8 +39,9 @@
 from std.memory import OwnedPointer, UnsafePointer, alloc
 from std.testing import assert_equal, assert_true
 
-from async_rt.ops.waker_sink import NoopSink, WakerSink
+from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
+from async_rt.reactor.reactor_handle import ReactorHandle
 from async_rt.runtime.shared_erasure import (
     ErasedHandlerFrame,
     make_erased_handler_frame,
@@ -112,9 +113,9 @@ struct _HeapHandler(Movable, Deinitable, SuspendableHandler):
         raw[] = 0
         self._accum = OwnedPointer[Int](unsafe_from_raw_pointer=raw)
 
-    def step[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> HandlerStepResult[_PodResp]:
+    def step[RH: ReactorHandle](
+        mut self, mut reactor: RH
+    ) raises -> HandlerStepResult[_PodResp]:
         # Touch both heap fields (a UAF would surface on this read-through), then
         # DONE. The handler retires in one step; the regression is its DROP.
         var s = 0

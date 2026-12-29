@@ -1,5 +1,4 @@
-"""The wheel tests of the Python and SQL task examples (python/docs/tasks/BUCK,
-python/docs/sql_tasks/BUCK).
+"""The wheel tests of the Python task examples (python/docs/tasks/BUCK).
 
 `task_examples(name, files, python, wheels, script, macos = None, probe_ext = ".py", extra_files = {})`
 declares one `wheel_install_test` per task directory of `files` (the
@@ -18,11 +17,9 @@ wheel test, and a failing one fails the build under its own label, the
 directory's name. What each example prints, or each probe fails with, is held
 by its wheel test.
 
-`probe_ext` is the extension of a probe's file (`.sql` for the SQL tree), and
-`extra_files` is {flag: source}: files every test is given beside its task
-directory, as `<flag> <path>` (the SQL tree's `--run-sql`, the `run_sql.py` its
-tests run on each folder's `example.sql`). The defaults leave the Python tree's
-tests as they were.
+`probe_ext` is the extension of a probe's file, and `extra_files` is
+{flag: source}: files every test is given beside its task directory, as
+`<flag> <path>`. The Python tree takes the defaults.
 
 `macos`, when given, is `struct(python, wheels)`: the macOS arm64 interpreter
 and wheels. Each test then has a macOS twin, the same run on those, named

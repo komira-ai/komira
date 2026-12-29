@@ -1,5 +1,6 @@
 """python/examples/analysis_job.py run from the installed komira wheel, and
-every answer it computes held to DuckDB's for the same SQL (python/BUCK,
+every answer it computes held to DuckDB's, run live, for the SQL that means the
+same (python/BUCK,
 `analysis_job_test`).
 
     <prefix>/bin/python3.13 -I test_analysis_job.py --site <dir>
@@ -16,6 +17,8 @@ Run by wheel_install_run.py, which installed komira, pyarrow and duckdb into
 - the same job with the join on the wrong key (the order's own id in place of
   its customer) gives komira an answer that is not DuckDB's for the right
   key, so the comparison fails on a defect in the join.
+
+The SQL here is DuckDB's alone: the example is a frame program and runs no SQL.
 
 Any failure raises; its last traceback line is what a failing run names.
 """
@@ -55,6 +58,33 @@ def load_example(path):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+# DuckDB's text of the job: the orders (the Parquet view `orders`) joined to the
+# customers (the CSV file) on the customer, orders with quantity 0 dropped,
+# summed per customer, each customer's place among its region's customers by
+# total and the region's running total down that order.
+SPEND_CTES = (
+    "cust AS (SELECT id, name, region FROM read_csv('{customers}')), "
+    "sums AS (SELECT c.region AS region, c.name AS customer, count(*) AS n_orders, sum(o.amount_cents) AS sum_cents "
+    "FROM orders o JOIN cust c ON o.customer_id = c.id WHERE o.quantity > 0 GROUP BY c.region, c.name), "
+    "spend AS (SELECT region, customer, n_orders, CAST(sum_cents AS BIGINT) AS total_cents FROM sums)"
+)
+
+# The top two customers of each region.
+TOP_PER_REGION = (
+    "WITH " + SPEND_CTES + ", ranked AS (SELECT region, customer, n_orders, total_cents, "
+    "row_number() OVER (PARTITION BY region ORDER BY total_cents DESC, customer) AS place, "
+    "sum(total_cents) OVER (PARTITION BY region ORDER BY total_cents DESC, customer) AS running_total FROM spend) "
+    "SELECT region, customer, n_orders, total_cents, place, running_total "
+    "FROM ranked WHERE place <= 2 ORDER BY region, place"
+)
+
+# The three customers that spent the most, over all regions.
+TOP_OVERALL = (
+    "WITH " + SPEND_CTES + " "
+    "SELECT customer, region, total_cents FROM spend ORDER BY total_cents DESC, customer LIMIT 3"
+)
 
 
 def duckdb_rows(con, query):
@@ -115,8 +145,8 @@ def main(argv):
 
         con = duckdb.connect()
         con.execute("CREATE VIEW orders AS SELECT * FROM read_parquet('{}')".format(orders))
-        per_region = duckdb_rows(con, job.TOP_PER_REGION.format(customers=customers))
-        overall = duckdb_rows(con, job.TOP_OVERALL.format(customers=customers))
+        per_region = duckdb_rows(con, TOP_PER_REGION.format(customers=customers))
+        overall = duckdb_rows(con, TOP_OVERALL.format(customers=customers))
 
         check("the top two of each region", answer["per_region"], per_region)
         check("the top three overall", answer["overall"], overall)
@@ -135,8 +165,8 @@ def main(argv):
         shown_con = duckdb.connect()
         shown_con.execute("CREATE VIEW orders AS SELECT * FROM read_parquet('{}')".format(os.path.join(shown, "orders.parquet")))
         shown_customers = os.path.join(shown, "customers.csv")
-        want_per_region = duckdb_rows(shown_con, job.TOP_PER_REGION.format(customers=shown_customers))
-        want_overall = duckdb_rows(shown_con, job.TOP_OVERALL.format(customers=shown_customers))
+        want_per_region = duckdb_rows(shown_con, TOP_PER_REGION.format(customers=shown_customers))
+        want_overall = duckdb_rows(shown_con, TOP_OVERALL.format(customers=shown_customers))
         want_out = (
             ["top two customers of each region:"]
             + [str(r) for r in want_per_region]
@@ -154,13 +184,12 @@ def main(argv):
             assert bad.stdout == "", "analysis_job.py with {} arguments printed {!r}".format(len(args), bad.stdout)
             assert "usage: analysis_job.py <directory>" in bad.stderr, "its usage line is missing from {!r}".format(bad.stderr)
 
-        # The same query with the join on the wrong key must not equal DuckDB's
+        # The same job with the join on the wrong key must not equal DuckDB's
         # answer for the right one.
-        wrong = job.TOP_PER_REGION.replace("o.customer_id = c.id", "o.order_id = c.id").format(customers=customers)
-        assert wrong != job.TOP_PER_REGION.format(customers=customers), "the wrong-key query is the right one"
         with komira.Session() as s:
-            s.register_parquet("orders", orders)
-            got = s.sql(wrong).to_arrow().to_pylist()
+            o = komira.read_parquet(orders, session=s)
+            c = komira.read_csv(customers, session=s)
+            got = job.top_per_region(o, c, order_key="order_id").materialize().to_arrow().to_pylist()
         assert not same(got, per_region), "a join on the wrong key still equals DuckDB's answer: {}".format(got)
 
 

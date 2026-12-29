@@ -1,11 +1,13 @@
 """Any minor version of ABI major 1 loads: a 1.0 library, which lacks the
 calls 1.1, 1.2 and 1.3 added, and a 1.3 library, which has the credential
-calls of 1.2 and komira_sql_stream. A call the library's minor does not
-include raises when it is used, never at load: on both, the registration
-calls of 1.5 (komira_register_csv and komira_register_json), the Arrow IPC
-binding of 1.13 (komira_arrow_binding, and so read_feather) and the ORC
-binding of 1.16 (komira_orc_binding, and so read_orc) raise, naming the call
-and both versions.
+calls of 1.2 and the library's SQL call, komira_sql_stream, which the package
+neither requires nor binds. A call the library's minor does not include
+raises when it is used, never at load: on a 1.0 library the schema call a
+Parquet reader makes (komira_parquet_schema, and so read_parquet), and on
+both, the plan call a frame's terminal makes (komira_plan_stream, ABI 1.8),
+the Arrow IPC binding of 1.13 (komira_arrow_binding, and so read_feather)
+and the ORC binding of 1.16 (komira_orc_binding, and so read_orc) raise,
+naming the call and both versions.
 
     test_minor.py --lib-dir <dir> --runtime-dir <dir> --fake <name> --version <n>
 
@@ -19,7 +21,7 @@ import sys
 
 import komira
 from komira import KomiraError
-from komira import _arrow, _native
+from komira import _native
 from komira._credentials import AMBIENT, GcpToken
 
 
@@ -34,22 +36,31 @@ def main(args):
     native = _native.load(directory)
     assert native.abi_version == version, native.abi_version
     assert komira.abi_version() == version
-    assert _native._FUNCTIONS["komira_sql_stream"][0] == 3
-    assert _native._FUNCTIONS["komira_register_csv"][0] == 5
-    assert _native._FUNCTIONS["komira_register_json"][0] == 5
+    # The loader requires and binds none of the library's SQL calls.
+    for name in (
+        "komira_add_sql_binding",
+        "komira_register_arrow_stream",
+        "komira_register_csv",
+        "komira_register_json",
+        "komira_register_parquet",
+        "komira_sql_stream",
+        "komira_sql_stream_run",
+    ):
+        assert name not in _native._FUNCTIONS, name
+        assert name not in native._functions, name
     assert _native._FUNCTIONS["komira_arrow_binding"][0] == 13
     assert _native._FUNCTIONS["komira_orc_binding"][0] == 16
 
     with komira.Session() as s:
         if version % 1000 == 0:
             path = os.path.join(directory, _native._LIB_NAME)
-            want = "komira_register_parquet needs libkomira ABI version 1.1; the library at {} is 1.0".format(path)
+            want = "komira_parquet_schema needs libkomira ABI version 1.1; the library at {} is 1.0".format(path)
             try:
-                s.register_parquet("ok", "f.parquet")
+                komira.read_parquet("f.parquet", session=s)
             except KomiraError as e:
                 assert type(e) is KomiraError and str(e) == want and e.status is None, repr(e)
             else:
-                raise AssertionError("a 1.0 library ran komira_register_parquet")
+                raise AssertionError("a 1.0 library ran komira_parquet_schema")
             ctx = native.ctx_new()
             for call in (
                 lambda: native.parquet_schema(ctx, "p"),
@@ -82,23 +93,14 @@ def main(args):
             else:
                 raise AssertionError("a 1.0 library ran komira_credential_add")
             assert s._seal_credential(AMBIENT) is None
-            want = "komira_sql_stream needs libkomira ABI version 1.3; the library at {} is 1.0".format(path)
-            try:
-                s.sql("rows")
-            except KomiraError as e:
-                assert type(e) is KomiraError and str(e) == want and e.status is None, repr(e)
-            else:
-                raise AssertionError("a 1.0 library ran komira_sql_stream")
         else:
-            assert s.register_parquet("ok", "f.parquet") is None
+            ctypes.CDLL(native.path).komira_fake_set_mode(b"ok")
+            assert native.parquet_schema(s._ctx, "f.parquet") == b"parquet:f.parquet"
             assert s._seal_credential(GcpToken("g", token="t")) is None
-            # A 1.3 library binds komira_sql_stream: the stand-in fills a
-            # stream, released here (this test has no pyarrow, which
-            # Session.sql hands the stream to; sql_fake_test covers that).
-            stream = native.sql_stream(s._ctx, "rows")
-            assert stream.release and stream.get_next
-            _arrow._Release(stream.release)(ctypes.addressof(stream))
-            assert not stream.release
+            # The 1.3 stand-in exports komira_sql_stream, and the package has
+            # no call that reaches it.
+            assert hasattr(ctypes.CDLL(native.path), "komira_sql_stream")
+            assert not hasattr(native, "sql_stream")
         # Neither stand-in has komira_ctx_new_with_options (1.4): naming an
         # option raises, naming the call and both versions, with no status;
         # naming none calls komira_ctx_new and works.
@@ -113,21 +115,17 @@ def main(args):
             else:
                 raise AssertionError("a {} library ran komira_ctx_new_with_options".format(version))
         komira.Session(threads=None, memory_limit=None).close()
-        # Neither stand-in has the registration calls of 1.5: each raises
-        # when it is used, naming the call and both versions, with no status.
+        # Neither stand-in has the plan call of 1.8: it raises when it is
+        # used, naming the call and both versions, with no status.
         path = os.path.join(directory, _native._LIB_NAME)
         have = "{}.{}".format(*divmod(version, 1000))
-        for op, call in (
-            ("komira_register_csv", lambda: s.register_csv("c", "c.csv")),
-            ("komira_register_json", lambda: s.register_json("j", "j.jsonl")),
-        ):
-            want = "{} needs libkomira ABI version 1.5; the library at {} is {}".format(op, path, have)
-            try:
-                call()
-            except KomiraError as e:
-                assert type(e) is KomiraError and str(e) == want and e.status is None, repr(e)
-            else:
-                raise AssertionError("a {} library ran {}".format(have, op))
+        want = "komira_plan_stream needs libkomira ABI version 1.8; the library at {} is {}".format(path, have)
+        try:
+            native.plan_stream(s._ctx, b"plan")
+        except KomiraError as e:
+            assert type(e) is KomiraError and str(e) == want and e.status is None, repr(e)
+        else:
+            raise AssertionError("a {} library ran komira_plan_stream".format(have))
         # Neither has komira_arrow_binding (1.13): the private session call
         # and the reader built on it raise the same way, before any file is
         # read.

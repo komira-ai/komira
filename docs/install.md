@@ -4,11 +4,11 @@ komira's Python package is `komira` on PyPI. This page covers installing it, wha
 program, what it does not do yet, and what to do when something goes wrong. To build komira from a clone
 instead, see [getting started](getting-started.md).
 
-> **This is an early release.** It registers Parquet files as tables and runs SQL over them, with each
-> answer read as pyarrow, or as a pandas or polars frame. Parts of the pandas-shaped DataFrame and
-> of the polars-shaped `komira.pl` run as plans with no SQL; the
-> [DataFrame pages](../python/docs/dataframe/overview.md) say which, and the rest comes in later
-> releases of this same package.
+> **This is an early release.** It reads files as pandas-shaped DataFrames (`komira.read_parquet`)
+> and polars-shaped LazyFrames (`komira.pl`), runs their plans, and reads each answer as pyarrow,
+> pandas or polars. It takes no SQL text: SQL runs in the separate SQL shell, `komira-sql`. The
+> [DataFrame pages](../python/docs/dataframe/overview.md) say which verbs are built, and the rest
+> comes in later releases of this same package.
 
 ## Install
 
@@ -52,42 +52,37 @@ import komira
 print(komira.__version__)     # the installed version
 print(komira.abi_version())   # the engine's C ABI version: 1018 is 1.18
 
-# A small Parquet file to query: six days of weather in three cities.
-weather = pa.table({
+# A small Parquet file to read: six days of weather in three cities.
+data = pa.table({
     "city": ["Oslo", "Lima", "Oslo", "Pune", "Lima", "Oslo"],
     "temp": [3, 18, 1, 31, 20, 5],
     "rain": [1.5, 0.0, 2.5, 4.0, 0.5, 1.0],
 })
-pq.write_table(weather, "weather.parquet")
+pq.write_table(data, "weather.parquet")
 
 with komira.Session() as s:
-    s.register_parquet("weather", "weather.parquet")
+    weather = komira.read_parquet("weather.parquet", session=s)
 
-    # An answer is a pyarrow Table; to_pylist() gives its rows.
-    total = s.sql("SELECT count(*) AS days, sum(rain) AS rain FROM weather")
-    print(total.to_arrow().to_pylist())
+    # A frame is lazy: nothing runs until materialize(). An answer is a pyarrow
+    # Table; to_pylist() gives its rows.
+    total = weather.agg(days=("city", "size"), rain=("rain", "sum"))
+    print(total.materialize().to_arrow().to_pylist())
 
     # A group-by with an aggregate and an order.
-    table = s.sql(
-        "SELECT city, count(*) AS days, avg(temp) AS mean, max(temp) AS hottest"
-        " FROM weather GROUP BY city ORDER BY city"
-    ).to_arrow()
+    by_city = weather.groupby("city").agg(days=("temp", "size"), mean=("temp", "mean"), hottest=("temp", "max"))
+    table = by_city.sort_values("city").materialize().to_arrow()
     print(table.schema)
     for row in table.to_pylist():
         print(row)
 
     # Batch by batch with to_reader(), or by any Arrow library.
-    hot = "SELECT city, temp FROM weather WHERE temp > 10 ORDER BY temp DESC"
-    print(s.sql(hot).to_reader().read_all().to_pylist())
-    print(pa.table(s.sql(hot)).column("city").to_pylist())
+    hot = weather[weather["temp"] > 10][["city", "temp"]].sort_values("temp", ascending=False)
+    print(hot.materialize().to_reader().read_all().to_pylist())
+    print(pa.table(hot.materialize()).column("city").to_pylist())
 
-    # A mistake raises komira.KomiraError, naming the file or the place.
+    # A mistake raises komira.KomiraError, naming the file.
     try:
-        s.register_parquet("missing", "no_such_file.parquet")
-    except komira.KomiraError as e:
-        print(e)
-    try:
-        s.sql("SELECT city, count(*) FROM weather GROUP city")
+        komira.read_parquet("no_such_file.parquet", session=s)
     except komira.KomiraError as e:
         print(e)
 print(s.closed)               # True: the session is freed
@@ -109,18 +104,15 @@ hottest: int64
 {'city': 'Pune', 'days': 1, 'mean': 31.0, 'hottest': 31}
 [{'city': 'Pune', 'temp': 31}, {'city': 'Lima', 'temp': 20}, {'city': 'Lima', 'temp': 18}]
 ['Pune', 'Lima', 'Lima']
-parquet footer '<cwd>/no_such_file.parquet': no such file, or it cannot be read
-parse: SQL syntax error: expected keyword 'by' at line 1, column 42
+LocalFs.read_footer: open failed for <cwd>/no_such_file.parquet
 True
 ```
 
 The first line is the version you installed, so a newer release prints a larger number there, and
 `<cwd>` stands for the directory you ran it in: the relative name `no_such_file.parquet` is resolved
-against it, and the error names the file komira looked for. The last two lines before `True` are
-the two mistakes the program makes on purpose: the missing file raises `komira.BindError` and the
-syntax error `komira.ParseError`, both kinds of `komira.KomiraError`, and the program prints each
-message. The syntax error's message ends with ` at line 1, column 42` in releases newer than 0.1.1623;
-0.1.1623 and older print it without that part.
+against it, and the error names the file komira looked for. The last line before `True` is
+the mistake the program makes on purpose: reading a missing file raises a `komira.KomiraError`, and
+the program prints its message.
 
 This program is
 [`python/examples/quickstart.py`](../python/examples/quickstart.py), and what it prints is
@@ -141,20 +133,17 @@ What each call does:
   The engine is loaded on this call or the first `Session()`, not on `import komira`.
 - `komira.Session()` is one engine context, and a context manager: leaving the `with` block closes
   it. `close()` can be called again; any other call on a closed session raises `komira.KomiraError`.
-- `register_parquet(name, path)` reads the Parquet file's footer and registers the file as the table
-  `name`. `path` is a `str` or a `pathlib.Path`; a relative path is resolved against the working
-  directory and `~` is expanded. `register_csv(name, path)` and `register_json(name, path)` register
-  a CSV file and a newline-delimited JSON file the same way, with the column names and types the
-  engine infers from the file. `register(name, obj)` registers rows in memory, as DuckDB's
-  `register` does: a komira DataFrame, or any object with the Arrow C stream interface (a
-  `pyarrow.Table` or `RecordBatchReader`, a pandas or polars DataFrame), its rows copied when the
-  call is made (newer than 0.1.1623).
-- `s.sql(query)` runs one SQL statement over the session's tables and returns a `komira.Result`. A
-  syntax error (`komira.ParseError`), an unknown table or column (`komira.BindError`), or a construct
-  the engine does not run yet (`komira.UnsupportedOperation`) raises from `sql`, with the engine's
-  `<step>: <reason>` message; a syntax error's message ends with the line and column where the
-  statement stopped parsing (newer than 0.1.1623).
-- `to_arrow()` reads the whole answer as a `pyarrow.Table`, with its schema. A result is read once;
+- `komira.read_parquet(path, session=s)` reads the Parquet file's footer and returns a frame of its
+  columns on the session `s`. `path` is a `str` or a `pathlib.Path`; a relative path is resolved
+  against the working directory and `~` is expanded. `komira.read_csv(path)` and
+  `komira.read_json(path)` read a CSV file and a JSON file the same way, with the column names and
+  types the engine infers from the file. A missing or unreadable file raises `komira.KomiraError`
+  at the reader.
+- A frame is lazy: its verbs (`agg`, `groupby`, `sort_values`, a filter, `merge`, ...) build a plan,
+  and `materialize()` runs it on the session and returns a `komira.Result`. A construct the engine
+  does not run yet raises `komira.UnsupportedOperation`, with the engine's `<step>: <reason>`
+  message.
+- `to_arrow()` of a result reads the whole answer as a `pyarrow.Table`, with its schema. A result is read once;
   `to_reader()` reads it batch by batch instead, and `pyarrow.table(result)` takes it through the
   Arrow PyCapsule interface. `to_pylist()` is pyarrow's, turning the table into Python rows.
 
@@ -165,12 +154,12 @@ The package's [README](../python/README.md), which is also its PyPI description,
 - **The DataFrame verbs not built yet**, of the pandas-shaped and the polars-shaped frames: the
   [capability map](design/dataframe_surface_verbs.md) marks each one "not built", and gives what the
   engine does with each capability's plan. Among them: the ORC, Avro and Arrow IPC readers, the
-  readers on an object-store URL (`s3://`, `gs://`, `az://`; SQL reads `s3://`, `gs://` and `az://` Parquet
-  through `Session.add_sql_binding`), and frames made from Arrow data (SQL reads Arrow data through `Session.register`). Both frames write a local
+  readers on an object-store URL (`s3://`, `gs://`, `az://`) other than a `komira.files` source, and frames made from
+  Arrow data. Both frames write a local
   file: the pandas-shaped one with `to_parquet`, `to_csv` and `to_json`, the polars-shaped one with
   `sink_parquet`, `sink_csv` and `sink_ndjson`.
 - **Python UDFs**: `Series.map(f)` and `Series.apply(f)` (newer than 0.1.1623) take a Python function of one value
-  (`komira.udf`); no verb takes a function of a row, a frame or a group yet, and `sql` runs none.
+  (`komira.udf`); no verb takes a function of a row, a frame or a group yet.
 - **Other platforms**: Linux on arm64, macOS on Intel, Windows, and Linux with musl (Alpine) have no
   wheel.
 - **Older systems**: on Linux, glibc older than 2.35 and CPUs older than x86-64-v3; macOS older than 11;
@@ -191,14 +180,12 @@ The package's [README](../python/README.md), which is also its PyPI description,
   and the reason. A file of the package that is missing (`pip install --force-reinstall komira` puts it
   back), or a Mojo runtime of another build already loaded in the process (by Mojo code built with
   another Mojo version: one process holds one Mojo runtime), are the usual causes.
-- **`komira.BindError`** from `register_parquet`, `register_csv` or `register_json`: the file is
-  missing, empty, or not a file of that format the engine can read, or (for CSV and JSON) the
-  session already has a table of that name. The message is the engine's; for `register_parquet` it
-  names the file by its absolute path, a relative path resolved against the working directory.
-- **`komira.ParseError`** from `sql`: a syntax error. The message starts with `parse: ` and ends with
-  `at line <L>, column <C>`, where the statement stopped parsing (newer than 0.1.1623). Other
-  refusals of `sql` start with the step that refused the statement: `bind: ...`
-  (`komira.BindError`) names a table or column the session does not have (register it first).
+- **`komira.KomiraError`** from `read_parquet`, `read_csv` or `read_json`: the file is missing,
+  empty, or not a file of that format the engine can read. The message is the engine's and names
+  the file by its absolute path, a relative path resolved against the working directory.
+- **`komira.UnsupportedOperation`** from a verb or from `materialize()`: the construct is not built
+  yet. Other refusals of `materialize()` start with the step that refused the plan, as in
+  `<step>: <reason>`.
 
 `komira.KomiraError` is the base class of every error komira raises on purpose, so `except
 komira.KomiraError` catches all of these. Anything else is a bug:
