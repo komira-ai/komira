@@ -13,11 +13,10 @@ struct column (one level; a nested array, or an object inside the object, is
 refused by name); a struct column is selected, sorted by another column and
 read with `to_arrow()` as dicts, and `df["s"].struct.field("name")` takes one
 of its fields out as a column ([Series](series.md)). Each reads the file's schema now, so a missing file raises at the
-reader; paths are taken as `register_parquet` takes them. A URL (`s3://...`,
+reader; paths are local files, and a URL (`s3://...`,
 `https://...`) is not a path: each reader, and `komira.pl.scan_*`, raises
 `UnsupportedOperation` (`STORAGE_URL_REFUSED`). For Parquet on `s3://`, `gs://`
-or `az://` the message says to bind the objects with `komira.files` and
-`Session.add_sql_binding` and query the name; CSV, Arrow IPC and JSON objects
+or `az://` the message says to give the objects as a `komira.files` source; CSV, Arrow IPC and JSON objects
 are not read from an object store yet.
 
 `read_csv`'s `skiprows` (newer than 0.1.1623) is the number of lines to skip at
@@ -35,11 +34,11 @@ an object store the plan carries the name, the object keys and the schema, and
 no credential, endpoint or bucket (for a local path, the files' paths); the
 objects are read through the session's store with the sealed value when
 the frame runs, so the last value sealed under a credential's name is the one
-every frame and SQL table bound with it reads with. Each read takes a name of
+every frame bound with it reads with. Each read takes a name of
 its own, so two reads of one location concat into one frame. `scan_parquet` of
 a source takes `hive_partitioning=None` only. The library reads the schema,
 and lists a glob, when the reader is called, and a refusal is the library's
-named error, as `add_sql_binding`'s (`CredentialsError`, `StorageError`,
+named error (`CredentialsError`, `StorageError`,
 `UnsupportedOperation` for an `https://` location, `BindError`). `read_csv`,
 `read_json`, `komira.pl.scan_csv` and `scan_ndjson` read a source of a local
 path as that path, and refuse one of an object store with `UnsupportedOperation`
@@ -52,7 +51,7 @@ needs libkomira ABI 1.15; an older library raises `KomiraError` naming
 also takes a glob (`"sales/*.parquet"`, `"ds/**/*.parquet"`), whose matching
 files read as one frame in sorted order of their paths, or a folder, whose
 `.parquet` files below it do; the `key=value` folders of their paths (any
-folder of the path, as `register_parquet` reads them) are columns after the
+folder of the path) are columns after the
 files' own when every file has the same keys. A glob that
 matches nothing raises `BindError` naming it (`PARQUET_GLOB_NO_MATCH`). Each takes
 `session=`, the session the frame runs on; without it, the process's
@@ -83,7 +82,7 @@ name. It needs libkomira ABI 1.13.
 
 `komira.read_orc(path, columns=None)` (newer than 0.1.1623) reads one local ORC file, of any
 codec the ORC format has. Its columns and their types come from the file's footer when the reader
-is called, through the binding SQL's `read_orc('path')` scans. `columns=` keeps those columns in the
+is called. `columns=` keeps those columns in the
 file's order, not the list's, as pandas' `read_orc` does; a name the file lacks raises `KeyError`.
 pandas' `dtype_backend` and `filesystem` raise `UnsupportedOperation`. A column is read if it is a
 boolean, an integer of 8 to 64 bits, a float32 or float64, a string or a date; a file with another

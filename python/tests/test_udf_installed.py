@@ -39,8 +39,7 @@ the runtime's own tests). In order:
   other column is untouched, and a second `materialize()` of the same frame
   gives the same answer; a function that raises on a row is refused with its
   row, a function that kills its worker is refused as a crash and the next
-  `materialize()` of the score frame runs in a new worker; a SQL query naming
-  the function is refused at `sql()` by its exact message; closing the session
+  `materialize()` of the score frame runs in a new worker; closing the session
   removes its scratch tree;
 - no zygote or worker of a runtime hosted here outlives its shutdown.
 
@@ -324,18 +323,6 @@ def main(argv):
         assert scratch is not None and os.path.isdir(os.path.join(scratch, "code")), scratch
         own.close()
         assert not os.path.exists(scratch), "closing the session left {}".format(scratch)
-        with komira.Session() as s:
-            s.register_parquet("t", path)
-            try:
-                s.sql("SELECT score(a, b) AS score FROM t")
-            except komira.UnsupportedOperation as e:
-                want = (
-                    "bind: SQL not supported: scalar function 'score'. No UDFs are declared on this catalog either "
-                    "\u2014 declare one with `catalog.declare_udf(f)`"
-                )
-                assert str(e) == want, "SQL naming the UDF is refused with {!r} ({}), not {!r}".format(str(e), type(e).__name__, want)
-            else:
-                raise AssertionError("SQL naming a Python function ran")
 
         code_root = os.path.join(work, "code")
         os.mkdir(code_root)

@@ -1,12 +1,15 @@
-// A stand-in for libkomira (ABI 1.3) for the tests of a session used from
-// several threads (test_threads.py). Each context is its own, and every call
-// on one is written to a journal, when it enters and when it leaves, with the
+// A stand-in for libkomira for the tests of a session used from several
+// threads (test_threads.py, built for ABI 1.11) and of a frame's terminal
+// cancelled or interrupted (test_frame_cancel.py, test_frame_interrupt.py).
+// Without the defines below it reports ABI 1.3. Each context is its own, and
+// every call on one is written to a journal, when it enters and when it leaves, with the
 // context's number. A call can be held at a gate until the test opens it, so
 // the tests see which calls run while another is held, with no clock.
 //
 // The calls take a command: the table name of komira_register_parquet, the
 // credential name of komira_credential_add, the SQL text of
-// komira_sql_stream.
+// komira_sql_stream, and, for komira_plan_stream of ABI 1.8 (built below), the
+// text between the first two `@@` in the plan's bytes.
 //   gate:<k>           enter gate k (0 <= k < 64), wait until it is opened,
 //                      then succeed
 //   fail:<text>        fail with status -3 and last error <text>
@@ -23,11 +26,13 @@
 // Built with -DFAKE_RUN it reports ABI 1.6 and has komira_register_csv and
 // komira_register_json of ABI 1.5 and the run handle calls
 // (komira_run_new, _free, _cancel, _progress) and komira_sql_stream_run, for
-// the tests of a query cancelled and watched through one (test_sql_cancel.py).
+// the tests of a frame's terminal cancelled and watched through one (test_frame_cancel.py).
 // Each handle has a number, in the order made, and its making, cancel and
 // free are journaled (`r<n> new`, `r<n> cancel`, `r<n> free`); a call on a
-// freed handle is counted as an overlap. komira_sql_stream_run takes a command
-// as its SQL text:
+// freed handle is counted as an overlap. komira_sql_stream_run, which the
+// loader requires of a 1.6 library, takes a command as its text, and
+// komira_plan_stream_run (below) takes the same commands from the plan's
+// bytes:
 //   hold:<k>           enter gate k, wait until it is opened or the run is
 //                      cancelled; cancelled is -6, opened succeeds
 //   ignore:<k>         enter gate k, wait until it is opened, whatever a

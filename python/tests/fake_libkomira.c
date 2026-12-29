@@ -27,7 +27,13 @@
 //   other name fails with -3. After "null_ctx", komira_ctx_new returns NULL.
 //   The four output calls fail with the same status; when they succeed they
 //   answer with text naming the arguments they were given, and with nothing
-//   in "empty_out".
+//   in "empty_out". komira_fake_set_mode(name) (not part of the ABI) sets the
+//   mode directly, so a test reaches a mode through a call a frame makes,
+//   such as komira_parquet_schema, with no registration call.
+// - From ABI 1.8, komira_plan_stream answers a plan holding a command between
+//   two `@@` (a frame's scan path carries it) as komira_sql_stream answers
+//   that text, so a frame's terminal reaches each stream, refusal and
+//   interrupt below; a plan with no command answers by the mode.
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -129,6 +135,10 @@ static int32_t mode_status(void) {
   if (is("null_arg")) return -2;
   return -3;
 }
+
+// Sets the mode as a registration call's name does, for the tests that reach
+// it through the calls a frame makes.
+EXPORT void komira_fake_set_mode(const char *name) { snprintf(mode, sizeof mode, "%s", name); }
 
 #ifndef FAKE_OMIT_REGISTER
 EXPORT int32_t komira_register_parquet(void *ctx, const char *name, const char *path) {
@@ -603,10 +613,28 @@ EXPORT int32_t komira_last_error_step(void *ctx) {
 #if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 8
 // ABI 1.8 to 1.11: the calls a loader of those minors requires, answering by
 // the mode as the registration calls do.
+
+// The command of a plan: the bytes between the first two `@@` of `plan`,
+// NUL-terminated in `cmd`; whether the plan has one.
+static int plan_command(const uint8_t *plan, uint64_t len, char *cmd, size_t cap) {
+  for (uint64_t i = 0; i + 1 < len; i++) {
+    if (plan[i] != '@' || plan[i + 1] != '@') continue;
+    uint64_t start = i + 2, end = start;
+    while (end + 1 < len && !(plan[end] == '@' && plan[end + 1] == '@')) end++;
+    if (end + 1 >= len) return 0;
+    size_t n = (size_t)(end - start) < cap - 1 ? (size_t)(end - start) : cap - 1;
+    memcpy(cmd, plan + start, n);
+    cmd[n] = 0;
+    return 1;
+  }
+  return 0;
+}
+
 EXPORT int32_t komira_plan_stream(void *ctx, const char *plan, uint64_t plan_len, struct ArrowArrayStream *out) {
-  (void)ctx;
-  (void)plan;
-  (void)plan_len;
+  char cmd[256];
+  if (plan != NULL && plan_command((const uint8_t *)plan, plan_len, cmd, sizeof cmd)) {
+    return komira_sql_stream(ctx, cmd, out);
+  }
   (void)out;
   return mode_status();
 }

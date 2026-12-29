@@ -146,7 +146,7 @@ class Worker:
 
     def _run(self, request):
         key = _field(request, "key", str)
-        sql = _field(request, "sql", str, required=self._library_name == "komira", default="")
+        sql = _field(request, "sql", str, required=False, default="")
         materialize = _field(request, "materialize", bool, required=False, default=False)
         if not self._prepared:
             raise Fault("run before prepare")

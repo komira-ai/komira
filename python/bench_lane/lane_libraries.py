@@ -5,12 +5,13 @@
                                        `prepared` reply says about the library
     run(key, sql)                      the whole answer as a pyarrow Table;
                                        raises Refusal when the library has no
-                                       way to answer the key
+                                       way to answer the key (`sql` is the
+                                       request's text, which no library reads)
     close()                            drop everything `prepare` made
 
-`tables` is {name: Parquet path}. Nothing is read in `prepare`: pandas and
-polars read the columns a query needs from the files inside each `run`, as
-DuckDB and komira do, and cast a DECIMAL column to float64 at that read.
+`tables` is {name: Parquet path}. Nothing is read in `prepare`: pandas, polars
+and komira read the columns a query needs from the files inside each `run`, as
+DuckDB does, and cast a DECIMAL column to float64 at that read.
 """
 
 import os
@@ -114,12 +115,16 @@ _REFUSING_STEPS = ("parse", "bind", "optimize", "lower")
 
 def komira_outcome(error):
     """How the runner is told of a KomiraError raised by a query: ("refused",
-    token) when the engine refused the query, ("exec_fail", message) when it
-    failed while running it (out of memory, a failed read)."""
-    from komira import MemoryLimitError
+    token) when the engine or the frame refused the query, ("exec_fail",
+    message) when it failed while running it (out of memory, a failed read).
+    A refusal of the frame that names no step and no code (an
+    `UnsupportedOperation`) is `refused` as `unsupported_operation`."""
+    from komira import MemoryLimitError, UnsupportedOperation
 
     step = (error.step or "").lower()
     code = (error.code or "").lower()
+    if isinstance(error, UnsupportedOperation) and not step and not code:
+        return "refused", "unsupported_operation"
     if isinstance(error, MemoryLimitError) or not (step in _REFUSING_STEPS or (not step and code)):
         return "exec_fail", str(error)
     token = ".".join(p for p in (step, code) if p)
@@ -127,25 +132,29 @@ def komira_outcome(error):
 
 
 class KomiraLibrary:
+    """komira's Python SDK: one frame program per corpus key (queries_komira.py)
+    over komira.pl, run on a Session sized by `prepare`."""
+
     name = "komira"
-    compare = "typed"
+    compare = "values"
+
+    def __init__(self):
+        self._session = None
+        self._scan = None
 
     def start(self, threads):
         import komira
 
+        import queries_komira
+
         self._komira = komira
-        self._session = None
+        self._queries = queries_komira.QUERIES
+        self._parquet_scan = queries_komira.parquet_scan
 
     def prepare(self, tables, threads, memory_limit):
         self.close()
-        session = self._komira.Session(threads=threads, memory_limit=memory_limit)
-        try:
-            for name in sorted(tables):
-                session.register_parquet(name, tables[name])
-        except BaseException:
-            session.close()
-            raise
-        self._session = session
+        self._session = self._komira.Session(threads=threads, memory_limit=memory_limit)
+        self._scan = self._parquet_scan(self._session, dict(tables))
         return {
             "version": self._komira.__version__,
             "threads": str(threads),
@@ -154,8 +163,11 @@ class KomiraLibrary:
         }
 
     def run(self, key, sql):
+        query = self._queries.get(key)
+        if query is None:
+            raise Refusal(NO_QUERY)
         try:
-            return self._session.sql(sql).to_arrow()
+            return query(self._scan).collect().to_arrow()
         except self._komira.KomiraError as e:
             kind, text = komira_outcome(e)
             if kind == "refused":
@@ -166,6 +178,7 @@ class KomiraLibrary:
         if self._session is not None:
             self._session.close()
             self._session = None
+            self._scan = None
 
 
 LIBRARIES = {

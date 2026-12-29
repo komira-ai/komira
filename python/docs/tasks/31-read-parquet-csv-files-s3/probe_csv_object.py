@@ -1,5 +1,5 @@
-# The form komira does not have yet: a CSV object on S3 bound under a SQL name,
-# as komira.files('s3://.../east.csv') (komira-ai/komira#2337). A stand-in for S3
+# The form komira does not have yet: a CSV object on S3 read by a frame,
+# as komira.read_csv(komira.files('s3://.../east.csv')) (komira-ai/komira#2337). A stand-in for S3
 # on this machine serves the object, so the day komira reads it this runs to the
 # end. It must fail with the line of probe_csv_object.error.txt.
 import http.server
@@ -54,7 +54,6 @@ endpoint = f"http://127.0.0.1:{server.server_address[1]}"
 keys = komira.AwsKeys("sales-reader", key_id="AKIDEXAMPLE", secret="stand-in-secret")
 
 with komira.Session() as s:
-    s.add_sql_binding("east", komira.files(
+    komira.read_csv(komira.files(
         "s3://sales/2026/east.csv", credential=keys, region="eu-west-1", endpoint=endpoint,
-    ))
-    s.sql("SELECT region, sum(amount) AS total FROM east GROUP BY region").to_arrow()
+    ), session=s).materialize()

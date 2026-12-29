@@ -10,6 +10,5 @@ hottest: int64
 {'city': 'Pune', 'days': 1, 'mean': 31.0, 'hottest': 31}
 [{'city': 'Pune', 'temp': 31}, {'city': 'Lima', 'temp': 20}, {'city': 'Lima', 'temp': 18}]
 ['Pune', 'Lima', 'Lima']
-parquet footer '<cwd>/no_such_file.parquet': no such file, or it cannot be read
-parse: SQL syntax error: expected keyword 'by' at line 1, column 42
+LocalFs.read_footer: open failed for <cwd>/no_such_file.parquet
 True
