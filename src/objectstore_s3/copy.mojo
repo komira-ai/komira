@@ -22,6 +22,10 @@
 # may be sent again. The destination is replaced, as a plain PutObject
 # replaces it.
 #
+# THE USER METADATA goes with the copy: CopyObject copies the source's (S3's
+# default directive, COPY), and a multipart copy creates its upload with the
+# user metadata the HEAD of the source answered.
+#
 # One copy request moves what S3 moves: the store's request deadline
 # (`HttpClientConfig`) bounds each, so a copy of many gigabytes in one
 # request needs a deadline that allows for it. S3 may answer a copy 200 and
@@ -79,7 +83,7 @@ def _copy_object[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinit
             + String(meta.size) + " bytes is more than " + String(S3_MAX_PART_NUMBER)
             + " parts of " + String(part_bytes) + " bytes"
         ).to_error()
-    var upload = store.create_multipart_upload(bucket, dest)
+    var upload = store.create_multipart_upload(bucket, dest, meta.user_metadata)
     try:
         var parts = List[S3UploadedPart]()
         var first = Int64(0)

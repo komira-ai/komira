@@ -9,7 +9,11 @@
 # DeleteObject (with If-Match), DeleteObjects, CopyObject, and the multipart
 # upload verbs with UploadPartCopy, whose completion takes If-Match and
 # If-None-Match as PutObject does. A GET or HEAD carrying If-Match is
-# answered 412 unless the ETag matches. A body is checked against the
+# answered 412 unless the ETag matches. The `x-amz-meta-*` headers of a
+# PutObject or a CreateMultipartUpload are kept as the object's user
+# metadata, names in the case they were sent, answered on its GET and HEAD,
+# copied by CopyObject, and replaced by the next write;
+# `meta_headers(bucket, key)` gives them as they came. A body is checked against the
 # `x-amz-checksum-sha256` or `x-amz-checksum-crc32` it carries
 # (fake_s3_writes.mojo says how, and how a copy and a batch delete are
 # answered). Its state (fake_s3_state.mojo) lives behind an Arc the connector
@@ -256,6 +260,7 @@ def _serve(mut st: FakeS3State, written: List[UInt8]) raises -> List[UInt8]:
     var copy_source = String("")
     var copy_source_if_match = String("")
     var copy_source_range = String("")
+    var meta = String("")
     for i in range(1, len(lines)):
         var line = String(lines[i])
         var colon = line.find(":")
@@ -287,6 +292,8 @@ def _serve(mut st: FakeS3State, written: List[UInt8]) raises -> List[UInt8]:
             copy_source_if_match = value
         elif name == "x-amz-copy-source-range":
             copy_source_range = value
+        elif name.startswith("x-amz-meta-"):
+            meta += _sub(line, 0, colon) + ": " + value + "\r\n"
     var q = target.find("?")
     var path = target if q < 0 else _sub(target, 0, q)
     var query = String("") if q < 0 else _sub(target, q + 1, target.byte_length())
@@ -321,7 +328,7 @@ def _serve(mut st: FakeS3State, written: List[UInt8]) raises -> List[UInt8]:
     if method == "POST" or (method == "PUT" and query.find("uploadId=") >= 0) or (
         method == "DELETE" and query.find("uploadId=") >= 0
     ):
-        var answer = _multipart(st, method, name, query, body^, if_match, if_none_match, sums)
+        var answer = _multipart(st, method, name, query, body^, if_match, if_none_match, sums, meta)
         st.note_writes()
         return answer^
     var at = st.find(name)
@@ -341,7 +348,7 @@ def _serve(mut st: FakeS3State, written: List[UInt8]) raises -> List[UInt8]:
             if st.etags[at] != if_match:
                 return _error(412, "Precondition Failed", "PreconditionFailed", False)
         st.put_body_bytes += len(body)
-        var etag = st.put(name, body^)
+        var etag = st.put(name, body^, meta)
         st.puts += 1
         st.note_writes()
         return _response(200, "OK", String("ETag: ") + etag + "\r\n", List[UInt8](), False)
@@ -357,7 +364,8 @@ def _serve(mut st: FakeS3State, written: List[UInt8]) raises -> List[UInt8]:
         if st.reads == st.overwrite_after_reads:
             var changed = st.bodies[at].copy()
             changed[0] = changed[0] ^ UInt8(0x20)
-            _ = st.put(name, changed^)
+            var kept = st.metas[at]
+            _ = st.put(name, changed^, kept)
         return answer^
     return _error(405, "Method Not Allowed", "MethodNotAllowed", is_head)
 
@@ -381,17 +389,21 @@ def _multipart(
     if_match: String,
     if_none_match: String,
     sums: FakeS3Sums,
+    meta: String,
 ) raises -> List[UInt8]:
     """CreateMultipartUpload (POST ?uploads), UploadPart (PUT ?partNumber
     &uploadId), CompleteMultipartUpload (POST ?uploadId, under `if_match`
     or `if_none_match` as a PutObject: a refused one leaves the upload
     open) and AbortMultipartUpload (DELETE ?uploadId) of the object
-    `name`, each part checked against its checksums (fake_s3_writes.mojo)."""
+    `name`, each part checked against its checksums (fake_s3_writes.mojo).
+    The object a completion makes has the user metadata lines `meta` its
+    creation carried."""
     if method == "POST" and query.find("uploads") >= 0:
         var id = len(st.upload_names)
         st.upload_names.append(name)
         st.upload_open.append(True)
         st.upload_sha256.append(sums.algorithm.upper() == "SHA256")
+        st.upload_metas.append(meta)
         return _response(
             200,
             "OK",
@@ -460,7 +472,8 @@ def _multipart(
         whole.extend(Span(st.part_bodies[found]))
     st.upload_open[id] = False
     st.completed += 1
-    var etag = st.put(name, whole^)
+    var made_meta = st.upload_metas[id]
+    var etag = st.put(name, whole^, made_meta)
     return _response(
         200,
         "OK",
@@ -478,7 +491,7 @@ def _read(st: FakeS3State, at: Int, range_: String, is_head: Bool) raises -> Lis
     """The answer to a GET or HEAD of the object at `at`: `bytes=a-b`, the
     open form `bytes=a-` and the suffix form `bytes=-n`."""
     ref obj = st.bodies[at]
-    var etag_header = String("ETag: ") + st.etags[at] + "\r\n"
+    var etag_header = String("ETag: ") + st.etags[at] + "\r\n" + st.metas[at]
     if range_.byte_length() > 0 and not is_head:
         var spec = _sub(range_, 6, range_.byte_length())
         var dash = spec.find("-")
@@ -656,6 +669,17 @@ struct FakeS3Connector(Connector, Movable, Deinitable):
         var n = st.put_body_bytes
         st.lock.unlock()
         return n
+
+    def meta_headers(self, bucket: String, key: String) -> String:
+        """The `x-amz-meta-*` header lines (each ending CRLF) the object
+        `key` of `bucket` was written with, names in the case the write sent
+        them; "" for none or no object."""
+        ref st = self._state[]
+        st.lock.lock()
+        var at = st.find(bucket + "/" + key)
+        var out = String("") if at < 0 else st.metas[at]
+        st.lock.unlock()
+        return out^
 
     def seed(mut self, key: String, body: String):
         """Stores `body` as `key` of bucket `lake` before any request."""

@@ -1,5 +1,5 @@
 # =============================================================================
-# DECIMAL column `b` vs literal comparisons through run_sql, against DuckDB
+# DECIMAL column `b` vs literal comparisons through libkomira, against DuckDB
 # =============================================================================
 #
 # Column b is DECIMAL(18, 2), the widest that fits an int64 unscaled. Its literals are those of column a at its own extremes, and integers past int64 (`9223372036854775808`, `18446744073709551615`, `18446744073709551616`).
@@ -24,7 +24,7 @@
 
 from std.testing import TestSuite
 
-from komira_decimal_compare_conformance.checks import check_compare_column
+from decimal_compare_linked.checks import check_compare_column
 
 
 def test_column_b_2_matches_duckdb() raises:

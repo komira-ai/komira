@@ -27,6 +27,17 @@ the generated `aws_s3` client:
   part carries `x-amz-checksum-sha256` of its bytes, which S3 checks;
   `put_stream_sha256` also names the SHA-256 the whole body must have, and a
   body without it is `BAD_DIGEST` with nothing stored.
+- User metadata: the `PutOptions` of `put_stream`, `put_stream_sha256` and
+  `create_upload` name objectstore's `UserMetadata`, sent as one
+  `x-amz-meta-<key>` header an entry, the key lower-case, on the PutObject or
+  the CreateMultipartUpload that begins the object; a write that names none
+  sends none, as before. `head` reads the `x-amz-meta-*` headers of the
+  HeadObject answer into `ObjectMeta.user_metadata` as they came, keys
+  lower-cased, even an entry objectstore would refuse to write (another
+  writer's, past S3's 2 KiB on a server that takes it). A copy keeps the source's metadata: CopyObject copies
+  it, and a copy in UploadPartCopy parts creates its upload with the
+  metadata the HEAD of the source answered. An entry S3 would refuse never
+  reaches the wire: `UserMetadata.set` refuses it.
 - The rest of objectstore's `RefinedStore` on S3: `delete_if_match`
   (DeleteObject under If-Match), `copy_object` (CopyObject, or a multipart
   upload of UploadPartCopy parts for a source larger than
