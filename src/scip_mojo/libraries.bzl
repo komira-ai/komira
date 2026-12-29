@@ -288,6 +288,7 @@ LIBRARIES = [
     "//src/row_format:row_format",
     "//src/rowcell:rowcell",
     "//src/runtime_paths:runtime_paths",
+    "//src/s3_server:s3_server",
     "//src/scalar_arithmetic:scalar_arithmetic",
     "//src/scan_planning:scan_planning",
     "//src/scan_resolver:scan_resolver",
