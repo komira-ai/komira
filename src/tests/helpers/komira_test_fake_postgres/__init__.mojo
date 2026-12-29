@@ -8,6 +8,7 @@ from .script import (
     FAKE_PG_NO_TYPMOD,
     FakePgColumn,
     FakePgCopy,
+    FakePgCopyIn,
     FakePgLog,
     FakePgParse,
     FakePgQuery,
