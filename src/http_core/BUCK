@@ -84,6 +84,7 @@ mojo_library(
         "tests/test_cov_tls_stream_app_data.mojo",
         "tests/test_cov_types_method_status.mojo",
         "tests/test_grpc_content_type_nonascii.mojo",
+        "tests/test_grpc_metadata_and_details.mojo",
         "tests/test_grpc_timeout_parse.mojo",
         "tests/test_kernel_tcp_loopback.mojo",
         "tests/test_runtime_seam_monomorphizes.mojo",
