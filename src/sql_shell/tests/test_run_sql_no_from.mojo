@@ -9,9 +9,10 @@
 # The SQL is bound in this process (komira_sql_door's `SqlDoor`), and the plan
 # of the Parquet query is encoded and run by libkomira (`komira_plan_stream`).
 # The cases whose SELECTs have no FROM or scan an in-memory batch are in
-# test_run_sql_codec_refused.mojo: a FROM-less SELECT
-# reads the binder's one-row in-memory relation and a scan of memory is refused
-# when the plan is decoded.
+# test_run_sql_codec_refused.mojo, which runs them through run_sql: a scan of
+# memory is refused when the plan is decoded. A FROM-less SELECT reads the
+# binder's one-row relation, a `range(0, 1)` series binding the plan carries;
+# test_shell runs FROM-less SELECTs through libkomira.
 #
 # What each test proves:
 #   * test_union_all_of_literals_still_binds: `SELECT 1 AS n UNION ALL
