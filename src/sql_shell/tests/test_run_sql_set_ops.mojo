@@ -1,10 +1,11 @@
 # =============================================================================
-# test_run_sql_set_ops: UNION, INTERSECT and EXCEPT through run_sql answer what
-# DuckDB answers
+# libkomira over UNION, INTERSECT and EXCEPT answers what DuckDB answers
 # =============================================================================
 #
-# Covers: UNION (bare and UNION DISTINCT), INTERSECT and EXCEPT through run_sql
-# answer what the pinned DuckDB answers (the :set_ops_oracle action in BUCK)
+# Covers: UNION (bare and UNION DISTINCT), INTERSECT and EXCEPT through the
+# published libkomira (the query bound in this process by komira_sql_door's
+# `SqlDoor`, its plan run by `komira_plan_stream`) answer what the pinned DuckDB
+# answers (the :set_ops_oracle action in BUCK)
 # for each case of tests/set_ops/cases.sql, on one worker and on three: NULL
 # rows equal, an all-NULL and an empty input, repeated rows, several columns of
 # mixed types, one column of each key type, NaN, 0.0 with -0.0, inputs widened
@@ -12,7 +13,10 @@
 # INTERSECT over UNION, UNION ALL and EXCEPT and a UNION ALL kept apart from a
 # UNION beside it, a chain in a CTE and a derived table, a sort and an
 # aggregation over the result; every case is run; INTERSECT ALL and EXCEPT ALL
-# are refused at parse by name.
+# are refused at parse by name. The cases `literals`, `union_literals` and
+# `union_scan_vs_literal` of cases.sql select with no FROM, which a plan of
+# libkomira cannot scan (its one-row relation is a memory scan): they stay in
+# tests/test_run_sql_codec_refused.mojo, and test_every_case_is_run names them.
 #
 # The pinned DuckDB writes the tables (tests/set_ops/data.sql: the two-column
 # arms of the conformance corpus's set_operations cases, NULL keys, an all-NULL
@@ -20,9 +24,10 @@
 # files holding 0.0 and -0.0, and two files of mixed column types whose rows
 # repeat and partly overlap) and answers each query of tests/set_ops/cases.sql
 # as a build action (`sql_oracle`). This test reads the same cases.sql for the
-# query text, runs it through `run_sql` (parse, bind UNION onto a distinct over
+# query text, binds it in this process (parse, bind UNION onto a distinct over
 # a union and INTERSECT / EXCEPT onto a union, a grouped aggregation and a
-# filter, optimize, lower, run) over the same Parquet files, and compares the answer
+# filter) and runs the plan through libkomira (optimize, lower, run) over the
+# same Parquet files, and compares the answer
 # with DuckDB's by value, rows as a multiset (komira_plan_harness), so a row
 # returned twice, a missing NULL row or an extra row each fail.
 #
@@ -49,14 +54,13 @@
 #   test_what_surrounds_a_set_operation_equals_duckdb
 #                       ORDER BY after the last branch, count(*) and
 #                       GROUP BY over a derived INTERSECT / EXCEPT, a SELECT
-#                       DISTINCT input, FROM-less literal inputs.
+#                       DISTINCT input.
 #   test_the_corpus_unions_equal_duckdb
 #                       the conformance corpus's bare-UNION cases: one and two
 #                       columns, three branches, an empty, an all-NULL and the
 #                       same arm, a UNION in a CTE and in a derived table under
-#                       count(*), a scan with a literal, a UNION before an
-#                       INTERSECT (the INTERSECT binds first), BIGINT with
-#                       VARCHAR (the key widened to VARCHAR, so 3 and '3' are
+#                       count(*), a UNION before an INTERSECT (the INTERSECT
+#                       binds first), BIGINT with VARCHAR (the key widened to VARCHAR, so 3 and '3' are
 #                       one row).
 #   test_union_forms_and_key_types_equal_duckdb
 #                       UNION DISTINCT; an empty left arm; four columns of
@@ -75,11 +79,11 @@
 #                       INTERSECT before a UNION binds first; a chain in a CTE.
 #   test_what_surrounds_a_union_equals_duckdb
 #                       ORDER BY, LIMIT and OFFSET after the last branch;
-#                       GROUP BY over a derived UNION; FROM-less literal
-#                       branches.
+#                       GROUP BY over a derived UNION.
 #   test_every_case_is_run
 #                       each case of cases.sql belongs to one of the tests
-#                       above.
+#                       above or is one of the three FROM-less cases run by
+#                       test_run_sql_codec_refused.
 #   test_the_all_forms_are_refused_by_name
 #                       INTERSECT ALL and EXCEPT ALL are refused at parse with
 #                       their own names, not answered as the set forms, also
@@ -98,10 +102,8 @@ from komira_plan_harness import (
     parse_duckdb_tsv,
     render_batch,
 )
+from komira_sql_door import STEP_PARSE, SqlDoor
 from runtime_paths import data_path, read_data
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import STEP_PARSE, run_sql
 
 
 struct _Case(Copyable, Movable):
@@ -152,18 +154,19 @@ def _check(name: String, workers: Int, mut problems: List[String]) raises:
     if query == "":
         problems.append(label + ": cases.sql holds no case " + name)
         return
-    var ctx = EngineContext(EngineOptions(worker_count=workers))
-    var out = run_sql(ctx, _with_paths(query))
-    if out.refusal:
+    var door = SqlDoor.open(workers=workers)
+    var out = door.ask(_with_paths(query))
+    if out.refused():
         problems.append(
-            label + ": refused at " + out.refusal.value().step + ": "
-            + out.refusal.value().reason
+            label + ": refused at " + out.step + ": " + out.reason
         )
         return
-    if len(out.batches) != 1:
-        problems.append(label + ": " + String(len(out.batches)) + " batches")
+    var chunks = out.table.value().num_chunks()
+    if chunks != 1:
+        problems.append(label + ": " + String(chunks) + " batches")
         return
-    var actual = render_batch(out.batches[0], CanonPolicy.unordered())
+    var batch = out^.only_batch()
+    var actual = render_batch(batch, CanonPolicy.unordered())
     try:
         var expected = duckdb_tsv_canon(
             parse_duckdb_tsv(read_data(name + ".tsv")), actual
@@ -226,7 +229,7 @@ def _precedence() -> List[String]:
 def _surroundings() -> List[String]:
     return List[String]([
         "order_by", "count_over_derived", "group_over_derived",
-        "distinct_inputs", "literals",
+        "distinct_inputs",
     ])
 
 
@@ -234,8 +237,7 @@ def _corpus_unions() -> List[String]:
     return List[String]([
         "union_basic", "union_twocol", "union_three_arms", "union_empty_arm",
         "union_allnull_arm", "union_self", "union_in_cte", "union_in_derived",
-        "union_scan_vs_literal", "union_then_intersect",
-        "union_widen_int_varchar",
+        "union_then_intersect", "union_widen_int_varchar",
     ])
 
 
@@ -258,8 +260,13 @@ def _union_precedence() -> List[String]:
 
 
 def _union_surroundings() -> List[String]:
+    return List[String](["union_order_by_limit", "union_group_over_derived"])
+
+
+def _from_less() -> List[String]:
+    """The cases whose SELECTs have no FROM, run by test_run_sql_codec_refused."""
     return List[String](
-        ["union_order_by_limit", "union_group_over_derived", "union_literals"]
+        ["literals", "union_literals", "union_scan_vs_literal"]
     )
 
 
@@ -314,6 +321,7 @@ def test_every_case_is_run() raises:
     known.extend(_union_forms())
     known.extend(_union_precedence())
     known.extend(_union_surroundings())
+    known.extend(_from_less())
     var cases = _cases()
     assert_equal(len(cases), len(known), "cases in cases.sql")
     for i in range(len(cases)):
@@ -334,21 +342,20 @@ def test_the_all_forms_are_refused_by_name() raises:
     ]
     for h in range(len(heads)):
         for i in range(len(words)):
-            var ctx = EngineContext(EngineOptions(worker_count=1))
-            var out = run_sql(
-                ctx,
+            var door = SqlDoor.open(workers=1)
+            var out = door.ask(
                 _with_paths(
                     heads[h] + words[i]
                     + " ALL SELECT k FROM read_parquet('tb.parquet')"
-                ),
+                )
             )
-            assert_true(Bool(out.refusal), words[i] + " ALL answered")
-            assert_equal(out.refusal.value().step, String(STEP_PARSE))
+            assert_true(out.refused(), words[i] + " ALL answered")
+            assert_equal(out.step, String(STEP_PARSE))
             assert_true(
-                out.refusal.value().reason.startswith(
+                out.reason.startswith(
                     "SQL not supported: " + words[i] + " ALL."
                 ),
-                out.refusal.value().reason,
+                out.reason,
             )
 
 

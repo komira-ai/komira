@@ -3,28 +3,36 @@
 # what DuckDB answers
 # =============================================================================
 #
-# Covers: run_sql over Parquet tables DuckDB wrote (the :subquery_oracle action
-# in BUCK; several row groups, NULLs, duplicate and unmatched values in BIGINT,
-# INTEGER, DECIMAL, DATE and VARCHAR columns, an empty table) answers what the
-# pinned DuckDB answers for each query of tests/subquery/cases.sql, on one and
-# three workers: scalar subqueries in a WHERE (=, <, >, BIGINT, DOUBLE,
+# Covers: the published libkomira, over Parquet tables DuckDB wrote (the
+# :subquery_oracle action in BUCK; several row groups, NULLs, duplicate and
+# unmatched values in BIGINT, INTEGER, DECIMAL, DATE and VARCHAR columns, an
+# empty table), answers what the pinned DuckDB answers for each query of
+# tests/subquery/cases.sql, on one and three workers: scalar subqueries in a WHERE (=, <, >, BIGINT, DOUBLE,
 # DECIMAL, DATE; the TPC-H Q15 shape over a CTE), over an empty table and as a
 # LIMIT body with no row (NULL), in a SELECT list, under CASE and coalesce, in
 # a grouped SELECT list, beside an aggregate, in a HAVING (the Q11 shape) and
 # nested; IN and NULL-aware NOT IN over one-table bodies and over DISTINCT,
 # GROUP BY / HAVING (the Q18 shape), join and expression bodies, with and
 # without NULL, over the empty table, and IN and NOT IN lists with NULL; a
-# scalar body of several rows and a VARCHAR LIMIT body are refused at optimize,
-# DECIMAL and DATE IN keys at lower, an expression left of IN at parse and IN
-# in a HAVING at bind; every case is run.
+# scalar body of several rows and a VARCHAR LIMIT body are refused by
+# libkomira at optimize, DECIMAL and DATE IN keys by libkomira at lower (its
+# messages lead with the step, `optimize: ` and `lower: `), an
+# expression left of IN at parse and IN in a HAVING at bind by the SQL library
+# in this process; every case is run.
+#
+# One case stays out of this file: `scalar_select_no_from`, a SELECT with no
+# FROM, whose one-row relation is a scan of memory, which a plan's bytes cannot
+# carry (plan_wire refuses it). It is run by tests/test_run_sql_codec_refused.mojo,
+# and test_every_case_is_run here still accounts for it.
 #
 # The pinned DuckDB writes the tables (tests/subquery/data.sql: t and u in
 # small row groups, with NULL, duplicate and unmatched values in BIGINT,
 # INTEGER, DECIMAL(12,2), DATE and VARCHAR columns; nn, no NULL; e, the
 # columns of u and no row) and answers each query of tests/subquery/cases.sql
 # as a build action (`sql_oracle`). This test reads the same cases.sql for the
-# query text, runs it through `run_sql` over the same Parquet files, and
-# compares the answer with DuckDB's by value, rows as a multiset
+# query text, binds it in this process and runs its plan through libkomira
+# (komira_sql_door's `SqlDoor`, `komira_plan_stream`) over the same Parquet
+# files, and compares the answer with DuckDB's by value, rows as a multiset
 # (komira_plan_harness). Every case runs on one worker and on three.
 #
 #   test_scalar_subqueries_in_a_where_equal_duckdb
@@ -40,7 +48,8 @@
 #       DECIMAL) is NULL in a SELECT list and under IS NULL, so every outer row
 #       is kept.
 #   test_scalar_subqueries_in_other_positions_equal_duckdb
-#       a SELECT item alone, in arithmetic, with no FROM, under CASE; a SELECT
+#       a SELECT item alone, in arithmetic, under CASE (the no-FROM item stays
+#       out, see above); a SELECT
 #       item of a grouped query; beside an aggregate (sum(v) + (SELECT ..));
 #       in a HAVING over a BIGINT and a DECIMAL sum (the TPC-H Q11 shape); a
 #       scalar inside a scalar body.
@@ -63,19 +72,21 @@
 #       group; a LIMIT body holding a NULL.
 #   test_a_scalar_body_of_several_rows_is_refused_at_optimize
 #       a scalar body that is not provably one row (a plain filtered scan) is
-#       refused at step `optimize` with OPTIMIZE_UNRESOLVED_SCALAR; DuckDB
-#       raises for such a body of several rows.
+#       refused by libkomira at step `optimize` with OPTIMIZE_UNRESOLVED_SCALAR;
+#       DuckDB raises for such a body of several rows.
 #   test_a_varchar_limit_body_is_refused_at_optimize
 #       a VARCHAR LIMIT 1 body, which only a global max could make one row
 #       and the pipeline's max does not carry, is refused the same way.
 #   test_in_on_keys_the_hash_join_does_not_serve_is_refused_at_lower
-#       IN and NOT IN on DECIMAL and DATE keys are LOWERING_JOIN_UNSERVED.
+#       IN and NOT IN on DECIMAL and DATE keys are LOWERING_JOIN_UNSERVED,
+#       refused by libkomira at step `lower`.
 #   test_in_with_an_expression_on_the_left_is_refused_at_parse
 #       `k + 1 IN (SELECT ...)` is refused at step `parse` by name.
 #   test_a_predicate_subquery_in_a_having_is_refused_at_bind
 #       IN (SELECT) in a HAVING is refused at step `bind` by name.
 #   test_every_case_is_run
-#       each case of cases.sql belongs to one of the tests above.
+#       each case of cases.sql belongs to one of the tests above or is the
+#       no-FROM case run by test_run_sql_codec_refused.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -88,9 +99,18 @@ from komira_plan_harness import (
     render_batch,
 )
 from runtime_paths import data_path, read_data
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import STEP_BIND, STEP_LOWER, STEP_OPTIMIZE, STEP_PARSE, run_sql
+from komira_so_door import (
+    REFUSED_AT_BIND,
+    REFUSED_AT_EXECUTE,
+    REFUSED_AT_LOWER,
+)
+from komira_sql_door import STEP_BIND, STEP_PARSE, STEP_RUN, SqlDoor, only_batch
+
+comptime _AT_OPTIMIZE = 3
+"""KOMIRA_STEP_OPTIMIZE, the step of `SoRefusal.step` between bind and lower."""
+comptime _OPTIMIZE = "optimize"
+comptime _LOWER = "lower"
+comptime _EXECUTE = "execute"
 
 
 struct _Case(Copyable, Movable):
@@ -139,18 +159,16 @@ def _check(
     if query == "":
         problems.append(label + ": cases.sql holds no case " + name)
         return
-    var ctx = EngineContext(EngineOptions(worker_count=workers))
-    var out = run_sql(ctx, _with_paths(query))
-    if out.refusal:
-        problems.append(
-            label + ": refused at " + out.refusal.value().step + ": "
-            + out.refusal.value().reason
-        )
+    var door = SqlDoor.open(workers=workers)
+    var out = door.ask(_with_paths(query))
+    if out.refused():
+        problems.append(label + ": refused at " + out.step + ": " + out.reason)
         return
-    if len(out.batches) != 1:
-        problems.append(label + ": " + String(len(out.batches)) + " batches")
+    var table = out.table.take()
+    if table.num_chunks() != 1:
+        problems.append(label + ": " + String(table.num_chunks()) + " batches")
         return
-    var actual = render_batch(out.batches[0], CanonPolicy.unordered())
+    var actual = render_batch(only_batch(table^), CanonPolicy.unordered())
     try:
         var expected = duckdb_tsv_canon(
             parse_duckdb_tsv(read_data(name + ".tsv")), actual
@@ -174,17 +192,39 @@ def _check_all(var names: List[String]) raises:
     assert_equal(len(problems), 0, text)
 
 
+def _step_name(step: Int) raises -> String:
+    """The name of the libkomira step `step` (REFUSED_AT_*)."""
+    if step == REFUSED_AT_BIND:
+        return String("bind")
+    if step == _AT_OPTIMIZE:
+        return String(_OPTIMIZE)
+    if step == REFUSED_AT_LOWER:
+        return String(_LOWER)
+    if step == REFUSED_AT_EXECUTE:
+        return String(_EXECUTE)
+    raise Error("a step this test does not name: " + String(step))
+
+
 def _refused(query: String, step: String, reason: String) raises:
     """`query` (table file names as in cases.sql) is refused at `step` with
-    exactly `reason`, and the context runs the next query."""
-    var ctx = EngineContext(EngineOptions(worker_count=2))
-    var out = run_sql(ctx, _with_paths(query))
-    assert_false(out.ok(), "expected a refusal: " + query)
-    assert_equal(out.refusal.value().step, step, query)
-    assert_equal(out.refusal.value().reason, reason, query)
-    assert_equal(len(out.batches), 0)
-    var next = run_sql(ctx, _with_paths("SELECT count(*) AS n FROM read_parquet('nn.parquet') nn"))
-    assert_true(next.ok(), "the context runs on after a refusal")
+    exactly `reason`, and the session runs the next query. A refusal at parse
+    or bind is the SQL library's, in this process; one at optimize or lower is
+    libkomira's own, with its own message."""
+    var door = SqlDoor.open(workers=2)
+    var text = _with_paths(query)
+    var out = door.ask(text)
+    assert_true(out.refused(), "expected a refusal: " + query)
+    var got_step = out.step.copy()
+    var got_reason = out.reason.copy()
+    if out.step == STEP_RUN:
+        var refusal = door.refusal(door.bind(text))
+        got_step = _step_name(refusal.step)
+        got_reason = refusal.message.copy()
+    assert_equal(got_step, step, query)
+    assert_equal(got_reason, reason, query)
+    assert_false(Bool(out.table))
+    var next = door.ask(_with_paths("SELECT count(*) AS n FROM read_parquet('nn.parquet') nn"))
+    assert_true(not next.refused(), "the session runs on after a refusal")
 
 
 def _scalar_in_where() -> List[String]:
@@ -226,13 +266,19 @@ def _scalar_positions() -> List[String]:
     var out = List[String]()
     out.append("scalar_select_item")
     out.append("scalar_select_expr")
-    out.append("scalar_select_no_from")
     out.append("scalar_select_case")
     out.append("scalar_grouped_select")
     out.append("scalar_agg_plus")
     out.append("scalar_having")
     out.append("scalar_having_decimal")
     out.append("scalar_nested")
+    return out^
+
+
+def _no_from() -> List[String]:
+    """The case with no FROM: run by test_run_sql_codec_refused."""
+    var out = List[String]()
+    out.append("scalar_select_no_from")
     return out^
 
 
@@ -319,13 +365,13 @@ def test_not_in_over_a_whole_body_is_null_aware_like_duckdb() raises:
     _check_all(_not_in_whole_body())
 
 
-comptime _UNRESOLVED = "OPTIMIZE_UNRESOLVED_SCALAR: the plan needs a scalar subquery executed first"
+comptime _UNRESOLVED = "optimize: OPTIMIZE_UNRESOLVED_SCALAR: the plan needs a scalar subquery executed first"
 
 
 def test_a_scalar_body_of_several_rows_is_refused_at_optimize() raises:
     _refused(
         "SELECT t.id AS id FROM read_parquet('t.parquet') t WHERE t.v = (SELECT u.v FROM read_parquet('u.parquet') u WHERE u.k = 4)",
-        String(STEP_OPTIMIZE),
+        String(_OPTIMIZE),
         String(_UNRESOLVED),
     )
 
@@ -333,7 +379,7 @@ def test_a_scalar_body_of_several_rows_is_refused_at_optimize() raises:
 def test_a_varchar_limit_body_is_refused_at_optimize() raises:
     _refused(
         "SELECT t.id AS id FROM read_parquet('t.parquet') t WHERE t.s = (SELECT u.s FROM read_parquet('u.parquet') u WHERE u.id = 1 LIMIT 1)",
-        String(STEP_OPTIMIZE),
+        String(_OPTIMIZE),
         String(_UNRESOLVED),
     )
 
@@ -341,8 +387,8 @@ def test_a_varchar_limit_body_is_refused_at_optimize() raises:
 def test_in_on_keys_the_hash_join_does_not_serve_is_refused_at_lower() raises:
     _refused(
         "SELECT t.id AS id FROM read_parquet('t.parquet') t WHERE t.d IN (SELECT u.d FROM read_parquet('u.parquet') u)",
-        String(STEP_LOWER),
-        "LOWERING_JOIN_UNSERVED: Join (the key pair d (decimal128) = d (decimal128)) is not served by the hash join",
+        String(_LOWER),
+        "lower: LOWERING_JOIN_UNSERVED: Join (the key pair d (decimal128) = d (decimal128)) is not served by the hash join",
     )
 
 
@@ -368,6 +414,7 @@ def test_every_case_is_run() raises:
     var known = _scalar_in_where()
     known.extend(_scalar_empty_and_limit())
     known.extend(_scalar_positions())
+    known.extend(_no_from())
     known.extend(_in())
     known.extend(_in_whole_body())
     known.extend(_not_in())

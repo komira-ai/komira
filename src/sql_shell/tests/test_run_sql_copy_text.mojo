@@ -1,21 +1,30 @@
 # =============================================================================
-# run_sql: COPY ... TO a local CSV or newline-delimited JSON file
+# libkomira: COPY ... TO a local CSV or newline-delimited JSON file
 # =============================================================================
 #
+# Each COPY is parsed and bound in this process (`parse_sql`, `bind_statement`
+# against the catalog of komira_sql_door's `SqlDoor`), its plan is encoded with
+# the statement's write target (`plan_to_bytes_with_write_target`) and the bytes
+# are run by the published libkomira (`komira_plan_stream`).
+#
 # Covers: COPY ... TO a local CSV or newline-delimited JSON file through
-# run_sql writes the bytes DuckDB writes for a table of BIGINT, DOUBLE,
+# libkomira writes the bytes DuckDB writes for a table of BIGINT, DOUBLE,
 # VARCHAR, BOOLEAN, DATE and DECIMAL columns with NULLs (the empty string,
 # quoting) and for a filtered query; the format from .csv, .json, .ndjson,
 # .jsonl or FORMAT; gzip and zstd from the extension or COMPRESSION; an empty
 # result as DuckDB writes it; timestamps of every unit, a zoned one, TINYINT
-# and UBIGINT as DuckDB writes them; lz4, a TIME column and two columns of one
-# name are refused by name with no file made; a full disk and a missing
-# directory leave the old file and no temporary file.
+# and UBIGINT as DuckDB writes them.
+#
+# Two cases are in test_run_sql_copy_failures, a test of run_sql_tests:
+# test_refused_text_copies_touch_no_file (its TIME
+# column exists only in memory, and a linked test cannot register one) and
+# test_a_failed_write_leaves_the_old_file (it injects a full disk into the
+# engine's own process).
 #
 # Each test writes into its own directory under test_tmpdir() and lists it
-# afterwards, so a temporary file left behind, or a file a refused COPY should
-# not have made, fails the test. Each file is read back as bytes and compared
-# with the exact text DuckDB's COPY writes for the same rows
+# afterwards, so a temporary file left behind fails the test. Each file is
+# read back as bytes and compared with the exact text DuckDB's COPY writes for
+# the same rows
 # (`engine_write_text` says how each value is written;
 # `test_copy_text_encoding` holds every rule, `test_copy_readback_duckdb` has
 # the pinned DuckDB read komira's files).
@@ -50,17 +59,7 @@
 #     UBIGINT at their minimum and maximum. Catches a fraction padded or cut,
 #     a unit read off by 1000, a negative time of day, and a zoned value
 #     written without its offset.
-#   * test_refused_text_copies_touch_no_file: COMPRESSION lz4 for CSV and for
-#     JSON at `bind` (COPY_COMPRESSION_UNSUPPORTED), a TIME column to CSV
-#     and to JSON at `execute` (COPY_TYPE_UNSUPPORTED) and two columns of one
-#     name at `execute` (COPY_DUPLICATE_COLUMN), each by exact message; the
-#     directory stays empty and the next COPY writes.
-#   * test_a_failed_write_leaves_the_old_file: a full disk injected through
-#     the file system's test seam gives STORAGE_IO at `execute`, the old CSV
-#     file keeps its bytes, no temporary file is left, and the next COPY
-#     writes; a missing directory is STORAGE_NOT_FOUND and creates nothing.
 
-from std.ffi import external_call
 from std.os import listdir, makedirs
 from std.testing import TestSuite, assert_equal, assert_true
 
@@ -71,25 +70,18 @@ from arrow.decimal_array import Decimal128Array
 from arrow.primitive_array import PrimitiveArray
 from arrow.schema import Field, RecordBatch, RecordBatchBuilder, SchemaBuilder
 from arrow.string_array import StringArray
+from arrow.table import Table
+from arrow.write_target import WriteTarget
 from compression.compression_codecs import Gzip
 from compression.zstd_frame import zstd_decompress_into
-from fs.atomic_write import STORAGE_IO, STORAGE_NOT_FOUND
+from komira_sql_door import SqlDoor, only_batch
+from parquet_footers.parquet_footers import ParquetFooters
 from parquet_writer.record_batch_writer import write_record_batch_to_parquet_bytes
+from plan_wire import plan_to_bytes_with_write_target
 from runtime_paths import test_tmpdir
-from sdk_exec.engine_catalog import register_parquet
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import STEP_BIND, STEP_EXECUTE, run_sql
-from sdk_exec.engine_write import (
-    COPY_COMPRESSION_UNSUPPORTED,
-    COPY_COUNT_COLUMN,
-    COPY_DUPLICATE_COLUMN,
-    COPY_TYPE_UNSUPPORTED,
-)
-
-# KOMIRA_FS_INJECT_* in src/fs/_fs_shim.c.
-comptime _INJECT_NONE: Int32 = 0
-comptime _INJECT_WRITE: Int32 = 2
+from sql.sql_binder import bind_statement
+from sql.sql_parser import parse_sql
+from sql.sql_token import tokenize
 
 comptime _CSV = (
     "k,v,s,b,d,m\n"
@@ -237,7 +229,7 @@ def _table() raises -> RecordBatch:
     return rb.build(sb.build())
 
 
-# The table `times`, 5 rows, k BIGINT NOT NULL 0..4 and nullable columns,
+# The table `times`, written as a Parquet file, 5 rows, k BIGINT NOT NULL 0..4 and nullable columns,
 # all NULL in row 0: us TIMESTAMP_US, ms TIMESTAMP_MS, ns TIMESTAMP_NS,
 # s TIMESTAMP_S, utc TIMESTAMP_US with the time zone "UTC", i8 TINYINT and
 # u64 UBIGINT. Rows 1..4 hold the epoch, a tick before it, fractions, year 1
@@ -301,66 +293,72 @@ def _times() raises -> RecordBatch:
     return rb.build(sb.build())
 
 
-def _context_with_t() raises -> EngineContext:
-    var ctx = EngineContext(EngineOptions(worker_count=2))
-    var path = _dir("input") + "/t.parquet"
-    var bytes = write_record_batch_to_parquet_bytes(_table())
+def _write_parquet(path: String, batch: RecordBatch) raises:
+    var bytes = write_record_batch_to_parquet_bytes(batch)
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
     fh^.close()
-    register_parquet(ctx, "t", path)
-    return ctx^
 
 
-def _copy(mut ctx: EngineContext, sql: String, rows: Int) raises:
-    """Run the COPY `sql` and check its answer: one row, one BIGINT NOT NULL
-    column `Count` holding `rows`."""
-    var out = run_sql(ctx, sql)
-    if out.refusal:
-        assert_true(
-            False,
-            "refused at " + out.refusal.value().step + ": "
-            + out.refusal.value().reason + " -- " + sql,
-        )
-    assert_equal(len(out.batches), 1)
-    ref batch = out.batches[0]
+def _context_with_t() raises -> SqlDoor:
+    var door = SqlDoor.open(workers=2)
+    var path = _dir("input") + "/t.parquet"
+    _write_parquet(path, _table())
+    door.register_parquet("t", path)
+    return door^
+
+
+def _copy(mut door: SqlDoor, sql: String, rows: Int) raises:
+    """Run the COPY `sql` through libkomira and check its answer: one row, one
+    BIGINT NOT NULL column `Count` holding `rows`. The COPY is bound here and
+    its plan is encoded with the statement's write target."""
+    var statement = parse_sql(tokenize(sql))
+    var bound = bind_statement(statement, door.catalog, ParquetFooters())
+    var target = WriteTarget(
+        bound.dest_path, bound.fmt, bound.codec, bound.partition_by.copy()
+    )
+    var bytes = plan_to_bytes_with_write_target(bound.take_plan(), target)
+    var answer: Optional[Table] = None
+    var why = String("")
+    try:
+        answer = door.door.run(bytes)
+    except e:
+        why = String(e)
+    if not answer:
+        assert_true(False, "refused: " + why + " -- " + sql)
+    var table = answer.take()
+    assert_equal(table.num_chunks(), 1)
+    var batch = only_batch(table^)
     assert_equal(batch.num_rows(), 1)
-    assert_equal(batch.schema.field_name(0), String(COPY_COUNT_COLUMN))
+    assert_equal(batch.schema.field_name(0), "Count")
     assert_true(batch.schema.field_arrow_type(0) == ArrowType.INT64)
     assert_equal(Int(batch.column_at(0).as_primitive[DType.int64]().get(0)), rows)
 
 
-def _refusal(mut ctx: EngineContext, sql: String, step: String, reason: String) raises:
-    var out = run_sql(ctx, sql)
-    assert_true(Bool(out.refusal), "not refused: " + sql)
-    assert_equal(out.refusal.value().step, step, sql)
-    assert_equal(out.refusal.value().reason, reason, sql)
-
-
 def test_a_table_as_csv_and_json() raises:
-    var ctx = _context_with_t()
+    var door = _context_with_t()
     var d = _dir("table")
-    _copy(ctx, "COPY " + _ALL + " TO '" + d + "/t.csv'", 4)
+    _copy(door, "COPY " + _ALL + " TO '" + d + "/t.csv'", 4)
     assert_equal(_text(d + "/t.csv"), String(_CSV))
-    _copy(ctx, "COPY " + _ALL + " TO '" + d + "/t.json'", 4)
+    _copy(door, "COPY " + _ALL + " TO '" + d + "/t.json'", 4)
     assert_equal(_text(d + "/t.json"), String(_JSON))
-    _copy(ctx, "COPY " + _ALL + " TO '" + d + "/t.ndjson'", 4)
+    _copy(door, "COPY " + _ALL + " TO '" + d + "/t.ndjson'", 4)
     assert_equal(_text(d + "/t.ndjson"), String(_JSON))
-    _copy(ctx, "COPY " + _ALL + " TO '" + d + "/t.jsonl'", 4)
+    _copy(door, "COPY " + _ALL + " TO '" + d + "/t.jsonl'", 4)
     assert_equal(_text(d + "/t.jsonl"), String(_JSON))
-    _copy(ctx, "COPY " + _ALL + " TO '" + d + "/csv.txt' (FORMAT csv)", 4)
+    _copy(door, "COPY " + _ALL + " TO '" + d + "/csv.txt' (FORMAT csv)", 4)
     assert_equal(_text(d + "/csv.txt"), String(_CSV))
-    _copy(ctx, "COPY " + _ALL + " TO '" + d + "/json.parquet' (FORMAT json)", 4)
+    _copy(door, "COPY " + _ALL + " TO '" + d + "/json.parquet' (FORMAT json)", 4)
     assert_equal(_text(d + "/json.parquet"), String(_JSON))
     _assert_only(d, ["csv.txt", "json.parquet", "t.csv", "t.json", "t.jsonl", "t.ndjson"])
 
 
 def test_a_filtered_query() raises:
-    var ctx = _context_with_t()
+    var door = _context_with_t()
     var d = _dir("filtered")
-    _copy(ctx, "COPY (SELECT k, s FROM t WHERE k >= 2 ORDER BY k) TO '" + d + "/f.csv'", 2)
+    _copy(door, "COPY (SELECT k, s FROM t WHERE k >= 2 ORDER BY k) TO '" + d + "/f.csv'", 2)
     assert_equal(_text(d + "/f.csv"), String('k,s\n2,\n3,"say ""hi"""\n'))
-    _copy(ctx, "COPY (SELECT k, s FROM t WHERE k >= 2 ORDER BY k) TO '" + d + "/f.json'", 2)
+    _copy(door, "COPY (SELECT k, s FROM t WHERE k >= 2 ORDER BY k) TO '" + d + "/f.json'", 2)
     assert_equal(
         _text(d + "/f.json"),
         String('{"k":2,"s":null}\n{"k":3,"s":"say \\"hi\\""}\n'),
@@ -368,125 +366,48 @@ def test_a_filtered_query() raises:
 
 
 def test_compression_from_the_destination_and_the_option() raises:
-    var ctx = _context_with_t()
+    var door = _context_with_t()
     var d = _dir("compressed")
     var csv_len = String(_CSV).byte_length()
     var json_len = String(_JSON).byte_length()
-    _copy(ctx, "COPY " + _ALL + " TO '" + d + "/t.csv.gz'", 4)
+    _copy(door, "COPY " + _ALL + " TO '" + d + "/t.csv.gz'", 4)
     assert_equal(_gunzip(d + "/t.csv.gz", csv_len), String(_CSV))
-    _copy(ctx, "COPY " + _ALL + " TO '" + d + "/t.json.gz'", 4)
+    _copy(door, "COPY " + _ALL + " TO '" + d + "/t.json.gz'", 4)
     assert_equal(_gunzip(d + "/t.json.gz", json_len), String(_JSON))
-    _copy(ctx, "COPY " + _ALL + " TO '" + d + "/t.csv.zst'", 4)
+    _copy(door, "COPY " + _ALL + " TO '" + d + "/t.csv.zst'", 4)
     assert_equal(_unzstd(d + "/t.csv.zst", csv_len), String(_CSV))
-    _copy(ctx, "COPY " + _ALL + " TO '" + d + "/t.json.zst'", 4)
+    _copy(door, "COPY " + _ALL + " TO '" + d + "/t.json.zst'", 4)
     assert_equal(_unzstd(d + "/t.json.zst", json_len), String(_JSON))
-    _copy(ctx, "COPY " + _ALL + " TO '" + d + "/named.csv' (COMPRESSION gzip)", 4)
+    _copy(door, "COPY " + _ALL + " TO '" + d + "/named.csv' (COMPRESSION gzip)", 4)
     assert_equal(_gunzip(d + "/named.csv", csv_len), String(_CSV))
-    _copy(ctx, "COPY " + _ALL + " TO '" + d + "/plain.csv.gz' (COMPRESSION none)", 4)
+    _copy(door, "COPY " + _ALL + " TO '" + d + "/plain.csv.gz' (COMPRESSION none)", 4)
     assert_equal(_text(d + "/plain.csv.gz"), String(_CSV))
-    _copy(ctx, "COPY " + _ALL + " TO '" + d + "/z.json' (FORMAT json, COMPRESSION zstd)", 4)
+    _copy(door, "COPY " + _ALL + " TO '" + d + "/z.json' (FORMAT json, COMPRESSION zstd)", 4)
     assert_equal(_unzstd(d + "/z.json", json_len), String(_JSON))
 
 
 def test_an_empty_result() raises:
-    var ctx = _context_with_t()
+    var door = _context_with_t()
     var d = _dir("empty")
-    _copy(ctx, "COPY (SELECT * FROM t WHERE k < 0) TO '" + d + "/e.csv'", 0)
+    _copy(door, "COPY (SELECT * FROM t WHERE k < 0) TO '" + d + "/e.csv'", 0)
     assert_equal(_text(d + "/e.csv"), String("k,v,s,b,d,m\n"))
-    _copy(ctx, "COPY (SELECT * FROM t WHERE k < 0) TO '" + d + "/e.json'", 0)
+    _copy(door, "COPY (SELECT * FROM t WHERE k < 0) TO '" + d + "/e.json'", 0)
     assert_equal(len(_read(d + "/e.json")), 0)
     _assert_only(d, ["e.csv", "e.json"])
 
 
 def test_timestamps_and_narrow_integers_as_csv_and_json() raises:
-    var ctx = EngineContext(EngineOptions(worker_count=2))
-    ctx.catalog.add_in_memory("times", _times())
     var d = _dir("times")
-    _copy(ctx, "COPY (SELECT * FROM times ORDER BY k) TO '" + d + "/times.csv'", 5)
-    _copy(ctx, "COPY (SELECT * FROM times ORDER BY k) TO '" + d + "/times.json'", 5)
+    var door = SqlDoor.open(workers=2)
+    # The input is staged apart, so that `d` holds only what the COPYs write.
+    var src = _dir("times_input") + "/times.parquet"
+    _write_parquet(src, _times())
+    door.register_parquet("times", src)
+    _copy(door, "COPY (SELECT * FROM times ORDER BY k) TO '" + d + "/times.csv'", 5)
+    _copy(door, "COPY (SELECT * FROM times ORDER BY k) TO '" + d + "/times.json'", 5)
     assert_equal(_text(d + "/times.csv"), String(_TIMES_CSV))
     assert_equal(_text(d + "/times.json"), String(_TIMES_JSON))
     _assert_only(d, ["times.csv", "times.json"])
-
-
-def test_refused_text_copies_touch_no_file() raises:
-    var ctx = _context_with_t()
-    var d = _dir("refused")
-    var lz = d + "/out.csv.lz4"
-    _refusal(
-        ctx, "COPY t TO '" + lz + "' (FORMAT csv, COMPRESSION lz4)", String(STEP_BIND),
-        String(COPY_COMPRESSION_UNSUPPORTED) + ": COPY ... TO '" + lz
-        + "' (FORMAT csv, COMPRESSION lz4): CSV and JSON are written"
-        " uncompressed, with gzip or with zstd",
-    )
-    var jlz = d + "/out.json"
-    _refusal(
-        ctx, "COPY t TO '" + jlz + "' (COMPRESSION lz4)", String(STEP_BIND),
-        String(COPY_COMPRESSION_UNSUPPORTED) + ": COPY ... TO '" + jlz
-        + "' (FORMAT json, COMPRESSION lz4): CSV and JSON are written"
-        " uncompressed, with gzip or with zstd",
-    )
-    var tm = PrimitiveArray[DType.int64].allocate(2)
-    tm.set(0, 0)
-    tm.set(1, 45_045_000_000)
-    var sb = SchemaBuilder()
-    sb.add_field(Field("tm", ArrowType.TIME64_US, False))
-    var rb = RecordBatchBuilder()
-    rb.add_column(
-        Column.from_primitive_with_arrow_type[DType.int64](tm^, ArrowType.TIME64_US)
-    )
-    ctx.catalog.add_in_memory("clock", rb.build(sb.build()))
-    var tc = d + "/tm.csv"
-    _refusal(
-        ctx, "COPY clock TO '" + tc + "'", String(STEP_EXECUTE),
-        String(COPY_TYPE_UNSUPPORTED) + ": COPY ... TO '" + tc
-        + "': column 'tm' has type " + String(ArrowType.TIME64_US)
-        + ", which is not written to CSV yet",
-    )
-    var tj = d + "/tm.json"
-    _refusal(
-        ctx, "COPY clock TO '" + tj + "'", String(STEP_EXECUTE),
-        String(COPY_TYPE_UNSUPPORTED) + ": COPY ... TO '" + tj
-        + "': column 'tm' has type " + String(ArrowType.TIME64_US)
-        + ", which is not written to JSON yet",
-    )
-    var dup = d + "/dup.json"
-    _refusal(
-        ctx, "COPY (SELECT k, s, k FROM t) TO '" + dup + "'", String(STEP_EXECUTE),
-        String(COPY_DUPLICATE_COLUMN) + ": COPY ... TO '" + dup
-        + "': the result has two columns named 'k'; give each column of a"
-        " JSON file its own name (AS)",
-    )
-    _assert_only(d, List[String]())
-    _copy(ctx, "COPY " + _ALL + " TO '" + d + "/after.csv'", 4)
-    assert_equal(_text(d + "/after.csv"), String(_CSV))
-
-
-def test_a_failed_write_leaves_the_old_file() raises:
-    var ctx = _context_with_t()
-    var d = _dir("full")
-    var f = d + "/out.csv"
-    _copy(ctx, "COPY (SELECT k FROM t ORDER BY k) TO '" + f + "'", 4)
-    external_call["komira_fs_test_inject_write_failure", NoneType](_INJECT_WRITE)
-    var out = run_sql(ctx, "COPY " + _ALL + " TO '" + f + "'")
-    external_call["komira_fs_test_inject_write_failure", NoneType](_INJECT_NONE)
-    assert_true(Bool(out.refusal))
-    assert_equal(out.refusal.value().step, String(STEP_EXECUTE))
-    assert_equal(
-        out.refusal.value().reason,
-        String(STORAGE_IO) + ": write '" + f + "': write failed: errno 28 (ENOSPC)",
-    )
-    assert_equal(_text(f), String("k\n0\n1\n2\n3\n"))
-    _assert_only(d, ["out.csv"])
-    _copy(ctx, "COPY " + _ALL + " TO '" + f + "'", 4)
-    assert_equal(_text(f), String(_CSV))
-    var missing = d + "/no_such_dir/out.json"
-    _refusal(
-        ctx, "COPY t TO '" + missing + "'", String(STEP_EXECUTE),
-        String(STORAGE_NOT_FOUND) + ": write '" + missing + "': the directory '"
-        + d + "/no_such_dir' does not exist",
-    )
-    _assert_only(d, ["out.csv"])
 
 
 def main() raises:
