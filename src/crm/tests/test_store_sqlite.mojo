@@ -39,7 +39,6 @@ from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue
-from db.blocking import db_blocking_execute
 from db_sqlite import SqliteDatabase
 from proto_codec import decode_json, encode_json
 from wkt import Timestamp
@@ -74,16 +73,16 @@ comptime OK = "ok"
 comptime NO_SUCH_ID = "00000000-0000-7000-8000-000000000000"
 
 
-def _raw_store() raises -> Store:
+def _raw_store(mut reactor: Reactor[Rt.Sink]) raises -> Store:
     var db = SqliteDatabase(String(":memory:"))
     var ddl = sqlite_schema()
     for i in range(len(ddl)):
-        _ = db_blocking_execute(db, ddl[i], List[DbValue]())
+        _ = db.execute[Rt](reactor, ddl[i], List[DbValue]())
     return Store(db^)
 
 
 def _store(mut reactor: Reactor[Rt.Sink]) raises -> Store:
-    var s = _raw_store()
+    var s = _raw_store(reactor)
     _ = s.init_dataset[Rt](reactor)
     return s^
 
@@ -111,7 +110,7 @@ def _default_pipeline(mut store: Store, mut reactor: Reactor[Rt.Sink]) raises ->
 def check_init() raises:
     var rt = Rt.new(NoopSink(_placeholder=UInt8(0)))
     ref reactor = rt.reactor()
-    var store = _raw_store()
+    var store = _raw_store(reactor)
     var got = String(OK)
     try:
         _ = store.create_account[Rt](reactor, _account('{"orgCardId":"c"}'), _at(1))

@@ -5,8 +5,9 @@ The network-free core:
   * objectstore_uri.parse (s3://, gs://, az://, abfs://, file://)
   * types.* (ObjectMeta, GetRange, RangeSet, GetOptions, ListResult,
              CoalescePolicy, StoreError)
-  * user_metadata.* (UserMetadata, PutOptions: the user metadata a
-             write names and `head` answers)
+  * user_metadata.* (UserMetadata, ContentType, PutOptions: the user
+             metadata a write names and `head` answers, and the content
+             type a write names)
   * refined_store.* (the refining traits: StreamingStore, PagedListStore,
              ConditionalDeleteStore, MultipartStore, CopyStore and
              RefinedStore, which has them all), and the FaultStore and
@@ -77,6 +78,7 @@ from .types import (
 # The user metadata of an object (S3's x-amz-meta-*): what a write names in its
 # PutOptions and `head` answers in ObjectMeta.user_metadata.
 from .user_metadata import (
+    ContentType,
     PutOptions,
     USER_METADATA_MAX_BYTES,
     UserMetadata,

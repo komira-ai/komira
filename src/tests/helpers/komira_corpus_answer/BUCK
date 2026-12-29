@@ -39,7 +39,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #                     5, and nothing else alike: a DOUBLE 1 ulp off in a case
 #                     calling no transcendental function, -0.0 and 0.0, inf
 #                     and -inf, a NaN and a number, an integer, decimal or
-#                     text cell, another cell count, another header.
+#                     text cell, another cell count, another header; a
+#                     listed line held by itself and, off the reference host,
+#                     by the part of it the host's rule did not make alike.
 mojo_library(
     name = "komira_corpus_answer",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),

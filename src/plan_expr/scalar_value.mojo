@@ -19,6 +19,10 @@
 # sub-tag is set to a SCALAR_KIND_* constant; `_kind == SCALAR_KIND_DTYPE`
 # (the default, 0) means "use dtype", so the factories and the 0-arg
 # default need no kind argument.
+#
+# A NULL's logical type is carried by `null_dtype` when a DType can name it,
+# and by `null_kind` when none can (today: a string-typed NULL, whose
+# `null_kind` is SCALAR_KIND_STRING). Both leave `is_null()` True.
 # =============================================================================
 
 
@@ -95,6 +99,11 @@ struct ScalarValue(Movable, Copyable, Writable):
     # of a null literal) read `null_type()`; the null discriminant stays
     # `_kind == SCALAR_KIND_DTYPE and dtype == DTYPE_NONE and string empty`.
     var null_dtype: DType
+    # The logical type of a NULL that no DType can name. `SCALAR_KIND_DTYPE`
+    # (0, the default) means "typed by `null_dtype`"; `SCALAR_KIND_STRING`
+    # marks a string-typed NULL (`null_string()`), whose `_kind` and `dtype`
+    # still read as an ordinary null so `is_null()` stays True.
+    var null_kind: UInt8
     # Extended-kind storage. Each field is meaningful
     # only for its owning `_kind`; all others zero-init.
     #   INTERVAL (SCALAR_KIND_INTERVAL): month-day-nano triple.
@@ -129,6 +138,7 @@ struct ScalarValue(Movable, Copyable, Writable):
         self.date32_val = Int32(0)
         self.ts_micros = 0
         self.null_dtype = DTYPE_NONE
+        self.null_kind = SCALAR_KIND_DTYPE
         self.iv_months = Int32(0)
         self.iv_days = Int32(0)
         self.iv_nanos = 0
@@ -152,6 +162,7 @@ struct ScalarValue(Movable, Copyable, Writable):
         self.date32_val = Int32(0)
         self.ts_micros = 0
         self.null_dtype = DTYPE_NONE
+        self.null_kind = SCALAR_KIND_DTYPE
         self.iv_months = Int32(0)
         self.iv_days = Int32(0)
         self.iv_nanos = 0
@@ -170,6 +181,7 @@ struct ScalarValue(Movable, Copyable, Writable):
         sv.date32_val = self.date32_val
         sv.ts_micros = self.ts_micros
         sv.null_dtype = self.null_dtype
+        sv.null_kind = self.null_kind
         sv.iv_months = self.iv_months
         sv.iv_days = self.iv_days
         sv.iv_nanos = self.iv_nanos
@@ -250,6 +262,20 @@ struct ScalarValue(Movable, Copyable, Writable):
         var sv = ScalarValue()
         sv.dtype = DTYPE_NONE
         sv.null_dtype = dtype
+        return sv^
+
+    @staticmethod
+    @always_inline
+    def null_string() -> ScalarValue:
+        """Create a string-typed NULL ScalarValue.
+
+        No DType names Utf8, so the type rides in `null_kind ==
+        SCALAR_KIND_STRING`. `_kind` stays `SCALAR_KIND_DTYPE` and `dtype`
+        stays `DTYPE_NONE`: `is_null()` is True, `null_type()` is
+        `DTYPE_NONE` and `is_string()` is False (it is not the string `''`).
+        """
+        var sv = ScalarValue()
+        sv.null_kind = SCALAR_KIND_STRING
         return sv^
 
     # --- Decimal / date / timestamp factory methods ---
@@ -493,6 +519,11 @@ struct ScalarValue(Movable, Copyable, Writable):
         return self._kind == SCALAR_KIND_DTYPE and self.dtype == DTYPE_NONE and self.string_val.byte_length() == 0
 
     @always_inline
+    def is_null_string(self) -> Bool:
+        """True if this is a NULL whose logical type is string."""
+        return self.is_null() and self.null_kind == SCALAR_KIND_STRING
+
+    @always_inline
     def null_type(self) -> DType:
         """The preserved logical type of a typed NULL.
 
@@ -649,7 +680,13 @@ struct ScalarValue(Movable, Copyable, Writable):
             # structurally equal iff their preserved logical type matches, so
             # `null(int64) != null(int32)` (and `null(int64) != from_int64(0)`),
             # even though the `dtype` field is always `invalid` for a null.
-            return other.is_null() and self.null_dtype == other.null_dtype
+            # A string-typed null (`null_kind`) differs from every DType-typed
+            # null, including the untyped one.
+            return (
+                other.is_null()
+                and self.null_dtype == other.null_dtype
+                and self.null_kind == other.null_kind
+            )
         # Strings are SCALAR_KIND_STRING (handled
         # above), so a `_kind == DTYPE` value reaching here is neither
         # int/float/bool/null nor a string — no such variant exists today.
@@ -702,6 +739,8 @@ struct ScalarValue(Movable, Copyable, Writable):
                 writer.write("ScalarValue(bool, true)")
             else:
                 writer.write("ScalarValue(bool, false)")
+        elif self.null_kind == SCALAR_KIND_STRING:
+            writer.write("ScalarValue(null, utf8)")
         elif self.null_dtype == DTYPE_NONE:
             writer.write("ScalarValue(null)")
         else:
