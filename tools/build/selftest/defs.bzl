@@ -43,6 +43,7 @@ _SELFTEST = "komira//tools/build/selftest"
 # `:lib` (their welded unit tests) gates every scenario's binary.
 LIB_SRCS = [
     "lib/args.zig",
+    "lib/budget.zig",
     "lib/consumer.zig",
     "lib/eventlog.zig",
     "lib/expect.zig",

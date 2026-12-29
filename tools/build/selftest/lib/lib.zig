@@ -11,6 +11,7 @@
 //! only when the scenario asserted something and nothing failed.
 const std = @import("std");
 pub const args = @import("args.zig");
+pub const budget = @import("budget.zig");
 pub const consumer = @import("consumer.zig");
 pub const eventlog = @import("eventlog.zig");
 pub const expect = @import("expect.zig");
