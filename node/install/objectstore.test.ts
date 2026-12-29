@@ -3,8 +3,8 @@
 // Node.js caller binds Parquet objects on the loopback stand-ins of S3 and
 // Azure Blob (store_fakes.ts: HTTP servers on 127.0.0.1, port 0, in this
 // process, each checking every request's SigV4 or Shared Key signature, or
-// its SAS) with `files` and Session.addSqlBinding, from @komira-ai/komira as
-// npm laid it out (install.test.ts says how). In order:
+// its SAS) with `files` and scanParquet, from @komira-ai/komira as npm laid it
+// out (install.test.ts says how). In order:
 //
 // - S3 with AwsKeys and a region: one object and a glob of two answer every
 //   row, with the same column names and types, and an aggregate, exactly as
@@ -16,16 +16,16 @@
 // - wrong credentials, each in a new session: a wrong S3 secret
 //   (SignatureDoesNotMatch), a wrong access key id (InvalidAccessKeyId), a
 //   wrong Shared Key and a SAS with another signature (both
-//   AuthenticationFailed) are refused at bind as the store's refusal,
+//   AuthenticationFailed) reject `collect()` as the store's refusal,
 //   `StoreError[PERMISSION_DENIED]`, naming the location and no secret in the
 //   message, the stack or the inspected error; the store refused for that one
-//   code only; the name stays unbound; and the same credential name sealed
-//   again with the right value then reads the local file's rows;
-// - the lazy frame's scanParquet of the same objects, by a `files` source and
-//   by a URL with nodejs-polars' `cloudOptions`: every row and an aggregate
-//   as the local files give them, a frame of two objects and one collected
-//   again after another was; each wrong credential rejects `collect()` by its
-//   whole text; and an https:// URL is refused with no request made.
+//   code only; and the same credential name sealed again with the right value
+//   then reads the local file's rows;
+// - scanParquet of the same objects by a URL with nodejs-polars'
+//   `cloudOptions`: every row and an aggregate as the local files give them,
+//   a frame of two objects and one collected again after another was; each
+//   wrong credential rejects `collect()` by its whole text; and an https://
+//   URL is refused with no request made.
 
 import assert from "node:assert/strict";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -62,12 +62,6 @@ for (const k of [0, 1]) {
 const PARTS = path.join(LOCAL, "parts", "*.parquet");
 after(() => rmSync(LOCAL, { recursive: true, force: true }));
 
-/** What every table is asked: all rows in a fixed order, and an aggregate. */
-const QUERIES = [
-  (t: string) => `SELECT * FROM ${t} ORDER BY region, amount`,
-  (t: string) => `SELECT region, count(*) AS n, sum(amount) AS total FROM ${t} GROUP BY region ORDER BY region`,
-];
-
 /** A Table's columns, each its name, its type and whether it is nullable, and its rows. */
 function answerOf(table: arrow.Table): { columns: string[]; rows: unknown[][] } {
   const fields = table.schema.fields;
@@ -78,23 +72,30 @@ function answerOf(table: arrow.Table): { columns: string[]; rows: unknown[][] } 
   };
 }
 
-async function answer(s: komira.Session, query: string): Promise<{ columns: string[]; rows: unknown[][] }> {
-  return answerOf(await (await s.sql(query)).toArrow());
+/** The rows of `lf` in a fixed order, and its total by region: what each frame is asked. */
+async function frameAnswers(lf: komira.LazyDataFrame): Promise<unknown[]> {
+  const { col } = komira;
+  const frames = [
+    lf.sort(["region", "amount"]),
+    lf.filter(col("amount").gt(0)).groupBy("region").agg(col("amount").sum().alias("total")).sort("region"),
+  ];
+  const out = [];
+  for (const f of frames) {
+    out.push(answerOf(await (await f.collect()).toArrow()));
+  }
+  return out;
 }
 
-/** `remote` answers every query as `local`, the same bytes bound from local files, does. */
-async function sameAsLocal(s: komira.Session, remote: string, local: komira.FileSource | string): Promise<void> {
-  const name = `${remote}_local`;
-  if (typeof local === "string") {
-    await s.registerParquet(name, local);
-  } else {
-    await s.addSqlBinding(name, local);
-  }
-  for (const query of QUERIES) {
-    const want = await answer(s, query(name));
-    assert.ok(want.rows.length > 0, "the data is empty, so it proves nothing");
-    assert.deepEqual(await answer(s, query(remote)), want, query(remote));
-  }
+/** `remote` answers as `local` does, and not with no rows. */
+async function framesEqual(remote: komira.LazyDataFrame, local: komira.LazyDataFrame): Promise<void> {
+  const want = await frameAnswers(local);
+  assert.ok((want[0] as { rows: unknown[] }).rows.length > 0, "the data is empty, so it proves nothing");
+  assert.deepEqual(await frameAnswers(remote), want);
+}
+
+/** The frame over `remote` answers every question as the frame over `local`, the same bytes read from local files, does. */
+async function sameAsLocal(session: komira.Session, remote: komira.FileSource, local: komira.FileSource | string): Promise<void> {
+  await framesEqual(komira.scanParquet(remote, { session }), komira.scanParquet(local, { session }));
 }
 
 /** The error `p` rejects with. */
@@ -140,10 +141,8 @@ test("S3 with AwsKeys: one object and a glob of two answer as the local files, e
   const fake = await stocked(new FakeS3(KEY_ID, SECRET, REGION), "lake");
   const s = new komira.Session();
   try {
-    await s.addSqlBinding("sales", s3Source(fake, "s3://lake/sales.parquet"));
-    await sameAsLocal(s, "sales", SALES);
-    await s.addSqlBinding("parts", s3Source(fake, "s3://lake/parts/*.parquet"));
-    await sameAsLocal(s, "parts", komira.files(PARTS));
+    await sameAsLocal(s, s3Source(fake, "s3://lake/sales.parquet"), SALES);
+    await sameAsLocal(s, s3Source(fake, "s3://lake/parts/*.parquet"), komira.files(PARTS));
     assert.deepEqual(fake.refusals, []);
     for (const req of fake.requests) {
       assert.ok((req.headers["authorization"] ?? "").startsWith(`AWS4-HMAC-SHA256 Credential=${KEY_ID}/`), req.head);
@@ -162,12 +161,10 @@ test("Azure with AzureKey and with AzureSas: a blob and a glob of two answer as 
   const s = new komira.Session();
   const t = new komira.Session();
   try {
-    await s.addSqlBinding("sales", azureKeySource(keyed, "az://box/sales.parquet"));
-    await sameAsLocal(s, "sales", SALES);
+    await sameAsLocal(s, azureKeySource(keyed, "az://box/sales.parquet"), SALES);
     assert.deepEqual(keyed.refusals, []);
     noSecretOnTheWire(keyed);
-    await t.addSqlBinding("parts", azureSasSource(signed, "az://box/parts/*.parquet"));
-    await sameAsLocal(t, "parts", komira.files(PARTS));
+    await sameAsLocal(t, azureSasSource(signed, "az://box/parts/*.parquet"), komira.files(PARTS));
     assert.deepEqual(signed.refusals, []);
     // A SAS travels in the query string by design; no header carries it.
     assert.ok(signed.requests.length > 0);
@@ -228,11 +225,11 @@ const WRONG: WrongCase[] = [
 ];
 
 for (const c of WRONG) {
-  test(`${c.what} is refused at bind by the store, naming the location and no secret, and binds nothing`, async () => {
+  test(`${c.what} rejects collect as the store's refusal, naming the location and no secret`, async () => {
     const fake = await c.store();
     const s = new komira.Session();
     try {
-      const e = await rejection(s.addSqlBinding("sales", c.wrong(fake as never)));
+      const e = await rejection(komira.scanParquet(c.wrong(fake as never), { session: s }).collect());
       assert.ok(e instanceof komira.KomiraError, String(e));
       // The library names a store's refusal by the store's word in its
       // message; the call's code is null, as the Python package reads it.
@@ -247,11 +244,8 @@ for (const c of WRONG) {
       }
       assert.ok(fake.refusals.length > 0);
       assert.deepEqual([...new Set(fake.refusals.map(([code]) => code))], [c.code]);
-      const unbound = await rejection(s.sql("SELECT * FROM sales"));
-      assert.ok(unbound instanceof komira.KomiraError && unbound.step === "bind", String(unbound));
       const before = fake.refusals.length;
-      await s.addSqlBinding("sales", c.right(fake as never));
-      await sameAsLocal(s, "sales", SALES);
+      await sameAsLocal(s, c.right(fake as never), SALES);
       assert.equal(fake.refusals.length, before);
     } finally {
       await s[Symbol.asyncDispose]();
@@ -263,27 +257,6 @@ for (const c of WRONG) {
 // ---- the lazy frame ----------------------------------------------------------------------
 
 const S3_OPTIONS: komira.CloudOptions = { aws_access_key_id: KEY_ID, aws_secret_access_key: SECRET, aws_region: REGION };
-
-/** The rows of `lf` in a fixed order, and its total by region: what each frame is asked. */
-async function frameAnswers(lf: komira.LazyDataFrame): Promise<unknown[]> {
-  const { col } = komira;
-  const frames = [
-    lf.sort(["region", "amount"]),
-    lf.filter(col("amount").gt(0)).groupBy("region").agg(col("amount").sum().alias("total")).sort("region"),
-  ];
-  const out = [];
-  for (const f of frames) {
-    out.push(answerOf(await (await f.collect()).toArrow()));
-  }
-  return out;
-}
-
-/** `remote` answers as `local` does, and not with no rows. */
-async function framesEqual(remote: komira.LazyDataFrame, local: komira.LazyDataFrame): Promise<void> {
-  const want = await frameAnswers(local);
-  assert.ok((want[0] as { rows: unknown[] }).rows.length > 0, "the data is empty, so it proves nothing");
-  assert.deepEqual(await frameAnswers(remote), want);
-}
 
 test("scanParquet of S3, by a files source and by cloudOptions: an object, a glob and a concat of both answer as the local files", async () => {
   const fake = await stocked(new FakeS3(KEY_ID, SECRET, REGION), "lake");

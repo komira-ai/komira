@@ -291,7 +291,7 @@ function* batchesOf(addon: ArrowAddon, result: object, schema: Schema): Generato
   }
 }
 
-// The schema of a drained `result` (an importArrowStream or sql result) and a
+// The schema of a drained `result` (an importArrowStream or planStreamRun result) and a
 // generator of its batches, which closes `result` when it ends. A refused
 // format throws UnsupportedOperation before any batch is read, with `result`
 // closed.

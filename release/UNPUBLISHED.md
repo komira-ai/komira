@@ -89,8 +89,6 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`bench_corpus`](../src/bench_corpus/) | none | every library it imports is published, and its README.md holds 1 example |
 | [`bench_data`](../src/bench_data/) | test-only | the datasets of komira's own benchmarks: their manifests, a verifier and a table generator |
 | [`bench_duckdb`](../src/bench_duckdb/) | test-only | the DuckDB comparison arm of komira's own benchmarks |
-| [`bench_q6_phases`](../src/bench_q6_phases/) | test-only | a profiling probe of the engine's phases on one benchmark query, built only for benchmark runs |
-| [`bench_runner`](../src/bench_runner/) | test-only | runs komira's own benchmarks against DuckDB and writes their result file |
 | [`broker`](../src/broker/) | depends on an unpublished library | imports `arrow`, `arrow_ipc`, `async_rt`, `column_kernels`, `objectstore`, `plan_expr`, `scan_resolver`, `scan_source` |
 | [`broker_compaction`](../src/broker_compaction/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`broker_coordinator`](../src/broker_coordinator/) | depends on an unpublished library | imports `async_rt`, `broker`, `http_core`, `http_server`, `objectstore` |
@@ -249,6 +247,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`relay_sdk`](../src/relay_sdk/) | depends on an unpublished library | imports `async_rt`, `http_auth`, `http_client`, `http_core`, `jose`, `oauth`, `relay` |
 | [`resource_gate`](../src/resource_gate/) | depends on an unpublished library | imports `async_rt`, `authz_api`, `http_core`, `http_server` |
 | [`row_format`](../src/row_format/) | depends on an unpublished library | imports `arrow`, `scan_source`, `udf` |
+| [`s3_server`](../src/s3_server/) | depends on an unpublished library | imports `async_rt`, `aws_core`, `http_core`, `http_server`, `objectstore` |
 | [`scan_planning`](../src/scan_planning/) | depends on an unpublished library | imports `arrow`, `fs`, `plan_expr` |
 | [`scan_resolver`](../src/scan_resolver/) | depends on an unpublished library | imports `arrow`, `plan_expr`, `scan_source` |
 | [`scan_source`](../src/scan_source/) | native dependency pending | owns C (native/komira_scan_source_inmem_id.c) linked through a native shared library; it is not yet the static archive a mopm package declares |

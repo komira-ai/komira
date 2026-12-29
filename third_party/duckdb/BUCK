@@ -22,7 +22,7 @@ _LICENSE_SIZE = 1072
 # Who may use the pinned DuckDB: the test-only packages of src/tests that
 # declare a sql_oracle, the Q6 phase probe's rule and the `tpch_sf1` rule of
 # src/tpch_answers (both run the benchmark's TPC-H staging, which starts this
-# binary), the `csv_oracle` of src/sdk_exec (DuckDB's answers to the read_csv
+# binary), the `csv_oracle` of src/sql_shell (DuckDB's answers to the read_csv
 # cases test_run_sql_csv holds run_sql to; test data only), and the fixtures of
 # the rule's own
 # tests in the `tests` cell. That cell exists only in komira's own checkout; a label naming it would fail to load in a
@@ -32,19 +32,15 @@ _LICENSE_SIZE = 1072
 # answers to the tables komira's Postgres reader reads (test data only).
 # `komira//src/iceberg_catalog:` loads the iceberg and avro extensions below
 # into a sql_oracle to read back the Iceberg tables that package writes, with
-# a reader that is not komira's. `komira//node:` writes the table of the SQL
-# conformance runner's fixture corpus as Parquet (node/tests/conformance).
-# `komira//python/tests:` writes DuckDB's answers to the string and window cases the
+# a reader that is not komira's. `komira//python/tests:` writes DuckDB's answers to the string and window cases the
 # Python frames are held to (`strings_oracle`, `window_answers`; test data only), and
 # the tables and committed answers of its range-join and between frame tests
 # (python/tests/range_join).
 _USERS = [
-    "komira//node:",
     "komira//python/tests:",
-    "komira//src/bench_q6_phases:",
     "komira//src/db_source_postgres:",
     "komira//src/iceberg_catalog:",
-    "komira//src/sdk_exec:",
+    "komira//src/sql_shell:",
     "komira//src/tests/...",
     "komira//src/tpch_answers:",
 ] + ([
@@ -116,7 +112,7 @@ pinned_file(
     url = "https://extensions.duckdb.org/v{}/linux_amd64/tpch.duckdb_extension.gz".format(_VERSION),
     sha256 = "51959cc795f6ea8c95cf8cc6cc4065358998ce959bf863e21ff1aa471c06bc41",
     size_bytes = 5649100,
-    visibility = ["komira//src/bench_q6_phases:", "komira//src/tpch_answers:"],
+    visibility = ["komira//src/sql_shell:", "komira//src/tpch_answers:"],
 )
 
 # The iceberg and avro extensions of this DuckDB release for linux amd64,

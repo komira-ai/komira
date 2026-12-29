@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, scanCsv, type Result } from "@komira-ai/komira";
 
 // Prints a result: a line of its column names, then a line per row, the
 // values separated by a tab.
@@ -13,26 +13,22 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
-
 writeFileSync(
   "products.csv",
   "id,name\n1,Red Widget\n2,blue widget\n3,Gadget (large)\n4,Widget Pro\n5,Gizmo\n",
 );
+const products = scanCsv("products.csv");
 
-// LIKE matches a pattern, where % is any text; it is case-sensitive.
-await print(await s.sql("SELECT id, name FROM read_csv('products.csv') WHERE name LIKE '%Widget%' ORDER BY id"));
+// str.contains with literal true matches the text itself, so ( needs no
+// escaping, and it is case-sensitive.
+await print(await products.filter(col("name").str.contains("Widget", true)).sort("id").collect());
+await print(await products.filter(col("name").str.contains("(large)", true)).sort("id").collect());
 
-// contains() matches the text itself, so ( needs no escaping.
-await print(await s.sql("SELECT id, name FROM read_csv('products.csv') WHERE contains(name, '(large)') ORDER BY id"));
+// Case-insensitive: lower the text on both sides.
+await print(await products.filter(col("name").str.toLowerCase().str.contains("widget", true)).sort("id").collect());
 
-// Case-insensitive: ILIKE.
-await print(await s.sql("SELECT id, name FROM read_csv('products.csv') WHERE name ILIKE '%widget%' ORDER BY id"));
+// str.startsWith matches the start of the text.
+await print(await products.filter(col("name").str.startsWith("Widget")).sort("id").collect());
 
-// starts_with() matches the start of the text.
-await print(await s.sql("SELECT id, name FROM read_csv('products.csv') WHERE starts_with(name, 'Widget') ORDER BY id"));
-
-// NOT LIKE keeps the rows that do not match.
-await print(await s.sql("SELECT id, name FROM read_csv('products.csv') WHERE name NOT LIKE '%Widget%' ORDER BY id"));
-
-s.close();
+// not() keeps the rows that do not match.
+await print(await products.filter(col("name").str.contains("Widget", true).not()).sort("id").collect());

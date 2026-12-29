@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, lit, scanCsv, when, type Result } from "@komira-ai/komira";
 
 // One row per name and quarter. Bo has no q2 and Cy no q3, and Cy has two q2
 // rows.
@@ -20,29 +20,31 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+const scores = scanCsv("scores.csv");
 
-// PIVOT: one column per listed quarter, one row per name. A name with no row
-// for a quarter gets NULL; max keeps the larger of Cy's two q2 scores.
-await print(await s.sql(
-  "SELECT * FROM read_csv('scores.csv') PIVOT (max(score) FOR quarter IN ('q1', 'q2', 'q3'))" +
-    " ORDER BY name",
-));
+// One aggregate over when/then/otherwise per new column, grouped by the row
+// key: a name with no row for a quarter gets NULL, and max keeps the larger of
+// Cy's two q2 scores.
+const quarter = (q: string, name: string = q) =>
+  when(col("quarter").eq(lit(q))).then(col("score")).otherwise(null).max().alias(name);
+await print(await scores.groupBy("name").agg(quarter("q1"), quarter("q2"), quarter("q3")).sort("name").collect());
 
-// sum adds Cy's two q2 scores. q4, listed but in no row, is a column of NULLs.
-await print(await s.sql(
-  "SELECT * FROM read_csv('scores.csv') PIVOT (sum(score) FOR quarter IN ('q1', 'q2', 'q3', 'q4'))" +
-    " ORDER BY name",
-));
+// sum adds Cy's two q2 scores. A sum over no value is 0 in the frame, where
+// SQL's is NULL, so a quarter with no score reads NULL by its count: q4,
+// listed but in no row, is a column of NULLs.
+const total = (q: string) => {
+  const score = when(col("quarter").eq(lit(q))).then(col("score")).otherwise(null);
+  return when(score.count().gt(0)).then(score.sum()).otherwise(null).alias(q);
+};
+await print(
+  await scores.groupBy("name").agg(total("q1"), total("q2"), total("q3"), total("q4")).sort("name").collect(),
+);
 
-// The same table by hand: one aggregate over CASE WHEN per new column,
-// grouped by the row key.
-await print(await s.sql(
-  "SELECT name," +
-    " max(CASE WHEN quarter = 'q1' THEN score END) AS q1," +
-    " max(CASE WHEN quarter = 'q2' THEN score END) AS q2," +
-    " max(CASE WHEN quarter = 'q3' THEN score END) AS q3" +
-    " FROM read_csv('scores.csv') GROUP BY name ORDER BY name",
-));
-
-s.close();
+// The same table by joins: one frame per quarter, each holding the name and
+// that quarter's score, left joined onto the names.
+let wide = scores.select("name").unique();
+for (const q of ["q1", "q2", "q3"]) {
+  const part = scores.filter(col("quarter").eq(lit(q))).groupBy("name").agg(col("score").max().alias(q));
+  wide = wide.join(part, { on: "name", how: "left" });
+}
+await print(await wide.sort("name").collect());

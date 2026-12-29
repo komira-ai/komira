@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, scanCsv, type Result } from "@komira-ai/komira";
 
 // Four small tables: orders point at customers and products, customers at
 // regions.
@@ -20,23 +20,20 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+// One join per extra table, each on a key of a table already joined.
+const joined = scanCsv("orders.csv")
+  .join(scanCsv("customers.csv"), { on: "customer_id" })
+  .join(scanCsv("products.csv"), { on: "product_id" })
+  .join(scanCsv("regions.csv"), { on: "region_id" });
 
-// One JOIN ... ON per extra table, each joined to a table already named.
-// read_csv reads each file in the query itself.
-const joins =
-  " FROM read_csv('orders.csv') AS o" +
-  " JOIN read_csv('customers.csv') AS c ON o.customer_id = c.customer_id" +
-  " JOIN read_csv('products.csv') AS p ON o.product_id = p.product_id" +
-  " JOIN read_csv('regions.csv') AS r ON c.region_id = r.region_id";
+await print(await joined.select("order_id", "name", "product", "region", "qty").sort("order_id").collect());
 
-await print(await s.sql("SELECT order_id, name, product, region, qty" + joins + " ORDER BY order_id"));
-
-// The joined rows are a table like any other: here, the units sold per
+// The joined rows are a frame like any other: here, the units sold per
 // region and product.
-await print(await s.sql(
-  "SELECT region, product, sum(qty) AS units" + joins +
-    " GROUP BY region, product ORDER BY region, product",
-));
-
-s.close();
+await print(
+  await joined
+    .groupBy(["region", "product"])
+    .agg(col("qty").sum().alias("units"))
+    .sort(["region", "product"])
+    .collect(),
+);

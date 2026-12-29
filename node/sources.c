@@ -1,32 +1,9 @@
-// The calls of the Node addon (komira_addon.c) that register, describe and
-// bind sources, render a plan and run SQL: registerParquet, parquetSchema,
-// planRender, sql, parquetSource, csvBinding and jsonBinding.
+// The calls of the Node addon (komira_addon.c) that describe sources and
+// render a plan: parquetSchema, planRender, parquetSource, csvBinding and
+// jsonBinding.
 #include "komira_addon.h"
 
 // ---- the operations ---------------------------------------------------------
-
-napi_value js_register_parquet(napi_env env, napi_callback_info info) {
-  napi_value argv[3];
-  if (!get_args(env, info, 3, argv) || !require_loaded(env)) return NULL;
-  Session *s = get_session(env, argv[0]);
-  if (s == NULL) return NULL;
-  char *name = get_cstring(env, argv[1], "name");
-  if (name == NULL) return NULL;
-  char *path = get_cstring(env, argv[2], "path");
-  if (path == NULL) {
-    free(name);
-    return NULL;
-  }
-  Job *j = new_job(env, OP_REGISTER);
-  if (j == NULL) {
-    free(name);
-    free(path);
-    return NULL;
-  }
-  j->name = name;
-  j->path = path;
-  return enqueue(env, argv[0], s, j);
-}
 
 napi_value js_parquet_schema(napi_env env, napi_callback_info info) {
   napi_value argv[2];
@@ -71,28 +48,6 @@ napi_value js_plan_render(napi_env env, napi_callback_info info) {
   }
   if (length > 0) memcpy(j->plan, data, length);
   j->plan_len = (uint64_t)length;
-  return enqueue(env, argv[0], s, j);
-}
-
-napi_value js_sql(napi_env env, napi_callback_info info) {
-  napi_value argv[2];
-  if (!get_args(env, info, 2, argv) || !require_loaded(env)) return NULL;
-  Session *s = get_session(env, argv[0]);
-  if (s == NULL) return NULL;
-  if (g_api.sql_stream == NULL) {
-    char msg[4096 + 160];  // the library's path and the versions
-    snprintf(msg, sizeof msg, "komira_sql_stream needs libkomira ABI version %d.3; the library at %s is %d.%d",
-             ABI_MAJOR, g_api.path, (int)(g_api.version / 1000), (int)(g_api.version % 1000));
-    return fail(env, "KOMIRA_ABI_TOO_OLD", msg);
-  }
-  char *sql = get_cstring(env, argv[1], "the query");
-  if (sql == NULL) return NULL;
-  Job *j = new_job(env, OP_SQL);
-  if (j == NULL) {
-    free(sql);
-    return NULL;
-  }
-  j->sql = sql;
   return enqueue(env, argv[0], s, j);
 }
 
