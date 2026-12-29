@@ -10,11 +10,17 @@
 # fails there; a store that drives the reactor its caller passes in does not.
 #
 # The task resolves through `LiveConjurAuthSource`, so both requests the
-# package sends (the authn POST and the variable GET) run on the worker.
+# package sends (the authn POST and the variable GET) run on the worker. The
+# scripted connector answers at once and never waits for readiness, so the
+# step hands the store a reactor of the mock backend, which holds no
+# descriptor (as http_client's scripted tests do); the runtime named is the
+# one the task runs on.
 # =============================================================================
 
 from std.testing import assert_equal, assert_false
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
 from async_rt.runtime.nested_runtime import thread_drives_runtime
 from async_rt.work_stealing.runtime import (
     WorkStealingConfig,
@@ -97,11 +103,17 @@ struct _Resolve(StealableTask):
                 String("not on a marked worker")
             )
         try:
+            var reactor = Reactor[NoopSink](
+                NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK
+            )
             var store = _store()
-            var value = store.resolve(self.secret_ref)
+            var value = store.resolve[_Runtime](self.secret_ref, reactor)
             return TaskStep[SecretValue].done(value^)
         except e:
             return TaskStep[SecretValue].error(String(e))
+
+
+comptime _Runtime = WorkStealingRuntime[_Resolve]
 
 
 def test_resolve_from_a_work_stealing_task_raises_no_nested_runtime_error() raises:
@@ -109,7 +121,7 @@ def test_resolve_from_a_work_stealing_task_raises_no_nested_runtime_error() rais
     thread, through the live authn POST and the variable GET, and finishes
     DONE with the secret's bytes: neither request starts a runtime on the
     worker. The thread that spawns and joins is not marked."""
-    var rt = WorkStealingRuntime[_Resolve](
+    var rt = _Runtime(
         WorkStealingConfig(
             blocking_queue=1,
             blocking_threads=1,
