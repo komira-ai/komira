@@ -6,8 +6,8 @@
 //!
 //!   buck2 run komira//tools/build/gen:regen -- [--buck2 <path>] <target>...
 //!
-//! A <target> is a generated library (`komira//src/aws_sqs:aws_sqs`),
-//! a package (`komira//src/gcp_firestore:`, every generated library of it),
+//! A <target> is a generated library (`komira//src/crm_proto:komira_crm_proto_generated`),
+//! a package (`komira//src/proto_codec:`, every generated library of it),
 //! or `all` (every one in the cell `komira` that commits its sources; those of the cell
 //! `tests` have to be named). For each library regen
 //!
