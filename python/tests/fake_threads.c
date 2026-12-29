@@ -29,8 +29,8 @@
 // the tests of a frame's terminal cancelled and watched through one (test_frame_cancel.py).
 // Each handle has a number, in the order made, and its making, cancel and
 // free are journaled (`r<n> new`, `r<n> cancel`, `r<n> free`); a call on a
-// freed handle is counted as an overlap. komira_sql_stream_run, which the
-// loader requires of a 1.6 library, takes a command as its text, and
+// freed handle is counted as an overlap. komira_sql_stream_run, a call of a
+// 1.6 library the package does not bind, takes a command as its text, and
 // komira_plan_stream_run (below) takes the same commands from the plan's
 // bytes:
 //   hold:<k>           enter gate k, wait until it is opened or the run is
@@ -364,8 +364,8 @@ EXPORT void *komira_ctx_new_with_options(int64_t worker_count, int64_t memory_bu
 
 #define QUERY_CANCELLED_TEXT "QUERY_CANCELLED: execute: the stand-in's run was cancelled"
 
-// The registration calls of ABI 1.5, which the loader requires of a 1.6
-// library: they take their command from the table name, as
+// The registration calls of ABI 1.5, which a 1.6 library has and the package
+// does not bind: they take their command from the table name, as
 // komira_register_parquet does.
 EXPORT int32_t komira_register_csv(void *ctx, const char *name, const char *path, uint8_t delimiter,
                                    int32_t header, int32_t all_varchar) {

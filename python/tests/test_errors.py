@@ -29,8 +29,10 @@
   credential refusal a CredentialsError;
 - every class is a KomiraError and a name of `komira.__all__`.
 
-The rows of the table that name the SQL front end (SQL_ROWS, check_sql_rows)
-are the classes ParseError and BindError, which the package still has.
+The codes of the SQL front end (SQL_CODES) name no class: the package takes no
+SQL text, so a refusal with one of them, or with no code at the parse or bind
+step, is a plain KomiraError that keeps its code and step (check_sql_codes,
+check_sql_refusals).
 
     test_errors.py --lib-dir <dir> --runtime-dir <dir>
 
@@ -123,11 +125,15 @@ TABLE = {
     ],
 }
 
-# The rows of the two classes of the SQL front end.
-SQL_ROWS = {
-    "ParseError": ["SQL_SYNTAX_ERROR"],
-    "BindError": ["SQL_BIND_ERROR", "BIND_NAME_UNBOUND", "BIND_NOT_A_CATALOG", "BIND_SCOPE_NOT_A_TABLE", "BIND_VIEW_NOT_A_QUERY"],
-}
+# The codes of the SQL front end, which name no class.
+SQL_CODES = [
+    "BIND_NAME_UNBOUND",
+    "BIND_NOT_A_CATALOG",
+    "BIND_SCOPE_NOT_A_TABLE",
+    "BIND_VIEW_NOT_A_QUERY",
+    "SQL_BIND_ERROR",
+    "SQL_SYNTAX_ERROR",
+]
 
 STEP_NAMES = {PARSE: "parse", BIND: "bind", OPTIMIZE: "optimize", LOWER: "lower", EXECUTE: "execute"}
 
@@ -161,7 +167,7 @@ def check_classes():
         assert name in komira.__all__, name
         assert getattr(komira, name) is cls, name
     assert "KomiraError" in komira.__all__
-    assert set(_errors._CODE_CLASSES) == {code for rows in (TABLE, SQL_ROWS) for codes in rows.values() for code in codes}
+    assert set(_errors._CODE_CLASSES) == {code for codes in TABLE.values() for code in codes}
     # The function the loader calls, without a library.
     assert _errors.error_class(-3, None, "lower") is komira.KomiraError
     assert _errors.error_class(-3, None, None, komira.CredentialsError) is komira.CredentialsError
@@ -169,21 +175,23 @@ def check_classes():
     e = komira.KomiraError("m")
     assert (e.status, e.code, e.step) == (None, None, None)
     assert issubclass(komira.DatabaseError, ValueError)
-    check_sql_rows()
+    check_sql_codes()
     check_stream_failures()
 
 
-def check_sql_rows():
-    """The two classes of the SQL front end: ParseError and BindError, chosen
-    by their codes or, with no code, by the parse and bind steps."""
-    for name in SQL_ROWS:
-        cls = getattr(_errors, name)
-        assert issubclass(cls, komira.KomiraError), name
-        assert name in komira.__all__, name
-        assert getattr(komira, name) is cls, name
-    assert _errors.error_class(-3, "SQL_SYNTAX_ERROR", "bind") is komira.ParseError
-    assert _errors.error_class(-3, None, "parse") is komira.ParseError
-    assert _errors.error_class(-3, None, "bind", komira.CredentialsError) is komira.BindError
+def check_sql_codes():
+    """The codes of the SQL front end, and the parse and bind steps with no
+    code, pick no class: a refusal with one is a KomiraError, or the call's own
+    class when it has one."""
+    for name in ("BindError", "ParseError"):
+        assert not hasattr(_errors, name), name
+        assert name not in komira.__all__, name
+    for code in SQL_CODES:
+        assert code not in _errors._CODE_CLASSES, code
+        assert _errors.error_class(-3, code, "bind") is komira.KomiraError, code
+    assert _errors.error_class(-3, None, "parse") is komira.KomiraError
+    assert _errors.error_class(-3, None, "bind") is komira.KomiraError
+    assert _errors.error_class(-3, None, "bind", komira.CredentialsError) is komira.CredentialsError
 
 
 def check_stream_failures():
@@ -296,21 +304,19 @@ def check_v1_12(native):
 
 
 def check_sql_refusals(native, ctx):
-    """The refusals the classes of the SQL front end answer."""
-    for code in SQL_ROWS["ParseError"]:
+    """A refusal with a code of the SQL front end, or with no code at the parse
+    or bind step, is a plain KomiraError that keeps its code and step."""
+    for code in SQL_CODES:
         e = refusal(native, ctx, -3, 0, code)
-        assert type(e) is komira.ParseError and (e.code, e.step) == (code, None), repr(e)
-    for code in SQL_ROWS["BindError"]:
-        e = refusal(native, ctx, -3, 0, code)
-        assert type(e) is komira.BindError and (e.code, e.step) == (code, None), repr(e)
+        assert type(e) is komira.KomiraError and (e.code, e.step) == (code, None), repr(e)
     e = refusal(native, ctx, -3, LOWER, "SQL_SYNTAX_ERROR")
-    assert type(e) is komira.ParseError and e.step == "lower", repr(e)
+    assert type(e) is komira.KomiraError and e.step == "lower", repr(e)
     e = refusal(native, ctx, -3, PARSE)
-    assert type(e) is komira.ParseError and (e.code, e.step) == (None, "parse"), repr(e)
+    assert type(e) is komira.KomiraError and (e.code, e.step) == (None, "parse"), repr(e)
     e = refusal(native, ctx, -3, BIND)
-    assert type(e) is komira.BindError and (e.code, e.step) == (None, "bind"), repr(e)
+    assert type(e) is komira.KomiraError and (e.code, e.step) == (None, "bind"), repr(e)
     e = refusal(native, ctx, -3, 9, "SQL_SYNTAX_ERROR")
-    assert type(e) is komira.ParseError and (e.code, e.step) == ("SQL_SYNTAX_ERROR", None), repr(e)
+    assert type(e) is komira.KomiraError and (e.code, e.step) == ("SQL_SYNTAX_ERROR", None), repr(e)
 
 
 def check_v1_3(native):

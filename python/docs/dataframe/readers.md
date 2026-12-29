@@ -39,7 +39,8 @@ its own, so two reads of one location concat into one frame. `scan_parquet` of
 a source takes `hive_partitioning=None` only. The library reads the schema,
 and lists a glob, when the reader is called, and a refusal is the library's
 named error (`CredentialsError`, `StorageError`,
-`UnsupportedOperation` for an `https://` location, `BindError`). `read_csv`,
+`UnsupportedOperation` for an `https://` location, and `KomiraError` with step
+`bind` for any other). `read_csv`,
 `read_json`, `komira.pl.scan_csv` and `scan_ndjson` read a source of a local
 path as that path, and refuse one of an object store with `UnsupportedOperation`
 (code `BIND_SOURCE_UNSUPPORTED`) before any call of the library: the engine
@@ -53,10 +54,9 @@ files read as one frame in sorted order of their paths, or a folder, whose
 `.parquet` files below it do; the `key=value` folders of their paths (any
 folder of the path) are columns after the
 files' own when every file has the same keys. A glob that
-matches nothing raises `BindError` naming it (`PARQUET_GLOB_NO_MATCH`). Each takes
+matches nothing raises `KomiraError` naming it (`PARQUET_GLOB_NO_MATCH`). Each takes
 `session=`, the session the frame runs on; without it, the process's
-default session, made by the first reader called without one. No table name
-is registered. pandas' chunked reading, `read_csv(path, chunksize=n)` or
+default session, made by the first reader called without one. pandas' chunked reading, `read_csv(path, chunksize=n)` or
 `iterator=True`, raises `UnsupportedOperation` by name: chunked reading waits
 for the engine to hand out batches as it makes them.
 
@@ -87,7 +87,7 @@ file's order, not the list's, as pandas' `read_orc` does; a name the file lacks 
 pandas' `dtype_backend` and `filesystem` raise `UnsupportedOperation`. A column is read if it is a
 boolean, an integer of 8 to 64 bits, a float32 or float64, a string or a date; a file with another
 column (a timestamp, decimal, binary, list, map or struct), a Hive ACID file and a glob raise
-`UnsupportedOperation`, and a missing file and a file that is not ORC raise `BindError`, each with the
+`UnsupportedOperation`, and a missing file and a file that is not ORC raise `KomiraError`, each with the
 engine's message naming the file. An ORC object on a store is not read yet (`STORAGE_URL_REFUSED`).
 The file is read again when the frame runs. It needs libkomira ABI 1.16.
 

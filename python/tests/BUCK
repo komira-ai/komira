@@ -49,8 +49,8 @@ _ON = {p["suffix"]: ({"python": p["python"]} if p["suffix"] else {}) for p in PY
 # one on macOS, where python_binding_test stages the `libkomira.so` names below
 # as `libkomira.dylib`, the name the loader opens there. The loader must refuse a library
 # of ABI major 2, of major 0 (version 0.999), one reporting -1, one without
-# komira_abi_version and a 1.1 one without komira_register_parquet; it must
-# load a 1.0 one (without the calls 1.1 and 1.2 added), a 1.3 one and a 1.7 one
+# komira_abi_version and a 1.1 one without komira_parquet_schema; it must
+# bind a 1.1 one without komira_register_parquet, a SQL call, and load a 1.0 one (without the calls 1.1 and 1.2 added), a 1.3 one and a 1.7 one
 # (which also answers the last error's code and step). `fake_modes`
 # (version 1.1) answers each call by the mode its register_parquet name set,
 # for the error path, the two-call protocol and the output calls. `fake_store`
@@ -85,6 +85,14 @@ c_shared_lib(
     srcs = ["fake_libkomira.c"],
     copts = ["-DFAKE_OMIT_ABI_VERSION"],
     out = "libkomira_fake_no_abi_version.so",
+)
+
+c_shared_lib(
+    name = "fake_no_parquet_schema",
+    target_os = True,
+    srcs = ["fake_libkomira.c"],
+    copts = ["-DFAKE_OMIT_PARQUET_SCHEMA"],
+    out = "libkomira_fake_no_parquet_schema.so",
 )
 
 c_shared_lib(
@@ -204,7 +212,7 @@ _FAKE_RUNTIME = [
 
 # Importing loads nothing; the hooks run before the library is opened; the
 # refusals of load (no library, another ABI major, a missing symbol, another
-# file once loaded); then the real library: its version and its schema,
+# file once loaded); a library without a SQL call binds; then the real library: its version and its schema,
 # binding and plan-text calls, with an engine refusal and its last error.
 [python_binding_test(
     name = "load_test" + p["suffix"],
@@ -212,6 +220,7 @@ _FAKE_RUNTIME = [
     data = {
         "fake_negative/libkomira.so": ":fake_negative",
         "fake_no_abi_version/libkomira.so": ":fake_no_abi_version",
+        "fake_no_parquet_schema/libkomira.so": ":fake_no_parquet_schema",
         "fake_no_register/libkomira.so": ":fake_no_register",
         "fake_v0/libkomira.so": ":fake_v0",
         "fake_v2/libkomira.so": ":fake_v2",
@@ -330,10 +339,10 @@ _ISA_FIXTURES = [
 ) for p in PYTHONS]
 
 # Any minor of ABI 1 loads: 1.0, whose 1.1, 1.2 and 1.3 calls raise when used
-# (read_parquet among them), and 1.3, which seals a credential and fills a
-# stand-in stream; on both the plan call of 1.8, the 1.5 registration calls,
-# the 1.13 Arrow IPC binding (read_feather) and the 1.16 ORC binding (read_orc)
-# raise when used.
+# (read_parquet among them), and 1.3, which seals a credential and whose SQL
+# call the package does not bind; the loader requires none of the library's
+# SQL calls; on both the plan call of 1.8, the 1.13 Arrow IPC binding
+# (read_feather) and the 1.16 ORC binding (read_orc) raise when used.
 [python_binding_test(
     name = "minor0_test" + p["suffix"],
     src = "test_minor.py",
@@ -1874,11 +1883,10 @@ export_file(
 )
 
 # The driver of the common-task examples (run_task_example.py), which the
-# Python tree (python/docs/tasks/BUCK) and the SQL tree
-# (python/docs/sql_tasks/BUCK) both run.
+# Python tree (python/docs/tasks/BUCK) runs.
 export_file(
     name = "run_task_example.py",
-    visibility = ["komira//python/docs/sql_tasks:", "komira//python/docs/tasks:"],
+    visibility = ["komira//python/docs/tasks:"],
 )
 
 # The fixtures its refusing cases run (python/docs/tasks/BUCK): the wrong
@@ -1899,20 +1907,6 @@ export_file(
     "fixtures/task_probe_other_error.txt",
 ]]
 
-# The same for the SQL tree (python/docs/sql_tasks/BUCK): the wrong expected
-# output they hold rank 75's example to, an example over a table that does not
-# exist, and probes that run to the end or fail with another message than
-# their recorded one.
-[export_file(
-    name = f,
-    visibility = ["komira//python/docs/sql_tasks:"],
-) for f in [
-    "fixtures/sql_task_example_fails.sql",
-    "fixtures/sql_task_probe_fails.sql",
-    "fixtures/sql_task_probe_other_error.txt",
-    "fixtures/sql_task_probe_runs.sql",
-    "fixtures/sql_task_wrong_expected_output.txt",
-]]
 
 # The komira/python UDF runtime (src/udf_python) behind a ctypes host of its C
 # ABI (udf_host.py), on the two minors that have a pinned pyarrow: CPython 3.13

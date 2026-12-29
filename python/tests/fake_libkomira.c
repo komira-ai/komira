@@ -17,9 +17,10 @@
 //   a library of another major version must be refused, any minor accepted.
 // - FAKE_ABI_1_0 leaves out the five calls ABI 1.1 added, as a 1.0 library
 //   would: it must load, and those calls must raise when used.
-// - FAKE_OMIT_REGISTER leaves out komira_register_parquet, and
+// - FAKE_OMIT_PARQUET_SCHEMA leaves out komira_parquet_schema, and
 //   FAKE_OMIT_ABI_VERSION leaves out komira_abi_version: the loader must
-//   refuse each by the symbol's name.
+//   refuse each by the symbol's name. FAKE_OMIT_REGISTER leaves out
+//   komira_register_parquet, a SQL call: the loader must bind it all the same.
 // - Otherwise komira_register_parquet takes its `name` as the mode of every
 //   later call and answers by it, so one library drives each case of the
 //   two-call protocol and of the error path (see komira_last_error below):
@@ -160,11 +161,13 @@ static int32_t answer(const char *text, uint8_t *b, uint64_t cap, uint64_t *n) {
 
 static char out[512];
 
+#ifndef FAKE_OMIT_PARQUET_SCHEMA
 EXPORT int32_t komira_parquet_schema(void *ctx, const char *path, uint8_t *b, uint64_t cap, uint64_t *n) {
   (void)ctx;
   snprintf(out, sizeof out, "parquet:%s", path);
   return answer(out, b, cap, n);
 }
+#endif
 
 // How many times komira_csv_binding and komira_csv_binding_with_skip were
 // called: a test reads it to see that a refused argument reached neither.
@@ -540,8 +543,9 @@ EXPORT void komira_fake_options(int64_t *out) { memcpy(out, options, sizeof opti
 #endif
 
 #if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 5
-// ABI 1.5: komira_register_csv and komira_register_json, which a loader of
-// that minor requires; like komira_register_parquet, the name sets the mode.
+// ABI 1.5: komira_register_csv and komira_register_json, which a library of
+// that minor has and the package does not bind; like komira_register_parquet,
+// the name sets the mode.
 EXPORT int32_t komira_register_csv(void *ctx, const char *name, const char *path, uint8_t delimiter,
                                    int32_t has_header, int32_t all_varchar) {
   (void)ctx;
@@ -562,8 +566,8 @@ EXPORT int32_t komira_register_json(void *ctx, const char *name, const char *pat
 #endif
 
 #if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 6
-// ABI 1.6: the run handle calls and komira_sql_stream_run, which a loader of
-// that minor requires. A handle is a cancel flag and a progress of 0 of 0
+// ABI 1.6: the run handle calls, which a loader of that minor requires, and
+// komira_sql_stream_run, which it does not bind. A handle is a cancel flag and a progress of 0 of 0
 // segments; komira_sql_stream_run answers as komira_sql_stream does and never
 // reads the flag, so a run here is never cancelled.
 typedef struct {
@@ -611,8 +615,8 @@ EXPORT int32_t komira_last_error_step(void *ctx) {
 #endif
 
 #if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 8
-// ABI 1.8 to 1.11: the calls a loader of those minors requires, answering by
-// the mode as the registration calls do.
+// ABI 1.8 to 1.11: the calls of those minors, answering by the mode as the
+// registration calls do.
 
 // The command of a plan: the bytes between the first two `@@` of `plan`,
 // NUL-terminated in `cmd`; whether the plan has one.
