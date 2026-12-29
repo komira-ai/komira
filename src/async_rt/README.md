@@ -41,9 +41,7 @@ async code is built from, in one package:
   for a service that shares its host
   ([design](https://github.com/komira-ai/komira/blob/main/docs/design/work_stealing_runtime.md)); its tasks
   (`StealableTask`, `TaskRef`, `Notified`, `HandlerTask` for a `SuspendableHandler`),
-  the waits a task parks on (`TaskJoin`, `task_channel`, `TaskNotify`,
-  `TaskMutex`), queues (`LocalQueue`, `Stealer`, `GlobalQueue`) and
-  `WorkStealingMetrics`.
+  queues (`LocalQueue`, `Stealer`, `GlobalQueue`) and `WorkStealingMetrics`.
 - `errors`: `IoError`, `AsyncError`, `CancelledError`, `TimeoutError`,
   `ChannelClosed`.
 
