@@ -27,7 +27,10 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #                            never raises and is named exactly once per call.
 #   test_token_transport     `HttpTokenTransport` on the wire and what it
 #                            raises, and the production composition over https
-#                            on scripted connectors: token, then publish.
+#                            on scripted connectors: token, then publish; the
+#                            same composition built and called by a task on
+#                            `WorkStealingRuntime` ends DONE, with no
+#                            `NestedRuntimeError`.
 mojo_library(
     name = "notify_client",
     srcs = glob(["*.mojo"]),
