@@ -16,6 +16,9 @@ mojo_library(
         "//src/http_core:http_core",
         "//src/secret_store:secret_store",
     ],
-    test_srcs = ["tests/test_conjur_secret_store.mojo"],
+    test_srcs = [
+        "tests/test_conjur_on_work_stealing.mojo",
+        "tests/test_conjur_secret_store.mojo",
+    ],
     visibility = ["PUBLIC"],
 )
