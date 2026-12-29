@@ -52,9 +52,9 @@ def _iso_batch() raises -> RecordBatch:
 
 
 def _bad_batch() raises -> RecordBatch:
-    """'2026-09-15', 'not a date', '2026-02-30', NULL."""
+    """'2026-09-15', 'not a date', '2027-02-30', NULL."""
     return _text_batch(
-        [String("2026-09-15"), String("not a date"), String("2026-02-30"), String("")],
+        [String("2026-09-15"), String("not a date"), String("2027-02-30"), String("")],
         [True, True, True, False],
     )
 
@@ -105,14 +105,14 @@ def test_strict_cast_raises_duckdbs_error_and_try_cast_nulls_the_row() raises:
         _error_of(Expr.cast_to_arrow(Expr.col_ref("s"), ArrowType.DATE32), _bad_batch()),
         "Conversion Error: invalid date field format: \"not a date\", expected format is (YYYY-MM-DD)",
     )
-    var feb30 = _text_batch([String("2026-02-30")], [True])
+    var feb30 = _text_batch([String("2027-02-30")], [True])
     assert_equal(
         _error_of(Expr.cast_to_arrow(Expr.col_ref("s"), ArrowType.DATE32), feb30),
-        "Conversion Error: date field value out of range: \"2026-02-30\"",
+        "Conversion Error: date field value out of range: \"2027-02-30\"",
     )
     assert_equal(
         _error_of(Expr.cast_to_arrow(Expr.col_ref("s"), ArrowType.TIMESTAMP_US), feb30),
-        "Conversion Error: timestamp field value out of range: \"2026-02-30\"",
+        "Conversion Error: timestamp field value out of range: \"2027-02-30\"",
     )
     var d = _eval_column_expr(_try_cast(ArrowType.DATE32), _bad_batch())
     assert_true(d.arrow_type == ArrowType.DATE32)
@@ -176,7 +176,7 @@ def _strptime(op: UInt8, var fmt: Expr) -> Expr:
 def test_strptime_parses_by_format_into_timestamp_us() raises:
     """`strptime(s, '%m/%d/%Y')` is a TIMESTAMP_US column; NULL stays NULL."""
     var batch = _text_batch(
-        [String("09/15/2026"), String(""), String("9/5/2026")], [True, False, True]
+        [String("09/15/2026"), String(""), String("9/5/2027")], [True, False, True]
     )
     var out = _eval_column_expr(
         _strptime(STRFNN_STRPTIME, Expr.literal(ScalarValue.from_string("%m/%d/%Y"))), batch
@@ -185,17 +185,17 @@ def test_strptime_parses_by_format_into_timestamp_us() raises:
     var a = out.as_primitive[DType.int64]()
     assert_equal(a.get(0), Int64(1789430400000000))
     assert_true(a.is_null(1))
-    assert_equal(a.get(2), Int64(1788566400000000))
+    assert_equal(a.get(2), Int64(1820102400000000))
 
 
 def test_strptime_raises_and_try_strptime_nulls_a_row_that_does_not_match() raises:
-    """'13/01/2026' has no month 13: strptime raises DuckDB's message,
+    """'13/01/2027' has no month 13: strptime raises DuckDB's message,
     try_strptime answers NULL for it and keeps the matching row."""
-    var batch = _text_batch([String("09/15/2026"), String("13/01/2026")], [True, True])
+    var batch = _text_batch([String("09/15/2026"), String("13/01/2027")], [True, True])
     assert_equal(
         _error_of(_strptime(STRFNN_STRPTIME, Expr.literal(ScalarValue.from_string("%m/%d/%Y"))), batch),
-        "Invalid Input Error: Could not parse string \"13/01/2026\" according to"
-        " format specifier \"%m/%d/%Y\"\n13/01/2026\n^\nError: Month out of"
+        "Invalid Input Error: Could not parse string \"13/01/2027\" according to"
+        " format specifier \"%m/%d/%Y\"\n13/01/2027\n^\nError: Month out of"
         " range, expected a value between 1 and 12",
     )
     var out = _eval_column_expr(

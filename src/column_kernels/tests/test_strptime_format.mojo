@@ -57,8 +57,8 @@ def _compile_error(fmt: String) raises -> String:
 def test_strptime_directive_values_1() raises:
     """Directive by directive, the TIMESTAMP DuckDB answers."""
     _ok(String("09/15/2026"), String("%m/%d/%Y"), 1789430400000000)
-    _ok(String("9/5/2026"), String("%m/%d/%Y"), 1788566400000000)
-    _ok(String("9/5/2026"), String("%-m/%-d/%Y"), 1788566400000000)
+    _ok(String("9/5/2027"), String("%m/%d/%Y"), 1820102400000000)
+    _ok(String("9/5/2027"), String("%-m/%-d/%Y"), 1820102400000000)
     _ok(String("15 Sep 2026"), String("%d %b %Y"), 1789430400000000)
     _ok(String("15 sep 2026"), String("%d %h %Y"), 1789430400000000)
     _ok(String("15 SEPTEMBER 2026"), String("%d %B %Y"), 1789430400000000)
@@ -164,8 +164,8 @@ def test_strptime_mismatch_errors_3() raises:
     _bad(String("   "), String("%Y"), String("Invalid Input Error: Could not parse string \"   \" according to format specifier \"%Y\"\n   \n^\nError: Expected a number"))
     _bad(String("epochs"), String("%Y"), String("Invalid Input Error: Could not parse string \"epochs\" according to format specifier \"%Y\"\nepochs\n     ^\nError: Special timestamp did not match: trailing characters"))
     _bad(String("20261"), String("%Y"), String("Invalid Input Error: Could not parse string \"20261\" according to format specifier \"%Y\"\n20261\n    ^\nError: Full specifier did not match: trailing characters"))
-    _bad(String("2026-02-30"), String("%Y-%m-%d"), String("Conversion Error: Date out of range: 2026-2-30"))
-    _bad(String("2026-02-29"), String("%Y-%m-%d"), String("Conversion Error: Date out of range: 2026-2-29"))
+    _bad(String("2027-02-30"), String("%Y-%m-%d"), String("Conversion Error: Date out of range: 2027-2-30"))
+    _bad(String("2027-02-29"), String("%Y-%m-%d"), String("Conversion Error: Date out of range: 2027-2-29"))
     _bad(String("2026-13-01"), String("%Y-%m-%d"), String("Invalid Input Error: Could not parse string \"2026-13-01\" according to format specifier \"%Y-%m-%d\"\n2026-13-01\n     ^\nError: Month out of range, expected a value between 1 and 12"))
     _bad(String("2026-00-01"), String("%Y-%m-%d"), String("Invalid Input Error: Could not parse string \"2026-00-01\" according to format specifier \"%Y-%m-%d\"\n2026-00-01\n     ^\nError: Month out of range, expected a value between 1 and 12"))
     _bad(String("2026-01-32"), String("%Y-%m-%d"), String("Invalid Input Error: Could not parse string \"2026-01-32\" according to format specifier \"%Y-%m-%d\"\n2026-01-32\n        ^\nError: Day out of range, expected a value between 1 and 31"))
@@ -287,7 +287,7 @@ def test_column_null_in_null_out() raises:
     values."""
     var f = compile_strptime_format("%m/%d/%Y")
     var sa = StringArray.from_strings_with_validity(
-        [String("09/15/2026"), String(""), String("13/01/2026")], [True, False, True]
+        [String("09/15/2026"), String(""), String("13/01/2027")], [True, False, True]
     )
     var t = strptime_column(sa, f, True)
     assert_equal(t.null_count, 2)

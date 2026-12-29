@@ -62,9 +62,9 @@ def test_date_cast_grammar_1() raises:
     _date(String("2026 09 15"), TP_OK, 20711)
     _date(String("2026\\09\\15"), TP_OK, 20711)
     _date(String("2026-09/15"), TP_FORMAT, 0)
-    _date(String("2026-02-30"), TP_RANGE, 0)
+    _date(String("2027-02-30"), TP_RANGE, 0)
     _date(String("2028-02-29"), TP_OK, 21243)
-    _date(String("2026-02-29"), TP_RANGE, 0)
+    _date(String("2027-02-29"), TP_RANGE, 0)
     _date(String("2026-09-15 10:11:12"), TP_OK, 20711)
     _date(String("2026-09-15T10:11"), TP_OK, 20711)
     _date(String("15 Sep 2026"), TP_FORMAT, 0)
@@ -100,7 +100,7 @@ def test_date_cast_grammar_3() raises:
     _date(String("2026-09-15  "), TP_OK, 20711)
     _date(String("+2026-09-15"), TP_FORMAT, 0)
     _date(String("2026-09-00"), TP_RANGE, 0)
-    _date(String("2026-04-31"), TP_RANGE, 0)
+    _date(String("2027-04-31"), TP_RANGE, 0)
     _date(String("2100-02-29"), TP_RANGE, 0)
     _date(String("2400-02-29"), TP_OK, 157113)
     _date(String("\t2026-09-15\n"), TP_OK, 20711)
@@ -170,7 +170,7 @@ def test_timestamp_cast_grammar_3() raises:
     """CAST(<text> AS TIMESTAMP): value or outcome class, case by case."""
     _ts(String("2026-09-15x10:11"), TP_FORMAT, 0)
     _ts(String("epoch"), TP_OK, 0)
-    _ts(String("2026-02-30 10:00"), TP_RANGE, 0)
+    _ts(String("2027-02-30 10:00"), TP_RANGE, 0)
     _ts(String("2026-09-15 100:00"), TP_RANGE, 0)
     _ts(String("2026-09-15 10:11:12Z "), TP_OK, 1789467072000000)
     _ts(String("2026-09-15 10:11:12Zx"), TP_FORMAT, 0)
@@ -203,7 +203,7 @@ def test_timestamp_cast_grammar_4() raises:
 def test_strict_cast_raises_duckdbs_message() raises:
     """A strict CAST raises DuckDB's exact text for each failure class."""
     assert_equal(_date_error(String("2026-09/15")), String("Conversion Error: invalid date field format: \"2026-09/15\", expected format is (YYYY-MM-DD)"))
-    assert_equal(_date_error(String("2026-02-30")), String("Conversion Error: date field value out of range: \"2026-02-30\""))
+    assert_equal(_date_error(String("2027-02-30")), String("Conversion Error: date field value out of range: \"2027-02-30\""))
     assert_equal(_ts_error(String("2026-09-15 10")), String("Conversion Error: invalid timestamp field format: \"2026-09-15 10\", expected format is (YYYY-MM-DD HH:MM:SS[.US][±HH[:MM[:SS]]| ZONE])"))
     assert_equal(_ts_error(String("2026-09-15 24:00:01")), String("Conversion Error: timestamp field value out of range: \"2026-09-15 24:00:01\""))
     assert_equal(_ts_error(String("2026-09-15 10:11:12 Europe/Berlin")), String("Conversion Error: timestamp field value \"2026-09-15 10:11:12 Europe/Berlin\" has a timestamp that is not UTC.\nUse the TIMESTAMPTZ type with the ICU extension loaded to handle non-UTC timestamps."))
@@ -246,7 +246,7 @@ def test_column_null_in_null_out_and_try_nulls_bad_rows() raises:
     """NULL in gives NULL out in both modes; under TRY a row that does not
     parse (bad text, Feb 30) is NULL and the good rows keep their values."""
     var sa = StringArray.from_strings_with_validity(
-        [String("2026-09-15"), String(""), String("not a date"), String("2026-02-30"), String("2028-02-29")],
+        [String("2026-09-15"), String(""), String("not a date"), String("2027-02-30"), String("2028-02-29")],
         [True, False, True, True, True],
     )
     var d = cast_string_to_date32(sa, True)

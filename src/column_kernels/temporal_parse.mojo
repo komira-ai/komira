@@ -338,7 +338,7 @@ def parse_date_text(b: Span[UInt8, _]) -> TemporalParse:
     """`CAST(<text> AS DATE)`: days since the Unix epoch, or why not.
 
         '2026-09-15'           -> 20711      ' 2026-9-5 '   -> 20701
-        '2026/09/15'           -> 20711      '2026-02-30'   -> TP_RANGE
+        '2026/09/15'           -> 20711      '2027-02-30'   -> TP_RANGE
         '2026-09-15 10:11:12'  -> 20711      '15 Sep 2026'  -> TP_FORMAT
         '-2044-03-15'          -> -1466010   'infinity'     -> TP_INFINITE
     """
