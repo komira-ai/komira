@@ -27,6 +27,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library", "mojo_shared_lib")
 # (komira_test_oracle) and converts it by value to canonical text under a
 # given schema and policy.
 #
+# README.md is about door_ffi.mojo; its example runs as `[tests][readme]`.
+#
 # The welded tests, and the defect each one catches:
 #   test_render       a cell spelling per type; NULL taken from validity for
 #                     every type; the string `\N` against NULL; a type canon

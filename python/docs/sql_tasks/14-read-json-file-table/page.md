@@ -2,13 +2,12 @@
 
 Read a JSON Lines file (one object per line) as a table with `read_json('file.jsonl')` in the `FROM` clause, then query it like any other table.
 
-The statements are [example.sql](example.sql). komira's tests run them with `run_sql.py` against the built wheel and with `run_sql.ts` against the built npm package, and hold what each prints to [expected_output.txt](expected_output.txt), byte for byte.
+The statements are [example.sql](example.sql). komira's tests run them with `run_sql.py` against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 To run the statements:
 
 1. Save [example.sql](example.sql) in an empty folder.
 2. Python: run `pip install komira`, save [run_sql.py](../run_sql.py) in that folder, and run `python run_sql.py` there.
-3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (`run_sql.ts` uses top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save [run_sql.ts](../../../../node/docs/run_sql.ts) in that folder, and run `node run_sql.ts` there.
 
 ## Notes
 
@@ -19,7 +18,7 @@ To run the statements:
 - A file that is one JSON array of records (`[{...}, {...}]`) is read too: `read_json('file', format='auto')` (the default) reads a file whose first non-blank character is `[` as an array and any other as JSON Lines; `format='array'` on a JSON Lines file and `format='newline_delimited'` on an array file are refused.
 - A record's nested object is a STRUCT column whose fields are the keys seen in any record, in the order first seen. Select a field with `s.field`, or every field with `unnest(s)`.
 - Not read, and refused by name: a list (an array value) inside a record, an object nested inside a nested object (only one level is read), an object in one record and a plain value in another, a column whose only objects are empty, and an array whose elements are not objects (an array of arrays). Lists and deeper nesting are tracked by komira-ai/komira#2515.
-- Every value the example prints is an integer or a string, so the Python lines and the TypeScript lines print the same bytes.
+- Every value the example prints is an integer or a string.
 - Rows come back in no promised order unless the query sorts them, so every query that returns more than one row ends in `ORDER BY`.
 
 ## Related

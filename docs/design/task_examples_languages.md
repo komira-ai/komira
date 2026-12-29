@@ -86,8 +86,8 @@ Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
    install test does, type-checks `example.ts`, runs it from an empty folder and compares what it
    prints with `expected_output.txt`. Mojo gets a rule that builds `example.mojo`, runs it and
    compares the output the same way. A `.sql` file has no program of its own: a few lines of the Python
-   SDK and the same in TypeScript run its statements through `sql()`, the page shows those lines,
-   and both runs compare what they print with the one `expected_output.txt`.
+   SDK run its statements through `sql()`, the page shows those lines, and the run compares what it
+   prints with the one `expected_output.txt`. The TypeScript package has no `sql()`.
 5. **The catalogue records each form.** A non-gap entry gains `forms`, with one status per form:
    `works`, `partial`, `not-shown` (not yet) with a reason, or `no-tab` (the form cannot express
    the task) with a reason. A new form is a new key.
@@ -140,15 +140,15 @@ Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
     a text search.
   - The Node package's `package.json` has no `bin`.
   - The only Mojo programs a package declares (`bins` in a `src/*/mopm.toml`) are a benchmark's.
-  - A reader runs SQL only through an SDK's `sql()`, and the owner has ruled that it stays so: no
-    new program runs a `.sql` file. The engine parses `COPY ... TO`
+  - A reader runs SQL only through the Python SDK's `sql()`, and the owner has ruled that no new
+    program runs a `.sql` file; SQL leaves the TypeScript package ([sql_frontend.md](sql_frontend.md)). The engine parses `COPY ... TO`
     (`src/sql/sql_parser.mojo`), and three Python examples use it to write files.
 - **The one `files` source.** Python has `komira.files(location, ...)` (`python/komira/_sources.py`),
   which `Session.add_sql_binding` binds to a SQL name. It reads Parquet today. The Mojo SDK
   design proposes `files` for Mojo only as far as the shared library's binding call goes, so
   Parquet today.
-  TypeScript has no `files` yet: it has `registerParquet`. Every form that runs SQL text can read a
-  CSV or JSON file in the SQL itself, `read_csv('<file>')`, without `files`.
+  TypeScript has `files` and the credential classes, read by `scanParquet`. A form that runs SQL
+  text can read a CSV or JSON file in the SQL itself, `read_csv('<file>')`, without `files`.
 - **TypeScript.**
   - `//node:install_test` is `npm_install_test` (`tools/build/node/defs.bzl`), run by
     `node_act install-test` (`tools/build/node_tools/node_act.zig`). It copies the test files into
@@ -161,9 +161,9 @@ Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
     22.18 ([typescript_package.md](typescript_package.md), "Tests in `.ts`"). The package accepts
     Node 22.12 and later (`engines` in `node/package.json`). So on Node 22.12 to 22.17,
     `node example.ts` needs `--experimental-strip-types`.
-  - The public API is `Session`, `registerParquet`, `sql` and `Result`. `Result.toArrow()` gives an
-    `apache-arrow` `Table`. `registerCsv` and `registerNdjson` check their arguments and then reject
-    with `UnsupportedOperation`. A CSV file is read in the SQL text as `read_csv('<path>')`.
+  - The public API is the lazy frame: `scanParquet`, `scanCsv` and `scanNdjson`, the verbs of
+    `LazyDataFrame`, `collect()` and `Result`. `Result.toArrow()` gives an `apache-arrow` `Table`.
+    The package has no SQL entry.
   - The package is `@komira-ai/komira` (D1 of [typescript_package.md](typescript_package.md),
     ruled), and `npm.yml` publishes it on every push to `main`: `release/npm_publish.txt` says
     `publish: on` (D4, ruled).
@@ -241,7 +241,7 @@ per language, which have no tab and which are not yet.
 |---|---|---|
 | Python | 80 (47 `works`, 33 `partial`) | 0. The 33 `partial` ones do part of their task |
 | SQL | 0 | no tab: 3 (22, 89, 90). Not yet: 2 (31, 93), and up to 64 to be written first *[est]* |
-| TypeScript | 0 | no tab: none. Not yet: the same 5, and the same 64 to write *[est]*. The package passes credentials to the shared library's binding call (`Session.addSqlBinding` with `files`): rank 31 is shown, and rank 93 is to be written; 22, 89 and 90 with Node's own `node:sqlite` |
+| TypeScript | 0 | no tab: none. Not yet: the same 5, and the same 64 to write *[est]*. The package passes credentials to the shared library's binding call (`scanParquet` of a `files` source): rank 31 is shown, and rank 93 is to be written; 22, 89 and 90 with Node's own `node:sqlite` |
 | Mojo | 0 | no tab: none. Not yet: the same 5 and 64 *[est]*. It hands a logical plan to the shared library, never SQL text, so it can express what logical plans express, and reads CSV and JSON through `scan_csv` and `scan_ndjson`. Ranks 31 and 93 come once `files` names a credential (the Mojo SDK design's slice 4); 22, 89 and 90 once a SQLite library is published for Mojo |
 | Mojo direct | 0 | all 80 not yet, until `komira_direct` exists (the Mojo SDK design); its no-tab list is set then |
 
@@ -369,7 +369,7 @@ language would:
 
 | Form | What it prints |
 |---|---|
-| SQL | what `run_sql.py` and `run_sql.ts` print, the same bytes from both: per statement, a line of column names, then a line per row, tab-separated, a null as `NULL` (section 4) |
+| SQL | what `run_sql.py` prints: per statement, a line of column names, then a line per row, tab-separated, a null as `NULL` (section 4) |
 | Python | as today: `to_pylist()` dict reprs (`{'id': 1, 'name': 'Ana'}`), `None`, `7.0`, dtype names (`int64 float64`). Each of the 7 lines of rank 1's `expected_output.txt` (read by hand) is Python `print` output of a dict, a list or dtype names |
 | TypeScript | the values the example reads from the `Table`, with `console.log`. `Result` has no printer. Slice 1 fixed the form by running rank 75: a line of column names, then a line per row, tab-separated, each value written with `String(v)` and a null as `NULL` (an Int64 value is a `bigint`, which `String` writes without its `n`), the same lines the SQL form prints; [docs/tasks/README.md](../tasks/README.md#writing-an-example-whose-output-is-stable) holds it |
 | Mojo, and Mojo direct | `print(result)`, as the Mojo SDK design (komira-ai/komira#2496) proposes: how each form's result prints is that design's (its section on `Result` for `komira`, its section 5 for `komira_direct`) |
@@ -399,7 +399,7 @@ every form:
 | | Python (exists) | TypeScript | Mojo | SQL |
 |---|---|---|---|---|
 | Rule | `task_examples` in `python/task_examples.bzl` | `npm_task_examples` in `node/task_examples.bzl` | `mojo_task_examples` in `tools/build/mojo/task_examples.bzl` | `task_examples` in `python/task_examples.bzl`, running `run_sql.py`; and one Node target |
-| One target per folder / per probe | `//python/docs/tasks:<rank>-<slug>` / `<rank>-<slug>__probe_<name>` | `//node/docs/tasks:<rank>-<slug>` / `__probe_<name>` | `//src/komira/docs/tasks:<rank>-<slug>` / `__probe_<name>` | `//python/docs/sql_tasks:<rank>-<slug>` / `__probe_<name>`; `//node/docs:sql_tasks` for all |
+| One target per folder / per probe | `//python/docs/tasks:<rank>-<slug>` / `<rank>-<slug>__probe_<name>` | `//node/docs/tasks:<rank>-<slug>` / `__probe_<name>` | `//src/komira/docs/tasks:<rank>-<slug>` / `__probe_<name>` | `//python/docs/sql_tasks:<rank>-<slug>` / `__probe_<name>` |
 | The one target in the check's root files | `:examples` | `:examples` | `:examples` | `:examples` |
 | What the user gets | the built wheel in an empty environment of the hermetic CPython 3.13 | the packed npm package and the pinned `apache-arrow` closure, installed offline into an empty project | pull request: the `komira` package and the shared library, both as the same pull request builds them; release: the installed `.conda` | the built wheel, and the packed npm package, each as for its own form |
 | Before the run | none | `tsc --noEmit`, strict, over `example.ts` against the installed package's `.d.ts` | the compile, with the pinned Mojo | none |
@@ -447,114 +447,74 @@ pages need the printed table compared too. The compare is part of slice 5. So:
   `expected_output.txt` holds only what a successful print writes. An example also makes its own
   input with `COPY ... TO`, as that design's README example does.
 
-**SQL.** No program of its own runs a `.sql` file: the owner has ruled that the SDKs' `sql()` runs
-it. So the SQL form is run by a few lines of an SDK, and the page shows those same lines. There are
-two such files, each kept once for the whole SQL tree:
+**SQL.** No program of its own runs a `.sql` file: the Python package's `sql()` runs it. So the SQL
+form is run by a few lines of the Python SDK, and the page shows those same lines. The file is kept
+once for the whole SQL tree, `python/docs/sql_tasks/run_sql.py`, which the Python run executes
+exactly as written:
 
-- `python/docs/sql_tasks/run_sql.py`, which the Python run executes exactly as written:
+```python
+import komira
 
-  ```python
-  import komira
+with komira.Session() as s:
+    for statement in filter(str.strip, open("example.sql").read().split(";\n")):
+        table = s.sql(statement).to_arrow()
+        print("\t".join(table.column_names))
+        for row in table.to_pylist():
+            print("\t".join("NULL" if v is None else str(v) for v in row.values()))
+```
 
-  with komira.Session() as s:
-      for statement in filter(str.strip, open("example.sql").read().split(";\n")):
-          table = s.sql(statement).to_arrow()
-          print("\t".join(table.column_names))
-          for row in table.to_pylist():
-              print("\t".join("NULL" if v is None else str(v) for v in row.values()))
-  ```
+The TypeScript package has no `sql()`, so no TypeScript run of the SQL tree exists: SQL text runs in
+the SQL shell (`komira-sql`, [sql_frontend.md](sql_frontend.md)), and the TypeScript form of a task is
+a frame program in `node/docs/tasks`.
 
-- `node/docs/run_sql.ts`, the same in TypeScript, which the Node run executes exactly as written:
+This is not a program komira ships: it is the SDK's own `sql()` called from the few lines the page
+shows. What it does is fixed here:
 
-  ```typescript
-  import { readFileSync } from "node:fs";
-  import { Session } from "@komira-ai/komira";
-
-  const s = new Session();
-  for (const statement of readFileSync("example.sql", "utf8").split(";\n").filter((q) => q.trim())) {
-    const table = await (await s.sql(statement)).toArrow();
-    const names = table.schema.fields.map((f) => f.name);
-    console.log(names.join("\t"));
-    for (const row of table) {
-      console.log(names.map((n) => { const v: unknown = row[n]; return v == null ? "NULL" : String(v); }).join("\t"));
-    }
-  }
-  s.close();
-  ```
-
-These are not a program komira ships: each is the SDK's own `sql()` called from the few lines the
-page shows. Slice 2 fixes their exact text by running them. What they do is fixed here:
-
-- **One statement at a time.** `sql()` takes one statement (Python's `Session.sql`, and Node's
-  `sql`). The file is split at each `;` that ends a line, and each statement is passed without its
-  `;`. So a SQL example ends each statement with `;` at the end of a line, never ends a line inside
-  a statement with `;`, and ends with a line feed. The `sql` profile of the checker refuses an
-  `example.sql` whose last line is not a `;`-ended line followed by a line feed. It also refuses,
-  by name and line, a string literal that spans lines and a `/* ... */` comment (a SQL example has
-  neither), and a `--` comment that ends a line with `;`, whether alone on its line or after code (`... -- note;`); those are the places a `;` at a line's end
+- **One statement at a time.** `sql()` takes one statement (Python's `Session.sql`). The file is
+  split at each `;` that ends a line, and each statement is passed without its `;`. So a SQL
+  example ends each statement with `;` at the end of a line, never ends a line inside a statement
+  with `;`, and ends with a line feed. The `sql` profile of the checker refuses an `example.sql`
+  whose last line is not a `;`-ended line followed by a line feed. It also refuses, by name and
+  line, a string literal that spans lines and a `/* ... */` comment (a SQL example has neither),
+  and a `--` comment that ends a line with `;`, whether alone on its line or after code (`... -- note;`); those are the places a `;` at a line's end
   would not end a statement. And it refuses a `;` with anything after it on its line (a space, a
   comment, a second statement, a carriage return), which would leave a statement uncut. A `;` that ends a line in the middle of a statement's code cannot be
-  told from a statement's end. Such a file splits a statement in two, and both runs fail with the
+  told from a statement's end. Such a file splits a statement in two, and the run fails with the
   engine's parse error, naming the file; it is the author's to avoid.
 - **Column names are unique** in each result. Python's `to_pylist()` keeps one of two columns of
-  the same name, and JavaScript keeps both, so the two runs would differ and the Node run fails.
-- **Errors.** Neither file catches an error. The run that executes it catches the error and takes its
-  message: Python's exception text, and the `message` of Node's `KomiraError`. Both are the
-  engine's `<step>: <reason>`. That line is what a probe's `.error.txt` holds.
-- **The Node file is ESM.** It uses top-level `await`, so the project `node_act` writes for it has
-  `"type": "module"` in its `package.json`, and `tsc` checks it with `module` `nodenext`, as the
-  package's own `tsconfig.json` does.
+  the same name, so a result with a repeated name would print fewer columns than it has.
+- **Errors.** The file catches no error. The run that executes it catches the error and takes its
+  message: Python's exception text, the engine's `<step>: <reason>`. That line is what a probe's
+  `.error.txt` holds.
 - **What is printed.** For each statement, a line of column names, then a line per row, values
   separated by a tab and a null written `NULL`. A `COPY ... TO` prints its answer the same way.
-- **One expected file, held by both runs.** The Python run and the Node run each copy the task's
-  `example.sql` into a fresh empty folder, run their file there, and compare what it prints with the
-  task's one `expected_output.txt`. Both must match it byte for byte. For that, a SQL example selects
-  only integers and strings, and casts any other value to text in the query (`CAST(x AS VARCHAR)`),
-  so the engine writes it the same for both. Python writes `True` and `7.0` where JavaScript writes
-  `true` and `7`; the Node run fails on any such difference, naming the line.
-- **The runs.**
-  - Python: `//python/docs/sql_tasks:<rank>-<slug>`, one per folder, from `task_examples` with
-    `python/tests/run_task_example.py` in a SQL mode: it installs the wheel as for `example.py`,
-    copies `example.sql`, and runs `run_sql.py`.
-  - TypeScript: `//node/docs:sql_tasks`, one target over every folder, from the `run-task-example`
-    verb of `node_act` in a SQL mode: it installs the npm package as for `example.ts`, type-checks
-    `run_sql.ts`, then for each folder copies `example.sql` and runs it. A failure names the folder's
-    `expected_output.txt:<line>`. It reads the SQL tree through a filegroup of its `.sql` and `.txt`
-    files, which holds no `.py` file, so `//:python_closure` allows it.
+- **One expected file.** The Python run copies the task's `example.sql` into a fresh empty folder,
+  runs its file there, and compares what it prints with the task's `expected_output.txt`, byte for
+  byte. A SQL example selects only integers and strings, and casts any other value to text in the
+  query (`CAST(x AS VARCHAR)`), so the engine writes it as the example expects.
+- **The run.** `//python/docs/sql_tasks:<rank>-<slug>`, one per folder, from `task_examples` with
+  `python/tests/run_task_example.py` in a SQL mode: it installs the wheel as for `example.py`,
+  copies `example.sql`, and runs `run_sql.py`.
 - **What the page tells a reader.** The SQL page shows `example.sql` and its output, then these
   steps, the same on every SQL page:
   1. Save the statements above as `example.sql` in an empty folder.
   2. Python: `pip install komira`; save the lines below as `run_sql.py` in that folder; run
      `python run_sql.py` there.
-  3. TypeScript, on Node 22.18 or later: in that folder run `npm init -y`, then
-     `npm pkg set type=module` (the lines use top-level `await`, which needs an ES module), then
-     `npm install @komira-ai/komira apache-arrow`; save the lines below as `run_sql.ts`; run
-     `node run_sql.ts` there.
 
-  The two sets of lines are linked, not copied: `../run_sql.py` and
-  `../../../../node/docs/run_sql.ts`. The steps' text is spelled once, in the `sql` profile, and the checker holds every SQL
-  page to it. The runs do the same: the Python run runs `python run_sql.py` in the folder, from the
-  installed wheel; the Node run writes a `package.json` with `"type": "module"`, installs the same
-  two packages, and runs `node run_sql.ts` in the folder. What differs from the reader's steps:
-  - npm takes the packages from the pinned tarballs, offline, with `--ignore-scripts` and
-    `--engine-strict`, instead of from the registry;
-  - the run writes its `package.json` itself, with `"type": "module"` and the two packages as
-    dependencies, where a reader's comes from `npm init -y` and `npm pkg set type=module` and holds
-    npm's other default fields, which do not change how `node run_sql.ts` runs;
-  - the run type-checks `run_sql.ts` with `tsc` first; a reader need not. The `sql` profile names
-  these two shared files: its `:pages` target is given them as inputs, and an include of either
-  name on a SQL page is held to that file byte for byte, as an include of a task's own file is.
-  A file name still has no `/`, so no new marker or path form is needed, and every SQL page must
-  show both. The reader copies what the test ran.
-- **Where the two files live.** `run_sql.py` sits at the top of the SQL tree, beside the folders it
-  runs, in the one place a file the wheel's test runs may be. `run_sql.ts` must be under `node/`,
-  where the Node rules and the package are, so it is `node/docs/run_sql.ts`, beside the target
-  `//node/docs:sql_tasks` that runs it.
+  The lines are linked, not copied: `../run_sql.py`. The steps' text is spelled once, in the `sql`
+  profile, and the checker holds every SQL page to it. The run does the same: it runs
+  `python run_sql.py` in the folder, from the installed wheel. The `sql` profile names the shared
+  file: its `:pages` target is given it as an input, and an include of its name on a SQL page is
+  held to that file byte for byte, as an include of a task's own file is. A file name still has no
+  `/`, so no new marker or path form is needed, and every SQL page must show it. The reader copies
+  what the test ran.
+- **Where the file lives.** `run_sql.py` sits at the top of the SQL tree, beside the folders it
+  runs, in the one place a file the wheel's test runs may be.
 - A SQL example makes its own input files with `COPY ... TO` over a query of literal rows. Where
   the engine cannot yet write the input a task needs, the SQL form is `not-shown` for that task,
   with that reason; it is `no-tab` only when SQL can never express the task. A task folder never holds a hidden input file.
 - No libkomira call changes, and no SDK gains a method: the lines use `sql()` and the Arrow table
-  each SDK already returns.
+  the Python SDK already returns.
 
 **Probes.** A probe is `probe_<name>.<ext>` with `probe_<name>.error.txt`, one line, in each form:
 
@@ -766,7 +726,8 @@ would pass the pull request's check and fail for every reader.
      targets with their fixtures;
    - `node/docs/tasks/75-join-value-falls-two-bounds/`. It runs the same two joins over the same
      two CSV files, but reads them with `read_csv('<file>')` in the SQL text where the Python
-     example calls `register_csv`, since `registerCsv` is refused. Its page says so in its notes;
+     example calls `register_csv`, since `registerCsv` was refused. Its page said so in its notes; it is
+     a frame program now, as every TypeScript example is;
    - the form the TypeScript examples print rows in, chosen by running rank 75 and written into
      "Writing an example whose output is stable" of `docs/tasks/README.md`;
    - its root files;
@@ -778,7 +739,7 @@ would pass the pull request's check and fail for every reader.
    runner and the task.
 2. **The SQL tree and rank 75's SQL example**, paused until the separate SQL process exists, whose
    design then sets SQL's surface: the `sql` profile's tree `python/docs/sql_tasks/`,
-   `run_sql.py` and `run_sql.ts`, the SQL modes of the Python runner and of `node_act`, their
+   `run_sql.py`, the SQL mode of the Python runner, its
    `refuses_*` targets, rank 75's `example.sql`, and rank 75's `sql` record set to `works`.
 3. **The site design follows main.** [komira_dev.md](komira_dev.md) takes the names of section 1
    and the owner's launch rule (Python first), in place of komira-ai/komira#2352 and
@@ -806,7 +767,7 @@ Every row has a negative case that must go red and name the line or the entry.
 | Profile: files | an example of another form, or a stray file, in a tree | a `.py` in the Node tree; an `example.ts` with no `expected_output.txt` |
 | Profile: fences | an unchecked program on a page | an unmarked `typescript` fence; an unmarked `python` fence on a TypeScript page; an unmarked `sql` fence on a Python page; a `ts` or `SQL` fence |
 | Profile: include | a page that shows another program than the one that ran | one changed byte of `example.ts` in the page |
-| SQL page's run lines | a page that shows other run lines or steps than the ones the tests ran | one changed byte of the `run_sql.py` fence on a SQL page; one changed byte of the steps on one SQL page; a SQL page without the `run_sql.ts` include; an `example.sql` that does not end with a `;` line and a line feed; an `example.sql` with a string literal over two lines, a `/* */` comment, or a `--` comment line ending in `;` |
+| SQL page's run lines | a page that shows other run lines or steps than the ones the tests ran | one changed byte of the `run_sql.py` fence on a SQL page; one changed byte of the steps on one SQL page; a SQL page without the `run_sql.py` include; an `example.sql` that does not end with a `;` line and a line feed; an `example.sql` with a string literal over two lines, a `/* */` comment, or a `--` comment line ending in `;` |
 | Catalogue: `forms` | a form left out without a word | a non-gap entry with no `mojo`; a `not-shown` with no reason; a key no profile names |
 | Catalogue: status | an entry whose word disagrees with its forms | `status` `works` with every form `partial`; every form `not-shown` or `no-tab` on a non-gap entry |
 | Tree against catalogue | a tab with no tested example, or a tested example the catalogue hides | `typescript` `works` with no folder, the catalogue the only file changed; a folder with `typescript` `not-shown`, or with `sql` `no-tab`; a `no-tab` with no reason; `mojo` shown while the profile has no tree |
@@ -826,7 +787,7 @@ The owner's rule (the start of this document), counted on main at commit 4371842
 |---|---|---|
 | SQL | 22, 89, 90: the task stores rows in a database, and the Python example does it with Python's own `sqlite3`; a `.sql` file runs only SQL, and komira's SQL writes to no database | 31, 93: they read cloud storage with a credential, which komira's SQL cannot name yet; and every task whose SQL is still to be written (up to 64, rank 60 among them) |
 | Python | none | none: all 80 are shown |
-| TypeScript | none | 22, 89, 90: Node has its own SQLite module, `node:sqlite`, as Python has `sqlite3`, so these can be written (whether it needs a flag on the pinned Node lines is not checked here); 93: its example is to be written, since the package passes credentials (`Session.addSqlBinding` with `files`, which rank 31 shows); and the examples still to be written |
+| TypeScript | none | 22, 89, 90: Node has its own SQLite module, `node:sqlite`, as Python has `sqlite3`, so these can be written (whether it needs a flag on the pinned Node lines is not checked here); 93: its example is to be written, since the package passes credentials (`scanParquet` of a `files` source, which rank 31 shows); and the examples still to be written |
 | Mojo (`komira`) | none | 22, 89, 90: no SQLite library a Mojo user can install yet (`db_sqlite` is unpublished, its native dependency pending, [release/UNPUBLISHED.md](../../release/UNPUBLISHED.md)); 31, 93: `files` names no credential until the Mojo SDK design's slice 4; and the examples still to be written |
 | Mojo direct (`komira_direct`) | not known until the surface exists: its no-tab list is what its first builder cannot express, set when its tree lands | every task, until `komira_direct` exists |
 

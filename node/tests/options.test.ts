@@ -1,7 +1,7 @@
 // Session options against a stand-in libkomira of ABI 1.9 (node/BUCK,
 // :fake_scripted). Each context it makes holds the call that made it, and
-// registering the name "ctx" refuses with that text, so a test reads back
-// what reached the library: komira_ctx_new when no option is given, else
+// reading the schema of a file named "ctx" refuses with that text, so a test
+// reads back what reached the library: komira_ctx_new when no option is given, else
 // komira_ctx_new_with_options with `threads` and `memoryLimit` as its two
 // arguments, 0 for one left out. The stand-in's engine cannot start with 3
 // workers, which is how a NULL context is reached. A wrong option is refused
@@ -12,6 +12,7 @@ import { test } from "node:test";
 
 import { KomiraError } from "../src/errors.ts";
 import { loadFrom, setHost } from "../src/native.ts";
+import { scanParquet } from "../src/index.ts";
 import { Session, type SessionOptions } from "../src/session.ts";
 import { ADDON_FILE, LINUX_X64, fake, refused, rejected } from "./helpers.ts";
 
@@ -24,7 +25,7 @@ const stats = (): { created: number; freed: number } => native.addon.sessionStat
 /** The call that made the context of a session with `options`; the session is closed after. */
 async function madeBy(options?: SessionOptions): Promise<string> {
   await using s = new Session(options);
-  const e = await s.registerParquet("ctx", "/x.parquet").catch((err: unknown) => err);
+  const e = await scanParquet("/ctx", { session: s }).collect().catch((err: unknown) => err);
   assert.ok(e instanceof KomiraError);
   assert.equal(e.constructor, KomiraError);
   assert.deepEqual([e.status, e.code, e.step], [-3, null, null]);
@@ -97,8 +98,12 @@ test("a wrong option is refused before the library is called, with the library l
   assert.equal(stats().created, before.created);
 });
 
-test("a session of default options runs its calls: a registration the stand-in accepts resolves", async () => {
+test("a session of default options runs its calls: a schema the stand-in accepts reaches the plan door", async () => {
   await using s = new Session({});
-  assert.equal(await s.registerParquet("t", "/x.parquet"), undefined);
-  assert.equal(await rejected(s.registerParquet("ctx", "/x.parquet"), KomiraError), "komira_ctx_new()");
+  // The stand-in is ABI 1.9: it answers the schema, and lacks the plan door of ABI 1.12.
+  assert.equal(
+    await rejected(scanParquet("/x.parquet", { session: s }).collect(), KomiraError),
+    `komira_plan_stream_run needs libkomira ABI version 1.12; the library at ${native.library} is 1.9`,
+  );
+  assert.equal(await rejected(scanParquet("/ctx", { session: s }).collect(), KomiraError), "komira_ctx_new()");
 });

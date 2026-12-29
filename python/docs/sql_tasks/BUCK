@@ -6,9 +6,9 @@ load("@komira//tools/build/readme_examples:task_pages.bzl", "task_pages_check")
 # The SQL examples of the common tasks (docs/tasks/README.md): one directory
 # per task, `<rank>-<slug>/`, after an entry of docs/tasks/catalogue.json, each
 # holding example.sql, expected_output.txt and page.md. No program of its own
-# runs a .sql file: the SDKs' `sql()` does, from the few lines of `run_sql.py`
-# (here, at the top of the tree) and `run_sql.ts` (node/docs/BUCK), which every
-# page shows (docs/design/task_examples_languages.md, section 4).
+# runs a .sql file: the Python package's `sql()` does, from the few lines of
+# `run_sql.py` (here, at the top of the tree), which every page shows
+# (docs/design/task_examples_languages.md, section 4).
 
 # Every file of every task directory, at its path below this package: the
 # tree the pages check reads, and each task's tests read their own part of.
@@ -21,29 +21,11 @@ filegroup(
     srcs = _FILES,
 )
 
-# The SQL and expected-output files alone: the tree the Node run reads
-# (komira//node/docs:sql_tasks). It holds no .py file, so //:python_closure
-# allows it.
-filegroup(
-    name = "node_tree",
-    srcs = [f for f in _FILES if f.endswith(".sql") or f.endswith(".txt")],
-    visibility = ["komira//node/docs:"],
-)
-
-# Rank 75's example, read by the Node run's refusal of a wrong expected output
-# (komira//node/docs:refuses_sql_wrong_expected_output), so that both runs hold
-# the same statements.
-export_file(
-    name = "75-join-value-falls-two-bounds/example.sql",
-    src = "75-join-value-falls-two-bounds/example.sql",
-    visibility = ["komira//node/docs:"],
-)
-
 # The catalogue against the directories (tools/build/readme_examples/task_pages.bzl):
 # each directory is a task whose sql form works or is partial, holds exactly
 # its three files, and its page links example.sql and expected_output.txt and
-# holds the steps of the sql profile, which link run_sql.py and run_sql.ts (the
-# two `shared` files, which sit outside the task directories); every such entry
+# holds the steps of the sql profile, which link run_sql.py (the one `shared`
+# file, which sits outside the task directories); every such entry
 # has its directory; every gap names its issues and every other entry records
 # each form.
 task_pages_check(
@@ -53,7 +35,6 @@ task_pages_check(
     catalogue_display = "docs/tasks/catalogue.json",
     shared = {
         "run_sql.py": "run_sql.py",
-        "run_sql.ts": "komira//node/docs:run_sql.ts",
     },
     tree = ":tree",
 )
@@ -82,8 +63,7 @@ _DRIVER = "komira//python/tests:run_task_example.py"
 # one root of the check set (its file, ci/roots/komira/python/docs/sql_tasks:examples)
 # for them, so a task directory added or removed changes no file outside its
 # own. Building it, on linux-x86_64 in the pull request's check, builds every
-# example and probe, and one that fails is named by its own label. The Node
-# run of the same files is komira//node/docs:sql_tasks.
+# example and probe, and one that fails is named by its own label.
 #
 # Each of them has a macOS twin, `<target>_macos_arm64`, on the macOS arm64
 # wheel and the macOS CPython 3.13, and `:examples_macos_arm64` is their

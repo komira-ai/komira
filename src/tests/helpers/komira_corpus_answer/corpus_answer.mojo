@@ -6,7 +6,7 @@
 # The corpus (src/tests/conformance/komira_sql_conformance, "The answers")
 # holds each answer as DuckDB's CSV writer writes it, a TAB between cells and a
 # header line. This module writes an Arrow Table or a list of RecordBatches
-# in that form, spelled as the TypeScript runner's render.ts spells it
+# in that form, spelled as the TypeScript renderer spells it
 # (node/tests/conformance/render.ts), so a whole-corpus differential test
 # compares the two (difference.mojo states the line of differences.tsv).
 #

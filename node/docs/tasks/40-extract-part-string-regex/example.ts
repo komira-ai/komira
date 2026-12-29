@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, lit, scanCsv, type Result } from "@komira-ai/komira";
 
 // Prints a result: a line of its column names, then a line per row, the
 // values separated by a tab.
@@ -13,27 +13,26 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
-
 writeFileSync(
   "contacts.csv",
   "id,contact\n1,ana@shop.example\n2,bo@mail.example\n3,no email\n4,cy@shop.example\n",
 );
 
-// regexp_extract(text, pattern, group) returns the text of one capture group,
-// and an empty string where the pattern does not match (row 3).
-await print(await s.sql(
-  "SELECT id," +
-    " regexp_extract(contact, '^([a-z]+)@', 1) AS name," +
-    " regexp_extract(contact, '@([a-z.]+)', 1) AS domain," +
-    " contact" +
-    " FROM read_csv('contacts.csv') ORDER BY id",
-));
+const contacts = scanCsv("contacts.csv");
 
-// Group 0 is the whole match. regexp_matches keeps the rows that match.
-await print(await s.sql(
-  "SELECT id, regexp_extract(contact, '[a-z]+@shop', 0) AS matched" +
-    " FROM read_csv('contacts.csv') WHERE regexp_matches(contact, '@shop[.]') ORDER BY id",
-));
+// str.extract(pattern, group) returns the text of one capture group, and null
+// where the pattern does not match (row 3); fillNull turns that into an empty
+// string.
+await print(await contacts.select(
+  "id",
+  col("contact").str.extract("^([a-z]+)@", 1).fillNull(lit("")).alias("name"),
+  col("contact").str.extract("@([a-z.]+)", 1).fillNull(lit("")).alias("domain"),
+  "contact",
+).sort("id").collect());
 
-s.close();
+// Group 0 is the whole match. str.contains keeps the rows that match.
+await print(await contacts
+  .filter(col("contact").str.contains("@shop[.]"))
+  .select("id", col("contact").str.extract("[a-z]+@shop", 0).alias("matched"))
+  .sort("id")
+  .collect());
