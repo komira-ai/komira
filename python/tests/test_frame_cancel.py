@@ -4,8 +4,7 @@ the polars-shaped `LazyFrame.collect`, on a stand-in of ABI 1.12
 komira_plan_stream_run takes a command from the plan's bytes (the frame's scan
 path carries it between `@@`), holds the run at a gate until the test opens it
 or the run is cancelled, journals each call on a context and on a run handle,
-and counts the streams it made and released. These are the cases of
-test_sql_cancel.py, made through a frame:
+and counts the streams it made and released. The cases, made through a frame:
 
 - Ctrl-C while a frame's plan runs cancels its run handle, materialize and
   collect raise KeyboardInterrupt once the run returned, the handle is freed
@@ -598,7 +597,7 @@ def an_abandoned_call_makes_no_call(fake, s):
     makes no call and frees the handle; a second stop does nothing."""
     native = _native.load()
     journal = Journal(fake)
-    call = _run._Call(native, s._ctx, b"@@ok@@", native.run_new(), plan=True)
+    call = _run._Call(native, s._ctx, b"@@ok@@", native.run_new())
     call.stop()
     call.stop()
     call._work()
@@ -633,7 +632,7 @@ def a_cancel_an_exception_interrupted_is_made_again(fake, s):
     # On a plan call whose run is in flight and has returned (no helper
     # thread, so the order of the journal is the test's own).
     journal = Journal(fake)
-    call = _run._Call(native, s._ctx, b"@@ok@@", native.run_new(), plan=True)
+    call = _run._Call(native, s._ctx, b"@@ok@@", native.run_new())
     call._state = _run._RUNNING
     call.done.set()
     flaky = CancelRaisingOnce(native, KeyboardInterrupt("inside run_cancel"))

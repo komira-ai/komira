@@ -179,7 +179,7 @@ export_file(
 export_file(
     name = "pyarrow_multi_dict_page.parquet",
     src = "tests/fixtures/parquet/pyarrow_multi_dict_page.parquet",
-    # python/tests: the GROUP BY of the Python package's sql_test.
+    # python/tests: the groupby of the Python package's frame_result_terminals_test.
     visibility = [
         "//python/tests:",
         "//src/parquet:",

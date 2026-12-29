@@ -15,9 +15,9 @@ by value.
 - the other column types a scan reads (int8, int16, int32, float32, date32),
   written here by pyarrow, read as pyarrow reads them;
 - the binding `read_orc` builds its plan on is the binding the library
-  answers for the file, the one SQL's `read_orc('path')` scans;
+  answers for the file;
 - refused at the reader with the engine's message: a file that is not there,
-  an empty file and a file that is not ORC (a Parquet file) as `BindError`
+  an empty file and a file that is not ORC (a Parquet file) as `KomiraError` at the bind step
   (the footer message, code `SQL_BIND_ERROR`), a timestamp column and a glob
   as `UnsupportedOperation` (code `SQL_NOT_SUPPORTED`); the session answers
   after each.
@@ -41,7 +41,7 @@ import pyarrow as pa
 import pyarrow.orc as orc
 
 import komira
-from komira import BindError, UnsupportedOperation, _native
+from komira import KomiraError, UnsupportedOperation, _native
 from komira._plan._wire import pb
 
 TEXT_TYPES = (pa.string(), pa.large_string(), pa.string_view())
@@ -192,7 +192,7 @@ def test_refusals_at_the_reader(lib_dir):
         parquet = os.path.join(lib_dir, "two_columns.parquet")
         for path in (missing, empty, parquet):
             e = raised(lambda: komira.read_orc(path, session=s))
-            assert type(e) is BindError, repr(e)
+            assert isinstance(e, KomiraError), repr(e)
             assert (e.status, e.step, e.code) == (-3, "bind", "SQL_BIND_ERROR"), (e.status, e.step, e.code)
             assert str(e).startswith(FOOTER.format(path)) and len(str(e)) > len(FOOTER.format(path)), str(e)
             assert str(e) == _native.load().last_error(s._ctx), str(e)

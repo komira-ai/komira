@@ -1,14 +1,14 @@
 """A pandas user's session over TPC-H scale factor 1 (`lineitem`, and `orders` for
 the joins), through komira's plan door on the real libkomira, each answer held to
-DuckDB's for the SQL that means the same over the same Parquet files
-(`pandas_session_tpch_test`, CPython 3.13). Three routes answer each step and each
+DuckDB's, run live over the same Parquet files with the SQL that means the same
+(`pandas_session_tpch_test`, CPython 3.13). Two routes answer each step and each
 must equal DuckDB's answer, so they equal each other:
 
 - the pandas skin: the program a pandas user types over `komira.read_parquet`;
 - the polars skin: the same program over `komira.pl.scan_parquet`, where the polars
-  skin has a spelling of it (a decimal sum has none: see below);
-- the SQL entry: the SQL text, run by `Session.sql` over the files registered on the
-  same session with `register_parquet`.
+  skin has a spelling of it (a decimal sum has none: see below).
+
+The SQL text of a step is DuckDB's alone: no route of komira runs it.
 
 The steps, each an answer of a few rows (an aggregate, or the first rows of a sort
 on the unique key (l_orderkey, l_linenumber)); no step reads lineitem unfiltered
@@ -20,11 +20,10 @@ into Python:
    the greatest order key per group, in the order of the keys;
 3. the means, least and greatest of the decimal(15,2) columns and the count by the
    two flag columns under the ship-date cut (the shape of TPC-H q1), and, in the
-   pandas skin and the SQL entry, the decimal sums (`sum(min_count=1)`, SQL's SUM);
+   pandas skin, the decimal sums (`sum(min_count=1)`, SQL's SUM);
 4. a computed decimal column, the price net of its discount, written over columns
    alone in the skins (`price - price * discount`) and as
-   `l_extendedprice * (1 - l_discount)` in SQL, summed (the pandas skin and the
-   SQL entry) and averaged by the two flag columns under the cut;
+   `l_extendedprice * (1 - l_discount)` in SQL, summed (the pandas skin) and averaged by the two flag columns under the cut;
 5. the first ten rows by (l_orderkey, l_linenumber) of the lines of the orders up
    to 1000, a decimal column riding through a projection, a sort and a head;
 6. a semi join and an anti join against the orders before 1993-03-01 (`isin` with a
@@ -47,7 +46,7 @@ What is held:
   engine answers its program, so the program moves into the steps;
 - a run does not stop at its first difference: it raises once, listing every
   step and route whose answer differs or that raised, with the error;
-- without the library: every step has a pandas program, a SQL text, a polars
+- without the library: every step has a pandas program, DuckDB's SQL text, a polars
   program or none, and order keys that name columns of its SQL.
 
 The comparator, `answer_of` and `duckdb_answer` are those of
@@ -94,7 +93,7 @@ FLAGS = ["l_returnflag", "l_linestatus"]
 
 # One step of the session. `pandas(li, o)` and `polars(lf, lo)` are programs over
 # the lineitem and orders frames of their skin (`polars` is None where the skin
-# has no spelling); `sql` is DuckDB's text and the SQL entry's; `order` is the
+# has no spelling); `sql` is DuckDB's text; `order` is the
 # names of the sort keys of an ordered answer (None: a multiset); `rows` is the
 # number of rows DuckDB's answer has.
 Step = collections.namedtuple("Step", "name pandas polars sql order rows")
@@ -204,7 +203,7 @@ STEP_3_SUMS = Step(
 # whatever width the expression has) and its mean (double), not through its least
 # or greatest, whose precision is the expression's own width, which the two
 # engines derive by their own rules. The SQL is the text a user writes, with the
-# literal 1, which the SQL entry runs.
+# literal 1.
 STEP_4_SUM = Step(
     "computed decimal column summed by the two flags under the cut",
     lambda li, o: with_disc_price(shipped(li)).groupby(FLAGS)["disc_price"].sum(min_count=1),
@@ -352,7 +351,6 @@ def session_failures(session, con, paths):
         )
         routes = [
             ("pandas", lambda: step.pandas(li, o).materialize().to_arrow(), want),
-            ("sql", lambda: session.sql(step.sql).to_arrow(), want),
         ]
         if step.polars is not None:
             routes.append(("polars", lambda: step.polars(lf, lo).collect().to_arrow(), want))
@@ -363,12 +361,10 @@ def session_failures(session, con, paths):
     return failures
 
 
-def test_pandas_polars_and_sql_answers_of_the_session_equal_duckdb(lib_dir):
+def test_pandas_and_polars_answers_of_the_session_equal_duckdb(lib_dir):
     paths = {table: tpch_path(lib_dir, table) for table in ("lineitem", "orders")}
     con = duckdb_over(paths)
     with komira.Session() as session:
-        for table, path in paths.items():
-            session.register_parquet(table, path)
         failures = session_failures(session, con, paths)
     assert not failures, "{} routes of the session differ from DuckDB:\n{}".format(len(failures), "\n".join(failures))
 
@@ -457,7 +453,7 @@ def test_arithmetic_with_a_decimal_literal_is_refused_by_name_on_the_plan_route(
 PURE = [test_every_step_has_programs_sql_and_order_keys_that_name_columns]
 
 WITH_LIBRARY = [
-    test_pandas_polars_and_sql_answers_of_the_session_equal_duckdb,
+    test_pandas_and_polars_answers_of_the_session_equal_duckdb,
     test_polars_skin_refuses_the_sum_of_a_decimal_column_by_name,
     test_the_zero_filled_decimal_sum_is_refused_by_the_engine,
     test_arithmetic_with_a_decimal_literal_is_refused_by_name_on_the_plan_route,
@@ -473,7 +469,7 @@ def main(args):
     for test in WITH_LIBRARY:
         test(lib_dir)
     print(
-        "pandas session tpch: {} steps equal DuckDB's answer by the pandas skin, the polars skin and the SQL entry "
+        "pandas session tpch: {} steps equal DuckDB's answer by the pandas skin and the polars skin "
         "over libkomira {}".format(len(STEPS), komira.abi_version())
     )
 
