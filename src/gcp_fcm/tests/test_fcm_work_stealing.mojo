@@ -15,7 +15,13 @@
 # on its own thread (komira_http_tls_e2e's `serve_while`): it builds a
 # `WorkStealingRuntime` of one worker, spawns one `_SendTask`, and joins it.
 # The task's one step builds an `FcmClient` over a real `KernelTcpConnector`
-# with a static bearer and sends one wake to `tok-ok`.
+# with a static bearer and sends one wake to `tok-ok`. The client takes its
+# reactor from the task: http_client drives a per-core `Reactor` (gcp_fcm's
+# `send_one` reaches it with `per_core_reactor`), so the task passes one it
+# builds in the step and drops before the step returns (a task holds no
+# `Reactor` between steps), with `RT = WorkStealingRuntime[_SendTask]`, whose
+# `Sink` is that reactor's. Building a `Reactor` starts no runtime; building
+# a `BlockingRuntime` there raises.
 #
 # What the test proves, and the defect it catches:
 #   * test_send_one_from_a_work_stealing_task: the task ends DONE with no
@@ -30,9 +36,11 @@
 #     from a task.
 # =============================================================================
 
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_true
 
-from async_rt.reactor.reactor import Reactor
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.nested_runtime import thread_drives_runtime
 from async_rt.runtime.runtime_trait import Runtime
 from async_rt.work_stealing.runtime import (
@@ -127,15 +135,26 @@ def _http() raises -> HttpClient[KernelTcpConnector]:
     )
 
 
+def _host_backend() -> UInt8:
+    comptime if CompilationTarget.is_macos():
+        return BACKEND_KQUEUE
+    else:
+        return BACKEND_EPOLL
+
+
 def _send_from_task(port: UInt16) raises -> FcmOutcome:
-    """One wake to `tok-ok` through a client built in the task's step."""
+    """One wake to `tok-ok` through a client built in the task's step, on a
+    reactor the step builds (module header)."""
+    var reactor = Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), _host_backend())
     var client = _Client(
         _http(),
         StaticTokenSource(String(_BEARER)),
         String(_PROJECT),
         FcmEndpoint.loopback_plaintext(port),
     )
-    return client.send_one(String("tok-ok"), _wake())
+    return client.send_one[WorkStealingRuntime[_SendTask]](
+        reactor, String("tok-ok"), _wake()
+    )
 
 
 struct _Sent(Movable, Deinitable):

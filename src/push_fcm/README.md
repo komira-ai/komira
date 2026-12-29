@@ -36,8 +36,10 @@ caller's.
 
 Everything is exported from `push_fcm`:
 
-- `FcmProvider[C: Connector, T: GcpTokenSource](client)`, owning the
-  gcp_fcm `FcmClient[C, T]` it is given; `serves(transport)` and
+- `FcmProvider[C: Connector, T: GcpTokenSource, RT: Runtime](client,
+  reactor)`, owning the gcp_fcm `FcmClient[C, T]` and the per-core
+  `Reactor[RT.Sink]` it is given: every send drives that reactor, and the
+  provider starts no runtime of its own; `serves(transport)` and
   `send_one(credential, id, kind)`, the `PushDeliveryProvider` methods. In
   production `T` is the type gcp_fcm's
   `fcm_application_default_token_source` returns (the `firebase.messaging`
@@ -51,10 +53,22 @@ connection or needs credentials: the client sends over http_core's scripted
 connector, which answers from a script and records what was written.
 
 One wake through a registry holding the FCM provider. The `apns` credential
-is DEAD because no provider serves it:
+is DEAD because no provider serves it. The provider sends on the per-core
+reactor its caller gives it (`host_reactor()`, hidden here, builds one on the
+host's backend):
 
 <!-- mojo-hidden
 from std.testing import assert_equal, assert_true
+from std.sys.info import CompilationTarget
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+
+def host_reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_macos():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+    else:
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
 
 def answer(status_line: String, body: String) -> List[UInt8]:
     var text = (
@@ -78,17 +92,18 @@ var written = ArcPointer[List[UInt8]](List[UInt8]())
 var stream = ScriptedStream.from_read_script_with_capture(
     answer("200 OK", '{"name":"projects/demo-project/messages/0:7"}'), written
 )
-var provider = FcmProvider[ScriptedConnector, StaticTokenSource](
+var provider = FcmProvider[ScriptedConnector, StaticTokenSource, BlockingRuntime[NoopSink]](
     FcmClient[ScriptedConnector, StaticTokenSource](
         HttpClient[ScriptedConnector].with_defaults(ScriptedConnector.with_stream_tls(stream^)),
         StaticTokenSource(String("example-bearer-token")),
         String("demo-project"),
-    )
+    ),
+    host_reactor(),
 )
 assert_true(provider.serves(DeviceTransport.fcm()))
 assert_true(not provider.serves(DeviceTransport.webpush()))
 
-var registry = ProviderRegistry[FcmProvider[ScriptedConnector, StaticTokenSource]](provider^)
+var registry = ProviderRegistry[FcmProvider[ScriptedConnector, StaticTokenSource, BlockingRuntime[NoopSink]]](provider^)
 var devices = List[DeviceCredential]()
 devices.append(DeviceCredential.fcm(String("device-token-1")))
 devices.append(DeviceCredential(DeviceTransport.apns(), String("device-token-2"), String(""), String("")))
@@ -115,22 +130,33 @@ from http_client import HttpClient
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from push_fcm import FcmProvider
 from push_provider import DeliveryOutcome, DeviceCredential
+from std.sys.info import CompilationTarget
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 
-def provider_answering(status_line: String, body: String) raises -> FcmProvider[ScriptedConnector, StaticTokenSource]:
+def host_reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_macos():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+    else:
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+
+def provider_answering(status_line: String, body: String) raises -> FcmProvider[ScriptedConnector, StaticTokenSource, BlockingRuntime[NoopSink]]:
     var text = (
         "HTTP/1.1 " + status_line + "\r\nContent-Type: application/json\r\nContent-Length: "
         + String(body.byte_length()) + "\r\nConnection: close\r\n\r\n" + body
     )
     var script = List[UInt8]()
     script.extend(Span(text.as_bytes()))
-    return FcmProvider[ScriptedConnector, StaticTokenSource](
+    return FcmProvider[ScriptedConnector, StaticTokenSource, BlockingRuntime[NoopSink]](
         FcmClient[ScriptedConnector, StaticTokenSource](
             HttpClient[ScriptedConnector].with_defaults(
                 ScriptedConnector.with_stream_tls(ScriptedStream.from_read_script(script^))
             ),
             StaticTokenSource(String("example-bearer-token")),
             String("demo-project"),
-        )
+        ),
+        host_reactor(),
     )
 -->
 ```mojo

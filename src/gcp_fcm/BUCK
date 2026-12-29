@@ -9,7 +9,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # call is written here over http_client, with its bearer token from a
 # gcp_core `GcpTokenSource` (Application Default Credentials with the
 # firebase.messaging scope in production) and its error envelope read by
-# gcp_core's `parse_gcp_status`, which never echoes a body.
+# gcp_core's `parse_gcp_status`, which never echoes a body. Each send
+# drives the reactor its caller passes; the package starts no runtime.
 #
 # Welded tests:
 #   test_fcm_message   the request body byte for byte (data-only, the data
