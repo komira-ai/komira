@@ -1,8 +1,8 @@
 # Generated sources are build outputs
 
-Status: decided, and built for `aws_logs`. Generated source is produced by the build and is not committed. This
-reverses the earlier decision of this document, which committed the output beside a freshness check. The libraries that
-still commit theirs are being converted (see "The migration").
+Status: decided, and built for every generated library of `src/` that is not a mopm package. Generated source is
+produced by the build and is not committed. This reverses the earlier decision of this document, which committed the
+output beside a freshness check. "The migration" says which libraries still commit theirs.
 Reference for the mechanism: [tools/build/gen/README.md](../../tools/build/gen/README.md).
 
 ## What is a generated library built from?
@@ -16,7 +16,8 @@ The generator runs as a build action, `<name>_gen`, and `<name>` is compiled fro
 BUCK file, the tests and the README. The library's welded tests run over the generated code as they run over a
 written library's, so no `.mojoc` exists unless they pass.
 
-`aws_logs` is the first library of this form: `src/aws_logs` holds no generated file.
+The AWS and Google Cloud clients and the row types `db_sqlite` tests with are of this form;
+[built.bzl](../../tools/build/gen/built.bzl) lists them. `src/aws_logs`, for example, holds no generated file.
 
 ## Why not commit the output?
 
@@ -73,11 +74,14 @@ reads the files of the checkout only: what a generator copies from its inputs is
 
 Yes, and it is tested. Every emitter writes its header through one function, and the output has no host path, time or
 user. The generators are Linux tools, so a build for any target platform, macOS included, runs them on a Linux worker.
-`komira//tools/build/gen:aws_logs_built_from_generator` holds the output of the build it runs in equal, byte for byte,
-to the output for `linux-x86_64` and for `linux-arm64`. A pull request builds it for Linux, and the release's macOS build
-builds it for `darwin-arm64` (`DARWIN_SRC_CHECKS` of [darwin_src.bzl](../../release/darwin_src.bzl)), so a macOS output
-that differs is found after the merge. The same test holds that the library is compiled from that output and that the
-output pins the sha256 of the inputs the build has now.
+`komira//tools/build/gen:built_from_generator` has a test for each library of `built.bzl`, which holds the output of the
+build it runs in equal, byte for byte, to the output for `linux-x86_64` and, for an AWS client, for `linux-arm64`. The
+libraries generated from `.proto` files have no `linux-arm64` configuration yet: the protoc toolchain does not serve that
+platform (`proto-toolchain-x86-64` of [limits.tsv](../../tools/build/platforms/limits.tsv)). A pull request builds the
+tests for Linux, and the release's macOS build builds them for `darwin-arm64` (`DARWIN_SRC_CHECKS` of
+[darwin_src.bzl](../../release/darwin_src.bzl)), so a macOS output that differs is found after the merge. The same tests
+hold that each library is compiled from that output and that the output pins the digests of the inputs the build has now:
+the sha256 of a service model's or a ruleset's bytes, and of a `.proto` file's descriptor without its comments.
 
 ## What does a generated file look like?
 
@@ -108,13 +112,11 @@ generated code is held by the layout probe (a client's first test) and by the ge
 
 Two groups of libraries are still built from a committed `generated/<name>/` directory:
 
-1. **The libraries [transition.bzl](../../tools/build/gen/transition.bzl) lists**: the other AWS clients, the Google
-   Cloud clients, `db_sqlite`'s row types and the generators' own fixtures. Nothing but this repository's rules kept
-   them committed. Converting one is a commit that moves its line to [built.bzl](../../tools/build/gen/built.bzl)
-   and deletes its directory. The list only shrinks: a new generated library commits nothing and has its line in
-   built.bzl from the start. A library whose BUCK file hands its committed files to a test
-   (`committed_data`, the Google Cloud clients' environment scans) hands the test its `<name>_gen` instead, in the same
-   commit.
+1. **The libraries [transition.bzl](../../tools/build/gen/transition.bzl) lists**: the generators' own fixtures, under
+   `tools/build/proto-codegen`. No library of `src/` is on the list, and one put there is refused when
+   `//tools/build/gen` loads. Converting a fixture is a commit that deletes its line and its directory. The list only
+   shrinks: a new generated library commits nothing, and one of `src/` has its line in
+   [built.bzl](../../tools/build/gen/built.bzl) from the start.
 2. **The libraries of mopm packages** (a `mopm.toml` beside the BUCK file: `plan_proto` and the other `*_proto`
    packages, and the test fixtures of `proto_codec` and `wkt`). mopm reads a package's sources from its committed files,
    offline and without running a program, so these stay committed until mopm takes generated sources as an input of its

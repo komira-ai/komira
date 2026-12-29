@@ -1,7 +1,9 @@
-//! A library built from its generator's output (BUCK stages the pieces): `compiled/`
-//! is the source directory its `.mojoc` is compiled from, `gen/` the generator's
-//! output, `platforms/<platform>/` that output for each Linux release platform, and
-//! `model`, `endpoint-ruleset` and `partitions` the generator's inputs.
+//! A library built from its generator's output (built_checks.bzl stages the pieces, for each
+//! library of BUILT): `compiled/` is the source directory its `.mojoc` is compiled from,
+//! `gen/` the generator's output, `platforms/<platform>/` that output for each Linux release
+//! platform the library is built for, and `inputs/` what the generator read. `inputs/` holds the files `model`,
+//! `endpoint-ruleset` and `partitions` of an AWS client, and `descriptors.binpb` of a library
+//! generated from `.proto` files: protoc's FileDescriptorSet of them and their imports.
 const std = @import("std");
 const t = std.testing;
 
@@ -50,18 +52,118 @@ fn expectSame(want: std.StringArrayHashMap([]const u8), got: std.StringArrayHash
     try t.expectEqual(want.count(), got.count());
 }
 
-/// Whether the header of `module` (its leading comment lines) pins the input
-/// `name` at the sha256 of `bytes`.
-fn pins(a: std.mem.Allocator, module: []const u8, name: []const u8, bytes: []const u8) !bool {
+const Pin = struct { name: []const u8, sha256: []const u8 };
+
+/// The next `# input <name> sha256:<digest>` line of a module's header (its leading comment
+/// lines), or null after the last.
+const Pins = struct {
+    lines: std.mem.SplitIterator(u8, .scalar),
+
+    fn of(module: []const u8) Pins {
+        return .{ .lines = std.mem.splitScalar(u8, module, '\n') };
+    }
+
+    fn next(self: *Pins) ?Pin {
+        while (self.lines.next()) |l| {
+            if (!std.mem.startsWith(u8, l, "#")) return null;
+            const prefix = "# input ";
+            if (!std.mem.startsWith(u8, l, prefix)) continue;
+            const sep = std.mem.indexOf(u8, l, " sha256:") orelse continue;
+            if (sep < prefix.len) continue;
+            return .{ .name = l[prefix.len..sep], .sha256 = l[sep + " sha256:".len ..] };
+        }
+        return null;
+    }
+};
+
+const descriptors = "descriptors.binpb";
+const Digests = std.StringArrayHashMap([]const u8);
+
+fn sha256Hex(a: std.mem.Allocator, bytes: []const u8) ![]const u8 {
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(bytes, &digest, .{});
-    const want = try std.fmt.allocPrint(a, "# input {s} sha256:{s}", .{ name, std.fmt.bytesToHex(digest, .lower) });
-    var lines = std.mem.splitScalar(u8, module, '\n');
-    while (lines.next()) |l| {
-        if (!std.mem.startsWith(u8, l, "#")) return false;
-        if (std.mem.eql(u8, l, want)) return true;
+    return a.dupe(u8, &std.fmt.bytesToHex(digest, .lower));
+}
+
+/// The payload of the length-delimited field at the start of `rest.*`, which moves past it.
+/// Any other wire type is refused: the two fields read here (FileDescriptorSet.file and
+/// FileDescriptorProto.name, each number 1 and written first) are length-delimited.
+fn delimited(rest: *[]const u8) ![]const u8 {
+    if (rest.len == 0 or rest.*[0] != 0x0a) return error.NotFieldOne;
+    var len: usize = 0;
+    var shift: u6 = 0;
+    var i: usize = 1;
+    while (true) : (i += 1) {
+        if (i >= rest.len or shift > 28) return error.BadLength;
+        const c = rest.*[i];
+        len |= @as(usize, c & 0x7f) << shift;
+        if (c < 0x80) break;
+        shift += 7;
     }
-    return false;
+    const start = i + 1;
+    if (len > rest.len - start) return error.BadLength;
+    const payload = rest.*[start..][0..len];
+    rest.* = rest.*[start + len ..];
+    return payload;
+}
+
+/// The digest of each input a header can name, from the files of `inputs/`: a file of an AWS
+/// client by its name, and each descriptor of the set by its import path.
+fn digestsOf(a: std.mem.Allocator, inputs: std.StringArrayHashMap([]const u8)) !Digests {
+    var out = Digests.init(a);
+    for (inputs.keys(), inputs.values()) |name, bytes| {
+        if (!std.mem.eql(u8, name, descriptors)) {
+            try out.put(name, try sha256Hex(a, bytes));
+            continue;
+        }
+        var rest = bytes;
+        while (rest.len > 0) {
+            const file = try delimited(&rest);
+            var fields = file;
+            try out.put(try delimited(&fields), try sha256Hex(a, file));
+        }
+    }
+    return out;
+}
+
+/// Whether the input the pin names has the pinned digest. An AWS model is pinned as
+/// `<service>/<api version>` and staged as `model`.
+fn current(inputs: Digests, pin: Pin) bool {
+    const digest = inputs.get(pin.name) orelse
+        (if (std.mem.indexOfScalar(u8, pin.name, '/') != null) inputs.get("model") else null) orelse
+        return false;
+    return std.mem.eql(u8, digest, pin.sha256);
+}
+
+/// Whether `rel` is a file the build writes with no input to pin: a package's `__init__.mojo`,
+/// or the layout probe.
+fn pinsNothing(rel: []const u8) bool {
+    return std.mem.eql(u8, std.fs.path.basename(rel), "__init__.mojo") or std.mem.eql(u8, rel, probe);
+}
+
+/// Holds every generated module of `gen` to pin at least `least` inputs, each at the digest
+/// `inputs` has of it. Returns how many modules there are.
+fn expectCurrent(gen: std.StringArrayHashMap([]const u8), inputs: Digests, least: usize) !usize {
+    var modules: usize = 0;
+    for (gen.keys(), gen.values()) |rel, text| {
+        // A hand-written module the generator copies beside its own has no marker.
+        if (pinsNothing(rel) or !std.mem.startsWith(u8, text, "# @generated ")) continue;
+        modules += 1;
+        var pinned: usize = 0;
+        var pins = Pins.of(text);
+        while (pins.next()) |pin| {
+            pinned += 1;
+            if (!current(inputs, pin)) {
+                std.debug.print("{s}: pins {s} at sha256:{s}, which is not an input of this build\n", .{ rel, pin.name, pin.sha256 });
+                return error.Stale;
+            }
+        }
+        if (pinned < least) {
+            std.debug.print("{s}: pins {d} inputs, not {d}\n", .{ rel, pinned, least });
+            return error.Unpinned;
+        }
+    }
+    return modules;
 }
 
 test "the library is compiled from its generator's output: every file but the layout probe, which is its first test, and no other" {
@@ -71,33 +173,84 @@ test "the library is compiled from its generator's output: every file but the la
     var root = try workDir();
     defer root.close();
     var gen = try readTree(a, root, "gen");
-    try t.expect(gen.orderedRemove(probe));
-    try t.expect(gen.contains("aws_logs.mojo"));
+    // The row types of a database table have no probe.
+    _ = gen.orderedRemove(probe);
+    try t.expect(gen.contains("__init__.mojo"));
     try expectSame(gen, try readTree(a, root, "compiled"));
 }
 
-test "the generated module pins the bytes of the model, the ruleset and the partitions the build has now, so it is no copy of an older generation" {
+test "every generated module pins the digests of the inputs the build has now, so it is no copy of an older generation" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
     var root = try workDir();
     defer root.close();
-    const module = try root.readFileAlloc(a, "gen/aws_logs.mojo", 1 << 26);
-    const inputs = [_][2][]const u8{
-        .{ "logs/2014-03-28", "model" },
-        .{ "endpoint-ruleset", "endpoint-ruleset" },
-        .{ "partitions", "partitions" },
+    const inputs = try digestsOf(a, try readTree(a, root, "inputs"));
+    // An AWS client pins its model, its ruleset and the partitions, each a file of `inputs/`.
+    const least: usize = if (inputs.contains("model")) inputs.count() else 1;
+    try t.expect(try expectCurrent(try readTree(a, root, "gen"), inputs, least) > 0);
+}
+
+test "a module that pins an input at other bytes, an input the build does not have, or too few inputs is refused" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // sha256("a\n") and sha256("b\n").
+    const sha_a = "87428fc522803d31065e7bce3cf03fe475096631e5e07bbd7a0fde60c4cf25c7";
+    const sha_b = "0263829989b6fd954f72baaf2fc64bc2e2f01d692d4de72986ea808f6e99813f";
+    const head = "# @generated by g version 1\n# input ";
+    // One descriptor, named x/y.proto.
+    const descriptor = "\x0a\x09x/y.proto\x12\x01p";
+    var files = std.StringArrayHashMap([]const u8).init(a);
+    try files.put("model", "a\n");
+    try files.put("partitions", "b\n");
+    try files.put(descriptors, "\x0a\x0e" ++ descriptor);
+    const inputs = try digestsOf(a, files);
+    try t.expectEqual(@as(usize, 3), inputs.count());
+    const sha_d = try sha256Hex(a, descriptor);
+    const Case = struct { header: []const u8, least: usize, want: anyerror!usize };
+    const cases = [_]Case{
+        .{ .header = head ++ "svc/2020-01-01 sha256:" ++ sha_a ++ "\n# input partitions sha256:" ++ sha_b ++ "\n", .least = 2, .want = 1 },
+        .{ .header = try std.mem.concat(a, u8, &.{ head, "x/y.proto sha256:", sha_d, "\n" }), .least = 1, .want = 1 },
+        // The bytes of another input, an input at other bytes, and a file nothing staged.
+        .{ .header = head ++ "partitions sha256:" ++ sha_a ++ "\n", .least = 1, .want = error.Stale },
+        .{ .header = head ++ "svc/2020-01-01 sha256:" ++ sha_b ++ "\n", .least = 1, .want = error.Stale },
+        .{ .header = try std.mem.concat(a, u8, &.{ head, "z.proto sha256:", sha_d, "\n" }), .least = 1, .want = error.Stale },
+        .{ .header = head ++ "z.proto sha256:" ++ sha_a ++ "\n", .least = 1, .want = error.Stale },
+        .{ .header = head ++ "partitions sha256:" ++ sha_b ++ "\n", .least = 2, .want = error.Unpinned },
+        // A pin below the header is text of the module, not a pin.
+        .{ .header = "# @generated by g version 1\nvar x = 1\n# input partitions sha256:" ++ sha_b ++ "\n", .least = 1, .want = error.Unpinned },
+        // A hand-written module and a package's __init__ are not held.
+        .{ .header = "\"\"\"Written.\"\"\"\n", .least = 1, .want = 0 },
     };
-    for (inputs) |input| {
-        const bytes = try root.readFileAlloc(a, input[1], 1 << 26);
-        try t.expect(try pins(a, module, input[0], bytes));
-        // An input that changed by one byte is not the one pinned.
-        const changed = try std.mem.concat(a, u8, &.{ bytes, "\n" });
-        try t.expect(!try pins(a, module, input[0], changed));
+    for (cases) |c| {
+        var gen = std.StringArrayHashMap([]const u8).init(a);
+        try gen.put("__init__.mojo", "# @generated by g version 1\n");
+        try gen.put("m.mojo", c.header);
+        try t.expectEqual(c.want, expectCurrent(gen, inputs, c.least));
     }
 }
 
-test "the generator writes the same files, byte for byte, for the platform of this build and for each Linux platform" {
+test "a descriptor set that is cut short, or is no descriptor set, is refused rather than read as fewer inputs" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const cases = [_]struct { []const u8, anyerror }{
+        .{ "\x0a", error.BadLength },
+        .{ "\x0a\x05\x0a\x01x", error.BadLength },
+        .{ "\x0a\xff\xff\xff\xff\xff\x01", error.BadLength },
+        .{ "\x12\x00", error.NotFieldOne },
+        // A descriptor with no name.
+        .{ "\x0a\x00", error.NotFieldOne },
+    };
+    for (cases) |c| {
+        var files = std.StringArrayHashMap([]const u8).init(a);
+        try files.put(descriptors, c[0]);
+        try t.expectError(c[1], digestsOf(a, files));
+    }
+}
+
+test "the generator writes the same files, byte for byte, for the platform of this build and for each Linux platform the library is built for" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -105,9 +258,14 @@ test "the generator writes the same files, byte for byte, for the platform of th
     defer root.close();
     const gen = try readTree(a, root, "gen");
     try t.expect(gen.count() > 0);
-    for ([_][]const u8{ "linux-arm64", "linux-x86_64" }) |platform| {
-        try expectSame(gen, try readTree(a, root, try std.fs.path.join(a, &.{ "platforms", platform })));
-    }
+    try expectSame(gen, try readTree(a, root, "platforms/linux-x86_64"));
+    // The protoc toolchain does not serve linux-arm64 (platforms.bzl); every AWS client is built for it.
+    const aws = (try readTree(a, root, "inputs")).contains("model");
+    const arm64 = readTree(a, root, "platforms/linux-arm64") catch |e| {
+        try t.expect(e == error.FileNotFound and !aws);
+        return;
+    };
+    try expectSame(gen, arm64);
 }
 
 test "expectSame refuses a file that differs, one that is missing and one too many" {
