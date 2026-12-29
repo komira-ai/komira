@@ -49,7 +49,6 @@ from db import (
     PodNameMinter,
     SqlDatabase,
 )
-from db.blocking import db_blocking_execute
 from db_sqlite import SqliteDatabase
 
 from chat_store import (
@@ -109,7 +108,9 @@ def _joined(xs: List[String]) -> String:
 
 
 def _sql(mut s: Store, sql: StaticString) raises:
-    _ = db_blocking_execute(s.db(), String(sql), List[DbValue]())
+    var rt = _rt()
+    ref reactor = rt.reactor()
+    _ = s.db().execute[Rt](reactor, String(sql), List[DbValue]())
 
 
 def _user(mut s: Store, id: StaticString, sub: StaticString) raises:

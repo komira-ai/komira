@@ -46,7 +46,6 @@ from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue, Uuid, from_hyphenated
-from db.blocking import db_blocking_execute
 from db_sqlite import SqliteDatabase
 from directory import DirectoryStore
 from directory import migrate as migrate_directory
@@ -151,10 +150,10 @@ def test_user_without_credential_cannot_sign_in() raises:
     assert_false(store.get_by_email[Rt](reactor, "svc@example.com").__bool__())
 
 
-def _set_stored_hash(mut store: Store, value: String) raises:
+def _set_stored_hash(mut store: Store, mut reactor: Reactor[Rt.Sink], value: String) raises:
     var params = List[DbValue]()
     params.append(DbValue.text(String(value)))
-    _ = db_blocking_execute(store.database(), String("UPDATE user_credential SET password_hash = ?1"), params^)
+    _ = store.database().execute[Rt](reactor, String("UPDATE user_credential SET password_hash = ?1"), params^)
 
 
 def test_malformed_stored_hash_fails_sign_in() raises:
@@ -166,7 +165,7 @@ def test_malformed_stored_hash_fails_sign_in() raises:
     malformed.append(String("pbkdf2_sha256$600000$zz$zz"))
     malformed.append(String(""))
     for i in range(len(malformed)):
-        _set_stored_hash(store, malformed[i])
+        _set_stored_hash(store, reactor, malformed[i])
         var got = String(OK)
         try:
             got = _signed_in(store, reactor, ANN, ANN_PASSWORD)

@@ -16,7 +16,6 @@ from std.os import getenv
 from std.testing import assert_equal
 
 from db import DbValue
-from db.blocking import db_blocking_query
 from db_sqlite import SqliteDatabase
 
 from calendar_store import calendar_tables, migrate
@@ -55,8 +54,10 @@ struct SqliteCalendar(CalendarTarget):
 
 def check_tables_are_declared(mut t: SqliteCalendar) raises:
     var db = t.fresh()
-    var rows = db_blocking_query(
-        db,
+    var rt = new_rt()
+    ref reactor = rt.reactor()
+    var rows = db.query[Rt](
+        reactor,
         String(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
             " AND name != '_komira_calendar_migrations' ORDER BY name"

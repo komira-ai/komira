@@ -36,8 +36,9 @@
 # database.
 # =============================================================================
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue
-from db.blocking import db_blocking_execute
 from db_postgres import PgDatabase
 from db_postgres.wire.connection import PgConfig
 
@@ -61,8 +62,13 @@ from komira_db_conformance import (
 )
 
 
+comptime RT = BlockingRuntime[NoopSink]
+
+
 def _exec(mut db: PgDatabase, sql: String) raises:
-    _ = db_blocking_execute(db, sql, List[DbValue]())
+    var rt = RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    _ = db.execute[RT](reactor, sql, List[DbValue]())
 
 
 def _connect_clean(config: PgConfig) raises -> PgDatabase:

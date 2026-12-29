@@ -130,7 +130,7 @@ struct PgDatabase(SqlDatabase, PooledResource):
         """Open a fresh connection (TCP -> TLS -> SCRAM -> ReadyForQuery) on the
         CALLER's `reactor` and wrap it. The canonical entry point for
         `Store[PgDatabase]`. The runtime is the caller's (a
-        `BlockingRuntime` for single-shot / tests via the blocking sugar; a
+        `BlockingRuntime` the single-shot caller or test built; a
         `PerCoreAsyncRuntime` for concurrent production reads)."""
         var conn = PgConnection.connect[RT](reactor, config^)
         return PgDatabase(conn^)
