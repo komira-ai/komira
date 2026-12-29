@@ -296,11 +296,12 @@
     "question": "How do I read a JSON file and write the records to a database?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2335"
+      "komira-ai/komira#2335",
+      "komira-ai/komira#2338"
     ],
     "forms": {
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2335"]},
-      "python": {"status": "partial"},
+      "python": {"status": "partial", "issues": ["komira-ai/komira#2338"]},
       "typescript": {"status": "not-shown", "reason": "Node.js writes SQLite with node:sqlite, which the pinned @types/node 20 does not declare, so an example using it does not type-check"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }

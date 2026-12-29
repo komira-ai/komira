@@ -252,6 +252,11 @@ def test_database_target(mut L: _Ledger) raises:
     _s(L, d, "WireDatabaseTable.schema", "public")
     _s(L, d, "WireDatabaseTable.table", "orders")
     _u(L, d, "WireDatabaseTable.mode", 4)
+    # The access message is written with its raw number, as a value: the rows
+    # of WireSourceAccess are in test_plan_field_numbers_scan.mojo.
+    var acc = List[UInt8]()
+    _raw_s(acc, 1, "pg-main")
+    _m(L, d, "WireDatabaseTable.access", acc)
     var t = decode_proto[WireDatabaseTable](d.copy())
     assert_equal(t.kind.number(), 2, "WireDatabaseTable: kind")
     assert_equal(t.path, "/data/app.db", "WireDatabaseTable: path")
@@ -262,6 +267,7 @@ def test_database_target(mut L: _Ledger) raises:
     assert_equal(t.schema, "public", "WireDatabaseTable: schema")
     assert_equal(t.table, "orders", "WireDatabaseTable: table")
     assert_equal(t.mode.number(), 4, "WireDatabaseTable: mode")
+    assert_equal(t.access.value().credential, "pg-main", "WireDatabaseTable: access")
     _same(encode_proto(t), d, "WireDatabaseTable")
 
     # The arm alone: field 14, the second arm of the oneof.
@@ -307,4 +313,5 @@ WireDatabaseTable.tls 6
 WireDatabaseTable.schema 7
 WireDatabaseTable.table 8
 WireDatabaseTable.mode 9
+WireDatabaseTable.access 10
 """
