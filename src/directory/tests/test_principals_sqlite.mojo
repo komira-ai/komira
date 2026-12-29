@@ -36,7 +36,6 @@ from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue, Migration, MigrationRunner, Uuid, from_hyphenated
-from db.blocking import db_blocking_execute
 from db_sqlite import SqliteDatabase
 
 from directory import (
@@ -190,7 +189,7 @@ def test_unknown_stored_kind_is_an_error() raises:
     var rt = _rt()
     ref reactor = rt.reactor()
     _ = store.create_user[Rt](reactor, _id(10), "ann@example.com", "Ann", T0)
-    _ = db_blocking_execute(store.database(), String("UPDATE user_account SET kind = 7"), List[DbValue]())
+    _ = store.database().execute[Rt](reactor, String("UPDATE user_account SET kind = 7"), List[DbValue]())
     var refusal = String(OK)
     try:
         _ = store.get_user[Rt](reactor, _id(10))
@@ -212,8 +211,8 @@ def test_users_from_the_earlier_chain_read_as_people() raises:
     assert_equal(runner.run[Rt](reactor, earlier), EARLIER_STEPS)
     var params = List[DbValue]()
     params.append(DbValue.uuid(_id(10).bytes()))
-    _ = db_blocking_execute(
-        runner.db(),
+    _ = runner.db().execute[Rt](
+        reactor,
         String(
             "INSERT INTO user_account (id, email, display_name, created_at, updated_at, version)"
             " VALUES (?1, 'ann@example.com', 'Ann', 0, 0, 1)"

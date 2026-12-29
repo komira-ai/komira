@@ -23,9 +23,9 @@
 //                                      Promise<undefined>: seal `credential` ({ kind, name, fields })
 //   bindSource(session, name, source, credential)
 //                                      Promise<Buffer>: seal `credential` ({ kind, name, fields }, or
-//                                      null), bind `name` to `source` (WireBoundSource bytes), then the
-//                                      WireParquetSource bytes a scan names what it bound by
-//                                      (komira_bound_source)
+//                                      null), bind `name` to `source` (WireBoundSource bytes,
+//                                      komira_bind_source), then the WireParquetSource bytes a scan
+//                                      names what it bound by (komira_bound_source)
 //   sessionStats()                     { created, freed }: contexts made and freed here
 //   importArrowStream(capsule), arrowSchema(result), arrowNextBatch(result), arrowClose(result)
 //                                      an Arrow C stream drained and described (arrow_import.c)
@@ -40,9 +40,9 @@
 // names a missing symbol, and every failure is a JavaScript Error. A call a
 // later minor of ABI 1 added (komira_ctx_new_with_options in 1.4, komira_last_error_code and
 // komira_last_error_step in 1.7, komira_plan_stream in 1.8,
-// komira_add_sql_binding in 1.10, with the three credential calls of 1.2,
-// komira_parquet_source in 1.11, komira_plan_stream_run in 1.12, with
-// the four run handle calls of 1.6 that only it uses, and
+// the three credential calls of 1.2 in 1.10, komira_parquet_source in
+// 1.11, komira_plan_stream_run in 1.12, with the four run handle calls of
+// 1.6 that only it uses, komira_bind_source in 1.14, and
 // komira_bound_source in 1.15) must be there when the
 // library's minor includes it, and may be missing from an older library:
 // the call of the addon that needs it then throws, naming both versions.
@@ -73,8 +73,9 @@
 // bindSource. One queued call: the session thread opens the credential's
 // definition (komira_credential_add), sets each field (komira_credential_set),
 // seals it in the session scope (komira_credential_seal), binds the source
-// (komira_add_sql_binding), then reads komira_bound_source of the name,
-// stopping at the first call that fails, whose name the rejection carries.
+// in the session scope (komira_bind_source), then reads komira_bound_source
+// of the name, stopping at the first call that fails, whose name the
+// rejection carries.
 // The values are copied out of JavaScript when the call is made and zeroed on
 // the session thread once the library has its own copy; no message holds one.
 //
@@ -399,8 +400,6 @@ static napi_value js_load(napi_env env, napi_callback_info info) {
   api.credential_set = (int32_t(*)(void *, int32_t, int32_t, const uint8_t *, uint64_t))fn;
   if (!resolve_since(env, lib, version, 10, "komira_credential_seal", &fn)) goto closed;
   api.credential_seal = (int32_t(*)(void *, int32_t, int32_t))fn;
-  if (!resolve_since(env, lib, version, 10, "komira_add_sql_binding", &fn)) goto closed;
-  api.add_sql_binding = (int32_t(*)(void *, const char *, const uint8_t *, uint64_t, int32_t))fn;
   if (!resolve_since(env, lib, version, 11, "komira_parquet_source", &fn)) goto closed;
   api.parquet_source = (int32_t(*)(void *, const char *, int32_t, uint8_t *, uint64_t, uint64_t *))fn;
   if (!resolve_since(env, lib, version, 12, "komira_run_new", &fn)) goto closed;
@@ -413,6 +412,8 @@ static napi_value js_load(napi_env env, napi_callback_info info) {
   api.run_progress = (int32_t(*)(void *, uint64_t *, uint64_t *))fn;
   if (!resolve_since(env, lib, version, 12, "komira_plan_stream_run", &fn)) goto closed;
   api.plan_stream_run = (int32_t(*)(void *, const uint8_t *, uint64_t, void *, struct ArrowArrayStream *))fn;
+  if (!resolve_since(env, lib, version, 14, "komira_bind_source", &fn)) goto closed;
+  api.bind_source = (int32_t(*)(void *, const char *, const uint8_t *, uint64_t, int32_t))fn;
   if (!resolve_since(env, lib, version, 15, "komira_bound_source", &fn)) goto closed;
   api.bound_source = (int32_t(*)(void *, const char *, uint8_t *, uint64_t, uint64_t *))fn;
   // A run handle is made only for komira_plan_stream_run: an older library
