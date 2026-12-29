@@ -431,12 +431,12 @@ def test_a_descriptor_that_is_not_a_socket_is_refused_socket_both_ways() raises:
         sent = e.message
     assert_equal(
         sent,
-        # libc's table of errno names has none for ENOTSOCK.
-        "passing a FUSE handover on its socket failed: E? (errno 88)",
+        # ENOTSOCK is Linux's errno 88, which libc's table of errno names names.
+        "passing a FUSE handover on its socket failed: ENOTSOCK (errno 88)",
     )
     assert_equal(
         _receive_refusal(file.raw()),
-        "SOCKET: passing a FUSE handover on its socket failed: E? (errno 88)",
+        "SOCKET: passing a FUSE handover on its socket failed: ENOTSOCK (errno 88)",
     )
     # Kept open to here: a value is destroyed after its last use.
     _ = file^

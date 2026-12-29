@@ -1,6 +1,6 @@
 """The UDF runtime of one session: a plan that carries Python UDFs
 (`WirePlanEnvelope.udfs`) runs through the komira/python runtime library of
-the wheel (`libkomira_udf_python.so` in `komira/_lib/`), which libkomira opens
+the wheel (`libkomira_udf_python.so` in `komira/_lib/`, `.dylib` on macOS), which libkomira opens
 by path (`komira_udf_runtime_set`, ABI 1.18).
 
 `UdfRuntime` is a session's private scratch tree (`code/`, the code root, and
@@ -8,9 +8,9 @@ by path (`komira_udf_runtime_set`, ABI 1.18).
 `prepare` runs before each plan call: bytes it cannot parse as a
 `WirePlanEnvelope` are left to the engine to refuse; on the first plan with
 UDFs it sets the runtime, and for each UdfRef it writes the code objects the process captured
-under the code root. A runtime library the package does not carry (macOS) is
-not set, so the engine refuses the plan by name; so is a code object this
-process never captured.
+under the code root. A runtime library the package does not carry (a package
+built without it) is not set, so the engine refuses the plan by name; so is a
+code object this process never captured.
 """
 
 from __future__ import annotations

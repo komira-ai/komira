@@ -3,13 +3,15 @@
 # internals can run
 # =============================================================================
 #
-# Covers: the cases of other test_run_sql_* files that a linked test cannot
-# run. They compile the engine (sdk_exec) because libkomira's plan decoder
-# (plan_wire) refuses their plans: the one-row relation of a SELECT with no
-# FROM is a scan of memory, an in-memory scan is refused, a NULL literal in
-# arithmetic is refused (PLAN_WIRE_INCOMPARABLE_LITERAL), and last_day over
-# make_date nests deeper than the decoder allows (PLAN_WIRE_TOO_DEEP). The rest of each origin file
-# runs through libkomira (//src/sql_shell:sql_linked_tests).
+# Covers: cases of other test_run_sql_* files run through the engine's run_sql
+# (sdk_exec, compiled here). Most are here because libkomira's plan decoder
+# (plan_wire) refuses their plans: an in-memory scan is refused, a NULL literal
+# in arithmetic is refused (PLAN_WIRE_INCOMPARABLE_LITERAL), and last_day over
+# make_date nests deeper than the decoder allows (PLAN_WIRE_TOO_DEEP). The
+# cases of a SELECT with no FROM are here too; their one-row relation is a
+# `range(0, 1)` series binding the plan carries, and test_shell runs FROM-less
+# SELECTs through libkomira. The rest of each origin file runs through
+# libkomira (//src/sql_shell:sql_linked_tests).
 #
 # What each test proves, and the file it comes from:
 #   * test_select_1_as_n_is_one_int32_row (test_run_sql_no_from): `SELECT 1 AS
