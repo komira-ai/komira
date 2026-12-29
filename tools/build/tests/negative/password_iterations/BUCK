@@ -1,0 +1,24 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_binary")
+
+# The iteration count PasswordHash.create writes is held at compile time to
+# the range verify reads back (`_storable_iterations`,
+# src/password/password_hash.mojo). Each program here asks for a count one
+# past an end of that range and must fail to compile with the assertion's
+# message; tools/build/selftest:red_builds_password_iterations requires the
+# text. Both ends of the range build: src/password's welded test
+# test_password_hash.
+
+# RED (the iteration count written is below MIN_STORED_ITERATIONS): 599,999.
+mojo_binary(
+    name = "below_min",
+    srcs = ["below_min.mojo"],
+    deps = ["komira//src/password:password"],
+)
+
+# RED (the iteration count written is above MAX_STORED_ITERATIONS):
+# 10,000,001.
+mojo_binary(
+    name = "above_max",
+    srcs = ["above_max.mojo"],
+    deps = ["komira//src/password:password"],
+)

@@ -287,7 +287,7 @@ struct IcebergTableWriter[Store: ConditionalWriteStore](Movable):
 
     def list_object_keys(self, prefix: String) raises -> List[String]:
         """List every object key under `prefix` (for table materialization /
-        discovery)."""
+        discovery), in the store's listing order, which promises none."""
         var listing = self._store.list_with_delimiter(Path.parse(prefix))
         var keys = List[String]()
         for i in range(len(listing.objects)):

@@ -12,6 +12,9 @@
 # `http://` endpoint (a local MinIO or an emulator). An `https://` endpoint,
 # or AWS's, gets the TLS factory, and any other scheme is refused, so a
 # plaintext connection is made only when the endpoint itself says `http`.
+# With a `ca_file` (`S3Config.ca_file`) it hands back the plaintext factory
+# too: the store lays TLS trusting that file over it (trust.mojo), so the
+# connection is TLS, and trusts only that file's CAs.
 #
 # `s3_prod_fs` builds the production S3Fs that way, over http_client's
 # `KernelSchemeConnector` (a kernel TCP dial, plaintext or under TLS) with the
@@ -76,10 +79,12 @@ def s3_connector_factory[
     endpoint: String,
     mk_plain: def () raises thin -> C,
     mk_tls: def () raises thin -> C,
+    ca_file: String = "",
 ) raises -> def () raises thin -> C:
     """`mk_plain` for an `http://` endpoint, else `mk_tls`; refuses any other
-    scheme (`s3_endpoint_is_plaintext`)."""
-    if s3_endpoint_is_plaintext(endpoint):
+    scheme (`s3_endpoint_is_plaintext`). With a `ca_file`, `mk_plain`: the
+    store dials TLS trusting that file over it (module header)."""
+    if s3_endpoint_is_plaintext(endpoint) or ca_file.byte_length() > 0:
         return mk_plain
     return mk_tls
 
@@ -97,7 +102,7 @@ def s3_prod_fs[
     `config.endpoint` is `http://` and TLS otherwise (module header).
     Dials nothing here."""
     var mk = s3_connector_factory[KernelSchemeConnector](
-        config.endpoint, kernel_plain_scheme_connector, kernel_tls_scheme_connector
+        config.endpoint, kernel_plain_scheme_connector, kernel_tls_scheme_connector, config.ca_file
     )
     return S3Fs[KernelSchemeConnector, T, SystemAwsClock](
         bucket^, config^, mk, http_config, creds^, SystemAwsClock(), options

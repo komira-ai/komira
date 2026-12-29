@@ -19,6 +19,6 @@ it; the src_layout lint reads any file.
 Not rows of the map: a row whose link is outside src/, a line that does not
 start a table row, and prose naming a package.
 
-| [`komira_tool_e2e`](../tools/komira_tool_e2e/) | outside src/. |
 | [`komira_gone`](../docs/komira_gone/) | outside src/. |
+| [`komira_tool_e2e`](../tools/komira_tool_e2e/) | outside src/. |
 - [`komira_absent`](../src/komira_absent/) is a list item, not a row.

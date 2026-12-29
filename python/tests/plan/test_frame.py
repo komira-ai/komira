@@ -22,7 +22,10 @@ given and has no SQL entry. Checked:
   nothing else, each time they are called;
 - no SQL: the frame modules import and call nothing that reaches SQL, and a
   chain of verbs reaches the session only as plan bytes;
-- the argument checks of the readers that fail before any library call.
+- the argument checks of the readers that fail before any library call, and
+  `read_json` over a JSON binding made here: an array file read with
+  `lines=False`, a newline-delimited file with `lines=True`, the cross cases
+  refused by name, and a struct column carried through the verbs.
 
 The test loads no library. It is of the `plan/` family (python/tests/BUCK):
 `frame_test` runs on each supported minor under protobuf 7.36.2, the newest
@@ -43,9 +46,10 @@ import komira
 from komira import _ops, _refusals
 from komira._errors import UnsupportedOperation
 from komira._frame import DataFrame
+from komira._session import Session
 from komira._ops import Arith, BoolOp, Cast, ColRef, Compare, Field, Filter, Limit, Lit, Project, Sort, SortKey, Unary
 from komira._plan import encode_plan, parquet_source
-from komira._plan._wire import arrow_id, field, pb
+from komira._plan._wire import arrow_id, field, pb, vocab
 
 # Never opened: the scan only names the file, and the schema is given here.
 PATH = os.path.join(tempfile.gettempdir(), "frame_test_input.parquet")
@@ -79,7 +83,7 @@ class Stub:
         self.stream = object()
         self.text = "rendered plan"
 
-    def _plan_stream(self, plan):
+    def _plan_stream(self, plan, progress=None):
         self.calls.append(("plan_stream", plan))
         return self.stream
 
@@ -582,7 +586,11 @@ def test_assignment_subscripts_a_frame_does_not_take():
         'write df["column"] = ... with a value that chooses per row',
     )
     refuses(lambda: setitem(df, 1, 0), TypeError, "df[name] = value takes one column name, a str, not a int")
-    refuses(lambda: setitem(df, ["a"], 0), TypeError, "df[name] = value takes one column name, a str, not a list")
+    refuses(
+        lambda: setitem(df, ["a"], 0), UnsupportedOperation,
+        "df[[...]] = value takes the frame of a .str verb of this frame (str.split(..., expand=True), "
+        'str.partition(), str.extract()); set any other column with df["name"] = ...',
+    )
     refuses(lambda: setitem(df, "z", [1, 2]), TypeError, not_literal("assign()", "list"))
 
 
@@ -707,16 +715,30 @@ def test_every_name_in_the_series_table_raises_its_message_on_a_series():
     assert "join" not in _refusals.SERIES
     for name in ("shift", "diff", "pct_change"):
         assert name not in _refusals.SERIES and callable(getattr(s, name)), name
-    check_refused(s, "ffill", ".ffill() is not supported yet", "series")
+    check_refused(s, "expanding", ".expanding() is not supported yet", "series")
 
 
 def test_every_name_in_the_module_table_raises_its_message_on_the_module():
-    assert len(_refusals.MODULE) > 8
+    assert sorted(_refusals.MODULE) == [
+        "Index",
+        "MultiIndex",
+        "NamedAgg",
+        "RangeIndex",
+        "get_dummies",
+        "merge_ordered",
+        "to_numeric",
+    ]
+    # to_datetime is a verb (komira/_series_dates.py), not a refusal.
+    assert "to_datetime" not in _refusals.MODULE and callable(komira.to_datetime)
     for name, message in _refusals.MODULE.items():
         check_refused(komira, name, message.format(name=name), "module")
     check_refused(komira, "Index", "komira frames have no index", "module")
-    check_refused(komira, "crosstab", "komira.crosstab() is not supported yet: the plan has no node for it", "module")
+    check_refused(
+        komira, "get_dummies", "komira.get_dummies() is not supported yet: the plan has no node for it", "module"
+    )
     assert "melt" not in _refusals.MODULE and callable(komira.melt)
+    # read_orc is a reader (komira/_orc.py), not a refusal.
+    assert "read_orc" not in _refusals.MODULE and callable(komira.read_orc)
     check_refused(komira, "nothing_here", "module 'komira' has no attribute 'nothing_here'", "module")
     check_refused(komira, "_nothing_here", "module 'komira' has no attribute '_nothing_here'", "module")
 
@@ -940,67 +962,113 @@ def test_a_chain_of_verbs_reaches_the_session_only_as_plan_bytes():
 FRAME_MODULES = (
     "_accessors.py",
     "_cast.py",
+    "_conditional.py",
+    "_cut.py",
+    "_dates.py",
     "_display.py",
+    "_fills.py",
+    "_floor.py",
     "_frame.py",
     "_groupby.py",
     "_merge.py",
     "_missing.py",
+    "_orc.py",
+    "_pivot.py",
     "_refusals.py",
+    "_replace.py",
     "_resample.py",
     "_series.py",
+    "_series_dates.py",
+    "_text_numbers.py",
     "_unpivot.py",
     "_verbs.py",
     "_windows.py",
     "_write.py",
 )
 PRIVATE_SESSION = {
-    "_plan_stream", "_plan_render", "_plan_write", "_parquet_schema", "_parquet_source", "_csv_binding", "_json_binding"
+    "_plan_stream", "_plan_render", "_plan_write", "_parquet_schema", "_parquet_source", "_csv_binding", "_json_binding",
+    "_arrow_binding",
+    "_bind_frame_source",  # read_parquet and scan_parquet bind a komira.files source by a frame name
+    "_orc_binding",
 }
 ALLOWED_IMPORTS = {
     ".:_accessors",
     ".:_cast",
+    ".:_conditional",  # komira/_series.py: where, mask, case_when and between
+    ".:_dates",  # komira/_series_dates.py and komira/_accessors.py: the date lowering both skins share
     ".:_display",  # komira/_display.py: escapes HTML and formats a result's rows
+    ".:_fills",  # komira/_series.py: ffill, bfill and interpolate
+    ".:_floor",  # komira/_series.py: // and %
     ".:_groupby",
     ".:_merge",
     ".:_ops",
+    ".:_pivot",  # komira/_frame.py: pivot and pivot_table
     ".:_plan",
     ".:_refusals",
+    ".:_replace",  # komira/_replace.py: DataFrame.replace and Series.replace
     ".:_resample",  # komira/_resample.py: DataFrame.resample builds the bucket and a GroupBy
+    ".:_series_dates",  # komira/_series.py: date and timestamp arithmetic
+    ".:_text",  # komira/_text.py: the whitespace and escapes of the strip and split verbs
+    ".:_text_numbers",  # komira/_cast.py: a cast from a string to a number reads text as pandas does
     ".:_verbs",
     ".:_windows",
     ".:_write",
+    "._db:_NO_DEFAULT",  # komira/_orc.py: pandas' default of dtype_backend
     "._errors:UnsupportedOperation",
     "._frame:DataFrame",
+    "._frame:_encoder",  # komira/_orc.py: the reader builds its scan as the readers of _frame.py do
+    "._frame:_scan_frame",  # komira/_orc.py
+    "._frame:_session_of",  # komira/_orc.py
+    "._frame:_wire",  # komira/_orc.py
     "._groupby:GroupBy",
+    "._missing:FLOAT_TYPES",  # komira/_replace.py: which columns hold a NaN
     "._missing:not_nan",
     "._missing:present",
     "._plan._window:window_field",
     "._plan._wire:arrow_name",  # komira/_unpivot.py: the Arrow name of a value column's type
     "._plan:_wire",
     "._series:Series",
+    "._series:_COMPUTED_IN",  # komira/_conditional.py and _floor.py: the type a narrow column computes in
+    "._series:_FLOATS",
+    "._series:_INTEGERS",
     "._series:_Membership",
+    "._series:_UNSET",  # komira/_replace.py: the sentinel `value` defaults to
+    "._series:_UNSIGNED",  # komira/_floor.py: no sign correction for unsigned integers
     "._series:_fits",
+    "._series:_predicate_of",
     "._series:operand",
     "._session:Result",
     "._session:Session",
     "._session:_HIVE_AUTO",
+    "._session:_local_files_path",  # komira/_frame.py: read_csv and read_json take a local files source or refuse it
     "._session:_local_path",
     "._session:_names_many_files",
     "._session:default_session",
+    "._sources:_FileSource",  # komira/_frame.py: the readers tell a komira.files source from a path
     "._unpivot:unpivot_plan",  # komira/_unpivot.py: the plan melt builds
     "._windows:Windows",
+    "._windows:_Built",  # komira/_fills.py: the layered windows of a fill
+    "._windows:_RUNNING",
+    "._windows:_SHIFTED",
+    "._windows:_null",
+    "._windows:_order",
+    "._windows:_placeholder",
     "._windows:merged",
     ".plan.v1:plan_pb2",
     "__future__:annotations",
     "collections.abc:Callable",
+    "collections.abc:Iterable",
     "collections.abc:Mapping",
     "collections.abc:Sequence",  # komira/_display.py: escapes HTML and formats a result's rows
+    "datetime",  # komira/_dates.py: literal dates, datetimes and timedeltas
     "hashlib",
     "html",  # komira/_display.py: escapes HTML and formats a result's rows
+    "math",  # komira/_replace.py: NaN tests
     "os",
     "pyarrow",  # komira/_display.py: escapes HTML and formats a result's rows
     "pyarrow.compute",  # komira/_display.py: escapes HTML and formats a result's rows
     "re",
+    "struct",  # komira/_replace.py: a float32 rounding
     "types:ModuleType",
     "typing:Any",
     "typing:TYPE_CHECKING",
@@ -1077,7 +1145,8 @@ def test_the_frame_modules_import_and_call_nothing_that_reaches_sql_or_the_libra
         assert import_problems(source) == [], (name, import_problems(source))
         on_session, stray = session_attrs(source)
         assert stray == [] and on_session <= PRIVATE_SESSION, (name, on_session, stray)
-    assert session_attrs(sources["_frame.py"])[0] == PRIVATE_SESSION - {"_plan_write"}
+    assert session_attrs(sources["_frame.py"])[0] == PRIVATE_SESSION - {"_plan_write", "_orc_binding"}
+    assert session_attrs(sources["_orc.py"])[0] == {"_orc_binding"}
     assert session_attrs(sources["_write.py"])[0] == {"_plan_write"}
     assert session_attrs(sources["_series.py"])[0] == set()
 
@@ -1101,15 +1170,132 @@ def test_the_source_checks_fail_on_sql_entries_a_library_import_and_other_sessio
 # --- readers' argument checks ----------------------------------------------------------------
 
 
-def test_read_json_needs_lines_true_before_any_library_call():
-    message = (
-        "read_json(lines={0!r}) reads one JSON document, which komira does not read: "
-        "write one object per line and pass lines=True"
+JSON_NAME = "records.json"
+
+
+def json_binding(array, children=True):
+    """The bytes of a JSON `WireScanBinding` as the engine makes them: columns
+    `id` (int64) and `user` (a struct of `name` string and `age` int64), and
+    the string param `format` = `array` only for a file that is one array."""
+    user = field("user", arrow_id("struct"), True)
+    if children:
+        user.child_names.extend(["name", "age"])
+        user.child_type_ids.extend([arrow_id("string"), arrow_id("int64")])
+        user.child_nullables.extend([True, True])
+    binding = pb.WireScanBinding(
+        kind_name="json",
+        variant_tag=vocab.SOURCE_VARIANT_JSON,
+        orientation=vocab.SOURCE_KIND_ROW,
+        schema=pb.WireSchema(fields=[field("id", arrow_id("int64"), True), user]),
     )
-    refuses(lambda: komira.read_json(PATH), UnsupportedOperation, message.format(False))
-    refuses(lambda: komira.read_json(PATH, lines=False), UnsupportedOperation, message.format(False))
-    refuses(lambda: komira.read_json(PATH, lines=1), UnsupportedOperation, message.format(1))
-    refuses(lambda: komira.read_json(PATH, lines=None), UnsupportedOperation, message.format(None))
+    if array:
+        binding.params.append(pb.WireParam(key="format", tag=vocab.PARAM_STR, s="array"))
+    return binding.SerializeToString()
+
+
+class JsonSession(Session):
+    """A session that answers `_json_binding` with given bytes and records the path."""
+
+    def __init__(self, binding):
+        self.binding = binding
+        self.paths = []
+
+    def _json_binding(self, path):
+        self.paths.append(path)
+        return self.binding
+
+    def _plan_stream(self, plan, progress=None):
+        return object()
+
+
+def test_read_json_refuses_an_orient_other_than_records_before_any_library_call():
+    message = (
+        "read_json(orient={0!r}) is not read: only records-oriented files are read "
+        "(a JSON array of objects, or one object per line), so leave orient out or pass "
+        'orient="records"'
+    )
+    for orient in ("split", "index", "columns", "values", "table", 3):
+        refuses(lambda: komira.read_json(PATH, orient=orient), UnsupportedOperation, message.format(orient))
+        refuses(
+            lambda: komira.read_json(PATH, orient=orient, lines=True), UnsupportedOperation, message.format(orient)
+        )
+
+
+def test_read_json_refuses_a_lines_that_is_not_a_bool_before_any_library_call():
+    message = (
+        "read_json(lines={0!r}) is not a bool: pass lines=True for one object per line, "
+        "or lines=False for one JSON array of records"
+    )
+    for lines in (1, None, "yes", 0):
+        refuses(lambda: komira.read_json(PATH, lines=lines), UnsupportedOperation, message.format(lines))
+
+
+def test_read_json_lines_false_reads_an_array_file_and_carries_the_struct_column():
+    session = JsonSession(json_binding(array=True))
+    df = komira.read_json(os.path.join(tempfile.gettempdir(), JSON_NAME), session=session)
+    assert df.columns == ["id", "user"]
+    assert df.dtypes == {"id": "int64", "user": "struct"}
+    assert [os.path.basename(p) for p in session.paths] == [JSON_NAME]
+    plan = encode_plan(df._plan, df._sources).plan
+    user = plan.scan.schema.fields[1]
+    assert list(user.child_names) == ["name", "age"]
+    assert list(user.child_type_ids) == [arrow_id("string"), arrow_id("int64")]
+    assert list(plan.output_schema.fields[1].child_names) == ["name", "age"]
+
+
+def test_read_json_lines_true_reads_a_newline_delimited_file():
+    session = JsonSession(json_binding(array=False))
+    df = komira.read_json(PATH, lines=True, session=session)
+    assert df.columns == ["id", "user"]
+
+
+def test_read_json_lines_false_refuses_a_newline_delimited_file_by_the_name_given():
+    session = JsonSession(json_binding(array=False))
+    refuses(
+        lambda: komira.read_json(os.path.join("data", JSON_NAME), session=session),
+        UnsupportedOperation,
+        "read_json(lines=False) reads a file that is one JSON array of records, and "
+        f"'{JSON_NAME}' holds one object per line: pass lines=True",
+    )
+
+
+def test_read_json_lines_true_refuses_an_array_file_by_the_name_given():
+    session = JsonSession(json_binding(array=True))
+    refuses(
+        lambda: komira.read_json(os.path.join("data", JSON_NAME), lines=True, session=session),
+        UnsupportedOperation,
+        f"read_json(lines=True) reads one JSON object per line, and '{JSON_NAME}' is one JSON array "
+        "of records: pass lines=False",
+    )
+
+
+def test_a_binding_is_an_array_only_by_the_string_param_format_array():
+    from komira._plan import json_binding_is_array
+
+    parse = pb.WireScanBinding.FromString
+    assert json_binding_is_array(parse(json_binding(array=True)))
+    assert not json_binding_is_array(parse(json_binding(array=False)))
+    other = pb.WireScanBinding(params=[pb.WireParam(key="format", tag=vocab.PARAM_I64, i=1)])
+    assert not json_binding_is_array(other)
+    lines = pb.WireScanBinding(params=[pb.WireParam(key="format", tag=vocab.PARAM_STR, s="newline_delimited")])
+    assert not json_binding_is_array(lines)
+
+
+def test_a_frame_with_a_struct_column_selects_and_sorts_by_another_column():
+    session = JsonSession(json_binding(array=True))
+    df = komira.read_json(PATH, session=session)
+    picked = df[["user", "id"]].sort_values("id", ascending=False).head(2)
+    assert picked.columns == ["user", "id"]
+    assert picked.dtypes == {"user": "struct", "id": "int64"}
+    plan = encode_plan(picked._plan, picked._sources).plan
+    assert [list(f.child_names) for f in plan.output_schema.fields] == [["name", "age"], []]
+
+
+def test_read_feather_columns_must_be_a_list_of_names_before_any_library_call():
+    for columns in ("id", b"id", 3, {"id"}):
+        message = f"read_feather: columns must be a list of column names, not a {type(columns).__name__}"
+        refuses(lambda: komira.read_feather(PATH, columns), TypeError, message)
+        refuses(lambda: komira.read_feather(PATH, columns=columns), TypeError, message)
 
 
 def test_read_csv_header_must_be_infer_zero_or_none_before_any_library_call():
@@ -1119,6 +1305,23 @@ def test_read_csv_header_must_be_infer_zero_or_none_before_any_library_call():
     )
     for header in (1, True, False, "first", 2.5):
         refuses(lambda: komira.read_csv(PATH, header=header), UnsupportedOperation, message.format(header))
+
+
+def test_read_csv_skiprows_of_row_numbers_or_a_function_is_unbuilt_before_any_library_call():
+    message = (
+        "read_csv(skiprows=<{0}>) drops the rows it names or selects, which komira does not build: "
+        "pass the number of lines to skip at the start of the file, or None"
+    )
+    cases = (([0], "list"), ((0, 1), "tuple"), ({0}, "set"), (range(2), "range"), (lambda i: i == 0, "function"))
+    for skiprows, form in cases:
+        refuses(lambda: komira.read_csv(PATH, skiprows=skiprows), UnsupportedOperation, message.format(form))
+
+
+def test_read_csv_skiprows_that_is_not_a_count_is_refused_before_any_library_call():
+    refuses(lambda: komira.read_csv(PATH, skiprows=True), TypeError, "skiprows must be None or an int, not bool")
+    refuses(lambda: komira.read_csv(PATH, skiprows="1"), TypeError, "skiprows must be None or an int, not str")
+    refuses(lambda: komira.read_csv(PATH, skiprows=1.5), TypeError, "skiprows must be None or an int, not float")
+    refuses(lambda: komira.read_csv(PATH, skiprows=-1), ValueError, "skiprows must be 0 or more, not -1")
 
 
 def test_read_csv_refuses_chunked_reading_by_name_before_any_library_call():
@@ -1144,6 +1347,83 @@ def test_the_readers_refuse_a_session_that_is_not_a_session_before_any_library_c
         refuses(lambda: komira.read_csv(PATH, session=session), TypeError, message)
         refuses(lambda: komira.read_csv(PATH, header=None, sep=";", session=session), TypeError, message)
         refuses(lambda: komira.read_json(PATH, lines=True, session=session), TypeError, message)
+        refuses(lambda: komira.read_feather(PATH, session=session), TypeError, message)
+
+
+# --- the Arrow IPC reader ------------------------------------------------------------------
+
+
+class ArrowFileSession(komira.Session):
+    """A session with no library whose Arrow IPC binding call answers the
+    `WireScanBinding` of a file of the columns it is given, in the codec
+    spelling it is given, and records the paths it was asked about."""
+
+    def __init__(self, fields, variant):
+        self.paths = []
+        self.fields = fields
+        self.variant = variant
+
+    def _arrow_binding(self, path):
+        self.paths.append(path)
+        binding = pb.WireScanBinding(
+            kind_name="komira.arrow.ipc",
+            name=path,
+            schema=pb.WireSchema(fields=[field(n, arrow_id(t), True) for n, t in self.fields]),
+            orientation=vocab.SOURCE_KIND_COLUMNAR,
+            variant_tag=self.variant,
+        )
+        return binding.SerializeToString()
+
+
+FEATHER_PATH = os.path.join(tempfile.gettempdir(), "frame_test_input.arrow")
+
+
+def test_read_feather_is_a_scan_of_the_binding_the_library_answered():
+    for variant in (
+        vocab.SOURCE_VARIANT_ARROW_UNCOMPRESSED,
+        vocab.SOURCE_VARIANT_ARROW_LZ4_FRAME,
+        vocab.SOURCE_VARIANT_ARROW_ZSTD,
+    ):
+        session = ArrowFileSession(FIELDS, variant)
+        df = komira.read_feather(FEATHER_PATH, session=session)
+        assert session.paths == [FEATHER_PATH]
+        assert df.columns == list(COLS), df.columns
+        assert df._plan == _ops.scan(FEATHER_PATH, "arrow", tuple(Field(n, t) for n, t in FIELDS))
+        plan = pb.WirePlanEnvelope.FromString(df._plan_bytes()).plan
+        assert arms(plan) == ["scan"]
+        binding = plan.scan.source.binding
+        assert (binding.kind_name, binding.name, binding.variant_tag) == ("komira.arrow.ipc", FEATHER_PATH, variant)
+        assert plan.scan.source_kind == vocab.SOURCE_KIND_COLUMNAR
+        assert [f.name for f in plan.output_schema.fields] == list(COLS)
+
+
+def test_read_feather_expands_the_path_before_the_library_is_asked():
+    session = ArrowFileSession(FIELDS, vocab.SOURCE_VARIANT_ARROW_UNCOMPRESSED)
+    komira.read_feather(os.path.join("data", "..", "x.arrow"), session=session)
+    komira.read_feather(os.path.join("~", "x.arrow"), session=session)
+    assert session.paths == [
+        os.path.abspath("x.arrow"),
+        os.path.abspath(os.path.expanduser(os.path.join("~", "x.arrow"))),
+    ]
+    assert all(os.path.isabs(p) for p in session.paths)
+
+
+def test_read_feather_columns_is_a_projection_in_the_order_given():
+    session = ArrowFileSession(FIELDS, vocab.SOURCE_VARIANT_ARROW_ZSTD)
+    df = komira.read_feather(FEATHER_PATH, ["s", "a"], session=session)
+    assert df.columns == ["s", "a"]
+    assert df._plan == Project(SCAN_ARROW, items(("s", "a")))
+    df = komira.read_feather(FEATHER_PATH, columns=("b",), session=session)
+    assert df._plan == Project(SCAN_ARROW, items(("b",)))
+    assert komira.read_feather(FEATHER_PATH, None, session=session)._plan == SCAN_ARROW
+    refuses(
+        lambda: komira.read_feather(FEATHER_PATH, ["a", "zz"], session=session),
+        KeyError,
+        f"no column named 'zz' in this frame; the frame's columns are: {LISTED}",
+    )
+
+
+SCAN_ARROW = _ops.scan(FEATHER_PATH, "arrow", tuple(Field(name, dtype) for name, dtype in FIELDS))
 
 
 def main():

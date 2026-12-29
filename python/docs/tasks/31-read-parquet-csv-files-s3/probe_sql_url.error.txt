@@ -1,0 +1,1 @@
+BindError: BIND_SCOPE_NOT_A_TABLE: add_sql_binding name=sales: s3://sales/ is a scope, not a table; name an object or a glob

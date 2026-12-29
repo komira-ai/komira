@@ -1,0 +1,16 @@
+region	rep	amount	rnk	dense	rn
+north	ana	100	1	1	1
+north	bo	100	1	1	2
+north	cy	70	3	2	3
+south	di	90	1	1	1
+south	ed	40	2	2	2
+rep	region	amount	overall
+ana	north	100	1
+bo	north	100	1
+di	south	90	3
+cy	north	70	4
+ed	south	40	5
+region	rep	amount
+north	ana	100
+north	bo	100
+south	di	90

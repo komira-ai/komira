@@ -250,6 +250,9 @@ def test_failures() raises:
     assert_equal(refused, "OAuthError: the token endpoint answered 400 invalid_client")
     t.answer(401, render_oauth_error("not-a-code"))
     assert_equal(_fetch_refusal(t), "OAuthError: the token endpoint answered 401 not a known code")
+    # An RFC 8628 code is a known code too, and is repeated.
+    t.answer(400, render_oauth_error("slow_down"))
+    assert_equal(_fetch_refusal(t), "OAuthError: the token endpoint answered 400 slow_down")
     t.answer(500, "secret-xyz")
     assert_equal(_fetch_refusal(t), "OAuthError: the token endpoint answered 500")
     # A token in a body with any status but 200 is not an answer.

@@ -19,7 +19,9 @@
 #
 # The server peer binds 127.0.0.1 on a port the kernel picks and prints it;
 # `listening_port` reads it from that line, which is also the readiness
-# signal: the port is listening once the line is printed.
+# signal: the port is listening once the line is printed. `bssl s_server`
+# prints the same line on stderr (third_party/aws-lc/bssl_listening.c), and
+# tls_io.mojo's `await_listening` reads either peer's.
 # =============================================================================
 
 from .children import PeerGroup
@@ -47,17 +49,17 @@ def listening_port(text: String) raises -> UInt16:
         if line.startswith(LISTENING):
             found.append(String(String(line[byte = String(LISTENING).byte_length() :]).strip()))
     if len(found) != 1:
-        raise Error("cpython peer: expected one '" + LISTENING + "<n>' line, found " + String(len(found)) + " in:\n" + text)
+        raise Error("peer: expected one '" + LISTENING + "<n>' line, found " + String(len(found)) + " in:\n" + text)
     var digits = found[0].copy()
     if digits.byte_length() == 0 or digits.byte_length() > 5:
-        raise Error("cpython peer: not a port: '" + digits + "'")
+        raise Error("peer: not a port: '" + digits + "'")
     var n = 0
     var bytes = digits.as_bytes()
     for i in range(len(bytes)):
         var d = Int(bytes[i]) - 48
         if d < 0 or d > 9:
-            raise Error("cpython peer: not a port: '" + digits + "'")
+            raise Error("peer: not a port: '" + digits + "'")
         n = n * 10 + d
     if n < 1 or n > 65535:
-        raise Error("cpython peer: not a port: '" + digits + "'")
+        raise Error("peer: not a port: '" + digits + "'")
     return UInt16(n)

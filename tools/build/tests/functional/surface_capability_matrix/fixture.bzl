@@ -30,6 +30,9 @@ pandas_e2e, lib_no_tests (a mojo_library that welds no test), alias_outside
 (an alias of test_outside) and test_mac (incompatible with Linux); the
 packages pandas_e2e/sub and pandas_e2e_extra, which are not the surface's
 package; and test_outside, a test of this package, outside src/tests/e2e.
+SCM_PACKAGES gives polars the package pandas_e2e: the matrix `given_package`
+(functional) fills polars filter with pandas_e2e's test and must analyse, and
+the negatives given_package_* keep polars_e2e out and the default for pandas.
 """
 
 _DIR = "tests//functional/surface_capability_matrix:"
@@ -79,6 +82,11 @@ SCM_MATRIX = [
 ]
 
 SCM_FLOOR = 3
+
+# polars given the package of pandas, as `packages` does for a surface whose
+# end-to-end tests live in another package of the cell: the polars cells then
+# name targets of pandas_e2e, and the pandas cells keep their own package.
+SCM_PACKAGES = {"polars": SCM_ROOT + "/tests/e2e/pandas_e2e"}
 
 def scm_set(rows, surface, capability, target):
     """`rows` with the target of (surface, capability) replaced (a negative's plant)."""

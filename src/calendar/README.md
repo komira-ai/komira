@@ -78,24 +78,26 @@ plain range and a window query is `first_start < to AND last_end > from`.
 
 The last Friday of each month, for three months:
 
-```mojo
+```mojo module
 from calendar import expand, parse_local_datetime, series_span
 from calendar_proto.calendar import Event
 from proto_codec import decode_json
 from std.testing import assert_equal
 
-var review = decode_json[Event](
-    '{"title":"Review","start":"2026-10-30T15:00:00","timeZone":"America/New_York","durationSeconds":3600,'
-    + '"recurrence":{"freq":"MONTHLY","interval":1,"ordinal":-1,"ordinalWeekday":"FRIDAY","count":3}}'
-)
-var all = expand(
-    review,
-    parse_local_datetime("2026-10-01T00:00:00").seconds(),
-    parse_local_datetime("2027-01-01T00:00:00").seconds(),
-)
-assert_equal(len(all), 3)
-assert_equal(all[1].start, parse_local_datetime("2026-11-27T15:00:00").seconds())
-assert_equal(series_span(review).value().last_end, parse_local_datetime("2026-12-25T16:00:00").seconds())
+
+def main() raises:
+    var review = decode_json[Event](
+        '{"title":"Review","start":"2026-10-30T15:00:00","timeZone":"America/New_York","durationSeconds":3600,'
+        + '"recurrence":{"freq":"MONTHLY","interval":1,"ordinal":-1,"ordinalWeekday":"FRIDAY","count":3}}'
+    )
+    var all = expand(
+        review,
+        parse_local_datetime("2026-10-01T00:00:00").seconds(),
+        parse_local_datetime("2027-01-01T00:00:00").seconds(),
+    )
+    assert_equal(len(all), 3)
+    assert_equal(all[1].start, parse_local_datetime("2026-11-27T15:00:00").seconds())
+    assert_equal(series_span(review).value().last_end, parse_local_datetime("2026-12-25T16:00:00").seconds())
 ```
 
 ## Example
@@ -105,54 +107,60 @@ Every example below runs as a test when the package is built.
 An all-day event that names a time zone is refused, and the refusal is sent
 as the API's error body:
 
-```mojo
+```mojo module
 from calendar import RefusalCode, check_event, error_response
 from calendar_proto.calendar import Event
 from proto_codec import decode_json, encode_json
 from std.testing import assert_equal
 
-var event = decode_json[Event](
-    '{"title":"Offsite","showWithoutTime":true,"startDate":"2026-11-02","days":2,"timeZone":"Europe/Paris"}'
-)
-var refusal = check_event(event)
-assert_equal(refusal.value().code, RefusalCode.ALL_DAY_WITH_ZONE)
-assert_equal(
-    encode_json(error_response(refusal.value())),
-    '{"error":{"code":"ALL_DAY_WITH_ZONE","message":"an all-day event has no time zone","field":"timeZone"}}',
-)
+
+def main() raises:
+    var event = decode_json[Event](
+        '{"title":"Offsite","showWithoutTime":true,"startDate":"2026-11-02","days":2,"timeZone":"Europe/Paris"}'
+    )
+    var refusal = check_event(event)
+    assert_equal(refusal.value().code, RefusalCode.ALL_DAY_WITH_ZONE)
+    assert_equal(
+        encode_json(error_response(refusal.value())),
+        '{"error":{"code":"ALL_DAY_WITH_ZONE","message":"an all-day event has no time zone","field":"timeZone"}}',
+    )
 ```
 
 A monthly meeting on the last Friday, edited for one occurrence:
 
-```mojo
+```mojo module
 from calendar import check_event, check_override
 from calendar_proto.calendar import Event, OccurrenceOverride
 from proto_codec import decode_json
 from std.testing import assert_equal, assert_false
 
-var review = decode_json[Event](
-    '{"title":"Review","start":"2026-10-30T15:00:00","timeZone":"America/New_York","durationSeconds":3600,'
-    + '"recurrence":{"freq":"MONTHLY","interval":1,"ordinal":-1,"ordinalWeekday":"FRIDAY"}}'
-)
-assert_false(Bool(check_event(review)))
 
-var moved = decode_json[OccurrenceOverride]('{"originalStart":"2026-11-27T15:00:00","start":"2026-11-26T15:00:00"}')
-assert_false(Bool(check_override(moved, review)))
+def main() raises:
+    var review = decode_json[Event](
+        '{"title":"Review","start":"2026-10-30T15:00:00","timeZone":"America/New_York","durationSeconds":3600,'
+        + '"recurrence":{"freq":"MONTHLY","interval":1,"ordinal":-1,"ordinalWeekday":"FRIDAY"}}'
+    )
+    assert_false(Bool(check_event(review)))
 
-var empty = decode_json[OccurrenceOverride]('{"originalStart":"2026-11-27T15:00:00"}')
-assert_equal(check_override(empty, review).value().code, "OVERRIDE_EMPTY")
+    var moved = decode_json[OccurrenceOverride]('{"originalStart":"2026-11-27T15:00:00","start":"2026-11-26T15:00:00"}')
+    assert_false(Bool(check_override(moved, review)))
+
+    var empty = decode_json[OccurrenceOverride]('{"originalStart":"2026-11-27T15:00:00"}')
+    assert_equal(check_override(empty, review).value().code, "OVERRIDE_EMPTY")
 ```
 
 The text forms are exact:
 
-```mojo
+```mojo module
 from calendar import is_time_zone_name, parse_local_date, parse_local_datetime
 from std.testing import assert_equal, assert_false, assert_true
 
-assert_equal(parse_local_date("1970-01-02"), 1)
-assert_equal(parse_local_datetime("1970-01-02T00:01:05").second_of_day, 65)
-assert_true(is_time_zone_name("America/Argentina/Buenos_Aires"))
-assert_false(is_time_zone_name("Europe//London"))
+
+def main() raises:
+    assert_equal(parse_local_date("1970-01-02"), 1)
+    assert_equal(parse_local_datetime("1970-01-02T00:01:05").second_of_day, 65)
+    assert_true(is_time_zone_name("America/Argentina/Buenos_Aires"))
+    assert_false(is_time_zone_name("Europe//London"))
 ```
 
 ## Build files

@@ -7,9 +7,10 @@
 # cloud packages its own `Runtime` — so a per-app binary `main` becomes trivial
 # (`GcpServerlessEntry().serve(build_my_app_router())`).
 #
-# Today: the trait + the Cloud Run conformer (`GcpServerlessEntry`). Future
-# conformers (`AwsServerlessEntry` for Lambda, `AzureServerlessEntry`) land
-# beside them.
+# Here: the trait + the Cloud Run conformer (`GcpServerlessEntry`). The
+# Lambda conformer, `AwsServerlessEntry`, is in `aws_lambda_http`, beside the
+# invoke loop it runs (that package depends on this one). An Azure conformer
+# is not built.
 # =============================================================================
 
 from .serverless_entry import (

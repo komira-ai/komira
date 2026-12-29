@@ -1,0 +1,21 @@
+id	slug	open	named
+q01	read-csv-file	How do I read a CSV file in Python?	How do I read a CSV file with the komira Python package?
+q02	select-columns-filter-rows	How do I select columns and filter rows in Python?	How do I select columns and filter rows with the komira Python package?
+q03	add-computed-column	How do I add a new column computed from other columns in Python?	How do I add a new column computed from other columns with the komira Python package?
+q04	group-by-column-and-sum	How do I group by a column and sum another column in Python?	How do I group by a column and sum another column with the komira Python package?
+q05	look-at-first-rows-and-columns	How do I look at the first rows, row count and columns of a dataset in Python?	How do I look at the first rows, row count and columns of a dataset with the komira Python package?
+q06	find-fill-missing-values	How do I find and fill missing values in Python?	How do I find and fill missing values with the komira Python package?
+q07	drop-rows-missing-values	How do I drop rows with missing values in Python?	How do I drop rows with missing values with the komira Python package?
+q08	sort-rows-by-columns	How do I sort rows by one or more columns in Python?	How do I sort rows by one or more columns with the komira Python package?
+q09	count-each-value	How do I count how many times each value appears in Python?	How do I count how many times each value appears with the komira Python package?
+q10	join-two-tables-on-key	How do I join two tables on a key in Python?	How do I join two tables on a key with the komira Python package?
+q11	write-table-csv-file	How do I write a table to a CSV file in Python?	How do I write a table to a CSV file with the komira Python package?
+q12	change-column-data-type	How do I change a column's data type in Python?	How do I change a column's data type with the komira Python package?
+q13	remove-duplicate-rows	How do I remove duplicate rows in Python?	How do I remove duplicate rows with the komira Python package?
+q14	read-json-file-table	How do I read a JSON file into a table in Python?	How do I read a JSON file into a table with the komira Python package?
+q15	read-parquet-file	How do I read a Parquet file in Python?	How do I read a Parquet file with the komira Python package?
+q16	rename-columns	How do I rename columns in Python?	How do I rename columns with the komira Python package?
+q17	apply-function-value-column	How do I apply a function to every value in a column in Python?	How do I apply a function to every value in a column with the komira Python package?
+q18	concatenate-tables-same-columns	How do I concatenate (stack) tables with the same columns in Python?	How do I concatenate (stack) tables with the same columns with the komira Python package?
+q19	read-many-files-matching-pattern-table	How do I read many files matching a pattern into one table in Python?	How do I read many files matching a pattern into one table with the komira Python package?
+q20	read-json-file-write-records-database	How do I read a JSON file and write the records to a database in Python?	How do I read a JSON file and write the records to a database with the komira Python package?

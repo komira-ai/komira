@@ -280,9 +280,9 @@ struct ParquetSource[
             for f in range(n_files):
                 file_schemas.append(self._readers[0][f].build_arrow_schema_for_file())
                 file_paths.append(self._discovery.path_at(f))
-            var union = _build_union_by_name_schema(file_schemas, file_paths)
-            self._union_names = union[0].copy()
-            self._union_types = union[1].copy()
+            var union_schema = _build_union_by_name_schema(file_schemas, file_paths)
+            self._union_names = union_schema[0].copy()
+            self._union_types = union_schema[1].copy()
         var selected = _project_union(self._projection, self._union_names, self._union_types)
         self._result_col_names = selected[0].copy()
         self._result_col_types = selected[1].copy()

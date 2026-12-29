@@ -11,7 +11,8 @@
 #     allowed FFI-BOUNDARY site, the pthread-launch exception). Calls
 #     `worker.run_until_shutdown()`.
 #   * `launch_worker_pthread[S]` — public helper: heap-alloc the arg,
-#     pthread_create with worker_addr, return the pthread_t handle.
+#     pthread_create with worker_addr and a stack of `_WORKER_STACK_BYTES`,
+#     return the pthread_t handle.
 #
 # Each call launches ONE Worker on a pthread.
 # The runtime owns the Worker via OwnedPointer; the pthread holds an
@@ -73,6 +74,19 @@ def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
     """
     var none: Optional[UnsafePointer[T, o]] = None
     return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+
+
+# The stack of every worker pthread, 8 MiB on every platform. A worker runs
+# the expression evaluators, which recurse once per level of an expression
+# tree (`batch_eval`: a column, a CASE, its predicate, its operands), and a
+# level's frames are tens of KiB. Without a stated size a thread gets the
+# platform's default: RLIMIT_STACK under glibc (8 MiB on a usual host), but
+# 512 KiB on macOS, where `last_day(make_date(...))` over a NULL year
+# overflowed it and the process died on the stack guard page, while the same
+# plan passed on Linux. 8 MiB is the stack the Linux workers already ran with.
+# It is address space reserved per thread; only the pages a worker touches are
+# resident. Passed to `komira_pthread_create_sized` (`reactor/_posix_shim.c`).
+comptime _WORKER_STACK_BYTES: Int = 8 * 1024 * 1024
 
 
 # Worker lane role (compute/IO split).
@@ -272,13 +286,14 @@ def launch_worker_pthread[
     # pthread_create's third arg.
     var raw_void = raw.bitcast[NoneType]().unsafe_origin_cast[MutUntrackedOrigin]()
 
-    # pthread_create. Slot for pthread_t handle is the first arg.
+    # pthread_create with a stack of `_WORKER_STACK_BYTES` (the shim makes
+    # the attribute object). Slot for pthread_t handle is the first arg.
     var slot_addr = UnsafePointer(to=thread_id_slot)
-    var rc = external_call["pthread_create", Int32](
+    var rc = external_call["komira_pthread_create_sized", Int32](
         slot_addr.bitcast[UInt8](),  # pthread_t* (typically 64-bit)
-        _null_ptr[UInt8, MutUntrackedOrigin](),  # attr (NULL)
         _worker_pthread_entry[S],   # start_routine
         raw_void,                    # arg
+        _WORKER_STACK_BYTES,         # size_t stack size
     )
     return rc
 

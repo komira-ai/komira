@@ -1,0 +1,15 @@
+# The definitions scip_mojo writes for traits.mojo, written by hand, one per line
+# in file order: the form, the line:column of the name (1-based; the column
+# counts UTF-8 bytes), the kind, the symbol id and the enclosing symbol id.
+trait-parents	4:7	Trait	scip-mojo . . . corpus/traits/Shape#	scip-mojo . . . corpus/traits/
+comptime-member-requirement	7:14	Constant	scip-mojo . . . corpus/traits/Shape#DT.	scip-mojo . . . corpus/traits/Shape#
+comptime-member-requirement	8:14	Constant	scip-mojo . . . corpus/traits/Shape#Bound.	scip-mojo . . . corpus/traits/Shape#
+comptime-member	9:14	Constant	scip-mojo . . . corpus/traits/Shape#SIDES.	scip-mojo . . . corpus/traits/Shape#
+trait-method-same-line-stub	11:9	TraitMethod	scip-mojo . . . corpus/traits/Shape#area().	scip-mojo . . . corpus/traits/Shape#
+param-self	11:14	SelfParameter	local Shape$area$self	scip-mojo . . . corpus/traits/Shape#area().
+trait-method-docstring-stub	13:9	TraitMethod	scip-mojo . . . corpus/traits/Shape#name().	scip-mojo . . . corpus/traits/Shape#
+param-self	13:14	SelfParameter	local Shape$name$self	scip-mojo . . . corpus/traits/Shape#name().
+trait-method-default	17:9	TraitMethod	scip-mojo . . . corpus/traits/Shape#describe().	scip-mojo . . . corpus/traits/Shape#
+param-self	17:18	SelfParameter	local Shape$describe$self	scip-mojo . . . corpus/traits/Shape#describe().
+trait-method-static	21:9	StaticMethod	scip-mojo . . . corpus/traits/Shape#unit().	scip-mojo . . . corpus/traits/Shape#
+trait-plain	24:7	Trait	scip-mojo . . . corpus/traits/Marker#	scip-mojo . . . corpus/traits/

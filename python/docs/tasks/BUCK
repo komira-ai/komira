@@ -1,7 +1,12 @@
-load("@komira//python:dependencies.bzl", "PROTOBUF_MACOS", "PROTOBUF_WHEEL", "PYARROW_MACOS", "PYARROW_WHEELS")
+load("@buildrules//rules/docs:defs.bzl", "docs_site")
+load("@komira//python:dependencies.bzl", "PROTOBUF_MACOS", "PROTOBUF_WHEEL", "PYARROW_MACOS", "PYARROW_MACOS_OTHER_WHEELS", "PYARROW_WHEELS")
 load("@komira//python:install_test.bzl", "wheel_install_test")
-load("@komira//python:task_examples.bzl", "task_dirs", "task_examples", "task_pages_check", "task_probes")
+load("@komira//python:pythons.bzl", "PYTHONS")
+load("@komira//python:task_examples.bzl", "macos_twin", "task_doc_examples", "task_examples")
+load("@komira//tools/build/llms:defs.bzl", "site_text")
 load("@komira//tools/build/platforms:defs.bzl", "DARWIN_ARM64")
+load("@komira//tools/build/readme_examples:task_pages.bzl", "task_dirs", "task_pages_check", "task_probes")
+load("@komira//tools/build/skill_links:defs.bzl", "skill_examples")
 
 # The Python examples of the common tasks (docs/tasks/README.md): one
 # directory per task, `<rank>-<slug>/`, after an entry of
@@ -9,30 +14,114 @@ load("@komira//tools/build/platforms:defs.bzl", "DARWIN_ARM64")
 # and page.md.
 
 # Every file of every task directory, at its path below this package: the
-# directory the checks below read.
+# tree the pages check reads, and each task's tests read their own part of.
+# The probes, `<task>/probe_<name>.py`, are programs that show what komira
+# cannot do yet, each failing with the line of its `probe_<name>.error.txt`.
 _FILES = glob(["*/**"])
-
-_TASKS = task_dirs(_FILES)
-
-# The probes, `<task>/probe_<name>.py`: programs that show what komira cannot
-# do yet, each failing with the line of its `probe_<name>.error.txt`.
-_PROBES = task_probes(_FILES)
 
 filegroup(
     name = "tree",
     srcs = _FILES,
+    # The API reference links each object to the examples that use it.
+    visibility = ["komira//python/docs/reference:"],
 )
 
-# The catalogue against the directories (python/task_examples.bzl): each
-# directory is a task that is not a gap, holds exactly its three files, and
-# its page shows example.py and expected_output.txt byte for byte; every gap
-# names its issues.
+# The catalogue against the directories (tools/build/readme_examples/task_pages.bzl):
+# each directory is a task whose python form works or is partial, holds exactly
+# its three files, and its page links example.py and expected_output.txt
+# (docs/tasks/README.md, "A page that links its files"); every such entry has
+# its directory; every gap names its issues and every other entry records each
+# form.
 task_pages_check(
     name = "pages",
+    profile = "python",
     catalogue = "komira//docs/tasks:catalogue.json",
     catalogue_display = "docs/tasks/catalogue.json",
     tree = ":tree",
-    display = "python/docs/tasks",
+)
+
+# The site's text for machines (docs/design/komira_dev_for_machines.md;
+# tools/build/llms/defs.bzl): llms.txt, llms-full.txt, the Markdown copy of
+# each task page at tasks/<slug>/index.md, sitemap.xml and robots.txt, the
+# files of komira.dev at their paths from its root. The head of llms.txt and
+# llms-full.txt is llms_head.md. It is written only when the pages check and
+# every example's run (`:examples`) built, so what llms_head.md says of the
+# programs is a fact of this build. The directory is for the site's build to
+# copy into the site; `pages` are the site's other pages, for the sitemap.
+site_text(
+    name = "llms",
+    base = "https://komira.dev",
+    pages = [
+        "/",
+        "/install/",
+        "/reference/",
+        "/tasks/",
+    ],
+    head = "llms_head.md",
+    head_display = "python/docs/tasks/llms_head.md",
+    catalogue = "komira//docs/tasks:catalogue.json",
+    catalogue_display = "docs/tasks/catalogue.json",
+    tree = ":tree",
+    tree_display = "python/docs/tasks",
+    checks = [
+        ":docs_check",
+        ":examples",
+        ":pages",
+    ],
+)
+
+# The docs check of the pages (docs.toml beside this file; buildrules'
+# rules/docs/README.md, "docs_site"), on linux-x86_64 with the docblocks of the
+# buildrules cell: `:docs_manifest` holds docs.toml to every page,
+# `:docs_links` every link and anchor of the pages, `:docs_blocks_<page>`
+# runs `docblocks run` over one page (a block of a fence it does not run says
+# `ignore (<reason>)`; docs.toml skips the python fences of a page that still
+# includes its files), and `:docs_examples` holds every file of every task
+# directory, an example root of docs.toml, to `doc_examples_<task>`
+# (python/task_examples.bzl, `task_doc_examples`): the directory's files, its
+# marker written only after its wheel tests passed. A file under a root that
+# no target lists fails with example-untested. `:docs_check` is all of them,
+# and `:llms` above depends on it, so the pull request's check builds them.
+docs_site(
+    name = "docs",
+    manifest = "docs.toml",
+    examples = task_doc_examples(_FILES),
+    example_roots = task_dirs(_FILES),
+    # The task pages alone: llms_head.md is the head of the site text, no
+    # page of docs.toml's.
+    pages = glob(["*/page.md"]),
+)
+
+# The tasks whose example komira's skill (skills/komira/skill.md) links, one
+# per line in sorted order: each is named by its `doc_examples_<task>` above,
+# whose marker exists only once the task's example ran against the built wheel
+# and printed its expected output.
+_SKILL_TASKS = [
+    "1-read-csv-file",
+    "10-join-two-tables-on-key",
+    "11-write-table-csv-file",
+    "15-read-parquet-file",
+    "2-select-columns-filter-rows",
+    "27-write-table-parquet",
+    "3-add-computed-column",
+    "33-turn-query-result-pandas-polars-arrow",
+    "36-left-join-keep-unmatched-rows",
+    "37-run-sql-csv-parquet-file",
+    "4-group-by-column-and-sum",
+    "8-sort-rows-by-columns",
+]
+
+# Every link of the skill's text is an anchor of the page or names a file of
+# one of those tested examples by its URL in the repository, and each of them
+# is linked: skill_links (tools/build/skill_links) refuses anything else,
+# naming the line. It sits here, not beside the skill, because only a target of
+# the Python surface may depend on the examples' runs (//:python_closure).
+skill_examples(
+    name = "skill_examples_link_existing_tested_files",
+    text = "komira//skills/komira:skill.md",
+    text_display = "skills/komira/skill.md",
+    repo = "https://github.com/komira-ai/komira/blob/main/",
+    examples = [":doc_examples_" + t for t in _SKILL_TASKS],
 )
 
 _WHEELS = [
@@ -50,21 +139,83 @@ _DRIVER = "komira//python/tests:run_task_example.py"
 # expected_output.txt byte for byte (python/tests/run_task_example.py). And
 # each probe, `<task>__probe_<name>`: it must raise exactly its recorded line.
 # A probe that runs to the end is red: the feature exists, and the page, its
-# catalogue status and the probe change with it.
+# catalogue status and the probe change with it. Each reads its own task
+# directory alone (`<task>__files`), so a change to one directory reaches its
+# own targets and no other.
 #
-# `:examples` is the aggregate of all of them (python/task_examples.bzl): the
-# one root of the check set (its file, ci/roots/komira/python/docs/tasks:examples) for them, so a
+# `:examples` is the aggregate of all of them (python/task_examples.bzl), and
+# `:llms` above depends on it: `:llms` is the one root of the check set (its
+# file, ci/roots/komira/python/docs/tasks:llms) for them and for `:pages`, so a
 # task directory added or removed changes no file outside its own. Building
 # it, on linux-x86_64 in the pull request's check, builds every example and
 # probe, and one that fails is named by its own label.
+#
+# Each of them has a macOS twin, `<target>_macos_arm64`: the same run on the
+# macOS arm64 wheel, in the macOS CPython 3.13 with the macOS pyarrow and
+# protobuf, on the farm's macOS workers.
+# No pull request builds them: release-macos.yml builds the whole set,
+# `:examples_macos_arm64`, after the merge
+# (DARWIN_PYTHON_HARNESS, release/darwin_libs.bzl). The twins are left out of
+# the Linux check set (tools/build/ci/rules.bzl, EXCLUDED).
 task_examples(
     name = "examples",
     files = _FILES,
-    tree = ":tree",
     python = "komira//third_party/python:cpython",
     wheels = _WHEELS,
     script = _DRIVER,
+    macos = struct(
+        python = "komira//third_party/python:cpython_macos",
+        wheels = [
+            "komira//python:komira_wheel_macos_arm64",
+            "komira//python/tests:" + PYARROW_MACOS["file"],
+            "komira//python/tests:" + PROTOBUF_MACOS["file"],
+        ],
+    ),
 )
+
+# Every task and every probe as the driver's arguments: one run of them all.
+_ALL = [a for t in task_dirs(_FILES) for a in ["--task", t]] + [a for p in task_probes(_FILES, ".py") for a in ["--probe", p]]
+
+# The other supported minors (python/pythons.bzl: CPython 3.11, 3.12 and
+# 3.14), on Linux x86_64: one run of every example and probe on that minor's
+# interpreter with its pyarrow, `:examples_py311` and so on. Each is a root of
+# the check set (its file under ci/roots/komira/python/docs/), so the pull
+# request's check builds it whenever the change reaches it; a run that fails
+# names the task or probe and its line.
+[wheel_install_test(
+    name = "examples" + p["suffix"],
+    python = p["python"],
+    wheels = [
+        "komira//python:komira_wheel",
+        "komira//python/tests:" + PYARROW_WHEELS[p["suffix"]]["file"],
+        "komira//python/tests:" + PROTOBUF_WHEEL["file"],
+    ],
+    script = _DRIVER,
+    args = _ALL,
+    files = {"--tasks-dir": ":tree"},
+) for p in PYTHONS if p["suffix"]]
+
+# Their macOS twins, on the farm's macOS workers: one run of every example and
+# probe on the macOS arm64 wheel per other minor, on that minor's macOS
+# interpreter (`macos_python`) with its macOS pyarrow,
+# `:examples_py311_macos_arm64` and so on. release-macos.yml builds them after
+# the merge (DARWIN_PYTHON_HARNESS, release/darwin_libs.bzl). They are not in
+# `:examples_macos_arm64`, and the pull request's check leaves them out by their
+# name (tools/build/ci/rules.bzl, EXCLUDED).
+[wheel_install_test(
+    name = macos_twin("examples" + p["suffix"]),
+    python = p["macos_python"],
+    wheels = [
+        "komira//python:komira_wheel_macos_arm64",
+        "komira//python/tests:" + PYARROW_MACOS_OTHER_WHEELS[p["suffix"]]["file"],
+        "komira//python/tests:" + PROTOBUF_MACOS["file"],
+    ],
+    script = _DRIVER,
+    args = _ALL,
+    files = {"--tasks-dir": ":tree"},
+    exec_compatible_with = DARWIN_ARM64,
+    target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64-examples
+) for p in PYTHONS if p["suffix"]]
 
 # The same run on rank 1's example held to an expected output that differs in
 # its second line: it must fail, naming the task and that line.
@@ -141,22 +292,158 @@ wheel_install_test(
                      "expected 'ValueError: another refusal', raised 'ValueError: komira cannot do this yet'",
 )
 
-# Every example on the macOS arm64 wheel, one run on the farm's macOS
-# workers: built by release-macos.yml's step `build the macOS Python harness
-# tests` (DARWIN_PYTHON_HARNESS, release/darwin_libs.bzl), never by a pull
-# request (tools/build/ci/rules.bzl, EXCLUDED). CPython 3.13 is the one macOS
-# interpreter pinned.
+# The examples that run as frames alone: the code of each one's example.py
+# calls no method that reaches SQL (`sql`, `register`, `register_<anything>`,
+# `add_sql_binding`; python/tests/run_task_example.py, `--frames-only`). The
+# check reads the files and runs nothing: each example's own target runs it.
+# One directory per line, in sorted order.
+_FRAMES_ONLY = [
+    "1-read-csv-file",
+    "10-join-two-tables-on-key",
+    "100-read-csv-odd-delimiter-no-header",
+    "12-change-column-data-type",
+    "13-remove-duplicate-rows",
+    "14-read-json-file-table",
+    "15-read-parquet-file",
+    "16-rename-columns",
+    "18-concatenate-tables-same-columns",
+    "19-read-many-files-matching-pattern-table",
+    "2-select-columns-filter-rows",
+    "21-write-dataframe-database-table",
+    "22-read-json-file-write-records-database",
+    "23-parse-strings-dates",
+    "27-write-table-parquet",
+    "28-process-csv-larger-than-memory",
+    "29-filter-rows-value-list",
+    "3-add-computed-column",
+    "30-add-column-if-else-logic",
+    "33-turn-query-result-pandas-polars-arrow",
+    "34-select-drop-columns",
+    "35-count-rows-per-group",
+    "36-left-join-keep-unmatched-rows",
+    "37-run-sql-csv-parquet-file",
+    "38-resample-time-series-daily-weekly-monthly",
+    "39-extract-year-month-weekday-date-column",
+    "4-group-by-column-and-sum",
+    "40-extract-part-string-regex",
+    "41-filter-rows-text-column-contains-substring",
+    "42-lowercase-trim-replace-text-column",
+    "43-concatenate-string-columns",
+    "44-split-string-column-columns",
+    "47-get-top-n-rows-per-group",
+    "48-compute-running-total-per-group",
+    "49-rank-rows-within-group",
+    "5-look-at-first-rows-and-columns",
+    "50-percent-of-group-total",
+    "52-melt-wide-data-long",
+    "53-reshape-long-data-wide",
+    "54-cross-tabulate-two-columns",
+    "55-replace-values-with-null",
+    "56-detect-outliers",
+    "57-find-duplicate-rows",
+    "59-validate-data-nulls-uniqueness-ranges",
+    "6-find-fill-missing-values",
+    "60-convert-column-to-numbers",
+    "61-bucket-numeric-values-bins",
+    "62-count-rows-table",
+    "63-get-distinct-values-column",
+    "65-take-first-last-n-rows",
+    "66-reorder-columns",
+    "67-turn-table-list-dicts",
+    "68-loop-over-rows-table",
+    "69-anti-join-rows-in-a-not-in-b",
+    "7-drop-rows-missing-values",
+    "70-compare-two-datasets-show-differences",
+    "8-sort-rows-by-columns",
+    "9-count-each-value",
+    "90-keep-history-changing-rows",
+    "71-cross-join-two-tables",
+    "73-join-multiple-columns",
+    "74-join-many-tables-query",
+    "75-join-value-falls-two-bounds",
+    "76-compute-rolling-average",
+    "77-compare-row-previous-row",
+    "79-add-days-date-take-difference-dates",
+    "80-group-month-week",
+    "82-convert-unix-timestamp-datetime-back",
+    "83-filter-rows-date-range",
+    "84-split-events-sessions-time-gap",
+    "88-append-rows-existing-database-table",
+    "89-bulk-load-large-file-database",
+    "92-export-table-sqlite-duckdb-file",
+    "97-write-dataset-partitioned-column",
+    "98-read-partitioned-dataset-skip-partitions-need",
+    "99-convert-folder-csv-files-parquet",
+]
+
+filegroup(
+    name = "frames_only_files",
+    srcs = [t + "/example.py" for t in _FRAMES_ONLY],
+)
+
 wheel_install_test(
-    name = "examples_macos_arm64",
-    python = "komira//third_party/python:cpython_macos",
-    wheels = [
-        "komira//python:komira_wheel_macos_arm64",
-        "komira//python/tests:" + PYARROW_MACOS["file"],
-        "komira//python/tests:" + PROTOBUF_MACOS["file"],
-    ],
+    name = "frames_only",
+    python = "komira//third_party/python:cpython",
+    wheels = _WHEELS,
     script = _DRIVER,
-    args = [a for t in _TASKS for a in ["--task", t]] + [a for p in _PROBES for a in ["--probe", p]],
-    files = {"--tasks-dir": ":tree"},
-    exec_compatible_with = DARWIN_ARM64,
-    target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64
+    args = [a for t in _FRAMES_ONLY for a in ["--frames-only", t]],
+    files = {"--tasks-dir": ":frames_only_files"},
+)
+
+# The same check over an example that calls .sql() after a comment and a
+# string that name SQL calls: it must fail, naming the call's line.
+filegroup(
+    name = "tree_example_calls_sql",
+    srcs = {
+        "1-read-csv-file/example.py": "komira//python/tests:fixtures/task_example_calls_sql.py",
+    },
+)
+
+wheel_install_test(
+    name = "refuses_example_that_calls_sql",
+    python = "komira//third_party/python:cpython",
+    wheels = _WHEELS,
+    script = _DRIVER,
+    args = ["--frames-only", "1-read-csv-file"],
+    files = {"--tasks-dir": ":tree_example_calls_sql"},
+    expect_failure = "AssertionError: python/docs/tasks/1-read-csv-file/example.py:7: calls .sql(), and the example runs as frames alone",
+)
+
+# And over an example that registers a CSV file as a table for SQL: it must
+# fail, naming the register_csv call's line.
+filegroup(
+    name = "tree_example_registers_csv",
+    srcs = {
+        "1-read-csv-file/example.py": "komira//python/tests:fixtures/task_example_registers_csv.py",
+    },
+)
+
+wheel_install_test(
+    name = "refuses_example_that_registers_a_table",
+    python = "komira//third_party/python:cpython",
+    wheels = _WHEELS,
+    script = _DRIVER,
+    args = ["--frames-only", "1-read-csv-file"],
+    files = {"--tasks-dir": ":tree_example_registers_csv"},
+    expect_failure = "AssertionError: python/docs/tasks/1-read-csv-file/example.py:6: calls .register_csv(), and the example runs as frames alone",
+)
+
+# And over an example cut off inside a call, which the check cannot read as
+# Python: it must fail, naming the file and the tokenizer's error.
+filegroup(
+    name = "tree_example_not_python",
+    srcs = {
+        "1-read-csv-file/example.py": "komira//python/tests:fixtures/task_example_not_python.py",
+    },
+)
+
+wheel_install_test(
+    name = "refuses_example_that_is_not_python",
+    python = "komira//third_party/python:cpython",
+    wheels = _WHEELS,
+    script = _DRIVER,
+    args = ["--frames-only", "1-read-csv-file"],
+    files = {"--tasks-dir": ":tree_example_not_python"},
+    expect_failure = "AssertionError: python/docs/tasks/1-read-csv-file/example.py: cannot be read as Python: " +
+                     "TokenError: ('unexpected EOF in multi-line statement', (3, 0))",
 )

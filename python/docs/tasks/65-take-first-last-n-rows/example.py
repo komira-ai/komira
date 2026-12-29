@@ -13,16 +13,13 @@ Path("scores.csv").write_text(
     "6,Flo,91\n"
 )
 
-# SQL: the order in ORDER BY, the count in LIMIT. DESC turns first into last.
-with komira.Session() as s:
-    s.register_csv("scores", "scores.csv")
-    top3 = s.sql("SELECT * FROM scores ORDER BY score DESC LIMIT 3")
-    print(top3.to_arrow().to_pylist())
-    last2 = s.sql("SELECT * FROM scores ORDER BY id DESC LIMIT 2")
-    print(last2.to_arrow().to_pylist())
+# pandas-shaped: sort first, then head(n). A descending sort turns first into last.
+scores = komira.read_csv("scores.csv")
+print(scores.sort_values("score", ascending=False).head(3).materialize().to_arrow().to_pylist())
+print(scores.sort_values("id", ascending=False).head(2).materialize().to_arrow().to_pylist())
 
-# pandas-shaped: sort first, then head(n) or tail(n).
-df = komira.read_csv("scores.csv").sort_values("id")
+# tail(n) keeps the sort's order.
+df = scores.sort_values("id")
 print(df.head(2).materialize().to_arrow().to_pylist())
 print(df.tail(2).materialize().to_arrow().to_pylist())
 

@@ -1,0 +1,12 @@
+// A file of this package that imports a file of ../vendored by its path
+// under that package's proto/ directory.
+syntax = "proto3";
+
+package example.fleet.v1;
+
+import "agent/v1/host.proto";
+
+message Fleet {
+  string name = 1;
+  example.agent.v1.Host lead = 2;
+}

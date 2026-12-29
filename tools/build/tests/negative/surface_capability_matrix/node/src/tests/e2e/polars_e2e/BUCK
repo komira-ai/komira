@@ -1,0 +1,14 @@
+load("@komira//tools/build/node:defs.bzl", "node_binding_test")
+
+# Test 53 (the surface capability matrix), its Node tests: the stand-in polars
+# surface e2e package of ../../../../BUCK. The matrix only analyses this
+# target; nothing builds or runs it, and the package is outside the pull
+# request check's query universe. Its test file is stand_in.txt: no JavaScript
+# file is in the tests cell for this fixture.
+#   test_node  a node_binding_test (NodeTestInfo), so a row may name it
+
+node_binding_test(
+    name = "test_node",
+    srcs = ["stand_in.txt"],
+    visibility = ["PUBLIC"],
+)

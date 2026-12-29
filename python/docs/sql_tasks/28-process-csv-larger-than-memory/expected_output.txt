@@ -1,0 +1,10 @@
+Count
+10
+Count
+5000
+city	n	total
+Lima	1334	39353
+Oslo	1333	39330
+Pune	1333	39317
+rows_seen	amount_sum
+1000	44500

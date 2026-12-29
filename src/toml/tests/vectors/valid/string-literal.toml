@@ -1,0 +1,7 @@
+winpath  = 'C:\Tools\app\templates'
+winpath2 = '\\ServerX\admin$\system32\'
+quoted   = 'Example "Dubs" Owner'
+regex    = '<\i\c*\s*>'
+empty = ''
+non-ascii = 'é ✓'
+tab = 'a	b'

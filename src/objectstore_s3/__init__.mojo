@@ -2,21 +2,48 @@
 objectstore store, built on the generated `aws_s3` client.
 
 - `config.mojo`: `S3Config` (region, endpoint, `AddressingStyle`, FIPS and
-  dual-stack, retry policy, `max_inflight`, listing page size and cap). Every
-  setting is a constructor parameter; nothing reads the environment.
+  dual-stack, retry policy, `max_inflight`, listing page size and cap,
+  `S3StreamConfig`, the fixed pieces of the streamed verbs, the size of one
+  copy request, and the CA file of a custom endpoint). Every setting is a
+  constructor parameter; nothing reads the environment.
 - `errors.mojo`: `classify_http_status` (an S3 answer as a objectstore
   `StoreError` kind, a 409 ConditionalRequestConflict a lost precondition),
-  `s3_store_error` (the `StoreError[<KIND>] ...` message every verb raises)
-  and `store_error_kind_from_message`.
+  `s3_store_error` (the `StoreError[<KIND>] ...` message every verb raises),
+  `s3_write_error` (a streamed write's refusals: ALREADY_EXISTS, CONFLICT),
+  `s3_transport_error` and `store_error_kind_from_message`; a body refused
+  for its checksum is BAD_DIGEST, a completion's refused part INVALID_PART.
 - `ranges.mojo`: `S3ByteRange`, the one place a half-open window becomes
   HTTP's closed Range, and the checks a 206's Content-Range must pass.
 - `store.mojo`: `S3Store[C, T, K]`, the object verbs (HEAD, GET, ranged and
   suffix GET, ListObjectsV2, DELETE, conditional PUT, multipart, coalesced
-  range fetch) over the generated client's `<op>_with` sends, through an
-  HTTP client built from the caller's `HttpClientConfig` and paying for
-  retries from the store's own `AwsRetryQuota`.
-- `conditional_store.mojo`: `S3ConditionalStore[C, T, K]`, one bucket as a
-  `CloneableConditionalWriteStore` and `RangeFetchStore`.
+  range fetch) over the generated client's request builders and endpoint
+  resolvers and aws_core's send, through an HTTP client built from the
+  caller's `HttpClientConfig` and paying for retries from the store's own
+  `AwsRetryQuota`; a directory bucket's requests are signed with its S3
+  Express session.
+- `s3express.mojo`: S3 Express One Zone sessions: `S3ExpressSessions`, the
+  per-bucket cache every copy of the handle shares (one renewal in flight
+  per bucket, renewed `S3EXPRESS_RENEW_BEFORE_SECONDS` before expiry),
+  `S3ExpressSession`, `S3ExpressSessionMaker` (what makes one: `S3Store`),
+  `s3express_session_from_xml` (a CreateSession answer),
+  `s3express_create_session_target` (where CreateSession goes) and
+  `s3express_session_expired` (S3's refusal of an expired session).
+- `url_decode.mojo`: `s3_url_decode`, a name a listing sent URL-encoded.
+- `conditional_store.mojo`: `S3ConditionalStore[C, T, K]`, one bucket as
+  objectstore's `RefinedStore` and a `RangeFetchStore`, with a GET under
+  If-Match, a batch delete and a PUT of a body of a named SHA-256.
+- `copy.mojo` (not re-exported): CopyObject, and UploadPartCopy parts for a
+  source larger than one copy request moves.
+- `delete.mojo`: DeleteObject under If-Match, and DeleteObjects in batches
+  of `S3_DELETE_OBJECTS_MAX_KEYS`, each key it did not delete an
+  `S3DeleteFailure`.
+- `stream.mojo`: `S3Streams[C, K]`, the streamed GET and PUT over aws_core's
+  streaming transport: a GET's body read in a fixed window of pieces, a
+  PUT's drawn into fixed pieces and sent as one PutObject or a multipart
+  upload, part by part, each with its SHA-256 checksum; and the multipart
+  verbs of objectstore's `MultipartStore`.
+- `trust.mojo` (not re-exported): the connector every transport dials
+  through, TLS trusting `S3Config.ca_file` when it names one.
 - `s3_fs.mojo`: `S3Fs[C, T, K]`, one bucket as fs's `FileSystem`
   (listing, shallow listing, ranged reads of one object version per file
   handle, one-request footers, multipart writes, delete, and up to the
@@ -27,8 +54,8 @@ objectstore store, built on the generated `aws_s3` client.
   (fork_join), each over a store of its own, and `inflight_workers`.
 - `s3_endpoint.mojo`: `s3_endpoint_is_plaintext`, `s3_connector_factory`
   and `s3_prod_fs`, which pick the plaintext connector only for an
-  `http://` endpoint and TLS otherwise, over http_client's
-  `KernelSchemeConnector`.
+  `http://` endpoint (or one whose CA file the store's own TLS trusts) and
+  TLS otherwise, over http_client's `KernelSchemeConnector`.
 - `s3_scan_fs.mojo`: `S3ScanFs[C, T, K]`, fs's `ScanFsOpener` for S3: it
   opens one `S3Fs` per bucket a plan's scan names, with one configuration,
   connector factory, credential source and clock.
@@ -40,9 +67,14 @@ objectstore store, built on the generated `aws_s3` client.
 from .config import (
     AddressingStyle,
     S3Config,
+    S3StreamConfig,
+    S3_DEFAULT_COPY_PART_BYTES,
     S3_DEFAULT_LIST_MAX_PAGES,
     S3_DEFAULT_LIST_PAGE_SIZE,
     S3_DEFAULT_MAX_INFLIGHT,
+    S3_DEFAULT_STREAM_PART_PIECES,
+    S3_DEFAULT_STREAM_PIECE_BYTES,
+    S3_DEFAULT_STREAM_READ_PIECES,
     s3_standard_retry_policy,
 )
 from .errors import (
@@ -50,6 +82,8 @@ from .errors import (
     classify_http_status,
     s3_malformed,
     s3_store_error,
+    s3_transport_error,
+    s3_write_error,
     store_error_kind_from_message,
     store_error_kind_name,
 )
@@ -69,9 +103,22 @@ from .store import (
     S3SuffixRead,
     S3UploadedPart,
     S3_MAX_PART_NUMBER,
-    s3_url_decode,
 )
+from .stream import S3Streams
+from .s3express import (
+    S3EXPRESS_CREATE_SESSION_URI,
+    S3EXPRESS_EXPIRED_SESSION_CODE,
+    S3EXPRESS_RENEW_BEFORE_SECONDS,
+    S3ExpressSession,
+    S3ExpressSessionMaker,
+    S3ExpressSessions,
+    s3express_create_session_target,
+    s3express_session_expired,
+    s3express_session_from_xml,
+)
+from .url_decode import s3_url_decode
 from .conditional_store import S3ConditionalStore
+from .delete import S3DeleteFailure, S3_DELETE_OBJECTS_MAX_KEYS
 from .presign import S3PresignSigner, S3_UNSIGNED_PAYLOAD
 from .inflight import InflightJobs, inflight_workers, run_bounded_inflight
 from .s3_fs import S3FileHandle, S3Fs, S3WriteFile

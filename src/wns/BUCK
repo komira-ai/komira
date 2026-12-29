@@ -1,0 +1,52 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# Windows Push Notification Services as a push_provider provider: a wake is a
+# raw notification (`X-WNS-Type: wns/raw`), exactly `{"id":..,"kind":..}`,
+# POSTed to the device's channel URI with a bearer token the app gets with
+# its client id and client secret (oauth's `ClientSecretSource`). A channel
+# URI off `.notify.windows.com` is DEAD and never sent the token; 2xx is
+# ACCEPTED, 410 DEAD, anything else TRANSIENT, and a 401 drops the held
+# token; a token that cannot be had raises. `WnsHttpTransport` sends the
+# wakes and the token requests over http_client.
+#
+# Welded tests:
+#   test_wns_outcome   the outcome map over every status from 0 to 999 (2xx
+#                      ACCEPTED, 410 the only DEAD), each channel URI refusal
+#                      by its exact reason beside the URIs WNS issues, and
+#                      the request body: exactly `id` and `kind`.
+#   test_wns_provider  `WnsProvider` over a scripted token endpoint, a
+#                      scripted WNS and a test clock: only `wns` served; the
+#                      token form and the wake as sent; each status's
+#                      outcome; a 401 dropping the token; a credential
+#                      failure raising with oauth's fixed text and sending
+#                      nothing; a refused channel DEAD with no token asked
+#                      for; the refresh by the clock; the registry's
+#                      balanced fan-out and a raise stopping it.
+#   test_wns_http      `WnsHttpTransport` on the wire over http_core's
+#                      scripted connector (the wake's request line and
+#                      headers, the token request), what it raises, and the
+#                      production composition over https: token, then wake.
+mojo_library(
+    name = "wns",
+    srcs = glob(["*.mojo"]),
+    deps = [
+        "//src/async_rt:async_rt",
+        "//src/clock:clock",
+        "//src/crypto:crypto",
+        "//src/encoding:encoding",
+        "//src/http_client:http_client",
+        "//src/http_core:http_core",
+        "//src/jose:jose",
+        "//src/json:json",
+        "//src/jwks:jwks",
+        "//src/oauth:oauth",
+        "//src/push_provider:push_provider",
+        "//src/secret_store:secret_store",
+    ],
+    test_srcs = [
+        "tests/test_wns_http.mojo",
+        "tests/test_wns_outcome.mojo",
+        "tests/test_wns_provider.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)

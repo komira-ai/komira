@@ -1,4 +1,4 @@
-"""`webpush`: Web Push message encryption.
+"""`webpush`: Web Push message encryption, and sending as a push provider.
 
   - content_coding.mojo  the "aes128gcm" HTTP content coding (RFC 8188):
                          header, key and nonce derivation, one-record
@@ -8,8 +8,16 @@
                          key per message), `webpush_encrypt_with` (the
                          salt and sender key from a `WebPushRandomness`),
                          `webpush_decrypt` (the user agent's side)
-
-Sending (RFC 8030 and VAPID, RFC 8292) is not here.
+  - vapid.mojo           the application server's identity (VAPID, RFC
+                         8292): `VapidKey` (the P-256 key pair, its ES256
+                         token and `Authorization` header),
+                         `vapid_audience`, `check_vapid_subject`, the
+                         `VapidClock` trait and `SystemVapidClock`
+  - provider.mojo        sending (RFC 8030): `WebPushProvider`, the
+                         push_provider seam's Web Push transport, with
+                         `WebPushSubscription` (a credential read and
+                         checked), `WebPushEndpoints` and `webpush_outcome`
+                         (2xx ACCEPTED, 404 and 410 DEAD, else TRANSIENT)
 """
 
 from .content_coding import (
@@ -32,4 +40,23 @@ from .message import (
     webpush_encrypt,
     webpush_encrypt_with,
     webpush_ikm,
+)
+from .provider import (
+    WEBPUSH_CONTENT_ENCODING,
+    WEBPUSH_CONTENT_TYPE,
+    WEBPUSH_PORT,
+    WEBPUSH_TTL_SECONDS,
+    WEBPUSH_URGENCY,
+    WebPushEndpoints,
+    WebPushProvider,
+    WebPushSubscription,
+    webpush_outcome,
+)
+from .vapid import (
+    VAPID_TOKEN_LIFETIME_SECONDS,
+    SystemVapidClock,
+    VapidClock,
+    VapidKey,
+    check_vapid_subject,
+    vapid_audience,
 )

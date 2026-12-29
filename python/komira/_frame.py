@@ -5,9 +5,10 @@ sources its scans read, and the session it runs on. Every verb returns a new
 frame with a larger plan and runs nothing; a query runs only at the terminal
 `materialize()`, which encodes the plan as a `komira.plan.v1.WirePlanEnvelope`
 (komira/_plan) and runs it through the session's plan door,
-`komira_plan_stream`. No SQL text is written or read anywhere on this path.
+`komira_plan_stream_run` under a run handle (`komira_plan_stream` on a library
+older than ABI 1.12). No SQL text is written or read anywhere on this path.
 
-- Readers (`read_parquet`, `read_csv`, `read_json`) read the file's schema now,
+- Readers (`read_parquet`, `read_csv`, `read_json`, `read_feather`) read the file's schema now,
   through libkomira (for `read_parquet` of a glob or a directory, the files it
   names, resolved by the engine), and build a scan that names the files
   itself; no table name is registered. They take the session as a keyword and use the process's
@@ -18,9 +19,9 @@ frame with a larger plan and runs nothing; a query runs only at the terminal
   will, so `columns`, `dtypes`, `repr` and the notebook display
   (`_repr_html_`, the names and types) run nothing, and an unknown column is
   a `KeyError` at the verb that names it.
-- `groupby` gives a `GroupBy`, and `agg`, `sum`, `mean`, `median`, `std`,
-  `var`, `min`, `max`, `count` and `nunique` reduce the whole frame to one
-  row; each builds one aggregate node (komira/_groupby.py).
+- `groupby` gives a `GroupBy`, and `agg`, `sum`, `mean`, `median`,
+  `quantile`, `std`, `var`, `min`, `max`, `count` and `nunique` reduce the
+  whole frame to one row; each builds one aggregate node (komira/_groupby.py).
   `drop_duplicates` builds a distinct over every column, and over a `subset`
   of them, as `duplicated` does, a window per value (komira/_windows.py).
   `resample(rule, on=column)` gives a `GroupBy` by the day, week or month of
@@ -35,7 +36,9 @@ frame with a larger plan and runs nothing; a query runs only at the terminal
   is NULL, or NaN in a float column (komira/_missing.py): `fillna` replaces it
   with a literal of the column's type, `dropna` filters on it, and `isna` and
   `notna` (aliases `isnull` and `notnull`) mark it in a frame of booleans of
-  the same columns. `astype` casts through
+  the same columns. `replace` puts a value of the column's type, or a NULL,
+  where a listed value is, one CASE per changed column (komira/_replace.py).
+  `astype` casts through
   komira/_cast.py. `tail` takes the last rows of a sorted frame as a TOPN by
   the reversed keys, sorted back. `komira.concat` is a union of frames of one
   schema, checked in komira/_verbs.py before it is built. `melt` (and
@@ -56,6 +59,11 @@ frame with a larger plan and runs nothing; a query runs only at the terminal
   lines=True)` run the plan once and write its rows to a file through the same
   plan door, with a write target in the envelope (komira/_write.py); they
   return None. The format follows the verb, not the file's extension.
+- `to_sql` is not defined here: komira/_db.py defines it and attaches it to
+  the class, because it parses a connection string and a frame module does not
+  name SQL. It writes the plan's rows to a table of a SQLite file through the
+  same plan door, with a database table as the write target, and returns the
+  number of rows written.
 - No dunder runs a query, no attribute is a column, and a name the class does
   not define raises `AttributeError` (komira/_refusals.py).
 
@@ -66,7 +74,7 @@ is made, not when `komira` is imported.
 from __future__ import annotations
 
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from types import ModuleType
 from typing import TYPE_CHECKING, Any
 
@@ -75,7 +83,9 @@ from . import (
     _groupby,
     _merge,
     _ops,
+    _pivot,
     _refusals,
+    _replace,
     _resample,
     _verbs,
     _windows,
@@ -85,13 +95,22 @@ from ._errors import UnsupportedOperation
 from ._groupby import GroupBy
 from ._missing import present
 from ._series import Series, _Membership, operand
-from ._session import _HIVE_AUTO, Result, Session, _local_path, _names_many_files, default_session
+from ._session import (
+    _HIVE_AUTO,
+    Result,
+    Session,
+    _local_files_path,
+    _local_path,
+    _names_many_files,
+    default_session,
+)
+from ._sources import _FileSource
 from ._windows import Windows, merged
 
 if TYPE_CHECKING:
     from .plan.v1 import plan_pb2
 
-__all__ = ["DataFrame", "concat", "melt", "read_csv", "read_json", "read_parquet"]
+__all__ = ["DataFrame", "concat", "melt", "read_csv", "read_feather", "read_json", "read_parquet"]
 
 _TERMINAL = "run it with .materialize() and read the Result"
 
@@ -126,7 +145,7 @@ class DataFrame:
     by the verbs of another frame, never by calling the class.
     """
 
-    __slots__ = ("_session", "_plan", "_sources", "_fields", "_generation")
+    __slots__ = ("_session", "_plan", "_sources", "_fields", "_generation", "_pieces")
 
     def __init__(self, *args: object, **kwargs: object) -> None:
         raise TypeError("a komira DataFrame is made by a reader, such as komira.read_parquet(path)")
@@ -141,6 +160,9 @@ class DataFrame:
         out._sources = sources
         out._fields = tuple(_encoder().encode_plan(plan, sources).plan.output_schema.fields)
         out._generation = 0
+        # (frame, its generation, the nodes, their windows) for a frame a
+        # `.str` verb of that frame made, which `frame[[...]] = ` takes back.
+        out._pieces = None
         return out
 
     def _derive(self, plan: _ops.Plan) -> DataFrame:
@@ -150,10 +172,19 @@ class DataFrame:
 
     def _field_of(self, node: _ops.Node, windows: Windows = ()) -> plan_pb2.WireField:
         """The field the engine derives for `node` over this frame's columns
-        and, by their placeholders, the columns of the windows `windows`."""
+        and, by their placeholders, the columns of the windows `windows`. The
+        entries are typed in order over the growing schema, so one may read
+        an earlier one; an entry that is an expression node gives its own
+        field."""
         schema = self._fields
-        if windows:
-            schema = schema + tuple(_window_field(name, win, self._fields) for name, win in windows)
+        for name, entry in windows:
+            if isinstance(entry, _ops.WindowExpr):
+                schema = schema + (_window_field(name, entry, schema),)
+            else:
+                field = _wire().pb.WireField()
+                field.CopyFrom(_encoder().expr_field(entry, schema))
+                field.name = name
+                schema = schema + (field,)
         return _encoder().expr_field(node, schema)
 
     @staticmethod
@@ -266,18 +297,50 @@ class DataFrame:
     def __setitem__(self, key: object, value: object) -> None:
         """`df["x"] = value` sets the column `x`, as `df.assign(x=value)`
         does, in this frame: its plan becomes that plan, and a Series taken
-        from it before is stale from then on."""
+        from it before is stale from then on. `df[["a", "b"]] = pieces` sets
+        the columns `a` and `b` from the frame a `.str` verb of this frame
+        made (`str.split(..., expand=True)`, `str.partition()`,
+        `str.extract()`), in its column order."""
         if isinstance(key, Series):
             raise UnsupportedOperation(
                 "df[cond] = value sets the rows where cond holds, which needs the rows in place: "
                 'write df["column"] = ... with a value that chooses per row'
             )
-        if not isinstance(key, str):
+        if isinstance(key, (list, tuple)):
+            replacement = self._set_pieces(tuple(key), value)
+        elif not isinstance(key, str):
             raise TypeError(f'df[name] = value takes one column name, a str, not a {type(key).__name__}')
-        replacement = self.assign(**{key: value})
+        else:
+            replacement = self.assign(**{key: value})
         self._plan = replacement._plan
         self._fields = replacement._fields
         self._generation += 1
+
+    def _set_pieces(self, names: tuple, value: object) -> DataFrame:
+        """`df[names] = value`, where `value` is the frame of pieces a `.str`
+        verb of this frame made (`str.split(..., expand=True)`,
+        `str.partition()`, `str.extract()`): its columns, in order, under
+        `names`."""
+        for name in names:
+            if not isinstance(name, str):
+                raise TypeError(f"df[[...]] = value takes column names, which are str, not {type(name).__name__}")
+        pieces = value._pieces if isinstance(value, DataFrame) else None
+        if pieces is None or pieces[0] is not self:
+            raise UnsupportedOperation(
+                "df[[...]] = value takes the frame of a .str verb of this frame (str.split(..., expand=True), "
+                'str.partition(), str.extract()); set any other column with df["name"] = ...'
+            )
+        _, generation, nodes, windows = pieces
+        if generation != self._generation:
+            raise UnsupportedOperation(
+                'this frame of pieces was made before df["name"] = ... replaced the frame\'s columns: '
+                "make it from the frame again"
+            )
+        if len(names) != len(nodes):
+            raise ValueError("Columns must be same length as key")
+        items = tuple(zip(names, nodes))
+        plan = _windows.project_plan(self._plan, items, windows)
+        return self._ordered(plan, lambda keys: not any(k.column in names for k in keys))
 
     # ---- verbs ----------------------------------------------------------
 
@@ -484,6 +547,35 @@ class DataFrame:
         filled = {name for name, _ in items}
         plan = _ops.with_columns(self._plan, items)
         return self._ordered(plan, lambda keys: not any(k.column in filled for k in keys))
+
+    def replace(
+        self,
+        to_replace: object = None,
+        value: object = _replace.UNSET,
+        *,
+        inplace: bool = False,
+        regex: object = False,
+    ) -> DataFrame:
+        """A frame with the values `to_replace` names replaced, read as
+        pandas reads them (komira/_replace.py): a value or a list with a
+        value, a list of the same length or `{column: value}`;
+        `{column: old}` with a value or `{column: value}`; and, with no value,
+        `{old: new}` or `{column: {old: new}}`. `value=None` is a NULL of the
+        column's type. Matching is exact, by the column's type; a column no
+        value can be in is unchanged. Builds one projection."""
+        _replace.check_args("frame", inplace, regex)
+        columns = self._plan.columns
+        by_column, every = _replace.column_pairs(to_replace, value, columns)
+        dtypes = self.dtypes
+        items = []
+        for name in columns:
+            if name in by_column:
+                node = _replace.replaced(_ops.ColRef(name), dtypes[name], by_column[name], name, every)
+                if node is not None:
+                    items.append((name, node))
+        changed = {name for name, _ in items}
+        plan = _ops.with_columns(self._plan, tuple(items))
+        return self._ordered(plan, lambda keys: not any(k.column in changed for k in keys))
 
     def dropna(
         self,
@@ -803,19 +895,48 @@ class DataFrame:
         """One row: the median of each column, as float64."""
         return self._reduce("median", axis, skipna, numeric_only)
 
+    def quantile(
+        self,
+        q: float = 0.5,
+        axis: int | str = 0,
+        numeric_only: bool = False,
+        interpolation: str = "linear",
+        method: str = "single",
+    ) -> DataFrame:
+        """One row: the `q` quantile of each column, as float64, by linear
+        interpolation between the two nearest values (SQL's
+        `quantile_cont`). `q` is one number from 0 to 1; a list of fractions,
+        another interpolation and `method="table"` are refused by name."""
+        q = _groupby.check_quantile(
+            q,
+            interpolation,
+            "quantile",
+            "quantile() of several fractions gives a frame indexed by them in pandas, and a komira frame "
+            "has no index: ask for one fraction at a time, as quantile(0.25)",
+        )
+        if method != "single":
+            raise UnsupportedOperation(
+                f"quantile(method={method!r}) is not supported: only 'single', a quantile of each column "
+                "on its own, is"
+            )
+        _groupby._check_axis(axis, "quantile")
+        return _groupby.reduce_frame(self, "quantile", numeric_only, q=q)
+
     def std(
         self, axis: int | str = 0, skipna: bool = True, ddof: int = 1, numeric_only: bool = False
     ) -> DataFrame:
-        """One row: the sample standard deviation (ddof=1) of each column."""
-        _groupby._check_ddof(ddof, "std")
-        return self._reduce("std", axis, skipna, numeric_only)
+        """One row: the standard deviation of each column, the sample one
+        (`ddof=1`) or the population one (`ddof=0`); another ddof is refused."""
+        ddof = _groupby._check_ddof(ddof, "std")
+        return self._reduce("std", axis, skipna, numeric_only, ddof)
 
     def var(
         self, axis: int | str = 0, skipna: bool = True, ddof: int = 1, numeric_only: bool = False
     ) -> DataFrame:
-        """One row: the sample variance (ddof=1) of each column."""
-        _groupby._check_ddof(ddof, "var")
-        return self._reduce("var", axis, skipna, numeric_only)
+        """One row: the variance of each column, the sample one (`ddof=1`)
+        or the population one (`ddof=0`); another ddof is refused."""
+        ddof = _groupby._check_ddof(ddof, "var")
+        return self._reduce("var", axis, skipna, numeric_only, ddof)
 
     def min(self, axis: int | str = 0, skipna: bool = True, numeric_only: bool = False) -> DataFrame:
         """One row: the least value of each column, of its type."""
@@ -838,10 +959,10 @@ class DataFrame:
         _groupby._check_dropna(dropna, "nunique")
         return _groupby.reduce_frame(self, "nunique")
 
-    def _reduce(self, how: str, axis: object, skipna: object, numeric_only: bool) -> DataFrame:
+    def _reduce(self, how: str, axis: object, skipna: object, numeric_only: bool, ddof: int = 1) -> DataFrame:
         _groupby._check_axis(axis, how)
         _groupby._check_skipna(skipna, how)
-        return _groupby.reduce_frame(self, how, numeric_only)
+        return _groupby.reduce_frame(self, how, numeric_only, ddof=ddof)
 
     def drop_duplicates(
         self,
@@ -934,6 +1055,41 @@ class DataFrame:
         (komira/_verbs.py says what is refused)."""
         return _verbs.melt_frame(self, id_vars, value_vars, var_name, value_name, col_level, ignore_index)
 
+    def pivot(self, *, columns: str, index: str = _pivot._NO_DEFAULT, values: str = _pivot._NO_DEFAULT) -> DataFrame:
+        """Runs two queries at the call (komira/_pivot.py): the distinct values
+        of `columns` and a check that no pair of `index` and `columns` has two
+        rows. The frame it returns is lazy and reads this frame again when it
+        runs: one row per `index` value, then a column per value of `columns`
+        holding the one `values` value of its cell, NULL where there is none.
+        A pair with two rows is a `ValueError`; a list of columns, a NULL value
+        of `columns` and a missing argument are refused by name."""
+        return _pivot.pivot(self, columns, index, values)
+
+    def pivot_table(
+        self,
+        values: str | None = None,
+        index: str | list[str] | None = None,
+        columns: str | None = None,
+        aggfunc: object = "mean",
+        fill_value: object = None,
+        margins: bool = False,
+        dropna: bool = True,
+        margins_name: str = "All",
+        observed: bool = True,
+        sort: bool = True,
+        **kwargs: object,
+    ) -> DataFrame:
+        """Runs a query at the call (komira/_pivot.py): the distinct values of
+        `columns`. The frame it returns is lazy and reads this frame again when
+        it runs: one row per `index` key, then a column per value of `columns`
+        holding `aggfunc` ("sum", "mean", "count", "min", "max" or `len`) of the
+        `values` column over the cell's rows, NULL for a cell with no row
+        (`fill_value` replaces it). Refused by name: a list of `values` or
+        `columns`, `margins`, `dropna=False`, `observed=False`, `sort=False`."""
+        return _pivot.pivot_table(
+            self, values, index, columns, aggfunc, fill_value, margins, dropna, margins_name, observed, sort, **kwargs
+        )
+
     def copy(self, deep: bool = True) -> DataFrame:
         """An equal frame: the same plan, on the same session. `deep` is
         accepted and changes nothing, since a plan holds no rows."""
@@ -944,17 +1100,33 @@ class DataFrame:
     def _plan_bytes(self) -> bytes:
         return _encoder().encode_plan(self._plan, self._sources).SerializeToString()
 
-    def materialize(self) -> Result:
+    def materialize(self, *, progress: Callable[[int, int], object] | None = None) -> Result:
         """Runs the frame's plan on its session and returns the answer as a
         `Result`, read once (`to_arrow`, `to_pandas`, ...). Every call runs
-        the plan again. A plan the engine refuses raises its error here."""
-        return self._session._plan_stream(self._plan_bytes())
+        the plan again. A plan the engine refuses raises its error here.
+
+        Ctrl-C while the plan runs cancels it, and `progress`, when given, is
+        called as `progress(done, total)` with the plan segments the run
+        finished and the segments it has, as `Session.sql` does: the run
+        stops at the engine's next check, `materialize` raises
+        `KeyboardInterrupt` (or the exception `progress` raised), nothing the
+        run computed is kept, and the session answers the next call. This
+        needs libkomira ABI 1.12 (`komira_plan_stream_run`); on an older
+        library the plan cannot be interrupted and a `progress` raises
+        `KomiraError`."""
+        return self._session._plan_stream(self._plan_bytes(), progress)
 
     def _komira_rows(self) -> Result:
         """The frame's rows, run now: what `Session.register` registers."""
         return self.materialize()
 
-    def to_parquet(self, path: str | os.PathLike[str], *, compression: str | None = "snappy") -> None:
+    def to_parquet(
+        self,
+        path: str | os.PathLike[str],
+        *,
+        compression: str | None = "snappy",
+        partition_cols: str | list[str] | tuple[str, ...] | None = None,
+    ) -> None:
         """Runs the frame's plan and writes all its rows to the Parquet file
         `path`, in the frame's order when it is ordered. `compression` is
         "snappy" (the default), "gzip", "zstd", "lz4" or None. The file is
@@ -963,10 +1135,23 @@ class DataFrame:
         resolved against the working directory now and `~` is expanded. The
         engine's refusal raises its error: a URL (`UnsupportedOperation`,
         `STORAGE_URL_REFUSED`), a directory that is not there (`StorageError`),
-        a column type the writer does not write (`UnsupportedOperation`)."""
+        a column type the writer does not write (`UnsupportedOperation`).
+
+        `partition_cols`, a column name or a list of them, writes `path` as a
+        Hive-partitioned directory instead, the tree SQL `COPY ... (PARTITION_BY
+        (...))` writes: one `column=value` level per name, in order, one
+        `data_0.parquet` in each directory, the partition columns kept out of
+        the files. `path` must not exist or be an empty directory
+        (`UnsupportedOperation`, `COPY_TARGET_EXISTS`), and its parent must
+        exist (`StorageError`). A name the frame lacks is a `KeyError`, an
+        empty list or a name given twice a `ValueError`, and naming every
+        column is refused (`UnsupportedOperation`), each before anything
+        runs; a partition column of a float or other type the directory names
+        do not hold is refused by the engine (`COPY_TYPE_UNSUPPORTED`)."""
         dest = _write.destination(path, "to_parquet")
         codec = _write.parquet_codec(compression)
-        _write.write(self._session, self._plan, self._sources, dest, "parquet", codec)
+        by = _write.partition_columns("to_parquet", "partition_cols", partition_cols, self._plan.columns)
+        _write.write(self._session, self._plan, self._sources, dest, "parquet", codec, by)
 
     def to_csv(
         self,
@@ -1131,6 +1316,29 @@ def melt(
     return _verbs.melt_frame(frame, id_vars, value_vars, var_name, value_name, col_level, ignore_index)
 
 
+def pivot_table(
+    data: DataFrame,
+    values: str | None = None,
+    index: str | list[str] | None = None,
+    columns: str | None = None,
+    aggfunc: object = "mean",
+    fill_value: object = None,
+    margins: bool = False,
+    dropna: bool = True,
+    margins_name: str = "All",
+    observed: bool = True,
+    sort: bool = True,
+    **kwargs: object,
+) -> DataFrame:
+    """pandas' `pivot_table(data, ...)`: the same as `data.pivot_table(...)`,
+    which runs a query at the call."""
+    if not isinstance(data, DataFrame):
+        raise TypeError(f"pivot_table takes a komira DataFrame, not a {type(data).__name__}")
+    return data.pivot_table(
+        values, index, columns, aggfunc, fill_value, margins, dropna, margins_name, observed, sort, **kwargs
+    )
+
+
 # ---- readers -------------------------------------------------------------
 
 
@@ -1148,8 +1356,9 @@ def _scan_frame(session: Session, path: str, fmt: str, schema: object, source: o
     return DataFrame._new(session, _ops.scan(path, fmt, fields), {path: source})
 
 
-def read_parquet(path: str | os.PathLike[str], *, session: Session | None = None) -> DataFrame:
-    """A frame of the local Parquet files at `path`: one file, a glob (`*`,
+def read_parquet(path: str | os.PathLike[str] | _FileSource, *, session: Session | None = None) -> DataFrame:
+    """A frame of the Parquet files at `path`: a `komira.files` source (below),
+    or local files: one file, a glob (`*`,
     `?`, `[...]`, `{a,b}`, `**`), whose matches are read as one frame in
     byte-wise sorted order, or a directory, whose `.parquet` files below it
     are (names starting with `.` skipped). The Hive `key=value` folders of a
@@ -1160,8 +1369,27 @@ def read_parquet(path: str | os.PathLike[str], *, session: Session | None = None
     whose schemas differ raise here; the rows are read when the frame runs.
     `session` is the session the frame runs on, the process's default session
     when None. A relative `path` is resolved against the working directory
-    now and `~` is expanded."""
+    now and `~` is expanded.
+
+    A `komira.files` source, local or of an object store (`s3://`, `az://`,
+    `gs://`), is bound on the session under a new name, `#frame-source-<n>`:
+    the source's credential is sealed on the session as the session's value of
+    its name (a later seal of the name replaces it, for every frame read with
+    it), the library reads the footers now and lists a glob, and the frame
+    scans what the name is bound to. For an object store the plan holds the
+    name, the object keys and the schema, and no credential, endpoint or
+    bucket, and the objects are read through the session's store with the
+    sealed value when the frame runs; for a local path it holds the files'
+    paths, as for a path read. A source the
+    library refuses raises its named error, as `Session.add_sql_binding`'s do.
+    A library older than ABI 1.15 raises `KomiraError` naming
+    `komira_bound_source`, before anything is sealed. A string URL is refused
+    (`STORAGE_URL_REFUSED`): pass `komira.files(url, ...)`."""
     session = _session_of(session)
+    if isinstance(path, _FileSource):
+        name, wire = session._bind_frame_source(path)
+        source = _encoder().parquet_files_source(wire)
+        return _scan_frame(session, name, "parquet", _encoder().scan_schema(source), source)
     path = _local_path(path)
     if _names_many_files(path):
         source = _encoder().parquet_files_source(session._parquet_source(path, _HIVE_AUTO))
@@ -1171,22 +1399,52 @@ def read_parquet(path: str | os.PathLike[str], *, session: Session | None = None
     return _scan_frame(session, path, "parquet", schema, _encoder().parquet_source(path, schema_bytes))
 
 
+def _skiprows(skiprows: object) -> int:
+    """The number of lines `read_csv(skiprows=...)` skips: None is 0, an int
+    from 0 up is itself; a collection of row numbers or a function is refused
+    as unbuilt, a bool or another type as a TypeError, a negative int as a
+    ValueError."""
+    if skiprows is None:
+        return 0
+    if callable(skiprows) or (isinstance(skiprows, Iterable) and not isinstance(skiprows, (str, bytes))):
+        raise UnsupportedOperation(
+            f"read_csv(skiprows=<{type(skiprows).__name__}>) drops the rows it names or selects, "
+            "which komira does not build: pass the number of lines to skip at the start of the file, or None"
+        )
+    if isinstance(skiprows, bool) or not isinstance(skiprows, int):
+        raise TypeError("skiprows must be None or an int, not {}".format(type(skiprows).__name__))
+    if skiprows < 0:
+        raise ValueError("skiprows must be 0 or more, not {}".format(skiprows))
+    return skiprows
+
+
 def read_csv(
-    path: str | os.PathLike[str],
+    path: str | os.PathLike[str] | _FileSource,
     *,
     sep: str = ",",
     header: int | str | None = "infer",
+    skiprows: int | None = None,
     chunksize: int | None = None,
     iterator: bool = False,
     session: Session | None = None,
 ) -> DataFrame:
-    """A frame of the local CSV file at `path`, its column names and types
+    """A frame of the local CSV file at `path` (or of a `komira.files` source
+    of a local path, read as that path), its column names and types
     inferred by the engine now, from the start of the file. `sep` is the one
     ASCII character between fields; `header` is "infer" or 0 when the first
-    line holds the column names, None when it does not. Failures, paths and
-    `session` are as for `read_parquet`. pandas' chunked reading,
-    `chunksize` other than None and `iterator` other than False, raises
-    `UnsupportedOperation` before the file is touched."""
+    line holds the column names, None when it does not. `skiprows` is None
+    or the number of lines (0 or more) to skip at the start of the file
+    before the header, as SQL's `read_csv(..., skip = n)` does; a list of row
+    numbers or a function of the row number, which pandas reads as rows to
+    drop, is not built. Needs libkomira ABI 1.17 when `skiprows` is above 0.
+    Failures, paths and `session` are as for `read_parquet`. pandas' chunked
+    reading, `chunksize` other than None and `iterator` other than False,
+    raises `UnsupportedOperation` before the file is touched. A `komira.files` source
+    of an object store raises `UnsupportedOperation` (code
+    `BIND_SOURCE_UNSUPPORTED`) before any library call: the engine does not
+    read CSV objects from an object store yet, and nothing is sealed or
+    bound; a source of any other URL, `https://` among them, raises
+    `UnsupportedOperation` (code `STORAGE_URL_REFUSED`) the same way."""
     for name, value, default in (("chunksize", chunksize, None), ("iterator", iterator, False)):
         if value is not default:
             raise UnsupportedOperation(
@@ -1202,30 +1460,90 @@ def read_csv(
             f"read_csv(header={header!r}) reads the column names from another line than the first: "
             'use header="infer" (or 0) for names on the first line, or header=None for none'
         )
+    skip = _skiprows(skiprows)
+    if isinstance(path, _FileSource):
+        path = _local_files_path("read_csv", "CSV", path)
     session = _session_of(session)
     path = _local_path(path)
-    binding = session._csv_binding(path, delimiter=sep, header=has_header)
+    binding = session._csv_binding(path, delimiter=sep, header=has_header, skip=skip)
     schema = _wire().pb.WireScanBinding.FromString(binding).schema
     return _scan_frame(session, path, "csv", schema, _encoder().binding_source(binding))
 
 
 def read_json(
-    path: str | os.PathLike[str],
+    path: str | os.PathLike[str] | _FileSource,
     *,
+    orient: str | None = None,
     lines: bool = False,
     session: Session | None = None,
 ) -> DataFrame:
-    """A frame of the local newline-delimited JSON file at `path` (one object
-    per line), which needs `lines=True`, as in pandas; its column names and
-    types are inferred by the engine now, from the leading records. Failures,
-    paths and `session` are as for `read_parquet`."""
-    if lines is not True:
+    """A frame of the local JSON file of records at `path`, its column names
+    and types inferred by the engine now, from the leading records. As in
+    pandas, `lines=False` (the default) reads a file that is one JSON array of
+    records, `[{...}, {...}]`, and `lines=True` a file of one object per line;
+    the file of the other kind is refused by name. Only the records
+    orientation is read: `orient` is None or "records". A record's nested
+    object reads as a struct column (one level; its fields are the keys the
+    records hold, first seen first), and a nested array, an object that holds
+    an object or an array, and a value that is an object in one record and
+    something else in another are refused by name. A `komira.files` source of
+    a local path is read as that path; one of an object store raises
+    `UnsupportedOperation` (code `BIND_SOURCE_UNSUPPORTED`) before any library
+    call, and one of any other URL `STORAGE_URL_REFUSED`, as for `read_csv`.
+    Failures, paths and `session` are as for `read_parquet`."""
+    if orient is not None and orient != "records":
         raise UnsupportedOperation(
-            f"read_json(lines={lines!r}) reads one JSON document, which komira does not read: "
-            "write one object per line and pass lines=True"
+            f"read_json(orient={orient!r}) is not read: only records-oriented files are read "
+            "(a JSON array of objects, or one object per line), so leave orient out or pass "
+            'orient="records"'
         )
+    if not isinstance(lines, bool):
+        raise UnsupportedOperation(
+            f"read_json(lines={lines!r}) is not a bool: pass lines=True for one object per line, "
+            "or lines=False for one JSON array of records"
+        )
+    if isinstance(path, _FileSource):
+        path = _local_files_path("read_json", "JSON", path)
     session = _session_of(session)
+    given = os.fspath(path)
     path = _local_path(path)
     binding = session._json_binding(path)
+    parsed = _wire().pb.WireScanBinding.FromString(binding)
+    is_array = _encoder().json_binding_is_array(parsed)
+    name = os.path.basename(given) or given
+    if lines and is_array:
+        raise UnsupportedOperation(
+            f"read_json(lines=True) reads one JSON object per line, and '{name}' is one JSON array "
+            "of records: pass lines=False"
+        )
+    if not lines and not is_array:
+        raise UnsupportedOperation(
+            f"read_json(lines=False) reads a file that is one JSON array of records, and '{name}' "
+            "holds one object per line: pass lines=True"
+        )
+    return _scan_frame(session, path, "ndjson", parsed.schema, _encoder().binding_source(binding))
+
+
+def read_feather(
+    path: str | os.PathLike[str],
+    columns: list[str] | tuple[str, ...] | None = None,
+    *,
+    session: Session | None = None,
+) -> DataFrame:
+    """A frame of the local Arrow IPC file (Feather v2, the File format that
+    starts and ends with ARROW1) at `path`. Its columns and their exact types,
+    timestamp unit and timezone included, are read from the footer now, so a
+    missing file, an Arrow IPC stream, a Parquet file or a file with a column
+    komira does not read (decimal, nested, duration, ...) raises here with
+    the engine's message; the rows are read when the frame runs. `columns`
+    keeps only those columns, in that order, as pandas' `read_feather` does,
+    and a name the file lacks raises `KeyError`. Paths and `session` are as for
+    `read_parquet`."""
+    if isinstance(columns, str) or (columns is not None and not isinstance(columns, (list, tuple))):
+        raise TypeError(f"read_feather: columns must be a list of column names, not a {type(columns).__name__}")
+    session = _session_of(session)
+    path = _local_path(path)
+    binding = session._arrow_binding(path)
     schema = _wire().pb.WireScanBinding.FromString(binding).schema
-    return _scan_frame(session, path, "ndjson", schema, _encoder().binding_source(binding))
+    frame = _scan_frame(session, path, "arrow", schema, _encoder().binding_source(binding))
+    return frame if columns is None else frame[list(columns)]

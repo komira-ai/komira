@@ -22,7 +22,9 @@
 #      (catches: the qualifier dropping the last component; a wrong default)
 #   4. COPY options: FORMAT / COMPRESSION / CODEC / COMPRESSION_LEVEL /
 #      HEADER / ARRAY in any order, each value spelled quoted or bare, every
-#      codec word, every refusal of the validation pass. (catches: a codec
+#      codec word, HEADER false read as no header line, every refusal of the
+#      validation pass (the CSV options are test_sql_copy_options'); a bare
+#      HEADER or ARRAY (no value) is true, as in DuckDB. (catches: a codec
 #      word mapped to the wrong code; a level other than the wired one
 #      accepted; an option validated before FORMAT is known)
 #   5. CREATE [OR REPLACE] TABLE [IF NOT EXISTS] <name> AS [(]<query>[)] and
@@ -30,10 +32,13 @@
 #   6. WITH: several CTEs, WITH RECURSIVE refused, a keyword or a number as
 #      a CTE name refused, an unclosed body refused. (catches: a structural
 #      keyword accepted as a CTE name)
-#   7. DISTINCT and the refused DISTINCT ON; a column named `on`.
+#   7. DISTINCT, DISTINCT ON (k, ...) with its keys and an unclosed key list;
+#      a column named `on`.
 #   8. A FROM-less select list ends at every clause keyword DuckDB allows
 #      there, and the refused clause words are named. (catches: a missing
 #      clause word, which would fail on the missing FROM instead)
+#   8a. QUALIFY parses after HAVING and before ORDER BY, and is a syntax error
+#      after ORDER BY or LIMIT or written twice.
 #   9. GROUP BY / HAVING / ORDER BY with ASC / DESC and NULLS FIRST / LAST.
 #      (catches: NULLS FIRST and LAST swapped; a bare NULLS accepted)
 #  10. LIMIT / OFFSET / FETCH in either order with their noise words, each
@@ -53,6 +58,13 @@
 #      `SELECT *` over the union parked as a derived table (qualifier `#union`)
 #      after every branch; on any earlier branch each is a syntax error naming
 #      the clause; a derived table may hold a UNION ALL, wrapped the same way.
+#  14. A double-quoted identifier is a name wherever a bare word could be a
+#      keyword: every stop-list word is an alias in the table-alias slot when
+#      quoted; a quoted table, schema-qualified table, CTE, USING column,
+#      derived-table column and COPY source keep their case; a quoted clause
+#      or operator word after a query is a trailing token, not the clause;
+#      COPY option values may be quoted words. (catches: a quoted word read as
+#      the clause it spells)
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
@@ -427,9 +439,11 @@ def test_copy_options() raises:
         "(FORMAT 'csv', COMPRESSION 'snappy') — no wired write sink",
     )
     _refuses("COPY t TO 'o.parquet' (HEADER true)", "HEADER applies to FORMAT 'csv', not 'parquet'")
-    _refuses("COPY t TO 'o.parquet' (FORMAT csv, HEADER false)", "(HEADER false)")
-    _refuses("COPY t TO 'o.parquet' (FORMAT csv, HEADER 'off')", "(HEADER false)")
-    _refuses("COPY t TO 'o.parquet' (FORMAT csv, HEADER '0')", "(HEADER false)")
+    _copy_pair("(FORMAT csv, HEADER false)", WFMT_CSV, WCOMP_UNCOMPRESSED)
+    assert_false(_copy("(FORMAT csv, HEADER false)").csv.header)
+    assert_false(_copy("(HEADER 'off', FORMAT csv)").csv.header)
+    assert_false(_copy("(FORMAT csv, HEADER '0')").csv.header)
+    assert_true(_copy("(FORMAT csv, HEADER on)").csv.header)
     _refuses("COPY t TO 'o.parquet' (FORMAT csv, HEADER maybe)", "HEADER expects true/false, got 'maybe'")
     _refuses("COPY t TO 'o.parquet' (FORMAT csv, ARRAY false)", "ARRAY applies to FORMAT 'json', not 'csv'")
     _refuses("COPY t TO 'o.parquet' (FORMAT json, ARRAY true)", "(ARRAY true)")
@@ -448,6 +462,24 @@ def test_copy_options() raises:
         "the COPY option value 99999999999999999999 is out of range for BIGINT (DuckDB v1.5.3 raises a Conversion Error",
     )
     _refuses("COPY t TO 'o.parquet' (FORMAT csv", "')' to close COPY options")
+
+
+def test_copy_bare_boolean_option_is_true() raises:
+    # DuckDB reads a boolean COPY option written with no value as true:
+    # `(FORMAT csv, HEADER)` writes the header row, `(FORMAT json, ARRAY)`
+    # writes one JSON array. HEADER is accepted at the end of the list, before
+    # a comma and before FORMAT; bare ARRAY is ARRAY true, which the JSONL sink
+    # refuses by name. The validation pass still applies to a bare option.
+    _copy_pair("(FORMAT csv, HEADER)", WFMT_CSV, WCOMP_UNCOMPRESSED)
+    _copy_pair("(FORMAT csv, HEADER, COMPRESSION zstd)", WFMT_CSV, WCOMP_ZSTD)
+    _copy_pair("(HEADER, FORMAT 'csv')", WFMT_CSV, WCOMP_UNCOMPRESSED)
+    var st = _parse("COPY (SELECT a FROM t) TO 'out.csv' (HEADER)")
+    assert_equal(Int(st.kind), Int(STMT_COPY))
+    assert_equal(Int(st.fmt), Int(WFMT_CSV))
+    _refuses("COPY t TO 'o.parquet' (FORMAT json, ARRAY)", "(ARRAY true)")
+    _refuses("COPY t TO 'o.parquet' (HEADER)", "HEADER applies to FORMAT 'csv', not 'parquet'")
+    _refuses("COPY t TO 'o.parquet' (FORMAT csv, HEADER", "expected a COPY option value")
+    _refuses("COPY t TO 'o.parquet' (FORMAT csv, HEADER,)", "expected a COPY option (FORMAT")
 
 
 def test_create_table_as() raises:
@@ -488,7 +520,13 @@ def test_distinct_and_distinct_on() raises:
     var st = _parse("SELECT DISTINCT a FROM t")
     assert_true(st.query.distinct)
     assert_false(_parse("SELECT a FROM t").query.distinct)
-    _refuses("SELECT DISTINCT ON (a) a FROM t", "SELECT DISTINCT ON (...)")
+    var on = _parse("SELECT DISTINCT ON (a, b + 1) a, b FROM t ORDER BY a")
+    assert_false(on.query.distinct)
+    assert_equal(len(on.query.distinct_on), 2)
+    assert_equal(on.query.distinct_on[0].text, "a")
+    assert_equal(len(on.query.select_items), 2)
+    assert_equal(len(_parse("SELECT DISTINCT a FROM t").query.distinct_on), 0)
+    _refuses("SELECT DISTINCT ON (a a FROM t", "expected ')' to close DISTINCT ON")
     # `on` not followed by `(` is a column named `on`.
     var col = _parse("SELECT DISTINCT on FROM t")
     assert_true(col.query.distinct)
@@ -498,7 +536,7 @@ def test_distinct_and_distinct_on() raises:
 def test_from_less_select_ends_at_every_allowed_clause() raises:
     var tails: List[String] = [
         "", ";", " WHERE 1 = 0", " GROUP BY 1", " HAVING 1 = 1", " ORDER BY 1",
-        " LIMIT 1", " OFFSET 1", " FETCH FIRST 1 ROWS ONLY",
+        " LIMIT 1", " OFFSET 1", " FETCH FIRST 1 ROWS ONLY", " QUALIFY 1 = 1",
         " UNION ALL SELECT 2", " INTERSECT SELECT 2", " EXCEPT SELECT 2",
     ]
     for i in range(len(tails)):
@@ -508,7 +546,6 @@ def test_from_less_select_ends_at_every_allowed_clause() raises:
     var sub = _parse("SELECT (SELECT 1) AS one")
     assert_equal(sub.query.subqueries[0].body.from_tables[0].name, String(FROM_LESS_RELATION))
     _refuses("SELECT 1 WINDOW w AS (ORDER BY 1)", "a named WINDOW clause")
-    _refuses("SELECT 1 QUALIFY 1 = 1", "the QUALIFY clause")
     _refuses("SELECT a b c", "expected keyword 'from'")
 
 
@@ -559,11 +596,38 @@ def test_limit_offset_fetch() raises:
     _refuses("SELECT a FROM t LIMIT 1, 2", "unexpected trailing tokens after query")
 
 
+def test_qualify_parses_after_having_and_before_order_by() raises:
+    var st = _parse(
+        "SELECT a, row_number() OVER (ORDER BY a) AS rn FROM t WHERE a > 0"
+        " QUALIFY rn = 1 ORDER BY a LIMIT 3"
+    )
+    assert_true(Bool(st.query.qualify_pred))
+    assert_equal(len(st.query.order_by), 1)
+    assert_equal(st.query.limit.value(), 3)
+    var g = _parse("SELECT a FROM t GROUP BY a HAVING count(*) > 1 QUALIFY a = 1")
+    assert_true(Bool(g.query.having_pred))
+    assert_true(Bool(g.query.qualify_pred))
+    assert_false(Bool(_parse("SELECT a FROM t").query.qualify_pred))
+    _refuses(
+        "SELECT a FROM t ORDER BY a QUALIFY a = 1",
+        "SQL syntax error: QUALIFY is written once, before ORDER BY, LIMIT and OFFSET",
+    )
+    _refuses(
+        "SELECT a FROM t LIMIT 1 QUALIFY a = 1",
+        "SQL syntax error: QUALIFY is written once, before ORDER BY, LIMIT and OFFSET",
+    )
+    _refuses(
+        "SELECT a FROM t QUALIFY a = 1 QUALIFY a = 2",
+        "SQL syntax error: QUALIFY is written once, before ORDER BY, LIMIT and OFFSET",
+    )
+
+
 def test_unsupported_clause_words_are_named() raises:
-    _refuses("SELECT * FROM t QUALIFY a = 1", "the QUALIFY clause")
     _refuses("SELECT * FROM t WINDOW w AS (ORDER BY a)", "a named WINDOW clause")
-    _refuses("SELECT * FROM t PIVOT (sum(a) FOR b IN (1))", "SQL not supported: PIVOT (reshaping")
-    _refuses("SELECT * FROM t UNPIVOT (a FOR b IN (c))", "SQL not supported: UNPIVOT (reshaping")
+    # PIVOT / UNPIVOT parse after a FROM relation (test_sql_pivot); after
+    # any other clause they are named.
+    _refuses("SELECT * FROM t WHERE a = 1 PIVOT (sum(a) FOR b IN (1))", "SQL not supported: PIVOT here")
+    _refuses("SELECT * FROM t GROUP BY a UNPIVOT (a FOR b IN (c))", "SQL not supported: UNPIVOT here")
     _refuses("SELECT * FROM t TABLESAMPLE 10", "TABLESAMPLE / USING SAMPLE")
     _refuses("SELECT * FROM t USING SAMPLE 10", "TABLESAMPLE / USING SAMPLE")
     _refuses("SELECT * FROM t WHERE s GLOB 'a*'", "the GLOB pattern operator")
@@ -671,6 +735,72 @@ def test_derived_table_column_list() raises:
     _refuses("SELECT * FROM (1)", "expected SELECT in a derived table")
     _refuses("SELECT * FROM (SELECT 1", "')' to close the derived table")
     assert_equal(Int(st.query.select_items[0].expr.tag), Int(SX_COLUMN))
+
+
+def test_a_quoted_stop_list_word_is_a_table_alias() raises:
+    var words: List[String] = [
+        "from", "where", "group", "order", "limit", "offset", "having", "as",
+        "and", "or", "join", "inner", "cross", "on", "left", "right", "full",
+        "outer", "natural", "using", "union", "intersect", "except", "semi",
+        "anti", "asof", "positional", "fetch", "qualify", "window", "pivot",
+        "unpivot", "tablesample", "isnull", "notnull",
+    ]
+    for i in range(len(words)):
+        var st = _parse('SELECT * FROM t "' + words[i] + '"')
+        assert_equal(st.query.from_tables[0].rel_alias, words[i])
+        var st2 = _parse('SELECT * FROM t AS "' + words[i] + '" WHERE k = 1')
+        assert_equal(st2.query.from_tables[0].rel_alias, words[i])
+    # The alias keeps its case.
+    assert_equal(_parse('SELECT * FROM t "Big"').query.from_tables[0].rel_alias, "Big")
+
+
+def test_quoted_table_cte_and_column_list_names() raises:
+    var q = _parse('SELECT * FROM "Order"')
+    assert_equal(q.query.from_tables[0].name, "Order")
+    var s = _parse('SELECT * FROM "Main"."Order" AS "o"')
+    assert_equal(s.query.from_tables[0].name, "Order")
+    assert_equal(s.query.from_tables[0].rel_alias, "o")
+    var w = _parse('WITH "union" AS (SELECT 1 AS a) SELECT * FROM "union"')
+    assert_equal(w.query.ctes[0].name, "union")
+    assert_equal(w.query.from_tables[0].name, "union")
+    _refuses('WITH "union" (SELECT 1) SELECT 1', "expected keyword 'as'")
+    var u = _parse('SELECT * FROM a JOIN b USING ("K", "select")')
+    assert_equal(u.query.joins[0].using_cols[0], "K")
+    assert_equal(u.query.joins[0].using_cols[1], "select")
+    var d = _parse('SELECT x FROM (SELECT 1, 2) AS "D" ("X", "from")')
+    assert_equal(d.query.subqueries[0].col_names[0], "X")
+    assert_equal(d.query.subqueries[0].col_names[1], "from")
+    assert_equal(d.query.from_tables[0].rel_alias, "D")
+    # A quoted table named like a function the grammar serves in FROM stays a
+    # table; the bare spelling is the function call.
+    _refuses("SELECT * FROM lateral (SELECT 1) x", "LATERAL")
+    _refuses('SELECT * FROM "lateral" (SELECT 1) x', "unexpected trailing tokens after query")
+    assert_equal(_parse('SELECT * FROM "lateral"').query.from_tables[0].name, "lateral")
+
+
+def test_a_quoted_clause_word_after_a_query_is_a_trailing_token() raises:
+    assert_true(Bool(_parse("SELECT * FROM t WHERE k = 1 QUALIFY k").query.qualify_pred))
+    _refuses('SELECT * FROM t WHERE k = 1 "qualify" k', "unexpected trailing tokens after query")
+    _refuses('SELECT * FROM t WHERE k = 1 "window" k', "unexpected trailing tokens after query")
+    _ = _parse("SELECT * FROM t WHERE k = 1 UNION ALL SELECT 2")
+    _refuses('SELECT * FROM t WHERE k = 1 "union" SELECT 2', "unexpected trailing tokens after query")
+    _refuses('SELECT * FROM t WHERE k = 1 "limit" 2', "unexpected trailing tokens after query")
+    # `USING SAMPLE` needs the bare word after USING.
+    _refuses("SELECT * FROM t USING SAMPLE 10", "TABLESAMPLE / USING SAMPLE")
+    _refuses('SELECT * FROM t USING "sample" 10', "unexpected trailing tokens after query")
+    # A quoted `"as"` / `"where"` is no clause word after a select list.
+    var from_less = _parse('SELECT 1 "where"')
+    assert_equal(from_less.query.select_items[0].out_alias.value(), "where")
+    _refuses('SELECT 1 "x" FROM t "y" "z"', "unexpected trailing tokens after query")
+
+
+def test_copy_takes_quoted_names_and_option_words() raises:
+    var st = _parse("COPY \"Order\" TO 'out.csv' (FORMAT \"CSV\")")
+    assert_equal(st.query.from_tables[0].name, "Order")
+    assert_equal(Int(st.fmt), Int(WFMT_CSV))
+    _copy_pair("(FORMAT \"PARQUET\", COMPRESSION \"ZSTD\")", WFMT_PARQUET, WCOMP_ZSTD)
+    var ct = _parse('CREATE TABLE "Out" AS SELECT 1')
+    assert_equal(ct.target_table, "Out")
 
 
 def main() raises:

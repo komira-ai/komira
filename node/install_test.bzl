@@ -2,8 +2,8 @@
 its failing cases (tools/build/tests/negative/node) take the same files.
 
     INSTALL_TESTS     the test files node --test runs from the project
-    INSTALL_DATA      {path in the project: file}: the tests and the fixtures
-                      they read, exported by node/BUCK
+    INSTALL_DATA      {path in the project: file}: the tests, the fixtures
+                      and the stand-in stores they read, exported by node/BUCK
     INSTALL_REGISTRY  the pinned tarballs npm resolves apache-arrow (the
                       peer), its dependencies and theirs to
     INSTALL_NODES     the Node.js lines the test runs on
@@ -14,12 +14,17 @@ its failing cases (tools/build/tests/negative/node) take the same files.
 
 load("@komira//third_party/node:pins.bzl", "NPM", "NPM_INSTALL_ONLY")
 
-INSTALL_TESTS = ["install.test.ts", "commonjs.test.cjs"]
+INSTALL_TESTS = [
+    "commonjs.test.cjs",
+    "install.test.ts",
+    "objectstore.test.ts",
+]
 
 INSTALL_FILES = INSTALL_TESTS + [
     "fixtures/sales.csv",
     "fixtures/sales.ndjson",
     "fixtures/sales.parquet",
+    "store_fakes.ts",
 ]
 
 INSTALL_DATA = {f: "komira//node:install/" + f for f in INSTALL_FILES}

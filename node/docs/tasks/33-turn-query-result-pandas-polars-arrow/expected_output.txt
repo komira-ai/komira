@@ -1,0 +1,9 @@
+3 order_id,customer,amount
+1	Ana	120
+4	Cy	200
+5	Bo	150
+order_id 1,4,5
+customer Ana,Cy,Bo
+amount 120,200,150
+the result was already read
+3

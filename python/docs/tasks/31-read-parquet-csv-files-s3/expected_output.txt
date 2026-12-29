@@ -2,4 +2,8 @@ AwsKeys('sales-reader', key_id=<set>, secret=<set>)
 [{'orders': 2, 'total': Decimal('165')}]
 {'region': 'east', 'total': Decimal('165')}
 {'region': 'west', 'total': Decimal('230')}
+['region', 'amount']
+[{'region': 'east', 'amount': 45}, {'region': 'east', 'amount': 120}]
+[{'region': 'east', 'amount': 120}, {'region': 'west', 'amount': 150}]
+UnsupportedOperation BIND_SOURCE_UNSUPPORTED
 UnsupportedOperation STORAGE_URL_REFUSED

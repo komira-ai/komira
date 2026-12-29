@@ -1,0 +1,34 @@
+{
+ "nul": {
+  "type": "string",
+  "value": "\u0000"
+ },
+ "last-bmp-before-surrogates": {
+  "type": "string",
+  "value": "퟿"
+ },
+ "first-after-surrogates": {
+  "type": "string",
+  "value": ""
+ },
+ "bmp-max": {
+  "type": "string",
+  "value": "￿"
+ },
+ "supplementary-min": {
+  "type": "string",
+  "value": "𐀀"
+ },
+ "max": {
+  "type": "string",
+  "value": "􏿿"
+ },
+ "two-byte": {
+  "type": "string",
+  "value": "߿"
+ },
+ "three-byte": {
+  "type": "string",
+  "value": "ࠀ"
+ }
+}

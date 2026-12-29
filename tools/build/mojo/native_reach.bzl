@@ -242,3 +242,6 @@ def _native_reach_case(**kwargs):
 # Through declares_docs, as every komira rule a BUCK file calls: a package
 # holding only cases (tests//src/native_reach) still declares its doc_tree.
 native_reach_case = declares_docs(_native_reach_case)
+
+# The producers of the archives a MergedLinkInfo links, for the SBOM of a program (sbom.bzl).
+archive_owners = _archives

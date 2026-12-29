@@ -1,5 +1,5 @@
 # =============================================================================
-# DECIMAL column `m` vs literal comparisons through run_sql, against DuckDB
+# DECIMAL column `m` vs literal comparisons through libkomira, against DuckDB
 # =============================================================================
 #
 # Column m is DECIMAL(30, 2) and holds a value of 27 digits: the narrow-but-wide column that DuckDB widens when a literal has 11 digits of scale or more.
@@ -22,7 +22,7 @@
 
 from std.testing import TestSuite
 
-from komira_decimal_compare_conformance.checks import check_compare_column
+from decimal_compare_linked.checks import check_compare_column
 
 
 def test_column_m_matches_duckdb() raises:

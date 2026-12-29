@@ -8,17 +8,34 @@
 # through. Configuration is a parameter (the HTTP client, the token source,
 # the host); credentials come from the GcpTokenSource a caller passes.
 #
-# Scope: 39 methods on 17 clients (BUCK `methods`). Every other method of
-# the Compute Engine API is absent: no list, aggregated list, start, stop,
-# reset, setLabels/setMetadata/setMachineType/setTags or instance-group
-# method, and not RegionNetworkEndpointGroups.InsertBeta, which is not a v1
-# method. The operation is compute's own (`status`), never
-# google.longrunning's (`done`).
+# Scope: the methods of BUCK `_METHODS`, on one client per service. BUCK
+# passes their counts as defines (`GCP_COMPUTE_*`), so the generated client
+# is checked against the list itself: every method, the methods of each
+# verb, and the clients. Every other method of the Compute Engine API is
+# absent: no per-zone list (Instances, MachineTypes or AcceleratorTypes
+# List), no aggregated list of another resource, no start, stop, reset,
+# setLabels/setMetadata/setMachineType/setTags or instance-group method, and
+# not RegionNetworkEndpointGroups.InsertBeta, which is not a v1 method. The
+# operation is compute's own (`status`), never google.longrunning's
+# (`done`).
 from std.os import listdir
+from std.sys.defines import get_defined_int
 from std.testing import assert_equal, assert_true
 
 
 comptime _DIR = "gen/"
+
+# The counts BUCK derives from `_METHODS`.
+comptime _METHODS = get_defined_int["GCP_COMPUTE_METHODS"]()
+comptime _AGGREGATED_LIST = get_defined_int["GCP_COMPUTE_AGGREGATEDLIST"]()
+comptime _DELETE = get_defined_int["GCP_COMPUTE_DELETE"]()
+comptime _GET = get_defined_int["GCP_COMPUTE_GET"]()
+comptime _INSERT = get_defined_int["GCP_COMPUTE_INSERT"]()
+comptime _INVALIDATE_CACHE = get_defined_int["GCP_COMPUTE_INVALIDATECACHE"]()
+comptime _LIST = get_defined_int["GCP_COMPUTE_LIST"]()
+comptime _PATCH = get_defined_int["GCP_COMPUTE_PATCH"]()
+comptime _WAIT = get_defined_int["GCP_COMPUTE_WAIT"]()
+comptime _CLIENTS = get_defined_int["GCP_COMPUTE_CLIENTS"]()
 
 
 def _gen_files() raises -> List[String]:
@@ -114,19 +131,36 @@ def test_no_environment_read() raises:
 
 def test_only_the_called_methods_are_generated() raises:
     var text = _module("compute.mojo")
-    # Every generated method, by verb: 39 in all.
-    assert_equal(_count(text, "[RT: Runtime](mut self, req: "), 39)
-    assert_equal(_count(text, "    def get[RT: Runtime]("), 15)
-    assert_equal(_count(text, "    def insert[RT: Runtime]("), 13)
-    assert_equal(_count(text, "    def delete[RT: Runtime]("), 4)
-    assert_equal(_count(text, "    def wait[RT: Runtime]("), 3)
-    assert_equal(_count(text, "    def patch[RT: Runtime]("), 3)
-    assert_equal(_count(text, "    def invalidate_cache[RT: Runtime]("), 1)
-    assert_equal(_count(text, "Client[C: Connector, T: GcpTokenSource]"), 17)
+    # Every generated method, and the methods of each verb: the counts of
+    # BUCK `_METHODS`. The verbs add up to every method, so no method of a
+    # verb not counted here is generated.
+    assert_equal(
+        _AGGREGATED_LIST + _DELETE + _GET + _INSERT + _INVALIDATE_CACHE
+        + _LIST + _PATCH + _WAIT,
+        _METHODS,
+    )
+    assert_equal(_count(text, "[RT: Runtime](mut self, req: "), _METHODS)
+    assert_equal(_count(text, "    def aggregated_list[RT: Runtime]("), _AGGREGATED_LIST)
+    assert_equal(_count(text, "    def delete[RT: Runtime]("), _DELETE)
+    assert_equal(_count(text, "    def get[RT: Runtime]("), _GET)
+    assert_equal(_count(text, "    def insert[RT: Runtime]("), _INSERT)
+    assert_equal(_count(text, "    def invalidate_cache[RT: Runtime]("), _INVALIDATE_CACHE)
+    assert_equal(_count(text, "    def list[RT: Runtime]("), _LIST)
+    assert_equal(_count(text, "    def patch[RT: Runtime]("), _PATCH)
+    assert_equal(_count(text, "    def wait[RT: Runtime]("), _WAIT)
+    assert_equal(_count(text, "Client[C: Connector, T: GcpTokenSource]"), _CLIENTS)
+    # The listings this client serves, each on its service's client.
+    var listings: List[String] = [
+        '"""GET `/compute/v1/projects/{project}/aggregated/acceleratorTypes`',
+        '"""GET `/compute/v1/projects/{project}/aggregated/instances`',
+        '"""GET `/compute/v1/projects/{project}/aggregated/machineTypes`',
+        '"""GET `/compute/v1/projects/{project}/regions`',
+        '"""GET `/compute/v1/projects/{project}/zones`',
+    ]
+    for i in range(len(listings)):
+        assert_equal(_count(text, listings[i]), 1, listings[i])
 
     var absent: List[String] = [
-        "def list",
-        "def aggregated_list",
         "def start",
         "def stop",
         "def reset",
@@ -136,8 +170,12 @@ def test_only_the_called_methods_are_generated() raises:
         "def set_tags",
         "def insert_beta",
         "InsertBeta",
-        "ListInstancesRequest",
-        "AggregatedList",
+        "struct ListInstancesRequest(",
+        "struct ListMachineTypesRequest(",
+        "struct ListAcceleratorTypesRequest(",
+        "AggregatedListDisksRequest",
+        "AggregatedListAddressesRequest",
+        "AggregatedListSubnetworksRequest",
         "InstanceGroup",
         "GetRegionOperationRequest",
         "GetGlobalOperationRequest",

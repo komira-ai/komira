@@ -130,6 +130,8 @@ The TLS layer is [s2n-tls](https://github.com/aws/s2n-tls), built by `third_part
 
 `TlsConfig` loads a certificate, sets ALPN protocols and cipher preferences, adds or wipes trusted PEM roots, turns verification on or off, and enables session tickets. `TlsConnection` binds an existing socket with `bind_fd`, which calls `s2n_connection_set_fd`, and exposes `handshake`, `send`, `recv`, `shutdown` and the negotiated protocol. `handshake` and `shutdown` return an outcome, and `send` and `recv` return an outcome and a byte count. The outcome is `TLS_OUTCOME_DONE`, `TLS_OUTCOME_BLOCKED_ON_READ`, `TLS_OUTCOME_BLOCKED_ON_WRITE` or `TLS_OUTCOME_ERROR`, which `outcome_to_interest` (`tls/handshake_state.mojo`) turns into reactor interest.
 
+`ServerTls` (`tls/server_tls.mojo`, its C declarations in `tls/ffi_client_auth.mojo`) is a server listener's TLS. Given a client CA file, it asks each client for a certificate the client need not give (`S2N_CERT_AUTH_OPTIONAL`); one that is given must chain to the file's certificates, which are the whole trust store, and no host name is checked against it. `swap` builds a new `TlsConfig` from a new certificate and key (reading the CA file again) for the connections made after it; a connection made before co-owns its old config, so it keeps what it negotiated. `client_cert_chain` copies the chain the client presented out of the connection, leaf first.
+
 `s2n_init` runs once per process, guarded by a `_Global` slot rather than an environment variable, so a forked child initializes s2n for itself. The same first call ignores `SIGPIPE`, because s2n writes to the socket itself and does not handle that signal.
 
 ## Why is it built this way?

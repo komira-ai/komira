@@ -38,6 +38,9 @@
 #     add_sql_binding, holding no token, and nothing is bound.
 #   * test_each_gcs_refusal_is_named_word_for_word: every gs:// refusal, exact
 #     text, none holding a token, and none binds the name.
+#   * test_a_gcs_csv_or_json_object_is_refused_by_name: a gs:// location whose
+#     last segment names JSON objects is BIND_SOURCE_UNSUPPORTED naming it, and
+#     nothing is bound.
 #   * test_a_gcs_bucket_is_read_one_way_per_session: a second table with the
 #     same settings binds; another credential name or another endpoint is
 #     BIND_STORE_CONFLICT.
@@ -579,6 +582,18 @@ def test_each_gcs_refusal_is_named_word_for_word() raises:
         assert_true(got[i].find(_TOKEN) < 0, "case " + String(i) + " holds the token")
         assert_true(got[i].find(_WRONG_TOKEN) < 0, "case " + String(i))
     # None of them bound the name.
+    assert_true(_sql_refusal(s, "SELECT * FROM t").startswith("bind: "))
+
+
+def test_a_gcs_csv_or_json_object_is_refused_by_name() raises:
+    var s = _session()
+    var at = String("add_sql_binding name=t: ")
+    assert_equal(
+        _refused(s, "t", _source("gs://ev/t/a.json")),
+        "BIND_SOURCE_UNSUPPORTED: " + at + "'gs://ev/t/a.json' names JSON"
+        " objects, and a files source reads Parquet objects only; CSV and"
+        " JSON objects are not read from an object store yet",
+    )
     assert_true(_sql_refusal(s, "SELECT * FROM t").startswith("bind: "))
 
 

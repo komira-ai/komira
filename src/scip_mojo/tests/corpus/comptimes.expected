@@ -1,0 +1,17 @@
+# The definitions scip_mojo writes for comptimes.mojo, written by hand, one per line
+# in file order: the form, the line:column of the name (1-based; the column
+# counts UTF-8 bytes), the kind, the symbol id and the enclosing symbol id.
+comptime-plain	3:10	Constant	scip-mojo . . . corpus/comptimes/LIMIT.	scip-mojo . . . corpus/comptimes/
+comptime-typed	6:10	Constant	scip-mojo . . . corpus/comptimes/NAME.	scip-mojo . . . corpus/comptimes/
+comptime-parametric	7:10	Constant	scip-mojo . . . corpus/comptimes/Pair.	scip-mojo . . . corpus/comptimes/
+param-compile-time	7:15	TypeParameter	local Pair$a	scip-mojo . . . corpus/comptimes/Pair.
+param-compile-time	7:25	TypeParameter	local Pair$b	scip-mojo . . . corpus/comptimes/Pair.
+comptime-parametric-multi-line	11:10	Constant	scip-mojo . . . corpus/comptimes/Wide.	scip-mojo . . . corpus/comptimes/
+param-multi-line	12:5	TypeParameter	local Wide$dt	scip-mojo . . . corpus/comptimes/Wide.
+param-multi-line	13:5	TypeParameter	local Wide$width	scip-mojo . . . corpus/comptimes/Wide.
+comptime-multi-line-string	15:10	Constant	scip-mojo . . . corpus/comptimes/TEXT.	scip-mojo . . . corpus/comptimes/
+def-compile-time-params	21:5	Function	scip-mojo . . . corpus/comptimes/kernel().	scip-mojo . . . corpus/comptimes/
+param-compile-time	21:12	TypeParameter	local kernel$width	scip-mojo . . . corpus/comptimes/kernel().
+comptime-local	22:14	Constant	local kernel$step	scip-mojo . . . corpus/comptimes/kernel().
+comptime-local-in-comptime-if	24:18	Constant	local kernel$inner	scip-mojo . . . corpus/comptimes/kernel().
+local-comptime-for	25:18	Variable	local kernel$lane	scip-mojo . . . corpus/comptimes/kernel().

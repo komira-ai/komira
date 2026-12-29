@@ -58,7 +58,7 @@ class StandIn(Session):
         fields = [field(n, arrow_id(t), True) for n, t in TYPES]
         return pb.WireSchema(fields=fields).SerializeToString()
 
-    def _plan_stream(self, plan):
+    def _plan_stream(self, plan, progress=None):
         self.ran.append(plan)
         table = pa.table({"Count": pa.array([3], pa.int64())})
         return komira.Result(pa.RecordBatchReader.from_batches(table.schema, table.to_batches()))

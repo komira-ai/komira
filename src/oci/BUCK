@@ -1,11 +1,13 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
 # A native OCI distribution client: a registry-to-registry, digest-preserving
-# image copy over HTTPS. The transport and the redirect policy are komira_http's,
-# the sha256 that content-addresses every manifest and blob is crypto's,
-# the JSON DOM used to discover manifest descriptors is json's, and the
-# synchronous per-call request runs on async_rt's BlockingRuntime. The tests
-# drive the copier over a scripted transport: no network and no sockets.
+# image copy over HTTPS, a layout push, and a verified pull into files. The
+# transport and the redirect policy are komira_http's, the sha256 that
+# content-addresses every manifest and blob is crypto's, the JSON DOM used to
+# discover manifest descriptors is json's, the no-replace link that names a
+# verified blob is libc's, and the synchronous per-call request runs on
+# async_rt's BlockingRuntime. The tests drive the client over a scripted
+# transport and an in-process registry: no network and no sockets.
 mojo_library(
     name = "oci",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
@@ -16,6 +18,7 @@ mojo_library(
         "//src/http_client:http_client",
         "//src/http_core:http_core",
         "//src/json:json",
+        "//src/libc:libc",
         "//src/retry:retry",
     ],
     test_srcs = [
@@ -29,6 +32,11 @@ mojo_library(
         "tests/test_oci_layout_reader.mojo",
         "tests/test_oci_layout_reader_refusals.mojo",
         "tests/test_oci_location.mojo",
+        "tests/test_oci_pull_bearer.mojo",
+        "tests/test_oci_pull_blob_verified.mojo",
+        "tests/test_oci_pull_http_transport.mojo",
+        "tests/test_oci_pull_index_platform.mojo",
+        "tests/test_oci_pull_manifest_rules.mojo",
         "tests/test_oci_push_basic.mojo",
         "tests/test_oci_push_faults.mojo",
         "tests/test_oci_push_hardening.mojo",

@@ -58,7 +58,11 @@ a plain label runs that one pinned interpreter, and every one but
 for linux x86_64 only (the limit `python-linux-interpreters`), so a macOS build
 skips it as incompatible. A `python` that is a `select` on the operating system
 (`third_party/python`'s wheels, the protobuf edge wheels of python/tests) is
-not marked. The farm's macOS tests run CPython 3.13 alone.
+not marked. The farm's macOS tests of these rules run CPython 3.13 alone; the
+other macOS interpreters (`:cpython311_macos`, `:cpython312_macos`,
+`:cpython314_macos`) are run only by the common-task examples'
+`wheel_install_test`s (python/docs/tasks/BUCK), which name their platform
+themselves.
 """
 
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")

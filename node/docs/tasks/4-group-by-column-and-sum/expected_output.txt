@@ -1,0 +1,8 @@
+region	total
+east	165.75
+north	200
+west	230.5
+region	orders	total	largest
+east	2	165.75	120.5
+north	1	200	200
+west	2	230.5	150.5

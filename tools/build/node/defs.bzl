@@ -13,7 +13,9 @@ fails unless `bin/node` is an executable of that format and
 registry integrity (`sha512-<base64>`) and the top-level `name` and `version`
 of its `package.json`, which the pinned `node` parses. `node_test` runs one script with the pinned `node` as a build
 action; its output exists only if the script passed, so building the target
-is running the test. `npm_install_test` installs built npm tarballs with
+is running the test. `node_binding_test`, which runs `node --test` the same
+way, also returns NodeTestInfo (providers.bzl), so a rule that must tell a
+test from another target without building it can. `npm_install_test` installs built npm tarballs with
 the pinned npm into an empty project, offline and with no install script,
 and runs `node --test` there, once per pinned Node.js line. `esbuild_bundle` bundles an entry module, its sibling
 sources and npm packages into one file with the pinned esbuild.
@@ -44,6 +46,7 @@ digest.
 
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
 load("@komira//tools/build/mojo:test_runtime.bzl", "data_map")
+load("@komira//tools/build/node:providers.bzl", "NodeTestInfo")
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
 load("@komira//tools/build/platforms:table.bzl", "row")
 load("@komira//tools/build/rerun:rerun.bzl", "RERUN_ATTRS", "rerun_env", "rerun_info")
@@ -345,7 +348,7 @@ def _node_binding_test_impl(ctx):
         env = rerun_env(ctx),
         category = "node_binding_test",
     )
-    return [DefaultInfo(default_output = out), rerun_info(ctx)]
+    return [DefaultInfo(default_output = out), rerun_info(ctx), NodeTestInfo(srcs = ctx.attrs.srcs)]
 
 _node_binding_test = rule(
     impl = _node_binding_test_impl,

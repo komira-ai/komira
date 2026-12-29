@@ -1,0 +1,25 @@
+load("@komira//tools/build/mojo:toolchain.bzl", "zig_test")
+load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
+load(":site.bzl", "site_dir")
+
+# The site's output (README.md, site.bzl): the API references, each built from
+# source by its generator and copied whole to its path from the site's root.
+# Nothing is checked in; this directory is what the site's build is to copy.
+site_dir(
+    name = "site",
+    dirs = {
+        "reference/python": "komira//python/docs/reference:html",
+        "reference/typescript": "komira//node/docs/reference:html",
+    },
+)
+
+# The site's output holds the API references, the Python one built from the
+# package's docstrings (site_test.zig says each case).
+zig_test(
+    name = "site_test",
+    exec_compatible_with = LINUX_X86_64,
+    data = {"site": ":site"},
+    src = "site_test.zig",
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = "komira//tools/build/toolchains:zig_next",
+)

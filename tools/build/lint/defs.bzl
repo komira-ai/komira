@@ -110,6 +110,23 @@ action_pins_rule = rule(
     attrs = _COMMON | {"srcs": attrs.list(attrs.source())},
 )
 
+def _design_index_impl(ctx):
+    if not ctx.attrs.docs:
+        fail("design_index {}: docs is empty, so it would check nothing".format(ctx.label))
+    staged, copy = _stage(ctx, [ctx.attrs.index])
+    index = ctx.attrs.index.short_path
+    under = index.rpartition("/")[0]
+    return _lint(ctx, "design_index", [], [copy[index], under] + [d.short_path for d in ctx.attrs.docs], staged)
+
+design_index_rule = rule(
+    impl = _design_index_impl,
+    doc = "A table row of `index` (a Markdown file: the docs index, docs/index.md; a row is a line starting `|` outside a code fence) links every file of `docs` (the design docs, docs/design/*.md) by its path relative to the index's directory, as `](<path>)` or `](<path>#<heading>)`. A design doc no row links is a finding, so a new doc fails the build until its row is there.",
+    attrs = _COMMON | {
+        "docs": attrs.list(attrs.source()),
+        "index": attrs.source(),
+    },
+)
+
 def _no_endpoint_impl(ctx):
     if not ctx.attrs.buckconfigs:
         fail("no_endpoint {}: buckconfigs is empty, so it would check nothing".format(ctx.label))
@@ -174,7 +191,7 @@ def _src_layout_impl(ctx):
 
 src_layout_rule = rule(
     impl = _src_layout_impl,
-    doc = "`root` (src) holds what komira ships: each of `packages` (package paths in the cell) is `<root>/<name>`, or a test-only package `<root>/tests/<kind>/<name>`, kind `e2e` (named `*_e2e` or `*_loopback`), `conformance` (`*_conformance`) or `helpers` (neither). A `test_*` package directly under `root` must be one `shipped` names. With `map` (a Markdown file: the module map, docs/architecture.md), each package under `root` has exactly one table row `| [`<name>`](<link>) |` whose link, less its leading `../`s and trailing `/`, is the package's path and whose `<name>` is its last component, and no such row links a path under `root` that is not one of `packages`. The `src_layout` macro fills `packages` from the build graph.",
+    doc = "`root` (src) holds what komira ships: each of `packages` (package paths in the cell) is `<root>/<name>`, or a test-only package `<root>/tests/<kind>/<name>`, kind `e2e` (named `*_e2e` or `*_loopback`), `conformance` (`*_conformance`) or `helpers` (neither). A `test_*` package directly under `root` must be one `shipped` names. With `map` (a Markdown file: the module map, docs/architecture.md), each package under `root` has exactly one table row `| [`<name>`](<link>) |` whose link, less its leading `../`s and trailing `/`, is the package's path and whose `<name>` is its last component, and no such row links a path under `root` that is not one of `packages`; the rows of one table (rows on consecutive lines) are in name order, byte by byte. The `src_layout` macro fills `packages` from the build graph.",
     attrs = _COMMON | {
         "map": attrs.option(attrs.source(), default = None),
         "packages": attrs.list(attrs.string()),
@@ -355,6 +372,9 @@ def workflow_lint(**kwargs):
 def action_pins(**kwargs):
     action_pins_rule(**_linux(kwargs))
 
+def design_index(**kwargs):
+    design_index_rule(**_linux(kwargs))
+
 def no_endpoint(**kwargs):
     no_endpoint_rule(**_linux(kwargs))
 
@@ -399,6 +419,7 @@ def markdown_docs(**kwargs):
 # Each rule and macro a BUCK file calls declares its package's doc_tree
 # (doc_tree.bzl), so no BUCK file names one.
 action_pins = declares_docs(action_pins)
+design_index = declares_docs(design_index)
 lint_suite = declares_docs(lint_suite_rule)
 target_suite = declares_docs(target_suite_rule)
 markdown_docs = declares_docs(markdown_docs)

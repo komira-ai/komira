@@ -22,8 +22,15 @@
 #   412                                        PRECONDITION
 #   409 ConditionalRequestConflict             PRECONDITION
 #   429, 503, or a throttling code (SlowDown)  THROTTLED
+#   400 BadDigest, XAmzContentChecksumMismatch BAD_DIGEST
+#   400 InvalidPart, InvalidPartOrder          INVALID_PART
 #   other 5xx                                  TRANSPORT
 #   other 4xx (and 416)                        MALFORMED
+#
+# A BAD_DIGEST is a body that is not what the checksum it was sent with
+# (`x-amz-checksum-sha256`) says: S3 stored nothing. An INVALID_PART is a
+# completion that names a part the upload does not hold, or holds with
+# another ETag or checksum.
 #
 # THE 409 IS A LOST CONDITIONAL WRITE. S3 answers a conditional PutObject
 # that races another conditional write on the same key with
@@ -36,11 +43,22 @@
 # tests/test_s3_conditional_store.mojo drives objectstore's
 # CasManifestStore into exactly that answer. Its message carries the word
 # `precondition` because that is what the CAS substrate's retry reads.
+#
+# A STREAMED WRITE (`put_stream`, stream.mojo) names its refusals with the
+# kinds objectstore's StreamingStore gives them (`s3_write_error`): a 412 to
+# a create (`If-None-Match`) is ALREADY_EXISTS, a 409
+# ConditionalRequestConflict is CONFLICT (retryable: nothing was written),
+# and every other answer is classified as above. A failure to reach S3 or to
+# read its answer is TRANSPORT (`s3_transport_error`).
 # =============================================================================
 
 from aws_core import aws_is_throttling_code
 
 from objectstore.types import (
+    STORE_ERR_ALREADY_EXISTS,
+    STORE_ERR_BAD_DIGEST,
+    STORE_ERR_CONFLICT,
+    STORE_ERR_INVALID_PART,
     STORE_ERR_MALFORMED,
     STORE_ERR_NOT_FOUND,
     STORE_ERR_PERMISSION_DENIED,
@@ -48,11 +66,23 @@ from objectstore.types import (
     STORE_ERR_THROTTLED,
     STORE_ERR_TRANSPORT,
     StoreError,
+    WritePrecondition,
 )
 
 
 comptime S3_CONDITIONAL_CONFLICT_CODE = "ConditionalRequestConflict"
 """S3's code for a conditional write that raced another one on its key."""
+
+
+def _is_bad_digest(status: Int, code: String) -> Bool:
+    """S3's refusal of a body that is not what its checksum says (MinIO
+    names it `XAmzContentChecksumMismatch`)."""
+    return status == 400 and (code == "BadDigest" or code == "XAmzContentChecksumMismatch")
+
+
+def _is_invalid_part(status: Int, code: String) -> Bool:
+    """S3's refusal of a completion's part list."""
+    return status == 400 and (code == "InvalidPart" or code == "InvalidPartOrder")
 
 
 def classify_http_status(status: Int, code: String, message: String) -> StoreError:
@@ -68,6 +98,10 @@ def classify_http_status(status: Int, code: String, message: String) -> StoreErr
         return StoreError.permission_denied(message, status)
     if status == 429 or status == 503 or aws_is_throttling_code(code):
         return StoreError.throttled(message, status)
+    if _is_bad_digest(status, code):
+        return StoreError.bad_digest(message)
+    if _is_invalid_part(status, code):
+        return StoreError.invalid_part(message)
     if status >= 500 and status < 600:
         return StoreError(STORE_ERR_TRANSPORT, message, status)
     return StoreError(STORE_ERR_MALFORMED, message, status)
@@ -85,6 +119,10 @@ def store_error_kind_name(kind: UInt8) -> String:
         return "PRECONDITION"
     if kind == STORE_ERR_TRANSPORT:
         return "TRANSPORT"
+    if kind == STORE_ERR_BAD_DIGEST:
+        return "BAD_DIGEST"
+    if kind == STORE_ERR_INVALID_PART:
+        return "INVALID_PART"
     return "MALFORMED"
 
 
@@ -115,6 +153,51 @@ def s3_store_error(
     return Error(msg^)
 
 
+def s3_write_error(
+    op: String,
+    bucket: String,
+    key: String,
+    status: Int,
+    code: String,
+    message: String,
+    precond: WritePrecondition,
+) -> Error:
+    """The Error a streamed write raises for an S3 answer to the request
+    that makes the object under `precond` (module header): the message of
+    `s3_store_error`, its kind ALREADY_EXISTS for a refused create and
+    CONFLICT for a 409 ConditionalRequestConflict."""
+    var kind = classify_http_status(status, code, message).kind
+    if status == 412 and precond.is_create():
+        kind = STORE_ERR_ALREADY_EXISTS
+    elif status == 409 and code == S3_CONDITIONAL_CONFLICT_CODE:
+        kind = STORE_ERR_CONFLICT
+    var msg = String("StoreError[") + StoreError.kind_name(kind) + "] "
+    msg += op + " s3://" + bucket + "/" + key
+    msg += " status=" + String(status)
+    if code.byte_length() > 0:
+        msg += " s3_code=" + _one_line(code)
+    if message.byte_length() > 0:
+        msg += " s3_message=" + _one_line(message)
+    if kind == STORE_ERR_CONFLICT:
+        msg += " (a concurrent conditional write: nothing was written; retry)"
+    return Error(msg^)
+
+
+def s3_transport_error(op: String, bucket: String, key: String, what: String) -> Error:
+    """A TRANSPORT error for a request that did not reach S3, or whose
+    answer could not be read: `what` is the HTTP client's error."""
+    return Error(
+        String("StoreError[TRANSPORT] ")
+        + op
+        + " s3://"
+        + bucket
+        + "/"
+        + key
+        + ": "
+        + _one_line(what)
+    )
+
+
 def s3_malformed(op: String, bucket: String, key: String, what: String) -> Error:
     """A MALFORMED error for an answer S3 should not have given (a 206
     without a Content-Range, a PutObject without an ETag)."""
@@ -132,7 +215,9 @@ def s3_malformed(op: String, bucket: String, key: String, what: String) -> Error
 
 def store_error_kind_from_message(msg: String) -> UInt8:
     """The kind named by the FIRST `StoreError[<KIND>]` token in `msg`, or 0
-    when it holds none. Only the first counts: the key follows the kind, and
+    when it holds none or names a kind no S3 answer is classified as
+    (ALREADY_EXISTS, CONFLICT, TOO_LARGE, INVALID_KEY: read those with
+    `StoreError.kind_of`). Only the first counts: the key follows the kind, and
     a key may itself hold `StoreError[...]`."""
     var at = msg.find("StoreError[")
     if at < 0:
@@ -154,4 +239,8 @@ def store_error_kind_from_message(msg: String) -> UInt8:
         return STORE_ERR_TRANSPORT
     if name == "MALFORMED":
         return STORE_ERR_MALFORMED
+    if name == "BAD_DIGEST":
+        return STORE_ERR_BAD_DIGEST
+    if name == "INVALID_PART":
+        return STORE_ERR_INVALID_PART
     return UInt8(0)

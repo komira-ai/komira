@@ -53,6 +53,7 @@ def test_tvf_options_and_from_relations() raises:
     assert_false(o.all_varchar)
     assert_true(o.has_header)
     assert_equal(Int(o.delimiter), ord(","))
+    assert_equal(o.skip, 0)
 
     var t = FromRelation.named("lineitem", "l")
     assert_equal(t.name, "lineitem")
@@ -94,6 +95,8 @@ def test_select_stmt_defaults() raises:
     assert_equal(len(s.ctes), 0)
     assert_equal(len(s.subqueries), 0)
     assert_false(s.distinct)
+    assert_equal(len(s.distinct_on), 0)
+    assert_false(Bool(s.qualify_pred))
     assert_equal(s.union_all_idx, -1)
 
 

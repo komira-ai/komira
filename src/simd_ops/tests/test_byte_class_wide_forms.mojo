@@ -84,19 +84,20 @@ from simd_ops.byte_class.type_cast import (
 )
 
 
-def _bools(s: String) raises -> SIMD[DType.bool, 4]:
-    """'TFTT' -> a 4-lane bool vector."""
-    var out = SIMD[DType.bool, 4](fill=False)
-    var b = s.as_bytes()
-    for k in range(4):
-        out[k] = b[k] == UInt8(ord("T"))
-    return out
-
-
 def _same(got: SIMD[DType.bool, 4], want: String, what: String) raises:
-    var w = _bools(want)
+    """Checks each lane of `got` against 'T' or 'F' in `want` ('TFTT'),
+    reading the lanes as bytes (1 for True)."""
+    # Seen in this file's coverage build for an AVX-512 target: indexing the
+    # bool vector itself made the compiler fail with "LLVM ERROR: Cannot emit
+    # physreg copy instruction". The byte copy compiles there.
+    var lanes = got.cast[DType.uint8]()
+    var b = want.as_bytes()
     for k in range(4):
-        assert_equal(got[k], w[k], what + " lane " + String(k))
+        assert_equal(
+            lanes[k] == 1,
+            b[k] == UInt8(ord("T")),
+            what + " lane " + String(k),
+        )
 
 
 # --- C1 ---------------------------------------------------------------------

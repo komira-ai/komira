@@ -79,7 +79,7 @@ def _raises(plan: LogicalPlan, want: String) raises:
         validate_plan(plan)
     except e:
         raised = True
-        assert_true(String(e).find(want) != -1, "want '" + want + "', got: " + String(e))
+        assert_true(want in String(e), "want '" + want + "', got: " + String(e))
     assert_true(raised, "validate_plan raises: " + want)
 
 
@@ -137,7 +137,7 @@ def _nested(var p: LogicalPlan, what: String) raises:
         assert_offset_limit_is_root(p)
     except e:
         raised = True
-        assert_true(String(e).find("nested below another operator") != -1, String(e))
+        assert_true("nested below another operator" in String(e), String(e))
     assert_true(raised, what + ": refused")
 
 

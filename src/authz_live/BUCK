@@ -1,0 +1,66 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# The live permission check on the app side: the `POST /v1/authz/check`
+# request (both credentials in their own headers) and the reply (only a 200
+# saying `"allow":true` allows), the allow-only decision cache (an allow kept
+# until `min(recorded_at + 300, the user token's exp)`, keyed by the SHA-256
+# of the exact user token and the question, 512 credentials of 64 entries),
+# and `LiveAuthzClient`, which fails closed and is an `AuthzPort`.
+#
+# The welded tests:
+# - test_authz_check: the call's method, path, headers and body byte for
+#   byte; a value that cannot add a member; each reply and the outcome it
+#   means.
+# - test_decision_cache: every part of the key; the window at both ends; the
+#   clamp to the credential's exp, which only shortens; allows only; per-
+#   credential isolation, the two bounds and what eviction can cost.
+# - test_live_client: over a scripted transport, an allow served from the
+#   cache and clamped to exp; deny, 401, 422, 503, an unreadable reply, a
+#   transport that raises and a failed app credential never cached and never
+#   an allow; the cache keyed by the credential; the app credential's shape.
+# - test_revocation_bound: against an in-test login service that verifies
+#   both tokens, a revoked permission stops within 300 s of the last allow,
+#   an entry never outlives its token, a forged token never hits another's
+#   allow, and the login service down fails closed.
+# - test_authz_port: the `AuthzPort` binding: allow, deny, a raise for an
+#   unavailable check and for each request it cannot form, the scope and the
+#   clock.
+# - test_no_product_vocabulary: the sources name no product concept and hold
+#   no early date (komira_test_vocabulary).
+mojo_library(
+    name = "authz_live",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    deps = [
+        "//src/async_rt:async_rt",
+        "//src/authz_api:authz_api",
+        "//src/clock:clock",
+        "//src/crypto:crypto",
+        "//src/encoding:encoding",
+        "//src/http_server:http_server",
+        "//src/identity_token:identity_token",
+        "//src/json:json",
+        "//src/uuid:uuid",
+    ],
+    test_srcs = [
+        "tests/test_authz_check.mojo",
+        "tests/test_authz_port.mojo",
+        "tests/test_decision_cache.mojo",
+        "tests/test_live_client.mojo",
+        "tests/test_no_product_vocabulary.mojo",
+        "tests/test_revocation_bound.mojo",
+    ],
+    test_deps = [
+        "//src/jwks:jwks",
+        "//src/secret_store:secret_store",
+        "//src/tests/helpers/komira_test_vocabulary:komira_test_vocabulary",
+    ],
+    test_data = {
+        # The vocabulary test reads the library's own sources, staged at their
+        # repository paths.
+        "tests/test_no_product_vocabulary.mojo": glob(
+            ["**/*.mojo"],
+            exclude = ["tests/**/*.mojo"],
+        ),
+    },
+    visibility = ["PUBLIC"],
+)

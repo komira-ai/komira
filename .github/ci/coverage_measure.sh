@@ -2,7 +2,7 @@
 # coverage_measure.sh -- the measuring half of .github/workflows/coverage.yml
 # (docs/ci.md, "coverage.yml"; tools/build/coverage/README.md, "The coverage
 # workflow"): the line coverage of the mojo_library targets and of the
-# packages built with buildrules' mojo_package that a pull request touches,
+# packages built with buildrules' mojo_package that a push to main touches,
 # and the branch coverage of the libraries whose gate reads branch records,
 # as covcheck's report and the request bodies of the check run that the
 # workflow's `post` job sends. It never fails on what it measures.
@@ -11,9 +11,9 @@
 #            [--buck2 <path>] [--git <path>] [--policy <file>] [--buckconfig <file>]
 #            [--name <check run name>] [--max-annotations <n>]
 #
-# Run from the repository root with <head> checked out (the pull request's
-# head commit, so the annotations land on the lines of its "Files changed"
-# view). <base> is the pull request's base commit. Defaults: --buck2 ./buck2,
+# Run from the repository root with <head> checked out (the pushed commit, so
+# the annotations land on its lines). <base> is main before the push, an
+# ancestor of <head> and so their merge base. Defaults: --buck2 ./buck2,
 # --git git, --policy tools/build/coverage/policy.bzl, --buckconfig
 # .buckconfig, --name coverage, --max-annotations 1000.
 #

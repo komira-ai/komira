@@ -61,6 +61,7 @@ from scalar_arithmetic.decimal_arith import (
     decimal_mul_result_ps_checked,
 )
 from plan_expr.literal_domain import int_literal_fits
+from plan_expr.timestamp_difference import timestamp_difference_field
 from plan_expr.udf_type_field import udf_type_to_field
 from plan_expr.expr import (
     Expr,
@@ -84,13 +85,16 @@ from plan_expr.expr import (
     EXPR_MAP_GET,
     EXPR_MATH_FN,
     EXPR_MATH_FN2,
+    EXPR_ROUND_DIGITS,
     EXPR_SUBSTRING,
     EXPR_STRING_FN,
     EXPR_STRING_FN_N,
     EXPR_UDF_CALL,
     EXPR_UDF_APPLY,
+    EXPR_DATE_ADD,
     EXPR_EXTRACT,
     EXPR_JSON_EXTRACT,
+    _is_name_unit,
     _is_trunc_unit,
     string_fn_returns_int,
     string_fn_n_returns_int,
@@ -127,6 +131,11 @@ from plan_expr.expr import (
     UN_BIT_COUNT,
     UN_TRUNC,
     UN_ROUND,
+    RDG_TRUNC,
+)
+from plan_expr.round_digits_type import (
+    round_digits_decimal_all_zero,
+    round_digits_decimal_scale,
 )
 
 
@@ -322,7 +331,7 @@ def walk_expr_column_refs[S: ExprNameSink](expr: Expr, mut sink: S):
         ONLY under the un-armed tag, so the scan never reads it.
 
     # DERIVED FACTS — re-derive with the gate, never hand-count.
-    # arms: 23
+    # arms: 24
     # unwalked: EXPR_BETWEEN EXPR_COL_IDX EXPR_LITERAL EXPR_SORT_KEY
 
     `EXPR_COL_IDX` (a column by INDEX — no name to add) and `EXPR_LITERAL`
@@ -441,6 +450,10 @@ def walk_expr_column_refs[S: ExprNameSink](expr: Expr, mut sink: S):
         # Binary scalar math (atan2/pow) — both children.
         walk_expr_column_refs(expr.math_fn2_left_ref(), sink)
         walk_expr_column_refs(expr.math_fn2_right_ref(), sink)
+    elif expr.tag == EXPR_ROUND_DIGITS:
+        # `round(x, d)` / `trunc(x, d)` — one child; the digit count is a
+        # plan-literal.
+        walk_expr_column_refs(expr.round_digits_child_ref(), sink)
     elif expr.tag == EXPR_SUBSTRING:
         # `substring(s, start, length)` — the string child carries the refs;
         # start/length are plan-literals.
@@ -486,6 +499,10 @@ def walk_expr_column_refs[S: ExprNameSink](expr: Expr, mut sink: S):
         # PARQUET scan fails identically; a test that feeds an IN-MEMORY
         # source cannot see it, because that source prunes nothing.
         walk_expr_column_refs(expr.extract_child_ref(), sink)
+    elif expr.tag == EXPR_DATE_ADD:
+        # `d + INTERVAL '1' MONTH` / `d + 7`: the date carries every column
+        # ref; the months and days are plan-literals.
+        walk_expr_column_refs(expr.date_add_child_ref(), sink)
     # Unwalked tags are enumerated in the derived-facts block above and pinned
     # by a repository lint. There is no second copy to keep in sync — that is
     # the point of this module.
@@ -714,7 +731,7 @@ def walk_expr_field[P: ColRefFieldPolicy](
     everything else, it is this function.
 
     # DERIVED FACTS — re-derive with the gate, never hand-count.
-    # arms: 22
+    # arms: 23
     # unwalked: EXPR_AGG_FN EXPR_COL_IDX EXPR_CORRELATED_SUBQUERY EXPR_SORT_KEY EXPR_WINDOW_FN
 
     Every member of the unwalked set still lands on the `null` fallback and
@@ -863,6 +880,12 @@ def walk_expr_field[P: ColRefFieldPolicy](
                 return Field(
                     "expr", ArrowType.INTERVAL_MONTH_DAY_NANO, True
                 )
+
+        # timestamp - timestamp of one unit (timestamp_difference.mojo).
+        if bop == BIN_SUB:
+            var duration = timestamp_difference_field(left_field, right_field)
+            if duration:
+                return duration.value().copy()
 
         # decimal {+,-,*,/} decimal — compute (p,s).
         if (
@@ -1085,6 +1108,40 @@ def walk_expr_field[P: ColRefFieldPolicy](
             return Field("round", pres_child.arrow_type, pres_child.nullable)
         return Field("neg", pres_child.arrow_type, pres_child.nullable)
 
+    elif expr.tag == EXPR_ROUND_DIGITS:
+        # `round(x, d)` / `trunc(x, d)` keep the operand's INT and FLOAT type.
+        # DECIMAL128(w, s) follows `round_digits_type`; a type with no
+        # rounding rule keeps its own type and the evaluator refuses it by
+        # name. Nullable follows the child, except the all-zero DECIMAL case,
+        # whose every row (NULL included) is 0.
+        var rdg_child = walk_expr_field[P](
+            expr.round_digits_child_ref(), schema, missing
+        )
+        var rdg_op = expr.round_digits_op()
+        var rdg_digits = Int(expr.round_digits_count())
+        if rdg_child.arrow_type == ArrowType.DECIMAL128:
+            var rdg_w = rdg_child.decimal_precision
+            var rdg_s = rdg_child.decimal_scale
+            var rdg_nullable = rdg_child.nullable and not (
+                round_digits_decimal_all_zero(rdg_op, rdg_w, rdg_s, rdg_digits)
+            )
+            if rdg_op == RDG_TRUNC:
+                var fd_t = Field("trunc", ArrowType.DECIMAL128, rdg_nullable)
+                fd_t.decimal_precision = rdg_child.decimal_precision
+                fd_t.decimal_scale = (
+                    round_digits_decimal_scale(rdg_op, rdg_s, rdg_digits)
+                )
+                return fd_t^
+            var fd_r = Field("round", ArrowType.DECIMAL128, rdg_nullable)
+            fd_r.decimal_precision = rdg_child.decimal_precision
+            fd_r.decimal_scale = (
+                round_digits_decimal_scale(rdg_op, rdg_s, rdg_digits)
+            )
+            return fd_r^
+        if rdg_op == RDG_TRUNC:
+            return Field("trunc", rdg_child.arrow_type, rdg_child.nullable)
+        return Field("round", rdg_child.arrow_type, rdg_child.nullable)
+
     elif expr.tag == EXPR_CAST:
         var child_field = walk_expr_field[P](expr.cast_child_ref(), schema, missing)
         if expr.cast_target_arrow() == ArrowType.DECIMAL128:
@@ -1282,12 +1339,14 @@ def walk_expr_field[P: ColRefFieldPolicy](
         # ★ The eval arm computes `extract(year from d)` and `date_trunc(...)`;
         # without this arm both would be typed `null`.
         #
-        # ⚠ THE RULE IS NOT RESTATED HERE, IT IS DELEGATED. `_is_trunc_unit`
-        # in `expr.mojo` is the SINGLE discriminator between the two
-        # families, and it is the same one `_eval_column_expr` branches on —
-        # copying the unit list into this file would be the very defect this
-        # module exists to delete.
+        # ⚠ THE RULE IS NOT RESTATED HERE, IT IS DELEGATED. `_is_name_unit`
+        # and `_is_trunc_unit` in `expr.mojo` are the discriminators between
+        # the three families, and they are the same ones `_eval_column_expr`
+        # branches on — copying the unit list into this file would be the
+        # very defect this module exists to delete.
         #
+        #   name units   -> STRING (`dayname` / `monthname`), nullable: a
+        #                   NULL value is a NULL name.
         #   trunc units  -> the CHILD's own temporal type. The eval arm
         #                   explicitly re-stamps `col_out.arrow_type` to
         #                   DATE32 / the source TIMESTAMP unit, so the
@@ -1311,6 +1370,8 @@ def walk_expr_field[P: ColRefFieldPolicy](
         #     RENAMED instead, exactly as the alias arm does, which also
         #     carries decimal (p,s), `_dict_index_type`, `_flags`, kv-metadata
         #     and nested children for free.
+        if _is_name_unit(expr.extract_unit()):
+            return Field("extract", ArrowType.STRING, True)
         if _is_trunc_unit(expr.extract_unit()):
             var trunc_child = walk_expr_field[P](
                 expr.extract_child_ref(), schema, missing
@@ -1318,6 +1379,12 @@ def walk_expr_field[P: ColRefFieldPolicy](
             trunc_child.name = String("date_trunc")
             return trunc_child^
         return Field("extract", ArrowType.INT64, True)
+
+    elif expr.tag == EXPR_DATE_ADD:
+        # A DATE moved by constant months and days is a DATE: the eval arm
+        # stamps its output DATE32 (the INTERVAL forms add a cast to
+        # TIMESTAMP above this node, which the EXPR_CAST arm types).
+        return Field("date_add", ArrowType.DATE32, True)
 
     elif expr.tag == EXPR_STRUCT_FIELD:
         var sf_parent = walk_expr_field[P](

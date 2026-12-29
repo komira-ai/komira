@@ -73,6 +73,7 @@ from scan_source.csv_source import (
     CsvSource,
     CSV_DEFAULT_DELIMITER,
     CSV_DEFAULT_HAS_HEADER,
+    CSV_DEFAULT_SKIP,
 )
 from scan_source.arrow_source import ArrowSource
 from scan_source.orc_source import OrcSource
@@ -366,13 +367,12 @@ def _avro_binding(var avro: AvroSource) -> ScanBinding:
     ⚠ THE FINGERPRINT IS TAKEN FROM THE CONCRETE SOURCE, NOT RECOMPUTED — the
     same contract `_orc_binding` and `_arrow_binding` document.
 
-    ⚠ `orientation = SCAN_ORIENTATION_ROW`. Avro OCF is row-oriented on disk
-    and its reader decodes each record's fields DIRECTLY into a `RowBlock`, so
-    the scan belongs to the row execution hierarchy. The ladder in
+    ⚠ `orientation = SCAN_ORIENTATION_ROW`. Avro OCF is row-oriented on disk,
+    so the scan belongs to the row execution hierarchy. The ladder in
     `ScanData.__init__` auto-promotes for CSV / NDJSON only, so without this
     declaration an Avro scan built without an explicit `source_kind` would come
     out COLUMNAR. The declaration decides: the two production call sites
-    (`engine_context.read_avro_row_streaming`, `AvroReader.build_scan_plan`)
+    (`sql_tvf_bind._avro_tvf_scan`, `AvroReader.build_scan_plan`)
     pass NOTHING and get ROW from the kind.
 
     THE PARAMS ARE EXACTLY WHAT THE KIND HAS, AND NOTHING MORE — just `path`.
@@ -512,6 +512,11 @@ def _csv_binding(var csv: CsvSource) -> ScanBinding:
         which is what makes them visible to the identity AUDIT and not only to
         the plan text — the audit's R2 compares `fingerprint`, so a param the
         fold cannot see is a corpus entry that cannot be added.
+      * `skip`           — the number of lines dropped before the header, as
+        an i64. Written ONLY when it is not 0, and folded the same way, so a
+        default scan's params and fingerprint are what they were before the
+        option existed, and a plan from a producer that never wrote it reads
+        as skip 0.
 
     WHAT IS DELIBERATELY *NOT* A PARAM:
       * `estimated_rows`. `CsvSource.estimate_rows()` returns -1 unconditionally
@@ -535,6 +540,8 @@ def _csv_binding(var csv: CsvSource) -> ScanBinding:
     params.put_i64(
         String("has_header"), Int64(1) if csv.has_header else Int64(0)
     )
+    if csv.skip != CSV_DEFAULT_SKIP:
+        params.put_i64(String("skip"), Int64(csv.skip))
     return ScanBinding(
         kind_id=scan_kind_id(String(SCAN_KIND_NAME_CSV)),
         kind_name=String(SCAN_KIND_NAME_CSV),
@@ -586,9 +593,10 @@ def csv_scan_identity_corpus() -> ScanIdentityCorpus:
     """The CSV kind's statement of what makes two of its scans different.
 
     ONE ENTRY PER INPUT `CsvSource.fingerprint()` FOLDS. `csv_source.mojo`'s
-    ctor folds exactly five things — the `path` (its LENGTH and its BYTES,
+    ctor folds exactly six things — the `path` (its LENGTH and its BYTES,
     which one entry covers, since no two paths of different length share their
-    bytes), `_mtime_ns`, `quote_style_tag`, `delimiter` and `has_header`. The
+    bytes), `_mtime_ns`, `quote_style_tag`, `delimiter`, `has_header` and
+    `skip` (only when not 0). The
     schema is NOT folded, so there is no schema entry: a corpus that varied
     something the fingerprint cannot see would be testing core against itself.
 
@@ -631,6 +639,12 @@ def csv_scan_identity_corpus() -> ScanIdentityCorpus:
             )
         ),
     )
+    c.add(
+        String("skip"),
+        _csv_binding(
+            _csv_corpus_source(String("/t/a.csv"), UInt64(0), 0, skip=1)
+        ),
+    )
     return c^
 
 
@@ -640,6 +654,7 @@ def _csv_corpus_source(
     quote_style_tag: Int,
     delimiter: UInt8 = CSV_DEFAULT_DELIMITER,
     has_header: Bool = CSV_DEFAULT_HAS_HEADER,
+    skip: Int = CSV_DEFAULT_SKIP,
 ) -> CsvSource:
     """Corpus fixture only. The SCHEMA is deliberately empty: `schema` is not an
     input `CsvSource.fingerprint()` folds, and a corpus that varied something the
@@ -651,6 +666,7 @@ def _csv_corpus_source(
         quote_style_tag=quote_style_tag,
         delimiter=delimiter,
         has_header=has_header,
+        skip=skip,
     )
 
 
@@ -679,9 +695,9 @@ def _json_binding(var json: JsonSource) -> ScanBinding:
     and dropping their argument instead routes a row-major JSONL file at the
     column executor.
 
-    THE PARAMS ARE EXACTLY WHAT THE KIND HAS, AND NOTHING MORE — just `path`.
-    `JsonSource` is `AvroSource`'s closest sibling (identical fold, identical
-    field set) and takes the identical param set. Specifically NOT params:
+    THE PARAMS ARE EXACTLY WHAT THE KIND HAS — `path`, and `format` = "array"
+    only for a file that is one JSON array (absent, as in every older binding,
+    for JSON Lines; folded only then). Specifically NOT params:
 
       * `estimated_rows`. `JsonSource.estimate_rows()` returns -1
         unconditionally (a real count needs a full structural-index scan), and
@@ -700,6 +716,8 @@ def _json_binding(var json: JsonSource) -> ScanBinding:
     var fp = json.fingerprint()
     var params = ScanParams()
     params.put_str(String("path"), String(json.path))
+    if json.is_array:
+        params.put_str(String("format"), String("array"))
     return ScanBinding(
         kind_id=scan_kind_id(String(SCAN_KIND_NAME_JSON)),
         kind_name=String(SCAN_KIND_NAME_JSON),
@@ -750,11 +768,9 @@ def json_scan_identity_corpus() -> ScanIdentityCorpus:
     """The JSON kind's statement of what makes two of its scans different.
 
     ONE ENTRY PER INPUT `JsonSource.fingerprint()` FOLDS. `json_source.mojo`
-    folds exactly two things — the `path` (its LENGTH and its BYTES,
-    which one entry covers, since no two paths of different length share their
-    bytes) and `_mtime_ns`. The SCHEMA is not folded, so there is no schema
-    entry: a corpus that varied something the fingerprint cannot see would be
-    testing core against itself.
+    folds the `path` (LENGTH and BYTES: one entry), `_mtime_ns` and `is_array`
+    (when True). The SCHEMA is not folded, so there is no schema entry: a
+    corpus varying what the fingerprint cannot see tests core against itself.
 
     ⚠ THE `mtime` ENTRY is the one a plan-text-only fold would miss: two mtimes
     of one path with EQUAL `structural_hash`. Deleting the entry would delete
@@ -767,18 +783,17 @@ def json_scan_identity_corpus() -> ScanIdentityCorpus:
     var c = ScanIdentityCorpus(json_scan_descriptor())
     c.add(String("baseline"), _json_binding(_json_corpus_source(String("/t/a.json"), UInt64(0))))
     c.add(String("path"), _json_binding(_json_corpus_source(String("/t/b.json"), UInt64(0))))
-    c.add(
-        String("mtime"),
-        _json_binding(_json_corpus_source(String("/t/a.json"), UInt64(1700000000))),
-    )
+    var mt = _json_corpus_source(String("/t/a.json"), UInt64(1700000000))
+    c.add(String("mtime"), _json_binding(mt^))
+    c.add(String("array"), _json_binding(_json_corpus_source(String("/t/a.json"), UInt64(0), True)))
     return c^
 
 
-def _json_corpus_source(var path: String, mtime_ns: UInt64) -> JsonSource:
+def _json_corpus_source(var path: String, mtime_ns: UInt64, is_array: Bool = False) -> JsonSource:
     """Corpus fixture only. The SCHEMA is deliberately empty: `schema` is not an
     input `JsonSource.fingerprint()` folds, and a corpus that varied something
     the fingerprint cannot see would be testing core against itself."""
-    return JsonSource(path^, Schema(), mtime_ns=mtime_ns)
+    return JsonSource(path^, Schema(), mtime_ns=mtime_ns, is_array=is_array)
 
 
 def _arrow_binding(var arrow: ArrowSource, var codec: String) -> ScanBinding:
@@ -1344,13 +1359,13 @@ struct SourceVariant(Movable, Copyable, Deinitable):
     def __init__(out self, var avro: AvroSource):
         """Builds a `komira.avro` binding (tag `SOURCE_VARIANT_AVRO`).
 
-        The Avro arm is the genuine ROW source — the row-streaming producer
-        dispatch decodes each OCF record DIRECTLY into a RowBlock (no col->row
-        bridge), and per-codec dispatch (null/snappy/...) happens INSIDE the
-        OCF reader at decode time.
+        The Avro arm declares the ROW orientation; lowering cuts its scan into
+        a SOURCE_AVRO segment (`lowering.cut_scan_avro`), whose source decodes
+        the file with the OCF reader, codec dispatch (null/snappy/...)
+        included (`pipeline_exec.source_avro`).
 
         The ROW orientation exists in exactly one place, the kind: the
-        production callers (`engine_context.read_avro_row_streaming`,
+        production callers (`sql_tvf_bind._avro_tvf_scan`,
         `AvroReader.build_scan_plan`) pass no `source_kind`, and
         `ScanData.__init__`'s auto-promotion covers SOURCE_CSV / SOURCE_NDJSON
         only, so without the declaration an Avro scan would derive COLUMNAR.

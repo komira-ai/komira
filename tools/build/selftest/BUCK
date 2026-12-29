@@ -42,9 +42,9 @@ constraint_value(
 
 pinned_file(
     name = "buck2.zst",
-    sha256 = "1268fce33fb61273091dd5dd8c60b65de1521a3caa36b88983813e882b7ffd89",
-    size_bytes = 39587698,
-    url = "https://github.com/facebook/buck2/releases/download/2026-09-15/buck2-x86_64-unknown-linux-gnu.zst",
+    sha256 = "51d209f834c3509bc83024bf4ede62cd907135e7b289b29ed69d763dcde67b04",
+    size_bytes = 41561798,
+    url = "https://github.com/facebook/buck2/releases/download/2026-11-15/buck2-x86_64-unknown-linux-gnu.zst",
 )
 
 zig_test(
@@ -104,7 +104,18 @@ selftest_scenario(name = "analysis_refusals_aws_client")
 
 selftest_scenario(name = "analysis_refusals_gcp_client")
 
-selftest_scenario(name = "analysis_refusals_proto")
+# Run by the pull request check (`in_check`): mojo_proto_library's refusals
+# (`bundle_only`, `module_names`, `strip_import_prefix`), all at analysis.
+selftest_scenario(
+    name = "analysis_refusals_proto",
+    in_check = True,
+)
+
+# mojo_proto_library builds that must fail in an action, the control of
+# `messages_only` among them. Not in the check: like every red-build scenario
+# it compiles, and the check holds what the control generates
+# (tests//functional/proto/messages_only:svc_full_proto_client).
+selftest_scenario(name = "red_builds_proto")
 
 selftest_scenario(name = "analysis_refusals_readme")
 
@@ -128,11 +139,27 @@ selftest_scenario(name = "planted_red_builds_mojo_hang")
 
 selftest_scenario(name = "planted_red_builds_abi_golden")
 
+selftest_scenario(name = "red_builds_mojo_compile_refusals")
+
+selftest_scenario(name = "red_builds_mopm_build_parity")
+
+selftest_scenario(name = "red_builds_password_iterations")
+
 selftest_scenario(name = "analysis_refusals_rust")
+
+selftest_scenario(name = "analysis_refusals_static")
 
 selftest_scenario(name = "analysis_refusals_coverage")
 
 selftest_scenario(name = "config_refusals")
+
+# Run by the pull request check (`in_check`): a repository that uses komira as
+# a git external cell has no tests cell, and a library with a README must
+# still load and analyse there.
+selftest_scenario(
+    name = "consumer_cell",
+    in_check = True,
+)
 
 selftest_scenario(name = "rerun")
 
@@ -140,6 +167,28 @@ selftest_scenario(name = "bench_salt")
 
 selftest_scenario(name = "graph_check_refusals")
 
-selftest_scenario(name = "darwin_select")
+# Run by the pull request check (`in_check`): the two graph checks over
+# libkomira's loaders (graph/BUCK) refuse each fixture of
+# tests//negative/libkomira_loads, all at analysis.
+selftest_scenario(
+    name = "graph_check_refusals_libkomira",
+    in_check = True,
+)
+
+# Run by the pull request check (`in_check`): the commands a release of libkomira
+# runs over the tests that load it, over a stand-in library
+# (tests//negative/libkomira_tests).
+selftest_scenario(
+    name = "libkomira_release_tests",
+    in_check = True,
+)
+
+# Run by the pull request check (`in_check`): a welded test that loads a shared
+# library through `lib_dirs` waits for it and runs again when it changes. It
+# builds one small library, its loader and one test.
+selftest_scenario(
+    name = "lib_dirs_runs",
+    in_check = True,
+)
 
 selftest_scenario(name = "sql_oracle")

@@ -1,0 +1,3 @@
+-- order: query
+-- komira.crosstab(region, product, values=amount, aggfunc='sum'): pivot_table's sum, NULL for a pair that never occurs.
+SELECT region, CASE WHEN count(*) FILTER (WHERE product = 'cap') > 0 THEN coalesce(sum(amount) FILTER (WHERE product = 'cap'), 0) END AS cap, CASE WHEN count(*) FILTER (WHERE product = 'ink') > 0 THEN coalesce(sum(amount) FILTER (WHERE product = 'ink'), 0) END AS ink, CASE WHEN count(*) FILTER (WHERE product = 'pen') > 0 THEN coalesce(sum(amount) FILTER (WHERE product = 'pen'), 0) END AS pen FROM sales WHERE region IS NOT NULL AND product IS NOT NULL GROUP BY region ORDER BY region

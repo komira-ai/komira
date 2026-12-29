@@ -32,8 +32,8 @@ comptime SX_LIKE: UInt8 = 8  # `child [NOT] LIKE 'pat'` (child in _agg; pat in t
 comptime SX_CALL: UInt8 = 9  # scalar fn call `name(args...)` (name in `text`; args in _call)
 comptime SX_SUBQUERY: UInt8 = 10  # subquery reference by index (int_val -> SelectStmt.subqueries): the GENERIC subquery-operand node. Scalar `(SELECT ...)` AND the predicate subqueries — `[NOT] EXISTS (...)`, `x [NOT] IN (...)` — all use this node. The referenced `SubqueryDef.kind` (scalar / exists / not-exists / in / not-in) drives how the query binder pre-binds it; the outer binder just looks up `prebound[idx]` regardless of kind (a scalar Expr for SCALAR, a boolean predicate Expr for EXISTS/IN).
 comptime SX_CASE: UInt8 = 11  # `CASE [operand] WHEN cond THEN res ... [ELSE default] END`. Children in `_case`: parallel WHEN-condition / THEN-result Slabs + a 0/1-entry ELSE Slab. A SIMPLE case (`CASE x WHEN v THEN ...`) is DESUGARED at parse time into a searched CASE (each condition becomes `x = v`), so the binder + AST only ever see the searched form. Binds to an `EXPR_WHEN` IR node (`_bind_case`); an omitted ELSE binds to a NULL literal (SQL default). The q8 market-share `sum(CASE WHEN ... THEN ... ELSE 0 END)` routes its CASE through the aggregate-argument binder (`_bind_agg_from_sx` -> `_bind_scalar`).
-comptime SX_WINDOW: UInt8 = 12  # `f(...) OVER (PARTITION BY ... ORDER BY ... [ROWS/RANGE frame])` window function. Metadata in `_window` (a `SqlWindowData`): the SXWIN_* function, the aggregate ARG column (empty for ranking fns), the partition/order column lists + descending flags + written NULLS placement, and the frame bounds. `SqlWindowData` holds NO nested `SqlExpr` (arg + partition/order are plain column NAMES, per the corpus), so the AST stays ACYCLIC through this node (no new recursion cycle / no AOT-wedge risk). Binds to a `LogicalPlan.partition_by` (PLAN_PARTITION_BY) node — the existing engine window operator, no new executor.
-comptime SX_UNARY: UInt8 = 13  # `NOT child` / `child IS [NOT] NULL` — a UNARY predicate. The SXUN_* code is in `op`; the child lives in the `_agg` slot, exactly as SX_LIKE's does. ⚠ THE `_agg` REUSE IS DELIBERATE, NOT A SHORTCUT: a new `Optional[SqlAggData]`-shaped FIELD would add another self-referential storage path for Mojo's AOT whole-program synthesis to walk, and this frontend has already paid for one of those (see SX_SUBQUERY's note on the `_bind_scalar <-> _bind_select` cycle that deadlocks the compiler). One-child nodes share one slot.
+comptime SX_WINDOW: UInt8 = 12  # `f(...) OVER (PARTITION BY ... ORDER BY ... [ROWS/RANGE frame])` window function. Metadata in `_window` (a `SqlWindowData`): the SXWIN_* function, the aggregate ARG column (empty for ranking fns), the partition/order column lists + descending flags + written NULLS placement, and the frame bounds. `SqlWindowData` holds NO nested `SqlExpr` (arg + partition/order are plain column NAMES, per the corpus), so the AST stays ACYCLIC through this node (no new recursion cycle / no AOT-wedge risk). Binds to a `LogicalPlan.partition_by` (PLAN_PARTITION_BY) node — the existing engine window operator, no new executor. As a SELECT item the node's column is the item; nested in a SELECT or ORDER BY expression it is computed under a hidden column the expression reads (`_bind_window_projection`).
+comptime SX_UNARY: UInt8 = 13  # `NOT child` / `child IS [NOT] NULL` / `child IS [NOT] TRUE|FALSE` — a UNARY predicate. The SXUN_* code is in `op`; the child lives in the `_agg` slot, exactly as SX_LIKE's does. ⚠ THE `_agg` REUSE IS DELIBERATE, NOT A SHORTCUT: a new `Optional[SqlAggData]`-shaped FIELD would add another self-referential storage path for Mojo's AOT whole-program synthesis to walk, and this frontend has already paid for one of those (see SX_SUBQUERY's note on the `_bind_scalar <-> _bind_select` cycle that deadlocks the compiler). One-child nodes share one slot.
 comptime SX_BOOL: UInt8 = 14  # `TRUE` / `FALSE`, value in `int_val` (0/1). ⚠ NOT folded into SX_INT: `flag = 1` and `flag = true` are different queries, only the second type-checks against a BOOL column, and binding a bool literal as an integer would push the type error down into a comparison kernel instead of raising in the binder.
 
 # ★ TEMPORAL LITERALS (2026-09-21). `timestamp 'YYYY-MM-DD HH:MM:SS[.f]'` /
@@ -65,10 +65,12 @@ comptime SX_TIMESTAMP: UInt8 = 15
 comptime SX_NULL: UInt8 = 16
 
 # ★ THE INTERVAL LITERAL. `INTERVAL '<n>' <unit>`: the signed count in
-# `int_val`, the unit in `op` (SXIVL_*). It is parsed so that a constant DATE
-# can be shifted (`date '1994-01-01' + interval '1' year`); the binder folds
-# that into a DATE literal (`sql_bind_interval`) and refuses an INTERVAL
-# anywhere else, because the logical plan has no INTERVAL operand type.
+# `int_val`, the unit in `op` (SXIVL_*). It is parsed so that a DATE can be
+# shifted (`date '1994-01-01' + interval '1' year`, `d + interval '1' day`,
+# `date_add(d, interval '1' day)`); the binder folds a constant DATE into a
+# DATE literal and binds any other DATE to a `DateAdd` node
+# (`sql_bind_interval`), and refuses an INTERVAL anywhere else, because the
+# logical plan has no INTERVAL operand type.
 comptime SX_INTERVAL: UInt8 = 17
 
 # `SX_INTERVAL.op` — the unit keyword (singular or plural spelling).
@@ -76,6 +78,9 @@ comptime SXIVL_YEAR: UInt8 = 0   # 12 months per unit
 comptime SXIVL_MONTH: UInt8 = 1  # calendar months, the day clamps to the month end
 comptime SXIVL_WEEK: UInt8 = 2   # 7 days
 comptime SXIVL_DAY: UInt8 = 3
+comptime SXIVL_HOUR: UInt8 = 4    # sub-day units: a TIMESTAMP step of `generate_series`; no DATE fold
+comptime SXIVL_MINUTE: UInt8 = 5
+comptime SXIVL_SECOND: UInt8 = 6
 
 # `SX_TIMESTAMP.op` — which keyword introduced the literal.
 comptime TSLIT_NAIVE: UInt8 = 0  # `TIMESTAMP '...'`   — wall clock, no zone
@@ -159,11 +164,19 @@ comptime SUBQ_EXCEPT: UInt8 = 8
 # the union of its inputs), a branch as the two above are.
 comptime SUBQ_UNION: UInt8 = 9
 
+# `FROM <relation> PIVOT (...)` (10) and `FROM <relation> UNPIVOT (...)` (11):
+# a relation reshaped between long and wide form. Like `SUBQ_DERIVED` each binds
+# to a plan registered in the CTE scope under its relation key and pushes a
+# placeholder into `prebound`; the clause itself is the entry's `pivot`
+# (`sql_pivot_spec.PivotSpec`) and `sql_bind_pivot` lowers it.
+comptime SUBQ_PIVOT: UInt8 = 10
+comptime SUBQ_UNPIVOT: UInt8 = 11
+
 # The qualifier the parser gives the derived table it wraps a whole UNION ALL in
 # when the last branch carries ORDER BY / LIMIT / OFFSET (the clauses belong to
 # the union, so the parser rewrites it to `SELECT * FROM (<union>) <alias>
-# ORDER BY ... LIMIT ...`). A `#` cannot occur in a lower-folded identifier, so
-# no query can name it. The relation key is `<alias>#<subquery index>`.
+# ORDER BY ... LIMIT ...`). A `#` cannot occur in an identifier (the tokenizer
+# refuses it in a double-quoted one), so no query can name it. The relation key is `<alias>#<subquery index>`.
 comptime _UNION_RESULT_ALIAS: String = "#union"
 
 # --- FROM join-kind codes (on `JoinClause.kind`, one per FROM relation after the
@@ -212,6 +225,12 @@ comptime SXOP_MOD: UInt8 = 13  # `%`  — DuckDB's modulo = `mod()`
 comptime SXOP_POW: UInt8 = 14  # `^`  — power = `pow()`: DOUBLE, left-assoc, tighter than `*`
 comptime SXOP_CONCAT: UInt8 = 15  # `||` — NULL-PROPAGATING concatenation (NOT `concat()`, which SKIPS a NULL)
 comptime SXOP_STARTS_WITH: UInt8 = 16  # `^@` — `starts_with()`
+# `a IS [NOT] DISTINCT FROM b`: a comparison that is never NULL (two NULLs are
+# the same, a NULL and a value differ). Kept as its own code, not rewritten by
+# the parser, so the unaliased column is named `(a IS DISTINCT FROM b)` as
+# DuckDB names it; the binder lowers it to `=` / IS NULL / AND / OR.
+comptime SXOP_DISTINCT: UInt8 = 17  # `a IS DISTINCT FROM b`
+comptime SXOP_NOT_DISTINCT: UInt8 = 18  # `a IS NOT DISTINCT FROM b`
 
 # --- SQL unary operator codes (in `SqlExpr.op` for SX_UNARY; mapped to UN_* by
 # the binder's `_map_unop`, which RAISES on a code it does not know rather than
@@ -227,6 +246,15 @@ comptime SXUN_IS_NOT_NULL: UInt8 = 2  # `x IS NOT NULL`
 # not lex at all (`@`).
 comptime SXUN_NEGATE: UInt8 = 3  # `-x`  -> UN_NEGATE (type-preserving)
 comptime SXUN_ABS: UInt8 = 4  # `@x`  -> UN_ABS (type-preserving) = `abs()`
+# The four boolean tests. Each is never NULL: `IS TRUE` / `IS FALSE` answer
+# false for a NULL operand, `IS NOT TRUE` / `IS NOT FALSE` answer true. Kept as
+# their own codes so the unaliased column is named the way DuckDB names it.
+# The binder's `_bind_sql_unary` builds them from AND / OR / NOT / IS NULL
+# (`_map_unop` has no single IR node for them).
+comptime SXUN_IS_TRUE: UInt8 = 5  # `x IS TRUE`
+comptime SXUN_IS_NOT_TRUE: UInt8 = 6  # `x IS NOT TRUE`
+comptime SXUN_IS_FALSE: UInt8 = 7  # `x IS FALSE`
+comptime SXUN_IS_NOT_FALSE: UInt8 = 8  # `x IS NOT FALSE`
 
 # --- SX_LIKE flavours (in `SqlExpr.op` for SX_LIKE) ----------------------------
 comptime SXLIKE_LIKE: UInt8 = 0  # `x [NOT] LIKE 'p'`
@@ -269,6 +297,7 @@ comptime STMT_CREATE_TABLE_AS: UInt8 = 2  # CREATE [OR REPLACE] TABLE <name> AS 
 # a second import path for one declaration, which is how "where is this
 # declared" stops having an answer.
 from arrow.write_target import WFMT_PARQUET, WCOMP_SNAPPY
+from csv.csv_write_dialect import CsvWriteDialect
 
 
 @always_inline
@@ -404,6 +433,11 @@ def sql_call_is_aggregate(name: String) -> Bool:
         or name == "skewness"
         or name == "kurtosis"
         or name == "kurtosis_pop"
+        # `quantile_cont(x, q)` is the one name with a CONSTANT second argument
+        # that is not a column: `_bind_agg_from_sx_call` folds it to a FLOAT64
+        # literal in slot 1. `quantile` and `quantile_disc` stay refused (they
+        # return the input's own type), so they are NOT here.
+        or name == "quantile_cont"
     )
 
 
@@ -857,6 +891,25 @@ struct SqlWindowData(Copyable, Movable):
     var partition_qual: List[String]  # parallel to `partition_by`
     var order_qual: List[String]  # parallel to `order_by`
     var nulls_first: List[Optional[Bool]]  # parallel to `order_by`
+    # A COMPUTED KEY (`ORDER BY count(*) DESC`) is not a column: its expression
+    # is parked in the enclosing `SelectStmt.window_keys`, and these hold its
+    # index there (-1 for a plain column key), parallel to `partition_by` /
+    # `order_by`. The key's NAME is then the hidden `__window_key_<n>`, its
+    # qualifier "". Indices, not expressions, so the AST stays acyclic
+    # through the window node, as the subquery side-table keeps it acyclic.
+    var partition_key_expr: List[Int]
+    var order_key_expr: List[Int]
+    # HOW THE WINDOW WAS WRITTEN, for the name DuckDB gives an unaliased item
+    # (`sql_window_text`); none changes what the window computes. The
+    # function's source name (`mean` / `avg`, `rank_dense` / `dense_rank`;
+    # "" when built by hand), a written `ASC` per ORDER BY key (parallel to
+    # `order_by`), a written LAG / LEAD offset (`lag(x, 1)` is `lag(x)`), and
+    # a written NULL DEFAULT (`lag(x, 1, NULL)`, which leaves `has_default`
+    # False).
+    var func_text: String
+    var asc_written: List[Bool]
+    var offset_written: Bool
+    var null_default: Bool
 
     def __init__(
         out self,
@@ -878,6 +931,18 @@ struct SqlWindowData(Copyable, Movable):
         self.nulls_first = List[Optional[Bool]]()
         for _ in range(len(order_by)):
             self.nulls_first.append(Optional[Bool](None))
+        self.partition_key_expr = List[Int]()
+        for _ in range(len(partition_by)):
+            self.partition_key_expr.append(-1)
+        self.order_key_expr = List[Int]()
+        for _ in range(len(order_by)):
+            self.order_key_expr.append(-1)
+        self.func_text = String("")
+        self.asc_written = List[Bool]()
+        for _ in range(len(order_by)):
+            self.asc_written.append(False)
+        self.offset_written = False
+        self.null_default = False
         self.partition_by = partition_by^
         self.order_by = order_by^
         self.descending = descending^
@@ -1282,8 +1347,10 @@ struct SqlExpr(Movable):
 # catalog table or `FROM x` can collide with it (the `CAST_DESUGAR_NAME` trick).
 comptime FROM_LESS_RELATION: String = "from-less select"
 
+from .sql_pivot_spec import PivotSpec
+from .sql_series_ast import SERIES_RELATION_PREFIX, SeriesCall
 from .sql_tvf_options import (
-    TVF_NONE, TVF_PARQUET, TVF_CSV, TVF_JSON, TVF_AVRO, TVF_ICEBERG,
+    TVF_NONE, TVF_PARQUET, TVF_CSV, TVF_JSON, TVF_AVRO, TVF_ICEBERG, TVF_ORC,
     HIVE_PARTITIONING_AUTO, HIVE_PARTITIONING_ON, HIVE_PARTITIONING_OFF,
     TvfOptions,
 )
@@ -1291,7 +1358,8 @@ from .sql_tvf_options import (
 
 struct FromRelation(Copyable, Movable):
     """One FROM relation. Either a CATALOG table (resolved by `name` against the
-    `SqlCatalog`) or a `read_parquet('path')` / `read_csv('path', ...)` /
+    `SqlCatalog`), a `generate_series(..)` / `range(..)` call (`series` is
+    `Some`; it reads no input) or a `read_parquet('path')` / `read_csv('path', ...)` /
     `read_json('path', ...)` table-valued function (the file at `tvf_path` is
     bound directly — no catalog entry needed). `tvf_path` is `Some(path)` iff
     this is a TVF, and `tvf_kind` says WHICH reader binds it.
@@ -1314,9 +1382,10 @@ struct FromRelation(Copyable, Movable):
 
     var name: String  # catalog/CTE/derived table name; "" when a pure TVF
     var tvf_path: Optional[String]  # Some(path) => a read_* TVF
-    var tvf_kind: UInt8  # TVF_{NONE,PARQUET,CSV,JSON,AVRO,ICEBERG}
+    var tvf_kind: UInt8  # TVF_{NONE,PARQUET,CSV,JSON,AVRO,ICEBERG,ORC}
     var tvf_opts: TvfOptions  # the TVF call's semantics-bearing options
     var rel_alias: String  # AS alias ("" if none) — `alias` is a reserved word
+    var series: Optional[SeriesCall]  # Some(call) => `generate_series(..)` / `range(..)` in FROM
 
     def __init__(
         out self,
@@ -1325,12 +1394,26 @@ struct FromRelation(Copyable, Movable):
         rel_alias: String = String(""),
         tvf_kind: UInt8 = TVF_NONE,
         var tvf_opts: TvfOptions = TvfOptions(),
+        var series: Optional[SeriesCall] = None,
     ):
         self.name = name
         self.tvf_path = tvf_path^
         self.tvf_kind = tvf_kind
         self.tvf_opts = tvf_opts^
         self.rel_alias = rel_alias
+        self.series = series^
+
+    @staticmethod
+    def series_of(
+        var call: SeriesCall, rel_alias: String = String("")
+    ) -> FromRelation:
+        """A `generate_series(..)` / `range(..)` table function. Its `name` is
+        `SERIES_RELATION_PREFIX` + the function name (no catalog table can
+        have it) and `rel_alias` is its alias, or the function name."""
+        var name = SERIES_RELATION_PREFIX + call.fn_name
+        return FromRelation(
+            name, None, rel_alias, TVF_NONE, TvfOptions(), Optional(call^),
+        )
 
     @staticmethod
     def named(name: String, rel_alias: String = String("")) -> FromRelation:
@@ -1354,8 +1437,8 @@ struct FromRelation(Copyable, Movable):
         invitation to drop them, and with one call site there was nothing to
         weigh against removing it.
 
-        The AVRO arm always passes a DEFAULT `TvfOptions` — the parser rejects
-        an option list on that kind outright rather than recording one
+        The AVRO and ORC arms always pass a DEFAULT `TvfOptions` — the parser rejects
+        an option list on those kinds outright rather than recording one
         (`sql_parser._parse_table_ref`, 2026-09-14). The PARQUET arm likewise
         always passes a default, because every dialect option is now refused by
         name for that kind (`_refuse_option_for_kind`); it is routed through
@@ -1467,6 +1550,8 @@ struct SelectStmt(Movable):
 
     `distinct` marks `SELECT DISTINCT ...` — the binder wraps the SELECT
     output in a `PLAN_DISTINCT` node (before ORDER BY / LIMIT).
+    `distinct_on` holds `DISTINCT ON (k, ...)`'s keys (empty if absent;
+    `distinct` stays False) and `qualify_pred` the QUALIFY filter.
 
     `joins` is the per-relation join descriptor, one entry PARALLEL to each
     `from_tables[i]` for i >= 1 (so `len(joins) == len(from_tables) - 1`, and
@@ -1493,6 +1578,8 @@ struct SelectStmt(Movable):
     var ctes: Slab[CteDef]
     var subqueries: Slab[SubqueryDef]
     var distinct: Bool  # SELECT DISTINCT
+    var distinct_on: Slab[SqlExpr]  # SELECT DISTINCT ON (k, ...); empty if absent
+    var qualify_pred: Optional[SqlExpr]  # QUALIFY <pred>
     # ★ Set operations: index into the TOP-LEVEL statement's `subqueries`
     # side-table of this SELECT's right-hand branch (`UNION ALL`, `INTERSECT`
     # or `EXCEPT`, the entry's `kind`), or -1.
@@ -1504,6 +1591,13 @@ struct SelectStmt(Movable):
     # therefore walked ITERATIVELY from the root's table rather than
     # recursively through each branch — see `_union_all_branch_chain`.
     var union_all_idx: Int
+    # The computed window keys of this SELECT (`rank() OVER (ORDER BY
+    # count(*) DESC)`), indexed by `SqlWindowData.partition_key_expr` /
+    # `order_key_expr`. The parser keeps them only in a SELECT that
+    # aggregates (`sql_window_keys._select_is_grouped`), where the binder
+    # evaluates them with the groups; anywhere else a computed key is refused
+    # at parse.
+    var window_keys: Slab[SqlExpr]
 
     def __init__(out self):
         self.select_items = Slab[SelectItem]()
@@ -1518,7 +1612,10 @@ struct SelectStmt(Movable):
         self.ctes = Slab[CteDef]()
         self.subqueries = Slab[SubqueryDef]()
         self.distinct = False
+        self.distinct_on = Slab[SqlExpr]()
+        self.qualify_pred = None
         self.union_all_idx = -1
+        self.window_keys = Slab[SqlExpr]()
 
 
 struct CteDef(Movable):
@@ -1565,6 +1662,9 @@ struct SubqueryDef(Movable):
       - SUBQ_UNION_ALL / SUBQ_UNION / SUBQ_INTERSECT / SUBQ_EXCEPT -> a branch
                             of a set-operation chain, bound by the chain's head
                             (`sql_bind_set_op`); it pushes a placeholder.
+      - SUBQ_PIVOT / SUBQ_UNPIVOT -> a reshaped relation, bound by
+                            `sql_bind_pivot` from the body and `pivot`, and
+                            registered under `derived_alias` as SUBQ_DERIVED is.
 
     The `Slab[SubqueryDef]` storage on `SelectStmt` is byte-backed (its inner
     `List[UInt8]` carries no direct `SubqueryDef` FIELD), which breaks the
@@ -1582,6 +1682,9 @@ struct SubqueryDef(Movable):
     # when non-empty its length MUST equal the body's output column count and the
     # binder positionally renames the derived relation's output columns to these.
     var col_names: List[String]
+    # SUBQ_PIVOT / SUBQ_UNPIVOT: the clause (its FOR / IN lists); empty for
+    # every other kind.
+    var pivot: PivotSpec
 
     def __init__(out self, var body: SelectStmt, kind: UInt8, in_lhs_col: String = String(""), derived_alias: String = String(""), in_lhs_qualifier: String = String("")):
         self.body = body^
@@ -1590,6 +1693,7 @@ struct SubqueryDef(Movable):
         self.in_lhs_qualifier = in_lhs_qualifier
         self.derived_alias = derived_alias
         self.col_names = List[String]()
+        self.pivot = PivotSpec()
 
     def __init__(out self, var body: SelectStmt, kind: UInt8, in_lhs_col: String, derived_alias: String, var col_names: List[String]):
         self.body = body^
@@ -1598,6 +1702,18 @@ struct SubqueryDef(Movable):
         self.in_lhs_qualifier = String("")
         self.derived_alias = derived_alias
         self.col_names = col_names^
+        self.pivot = PivotSpec()
+
+    def __init__(out self, var body: SelectStmt, kind: UInt8, derived_alias: String, var pivot: PivotSpec):
+        """A SUBQ_PIVOT / SUBQ_UNPIVOT entry: its body, its relation key and
+        its clause."""
+        self.body = body^
+        self.kind = kind
+        self.in_lhs_col = String("")
+        self.in_lhs_qualifier = String("")
+        self.derived_alias = derived_alias
+        self.col_names = List[String]()
+        self.pivot = pivot^
 
 
 struct JoinClause(Movable):
@@ -1679,6 +1795,13 @@ struct SqlStatement(Movable):
                         pair is validated at parse time against
                         `write_target_supported`.
         replace       — STMT_CREATE_TABLE_AS: True for `CREATE OR REPLACE TABLE`.
+        partition_by  — STMT_COPY: the column names of a `PARTITION_BY` option,
+                        as written (empty for a COPY to one file and for
+                        every other kind; sql_copy_partition says what is
+                        accepted).
+        csv           — STMT_COPY to CSV: the delimiter, quoting, NULL text,
+                        header and date formats its options give
+                        (`CsvWriteDialect`; DuckDB's defaults otherwise).
 
     Move-only (holds a move-only `SelectStmt`)."""
 
@@ -1689,6 +1812,8 @@ struct SqlStatement(Movable):
     var fmt: UInt8
     var codec: UInt8
     var replace: Bool
+    var partition_by: List[String]
+    var csv: CsvWriteDialect
 
     def __init__(
         out self,
@@ -1699,6 +1824,8 @@ struct SqlStatement(Movable):
         fmt: UInt8 = WFMT_PARQUET,
         codec: UInt8 = WCOMP_SNAPPY,
         replace: Bool = False,
+        var partition_by: List[String] = List[String](),
+        var csv: CsvWriteDialect = CsvWriteDialect(),
     ):
         self.kind = kind
         self.query = query^
@@ -1707,3 +1834,5 @@ struct SqlStatement(Movable):
         self.fmt = fmt
         self.codec = codec
         self.replace = replace
+        self.partition_by = partition_by^
+        self.csv = csv^

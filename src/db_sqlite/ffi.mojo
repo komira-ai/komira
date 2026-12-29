@@ -29,7 +29,10 @@
 #     (execute / query / claim_pending returning DbRows). No UnsafePointer
 #     and no opaque handle crosses the db_sqlite module boundary.
 #
-# This module MUST NOT be imported by anything other than `sqlite_driver.mojo`.
+# This module MUST NOT be imported by anything other than `sqlite_driver.mojo`,
+# `table_reader.mojo` (the read-only `SqliteTableReader`), `reader_support.mojo`
+# (its helpers), `table_writer.mojo` (`SqliteTableWriter`) and
+# `writer_support.mojo` (its helpers).
 #
 # LINKING: `libsqlite3` comes from //third_party/sqlite:sqlite3, a dep of
 # db_sqlite: the SQLite amalgamation, fetched from a sha256-pinned
@@ -90,7 +93,34 @@ comptime SQLITE_ROW: Int32 = 100
 comptime SQLITE_DONE: Int32 = 101
 comptime SQLITE_CONSTRAINT: Int32 = 19
 
-# sqlite3_open_v2 flags (sqlite3.h).
+# Primary and extended result codes (sqlite3.h) the read-only reader
+# classifies a failure by. A primary code is the low byte of an extended one.
+comptime SQLITE_PERM: Int32 = 3
+comptime SQLITE_BUSY: Int32 = 5
+comptime SQLITE_LOCKED: Int32 = 6
+comptime SQLITE_READONLY: Int32 = 8
+comptime SQLITE_IOERR: Int32 = 10
+comptime SQLITE_CANTOPEN: Int32 = 14
+comptime SQLITE_AUTH: Int32 = 23
+comptime SQLITE_NOTADB: Int32 = 26
+comptime SQLITE_READONLY_CANTINIT: Int32 = 1288
+comptime SQLITE_READONLY_DIRECTORY: Int32 = 1544
+
+# The extended constraint codes (sqlite3.h) a write is classified by: the
+# primary code is SQLITE_CONSTRAINT, and these name which constraint refused
+# the row. DATATYPE is the one a STRICT table raises for a value that does not
+# cast to its column's type.
+comptime SQLITE_CONSTRAINT_CHECK: Int32 = 275
+comptime SQLITE_CONSTRAINT_FOREIGNKEY: Int32 = 787
+comptime SQLITE_CONSTRAINT_NOTNULL: Int32 = 1299
+comptime SQLITE_CONSTRAINT_PRIMARYKEY: Int32 = 1555
+comptime SQLITE_CONSTRAINT_UNIQUE: Int32 = 2067
+comptime SQLITE_CONSTRAINT_DATATYPE: Int32 = 3091
+
+# sqlite3_open_v2 flags (sqlite3.h). READONLY is the reader's only flag: no
+# CREATE (a missing file is never created) and no URI (a path is never parsed
+# as a `file:` URI).
+comptime SQLITE_OPEN_READONLY: Int32 = 0x00000001
 comptime SQLITE_OPEN_READWRITE: Int32 = 0x00000002
 comptime SQLITE_OPEN_CREATE: Int32 = 0x00000004
 
@@ -422,3 +452,54 @@ def sqlite3_column_name(
     return external_call[
         "komira_sqlite3_column_name", _FfiByte
     ](stmt, col)
+
+
+def sqlite3_column_double(stmt: SqliteHandle, col: Int32) -> Float64:
+    """Read result column `col` as a 64-bit float (an INTEGER value converts
+    exactly as SQLite converts it).
+
+    Maps to `double sqlite3_column_double(sqlite3_stmt*, int)`.
+    """
+    # SAFETY: opaque-handle-arg + index, scalar-return. No pointer crosses any
+    # boundary.
+    return external_call["komira_sqlite3_column_double", Float64](stmt, col)
+
+
+def sqlite3_column_decltype(stmt: SqliteHandle, col: Int32) -> _FfiByte:
+    """A pointer to result column `col`'s declared type as written in the
+    table's CREATE TABLE (NUL-terminated UTF-8, sqlite-owned), or NULL when the
+    column is an expression rather than a table column. Copied into a Mojo
+    String immediately.
+
+    Maps to `const char *sqlite3_column_decltype(sqlite3_stmt*, int)`.
+    """
+    # SAFETY: returns a sqlite-owned NUL-terminated const char* (or NULL) that
+    # stays valid until the statement is finalized; the reader null-checks it
+    # with `Int(p) == 0`, copies it into a String and does not retain it.
+    return external_call[
+        "komira_sqlite3_column_decltype", _FfiByte
+    ](stmt, col)
+
+
+# =============================================================================
+# Parameter count and floating-point binding
+# =============================================================================
+
+
+def sqlite3_bind_parameter_count(stmt: SqliteHandle) -> Int32:
+    """The number of the statement's parameters: the largest parameter index
+    (`?3` alone makes it 3, as `?1 ... ?3` do).
+
+    Maps to `int sqlite3_bind_parameter_count(sqlite3_stmt*)`.
+    """
+    # SAFETY: opaque-handle-arg, scalar-return. No pointer crosses any boundary.
+    return external_call["komira_sqlite3_bind_parameter_count", Int32](stmt)
+
+
+def sqlite3_bind_double(stmt: SqliteHandle, idx: Int32, v: Float64) -> Int32:
+    """Bind a REAL parameter.
+
+    Maps to `int sqlite3_bind_double(sqlite3_stmt*, int, double)`.
+    """
+    # SAFETY: by-value scalar bind; no pointer crosses any boundary.
+    return external_call["komira_sqlite3_bind_double", Int32](stmt, idx, v)

@@ -1,0 +1,8 @@
+nul = "\u0000"
+last-bmp-before-surrogates = "\uD7FF"
+first-after-surrogates = "\uE000"
+bmp-max = "\uFFFF"
+supplementary-min = "\U00010000"
+max = "\U0010FFFF"
+two-byte = "\u0080\u07FF"
+three-byte = "\u0800"

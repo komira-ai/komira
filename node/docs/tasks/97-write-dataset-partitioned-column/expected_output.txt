@@ -1,0 +1,13 @@
+Count
+4
+year=2027/month=1/data_0.parquet
+year=2027/month=2/data_0.parquet
+year=2028/month=1/data_0.parquet
+order_id	amount	year	month
+1	120	2027	1
+2	40	2027	2
+3	75	2028	1
+4	200	2027	1
+order_id
+1
+4

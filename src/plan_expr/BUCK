@@ -1,6 +1,14 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
 # The expression language of a plan (Expr, AggExpr, ScalarValue, ColExpr builder, UDF payloads, ExprId/ExprPool) and the comptime schema descriptor.
+#
+# NO ROW FORMAT IN THE CLOSURE. An expression kernel that hashes bytes takes
+# the hash from `hashing`, never from the packed row format the sinks and
+# spill write through (docs/design/row_sampling.md, "Order of work", slice 1).
+# `closure_excludes` is checked at analysis against the whole closure of
+# `deps`, direct and transitive, by exact import name.
+# tests//negative/closure_excludes:row_format is a library whose closure holds
+# it, and //tools/build/selftest:analysis_refusals_mojo requires the refusal.
 mojo_library(
     name = "plan_expr",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
@@ -9,10 +17,14 @@ mojo_library(
         "//src/containers:containers",
         "//src/scalar_arithmetic:scalar_arithmetic",
     ],
+    closure_excludes = [
+        "row_format",
+    ],
     test_srcs = [
         "tests/test_agg_expr_children.mojo",
         "tests/test_agg_expr_copy.mojo",
         "tests/test_agg_expr_named_ctors.mojo",
+        "tests/test_date_add_expr.mojo",
         "tests/test_date_to_days_closed_form.mojo",
         "tests/test_expr_copy.mojo",
         "tests/test_expr_render_is_plan_identity.mojo",
@@ -20,6 +32,7 @@ mojo_library(
         "tests/test_expr_walk_field.mojo",
         "tests/test_expr_walk_refs.mojo",
         "tests/test_fs_descriptor_url_prefix.mojo",
+        "tests/test_round_digits_expr.mojo",
         "tests/test_sdk_expr.mojo",
         "tests/test_temporal_delta.mojo",
         "tests/test_typed_schema_builders.mojo",

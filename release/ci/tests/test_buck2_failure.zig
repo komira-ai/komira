@@ -2,7 +2,9 @@
 //! failed buck2 step, run by the zig_test //release/ci/tests:test_buck2_failure
 //! as a build action: building the program is running them. fixtures/ holds
 //! the log of a real failed run (buck2_failure/analysis_failed.log: the
-//! tail of the macOS build, Build ID zeroed) and a log of an action failure
+//! tail of the macOS build, Build ID zeroed), the logs of two real runs of the
+//! macOS Python harness step (buck2_failure/harness_timed_out.log and
+//! harness_test_failed.log, Build ID zeroed) and a log of an action failure
 //! (buck2_action_failed.log).
 //!
 //! What each case holds, and what it would catch:
@@ -25,6 +27,18 @@
 //! - escaping: `%`, CR and LF of a message are escaped, a literal `%0A`
 //!   comes out as `%250A`, and the output is one line ending in one newline.
 //! - ANSI colour codes and buck2 timestamps are stripped from the block.
+//! - the targets the log names, with the real log of a harness step its
+//!   bound stopped (fixtures/buck2_failure/harness_timed_out.log, the tail of
+//!   a release-macos run, Build ID zeroed) and of one whose closure had a
+//!   failed test (harness_test_failed.log): the exact message and summary.
+//!   Failed targets come from the `Failed to build '...'` lines after the last
+//!   `BUILD FAILED` only, once each, in order, and only labels; with `BUILD
+//!   FAILED` and no such line, none. Any result line of buck2's (`BUILD
+//!   SUCCEEDED`, `BXL SUCCEEDED`, a failure marker) means no progress line is
+//!   read; without one, the targets of the block's `Waiting on` lines, once
+//!   each in order, a line with no label (`Waiting on Test x`) and lines older
+//!   than the block left out. Past 12 targets the rest are counted; an empty
+//!   block names none.
 //! - the command line: the four flags give the arguments; each missing flag,
 //!   an unknown flag, a repeated flag and a flag without a value is its own
 //!   error.
@@ -34,6 +48,8 @@ const t = std.testing;
 
 const ANALYSIS_LOG = @embedFile("fixtures/buck2_failure/analysis_failed.log");
 const ACTION_LOG = @embedFile("fixtures/buck2_action_failed.log");
+const TIMED_OUT_LOG = @embedFile("fixtures/buck2_failure/harness_timed_out.log");
+const TEST_FAILED_LOG = @embedFile("fixtures/buck2_failure/harness_test_failed.log");
 
 fn expectStrings(want: []const []const u8, got: []const []const u8) !void {
     try t.expectEqual(want.len, got.len);
@@ -45,7 +61,8 @@ fn blockOf(a: std.mem.Allocator, log: []const u8) ![]const []const u8 {
 }
 
 fn messageOf(a: std.mem.Allocator, log: []const u8) ![]u8 {
-    return lib.message(a, "build the macOS set", try blockOf(a, log));
+    const block = try blockOf(a, log);
+    return lib.message(a, "build the macOS set", block, try lib.targetsOf(a, log, block));
 }
 
 fn arena() std.heap.ArenaAllocator {
@@ -57,13 +74,16 @@ test "analysis failure: exact message, output line and summary" {
     defer ar.deinit();
     const a = ar.allocator();
     const block = try blockOf(a, ANALYSIS_LOG);
+    const targets = try lib.targetsOf(a, ANALYSIS_LOG, block);
+    try t.expectEqual(@as(usize, 0), targets.failed.len);
+    try t.expectEqual(@as(usize, 0), targets.waiting.len);
     try expectStrings(&.{
         "Error running analysis for `komira//release:mopm_darwin_libs (komira//tools/build/platforms:darwin-arm64#7fd7ccfd5d5f8024)`",
         "Caused by:",
         "komira//release:mopm_darwin_libs (komira//tools/build/platforms:darwin-arm64#7fd7ccfd5d5f8024) does not pass compatibility check (will be error in future) because its transitive dep toolchains//:mojo_proto",
         "is incompatible with komira//tools/build/platforms:darwin-arm64#7fd7ccfd5d5f8024 (prelude//os/constraints:linux unsatisfied), check the target's compatibility attributes",
     }, block);
-    const msg = try lib.message(a, "build the macOS set", block);
+    const msg = try lib.message(a, "build the macOS set", block, targets);
     try t.expectEqualStrings(
         "step `build the macOS set` failed; buck2's output ends:\n" ++
             "Error running analysis for `komira//release:mopm_darwin_libs (komira//tools/build/platforms:darwin-arm64#7fd7ccfd5d5f8024)`\n" ++
@@ -87,7 +107,7 @@ test "analysis failure: exact message, output line and summary" {
             "    Caused by:\n" ++
             "    komira//release:mopm_darwin_libs (komira//tools/build/platforms:darwin-arm64#7fd7ccfd5d5f8024) does not pass compatibility check (will be error in future) because its transitive dep toolchains//:mojo_proto\n" ++
             "    is incompatible with komira//tools/build/platforms:darwin-arm64#7fd7ccfd5d5f8024 (prelude//os/constraints:linux unsatisfied), check the target's compatibility attributes\n",
-        try lib.summaryText(a, "build the macOS set", block),
+        try lib.summaryText(a, "build the macOS set", block, targets),
     );
 }
 
@@ -188,7 +208,8 @@ test "empty log: no buck2 output, one output line, a one-line summary" {
     const a = ar.allocator();
     const block = try blockOf(a, "");
     try t.expectEqual(@as(usize, 0), block.len);
-    const msg = try lib.message(a, "build the macOS set", block);
+    const targets = try lib.targetsOf(a, "", block);
+    const msg = try lib.message(a, "build the macOS set", block, targets);
     try t.expectEqualStrings("step `build the macOS set` failed and wrote no buck2 output", msg);
     try t.expectEqualStrings(
         "message=step `build the macOS set` failed and wrote no buck2 output\n",
@@ -196,7 +217,7 @@ test "empty log: no buck2 output, one output line, a one-line summary" {
     );
     try t.expectEqualStrings(
         "release-macos FAILED: step `build the macOS set`.\n",
-        try lib.summaryText(a, "build the macOS set", block),
+        try lib.summaryText(a, "build the macOS set", block, targets),
     );
 }
 
@@ -276,7 +297,9 @@ test "a message with %0A in a log line is escaped once, on one output line" {
     var ar = arena();
     defer ar.deinit();
     const a = ar.allocator();
-    const msg = try lib.message(a, "s", try blockOf(a, "BUILD FAILED\nsaw %0A in a name\n"));
+    const log = "BUILD FAILED\nsaw %0A in a name\n";
+    const block = try blockOf(a, log);
+    const msg = try lib.message(a, "s", block, try lib.targetsOf(a, log, block));
     const line = try lib.outputLine(a, msg);
     try t.expectEqualStrings("message=step `s` failed; buck2's output ends:%0Asaw %250A in a name\n", line);
     try t.expectEqual(@as(usize, 1), std.mem.count(u8, line, "\n"));
@@ -291,6 +314,175 @@ test "ANSI colour codes and buck2 timestamps are stripped" {
             "2026-10-05T12:06:22.3565986Z \x1b[2mdim\x1b[0m\r\n",
     );
     try expectStrings(&.{ "Error: bad", "dim" }, block);
+}
+
+fn targetsOfLog(a: std.mem.Allocator, log: []const u8) !lib.Targets {
+    return lib.targetsOf(a, log, try blockOf(a, log));
+}
+
+const DARWIN = " (komira//tools/build/platforms:darwin-arm64#7fd7ccfd5d5f8024)";
+
+test "a step stopped by its bound: the targets of buck2's last progress lines, exact message and summary" {
+    var ar = arena();
+    defer ar.deinit();
+    const a = ar.allocator();
+    const block = try blockOf(a, TIMED_OUT_LOG);
+    const targets = try lib.targetsOf(a, TIMED_OUT_LOG, block);
+    try t.expectEqual(@as(usize, 0), targets.failed.len);
+    try expectStrings(&.{
+        "komira//src/op_agg_state:op_agg_state",
+        "komira//src/morsel:morsel",
+        "komira//src/async_rt:async_rt",
+        "komira//src/lowering:lowering",
+        "komira//src/tests/helpers/komira_plan_harness:plan_door_stub",
+        "komira//src/http_core:http_core",
+        "komira//src/op_agg_hash:op_agg_hash",
+        "komira//src/op_sources:op_sources",
+        "komira//src/fs:fs",
+    }, targets.waiting);
+    const named = "the targets buck2 was still waiting on when it was stopped (it printed no result line): " ++
+        "komira//src/op_agg_state:op_agg_state, komira//src/morsel:morsel, komira//src/async_rt:async_rt, " ++
+        "komira//src/lowering:lowering, komira//src/tests/helpers/komira_plan_harness:plan_door_stub, " ++
+        "komira//src/http_core:http_core, komira//src/op_agg_hash:op_agg_hash, komira//src/op_sources:op_sources, " ++
+        "komira//src/fs:fs";
+    const step = "build the macOS Python harness tests";
+    const msg = try lib.message(a, step, block, targets);
+    const body = try std.mem.join(a, "\n", block);
+    try t.expectEqualStrings(try std.mem.concat(a, u8, &.{ "step `build the macOS Python harness tests` failed; ", named, "; buck2's output ends:\n", body }), msg);
+    try t.expectEqualStrings(
+        "Waiting on komira//src/fs:fs" ++ DARWIN ++ " -- mojo_build_test test_scan_fs, and 198 other actions",
+        block[block.len - 1],
+    );
+    const summary = try lib.summaryText(a, step, block, targets);
+    try t.expect(std.mem.startsWith(u8, summary, try std.mem.concat(a, u8, &.{ "release-macos FAILED: step `build the macOS Python harness tests`.\n\nT", named[1..], ".\n\n    Waiting on komira//src/op_agg_state:op_agg_state" })));
+}
+
+test "a failed test of the harness's closure: the target that failed, exact message and summary" {
+    var ar = arena();
+    defer ar.deinit();
+    const a = ar.allocator();
+    const block = try blockOf(a, TEST_FAILED_LOG);
+    const targets = try lib.targetsOf(a, TEST_FAILED_LOG, block);
+    try expectStrings(&.{"komira//src/sdk_exec:sdk_exec"}, targets.failed);
+    try t.expectEqual(@as(usize, 0), targets.waiting.len);
+    const step = "build the macOS Python harness tests";
+    try t.expectEqualStrings(
+        "step `build the macOS Python harness tests` failed; the targets that failed: komira//src/sdk_exec:sdk_exec; buck2's output ends:\n" ++
+            "Failed to build 'komira//src/sdk_exec:sdk_exec" ++ DARWIN ++ "'",
+        try lib.message(a, step, block, targets),
+    );
+    try t.expectEqualStrings(
+        "release-macos FAILED: step `build the macOS Python harness tests`.\n" ++
+            "\n" ++
+            "The targets that failed: komira//src/sdk_exec:sdk_exec.\n" ++
+            "\n" ++
+            "    Failed to build 'komira//src/sdk_exec:sdk_exec" ++ DARWIN ++ "'\n",
+        try lib.summaryText(a, step, block, targets),
+    );
+}
+
+test "action failure: the target of its Failed to build line" {
+    var ar = arena();
+    defer ar.deinit();
+    const targets = try targetsOfLog(ar.allocator(), ACTION_LOG);
+    try expectStrings(&.{"komira//tools/build/toolchains:busybox"}, targets.failed);
+    try t.expectEqual(@as(usize, 0), targets.waiting.len);
+}
+
+test "failed targets: after the last BUILD FAILED only, in order, once each, labels only" {
+    var ar = arena();
+    defer ar.deinit();
+    const targets = try targetsOfLog(ar.allocator(),
+        \\Failed to build 'komira//old:run (cfg#1)'
+        \\BUILD FAILED
+        \\Failed to build 'komira//older:run (cfg#1)'
+        \\BUILD FAILED
+        \\Failed to build 'komira//src/b:b (cfg#1)'
+        \\Failed to build 'komira//src/a:a (cfg#1)'
+        \\Failed to build 'komira//src/b:b (cfg#2)'
+        \\Failed to build 'komira//src/c:c'
+        \\Failed to build 'not a label (cfg#1)'
+        \\Failed to build komira//src/d:d (cfg#1)
+        \\
+    );
+    try expectStrings(&.{ "komira//src/b:b", "komira//src/a:a", "komira//src/c:c" }, targets.failed);
+    try t.expectEqual(@as(usize, 0), targets.waiting.len);
+}
+
+test "BUILD FAILED with no Failed to build line names no target, and progress lines before it are not read" {
+    var ar = arena();
+    defer ar.deinit();
+    const a = ar.allocator();
+    const log = "Waiting on komira//src/a:a (cfg#1) -- mojo_precompile\nBUILD FAILED\nError running analysis\n";
+    const targets = try targetsOfLog(a, log);
+    try t.expectEqual(@as(usize, 0), targets.failed.len);
+    try t.expectEqual(@as(usize, 0), targets.waiting.len);
+    try t.expectEqualStrings("step `build the macOS set` failed; buck2's output ends:\nError running analysis", try messageOf(a, log));
+}
+
+test "a result line of buck2's means it finished: its progress lines are not read" {
+    var ar = arena();
+    defer ar.deinit();
+    const a = ar.allocator();
+    for ([_][]const u8{ "BUILD SUCCEEDED", "BXL SUCCEEDED", "BXL FAILED", "TEST FAILED", "Command failed: buck2" }) |result| {
+        const log = try std.mem.concat(a, u8, &.{ "Waiting on komira//src/a:a (cfg#1) -- mojo_precompile\n", result, "\nWaiting on komira//src/b:b (cfg#1) -- mojo_precompile\n" });
+        const targets = try targetsOfLog(a, log);
+        try t.expectEqual(@as(usize, 0), targets.waiting.len);
+        try t.expectEqual(@as(usize, 0), targets.failed.len);
+    }
+}
+
+test "progress lines: only those of the block, a line with no label skipped" {
+    var ar = arena();
+    defer ar.deinit();
+    const a = ar.allocator();
+    var log = std.ArrayList(u8).empty;
+    // older than the block's 12 lines: not read
+    try log.appendSlice(a, "Waiting on komira//src/early:early (cfg#1) -- mojo_precompile\n");
+    for (0..10) |_| try log.appendSlice(a, "Waiting on komira//src/a:a (cfg#1) -- mojo_build_test test_a, and 3 other actions\n");
+    // in the block, and no label: skipped
+    try log.appendSlice(a, "Waiting on Test test_x --  [re_execute]\n");
+    try log.appendSlice(a, "Waiting on komira//src/b:b -- mojo_precompile\n");
+    try log.appendSlice(a, "##[error]The action has timed out.\n");
+    const targets = try targetsOfLog(a, log.items);
+    try expectStrings(&.{ "komira//src/a:a", "komira//src/b:b" }, targets.waiting);
+    try t.expectEqual(@as(usize, 0), targets.failed.len);
+}
+
+test "a log with no progress line and no result names no target" {
+    var ar = arena();
+    defer ar.deinit();
+    const a = ar.allocator();
+    const log = "Build ID: 0\nRE Session: GRPC-SESSION-ID\n";
+    const targets = try targetsOfLog(a, log);
+    try t.expectEqual(@as(usize, 0), targets.waiting.len);
+    try t.expectEqualStrings("step `build the macOS set` failed; buck2's output ends:\nBuild ID: 0\nRE Session: GRPC-SESSION-ID", try messageOf(a, log));
+}
+
+test "more than 12 targets: the first 12 named, the rest counted" {
+    var ar = arena();
+    defer ar.deinit();
+    const a = ar.allocator();
+    var log = std.ArrayList(u8).empty;
+    try log.appendSlice(a, "BUILD FAILED\n");
+    for (0..14) |i| try log.appendSlice(a, try std.fmt.allocPrint(a, "Failed to build 'komira//src/p{d}:p (cfg#1)'\n", .{i}));
+    const block = try blockOf(a, log.items);
+    const targets = try lib.targetsOf(a, log.items, block);
+    try t.expectEqual(@as(usize, 14), targets.failed.len);
+    const msg = try lib.message(a, "s", block, targets);
+    try t.expect(std.mem.startsWith(u8, msg, "step `s` failed; the targets that failed: komira//src/p0:p, komira//src/p1:p, komira//src/p2:p, komira//src/p3:p, komira//src/p4:p, komira//src/p5:p, komira//src/p6:p, komira//src/p7:p, komira//src/p8:p, komira//src/p9:p, komira//src/p10:p, komira//src/p11:p and 2 more; buck2's output ends:\n"));
+    // exactly 12: no count
+    const twelve = lib.Targets{ .failed = targets.failed[0..12] };
+    try t.expect(std.mem.indexOf(u8, try lib.message(a, "s", block, twelve), "more") == null);
+}
+
+test "an empty block names no target even when Targets has some" {
+    var ar = arena();
+    defer ar.deinit();
+    const a = ar.allocator();
+    const some = lib.Targets{ .failed = &.{"komira//src/a:a"} };
+    try t.expectEqualStrings("step `s` failed and wrote no buck2 output", try lib.message(a, "s", &.{}, some));
+    try t.expectEqualStrings("release-macos FAILED: step `s`.\n", try lib.summaryText(a, "s", &.{}, some));
 }
 
 test "arguments: the four flags in any order" {

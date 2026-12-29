@@ -516,33 +516,33 @@ def test_presence(mut L: _Ledger) raises:
 
 
 
-def _check(enum: String, v: String, n: Int) raises:
+def _check(enum_name: String, v: String, n: Int) raises:
     """Row `<enum>.<v> <n>`: the generated enum maps the name and the number to
     each other, and the literal varint `n` under its host field decodes as
     `v` and re-encodes the same."""
-    var q = enum + "." + v
-    if enum == "UdfKind":
+    var q = enum_name + "." + v
+    if enum_name == "UdfKind":
         _names_agree[UdfKind](v, n, q)
         var b = _rec(2, n)  # UdfRef.kind
         var m = decode_proto[UdfRef](b.copy())
         _host(m.kind.json_name(), encode_proto(m), b, v, q)
-    elif enum == "CodeForm":
+    elif enum_name == "CodeForm":
         _names_agree[CodeForm](v, n, q)
         var b = _rec(2, n)  # UdfCode.form
         var m = decode_proto[UdfCode](b.copy())
         _host(m.form.json_name(), encode_proto(m), b, v, q)
-    elif enum == "UdfStability":
+    elif enum_name == "UdfStability":
         _names_agree[UdfStability](v, n, q)
         var b = _rec(10, n)  # UdfRef.stability
         var m = decode_proto[UdfRef](b.copy())
         _host(m.stability.json_name(), encode_proto(m), b, v, q)
-    elif enum == "UdfNullMode":
+    elif enum_name == "UdfNullMode":
         _names_agree[UdfNullMode](v, n, q)
         var b = _rec(11, n)  # UdfRef.null_mode
         var m = decode_proto[UdfRef](b.copy())
         _host(m.null_mode.json_name(), encode_proto(m), b, v, q)
     else:
-        raise Error("no check for enum " + enum + ": add it to `_check`")
+        raise Error("no check for enum " + enum_name + ": add it to `_check`")
 
 
 def _rec(field: Int, n: Int) -> List[UInt8]:

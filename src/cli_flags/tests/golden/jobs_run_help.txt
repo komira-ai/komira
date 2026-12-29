@@ -1,0 +1,8 @@
+Starts a job
+
+Usage: jobs run [OPTIONS] --image <IMAGE>
+
+Options:
+      --image <IMAGE>        The image to run
+      --priority <PRIORITY>  The job's priority [default: 0]
+  -h, --help                 Print help

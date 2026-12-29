@@ -1,0 +1,11 @@
+size	color	code
+L	blue	2
+L	red	1
+M	blue	2
+M	red	1
+S	blue	2
+S	red	1
+n
+6
+n
+0

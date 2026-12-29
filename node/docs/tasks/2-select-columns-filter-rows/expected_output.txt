@@ -1,0 +1,10 @@
+order_id	customer	amount
+1	Ana	120
+4	Cy	200
+5	Bo	150
+order_id	region
+1	east
+3	east
+4	north
+order_id
+5

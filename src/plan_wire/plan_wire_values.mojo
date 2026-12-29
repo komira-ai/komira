@@ -233,6 +233,7 @@ from plan_expr.expr import (
     EXPR_MAP_GET,
     EXPR_JSON_EXTRACT,
     EXPR_EXTRACT,
+    EXPR_DATE_ADD,
     EXPR_MATH_FN,
     EXPR_MATH_FN2,
     EXPR_SUBSTRING,
@@ -240,6 +241,7 @@ from plan_expr.expr import (
     EXPR_STRING_FN_N,
     EXPR_UDF_CALL,
     EXPR_UDF_APPLY,
+    EXPR_ROUND_DIGITS,
 )
 from plan_expr.agg_expr import (
     AGG_SUM,
@@ -269,6 +271,7 @@ from plan_expr.agg_expr import (
     AGG_KURTOSIS,
     AGG_KURTOSIS_POP,
     AGG_UDF,
+    AGG_QUANTILE_CONT,
     agg_is_bivariate,
 )
 from plan_ir.logical_plan import (
@@ -2204,9 +2207,21 @@ def _check_expr(
                 expr.udf_apply_arg_ref(i), schema, left, right, sided_scope,
                 where, _child_pos(pos, expr, False),
             )
+    elif expr.tag == EXPR_ROUND_DIGITS:
+        # The operand is a value the rounding reads; the digit count is a
+        # constant of the node, not an expression.
+        _check_expr(
+            expr.round_digits_child_ref(), schema, left, right, sided_scope,
+            where, _child_pos(pos, expr, False),
+        )
     elif expr.tag == EXPR_EXTRACT:
         _check_expr(
             expr.extract_child_ref(), schema, left, right, sided_scope,
+            where, _child_pos(pos, expr, False),
+        )
+    elif expr.tag == EXPR_DATE_ADD:
+        _check_expr(
+            expr.date_add_child_ref(), schema, left, right, sided_scope,
             where, _child_pos(pos, expr, False),
         )
     elif expr.tag == EXPR_MATH_FN:
@@ -2405,8 +2420,8 @@ def _agg_arg_slots(func: UInt8) raises -> Int:
     """How many argument slots THIS BUILD's aggregate `func` READS.
 
     ⚠ TOTAL OVER THE VOCABULARY, WITH A REFUSING TAIL. `agg_fn_from_wire`
-    admits engine tags 0..23 and nothing else, so every arm below is reachable
-    and the `raise` is not — until a twenty-fifth aggregate is declared without
+    admits the declared engine tags and nothing else, so every arm below is
+    reachable and the `raise` is not — until a new aggregate is declared without
     extending this table, at which point the door SAYS SO instead of guessing.
     Neither guess is safe: 1 would refuse a legitimate new bivariate, and 4
     would silently re-open the defect `PLAN_WIRE_AGG_ARG_DROPPED` names.
@@ -2471,6 +2486,10 @@ def _agg_arg_slots(func: UInt8) raises -> Int:
         or func == AGG_UDF
     ):
         return 1
+    if func == AGG_QUANTILE_CONT:
+        # The value expression in slot 0 and the FLOAT64 literal fraction in
+        # slot 1. Not a bivariate: no row pairing, so it is named on its own.
+        return 2
     raise Error(
         PLAN_WIRE_AGG_ARG_DROPPED
         + ": aggregate function tag "

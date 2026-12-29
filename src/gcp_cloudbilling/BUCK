@@ -1,0 +1,75 @@
+load("@komira//tools/build/cloud:gcp.bzl", "mojo_gcp_client")
+load("@komira//tools/build/gen:defs.bzl", "committed_data")
+
+# Cloud Billing Catalog v1: a REST/JSON client generated at build time from
+# the googleapis protos //tools/vendor/googleapis:cloudbilling_v1 extracts
+# from its pinned archive (nothing of them is copied here). `CloudCatalogClient`
+# sends through http_client's `HttpClient` over the http_core `Connector` it
+# is given, takes each request's bearer token from a gcp_core
+# `GcpTokenSource`, and raises a non-2xx answer through gcp_core's
+# `gcp_status_error`. It reads no environment.
+#
+# `methods` is the one call a caller pricing Compute Engine machines makes:
+# ListSkus (`services.skus.list`), the SKUs of one service with their
+# category, the regions that offer them and their tiered prices, one page at
+# a time (`pageToken` in, `nextPageToken` out). ListServices is not
+# generated: a caller names its service by id
+# (`services/6F81-5844-456A` is Compute Engine).
+#
+# `bundle_only` is the part of the cloudbilling_v1 closure the method
+# reaches: the catalog (cloud_catalog) and google.type.Money (a tier's unit
+# price). google.protobuf.Timestamp (the request's time range, a pricing's
+# effective time) is wkt's.
+#
+# The client starts at cloudbilling.googleapis.com, the
+# `google.api.default_host` of the pinned proto.
+#
+# The library is gated by its layout probe and these tests, hand-written
+# against the Cloud Billing Catalog v1 REST reference (no upstream test body
+# is copied), each sending through the generated client over http_core's
+# ScriptedConnector (no socket, no DNS: the wire tests send to localhost):
+# test_cloudbilling_skus (the request line and query of a ListSkus, and a
+# page of SKUs decoded field by field), test_cloudbilling_paging (a listing
+# read page by page to its last, each page's token sent with the next
+# request), test_cloudbilling_errors (a google.rpc.Status envelope mapped
+# to its code, the body never quoted), test_cloudbilling_endpoint (the
+# default host read without sending, an override dialled) and
+# test_no_env_reads (no generated module reads the environment, and only
+# ListSkus is generated).
+#
+# No test here talks to the service.
+mojo_gcp_client(
+    name = "gcp_cloudbilling",
+    bundle_only = [
+        "google/cloud/billing/v1/cloud_catalog.proto",
+        "google/type/money.proto",
+    ],
+    bundle_proto_deps = True,
+    methods = [
+        "CloudCatalog.ListSkus",
+    ],
+    proto_deps = ["//tools/vendor/googleapis:cloudbilling_v1"],
+    protocol = "rest",
+    protos = [],
+    test_data = {
+        # The whole generated package, so the scan covers every file the
+        # generator writes with no second list of them to drift.
+        "tests/test_no_env_reads.mojo": committed_data("gcp_cloudbilling"),
+    },
+    test_srcs = [
+        "tests/test_cloudbilling_endpoint.mojo",
+        "tests/test_cloudbilling_errors.mojo",
+        "tests/test_cloudbilling_paging.mojo",
+        "tests/test_cloudbilling_skus.mojo",
+        "tests/test_no_env_reads.mojo",
+    ],
+    visibility = ["PUBLIC"],
+    deps = [
+        "//src/async_rt:async_rt",
+        "//src/gcp_core:gcp_core",
+        "//src/http_client:http_client",
+        "//src/http_core:http_core",
+        "//src/proto_codec:proto_codec",
+        "//src/wkt:wkt",
+    ],
+)

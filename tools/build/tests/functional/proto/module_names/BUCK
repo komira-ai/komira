@@ -1,0 +1,40 @@
+load("@komira//tools/build/mojo:proto.bzl", "mojo_proto_library")
+load("//functional/mojo_gcp_client:defs.bzl", "gen_check")
+
+# mojo_proto_library's `module_names` (test 23): two .proto files with one
+# basename, maintenance.proto, in two directories. The flat generated package
+# holds them as two modules only because `module_names` names each; the
+# welded test imports both and reads a field of each. Its refusals are in
+# ../../../negative/proto/module_names.
+mojo_proto_library(
+    name = "maintenance_proto",
+    srcs = [
+        "agent/v1/maintenance.proto",
+        "operator/v1/maintenance.proto",
+    ],
+    module_names = {
+        "agent/v1/maintenance.proto": "agent_maintenance",
+        "operator/v1/maintenance.proto": "operator_maintenance",
+    },
+    test_srcs = ["test_maintenance.mojo"],
+    deps = ["//functional/proto:proto_codec"],
+)
+
+# The generated directory holds exactly the two renamed modules, each written
+# from its own file, and no `maintenance.mojo`.
+gen_check(
+    name = "maintenance_proto_modules",
+    files = [
+        "_parts",
+        "__init__.mojo",
+        "agent_maintenance.mojo",
+        "operator_maintenance.mojo",
+    ],
+    gen = ":maintenance_proto_gen",
+    present = [
+        "# Source: agent/v1/maintenance.proto",
+        "# Source: operator/v1/maintenance.proto",
+        "var starts_at: Int64",
+        "var drain_minutes: Int64",
+    ],
+)

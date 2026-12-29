@@ -1,29 +1,33 @@
 //! The rules of a task page (`page.md` of a task directory; tasks.zig
 //! checks the directory and the catalogue, docs/tasks/README.md says how a
-//! page is written). A page shows its files through markers, and the check
-//! reads the markers; it never guesses which fence shows which file.
+//! page is written). A page is plain Markdown that links its files
+//! (docs/tasks/README.md, "A page that links its files"); the files are run
+//! by the tree's tests, and the page holds no copy of them:
 //!
 //!   - The first line is `# ` and the task's question.
-//!   - An include is the line `<!-- include <file> -->` at the start of a
-//!     line, directly before a fence that also starts its line. `<file>` is
-//!     a file of the task directory, named by its file name alone (no `/`,
-//!     so no `..` and no absolute path). The fence's word is the one its
-//!     extension names (EXTENSIONS: `.py` python, `.txt` text), and its body
-//!     is the file byte for byte, each body line ended by a line feed. A
-//!     file shown so holds no carriage return.
-//!   - The page includes `example.py` and `expected_output.txt`.
-//!   - A fence that shows no file says why: the line before it is
-//!     `<!-- not-tested: <reason> -->`, with a reason. A `python` fence
-//!     needs one or an include. So does a `text` fence that directly follows
-//!     a code fence (one with a word other than `text`) or an included
-//!     fence, with only blank lines between: output a page shows was printed by a run,
-//!     or it says it was not.
+//!   - Every file every page of the tree shows is the target of an inline
+//!     link outside code and code spans: the profile's example and
+//!     `expected_output.txt` by their names (`[example.py](example.py)`), and
+//!     each shared file of the profile by its link from a page
+//!     (profiles.zig, `Shared.link`: `[run_sql.py](../run_sql.py)`).
+//!   - A fence whose first word is the code word of any profile (`sql`,
+//!     `python`, `typescript`, `mojo`; profiles.zig) runs nowhere, so it says
+//!     why with `ignore (<reason>)` after its word, the word docblocks reads.
+//!     A page of one form cannot show another form's program unmarked.
+//!   - A fence whose first word is a near miss of a profile's word (`SQL`,
+//!     `py`, `ts`, `Mojo`) is refused, naming the word to write.
+//!   - A ```text fence directly after a code fence (any fence whose word is
+//!     neither `text` nor empty), with only blank lines between, is output
+//!     no run printed: the page links `expected_output.txt` instead.
+//!   - For a profile with steps, the page holds them (profiles.zig) word for
+//!     word as whole consecutive lines, once.
 //!
-//! Each refusal names `<page>:<line>`. The marker words are MARKERS, the
-//! one place they are spelled.
+//! Each refusal names `<page>:<line>`, or `<page>` alone for one that has
+//! no line. Pure: no I/O.
 
 const std = @import("std");
 const md = @import("markdown");
+const profiles = @import("profiles.zig");
 const Allocator = std.mem.Allocator;
 
 /// A file of a task directory: its name and its bytes, null for a
@@ -33,175 +37,163 @@ pub const File = struct {
     data: ?[]const u8,
 };
 
-/// The marker words: an include, and a fence that shows no file.
-pub const MARKERS = struct {
-    pub const open = "<!-- ";
-    pub const close = " -->";
-    pub const include = "include ";
-    pub const not_tested = "not-tested: ";
-};
+const Refusal = struct { line: usize, text: []const u8 };
 
-/// The fence word of each extension a page may include.
-pub const EXTENSIONS = [_]struct { ext: []const u8, word: []const u8 }{
-    .{ .ext = ".py", .word = "python" },
-    .{ .ext = ".txt", .word = "text" },
-};
+const NO_LINE = std.math.maxInt(usize);
 
-/// The files every page includes.
-pub const SHOWN = [_][]const u8{ "example.py", "expected_output.txt" };
-
-/// The argument of the marker `word` that `line` is, whole, or null when
-/// it is not that marker. A README's includes read their markers with it too
-/// (include.zig).
-pub fn marker(line: []const u8, comptime word: []const u8) ?[]const u8 {
-    const head = MARKERS.open ++ word;
-    if (!std.mem.startsWith(u8, line, head) or !std.mem.endsWith(u8, line, MARKERS.close)) return null;
-    if (line.len < head.len + MARKERS.close.len) return null;
-    return line[head.len .. line.len - MARKERS.close.len];
+fn byLine(_: void, a: Refusal, b: Refusal) bool {
+    return a.line < b.line;
 }
 
-fn wordOf(name: []const u8) ?[]const u8 {
-    for (EXTENSIONS) |e| {
-        if (std.mem.endsWith(u8, name, e.ext) and name.len > e.ext.len) return e.word;
+/// Appends to `refusals` each refusal of the page text `page`, named
+/// `page_name`, of a tree of the profile `profile`, for the task whose
+/// question is `question`. `files` are the files of the task directory and
+/// the profile's shared files; a required one that is not among them is the
+/// directory's refusal (tasks.zig), not the page's.
+pub fn check(alloc: Allocator, profile: *const profiles.Profile, refusals: *std.ArrayList([]const u8), page_name: []const u8, question: []const u8, page: []const u8, files: []const File) Allocator.Error!void {
+    const lines = try md.splitLines(alloc, page);
+    var found = std.ArrayList(Refusal).empty;
+    const title = try std.mem.concat(alloc, u8, &.{ "# ", question });
+    if (lines.len == 0 or !std.mem.eql(u8, lines[0], title)) {
+        try found.append(alloc, .{ .line = 1, .text = try std.fmt.allocPrint(alloc, "{s}:1: the first line is not \"{s}\"", .{ page_name, title }) });
     }
-    return null;
-}
-
-fn find(files: []const File, name: []const u8) ?File {
+    try fenceRefusals(alloc, &found, page_name, lines);
+    const targets = try linkTargets(alloc, lines);
     for (files) |f| {
-        if (std.mem.eql(u8, f.name, name)) return f;
+        if (f.data == null) continue;
+        const target = linkOf(profile, f.name) orelse continue;
+        if (contains(targets, target)) continue;
+        try found.append(alloc, .{ .line = NO_LINE, .text = try std.fmt.allocPrint(alloc, "{s}: {s} is a file every task page shows and no link [{s}]({s}) names it", .{ page_name, f.name, f.name, target }) });
+    }
+    if (profile.steps) |steps| {
+        switch (try stepsHeld(alloc, lines, steps)) {
+            0 => try found.append(alloc, .{ .line = NO_LINE, .text = try std.fmt.allocPrint(alloc, "{s}: the page does not hold the steps every {s} page shows, word for word (profiles.zig)", .{ page_name, profile.name }) }),
+            1 => {},
+            else => try found.append(alloc, .{ .line = NO_LINE, .text = try std.fmt.allocPrint(alloc, "{s}: the page holds the steps every {s} page shows more than once", .{ page_name, profile.name }) }),
+        }
+    }
+    // Page order; stable, so refusals of one line keep their order.
+    std.sort.insertion(Refusal, found.items, {}, byLine);
+    for (found.items) |r| try refusals.append(alloc, r.text);
+}
+
+/// The link target that names the file `name` from a page of `profile`
+/// when every page of the tree must link it: the example and the expected
+/// output by their names, a shared file by its `link`; null for any other
+/// file of the directory (a probe, the page itself).
+pub fn linkOf(profile: *const profiles.Profile, name: []const u8) ?[]const u8 {
+    if (std.mem.eql(u8, name, profile.example) or std.mem.eql(u8, name, profiles.EXPECTED)) return name;
+    for (profile.shared) |sh| {
+        if (std.mem.eql(u8, sh.name, name)) return sh.link;
     }
     return null;
 }
 
-/// The line (from 1) of the first difference between the fence body
-/// `lines` and the file `data`, compared as lines.
-fn firstDifference(alloc: Allocator, lines: []const []const u8, data: []const u8) Allocator.Error!usize {
-    const want = try md.splitLines(alloc, data);
-    var n: usize = 0;
-    while (n < lines.len and n < want.len and std.mem.eql(u8, lines[n], want[n])) n += 1;
-    return n + 1;
+/// The refusals of the fences of `lines`: a code word without
+/// `ignore (<reason>)`, a near miss of a code word, and a ```text fence
+/// right after code.
+fn fenceRefusals(alloc: Allocator, found: *std.ArrayList(Refusal), page_name: []const u8, lines: []const []const u8) Allocator.Error!void {
+    const fences = try md.fences(alloc, lines);
+    for (fences) |f| {
+        const at = f.open_line + 1;
+        const word = firstWord(f.info);
+        if (isCodeWord(word)) {
+            if (!ignored(f.info)) try found.append(alloc, .{ .line = at, .text = try std.fmt.allocPrint(alloc, "{s}:{d}: a ```{s} fence on a task page: no run backs it, so link the file that is run, or write `ignore (<reason>)` after its word", .{ page_name, at, f.info }) });
+            continue;
+        }
+        if (nearMissOf(word)) |use| {
+            try found.append(alloc, .{ .line = at, .text = try std.fmt.allocPrint(alloc, "{s}:{d}: a ```{s} fence: write ```{s}", .{ page_name, at, word, use }) });
+            continue;
+        }
+        if (std.mem.eql(u8, word, "text") and followsCode(lines, fences, f.open_line)) {
+            try found.append(alloc, .{ .line = at, .text = try std.fmt.allocPrint(alloc, "{s}:{d}: a ```text fence right after code shows output no run printed: link the file the run compares instead, as [{s}]({s})", .{ page_name, at, profiles.EXPECTED, profiles.EXPECTED }) });
+        }
+    }
 }
 
-const Ctx = struct {
-    alloc: Allocator,
-    refusals: *std.ArrayList([]const u8),
-    /// The page's name in a refusal, `<dir>/page.md`.
-    page: []const u8,
-
-    fn refuse(self: Ctx, line: ?usize, comptime f: []const u8, args: anytype) Allocator.Error!void {
-        const what = try std.fmt.allocPrint(self.alloc, f, args);
-        const text = if (line) |l|
-            try std.fmt.allocPrint(self.alloc, "{s}:{d}: {s}", .{ self.page, l, what })
-        else
-            try std.fmt.allocPrint(self.alloc, "{s}: {s}", .{ self.page, what });
-        try self.refusals.append(self.alloc, text);
-    }
-};
-
-fn checkInclude(c: Ctx, lines: []const []const u8, f: md.Fence, name: []const u8, files: []const File) Allocator.Error!bool {
-    const at = f.open_line; // the marker's line, from 1
-    if (name.len == 0 or std.mem.indexOfScalar(u8, name, '/') != null or std.mem.eql(u8, name, "..")) {
-        try c.refuse(at, "include \"{s}\" is not the name of a file of the task directory", .{name});
-        return false;
-    }
-    const file = find(files, name) orelse {
-        try c.refuse(at, "include {s}: the task directory has no such file", .{name});
-        return false;
-    };
-    const data = file.data orelse {
-        try c.refuse(at, "include {s}: a directory, not a file", .{name});
-        return false;
-    };
-    const word = wordOf(name) orelse {
-        try c.refuse(at, "include {s}: a page includes only .py and .txt files", .{name});
-        return false;
-    };
-    if (f.indent != 0) {
-        try c.refuse(at, "include {s}: the fence after it does not start its line", .{name});
-        return false;
-    }
-    if (!std.mem.eql(u8, f.info, word)) {
-        try c.refuse(f.open_line + 1, "include {s} is shown in a ```{s} fence; a {s} file is shown in ```{s}", .{ name, f.info, std.fs.path.extension(name), word });
-        return false;
-    }
-    if (std.mem.indexOfScalar(u8, data, '\r') != null) {
-        try c.refuse(at, "include {s}: the file holds a carriage return", .{name});
-        return false;
-    }
-    const close = f.close_line orelse {
-        try c.refuse(f.open_line + 1, "include {s}: the fence is not closed", .{name});
-        return false;
-    };
-    const body = lines[f.open_line + 1 .. close];
-    var text = std.ArrayList(u8).empty;
-    for (body) |l| {
-        try text.appendSlice(c.alloc, l);
-        try text.append(c.alloc, '\n');
-    }
-    if (!std.mem.eql(u8, text.items, data)) {
-        try c.refuse(f.open_line + 1, "include {s} is stale (first difference at line {d} of {s})", .{ name, try firstDifference(c.alloc, body, data), name });
-        return false;
-    }
-    return true;
+/// The info string up to its first space or tab.
+fn firstWord(info: []const u8) []const u8 {
+    var k: usize = 0;
+    while (k < info.len and info[k] != ' ' and info[k] != '\t') k += 1;
+    return info[0..k];
 }
 
-/// Whether the last non-blank line before `line` (an index) is an include
-/// marker, or closes a code fence or a fence an include fills.
+fn isBlank(s: []const u8) bool {
+    return md.indentOf(s) == s.len;
+}
+
+/// Whether `word` is the code word of a profile.
+fn isCodeWord(word: []const u8) bool {
+    for (profiles.PROFILES) |p| {
+        if (std.mem.eql(u8, p.word, word)) return true;
+    }
+    return false;
+}
+
+/// The code word to write instead of `word`, when it is a profile's near miss.
+fn nearMissOf(word: []const u8) ?[]const u8 {
+    for (profiles.PROFILES) |p| {
+        if (std.mem.eql(u8, p.near_miss, word)) return p.word;
+    }
+    return null;
+}
+
+/// Whether a fence's info string says `ignore (<reason>)` after its word,
+/// as docblocks reads it (its own grammar holds the reason's length).
+fn ignored(info: []const u8) bool {
+    const at = std.mem.indexOf(u8, info, " ignore (") orelse return false;
+    return std.mem.indexOfScalarPos(u8, info, at, ')') != null;
+}
+
+/// Whether the last non-blank line before `line` (an index) closes a code
+/// fence: one whose word is neither `text` nor empty.
 fn followsCode(lines: []const []const u8, fences: []const md.Fence, line: usize) bool {
     var i = line;
     while (i > 0) {
         i -= 1;
-        if (md.strip(lines[i]).len == 0) continue;
-        if (marker(lines[i], MARKERS.include) != null) return true;
+        if (isBlank(lines[i])) continue;
         for (fences) |g| {
             const cl = g.close_line orelse continue;
             if (cl != i) continue;
-            const code = g.info.len > 0 and !std.mem.eql(u8, g.info, "text");
-            const included = g.open_line > 0 and marker(lines[g.open_line - 1], MARKERS.include) != null;
-            return code or included;
+            const word = firstWord(g.info);
+            return word.len > 0 and !std.mem.eql(u8, word, "text");
         }
         return false;
     }
     return false;
 }
 
-/// Appends to `refusals` each refusal of the page text `page`, named
-/// `page_name`, for the task whose question is `question` and whose
-/// directory holds `files`.
-pub fn check(alloc: Allocator, refusals: *std.ArrayList([]const u8), page_name: []const u8, question: []const u8, page: []const u8, files: []const File) Allocator.Error!void {
-    const c = Ctx{ .alloc = alloc, .refusals = refusals, .page = page_name };
-    const lines = try md.splitLines(alloc, page);
-    const title = try std.mem.concat(alloc, u8, &.{ "# ", question });
-    if (lines.len == 0 or !std.mem.eql(u8, lines[0], title)) {
-        try c.refuse(1, "the first line is not \"{s}\"", .{title});
+/// The target of every inline link outside code and code spans of `lines`.
+fn linkTargets(alloc: Allocator, lines: []const []const u8) Allocator.Error![]const []const u8 {
+    const mask = try md.codeMask(alloc, lines);
+    var out = std.ArrayList([]const u8).empty;
+    for (lines, mask) |l, code| {
+        if (code) continue;
+        try out.appendSlice(alloc, try md.inlineTargets(alloc, try md.maskCodeSpans(alloc, l)));
     }
-    const fences = try md.fences(alloc, lines);
-    var shown = [_]bool{false} ** SHOWN.len;
-    for (fences) |f| {
-        const before: ?[]const u8 = if (f.open_line > 0) lines[f.open_line - 1] else null;
-        if (before) |b| {
-            if (marker(b, MARKERS.include)) |name| {
-                // Shown, even when the include is refused: its refusal is the one to fix.
-                for (SHOWN, 0..) |s, k| {
-                    if (std.mem.eql(u8, s, name)) shown[k] = true;
-                }
-                _ = try checkInclude(c, lines, f, name, files);
-                continue;
-            }
-            if (marker(b, MARKERS.not_tested)) |why| {
-                if (md.strip(why).len == 0) try c.refuse(f.open_line, "a not-tested marker gives no reason", .{});
-                continue;
-            }
-        }
-        if (std.mem.eql(u8, f.info, "python")) {
-            try c.refuse(f.open_line + 1, "a ```python fence that shows no file: put <!-- include <file> --> or <!-- not-tested: <reason> --> on the line before it", .{});
-        } else if (std.mem.eql(u8, f.info, "text") and followsCode(lines, fences, f.open_line)) {
-            try c.refuse(f.open_line + 1, "a ```text fence after code shows output no run printed: include its file, or put <!-- not-tested: <reason> --> on the line before it", .{});
-        }
+    return out.toOwnedSlice(alloc);
+}
+
+fn contains(items: []const []const u8, want: []const u8) bool {
+    for (items) |x| {
+        if (std.mem.eql(u8, x, want)) return true;
     }
-    for (SHOWN, shown) |s, ok| {
-        // A file that does not exist is the directory check's refusal.
-        if (!ok and find(files, s) != null) try c.refuse(null, "the page does not show {s}: no <!-- include {s} --> before a fence", .{ s, s });
+    return false;
+}
+
+/// How many times the lines of `steps` (whole lines, each ended by a line
+/// feed) stand in `lines` as consecutive whole lines.
+fn stepsHeld(alloc: Allocator, lines: []const []const u8, steps: []const u8) Allocator.Error!usize {
+    const body = if (steps.len > 0 and steps[steps.len - 1] == '\n') steps[0 .. steps.len - 1] else steps;
+    var want = std.ArrayList([]const u8).empty;
+    var it = std.mem.splitScalar(u8, body, '\n');
+    while (it.next()) |l| try want.append(alloc, l);
+    var n: usize = 0;
+    if (lines.len < want.items.len) return 0;
+    for (0..lines.len - want.items.len + 1) |at| {
+        for (want.items, 0..) |w, k| {
+            if (!std.mem.eql(u8, lines[at + k], w)) break;
+        } else n += 1;
     }
+    return n;
 }

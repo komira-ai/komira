@@ -1,7 +1,7 @@
 """`Session`: one engine context of libkomira and the tables registered on it,
 and `Result`, the answer of one `Session.sql` call.
 
-A session registers Parquet, CSV and newline-delimited JSON files as tables,
+A session registers Parquet, CSV and JSON files (one object per line, or one array of records) as tables,
 and the rows of a frame or of an object with the Arrow C stream interface
 (`register`, which copies them into a table the library holds), runs SQL
 over them (`komira_sql_stream`:
@@ -23,7 +23,11 @@ finds the stream taken waits for.
 On a library of ABI 1.6 or later, `sql` runs its statement under a run handle
 (`_run.run_sql`): a Ctrl-C while it runs cancels the run, and a `progress`
 callback is given the run's plan segments. On an older library it runs the
-statement with `komira_sql_stream`, which cannot be interrupted.
+statement with `komira_sql_stream`, which cannot be interrupted. A frame's
+plan (`_plan_stream`, the terminal of `DataFrame.materialize`,
+`LazyFrame.collect` and the frame writes) runs the same way under a run
+handle on a library of ABI 1.12 or later (`_run.run_plan`), and with
+`komira_plan_stream` on an older one.
 """
 
 from __future__ import annotations
@@ -31,6 +35,7 @@ from __future__ import annotations
 import contextlib
 import importlib
 import os
+import re
 import threading
 import weakref
 from collections.abc import Callable, Iterator
@@ -39,8 +44,10 @@ from typing import TYPE_CHECKING
 
 from . import _arrow, _display, _native, _run
 from ._credentials import _BuiltIn, _Credential
-from ._errors import KomiraError, UnsupportedOperation
-from ._sources import _FileSource
+from ._errors import KomiraError, UnsupportedOperation, error_class
+from ._sources import _FITS as _OBJECT_STORES
+from ._sources import _URL, _FileSource
+from ._udf_runtime import UdfRuntime
 
 if TYPE_CHECKING:
     import pandas
@@ -89,11 +96,18 @@ class Session:
         # holding it, None when no thread does.
         self._lock = threading.Lock()
         self._owner: int | None = None
-        self._free = weakref.finalize(self, native.ctx_free, ctx)
+        # The number of names `_bind_frame_source` has taken on this session.
+        self._frame_sources = 0
+        self._udf = UdfRuntime()
+        self._free = weakref.finalize(self, self._udf.free, native, ctx)
         # At interpreter exit the operating system reclaims the context with
         # the library, which is never unloaded; calling into it then is not
         # needed.
         self._free.atexit = False
+        # The UDF scratch tree is removed at interpreter exit too, after the
+        # context is left to the operating system: a session never closed
+        # leaves no directory behind.
+        self._scratch = weakref.finalize(self, self._udf.remove)
 
     @property
     def closed(self) -> bool:
@@ -129,10 +143,8 @@ class Session:
         the file, and every later query reads the file with them. `delimiter`
         is the one ASCII character between fields; `header` says whether the
         first line holds the column names; `all_varchar=True` makes every
-        column a string. A query on a table registered with `header=False`
-        raises `KomiraError` naming `header=false`, as `read_csv(...,
-        header=false)` does: the engine does not yet name the columns of a
-        file without a header.
+        column a string. With `header=False` every line is a row and the
+        columns are named `column0`, `column1`, ... as DuckDB names them.
 
         A missing, empty or unreadable file, or a `name` the session already
         has a table under (of any kind, in any case), raises `KomiraError`
@@ -151,9 +163,10 @@ class Session:
             )
 
     def register_json(self, name: str, path: str | os.PathLike[str]) -> None:
-        """Registers the local newline-delimited JSON file at `path` (one
-        object per line) as the table `name`, the table SQL's `read_json`
-        makes of the same file.
+        """Registers the local JSON file at `path` (one object per line, or
+        one JSON array of objects) as the table `name`, the table SQL's
+        `read_json` makes of the same file. A record's nested object is a
+        STRUCT column.
 
         The engine infers the column names and types now, from the leading
         records, and every later query reads the file with them; a key a
@@ -295,13 +308,28 @@ class Session:
         except _arrow.stream_errors() as e:
             raise KomiraError(str(e)) from e
 
-    def _plan_stream(self, plan: bytes) -> Result:
-        """Runs the serialized plan `plan` (`komira_plan_stream`: no SQL front
-        end) and returns its answer as a `Result`, unread. This is the
-        terminal of a DataFrame (komira/_frame.py); a refusal raises the
-        engine's error, as `sql` does."""
+    def _plan_stream(self, plan: bytes, progress: Callable[[int, int], object] | None = None) -> Result:
+        """Runs the serialized plan `plan` (no SQL front end) and returns its
+        answer as a `Result`, unread. This is the terminal of a frame
+        (komira/_frame.py, komira/pl/_frame.py); a refusal raises the
+        engine's error, as `sql` does.
+
+        On a library of ABI 1.12 or later the plan runs under a run handle
+        (`komira_plan_stream_run`, `_run.run_plan`), so Ctrl-C and `progress`
+        are as in `sql`. On an older library it runs with
+        `komira_plan_stream` on the calling thread, which cannot be
+        interrupted, and a `progress` raises `KomiraError` naming ABI 1.12. A
+        `progress` that is not callable is a `TypeError`, raised before the
+        library is called."""
+        if progress is not None and not callable(progress):
+            raise TypeError("progress must be callable, not {}".format(type(progress).__name__))
         with self._held():
-            stream = self._native.plan_stream(self._live(), plan)
+            ctx = self._live()
+            self._udf.prepare(self._native, ctx, plan)
+            if progress is not None or self._native.has("komira_plan_stream_run"):
+                stream = _run.run_plan(self._native, ctx, plan, progress)
+            else:
+                stream = self._native.plan_stream(ctx, plan)
         try:
             return Result(_arrow.import_stream(stream))
         except _arrow.stream_errors() as e:
@@ -341,17 +369,18 @@ class Session:
         with self._held():
             return self._native.parquet_source(self._live(), path, hive_partitioning)
 
-    def _csv_binding(self, path: str, *, delimiter: str, header: bool) -> bytes:
+    def _csv_binding(self, path: str, *, delimiter: str, header: bool, skip: int = 0) -> bytes:
         """The `WireScanBinding` bytes of the local CSV file at the absolute
-        `path` (`komira_csv_binding`), its columns inferred now."""
+        `path` (`komira_csv_binding`, or `komira_csv_binding_with_skip` for a
+        non-zero `skip`), its columns inferred now after the skipped lines."""
         with self._held():
             return self._native.csv_binding(
-                self._live(), path, delimiter=delimiter, has_header=header, all_varchar=False
+                self._live(), path, delimiter=delimiter, has_header=header, all_varchar=False, skip=skip
             )
 
     def _json_binding(self, path: str) -> bytes:
-        """The `WireScanBinding` bytes of the local newline-delimited JSON
-        file at the absolute `path` (`komira_json_binding`)."""
+        """The `WireScanBinding` bytes of the local JSON file (lines or an
+        array) at the absolute `path` (`komira_json_binding`)."""
         with self._held():
             return self._native.json_binding(self._live(), path)
 
@@ -399,6 +428,44 @@ class Session:
             self._native._fn("komira_add_sql_binding")
             self._seal(ctx, source._credential)
             self._native.add_sql_binding(ctx, name, wire)
+
+    def _bind_frame_source(self, source: _FileSource) -> tuple[str, bytes]:
+        """Binds `source`, a `komira.files` source, under a new name of this
+        session, `#frame-source-<n>` (n counts from 1, one per call), and
+        returns that name and the `WireParquetSource` bytes of the table it
+        binds (`komira_bound_source`, ABI 1.15): the scan a frame reader
+        builds from them carries the name, the object keys and the schema,
+        and reads the objects through the store and the credential the
+        session holds under the name when the plan runs. The calls run under
+        one hold of the lock: the source's credential is sealed on the
+        session as the session's value of its name (a later seal of the name
+        replaces it, for every source bound with it), then `komira_bind_source`
+        reads the footers now. A refusal raises the library's named error as
+        `add_sql_binding`'s do and leaves its credential sealed. A library
+        older than ABI 1.15 raises `KomiraError` naming `komira_bound_source`
+        before anything is sealed or bound."""
+        with self._held():
+            ctx = self._live()
+            self._native._fn("komira_bound_source")
+            self._seal(ctx, source._credential)
+            self._frame_sources += 1
+            name = "#frame-source-{}".format(self._frame_sources)
+            self._native.bind_source(ctx, name, source._wire())
+            return name, self._native.bound_source(ctx, name)
+
+    def _arrow_binding(self, path: str) -> bytes:
+        """The `WireScanBinding` bytes of the local Arrow IPC file at the
+        absolute `path` (`komira_arrow_binding`, ABI 1.13): its columns at the
+        footer's types, read now."""
+        with self._held():
+            return self._native.arrow_binding(self._live(), path)
+
+    def _orc_binding(self, path: str) -> bytes:
+        """The `WireScanBinding` bytes of the local ORC file at the absolute
+        `path` (`komira_orc_binding`, ABI 1.16): its columns at the footer's
+        types, read now."""
+        with self._held():
+            return self._native.orc_binding(self._live(), path)
 
     def _seal_credential(self, credential: _Credential | _BuiltIn) -> None:
         """Makes `credential` the session's value of its name, replacing any
@@ -570,12 +637,70 @@ def _names_many_files(path: str) -> bool:
 def _local_path(path: object) -> str:
     """`path`, a `str` or `os.PathLike[str]`, with `~` expanded and made
     absolute against the working directory, so the engine, which reads the
-    file again at each query, finds it after the working directory changes."""
+    file again at each query, finds it after the working directory changes.
+
+    A string that starts with a scheme (`<letters>://`, the rule `komira.files`
+    uses) is a URL and is returned as written, never made a path: the library
+    serves it or refuses it by name (`STORAGE_URL_REFUSED`)."""
     if isinstance(path, os.PathLike):
         path = os.fspath(path)
     if not isinstance(path, str):
         raise TypeError("path must be a str or os.PathLike[str], not {}".format(type(path).__name__))
+    if _URL.match(path):
+        return path
     return os.path.abspath(os.path.expanduser(path))
+
+
+def _local_files_path(reader: str, kind: str, source: _FileSource) -> str:
+    """The absolute local path of `source`, a `komira.files` source, for a
+    reader of CSV or JSON files (`kind` is "CSV" or "JSON", `reader` the
+    reader's name): such a reader reads a local file and takes no credential,
+    and a `komira.files` source of a local location has the credential
+    `AMBIENT` by construction. A source of a URL is refused with
+    `UnsupportedOperation` before any library call, and nothing is sealed or
+    bound: an object store's (`s3://`, `gs://`, `az://` and their aliases)
+    with code `BIND_SOURCE_UNSUPPORTED`, since the engine has no reader of CSV
+    or JSON objects in an object store yet; any other scheme's, `https://`
+    among them, with code `STORAGE_URL_REFUSED`, since the library has no
+    source of those locations yet. Each message names what is missing."""
+    scheme = source._scheme
+    if scheme is None:
+        return source._location
+    if scheme in _OBJECT_STORES:
+        raise UnsupportedOperation(
+            "BIND_SOURCE_UNSUPPORTED: {} was given a files source of '{}://', and the engine does not read {} "
+            "objects from an object store yet: that needs an object-store reader of CSV and JSON objects, which "
+            "is not built. Parquet objects of an object store are read by read_parquet and scan_parquet, and a "
+            "local {} file by a files source of its path".format(reader, scheme, kind, kind),
+            code="BIND_SOURCE_UNSUPPORTED",
+        )
+    if scheme in ("http", "https"):
+        missing = "an {}:// source, with its credential rules, is not built (komira-ai/komira#2345)".format(scheme)
+    else:
+        missing = "no store of this library reads '{}://' locations".format(scheme)
+    raise UnsupportedOperation(
+        "STORAGE_URL_REFUSED: {} was given a files source of '{}://', which this library does not read: {}. "
+        "A local {} file is read by a files source of its path".format(reader, scheme, missing, kind),
+        code="STORAGE_URL_REFUSED",
+    )
+
+
+# The code of a database read that fails while its rows are read, and the step
+# the message names (the stream's failures are those of the execute step).
+_DATABASE_FAILURE = re.compile(r"(?:\b(parse|bind|optimize|lower|execute): )?\b(DATABASE_[A-Z0-9_]+): ")
+
+
+def _stream_failure(error: BaseException) -> KomiraError:
+    """The `KomiraError` of a stream that failed while it was read: the
+    engine's message unchanged, with the `code` and `step` of a database
+    read's failure (`DATABASE_VALUE_TYPE_MISMATCH`, ...); any other failure
+    has neither."""
+    text = str(error)
+    found = _DATABASE_FAILURE.search(text)
+    if found is None:
+        return KomiraError(text)
+    step = found.group(1) or "execute"
+    return error_class(-3, found.group(2), step)(text, code=found.group(2), step=step)
 
 
 class Result:
@@ -691,7 +816,7 @@ class Result:
         try:
             return reader.read_all()
         except _arrow.stream_errors() as e:
-            raise KomiraError(str(e)) from e
+            raise _stream_failure(e) from e
         finally:
             reader.close()
 

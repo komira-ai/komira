@@ -1,0 +1,47 @@
+# The definitions scip_mojo writes for structs.mojo, written by hand, one per line
+# in file order: the form, the line:column of the name (1-based; the column
+# counts UTF-8 bytes), the kind, the symbol id and the enclosing symbol id.
+struct-plain	4:8	Struct	scip-mojo . . . corpus/structs/Empty#	scip-mojo . . . corpus/structs/
+struct-decorated-conforming	9:8	Struct	scip-mojo . . . corpus/structs/Point#	scip-mojo . . . corpus/structs/
+field	12:9	Field	scip-mojo . . . corpus/structs/Point#x.	scip-mojo . . . corpus/structs/Point#
+field	14:9	Field	scip-mojo . . . corpus/structs/Point#y.	scip-mojo . . . corpus/structs/Point#
+comptime-member	16:14	Constant	scip-mojo . . . corpus/structs/Point#ORIGIN_X.	scip-mojo . . . corpus/structs/Point#
+comptime-member-parametric	17:14	Constant	scip-mojo . . . corpus/structs/Point#Scaled.	scip-mojo . . . corpus/structs/Point#
+param-compile-time	17:21	TypeParameter	local Point$Scaled$k	scip-mojo . . . corpus/structs/Point#Scaled.
+method	19:9	Method	scip-mojo . . . corpus/structs/Point#norm().	scip-mojo . . . corpus/structs/Point#
+param-self	19:14	SelfParameter	local Point$norm$self	scip-mojo . . . corpus/structs/Point#norm().
+method	23:9	Method	scip-mojo . . . corpus/structs/Point#shifted().	scip-mojo . . . corpus/structs/Point#
+param-self	23:17	SelfParameter	local Point$shifted$self	scip-mojo . . . corpus/structs/Point#shifted().
+param-plain	23:23	Parameter	local Point$shifted$dx	scip-mojo . . . corpus/structs/Point#shifted().
+local-var	24:13	Variable	local Point$shifted$p	scip-mojo . . . corpus/structs/Point#shifted().
+method-static	29:9	StaticMethod	scip-mojo . . . corpus/structs/Point#origin().	scip-mojo . . . corpus/structs/Point#
+struct-parametric-multi-line	33:8	Struct	scip-mojo . . . corpus/structs/Buffer#	scip-mojo . . . corpus/structs/
+param-compile-time	33:15	TypeParameter	local Buffer$T	scip-mojo . . . corpus/structs/Buffer#
+param-after-infer-only	33:42	TypeParameter	local Buffer$capacity	scip-mojo . . . corpus/structs/Buffer#
+field-parametric-type	37:9	Field	scip-mojo . . . corpus/structs/Buffer#items.	scip-mojo . . . corpus/structs/Buffer#
+method-init	39:9	Constructor	scip-mojo . . . corpus/structs/Buffer#__init__().	scip-mojo . . . corpus/structs/Buffer#
+param-self-out	39:22	SelfParameter	local Buffer$__init__$self	scip-mojo . . . corpus/structs/Buffer#__init__().
+method-init-implicit	43:9	Constructor	scip-mojo . . . corpus/structs/Buffer#__init__(+1).	scip-mojo . . . corpus/structs/Buffer#
+param-self-out	43:22	SelfParameter	local Buffer$__init__+1$self	scip-mojo . . . corpus/structs/Buffer#__init__(+1).
+param-plain	43:28	Parameter	local Buffer$__init__+1$value	scip-mojo . . . corpus/structs/Buffer#__init__(+1).
+method-init-copy	46:9	Constructor	scip-mojo . . . corpus/structs/Buffer#__init__(+2).	scip-mojo . . . corpus/structs/Buffer#
+param-self-out	46:22	SelfParameter	local Buffer$__init__+2$self	scip-mojo . . . corpus/structs/Buffer#__init__(+2).
+param-keyword-only	46:31	Parameter	local Buffer$__init__+2$copy	scip-mojo . . . corpus/structs/Buffer#__init__(+2).
+method-init-move	49:9	Constructor	scip-mojo . . . corpus/structs/Buffer#__init__(+3).	scip-mojo . . . corpus/structs/Buffer#
+param-self-out	49:22	SelfParameter	local Buffer$__init__+3$self	scip-mojo . . . corpus/structs/Buffer#__init__(+3).
+param-convention-deinit	49:38	Parameter	local Buffer$__init__+3$move	scip-mojo . . . corpus/structs/Buffer#__init__(+3).
+method-deinit	52:9	Method	scip-mojo . . . corpus/structs/Buffer#__deinit__().	scip-mojo . . . corpus/structs/Buffer#
+param-self-deinit	52:27	SelfParameter	local Buffer$__deinit__$self	scip-mojo . . . corpus/structs/Buffer#__deinit__().
+method-dunder	55:9	Method	scip-mojo . . . corpus/structs/Buffer#__len__().	scip-mojo . . . corpus/structs/Buffer#
+param-self	55:17	SelfParameter	local Buffer$__len__$self	scip-mojo . . . corpus/structs/Buffer#__len__().
+method-ref-return	58:9	Method	scip-mojo . . . corpus/structs/Buffer#at().	scip-mojo . . . corpus/structs/Buffer#
+param-self-ref	58:16	SelfParameter	local Buffer$at$self	scip-mojo . . . corpus/structs/Buffer#at().
+param-plain	58:22	Parameter	local Buffer$at$i	scip-mojo . . . corpus/structs/Buffer#at().
+method-compile-time-params	61:9	Method	scip-mojo . . . corpus/structs/Buffer#push().	scip-mojo . . . corpus/structs/Buffer#
+param-compile-time	61:14	TypeParameter	local Buffer$push$n	scip-mojo . . . corpus/structs/Buffer#push().
+param-self-mut	61:26	SelfParameter	local Buffer$push$self	scip-mojo . . . corpus/structs/Buffer#push().
+param-convention-var	61:36	Parameter	local Buffer$push$value	scip-mojo . . . corpus/structs/Buffer#push().
+struct-conditional-conformance	65:8	Struct	scip-mojo . . . corpus/structs/Conditional#	scip-mojo . . . corpus/structs/
+param-compile-time	65:20	TypeParameter	local Conditional$T	scip-mojo . . . corpus/structs/Conditional#
+method-same-line-body	66:9	Method	scip-mojo . . . corpus/structs/Conditional#get().	scip-mojo . . . corpus/structs/Conditional#
+param-self	66:13	SelfParameter	local Conditional$get$self	scip-mojo . . . corpus/structs/Conditional#get().

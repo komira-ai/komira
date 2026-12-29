@@ -21,6 +21,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 
 import type { ArrowAddon } from "./arrow_import.ts";
+import type { Definition } from "./credentials.ts";
 import { isFile, libraryPath, type Host } from "./cpu.ts";
 import { KomiraError, LibraryLoadError, errorClass, stepOf } from "./errors.ts";
 import { ADDON, NATIVE, defaultHost, platformPackage, platformPackageDir } from "./platform.ts";
@@ -41,8 +42,41 @@ export interface Addon extends ArrowAddon {
   freeSession(session: Handle): Promise<void>;
   /** Runs on the session's own thread; the Promise rejects with the call's status. */
   registerParquet(session: Handle, name: string, path: string): Promise<void>;
+  /**
+   * On the session's thread: seals `credential` (komira_credential_add, _set
+   * for each field, _seal) unless it is null, then komira_add_sql_binding of
+   * `source`, the WireBoundSource bytes. The Promise rejects with the status
+   * of the first call that failed.
+   */
+  addSqlBinding(session: Handle, name: string, source: Uint8Array, credential: Definition | null): Promise<void>;
+  /**
+   * On the session's thread, as one call: seals `credential` and binds
+   * `source` as addSqlBinding does, then komira_bound_source (ABI 1.15) of
+   * `name`: the `WireParquetSource` bytes a scan names what it bound by.
+   */
+  bindSource(session: Handle, name: string, source: Uint8Array, credential: Definition | null): Promise<Uint8Array>;
   /** komira_sql_stream on the session's thread, its stream drained there: a result the Arrow calls read. */
   sql(session: Handle, query: string): Promise<object>;
+  /** komira_parquet_schema: the `WireSchema` bytes of the Parquet file at `path`. */
+  parquetSchema(session: Handle, path: string): Promise<Uint8Array>;
+  /** komira_parquet_source (ABI 1.11): the `WireParquetSource` bytes of the files `path` names, in the `KOMIRA_HIVE_*` mode `hive`. */
+  parquetSource(session: Handle, path: string, hive: number): Promise<Uint8Array>;
+  /** komira_csv_binding: the `WireScanBinding` bytes of a CSV file; `delimiter` is a byte. */
+  csvBinding(session: Handle, path: string, delimiter: number, hasHeader: boolean, allVarchar: boolean): Promise<Uint8Array>;
+  /** komira_json_binding: the `WireScanBinding` bytes of a newline-delimited JSON file. */
+  jsonBinding(session: Handle, path: string): Promise<Uint8Array>;
+  /** komira_plan_stream (ABI 1.8): the plan bytes run, the stream drained, as `sql`'s result. */
+  planStream(session: Handle, plan: Uint8Array): Promise<object>;
+  /**
+   * komira_plan_stream_run (ABI 1.12): the plan run under a run handle that
+   * `signal` cancels and whose progress `onProgress` is given, as `sql`'s result.
+   */
+  planStreamRun(
+    session: Handle,
+    plan: Uint8Array,
+    signal: AbortSignal | null,
+    onProgress: ((done: number, total: number) => void) | null,
+  ): Promise<object>;
   sessionStats(): { created: number; freed: number };
 }
 

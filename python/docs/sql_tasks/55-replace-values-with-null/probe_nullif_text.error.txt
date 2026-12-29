@@ -1,0 +1,1 @@
+bind: SQL not supported: nullif() over a STRING operand. Its THEN arm is a typed NULL and this IR has no string-typed NULL literal (`ScalarValue.null` takes a DType, and the engine's scalar broadcast, `broadcast_scalar` in column_kernels, builds an all-NULL column for float64 and int64 only), so there is no value to return for the matching rows. The numeric form is served.

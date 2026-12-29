@@ -1,0 +1,46 @@
+# komira's skill: its text, skill.md, written by hand, and docs.toml, the manifest of the docs tools of buildrules (docs.toml says why
+# they sit here).
+load("@buildrules//rules/docs:defs.bzl", "docs_site")
+load("@buildrules//rules/zig:zig.bzl", "zig_test")
+load("@komira//tools/build/lint:doc_tree.bzl", "package_docs")
+load("@komira//tools/build/skill_links:defs.bzl", "skill_in_dist")
+
+# The package's doc_tree (tools/build/lint/doc_tree.bzl): buildrules' rules do not declare it.
+package_docs()
+
+# The text, for the check of its links, which sits beside the tested examples it links (python/docs/tasks/BUCK,
+# `:skill_examples_link_existing_tested_files`): only a target of the Python surface may depend on their runs
+# (//:python_closure, tests/python_closure_allowlist.bzl), so nothing in this package does.
+export_file(
+    name = "skill.md",
+    visibility = ["//python/docs/tasks:"],
+)
+
+# No byte of a link of skill.md can change and still pass that check (skill_one_byte_edit_test.zig).
+zig_test(
+    name = "skill_one_byte_edit_fails",
+    src = "skill_one_byte_edit_test.zig",
+    imports = ["skill.md"],
+    deps = ["//tools/build/skill_links:skill_links_lib"],
+    zig = "buildrules//rules/pins:zig_next",
+)
+
+# The site of the skill (buildrules' rules/docs/README.md, "docs_site"): `:docs_manifest` holds docs.toml to skill.md,
+# `:docs_links` every link and anchor of it, `:docs_skill` assembles the bundle an agent installs (`skillbundle assemble`: SKILL.md
+# with its front matter from docs.toml's `[skill]`, and its tarball), and `:docs` renders the site with that bundle under skills/,
+# into buck-out only. skill.md holds no code block: the programs it shows are the examples it links, and the check of those links
+# is a root of the pull request's check of its own.
+docs_site(
+    name = "docs",
+    manifest = "docs.toml",
+    pages = ["skill.md"],
+    skill = True,
+)
+
+# The site's skills/ is the bundle `:docs_skill` wrote, byte for byte, its SKILL.md and tarball among them (tools/build/skill_links).
+skill_in_dist(
+    name = "bundle_skill_md_equals_dist",
+    dist = ":docs",
+    bundle = ":docs_skill",
+    skill = "komira",
+)

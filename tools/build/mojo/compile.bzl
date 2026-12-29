@@ -160,7 +160,7 @@ def komira_main(
     return __wrap_and_execute_raising_main[_komira_program_main](argc, argv)
 """
 
-def _build_executable(ctx, tc, out_path, srcs, main, closure_tsets, opt_level, category, identifier, c_link, shared = False, abi_lib = False, link_extra = None, debug_link = None, defines = [], levels = None, emit_object = False, link_head = None, src_prefix = ""):
+def _build_executable(ctx, tc, out_path, srcs, main, closure_tsets, opt_level, category, identifier, c_link, shared = False, abi_lib = False, link_extra = None, debug_link = None, defines = [], levels = None, emit_object = False, link_head = None, src_prefix = "", define_record = None):
     """`mojo build` of `main` (one of `srcs`) against the packages in closure_tsets, linking c_link.
 
     Reads only `ctx.actions` and `ctx.label`, so a dynamic action passes
@@ -187,6 +187,10 @@ def _build_executable(ctx, tc, out_path, srcs, main, closure_tsets, opt_level, c
 
     `defines`: `-D` arguments from defines.bzl's define_args, after
     `--target-cpu`; none are written when it is empty. `levels`: see opt_level.bzl.
+    `define_record` (a dict), when given, records the `-D` text this compile
+    puts on its command line under its category, as `levels` records the
+    level (runs_on.bzl's MojoDefinesInfo); like `levels`, it is the one
+    thing besides `ctx.actions` and `ctx.label` this function touches.
 
     With `emit_object`, emits the program's object file instead (`--emit
     object`), linked to nothing: every `external_call` the program reaches
@@ -197,6 +201,11 @@ def _build_executable(ctx, tc, out_path, srcs, main, closure_tsets, opt_level, c
     the cell root: readme.bzl's readme_file_test).
     """
     opt_args = opt_level_args(ctx.label, opt_level, category, levels)
+    if define_record != None:
+        seen = define_record.setdefault(category, [])
+        text = " ".join(defines)
+        if text not in seen:
+            seen.append(text)
     mapping = {src_prefix + s.short_path: s for s in srcs}
     entry = src_prefix + main.short_path
     if shared and abi_lib:

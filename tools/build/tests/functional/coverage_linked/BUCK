@@ -1,0 +1,86 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library", "mojo_shared_lib")
+load("@tests//functional/coverage:defs.bzl", "cov_report_check")
+load(":defs.bzl", "linked_runs_cases")
+
+# The linked run of a test that loads a shared library
+# (tools/build/mojo/coverage_linked.bzl), over a stand-in for libkomira:
+#
+#   low:covlow   the lower library, one of its sources generated
+#   top:covtop   over covlow
+#   :covduo      a mojo_shared_lib of two exports over both; coverage builds
+#                forced
+#   :covload     opens covduo by its file name (`lib_dirs`) and calls one of its
+#                exports; coverage builds forced. It links :covaside, which
+#                covduo does not hold
+#
+# Each library is a package of its own, so a line's package is its library.
+_COV_LINK = "komira//tools/build/coverage/kcov:cov_link"
+
+mojo_shared_lib(
+    name = "covduo",
+    srcs = ["covduo_abi.mojo"],
+    coverage_debug = _COV_LINK,
+    coverage_gate = "komira//tools/build/coverage:cov_gate",
+    coverage_mode = "census",
+    deps = [
+        "//functional/coverage_linked/low:covlow",
+        "//functional/coverage_linked/top:covtop",
+    ],
+    exports = [
+        "duo_ran",
+        "duo_unrun",
+    ],
+    gate_srcs = ["tests/covduo_driver.mojo"],
+)
+
+mojo_library(
+    name = "covaside",
+    srcs = ["covaside/__init__.mojo"],
+    conda = False,
+    readme = False,
+)
+
+mojo_library(
+    name = "covload",
+    srcs = ["covload/__init__.mojo"],
+    conda = False,
+    coverage_debug = _COV_LINK,
+    deps = [":covaside"],
+    lib_dirs = [":covduo[mojo_host_dist]"],
+    readme = False,
+    test_srcs = [
+        "tests/test_load.mojo",
+        "tests/test_no_load.mojo",
+    ],
+)
+
+# test_load's linked run gives covlow the lines of low_ran run and those of
+# low_unrun not, covtop and covduo theirs, and names no line of covlow's
+# generated source, of covaside or of the standard library.
+cov_report_check(
+    name = "linked_report",
+    goldens = ["golden/linked_test_load.xml"],
+    mode = "golden",
+    reports = [":covload[coverage][linked][test_load]"],
+)
+
+# The same test's own run loads the shipped covduo and gives covload and the test
+# alone.
+cov_report_check(
+    name = "own_report",
+    goldens = ["golden/own_test_load.xml"],
+    mode = "golden",
+    reports = [":covload[coverage][tests][test_load]"],
+)
+
+# A test that never loads the library: a report of the test alone, not a failed run.
+cov_report_check(
+    name = "no_load_report",
+    goldens = ["golden/linked_test_no_load.xml"],
+    mode = "golden",
+    reports = [":covload[coverage][linked][test_no_load]"],
+)
+
+# Which loaders a change reaches and the records the census reads
+# (tools/build/coverage/linked_runs.bzl), at analysis.
+linked_runs_cases(name = "linked_runs_cases")

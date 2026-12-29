@@ -274,7 +274,7 @@ def test_cell_dictionary_field_reaches_the_fallback() raises:
         _ = format_table(batch)
     except e:
         raised = True
-        assert_true(String(e).find("mismatch") != -1, String(e))
+        assert_true("mismatch" in String(e), String(e))
     assert_true(raised, "a DICTIONARY field is not rendered")
 
 
@@ -308,7 +308,7 @@ def test_cell_float32_arm_reads_float64() raises:
         _ = format_table(batch)
     except e:
         raised = True
-        assert_true(String(e).find("mismatch") != -1, String(e))
+        assert_true("mismatch" in String(e), String(e))
     assert_true(raised, "a float32 cell read as float64 raises")
 
 
@@ -331,7 +331,7 @@ def test_cell_float32_field_over_float64_storage_is_refused() raises:
         _ = format_table(batch)
     except e:
         raised = True
-        assert_true(String(e).find("LAYOUT CONFLICT") != -1, String(e))
+        assert_true("LAYOUT CONFLICT" in String(e), String(e))
     assert_true(raised, "float64 storage under a FLOAT32 field is refused")
 
 

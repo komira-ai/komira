@@ -12,6 +12,9 @@
 # Rows:
 #   * test_a_capability_reveals_each_field_once: key_id and secret come back
 #     byte for byte, one store resolve per reveal.
+#   * test_a_password_credential_reveals_user_and_password_once: USER and
+#     PASSWORD each come back byte for byte, one store resolve per reveal,
+#     and a refusal on the credential holds neither value.
 #   * test_a_new_value_is_revealed_under_the_same_node: sealing a new secret
 #     keeps the field's node id and the capability reveals the new value.
 #   * test_a_node_the_session_never_bound_reveals_nothing: an unbound node
@@ -57,9 +60,13 @@ from komira_test_fake_s3 import FakeS3Connector
 from so import (
     KOMIRA_BIND_SESSION,
     KOMIRA_CRED_AWS_KEYS,
+    KOMIRA_CRED_PASSWORD,
     KOMIRA_FIELD_KEY_ID,
+    KOMIRA_FIELD_PASSWORD,
     KOMIRA_FIELD_SECRET,
     KOMIRA_FIELD_SESSION_TOKEN,
+    KOMIRA_FIELD_TOKEN,
+    KOMIRA_FIELD_USER,
     SessionCredentials,
     SessionSecretStore,
 )
@@ -175,6 +182,25 @@ def test_a_capability_reveals_each_field_once() raises:
     assert_equal(_reveal(c, "raw-etl", KOMIRA_FIELD_KEY_ID), _RIGHT_KEY)
     assert_equal(_reveal(c, "raw-etl", KOMIRA_FIELD_SECRET), _SECRET)
     assert_equal(probe.resolve_count(), 2, "one store resolve per reveal")
+
+
+def test_a_password_credential_reveals_user_and_password_once() raises:
+    var c = SessionCredentials()
+    var id = c.add(KOMIRA_CRED_PASSWORD, "pg-main")
+    c.set(id, KOMIRA_FIELD_USER, "app-user".as_bytes())
+    c.set(id, KOMIRA_FIELD_PASSWORD, "pw-s3cret".as_bytes())
+    c.seal(id, KOMIRA_BIND_SESSION)
+    var probe = c.secret_store()
+    assert_equal(_reveal(c, "pg-main", KOMIRA_FIELD_USER), "app-user")
+    assert_equal(_reveal(c, "pg-main", KOMIRA_FIELD_PASSWORD), "pw-s3cret")
+    assert_equal(probe.resolve_count(), 2, "one store resolve per reveal")
+    var again = c.add(KOMIRA_CRED_PASSWORD, "pg-main")
+    var message = String("")
+    try:
+        c.set(again, KOMIRA_FIELD_TOKEN, "pw-s3cret".as_bytes())
+    except e:
+        message = String(e)
+    assert_equal(message, "CREDENTIALS_INVALID: set credential=pg-main: Password has no token=")
 
 
 def test_a_new_value_is_revealed_under_the_same_node() raises:

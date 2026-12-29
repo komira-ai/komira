@@ -212,15 +212,15 @@ def _read_epoch_union(
     r: Int64,
     n_prod: Int,
 ) raises -> List[List[UInt8]]:
-    var union = List[List[UInt8]]()
+    var union_payloads = List[List[UInt8]]()
     for p in range(Int(r)):
         var body = read_shuffle_partition(
             store, sid, epoch, Int64(p), _expected_set(n_prod)
         )
         var payloads = decode_partition_payloads(body)
         for k in range(len(payloads)):
-            union.append(payloads[k].copy())
-    return union^
+            union_payloads.append(payloads[k].copy())
+    return union_payloads^
 
 
 # =============================================================================

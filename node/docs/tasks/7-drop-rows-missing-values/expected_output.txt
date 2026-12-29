@@ -1,0 +1,9 @@
+id	name	score	city
+1	Ana	9.5	Oslo
+id	name	score	city
+1	Ana	9.5	Oslo
+3	NULL	7	NULL
+id
+1
+2
+3

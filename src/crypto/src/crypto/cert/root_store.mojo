@@ -8,6 +8,9 @@
 #
 # # Public surface
 #
+#   * `mozilla_root_ders() raises -> List[List[UInt8]]`
+#       The trusted roots as DER, the bytes a TLS library is given.
+#
 #   * `mozilla_root_store() raises -> List[X509Certificate]`
 #       Parses and returns the 10 trusted roots.
 #
@@ -57,12 +60,37 @@ from crypto.cert.root_store_data import (
 )
 
 
+def mozilla_root_ders() raises -> List[List[UInt8]]:
+    """The hand-selected Mozilla CA trust list as DER, one entry per root,
+    in the order `mozilla_root_store` parses them.
+
+    These are the bytes a TLS library takes as its trust anchors: the HTTP
+    client's bundled trust gives them to s2n, so a dial trusts these roots and
+    never the host's own store.
+
+    Raises if any vendored hex fails to decode (would indicate corruption in
+    the generated data file).
+    """
+    var ders = List[List[UInt8]]()
+    ders.append(_root_isrg_root_x1_der())
+    ders.append(_root_isrg_root_x2_der())
+    ders.append(_root_digicert_global_root_ca_der())
+    ders.append(_root_digicert_global_root_g2_der())
+    ders.append(_root_amazon_root_ca_1_der())
+    ders.append(_root_usertrust_rsa_der())
+    ders.append(_root_usertrust_ecc_der())
+    ders.append(_root_gts_root_r1_der())
+    ders.append(_root_microsoft_rsa_2017_der())
+    ders.append(_root_globalsign_root_r6_der())
+    return ders^
+
+
 def mozilla_root_store() raises -> List[X509Certificate]:
     """Returns the hand-selected 10-root Mozilla CA trust list.
 
-    Each root is parsed at call time from its vendored DER bytes via
-    `x509_parse_certificate`. The vendored DERs are extracted from
-    curl's `cacert.pem` (Mozilla source).
+    Each root is parsed at call time from its vendored DER bytes
+    (`mozilla_root_ders`) via `x509_parse_certificate`. The vendored DERs are
+    extracted from curl's `cacert.pem` (Mozilla source).
 
     Cost: ~3-5 ms cold (10 DER parses; each ~1 KB). Production callers
     should build the store ONCE at server startup and pass it to the
@@ -71,17 +99,10 @@ def mozilla_root_store() raises -> List[X509Certificate]:
     Raises if any vendored DER fails to parse (would indicate
     corruption in the generated data file).
     """
+    var ders = mozilla_root_ders()
     var roots = List[X509Certificate]()
-    roots.append(x509_parse_certificate(Span(_root_isrg_root_x1_der())))
-    roots.append(x509_parse_certificate(Span(_root_isrg_root_x2_der())))
-    roots.append(x509_parse_certificate(Span(_root_digicert_global_root_ca_der())))
-    roots.append(x509_parse_certificate(Span(_root_digicert_global_root_g2_der())))
-    roots.append(x509_parse_certificate(Span(_root_amazon_root_ca_1_der())))
-    roots.append(x509_parse_certificate(Span(_root_usertrust_rsa_der())))
-    roots.append(x509_parse_certificate(Span(_root_usertrust_ecc_der())))
-    roots.append(x509_parse_certificate(Span(_root_gts_root_r1_der())))
-    roots.append(x509_parse_certificate(Span(_root_microsoft_rsa_2017_der())))
-    roots.append(x509_parse_certificate(Span(_root_globalsign_root_r6_der())))
+    for i in range(len(ders)):
+        roots.append(x509_parse_certificate(Span(ders[i])))
     return roots^
 
 

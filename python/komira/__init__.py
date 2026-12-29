@@ -1,15 +1,19 @@
 """komira: SQL over local files, with libkomira, the komira query engine, in process.
 
 This is an early release: a `Session` registers Parquet, CSV and
-newline-delimited JSON files, and frames and Arrow data in memory
+JSON files (one object per line, or one array of records), and frames and Arrow data in memory
 (`Session.register`), and runs SQL over them, and each `Result` reads
 as Arrow (pyarrow). `Session.add_sql_binding` binds a SQL name to a
 `files` source: Parquet objects of `s3://` or Azure, read with a named
 credential (`AwsKeys`, `AzureKey`, `AzureSas`, ...). The pandas-shaped `DataFrame` reads the same files
-(`read_parquet`, `read_csv`, `read_json`), groups and reduces them
+(`read_parquet`, `read_csv`, `read_json`, `read_feather`), reads a SQLite file by
+`sqlite:` connection string and a Postgres table or query by `postgresql:`
+connection string (`read_sql`, `read_sql_query`, `read_sql_table`; the
+password is sealed as a session credential and never enters the plan), groups and reduces them
 (`groupby`, `agg`), stacks frames (`concat`), melts wide columns into long
-rows (`melt`), and builds a plan that runs, with no SQL, at
-`materialize()` (docs/design/dataframe_surface.md). The public names
+rows (`melt`), reads integers and text as timestamps (`to_datetime`), and builds a plan that runs, with no SQL, at
+`materialize()` (docs/design/dataframe_surface.md). `read_orc` reads
+an ORC file into a frame as well. The public names
 are exactly `__all__`; every other module is private
 (docs/design/python_package.md). Importing the package does not load the
 library: the first `Session()`, reader or `abi_version()` does. A name the
@@ -26,11 +30,14 @@ configures logging.
 import logging as _logging
 from importlib import metadata as _metadata
 
-from . import _native
-from ._credentials import AMBIENT, ANONYMOUS, AwsKeys, AwsProfile, AzureKey, AzureSas, GcpServiceAccount, GcpToken
+from . import _credentials, _native
+from ._credentials import AwsKeys, AwsProfile, AzureKey, AzureSas, GcpServiceAccount, GcpToken
+from ._cut import cut
+from ._db import read_sql, read_sql_query, read_sql_table
 from ._errors import (
     BindError,
     CredentialsError,
+    DatabaseError,
     KomiraError,
     LibraryLoadError,
     MemoryLimitError,
@@ -39,17 +46,29 @@ from ._errors import (
     UnsupportedCpuError,
     UnsupportedOperation,
 )
-from ._frame import DataFrame, concat, melt, read_csv, read_json, read_parquet
+from ._frame import DataFrame, concat, melt, pivot_table, read_csv, read_feather, read_json, read_parquet
 from ._groupby import GroupBy
+from ._orc import read_orc
+from ._pivot import crosstab
 from ._refusals import MODULE as _MODULE_REFUSALS
 from ._refusals import refused as _refused
 from ._series import Series
+from ._series_dates import to_datetime
 from ._session import Result, Session
 from ._sources import files
 
 _logging.getLogger("komira").addHandler(_logging.NullHandler())
 
+#: The built-in credential of whatever identity runs the plan: locally, the
+#: process's own, through the AWS and Google provider chains when a source
+#: naming it is first read.
+AMBIENT = _credentials.AMBIENT
+
+#: The built-in credential of no identity: requests are not signed.
+ANONYMOUS = _credentials.ANONYMOUS
+
 try:
+    #: The version of the installed distribution, `0.1.<N>` for a release.
     __version__: str = _metadata.version("komira")
 except _metadata.PackageNotFoundError:
     # Run from a source tree, with no installed distribution.
@@ -80,6 +99,7 @@ __all__ = [
     "BindError",
     "CredentialsError",
     "DataFrame",
+    "DatabaseError",
     "GcpServiceAccount",
     "GcpToken",
     "GroupBy",
@@ -96,9 +116,18 @@ __all__ = [
     "__version__",
     "abi_version",
     "concat",
+    "crosstab",
+    "cut",
     "files",
     "melt",
+    "pivot_table",
     "read_csv",
+    "read_feather",
     "read_json",
+    "read_orc",
     "read_parquet",
+    "read_sql",
+    "read_sql_query",
+    "read_sql_table",
+    "to_datetime",
 ]

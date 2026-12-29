@@ -2,7 +2,9 @@
 # oauth/token_wire.mojo: the token endpoint's wire for the
 #   `client_credentials` grant (RFC 6749 section 4.4) with `private_key_jwt`
 #   client authentication (RFC 7521 section 4.2, RFC 7523 section 2.2) and a
-#   `resource` (RFC 8707): the request, the answer and the error answer.
+#   `resource` (RFC 8707): the request, the answer and the error answer,
+#   whose codes include those of the device authorization grant (RFC 8628
+#   section 3.5).
 # =============================================================================
 #
 # REQUEST. `ClientCredentialsRequest.form()` writes, in this order,
@@ -45,9 +47,9 @@
 #
 # ERROR. `render_oauth_error(code)` writes `{"error":"<code>"}` with no
 # description. `oauth_error_code(body)` reads one for a message and never
-# raises: the code when `error` is a string among `oauth_error_codes()`,
-# `"not a known code"` for another string, and "" otherwise. No other byte
-# of the body is ever returned.
+# raises: the code when `error` is a string among `oauth_error_codes()` or
+# `oauth_device_error_codes()`, `"not a known code"` for another string, and
+# "" otherwise. No other byte of the body is ever returned.
 #
 # ENCAPSULATION: `String` in and out. No pointer crosses this file's API.
 # =============================================================================
@@ -95,10 +97,17 @@ comptime OAUTH_ERROR_UNSUPPORTED_GRANT_TYPE: String = "unsupported_grant_type"
 comptime OAUTH_ERROR_INVALID_SCOPE: String = "invalid_scope"
 comptime OAUTH_ERROR_INVALID_TARGET: String = "invalid_target"
 
+# The token endpoint's answers to a device that polls (RFC 8628 section 3.5).
+comptime OAUTH_ERROR_AUTHORIZATION_PENDING: String = "authorization_pending"
+comptime OAUTH_ERROR_SLOW_DOWN: String = "slow_down"
+comptime OAUTH_ERROR_ACCESS_DENIED: String = "access_denied"
+comptime OAUTH_ERROR_EXPIRED_TOKEN: String = "expired_token"
+
 
 def oauth_error_codes() -> List[String]:
     """The error codes of RFC 6749 section 5.2 and `invalid_target` (RFC
-    8707 section 2): the only codes this package writes or repeats."""
+    8707 section 2). With `oauth_device_error_codes()`, the only codes this
+    package repeats."""
     var out = List[String]()
     out.append(OAUTH_ERROR_INVALID_REQUEST)
     out.append(OAUTH_ERROR_INVALID_CLIENT)
@@ -107,6 +116,18 @@ def oauth_error_codes() -> List[String]:
     out.append(OAUTH_ERROR_UNSUPPORTED_GRANT_TYPE)
     out.append(OAUTH_ERROR_INVALID_SCOPE)
     out.append(OAUTH_ERROR_INVALID_TARGET)
+    return out^
+
+
+def oauth_device_error_codes() -> List[String]:
+    """The error codes a token endpoint answers a polling device with (RFC
+    8628 section 3.5), in the RFC's order. With `oauth_error_codes()`, the
+    only codes this package repeats."""
+    var out = List[String]()
+    out.append(OAUTH_ERROR_AUTHORIZATION_PENDING)
+    out.append(OAUTH_ERROR_SLOW_DOWN)
+    out.append(OAUTH_ERROR_ACCESS_DENIED)
+    out.append(OAUTH_ERROR_EXPIRED_TOKEN)
     return out^
 
 
@@ -331,6 +352,7 @@ def oauth_error_code(body: String) -> String:
             return String("")
         var code = obj.children[at].text.copy()
         var known = oauth_error_codes()
+        known.extend(oauth_device_error_codes())
         for i in range(len(known)):
             if known[i] == code:
                 return code^

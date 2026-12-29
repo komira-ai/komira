@@ -1,0 +1,74 @@
+load("@komira//node:task_examples.bzl", "npm_sql_tasks")
+
+# The TypeScript form of the SQL common-task examples
+# (docs/design/task_examples_languages.md, section 4): the lines the SQL pages
+# show, and the run of the SQL tree (python/docs/sql_tasks) by them.
+
+# The few lines of the package's own `sql()` that run an example.sql, kept once
+# for the whole SQL tree. The SQL pages show this file (the `:pages` check of
+# python/docs/sql_tasks is given it), and the Node run below executes exactly it.
+export_file(
+    name = "run_sql.ts",
+    src = "run_sql.ts",
+    visibility = ["komira//python/docs/sql_tasks:"],
+)
+
+# Every SQL task of the tree, in one run: the package's tarball and the platform
+# package installed into an empty project (an ES module, which the top-level
+# `await` needs) by the pinned npm with the pinned apache-arrow and nothing else,
+# no network, run_sql.ts type-checked there under strict with the pinned
+# TypeScript, then each folder's example.sql, and each probe_<name>.sql, run by
+# it under the pinned Node.js 24 from a new empty directory, the output held to
+# expected_output.txt byte for byte and a probe to the line of its
+# probe_<name>.error.txt (tools/build/node_tools, `run-task-example`). The tree
+# is the filegroup of the .sql and .txt files, which holds no .py file.
+npm_sql_tasks(
+    name = "sql_tasks",
+    tree = "komira//python/docs/sql_tasks:node_tree",
+    run = ":run_sql.ts",
+    display = "python/docs/sql_tasks",
+    run_display = "node/docs",
+)
+
+_TASK = "75-join-value-falls-two-bounds"
+
+_DIR = "python/docs/sql_tasks/" + _TASK + "/"
+
+# A statement that selects a boolean: Python prints it `True` and JavaScript
+# `true`, and the expected output holds Python's. The run must fail naming that
+# line (a SQL example selects only integers and strings).
+filegroup(
+    name = "tree_output_differs",
+    srcs = {
+        _TASK + "/example.sql": "komira//node:tests/fixtures/sql_boolean_example.sql",
+        _TASK + "/expected_output.txt": "komira//node:tests/fixtures/sql_boolean_expected_output.txt",
+    },
+)
+
+npm_sql_tasks(
+    name = "refuses_sql_output_that_differs",
+    tree = ":tree_output_differs",
+    run = ":run_sql.ts",
+    display = "python/docs/sql_tasks",
+    run_display = "node/docs",
+    expect_failure = _DIR + "expected_output.txt:2: expected \"True\", printed \"true\"",
+)
+
+# Rank 75's example held to an expected output that differs in its second line:
+# it must fail, naming the task and that line.
+filegroup(
+    name = "tree_wrong_expected_output",
+    srcs = {
+        _TASK + "/example.sql": "komira//python/docs/sql_tasks:" + _TASK + "/example.sql",
+        _TASK + "/expected_output.txt": "komira//node:tests/fixtures/sql_wrong_expected_output.txt",
+    },
+)
+
+npm_sql_tasks(
+    name = "refuses_sql_wrong_expected_output",
+    tree = ":tree_wrong_expected_output",
+    run = ":run_sql.ts",
+    display = "python/docs/sql_tasks",
+    run_display = "node/docs",
+    expect_failure = _DIR + "expected_output.txt:2: expected \"6\", printed \"5\"",
+)

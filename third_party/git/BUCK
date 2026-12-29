@@ -149,8 +149,7 @@ git_tool(
         ":shell_lint",
     ],
     dist = ":git_dist",
-    visibility = [
-        "//src/tests/conformance/...",
-        "//tools/build/bisect/...",
-    ],
+    # Any test that needs a real git (README.md), here or in a repository that
+    # uses komira as a cell.
+    visibility = ["PUBLIC"],
 )

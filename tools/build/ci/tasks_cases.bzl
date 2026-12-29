@@ -17,14 +17,28 @@ them (nothing builds them) and hold:
   - the one row: each tree's only root is its `:examples`;
   - what the row builds: every task directory and probe of each tree, the added
     one too, has its own target named after it, and `:examples` reaches it;
-  - the real package: its roots are `:examples` and the targets that do not
-    change with the tree (the pages check and the four refusals), and its
-    aggregate reaches every task directory's target.
+  - the real package: its roots are the targets that do not change with the
+    tree (`:llms`, the site's text for machines, which depends on `:examples`
+    and the pages check `:pages` in their place; the other minors' runs;
+    `:frames_only`, which reads the examples that run as frames alone; the
+    refusals), and its aggregate reaches every task directory's target. The
+    docs site's held publish and its rebuild (`:docs_publish`, `:docs_repro`)
+    and the check of the links of komira's skill are roots of it as well;
+  - the macOS twins: the selector reaches the twins of the examples a change
+    reaches, and the row of EXCLUDED (`twins_pattern`) drops every one from the
+    Linux list;
+  - what a change selects, the selector (buildrules' `select`) over the `after`
+    tree: a change to one task directory's example selects that directory's
+    targets alone and the twin of that example; one to a directory with a probe
+    selects the example's and the probe's twins; a change to the wheel (the
+    placeholder every test installs) selects every twin; a change reaching no
+    example selects none.
 """
 
+load("@buildrules//rules/affected:defs.bzl", "make_graph", "select", "without_left_out")
 load(":ci_graph.bzl", "check_nodes", "closure", "roots")
 load(":roots.bzl", "root_files")
-load(":rules.bzl", "AGGREGATE", "EXCLUDED")
+load(":rules.bzl", "AGGREGATE", "EXCLUDED", "twins_pattern")
 
 TASKS_PACKAGE = "komira//python/docs/tasks"
 
@@ -33,17 +47,28 @@ _BEFORE = _FIXTURE + "/before"
 _AFTER = _FIXTURE + "/after"
 
 # The checks of each fixture tree: one target per task directory and per probe, and the aggregate.
-_BEFORE_CHECKS = ["1-a", "2-b", "2-b__probe_x", "examples"]
-_AFTER_CHECKS = ["1-a", "2-b", "2-b__probe_x", "3-c", "examples"]
+# Public, as is TASKS_REAL_ROOTS, for the data file of this script's buildrules-query twin
+# (tools/build/side_by_side/defs.bzl `twins_data`).
+TASK_TREE_BEFORE_CHECKS = ["1-a", "2-b", "2-b__probe_x", "examples"]
+TASK_TREE_AFTER_CHECKS = ["1-a", "2-b", "2-b__probe_x", "3-c", "examples"]
 
 # The roots of the real package that do not change with its tree (python/docs/tasks/BUCK).
-_REAL_ROOTS = [
-    "examples",
-    "pages",
+TASKS_REAL_ROOTS = [
+    "docs_publish",
+    "docs_repro",
+    "examples_py311",
+    "examples_py312",
+    "examples_py314",
+    "frames_only",
+    "llms",
+    "refuses_example_that_calls_sql",
+    "refuses_example_that_is_not_python",
     "refuses_example_that_raises",
+    "refuses_example_that_registers_a_table",
     "refuses_probe_that_runs",
     "refuses_probe_with_another_error",
     "refuses_wrong_expected_output",
+    "skill_examples_link_existing_tested_files",
 ]
 
 def _labels(package, names):
@@ -92,7 +117,7 @@ def task_tree_cases(ctx):
             out.append("tasks: the roots of {} are {}, wanted only {}:examples".format(package, roots(nodes), package))
 
     # every task directory and probe, the added one too, is a target named after it that the row builds
-    for package, nodes, names in [(_BEFORE, before, _BEFORE_CHECKS), (_AFTER, after, _AFTER_CHECKS)]:
+    for package, nodes, names in [(_BEFORE, before, TASK_TREE_BEFORE_CHECKS), (_AFTER, after, TASK_TREE_AFTER_CHECKS)]:
         if sorted(nodes.keys()) != _labels(package, names):
             out.append("tasks: the checks of {} are {}, wanted {}".format(package, sorted(nodes.keys()), _labels(package, names)))
         reached = closure(ctx, package + ":examples")
@@ -102,12 +127,17 @@ def task_tree_cases(ctx):
 
     # the real package: one row for its tasks, beside the targets that never change with the tree
     real = _without_doc_tree(check_nodes(ctx, [TASKS_PACKAGE + ":"], AGGREGATE.split(":")[0] + ":", [p for p, _ in EXCLUDED]))
-    if roots(real) != _labels(TASKS_PACKAGE, _REAL_ROOTS):
+    if roots(real) != _labels(TASKS_PACKAGE, TASKS_REAL_ROOTS):
         out.append("tasks: the roots of {} are {}, wanted {}: a task's target must be reached from :examples, not be a row of its own".format(
             TASKS_PACKAGE,
             roots(real),
-            _labels(TASKS_PACKAGE, _REAL_ROOTS),
+            _labels(TASKS_PACKAGE, TASKS_REAL_ROOTS),
         ))
+    # :examples and :pages are not roots of their own: the root :llms reaches both
+    via_llms = closure(ctx, TASKS_PACKAGE + ":llms")
+    unreached = [l for l in _labels(TASKS_PACKAGE, ["examples", "pages"]) if l not in via_llms]
+    if unreached:
+        out.append("tasks: {}:llms does not reach {}, which then is no root of the check set".format(TASKS_PACKAGE, ", ".join(unreached)))
     reached = closure(ctx, TASKS_PACKAGE + ":examples")
     per_task = [l for l in real.keys() if l.split(":")[1][0].isdigit()]
     if not per_task:
@@ -116,6 +146,8 @@ def task_tree_cases(ctx):
     if lost:
         out.append("tasks: {}:examples does not reach {}".format(TASKS_PACKAGE, ", ".join(lost)))
 
+    out += _twin_cases(ctx)
+
     # the comparison itself: a differing file is named, identical outputs name none
     if generated_files_differ({"a": ["x"], "b": ["y"]}, {"a": ["x"], "b": ["z"]}) != ["b"]:
         out.append("tasks: generated_files_differ must name the one file whose lines differ")
@@ -123,4 +155,42 @@ def task_tree_cases(ctx):
         out.append("tasks: generated_files_differ must name a file only one side has")
     if generated_files_differ(files_before, files_before) != []:
         out.append("tasks: generated_files_differ must find nothing between identical outputs")
+    return out
+
+# A package outside the examples, in the scope of the selection cases: a change to it reaches no
+# example (tools/build/ci/cases.bxl's fixture).
+_OTHER = "komira//tools/build/ci/fixture"
+_OTHER_PKG = "tools/build/ci/fixture/agg"
+
+def _linux_selection(ctx, g, package, changed):
+    """What the selector picks for a change to the files `changed`, over the graph `g`: its
+    targets, and those left after the row rules.bzl EXCLUDED holds for the real package."""
+    v = select(struct(widen = [], inert = []), changed, g, _OTHER_PKG)
+    kept = without_left_out(ctx, v.targets, [twins_pattern(package)])
+    return struct(targets = v.targets, kept = kept)
+
+def _twin_cases(ctx):
+    out = []
+
+    # what a change selects
+    g = make_graph(ctx, [_AFTER + ":", _OTHER + ":leaf", _OTHER + ":leaf_src"], "komira//" + _OTHER_PKG + ":")
+    tree = _AFTER.split("//")[1] + "/"
+    for name, changed, twins in [
+        ("one example changed selects exactly its twin", [tree + "3-c/expected_output.txt"], ["3-c"]),
+        ("a directory with a probe selects its example's and its probe's twins", [tree + "2-b/expected_output.txt"], ["2-b", "2-b__probe_x"]),
+        ("a probe changed selects its directory's twins", [tree + "2-b/probe_x.py"], ["2-b", "2-b__probe_x"]),
+        ("the wheel changed selects every twin", [tree + "placeholder_wheel.txt"], ["1-a", "2-b", "2-b__probe_x", "3-c"]),
+        ("a change that reaches no example selects no twin", ["tools/build/ci/fixture/leaf.txt"], []),
+    ]:
+        v = _linux_selection(ctx, g, _AFTER, changed)
+        want = _labels(_AFTER, [t + "_macos_arm64" for t in twins])
+        linux = sorted([t for t in v.targets if t.startswith(_AFTER + ":") and t.split(":")[1][0].isdigit() and not t.endswith("_macos_arm64") and not t.endswith("__files")])
+        # the selector reaches the twins themselves (uquery), and the row of EXCLUDED drops every one
+        raw = sorted([t for t in v.targets if t.endswith("_macos_arm64") and t != _AFTER + ":examples_macos_arm64"])
+        if raw != sorted(want):
+            out.append("tasks: {}: the selector reaches the twins {}, wanted {}".format(name, raw, sorted(want)))
+        if [t for t in v.kept if t.endswith("_macos_arm64")]:
+            out.append("tasks: {}: twins_pattern leaves {} in the Linux list".format(name, [t for t in v.kept if t.endswith("_macos_arm64")]))
+        if linux != _labels(_AFTER, twins):
+            out.append("tasks: {}: the selector reaches the examples {}, wanted {}".format(name, linux, _labels(_AFTER, twins)))
     return out

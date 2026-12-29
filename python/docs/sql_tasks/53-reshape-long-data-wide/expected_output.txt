@@ -1,0 +1,14 @@
+Count
+8
+name	q1	q2	q3
+Ana	10	20	30
+Bo	5	NULL	7
+Cy	1	4	NULL
+name	q1	q2	q3	q4
+Ana	10	20	30	NULL
+Bo	5	NULL	7	NULL
+Cy	1	6	NULL	NULL
+name	q1	q2	q3
+Ana	10	20	30
+Bo	5	NULL	7
+Cy	1	4	NULL

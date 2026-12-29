@@ -16,15 +16,34 @@ _NEGATIVE = ["tests//negative/node:"] if read_root_config("cells", "tests") else
 
 # The Node-API addon over libkomira, built with the pinned zig against the
 # headers of the pinned node. README.md says what it exposes and why it opens
-# the library with dlopen; arrow_import.c is its import of an Arrow C stream.
+# the library with dlopen; komira_addon.c says which of its C files holds
+# what, and arrow_import.c is its import of an Arrow C stream.
 # For the target platform's OS (`target_os`): ELF on Linux, and on macOS (the
 # macOS platform package) a Mach-O for the darwin-arm64 row, named
 # komira_addon.node on both.
 node_addon(
     name = "komira_addon",
-    srcs = ["komira_addon.c", "arrow_import.c"],
-    headers = ["arrow_c.h", "arrow_import.h"],
+    srcs = [
+        "arrow_import.c",
+        "credentials.c",
+        "komira_addon.c",
+        "plan_calls.c",
+        "session_thread.c",
+        "sources.c",
+    ],
+    headers = [
+        "arrow_c.h",
+        "arrow_import.h",
+        "komira_addon.h",
+    ],
     target_os = True,
+    # The TypeScript lane of the benchmark runner and the ts_polars tests
+    # stage the package as npm lays it out (node/bench_lane/BUCK,
+    # src/tests/e2e/ts_polars_e2e/BUCK).
+    visibility = [
+        "komira//node/bench_lane:",
+        "komira//src/tests/e2e/ts_polars_e2e:",
+    ],
 )
 
 # The same addon linked as the macOS platform package's Mach-O (the
@@ -35,8 +54,19 @@ node_addon(
 # request builds.
 node_addon(
     name = "komira_addon_macho",
-    srcs = ["komira_addon.c", "arrow_import.c"],
-    headers = ["arrow_c.h", "arrow_import.h"],
+    srcs = [
+        "arrow_import.c",
+        "credentials.c",
+        "komira_addon.c",
+        "plan_calls.c",
+        "session_thread.c",
+        "sources.c",
+    ],
+    headers = [
+        "arrow_c.h",
+        "arrow_import.h",
+        "komira_addon.h",
+    ],
     out = "komira_addon.node",
     zig_triple = row("darwin-arm64")["zig_triple"],
 )
@@ -49,9 +79,13 @@ configured_alias(
     name = "libkomira_linux_x86_64",
     actual = "komira//src/so:libkomira",
     platform = "komira//tools/build/platforms:linux-x86_64",
+    visibility = [
+        "komira//node/bench_lane:",
+        "komira//src/tests/e2e/ts_polars_e2e:",
+    ],
 )
 
-# libkomira with the Mojo runtime and its native owners in lib/ beside it: the
+# libkomira with the Mojo runtime in lib/ beside it: the
 # directory the tests hand to load().
 LIBKOMIRA = ":libkomira_linux_x86_64[runnable]"
 
@@ -102,6 +136,58 @@ c_shared_lib(
     out = "libkomira_fake_v1_7_no_codes.so",
 )
 
+# Stand-ins without a call of ABI 1.1 that every library has:
+# komira_csv_binding, and komira_json_binding.
+c_shared_lib(
+    name = "fake_no_csv_binding",
+    srcs = ["tests/fake_libkomira.c"],
+    copts = ["-DFAKE_OMIT_CSV_BINDING"],
+    out = "libkomira_fake_no_csv_binding.so",
+)
+
+c_shared_lib(
+    name = "fake_no_json_binding",
+    srcs = ["tests/fake_libkomira.c"],
+    copts = ["-DFAKE_OMIT_JSON_BINDING"],
+    out = "libkomira_fake_no_json_binding.so",
+)
+
+# Stand-ins (tests/fake_sql.c) whose ABI minor promises a call of a frame
+# they lack: 1.8 without komira_plan_stream, 1.11 without
+# komira_parquet_source, and 1.12 without komira_plan_stream_run.
+c_shared_lib(
+    name = "fake_v1_8_no_plan",
+    srcs = ["tests/fake_sql.c"],
+    headers = ["arrow_c.h"],
+    copts = ["-DFAKE_VERSION=1008", "-DFAKE_OMIT_PLAN_STREAM"],
+    out = "libkomira_fake_v1_8_no_plan.so",
+)
+
+c_shared_lib(
+    name = "fake_v1_11_no_source",
+    srcs = ["tests/fake_sql.c"],
+    headers = ["arrow_c.h"],
+    copts = ["-DFAKE_VERSION=1011", "-DFAKE_OMIT_PARQUET_SOURCE"],
+    out = "libkomira_fake_v1_11_no_source.so",
+)
+
+c_shared_lib(
+    name = "fake_v1_12_no_run",
+    srcs = ["tests/fake_sql.c"],
+    headers = ["arrow_c.h"],
+    copts = ["-DFAKE_VERSION=1012", "-DFAKE_OMIT_PLAN_STREAM_RUN"],
+    out = "libkomira_fake_v1_12_no_run.so",
+)
+
+# And 1.15 without komira_bound_source, which the stand-in never has.
+c_shared_lib(
+    name = "fake_v1_15_no_bound",
+    srcs = ["tests/fake_sql.c"],
+    headers = ["arrow_c.h"],
+    copts = ["-DFAKE_VERSION=1015"],
+    out = "libkomira_fake_v1_15_no_bound.so",
+)
+
 # A stand-in whose parquet_schema and plan_render results hold the capacity the
 # addon passed and the length the call reported.
 c_shared_lib(
@@ -121,11 +207,17 @@ node_binding_test(
         "libkomira": LIBKOMIRA,
         "fake/libkomira_fake_v2.so": ":fake_v2",
         "fake/libkomira_fake_v0.so": ":fake_v0",
+        "fake/libkomira_fake_no_csv_binding.so": ":fake_no_csv_binding",
+        "fake/libkomira_fake_no_json_binding.so": ":fake_no_json_binding",
         "fake/libkomira_fake_no_render.so": ":fake_no_render",
         "fake/libkomira_fake_v1_3_no_sql.so": ":fake_v1_3_no_sql",
         "fake/libkomira_fake_capacity.so": ":fake_capacity",
         "fake/libkomira_fake_v1_4_no_options.so": ":fake_v1_4_no_options",
         "fake/libkomira_fake_v1_7_no_codes.so": ":fake_v1_7_no_codes",
+        "fake/libkomira_fake_v1_8_no_plan.so": ":fake_v1_8_no_plan",
+        "fake/libkomira_fake_v1_11_no_source.so": ":fake_v1_11_no_source",
+        "fake/libkomira_fake_v1_12_no_run.so": ":fake_v1_12_no_run",
+        "fake/libkomira_fake_v1_15_no_bound.so": ":fake_v1_15_no_bound",
     },
 )
 
@@ -161,14 +253,40 @@ _DEVTOOLS = "//node/devtools:modules"
 
 _SRCS = [
     "src/arrow_import.ts",
+    "src/casts.ts",
+    "src/cloud_options.ts",
+    "src/conditional.ts",
     "src/cpu.ts",
+    "src/credentials.ts",
+    "src/datatypes.ts",
+    "src/dates.ts",
     "src/errors.ts",
+    "src/expr.ts",
+    "src/files.ts",
+    "src/frame.ts",
+    "src/functions.ts",
     "src/index.ts",
+    "src/join.ts",
     "src/native.ts",
+    "src/operators.ts",
+    "src/options.ts",
+    "src/order.ts",
+    "src/patterns.ts",
+    "src/plan_expr.ts",
+    "src/plan_tree.ts",
+    "src/plan_vocabulary.ts",
+    "src/plan_window.ts",
+    "src/plan_wire.ts",
     "src/platform.ts",
+    "src/reshape.ts",
     "src/result.ts",
+    "src/scan.ts",
+    "src/scope.ts",
     "src/session.ts",
+    "src/sink.ts",
+    "src/text.ts",
     "src/version.ts",
+    "src/window.ts",
 ]
 
 # The Arrow import is measured by :arrow_test, whose stand-in producer makes
@@ -182,9 +300,24 @@ _TESTS = [
     "tests/engine_errors.test.ts",
     "tests/errors.test.ts",
     "tests/exports.test.ts",
+    "tests/files.test.ts",
+    "tests/frame.test.ts",
+    "tests/frame_engine.test.ts",
+    "tests/frame_exprs.test.ts",
+    "tests/frame_goldens.test.ts",
+    "tests/frame_join.test.ts",
+    "tests/frame_reshape.test.ts",
+    "tests/frame_reshape_run.test.ts",
+    "tests/frame_run.test.ts",
+    "tests/frame_sources.test.ts",
+    "tests/frame_text.test.ts",
+    "tests/frame_verbs.test.ts",
+    "tests/frame_window.test.ts",
     "tests/load.test.ts",
     "tests/missing_runtime.test.ts",
     "tests/package.test.ts",
+    "tests/plan_tree.test.ts",
+    "tests/plan_wire.test.ts",
     "tests/platform.test.ts",
     "tests/options.test.ts",
     "tests/register_args.test.ts",
@@ -197,8 +330,49 @@ _TESTS = [
 # The modules the tests import that are not tests themselves.
 _TEST_MODULES = [
     "tests/default_session_worker.ts",
+    "tests/frame_expr_programs.ts",
+    "tests/frame_programs.ts",
     "tests/helpers.ts",
+    "tests/reshape_programs.ts",
 ]
+
+# The frame programs and the renderer of an answer, for the ts_polars tests,
+# which hold each program's answer to DuckDB's
+# (src/tests/e2e/ts_polars_e2e/BUCK).
+[
+    export_file(
+        name = f,
+        visibility = ["komira//src/tests/e2e/ts_polars_e2e:"],
+    )
+    for f in [
+        "tests/conformance/render.ts",
+        "tests/frame_expr_programs.ts",
+        "tests/frame_programs.ts",
+    ]
+]
+
+# The plan bytes of each frame program with a golden (tests/frame_programs.ts
+# and tests/reshape_programs.ts):
+# one directory of `<program>.hex`, which :package_test's frame_goldens test
+# holds the TypeScript programs to and python/tests' frame_plan_goldens test
+# the same programs written with komira.pl.
+filegroup(
+    name = "frame_plan_goldens",
+    srcs = {
+        f.removeprefix("tests/fixtures/frame_plans/"): f
+        for f in glob(["tests/fixtures/frame_plans/*.hex"])
+    },
+    visibility = ["komira//python/tests:"],
+)
+
+# The answers of the programs of tests/reshape_programs.ts, which
+# :package_test's frame_reshape_run test holds the TypeScript programs to and
+# python/tests' frame_reshape_run test the same programs written with
+# komira.pl.
+export_file(
+    name = "tests/fixtures/reshape_answers.json",
+    visibility = ["komira//python/tests:"],
+)
 
 # The peer dependency's declarations, which the sources import: the pinned
 # apache-arrow and the flatbuffers its declarations import, in a node_modules
@@ -232,12 +406,48 @@ tsc_check(
     data = _ARROW_TYPES,
 )
 
+# The declarations :dist ships, as a user's TypeScript reads them
+# (types_test/files.types.ts, types_test/frame.types.ts): the package by its name, its package.json and
+# dist/ in a node_modules at the cell root with apache-arrow's declarations,
+# checked under strict by the pinned tsc. The calls a user writes must
+# type-check, and each line marked `@ts-expect-error` must not, so a type that
+# lets one through fails the target.
+tsc_check(
+    name = "types_test",
+    modules = _DEVTOOLS,
+    srcs = [
+        "types_test/files.types.ts",
+        "types_test/frame.types.ts",
+        "types_test/tsconfig.json",
+    ],
+    project = "types_test/tsconfig.json",
+    data = _ARROW_TYPES | {
+        "node_modules/@komira-ai/komira/dist": ":dist",
+        "node_modules/@komira-ai/komira/package.json": "package.json",
+    },
+)
+
+# The package's manifest, beside the .d.ts files of :dist when TypeDoc reads
+# them for the API reference (node/docs/reference/BUCK): it makes them modules.
+export_file(
+    name = "package.json",
+    visibility = ["komira//node/docs/reference:"],
+)
+
 # The JavaScript and .d.ts files the package ships, compiled from src/.
 tsc_build(
     name = "dist",
     modules = _DEVTOOLS,
     srcs = _SRCS + ["package.json", "tsconfig.build.json", "tsconfig.json"],
     data = _ARROW_TYPES,
+    # The benchmark runner's Node lane, TypeDoc, which reads its .d.ts files
+    # for the API reference (node/docs/reference/BUCK), and the ts_polars
+    # tests, which run the package as npm lays it out.
+    visibility = [
+        "komira//node/bench_lane:",
+        "komira//node/docs/reference:",
+        "komira//src/tests/e2e/ts_polars_e2e:",
+    ],
 )
 
 # ---- The npm packages (docs/design/typescript_package.md, section 4) -------
@@ -279,7 +489,7 @@ npm_tarball(
     license = "Apache-2.0",
     files = _MAIN_FILES,
     optional_dependencies = [_LINUX_X64],
-    visibility = ["komira//ci:", "komira//release:"] + _NEGATIVE,
+    visibility = ["komira//ci:", "komira//node/docs:", "komira//node/docs/tasks:", "komira//release:"] + _NEGATIVE,
 )
 
 # @komira-ai/komira naming the linux-x64 and the darwin-arm64 packages, the
@@ -293,7 +503,7 @@ npm_tarball(
     license = "Apache-2.0",
     files = _MAIN_FILES,
     optional_dependencies = [_DARWIN_ARM64, _LINUX_X64],
-    visibility = ["komira//ci:", "komira//release:"],
+    visibility = ["komira//ci:", "komira//node/docs/tasks:", "komira//release:"],
 )
 
 # @komira-ai/komira-linux-x64-gnu: the addon, libkomira's self-contained native
@@ -310,7 +520,7 @@ npm_tarball(
         "komira_addon.node": ":komira_addon",
         "native": "komira//src/so:libkomira[dist]",
     } | DIST_LICENSE_FILES,
-    visibility = ["komira//ci:", "komira//release:"] + _NEGATIVE,
+    visibility = ["komira//ci:", "komira//node/docs:", "komira//node/docs/tasks:", "komira//release:"] + _NEGATIVE,
     **DIST_NATIVE_NEEDS["linux-x86_64"]
 )
 
@@ -333,9 +543,45 @@ npm_tarball(
         "native": "komira//src/so:libkomira[dist]",
     } | DIST_LICENSE_FILES,
     target_compatible_with = DARWIN_ARM64,  # komira-limit:npm-macos-arm64
-    visibility = ["komira//ci:", "komira//release:"],
+    visibility = ["komira//ci:", "komira//node/docs/tasks:", "komira//release:"],
     **DIST_NATIVE_NEEDS["darwin-arm64"]
 )
+
+# The fixtures of the cases of the TypeScript common-task examples
+# (node/docs/tasks/BUCK): an example that opens a SQLite database with
+# node:sqlite and its output, which must pass; and, which must fail, the wrong
+# expected output they hold rank 75's example to, an example that throws, one
+# that does not type-check, and probes that run to the end, throw another line
+# than their recorded one, or throw a SyntaxError.
+[export_file(
+    name = "tests/fixtures/" + f,
+    src = "tests/fixtures/" + f,
+    visibility = ["komira//node/docs/tasks:"],
+) for f in [
+    "task_example_node_sqlite.ts",
+    "task_example_node_sqlite_expected_output.txt",
+    "task_example_throws.ts",
+    "task_example_type_error.ts",
+    "task_probe_other_error.txt",
+    "task_probe_raises.ts",
+    "task_probe_runs.ts",
+    "task_probe_syntax_error.ts",
+    "task_probe_syntax_error.txt",
+    "task_wrong_expected_output.txt",
+]]
+
+# The fixtures of the failing cases of the SQL tasks' Node run (node/docs/BUCK):
+# a statement selecting a boolean with the text Python prints for it, and rank
+# 75's expected output with one differing line.
+[export_file(
+    name = "tests/fixtures/" + f,
+    src = "tests/fixtures/" + f,
+    visibility = ["komira//node/docs:"],
+) for f in [
+    "sql_boolean_example.sql",
+    "sql_boolean_expected_output.txt",
+    "sql_wrong_expected_output.txt",
+]]
 
 # ---- From the installed package (docs/design/typescript_package.md, section 5)
 #
@@ -347,7 +593,13 @@ npm_tarball(
 # its name from that project: what npm installed, the public names, the load
 # of libkomira from the platform package alone, SELECT 1, a GROUP BY over the
 # Parquet, CSV and NDJSON fixtures, apache-arrow's classes, and require() from
-# CommonJS. Once per pinned Node.js line, 22, 24 and 26 (`[node_22]`,
+# CommonJS; and install/objectstore.test.ts binds Parquet objects of the
+# loopback S3 and Azure stand-ins (install/store_fakes.ts, port 0 on
+# 127.0.0.1, checking each request's signature) with `files` and
+# Session.addSqlBinding, scans them with scanParquet by `files` and by
+# `cloudOptions`, and holds their rows and column types to the same
+# bytes read locally, and a wrong credential to the store's refusal, naming
+# no secret. Once per pinned Node.js line, 22, 24 and 26 (`[node_22]`,
 # `[node_24]`, `[node_26]`), each its own action; a package npm marks as
 # having an install script fails it (tools/build/node/README.md).
 [export_file(
@@ -438,6 +690,17 @@ c_shared_lib(
     out = "libkomira_fake_sql.so",
 )
 
+# The same stand-in at ABI 1.12: komira_plan_stream_run under run handles
+# that a cancel stops and whose progress the stand-in sets, komira_parquet_source,
+# and the credential calls, which write to a journal a plan reads back.
+c_shared_lib(
+    name = "fake_plan",
+    srcs = ["tests/fake_sql.c"],
+    headers = ["arrow_c.h"],
+    copts = ["-DFAKE_VERSION=1012"],
+    out = "libkomira_fake_plan.so",
+)
+
 c_shared_lib(
     name = "fake_unknown_status",
     srcs = ["tests/fake_libkomira.c"],
@@ -457,6 +720,9 @@ _ISA_FIXTURES = [
     "cpuinfo_x86_64_westmere.txt",
 ]
 
+# The task example README.md shows in its object-store section, byte for byte.
+_S3_EXAMPLE = "31-read-parquet-csv-files-s3/example.ts"
+
 # The platform package as npm installs it beside the main package: its
 # package.json, the addon, and the self-contained native directory.
 _PLATFORM = "node_modules/@komira-ai/komira-linux-x64-gnu/"
@@ -474,6 +740,7 @@ node_binding_test(
         "dist": ":dist",
         "fake/echo_register/libkomira.so": ":fake_echo_register",
         "fake/engine_error/libkomira.so": ":fake_engine_error",
+        "fake/plan/libkomira.so": ":fake_plan",
         "fake/scripted/libkomira.so": ":fake_scripted",
         "fake/sql/libkomira.so": ":fake_sql",
         "fake/unknown_status/libkomira.so": ":fake_unknown_status",
@@ -481,11 +748,20 @@ node_binding_test(
         "fake/v1_4/libkomira.so": ":fake_v1_4",
         "fake/v2/libkomira.so": ":fake_v2",
         "fixtures/cpuinfo_x86_64_v3.txt": "komira//python/tests:fixtures/cpuinfo_x86_64_v3.txt",
+        "fixtures/frame_plans": ":frame_plan_goldens",
         "fixtures/isa_variants/VARIANTS_shipped": "komira//tools/build/package/libkomira:libkomira_variants_manifest",
         "fixtures/komira.tsv": "komira//src/so:abi/komira.tsv",
         "fixtures/native_without_msupport": "komira//tools/build/package/libkomira:dist_without_msupport",
+        "fixtures/plan_proto/plan.proto": "komira//src/plan_proto:plan.proto",
+        "fixtures/plan_proto/plan_vocabulary.proto": "komira//src/plan_proto:plan_vocabulary.proto",
+        "fixtures/plan_wire_golden": "komira//src/plan_wire:golden_fixtures",
+        "fixtures/reshape_answers.json": ":tests/fixtures/reshape_answers.json",
+        "fixtures/trips.csv": "komira//src/tests/e2e/ts_polars_e2e:fixtures/trips.csv",
         "fixtures/two_columns.parquet": "komira//src/so:tests/fixtures/two_columns.parquet",
         "package.json": "package.json",
+        # The README and the task example its object-store section shows (tests/files.test.ts).
+        "README.md": "README.md",
+        "docs/tasks/" + _S3_EXAMPLE: "komira//node/docs/tasks:" + _S3_EXAMPLE,
         _PLATFORM + "komira_addon.node": ":komira_addon",
         _PLATFORM + "native": ":libkomira_linux_x86_64[dist]",
         _PLATFORM + "package.json": "tests/fixtures/platform_package.json",
@@ -500,6 +776,22 @@ node_binding_test(
         _ARROW_IMPORT: _ARROW_IMPORT,
     },
     deps = ["//third_party/node:apache-arrow"],
+)
+
+# The calls a frame needs (plan.test.mjs), over the stand-in of ABI 1.12: a
+# plan run to an Arrow result; a plan run under a run handle that an
+# AbortSignal cancels and whose progress a callback reads; the Parquet, CSV
+# and JSON source bindings; a credential sealed on the session; and the
+# arguments each refuses. Over the stand-in of ABI 1.9 (plan_abi.test.mjs),
+# the calls it lacks refused naming both versions.
+node_binding_test(
+    name = "plan_test",
+    srcs = ["plan.test.mjs", "plan_abi.test.mjs"],
+    data = {
+        "fake/libkomira_fake_plan.so": ":fake_plan",
+        "fake/libkomira_fake_sql.so": ":fake_sql",
+        "komira_addon.node": ":komira_addon",
+    },
 )
 
 # The session thread's stand-in (tests/fake_latch.c): its own context per

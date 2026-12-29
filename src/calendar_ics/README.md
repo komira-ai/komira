@@ -77,75 +77,81 @@ Every example below runs as a test when the package is built.
 A weekly meeting exported by a client, with a property the model does not
 hold:
 
-```mojo
+```mojo module
 from calendar_ics import IcsLimits, ZoneTable, read_ics
 from proto_codec import encode_json
 from datetime import posix_zone
 from std.testing import assert_equal, assert_true
 
-var zones = ZoneTable()
-zones.add(posix_zone("Europe/London", "GMT0BST,M3.5.0/1,M10.5.0"))
-var ics = (
-    "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//example//EN\r\n"
-    + "BEGIN:VEVENT\r\nUID:sync-1\r\nDTSTAMP:20300901T000000Z\r\n"
-    + "DTSTART;TZID=Europe/London:20301007T093000\r\nDTEND;TZID=Europe/London:20301007T100000\r\n"
-    + "RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=10\r\nSUMMARY:Sync\r\nCATEGORIES:WORK\r\n"
-    + "END:VEVENT\r\nEND:VCALENDAR\r\n"
-)
-var got = read_ics(ics.as_bytes(), zones, IcsLimits(max_components=100))
-assert_equal(
-    encode_json(got.events[0].event),
-    '{"uid":"sync-1","title":"Sync","start":"2030-10-07T09:30:00","timeZone":"Europe/London",'
-    + '"durationSeconds":1800,"recurrence":{"freq":"WEEKLY","interval":1,"weekdays":["MONDAY"],"count":10}}',
-)
-assert_true(not got.report.is_clean())
-assert_equal(String(got.report.dropped[0]), "VEVENT CATEGORIES x1 from line 11")
+
+def main() raises:
+    var zones = ZoneTable()
+    zones.add(posix_zone("Europe/London", "GMT0BST,M3.5.0/1,M10.5.0"))
+    var ics = (
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//example//EN\r\n"
+        + "BEGIN:VEVENT\r\nUID:sync-1\r\nDTSTAMP:20300901T000000Z\r\n"
+        + "DTSTART;TZID=Europe/London:20301007T093000\r\nDTEND;TZID=Europe/London:20301007T100000\r\n"
+        + "RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=10\r\nSUMMARY:Sync\r\nCATEGORIES:WORK\r\n"
+        + "END:VEVENT\r\nEND:VCALENDAR\r\n"
+    )
+    var got = read_ics(ics.as_bytes(), zones, IcsLimits(max_components=100))
+    assert_equal(
+        encode_json(got.events[0].event),
+        '{"uid":"sync-1","title":"Sync","start":"2030-10-07T09:30:00","timeZone":"Europe/London",'
+        + '"durationSeconds":1800,"recurrence":{"freq":"WEEKLY","interval":1,"weekdays":["MONDAY"],"count":10}}',
+    )
+    assert_true(not got.report.is_clean())
+    assert_equal(String(got.report.dropped[0]), "VEVENT CATEGORIES x1 from line 11")
 ```
 
 A rule outside the subset is refused, with its reason:
 
-```mojo
+```mojo module
 from calendar_ics import IcsCode, ZoneTable, read_ics
 from std.testing import assert_equal
 
-var ics = (
-    "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//example//EN\r\n"
-    + "BEGIN:VEVENT\r\nUID:hourly\r\nDTSTART:20301007T093000Z\r\nDURATION:PT5M\r\n"
-    + "RRULE:FREQ=HOURLY\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
-)
-var got = read_ics(ics.as_bytes(), ZoneTable())
-assert_equal(len(got.events), 0)
-assert_equal(got.report.refused[0].code, IcsCode.RRULE_OUT_OF_SUBSET)
-assert_equal(
-    got.report.refused[0].message,
-    "RRULE FREQ=HOURLY is outside the subset (DAILY, WEEKLY, MONTHLY, YEARLY)",
-)
+
+def main() raises:
+    var ics = (
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//example//EN\r\n"
+        + "BEGIN:VEVENT\r\nUID:hourly\r\nDTSTART:20301007T093000Z\r\nDURATION:PT5M\r\n"
+        + "RRULE:FREQ=HOURLY\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    )
+    var got = read_ics(ics.as_bytes(), ZoneTable())
+    assert_equal(len(got.events), 0)
+    assert_equal(got.report.refused[0].code, IcsCode.RRULE_OUT_OF_SUBSET)
+    assert_equal(
+        got.report.refused[0].message,
+        "RRULE FREQ=HOURLY is outside the subset (DAILY, WEEKLY, MONTHLY, YEARLY)",
+    )
 ```
 
 Export and import again:
 
-```mojo
+```mojo module
 from calendar_ics import IcsEvent, PRODID, ZoneTable, read_ics, write_ics
 from calendar_proto.calendar import Event
 from proto_codec import decode_json, encode_json
 from std.testing import assert_equal, assert_true
 
-var events = List[IcsEvent]()
-events.append(
-    IcsEvent(
-        decode_json[Event](
-            '{"uid":"offsite","title":"Team offsite","showWithoutTime":true,"startDate":"2030-11-04","days":3}'
+
+def main() raises:
+    var events = List[IcsEvent]()
+    events.append(
+        IcsEvent(
+            decode_json[Event](
+                '{"uid":"offsite","title":"Team offsite","showWithoutTime":true,"startDate":"2030-11-04","days":3}'
+            )
         )
     )
-)
-var exported = write_ics(events, ZoneTable(), 1914364800)
-assert_equal(len(exported.skipped), 0)
-var text = exported.text.copy()
-assert_true(text.find("PRODID:" + PRODID + "\r\n") >= 0)
-assert_true(text.find("DTSTART;VALUE=DATE:20301104\r\nDTEND;VALUE=DATE:20301107\r\n") >= 0)
-var back = read_ics(text.as_bytes(), ZoneTable())
-assert_true(back.report.is_clean())
-assert_equal(encode_json(back.events[0].event), encode_json(events[0].event))
+    var exported = write_ics(events, ZoneTable(), 1914364800)
+    assert_equal(len(exported.skipped), 0)
+    var text = exported.text.copy()
+    assert_true(text.find("PRODID:" + PRODID + "\r\n") >= 0)
+    assert_true(text.find("DTSTART;VALUE=DATE:20301104\r\nDTEND;VALUE=DATE:20301107\r\n") >= 0)
+    var back = read_ics(text.as_bytes(), ZoneTable())
+    assert_true(back.report.is_clean())
+    assert_equal(encode_json(back.events[0].event), encode_json(events[0].event))
 ```
 
 ## Conformance

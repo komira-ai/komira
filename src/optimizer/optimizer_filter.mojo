@@ -27,7 +27,9 @@ from plan_expr.expr import (
     EXPR_STRING_OP,
     EXPR_REGEXP,
     EXPR_STRING_FN,
+    EXPR_DATE_ADD,
     EXPR_STRING_FN_N,
+    EXPR_ROUND_DIGITS,
     EXPR_UDF_CALL,
     BIN_AND,
     BIN_EQ,
@@ -720,6 +722,11 @@ def _predicate_refs_in_schema(expr: Expr, schema: Schema) -> Bool:
         # a plan-literal.
         return _predicate_refs_in_schema(expr.string_fn_child_ref(), schema)
 
+    elif expr.tag == EXPR_DATE_ADD:
+        # `WHERE d + INTERVAL 1 DAY > ts` references only the child column;
+        # the months / days are plan constants.
+        return _predicate_refs_in_schema(expr.date_add_child_ref(), schema)
+
     elif expr.tag == EXPR_STRING_FN_N:
         # Added on 2026-09-03. ⚠ THE FOLD IS `and` OVER EVERY
         # ARGUMENT, and the EMPTY case answers True. A node with zero
@@ -734,6 +741,11 @@ def _predicate_refs_in_schema(expr: Expr, schema: Schema) -> Bool:
             ):
                 return False
         return True
+
+    elif expr.tag == EXPR_ROUND_DIGITS:
+        # The column refs are ONLY in the child; op and digits are
+        # plan-literals.
+        return _predicate_refs_in_schema(expr.round_digits_child_ref(), schema)
 
     elif expr.tag == EXPR_UDF_CALL:
         # Added on 2026-09-02. `filter(affine(col("x")) > lit(10))` is one of

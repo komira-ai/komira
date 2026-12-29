@@ -45,7 +45,7 @@ def arrow_type(field):
     pyarrow spelling here (a map, a union, an interval) is refused by name."""
     import pyarrow as pa
 
-    from komira._plan._wire import arrow_name
+    from komira._plan._wire import arrow_name, pb
 
     name = arrow_name(field.arrow_type_id)
     if name in _SIMPLE:
@@ -61,6 +61,14 @@ def arrow_type(field):
         return pa.decimal128(field.decimal_precision, field.decimal_scale)
     if name in ("list", "large_list") and len(field.children) == 1:
         item = field.children[0]
+        build = pa.list_ if name == "list" else pa.large_list
+        return build(pa.field(item.name, arrow_type(item), item.nullable))
+    if name in ("list", "large_list") and len(field.child_type_ids) == 1:
+        # The one flat level (WireField 13 to 15) a list of a regular
+        # expression's matches or pieces carries its item in.
+        item = pb.WireField(
+            name=field.child_names[0], arrow_type_id=field.child_type_ids[0], nullable=field.child_nullables[0]
+        )
         build = pa.list_ if name == "list" else pa.large_list
         return build(pa.field(item.name, arrow_type(item), item.nullable))
     if name == "struct":

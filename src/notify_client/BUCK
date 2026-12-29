@@ -1,0 +1,58 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# The notification service's producer client: an app publishes and resolves
+# its notifications (POST /v1/notifications with the app's client-credentials
+# token from oauth), never raising into its caller and naming each failure in
+# one log line; and the 300-second time bucket and the dedupe-key builders a
+# producer keys a recurring condition with. It declares no app's kinds.
+#
+# Welded tests:
+#   test_bucket              the bucket is a floor over 300 s on both sides
+#                            of zero and at the ends of Int64; the bucketed
+#                            key's exact shape; each key builder refusal with
+#                            its message and the accepting side of each limit.
+#   test_notice_and_reply    the request body byte for byte (fields left out,
+#                            an explicit empty recipient list, resolve,
+#                            escaping); every reply of the service read to its
+#                            outcome, and every reply that is not the
+#                            service's read as FAILED; the failure line; the
+#                            endpoint and its refusals.
+#   test_publish_loopback    `NotifyClient` over a real socket against a fake
+#                            service on 127.0.0.1 that keeps one notification
+#                            per key: a bucket boundary makes a second
+#                            notification, twelve publishes in one bucket make
+#                            one, the request as it arrived, and a failing
+#                            service (503, an unreadable 2xx, a refused bearer,
+#                            a closed port, no token, a resolve with no key)
+#                            never raises and is named exactly once per call.
+#   test_token_transport     `HttpTokenTransport` on the wire and what it
+#                            raises, and the production composition over https
+#                            on scripted connectors: token, then publish.
+mojo_library(
+    name = "notify_client",
+    srcs = glob(["*.mojo"]),
+    deps = [
+        "//src/async_rt:async_rt",
+        "//src/crypto:crypto",
+        "//src/encoding:encoding",
+        "//src/http_client:http_client",
+        "//src/http_core:http_core",
+        "//src/jose:jose",
+        "//src/json:json",
+        "//src/jwks:jwks",
+        "//src/log:log",
+        "//src/oauth:oauth",
+        "//src/secret_store:secret_store",
+    ],
+    test_srcs = [
+        "tests/test_bucket.mojo",
+        "tests/test_notice_and_reply.mojo",
+        "tests/test_publish_loopback.mojo",
+        "tests/test_token_transport.mojo",
+    ],
+    test_deps = [
+        "//src/http_server:http_server",
+        "//src/tests/e2e/komira_http_tls_e2e:komira_http_tls_e2e",
+    ],
+    visibility = ["PUBLIC"],
+)

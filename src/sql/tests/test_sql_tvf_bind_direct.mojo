@@ -12,8 +12,9 @@
 #   2. The same file with all_varchar gives the same 2 names, both STRING, with
 #      the inferred nullability.
 #      (mutant: the `all_varchar` branch skipped -> `k` stays int64)
-#   3. has_header False reads the header row as data: the names are `col_0`,
-#      `col_1`, never `k`, and column 0 is STRING because it holds `k`.
+#   3. has_header False reads the header row as data: the names are
+#      `column0`, `column1` (DuckDB's), never `k`, and column 0 is STRING
+#      because it holds `k`.
 #      (mutant: `has_header` not threaded -> the names are `k`, `name`)
 #   4. A CSV file holding only blank lines raises `inferred ZERO columns`.
 #      (A 0-byte file never reaches the guard: mapping it raises first.)
@@ -46,6 +47,9 @@
 #      Avro arms, with the fingerprint of the source built with the stat
 #      mtime.
 #      (mutants: the avro arm left to the JSON arm; `mtime_ns` left 0)
+#  12. avro_tvf_schema refuses a glob (`*`, `?`, `[`) and a URL by name,
+#      before any file is opened: read_avro reads one local file. The exact
+#      message is compared, so the path and the reason both reach the user.
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
@@ -69,10 +73,16 @@ from scan_source.source_variant import (
 )
 
 from sql.sql_ast import FromRelation, TvfOptions, TVF_AVRO, TVF_CSV, TVF_JSON
+from sql.sql_tvf_options import (
+    JSON_FORMAT_ARRAY,
+    JSON_FORMAT_AUTO,
+    JSON_FORMAT_NEWLINE_DELIMITED,
+)
 from sql.sql_tvf_bind import (
     _jsonl_prefix_end,
     avro_tvf_schema,
     csv_tvf_schema,
+    json_tvf_bind,
     json_tvf_schema,
     tvf_relation_scan,
     tvf_relation_schema,
@@ -217,12 +227,41 @@ def test_csv_has_header_false_reads_header_row_as_data() raises:
     o.has_header = False
     var s = csv_tvf_schema(path, o)
     assert_equal(s.num_columns(), 2)
-    assert_equal(s.field_at_unchecked(0).name, "col_0")
-    assert_equal(s.field_at_unchecked(1).name, "col_1")
+    assert_equal(s.field_at_unchecked(0).name, "column0")
+    assert_equal(s.field_at_unchecked(1).name, "column1")
     assert_true(
         s.field_at_unchecked(0).arrow_type == ArrowType.STRING,
         "column 0 holds the text `k`, so it is string",
     )
+
+
+def test_csv_skip_passes_note_lines_before_the_header() raises:
+    var path = _write_text("t_skip.csv", "till export, run 7\n\"daily\" notes\n" + _CSV_TEXT)
+    var o = _semicolon_opts()
+    o.skip = 2
+    var s = csv_tvf_schema(path, o)
+    assert_equal(s.num_columns(), 2)
+    assert_equal(s.field_at_unchecked(0).name, "k")
+    assert_equal(s.field_at_unchecked(1).name, "name")
+    assert_true(s.field_at_unchecked(0).arrow_type == ArrowType.INT64, "k is int64")
+    assert_true(s.field_at_unchecked(1).arrow_type == ArrowType.STRING, "name is string")
+
+
+def test_csv_skip_past_the_last_line_raises_at_bind() raises:
+    var path = _write_text("t_skip_end.csv", _CSV_TEXT)
+    var o = _semicolon_opts()
+    o.skip = 99
+    var raised = False
+    try:
+        _ = csv_tvf_schema(path, o)
+    except e:
+        raised = True
+        assert_true(
+            "CSV_SKIP_PAST_END: skip=99 skips every line of the file, which has 4 lines"
+            in String(e),
+            String(e),
+        )
+    assert_true(raised, "skip past the end must raise")
 
 
 def test_csv_blank_file_raises_zero_columns() raises:
@@ -362,6 +401,36 @@ def test_csv_scan_carries_dialect_and_mtime() raises:
     )
 
 
+def test_csv_scan_carries_skip() raises:
+    var path = _write_text("t_skip_scan.csv", "note\n" + _CSV_TEXT)
+    var o = _semicolon_opts()
+    o.skip = 1
+    var schema = csv_tvf_schema(path, o)
+    var plan = tvf_relation_scan(FromRelation.tvf_of(path, TVF_CSV, o.copy()))
+    _assert_same_schema(plan.output_schema, schema, "csv skip scan schema")
+    ref source = plan.scan_data_ref().source
+    var mtime = _mtime(path)
+    var want = SourceVariant(
+        CsvSource(
+            String(path), schema.copy(), mtime_ns=mtime,
+            quote_style_tag=QUOTE_STYLE_TAG_RFC4180,
+            delimiter=UInt8(ord(";")), has_header=True, skip=1,
+        )
+    )
+    assert_equal(source.fingerprint(), want.fingerprint(), "skip is in the source")
+    var no_skip = SourceVariant(
+        CsvSource(
+            String(path), schema.copy(), mtime_ns=mtime,
+            quote_style_tag=QUOTE_STYLE_TAG_RFC4180,
+            delimiter=UInt8(ord(";")), has_header=True,
+        )
+    )
+    assert_true(
+        source.fingerprint() != no_skip.fingerprint(),
+        "a skipping scan is a different source",
+    )
+
+
 def test_json_and_avro_scans_carry_mtime() raises:
     var jsonl = _write_text("t11.jsonl", _JSONL_TEXT)
     var jschema = json_tvf_schema(jsonl)
@@ -389,6 +458,149 @@ def test_json_and_avro_scans_carry_mtime() raises:
     assert_true(
         asource.fingerprint() != unpinned.fingerprint(),
         "a leaf with mtime 0 is a different source",
+    )
+
+
+# =============================================================================
+# read_json over one JSON array of records
+# =============================================================================
+
+comptime _ARRAY_TEXT = '[\n  {"a": 1, "b": "x"},\n  {"a": 2, "b": "y"}\n]\n'
+
+
+def _expect_bind_error(
+    path: String, fmt: UInt8, *needles: String
+) raises:
+    var raised = False
+    try:
+        _ = json_tvf_bind(path, fmt)
+    except e:
+        raised = True
+        var msg = String(e)
+        for n in needles:
+            assert_true(msg.find(n) >= 0, "missing '" + n + "' in: " + msg)
+    assert_true(raised, "the bind must raise")
+
+
+def test_json_array_file_binds_the_schema_of_its_lines_file() raises:
+    var arr = _write_text("a1.json", _ARRAY_TEXT)
+    var lines = _write_text("a1.jsonl", _JSONL_TEXT)
+    var b = json_tvf_bind(arr)
+    assert_true(b.is_array, "an array file says so")
+    _assert_same_schema(b.schema, json_tvf_schema(lines), "array vs lines")
+    assert_false(json_tvf_bind(lines).is_array)
+
+
+def test_json_auto_and_explicit_array_agree_on_an_array_file() raises:
+    var arr = _write_text("a2.json", _ARRAY_TEXT)
+    var auto = json_tvf_bind(arr, JSON_FORMAT_AUTO)
+    var explicit = json_tvf_bind(arr, JSON_FORMAT_ARRAY)
+    assert_true(auto.is_array)
+    assert_true(explicit.is_array)
+    _assert_same_schema(auto.schema, explicit.schema, "auto vs array")
+    var lines = _write_text("a2.jsonl", _JSONL_TEXT)
+    var nd = json_tvf_bind(lines, JSON_FORMAT_NEWLINE_DELIMITED)
+    assert_false(nd.is_array)
+
+
+def test_json_array_file_with_leading_whitespace_is_an_array() raises:
+    var arr = _write_text("a3.json", "  \n\t" + _ARRAY_TEXT)
+    assert_true(json_tvf_bind(arr).is_array)
+
+
+def test_json_gz_array_file_binds_through_the_decompressing_arm() raises:
+    var gz = _write("a4.json.gz", _gzip(_bytes_of(_ARRAY_TEXT)))
+    var b = json_tvf_bind(gz)
+    assert_true(b.is_array)
+    assert_equal(b.schema.num_columns(), 2)
+
+
+def test_json_format_array_on_a_lines_file_is_refused_naming_the_character() raises:
+    var lines = _write_text("a5.jsonl", _JSONL_TEXT)
+    _expect_bind_error(
+        lines,
+        JSON_FORMAT_ARRAY,
+        "read_json('" + lines + "', format='array')",
+        "the file is not one JSON array: its first character is '{'",
+        "use format='auto' or 'newline_delimited'",
+    )
+
+
+def test_json_format_newline_delimited_on_an_array_file_is_refused() raises:
+    var arr = _write_text("a6.json", _ARRAY_TEXT)
+    _expect_bind_error(
+        arr,
+        JSON_FORMAT_NEWLINE_DELIMITED,
+        "format='newline_delimited'",
+        "the file is one JSON array",
+        "use format='auto' or 'array'",
+    )
+
+
+def test_json_array_of_arrays_is_refused_naming_the_problem() raises:
+    var path = _write_text("a7.json", "[[1, 2], [3]]")
+    _expect_bind_error(path, JSON_FORMAT_AUTO, "read_json('" + path + "')", "json array:")
+
+
+def test_json_malformed_array_is_refused_naming_the_problem() raises:
+    var path = _write_text("a8.json", '[{"a": 1}, {"a": 2}')
+    _expect_bind_error(path, JSON_FORMAT_AUTO, "read_json('" + path + "')", "json array:")
+
+
+def test_json_empty_array_has_no_records() raises:
+    var path = _write_text("a9.json", "[]")
+    _expect_bind_error(path, JSON_FORMAT_AUTO, "inferred ZERO columns", "the array has no records")
+
+
+def test_json_relation_schema_honours_the_format_option() raises:
+    var lines = _write_text("a10.jsonl", _JSONL_TEXT)
+    var o = TvfOptions()
+    o.json_format = JSON_FORMAT_ARRAY
+    var raised = False
+    try:
+        _ = tvf_relation_schema(FromRelation.tvf_of(lines, TVF_JSON, o^))
+    except e:
+        raised = True
+        assert_true(String(e).find("format='array'") >= 0, String(e))
+    assert_true(raised, "format='array' on a lines file must be refused")
+
+
+def test_json_array_scan_is_a_distinct_source_that_says_it_is_an_array() raises:
+    var arr = _write_text("a11.json", _ARRAY_TEXT)
+    var plan = tvf_relation_scan(FromRelation.tvf_of(arr, TVF_JSON, TvfOptions()))
+    ref source = plan.scan_data_ref().source
+    assert_equal(Int(source.tag), Int(SOURCE_VARIANT_JSON))
+    var schema = json_tvf_schema(arr)
+    var as_array = SourceVariant(
+        JsonSource(String(arr), schema.copy(), mtime_ns=_mtime(arr), is_array=True)
+    )
+    var as_lines = SourceVariant(
+        JsonSource(String(arr), schema.copy(), mtime_ns=_mtime(arr))
+    )
+    assert_equal(source.fingerprint(), as_array.fingerprint(), "array flag reaches the leaf")
+    assert_true(source.fingerprint() != as_lines.fingerprint(), "array differs from lines")
+
+
+def _avro_bind_refusal(path: String) -> String:
+    try:
+        _ = avro_tvf_schema(path)
+    except e:
+        return String(e)
+    return String("(bound)")
+
+
+def test_avro_refuses_a_glob_and_a_url_by_name() raises:
+    var globs: List[String] = ["d/*.avro", "d/part?.avro", "d/part[12].avro"]
+    for i in range(len(globs)):
+        assert_equal(
+            _avro_bind_refusal(globs[i]),
+            "SQL not supported: read_avro('" + globs[i] + "') names a glob;"
+            + " read_avro reads one local file, not a glob or a list of files",
+        )
+    assert_equal(
+        _avro_bind_refusal("s3://bucket/f.avro"),
+        "SQL not supported: read_avro('s3://bucket/f.avro') names a URL;"
+        + " read_avro reads one local file",
     )
 
 

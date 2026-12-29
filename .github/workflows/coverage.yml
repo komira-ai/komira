@@ -1,17 +1,14 @@
-# The line coverage of a pull request, and the branch coverage of the
-# libraries whose coverage gate reads branch records (docs/ci.md, "coverage.yml";
-# tools/build/coverage/README.md, "The coverage workflow"), shown as the check
-# run `coverage`: a summary and annotations on the lines of the "Files
-# changed" view. INFORMATIONAL: it is not `pr / check`, it is not a required
-# check, and nothing here can make `pr / check` red. Whether it becomes a
-# required check, or coverage is switched on in `pr / check` itself, is
-# decided after the tree-wide -O0/ptrace sweep (a library whose test fails at
-# -O0 or under kcov leaves its conda package unbuilt in coverage mode), not here.
+# The line coverage of what each merge to main changed, and the branch
+# coverage of the libraries whose coverage gate reads branch records
+# (docs/ci.md, "coverage.yml"; tools/build/coverage/README.md, "The coverage
+# workflow"), shown on the merged commit as the check run `coverage`: a
+# summary and annotations on the lines. INFORMATIONAL: it runs after the
+# merge, so it blocks nothing; a coverage drop it shows is fixed forward.
 #
-# Two jobs, so that the job holding a write token runs no code of the pull
-# request:
+# Three jobs, so that the job holding a write token runs no code of the
+# repository, and the linked census holds back no check run:
 #   measure  contents: read and id-token: write (the farm connection), no
-#            write token: checks out the pull request's HEAD commit and runs
+#            write token: checks out the pushed commit and runs
 #            .github/ci/coverage_measure.sh, which builds the coverage reports
 #            of the mojo_library targets and mojo_package packages the change
 #            touches on the farm (and the branch records of the libraries
@@ -25,96 +22,62 @@
 #            downloads the artifact and sends the bodies (POST, then PATCHes
 #            in file order); a run it created and did not complete (a failed
 #            PATCH, a cancelled job) is completed by its last step.
-# A head commit cut before this workflow existed (it has no
-# .github/ci/coverage_measure.sh) still runs this file, which on
-# `pull_request` is the merge commit's: `measure` checks the head's tree
-# first (the function between the `# head_measured:` markers), and for such a
-# head prints a notice to merge main, writes the summary and skips every
-# later step and the whole `post` job: `measure` is green with the notice,
-# `post` is skipped and no `coverage` check run is posted; nothing is red.
-# The check reads two paths of the checkout and runs nothing from it.
-# Like pr.yml it runs only for a pull request from a branch of this
-# repository (a fork's run gets no farm credential) whose base is main (a
-# pull request stacked on another branch gets no coverage run until it is
-# retargeted to main and then pushed to: a retarget alone is an `edited`
-# event, which neither this file nor pr.yml listens for), on a GitHub-hosted
-# runner, with every action pinned.
+#   linked   the permissions of `measure`, after it and beside `post`, which
+#            does not wait for it: the linked census
+#            (tools/build/coverage/README.md), what the tests that load a
+#            shared library ran in the changed libraries compiled into it, on
+#            this job's summary page and in an artifact. A test that fails is
+#            listed; no other job reads the result.
+#
+# THE RANGE is the push: from `github.event.before`, main before it, to
+# `github.sha`, main after it. For a push of one merge the base is the merged
+# commit's first parent. The merge queue moves main past up to five merges in
+# one push (docs/ci.md, "The merge queue"), which starts one run; the first
+# parent of the last of them would leave the others out. The next push's base
+# is this push's head, so the ranges of consecutive pushes leave no commit out.
+#
+# EVERY RUN IS KEPT: there is no concurrency group, so runs overlap when merges
+# come faster than a run finishes, and none is cancelled or replaced by a newer
+# one. In one shared group GitHub would keep a single pending run and drop the
+# others, and their merges would go unmeasured unless a later run measured from
+# the last completed one. That was not chosen: it needs the state of earlier
+# runs, one run would show several pushes' changes as one, and a range that
+# cannot be measured within the job's time would be in every later range too.
+# A run that failed (the farm was unreachable) is measured by re-running it: a
+# re-run has the same range, and posts another `coverage` check run on the same
+# commit beside the first attempt's. main only moves forward (the queue is its
+# only writer), so the base is always an ancestor; a push with no such base would
+# end `measure` red in `git merge-base`, not measure something else.
+#
+# There is no path filter: a change to documentation alone finds at most the
+# library whose package holds it. Every job runs on a GitHub-hosted runner, with
+# every action pinned.
 name: coverage
 
 on:
-  pull_request:
+  push:
     branches: [main]
 
 permissions: {}
 
-concurrency:
-  # One group per pull request: a newer push to it cancels the older run.
-  group: coverage-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
-
 jobs:
   measure:
-    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
-    # The 330 minutes of pr / check (pr.yml): the coverage builds of a wide
-    # change outlast 120 minutes the way its pr / check builds do.
+    # 330 minutes: the coverage builds of a wide change outlast 120 minutes
+    # the way its pr / check builds (pr.yml) do.
     timeout-minutes: 330
     permissions:
       contents: read
       # for farm-connect only: the token Tailscale trusts
       id-token: write
-    outputs:
-      measured: ${{ steps.head.outputs.measured }}
     steps:
-      # The pull request's HEAD commit, not the merge commit pr / check
-      # builds: the annotations are for the lines of the "Files changed"
-      # view, which is the head against its merge base with the base branch.
-      # The full history, for that merge base.
+      # The full history, for the diff from the push's base.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: the head can be measured
-        id: head
-        run: |
-          # head_measured: begin
-          # head_measured --dir D --output F
-          # Appends measured=yes to F (the step's output file) when the
-          # checkout D holds what `measure` runs: .github/ci/coverage_measure.sh
-          # and tools/build/coverage/BUCK (covcheck_bin). Otherwise appends
-          # measured=no and prints a notice naming what is missing: the head
-          # predates coverage measurement, and merging main into the branch
-          # measures it. Only tests for the two files; runs nothing of D.
-          # Returns 0 either way; bad usage 2.
-          head_measured() {
-            hm_dir="" hm_out=""
-            while [ $# -gt 0 ]; do
-              [ $# -ge 2 ] || { echo "head_measured: $1 has no value" >&2; return 2; }
-              case "$1" in
-                --dir) hm_dir=$2 ;;
-                --output) hm_out=$2 ;;
-                *) echo "head_measured: unknown argument $1" >&2; return 2 ;;
-              esac
-              shift 2
-            done
-            [ -d "$hm_dir" ] || { echo "head_measured: --dir '$hm_dir' is not a directory" >&2; return 2; }
-            [ -n "$hm_out" ] || { echo "head_measured: --output is required" >&2; return 2; }
-            hm_missing=""
-            for hm_f in .github/ci/coverage_measure.sh tools/build/coverage/BUCK; do
-              [ -f "$hm_dir/$hm_f" ] || hm_missing="$hm_missing $hm_f"
-            done
-            if [ -n "$hm_missing" ]; then
-              echo "::notice title=coverage not measured::The head commit predates coverage measurement (it has no$hm_missing); merge main into the branch to measure it."
-              echo measured=no >>"$hm_out"
-            else
-              echo measured=yes >>"$hm_out"
-            fi
-          }
-          # head_measured: end
-          head_measured --dir . --output "$GITHUB_OUTPUT"
       - uses: ./.github/actions/farm-connect
-        if: steps.head.outputs.measured == 'yes'
         with:
           ts-client-id: ${{ vars.TS_CLIENT_ID }}
           ts-audience: ${{ vars.TS_AUDIENCE }}
@@ -123,7 +86,6 @@ jobs:
           farm-properties: ${{ vars.FARM_LINUX_X86_64_PROPERTIES }}
           tls: ${{ vars.FARM_TLS || 'false' }}
       - name: the buckconfig names the farm
-        if: steps.head.outputs.measured == 'yes'
         run: |
           for key in linux_x86_64_properties; do
             ./buck2 audit config "komira_re.$key" --style json | grep -q '": *"[^"]' ||
@@ -133,13 +95,11 @@ jobs:
       # switch (its own libraries' packages would otherwise wait for their
       # coverage runs).
       - name: build covcheck
-        if: steps.head.outputs.measured == 'yes'
         run: ./buck2 build '//tools/build/coverage:covcheck_bin[runnable]' --out "$RUNNER_TEMP/covcheck"
       - name: measure
-        if: steps.head.outputs.measured == 'yes'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
         run: |
           .github/ci/coverage_measure.sh --base "$BASE_SHA" --head "$HEAD_SHA" \
             --covcheck "$RUNNER_TEMP/covcheck/covcheck_bin" --out "$RUNNER_TEMP/coverage"
@@ -147,12 +107,8 @@ jobs:
       # wrong), so the run's page says where to look.
       - name: the summary
         if: always()
-        env:
-          MEASURED: ${{ steps.head.outputs.measured }}
         run: |
-          if [ "$MEASURED" = no ]; then
-            echo "## coverage: not measured (the head commit predates coverage measurement; merge main into the branch)" >> "$GITHUB_STEP_SUMMARY"
-          elif [ -f "$RUNNER_TEMP/coverage/publish/summary.md" ]; then
+          if [ -f "$RUNNER_TEMP/coverage/publish/summary.md" ]; then
             cat "$RUNNER_TEMP/coverage/publish/summary.md" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "## coverage: not measured (the measure step did not finish; its log says why)" >> "$GITHUB_STEP_SUMMARY"
@@ -164,34 +120,91 @@ jobs:
       # `post` alone, which then downloads the first attempt's artifact; a
       # re-run of `measure` replaces it (overwrite).
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: steps.head.outputs.measured == 'yes'
         with:
-          name: coverage-${{ github.event.pull_request.head.sha }}
+          name: coverage-${{ github.sha }}
           path: ${{ runner.temp }}/coverage/publish
           if-no-files-found: error
           overwrite: true
           retention-days: 30
+      # What the `linked` job reads: the changed packages and the list of the
+      # commit's files.
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: linked-inputs-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/coverage/packages.txt
+            ${{ runner.temp }}/coverage/repo-files
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
       - name: Stop buck2
-        if: always() && steps.head.outputs.measured == 'yes'
+        if: always()
+        run: ./buck2 kill || true
+
+  linked:
+    needs: measure
+    runs-on: ubuntu-24.04
+    # As `measure`: a changed engine library compiles libkomira's coverage
+    # build, over an hour, before the first test runs against it.
+    timeout-minutes: 330
+    permissions:
+      contents: read
+      # for farm-connect only: the token Tailscale trusts
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: linked-inputs-${{ github.sha }}
+          path: ${{ runner.temp }}/coverage
+      - uses: ./.github/actions/farm-connect
+        with:
+          ts-client-id: ${{ vars.TS_CLIENT_ID }}
+          ts-audience: ${{ vars.TS_AUDIENCE }}
+          farm-address: ${{ vars.FARM_ADDRESS }}
+          farm-instance: ${{ vars.FARM_INSTANCE }}
+          farm-properties: ${{ vars.FARM_LINUX_X86_64_PROPERTIES }}
+          tls: ${{ vars.FARM_TLS || 'false' }}
+      - name: the buckconfig names the farm
+        run: |
+          for key in linux_x86_64_properties; do
+            ./buck2 audit config "komira_re.$key" --style json | grep -q '": *"[^"]' ||
+              { echo "the machine buckconfig sets no [komira_re] $key: this job would build on the runner"; exit 1; }
+          done
+      - name: build covcheck
+        run: ./buck2 build '//tools/build/coverage:covcheck_bin[runnable]' --out "$RUNNER_TEMP/covcheck"
+      - name: the linked runs
+        run: ./buck2 bxl komira//tools/build/coverage/linked.bxl:runs -c komira.coverage=true @tools/build/coverage/linked_packages.args "@$RUNNER_TEMP/coverage/packages.txt" >"$RUNNER_TEMP/linked_runs.tsv"
+      - name: the linked census
+        run: |
+          "$RUNNER_TEMP/covcheck/covcheck_bin" linked --runs "$RUNNER_TEMP/linked_runs.tsv" \
+            --repo-files "$RUNNER_TEMP/coverage/repo-files" --source-root . \
+            --summary-out "$GITHUB_STEP_SUMMARY" --result-out "$RUNNER_TEMP/linked.json"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: linked-${{ github.sha }}
+          path: ${{ runner.temp }}/linked.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+      - name: Stop buck2
+        if: always()
         run: ./buck2 kill || true
 
   post:
     needs: measure
-    # Skipped (no artifact to post) when the head cannot be measured.
-    if: github.event.pull_request.head.repo.full_name == github.repository && needs.measure.outputs.measured == 'yes'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # The only write permission of this workflow. The job checks nothing out
-    # and runs nothing from the pull request: the artifact is data (JSON
+    # and runs nothing from the repository's tree: the artifact is data (JSON
     # bodies, only ever passed to `gh api --input`), and the poster is
-    # written in this file, not read from the tree. The poster's look at the
-    # bodies is a shape check (file names, the first bytes of each body), not
-    # a trust boundary: a body could hold more fields, but whoever writes the
-    # bodies (the pull request's code) can also edit this file, which on
-    # `pull_request` is the pull request's own copy (forks run nothing). For
-    # the same reason the poster is inline rather than a base-commit
-    # checkout of a script: that checkout would need `contents: read` here
-    # and would guard nothing. The welded cases
+    # written in this file. The poster's look at the bodies is a shape check
+    # (file names, the first bytes of each body), not a trust boundary: a body
+    # could hold more fields. The poster is inline because a checkout would
+    # need `contents: read` here. The welded cases
     # (.github/ci/tests/coverage_ci_cases.sh, the root BUCK's
     # `coverage_ci_cases`) run both functions as they are written here,
     # between their marker lines.
@@ -200,12 +213,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: coverage-${{ github.event.pull_request.head.sha }}
+          name: coverage-${{ github.sha }}
           path: ${{ runner.temp }}/coverage
       - name: post the check run
         env:
           GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_SHA: ${{ github.sha }}
         run: |
           # post_checkrun: begin
           # post_checkrun --dir D --head-sha SHA --repo OWNER/NAME --name N --pause S --id-file F
@@ -296,8 +309,8 @@ jobs:
           export GH_HOST
           post_checkrun --dir "$RUNNER_TEMP/coverage/checkrun" --head-sha "$HEAD_SHA" --repo "$GITHUB_REPOSITORY" --name coverage --pause 1 --id-file "$RUNNER_TEMP/checkrun_id"
       # A run the step above created and did not complete (a failed PATCH, a
-      # cancelled or timed-out job: a newer push cancels this run) would stay
-      # in progress on the head commit for good. This step completes it with
+      # cancelled or timed-out job) would stay in progress on the merged
+      # commit for good. This step completes it with
       # a fixed body. A cancel that ends the job before this step can send its
       # PATCH leaves the run in progress (tools/build/coverage/README.md).
       - name: complete an abandoned check run
@@ -333,7 +346,7 @@ jobs:
                 cc_sum="Sending this check run's bodies failed part way (the log of the job coverage / post says where), so it was completed with this text. The numbers are on the summary page of the coverage workflow's run and in its artifact." ;;
               cancelled)
                 cc_title="coverage: cancelled"
-                cc_sum="The job sending this check run was cancelled before it completed the run (a newer push to the pull request cancels the older run), so it was completed with this text." ;;
+                cc_sum="The job sending this check run was cancelled before it completed the run, so it was completed with this text." ;;
               *) echo "complete_checkrun: --conclusion '$cc_c' is not neutral or cancelled" >&2; return 2 ;;
             esac
             if [ ! -s "$cc_idf" ]; then

@@ -10,6 +10,15 @@ Public surface:
     drain_pipe / terminate / signal / close.
   * ChildSpec / RLimit — the typed spawn input (defaults inherit env+cwd).
   * ExitInfo — decoded exit status (exit_code / signal / shell_code).
+  * LaunchedChild / Launch / ChildStdio / ChildIds — start a child on three
+    descriptors the caller opened, optionally as a given uid, gid and groups,
+    in a new session (setsid), and on macOS with its TCC responsibility
+    disclaimed (responsible_pid reads it back).
+  * ProcessIdentity / process_identity — a process named by its pid and start
+    time, and an alive check by them (a reused pid answers gone).
+  * run_with_timeout / RunOutput — run a command to its end under a time
+    limit (past it, the command's whole process group is killed) and an
+    output cap per stream (the cut is reported).
   * watch_process_exit / unwatch_process_exit — the reactor-integrated exit
     monitor (darwin EVFILT_PROC/NOTE_EXIT, Linux pidfd_open+epoll).
   * proc_probe_children / ChildProbe — "is there any child of this
@@ -21,7 +30,8 @@ Public surface:
     collects them). ChildSpec.set_own_process_group makes terminate signal
     the child's whole process group.
 
-Scope: ONE child per Supervisor, no restart, no timeout, inherited env/cwd
+Scope: ONE child per Supervisor, no restart, no timeout of its own
+(run_with_timeout adds one), inherited env/cwd
 by default. rlimits are accepted but not applied yet. The reactor exit monitor
 makes child exit a normal reactor event: NO SIGCHLD handler, no fork, no
 zombies.
@@ -40,6 +50,10 @@ from .supervisor import (
     DetachedChild,
     DetachedExit,
 )
+from .timed_run import (
+    RunOutput,
+    run_with_timeout,
+)
 from .proc_ffi import (
     ChildProbe,
     ReapStatus,
@@ -47,6 +61,10 @@ from .proc_ffi import (
     SIGKILL,
     SIGINT,
     proc_probe_children,
+)
+from .process_identity import (
+    ProcessIdentity,
+    process_identity,
 )
 from .pid1 import (
     install_stop_signal_handler,
@@ -57,4 +75,11 @@ from .exit_monitor import (
     ProcExitWatch,
     watch_process_exit,
     unwatch_process_exit,
+)
+from .launch import (
+    ChildIds,
+    ChildStdio,
+    Launch,
+    LaunchedChild,
+    responsible_pid,
 )

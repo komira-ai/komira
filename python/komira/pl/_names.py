@@ -34,8 +34,11 @@ MODULE = {
     "read_parquet": _LAZY_ONLY.format(fmt="parquet"),
     "read_csv": _LAZY_ONLY.format(fmt="csv"),
     "read_ndjson": _LAZY_ONLY.format(fmt="ndjson"),
-    "read_ipc": _LAZY_ONLY.format(fmt="ipc"),
-    "read_avro": _LAZY_ONLY.format(fmt="avro"),
+    "read_ipc": (
+        "komira does not read Arrow IPC files: read one with pyarrow.ipc and register its "
+        "table with Session.register(name, table)"
+    ),
+    "read_avro": "komira does not read Avro files",
     "count": (
         "komira.pl.count() is refused: it named both questions in polars; say "
         "komira.pl.len() for rows or komira.pl.col(name).count() for non-null values"
@@ -79,10 +82,17 @@ TABLES = {
     },
     "ExprDateTimeNameSpace": {
         name: (
-            ".dt.{name}() is not supported yet: komira.pl's dt has truncate(every); "
-            "the pandas-shaped frame's .dt has the date parts"
+            ".dt.{name}() is not supported yet: komira.pl's dt has truncate(every), epoch(time_unit), "
+            "total_days() and total_seconds(); the pandas-shaped frame's .dt has the date parts"
         )
         for name in ("year", "quarter", "month", "day", "weekday", "ordinal_day", "hour", "minute", "second")
+    },
+    "ExprStringNameSpace": {
+        name: (
+            ".str.{name}() joins the values of a column into one string, an aggregate the plan has no "
+            "node for: join the strings of each row with komira.pl.concat_str"
+        )
+        for name in ("concat", "join")
     },
 }
 

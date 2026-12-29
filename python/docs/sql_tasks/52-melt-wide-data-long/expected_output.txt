@@ -1,0 +1,37 @@
+Count
+3
+name	quarter	score
+Ana	q1	10
+Ana	q2	20
+Ana	q3	30
+Bo	q1	5
+Bo	q3	7
+Cy	q1	1
+Cy	q2	2
+Cy	q3	3
+name	quarter	score
+Ana	q1	10
+Ana	q2	20
+Ana	q3	30
+Bo	q1	5
+Bo	q2	NULL
+Bo	q3	7
+Cy	q1	1
+Cy	q2	2
+Cy	q3	3
+name	q3	quarter	score
+Ana	30	first	10
+Ana	30	second	20
+Bo	7	first	5
+Cy	3	first	1
+Cy	3	second	2
+name	quarter	score
+Ana	q1	10
+Ana	q2	20
+Ana	q3	30
+Bo	q1	5
+Bo	q2	NULL
+Bo	q3	7
+Cy	q1	1
+Cy	q2	2
+Cy	q3	3

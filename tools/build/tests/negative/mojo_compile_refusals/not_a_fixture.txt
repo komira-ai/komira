@@ -1,0 +1,1 @@
+Not a Mojo source: the not_mojo target of BUCK names it as a fixture.

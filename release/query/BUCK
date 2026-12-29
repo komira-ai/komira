@@ -1,0 +1,98 @@
+# The twins of release/darwin_src.bxl:generate and release/darwin_analysis.bxl:check, which read a
+# buildrules query of the graph instead of Buck2's (README.md). Built with buildrules' Zig rules,
+# which measure the coverage of a Zig package; welded: a tool is built only when its cases pass.
+load("@buildrules//rules/coverage:zig_cover.bzl", "zig_coverage")
+load("@buildrules//rules/zig:zig.bzl", "zig_exe", "zig_module", "zig_test")
+load("@komira//tools/build/lint:doc_tree.bzl", "package_docs")
+
+# The package's doc_tree (tools/build/lint/doc_tree.bzl): buildrules' rules do not declare it, as
+# komira's own rules do through declares_docs.
+package_docs()
+
+_ZIG = "buildrules//rules/pins:zig_next"
+_TWINKIT = "//tools/build/side_by_side:twinkit"
+_TESTKIT = "//tools/build/side_by_side:testkit"
+
+zig_test(
+    name = "darwin_src_unit",
+    src = "darwin_src_test.zig",
+    imports = [
+        "darwin_src.zig",
+        "testdata/libraries.json",
+    ],
+    deps = [
+        _TESTKIT,
+        _TWINKIT,
+    ],
+    zig = _ZIG,
+)
+
+# The list and its guard, which the twin of darwin_analysis.bxl:check and the cases twin of
+# tools/build/ci/cases.bxl import.
+zig_module(
+    name = "darwin_src",
+    src = "darwin_src.zig",
+    unit_tests = [":darwin_src_unit"],
+    visibility = ["PUBLIC"],
+    deps = [_TWINKIT],
+)
+
+zig_test(
+    name = "darwin_analysis_unit",
+    src = "darwin_analysis_test.zig",
+    imports = [
+        "darwin_analysis.zig",
+        "testdata/graph.json",
+        "testdata/libraries.json",
+    ],
+    deps = [
+        ":darwin_src",
+        _TESTKIT,
+        _TWINKIT,
+    ],
+    zig = _ZIG,
+)
+
+# The coverage of darwin_src.zig and darwin_analysis.zig, held to coverage_floor.txt. The _main.zig
+# files only forward to twinkit.run, which the cases run.
+zig_coverage(
+    test_targets = [
+        ":darwin_analysis_unit",
+        ":darwin_src_unit",
+    ],
+    expect = [
+        "release/query/darwin_analysis.zig",
+        "release/query/darwin_src.zig",
+    ],
+)
+
+zig_exe(
+    name = "darwin_src_list",
+    src = "darwin_src_list_main.zig",
+    unit_tests = [
+        ":darwin_src_unit",
+        "buildrules//rules/pins:zig_next_version",
+    ],
+    visibility = ["PUBLIC"],
+    zig = _ZIG,
+    deps = [
+        ":darwin_src",
+        _TWINKIT,
+    ],
+)
+
+zig_exe(
+    name = "darwin_analysis_check",
+    src = "darwin_analysis_check_main.zig",
+    imports = ["darwin_analysis.zig"],
+    unit_tests = [
+        ":darwin_analysis_unit",
+        "buildrules//rules/pins:zig_next_version",
+    ],
+    visibility = ["PUBLIC"],
+    zig = _ZIG,
+    deps = [
+        ":darwin_src",
+        _TWINKIT,
+    ],
+)

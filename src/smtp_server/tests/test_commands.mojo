@@ -171,7 +171,7 @@ def test_ehlo_advertises_what_is_supported() raises:
     assert_true(_cap(r, String("STARTTLS")))
     assert_true(_cap(r, String("ENHANCEDSTATUSCODES")))
     # AUTH is not offered on a clear channel.
-    assert_equal(r.find("AUTH"), -1)
+    assert_true("AUTH" not in r)
     # The last line, and only the last, has the space after 250.
     var last = r.rfind("250 ")
     assert_equal(r.find("250 ", 0), last)
@@ -180,7 +180,7 @@ def test_ehlo_advertises_what_is_supported() raises:
     s.reg.mark_tls_active(s.conn_id)
     var t = s.send(String("EHLO c.test\r\n"))
     assert_true(_cap(t, String("AUTH PLAIN LOGIN")))
-    assert_equal(t.find("STARTTLS"), -1)
+    assert_true("STARTTLS" not in t)
     assert_true(_cap(t, String("PIPELINING")))
     # The size is the configured cap.
     var limits = SmtpLimits()

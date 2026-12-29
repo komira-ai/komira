@@ -29,3 +29,16 @@ mojo_library(
     ],
     visibility = ["PUBLIC"],
 )
+
+# The query text as files, for the benchmark runner's Python lane, whose tests
+# and tiny reference read every corpus query from them (python/bench_lane/BUCK).
+# By reference: the checked-in file itself, which the reference's oracle (an
+# action that reads checked-in files and third_party/ outputs only) accepts.
+[export_file(
+    name = f,
+    mode = "reference",
+    visibility = ["komira//python/bench_lane:"],
+) for f in [
+    "h2o.mojo",
+    "tpch.mojo",
+]]

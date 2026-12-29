@@ -56,7 +56,7 @@ class Stub:
     def __init__(self):
         self.calls = []
 
-    def _plan_stream(self, plan):
+    def _plan_stream(self, plan, progress=None):
         self.calls.append(("plan_stream", plan))
         return "result"
 
@@ -376,17 +376,17 @@ def test_komira_melt_builds_the_plan_of_the_frame_verb():
 
 def test_melt_is_in_no_refusal_table_and_the_other_reshaping_names_still_are():
     assert "melt" not in _refusals.FRAME and "melt" not in _refusals.MODULE
-    for name in ("pivot", "pivot_table", "stack", "unstack", "explode", "transpose", "T"):
+    for name in ("stack", "unstack", "explode", "transpose", "T"):
         assert _refusals.FRAME[name] == ".{name}() is not supported yet: the plan has no node for it", name
-    for name in ("pivot_table", "crosstab", "get_dummies"):
+    for name in ("get_dummies",):
         assert _refusals.MODULE[name] == "komira.{name}() is not supported yet: the plan has no node for it", name
     df = Env().df
     assert callable(df.melt) and callable(komira.melt)
-    refuses(lambda: df.pivot, AttributeError, ".pivot() is not supported yet: the plan has no node for it")
+    refuses(lambda: df.unstack, AttributeError, ".unstack() is not supported yet: the plan has no node for it")
     refuses(
-        lambda: komira.crosstab,
+        lambda: komira.get_dummies,
         AttributeError,
-        "komira.crosstab() is not supported yet: the plan has no node for it",
+        "komira.get_dummies() is not supported yet: the plan has no node for it",
     )
 
 

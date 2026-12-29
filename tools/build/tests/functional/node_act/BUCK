@@ -2,7 +2,7 @@ load("@komira//tools/build/mojo:toolchain.bzl", "zig_exe", "zig_test")
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
 
 # The process behaviour of `node_act` (tools/build/node_tools/node_act.zig): its
-# four subcommands over archives built in memory and a stand-in program for
+# subcommands over archives built in memory and a stand-in program for
 # node, an npm package's executable and esbuild (fake.zig), by messages, exit
 # statuses, the environment each child sees, and the trees written. A driver
 # test: node_act is a built tool it runs by absolute path. The unit tests of

@@ -1,0 +1,47 @@
+# readme_e2e_cases_check: the part of cases.bxl:run that the unconfigured graph shows, read from a
+# buildrules query (README.md). Built with buildrules' Zig rules, which measure the coverage of a
+# Zig package; welded: the tool is built only when its cases pass. cases.bxl is loaded by path, not
+# a target of this package.
+load("@buildrules//rules/coverage:zig_cover.bzl", "zig_coverage")
+load("@buildrules//rules/zig:zig.bzl", "zig_exe", "zig_test")
+load("@komira//tools/build/lint:doc_tree.bzl", "package_docs")
+
+# The package's doc_tree (tools/build/lint/doc_tree.bzl): buildrules' rules do not declare it, as
+# komira's own rules do through declares_docs.
+package_docs()
+
+_ZIG = "buildrules//rules/pins:zig_next"
+
+zig_test(
+    name = "readme_cases_unit",
+    src = "readme_cases_test.zig",
+    imports = [
+        "readme_cases.zig",
+        "testdata/taken_query.json",
+    ],
+    deps = [
+        "//tools/build/side_by_side:testkit",
+        "//tools/build/side_by_side:twinkit",
+    ],
+    zig = _ZIG,
+)
+
+# The coverage of readme_cases.zig, held to coverage_floor.txt. readme_e2e_cases_check_main.zig only
+# forwards to twinkit.run with readme_cases.twin, which the cases run.
+zig_coverage(
+    test_targets = [":readme_cases_unit"],
+    expect = ["tools/build/readme_e2e/query/readme_cases.zig"],
+)
+
+zig_exe(
+    name = "readme_e2e_cases_check",
+    src = "readme_e2e_cases_check_main.zig",
+    imports = ["readme_cases.zig"],
+    deps = ["//tools/build/side_by_side:twinkit"],
+    unit_tests = [
+        ":readme_cases_unit",
+        "buildrules//rules/pins:zig_next_version",
+    ],
+    zig = _ZIG,
+    visibility = ["PUBLIC"],
+)
