@@ -14,7 +14,8 @@ FROM read_csv('orders.csv')
 WHERE shipped >= DATE '2026-10-01'
 ORDER BY id;
 
--- Any other format, here MM/DD/YYYY, is read as text.
+-- Any other format, here MM/DD/YYYY, is read as text: all_varchar = true
+-- keeps read_csv from detecting it as a date.
 COPY (
   SELECT 1 AS id, '09/15/2026' AS shipped
   UNION ALL SELECT 2, '10/20/2026'
@@ -27,7 +28,7 @@ SELECT id,
   year(strptime(shipped, '%m/%d/%Y')) AS year,
   month(strptime(shipped, '%m/%d/%Y')) AS month,
   day(strptime(shipped, '%m/%d/%Y')) AS day
-FROM read_csv('us_orders.csv')
+FROM read_csv('us_orders.csv', all_varchar = true)
 WHERE strptime(shipped, '%m/%d/%Y') < TIMESTAMP '2026-12-01 00:00:00'
 ORDER BY id;
 

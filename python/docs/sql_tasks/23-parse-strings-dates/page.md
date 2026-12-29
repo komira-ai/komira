@@ -2,7 +2,7 @@
 
 `read_csv` reads ISO text (`2026-09-15`) as a date; for any other format, `strptime(text, format)` parses the text in the query, and `CAST(text AS DATE)` and `TRY_CAST` parse ISO text held as text.
 
-The statements are [example.sql](example.sql), and [expected_output.txt](expected_output.txt) is what they printed when the Python package still ran SQL text. The package runs frames only now: SQL text runs in the SQL shell, `komira-sql` ([src/sql_shell](../../../../src/sql_shell/README.md#the-program)), which does not run these pages yet.
+The statements are [example.sql](example.sql), and [expected_output.txt](expected_output.txt) is what they print, in the layout the Python package printed when it still ran SQL text (a `Count` line for each `COPY`); its rows are DuckDB 1.5.5's for the same statements. The package runs frames only now: SQL text runs in the SQL shell, `komira-sql` ([src/sql_shell](../../../../src/sql_shell/README.md#the-program)), which does not run these pages yet.
 
 ## Notes
 
@@ -10,7 +10,7 @@ The statements are [example.sql](example.sql), and [expected_output.txt](expecte
 - `strptime(text, format)` and `try_strptime(text, format)` give a `TIMESTAMP` (microseconds), as DuckDB does; `try_strptime` gives NULL for text that does not match. The format is a constant string. The directives read are `%Y %y %-y %m %-m %d %-d %b %h %B %a %A %H %-H %I %-I %p %M %-M %S %-S %f %g %j %-j %c %x %X %T %%`. See <https://duckdb.org/docs/stable/sql/functions/dateformat.html>.
 - This form is partial (komira-ai/komira#2366): these are refused by name, `%z` and `%Z` (DuckDB answers a `TIMESTAMP WITH TIME ZONE`), `%n` (a `TIMESTAMP_NS`), the week-based `%G %V %u %U %W %w`, a list of formats, and a format that is not a constant.
 - `read_csv` types a column of `YYYY-MM-DD` values as a date, so `year`, `month`, `day`, `date_diff` and comparisons with `DATE '...'` work on it with no parsing step.
-- `us_orders.csv` and `mixed_orders.csv` are read as text: `MM/DD/YYYY` is not ISO, and `unknown` is no date. `strptime` is written once per output column; each gives the same `TIMESTAMP`, and `year`, `month` and `day` read it as they read a date.
+- `us_orders.csv` is read with `all_varchar = true`, which keeps every column text: without it `read_csv` detects `MM/DD/YYYY` as a date, and `strptime` takes text. `mixed_orders.csv` is read as text as it is, because `unknown` is no date. `strptime` is written once per output column; each gives the same `TIMESTAMP`, and `year`, `month` and `day` read it as they read a date.
 - The example prints the parts of each date, `year`, `month` and `day`, which are integers, rather than the date itself.
 - Rows come back in no promised order unless the query sorts them, so every query that returns more than one row ends in `ORDER BY`.
 
