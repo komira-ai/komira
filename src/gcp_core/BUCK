@@ -74,6 +74,7 @@ mojo_library(
         "tests/test_token_wire.mojo",
         "tests/test_token_sources.mojo",
         "tests/test_token_info.mojo",
+        "tests/test_token_on_work_stealing.mojo",
         "tests/test_adc.mojo",
         "tests/test_rest_stream.mojo",
     ],
