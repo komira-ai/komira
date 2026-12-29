@@ -10,7 +10,7 @@ The program is [example.py](example.py). komira's tests run it against the built
 - The SQL is SQLite's own and is run by SQLite on the file, in one read-only statement, so joins, `WHERE`, `ORDER BY`, `LIMIT`, window functions and `?` placeholders (`params=[...]`) work as SQLite defines them. komira never parses or changes the text.
 - A column the query computes (an aggregate, an expression, a `CAST`) has no declared type and reads as bytes. Select the table's own columns, here `title`, `author` and `pages`, and compute on the frame.
 - A query that is not one statement returning rows is `DATABASE_QUERY_NOT_ONE_RESULT`; a query SQLite refuses is `DATABASE_SERVER_ERROR`; a file locked by a writer is `DATABASE_BUSY`.
-- komira's own SQL (`Session.sql`) does not read a SQLite file; this page answers the question with SQLite's SQL through the reader.
+- komira's frames do not take SQL text; this page answers the question with SQLite's own SQL through the reader.
 - The frame's later verbs run in komira, above the scan: filtering the frame does not change the query SQLite runs.
 
 ## Related

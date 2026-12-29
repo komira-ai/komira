@@ -108,11 +108,12 @@ written by hand and its examples are run by the inline README gate
 
 ## The SQL tree
 
-No program of its own runs a `.sql` file: the Python package's `sql()` does. One short file, kept
-once for the whole tree, runs a task's `example.sql` statement by statement and prints every result,
-and every SQL page links it:
-[python/docs/sql_tasks/run_sql.py](../../python/docs/sql_tasks/run_sql.py). A reader copies what
-the tests ran.
+The Python package takes no SQL text, so no program of this repository runs a `.sql` file of the
+tree now, and its BUCK file declares no run and no `:pages` check: the tree is kept as it is for the
+SQL shell (`komira-sql`, [src/sql_shell](../../src/sql_shell/)), which runs SQL text, to run. Each
+page says so in place of the steps that ran its example through `run_sql.py`, the few lines that
+handed each statement to the Python package's `sql()`, which the package no longer has. Until the
+SQL shell runs the tree, what follows is how the tree was written and run.
 
 - **One statement at a time.** Each file splits `example.sql` at every `;` that ends a line and
   hands each statement, without its `;`, to `sql()`. So an example ends every statement with `;` at
@@ -131,16 +132,17 @@ the tests ran.
 - **Inputs.** An example makes its input files itself, with `COPY (<query of literal rows>) TO
   '<file>'`, and reads them in the query (`read_csv('<file>')`). A task directory holds no input
   file.
-- **The page** links `example.sql` and `expected_output.txt`, then holds the steps that run them,
-  which are the same on every SQL page and spelled once, as the `sql` profile's `steps` in
-  `profiles.zig` (every page holds them word for word), and link `run_sql.py`.
+- **The page** links `example.sql` and `expected_output.txt`. The `sql` profile of
+  `profiles.zig` still spells the steps and the `run_sql.py` link the pages held while the Python
+  package ran SQL text; no check reads this tree now (the SQL tree, below), and each page holds the
+  paragraph that says where SQL text runs instead.
 - **A probe** is `probe_<name>.sql` with `probe_<name>.error.txt`, and the line is the engine's
   message alone, with no error type.
 
 ## What the pull request's check holds
 
 Each tree's BUCK file declares the same kinds of targets, all in the pull request's check:
-`python/docs/sql_tasks/BUCK`, `python/docs/tasks/BUCK` and `node/docs/tasks/BUCK`.
+`python/docs/tasks/BUCK` and `node/docs/tasks/BUCK` (the SQL tree has none, above).
 
 - `:pages` holds the catalogue to the tree:
   - every entry has the keys above with their forms, every `gap` names its issues, every entry's
@@ -168,9 +170,6 @@ Each tree's BUCK file declares the same kinds of targets, all in the pull reques
     environment of the hermetic CPython 3.13, with its pinned pyarrow and protobuf and nothing else,
     no network and no library path. An exception is named as `example.py:<line>`, with the
     traceback in the log.
-  - SQL, in Python (`task_examples` with `--run-sql`): the same wheel and environment, with
-    `run_sql.py` run from a new empty directory that holds a copy of `example.sql`. A statement that
-    fails is named as `example.sql: failed: <message>`, the engine's message.
   - TypeScript (`npm_task_examples`, `node/task_examples.bzl`; `node_act run-task-example`,
     `tools/build/node_tools`): the packed npm package, its platform package and the pinned
     `apache-arrow` closure installed with the pinned npm into an empty project, offline, with
@@ -207,14 +206,12 @@ Each tree's BUCK file declares the same kinds of targets, all in the pull reques
   directory runs its examples alone. Every page links its files, so docs.toml skips no fence.
 - `//python/docs/tasks:frames_only` reads the `example.py` of each directory its list names, one
   per line in sorted order, and runs none: it is red when one's code calls a method that reaches
-  SQL (`sql`, `register`, `register_<anything>` or `add_sql_binding`), naming the line of the
+  SQL in an earlier release of the package (`sql`, `register`, `register_<anything>` or
+  `add_sql_binding`, which it has none of now), naming the line of the
   first such call (`python/tests/run_task_example.py`, `--frames-only`). It and its refusing
   targets below are roots of the check set of their own, one file each under
   `ci/roots/komira/python/docs/`.
 - Targets that prove these runs can fail. Each passes only when its run fails with the exact line:
-  - SQL, with fixtures from `python/tests/fixtures/`:
-    `//python/docs/sql_tasks:refuses_wrong_expected_output`, `:refuses_example_that_fails`,
-    `:refuses_probe_that_runs` and `:refuses_probe_with_another_error`;
   - Python: `refuses_wrong_expected_output` (rank 1's example against an expected output that
     differs in one line), `refuses_example_that_raises`, `refuses_probe_that_runs` and
     `refuses_probe_with_another_error`; and, for `:frames_only` below,
@@ -234,9 +231,7 @@ macOS CPython 3.13, on the farm's Macs. No pull request builds a twin: macOS is 
 the merge. Each Python target reads its own task directory only (`<rank>-<slug>__files`), so a
 change to one directory reaches no other. After merge, `release-macos.yml` builds every twin, as
 `//python/docs/tasks:examples_macos_arm64`, in its step `build the macOS Python harness tests`. An
-example that cannot run on macOS by design says so on its page; none does today. The SQL tree's
-Python runs have twins too, `//python/docs/sql_tasks:<rank>-<slug>_macos_arm64`, which only
-`release-macos.yml` builds, after merge, as `//python/docs/sql_tasks:examples_macos_arm64`. The
+example that cannot run on macOS by design says so on its page; none does today. The
 TypeScript examples have no macOS run yet.
 
 The TypeScript examples also run against the package as anyone installs it:

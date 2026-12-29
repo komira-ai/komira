@@ -318,7 +318,6 @@ functions is the `common = yes` lines whose `row` is `FNK_REFUSED` or
 - `chr`
 - `current_date`
 - `current_timestamp`
-- `epoch`
 - `format` and `printf`
 - `gcd`
 - `initcap`

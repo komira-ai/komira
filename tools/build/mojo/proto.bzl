@@ -236,6 +236,27 @@ def check_proto_import_name(ctx, name):
     if not regex_match("^[A-Za-z_][A-Za-z0-9_]*$", name):
         fail("{}: import name `{}` is not a Mojo identifier; set `import_name`".format(ctx.label, name))
 
+def proto_inputs(ctx, trees, generate):
+    """The providers of a generation target's `[inputs]`: a directory of one file, `descriptors.binpb`, the FileDescriptorSet protoc writes of `generate` and what those files import.
+
+    The generated files pin the sha256 of each file's descriptor (tools/build/proto-codegen/src/plugin.rs,
+    InputPins), so a test can hold those digests to the `.proto` files of the build it runs in.
+    """
+    protoc = ctx.attrs.proto_toolchain[MojoProtoToolchainInfo].protoc
+    descriptors = ctx.actions.declare_output("input_descriptors.binpb")
+    ctx.actions.run(
+        cmd_args(
+            protoc.project("bin/protoc"),
+            cmd_args(trees, format = "--proto_path={}"),
+            cmd_args(protoc.project("include"), format = "--proto_path={}"),
+            "--include_imports",
+            cmd_args(descriptors.as_output(), format = "--descriptor_set_out={}"),
+            generate,
+        ),
+        category = "proto_input_descriptors",
+    )
+    return [DefaultInfo(default_output = ctx.actions.copied_dir("inputs", {"descriptors.binpb": descriptors}))]
+
 def generate_proto_dir(ctx, plugin, plugin_name, opt, trees, generate, names, import_name):
     """Run protoc with `plugin` over `generate`: the generation half, no compile.
 
@@ -531,7 +552,10 @@ def _mojo_proto_gen_impl(ctx):
     return [
         DefaultInfo(
             default_output = gen_dir,
-            sub_targets = {"proto": [DefaultInfo(default_output = tree)]} |
+            sub_targets = {
+                              "inputs": proto_inputs(ctx, trees, generate),
+                              "proto": [DefaultInfo(default_output = tree)],
+                          } |
                           {f: [DefaultInfo(default_output = gen_dir.project(f))] for f in files},
         ),
         ProtoSrcsInfo(trees = trees, import_paths = own_paths + dep_paths),
@@ -705,6 +729,10 @@ def _mojo_proto_library(
     )
 
 # ---- mojo_db_proto_library -----------------------------------------------------
+#
+# Two targets, as the welded mojo_proto_library: `<name>_gen` (generation only)
+# and `<name>`, a mojo_library over the generated files (or over the committed
+# ones: tools/build/gen/defs.bzl).
 
 def _db_checked(ctx):
     """The staged inputs of a db proto library, after its checks: (toolchain, tree, trees, own paths)."""
@@ -730,33 +758,20 @@ def _db_checked(ctx):
         seen[o] = True
     return ptc, tree, trees, own_paths
 
-def _mojo_db_proto_library_impl(ctx):
-    ptc, tree, trees, own_paths = _db_checked(ctx)
-    import_name = ctx.attrs.import_name or ctx.label.name
-    opt = "package_prefix=" + (ctx.attrs.package_name or import_name)
-    return _generate_package(ctx, ptc.db_plugin, "mojo_db", opt, tree, trees, own_paths, ctx.attrs.outs)
-
-mojo_db_proto_library_rule = rule(
-    impl = _mojo_db_proto_library_impl,
-    attrs = _COMMON_ATTRS | {
-        # The generated files: `<stem>_db.mojo` for each .proto of `srcs`
-        # that declares a table message.
-        "outs": attrs.list(attrs.string()),
-    },
-)
-
-# The generation half of a db proto library of committed sources
-# (tools/build/gen/defs.bzl): protoc-gen-mojo-db writes `gen/<import name>/`,
-# nothing is compiled. `<name>_fresh` is its only reader.
+# The generation half of a db proto library: protoc-gen-mojo-db writes
+# `gen/<import name>/`, nothing is compiled.
 def _mojo_db_gen_impl(ctx):
     ptc, tree, trees, own_paths = _db_checked(ctx)
     check_proto_import_name(ctx, ctx.attrs.import_name)
     opt = "package_prefix=" + (ctx.attrs.package_name or ctx.attrs.import_name)
     gen_dir = generate_proto_dir(ctx, ptc.db_plugin, "mojo_db", opt, trees, own_paths, ctx.attrs.outs, ctx.attrs.import_name)
-    files = ["__init__.mojo"] + ctx.attrs.outs
+    files = ["__init__.mojo", PARTS_DIR] + ctx.attrs.outs
     return [DefaultInfo(
         default_output = gen_dir,
-        sub_targets = {"proto": [DefaultInfo(default_output = tree)]} |
+        sub_targets = {
+                          "inputs": proto_inputs(ctx, trees, own_paths),
+                          "proto": [DefaultInfo(default_output = tree)],
+                      } |
                       {f: [DefaultInfo(default_output = gen_dir.project(f))] for f in files},
     )]
 
@@ -773,22 +788,15 @@ _mojo_db_gen = rule(
     },
 )
 
-# What a db proto library of committed sources takes beside `srcs` and `outs`.
-_DB_COMMITTED_KWARGS = ["deps", "import_name", "import_prefix", "package_name", "proto_deps", "visibility"]
+# What a db proto library takes beside `srcs` and `outs`.
+_DB_KWARGS = ["deps", "import_name", "import_prefix", "package_name", "proto_deps", "visibility"]
 
 def _mojo_db_proto_library(name, srcs, outs, **kwargs):
-    state = generated_state(name)
-    if not state.committed:
-        mojo_db_proto_library_rule(name = name, srcs = srcs, outs = outs, **kwargs)
-        return
     for k in kwargs:
-        if k not in _DB_COMMITTED_KWARGS:
-            fail("//{}:{}: `{}` is not taken by a library of committed sources; it takes {}".format(native.package_name(), name, k, ", ".join(_DB_COMMITTED_KWARGS)))
-    deps = kwargs.get("deps", [])
-    proto_deps = kwargs.get("proto_deps", [])
+        if k not in _DB_KWARGS:
+            fail("//{}:{}: `{}` is not taken by a mojo_db_proto_library; it takes {}".format(native.package_name(), name, k, ", ".join(_DB_KWARGS)))
+    state = generated_state(name)
     import_name = kwargs.get("import_name")
-    import_prefix = kwargs.get("import_prefix", "")
-    package_name = kwargs.get("package_name")
     visibility = kwargs.get("visibility")
     vis = {"visibility": visibility} if visibility != None else {}
     gen = name + "_gen"
@@ -797,29 +805,34 @@ def _mojo_db_proto_library(name, srcs, outs, **kwargs):
         srcs = srcs,
         outs = outs,
         import_name = import_name or name,
-        import_prefix = import_prefix,
-        package_name = package_name,
-        proto_deps = proto_deps,
+        import_prefix = kwargs.get("import_prefix", ""),
+        package_name = kwargs.get("package_name"),
+        proto_deps = kwargs.get("proto_deps", []),
         **vis
     )
-    declare_fresh(name, ":" + gen, state, visibility)
-    committed = committed_sources(state)
-    if not committed:
-        declare_uncommitted(name, ":" + gen, state, visibility)
-        return
+    if state.committed:
+        declare_fresh(name, ":" + gen, state, visibility)
+        committed = committed_sources(state)
+        if not committed:
+            declare_uncommitted(name, ":" + gen, state, visibility)
+            return
+        lib = {"fresh_gate": ":" + name + "_fresh", "srcs": committed}
+    else:
+        lib = {
+            "gen": ":" + gen,
+            "srcs": [":{}[{}]".format(gen, f) for f in ["__init__.mojo", PARTS_DIR] + outs],
+        }
 
-    # No test and no README of its own, as the rule it replaces: its package
-    # is gated by what it is built from (`<name>_fresh`) and by the tests of
-    # the packages that use it.
+    # No test and no README of its own: its package is gated by the tests of
+    # the packages that use it (and by `<name>_fresh`, when its sources are
+    # committed).
     mojo_library(
         name = name,
-        srcs = committed,
-        deps = deps,
-        fresh_gate = ":" + name + "_fresh",
+        deps = kwargs.get("deps", []),
         import_name = import_name,
         conda = False,
         readme = False,
-        **vis
+        **(lib | vis)
     )
 
 # ---- mojo_routes_proto_library -------------------------------------------------
