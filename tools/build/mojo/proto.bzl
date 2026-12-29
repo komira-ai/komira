@@ -34,18 +34,17 @@ same MojoInfo.
   * `test_srcs` welds the package to its tests, as on a `mojo_library`:
     see "mojo_proto_library with test_srcs" below.
 
-A library of this package that has a committed directory `generated/<name>/`
-(tools/build/gen/README.md) is built from those files and nothing else:
-`<name>_gen` generates, `<name>_fresh` compares it with the committed files and
-is the library's first gate, and `<name>` is a `mojo_library` over the committed
-files. That form is the welded one below, and takes bundling too. With
-`dir_is_import_name = True` the committed directory is `generated/<import
-name>/` instead: the library of a mopm package (`[targets] lib`) is a directory
-named like the module Mojo imports, which the target cannot be when the
-package's own adopted library already has that name. The rules described in
-the rest of this docstring are those of a library still in the transition
-ledger (tools/build/gen/transition.bzl), which has no committed directory and
-does not take `dir_is_import_name`.
+The library is built from what the generator writes in the build; nothing
+generated is committed (tools/build/gen/README.md). A library that still commits
+its sources (one listed in tools/build/gen/transition.bzl, or of a mopm package)
+is built from `generated/<name>/` of its package and nothing else: `<name>_gen`
+generates, `<name>_fresh` compares it with the committed files and is the
+library's first gate, and `<name>` is a `mojo_library` over the committed files.
+That form is the welded one below, and takes bundling too. With
+`dir_is_import_name = True`, which only that form takes, the committed directory
+is `generated/<import name>/` instead: the library of a mopm package
+(`[targets] lib`) is a directory named like the module Mojo imports, which the
+target cannot be when the package's own adopted library already has that name.
 
 Output layout of a target `L` with import name `I`:
 
@@ -72,7 +71,7 @@ load(":defs.bzl", "mojo_library", "mojo_precompile_cmd")
 load(":dlopen.bzl", "merge_opens")
 load(":providers.bzl", "MojoInfo", "MojoPkgTSet", "mojo_pkg_children", "MojoToolchainInfo")
 load(":system_libs.bzl", "dep_system_libs")
-load("@komira//tools/build/gen:defs.bzl", "committed_sources", "declare_fresh", "declare_uncommitted", "declare_unmigrated", "generated_state")
+load("@komira//tools/build/gen:defs.bzl", "committed_sources", "declare_fresh", "declare_uncommitted", "generated_state")
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
 load("@komira//tools/build/bench_salt:bench_salt.bzl", "salted")
 
@@ -452,6 +451,8 @@ def _select_mojo(ctx):
     ]
     if ctx.attrs.messages_only:
         opt.append("messages_only=true")
+    if ctx.attrs.one_declaration_per_file:
+        opt.append("one_declaration_per_file=true")
     if module_names:
         opt.append(module_names_opt(module_names))
     return tree, trees, own_paths, dep_paths, generate, names, ",".join(opt)
@@ -478,6 +479,10 @@ _MOJO_ATTRS = {
     "messages_only": attrs.bool(default = False),
     # Import path -> the module that file is generated as (check_module_names).
     "module_names": attrs.dict(attrs.string(), attrs.string(), default = {}),
+    # Write each module as a facade and two files per declaration, whatever its size, so that
+    # changes of different declarations change different files (README.md,
+    # "Generated files under 1000 lines").
+    "one_declaration_per_file": attrs.bool(default = False),
     # A leading directory removed from each source's path (proto_import_path).
     "strip_import_prefix": attrs.string(default = ""),
 }
@@ -511,7 +516,7 @@ def _mojo_proto_gen_impl(ctx):
     check_proto_import_name(ctx, import_name)
     tree, trees, own_paths, dep_paths, generate, names, opt = _select_mojo(ctx)
 
-    # The macro of a library still in the transition named the library's
+    # The macro of a library built from this output named the library's
     # sources before analysis, from the same paths; hold it to what is
     # generated so the two can never disagree. A library of committed sources
     # has none: `<name>_fresh` holds its directory to what is generated.
@@ -534,11 +539,11 @@ def _mojo_proto_gen_impl(ctx):
 
 _mojo_proto_gen = rule(
     impl = _mojo_proto_gen_impl,
-    # `bundle_only` and `bundle_proto_deps` are empty for a library still in
-    # the transition (its macro refuses bundling); select_generated reads them.
+    # `bundle_only` and `bundle_proto_deps` are empty for a library built from
+    # this output (its macro refuses bundling); select_generated reads them.
     attrs = _MOJO_ATTRS | {
-        # The `<stem>.mojo` names the macro gave the library (a library still
-        # in the transition); none for a library of committed sources.
+        # The `<stem>.mojo` names the macro gave the library built from this
+        # output; none for a library of committed sources.
         "expected": attrs.option(attrs.list(attrs.string()), default = None),
         "import_name": attrs.string(),
         "import_prefix": attrs.string(default = ""),
@@ -558,6 +563,7 @@ _WELDED_KWARGS = [
     "import_prefix",
     "messages_only",
     "module_names",
+    "one_declaration_per_file",
     "package_name",
     "proto_deps",
     "readme",
@@ -583,6 +589,7 @@ def _gen_kwargs(kwargs):
         "import_prefix": kwargs.get("import_prefix", ""),
         "messages_only": kwargs.get("messages_only", False),
         "module_names": kwargs.get("module_names", {}),
+        "one_declaration_per_file": kwargs.get("one_declaration_per_file", False),
         "package_name": kwargs.get("package_name"),
         "proto_deps": kwargs.get("proto_deps", []),
         "strip_import_prefix": kwargs.get("strip_import_prefix", ""),
@@ -635,17 +642,15 @@ def _mojo_proto_library(
         test_env = None,
         **kwargs):
     # The committed directory is named like the module when the library is a mopm package's
-    # `[targets] lib` (see the docstring). A library of the transition keeps the keyword in
+    # `[targets] lib` (see the docstring). A library built from the generator keeps the keyword in
     # `kwargs`, where its own forms refuse it as a keyword they do not take.
     by_import = kwargs.get("dir_is_import_name", False)
     state = generated_state(name, (kwargs.get("import_name") or name) if by_import else name)
-    if not state.legacy:
+    if state.committed:
         kwargs.pop("dir_is_import_name", None)
         _committed_proto_library(name, srcs, state, test_srcs, test_data, test_env, kwargs)
         return
 
-    # The transition (tools/build/gen/transition.bzl): built from the generator.
-    declare_unmigrated(name, state)
     if not test_srcs:
         if test_data or test_env:
             fail("//{}:{}: `test_data` / `test_env` without `test_srcs`".format(native.package_name(), name))
@@ -773,9 +778,7 @@ _DB_COMMITTED_KWARGS = ["deps", "import_name", "import_prefix", "package_name", 
 
 def _mojo_db_proto_library(name, srcs, outs, **kwargs):
     state = generated_state(name)
-    if state.legacy:
-        # The transition (tools/build/gen/transition.bzl): built from the generator.
-        declare_unmigrated(name, state)
+    if not state.committed:
         mojo_db_proto_library_rule(name = name, srcs = srcs, outs = outs, **kwargs)
         return
     for k in kwargs:

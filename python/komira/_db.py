@@ -38,7 +38,10 @@ and never through a plan, a message or a log.
 `to_sql` is defined here and attached to `DataFrame` at the end of the module,
 since a frame module may not name SQL and `_frame` cannot import this module.
 The write's plan carries a `DatabaseTable` target of typed fields (the
-absolute path, the table name, the mode), never the connection string.
+absolute path, the table name, the mode; for a `postgresql:` string the host,
+port, database, TLS mode, schema, table, mode and `access.credential`, the name
+the login is sealed under in the session before the write), never the
+connection string.
 
 The module imports no database library and no protobuf at import: the plan
 modules are imported on the first reader.
@@ -60,7 +63,7 @@ from ._credentials import MAX_VALUE_BYTES, _PasswordCredential
 from ._errors import CredentialsError, KomiraError, UnsupportedOperation
 from ._frame import DataFrame, _encoder, _scan_frame, _session_of, _wire
 from ._session import Session
-from ._write import unsupported, write_table
+from ._write import unsupported, write_server_table, write_table
 
 if TYPE_CHECKING:
     from .plan.v1 import plan_pb2
@@ -960,24 +963,32 @@ def to_sql(
     method: object = None,
 ) -> int:
     """Runs the frame's plan and writes all its rows to the table `name` of the
-    SQLite file `con` names, as pandas' `to_sql`, and returns the number of
-    rows written. `con` is `sqlite:///<path>` (relative to the working
-    directory now), `sqlite:////<absolute path>` or `sqlite://<path>`; a
-    connection object and any other string are `UnsupportedOperation`. The
-    write is one transaction: all the rows or none, and a failed write leaves
-    the table as it was, and removes a file it created. `if_exists` is "fail"
+    database `con` names, as pandas' `to_sql`, and returns the number of rows
+    written. `con` is a SQLite file, `sqlite:///<path>` (relative to the
+    working directory now), `sqlite:////<absolute path>` or `sqlite://<path>`,
+    or a Postgres server, `postgresql://<user>:<password>@<host>[:<port>]/<database>`
+    (also `postgres://` and `postgresql+<driver>://`, the driver ignored) with
+    `?sslmode=verify-full` (the default) or `?sslmode=require`; a connection
+    object and any other string are `UnsupportedOperation`. The write is one
+    transaction: all the rows or none, and a failed write leaves the table as
+    it was, and removes a SQLite file it created. A Postgres login is sealed on
+    the session under a name made of the user, host and database, and the plan
+    holds that name, never the user or the password. `if_exists` is "fail"
     (the default: an existing table raises `DatabaseError`,
     `DATABASE_TABLE_EXISTS`), "replace" (drop the table, then create it),
     "append" or "delete_rows" (add the rows to the table, or delete its rows
-    first; both create a missing table). The table is created with the SQLite
-    type each column's type is written as. A row a constraint of the table
-    refuses, a column the table lacks and a column type SQLite cannot hold
-    raise `DatabaseError` or `UnsupportedOperation` with the engine's code.
-    `index` is accepted and changes nothing, since a frame has no index, and
-    `chunksize` is accepted and changes nothing but speed. `schema`,
+    first; both create a missing table). The table is created with the type
+    each column's type is written as in that database. A row a constraint of
+    the table refuses, a column the table lacks and a column type the database
+    cannot hold raise `DatabaseError` or `UnsupportedOperation` with the
+    engine's code. `schema` names the Postgres schema ("public" when None) and
+    is refused on a SQLite `con`, and when it is not a str, is empty or holds a
+    NUL byte. `index` is accepted and changes nothing, since a frame has no
+    index, and `chunksize` is accepted and changes nothing but speed.
     `index_label`, `dtype` and a `method` other than None and "multi" raise
     `UnsupportedOperation`, before the library is called and before any file
-    exists."""
+    or connection exists."""
+    postgres = names_postgres(con)
     _need_str(name, "to_sql name")
     if name == "":
         raise unsupported("to_sql", "name", name, "name the table")
@@ -988,8 +999,15 @@ def to_sql(
         raise TypeError(f"to_sql if_exists must be a str, not {type(if_exists).__name__}")
     if if_exists not in _IF_EXISTS:
         raise unsupported("to_sql", "if_exists", if_exists, "use 'fail', 'replace', 'append' or 'delete_rows'")
-    if schema is not None:
+    if schema is not None and not postgres:
         raise unsupported("to_sql", "schema", schema, "SQLite has no schemas: write the table without a schema")
+    if postgres and schema is not None:
+        _need_str(schema, "to_sql schema")
+        if schema == "":
+            raise unsupported("to_sql", "schema", schema, "name the schema, or leave it out for 'public'")
+        _utf8(schema, "to_sql schema")
+        if "\x00" in schema:
+            raise unsupported("to_sql", "schema", schema, "a schema name holds no NUL byte")
     if not isinstance(index, bool):
         raise TypeError(f"to_sql index must be a bool, not {type(index).__name__}")
     if index_label is not None:
@@ -1013,6 +1031,19 @@ def to_sql(
         )
     if method is not None and method != "multi":
         raise unsupported("to_sql", "method", method, _METHODS)
+    if postgres:
+        conn = parse_postgres_connection(con, "to_sql")
+        session = self._session
+        _seal_login(session, conn)
+        return write_server_table(
+            session,
+            self._plan,
+            self._sources,
+            conn,
+            "public" if schema is None else schema,
+            name,
+            _IF_EXISTS[if_exists],
+        )
     path = parse_sqlite_connection(con, "to_sql", writing=True)
     return write_table(self._session, self._plan, self._sources, path, name, _IF_EXISTS[if_exists])
 

@@ -1,25 +1,27 @@
 // The error table on a stand-in libkomira of ABI 1.9 (node/BUCK,
-// :fake_scripted), whose komira_register_parquet answers a table name
-// `refuse <status> <step> [<code>]` with that status, KOMIRA_STEP_* number and
-// code, and the last error `stand-in refusal status <status> step <step> code
-// <code>`. The table is the one the Python package holds
+// :fake_scripted), whose komira_parquet_schema answers a path whose last
+// component is `refuse <status> <step> [<code>]` with that status,
+// KOMIRA_STEP_* number and code, and the last error `stand-in refusal status
+// <status> step <step> code <code>`. The table is the one the Python package holds
 // (docs/design/credentials_and_writes.md, section 11, and
 // python/tests/test_errors.py), written out here by its classes. This package
 // names only UnsupportedOperation of those classes, so its rows are an
 // UnsupportedOperation, and every other row a KomiraError that carries the
 // code. Every case checks the whole message, the class exactly, the status,
-// the code and the step.
+// the code and the step. A frame's collect reads the schema first, so it
+// carries the refusal.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { KomiraError, UnsupportedOperation, type Step } from "../src/errors.ts";
 import { loadFrom, setHost } from "../src/native.ts";
+import { scanParquet } from "../src/index.ts";
 import { Session } from "../src/session.ts";
 import { ADDON_FILE, LINUX_X64, fake } from "./helpers.ts";
 
 setHost(LINUX_X64);
-loadFrom(ADDON_FILE, fake("scripted"), LINUX_X64);
+const native = loadFrom(ADDON_FILE, fake("scripted"), LINUX_X64);
 
 const NONE = 0;
 const PARSE = 1;
@@ -83,7 +85,7 @@ function nodeClass(row: string): typeof KomiraError {
  */
 async function refusal(s: Session, status: number, step: number, code = ""): Promise<KomiraError> {
   const name = `refuse ${status} ${step} ${code}`.trimEnd();
-  const e = await s.registerParquet(name, "/x.parquet").catch((err: unknown) => err);
+  const e = await scanParquet(`/${name}`, { session: s }).collect().catch((err: unknown) => err);
   assert.ok(e instanceof KomiraError, `${name}: ${String(e)}`);
   assert.equal(e.message, `stand-in refusal status ${status} step ${step} code ${code}`);
   assert.equal(e.status, status);
@@ -154,10 +156,16 @@ test("only an engine refusal is classified; another status keeps its code and st
   }
 });
 
-test("a call that succeeds after a refusal resolves, and the session takes further calls", async () => {
+test("a source the library reads after a refusal goes on to the plan door, and the session takes further calls", async () => {
   await using s = new Session();
   await refusal(s, -3, BIND, "SQL_BIND_ERROR");
-  assert.equal(await s.registerParquet("t", "/x.parquet"), undefined);
-  const e = await refusal(s, -3, PARSE, "SQL_SYNTAX_ERROR");
-  assert.deepEqual([e.constructor, e.code, e.step], [KomiraError, "SQL_SYNTAX_ERROR", "parse"]);
+  // The stand-in is ABI 1.9: its schema read answers, and the plan door it lacks (1.12) is the next refusal.
+  const e = await scanParquet("/t.parquet", { session: s }).collect().catch((err: unknown) => err);
+  assert.ok(e instanceof KomiraError);
+  assert.deepEqual(
+    [e.constructor, e.message, e.status, e.code, e.step],
+    [KomiraError, `komira_plan_stream_run needs libkomira ABI version 1.12; the library at ${native.library} is 1.9`, null, null, null],
+  );
+  const again = await refusal(s, -3, PARSE, "SQL_SYNTAX_ERROR");
+  assert.deepEqual([again.constructor, again.code, again.step], [KomiraError, "SQL_SYNTAX_ERROR", "parse"]);
 });

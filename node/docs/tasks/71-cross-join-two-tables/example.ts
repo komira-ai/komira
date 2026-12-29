@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, len, scanCsv, type Result } from "@komira-ai/komira";
 
 writeFileSync("sizes.csv", "size\nS\nM\nL\n");
 writeFileSync("colors.csv", "color,code\nred,1\nblue,2\n");
@@ -16,25 +16,15 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+const sizes = scanCsv("sizes.csv");
+const colors = scanCsv("colors.csv");
 
-// CROSS JOIN pairs every row of one table with every row of the other, and
-// takes no ON: 3 sizes and 2 colors give 6 rows.
-await print(await s.sql(
-  "SELECT s.size AS size, c.color AS color, c.code AS code" +
-    " FROM read_csv('sizes.csv') AS s CROSS JOIN read_csv('colors.csv') AS c" +
-    " ORDER BY size, color",
-));
+// how: "cross" pairs every row of one frame with every row of the other, and
+// takes no keys: 3 sizes and 2 colors give 6 rows.
+await print(await sizes.join(colors, { how: "cross" }).select("size", "color", "code").sort(["size", "color"]).collect());
 
-// A comma between the tables, with no join condition, is the same join.
-await print(await s.sql(
-  "SELECT count(*) AS n FROM read_csv('sizes.csv') AS s, read_csv('colors.csv') AS c",
-));
+// The number of rows of the cross join is the product of the two counts.
+await print(await sizes.join(colors, { how: "cross" }).select(len().alias("n")).collect());
 
 // When one side is empty, so is the cross join: no color has code 5.
-await print(await s.sql(
-  "SELECT count(*) AS n FROM read_csv('sizes.csv') AS s" +
-    " CROSS JOIN (SELECT color FROM read_csv('colors.csv') WHERE code = 5) AS c",
-));
-
-s.close();
+await print(await sizes.join(colors.filter(col("code").eq(5)), { how: "cross" }).select(len().alias("n")).collect());

@@ -1,7 +1,7 @@
 # An Arrow answer written as the SQL conformance corpus writes DuckDB's (the
 # difference line is test_difference.mojo's). Each expected spelling here is
 # the pinned DuckDB's own (its CSV writer, TAB between cells), the same ones
-# node/tests/conformance/render.test.ts holds for the TypeScript runner.
+# node/tests/conformance/render.test.ts holds for the TypeScript renderer.
 #
 # Defects these catch: a float not at its shortest round-trip digits, or laid
 # out other than positional from 1e-4 to below 1e16; a FLOAT that does not give

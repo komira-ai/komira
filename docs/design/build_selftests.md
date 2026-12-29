@@ -646,7 +646,10 @@ they run in `pr / check`). Files stay under 1000 lines. It offers only what the 
 - **Guard.** As above: no `--nested`, a Linux x86_64 client, and every registered execution platform
   remote (or local for the one `expect = "local"` scenario). A refusal is a failure, never a pass.
 - **Runner.** The buck2 binary comes from the rule's `--buck2`. The runner takes argv, a cwd (the
-  project root or a scratch tree), `-c` pairs, `--target-platforms` and a timeout. It always adds the
+  project root or a scratch tree), `-c` pairs and `--target-platforms`, and holds every command to
+  the scenario's budget (`--budget-s`), counted in the scenario's own time: it reads the event log
+  of each `build`, `test` and `bxl` as it is written and leaves out the time its actions and tests
+  wait in the farm's queue (`lib/budget.zig`, and the README's "Time limits"). It always adds the
   scenario's `--isolation-dir` in the checkout, and `-c komira_selftest.inner=true` everywhere. After
   every command that executes actions it reads what-ran and fails on a local action (local: 0). It
   captures exit, stdout and stderr into a per-scenario log directory,
@@ -673,6 +676,9 @@ they run in `pr / check`). Files stay under 1000 lines. It offers only what the 
     configs and an absolute-path scanner.
   - cquery configurations, `audit execution-platform-resolution`, uquery label sets, `audit config`
     values, and a BXL runner.
+  - the event log (`buck2 log show`) into what-ran rows, one per command at the end of each action
+    (`lib/eventlog.zig`). `log what-ran` lists a farm execution only when the farm reported the action
+    as executing; the end of an action records its commands either way. `lib_dirs_runs` reads it.
 - **Scratch tree.** It snapshots the tracked files (`git ls-files`), plus the local farm config if
   present, under `buck-out/selftest_tmp/<scenario>`, inside the checkout. Without a `.buckroot`,
   buck2 takes the topmost directory holding a `.buckconfig` as the project root, so such a tree would

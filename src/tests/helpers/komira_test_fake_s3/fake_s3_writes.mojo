@@ -136,7 +136,8 @@ def copy_object(
     if st.copy_limit >= 0 and len(st.bodies[at]) > st.copy_limit:
         return _error(400, "Bad Request", "InvalidRequest", False)
     var body = st.bodies[at].copy()
-    var etag = st.put(name, body^)
+    var meta = st.metas[at]
+    var etag = st.put(name, body^, meta)
     st.puts += 1
     st.note_writes()
     return _response(

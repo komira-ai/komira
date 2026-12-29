@@ -21,37 +21,19 @@ Path("snapshots.csv").write_text(
 )
 
 # Each tier a customer was on becomes one row with the day it began and the
-# day the next one began (NULL while it is the current one). lag() finds the
-# days the tier changed; the WHERE keeps only those, and lead() then reads
-# the start of the next kept row.
-HISTORY = """
-SELECT customer, tier, day_key AS valid_from,
-       lead(day_key) OVER (PARTITION BY customer ORDER BY day_key) AS valid_to
-FROM (
-    SELECT customer, tier, day_key,
-           lag(tier) OVER (PARTITION BY customer ORDER BY day_key) AS prev_tier
-    FROM snapshots
-) AS s
-WHERE prev_tier IS NULL OR prev_tier <> tier
-ORDER BY customer, valid_from
-"""
-
-with komira.Session() as s:
-    s.register_csv("snapshots", "snapshots.csv")
-    history = s.sql(HISTORY).to_arrow().to_pylist()
-
+# day the next one began (missing while it is the current one).
 # pandas-shaped: groupby shift reads each customer's previous tier on the frame
 # sorted by customer and day; the filter keeps the days the tier changed, and
 # shift(-1) over the kept rows reads the start of the next version.
-versions = [(h["customer"], h["tier"], h["valid_from"], h["valid_to"]) for h in history]
 df = komira.read_csv("snapshots.csv").sort_values(["customer", "day_key"])
 df["prev_tier"] = df.groupby("customer")["tier"].shift()
 changed = df[df["prev_tier"].isna() | (df["prev_tier"] != df["tier"])]
 changed["valid_to"] = changed.groupby("customer")["day_key"].shift(-1)
 rows = changed[["customer", "tier", "day_key", "valid_to"]].materialize().to_arrow().to_pylist()
-assert [(r["customer"], r["tier"], r["day_key"], r["valid_to"]) for r in rows] == versions
+versions = [(r["customer"], r["tier"], r["day_key"], r["valid_to"]) for r in rows]
+history = [{"customer": c, "tier": t, "valid_from": f, "valid_to": e} for c, t, f, e in versions]
 
-# polars-shaped: the same lag, filter and lead with shift over each customer.
+# polars-shaped: the same steps with shift over each customer.
 lf = pl.scan_csv("snapshots.csv").sort("customer", "day_key")
 lf = lf.with_columns(pl.col("tier").shift().over("customer").alias("prev_tier"))
 lf = lf.filter(pl.col("prev_tier").is_null() | (pl.col("prev_tier") != pl.col("tier")))

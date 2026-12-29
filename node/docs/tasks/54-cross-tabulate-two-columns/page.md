@@ -1,19 +1,18 @@
 # How do I cross-tabulate two columns?
 
-Count the rows per pair of values with `PIVOT (count(*) FOR priority IN ('high', 'low'))` in the SQL text, or with one `count(CASE WHEN ...)` per column; `GROUP BY` both columns gives the long form. The `PIVOT` statement that finds the columns in the data is not served yet.
+Group by the first column and sum one `when(col("priority").eq(lit("high"))).then(1).otherwise(0)` per listed value of the second: each sum counts the rows of a pair. Grouping by both columns and counting with `len()` gives the long form.
 
 The whole program is [example.ts](example.ts), and what it prints is [expected_output.txt](expected_output.txt): every change to komira runs the program and compares its output with that file byte for byte.
 
 ## Notes
 
 - It needs Node.js 22.18 or later, which runs a `.ts` file as it is written (`node example.ts`), and the package `@komira-ai/komira` with its peer `apache-arrow`.
-- The CSV file is read in the query, with `read_csv('tickets.csv')`, where the Python example registers it with `register_csv`: the package's `registerCsv` checks its arguments and then rejects with `UnsupportedOperation` today.
-- The Python example also counts with the pandas-shaped `groupby` and the polars-shaped `when/then/otherwise`; the package's lazy frame has that too, and this example counts in SQL.
-- `PIVOT (count(*) ...)` groups by every column it does not name, here `team`, and counts the rows of each pair. A pair that never occurs counts 0 (api has no `high`, data no `low`).
-- `count(CASE WHEN ... THEN 1 END)` counts only the rows where the condition holds, because `CASE` without `ELSE` gives NULL and `count` skips NULL. `count(*)` beside them is each team's total.
-- The values of the second column are written out in the query, after `IN` or in each `CASE`; a value not written adds no column. The long form lists only the pairs that occur, and needs no list.
-- This form is partial: the `PIVOT` statement, `PIVOT read_csv('tickets.csv') ON priority USING count(*)`, whose new columns are the values found in the data, is refused by name today (komira-ai/komira#2606). `probe_pivot_statement.ts` beside this page tries it and must fail with the line in `probe_pivot_statement.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it.
-- `toArrow()` gives an `apache-arrow` `Table`. `count()` is a 64-bit integer, which a row gives as a `bigint`, and `String` writes it without the `n`.
+- The CSV file is read with `scanCsv('tickets.csv')`. A string operand of `eq` is a column name, so the text is written `lit("high")`.
+- `groupBy("team").agg(...)` has one row per team. Each `when(...).then(1).otherwise(0).sum()` adds 1 for each row of that priority and 0 for the others, so a pair that never occurs counts 0 (api has no `high`, data no `low`). `len()` beside them is each team's total.
+- The values of the second column are written out in the program, one `when` for each; a value not written adds no column. The long form lists only the pairs that occur, and needs no list.
+- The frame has no pivot verb, so the wide table is built with these conditional sums. The same sums give the table of any other aggregate: sum a value column in place of the 1.
+- `toArrow()` gives an `apache-arrow` `Table`. The sums and `len()` are 64-bit integers, which a row gives as a `bigint`, and `String` writes them without the `n`.
+- Groups come back in no promised order, so each frame ends in `sort`.
 
 ## Related
 

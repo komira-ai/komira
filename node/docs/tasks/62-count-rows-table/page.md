@@ -1,19 +1,18 @@
 # How do I count the rows of a table?
 
-Run `SELECT count(*)` in the SQL text; `count(column)` counts the rows where that column is not NULL. For a result already in hand, its `Table`'s `numRows` is how many rows it holds.
+Select `len()` from the frame for the number of rows, and `col("score").count()` for the rows where that column is not NULL. For a result already in hand, its `Table`'s `numRows` is how many rows it holds.
 
 The whole program is [example.ts](example.ts), and what it prints is [expected_output.txt](expected_output.txt): every change to komira runs the program and compares its output with that file byte for byte.
 
 ## Notes
 
 - It needs Node.js 22.18 or later, which runs a `.ts` file as it is written (`node example.ts`), and the package `@komira-ai/komira` with its peer `apache-arrow`.
-- The CSV file is read in the query, with `read_csv('items.csv')`, where the Python example registers it with `register_csv`: the package's `registerCsv` checks its arguments and then rejects with `UnsupportedOperation` today. Item 3's empty `score` field reads as NULL.
-- The Python example also counts with the pandas-shaped `agg(n=(column, "size"))` and the polars-shaped `select(len())`; the TypeScript package has no frame API, so the example counts in SQL.
-- `count(*)` counts every row; `count(score)` skips the rows where `score` is NULL, so the two differ when a column has gaps: 5 and 4 here.
-- A count with no `GROUP BY` is always one row. When no row passes the `WHERE`, that row holds 0, never NULL and never no row.
-- `numRows` counts the rows a `Table` already holds, so the query reads them all into memory first. To count the rows of a file, let `count(*)` do it, which gives back one row.
-- `count` answers a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`. `numRows` is a `number`.
-- Rows come back in no promised order unless the query sorts them, so the grouped query ends in `ORDER BY`.
+- `scanCsv` reads the file when the frame is collected, with `collect()`, on the default session. Item 3's empty `score` field reads as NULL.
+- `len()` counts every row; `col("score").count()` skips the rows where `score` is NULL, so the two differ when a column has gaps: 5 and 4 here.
+- A count with no `groupBy` is always one row. When no row passes the `filter`, that row holds 0, never NULL and never no row. Per group, `groupBy("region").agg(len())` gives a row per region.
+- `numRows` counts the rows a `Table` already holds, so the frame reads them all into memory first. To count the rows of a file, let `len()` do it, which gives back one row.
+- `len()` and `count()` answer a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`. `numRows` is a `number`.
+- Rows come back in no promised order unless the frame sorts them, so the grouped frame ends in `sort("region")`.
 
 ## Related
 

@@ -14,11 +14,12 @@ import {
   AzureSas,
   GcpServiceAccount,
   GcpToken,
-  Session,
   files,
+  scanParquet,
   type Credential,
   type FileSource,
   type FilesOptions,
+  type LazyDataFrame,
 } from "@komira-ai/komira";
 
 const keys = new AwsKeys("lake", { keyId: "AKID", secret: "s" });
@@ -41,13 +42,11 @@ export const remote: FileSource = files("s3://lake/*.parquet", options);
 export const local: FileSource = files(new URL("file:///data/t.parquet"));
 export const vhost: FileSource = files("s3://lake/t.parquet", { credential: ANONYMOUS, urlStyle: "vhost" });
 
-export async function bind(s: Session): Promise<void> {
-  const bound: Promise<void> = s.addSqlBinding("t", remote);
-  await bound;
-  // @ts-expect-error: a source is what files() made, not a location.
-  await s.addSqlBinding("t", "s3://lake/t.parquet");
+export function scan(): LazyDataFrame {
+  const frame: LazyDataFrame = scanParquet(remote);
   // @ts-expect-error: a source is what files() made, not a credential.
-  await s.addSqlBinding("t", keys);
+  scanParquet(keys);
+  return frame;
 }
 
 // @ts-expect-error: AwsKeys needs its secret.

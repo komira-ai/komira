@@ -1,18 +1,18 @@
-// Credentials, `files` sources and Session.addSqlBinding
+// Credentials, `files` sources and the scans that read them
 // (src/credentials.ts, src/files.ts), on the real library from the platform
 // package. Every argument the package refuses is refused before any library
 // call, with a TypeError or RangeError whose whole message is checked and
 // never quotes a value; a credential and a source show each secret as <set>
 // and have no own property, so JSON and structuredClone carry none; the
 // bytes a source is bound with are the WireBoundSource the Python package
-// writes, and hold no secret. On the library: a local Parquet file bound
-// with `files` answers as the same file registered; refusals reject with the
+// writes, and hold no secret. On the library: a local Parquet file read
+// through `files` answers as the same file read by path; refusals reject with the
 // library's status, step, code and class, naming no secret. Object stores
 // are read in the installed package's test (install/objectstore.test.ts),
 // and by the rank-31 task example, which README.md shows byte for byte.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
@@ -31,6 +31,7 @@ import {
 } from "../src/credentials.ts";
 import { KomiraError, UnsupportedOperation } from "../src/errors.ts";
 import { files, sourceOf } from "../src/files.ts";
+import { scanCsv, scanParquet } from "../src/frame.ts";
 import { setHost } from "../src/native.ts";
 import { Session } from "../src/session.ts";
 import { LINUX_X64, ROOT, fixture, refused, rejected, scratch } from "./helpers.ts";
@@ -206,68 +207,62 @@ test("a source's bytes are its WireBoundSource: the location, the credential's n
   assert.equal(sourceOf("s3://b/k"), null);
 });
 
-test("a local Parquet file bound with files answers as the same file registered, with the same column types", async () => {
+test("a local Parquet file read through files answers as the same file read by path, with the same column types", async () => {
   await using s = new Session();
-  const parquet = path.join(scratch(), "rows.parquet");
-  await s.sql(`COPY (SELECT 7 AS i, 'x' AS s, 1.5 AS d UNION ALL SELECT 8, 'y', 2.5) TO '${parquet}' (FORMAT parquet)`);
-  await s.registerParquet("registered", parquet);
-  await s.addSqlBinding("bound", files(parquet));
-  const want = await (await s.sql("SELECT * FROM registered")).toArrow();
-  const got = await (await s.sql("SELECT * FROM bound")).toArrow();
+  const dir = scratch();
+  const csv = path.join(dir, "rows.csv");
+  const parquet = path.join(dir, "rows.parquet");
+  writeFileSync(csv, "i,s,d\n7,x,1.5\n8,y,2.5\n");
+  await scanCsv(csv, { session: s }).sinkParquet(parquet);
+  const want = await (await scanParquet(parquet, { session: s }).collect()).toArrow();
+  const got = await (await scanParquet(files(parquet), { session: s }).collect()).toArrow();
   assert.ok(want.numRows > 0, "the fixture is empty, so it proves nothing");
   assert.deepEqual(got.schema.fields.map((f) => [f.name, String(f.type), f.nullable]), want.schema.fields.map((f) => [f.name, String(f.type), f.nullable]));
   assert.deepEqual(got.toArray().map((r) => r.toJSON()), want.toArray().map((r) => r.toJSON()));
-  // A relative path is resolved against the working directory when files is called; a name bound again is replaced.
+  // A relative path is resolved against the working directory when files is called.
   const cwd = process.cwd();
   try {
     process.chdir(path.dirname(parquet));
     const relative = files(path.basename(parquet));
     process.chdir(scratch());
-    await s.addSqlBinding("bound", relative);
+    const again = await (await scanParquet(relative, { session: s }).collect()).toArrow();
+    assert.deepEqual(again.toArray().map((r) => r.toJSON()), want.toArray().map((r) => r.toJSON()));
   } finally {
     process.chdir(cwd);
   }
-  assert.equal((await (await s.sql("SELECT count(*) AS n FROM bound")).toArrow()).getChild("n")?.get(0), BigInt(want.numRows));
 });
 
-test("addSqlBinding refuses a wrong name or source before the library is called, and a closed session", async () => {
+test("scanParquet refuses a source that files() did not make before the library is called, and a closed session", async () => {
   const s = new Session();
   const source = files(PARQUET);
-  const cases: [Promise<unknown>, ErrorConstructor, string][] = [
-    [s.addSqlBinding(7 as never, source), TypeError, "the table name must be a string"],
-    [s.addSqlBinding("", source), RangeError, "the table name is empty"],
-    [s.addSqlBinding("a\0b", source), RangeError, "the table name holds a NUL byte"],
-    [s.addSqlBinding("t", PARQUET as never), TypeError, "the source must be a source that files() made"],
-    [s.addSqlBinding("t", {} as never), TypeError, "the source must be a source that files() made"],
-    [s.addSqlBinding("t", null as never), TypeError, "the source must be a source that files() made"],
-  ];
-  for (const [p, cls, message] of cases) {
-    assert.equal(await rejected(p, cls), message);
+  for (const wrong of [{}, null, 7]) {
+    assert.equal(refused(() => scanParquet(wrong as never, { session: s }), TypeError), "the path must be a string or a file: URL");
   }
   s.close();
-  assert.equal(await rejected(s.addSqlBinding("t", source), KomiraError), "the session is closed");
+  assert.equal(await rejected(scanParquet(source, { session: s }).collect(), KomiraError), "the session is closed");
 });
 
 test("the library's refusals reject with its status, step, code and class, and name no secret", async () => {
   await using s = new Session();
   const token = new GcpToken("gcs-reader", { token: TOKEN });
   // A plaintext endpoint for gs:// is refused before any dial.
-  const plain = await s.addSqlBinding("readings", files("gs://lake/r.parquet", { credential: token, endpoint: "http://127.0.0.1:1" })).catch((e: unknown) => e);
+  const plain = await scanParquet(files("gs://lake/r.parquet", { credential: token, endpoint: "http://127.0.0.1:1" }), { session: s })
+    .collect()
+    .catch((e: unknown) => e);
   assert.ok(plain instanceof UnsupportedOperation);
-  assert.deepEqual([plain.message, plain.status, plain.code, plain.step], [
-    "STORAGE_URL_REFUSED: add_sql_binding name=readings: a gs:// endpoint must start with https://: Cloud Storage is read over gRPC on TLS, with no plaintext route",
-    -3,
-    "STORAGE_URL_REFUSED",
-    "bind",
-  ]);
+  assert.match(
+    plain.message,
+    /^STORAGE_URL_REFUSED: add_sql_binding name=#frame-source-[0-9]+: a gs:\/\/ endpoint must start with https:\/\/: Cloud Storage is read over gRPC on TLS, with no plaintext route$/,
+  );
+  assert.deepEqual([plain.status, plain.code, plain.step], [-3, "STORAGE_URL_REFUSED", "bind"]);
   // AMBIENT is not resolved for a store yet.
-  const ambient = await s.addSqlBinding("t", files("s3://lake/t.parquet", { region: "eu-west-1" })).catch((e: unknown) => e);
+  const ambient = await scanParquet(files("s3://lake/t.parquet", { region: "eu-west-1" }), { session: s }).collect().catch((e: unknown) => e);
   assert.ok(ambient instanceof KomiraError);
   assert.deepEqual([ambient.constructor, ambient.status, ambient.code, ambient.step], [KomiraError, -3, "CREDENTIALS_NOT_FOUND", "bind"]);
-  assert.match(ambient.message, /^CREDENTIALS_NOT_FOUND: add_sql_binding name=t: /);
+  assert.match(ambient.message, /^CREDENTIALS_NOT_FOUND: add_sql_binding name=#frame-source-[0-9]+: /);
   // A location no store of the library reads, with a credential sealed first: the credential stays sealed, nothing is bound.
   const keys = new AwsKeys("lake", { keyId: "AKIDEXAMPLE", secret: SECRET });
-  const https = await s.addSqlBinding("t", files("https://example.com/t.parquet", { credential: keys })).catch((e: unknown) => e);
+  const https = await scanParquet(files("https://example.com/t.parquet", { credential: keys }), { session: s }).collect().catch((e: unknown) => e);
   assert.ok(https instanceof UnsupportedOperation);
   assert.deepEqual([https.status, https.code, https.step], [-3, "STORAGE_URL_REFUSED", "bind"]);
   for (const e of [plain, ambient, https]) {
@@ -275,7 +270,8 @@ test("the library's refusals reject with its status, step, code and class, and n
       assert.equal(e.message.includes(secret), false, e.message);
     }
   }
-  assert.equal((await rejected(s.sql("SELECT * FROM t"), KomiraError)).startsWith("bind: "), true);
+  // The session takes its next call.
+  assert.deepEqual((await (await scanParquet(PARQUET, { session: s }).collect()).toArrow()).schema.fields.map((f) => f.name), ["i64", "s"]);
 });
 
 test("README.md shows the S3 task example, which the check runs from the installed package, byte for byte", () => {

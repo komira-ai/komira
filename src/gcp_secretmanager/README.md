@@ -35,8 +35,8 @@ up in DNS.
 Read the latest version of a secret. The payload arrives base64-encoded
 with its CRC32C and is decoded to its bytes:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from std.memory import ArcPointer
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
@@ -45,6 +45,7 @@ from gcp_secretmanager.service import AccessSecretVersionRequest, SecretManagerS
 from http_client.client import HttpClient
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from proto_codec.codec import decode_json
+
 
 comptime Runtime = BlockingRuntime[NoopSink]
 
@@ -70,39 +71,40 @@ def secrets_answering(body: String, sent: ArcPointer[List[UInt8]]) raises -> Sec
     return client^
 
 
-var sent = ArcPointer[List[UInt8]](List[UInt8]())
-var client = secrets_answering(
-    '{"name":"projects/123456789012/secrets/smtp-password/versions/3",'
-    + '"payload":{"data":"aHVudGVyMg==","dataCrc32c":"1736498283"}}',
-    sent,
-)
-var rt = Runtime.new(NoopSink(_placeholder=UInt8(0)))
-ref reactor = rt.reactor()
-var version = client.access_secret_version[Runtime](
-    decode_json[AccessSecretVersionRequest](
-        '{"name":"projects/demo-project/secrets/smtp-password/versions/latest"}'
-    ),
-    reactor,
-)
+def main() raises:
+    var sent = ArcPointer[List[UInt8]](List[UInt8]())
+    var client = secrets_answering(
+        '{"name":"projects/123456789012/secrets/smtp-password/versions/3",'
+        + '"payload":{"data":"aHVudGVyMg==","dataCrc32c":"1736498283"}}',
+        sent,
+    )
+    var rt = Runtime.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var version = client.access_secret_version[Runtime](
+        decode_json[AccessSecretVersionRequest](
+            '{"name":"projects/demo-project/secrets/smtp-password/versions/latest"}'
+        ),
+        reactor,
+    )
 
-var wire = String(unsafe_from_utf8=Span(sent[]))
-assert_true(wire.startswith(
-    "GET /v1/projects/demo-project/secrets/smtp-password/versions/latest:access HTTP/1.1\r\n"
-))
-assert_true("authorization: Bearer a-token\r\n" in wire)
+    var wire = String(unsafe_from_utf8=Span(sent[]))
+    assert_true(wire.startswith(
+        "GET /v1/projects/demo-project/secrets/smtp-password/versions/latest:access HTTP/1.1\r\n"
+    ))
+    assert_true("authorization: Bearer a-token\r\n" in wire)
 
-assert_equal(version.name, "projects/123456789012/secrets/smtp-password/versions/3")
-ref payload = version.payload.value()
-assert_equal(len(payload.data), 7)  # "hunter2"
-assert_equal(payload.data[0], UInt8(ord("h")))
-assert_equal(payload.data_crc32c.value(), Int64(1736498283))
+    assert_equal(version.name, "projects/123456789012/secrets/smtp-password/versions/3")
+    ref payload = version.payload.value()
+    assert_equal(len(payload.data), 7)  # "hunter2"
+    assert_equal(payload.data[0], UInt8(ord("h")))
+    assert_equal(payload.data_crc32c.value(), Int64(1736498283))
 ```
 
 A name that is not a secret version (here a secret, with no
 `/versions/<v>`) matches none of the method's paths: it is refused, and
 nothing is sent:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_true
 from std.memory import ArcPointer
 from async_rt.ops.waker_sink import NoopSink
@@ -113,7 +115,9 @@ from http_client.client import HttpClient
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from proto_codec.codec import decode_json
 
+
 comptime Runtime = BlockingRuntime[NoopSink]
+
 
 def secrets_answering(body: String, sent: ArcPointer[List[UInt8]]) raises -> SecretManagerServiceClient[ScriptedConnector, StaticTokenSource]:
     """A client whose one request is answered 200 with `body`."""
@@ -134,22 +138,23 @@ def secrets_answering(body: String, sent: ArcPointer[List[UInt8]]) raises -> Sec
     )
     client.set_rest_host(String("localhost"))
     return client^
--->
-```mojo
-var nothing_sent = ArcPointer[List[UInt8]](List[UInt8]())
-var refusing = secrets_answering("{}", nothing_sent)
-var rt2 = Runtime.new(NoopSink(_placeholder=UInt8(0)))
-ref reactor2 = rt2.reactor()
-var error = String("")
-try:
-    _ = refusing.access_secret_version[Runtime](
-        decode_json[AccessSecretVersionRequest](
-            '{"name":"projects/demo-project/secrets/smtp-password"}'
-        ),
-        reactor2,
-    )
-except e:
-    error = String(e)
-assert_true("matches none of its paths" in error)
-assert_equal(len(nothing_sent[]), 0)
+
+
+def main() raises:
+    var nothing_sent = ArcPointer[List[UInt8]](List[UInt8]())
+    var refusing = secrets_answering("{}", nothing_sent)
+    var rt2 = Runtime.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor2 = rt2.reactor()
+    var error = String("")
+    try:
+        _ = refusing.access_secret_version[Runtime](
+            decode_json[AccessSecretVersionRequest](
+                '{"name":"projects/demo-project/secrets/smtp-password"}'
+            ),
+            reactor2,
+        )
+    except e:
+        error = String(e)
+    assert_true("matches none of its paths" in error)
+    assert_equal(len(nothing_sent[]), 0)
 ```

@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, scanCsv, type Result } from "@komira-ai/komira";
 
 // Cy has one name only.
 writeFileSync("people.csv", "id,full_name\n1,Ana Smith\n2,Bo Lee\n3,Cy\n");
@@ -16,16 +16,13 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
-
-// One regexp_extract per part, each taking one capture group of the same
+// One str.extract per part, each taking one capture group of the same
 // pattern, beside the name they come from. A part the string lacks is '',
 // printed as nothing.
-await print(await s.sql(
-  "SELECT id," +
-    " regexp_extract(full_name, '^(\\S+) ?(.*)$', 1) AS first," +
-    " regexp_extract(full_name, '^(\\S+) ?(.*)$', 2) AS last, full_name" +
-    " FROM read_csv('people.csv') ORDER BY id",
-));
-
-s.close();
+const parts = "^(\\S+) ?(.*)$";
+await print(await scanCsv("people.csv").sort("id").select(
+  "id",
+  col("full_name").str.extract(parts, 1).alias("first"),
+  col("full_name").str.extract(parts, 2).alias("last"),
+  "full_name",
+).collect());

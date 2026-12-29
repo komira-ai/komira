@@ -13,7 +13,7 @@
 
 from std.testing import TestSuite
 
-from komira_decimal_compare_conformance.checks import check_where_texts
+from decimal_compare_lowered.checks import check_where_texts
 
 
 def test_where_texts_match_duckdb() raises:

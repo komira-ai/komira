@@ -22,7 +22,7 @@
 
 from std.testing import TestSuite
 
-from komira_decimal_compare_conformance.checks import (
+from decimal_compare_lowered.checks import (
     check_fold_refusals,
     check_folded_constants,
     check_q6_bounds,

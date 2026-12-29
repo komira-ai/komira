@@ -41,11 +41,9 @@ const PUBLIC_NAMES = [
   "files",
   "len",
   "lit",
-  "registerParquet",
   "scanCsv",
   "scanNdjson",
   "scanParquet",
-  "sql",
   "version",
   "when",
 ];
