@@ -503,7 +503,7 @@ def test_send_over_loopback() raises:
     assert_true(leg.closed[0].is_transient(), "a closed port is transient")
 
 
-def _send_refusal(var provider: _Provider) -> String:
+def _send_refusal(var provider: _Provider) raises -> String:
     var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     ref reactor = rt.reactor()
     try:

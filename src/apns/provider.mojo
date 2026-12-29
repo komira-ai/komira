@@ -231,11 +231,11 @@ struct ApnsProvider[C: Connector, K: ApnsClock](PushDeliveryProvider):
             headers^,
             BytesBody.from_str(body),
         )
-        ref reactor = self._rt.reactor()
+        ref own_reactor = self._rt.reactor()
         try:
             var resp = self._http.send_buffered[
                 BlockingRuntime[NoopSink], BytesBody
-            ](req^, reactor)
+            ](req^, own_reactor)
             return apns_outcome(Int(resp.status), resp.body.take_bytes())
         except e:
             return _send_failure(String(e))

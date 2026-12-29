@@ -557,8 +557,6 @@ def test_fcm_provider_in_a_registry_counts_balance() raises:
     two.append(DeviceCredential.fcm(String("device-token-a")))
     two.append(DeviceCredential.fcm(String("device-token-b")))
     var message = String()
-    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
-    ref reactor = rt.reactor()
     try:
         _ = failing.notify[_RT](two, _ID, _KIND, reactor)
     except e:
