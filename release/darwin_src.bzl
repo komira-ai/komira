@@ -76,8 +76,8 @@ DARWIN_SRC_ONE_OF_EACH = {
 # The checks //release:darwin_src_libs builds beside the libraries (see above). One label per line, sorted; each
 # is visible to //release:.
 DARWIN_SRC_CHECKS = [
-    # A generated library's sources are the same for macOS as for Linux.
-    "komira//tools/build/gen:aws_logs_built_from_generator",
+    # Every generated library's sources are the same for macOS as for Linux.
+    "komira//tools/build/gen:built_from_generator",
 ]
 
 # The command that writes every file from the graph (release/darwin_src.bxl says why it is this shape).

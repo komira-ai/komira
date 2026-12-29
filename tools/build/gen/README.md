@@ -16,7 +16,12 @@ src/aws_logs/
 | target | what it is |
 |---|---|
 | `<name>_gen` | the generator's output for the current inputs, a directory. |
-| `<name>` | the library over that output. `<name>[gen]` is the output, for reading (not on a `mojo_proto_library` with no `test_srcs`, nor on a `mojo_db_proto_library`: each of those is the one target `<name>`). |
+| `<name>` | the library over that output. `<name>[gen]` is the output, for reading. |
+
+A `mojo_proto_library` with no `test_srcs` is the one target `<name>`, with no
+`<name>_gen`. `<name>_gen[inputs]` is what the output pins by digest: the model, the
+endpoint ruleset and the partitions of an AWS client, and protoc's descriptor
+set of the `.proto` files.
 
 To read what is generated:
 
@@ -30,11 +35,14 @@ rebuilds the library and its tests; there is no copy to go stale and no command
 to run. [`generated_sources.md`](../../../docs/design/generated_sources.md) says
 why, and how a reviewer sees what a generator change does.
 
-`:aws_logs_built_from_generator` ([`output_test.zig`](output_test.zig)) holds
-this for `aws_logs`: the sources it is compiled from are the generator's output,
-that output pins the sha256 of the inputs the build has now, and it is the same,
-byte for byte, as the output for each Linux release platform
-([`platforms.bzl`](platforms.bzl)). A pull request builds it for Linux. After the
+`:built_from_generator` ([`built_checks.bzl`](built_checks.bzl)) holds this for
+every library of [`built.bzl`](built.bzl), with a test of each,
+`:<name>_built_from_generator` ([`output_test.zig`](output_test.zig)): the
+sources it is compiled from are the generator's output, that output pins the
+digests of the inputs the build has now, and it is the same, byte for byte, as
+the output for each Linux release platform the library is built for
+([`platforms.bzl`](platforms.bzl): an AWS client for both, a library of `.proto`
+files for `linux-x86_64`). A pull request builds it for Linux. After the
 merge the release's macOS build builds it for macOS too (`DARWIN_SRC_CHECKS` of
 [`release/darwin_src.bzl`](../../../release/darwin_src.bzl)), which holds the
 macOS output to the Linux ones. The generators are Linux tools: a macOS build of
@@ -52,10 +60,10 @@ library.
 Two groups of libraries are built from a directory of the checkout instead,
 `generated/<name>/` of their package:
 
-- those [`transition.bzl`](transition.bzl) lists. The list only shrinks: never
-  add a line. Converting a library is one commit that moves its line to
-  [`built.bzl`](built.bzl) and deletes its directory. Either half alone is
-  refused: a committed directory of a library that is not listed fails at load,
+- those [`transition.bzl`](transition.bzl) lists, the generators' own fixtures.
+  The list only shrinks: never add a line, and one of a library of `src/` is
+  refused when this package loads. Converting a library is one commit that
+  deletes its line and its directory. Either half alone is refused: a committed directory of a library that is not listed fails at load,
   and a listed library with no directory fails when it is built. `:transition_lint` holds the list sorted and free of
   duplicates, and `:transition` is the list as a file.
 - those of a package with a `mopm.toml`. mopm reads a package's sources from its
@@ -86,9 +94,9 @@ library directory to be named like the module Mojo imports. The targets keep
 their names (`src/plan_proto`: `komira_plan_proto_generated` over
 `generated/plan_proto/`), and regen reads the directory from `<name>_fresh`.
 
-`<name>_fresh` is the only reader of `<name>_gen`. A package of the library's
-`test_data` that reads the generated files (the environment scans) reads the
-committed ones.
+`<name>_fresh` is the only reader of `<name>_gen`. A test of the library that reads
+the generated files (an environment scan) reads the committed ones; a test of a
+library built from the generator takes `:<name>_gen` as its data.
 
 ### When `<name>_fresh` goes red
 
@@ -105,7 +113,7 @@ The check fails for each of these, and its message says which:
 The message ends with the command:
 
 ```text
-./buck2 run komira//tools/build/gen:regen -- komira//src/aws_sqs:aws_sqs
+./buck2 run komira//tools/build/gen:regen -- komira//src/crm_proto:komira_crm_proto_generated
 ```
 
 ### Regenerating
