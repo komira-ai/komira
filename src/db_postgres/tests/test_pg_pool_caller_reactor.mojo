@@ -21,11 +21,23 @@ What each test holds:
      with `NestedRuntimeError`; it ran on a marked worker thread; the pool
      holds two connections from two handshakes; the fake saw both logins,
      BEGIN then COMMIT on the first connection and nothing on the second.
+  2. A synchronous caller opens the same pool on the reactor of the
+     `BlockingRuntime` it built, on a thread that drives no runtime, with
+     the same result.
+  3. When the second login is refused, `PgPool.connect` raises the
+     server's refusal by its full text, and the first connection, already
+     open, is closed as the call unwinds, with nothing sent on it.
+  4. A pool of zero connections, or of a negative number, is refused by
+     its full message before any dial.
+  5. The `PooledResource` factory `PgDatabase.pooled_connect`, and through
+     it `db`'s generic `Pool[PgDatabase].connect`, has no reactor to open a
+     connection on: it raises `POOLED_CONNECT_NEEDS_REACTOR` by its full
+     text and dials nothing.
 """
 
 from std.ffi import external_call
 from std.sys.info import CompilationTarget
-from std.testing import assert_equal, assert_true
+from std.testing import assert_equal, assert_false, assert_true
 
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
@@ -44,8 +56,10 @@ from async_rt.work_stealing.task_cell import (
     StealableTask,
     TaskStep,
 )
+from db.pool import Pool
 from encoding import base64_decode, base64_encode
 
+from db_postgres.pg_driver import PgDatabase, POOLED_CONNECT_NEEDS_REACTOR
 from db_postgres.pg_pool import PgPool
 from db_postgres.wire.pg_config import PgConfig, PgTlsMode
 from db_postgres.wire.pgwire import encode_startup, put_i32_be
@@ -427,11 +441,12 @@ struct _Opened(Movable):
         self.on_worker = on_worker
 
 
-def _open_and_commit(port: UInt16) raises -> _Opened:
-    """Open the pool, run BEGIN and COMMIT on its first connection, give it
-    back and close the pool."""
-    var reactor = _own_reactor()
-    var pool = PgPool.connect(_config(port), _POOL_SIZE)
+def _open_and_commit(
+    mut reactor: Reactor[NoopSink], port: UInt16
+) raises -> _Opened:
+    """Open the pool on `reactor`, run BEGIN and COMMIT on its first
+    connection, give it back and close the pool."""
+    var pool = PgPool.connect[BRT](reactor, _config(port), _POOL_SIZE)
     var lease = pool.checkout()
     var db = pool.take(lease)
     db.begin[BRT](reactor)
@@ -445,8 +460,9 @@ def _open_and_commit(port: UInt16) raises -> _Opened:
 
 
 struct _OpenPool(StealableTask):
-    """One step: open the pool against the fake on `port`, run a
-    transaction, close it. A raise ends the task with its message."""
+    """One step: open the pool against the fake on `port` on a reactor of
+    the task's own, run a transaction, close it. A raise ends the task with
+    its message."""
 
     comptime Output = _Opened
 
@@ -457,7 +473,8 @@ struct _OpenPool(StealableTask):
 
     def step(mut self, mut io: StepIo) -> TaskStep[_Opened]:
         try:
-            return TaskStep[_Opened].done(_open_and_commit(self.port))
+            var reactor = _own_reactor()
+            return TaskStep[_Opened].done(_open_and_commit(reactor, self.port))
         except e:
             return TaskStep[_Opened].error(String(e))
 
@@ -490,5 +507,100 @@ def test_a_task_on_work_stealing_runtime_opens_a_pool_and_commits() raises:
     print("  ok: a task on WorkStealingRuntime opens a pool and commits")
 
 
+# =============================================================================
+# 2. A synchronous caller and its BlockingRuntime
+# =============================================================================
+def test_a_synchronous_caller_opens_the_pool_on_its_runtime_reactor() raises:
+    var server = _FakeServer(_POOL_SIZE, _REFUSE_NONE)
+    var raised = String("")
+    var opened = _Opened(0, 0, True)
+    var rt = BRT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    try:
+        opened = _open_and_commit(reactor, server.port)
+    except e:
+        raised = String(e)
+    _ = rt^
+    var code = server^.finish()
+    assert_equal(raised, "")
+    assert_false(opened.on_worker, msg="the test thread drives no runtime")
+    assert_equal(opened.size, _POOL_SIZE)
+    assert_equal(opened.connects_made, _POOL_SIZE)
+    assert_equal(code, _OK, "fake server exit code")
+    print("  ok: a synchronous caller opens the pool on its runtime's reactor")
+
+
+# =============================================================================
+# 3. A refused login
+# =============================================================================
+def test_a_refused_second_login_raises_and_closes_the_first() raises:
+    var server = _FakeServer(_POOL_SIZE, 1)
+    var raised = String("")
+    var reactor = _own_reactor()
+    try:
+        var pool = PgPool.connect[BRT](reactor, _config(server.port), _POOL_SIZE)
+        pool.close()
+    except e:
+        raised = String(e)
+    var code = server^.finish()
+    assert_equal(raised, "PgError[FATAL 28P01]: password authentication failed")
+    assert_equal(code, _OK, "fake server exit code")
+    print("  ok: a refused second login raises, and the first is closed")
+
+
+# =============================================================================
+# 4. A pool of no connections
+# =============================================================================
+def _size_refusal(size: Int) raises -> String:
+    var reactor = _own_reactor()
+    try:
+        var pool = PgPool.connect[BRT](reactor, _config(UInt16(0)), size)
+        pool.close()
+    except e:
+        return String(e)
+    return String("")
+
+
+def test_a_pool_of_no_connections_is_refused_before_any_dial() raises:
+    assert_equal(
+        _size_refusal(0), "PgPool.connect: size must be > 0 (got 0)"
+    )
+    assert_equal(
+        _size_refusal(-1), "PgPool.connect: size must be > 0 (got -1)"
+    )
+    print("  ok: a pool of no connections is refused before any dial")
+
+
+# =============================================================================
+# 5. The PooledResource factory has no reactor
+# =============================================================================
+def test_the_pool_factory_without_a_reactor_refuses_by_name() raises:
+    var direct = String("")
+    try:
+        var db = PgDatabase.pooled_connect(_config(UInt16(0)))
+        db.close()
+    except e:
+        direct = String(e)
+    assert_equal(direct, String(POOLED_CONNECT_NEEDS_REACTOR))
+    var generic = String("")
+    try:
+        var pool = Pool[PgDatabase].connect(_config(UInt16(0)), 1)
+        pool.close()
+    except e:
+        generic = String(e)
+    assert_equal(generic, String(POOLED_CONNECT_NEEDS_REACTOR))
+    assert_equal(
+        direct,
+        "PgDatabase.pooled_connect: a Postgres connection opens on its"
+        " caller's reactor; open the pool with PgPool.connect[RT](reactor,"
+        " config, size)",
+    )
+    print("  ok: the pool factory without a reactor refuses by name")
+
+
 def main() raises:
     test_a_task_on_work_stealing_runtime_opens_a_pool_and_commits()
+    test_a_synchronous_caller_opens_the_pool_on_its_runtime_reactor()
+    test_a_refused_second_login_raises_and_closes_the_first()
+    test_a_pool_of_no_connections_is_refused_before_any_dial()
+    test_the_pool_factory_without_a_reactor_refuses_by_name()

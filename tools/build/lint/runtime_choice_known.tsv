@@ -13,7 +13,6 @@ aws_lambda_http	its Lambda entry (serverless_entry.mojo) builds AwsLambdaRuntime
 azure_blob	names PerCoreAsyncRuntime; becomes generic over [RT: Runtime] in step 14
 broker_coordinator	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 db	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
-db_postgres	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 db_source_postgres	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 gcp_core	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 gcp_fcm	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
