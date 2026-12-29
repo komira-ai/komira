@@ -100,7 +100,7 @@ def test_partition_key_is_a_safe_path_fragment() raises:
     # Injective: a literal `%2F` and a `/` must not collide.
     assert_true(_key(String("a%2Fb")) != _key(String("a/b")))
     # No separator ever appears inside the value part.
-    assert_equal(_key(String("x/y/z")).find("/"), -1)
+    assert_false("/" in _key(String("x/y/z")))
 
 
 def test_unpartitioned_key_is_empty() raises:

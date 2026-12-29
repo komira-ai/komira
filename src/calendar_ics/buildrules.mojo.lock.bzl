@@ -121,7 +121,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/calendar_ics/tests/test_round_trip_edges.mojo", "sha256": "456cbe50342d51743cf22934c2db13dad294500772dfb591b45fc6fa14405977"}
+        {"path": "src/calendar_ics/tests/test_round_trip_edges.mojo", "sha256": "49afdf0a5610578f1154afd60c5395a0bc8f02ef4b1d2ee863d210403c107eda"}
       ],
       "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.1.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -163,7 +163,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/calendar_ics/tests/test_write.mojo", "sha256": "ca35b45d0d7dcfc4dcd810673e4135b7eadc6b30ae6799db334b61faa737d50e"}
+        {"path": "src/calendar_ics/tests/test_write.mojo", "sha256": "7d033f842c394cc33cf8f5c2ea8560682094ba067a44cd4a7e5b808f7837c381"}
       ],
       "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.1.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -373,7 +373,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/calendar_ics/tests/test_round_trip_edges.mojo", "sha256": "456cbe50342d51743cf22934c2db13dad294500772dfb591b45fc6fa14405977"}
+        {"path": "src/calendar_ics/tests/test_round_trip_edges.mojo", "sha256": "49afdf0a5610578f1154afd60c5395a0bc8f02ef4b1d2ee863d210403c107eda"}
       ],
       "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.1.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -415,7 +415,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/calendar_ics/tests/test_write.mojo", "sha256": "ca35b45d0d7dcfc4dcd810673e4135b7eadc6b30ae6799db334b61faa737d50e"}
+        {"path": "src/calendar_ics/tests/test_write.mojo", "sha256": "7d033f842c394cc33cf8f5c2ea8560682094ba067a44cd4a7e5b808f7837c381"}
       ],
       "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.1.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -622,7 +622,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/calendar_ics/tests/test_round_trip_edges.mojo", "sha256": "456cbe50342d51743cf22934c2db13dad294500772dfb591b45fc6fa14405977"}
+        {"path": "src/calendar_ics/tests/test_round_trip_edges.mojo", "sha256": "49afdf0a5610578f1154afd60c5395a0bc8f02ef4b1d2ee863d210403c107eda"}
       ],
       "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.1.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -664,7 +664,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/calendar_ics/tests/test_write.mojo", "sha256": "ca35b45d0d7dcfc4dcd810673e4135b7eadc6b30ae6799db334b61faa737d50e"}
+        {"path": "src/calendar_ics/tests/test_write.mojo", "sha256": "7d033f842c394cc33cf8f5c2ea8560682094ba067a44cd4a7e5b808f7837c381"}
       ],
       "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.1.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
       "natives": [],

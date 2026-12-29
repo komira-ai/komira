@@ -190,7 +190,7 @@ def merge_tree_cases():
 
 def _darwin_arm64_impl(platform, refs):
     # the platform `--target-platforms komira//tools/build/platforms:darwin-arm64` names, unchanged: the libraries
-    # are configured exactly as release-macos.yml and pr.yml's macOS part configure them, so their actions are the
+    # are configured exactly as release-macos.yml configures them, so their actions are the
     # same actions (and the same cache entries); `platform`, the dependent's, is not read
     _ = platform
     return refs.darwin_arm64[PlatformInfo]

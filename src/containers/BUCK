@@ -3,8 +3,8 @@ load("@komira//tools/build/mojo:adopt.bzl", "mojo_adopted_library")
 load("@komira//tools/build/package:conda.bzl", "conda_package")
 load(":buildrules.mojo.bzl", "mojo_package")
 
-# The typed slab, a type-erased inline value, a variadic pack, a HyperLogLog cardinality sketch:
-# generic containers. The only dependency is atomic_alias.
+# Generic containers; README.md names each one and its module. The only dependency is
+# atomic_alias.
 #
 # Built with buildrules' `mojo_package` from mopm.toml (README.md, "Build files"): `:lib` is the
 # library file and exists only once the tests of tests/ have passed. The package depends on

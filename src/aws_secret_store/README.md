@@ -34,43 +34,46 @@ not repeat a value in it.
 
 Handles, and what the grammar refuses:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_raises, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_raises, assert_true
 from aws_secret_store import AWS_SELECTOR_VERSION_ID, AWS_SELECTOR_VERSION_STAGE, AWS_STAGE_CURRENT, AwsSecretRef, parse_aws_secret_ref
 
-var current: AwsSecretRef = parse_aws_secret_ref("app/db")
-assert_true(current.is_plain())  # resolves the version labelled AWS_STAGE_CURRENT
-assert_equal(AWS_STAGE_CURRENT, "AWSCURRENT")
 
-var pinned = parse_aws_secret_ref(String("app/db?") + AWS_SELECTOR_VERSION_ID + "=a1b2c3d4-5678-90ab-cdef-EXAMPLE11111")
-assert_equal(pinned.version_id.value(), "a1b2c3d4-5678-90ab-cdef-EXAMPLE11111")
-assert_equal(AWS_SELECTOR_VERSION_STAGE, "versionStage")
+def main() raises:
+    var current: AwsSecretRef = parse_aws_secret_ref("app/db")
+    assert_true(current.is_plain())  # resolves the version labelled AWS_STAGE_CURRENT
+    assert_equal(AWS_STAGE_CURRENT, "AWSCURRENT")
 
-var previous = parse_aws_secret_ref("app/db?versionStage=AWSPREVIOUS")
-assert_equal(previous.secret_id, "app/db")
-assert_equal(previous.version_stage.value(), "AWSPREVIOUS")
-assert_false(previous.is_plain())
+    var pinned = parse_aws_secret_ref(String("app/db?") + AWS_SELECTOR_VERSION_ID + "=a1b2c3d4-5678-90ab-cdef-EXAMPLE11111")
+    assert_equal(pinned.version_id.value(), "a1b2c3d4-5678-90ab-cdef-EXAMPLE11111")
+    assert_equal(AWS_SELECTOR_VERSION_STAGE, "versionStage")
 
-with assert_raises(contains="neither versionId nor versionStage"):
-    _ = parse_aws_secret_ref("app/db?label=AWSPREVIOUS")
-with assert_raises(contains="is not a secret name"):
-    _ = parse_aws_secret_ref('{"password":"hunter2"}')
-with assert_raises(contains="not a full Secrets Manager secret ARN"):
-    _ = parse_aws_secret_ref("arn:aws:secretsmanager:us-east-1:123456789012:secret:app/db")
+    var previous = parse_aws_secret_ref("app/db?versionStage=AWSPREVIOUS")
+    assert_equal(previous.secret_id, "app/db")
+    assert_equal(previous.version_stage.value(), "AWSPREVIOUS")
+    assert_false(previous.is_plain())
+
+    with assert_raises(contains="neither versionId nor versionStage"):
+        _ = parse_aws_secret_ref("app/db?label=AWSPREVIOUS")
+    with assert_raises(contains="is not a secret name"):
+        _ = parse_aws_secret_ref('{"password":"hunter2"}')
+    with assert_raises(contains="not a full Secrets Manager secret ARN"):
+        _ = parse_aws_secret_ref("arn:aws:secretsmanager:us-east-1:123456789012:secret:app/db")
 ```
 
 A store. Its client answers from a scripted connector, one canned answer;
 an application passes `KernelTcpConnector` behind TLS and its own
 credential source, and the store owns its client:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from aws_core import AwsCredential, StaticCredsSource
 from aws_secret_store import AwsSecretsManagerStore
 from aws_secretsmanager.aws_secretsmanager import SecretsManagerClient, SecretsManagerEndpointConfig
 from http_client.client import HttpClientConfig
 from http_core.transport.io_stream import Connector
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
+
 
 def _ok(body: String) raises -> ScriptedConnector:
     var http = (
@@ -82,8 +85,10 @@ def _ok(body: String) raises -> ScriptedConnector:
     raw.extend(Span(http.as_bytes()))
     return ScriptedConnector.with_stream(ScriptedStream.from_read_script(raw^))
 
+
 def _value() raises -> ScriptedConnector:
     return _ok('{"Name":"app/db","SecretString":"hunter2"}')
+
 
 def _client[C: Connector](mk: def () raises thin -> C) raises -> SecretsManagerClient[C, StaticCredsSource]:
     var config = SecretsManagerEndpointConfig()
@@ -96,10 +101,12 @@ def _client[C: Connector](mk: def () raises thin -> C) raises -> SecretsManagerC
         config^,
     )
 
-var store = AwsSecretsManagerStore(_client(_value))
-var value = store.resolve("app/db")
-assert_equal(value.len(), 7)
-assert_equal(String(value), "SecretValue(<redacted:7B>)")
+
+def main() raises:
+    var store = AwsSecretsManagerStore(_client(_value))
+    var value = store.resolve("app/db")
+    assert_equal(value.len(), 7)
+    assert_equal(String(value), "SecretValue(<redacted:7B>)")
 ```
 
 ## Tests

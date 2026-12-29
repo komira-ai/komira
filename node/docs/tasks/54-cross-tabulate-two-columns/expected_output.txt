@@ -1,0 +1,13 @@
+team	high	low
+api	0	2
+data	1	0
+web	2	1
+team	high	low	total
+api	0	2	2
+data	1	0	1
+web	2	1	3
+team	priority	n
+api	low	2
+data	high	1
+web	high	2
+web	low	1

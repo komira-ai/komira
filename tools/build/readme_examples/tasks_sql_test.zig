@@ -1,11 +1,10 @@
 //! The common-tasks check of the sql profile (tasks.zig, task_page.zig,
-//! sql_statements.zig): a tree whose pages show the two shared files and the
-//! steps, and each refusal of them, of the statement rules and of a missing
-//! shared file, word for word.
+//! sql_statements.zig): a tree whose pages link the example, its expected
+//! output and the two shared files, and hold the steps; each refusal of a
+//! missing link, of the steps and of the statement rules, word for word.
 
 const std = @import("std");
 const tasks = @import("tasks.zig");
-const include = @import("include.zig");
 const profiles = @import("profiles.zig");
 const t = std.testing;
 
@@ -47,15 +46,11 @@ const SHARED = [_]tasks.File{
     .{ .name = "run_sql.ts", .data = RUN_TS },
 };
 
-// Line 5 is the include of example.sql, 12 that of the output, 17 to 21 the
-// steps, 23 the include of run_sql.py (24 its fence) and 29 that of run_sql.ts.
-const HEAD = "# How do I read a CSV file?\n\nAnswer.\n\n<!-- include example.sql -->\n```sql\nSELECT 1;\n```\n\nOutput:\n\n<!-- include expected_output.txt -->\n```text\n1\n```\n\n";
-const SHOW_PY = "<!-- include run_sql.py -->\n```python\nimport komira\nprint(1)\n```\n";
-const SHOW_TS = "<!-- include run_sql.ts -->\n```typescript\nimport { Session } from \"@komira-ai/komira\";\nconsole.log(1);\n```\n";
-const GOOD = HEAD ++ profiles.SQL_STEPS ++ "\n" ++ SHOW_PY ++ "\n" ++ SHOW_TS;
+// Line 5 is the first line after HEAD.
+const HEAD = "# How do I read a CSV file?\n\nThe statements are [example.sql](example.sql), and what they print is held to [expected_output.txt](expected_output.txt).\n\n";
+const GOOD = HEAD ++ profiles.SQL_STEPS;
 
 const PAGE = "d/1-read-csv-file/page.md";
-const HINT = "; " ++ include.TASK_FILL_HINT;
 
 fn sql() *const profiles.Profile {
     return profiles.named("sql").?;
@@ -88,7 +83,7 @@ fn expectPageRefused(page: []const u8, want: []const []const u8) !void {
     for (want, got) |w, g| try t.expectEqualStrings(w, g);
 }
 
-test "a sql tree whose page shows the example, its output, the steps and both shared files passes, and the report names the sql form" {
+test "a sql tree whose page links the example, its output and both shared files and holds the steps passes, and the report names the sql form" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -107,53 +102,62 @@ test "the sql tree is python/docs/sql_tasks, and the shared files and steps are 
     try t.expectEqualStrings("python/docs/sql_tasks", sql().tree.?);
     try t.expectEqual(@as(usize, 2), sql().shared.len);
     try t.expectEqualStrings("run_sql.py", sql().shared[0].name);
-    try t.expectEqualStrings("python", sql().shared[0].word);
+    try t.expectEqualStrings("../run_sql.py", sql().shared[0].link);
     try t.expectEqualStrings("run_sql.ts", sql().shared[1].name);
-    try t.expectEqualStrings("typescript", sql().shared[1].word);
+    try t.expectEqualStrings("../../../../node/docs/run_sql.ts", sql().shared[1].link);
     try t.expect(sql().statements);
     const steps = sql().steps.?;
-    try t.expect(std.mem.startsWith(u8, steps, "To run the statements:\n\n1. Save them as `example.sql` in an empty folder.\n2. Python: run `pip install komira`, "));
+    try t.expect(std.mem.startsWith(u8, steps, "To run the statements:\n\n1. Save [example.sql](example.sql) in an empty folder.\n2. Python: run `pip install komira`, save [run_sql.py](../run_sql.py) "));
     try t.expect(std.mem.endsWith(u8, steps, "and run `node run_sql.ts` there.\n"));
     try t.expectEqual(@as(usize, 5), std.mem.count(u8, steps, "\n"));
 }
 
-test "a page whose run_sql.py or run_sql.ts fence differs from the file by one byte is stale, naming its line" {
-    const py = HEAD ++ profiles.SQL_STEPS ++ "\n<!-- include run_sql.py -->\n```python\nimport komira\nprint(2)\n```\n\n" ++ SHOW_TS;
-    try expectPageRefused(py, &.{"d/1-read-csv-file/page.md:26: include run_sql.py is stale: this line is not line 2 of d/1-read-csv-file/run_sql.py" ++ HINT});
-    const ts = HEAD ++ profiles.SQL_STEPS ++ "\n" ++ SHOW_PY ++ "\n<!-- include run_sql.ts -->\n```typescript\nimport { Session } from \"@komira-ai/komira\";\nconsole.log(2);\n```\n";
-    try expectPageRefused(ts, &.{"d/1-read-csv-file/page.md:32: include run_sql.ts is stale: this line is not line 2 of d/1-read-csv-file/run_sql.ts" ++ HINT});
+const LINK_PY = PAGE ++ ": run_sql.py is a file every task page shows and no link [run_sql.py](../run_sql.py) names it";
+const LINK_TS = PAGE ++ ": run_sql.ts is a file every task page shows and no link [run_sql.ts](../../../../node/docs/run_sql.ts) names it";
+const LINK_OUT = PAGE ++ ": expected_output.txt is a file every task page shows and no link [expected_output.txt](expected_output.txt) names it";
+
+test "a page whose steps do not link run_sql.py or run_sql.ts is refused, naming the file and the steps" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const steps = profiles.SQL_STEPS;
+    const no_py = try std.mem.replaceOwned(u8, a, steps, "[run_sql.py](../run_sql.py)", "run_sql.py");
+    try expectPageRefused(try std.mem.concat(a, u8, &.{ HEAD, no_py }), &.{ LINK_PY, NOT_HELD });
+    const no_ts = try std.mem.replaceOwned(u8, a, steps, "[run_sql.ts](../../../../node/docs/run_sql.ts)", "run_sql.ts");
+    try expectPageRefused(try std.mem.concat(a, u8, &.{ HEAD, no_ts }), &.{ LINK_TS, NOT_HELD });
 }
 
-test "a page without the include of run_sql.py or run_sql.ts is refused, naming the file" {
-    try expectPageRefused(HEAD ++ profiles.SQL_STEPS ++ "\n" ++ SHOW_PY, &.{
-        PAGE ++ ": run_sql.ts is a file every task page shows and no <!-- include run_sql.ts --> shows it",
+test "a page that does not link expected_output.txt is refused, naming the file" {
+    const page = "# How do I read a CSV file?\n\nThe statements are [example.sql](example.sql).\n\n" ++ profiles.SQL_STEPS;
+    try expectPageRefused(page, &.{LINK_OUT});
+}
+
+test "a sql fence on a sql page is refused unless it says ignore with a reason" {
+    const fence = "```sql\nSELECT 1;\n```\n\n";
+    try expectPageRefused(HEAD ++ fence ++ profiles.SQL_STEPS, &.{
+        PAGE ++ ":5: a ```sql fence on a task page: no run backs it, so link the file that is run, or write `ignore (<reason>)` after its word",
     });
-    try expectPageRefused(HEAD ++ profiles.SQL_STEPS ++ "\n" ++ SHOW_TS, &.{
-        PAGE ++ ": run_sql.py is a file every task page shows and no <!-- include run_sql.py --> shows it",
-    });
+    try expectPageRefused(HEAD ++ "```sql ignore (the query alone, without its setup)\nSELECT 1;\n```\n\n" ++ profiles.SQL_STEPS, &.{});
 }
 
-test "a shared file is shown in its own fence word" {
-    const page = HEAD ++ profiles.SQL_STEPS ++ "\n" ++ SHOW_PY ++ "\n<!-- include run_sql.ts -->\n```python\nimport { Session } from \"@komira-ai/komira\";\nconsole.log(1);\n```\n";
-    try expectPageRefused(page, &.{"d/1-read-csv-file/page.md:30: include run_sql.ts is shown in a ```python fence; a .ts file is shown in ```typescript"});
-}
-
-test "a tree checked without its shared files is refused at each include of them" {
+test "a tree checked without its shared files passes: only the files the page can name are held to a link" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
     const got = try refusalsOf(a, CAT_WORKS, try directory(a, "SELECT 1;\n", GOOD, &.{}), &.{});
-    try t.expectEqual(@as(usize, 2), got.len);
-    try t.expectEqualStrings("d/1-read-csv-file/page.md:23: include run_sql.py: the task directory has no run_sql.py", got[0]);
-    try t.expectEqualStrings("d/1-read-csv-file/page.md:29: include run_sql.ts: the task directory has no run_sql.ts", got[1]);
+    try t.expectEqual(@as(usize, 0), got.len);
+    // The steps are still held word for word, with no shared file given.
+    const bad = try refusalsOf(a, CAT_WORKS, try directory(a, "SELECT 1;\n", HEAD, &.{}), &.{});
+    try t.expectEqual(@as(usize, 1), bad.len);
+    try t.expectEqualStrings(NOT_HELD, bad[0]);
 }
 
 const NOT_HELD = PAGE ++ ": the page does not hold the steps every sql page shows, word for word (profiles.zig)";
 const TWICE = PAGE ++ ": the page holds the steps every sql page shows more than once";
 
-/// The page whose steps are `steps`, between the head and the two shared files.
+/// The page whose steps are `steps`, after the head.
 fn withSteps(a: std.mem.Allocator, steps: []const u8) ![]const u8 {
-    return std.mem.concat(a, u8, &.{ HEAD, steps, "\n", SHOW_PY, "\n", SHOW_TS });
+    return std.mem.concat(a, u8, &.{ HEAD, steps });
 }
 
 test "a page that changes one byte of the steps, drops them or breaks them with a line is refused" {
@@ -165,8 +169,8 @@ test "a page that changes one byte of the steps, drops them or breaks them with 
     try expectPageRefused(try withSteps(a, try std.mem.replaceOwned(u8, a, steps, "in an empty folder", "in an empty directory")), &.{NOT_HELD});
     // One byte: the last full stop.
     try expectPageRefused(try withSteps(a, try std.mem.replaceOwned(u8, a, steps, "run_sql.ts` there.", "run_sql.ts` there")), &.{NOT_HELD});
-    // No steps at all.
-    try expectPageRefused(try withSteps(a, ""), &.{NOT_HELD});
+    // No steps at all: the shared files are no longer linked either.
+    try expectPageRefused(try withSteps(a, ""), &.{ LINK_PY, LINK_TS, NOT_HELD });
     // A line between two of its lines.
     const first = std.mem.indexOf(u8, steps, "2. Python").?;
     try expectPageRefused(try withSteps(a, try std.mem.concat(a, u8, &.{ steps[0..first], "\n", steps[first..] })), &.{NOT_HELD});
@@ -175,20 +179,14 @@ test "a page that changes one byte of the steps, drops them or breaks them with 
 }
 
 test "a page that holds the steps twice is refused" {
-    try expectPageRefused(HEAD ++ profiles.SQL_STEPS ++ "\n" ++ profiles.SQL_STEPS ++ "\n" ++ SHOW_PY ++ "\n" ++ SHOW_TS, &.{TWICE});
+    try expectPageRefused(HEAD ++ profiles.SQL_STEPS ++ "\n" ++ profiles.SQL_STEPS, &.{TWICE});
 }
 
 test "a page may hold prose around the steps" {
-    try expectPageRefused(HEAD ++ "Before.\n\n" ++ profiles.SQL_STEPS ++ "\nAfter.\n\n" ++ SHOW_PY ++ "\n" ++ SHOW_TS, &.{});
+    try expectPageRefused(HEAD ++ "Before.\n\n" ++ profiles.SQL_STEPS ++ "\nAfter.\n", &.{});
 }
 
 const EXAMPLE_FILE = "d/1-read-csv-file/example.sql";
-
-/// The page of a directory whose example is `example` (the page shows it).
-fn pageFor(a: std.mem.Allocator, example: []const u8) ![]const u8 {
-    const body = try std.mem.concat(a, u8, &.{ "# How do I read a CSV file?\n\nAnswer.\n\n<!-- include example.sql -->\n```sql\n", example, "```\n\nOutput:\n\n<!-- include expected_output.txt -->\n```text\n1\n```\n\n", profiles.SQL_STEPS, "\n", SHOW_PY, "\n", SHOW_TS });
-    return body;
-}
 
 test "an example.sql that breaks a statement rule is refused, naming the file and line, word for word" {
     const cases = [_]struct { example: []const u8, want: []const u8 }{
@@ -203,7 +201,7 @@ test "an example.sql that breaks a statement rule is refused, naming the file an
         var arena = Arena.init(t.allocator);
         defer arena.deinit();
         const a = arena.allocator();
-        const got = try refusalsOf(a, CAT_WORKS, try directory(a, c.example, try pageFor(a, c.example), &.{}), &SHARED);
+        const got = try refusalsOf(a, CAT_WORKS, try directory(a, c.example, GOOD, &.{}), &SHARED);
         if (got.len != 1) {
             for (got) |g| std.debug.print("refusal: {s}\n", .{g});
         }
@@ -217,7 +215,7 @@ test "a statement that has a semicolon or comment marker inside a string or a qu
     defer arena.deinit();
     const a = arena.allocator();
     const example = "SELECT 'a;' AS \"-- x;\", '/* y */' AS z;\n-- done\nSELECT 2;\n";
-    const got = try refusalsOf(a, CAT_WORKS, try directory(a, example, try pageFor(a, example), &.{}), &SHARED);
+    const got = try refusalsOf(a, CAT_WORKS, try directory(a, example, GOOD, &.{}), &SHARED);
     try t.expectEqual(@as(usize, 0), got.len);
 }
 

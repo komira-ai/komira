@@ -1,0 +1,1 @@
+UnsupportedOperation: STORAGE_URL_REFUSED: 's3://sales/2026/east.parquet' is a URL, and a local file path is read here; bind the objects to a name with add_sql_binding and a files source of this URL (komira.files in Python), then query the name

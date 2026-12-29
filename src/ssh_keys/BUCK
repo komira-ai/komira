@@ -1,0 +1,62 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# OpenSSH key and certificate bytes: `ssh-ed25519` public key lines and their
+# `SHA256:` fingerprints, the unencrypted `openssh-key-v1` private key file
+# `ssh-keygen -t ed25519` writes, and OpenSSH user and host certificates of
+# Ed25519 keys signed by an Ed25519 CA key (PROTOCOL.certkeys). It writes and
+# reads bytes only: the signature, its check, the public key of a seed and the
+# hash are `crypto`'s, over aws-lc. No file, clock, network or random source:
+# the caller gives the nonce, the serial and the validity. See __init__.mojo.
+#
+# The welded tests:
+# - test_ssh_keygen_certificates: a user and a host certificate signed here
+#   equal, byte for byte, the ones `ssh-keygen -s` wrote for the same CA key,
+#   key, nonce, serial, key id, principals, validity and options
+#   (tests/fixtures/); those certificates read back field by field; what is
+#   signed here reads back as its spec; another nonce signs another
+#   certificate.
+# - test_public_keys: the `SHA256:` fingerprints `ssh-keygen -l` printed for
+#   the fixture keys; a comment or none is the same key; the longest line
+#   reads and one byte more is refused; every line that is not one
+#   `ssh-ed25519` key, and the key cut at every length, refused with its exact
+#   message.
+# - test_private_keys: the CA key file `ssh-keygen` wrote reads to the key of
+#   its public line; a key made from a seed has the public key aws-lc derives;
+#   each part of the file that is wrong or disagrees, text outside the armor,
+#   and the file cut at every length, refused with its exact message.
+# - test_certificate_refusals: the `ssh-keygen` certificate cut at every
+#   length is refused as truncated; a byte after it, a changed byte of its body
+#   or signature, and each structural rule of the format (kind, key length,
+#   UTF-8, option order, CA key, signature) refused; a spec OpenSSH would
+#   refuse, a validity that never holds and a nonce not of 32 bytes refused by
+#   `sign_certificate`.
+mojo_library(
+    name = "ssh_keys",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    # The full transitive closure of the Mojo libraries this package builds on.
+    deps = [
+        "//src/awslc:awslc",
+        "//src/crypto:crypto",
+        "//src/encoding:encoding",
+    ],
+    test_srcs = [
+        "tests/test_certificate_refusals.mojo",
+        "tests/test_private_keys.mojo",
+        "tests/test_public_keys.mojo",
+        "tests/test_ssh_keygen_certificates.mojo",
+    ],
+    test_data = {
+        "tests/test_certificate_refusals.mojo": ["tests/fixtures/user_cert.b64"],
+        "tests/test_private_keys.mojo": [
+            "tests/fixtures/ca_ed25519",
+            "tests/fixtures/ca_ed25519.pub",
+        ],
+        "tests/test_public_keys.mojo": [
+            "tests/fixtures/ca_ed25519.pub",
+            "tests/fixtures/host_ed25519.pub",
+            "tests/fixtures/user_ed25519.pub",
+        ],
+        "tests/test_ssh_keygen_certificates.mojo": glob(["tests/fixtures/*"], exclude = ["tests/fixtures/README.md"]),
+    },
+    visibility = ["PUBLIC"],
+)

@@ -1,0 +1,59 @@
+load("@komira//tools/build/mojo:proto.bzl", "mojo_proto_library")
+load("//functional/mojo_gcp_client:defs.bzl", "gen_check")
+
+# mojo_proto_library's `messages_only` (test 23): svc.proto declares a
+# service. With `messages_only = True` the package is its messages alone, its
+# only dependency is the message runtime (no grpc, http_core, async_rt), and
+# the welded test round-trips a message. The same file without it
+# (tests//negative/proto/messages_only:svc_full_proto) generates the client,
+# which imports the transport (:svc_full_proto_client below), and fails to
+# compile on `grpc` (a row of the self-test scenario
+# //tools/build/selftest:red_builds_proto).
+mojo_proto_library(
+    name = "svc_messages_proto",
+    srcs = ["svc/v1/svc.proto"],
+    messages_only = True,
+    test_srcs = ["test_svc.mojo"],
+    deps = ["//functional/proto:proto_codec"],
+)
+
+# The generated module holds the messages and nothing of the service: no
+# client, and no import of the transport.
+gen_check(
+    name = "svc_messages_proto_no_client",
+    absent = [
+        "PingService",
+        "GrpcClient",
+        "from grpc",
+        "http_core",
+        "async_rt",
+    ],
+    files = [
+        "_parts",
+        "__init__.mojo",
+        "svc.mojo",
+    ],
+    gen = ":svc_messages_proto_gen",
+    present = [
+        "struct PingRequest(",
+        "struct PingResponse(",
+    ],
+)
+
+# The control: the same svc.proto generated without `messages_only` holds the
+# service's client and imports the transport, so what
+# :svc_messages_proto_no_client finds absent is absent because of the option.
+gen_check(
+    name = "svc_full_proto_client",
+    files = [
+        "_parts",
+        "__init__.mojo",
+        "svc.mojo",
+    ],
+    gen = "//negative/proto/messages_only:svc_full_proto_gen",
+    present = [
+        "GrpcClient",
+        "from grpc import",
+        "struct PingServiceClient[",
+    ],
+)

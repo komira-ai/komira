@@ -13,12 +13,61 @@ the generated `aws_s3` client:
   `S3ConditionalStore` presents one bucket as objectstore's
   `CloneableConditionalWriteStore`; `S3Fs` presents one as fs's
   `FileSystem` (each open file reads one object version).
+- `S3ConditionalStore.get_stream` and `put_stream`: objectstore's
+  `StreamingStore` on S3. A GET is read in pieces of a fixed window and handed
+  on in chunks; a PUT is drawn into a fixed set of pieces and sent as one
+  PutObject when the body ends before they fill, else as a multipart upload
+  of parts of that size, aborted if anything fails. `S3StreamConfig` sets
+  the piece size, how many pieces a read holds and how many make a part; the
+  pieces are allocated once, so a body of any length holds no more. The
+  precondition of a streamed PUT rides on its PutObject or
+  CompleteMultipartUpload: a create over a held key is `ALREADY_EXISTS`, a
+  409 `ConditionalRequestConflict` is `CONFLICT`. `list_page` is the
+  `PagedListStore` listing, one page per call. Every streamed PutObject and
+  part carries `x-amz-checksum-sha256` of its bytes, which S3 checks;
+  `put_stream_sha256` also names the SHA-256 the whole body must have, and a
+  body without it is `BAD_DIGEST` with nothing stored.
+- User metadata: the `PutOptions` of `put_stream`, `put_stream_sha256` and
+  `create_upload` name objectstore's `UserMetadata`, sent as one
+  `x-amz-meta-<key>` header an entry, the key lower-case, on the PutObject or
+  the CreateMultipartUpload that begins the object; a write that names none
+  sends none, as before. `head` reads the `x-amz-meta-*` headers of the
+  HeadObject answer into `ObjectMeta.user_metadata` as they came, keys
+  lower-cased, even an entry objectstore would refuse to write (another
+  writer's, past S3's 2 KiB on a server that takes it). A copy keeps the source's metadata: CopyObject copies
+  it, and a copy in UploadPartCopy parts creates its upload with the
+  metadata the HEAD of the source answered. An entry S3 would refuse never
+  reaches the wire: `UserMetadata.set` refuses it.
+- The rest of objectstore's `RefinedStore` on S3: `delete_if_match`
+  (DeleteObject under If-Match), `copy_object` (CopyObject, or a multipart
+  upload of UploadPartCopy parts for a source larger than
+  `S3Config.copy_part_bytes`, every part pinned to the source's ETag), and
+  the `MultipartStore` steps, whose completion takes If-Match and
+  If-None-Match: *. `get_if_match` reads a whole object only under its
+  ETag. `delete_objects` deletes many keys with DeleteObjects, 1000 a
+  request, and reports each key S3 did not delete as an `S3DeleteFailure`.
+- `S3Config(..., ca_file=...)`: a custom `https://` endpoint whose
+  certificate a private CA signed. The store trusts the CAs of that PEM file
+  and no others, and reads it when the store is built.
 - `classify_http_status` and `s3_store_error`: an S3 answer as a
   `StoreError` kind (a 409 `ConditionalRequestConflict` counts as a lost
-  precondition, like a 412) and the one message shape every verb raises.
+  precondition, like a 412; a 400 `BadDigest` is `BAD_DIGEST`, a 400
+  `InvalidPart` `INVALID_PART`) and the one message shape every verb
+  raises.
 - `S3ByteRange` and the Content-Range checks: the one place a half-open byte
   window becomes HTTP's closed `Range` header, and the checks a 206 answer
   must pass.
+- `S3ExpressSessions`: S3 Express One Zone sessions. A directory bucket
+  (`<base>--<zone-id>--x-s3`) is reached at its zonal endpoint and signed
+  with a session made by CreateSession; `S3Store` keeps one session per
+  bucket in this cache, shared by every copy of the handle, renews it 45
+  seconds before it expires with one renewal in flight per bucket, and
+  resends a request S3 refused as `ExpiredToken` once with a new session.
+  `S3Config(..., s3express_session_auth=False)` signs a directory bucket's
+  requests with plain SigV4 under `s3express` and the caller's credential
+  instead, with no session, which S3 also accepts.
+  A directory bucket lists its keys in no order: `S3Store.list`, `S3Fs.list`
+  and `list_with_delimiter` make no key-order promise for any bucket.
 - `S3PresignSigner`: presigned GET and PUT URLs (SigV4 query signing, only
   `host` signed).
 - `S3ScanFs`: fs's `ScanFsOpener` for S3, the value an engine is handed with a
@@ -29,7 +78,8 @@ the generated `aws_s3` client:
 
 Every verb that reaches S3 needs a network and credentials; the examples below
 are the parts that run offline: configuration, error mapping, ranges, URL
-presigning with a fixed clock, and opening a scan's file system, which dials
+presigning with a fixed clock, a directory bucket's zonal endpoint and
+session, and opening a scan's file system, which dials
 nothing.
 
 ## Examples
@@ -55,6 +105,26 @@ with assert_raises(contains="list_page_size must be 1 to 1000"):
     _ = S3Config("us-east-1", list_page_size=1001, retry=s3_standard_retry_policy())
 ```
 
+The pieces of the streamed verbs: 1 MiB pieces, a read in 2 of them, and a
+part of 8 by default; a part must be one S3 takes (5 MiB to 5 GiB):
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_raises -->
+```mojo
+from objectstore_s3 import S3Config, S3StreamConfig, s3_standard_retry_policy
+
+var streams = S3StreamConfig.defaults()
+assert_equal(streams.piece_bytes, 1024 * 1024)
+assert_equal(streams.read_pieces, 2)
+assert_equal(streams.part_bytes(), 8 * 1024 * 1024)
+
+var small = S3StreamConfig(piece_bytes=1024 * 1024, read_pieces=1, part_pieces=5)
+var streamed = S3Config("us-east-1", retry=s3_standard_retry_policy(), streams=small)
+assert_equal(streamed.streams.part_bytes(), 5 * 1024 * 1024)
+
+with assert_raises(contains="part_pieces * piece_bytes must be 5242880 to 5368709120 bytes, got 4 * 1048576"):
+    _ = S3StreamConfig(piece_bytes=1024 * 1024, part_pieces=4)
+```
+
 An S3 answer as an object-store error:
 
 <!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
@@ -71,6 +141,41 @@ assert_false(classify_http_status(412, "PreconditionFailed", "").is_retryable())
 var message = String(s3_store_error("HeadObject", "lake", "k", 404, "404", ""))
 assert_equal(message, "StoreError[NOT_FOUND] HeadObject s3://lake/k status=404 s3_code=404")
 assert_equal(store_error_kind_from_message(message), STORE_ERR_NOT_FOUND)
+```
+
+A refused checksum and a refused part are kinds of their own; the size of
+one copy request and a private CA are settings, checked when they are
+built; a key a batch delete did not delete is named with S3's code:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_raises -->
+```mojo
+from objectstore import STORE_ERR_BAD_DIGEST, STORE_ERR_INVALID_PART
+from objectstore_s3 import (
+    S3Config,
+    S3DeleteFailure,
+    S3_DEFAULT_COPY_PART_BYTES,
+    S3_DELETE_OBJECTS_MAX_KEYS,
+    classify_http_status,
+    s3_standard_retry_policy,
+)
+
+assert_equal(classify_http_status(400, "BadDigest", "").kind, STORE_ERR_BAD_DIGEST)
+assert_equal(classify_http_status(400, "InvalidPart", "").kind, STORE_ERR_INVALID_PART)
+
+var c = S3Config("us-east-1", retry=s3_standard_retry_policy())
+assert_equal(c.copy_part_bytes, S3_DEFAULT_COPY_PART_BYTES)
+with assert_raises(contains="copy_part_bytes must be 5242880 to 5368709120"):
+    _ = S3Config("us-east-1", retry=s3_standard_retry_policy(), copy_part_bytes=1024)
+with assert_raises(contains="ca_file is for a custom https:// endpoint"):
+    _ = S3Config("us-east-1", endpoint="http://127.0.0.1:9000", retry=s3_standard_retry_policy(), ca_file="ca.pem")
+var private = S3Config(
+    "us-east-1", endpoint="https://objects.example:9000", retry=s3_standard_retry_policy(), ca_file="ca.pem"
+)
+assert_equal(private.ca_file, "ca.pem")
+
+assert_equal(S3_DELETE_OBJECTS_MAX_KEYS, 1000)
+var failed = S3DeleteFailure("logs/a", "AccessDenied", "Access Denied")
+assert_equal(String(failed), "logs/a: AccessDenied (Access Denied)")
 ```
 
 Byte ranges, and the check a 206 answer must pass:
@@ -111,6 +216,87 @@ assert_equal(url.expires_unix_seconds, Int64(now + 3600))
 assert_true("&X-Amz-Credential=AKIAIOSFODNN7EXAMPLE%2F20260921%2Fus-east-1%2Fs3%2Faws4_request" in url.url)
 assert_true("&X-Amz-SignedHeaders=host&X-Amz-Expires=3600" in url.url)
 assert_true(url.url.endswith("&X-Amz-Signature=6798df2c76303ed78e600fe26fee836b2fc1bbe2eb7209fd5c778b0d47d8a347"))
+```
+
+A directory bucket's zonal endpoint, and its CreateSession answer read as a
+session (`S3Store` sends the request; passing an `S3ExpressSessions` to
+several stores shares their sessions):
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false -->
+```mojo
+from aws_s3.aws_s3 import aws_s3_endpoint_rules
+from objectstore_s3 import S3Config, S3ExpressSessions, s3express_create_session_target, s3express_session_from_xml
+
+var target = s3express_create_session_target(
+    aws_s3_endpoint_rules(), S3Config.aws("us-west-2").endpoint_config(), "mybucket--usw2-az1--x-s3", "us-west-2"
+)
+assert_equal(target.endpoint.host, "mybucket--usw2-az1--x-s3.s3express-usw2-az1.us-west-2.amazonaws.com")
+assert_equal(target.signing_name, "s3express")
+assert_false(target.s3express_session)  # CreateSession itself is plain SigV4
+
+var answer = String(
+    "<CreateSessionResult><Credentials><SessionToken>tok</SessionToken>"
+    + "<SecretAccessKey>secret</SecretAccessKey><AccessKeyId>key</AccessKeyId>"
+    + "<Expiration>2026-09-21T14:18:20Z</Expiration></Credentials></CreateSessionResult>"
+)
+var body = List[UInt8]()
+body.extend(Span(answer.as_bytes()))
+var session = s3express_session_from_xml(body, "AKIDEXAMPLE")
+assert_equal(session.credential.session_token, "tok")
+assert_equal(session.expiry_unix_seconds, 1790000300)
+var shared = S3ExpressSessions()  # hand a copy to each store that shares
+```
+
+The cache on its own, with a maker that answers offline (`S3Store` is the
+maker a store passes): a fresh session is reused, one within
+`S3EXPRESS_RENEW_BEFORE_SECONDS` of expiry is renewed, and `invalidate`
+drops a session S3 refused as expired, but only if it is still the cached
+one:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo module
+from aws_core import AwsCredential
+from objectstore_s3 import S3ExpressSession, S3ExpressSessionMaker, S3ExpressSessions
+
+
+struct OfflineMaker(S3ExpressSessionMaker, Movable):
+    var made: Int
+    var now: Int
+
+    def __init__(out self, now: Int):
+        self.made = 0
+        self.now = now
+
+    def create_s3express_session(
+        mut self, bucket: String, account: AwsCredential
+    ) raises -> S3ExpressSession:
+        self.made += 1
+        return S3ExpressSession(
+            AwsCredential("session-key", "session-secret", "tok" + String(self.made)),
+            self.now + 300,
+            account.access_key_id,
+        )
+
+    def s3express_now_unix_seconds(mut self) -> Int:
+        return self.now
+
+
+def main() raises:
+    var account = AwsCredential("AKIDEXAMPLE", "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY", "")
+    var bucket = String("mybucket--usw2-az1--x-s3")
+    var sessions = S3ExpressSessions()
+    var maker = OfflineMaker(1790000000)
+    assert_equal(sessions.session_for(bucket, account, maker).session_token, "tok1")
+    var copy = sessions.copy()  # a copy shares the cache
+    assert_equal(copy.session_for(bucket, account, maker).session_token, "tok1")
+    assert_equal(maker.made, 1)
+    maker.now += 255  # 45 s before tok1 expires: renewed
+    assert_equal(sessions.session_for(bucket, account, maker).session_token, "tok2")
+    sessions.invalidate(bucket, "tok1")  # a stale token: tok2 is kept
+    assert_equal(sessions.session_for(bucket, account, maker).session_token, "tok2")
+    sessions.invalidate(bucket, "tok2")  # S3 refused tok2 as expired
+    assert_equal(sessions.session_for(bucket, account, maker).session_token, "tok3")
+    assert_equal(maker.made, 3)
 ```
 
 The file system a scan of a bucket reads, opened from the plan's scheme code

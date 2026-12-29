@@ -75,7 +75,7 @@ class StandIn(Session):
             fields.append(f)
         return pb.WireSchema(fields=fields).SerializeToString()
 
-    def _plan_stream(self, plan):
+    def _plan_stream(self, plan, progress=None):
         self.ran.append(plan)
         return "result"
 

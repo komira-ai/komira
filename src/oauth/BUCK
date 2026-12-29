@@ -10,7 +10,9 @@ _RSA_KEY = {
 # `client_credentials` grant (RFC 6749 section 4.4) with `private_key_jwt`
 # client authentication (RFC 7523 section 2.2) and a `resource` (RFC 8707);
 # `ClientCredentialSource`, which fetches a token on first use, refreshes it
-# 60 s before it expires and never serves a token after a failed refresh; the
+# 60 s before it expires and never serves a token after a failed refresh;
+# the same grant authenticated by a client secret in the form
+# (`client_secret_post`, RFC 6749 section 2.3.1) and `ClientSecretSource`; the
 # token endpoint's wire (form-encoded request, JSON answer and error); the
 # authorization server metadata (RFC 8414); the client registration record
 # shaped as RFC 7591 client metadata; and the device authorization grant's
@@ -38,6 +40,11 @@ _RSA_KEY = {
 #   message, and the source's refresh rule: a token served until 60 s before
 #   it expires, fetched again from then on, and never served after a failed
 #   refresh.
+# - test_client_secret: the client-secret grant over a scripted transport:
+#   the exact form on the wire, each failure message (none holds the
+#   secret), each refused argument, the source's refresh rule, a failed
+#   refresh never serving the former token, and `invalidate()` making the
+#   next call fetch.
 # - test_no_product_vocabulary: the sources name no product concept and hold
 #   no early date (komira_test_vocabulary).
 mojo_library(
@@ -54,6 +61,7 @@ mojo_library(
     test_srcs = [
         "tests/test_client.mojo",
         "tests/test_client_metadata.mojo",
+        "tests/test_client_secret.mojo",
         "tests/test_device_authorization.mojo",
         "tests/test_form.mojo",
         "tests/test_metadata.mojo",

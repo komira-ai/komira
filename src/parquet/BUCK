@@ -254,6 +254,7 @@ mojo_library(
         "//src/async_rt:async_rt",
         "//src/atomic_alias:atomic_alias",
         "//src/byte_buffer:byte_buffer",
+        "//src/clock:clock",
         "//src/containers:containers",
         "//src/counters:counters",
         "//src/dynamic_filter:dynamic_filter",

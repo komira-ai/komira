@@ -1,0 +1,30 @@
+{
+ "tenth": {
+  "type": "float",
+  "value": "0.1"
+ },
+ "third": {
+  "type": "float",
+  "value": "0.3333333333333333"
+ },
+ "max": {
+  "type": "float",
+  "value": "1.7976931348623157e+308"
+ },
+ "min-normal": {
+  "type": "float",
+  "value": "2.2250738585072014e-308"
+ },
+ "min-subnormal": {
+  "type": "float",
+  "value": "5e-324"
+ },
+ "long": {
+  "type": "float",
+  "value": "3.141592653589793"
+ },
+ "halfway": {
+  "type": "float",
+  "value": "9007199254740992.0"
+ }
+}

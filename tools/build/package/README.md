@@ -502,9 +502,9 @@ names its check:
 The output lists the loaded libraries in load order, the entry's first; with `expect_refusal` the
 target builds only while the wheel is refused with exactly that line.
 python/BUCK runs it on komira's wheel (`:wheel_libs`), on the macOS wheel
-(`:wheel_libs_macos_arm64`), and on four wheels it refuses: a second
-libKGENCompilerRTShared.so beside libkomira, the owners off libkomira's run
-path, a runtime library missing, and libkomira missing.
+(`:wheel_libs_macos_arm64`), and on three wheels it refuses: a second
+libKGENCompilerRTShared.so beside libkomira, a runtime library missing, and
+libkomira missing.
 
 `wheel_same_check` ([`wheel.bzl`](wheel.bzl)) reads two finished wheels of one
 package for two platforms with `komira_wheel same`

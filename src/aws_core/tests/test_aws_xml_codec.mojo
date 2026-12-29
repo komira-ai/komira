@@ -663,7 +663,7 @@ def test_parse_body() raises:
         raise Error("a body that is not XML was parsed")
     except err:
         assert_true(String(err).find("not well-formed XML") >= 0, String(err))
-        assert_equal(String(err).find("secret"), -1)
+        assert_true("secret" not in String(err))
 
 
 def test_round_trip() raises:

@@ -1,0 +1,56 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# A syntactic indexer of `.proto` files: one SCIP document per file, with
+# messages, fields, enums, enum values, services and methods as symbols and
+# each type name resolved to its definition across imports (README.md).
+# The welded tests:
+#   test_message_field_and_enum_symbols  the symbol, kind, ranges and
+#       leading comment of every definition of a message, nested messages and
+#       enums, oneof and map fields, a proto2 group, and type names resolved
+#       from the inside out.
+#   test_import_resolution_across_files  a type in an imported file, through
+#       `import public`, by full and by partly qualified name; a file not
+#       imported, a missing import, a name that is no type, a name that
+#       stops at its first scope.
+#   test_service_method_symbols  services, methods and streaming methods,
+#       their request and response types, and an `extend` block.
+#   test_option_and_reserved_ignored_without_error  options of every place
+#       (aggregate values included), reserved, extensions, syntax and
+#       edition statements leave the symbols as they are.
+#   test_refusals  every refusal of a file that does not lex or parse, and
+#       of a set of files, by name and position.
+#   test_komira_protos  the product protos of this repository, indexed
+#       together: every type name resolves but the well-known types, whose
+#       file is not among them.
+mojo_library(
+    name = "scip_proto",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    deps = [
+        "//src/kg_scip:kg_scip",
+        "//src/protobuf:protobuf",
+    ],
+    test_data = {
+        "tests/test_komira_protos.mojo": {
+            "protos/broker": "//src/broker_proto:komira_broker_proto_generated_gen[proto]",
+            "protos/calendar": "//src/calendar_proto:komira_calendar_proto_generated_gen[proto]",
+            "protos/chat": "//src/chat_proto:komira_chat_proto_generated_gen[proto]",
+            "protos/chat_service": "//src/chat_proto:chat_service",
+            "protos/contacts": "//src/contacts_proto:komira_contacts_proto_generated_gen[proto]",
+            "protos/crm": "//src/crm_proto:komira_crm_proto_generated_gen[proto]",
+            "protos/job_report": "//src/job_report_proto:komira_job_report_proto_generated_gen[proto]",
+            "protos/mail": "//src/managed_mail_proto:komira_managed_mail_proto_generated_gen[proto]",
+            "protos/mail_service": "//src/managed_mail_proto:mail_service",
+            "protos/plan": "//src/plan_proto:komira_plan_proto_generated_gen[proto]",
+            "protos/supervisor": "//src/supervisor_proto:komira_supervisor_proto_generated_gen[proto]",
+        },
+    },
+    test_srcs = [
+        "tests/test_import_resolution_across_files.mojo",
+        "tests/test_komira_protos.mojo",
+        "tests/test_message_field_and_enum_symbols.mojo",
+        "tests/test_option_and_reserved_ignored_without_error.mojo",
+        "tests/test_refusals.mojo",
+        "tests/test_service_method_symbols.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)

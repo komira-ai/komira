@@ -12,17 +12,19 @@
 # Every declaration of `compute` is in a part under `_parts/`; this module
 # re-exports each, so an import from this module names what it always did.
 from ._parts.compute_p01 import (
-    Operation_Status, AWSV4Signature, AcceleratorConfig, AccessConfig, Address,
-    AdvancedMachineFeatures, AliasIpRange, Allowed,
+    Operation_Status, AWSV4Signature, AcceleratorConfig, AcceleratorType,
+    AcceleratorTypeAggregatedList, AcceleratorTypesScopedList, Accelerators, AccessConfig, Address,
 )
 from ._parts.compute_p02 import (
-    AttachedDisk, AttachedDiskInitializeParams, Backend, BackendBackendOrchestrationInfo,
-    BackendBucket,
+    AdvancedMachineFeatures, AggregatedListAcceleratorTypesRequest, AggregatedListInstancesRequest,
+    AggregatedListMachineTypesRequest, AliasIpRange, Allowed, AttachedDisk,
+    AttachedDiskInitializeParams,
 )
 from ._parts.compute_p03 import (
-    BackendBucketCdnPolicy, BackendBucketCdnPolicyBypassCacheOnRequestHeader,
-    BackendBucketCdnPolicyCacheKeyPolicy, BackendBucketCdnPolicyNegativeCachingPolicy,
-    BackendBucketParams, BackendBucketUsedBy, BackendCustomMetric,
+    Backend, BackendBackendOrchestrationInfo, BackendBucket, BackendBucketCdnPolicy,
+    BackendBucketCdnPolicyBypassCacheOnRequestHeader, BackendBucketCdnPolicyCacheKeyPolicy,
+    BackendBucketCdnPolicyNegativeCachingPolicy, BackendBucketParams, BackendBucketUsedBy,
+    BackendCustomMetric,
 )
 from ._parts.compute_p04 import (
     BackendService, BackendServiceCdnPolicy, BackendServiceCdnPolicyBypassCacheOnRequestHeader,
@@ -41,18 +43,19 @@ from ._parts.compute_p05 import (
     BackendServiceUsedBy,
 )
 from ._parts.compute_p06 import (
-    BulkInsertOperationStatus, CacheInvalidationRule, CacheKeyPolicy, CachePolicy,
+    BulkInsertOperationStatus, BundledLocalSsds, CacheInvalidationRule, CacheKeyPolicy, CachePolicy,
     CachePolicyCacheKeyPolicy, CachePolicyNegativeCachingPolicy, CircuitBreakers,
     ConfidentialInstanceConfig, ConnectionDraining, ConsistentHashLoadBalancerSettings,
     ConsistentHashLoadBalancerSettingsHttpCookie,
 )
 from ._parts.compute_p07 import (
     CorsPolicy, CustomErrorResponsePolicy, CustomErrorResponsePolicyCustomErrorResponseRule,
-    CustomerEncryptionKey, Data, DeleteFirewallRequest, DeleteInstanceRequest, DeleteNetworkRequest,
-    DeleteSubnetworkRequest, Denied, DeprecationStatus, DisplayDevice, Duration, Error_,
+    CustomerEncryptionKey, Data, DateTime, DeleteFirewallRequest, DeleteInstanceRequest,
+    DeleteNetworkRequest, DeleteSubnetworkRequest, Denied, DeprecationStatus, DisplayDevice,
 )
 from ._parts.compute_p08 import (
-    ErrorDetails, ErrorInfo, Errors, FileContentBuffer, Firewall, FirewallLogConfig, FirewallParams,
+    Duration, Error_, ErrorDetails, ErrorInfo, Errors, FileContentBuffer, Firewall,
+    FirewallLogConfig, FirewallParams,
 )
 from ._parts.compute_p09 import (
     ForwardingRule, ForwardingRuleAttachedExtension, ForwardingRuleServiceDirectoryRegistration,
@@ -79,63 +82,72 @@ from ._parts.compute_p12 import (
     InsertSslCertificateRequest, InsertSubnetworkRequest, InsertTargetHttpProxyRequest,
 )
 from ._parts.compute_p13 import (
-    InsertTargetHttpsProxyRequest, InsertUrlMapRequest, Instance, InstanceParams,
-    InstancesBulkInsertOperationMetadata, Int64RangeMatch, InvalidateCacheUrlMapRequest, Items,
-    LocalizedMessage,
+    InsertTargetHttpsProxyRequest, InsertUrlMapRequest, Instance, InstanceAggregatedList,
+    InstanceParams, InstancesBulkInsertOperationMetadata, InstancesScopedList, Int64RangeMatch,
 )
 from ._parts.compute_p14 import (
-    Metadata, MetadataFilter, MetadataFilterLabelMatch, Network, NetworkEndpointGroup,
-    NetworkEndpointGroupAppEngine, NetworkEndpointGroupCloudFunction, NetworkEndpointGroupCloudRun,
-    NetworkEndpointGroupPscData,
+    InvalidateCacheUrlMapRequest, Items, ListRegionsRequest, ListZonesRequest, LocalizedMessage,
+    MachineType, MachineTypeAggregatedList, MachineTypesScopedList, Metadata, MetadataFilter,
+    MetadataFilterLabelMatch,
 )
 from ._parts.compute_p15 import (
-    NetworkInterface, NetworkParams, NetworkPeering, NetworkPeeringConnectionStatus,
-    NetworkPeeringConnectionStatusConsensusState,
-    NetworkPeeringConnectionStatusTrafficConfiguration, NetworkPerformanceConfig,
-    NetworkRoutingConfig,
+    Network, NetworkEndpointGroup, NetworkEndpointGroupAppEngine, NetworkEndpointGroupCloudFunction,
+    NetworkEndpointGroupCloudRun, NetworkEndpointGroupPscData, NetworkInterface,
 )
 from ._parts.compute_p16 import (
-    Operation, OutlierDetection, PatchBackendServiceRequest, PatchFirewallRequest,
-    PatchUrlMapRequest, PathMatcher, PathRule, Quota,
+    NetworkParams, NetworkPeering, NetworkPeeringConnectionStatus,
+    NetworkPeeringConnectionStatusConsensusState,
+    NetworkPeeringConnectionStatusTrafficConfiguration, NetworkPerformanceConfig,
+    NetworkRoutingConfig, Operation,
 )
 from ._parts.compute_p17 import (
-    QuotaExceededInfo, QuotaStatusWarning, RegexRewrite, Region, RequestMirrorPolicy,
-    ReservationAffinity, ResourceStatus, ResourceStatusEffectiveInstanceMetadata,
-    ResourceStatusPhysicalHostTopology, ResourceStatusPhysicalHostTopologyAdditionalAttributes,
-    ResourceStatusReservationConsumptionInfo, ResourceStatusScheduling,
+    OutlierDetection, PatchBackendServiceRequest, PatchFirewallRequest, PatchUrlMapRequest,
+    PathMatcher, PathRule, PeriodicPartialMaintenanceSchedule, Quota, QuotaExceededInfo,
+    QuotaStatusWarning, RegexRewrite,
 )
 from ._parts.compute_p18 import (
-    ResourceStatusShutdownDetails, Scheduling, SchedulingGracefulShutdown, SchedulingNodeAffinity,
-    SchedulingOnInstanceStopAction, SecuritySettings, ServiceAccount,
-    SetCommonInstanceMetadataOperationMetadata,
-    SetCommonInstanceMetadataOperationMetadataPerLocationOperationInfo, ShieldedInstanceConfig,
-    ShieldedInstanceIntegrityPolicy, SslCertificate,
+    Region, RegionList, RequestMirrorPolicy, ReservationAffinity, ResourceMetadata, ResourceStatus,
+    ResourceStatusEffectiveInstanceMetadata, ResourceStatusPhysicalHostTopology,
+    ResourceStatusPhysicalHostTopologyAdditionalAttributes,
+    ResourceStatusReservationConsumptionInfo, ResourceStatusScheduling,
+    ResourceStatusShutdownDetails,
 )
 from ._parts.compute_p19 import (
-    SslCertificateManagedSslCertificate, SslCertificateSelfManagedSslCertificate, Status,
-    Subnetwork, SubnetworkLogConfig, SubnetworkParams, SubnetworkSecondaryRange,
-    SubnetworkUtilizationDetails, SubnetworkUtilizationDetailsIPV4Utilization,
-    SubnetworkUtilizationDetailsIPV6Utilization,
+    Scheduling, SchedulingGracefulShutdown, SchedulingNodeAffinity, SchedulingOnInstanceStopAction,
+    SecuritySettings, ServiceAccount, SetCommonInstanceMetadataOperationMetadata,
+    SetCommonInstanceMetadataOperationMetadataPerLocationOperationInfo, ShieldedInstanceConfig,
+    ShieldedInstanceIntegrityPolicy, SslCertificate, SslCertificateManagedSslCertificate,
 )
 from ._parts.compute_p20 import (
-    Subsetting, Tags, TargetHttpProxy, TargetHttpsProxy, Uint128, UpcomingMaintenance, UrlMap,
-    UrlMapTest, UrlMapTestHeader,
+    SslCertificateSelfManagedSslCertificate, Status, Subnetwork, SubnetworkLogConfig,
+    SubnetworkParams, SubnetworkSecondaryRange, SubnetworkUtilizationDetails,
+    SubnetworkUtilizationDetailsIPV4Utilization, SubnetworkUtilizationDetailsIPV6Utilization,
+    Subsetting,
 )
 from ._parts.compute_p21 import (
-    UrlRewrite, WaitGlobalOperationRequest, WaitRegionOperationRequest, WaitZoneOperationRequest,
-    Warnings, WeightedBackendService, WorkloadIdentityConfig, _rest_pct_append, _rest_pct_encode,
-    _rest_path_segment, _rest_path_var, _rest_drop_members, _rest_hex_upper, _rest_to_str,
-    _rest_bool_str, BackendBucketsClient,
+    Tags, TargetHttpProxy, TargetHttpsProxy, TimeZone, Uint128, UpcomingMaintenance, UrlMap,
+    UrlMapTest, UrlMapTestHeader,
 )
 from ._parts.compute_p22 import (
-    BackendServicesClient, FirewallsClient, GlobalAddressesClient, GlobalForwardingRulesClient,
+    UrlRewrite, WaitGlobalOperationRequest, WaitRegionOperationRequest, WaitZoneOperationRequest,
+    Warning, Warnings, WeightedBackendService, WorkloadIdentityConfig, Zone, ZoneList,
+    ZoneResourceStatus, _rest_pct_append, _rest_pct_encode, _rest_path_segment, _rest_path_var,
 )
 from ._parts.compute_p23 import (
-    GlobalOperationsClient, InstancesClient, NetworksClient, RegionNetworkEndpointGroupsClient,
+    _rest_drop_members, _rest_hex_upper, _rest_to_str, _rest_bool_str, AcceleratorTypesClient,
+    BackendBucketsClient, BackendServicesClient,
 )
 from ._parts.compute_p24 import (
-    RegionOperationsClient, RegionsClient, SslCertificatesClient, SubnetworksClient,
-    TargetHttpProxiesClient,
+    FirewallsClient, GlobalAddressesClient, GlobalForwardingRulesClient, GlobalOperationsClient,
 )
-from ._parts.compute_p25 import TargetHttpsProxiesClient, UrlMapsClient, ZoneOperationsClient
+from ._parts.compute_p25 import (
+    InstancesClient, MachineTypesClient, NetworksClient, RegionNetworkEndpointGroupsClient,
+)
+from ._parts.compute_p26 import (
+    RegionOperationsClient, RegionsClient, SslCertificatesClient, SubnetworksClient,
+)
+from ._parts.compute_p27 import (
+    TargetHttpProxiesClient, TargetHttpsProxiesClient, UrlMapsClient, ZoneOperationsClient,
+)
+from ._parts.compute_p28 import ZonesClient
 

@@ -1,0 +1,47 @@
+# skill_links (README.md): the checks of a skill's text against its tested examples and of a site's skills/
+# against the skill's bundle, which defs.bzl runs. Built with buildrules' Zig rules, which measure the coverage
+# of a Zig package; welded: the tool is built only when its cases pass.
+load("@buildrules//rules/coverage:zig_cover.bzl", "zig_coverage")
+load("@buildrules//rules/zig:zig.bzl", "zig_exe", "zig_module", "zig_test")
+load("@komira//tools/build/lint:doc_tree.bzl", "package_docs")
+
+# The package's doc_tree (tools/build/lint/doc_tree.bzl): buildrules' rules do not declare it, as
+# komira's own rules do through declares_docs.
+package_docs()
+
+_ZIG = "buildrules//rules/pins:zig_next"
+
+zig_test(
+    name = "skill_links_unit",
+    src = "skill_links_test.zig",
+    imports = ["skill_links.zig"],
+    deps = ["//tools/build/side_by_side:testkit"],
+    zig = _ZIG,
+)
+
+# The coverage of skill_links.zig, held to coverage_floor.txt. skill_links_main.zig only forwards
+# to skill_links.run, which the cases run.
+zig_coverage(
+    test_targets = [":skill_links_unit"],
+    expect = ["tools/build/skill_links/skill_links.zig"],
+)
+
+# The checks as a module, for a test of a skill's own text (skills/komira/BUCK).
+zig_module(
+    name = "skill_links_lib",
+    src = "skill_links.zig",
+    unit_tests = [":skill_links_unit"],
+    visibility = ["//skills/komira:"],
+)
+
+zig_exe(
+    name = "skill_links",
+    src = "skill_links_main.zig",
+    imports = ["skill_links.zig"],
+    unit_tests = [
+        ":skill_links_unit",
+        "buildrules//rules/pins:zig_next_version",
+    ],
+    zig = _ZIG,
+    visibility = ["PUBLIC"],
+)

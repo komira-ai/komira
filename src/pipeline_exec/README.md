@@ -59,12 +59,15 @@ Import each module by name; the package root exports nothing.
   (a source that sizes per-worker state at construction needs it) and
   `build_sink` the schema of the source's morsels (a sink that must name its
   output when no morsel reaches it needs it).
+- `segment_deps`: `is_dependency` and `check_reads_a_dependency`, whether a
+  segment a descriptor reads from is among those it waits on
+  (`SegmentDescPod.deps`); `real_builder` refuses a read of any other by name.
 - `source_variant`, `op_variant`, `pipeline_sink`: the closed variants. Each
-  holds one of its member types, fixed where the variant is named (three for a
-  source, four for an operator, five for a sink: the fourth slot defaults to
-  `NoOperator` or `NoSink` and is read as `fourth()` under `OP_TAG_FOURTH` or
-  `SINK_TAG_FOURTH`, and a sink's fifth defaults to `NoSink` and is read as
-  `fifth()` under `SINK_TAG_FIFTH`), and a tag;
+  holds one of its member types, fixed where the variant is named (a source
+  and an operator have their own lists; an operator's slots after the third,
+  and a sink's, default to `NoOperator` or `NoSink`, each read by its own
+  constructor, `fourth()`, `fifth()` or `sixth()`, under its own tag), and a
+  tag;
   its trait methods test the tag and call the member. `unused_members` fills
   the slots a list leaves empty with members that refuse to run.
 - `source_parquet`, `source_batch`, `source_sink_output`, `source_csv`,
@@ -104,8 +107,62 @@ Import each module by name; the package root exports nothing.
   order, at its types; a missing key is NULL, a key it does not name is
   skipped), through `jsonl`: a plain file in chunks of whole lines, one batch
   each, a `.jsonl.gz`/`.zst`/`.lz4` (and `.ndjson`, `.json`) file decompressed
-  whole. The batches are served as a `BatchSource`; a file of no row is one
+  whole. A file whose first non-whitespace byte is `[` is one JSON array of
+  records: it is read whole, its elements become lines
+  (`jsonl.json_array_to_lines`) and the lines one batch. The batches are served as a `BatchSource`; a file of no row is one
   empty batch at the schema. A read that fails names the file.
+- `source_arrow_ipc`: `build_arrow_ipc_source` reads the Arrow IPC file a
+  SOURCE_ARROW_IPC spec names (the File format, with the `ARROW1` magic and a
+  footer; a stream is refused) through `op_sources`: the file is mapped and each
+  record batch the footer lists is one batch, an LZ4_FRAME or ZSTD body
+  decompressed and a dictionary-encoded string column expanded to strings. For
+  each column the spec names, the file's column of that name must have the same
+  type and timezone, else the file changed after the plan was bound and the
+  read is refused naming the column and both types. The output batches hold
+  the spec's columns in the spec's order (shared with the decoded batches, not
+  copied), served as a `BatchSource`; a file of no row is one empty batch at the
+  schema, and a spec of no column gives a batch of no column that counts the
+  file's rows. A file's `large_string` column read under a column bound as
+  `string` (how the bind serves it) is narrowed to 32-bit offsets, and a batch
+  whose data does not fit them is refused. A spec that names a `large_string`
+  or `large_binary` column is refused by name (the cut of a batch into morsels
+  has no arm for them). A read that fails names the file.
+- `source_avro`: `build_avro_source` reads the Avro object container file a
+  SOURCE_AVRO spec names. It first checks the writer schema in the file's
+  header: a column that is an enum, a nested record, an array, a map, a union
+  other than `["null", T]`, a duration, a uuid or a nanosecond timestamp is
+  refused, naming the column and the file, with the decoder's token
+  (`AvroDecodeError.UNSUPPORTED_FIELD_KIND`, `UNSUPPORTED_UNION`,
+  `UNSUPPORTED_COLUMN_TYPE`). It then decodes the file with
+  `avro.parallel_driver.read_avro_bytes_parallel` (on the building thread:
+  the builder holds no dispatcher) and serves the columns the spec names, in
+  its order, as a `BatchSource`; a column the file lacks or holds at another
+  type is `AVRO_SOURCE_SCHEMA_MISMATCH`, a spec of no column keeps the row
+  count, and a file of no row is one empty batch at the spec's schema. A read
+  or decode that fails names the file.
+- `source_generate_series`: `build_generate_series_source` serves the column of
+  a SOURCE_GENERATE_SERIES spec (`scan_source.series_scan.SeriesSpec`: INT64, or
+  TIMESTAMP in microseconds). It is lazy: the workers claim morsel indices from
+  one atomic cursor and claim `c` computes rows `c * morsel_rows ..` with
+  `series_values`, O(morsel_rows) whatever `c` is, so a series of 2^62 rows is
+  never held and a LIMIT above it ends the run early. The morsel's partition id
+  is `c`, so a collect sink keeps the series' order on any number of workers. A
+  series of no row is one empty batch at the schema.
+- `source_orc`: `build_orc_source` reads the ORC file a SOURCE_ORC spec names,
+  mapped into memory once: the spec's columns are matched to the file's by
+  name, decoded in the spec's order through `orc`, and served as a
+  `BatchSource`. A column the file lacks, or holds at a type other than the
+  bound one, is refused naming it; a spec of no column is the file's row count
+  from its footer, with nothing decoded; a file of no row is one empty batch at
+  the schema. A read that fails names the file.
+- `op_udf_apply`: OP_UDF_APPLY, one column-kind UDF call (`SCALAR` or
+  `MAP_BATCHES_COLUMN`) that lowering cuts ahead of a projection. It evaluates
+  the call's argument expressions, calls the UDF the plan's `UdfRef` list names
+  through `udf_host`'s instance (one per worker, opened on its first batch with
+  rows and closed with the operator), and appends the answer as the column
+  `__udf_apply:<i>`, every input column kept. A batch with a selection mask is
+  made dense first; a batch of no rows passes on without a call. A `ROW` call is
+  refused by name before any worker starts.
 - `op_filter`, `op_project`, `op_limit`: the operators. A filter evaluates its
   predicate and records the rows it keeps as the batch's selection mask instead
   of gathering them; all rows kept leaves no mask, none kept is FILTERED_EMPTY,
@@ -126,7 +183,9 @@ Import each module by name; the package root exports nothing.
   had.
 - `sink_agg`, `agg_fold`, `agg_output`: the ungrouped aggregation sink
   `(SINK_AGG, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)`: SUM, COUNT, COUNT(*),
-  COUNT(DISTINCT), MIN, MAX and AVG (`count_distinct` below). The aggregate arguments (`AggSinkData.agg_exprs`) are run by each
+  COUNT(DISTINCT), MIN, MAX, AVG (`count_distinct` below), STDDEV_SAMP,
+  STDDEV_POP, VAR_SAMP, VAR_POP, MEDIAN and QUANTILE_CONT (`agg_values`
+  below). The aggregate arguments (`AggSinkData.agg_exprs`) are run by each
   worker as a projection over the morsel, under its selection mask; the state
   of a worker is one cell per aggregate, a count, one 128-bit integer and one
   double. The folds over signed integers, DECIMAL128 (the unscaled value; the
@@ -139,6 +198,17 @@ Import each module by name; the package root exports nothing.
   is a DOUBLE: one conversion of the exact sum (`decimal_to_float64` for a
   decimal) divided by the count. Over no non-NULL row SUM, MIN, MAX and AVG
   are NULL and COUNT is zero, in one row of the declared schema.
+  STDDEV_SAMP, STDDEV_POP, VAR_SAMP and VAR_POP fold each value as DuckDB's
+  DOUBLE (an integer converted, a decimal converted and divided by 10 to its
+  scale) with DuckDB's Welford update into a mean and a sum of squared
+  distances kept in the cell, and merge with its parallel (Chan) combine; the
+  answer is a DOUBLE, NULL over no value and, for the sample forms, over one
+  (the population forms answer 0.0), and an answer that is not finite is
+  refused by name, as DuckDB refuses it. Their last bits depend on the order
+  of the merges, as a float SUM's do (query_semantics 2.11); on one worker
+  they are DuckDB's, each
+  product of the update rounded on its own (`unfused_product`) as DuckDB's
+  build rounds it, where a fused multiply-add would round once.
   `AggSinkData.presorted` and `estimated_groups` belong to grouped sinks and
   are ignored.
 
@@ -232,10 +302,22 @@ Import each module by name; the package root exports nothing.
   MIN or MAX is up to which of -0.0 and 0.0 is kept, so the groups and their
   values are the ones without a spill; a float SUM or AVG can differ in its
   last bits, as between worker counts. The spill files are deleted at the end
-  of `combine` or when the sink is dropped. A sink with COUNT(DISTINCT) does
-  not spill and says so in its refusal; the string-keyed sinks and the sort do
+  of `combine` or when the sink is dropped. A sink with COUNT(DISTINCT), MEDIAN
+  or QUANTILE_CONT does not spill and says so in its refusal; a variance's
+  state goes to disk with its cell; the string-keyed sinks and the sort do
   not spill. `AnyAggSink` is the
   one slot of the sink variant that holds the grouped or the ungrouped sink.
+- `agg_values`: the values MEDIAN and QUANTILE_CONT keep. Every non-NULL
+  value of such an aggregate (a signed or unsigned integer or a FLOAT64, as a
+  double; a DECIMAL128 or a FLOAT32 is refused by name, DuckDB's answer there
+  keeping the input's type) is
+  kept beside the cells with its worker group, charged to the worker's
+  reservation; `combine` moves each worker's values under the merged group,
+  then sorts each group's values and interpolates DuckDB's way: the values at
+  `floor((n - 1) * q)` and `ceil((n - 1) * q)`, `lo * (1 - d) + hi * d`
+  between them, NaN above every value and counted. MEDIAN is QUANTILE_CONT at
+  0.5; the fraction of QUANTILE_CONT is its second argument, a FLOAT64
+  constant in [0, 1], checked when the sink is built.
 - `group_positions`: the grouped sinks' float folds by source position. A
   FLOAT32 or FLOAT64 argument folds into a double as in the ungrouped sink
   (SUM from +0.0, MIN and MAX in DuckDB's order of floats). Folded into each
@@ -376,6 +458,19 @@ Import each module by name; the package root exports nothing.
   taken. A denied draw fails by name, its message beginning with the code `MEMORY_BUDGET_EXCEEDED: `; there is no spill. Refused when built: a
   direction list that does not match the order keys, an output schema with
   fewer columns than expressions. A kernel refusal surfaces from `combine`.
+- `sink_asof_join`: the as-of join `(SINK_ASOF_JOIN, KEY_DTYPE_NONE,
+  SINK_ORIENT_COLUMNAR)`, from an `AsofJoinSinkData` (key pairs, ASOF columns
+  and the storage they are read at, direction, tolerance, sides the plan
+  calls sorted, the node's output schema, and the right segment). The segment's
+  rows, the left side, go to a `CollectSink` (morsels in source position
+  order); the builder hands the sink the right segment's rows. `combine` runs
+  `op_asof`'s `AsofJoinSink` over the two: both sides sorted on (keys..., ASOF
+  column) by a stable sort, then walked, every left row once with the right
+  columns of its match or NULL. So among right rows tied on the matched value
+  the first in the right side's order is taken, on every worker count. No
+  left row gives a batch of no rows under the node's output schema. The join
+  runs on the calling thread in `combine` and draws nothing from the segment
+  pool.
 - `sink_partition_topn`: the top rows of each partition `(SINK_PARTITION_TOPN,
   KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)`, from a `PartitionTopNSinkData`
   (partition keys, sort keys, directions, `k`, ROW_NUMBER or RANK, the name of
@@ -398,12 +493,16 @@ Import each module by name; the package root exports nothing.
   they decided are in `docs/design/lowering_and_pipeline.md` (section 4.3).
 - `real_builder`: `RealBuilder`, the `SegmentBuilder` over these members. It
   serves SOURCE_PARQUET, SOURCE_BATCH, SOURCE_SINK_OUTPUT, SOURCE_CSV,
-  SOURCE_ICEBERG, SOURCE_JSONL, SOURCE_CONCAT (a UNION ALL: it takes the output of every producer the spec
-  names, after checking each is a dependency, and concatenates them in the
+  SOURCE_ICEBERG, SOURCE_JSONL, SOURCE_ARROW_IPC, SOURCE_GENERATE_SERIES,
+  SOURCE_ORC, SOURCE_AVRO, SOURCE_CONCAT (a UNION ALL: it takes the output of
+  every producer the spec names, after checking each is a dependency, and
+  concatenates them in the
   spec's order into one batch it serves as a `SinkOutputSource`, with each
   column nullable when any producer's is; a concatenation of no segment is
   refused), OP_FILTER,
-  OP_PROJECT, OP_LIMIT, OP_JOIN_PROBE (a `HashProbeOp`, whose index
+  OP_PROJECT, OP_LIMIT, OP_UDF_APPLY (an `op_udf_apply` over the UDFs of the
+  run's `UdfBinding`, which `set_udfs` gives the builder; a plan with the
+  operator and no binding is refused), OP_JOIN_PROBE (a `HashProbeOp`, whose index
   `build_source` makes from the rows the build segment published; a build
   segment that is not among the segment's dependencies is refused; for a RIGHT
   or FULL probe `op_tail` gives the unmatched build rows, probe columns NULL at
@@ -416,12 +515,15 @@ Import each module by name; the package root exports nothing.
   `(SINK_AGG, KEY_DTYPE_STRING, SINK_ORIENT_DICT_ENCODED)`, `(SINK_AGG, KEY_DTYPE_STRING,
   SINK_ORIENT_COLUMNAR)`, `(SINK_AGG, KEY_DTYPE_COMPOSITE, SINK_ORIENT_COLUMNAR)`,
   `(SINK_SORT, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)`, `(SINK_TOPN, KEY_DTYPE_NONE,
-  SINK_ORIENT_COLUMNAR)` and `(SINK_PARTITION_BY, KEY_DTYPE_NONE,
-  SINK_ORIENT_COLUMNAR)` (a `WindowSink`) and `(SINK_PARTITION_TOPN,
-  KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)` (a `PartitionTopNPipelineSink`), and
+  SINK_ORIENT_COLUMNAR)`, `(SINK_PARTITION_BY, KEY_DTYPE_NONE,
+  SINK_ORIENT_COLUMNAR)` (a `WindowSink`), `(SINK_PARTITION_TOPN,
+  KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)` (a `PartitionTopNPipelineSink`) and
+  `(SINK_ASOF_JOIN, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)` (an `AsofSink`,
+  whose right rows `build_source` takes from the segment its data names; a
+  right segment that is not among the segment's dependencies is refused), and
   refuses every other kind by name. It keeps the
   resident batches (`add_resident`), the aggregation sink data a descriptor's
-  `sink_param_id` indexes (`add_agg_sink`), the sort sink data (`add_sort_sink`), the top-N data (`add_topn_sink`), the window sink data (`add_window_sink`), the partition top-n data (`add_partition_topn_sink`) and the segment pool
+  `sink_param_id` indexes (`add_agg_sink`), the sort sink data (`add_sort_sink`), the top-N data (`add_topn_sink`), the window sink data (`add_window_sink`), the partition top-n data (`add_partition_topn_sink`), the as-of join sink data (`add_asof_sink`) and the segment pool
   (`set_memory_budget`, unbounded until set) and the spill directory of the
   fixed-width grouped sinks (`set_spill_directory`, none until set), shares one set of operator parts among the
   workers of a segment run, and derives the empty-output schema by running the
@@ -574,6 +676,65 @@ var out = run_plan(descs, builder, dispatch, 2, CancellationToken.new())
 assert_false(out.has(0))  # the consumer took it
 var counted = batch_values(out.take(1))
 assert_equal(counted[0], Int64(12))
+```
+
+The aggregates the sinks serve, the variance state a cell folds and merges,
+and the quantile of a group's kept values. Every value here is exact in
+doubles, so the answers compare exactly:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo
+from pipeline_exec.agg_fold import (
+    AggCell,
+    is_welford,
+    keeps_values,
+    sink_serves,
+    welford_merge,
+    welford_step,
+)
+from pipeline_exec.agg_output import welford_answer
+from pipeline_exec.agg_values import quantile_cont
+from plan_expr.agg_expr import (
+    AGG_CORR,
+    AGG_MEDIAN,
+    AGG_QUANTILE_CONT,
+    AGG_STDDEV_POP,
+    AGG_VAR_POP,
+    AGG_VAR_SAMP,
+)
+
+assert_true(sink_serves(AGG_QUANTILE_CONT))
+assert_false(sink_serves(AGG_CORR))
+assert_true(is_welford(AGG_STDDEV_POP))  # folded into the cell
+assert_true(keeps_values(AGG_MEDIAN))  # every value kept beside the cell
+assert_false(keeps_values(AGG_VAR_POP))
+
+# Two workers' cells, 1 and 3 and 5 and 7, merged: the mean is 4 and the sum
+# of squared distances 20.
+var left = AggCell()
+welford_step(left, 1.0)
+welford_step(left, 3.0)
+var right = AggCell()
+welford_step(right, 5.0)
+welford_step(right, 7.0)
+welford_merge(left, right)
+var label = String("VAR_POP(x)")
+assert_equal(left.count, 4)
+assert_equal(left.mean, 4.0)
+assert_equal(welford_answer(AGG_VAR_POP, left, label), 5.0)
+assert_equal(welford_answer(AGG_VAR_SAMP, left, label), 20.0 / 3.0)
+
+# DuckDB's quantile_cont: the values at floor and ceil of (n - 1) * q of the
+# sorted values, interpolated between.
+var values = List[Float64]()
+values.append(50.0)
+values.append(10.0)
+values.append(30.0)
+values.append(20.0)
+values.append(20.0)
+assert_equal(quantile_cont(values.copy(), 0.25), 20.0)
+assert_equal(quantile_cont(values.copy(), 0.5), 20.0)
+assert_equal(quantile_cont(values.copy(), 0.875), 40.0)
 ```
 
 A SOURCE_CSV spec through `source_csv` and `plan_harness`; reading a file is

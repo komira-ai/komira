@@ -1,0 +1,24 @@
+load("@komira//tools/build/mojo:download.bzl", "pinned_file")
+
+# The Unicode Character Database's normalisation conformance file,
+# NormalizationTest.txt of Unicode 18.0.0 (described by UAX #15), the Unicode
+# version of the tables in //src/unicode_norm. It is under the Unicode License
+# v3, which its own header names. Nothing of it is committed here: the file is
+# fetched at build time and checked against its sha256 and size.
+#
+# Test data of //src/unicode_norm (tests/test_normalization_test_file.mojo),
+# which holds every line of the file and every code point its part 1 does not
+# list.
+#
+# A newer pin is `_VERSION` and the file's sha256 and size here, and the
+# version that test asserts the file's first line names, moved together with
+# the tables of //src/unicode_norm.
+_VERSION = "18.0.0"
+
+pinned_file(
+    name = "NormalizationTest.txt",
+    url = "https://www.unicode.org/Public/{}/ucd/NormalizationTest.txt".format(_VERSION),
+    sha256 = "25a50d816764b04abfb4a646d3eb2b2a803284c3873d9a06757b94fe4513dde3",
+    size_bytes = 2863708,
+    visibility = ["//src/unicode_norm/..."],
+)

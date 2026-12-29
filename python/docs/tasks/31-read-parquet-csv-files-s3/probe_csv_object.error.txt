@@ -1,0 +1,1 @@
+BindError: BIND_SOURCE_UNSUPPORTED: add_sql_binding name=east: 's3://sales/2026/east.csv' names CSV objects, and a files source reads Parquet objects only; CSV and JSON objects are not read from an object store yet

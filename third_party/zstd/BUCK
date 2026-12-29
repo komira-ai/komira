@@ -1,4 +1,4 @@
-load("@komira//tools/build/one_definition:libraries.bzl", "THIRD_PARTY_OWNERS")
+load("@komira//tools/build/one_definition:libraries.bzl", "THIRD_PARTY_OWNERS", "third_party_archive", "third_party_upstream")
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
 load("@buildrules//rules/native:defs.bzl", "native_library")
 load("@komira//tools/build/mojo:archive.bzl", "archive_files")
@@ -11,12 +11,7 @@ load("@komira//tools/build/native:defs.bzl", "checked_cxx_library", "prefix_head
 # files below extracted from it; the one file of it committed here is
 # zstd_common.c, six of upstream's functions rebuilt so the prefix renames
 # them (the file says why).
-pinned_file(
-    name = "zstd-1.5.7.tar.gz",
-    url = "https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz",
-    sha256 = "eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3",
-    size_bytes = 2434947,
-)
+pinned_file(**third_party_archive("third_party/zstd"))
 
 # The library's C sources: the frame format's common code, the compressor
 # and the decompressor. The dictionary builder (lib/dictBuilder), the legacy
@@ -199,13 +194,7 @@ checked_cxx_library(
 # the packages still on the older rules link.
 native_library(
     name = "zstd_native",
-    upstream = {
-        "url": "https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz",
-        "sha256": "eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3",
-        "size": 2434947,
-        "strip": "zstd-1.5.7",
-        "files": ["LICENSE"] + _SRCS + _PRIVATE_HEADERS,
-    },
+    upstream = third_party_upstream("third_party/zstd", "zstd-1.5.7", ["LICENSE"] + _SRCS + _PRIVATE_HEADERS),
     srcs = _SRCS + ["zstd_common.c"],
     includes = ["lib"],
     exported_includes = ["lib"],

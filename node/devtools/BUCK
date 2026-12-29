@@ -1,4 +1,4 @@
-load("@komira//tools/build/node:modules.bzl", "npm_modules")
+load("@komira//tools/build/node:modules.bzl", "npm_modules", "tsc_check")
 load(":pins.lock.bzl", "NPM")
 
 # The TypeScript compiler and Node.js's types that check and compile the
@@ -11,4 +11,17 @@ npm_modules(
     lockfile = "package-lock.json",
     npm = NPM,
     visibility = ["//node:", "//node/docs:", "//node/docs/tasks:"],
+)
+
+# node:sqlite through the pinned types: tsc over a module that opens an
+# in-memory database with DatabaseSync, which @types/node declares from its
+# 22 line on, so the package's sources and tests can use it.
+tsc_check(
+    name = "node_sqlite_typecheck_test",
+    modules = ":modules",
+    srcs = [
+        "tests/node_sqlite.mts",
+        "tests/tsconfig.json",
+    ],
+    project = "tests/tsconfig.json",
 )

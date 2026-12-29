@@ -12,9 +12,11 @@ own readers:
                      whole: the files a glob or a directory names, sorted,
                      their schema and their Hive partition columns, which the
                      scan reads after the files' columns (`scan_schema`)
-    binding_source   the `WireScanBinding` bytes of `komira_csv_binding` or
-                     `komira_json_binding`, whole: its fingerprint and
-                     snapshot token are the file's identity
+    binding_source   the `WireScanBinding` bytes of `komira_csv_binding`,
+                     `komira_json_binding` or `komira_arrow_binding`, or of a
+                     database read (komira/_db.py), whole: its fingerprint and
+                     snapshot token are the file's identity; the bytes of
+                     `komira_orc_binding` too
 
 `encode_plan` takes these keyed by the scan's path. A `Scan` names its columns
 and their types itself; `encode_scan` checks them against the source, column
@@ -30,7 +32,14 @@ from komira._ops._rel import Scan
 
 from ._wire import arrow_name, member, pb, vocab
 
-__all__ = ["binding_source", "encode_scan", "parquet_files_source", "parquet_source", "scan_schema"]
+__all__ = [
+    "binding_source",
+    "encode_scan",
+    "json_binding_is_array",
+    "parquet_files_source",
+    "parquet_source",
+    "scan_schema",
+]
 
 # The binding variants a scan of each non-Parquet format reads
 # (`SourceVariantTag`, src/plan_proto/plan_vocabulary.proto).
@@ -41,6 +50,7 @@ _FORMAT_VARIANTS = {
     "orc": ("orc",),
     "avro": ("avro",),
     "arrow": ("arrow_uncompressed", "arrow_lz4_frame", "arrow_zstd"),
+    "database": ("binding",),
 }
 
 _LAYOUTS = (vocab.SOURCE_KIND_COLUMNAR, vocab.SOURCE_KIND_ROW)
@@ -90,6 +100,14 @@ def binding_source(binding: bytes) -> pb.WireScanSource:
     out = pb.WireScanSource()
     out.binding.ParseFromString(_need_bytes(binding, "binding"))
     return out
+
+
+def json_binding_is_array(binding: pb.WireScanBinding) -> bool:
+    """Whether the JSON binding `binding` reads a file that is one array of
+    records: the engine puts the string param `format` = `array` on it, and
+    leaves it off for a newline-delimited file."""
+    tag = member("PARAM_", "str")
+    return any(p.key == "format" and p.tag == tag and p.s == "array" for p in binding.params)
 
 
 def _source_of(node: Scan, sources: Mapping[str, pb.WireScanSource]) -> pb.WireScanSource:

@@ -36,8 +36,8 @@ Produce two batches into one partition over the in-memory store, then read the
 partition back. Offsets come from the manifest, so the second flush starts where
 the first ended:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true, assert_false
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
@@ -57,69 +57,72 @@ def int64_batch(values: List[Int64]) raises -> RecordBatch:
     return rb.build(sb.build())
 
 
-var store = Store()
-var prefix = "c1/_meta/topics/orders/0"
-var broker = BrokerCore[Store](
-    segment_store=store.clone(),
-    manifest=CasManifestStore[Store](store.clone(), prefix, RetryPolicy.default()),
-    cluster="c1",
-    topic="orders",
-    partition=0,
-    broker_id="broker-1",
-)
+def main() raises:
+    var store = Store()
+    var prefix = "c1/_meta/topics/orders/0"
+    var broker = BrokerCore[Store](
+        segment_store=store.clone(),
+        manifest=CasManifestStore[Store](store.clone(), prefix, RetryPolicy.default()),
+        cluster="c1",
+        topic="orders",
+        partition=0,
+        broker_id="broker-1",
+    )
 
-# Below the size and time triggers a produce only buffers: no acknowledgement yet.
-var pending = broker.produce(int64_batch([1, 2, 3]), 1_000)
-assert_false(pending)
-var first_ack = broker.flush_if_buffered(1_000)
-ref first = first_ack.value()
-assert_equal(first.base_offset, 0)
-assert_equal(first.last_offset, 2)
+    # Below the size and time triggers a produce only buffers: no acknowledgement yet.
+    var pending = broker.produce(int64_batch([1, 2, 3]), 1_000)
+    assert_false(pending)
+    var first_ack = broker.flush_if_buffered(1_000)
+    ref first = first_ack.value()
+    assert_equal(first.base_offset, 0)
+    assert_equal(first.last_offset, 2)
 
-_ = broker.produce(int64_batch([4, 5]), 2_000)
-var second_ack = broker.flush_if_buffered(2_000)
-ref second = second_ack.value()
-assert_equal(second.base_offset, 3)
-assert_equal(second.last_offset, 4)
-assert_false(broker.flush_if_buffered(3_000))  # nothing buffered, nothing written
+    _ = broker.produce(int64_batch([4, 5]), 2_000)
+    var second_ack = broker.flush_if_buffered(2_000)
+    ref second = second_ack.value()
+    assert_equal(second.base_offset, 3)
+    assert_equal(second.last_offset, 4)
+    assert_false(broker.flush_if_buffered(3_000))  # nothing buffered, nothing written
 
-var reader = ConsumeCore[Store](
-    segment_store=store.clone(),
-    manifest=CasManifestStore[Store](store.clone(), prefix, RetryPolicy.default()),
-    cluster="c1",
-    topic="orders",
-    partition=0,
-)
-assert_equal(reader.next_offset(), 5)
-var segments = reader.read_from(3)  # only the segment holding offset 3 onwards
-assert_equal(len(segments), 1)
-assert_equal(segments[0].base_offset, 3)
-assert_equal(segments[0].record_count, 2)
-assert_true(len(segments[0].stream_bytes) > 0)  # the Arrow IPC stream
+    var reader = ConsumeCore[Store](
+        segment_store=store.clone(),
+        manifest=CasManifestStore[Store](store.clone(), prefix, RetryPolicy.default()),
+        cluster="c1",
+        topic="orders",
+        partition=0,
+    )
+    assert_equal(reader.next_offset(), 5)
+    var segments = reader.read_from(3)  # only the segment holding offset 3 onwards
+    assert_equal(len(segments), 1)
+    assert_equal(segments[0].base_offset, 3)
+    assert_equal(segments[0].record_count, 2)
+    assert_true(len(segments[0].stream_bytes) > 0)  # the Arrow IPC stream
 ```
 
 Log compaction keeps the latest record of each key at its original offset. A
 tombstone (a record with no value) is kept unless the tombstone retention is 0:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from broker import CLEANUP_POLICY_COMPACT_DELETE, CleanRecord, cleanup_policy_from_name, compact_records
 
-var records = List[CleanRecord]()
-records.append(CleanRecord(key="a", abs_offset=0, chunk_seq=0, is_tombstone=False))
-records.append(CleanRecord(key="b", abs_offset=1, chunk_seq=0, is_tombstone=False))
-records.append(CleanRecord(key="a", abs_offset=2, chunk_seq=1, is_tombstone=False))
-records.append(CleanRecord(key="b", abs_offset=3, chunk_seq=1, is_tombstone=True))
 
-var keep_tombstones = compact_records(records, -1, 0)
-assert_equal(keep_tombstones.survivor_count, 2)
-assert_equal(keep_tombstones.survivors[0].abs_offset, 2)  # latest "a"
-assert_equal(keep_tombstones.survivors[1].abs_offset, 3)  # the tombstone for "b"
+def main() raises:
+    var records = List[CleanRecord]()
+    records.append(CleanRecord(key="a", abs_offset=0, chunk_seq=0, is_tombstone=False))
+    records.append(CleanRecord(key="b", abs_offset=1, chunk_seq=0, is_tombstone=False))
+    records.append(CleanRecord(key="a", abs_offset=2, chunk_seq=1, is_tombstone=False))
+    records.append(CleanRecord(key="b", abs_offset=3, chunk_seq=1, is_tombstone=True))
 
-var drop_tombstones = compact_records(records, 0, 0)
-assert_equal(drop_tombstones.survivor_count, 1)
-assert_equal(drop_tombstones.survivors[0].key, "a")
-assert_equal(drop_tombstones.dropped_count, 3)
+    var keep_tombstones = compact_records(records, -1, 0)
+    assert_equal(keep_tombstones.survivor_count, 2)
+    assert_equal(keep_tombstones.survivors[0].abs_offset, 2)  # latest "a"
+    assert_equal(keep_tombstones.survivors[1].abs_offset, 3)  # the tombstone for "b"
 
-assert_equal(cleanup_policy_from_name("compact,delete"), CLEANUP_POLICY_COMPACT_DELETE)
+    var drop_tombstones = compact_records(records, 0, 0)
+    assert_equal(drop_tombstones.survivor_count, 1)
+    assert_equal(drop_tombstones.survivors[0].key, "a")
+    assert_equal(drop_tombstones.dropped_count, 3)
+
+    assert_equal(cleanup_policy_from_name("compact,delete"), CLEANUP_POLICY_COMPACT_DELETE)
 ```

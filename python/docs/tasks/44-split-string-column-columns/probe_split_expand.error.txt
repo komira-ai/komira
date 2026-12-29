@@ -1,1 +1,1 @@
-AttributeError: .str.split() is not supported yet: the plan has no node for it
+UnsupportedOperation: str.split(expand=True) needs n=: a frame's columns are fixed before it runs, so pass the number of splits, as str.split(pat, n=1, expand=True)

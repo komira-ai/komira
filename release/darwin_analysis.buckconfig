@@ -1,4 +1,4 @@
-# Placeholders for release/darwin_analysis.bxl:check (pr.yml): they register the macOS arm64
+# Placeholders for release/darwin_analysis.bxl:check (release-macos.yml): they register the macOS arm64
 # execution platform so that the macOS set (//release:mopm_darwin_libs) can be configured and
 # analysed on a Linux runner. The property set names no worker and no service, and the file holds
 # no endpoint: the check configures and analyses, and runs no action, so nothing is ever sent to a

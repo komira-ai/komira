@@ -197,6 +197,25 @@ def _cancel_in_list(mut entries: List[TimerEntry], id: UInt64) -> Bool:
     return False
 
 
+def _earliest_in_list(entries: List[TimerEntry], best: Int64) -> Int64:
+    """`best`, or the earliest deadline in `entries` of an entry that is not
+    cancelled, whichever is earlier."""
+    var earliest = best
+    for i in range(len(entries)):
+        if not entries[i]._cancelled and entries[i]._deadline_ns < earliest:
+            earliest = entries[i]._deadline_ns
+    return earliest
+
+
+def _without_cancelled(entries: List[TimerEntry]) -> List[TimerEntry]:
+    """The entries of `entries` that are not cancelled, in their order."""
+    var kept = List[TimerEntry]()
+    for i in range(len(entries)):
+        if not entries[i]._cancelled:
+            kept.append(entries[i])
+    return kept^
+
+
 def _slot_for_deadline(deadline_ns: Int64, level: UInt8, epoch_ns: Int64) -> UInt8:
     """Compute the bucket index for an entry at this level given the wheel's
     epoch. slot = ((deadline_ns - epoch_ns) / slot_range_N) % LEVEL_MULT.
@@ -221,20 +240,20 @@ def _slot_for_deadline(deadline_ns: Int64, level: UInt8, epoch_ns: Int64) -> UIn
 # =============================================================================
 # TimerWheel — public surface
 # =============================================================================
-# Per-worker single-owner. The foundational layer (entry
-# struct + math) is here; the schedule / cancel / advance
-# implementations. The public API stubs below remain for now (still raise
-# NotImplementedError).
+# Single owner: whoever holds the wheel, or the lock it sits behind, calls
+# schedule / cancel / advance.
 
 
-struct TimerWheel(Deinitable):
+struct TimerWheel(Deinitable, Movable):
     """Hierarchical timing wheel.
+
+    Movable, so that a wheel can live in state that several threads share
+    behind an `ArcPointer` (`SleepWheel` in `wheel_sleeper.mojo` holds one,
+    under a lock: the wheel itself has no synchronization).
 
     full field set declared + __init__ initializes all
     384 buckets to empty Lists. Bucket layout: 6 named `_level_<N>:
     Array[List[TimerEntry], 64]` fields.
-    schedule/cancel/advance still raise NotImplementedError; Commits 3/4/5
-    land them.
 
     Storage rationale (destroy-recreate audit):
     - `Array[List[TimerEntry], N]` is inline-stored for the OUTER
@@ -602,6 +621,75 @@ struct TimerWheel(Deinitable):
             self._occupied[Int(level)] = self._occupied[Int(level)] & ~bit
         else:
             self._occupied[Int(level)] = self._occupied[Int(level)] | bit
+
+    def _next_deadline_ns(self) -> Int64:
+        """The earliest deadline of an entry that is not cancelled, or
+        `Int64.MAX` when there is none. A level does not order its entries
+        against another level's (an entry stays where it was put until an
+        advance cascades it), so this looks at every entry of every occupied
+        bucket: O(entries). The work-stealing runtime's driver reads it after
+        each advance, to know how long it may wait."""
+        var best = Int64.MAX
+        for level in range(Int(NUM_LEVELS)):
+            var occupied = self._occupied[level]
+            if occupied == UInt64(0):
+                continue
+            for slot in range(Int(LEVEL_MULT)):
+                if ((occupied >> UInt64(slot)) & UInt64(1)) == UInt64(0):
+                    continue
+                best = self._earliest_in_bucket(UInt8(level), UInt8(slot), best)
+        return best
+
+    def _purge_cancelled(mut self):
+        """Remove every cancelled entry from the wheel, and clear the bit of
+        each bucket that is left empty; fires nothing and moves no entry.
+        `cancel` only marks an entry, and an advance removes the marked
+        entries of the buckets it sweeps: an owner that cancels many entries
+        between advances calls this to bound what the marks hold."""
+        for level in range(Int(NUM_LEVELS)):
+            var occupied = self._occupied[level]
+            if occupied == UInt64(0):
+                continue
+            for slot in range(Int(LEVEL_MULT)):
+                if ((occupied >> UInt64(slot)) & UInt64(1)) == UInt64(0):
+                    continue
+                self._purge_bucket(UInt8(level), UInt8(slot))
+                if self._bucket_is_empty(UInt8(level), UInt8(slot)):
+                    self._occupied[level] = self._occupied[level] & ~(
+                        UInt64(1) << UInt64(slot)
+                    )
+
+    def _purge_bucket(mut self, level: UInt8, bucket: UInt8):
+        """Drop the cancelled entries of (level, bucket)."""
+        var slot_idx = Int(bucket)
+        if level == UInt8(0):
+            self._level_0[slot_idx] = _without_cancelled(self._level_0[slot_idx])
+        elif level == UInt8(1):
+            self._level_1[slot_idx] = _without_cancelled(self._level_1[slot_idx])
+        elif level == UInt8(2):
+            self._level_2[slot_idx] = _without_cancelled(self._level_2[slot_idx])
+        elif level == UInt8(3):
+            self._level_3[slot_idx] = _without_cancelled(self._level_3[slot_idx])
+        elif level == UInt8(4):
+            self._level_4[slot_idx] = _without_cancelled(self._level_4[slot_idx])
+        else:
+            self._level_5[slot_idx] = _without_cancelled(self._level_5[slot_idx])
+
+    def _earliest_in_bucket(self, level: UInt8, bucket: UInt8, best: Int64) -> Int64:
+        """`best`, or the earliest deadline of an entry of (level, bucket)
+        that is not cancelled, whichever is earlier."""
+        var slot_idx = Int(bucket)
+        if level == UInt8(0):
+            return _earliest_in_list(self._level_0[slot_idx], best)
+        if level == UInt8(1):
+            return _earliest_in_list(self._level_1[slot_idx], best)
+        if level == UInt8(2):
+            return _earliest_in_list(self._level_2[slot_idx], best)
+        if level == UInt8(3):
+            return _earliest_in_list(self._level_3[slot_idx], best)
+        if level == UInt8(4):
+            return _earliest_in_list(self._level_4[slot_idx], best)
+        return _earliest_in_list(self._level_5[slot_idx], best)
 
     def _cascade_append(mut self, level: UInt8, bucket: UInt8, e: TimerEntry):
         """Append a cascaded entry to (level, bucket). Set _occupied bit.

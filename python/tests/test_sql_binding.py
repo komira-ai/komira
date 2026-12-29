@@ -25,8 +25,11 @@ loopback listener that hangs up for GCS:
   read), an endpoint with a query (`STORAGE_URL_REFUSED`),
   `ANONYMOUS` and an `AwsProfile` on S3, a region on Azure, a scope as a
   table, a bucket another table reads with another region (`BindError`, the
-  `BIND_*` codes), a glob that matches nothing (`PARQUET_GLOB_NO_MATCH`) and
-  a missing object;
+  `BIND_*` codes), a Parquet glob that matches nothing
+  (`PARQUET_GLOB_NO_MATCH`), a missing object, and an object or a glob named
+  `.csv`, `.json`, `.jsonl` or `.ndjson` (also under one `.gz`, `.zst` or
+  `.lz4`), which a files source does not read (`BindError`,
+  `BIND_SOURCE_UNSUPPORTED`), whatever its credential;
 - a `gs://` object bound with `GcpToken` and an `https://` endpoint of the
   source's own is read from that endpoint: the library dials it (the
   listener counts the connection), and the failed read is refused at bind
@@ -326,7 +329,43 @@ def test_named_refusals():
             "BIND_STORE_CONFLICT: add_sql_binding name=other: s3://lake is read by table 't' with another"
             " credential or other settings; one session reads a bucket one way",
         )
-        e = raised(bind(s3(fake, "s3://lake/orders/*.csv")))
+        refused(
+            bind(s3(fake, "s3://lake/orders/a.csv")),
+            BindError,
+            "BIND_SOURCE_UNSUPPORTED",
+            "BIND_SOURCE_UNSUPPORTED: add_sql_binding name=t: 's3://lake/orders/a.csv' names CSV objects, and a"
+            " files source reads Parquet objects only; CSV and JSON objects are not read from an object store yet",
+        )
+        refused(
+            bind(s3(fake, "s3://lake/orders/*.jsonl.gz")),
+            BindError,
+            "BIND_SOURCE_UNSUPPORTED",
+            "BIND_SOURCE_UNSUPPORTED: add_sql_binding name=t: 's3://lake/orders/*.jsonl.gz' names JSON objects, and"
+            " a files source reads Parquet objects only; CSV and JSON objects are not read from an object store"
+            " yet",
+        )
+        refused(
+            bind(
+                files(
+                    "az://box/logs/a.ndjson",
+                    credential=AzureKey("az-key", account="acct", key=AZURE_KEY),
+                    endpoint=fake.endpoint,
+                )
+            ),
+            BindError,
+            "BIND_SOURCE_UNSUPPORTED",
+            "BIND_SOURCE_UNSUPPORTED: add_sql_binding name=t: 'az://box/logs/a.ndjson' names JSON objects, and a"
+            " files source reads Parquet objects only; CSV and JSON objects are not read from an object store yet",
+        )
+        # The format is refused before the credential is looked at.
+        refused(
+            bind(files("s3://lake/orders/a.csv", endpoint=fake.endpoint, region=REGION)),
+            BindError,
+            "BIND_SOURCE_UNSUPPORTED",
+            "BIND_SOURCE_UNSUPPORTED: add_sql_binding name=t: 's3://lake/orders/a.csv' names CSV objects, and a"
+            " files source reads Parquet objects only; CSV and JSON objects are not read from an object store yet",
+        )
+        e = raised(bind(s3(fake, "s3://lake/nothing/*.parquet")))
         assert isinstance(e, KomiraError) and e.status == -3 and e.step == "bind", repr(e)
         assert str(e).startswith("PARQUET_GLOB_NO_MATCH: no file matches '"), str(e)
         e = raised(bind(s3(fake, "s3://lake/orders/missing.parquet")))

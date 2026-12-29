@@ -1,0 +1,38 @@
+{
+ "odt1": {
+  "type": "datetime",
+  "value": "2027-05-27T07:32:00Z"
+ },
+ "odt2": {
+  "type": "datetime",
+  "value": "2027-05-27T00:32:00-07:00"
+ },
+ "odt3": {
+  "type": "datetime",
+  "value": "2027-05-27T00:32:00.999999-07:00"
+ },
+ "odt4": {
+  "type": "datetime",
+  "value": "2027-05-27T07:32:00Z"
+ },
+ "lower-t-and-z": {
+  "type": "datetime",
+  "value": "2027-05-27T07:32:00Z"
+ },
+ "plus": {
+  "type": "datetime",
+  "value": "2030-01-01T00:00:00+05:30"
+ },
+ "minus-zero": {
+  "type": "datetime",
+  "value": "2030-01-01T00:00:00Z"
+ },
+ "max-offset": {
+  "type": "datetime",
+  "value": "2030-01-01T00:00:00+23:59"
+ },
+ "leap-day": {
+  "type": "datetime",
+  "value": "2400-02-29T12:00:00Z"
+ }
+}

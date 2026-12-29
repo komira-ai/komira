@@ -19,8 +19,9 @@
 //!    nothing; `actions/cache/save` is in the record job alone, `actions/cache/restore` in the promote job
 //!    alone;
 //!  - the jobs' own lines: the build's stamp, wheel,
-//!    install test, driver, list of Pythons, dist directory with its record, copied quickstart files,
-//!    matrix and two artifacts; the user test (wheel_user_test_job.zig); the TestPyPI job's storage steps
+//!    install test, the tests that load libkomira (listed from the build graph, then run, before the dist
+//!    directory is made, and no step skipped), driver, list of Pythons, dist directory with its record,
+//!    copied quickstart files, matrix and two artifacts; the user test (wheel_user_test_job.zig); the TestPyPI job's storage steps
 //!    before its state and upload; the record job's download and cache key; the promote job's restore,
 //!    storage, promote, matrix and artifacts, in that order; the PyPI job's state and upload on promote's
 //!    artifacts; the smoke jobs' verify, set up Python and install with the record's quickstart files and
@@ -183,6 +184,9 @@ pub const BUILD_DIST = "        run: '\"$RUNNER_TEMP/pypi/smoke/pypi_smoke\" dis
 pub const BUILD_COPY = "        run: cp python/examples/quickstart.py python/examples/quickstart.expected src/so/abi/komira.tsv \"$RUNNER_TEMP/pypi/smoke/\"";
 pub const BUILD_MATRIX = "        run: '\"$RUNNER_TEMP/pypi/smoke/pypi_smoke\" matrix --pythons \"$RUNNER_TEMP/pypi/smoke/pythons.json\" --platform linux-x86_64 --github-output \"$GITHUB_OUTPUT\"'";
 pub const BUILD_MATRIX_OUTPUT = "      matrix: ${{ steps.matrix.outputs.matrix }}";
+/// The tests that load libkomira: the list of the build graph, then the run of that list.
+pub const BUILD_LOADERS_LIST = "        run: ./buck2 bxl //release/libkomira_tests.bxl:labels > \"$RUNNER_TEMP/libkomira_tests.txt\"";
+pub const BUILD_LOADERS_RUN = "          args: test --build-default-info @${{ runner.temp }}/libkomira_tests.txt";
 const BUILD_LINES = [_][]const u8{
     "      version: ${{ steps.dist.outputs.version }}",
     BUILD_MATRIX_OUTPUT,
@@ -196,6 +200,8 @@ const BUILD_LINES = [_][]const u8{
     "        run: '\"$RUNNER_TEMP/pypi/release_json\" stamp --revision \"$GITHUB_SHA\" --github-output \"$GITHUB_OUTPUT\"'",
     BUILD_WHEEL,
     BUILD_INSTALL_TEST,
+    BUILD_LOADERS_LIST,
+    BUILD_LOADERS_RUN,
     BUILD_DRIVER,
     BUILD_PYTHONS,
     "        id: dist",
@@ -558,6 +564,10 @@ fn checkBuild(ar: std.mem.Allocator, job: []const []const u8) !?[]const u8 {
     for (BUILD_LINES) |l| {
         if (!has(job, l)) return try missingLine(ar, "build", "build, stamp, dist, record and artifacts", l);
     }
+    const ran = lineAt(job, BUILD_LOADERS_RUN).?;
+    if (lineAt(job, BUILD_LOADERS_LIST).? > ran) return "build: it runs the tests that load libkomira before it listed them";
+    if (ran > lineAt(job, BUILD_DIST).?) return "build: it makes the dist directory before the tests that load libkomira passed";
+    if (countPrefix(job, "        if:") != 1) return "build: a step other than Stop buck2 has a condition: no test is skipped";
     for (BUILD_UPLOAD_FORBIDDEN) |w| {
         if (mentions(job, w)) return try std.fmt.allocPrint(ar, "build: has an upload step (it names \"{s}\"): only the upload jobs upload", .{w});
     }

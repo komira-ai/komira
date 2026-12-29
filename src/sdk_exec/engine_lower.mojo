@@ -15,7 +15,8 @@
 # engine runs it. A join is descended
 # into left child first, then right, as the cutter walks it whichever side
 # builds; every join is, the ones the cutter then refuses included, so the
-# facts of a refused join's scans are read before the refusal. A window
+# facts of a refused join's scans are read before the refusal. An as-of join
+# is descended the same way, left child first, then right. A window
 # (PARTITION_BY) node and a partition top-n (PARTITION_TOPN) node are
 # descended into their child. Any other node
 # the cutter does not cut is not descended into: the cutter refuses it by name
@@ -46,6 +47,7 @@ from parquet_footers.lowering_facts import (
 from plan_ir.logical_plan import (
     LogicalPlan,
     PLAN_AGGREGATE,
+    PLAN_ASOF_JOIN,
     PLAN_DISTINCT,
     PLAN_FILTER,
     PLAN_JOIN,
@@ -62,6 +64,8 @@ from scan_source.source_variant import (
     SOURCE_VARIANT_IN_MEMORY,
     SOURCE_VARIANT_PARQUET,
 )
+
+from udf_host.runtime import UdfBinding
 
 from .engine_context import EngineContext
 
@@ -109,7 +113,8 @@ def _add_scan_facts(
         var planned = plan_iceberg_scan(sd.source.binding_ref(), sd.filter)
         inputs.add_iceberg_scan(planned.spec.copy())
         return
-    # An in-memory or CSV scan: no facts here; the cutter serves both.
+    # An in-memory, CSV, JSON Lines or ORC scan: no facts here; the cutter
+    # serves each from the scan itself.
     inputs.add_scan()
 
 
@@ -140,6 +145,9 @@ def _collect(
     elif tag == PLAN_JOIN:
         _collect(inputs, node.join_data_ref().left[], ctx)
         _collect(inputs, node.join_data_ref().right[], ctx)
+    elif tag == PLAN_ASOF_JOIN:
+        _collect(inputs, node.asof_join_data_ref().left[], ctx)
+        _collect(inputs, node.asof_join_data_ref().right[], ctx)
     elif tag == PLAN_UNION:
         # Branch order is the cutter's order.
         ref ud = node.union_data_ref()
@@ -168,4 +176,16 @@ def lower_for_context(
     """`lower(plan, ctx.host_profile, inputs)`, with the inputs built from the
     context's footers."""
     var inputs = lowering_inputs(plan, ctx)
+    return lower(plan, ctx.host_profile, inputs)
+
+
+def lower_for_context(
+    plan: LogicalPlan, ctx: EngineContext, ref udfs: UdfBinding
+) raises -> LoweredPlan:
+    """`lower_for_context(plan, ctx)` with the plan's UDFs: the `UdfRef` of
+    each, in the binding's index order, which is the index the plan's calls
+    name (`LoweringInputs.add_udf`)."""
+    var inputs = lowering_inputs(plan, ctx)
+    for i in range(udfs.count()):
+        inputs.add_udf(udfs.ref_at(i).copy())
     return lower(plan, ctx.host_profile, inputs)

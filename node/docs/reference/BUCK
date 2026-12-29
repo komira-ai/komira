@@ -18,9 +18,9 @@ npm_modules(
 # package's tarball holds), with the package's package.json beside them and
 # the apache-arrow declarations they import, every warning an error: an
 # export, member or property with no doc comment, a link to nothing, a type
-# not exported. The site's copy is python/site's `reference/typescript/`,
-# which `//python/site:reference_typescript_fresh` holds to this directory
-# byte for byte.
+# not exported. The site's output, `//python/site:site`, copies this directory
+# to `reference/typescript/`; its test, `//python/site:site_test`, builds it in
+# the pull request's check.
 node_tree_build(
     name = "html",
     program = "main.mts",

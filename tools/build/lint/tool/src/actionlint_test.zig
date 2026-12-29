@@ -1,5 +1,5 @@
 //! kind actionlint: a planted workflow defect is refused; a clean workflow
-//! passes. Runs the pinned actionlint and shellcheck (LINT_ACTIONLINT,
+//! passes; a workflow actionlint cannot read fails the run. Runs the pinned actionlint and shellcheck (LINT_ACTIONLINT,
 //! LINT_SHELLCHECK).
 
 const std = @import("std");
@@ -37,6 +37,14 @@ test "actionlint: shellcheck reads the run steps" {
     const t = try tools(&f);
     const wf = try f.write("stage/ci.yml", try std.mem.replaceOwned(u8, f.alloc(), clean, "echo \"ok\"", "echo $1"));
     try fx.expectFinding(try f.run("actionlint", "stage", &t, &.{wf}), "SC2086");
+}
+
+test "actionlint: a workflow it cannot read fails the run instead of being a finding" {
+    var f = try fx.Fixture.init();
+    defer f.deinit();
+    const t = try tools(&f);
+    _ = try f.write("stage/ci.yml", clean);
+    try std.testing.expectError(error.ToolFailed, f.run("actionlint", "stage", &t, &.{ try f.path("stage/ci.yml"), try f.path("stage/gone.yml") }));
 }
 
 test "actionlint: a clean workflow passes" {

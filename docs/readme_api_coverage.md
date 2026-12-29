@@ -88,9 +88,13 @@ README only mentions in prose is not used.
 percentage with one decimal (`-` when N is 0), the ledger rows that apply,
 and the undocumented list. A package with an `__init__.mojo` and no README
 scores 0% and says `none`; a README with no `mojo` example says
-`no-example`; a README the tool refuses (its library's gate would refuse it
-too) says `refused` and scores 0%. A package with no `__init__.mojo` (the
-generated clients and protobuf packages) exports nothing.
+`no-example`; a README the tool refuses (exit 1: its library's gate would
+refuse it too) says `refused` and scores 0%. A package with no
+`__init__.mojo` (the generated clients and protobuf packages) exports
+nothing. A file the census cannot read or look up, or a readme tool that
+exits 2 (a file it cannot read or write) or is ended by a signal, fails the
+census action with no output: a read error is never written, or cached, as
+a package's row.
 
 ## The outputs
 

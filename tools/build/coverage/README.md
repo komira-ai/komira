@@ -1,4 +1,4 @@
-# covcheck: coverage numbers, the PR check run and the build gate
+# covcheck: coverage numbers, the check run and the build gate
 
 `covcheck` reads coverage reports (kcov's Cobertura XML first, lcov
 tracefiles too, and the branch records of `branch/`), maps every file in them to a file of the repository and its
@@ -9,14 +9,17 @@ among the mutation results it is given: no build action gives it any today) and 
 reviewer's approval (it does not check approval itself), and writes:
 
 - `covcheck report`: a Markdown summary, the request bodies of a GitHub check
-  run (annotations included) and a JSON result, for a pull request;
+  run (annotations included) and a JSON result, for a change;
 - `covcheck gate`: one package's numbers and findings, for the build gate
-  ([The build gate](#the-build-gate)).
+  ([The build gate](#the-build-gate));
+- `covcheck linked`: per package, the lines that tests loading a shared
+  library run in the libraries compiled into it, for information
+  ([The linked census](#the-linked-census)).
 
-Both commands run the same computation (`covcheck/analyze.mojo`),
-so the PR check and the build gate cannot disagree on the same reports; a
+The first two run the same computation (`covcheck/analyze.mojo`),
+so the check run and the build gate cannot disagree on the same reports; a
 welded test holds the gate's JSON entry for a package equal to the
-report's. The PR check reads the same reports, a library's `coverage_tests`
+report's. The check run reads the same reports, a library's `coverage_tests`
 runs included ([The coverage workflow](#the-coverage-workflow), step 4).
 
 | target | what it is |
@@ -26,7 +29,9 @@ runs included ([The coverage workflow](#the-coverage-workflow), step 4).
 | `:cov_gate` | the directory every mojo_library's coverage gate runs from: `cov_gate`, `covcheck_bin` ([The build gate](#the-build-gate)); the hold a gate reads is its package's own `coverage_held` ([The 99% threshold and holds](#the-99-threshold-and-holds)) |
 | `:census_render`, `:census_files`, `census.bzl` (and `census.sh`, run by hand) | the census: `census.sh` measures every library by hand (it is not a target), the Zig tool `census_render` renders the census doc, the Zig tool that assembles every package's `coverage_census.tsv` and `coverage_held` for it (refusing a package the census measured at the target that does not hold it) and splits a census back into the packages, adding the holds, and the rule of the root's `:coverage_census`, which builds the doc ([The census](#the-census)) |
 | `policy.bzl` | the gate's mode and target, and the ledger of libraries that cannot have a gate of their own |
+| `linked.bxl`, `linked_runs.bzl`, `linked_packages.args` | the builds of the linked census and the records it reads ([The linked census](#the-linked-census)) |
 | `no_gate.bxl` | the check that holds that ledger equal to the libraries the gate depends on |
+| `:no_gate_check` (`no_gate_check.zig`) | the same verdict as `no_gate.bxl`, read from a buildrules query of the graph; the pull request's check runs both and compares them (`tools/build/side_by_side/README.md`) |
 | `:branch_gate_rows` (`BUCK`, `defs.bzl`) | the check that every row of `COVERAGE_BRANCH_GATE` (`policy.bzl`) names a Mojo library and is spelled exactly as that library's label (`komira//src/<p>:<p>`, the string `mojo_library` looks itself up by): a row naming none, or spelled another way, is read by nothing, so it fails this target's build |
 | `mutate/` | the mutation tool: `:mutate` (the library, its tests welded), `:mutate_bin`, `:mut_dir` (what every library's `[mutation]` runs from) ([Mutation score](#mutation-score)) |
 
@@ -64,6 +69,8 @@ covcheck gate   --package DIR --repo-files F --source-root DIR
                 --target-bp N [--include-tests] [--test-source P]... [--info-package DIR]...
                 [--program-targets F] --result-out F --summary-out F
 
+covcheck linked --runs F --repo-files F --source-root DIR --summary-out F --result-out F
+
 covcheck program-query --repo-files F --packages F --out F
 ```
 
@@ -84,6 +91,7 @@ Every input is a flag; nothing is read from the environment.
 | `--test-source P` | `gate`: repeatable; the repository path of a test source of `--package` outside its `tests/` (a welded test elsewhere), left out like those; a path that is not a file of `--repo-files` or not in `--package` is an error (exit 1) |
 | `--info-package DIR` | repeatable; `DIR` (a trailing `/` dropped; an absolute path, `.` or one holding `//` is bad usage) and every package under it, at a path-segment boundary, are test-only: see Test-only packages |
 | `--program-targets F` | buck2's JSON (`uquery ... --output-attribute '^(main|srcs)$'`) of the program targets a test target of their own package depends on; each target's entry point (its `main`, else its one source, when it is a file of the target's own cell) is a program some test runs (see Program sources); `{}`: none is; absent while a manifest of the run declares a program, or a file that is not that JSON object (an empty one included): an input error (exit 1) |
+| `--runs F` | `linked`: the runs, one record per line ([The linked census](#the-linked-census)) |
 | `--packages F` | `program-query`: the measured packages, one repository directory per line (an empty line for the root package) |
 | `--out F` | `program-query`: where the query is written; an empty file when no package of `--packages` has a `mopm.toml` |
 | `--diff F` | the output of `git diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ --unified=0 -M <merge-base> <head>` (the explicit prefixes override a `diff.noprefix` setting) |
@@ -99,7 +107,7 @@ Every input is a flag; nothing is read from the environment.
 ### Exit codes
 
 `report` exits 0 whenever it wrote its outputs, whatever they conclude: in
-enforce mode a failing package fails the PR through the check run's
+enforce mode a failing package fails the check run through its
 `conclusion: "failure"`, never through the exit code. `gate` exits 3 when
 its conclusion is `failure` (in enforce mode a finding; in every mode a
 `Regression`, a held metric below the target or not measured), so the build
@@ -744,10 +752,11 @@ a shared library's coverage runs or gate: it ships no conda package, and
 its published file waits for its release gate alone. Its gate is reported
 when its `[coverage]` is built by name: the coverage workflow
 (`.github/ci/coverage_measure.sh`) selects `mojo_library` targets only, so
-no workflow reports a shared library's gate yet. A shared library's report
-counts its own sources (its C ABI layer), not the code compiled into it
+no workflow reports a shared library's gate yet. That gate counts the
+library's own sources (its C ABI layer), not the code compiled into it
 from its Mojo dependencies (an engine's), which their own tests measure in
-their own gates.
+their own gates; what a test that loads the library runs of them is in
+[The linked census](#the-linked-census).
 
 **Policy** (`policy.bzl`): `COVERAGE_MODE = "census"` and
 `COVERAGE_TARGET_BP = 9900`, and `COVERAGE_INFO_ONLY_DIRS = ["src/tests"]`:
@@ -756,7 +765,7 @@ packages are under `src/tests/<kind>/`: e2e tests, conformance suites, test
 helpers). A library whose package's directory, relative to its cell's root,
 is one of these or under one is held to no target: the rule passes its
 package to covcheck as `--info-package`, so it is measured and shown (the
-gate's summary and result, and the pull request's check run) and what
+gate's summary and result, and the check run `coverage`) and what
 covcheck finds is information, never a finding (Test-only packages): its
 gate never fails on a finding, in any mode, so its conda package is never
 held back by a finding (a test failing at -O0 or under kcov, or an input
@@ -822,13 +831,18 @@ reason; their gate is the target `<name>_cov_gate`, the same action over
 the library's `MojoCoverageGateInfo`, which their conda package waits for
 (with their coverage runs, as every library's does). `no_gate.bxl` fails
 unless the ledger names exactly the Mojo libraries `:cov_gate` depends on,
-the ledger is within the frozen list `_CEILING` in the same file (so it
-only shrinks: a new row also needs a reviewed edit of that list), and each
+the ledger is within the frozen list `COVERAGE_NO_GATE_CEILING` of
+`policy.bzl` (so it only shrinks: a new row also needs a reviewed edit of that list), and each
 one's conda package waits for its gate (test 46).
 
 ```sh
 ./buck2 bxl //tools/build/coverage/no_gate.bxl:check -c komira.coverage=true
 ```
+
+`no_gate_check` gives the same verdict from a buildrules query of the graph
+(`buck.type`, `buck.deps` and `coverage_gate` of every target of the cell) and
+the ledger written as `no_gate_ledger.tsv`. The pull request's check runs it
+beside `no_gate.bxl` (`tools/build/side_by_side/README.md`).
 
 A check that builds only the libraries a change affects sees no coverage
 failure unless it also builds their conda packages (`<name>_conda`, an
@@ -857,7 +871,7 @@ branches measured with none to take. In a package whose branch records are
 read, a file with line records that no branch record file names is
 `BranchUnmeasuredFile`: its branches were not read, so the package's
 branch number would leave it out. The
-pull request's check run (`coverage_measure.sh`, [The coverage
+check run `coverage` (`coverage_measure.sh`, [The coverage
 workflow](#the-coverage-workflow)) reads the same branch records for the
 same libraries, so for a library of `COVERAGE_BRANCH_GATE` its summary
 shows the branch number the gate measures (unless the records or the gate
@@ -910,6 +924,90 @@ so a hold cannot be escaped by dropping a package's tests or report.
 The census of every library under `src/`, the holds it adds and how to
 refresh them are in `tools/build/coverage/census.md` in the repository.
 
+## The linked census
+
+A test that loads a shared library of this build (a `mojo_library` whose
+`lib_dirs` names a `mojo_shared_lib`'s `[mojo_host_dist]`) runs code of the
+libraries compiled into it, and no report of the test or of those libraries
+counts it: the shipped library has no line tables. Each such test has one
+more run, `[coverage][linked][<test>]`, against the shared library's coverage
+build ([Coverage builds](https://github.com/komira-ai/komira/blob/main/tools/build/mojo/coverage.md)),
+whose report names every source by its repository path. A line is counted for the package that owns the
+file, whichever test ran it.
+
+It is information: it changes no package's own numbers, no gate reads it, and
+nothing is held to a target.
+
+`linked.bxl` builds what a change needs:
+
+```sh
+./buck2 bxl komira//tools/build/coverage/linked.bxl:runs -c komira.coverage=true \
+    @tools/build/coverage/linked_packages.args @packages.txt > runs.tsv
+```
+
+`packages.txt` is the changed packages' repository directories, one per line.
+A loading library is built when one of them is its own package, the shared
+library's, or that of a library compiled into the shared library; then all of its
+linked runs are built, and the coverage runs of the tests of each changed package that is
+compiled in. When none is reached nothing is built or printed. A run that does
+not build is a `failed` record, never a failure of the script.
+
+`covcheck linked --runs runs.tsv` reads the records, one per line, the fields
+separated by a tab; any other line is an input error (exit 1):
+
+| record | meaning |
+|---|---|
+| `library LABEL` | a shared library the runs load |
+| `main PATH` | the repository path of its main source: a linked report that names none of them is of a test that loaded no shared library, and its lines are in no row |
+| `owner PACKAGE` | a package with a library compiled into one |
+| `unattributed IMPORT` | a library compiled into one whose sources the build does not know |
+| `linked NAME FILE` | the report of a linked run |
+| `own NAME FILE` | a report of a changed package's own tests |
+| `failed NAME` | a run that did not build |
+
+The summary has a row for each package that a linked report names a source of:
+its executable lines (as `report` counts them) that its own tests ran, that the
+linked tests ran, that only the linked tests ran, and that either did. A package
+with no `own` report, which is one the change does not touch or one of whose
+tests failed to build, reads `not measured here`, not 0. Below the table it names
+the runs that did not build, the linked runs that measured no shared library, the
+packages compiled in with no line in any linked run, and the libraries with no
+sources. The JSON (`--result-out`) holds the same, with `null` where the summary
+says `not measured here`:
+
+```mojo
+from std.testing import assert_equal
+from covcheck.analyze import FORMAT_COBERTURA, Input, Sources
+from covcheck.linked import linked_census, linked_json, linked_summary, parse_linked_runs
+from covcheck.paths import repo_files_of
+
+var runs = parse_linked_runs("library\t//src/so:so\nmain\tsrc/so/abi.mojo\nlinked\tt\tt.xml\n", "runs.tsv")
+var xml = (
+    '<coverage><class filename="src/low/a.mojo"><lines><line number="1" hits="1"/>'
+    '<line number="2" hits="0"/></lines></class>'
+    '<class filename="src/so/abi.mojo"><lines><line number="1" hits="1"/></lines></class></coverage>'
+)
+var reports: List[Input] = [Input(FORMAT_COBERTURA, "", "t.xml", xml)]
+var files: List[String] = ["src/low/BUCK", "src/low/a.mojo", "src/so/BUCK", "src/so/abi.mojo"]
+var sources = Sources("")
+sources.texts["src/low/a.mojo"] = "a\nb\n"
+sources.texts["src/so/abi.mojo"] = "a\n"
+var census = linked_census(runs, reports, List[Input](), repo_files_of(files), sources)
+assert_equal(census.packages[0].package, "src/low")
+assert_equal(census.packages[0].linked_hit, 1)
+assert_equal(census.packages[0].found, 2)
+assert_equal(linked_summary(census, runs).count("not measured here"), 2)
+assert_equal(linked_json(census, runs).count('"own_hit":null'), 2)
+```
+
+What it does not count: a README's examples, which have no linked run; a
+shared library's gate drivers, which are in that library's own gate; and
+generated sources, which no report measures.
+
+A test that loads a shared library may also link one of the libraries compiled
+into it. A line of that library counts whichever copy ran it, since the report
+names both by the one repository path.
+
 ## Outputs of `report`
 
 **Changed lines** (`covcheck/annotate.mojo`), informational
@@ -948,7 +1046,7 @@ list, in that order, and the summary then says
 `N annotations omitted (cap M); the full list is in the annotations file`
 (or, without `--annotations-out`, that the full list was not written).
 The order is what makes the cap safe: the changed files come first, so the
-"Files changed" view, where a reviewer reads them, keeps its annotations
+lines the change touched keep their annotations
 when a large package's other files are cut. `--annotations-out` writes the
 whole list, uncapped.
 
@@ -994,33 +1092,31 @@ finding about a whole file has `line` 0, and `count` is the lines an
 
 ## The coverage workflow
 
-`.github/workflows/coverage.yml` (workflow `coverage`) shows a pull
-request's line coverage, and the branch coverage of the libraries whose
+`.github/workflows/coverage.yml` (workflow `coverage`) runs on each push to
+`main` and shows, on the merged commit, the line coverage of what the push
+touched, and the branch coverage of the libraries whose
 gate reads branch records, as the check run `coverage`: covcheck's summary and
-its annotations on the lines of the "Files changed" view. It is
-informational. It is not `pr / check`, it is not a required check, and its
-result cannot make `pr / check` red; its conclusion is `neutral` in census
+its annotations on the commit's lines. It is
+informational: it runs after the merge and on no pull request, so it blocks
+nothing, and a drop is fixed forward. Its conclusion is `neutral` in census
 mode (the policy's today), and `failure` when a measured package is under
-the target on a metric it holds (a `Regression` fails in every mode; the check run is not
-required, so the failure is a signal on the pull request, not a block). Making it required, or switching coverage on in
-`pr / check` itself, waits for the tree-wide sweep of tests that fail at
+the target on a metric it holds (a `Regression` fails in every mode).
+Switching coverage on in `pr / check` waits for the tree-wide sweep of tests that fail at
 `-O0` or under kcov: today such a library's conda package is unbuilt in a
-coverage build (its dependents build). Like `pr / check` it runs only for a
-pull request from a branch of this repository, and only for one whose base
-is `main` (`pull_request: branches: [main]` filters on the base): a pull
-request stacked on another branch gets no coverage run until it is
-retargeted to `main` and then pushed to (a retarget alone is an `edited`
-event, which the workflow does not listen for). A pull request whose head
-commit predates the workflow (it has no `.github/ci/coverage_measure.sh`)
-is not measured: `measure` prints a notice to merge `main` into the branch
-and skips its later steps and the `post` job: `measure` is green with the
-notice, `post` is skipped, and no `coverage` check run is posted.
+coverage build (its dependents build).
+
+A run measures its whole push: from `main` before it to the merged commit,
+which for a push of one merge is that commit against its first parent, and for
+a merge queue group that reached `main` in one push is every merge of the
+group. The workflow has no concurrency group, so a newer merge neither cancels
+nor replaces a run; runs overlap instead. Why, and what was weighed, is in the
+workflow's header.
 
 Job `measure` (`contents: read`, and `id-token: write` for the farm
-connection) checks out the pull request's head commit with its history and
+connection) checks out the merged commit with its history and
 runs `.github/ci/coverage_measure.sh` (its header has the details):
 
-1. the diff from the merge base of the base and head commits to the head,
+1. the diff from the base (`main` before the push) to the merged commit,
    as `--diff` above;
 2. the packages of the changed paths (old and new), each the nearest
    directory holding a BUCK file, leaving out the paths of the other cells'
@@ -1108,25 +1204,32 @@ lists of libraries (touched, reading branch records, not measured, branch
 not measured) as an artifact, and no build log (a job log is masked for
 the farm's address; an artifact is not).
 
+Job `linked` runs after `measure` and beside `post`, which does not wait for it,
+and adds [the linked census](#the-linked-census) of the changed packages (step
+2's list, an artifact of `measure`): `linked.bxl` builds the runs, and `covcheck
+linked` appends its table to the job's own summary page and writes `linked.json`,
+the job's artifact. None of it is in the check run. When the change reaches a
+library compiled into a shared library, this is where that shared library's
+coverage build is compiled, once for the push; libkomira's takes over an hour.
+
 Job `post` has `checks: write` and nothing else. It checks nothing out and
-runs no file of the pull request: it downloads the artifact and sends the
-bodies with `gh api`, `000.json` as the POST for the head commit and every
+runs no file of the repository's tree: it downloads the artifact and sends the
+bodies with `gh api`, `000.json` as the POST for the merged commit and every
 later body as a PATCH, in file order, one second apart. The poster is
 written in the workflow (between its `# post_checkrun:` marker lines) and
 first checks the bodies' shape: numbered from `000.json` with no gap,
-`000.json` naming the check `coverage` and the head commit, the last body
-completing the run. This is a check of shape, not a trust boundary: the
-bodies come from the pull request's code, which can edit the workflow too. A
+`000.json` naming the check `coverage` and the merged commit, the last body
+completing the run. This is a check of shape, not a trust boundary. A
 failed POST sends nothing more; a failed PATCH fails the job. The poster
 keeps the created run's id in a file until its last PATCH; the job's last
 step (`if: failure() || cancelled()`, its function between the
 `# complete_checkrun:` markers) PATCHes a run that file still names to
 completed, `neutral` with the title `coverage: posting failed`, or
-`cancelled` when the job was cancelled (a newer push cancels the older
-run), so that no run stays in progress on the head commit. A cancel that
+`cancelled` when the job was cancelled, so that no run stays in progress
+on the merged commit. A cancel that
 ends the job before that step's PATCH is sent still leaves the run in
 progress. The artifact has one name in every attempt of the run
-(`coverage-<head sha>`, uploaded with `overwrite`), so "Re-run failed jobs"
+(`coverage-<merged commit>`, uploaded with `overwrite`), so "Re-run failed jobs"
 on `post` alone finds what the first attempt's `measure` uploaded.
 
 What only a run on GitHub shows: the welded cases (`//:coverage_ci_cases`,
@@ -1137,17 +1240,15 @@ and buck2 (whose query answers and build reports have buck2's shape; two
 reports are ones buck2 wrote, for a library failing in its gate alone and
 for one whose branch records failed to build beside its built runs) with
 the real covcheck, a listed library's branch records included; and they hold the workflow's text for the calls and the artifact
-name. First seen on a real pull request: GitHub's API answers, the
+name. First seen on a real push to `main`: GitHub's API answers, the
 artifact's round trip and a re-run of `post` alone, whether the `if:`
 conditions run the completing step after a failure, a cancel or a
 timeout, the farm build of real coverage targets from the runner, how GitHub
 draws the annotations, and which check suite the run is drawn under (a run
-created with the workflow's token joins a GitHub Actions suite of the head
-commit, possibly shown beside `pr / check`). The cases run under busybox
+created with the workflow's token joins a GitHub Actions suite of the
+commit, possibly shown beside another workflow's jobs). The cases run under busybox
 `sh` and `awk`; on the runner the measure script runs under dash and mawk
-and the poster under bash. The first such run is that of the first pull
-request to `main` after the workflow exists there, or of the one adding it
-once it is retargeted to `main` and pushed to.
+and the poster under bash.
 
 Welded tests outside a package's `tests/`
 (named to `gate` with `--test-source`) have no `report` flag yet, so the

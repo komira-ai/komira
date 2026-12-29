@@ -140,13 +140,20 @@ struct OneshotSender[
         closed (dropped without receiving).
 
         Value-recovery on receiver-dropped (a Result[(), T]
-        Err arm) is deferred — the moved-in value drops with the sender's
-        scope.
+        Err arm) is deferred.
 
-        CAS the state from EMPTY to SET. On success, write value into slot.
+        Write the value into the slot, then CAS the state from EMPTY to SET.
         On state-already-CLOSED (receiver dropped first), return
-        SEND_CLOSED; the value drops with self's scope.
+        SEND_CLOSED; the value stays in the slot and drops with the shared
+        state when the sender goes.
         """
+        # The slot is written BEFORE the state publishes it. A receiver on
+        # another thread takes the slot only after its CAS SET -> CLOSED
+        # wins, so once it can see SET the slot is full. Writing the slot
+        # after the CAS left a window in which a receiver saw SET and took an
+        # empty slot. No receiver reads the slot while the state is EMPTY,
+        # so this write races with nothing.
+        self._shared[]._slot[] = Optional[Self.T](value^)
         # CAS EMPTY → SET. Returns True iff the swap happened.
         # Mojo 0.26.3 compare_exchange takes `expected` as a local var
         # (not an alias literal) per AsyncMutex precedent.
@@ -155,8 +162,6 @@ struct OneshotSender[
             expected, _STATE_SET
         )
         if cas_ok:
-            # We won; populate the slot.
-            self._shared[]._slot[] = Optional[Self.T](value^)
             # Bump wake_word for any parked receivers.
             _ = self._shared[]._wake_word[].fetch_add(Int32(1))
             return SEND_OK

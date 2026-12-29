@@ -22,6 +22,7 @@ _SHELLCHECK = "//tools/build/lint:shellcheck"
 _UNITS = {
     "action_pins": {},
     "actionlint": {"LINT_ACTIONLINT": "//tools/build/lint:actionlint", "LINT_SHELLCHECK": _SHELLCHECK},
+    "design_index": {},
     "doc_links": {"LINT_INSPECT": "//tools/build/inspect:inspect[runnable]"},
     "no_endpoint": {},
     "push_verdicts": {},

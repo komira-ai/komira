@@ -1,0 +1,7 @@
+name = "Orange"
+physical.color = "orange"
+physical.shape = "round"
+site."example.com" = true
+fruit . flavor = "banana"
+fruit.	name = "tab around the dot"
+3.14159 = "pi"

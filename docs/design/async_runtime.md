@@ -93,7 +93,7 @@ In `Reactor` (`src/async_rt/reactor/reactor.mojo`), `register_read(fd, op_id, co
 | `GcpCloudRunRuntime` (`src/async_rt/runtime/gcp_cloud_run_runtime.mojo`) | `MODEL_CLOUD_RUN` | a server on Cloud Run that handles one request at a time per instance and scales by instances |
 | `AwsLambdaRuntime` (`src/async_rt/runtime/aws_lambda_runtime.mojo`) | `MODEL_AWS_LAMBDA` | a server on AWS Lambda |
 
-The last three each own one `Reactor` by value, drive it on the calling thread, start no thread, and return 1 from `worker_count()`. The two cloud runtimes are separate models because their platforms take the CPU away differently: Cloud Run throttles a running process between requests, and Lambda freezes the whole environment between invocations. `MODEL_WORK_STEALING` is reserved, and no type declares it.
+The last three each own one `Reactor` by value, drive it on the calling thread, start no thread, and return 1 from `worker_count()`. The two cloud runtimes are separate models because their platforms take the CPU away differently: Cloud Run throttles a running process between requests, and Lambda freezes the whole environment between invocations. `MODEL_WORK_STEALING` is reserved, and no type declares it. [work_stealing_runtime.md](work_stealing_runtime.md) is the design of the runtime that will declare it (not built).
 
 ### How does the runtime read files?
 
@@ -117,7 +117,7 @@ The last three each own one `Reactor` by value, drive it on the calling thread, 
 
 - Work stealing: a steal moves a task with state (frame, parked operations, registrations), so parking needs a cross-worker protocol. The runtime moves stateless work instead: claimed task ids, `parallel_steal`'s counter, `MorselPool`.
 
-**Revisit if.** Long-lived tasks of very different cost skew load in a way data-level balancing cannot fix. `MODEL_WORK_STEALING` is reserved in the `Runtime` trait for such a runtime.
+**Revisit if.** Long-lived tasks of very different cost skew load in a way data-level balancing cannot fix. `MODEL_WORK_STEALING` is reserved in the `Runtime` trait for such a runtime, and [work_stealing_runtime.md](work_stealing_runtime.md) designs it for a service that shares its host with other processes.
 
 ### Why do the dispatcher and the spawner share one queue per worker?
 
@@ -226,5 +226,5 @@ Not tested:
 - **Limit: declared but inert.** `shutdown_token()` raises; the `placement` constructor argument is never read (worker CPU placement comes from `EnginePlacement`); `MAX_LOG_DRAIN_PER_IDLE` and `SPIN_LIMIT_FLOOR` have no effect; `ExecutionBudget` ignores its `deadline_ns`; the reactor raises `Unknown backend kind` for `BACKEND_IO_URING` and `BACKEND_DPDK`.
 - **Limit: one kernel timer per deadline.** The loop does not drive `TimerWheel`, so on Linux every pending deadline holds a `timerfd`.
 - **Open question: the backend for run-to-completion work.** A worker whose shards never park on its reactor uses the backend only to decide how an idle worker waits. `BACKEND_MOCK` costs idle CPU, and a shard posted to a parked worker waits out the rest of the park sleep ([loop step 4](#how-does-a-worker-loop)) plus the kernel's timer slack. A kernel backend costs a wake write per parked worker and makes the sleeping-flag handshake load-bearing for every dispatch. Deciding it takes measuring dispatch latency and idle CPU under both.
-- **Open question: field destruction order.** The field comment in `src/async_rt/runtime/runtime.mojo` says Mojo drops fields in reverse declaration order, while the `__deinit__` docstring in the same file says declaration order. Threads are joined first, but no test pins the order.
+- **Field destruction order.** Mojo destroys the fields a `deinit self` body never names when the body starts, and the others after their last use in the body. `PerCoreAsyncRuntime.__deinit__` therefore joins every worker thread first and then names each field a worker can reach, producers (`_dispatcher`, `_spawner`, `_io_block`, the sender slabs) before `_workers`. `src/async_rt/tests/test_runtime_drop_joins_workers_first.mojo` holds that no sender the runtime, its dispatcher or its spawner owns is released while a worker still runs.
 - **Open question: stale headers.** The module list in the header of `src/async_rt/__init__.mojo` omits the `fs`, `net` and `observability` directories; this document follows the code.

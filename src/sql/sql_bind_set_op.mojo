@@ -227,8 +227,8 @@ def _union_distinct_of(
 ) raises -> LogicalPlan:
     """`inputs` (two or more, the last joined by a UNION) as one union under a
     `PLAN_DISTINCT` over every column (module header)."""
-    var union = _union_all_of(inputs^, firsts, ops)
-    var schema = union.output_schema.copy()
+    var union_plan = _union_all_of(inputs^, firsts, ops)
+    var schema = union_plan.output_schema.copy()
     for i in range(schema.num_columns()):
         for j in range(i + 1, schema.num_columns()):
             if schema.field_name(i) == schema.field_name(j):
@@ -239,7 +239,7 @@ def _union_distinct_of(
                     " Give the two columns distinct aliases."
                 )
     var all_columns: Optional[List[String]] = None
-    return LogicalPlan.distinct(all_columns^, union^)
+    return LogicalPlan.distinct(all_columns^, union_plan^)
 
 
 def _bind_set_pair(
@@ -284,7 +284,7 @@ def _bind_set_pair(
     for i in range(n):
         union_fields.add_field(schema.field_at(i))
     union_fields.add_field(Field(String(_SIDE), ArrowType.INT32, False))
-    var union = LogicalPlan.union(children^, union_fields.build())
+    var union_plan = LogicalPlan.union(children^, union_fields.build())
 
     var groups = ExprArray()
     for i in range(n):
@@ -299,7 +299,7 @@ def _bind_set_pair(
     aggs.append(
         AggExpr(AGG_MAX, Optional(Expr.col_ref(_SIDE)), Optional(String(_HI)))
     )
-    var grouped = LogicalPlan.aggregate(groups^, aggs^, union^)
+    var grouped = LogicalPlan.aggregate(groups^, aggs^, union_plan^)
 
     # EXCEPT: no row of the group came from the right input.
     var keep = Expr.binary(BIN_EQ, Expr.col_ref(_HI), _side_literal(0))

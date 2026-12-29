@@ -49,10 +49,12 @@ from plan_expr.expr import (
     EXPR_REGEXP,
     EXPR_MATH_FN,
     EXPR_MATH_FN2,
+    EXPR_ROUND_DIGITS,
     EXPR_SUBSTRING,
     EXPR_STRING_FN,
     EXPR_STRING_FN_N,
     EXPR_UDF_CALL,
+    EXPR_DATE_ADD,
     EXPR_EXTRACT,
     EXPR_JSON_EXTRACT,
     EXPR_STRUCT_FIELD,
@@ -835,6 +837,19 @@ def _expr_fingerprint(expr: Expr) -> String:
         # output to the first fn's value. Mirrors the EXPR_UNARY_OP arm shape.
         var child_fp = _expr_fingerprint(expr.math_fn_child_ref())
         return "M:" + String(Int(expr.math_fn_op())) + "(" + child_fp + ")"
+    elif expr.tag == EXPR_ROUND_DIGITS:
+        # Op and digit count are part of identity: round(x, 1) and
+        # round(x, 2) must not fingerprint equal.
+        var child_fp = _expr_fingerprint(expr.round_digits_child_ref())
+        return (
+            "RD:"
+            + String(Int(expr.round_digits_op()))
+            + ":"
+            + String(Int(expr.round_digits_count()))
+            + "("
+            + child_fp
+            + ")"
+        )
     elif expr.tag == EXPR_MATH_FN2:
         # Binary scalar
         # math fns (e.g. atan2) fingerprint by op + (left, right). NOT
@@ -866,6 +881,15 @@ def _expr_fingerprint(expr: Expr) -> String:
         # to the year value.
         var child_fp = _expr_fingerprint(expr.extract_child_ref())
         return "X:" + String(Int(expr.extract_unit())) + "(" + child_fp + ")"
+    elif expr.tag == EXPR_DATE_ADD:
+        # The shift (months, days) and the child are the whole identity:
+        # `d + INTERVAL 1 MONTH` and `d + INTERVAL 1 DAY` differ only in the
+        # two constants and must never merge.
+        var child_fp = _expr_fingerprint(expr.date_add_child_ref())
+        return (
+            "DA:" + String(Int(expr.date_add_months())) + ":"
+            + String(Int(expr.date_add_days())) + "(" + child_fp + ")"
+        )
     elif expr.tag == EXPR_REGEXP:
         # CSE-FINGERPRINT-COMPLETENESS ★R3: op + pattern +
         # replacement + flags + group + group_name are ALL identity.

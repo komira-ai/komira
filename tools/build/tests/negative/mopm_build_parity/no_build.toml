@@ -1,0 +1,7 @@
+# place.mojo as a mopm package with no [build]: mopm writes no define.
+[package]
+name = "example/place"
+version = "0.1.0"
+
+[targets]
+bins = [{ name = "place", path = "place.mojo" }]

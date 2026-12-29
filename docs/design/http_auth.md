@@ -22,8 +22,12 @@ and may they do this. komira's answer is one generic layer that any issuer and a
 
 Out of scope, by design: minting user tokens, a user store, sessions, MFA, API keys, a policy store or role engine, a
 client registry. Those belong to whoever runs the issuer and the PDP. komira ships the verifier, the client and the
-contract, and names no issuer, no deployment and no party of its own. Deferred: browser login (OIDC authorization
-code with PKCE), token exchange (RFC 8693), DPoP (RFC 9449), mTLS-bound tokens (RFC 8705), AuthZEN search endpoints.
+contract, and this layer names no issuer, no deployment and no party of its own. Deferred here: browser login (OIDC
+authorization code with PKCE), token exchange (RFC 8693), DPoP (RFC 9449), mTLS-bound tokens (RFC 8705), AuthZEN search
+endpoints. The login system komira and komira-work will ship is specified in [login_system.md](login_system.md)
+(design, not built): it mints five-minute identity tokens and answers permission checks on its own wire with an
+allow-only cache, so it is not an AuthZEN decision point; until it exists, minting tokens stays with whoever runs
+the issuer.
 
 ## What exists, and what is missing?
 
@@ -132,8 +136,9 @@ Each verifier refuses, when it is built, an anchor of the other algorithm. Targe
 
 - `alg` per anchor is also `EdDSA`; `typ` per anchor is exactly one of `at+jwt` (RFC 9068) or
   `JWT`, a property of the issuer's token format. An issuer's own access tokens are `at+jwt`; `JWT` is for an issuer
-  whose format is fixed elsewhere (a cloud's service-account ID tokens). An anchor never accepts a set of `typ`
-  values: there is no allowance for an issuer moving between token types;
+  whose format is fixed elsewhere (a cloud's service-account ID tokens, and the identity tokens of
+  [the login system](login_system.md#identity-tokens), verified by the ES256 anchor above). An anchor never accepts
+  a set of `typ` values: there is no allowance for an issuer moving between token types;
 - several anchors per process. A token goes to the one anchor whose `issuer` equals its `iss` exactly, and is then
   checked only against that anchor's key set and pinned `alg`. There is no fall-through to a second anchor. The `iss`
   that chooses is unauthenticated until the signature verifies; that is safe only because each anchor pins its own

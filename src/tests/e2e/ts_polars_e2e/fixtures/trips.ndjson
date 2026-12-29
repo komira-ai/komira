@@ -1,0 +1,12 @@
+{"id": 1, "zone": "north", "fare": 10.0, "passengers": 1, "tip": 1.5, "paid": true}
+{"id": 2, "zone": "north", "fare": 12.0, "passengers": 2, "tip": 0.5, "paid": false}
+{"id": 3, "zone": "north", "fare": 14.0, "passengers": 3, "tip": null, "paid": true}
+{"id": 4, "zone": "south", "fare": 20.5, "passengers": 1, "tip": 2.25, "paid": true}
+{"id": 5, "zone": "south", "fare": 8.5, "passengers": 4, "tip": 0.0, "paid": null}
+{"id": 6, "zone": "south", "fare": null, "passengers": 2, "tip": 1.0, "paid": false}
+{"id": 7, "zone": null, "fare": 9.0, "passengers": 5, "tip": 0.75, "paid": true}
+{"id": 8, "zone": null, "fare": 11.0, "passengers": null, "tip": null, "paid": false}
+{"id": 9, "zone": "east", "fare": null, "passengers": 3, "tip": 0.25, "paid": null}
+{"id": 10, "zone": "east", "fare": null, "passengers": -3, "tip": 3.5, "paid": false}
+{"id": 11, "zone": "west", "fare": 16.0, "passengers": 2, "tip": 4.0, "paid": true}
+{"id": 12, "zone": "north", "fare": null, "passengers": 6, "tip": 1.5, "paid": true}

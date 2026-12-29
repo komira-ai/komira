@@ -8,12 +8,13 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # another app.
 #
 # The welded tests:
-# - test_identity_claim: the seven claims in order, the two kinds, the fixed
-#   300 s, the units guard on iat and the issuer checks.
+# - test_identity_claim: the seven claims in order, the three kinds, the
+#   fixed 300 s, the units guard on iat and the issuer checks.
 # - test_identity_token_verify: a minted token byte for byte, and each
 #   refusal of the verifier: expiry at exp, iat in the future, a longer
 #   lifetime, algorithm confusion, tampering, a wrong key, an unknown kid,
-#   iss and aud, sub_kind, sub and org.
+#   iss and aud, sub_kind, sub and org; an agent token verifies, says it is
+#   an agent, and is refused by each of those checks as a person's is.
 # - test_identity_keyring: the signer's EC key id, the publish lead, what
 #   the mint refuses, a key set with public members only, and a rotation
 #   through which every issued token keeps verifying.

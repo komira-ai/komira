@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package example.keywords.v1;
+
+// A field whose name is a Mojo keyword is generated as the name with a
+// trailing underscore (`class` -> `class_`); its JSON name and its number are
+// the proto's. The two maps are `map<string, uint64>` and
+// `map<string, uint32>` (standalone/keyword_fields.mojo).
+
+message Bucket {
+  string class = 1;
+  map<string, uint64> totals = 2;
+  map<string, uint32> sizes = 3;
+  string assert = 4;
+  string case = 5;
+  string match = 6;
+}

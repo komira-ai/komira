@@ -25,7 +25,7 @@
 # =============================================================================
 
 from std.memory import OwnedPointer
-from std.testing import TestSuite, assert_equal, assert_true
+from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, Schema, SchemaBuilder
@@ -628,7 +628,7 @@ def test_the_corpus_reaches_every_gated_pass() raises:
     assert_true(r11.find("filter=BinaryOp(AND") >= 0, r11)
     var r10 = _render(_run(_corpus(10), OptimizerConfig()))
     assert_true(r10.find("PartitionTopN(k=5") >= 0, r10)
-    assert_equal(r10.find("PartitionBy("), -1, r10)
+    assert_false("PartitionBy(" in r10, r10)
     var r1 = _render(_run(_corpus(1), OptimizerConfig()))
     assert_true(r1.find("Filter(predicate=BinaryOp(GT, BinaryOp(ADD") >= 0, r1)
     var r9 = _render(_run(_corpus(9), OptimizerConfig()))

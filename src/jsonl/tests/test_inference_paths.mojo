@@ -57,18 +57,21 @@ from json_index.structural_index import (
     StructuralIndex,
 )
 from jsonl.key_dispatch import KeyRegistryBuilder, KeyTable, _fnv1a_64
-from jsonl.schema_inference import (
+from jsonl.inference_lattice import (
     INF_BOOL,
     INF_FLOAT64,
     INF_INT64,
     INF_MIXED_STRING,
     INF_NULL,
     INF_STRING,
+    INF_STRUCT,
     _bytes_to_string,
     _classify_scalar,
-    _infer_partial_into,
     _inferred_tag_name,
     _inferred_to_arrow,
+)
+from jsonl.schema_inference import (
+    _infer_partial_into,
     _merge_partial_into,
     infer_jsonl_schema,
     infer_jsonl_schema_parallel_into,
@@ -241,6 +244,7 @@ def test_merge_partials() raises:
     assert_equal(_inferred_tag_name(INF_FLOAT64), "Float64")
     assert_equal(_inferred_tag_name(INF_BOOL), "Bool")
     assert_equal(_inferred_tag_name(INF_STRING), "String")
+    assert_equal(_inferred_tag_name(INF_STRUCT), "STRUCT")
     assert_equal(_inferred_tag_name(INF_MIXED_STRING), "MIXED")
 
 
@@ -250,6 +254,7 @@ def test_inferred_to_arrow_every_tag() raises:
     assert_true(_inferred_to_arrow(INF_FLOAT64) == ArrowType.FLOAT64)
     assert_true(_inferred_to_arrow(INF_BOOL) == ArrowType.BOOL)
     assert_true(_inferred_to_arrow(INF_STRING) == ArrowType.STRING)
+    assert_true(_inferred_to_arrow(INF_STRUCT) == ArrowType.STRUCT)
     assert_true(_inferred_to_arrow(INF_MIXED_STRING) == ArrowType.STRING)
 
 

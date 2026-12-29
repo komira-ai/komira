@@ -26,57 +26,61 @@ the token and the caller uses it.
 
 Requests, exactly as they go on the wire:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from aws_ecr.aws_ecr import ECRCreateRepositoryRequest, ECRDescribeRepositoriesRequest, ECRImageScanningConfiguration, build_create_repository_request, build_describe_repositories_request
 
-var input = ECRCreateRepositoryRequest(String("team/jobs"))
-input.set_image_tag_mutability(String("IMMUTABLE"))
-var scan = ECRImageScanningConfiguration()
-scan.set_scan_on_push(True)
-input.set_image_scanning_configuration(scan^)
-var req = build_create_repository_request(input)
-assert_equal(req.method, "POST")
-assert_equal(req.uri, "/")
-assert_equal(
-    req.header(String("X-Amz-Target")),
-    "AmazonEC2ContainerRegistry_V20150921.CreateRepository",
-)
-assert_equal(req.header(String("Content-Type")), "application/x-amz-json-1.1")
-assert_equal(
-    req.body_text(),
-    '{"repositoryName":"team/jobs","imageTagMutability":"IMMUTABLE",'
-    + '"imageScanningConfiguration":{"scanOnPush":true}}',
-)
 
-# No member is required: every repository, a page at a time.
-var page = ECRDescribeRepositoriesRequest()
-page.set_next_token(String("tok-2"))
-page.set_max_results(Int32(100))
-assert_equal(
-    build_describe_repositories_request(page).body_text(),
-    '{"nextToken":"tok-2","maxResults":100}',
-)
+def main() raises:
+    var input = ECRCreateRepositoryRequest(String("team/jobs"))
+    input.set_image_tag_mutability(String("IMMUTABLE"))
+    var scan = ECRImageScanningConfiguration()
+    scan.set_scan_on_push(True)
+    input.set_image_scanning_configuration(scan^)
+    var req = build_create_repository_request(input)
+    assert_equal(req.method, "POST")
+    assert_equal(req.uri, "/")
+    assert_equal(
+        req.header(String("X-Amz-Target")),
+        "AmazonEC2ContainerRegistry_V20150921.CreateRepository",
+    )
+    assert_equal(req.header(String("Content-Type")), "application/x-amz-json-1.1")
+    assert_equal(
+        req.body_text(),
+        '{"repositoryName":"team/jobs","imageTagMutability":"IMMUTABLE",'
+        + '"imageScanningConfiguration":{"scanOnPush":true}}',
+    )
+
+    # No member is required: every repository, a page at a time.
+    var page = ECRDescribeRepositoriesRequest()
+    page.set_next_token(String("tok-2"))
+    page.set_max_results(Int32(100))
+    assert_equal(
+        build_describe_repositories_request(page).body_text(),
+        '{"nextToken":"tok-2","maxResults":100}',
+    )
 ```
 
 Where a call goes, from the endpoint ruleset:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from aws_ecr.aws_ecr import ECRDescribeRepositoriesRequest, ECREndpointConfig, aws_ecr_endpoint_rules, resolve_describe_repositories_endpoint
 
-var rules = aws_ecr_endpoint_rules()
-var input = ECRDescribeRepositoriesRequest()
-assert_equal(
-    resolve_describe_repositories_endpoint(rules, ECREndpointConfig(String("us-west-2")), input).url,
-    "https://api.ecr.us-west-2.amazonaws.com",
-)
-var fips = ECREndpointConfig(String("us-east-1"))
-fips.use_fips = Optional[Bool](True)
-assert_equal(
-    resolve_describe_repositories_endpoint(rules, fips, input).url,
-    "https://api.ecr-fips.us-east-1.amazonaws.com",
-)
+
+def main() raises:
+    var rules = aws_ecr_endpoint_rules()
+    var input = ECRDescribeRepositoriesRequest()
+    assert_equal(
+        resolve_describe_repositories_endpoint(rules, ECREndpointConfig(String("us-west-2")), input).url,
+        "https://api.ecr.us-west-2.amazonaws.com",
+    )
+    var fips = ECREndpointConfig(String("us-east-1"))
+    fips.use_fips = Optional[Bool](True)
+    assert_equal(
+        resolve_describe_repositories_endpoint(rules, fips, input).url,
+        "https://api.ecr-fips.us-east-1.amazonaws.com",
+    )
 ```
 
 The client end to end, with no socket: `http_core`'s
@@ -84,12 +88,13 @@ The client end to end, with no socket: `http_core`'s
 built, resolved, signed, sent, and its answer decoded or raised, all in
 memory. A real program passes a connector that dials the network instead.
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_raises -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_raises
 from aws_core import AwsCredential, StaticCredsSource
 from aws_ecr.aws_ecr import ECRClient, ECRDescribeRepositoriesRequest, ECREndpointConfig, ECRGetAuthorizationTokenRequest
 from http_client.client import HttpClientConfig
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
+
 
 def _answer(status: Int, reason: String, body: String) -> ScriptedStream:
     var text = (
@@ -102,15 +107,18 @@ def _answer(status: Int, reason: String, body: String) -> ScriptedStream:
     raw.extend(Span(text.as_bytes()))
     return ScriptedStream.from_read_script(raw^)
 
+
 def _token_answer() raises -> ScriptedConnector:
     return ScriptedConnector.with_stream(
         _answer(200, "OK", '{"authorizationData":[{"authorizationToken":"QVdTOnRva2Vu","expiresAt":1790856000.0}]}')
     )
 
+
 def _missing_answer() raises -> ScriptedConnector:
     return ScriptedConnector.with_stream(
         _answer(400, "Bad Request", '{"__type":"RepositoryNotFoundException","message":"no repository named gone"}')
     )
+
 
 def _ecr(mk: def () raises thin -> ScriptedConnector) raises -> ECRClient[ScriptedConnector, StaticCredsSource]:
     # A custom endpoint: the scripted connector is plain HTTP and dials nothing.
@@ -124,17 +132,19 @@ def _ecr(mk: def () raises thin -> ScriptedConnector) raises -> ECRClient[Script
         config^,
     )
 
-var client = _ecr(_token_answer)
-var out = client.get_authorization_token(ECRGetAuthorizationTokenRequest())
-var data = out.authorization_data.value().copy()
-assert_equal(len(data), 1)
-assert_equal(data[0].authorization_token.value(), "QVdTOnRva2Vu")
-assert_equal(data[0].expires_at.value(), 1790856000.0)
 
-var request = ECRDescribeRepositoriesRequest()
-var names: List[String] = [String("gone")]
-request.set_repository_names(names^)
-var failing = _ecr(_missing_answer)
-with assert_raises(contains="ECR.DescribeRepositories failed: HTTP 400 RepositoryNotFoundException no repository named gone"):
-    _ = failing.describe_repositories(request)
+def main() raises:
+    var client = _ecr(_token_answer)
+    var out = client.get_authorization_token(ECRGetAuthorizationTokenRequest())
+    var data = out.authorization_data.value().copy()
+    assert_equal(len(data), 1)
+    assert_equal(data[0].authorization_token.value(), "QVdTOnRva2Vu")
+    assert_equal(data[0].expires_at.value(), 1790856000.0)
+
+    var request = ECRDescribeRepositoriesRequest()
+    var names: List[String] = [String("gone")]
+    request.set_repository_names(names^)
+    var failing = _ecr(_missing_answer)
+    with assert_raises(contains="ECR.DescribeRepositories failed: HTTP 400 RepositoryNotFoundException no repository named gone"):
+        _ = failing.describe_repositories(request)
 ```

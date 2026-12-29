@@ -1,0 +1,75 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# The packages test_komira_docs_sample reads: each one's doc_tree, its
+# README.md and its Mojo sources at their paths in the repository.
+_SAMPLE = [
+    "arrow",
+    "csv",
+    "fs",
+    "grpc",
+    "http_client",
+    "kg_code",
+    "kg_fileindex",
+    "kg_scip",
+    "optimizer",
+    "plan_ir",
+    "scip_mojo",
+    "search",
+    "sql",
+]
+
+# Packages of documentation only, which the sample reads for their headings
+# and `#anchor` links.
+_DOCS = [
+    "docs/tasks",
+    "tools/build/coverage",
+    "tools/build/mojo",
+]
+
+# A syntactic indexer for Markdown (README.md). The welded tests:
+#   test_mention_wrong_package_not_matched  a simple name never matches a
+#       symbol of a package the document does not govern; a qualified one
+#       matches in the package it names, and nowhere else.
+#   test_governs_scopes_simple_name_match  the `governs:` front matter decides
+#       the packages a name is matched in; every form of an entry.
+#   test_fenced_code_block_indexed_with_language  every fenced block, its
+#       language, info string, code and range; what is and is not a fence.
+#   test_no_edge_for_unindexed_symbol_goes_to_unresolved  a mention that
+#       matches nothing is unresolved, never an edge; which spans are
+#       mentions.
+#   test_headings_and_anchors  ATX headings, GitHub's anchors, and each
+#       heading's SCIP definition, section and parent.
+#   test_links_and_code_spans  link targets and code spans, line endings and
+#       a byte order mark.
+#   test_index_edges  the document's fields, the refusals, what the table
+#       leaves out, front matter at its edges.
+#   test_komira_docs_sample  real komira documents: well formed, every
+#       `#anchor` link resolves, every mention stays in its package.
+mojo_library(
+    name = "scip_markdown",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    deps = [
+        "//src/kg_scip:kg_scip",
+        "//src/protobuf:protobuf",
+    ],
+    test_data = {
+        "tests/test_komira_docs_sample.mojo": dict(
+            [("tree/" + name, "//src/{}:doc_tree".format(name)) for name in _SAMPLE] +
+            [("tree/" + path.replace("/", "_"), "//{}:doc_tree".format(path)) for path in _DOCS],
+        ),
+    },
+    test_deps = [
+        "//src/scip_mojo:scip_mojo",
+    ],
+    test_srcs = [
+        "tests/test_fenced_code_block_indexed_with_language.mojo",
+        "tests/test_governs_scopes_simple_name_match.mojo",
+        "tests/test_headings_and_anchors.mojo",
+        "tests/test_index_edges.mojo",
+        "tests/test_komira_docs_sample.mojo",
+        "tests/test_links_and_code_spans.mojo",
+        "tests/test_mention_wrong_package_not_matched.mojo",
+        "tests/test_no_edge_for_unindexed_symbol_goes_to_unresolved.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)

@@ -5,6 +5,14 @@ const std = @import("std");
 const lint = @import("lint.zig");
 const Ctx = lint.Ctx;
 
+/// The exit codes by which each tool gives a verdict: 0 a pass, 1 findings.
+/// shellcheck exits 2 when it cannot read a file and 3 or 4 on bad usage;
+/// actionlint exits 2 on bad usage and 3 on a fatal error, a workflow it
+/// cannot read among them; inspect exits 2 on an input it cannot read.
+pub const shellcheck_verdicts = [_]u32{ 0, 1 };
+pub const actionlint_verdicts = [_]u32{ 0, 1 };
+pub const inspect_verdicts = [_]u32{ 0, 1 };
+
 /// Whether shellcheck reads the file's shell from the file itself: a `#!`
 /// first line, or a `# shellcheck shell=` directive in its first five lines.
 pub fn namesShell(text: []const u8) bool {
@@ -37,6 +45,7 @@ pub fn shellcheck(c: *Ctx, tools: []const []const u8, args: []const []const u8) 
         if (!namesShell(try lint.readFile(c.alloc, f))) try argv.appendSlice(c.alloc, &.{ "-s", "busybox" });
         try argv.append(c.alloc, f);
         const r = try lint.runTool(c.alloc, argv.items, null);
+        try lint.expectVerdict("shellcheck", r, &shellcheck_verdicts);
         try c.appendOutput(r.stdout);
         try c.appendOutput(r.stderr);
     }
@@ -52,6 +61,7 @@ pub fn actionlint(c: *Ctx, tools: []const []const u8, args: []const []const u8) 
     try argv.appendSlice(c.alloc, &.{ try c.abs(tools[0]), "-no-color", "-config-file", tools[2], "-shellcheck", try c.abs(tools[1]) });
     try argv.appendSlice(c.alloc, args);
     const r = try lint.runTool(c.alloc, argv.items, null);
+    try lint.expectVerdict("actionlint", r, &actionlint_verdicts);
     try c.appendOutput(r.stdout);
     try c.appendOutput(r.stderr);
 }
@@ -105,6 +115,7 @@ pub fn docLinks(c: *Ctx, tools: []const []const u8, args: []const []const u8) !v
     try std.fs.cwd().writeFile(.{ .sub_path = list_path, .data = list.items });
 
     const r = try lint.runTool(c.alloc, &.{ inspect, "doc-links", tree, list_path }, null);
+    try lint.expectVerdict("inspect doc-links", r, &inspect_verdicts);
     const out = try std.mem.concat(c.alloc, u8, &.{ r.stdout, r.stderr });
     if (r.code == 0) {
         c.checked = countAfter(out, "PASS  doc links: all ", " relative links resolve") orelse 0;

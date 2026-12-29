@@ -58,6 +58,7 @@
 # byte pattern under a null bit must not fail a query DuckDB answers.
 # =============================================================================
 
+from std.memory import bitcast
 from std.testing import TestSuite, assert_equal, assert_true
 
 from arrow.arrow_types import ArrowType
@@ -460,6 +461,44 @@ def test_negate_still_preserves_type_beside_the_new_members() raises:
     assert_equal(Int64(arr.get(0)), Int64(7), "-(-7)")
 
 
+def _f64_bits(v: Float64) -> UInt64:
+    return bitcast[DType.uint64](v)
+
+
+def test_negate_float64_flips_the_sign_bit_of_every_value() raises:
+    """`-x` over FLOAT64 is IEEE negation: the sign bit flips and nothing else
+    changes, for a NaN of either sign and a zero of either sign too (DuckDB
+    answers `-nan` for `-'nan'::DOUBLE`). Asserted on the bits, since `nan !=
+    nan` and `-0.0 == 0.0` hide the sign from a value compare. The NULL row
+    stays NULL. Catches `-x` computed as `x * -1`, which returns a NaN operand
+    with its sign unchanged."""
+    var vals: List[Float64] = [
+        bitcast[DType.float64](UInt64(0x7FF8000000000000)),
+        bitcast[DType.float64](UInt64(0xFFF8000000000000)),
+        Float64(0.0), Float64(-0.0), Float64("inf"), Float64(-1.5),
+        Float64(5e-324), Float64(-9.0),
+    ]
+    var batch = _batch(String("f"), ArrowType.FLOAT64, _f64_col(vals, NULL_ROW))
+    var e = Expr.unary(UN_NEGATE, Expr.col_ref(String("f")))
+    _assert_declared(String("f64/negate"), e, batch, ArrowType.FLOAT64)
+    var col = _eval_column_expr(e, batch)
+    assert_equal(col.arrow_type, ArrowType.FLOAT64, "-float64 stays FLOAT64")
+    var arr = col.as_primitive[DType.float64]()
+    var want: List[UInt64] = [
+        0xFFF8000000000000, 0x7FF8000000000000,
+        0x8000000000000000, 0x0000000000000000,
+        0xFFF0000000000000, 0x3FF8000000000000,
+        0x8000000000000001,
+    ]
+    for i in range(len(want)):
+        assert_true(not arr.is_null(i), "row " + String(i) + " must NOT be NULL")
+        assert_equal(
+            _f64_bits(Float64(arr.get(i))), want[i],
+            "row " + String(i) + ": -x must be x with its sign bit flipped",
+        )
+    assert_true(arr.is_null(NULL_ROW), "the NULL row stays NULL")
+
+
 def test_kernel_tag_mapping_is_a_ladder_not_a_subtraction() raises:
     """The plan-space values and the kernel-space values are DIFFERENT sets,
     and `numeric_unary_kernel_tag` is the only translation.
@@ -496,6 +535,7 @@ def main() raises:
     suite.test[test_abs_preserves_float32]()
     suite.test[test_abs_int64_min_raises]()
     suite.test[test_abs_int64_min_under_a_null_bit_does_not_raise]()
+    suite.test[test_negate_float64_flips_the_sign_bit_of_every_value]()
     suite.test[test_negate_still_preserves_type_beside_the_new_members]()
     suite.test[test_kernel_tag_mapping_is_a_ladder_not_a_subtraction]()
     suite^.run()

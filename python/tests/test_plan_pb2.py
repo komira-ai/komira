@@ -55,14 +55,14 @@ def spell(v):
 def gencode_version():
     """The version each generated module was written for; they must agree."""
     found = {}
-    for module in ("plan_pb2", "plan_vocabulary_pb2"):
+    for module in ("bound_source_pb2", "plan_pb2", "plan_vocabulary_pb2"):
         with open(os.path.join(MODULES, module + ".py"), encoding="utf-8") as f:
             checks = _GENCODE_CHECK.findall(f.read())
         assert len(checks) == 1, f"{module}.py holds {len(checks)} runtime checks, not one"
         major, minor, patch, stem = checks[0]
         assert stem + "_pb2" == module, f"{module}.py checks the runtime for {stem}.proto"
         found[module] = (int(major), int(minor), int(patch))
-    assert found["plan_pb2"] == found["plan_vocabulary_pb2"], f"the modules were generated for different versions: {found}"
+    assert len(set(found.values())) == 1, f"the modules were generated for different versions: {found}"
     return found["plan_pb2"]
 
 

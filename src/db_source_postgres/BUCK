@@ -1,0 +1,161 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library", "mojo_test")
+load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
+
+# The `komira.postgres.table` and `komira.postgres.query` scan kinds: a
+# Postgres table, or one statement's result, read as a scan. Their
+# descriptors, typed and validating binding builders, identity corpora, the
+# login seam (`PgLoginSource`, which hands the resolver the user and password
+# sealed under a credential's name), the conversion of a binary COPY to Arrow
+# batches, and the tier-2 resolvers an engine registers. The build learns the
+# columns with Parse and Describe only; an open checks the columns have not
+# changed inside one read-only REPEATABLE READ transaction and reads one
+# binary COPY there, or, for a table of more than one ctid split or a query
+# split on an integer column (`partition_on`), exports that transaction's
+# snapshot and reads the splits on up to 8 connections at once, one thread
+# each (`fork_join`), every split importing the snapshot before its COPY. It
+# sits above db_postgres (the wire client) and db_source (the codes, param
+# keys, fingerprint, location and schema checks) and implements morsel's
+# resolver contract, so neither depends on an engine.
+#
+# The welded tests run the real wire client against the fake Postgres server of
+# //src/tests/helpers/komira_test_fake_postgres (loopback, port 0, TLS with
+# http_core's throwaway certificate staged below). That helper is a
+# `test_deps` package: it reaches the tests only and ships in no package.
+# - test_postgres_scan_binding: the kind ids and names, descriptors, golden
+#   fingerprints, canonical bindings, that the only params are the typed keys
+#   (a free-form key, an `arg.<i>`, a bad host, port, database, tls, a wrong
+#   tag and an empty name are each refused by full message), and that an
+#   encoded binding holds the typed params and the credential name and no
+#   user, password or connection string.
+# - test_postgres_scan_identity: both corpora pass core's identity audit, and
+#   the credential's name moves the identity and not the fingerprint.
+# - test_postgres_scan_arrow: every column type of the COPY reader as an Arrow
+#   column, values and nulls compared one by one.
+# - test_postgres_scan_read: a table and a query read end to end: rows,
+#   projection, limit, the exact statements sent, and that a probe sends no
+#   BEGIN and no COPY.
+# - test_postgres_scan_split: the splits of a read: the ctid ranges of a
+#   table and the ranges of a partition column (their texts and bounds), and,
+#   against the fake, the statements every connection sent and their order:
+#   the coordinator's export, every split's SET TRANSACTION SNAPSHOT of that
+#   id before its COPY, the coordinator's COMMIT after the last split, at
+#   most the resolver's connections, and the partition params refused by
+#   name.
+# - test_postgres_scan_split_failures: what ends a read of several splits (a
+#   refused import, split COPY, export or coordinator COMMIT, each with no
+#   batches, and a failed split stopping its connection), pages answers that
+#   make a table one split, and a connection lost at the partition bounds'
+#   describe.
+# - test_postgres_scan_errors: each refusal by full message, none holding the
+#   password, the user or a server's text.
+_TLS_FIXTURES = {
+    "src/http_core/tests/fixtures/tls/leaf_cert.pem": "//src/http_core:tests/fixtures/tls/leaf_cert.pem",
+    "src/http_core/tests/fixtures/tls/leaf_key.pem": "//src/http_core:tests/fixtures/tls/leaf_key.pem",
+}
+
+mojo_library(
+    name = "db_source_postgres",
+    srcs = glob(["**/*.mojo"], exclude = ["integration/**/*.mojo", "tests/**/*.mojo"]),
+    deps = [
+        "//src/arrow:arrow",
+        "//src/async_rt:async_rt",
+        "//src/atomic_alias:atomic_alias",
+        "//src/byte_buffer:byte_buffer",
+        "//src/containers:containers",
+        "//src/db_postgres:db_postgres",
+        "//src/db_source:db_source",
+        "//src/fork_join:fork_join",
+        "//src/morsel:morsel",
+        "//src/plan_ir:plan_ir",
+        "//src/plan_wire:plan_wire",
+        "//src/scan_source:scan_source",
+        "//src/secret_store:secret_store",
+    ],
+    test_deps = [
+        "//src/tests/helpers/komira_test_fake_postgres:komira_test_fake_postgres",
+    ],
+    test_srcs = [
+        "tests/test_postgres_scan_arrow.mojo",
+        "tests/test_postgres_scan_binding.mojo",
+        "tests/test_postgres_scan_errors.mojo",
+        "tests/test_postgres_scan_identity.mojo",
+        "tests/test_postgres_scan_read.mojo",
+        "tests/test_postgres_scan_split.mojo",
+        "tests/test_postgres_scan_split_failures.mojo",
+    ],
+    test_data = {
+        "tests/test_postgres_scan_errors.mojo": _TLS_FIXTURES,
+        "tests/test_postgres_scan_read.mojo": _TLS_FIXTURES,
+        "tests/test_postgres_scan_split.mojo": _TLS_FIXTURES,
+        "tests/test_postgres_scan_split_failures.mojo": _TLS_FIXTURES,
+    },
+    visibility = ["PUBLIC"],
+)
+
+# db_source_postgres_integration: both scan kinds against a real server, held
+# to DuckDB's answers (integration/test_postgres_integration.mojo says what
+# each test holds). It starts the pinned PostgreSQL 17 server
+# (//third_party/postgresql) in its scratch directory with TLS on a loopback
+# port, makes the tables of integration/setup.sql, runs the pinned DuckDB with
+# its postgres extension (//third_party/duckdb) over integration/duckdb_answers.sql
+# against it, and reads the same tables through the scan kinds. It runs on
+# the build farm by `./buck2 test` of this target and never in the pull
+# request's check (rule B9; tools/build/ci/rules.bzl EXCLUDED names it).
+# The packages of //third_party/postgresql whose lib/ the server loads from
+# (its _LIBS), one per line in name order.
+_SERVER_LIB_PACKAGES = [
+    "cyrus-sasl",
+    "icu",
+    "keyutils",
+    "krb5",
+    "libiconv",
+    "libpq",
+    "libxml2-16",
+    "libzlib",
+    "lz4-c",
+    "openldap",
+    "openssl",
+    "zstd",
+]
+
+mojo_test(
+    name = "db_source_postgres_integration",
+    srcs = [
+        "integration/pg_server.mojo",
+        "integration/test_postgres_integration.mojo",
+    ],
+    main = "integration/test_postgres_integration.mojo",
+    args = [
+        "--duckdb=$(location //third_party/duckdb:duckdb)",
+        "--duckdb-libs=$(location //third_party/duckdb:native_libs)/lib",
+        "--duckdb-postgres=$(location //third_party/duckdb:postgres_scanner_extension[postgres_scanner.duckdb_extension])",
+        "--server-bin=$(location //third_party/postgresql:server_bin)",
+        "--server-libs=" + ":".join([
+            "$(location //third_party/postgresql:{}_lib[lib])".format(name)
+            for name in _SERVER_LIB_PACKAGES
+        ] + ["$(location //third_party/duckdb:native_libs)/lib"]),
+        "--server-share=$(location //third_party/postgresql:server_share[share])",
+    ],
+    data = {
+        "src/db_source_postgres/integration/duckdb_answers.sql": "integration/duckdb_answers.sql",
+        "src/db_source_postgres/integration/setup.sql": "integration/setup.sql",
+        "src/http_core/tests/fixtures/tls/leaf_cert.pem": "//src/http_core:tests/fixtures/tls/leaf_cert.pem",
+        "src/http_core/tests/fixtures/tls/leaf_key.pem": "//src/http_core:tests/fixtures/tls/leaf_key.pem",
+        "src/http_core/tests/fixtures/tls/root_ca.pem": "//src/http_core:tests/fixtures/tls/root_ca.pem",
+    },
+    # The server, its libraries and the DuckDB binary are linux-64 builds.
+    target_compatible_with = LINUX_X86_64,  # komira-limit:postgresql-oracle-linux-x86-64
+    deps = [
+        ":db_source_postgres",
+        "//src/arrow:arrow",
+        "//src/async_rt:async_rt",
+        "//src/crypto:crypto",
+        "//src/db_postgres:db_postgres",
+        "//src/libc:libc",
+        "//src/morsel:morsel",
+        "//src/scan_source:scan_source",
+        "//src/secret_store:secret_store",
+        "//src/supervisor:supervisor",
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+)

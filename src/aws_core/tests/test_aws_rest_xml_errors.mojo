@@ -147,7 +147,7 @@ def test_cleaning() raises:
             400, "<Error><Code>C</Code><Secret>s3cr3t</Secret></Error>"
         )
     )
-    assert_equal(String(leak.to_error("Op")).find("s3cr3t"), -1)
+    assert_false("s3cr3t" in String(leak.to_error("Op")))
 
 
 def test_error_info_from_bytes() raises:

@@ -23,9 +23,9 @@
 //! `publish` does what `verify` does to the directory and then publishes it (publish.zig).
 //! `smoke` installs the set's version from the registry and runs a query (smoke.zig); an unstamped set is
 //! refused.
-//! `fetch` waits until the registry serves every package of the set at its version, downloads each by name and
-//! writes the tarballs to `--out` only when each has the set's SHA-256 and integrity (fetch.zig); an unstamped
-//! set is refused.
+//! `fetch` waits until the registry serves every package of the set at its version and its tarball, downloads
+//! each by name and writes the tarballs to `--out` only when each has the set's SHA-256 and integrity
+//! (fetch.zig); an unstamped set is refused.
 //! `promote` moves the tag `latest` of every package of the set to the set's version (promote.zig); an
 //! unstamped set is refused.
 //!

@@ -172,6 +172,61 @@ zig_exe(
     visibility = ["PUBLIC"],
 )
 
+# mojo_compile_refusals (tools/mojo_compile_refusals.zig): the action of one
+# fixture of `mojo_compile_refusals` (compile_refusals.bzl), passing only when
+# the compiler refuses the fixture with its expected message. Built behind its
+# unit tests; its cases are the probe's fixtures (compile_refusals_testdata)
+# and tests//negative/mojo_compile_refusals (a fixture that compiles, and one
+# refused with another message), which the scenario
+# //tools/build/selftest:red_builds_mojo_compile_refusals builds.
+zig_test(
+    name = "mojo_compile_refusals_unit",
+    exec_compatible_with = TOOL_EXEC,
+    imports = ["tools/mojo_compile_refusals.zig"],
+    src = "tools/mojo_compile_refusals_test.zig",
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = "komira//tools/build/toolchains:zig_next",
+)
+
+# Configured for the execution platform of the fixture's action, as doc_check is.
+zig_exe(
+    name = "mojo_compile_refusals",
+    exec_compatible_with = TOOL_EXEC,
+    src = "tools/mojo_compile_refusals.zig",
+    target = exec_tool_target(),
+    unit_tests = [":mojo_compile_refusals_unit", "komira//tools/build/toolchains:zig_next_version"],
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = "komira//tools/build/toolchains:zig_next",
+    visibility = ["PUBLIC"],
+)
+
+# mopm_build (tools/mopm_build.zig): the action of `mopm_build_parity`
+# (mopm_build_parity.bzl) that builds a program with a real `mopm build`, and
+# the environment's `mojo` that action gives mopm. Built behind its unit
+# tests; its cases are //tests/app_entry:mopm_* (each value of the build
+# setting) and tests//negative/mopm_build_parity (a program whose two builds
+# print different lines, and one mopm builds with no setting), which the
+# scenario //tools/build/selftest:red_builds_mopm_build_parity builds.
+zig_test(
+    name = "mopm_build_unit",
+    exec_compatible_with = TOOL_EXEC,
+    imports = ["tools/mopm_build.zig"],
+    src = "tools/mopm_build_test.zig",
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = "komira//tools/build/toolchains:zig_next",
+)
+
+zig_exe(
+    name = "mopm_build",
+    exec_compatible_with = TOOL_EXEC,
+    src = "tools/mopm_build.zig",
+    target = exec_tool_target(),
+    unit_tests = [":mopm_build_unit", "komira//tools/build/toolchains:zig_next_version"],
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = "komira//tools/build/toolchains:zig_next",
+    visibility = ["PUBLIC"],
+)
+
 # abi_golden (tools/abi_golden.zig): the checks and the C header of
 # komira_abi_golden (abi_golden.bzl). Built behind its unit tests; the cases are
 # tests//negative/abi_golden and the example //tools/build/examples/abi_golden.
@@ -219,6 +274,34 @@ zig_exe(
     src = "tools/so_exports.zig",
     target = exec_tool_target(),
     unit_tests = [":so_exports_unit", "komira//tools/build/toolchains:zig_next_version"],
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = "komira//tools/build/toolchains:zig_next",
+    visibility = ["PUBLIC"],
+)
+
+# rt_entries (tools/rt_entries.zig): the entry-point check of
+# docs/design/static_mojo_programs.md section 3.3: a program's object may not
+# import a Mojo runtime entry point that the static runtime does not define, and
+# the entries table is compared with the archive, the fixture objects and the
+# runtime libraries. It reads objects with the `native_objects` module. Built
+# behind its unit tests.
+zig_test(
+    name = "rt_entries_unit",
+    exec_compatible_with = TOOL_EXEC,
+    imports = ["tools/rt_entries.zig"],
+    src = "tools/rt_entries_test.zig",
+    deps = ["komira//tools/build/native:native_objects"],
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = "komira//tools/build/toolchains:zig_next",
+)
+
+zig_exe(
+    name = "rt_entries",
+    exec_compatible_with = TOOL_EXEC,
+    src = "tools/rt_entries.zig",
+    target = exec_tool_target(),
+    deps = ["komira//tools/build/native:native_objects"],
+    unit_tests = [":rt_entries_unit", "komira//tools/build/toolchains:zig_next_version"],
     busybox = "komira//tools/build/toolchains:busybox",
     zig = "komira//tools/build/toolchains:zig_next",
     visibility = ["PUBLIC"],
@@ -272,6 +355,31 @@ zig_exe(
     visibility = ["PUBLIC"],
 )
 
+# sbom_check (tools/sbom_check.zig): the gate of a mojo_binary's `[sbom]`
+# (sbom.bzl): the CycloneDX document names every package of the program's
+# `deps` closure once and nothing else. Built behind its unit tests; its
+# cases on a real program are tests//functional/mojo_sbom. Configured for the
+# execution platform of the check, as doc_check is (`exec_tool_target`).
+zig_test(
+    name = "sbom_check_unit",
+    exec_compatible_with = TOOL_EXEC,
+    imports = ["tools/sbom_check.zig"],
+    src = "tools/sbom_check_test.zig",
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = "komira//tools/build/toolchains:zig_next",
+)
+
+zig_exe(
+    name = "sbom_check",
+    exec_compatible_with = TOOL_EXEC,
+    src = "tools/sbom_check.zig",
+    target = exec_tool_target(),
+    unit_tests = [":sbom_check_unit", "komira//tools/build/toolchains:zig_next_version"],
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = "komira//tools/build/toolchains:zig_next",
+    visibility = ["PUBLIC"],
+)
+
 # proto_fixture (tools/proto_fixture.zig): protoc reading and writing wire
 # fixtures (proto_fixture.bzl; the legs, the encode, and the case runner of
 # proto_fixture_testdata). Built behind its unit tests.
@@ -285,10 +393,16 @@ zig_test(
 )
 
 # unified_diff (tools/unified_diff.zig) as a module other packages import by name.
+# A repository that uses komira as a cell loads this package; it has no tests
+# cell, and a label naming that cell fails to load there, so the tests cell is
+# named only where the root configuration has it.
 zig_module(
     name = "unified_diff",
     src = "tools/unified_diff.zig",
-    visibility = ["//tools/build/lint:", "//tools/build/readme_examples:", "//tools/build/toolchains/kcov:", "tests//tools:"],
+    visibility = [
+        "//tools/build/lint:",
+        "//tools/build/toolchains/kcov:",
+    ] + (["tests//tools:"] if read_root_config("cells", "tests") else []),
 )
 
 zig_exe(
@@ -313,6 +427,11 @@ zig_exe(
     zig = "komira//tools/build/toolchains:zig_next",
     visibility = ["PUBLIC"],
 )
+
+# A copy of mopm's spec/build-settings.md, byte for byte (README.md, "Where a
+# program runs"): tests//functional/runs_on:table holds runs_on.bzl to every
+# row of its table.
+export_file(name = "build-settings.md", src = "spec/build-settings.md", visibility = ["PUBLIC"])
 
 export_file(name = "conda_unpack.zig", src = "tools/conda_unpack.zig", visibility = ["PUBLIC"])
 

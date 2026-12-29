@@ -1,0 +1,34 @@
+{
+ "regex2": {
+  "type": "string",
+  "value": "I [dw]on't need \\d{2} apples"
+ },
+ "lines": {
+  "type": "string",
+  "value": "The first newline is\ntrimmed in raw strings.\n   All other whitespace\n   is preserved.\n"
+ },
+ "quot15": {
+  "type": "string",
+  "value": "Here are fifteen quotation marks: \"\"\"\"\"\"\"\"\"\"\"\"\"\"\""
+ },
+ "apos15": {
+  "type": "string",
+  "value": "Here are fifteen apostrophes: '''''''''''''''"
+ },
+ "str": {
+  "type": "string",
+  "value": "'That,' she said, 'is still pointless.'"
+ },
+ "one-at-end": {
+  "type": "string",
+  "value": "a'"
+ },
+ "two-at-end": {
+  "type": "string",
+  "value": "a''"
+ },
+ "empty": {
+  "type": "string",
+  "value": ""
+ }
+}

@@ -1,0 +1,149 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_shared_lib", "mojo_test")
+load("@komira//tools/build/mojo:runs_on.bzl", "mopm_build_settings_check")
+load("@komira//tools/build/mojo:setting_reads.bzl", "setting_reads_case")
+
+# Where a program runs (tools/build/mojo/runs_on.bzl): the inputs the rules
+# refuse.
+#
+# The first half are cases that build green only while their check refuses
+# them with the findings they name; tests//functional/runs_on:cases builds
+# them in the pull request check. The second half are targets that must fail
+# analysis, each with its message
+# (//tools/build/selftest:analysis_refusals_mojo); nothing builds them.
+#
+# In this cell a fixture may set `mopm_runs_on` and `mopm_host`, which stand
+# for `-c mopm.runs_on` and `-c mopm.host`.
+
+_PUBLIC = ["//functional/runs_on:"]
+
+# ---- Cases: green while refused --------------------------------------------
+
+# A table with one fault per row, and rows missing for a command and a
+# system: each fault is named by its line.
+mopm_build_settings_check(
+    name = "table_wrong_rows",
+    spec = "bad_table.md",
+    expect = [
+        "bad_table.md:9: the table's result, in the rules' words, is `-D MOPM_RUNS_ON=cloud-run`; the rules give `-D MOPM_RUNS_ON=aws-lambda`",
+        "bad_table.md:10: the table's result, in the rules' words, is refused: `-c mopm.runs_on=machine: runs_on = \"machine\" needs a host`; the rules give refused: `-c mopm.runs_on=machine: runs_on = \"machine\" needs -c mopm.host=shared or -c mopm.host=owned`",
+        "bad_table.md:11: 6 cells, not 7",
+        "bad_table.md:12: `run` reads no [build], but the row names one",
+        "bad_table.md:13: command `deploy` is not build, `build <file.mojo>`, run or test",
+        "bad_table.md:14: os `windows` is not linux or macos",
+        "bad_table.md: no row with `build <file.mojo>`",
+        "bad_table.md: no row with `run`",
+        "bad_table.md: no row with `test`",
+        "bad_table.md: no row with `macos`",
+    ],
+    visibility = _PUBLIC,
+)
+
+# A library source that reads MOPM_RUNS_ON in a function body, in a library
+# that is not an entry library.
+setting_reads_case(
+    name = "reads_library_runs_on",
+    srcs = ["reads/runs_on_in_body.mojo"],
+    expect = "tests//negative/runs_on:reads_library_runs_on: negative/runs_on/reads/runs_on_in_body.mojo:5: a library reads MOPM_RUNS_ON; only an entry reads the build setting. Make this code generic over [RT: Runtime], or, if this package is an entry library, set entry = True on its mojo_library",
+    visibility = _PUBLIC,
+)
+
+# The same for MOPM_HOST, read at module level.
+setting_reads_case(
+    name = "reads_library_host",
+    srcs = ["reads/host_module_level.mojo"],
+    expect = "tests//negative/runs_on:reads_library_host: negative/runs_on/reads/host_module_level.mojo:3: a library reads MOPM_HOST; only an entry reads the build setting. Make this code generic over [RT: Runtime], or, if this package is an entry library, set entry = True on its mojo_library",
+    visibility = _PUBLIC,
+)
+
+# An entry library may read the setting in a function body: passes.
+setting_reads_case(
+    name = "reads_entry_function_body",
+    srcs = ["reads/runs_on_in_body.mojo"],
+    entry = True,
+    expect = "",
+    visibility = _PUBLIC,
+)
+
+# An entry library that reads it at module level (a line at the left margin)
+# is refused all the same.
+setting_reads_case(
+    name = "reads_entry_module_level",
+    srcs = ["reads/host_module_level.mojo"],
+    entry = True,
+    expect = "tests//negative/runs_on:reads_entry_module_level: negative/runs_on/reads/host_module_level.mojo:3: an entry library reads MOPM_HOST outside a function body; read the build setting inside the function that uses it",
+    visibility = _PUBLIC,
+)
+
+# Comments (after spaces or a tab) and longer names that hold a define's
+# name are not reads: passes.
+setting_reads_case(
+    name = "reads_comment_and_longer_name",
+    srcs = ["reads/comments.mojo"],
+    expect = "",
+    visibility = _PUBLIC,
+)
+
+# Two sources that read it, listed out of order: the refusal names the one
+# whose path sorts first.
+setting_reads_case(
+    name = "reads_first_path",
+    srcs = [
+        "reads/runs_on_in_body.mojo",
+        "reads/host_module_level.mojo",
+    ],
+    expect = "tests//negative/runs_on:reads_first_path: negative/runs_on/reads/host_module_level.mojo:3: a library reads MOPM_HOST; only an entry reads the build setting. Make this code generic over [RT: Runtime], or, if this package is an entry library, set entry = True on its mojo_library",
+    visibility = _PUBLIC,
+)
+
+# ---- Refused at analysis -----------------------------------------------------
+# One target per refused row of the table's Linux rows (attributes for
+# `[build]`, mopm_* for the flags), and the refusals of the attributes that
+# the table has no row for. Each message is in analysis_refusals_mojo.
+
+_REFUSED_PROGRAMS = [
+    ("attr_empty_place", {"runs_on": ""}),
+    ("attr_host_no_place", {"host": "owned"}),
+    ("attr_host_on_aws_lambda", {"host": "owned", "mopm_host": "owned", "mopm_runs_on": "machine", "runs_on": "aws-lambda"}),
+    ("attr_host_on_cloud_run", {"host": "owned", "runs_on": "cloud-run"}),
+    ("attr_machine_no_host", {"mopm_host": "owned", "mopm_runs_on": "machine", "runs_on": "machine"}),
+    ("attr_unknown_host", {"host": "dedicated", "runs_on": "machine"}),
+    ("attr_unknown_place", {"mopm_runs_on": "aws-lambda", "runs_on": "lambda"}),
+    ("cfg_aws_lambda_host", {"mopm_host": "owned", "mopm_runs_on": "aws-lambda"}),
+    ("cfg_host_on_aws_lambda", {"mopm_host": "shared", "runs_on": "aws-lambda"}),
+    ("cfg_host_on_cloud_run", {"mopm_host": "owned", "runs_on": "cloud-run"}),
+    ("cfg_machine_no_host", {"host": "owned", "mopm_runs_on": "machine", "runs_on": "machine"}),
+    ("cfg_only_host", {"mopm_host": "owned"}),
+    ("cfg_only_machine", {"mopm_runs_on": "machine"}),
+    ("cfg_unknown_host", {"mopm_host": "dedicated", "mopm_runs_on": "machine"}),
+    ("cfg_unknown_place", {"mopm_runs_on": "lambda"}),
+    ("cfg_unknown_place_over_attr", {"mopm_runs_on": "lambda", "runs_on": "aws-lambda"}),
+    ("defines_runs_on", {"defines": ["MOPM_RUNS_ON=machine"]}),
+]
+
+[mojo_binary(
+    name = name,
+    srcs = ["main.mojo"],
+    **attrs
+) for name, attrs in _REFUSED_PROGRAMS]
+
+# A test is refused the same way.
+mojo_test(
+    name = "test_cfg_host_on_cloud_run",
+    srcs = ["main.mojo"],
+    mopm_host = "owned",
+    runs_on = "cloud-run",
+)
+
+mojo_test(
+    name = "test_defines_host",
+    srcs = ["main.mojo"],
+    defines = ["MOPM_HOST=owned"],
+)
+
+# And a C-ABI shared library.
+mojo_shared_lib(
+    name = "so_attr_unknown_place",
+    srcs = ["probe.mojo"],
+    exports = ["runs_on_probe"],
+    runs_on = "lambda",
+)

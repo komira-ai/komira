@@ -1,6 +1,6 @@
 # =============================================================================
-# DECIMAL to DOUBLE through SQL: every place the engine converts one, bit for bit
-# against the pinned DuckDB
+# DECIMAL to DOUBLE through libkomira: every place the engine converts one, bit
+# for bit against the pinned DuckDB
 # =============================================================================
 #
 # double_sites.tsv holds DuckDB's DOUBLE, per group, for queries over pj (BIGINT
@@ -28,41 +28,53 @@
 
 from std.testing import TestSuite
 
-from komira_decimal_compare_conformance.site_checks import (
+from decimal_compare_linked.session import Session
+from decimal_compare_linked.site_checks import (
     check_double_site,
     check_reviewer_group_sums,
+    site_tables,
 )
+from komira_decimal_compare_conformance.answers import rows_of
+
+
+def _check(names: List[String]) raises:
+    var session = Session.libkomira(site_tables())
+    var rows = rows_of("double_sites.tsv")
+    for i in range(len(names)):
+        check_double_site(session, rows, names[i])
 
 
 def test_reviewer_group_sums_are_duckdbs() raises:
-    check_reviewer_group_sums()
+    var session = Session.libkomira(site_tables())
+    check_reviewer_group_sums(session)
 
 
 def test_a_sum_cast_to_double_is_duckdbs() raises:
-    check_double_site("sum_times_double")
-    check_double_site("sum_over_double")
-    check_double_site("sum_plus_double")
-    check_double_site("sum_over_int")
-    check_double_site("sum_over_count")
+    _check(
+        [
+            "sum_times_double",
+            "sum_over_double",
+            "sum_plus_double",
+            "sum_over_int",
+            "sum_over_count",
+        ]
+    )
 
 
 def test_a_math_function_over_a_sum_is_duckdbs() raises:
-    check_double_site("sum_math")
+    _check(["sum_math"])
 
 
 def test_cast_of_a_stored_decimal_is_duckdbs() raises:
-    check_double_site("cast_s0")
-    check_double_site("cast_s2")
-    check_double_site("cast_s10")
+    _check(["cast_s0", "cast_s2", "cast_s10"])
 
 
 def test_a_stored_decimal_beside_a_double_is_duckdbs() raises:
-    check_double_site("column_times_double")
-    check_double_site("column_plus_double")
+    _check(["column_times_double", "column_plus_double"])
 
 
 def test_a_math_function_over_a_stored_decimal_is_duckdbs() raises:
-    check_double_site("column_math")
+    _check(["column_math"])
 
 
 def main() raises:

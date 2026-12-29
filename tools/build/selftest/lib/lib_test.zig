@@ -1,6 +1,7 @@
 //! The helper library's unit tests, over output captured from buck2
 //! 2026-09-15 (`audit providers` of the execution platforms, `audit
-//! execution-platform-resolution`, `audit config --json`, `log what-ran`).
+//! execution-platform-resolution`, `audit config --json`, `log what-ran`),
+//! and `log show` of buck2 2026-11-15 (the event log, eventlog.zig).
 //! Welded: `:lib` is a `zig_test`, and every scenario's binary is built
 //! behind it (defs.bzl).
 const std = @import("std");
@@ -185,6 +186,191 @@ test "what-ran of a rerun: only the named target's actions, each executed on the
     try t.expectEqual(@as(usize, 0), lib.whatran.ranOf(two, "komira//tools/build/markdown:importer_unit"));
 }
 
+test "what-ran by category: the target's actions of that category, whole word, on the farm or not" {
+    const w = WHATRAN_RERUN ++
+        "build\t" ++ LIBGATE ++ " (cfg) (mojo_gated_test other)\tcache\tab:141\n" ++
+        "build\t" ++ LIBGATE ++ " (cfg) (mojo_gated_test_x y)\tre(pool=mojo-sized)\tab:141\n" ++
+        "build\t" ++ LIBGATE ++ " (cfg) (mojo_precompile)\tre(pool=mojo-sized)\tab:141\n" ++
+        "build\t" ++ LIBGATE ++ "_x (cfg) (mojo_gated_test z)\tre(pool=mojo-sized)\tab:141\n";
+    try t.expectEqual(@as(usize, 2), lib.whatran.ofIn(w, LIBGATE, "mojo_gated_test"));
+    try t.expectEqual(@as(usize, 1), lib.whatran.ranIn(w, LIBGATE, "mojo_gated_test"));
+    try t.expectEqual(@as(usize, 1), lib.whatran.ranIn(w, LIBGATE, "mojo_precompile"));
+    try t.expectEqual(@as(usize, 0), lib.whatran.ofIn(w, LIBGATE, "mojo_build_test"));
+    try t.expectEqual(@as(usize, 0), lib.whatran.ofIn("", LIBGATE, "mojo_gated_test"));
+}
+
+// `buck2 log what-ran` of tests//functional/lib_dirs:consumer built over
+// `-c lib_dirs.case=wrong_value` after the committed library: the library's
+// actions from the cache, and the welded test executed on the farm, where it
+// failed on the value.
+const LIB_DIRS_CONSUMER = "tests//functional/lib_dirs:consumer";
+const LIB_DIRS_COMPILES = [_][]const u8{ "mojo_precompile", "mojo_build_test" };
+const WHATRAN_DOOR =
+    "build\ttests//functional/lib_dirs:door (komira//tools/build/platforms:linux-x86_64#03cc1a891c89e4be) (mojo_build_shared_lib)\tcache\t08bee6c44623446c3b584f83a5c65d1dc7e1bb7ddebc1afa4ba2b2d09b5e5fc3:141\n" ++
+    "build\ttests//functional/lib_dirs:door (komira//tools/build/platforms:linux-x86_64#03cc1a891c89e4be) (mojo_shared_lib_join)\tcache\tadeb549bf15505f7352a8b750fd814d46889d17487e4c2da77c668d39ca9687e:141\n";
+const WHATRAN_CHANGED = WHATRAN_DOOR ++
+    "build\ttests//functional/lib_dirs:consumer (komira//tools/build/platforms:linux-x86_64#03cc1a891c89e4be) (mojo_gated_test test_consumer)\tre(ISA=x86-64,OSFamily=Linux,container-image=docker://docker.io/library/ubuntu@sha256:f610ab94648195aa356059f5b41d6085c9d4d903c072430cdd1af7bdb646106b)\t33148750193def5a748688f821b3750b1edcaf6057cbc320f18014999c31f1d2:141\n";
+
+test "a welded test re-run over a changed library: its run executed on the farm and no compile" {
+    const w = lib.whatran.weldedRerun(WHATRAN_CHANGED, LIB_DIRS_CONSUMER, "mojo_gated_test", &LIB_DIRS_COMPILES);
+    try t.expect(w.ok());
+    try t.expectEqual(@as(usize, 1), w.runs);
+    try t.expect(w.compiled == null);
+}
+
+test "a welded test re-run over a changed library: its run answered from the farm's cache is a re-run too" {
+    // A warm farm already holds the result of the run over these bytes: the
+    // run's key is new to this daemon all the same, so it is listed.
+    const warm = WHATRAN_DOOR ++
+        "build\ttests//functional/lib_dirs:consumer (komira//tools/build/platforms:linux-x86_64#03cc1a891c89e4be) (mojo_gated_test test_consumer)\tcache\t33148750193def5a748688f821b3750b1edcaf6057cbc320f18014999c31f1d2:141\n";
+    const w = lib.whatran.weldedRerun(warm, LIB_DIRS_CONSUMER, "mojo_gated_test", &LIB_DIRS_COMPILES);
+    try t.expect(w.ok());
+    try t.expectEqual(@as(usize, 1), w.runs);
+}
+
+test "a welded test re-run over a changed library: no run listed, a compile listed, another target's run" {
+    // Only the library's actions: the run's key did not change.
+    const none = lib.whatran.weldedRerun(WHATRAN_DOOR, LIB_DIRS_CONSUMER, "mojo_gated_test", &LIB_DIRS_COMPILES);
+    try t.expect(!none.ok());
+    try t.expectEqual(@as(usize, 0), none.runs);
+    try t.expect(!lib.whatran.weldedRerun("", LIB_DIRS_CONSUMER, "mojo_gated_test", &LIB_DIRS_COMPILES).ok());
+    // The test's program compiled again, from the cache or not: the library
+    // reached a compile.
+    const built = lib.whatran.weldedRerun(WHATRAN_CHANGED ++ "build\t" ++ LIB_DIRS_CONSUMER ++ " (cfg) (mojo_build_test test_consumer)\tcache\tab:141\n", LIB_DIRS_CONSUMER, "mojo_gated_test", &LIB_DIRS_COMPILES);
+    try t.expect(!built.ok());
+    try t.expectEqualStrings("mojo_build_test", built.compiled.?);
+    const pre = lib.whatran.weldedRerun(WHATRAN_CHANGED ++ "build\t" ++ LIB_DIRS_CONSUMER ++ " (cfg) (mojo_precompile)\tre(pool=mojo-sized)\tab:141\n", LIB_DIRS_CONSUMER, "mojo_gated_test", &LIB_DIRS_COMPILES);
+    try t.expectEqualStrings("mojo_precompile", pre.compiled.?);
+    // Both compiles listed: the first of `compiles` is named.
+    const both = lib.whatran.weldedRerun(WHATRAN_CHANGED ++ "build\t" ++ LIB_DIRS_CONSUMER ++ " (cfg) (mojo_build_test t)\tcache\tab:141\n" ++ "build\t" ++ LIB_DIRS_CONSUMER ++ " (cfg) (mojo_precompile)\tcache\tab:141\n", LIB_DIRS_CONSUMER, "mojo_gated_test", &LIB_DIRS_COMPILES);
+    try t.expectEqualStrings("mojo_precompile", both.compiled.?);
+    // A category another one starts with is not that one.
+    const near = lib.whatran.weldedRerun(WHATRAN_CHANGED ++ "build\t" ++ LIB_DIRS_CONSUMER ++ " (cfg) (mojo_precompile_x)\tre(pool=mojo-sized)\tab:141\n", LIB_DIRS_CONSUMER, "mojo_gated_test", &LIB_DIRS_COMPILES);
+    try t.expect(near.ok());
+    // Another target's run, and another target's compile, are not the consumer's.
+    const other = WHATRAN_DOOR ++ "build\t" ++ LIB_DIRS_CONSUMER ++ "_x (cfg) (mojo_gated_test t)\tre(pool=mojo-sized)\tab:141\n" ++
+        "build\t" ++ LIB_DIRS_CONSUMER ++ "_x (cfg) (mojo_precompile)\tre(pool=mojo-sized)\tab:141\n";
+    const o = lib.whatran.weldedRerun(other, LIB_DIRS_CONSUMER, "mojo_gated_test", &LIB_DIRS_COMPILES);
+    try t.expectEqual(@as(usize, 0), o.runs);
+    try t.expect(o.compiled == null);
+}
+
+// `buck2 log show` of the build of tests//functional/lib_dirs:consumer over
+// `-c lib_dirs.case=wrong_value` after the committed library, under the
+// scenario's isolation dir, cut to the events this reader reads: the
+// consumer's precompile, whose output on disk already matched (no command);
+// the library from the farm's cache; a symlinked directory (no command); and
+// the welded test, which the farm executed (exit 1) without reporting it as
+// executing, so the build's what-ran (below) leaves it out.
+const EVENTLOG_CHANGED =
+    \\{"command_line_args":["buck2","--isolation-dir","selftest_lib_dirs_runs","build","--keep-going","tests//functional/lib_dirs:consumer"]}
+    \\{"Event":{"span_id":3217,"parent_id":0,"data":{"SpanEnd":{"data":{"ActionExecution":{"key":{"owner":{"TargetLabel":{"label":{"package":"tests//functional/lib_dirs","name":"consumer"},"configuration":{"full_name":"komira//tools/build/platforms:linux-x86_64#03cc1a891c89e4be"},"execution_configuration":null}}},"kind":"Run","name":{"category":"mojo_precompile","identifier":""},"failed":false,"execution_kind":10,"commands":[]}}}}}}
+    \\{"Event":{"span_id":3220,"parent_id":0,"data":{"SpanEnd":{"data":{"ActionExecution":{"key":{"owner":{"TargetLabel":{"label":{"package":"tests//functional/lib_dirs","name":"door"},"configuration":{"full_name":"komira//tools/build/platforms:linux-x86_64#03cc1a891c89e4be"},"execution_configuration":null}}},"kind":"Run","name":{"category":"mojo_build_shared_lib","identifier":""},"failed":false,"execution_kind":3,"commands":[{"details":{"signed_exit_code":0,"stderr":"(cut)","command_kind":{"command":{"RemoteCommand":{"action_digest":"497b73b72645bc666be6c87a9506dd703098fe0901b979256c6807516848a9ff:141","cache_hit":true,"cache_hit_type":0}}}},"status":{"Success":{}}}]}}}}}}
+    \\{"Event":{"span_id":3249,"parent_id":0,"data":{"SpanEnd":{"data":{"ActionExecution":{"key":{"owner":{"TargetLabel":{"label":{"package":"tests//functional/lib_dirs","name":"door"},"configuration":{"full_name":"komira//tools/build/platforms:linux-x86_64#03cc1a891c89e4be"},"execution_configuration":null}}},"kind":"SymlinkedDir","name":{"category":"symlinked_dir","identifier":"libdoor.mojo_host_dist"},"failed":false,"execution_kind":4,"commands":[]}}}}}}
+    \\{"Event":{"span_id":3250,"parent_id":0,"data":{"SpanStart":{"data":{"ActionExecution":{"key":{"owner":{"TargetLabel":{"label":{"package":"tests//functional/lib_dirs","name":"consumer"}}}},"kind":"Run","name":{"category":"mojo_gated_test","identifier":"test_consumer"}}}}}}}
+    \\{"Event":{"span_id":3250,"parent_id":0,"data":{"SpanEnd":{"data":{"ActionExecution":{"key":{"owner":{"TargetLabel":{"label":{"package":"tests//functional/lib_dirs","name":"consumer"},"configuration":{"full_name":"komira//tools/build/platforms:linux-x86_64#03cc1a891c89e4be"},"execution_configuration":null}}},"kind":"Run","name":{"category":"mojo_gated_test","identifier":"test_consumer"},"failed":true,"execution_kind":2,"commands":[{"details":{"signed_exit_code":1,"stderr":"(cut)","command_kind":{"command":{"RemoteCommand":{"action_digest":"5d24b21dc58e9cb1bb434115072847543c7b0be4720386008389fd665d5116bf:141","cache_hit":false,"cache_hit_type":2}}}},"status":{"Failure":{}}}]}}}}}}
+    \\{"Result":{"result":{"build_response":{"errors":[{"message":"Failed to build 'tests//functional/lib_dirs:consumer'"}]}}}}
+;
+const WHATRAN_OF_EVENTLOG_CHANGED =
+    "build\ttests//functional/lib_dirs:door (komira//tools/build/platforms:linux-x86_64#03cc1a891c89e4be) (mojo_build_shared_lib)\tcache\t497b73b72645bc666be6c87a9506dd703098fe0901b979256c6807516848a9ff:141\n";
+
+test "the event log: one what-ran row per command of an action's end, the run the farm did not report as executing included" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    var why: []const u8 = "";
+    const rows = try lib.eventlog.whatRan(arena.allocator(), EVENTLOG_CHANGED, &why);
+    try t.expectEqualStrings(
+        "build\ttests//functional/lib_dirs:door (komira//tools/build/platforms:linux-x86_64#03cc1a891c89e4be) (mojo_build_shared_lib)\tcache\t497b73b72645bc666be6c87a9506dd703098fe0901b979256c6807516848a9ff:141\n" ++
+            "build\ttests//functional/lib_dirs:consumer (komira//tools/build/platforms:linux-x86_64#03cc1a891c89e4be) (mojo_gated_test test_consumer)\tre\t5d24b21dc58e9cb1bb434115072847543c7b0be4720386008389fd665d5116bf:141\n",
+        rows,
+    );
+    try t.expectEqualStrings("", why);
+    // The step's check over the event log holds; over the same build's
+    // what-ran it does not, as on the farm.
+    try t.expect(lib.whatran.weldedRerun(rows, LIB_DIRS_CONSUMER, "mojo_gated_test", &LIB_DIRS_COMPILES).ok());
+    try t.expect(!lib.whatran.weldedRerun(WHATRAN_OF_EVENTLOG_CHANGED, LIB_DIRS_CONSUMER, "mojo_gated_test", &LIB_DIRS_COMPILES).ok());
+    // Every row is a farm run or a farm cache hit.
+    const v = lib.whatran.read(rows);
+    try t.expectEqual(@as(usize, 2), v.actions);
+    try t.expect(v.first_local == null);
+    // No action end: no row.
+    try t.expectEqualStrings("", try lib.eventlog.whatRan(arena.allocator(), "", &why));
+    try t.expectEqualStrings("", try lib.eventlog.whatRan(arena.allocator(), "{\"Event\":{\"span_id\":3250,\"parent_id\":0,\"data\":{\"SpanStart\":{\"data\":{\"ActionExecution\":{\"key\":{\"owner\":{\"TargetLabel\":{\"label\":{\"package\":\"tests//functional/lib_dirs\",\"name\":\"consumer\"}}}},\"kind\":\"Run\",\"name\":{\"category\":\"mojo_gated_test\",\"identifier\":\"test_consumer\"}}}}}}}\n", &why));
+}
+
+// Action ends of every kind of command buck2 records, and an end of another
+// span whose text names an action's end.
+const EVENTLOG_KINDS =
+    \\{"Event":{"data":{"SpanEnd":{"data":{"ActionExecution":{"key":{"owner":{"TargetLabel":{"label":{"package":"komira//x","name":"y"},"configuration":{"full_name":"cfg"}}}},"name":{"category":"k","identifier":"i"},"commands":[{"details":{"command_kind":{"command":{"RemoteCommand":{"action_digest":"d1:1","cache_hit":false,"cache_hit_type":3}}}}},{"details":{"command_kind":{"command":{"RemoteCommand":{"action_digest":"d2:1","cache_hit":false,"cache_hit_type":4}}}}}]}}}}}}
+    \\{"Event":{"data":{"SpanEnd":{"data":{"ActionExecution":{"key":{"owner":{"TargetLabel":{"label":{"package":"komira//x","name":"y"},"configuration":{"full_name":"cfg"}}}},"name":{"category":"k","identifier":""},"commands":[{"details":{"command_kind":{"command":{"RemoteCommand":{"action_digest":"d3:1","cache_hit":true,"cache_hit_type":1}}}}}]}}}}}}
+    \\{"Event":{"data":{"SpanEnd":{"data":{"ActionExecution":{"key":{"owner":{"TargetLabel":{"label":{"package":"komira//x","name":"y"},"configuration":{"full_name":"cfg"}}}},"name":{"category":"k","identifier":"i"},"commands":[{"details":{"command_kind":{"command":{"RemoteCommand":{"action_digest":"d4:1","cache_hit":true}}}}},{"details":{"command_kind":{"command":{"RemoteCommand":{"action_digest":"d5:1","cache_hit":false}}}}},{"details":{"command_kind":{"command":{"RemoteCommand":{"action_digest":"d6:1","cache_hit_type":9}}}}}]}}}}}}
+    \\{"Event":{"data":{"SpanEnd":{"data":{"ActionExecution":{"key":{"owner":{"AnonTarget":{"name":"z"}}},"name":{"category":"k","identifier":"i"},"commands":[{"details":{"command_kind":{"command":{"LocalCommand":{"argv":["mojo"]}}}}},{"details":{"command_kind":{"command":{"OmittedLocalCommand":{}}}}},{"details":{"command_kind":{"command":{"WorkerCommand":{}}}}},{"details":{"command_kind":{"command":{"WorkerInitCommand":{}}}}},{"details":{"command_kind":{"command":{"FutureCommand":{}}}}}]}}}}}}
+    \\{"Event":{"data":{"SpanEnd":{"data":{"ActionExecution":{"key":{"owner":null},"name":{"category":"k","identifier":"i"},"commands":[{"details":{"command_kind":{"command":{"LocalCommand":{}}}}}]}}}}}}
+    \\{"Event":{"data":{"SpanEnd":{"data":{"ActionExecution":{"key":{"owner":{}},"name":{"category":"k","identifier":"i"},"commands":[{"details":{"command_kind":{"command":{"LocalCommand":{}}}}}]}}}}}}
+    \\{"Event":{"data":{"SpanEnd":{"data":{"Load":{"note":"the stderr of an ActionExecution"}}}}}}
+;
+
+test "the event log: what-ran's executor for every kind of command, and the owner of an action no target owns" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    var why: []const u8 = "";
+    const rows = try lib.eventlog.whatRan(arena.allocator(), EVENTLOG_KINDS, &why);
+    try t.expectEqualStrings(
+        "build\tkomira//x:y (cfg) (k i)\tre_served_from_cache\td1:1\n" ++
+            "build\tkomira//x:y (cfg) (k i)\tre_deduplicated\td2:1\n" ++
+            "build\tkomira//x:y (cfg) (k)\tre_dep_file_cache\td3:1\n" ++
+            "build\tkomira//x:y (cfg) (k i)\tcache\td4:1\n" ++
+            "build\tkomira//x:y (cfg) (k i)\tre\td5:1\n" ++
+            "build\tkomira//x:y (cfg) (k i)\tre\td6:1\n" ++
+            "build\t(AnonTarget) (k i)\tlocal\t\n" ++
+            "build\t(AnonTarget) (k i)\tlocal\t\n" ++
+            "build\t(AnonTarget) (k i)\tworker\t\n" ++
+            "build\t(AnonTarget) (k i)\tworker_init\t\n" ++
+            "build\t(AnonTarget) (k i)\tFutureCommand\t\n" ++
+            "build\t(no owner) (k i)\tlocal\t\n" ++
+            "build\t(no owner) (k i)\tlocal\t\n",
+        rows,
+    );
+    // what-ran's readers take only `re` and `cache` for the farm
+    // (whatran.zig): every other executor is counted as not on the farm.
+    const v = lib.whatran.read(rows);
+    try t.expectEqual(@as(usize, 13), v.actions);
+    try t.expectEqual(@as(usize, 10), v.locals);
+}
+
+test "the event log: an action's end that cannot be read fails, naming its line" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var why: []const u8 = "";
+    try t.expectError(error.EventLog, lib.eventlog.whatRan(a, "{}\n{\"Event\":{\"data\":{\"SpanEnd\":{\"data\":{\"ActionExecution\":", &why));
+    try t.expectEqualStrings("line 2 of the event log is not JSON", why);
+    const ends = [_][]const u8{
+        // No name.
+        "{\"Event\":{\"data\":{\"SpanEnd\":{\"data\":{\"ActionExecution\":{\"commands\":[]}}}}}}",
+        // No commands, and commands that are not a list.
+        "{\"Event\":{\"data\":{\"SpanEnd\":{\"data\":{\"ActionExecution\":{\"name\":{\"category\":\"k\"}}}}}}}",
+        "{\"Event\":{\"data\":{\"SpanEnd\":{\"data\":{\"ActionExecution\":{\"name\":{\"category\":\"k\"},\"commands\":{}}}}}}}",
+        // A command of two kinds, of none, and of a kind that is no object.
+        "{\"Event\":{\"data\":{\"SpanEnd\":{\"data\":{\"ActionExecution\":{\"name\":{\"category\":\"k\"},\"commands\":[{\"details\":{\"command_kind\":{\"command\":{\"LocalCommand\":{},\"RemoteCommand\":{}}}}}]}}}}}}",
+        "{\"Event\":{\"data\":{\"SpanEnd\":{\"data\":{\"ActionExecution\":{\"name\":{\"category\":\"k\"},\"commands\":[{\"details\":{\"command_kind\":{\"command\":{}}}}]}}}}}}",
+        "{\"Event\":{\"data\":{\"SpanEnd\":{\"data\":{\"ActionExecution\":{\"name\":{\"category\":\"k\"},\"commands\":[{\"details\":{\"command_kind\":{\"command\":\"LocalCommand\"}}}]}}}}}}",
+    };
+    for (ends) |e| {
+        why = "";
+        try t.expectError(error.EventLog, lib.eventlog.whatRan(a, try std.mem.concat(a, u8, &.{ "{}\n{}\n", e }), &why));
+        try t.expectEqualStrings("line 3 of the event log ends an action with no name or commands", why);
+    }
+    // A command that errored before it had a kind (no `command_kind`, or a
+    // null one) is no row, and the read goes on to the next action.
+    why = "";
+    const errored =
+        "{\"Event\":{\"data\":{\"SpanEnd\":{\"data\":{\"ActionExecution\":{\"name\":{\"category\":\"k\"},\"commands\":[{\"details\":{}},{\"details\":{\"command_kind\":null}},{\"details\":{\"command_kind\":{\"command\":null}}}]}}}}}}\n" ++
+        "{\"Event\":{\"data\":{\"SpanEnd\":{\"data\":{\"ActionExecution\":{\"name\":{\"category\":\"k\"},\"commands\":[{\"details\":{\"command_kind\":{\"command\":{\"LocalCommand\":{}}}}}]}}}}}}\n";
+    try t.expectEqualStrings("build\t(no owner) (k)\tlocal\t\n", try lib.eventlog.whatRan(a, errored, &why));
+    try t.expectEqualStrings("", why);
+}
+
 test "a refusal passes only when the command failed with the exact text" {
     const want = "pointer_lint tests//negative/pointer_lint:no_tree: name the files in exactly one of `tree` and `files`";
     try t.expectEqual(lib.refusals.Verdict.refused, lib.refusals.verdict(false, "", "Caused by:\n  " ++ want ++ "\n", want, &.{}));
@@ -207,6 +393,116 @@ test "the runner's argv: isolation dir in the checkout, the inner key before `--
     try t.expect(lib.text.eqlLists(&.{ "/b/buck2", "kill" }, kill));
     const plain = try lib.runner.argv(a, "/b/buck2", "selftest_x", &.{ "audit", "providers", "//a:b" }, .{});
     try t.expect(lib.text.eqlLists(&.{ "/b/buck2", "--isolation-dir", "selftest_x", "audit", "providers", "//a:b", "-c", "komira_selftest.inner=true" }, plain));
+}
+
+const CONSUMER =
+    \\# A comment naming [external_cell_komira], git_origin = and commit_hash = in prose.
+    \\[cells]
+    \\  app = .
+    \\  komira = komira-ext
+    \\
+    \\[external_cells]
+    \\  prelude = bundled
+    \\  komira = git
+    \\
+    \\[external_cell_komira]
+    \\  git_origin = https://github.com/komira-ai/komira.git
+    \\  commit_hash = 0000000000000000000000000000000000000000
+    \\
+    \\[buildfile]
+    \\  name = BUCK
+    \\
+;
+
+const KOMIRA = lib.consumer.Pin{ .origin = "file:///s/snap", .commit = "1111111111111111111111111111111111111111" };
+const BUILDRULES = lib.consumer.Pin{ .origin = "https://github.com/komira-ai/buildrules.git", .commit = "2222222222222222222222222222222222222222" };
+
+test "a consumer's configuration: komira from the snapshot at its commit, the buildrules cell added at its pin" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    var why: []const u8 = "";
+    const got = (try lib.consumer.config(arena.allocator(), CONSUMER, KOMIRA, BUILDRULES, &why)).?;
+    try t.expectEqualStrings(
+        \\# A comment naming [external_cell_komira], git_origin = and commit_hash = in prose.
+        \\[cells]
+        \\  app = .
+        \\  komira = komira-ext
+        \\  buildrules = buildrules-ext
+        \\
+        \\[external_cells]
+        \\  prelude = bundled
+        \\  komira = git
+        \\  buildrules = git
+        \\
+        \\[external_cell_komira]
+        \\  git_origin = file:///s/snap
+        \\  commit_hash = 1111111111111111111111111111111111111111
+        \\
+        \\[buildfile]
+        \\  name = BUCK
+        \\
+        \\[external_cell_buildrules]
+        \\  git_origin = https://github.com/komira-ai/buildrules.git
+        \\  commit_hash = 2222222222222222222222222222222222222222
+        \\
+    , got);
+    try t.expectEqualStrings("", why);
+}
+
+test "a consumer's configuration: a template that declares buildrules keeps its own pin" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const template = CONSUMER ++ "\n[external_cell_buildrules]\n  git_origin = https://example.invalid/b.git\n  commit_hash = 3333333333333333333333333333333333333333\n";
+    var why: []const u8 = "";
+    const got = (try lib.consumer.config(a, template, KOMIRA, BUILDRULES, &why)).?;
+    const pinned = (try lib.consumer.pin(a, got, "buildrules")).?;
+    try t.expectEqualStrings("https://example.invalid/b.git", pinned.origin);
+    try t.expectEqualStrings("3333333333333333333333333333333333333333", pinned.commit);
+    try t.expect(std.mem.indexOf(u8, got, "buildrules-ext") == null);
+    try t.expectEqualStrings("1111111111111111111111111111111111111111", (try lib.consumer.pin(a, got, "komira")).?.commit);
+}
+
+test "a consumer's configuration: a template without a line it edits, or with one twice, is refused, naming the line" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var why: []const u8 = "";
+    const no_cell = try std.mem.replaceOwned(u8, a, CONSUMER, "  komira = komira-ext\n", "  komira = third_party/komira\n");
+    try t.expect((try lib.consumer.config(a, no_cell, KOMIRA, BUILDRULES, &why)) == null);
+    try t.expectEqualStrings("the template has 0 lines `  komira = komira-ext` in [cells], not one: tools/build/consumer.buckconfig no longer has the lines this check edits", why);
+    const twice = try std.mem.replaceOwned(u8, a, CONSUMER, "  komira = git\n", "  komira = git\n  komira = git\n");
+    try t.expect((try lib.consumer.config(a, twice, KOMIRA, BUILDRULES, &why)) == null);
+    try t.expectEqualStrings("the template has 2 lines `  komira = git` in [external_cells], not one: tools/build/consumer.buckconfig no longer has the lines this check edits", why);
+    const no_commit = try std.mem.replaceOwned(u8, a, CONSUMER, "  commit_hash = 0000000000000000000000000000000000000000\n", "");
+    try t.expect((try lib.consumer.config(a, no_commit, KOMIRA, BUILDRULES, &why)) == null);
+    try t.expectEqualStrings("the template has 0 lines `commit_hash` in [external_cell_komira], not one: tools/build/consumer.buckconfig no longer has the lines this check edits", why);
+    // The cell line outside [cells] is not the one it edits.
+    const moved = try std.mem.replaceOwned(u8, a, CONSUMER, "[cells]\n  app = .\n  komira = komira-ext\n", "[cells]\n  app = .\n\n[other]\n  komira = komira-ext\n");
+    try t.expect((try lib.consumer.config(a, moved, KOMIRA, BUILDRULES, &why)) == null);
+    try t.expectEqualStrings("the template has 0 lines `  komira = komira-ext` in [cells], not one: tools/build/consumer.buckconfig no longer has the lines this check edits", why);
+}
+
+test "the pin of an external cell: comments between its keys, never another section's keys" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const root =
+        \\[external_cell_buildrules]
+        \\  git_origin = https://github.com/komira-ai/buildrules.git
+        \\  # The commit of buildrules main that carries ...
+        \\  commit_hash = ee72edced9cae17fb1c042ae99d52c7a95f37c7a
+        \\
+        \\[external_cell_other]
+        \\  git_origin = https://example.invalid/o.git
+        \\
+    ;
+    const p = (try lib.consumer.pin(a, root, "buildrules")).?;
+    try t.expectEqualStrings("https://github.com/komira-ai/buildrules.git", p.origin);
+    try t.expectEqualStrings("ee72edced9cae17fb1c042ae99d52c7a95f37c7a", p.commit);
+    // A section with no commit, and a section that is not there.
+    try t.expect((try lib.consumer.pin(a, root, "other")) == null);
+    try t.expect((try lib.consumer.pin(a, root, "komira")) == null);
 }
 
 test "a report that asserted nothing is red; one failure is red" {

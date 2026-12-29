@@ -7,13 +7,16 @@ nothing in that time. Signing and verification are `jose`'s.
 
 ## The claim
 
-`IdentityClaim.for_user(issuer=, subject=, org=, audience=, iat=)` and
-`IdentityClaim.for_service(...)` build the claims, exactly these seven, in
-this order: `iss`, `sub`, `sub_kind` (`user` or `service`), `aud`, `org`,
-`iat`, `exp`. `sub`, `aud` and `org` are `Uuid`s, written hyphenated and
-lower case; `iat` and `exp` are seconds since the epoch.
+`IdentityClaim.for_user(issuer=, subject=, org=, audience=, iat=)`,
+`IdentityClaim.for_service(...)` and `IdentityClaim.for_agent(...)` build
+the claims, exactly these seven, in this order: `iss`, `sub`, `sub_kind`
+(`user`, `service` or `agent`), `aud`, `org`, `iat`, `exp`. An agent is its
+own principal: its `sub` is the agent's id, never the person who started
+it, and its claim is a person's in every member but `sub_kind`. `sub`,
+`aud` and `org` are `Uuid`s, written hyphenated and lower case; `iat` and
+`exp` are seconds since the epoch.
 
-- `exp = iat + 300` is computed inside the two constructors; neither takes a
+- `exp = iat + 300` is computed inside the three constructors; none takes a
   lifetime.
 - The units guard: an `iat` of 0 or less, or of `100000000000` or more, is
   refused. A time in microseconds would otherwise give an `exp` far in the
@@ -57,7 +60,12 @@ raises naming the first check that refused the token:
   refused at `exp` (`exp <= now`, no leeway), when `iat` is after `now`, and
   when `exp - iat` is above 300 s;
 - `sub` and `org` must be hyphenated lower-case UUIDs and `sub_kind`
-  exactly `user` or `service`.
+  exactly `user`, `service` or `agent`.
+
+The verified claim's `subject_kind()` is `SubjectKind.user()`,
+`.service()` or `.agent()`. An app that keeps an operation for people
+refuses any other kind from the claim alone, before it asks anything live;
+the agent example below does that.
 
 Other members of the payload are ignored. jose's refusals raise
 `JoseError: <fixed text>`, this package's `IdentityTokenError: <fixed
@@ -186,4 +194,62 @@ var verifier = IdentityTokenVerifier(
 var claim = verifier.verify(second, now + 240)
 assert_true(claim.subject() == caller)
 assert_true(claim.subject_kind() == SubjectKind.service())
+```
+
+An agent's token is minted and verified like a person's. The verified claim
+says it is an agent, so an app that keeps an operation for people refuses
+it from the claim alone, before it asks anything live.
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from identity_token import (
+    IdentityClaim,
+    IdentityTokenVerifier,
+    SubjectKind,
+    identity_keyring,
+    identity_signer,
+    mint_identity_token,
+)
+from jwks import parse_jwk_set
+from secret_store import SecretValue
+from uuid.uuid import from_hyphenated
+
+var d = List[UInt8](length=32, fill=UInt8(0))
+d[31] = UInt8(0x42)
+var now: Int64 = 1800000000
+var ring = identity_keyring(publish_lead_s=300, now=now - 300)
+var signer = identity_signer(SecretValue(Span(d)))
+var kid = signer.kid()
+ring.rotate(signer^, now - 300)
+_ = ring.render_jwks(now - 300)
+ring.promote(kid, now)
+
+var agent = from_hyphenated("0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60e5")
+var org = from_hyphenated("0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60b2")
+var app = from_hyphenated("0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60c3")
+var token = mint_identity_token(
+    ring,
+    IdentityClaim.for_agent(
+        issuer="https://login.example.com",
+        subject=agent,
+        org=org,
+        audience=app,
+        iat=now,
+    ),
+    now,
+)
+var verifier = IdentityTokenVerifier(
+    parse_jwk_set(ring.render_jwks(now)),
+    issuer="https://login.example.com",
+    audience=app,
+)
+var caller = verifier.verify(token, now)
+assert_true(caller.subject() == agent)
+assert_true(caller.subject_kind() == SubjectKind.agent())
+
+# An approval is for people: anything but a user is refused here.
+var approval = String("allowed")
+if caller.subject_kind() != SubjectKind.user():
+    approval = String("refused: approvals are for people")
+assert_equal(approval, "refused: approvals are for people")
 ```

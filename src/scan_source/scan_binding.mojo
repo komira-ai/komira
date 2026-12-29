@@ -375,6 +375,20 @@ struct ScanBinding(Copyable, Movable, Deinitable):
     binding's `bid=` value, i.e. exactly the silent plan-cache-key drift that
     must not happen."""
 
+    var credential: String
+    """The NAME of the credential a session sealed for this source, or the empty
+    string for a source that needs none (a local file). Never a value: the
+    plan carries the name and the session reveals the secret when it reads.
+
+    ⚠ FOLDED INTO `identity_hash()` AND SHOWN BY `render()` ONLY WHEN IT IS NOT
+    EMPTY. Two scans of one location under two credential names read as two
+    users and must not share a cached plan or a cached result, so a name moves
+    the identity. An empty name moves nothing, so every binding that existed
+    before this field keeps its `bid=` and its text. NOT folded into
+    `fingerprint` or `structural_id`: those are the kind's own folds over its
+    params, which a non-Mojo author mirrors (`db_binding_fingerprint`), and the
+    name lives beside them on the wire (`WireScanBinding.access.credential`)."""
+
     var handle: Int
     """Registry slot, or SCAN_HANDLE_UNBOUND."""
 
@@ -401,6 +415,7 @@ struct ScanBinding(Copyable, Movable, Deinitable):
         registry_epoch: UInt64 = SCAN_EPOCH_NONE,
         var stats: Optional[TableStats] = None,
         var pushdown_extra_cols: List[String] = List[String](),
+        var credential: String = String(),
     ):
         self.kind_id = kind_id
         self.kind_name = kind_name^
@@ -416,6 +431,7 @@ struct ScanBinding(Copyable, Movable, Deinitable):
         self.pushdown_extra_cols = pushdown_extra_cols^
         self.orientation = orientation
         self.legacy_source_type = legacy_source_type
+        self.credential = credential^
         self.handle = handle
         self.registry_epoch = registry_epoch
 
@@ -442,6 +458,7 @@ struct ScanBinding(Copyable, Movable, Deinitable):
             registry_epoch=self.registry_epoch,
             stats=stats_copy^,
             pushdown_extra_cols=self.pushdown_extra_cols.copy(),
+            credential=String(self.credential),
         )
 
     # =========================================================================
@@ -475,7 +492,8 @@ struct ScanBinding(Copyable, Movable, Deinitable):
     def identity_hash(self) -> UInt64:
         """FORWARD-LOOKING identity fold, for kinds with no legacy fingerprint
         to preserve. Includes `snapshot_token` IFF policy == PINNED — that one
-        conditional is the whole of the identity/freshness split."""
+        conditional is the whole of the identity/freshness split — and the
+        `credential` name IFF it is not empty."""
         var h = param_hash_combine(UInt64(0xCBF29CE484222325), UInt64(self.kind_id))
         h = param_hash_string(self.kind_name, h)
         h = param_hash_string(self.name, h)
@@ -485,6 +503,8 @@ struct ScanBinding(Copyable, Movable, Deinitable):
         h = param_hash_combine(h, UInt64(self.orientation))
         if self.snapshot_policy == SNAPSHOT_PINNED:
             h = param_hash_combine(h, self.snapshot_token)
+        if self.credential.byte_length() > 0:
+            h = param_hash_string(self.credential, h)
         return h
 
     def render(self) -> String:
@@ -497,6 +517,9 @@ struct ScanBinding(Copyable, Movable, Deinitable):
             out += String(", ")
             out += self.params.render()
         out += String(")")
+        if self.credential.byte_length() > 0:
+            out += String(" credential=")
+            out += self.credential
         return out^
 
     def is_bound(self) -> Bool:

@@ -1,0 +1,13 @@
+region
+east
+north
+west
+NULL
+regions
+3
+customer	region
+Ana	east
+Bo	west
+Cy	north
+Di	NULL
+["east","north","west",null]

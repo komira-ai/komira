@@ -18,9 +18,10 @@ The package root re-exports nothing; import each name from its module:
   `CopyableSharedAlignedBuffer[K]`, the same buffer made `Copyable` (a copy
   is a reference-count increment).
 - `byte_buffer.memory_region`, `heap_region`, `mmap_region`: the
-  `MemoryRegion` trait (what keeps a buffer's bytes alive) and its two
+  `MemoryRegion` trait (what keeps a buffer's bytes alive) and two of its
   conformers: `HeapRegion` owns a `List[UInt8]`; `MmapRegion.open_readonly`
-  maps a file read-only and private and unmaps it when dropped.
+  maps a file read-only and private and unmaps it when dropped. The third,
+  `PooledRegion`, is in `buffer_pool`.
 - `byte_buffer.byte_view`: `ByteView[origin]`, a borrowed byte range tied to
   its owner's lifetime, with little-endian reads (and, on a mutable view,
   writes), `sub` and `split_at`.
@@ -31,6 +32,13 @@ The package root re-exports nothing; import each name from its module:
   bytes).
 - `byte_buffer.aligned_buffer_trait`: `AlignedBufferTrait`, the read, write
   and view methods both aligned buffers share.
+- `byte_buffer.buffer_pool`: `BufferPool`, a fixed number of fixed-size
+  buffers (a multiple of 64 bytes each) in one anonymous mapping, made when
+  the pool is made and never grown. `lease()` gives a free buffer as a
+  `SharedAlignedBuffer[PooledRegion]`, or `None` when every buffer is out;
+  the buffer goes back when the last of its shares drops. Leases may be
+  taken and dropped on any thread, and a lease keeps the mapping alive
+  after its pool is dropped.
 - `byte_buffer.file_identity`: `FileIdentity`, what `stat(2)` says about
   a path (size, mtime, inode, device), to tell whether a cached file changed.
 - `byte_buffer.hugepage_span`: the opt-in transparent-hugepage advice for
@@ -43,112 +51,164 @@ Write little-endian values into an aligned buffer, read them back through a
 view, then share an 8-byte window of it without copying. A range outside the
 buffer is refused:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from byte_buffer.heap_region import HeapRegion
 from byte_buffer.owned_aligned_buffer import OwnedAlignedBuffer
 from byte_buffer.shared_aligned_buffer import SharedAlignedBuffer
 
-var buf = OwnedAlignedBuffer(100)
-assert_equal(buf.len(), 100)
-assert_equal(buf.capacity(), 128)  # rounded up to a multiple of 64
-assert_true(buf.is_aligned())
-buf.set_length(16)
-buf.write_u32_le_at(0, 0x04030201)
-buf.write_i64_le_at(8, -2)
-assert_equal(buf.read_u8_at(0), 0x01)  # little-endian: low byte first
 
-var view = buf.view_ro()
-assert_equal(view.len(), 16)
-assert_equal(view.sub(0, 4).read_u32_le_at(0), 0x04030201)
-assert_equal(view.read_i64_le_at(8), -2)
+def main() raises:
+    var buf = OwnedAlignedBuffer(100)
+    assert_equal(buf.len(), 100)
+    assert_equal(buf.capacity(), 128)  # rounded up to a multiple of 64
+    assert_true(buf.is_aligned())
+    buf.set_length(16)
+    buf.write_u32_le_at(0, 0x04030201)
+    buf.write_i64_le_at(8, -2)
+    assert_equal(buf.read_u8_at(0), 0x01)  # little-endian: low byte first
 
-var shared = SharedAlignedBuffer[HeapRegion].from_owned(buf^)
-var window = shared.share_range_as[HeapRegion](8, 8)
-assert_equal(window.len(), 8)
-assert_equal(window.read_i64_le_at(0), -2)  # the same bytes, no copy
+    var view = buf.view_ro()
+    assert_equal(view.len(), 16)
+    assert_equal(view.sub(0, 4).read_u32_le_at(0), 0x04030201)
+    assert_equal(view.read_i64_le_at(8), -2)
 
-var message = String()
-try:
-    _ = shared.share_range_as[HeapRegion](12, 8)
-except e:
-    message = String(e)
-assert_equal(message, "SharedAlignedBuffer.share_range_as: range [12, 20) exceeds buffer length 16")
+    var shared = SharedAlignedBuffer[HeapRegion].from_owned(buf^)
+    var window = shared.share_range_as[HeapRegion](8, 8)
+    assert_equal(window.len(), 8)
+    assert_equal(window.read_i64_le_at(0), -2)  # the same bytes, no copy
+
+    var message = String()
+    try:
+        _ = shared.share_range_as[HeapRegion](12, 8)
+    except e:
+        message = String(e)
+    assert_equal(message, "SharedAlignedBuffer.share_range_as: range [12, 20) exceeds buffer length 16")
 ```
 
 Encode varints and read them back with a cursor:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from byte_buffer.byte_buffer import ByteBuffer, write_uleb128
 
-var bytes = List[UInt8]()
-write_uleb128(300, bytes)
-assert_equal(bytes, [UInt8(0xAC), UInt8(0x02)])
-write_uleb128(5, bytes)  # zigzag of -3
-bytes.append(0x2A)
 
-var cursor = ByteBuffer(bytes^)
-assert_equal(cursor.read_uleb128(), 300)
-assert_equal(cursor.read_zigzag_varint(), -3)
-assert_equal(cursor.remaining(), 1)
-assert_equal(cursor.read_byte(), 0x2A)
-assert_true(cursor.is_empty())
+def main() raises:
+    var bytes = List[UInt8]()
+    write_uleb128(300, bytes)
+    assert_equal(bytes, [UInt8(0xAC), UInt8(0x02)])
+    write_uleb128(5, bytes)  # zigzag of -3
+    bytes.append(0x2A)
 
-var message = String()
-try:
-    _ = cursor.read_byte()
-except e:
-    message = String(e)
-assert_equal(message, "ByteBuffer: read_byte past end of buffer")
+    var cursor = ByteBuffer(bytes^)
+    assert_equal(cursor.read_uleb128(), 300)
+    assert_equal(cursor.read_zigzag_varint(), -3)
+    assert_equal(cursor.remaining(), 1)
+    assert_equal(cursor.read_byte(), 0x2A)
+    assert_true(cursor.is_empty())
+
+    var message = String()
+    try:
+        _ = cursor.read_byte()
+    except e:
+        message = String(e)
+    assert_equal(message, "ByteBuffer: read_byte past end of buffer")
+```
+
+Lease buffers from a fixed pool. An empty pool answers `None`; a buffer
+goes back when the last of its shares drops, and the pool maps its size
+once, at start:
+
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
+from byte_buffer.buffer_pool import BufferPool, PooledRegion
+from libc.anonymous_map import AnonymousMap
+
+
+def main() raises:
+    var before = AnonymousMap.mapped_bytes()
+    var pool = BufferPool(buffer_size=4096, count=2)
+    assert_equal(AnonymousMap.mapped_bytes(), before + 2 * 4096)
+
+    var first = pool.lease()
+    var second = pool.lease()
+    assert_true(Bool(first) and Bool(second))
+    var a = first.take()
+    assert_false(Bool(pool.lease()))  # every buffer is out: wait, do not allocate
+
+    a.write_u32_le_at(0, 0xC0FFEE)
+    var half = a.share_range_as[PooledRegion](0, 2048)
+    _ = a^
+    assert_false(Bool(pool.lease()))  # `half` still shares the buffer
+    assert_equal(half.read_u32_le_at(0), 0xC0FFEE)
+    _ = half^
+
+    var again = pool.lease()  # the last share returned it
+    assert_true(Bool(again))
+    var c = again.take()
+    assert_equal(c.len(), 4096)
+    assert_true(c.is_aligned())
+    assert_equal(AnonymousMap.mapped_bytes(), before + 2 * 4096)  # never more
+    _ = c^
+    _ = second^
+    _ = pool^
+    assert_equal(AnonymousMap.mapped_bytes(), before)  # gone with the last of them
 ```
 
 Map a file read-only and read it in place; then `FileIdentity` tells that a
 rewrite changed the file. The example works in a temporary directory it
 removes even if a step fails:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from std.os import remove, rmdir
 from std.os.path import exists
 from std.tempfile import mkdtemp
 from byte_buffer.file_identity import FileIdentity
 from byte_buffer.mmap_region import MmapRegion
 
-var dir = mkdtemp()
-var path = dir + "/mapped.txt"
-try:
-    with open(path, "w") as f:
-        f.write("komira!")
 
-    var region = MmapRegion.open_readonly(path)
-    var view = region.data()
-    assert_equal(view.len(), 7)
-    assert_equal(view.read_u8_at(0), UInt8(ord("k")))
-    assert_equal(String(from_utf8=view.into_span()), "komira!")
-    _ = region^  # unmapped here
+def main() raises:
+    var dir = mkdtemp()
+    var path = dir + "/mapped.txt"
+    try:
+        with open(path, "w") as f:
+            f.write("komira!")
 
-    var before = FileIdentity.stat_path(path)
-    assert_true(before.same_file_as(FileIdentity.stat_path(path)))
-    with open(path, "w") as f:
-        f.write("komira, rewritten")
-    assert_false(before.same_file_as(FileIdentity.stat_path(path)))  # the size changed
-    remove(path)
-    assert_false(FileIdentity.stat_path(path).valid)  # gone
-finally:
-    if exists(path):
+        var region = MmapRegion.open_readonly(path)
+        var view = region.data()
+        assert_equal(view.len(), 7)
+        assert_equal(view.read_u8_at(0), UInt8(ord("k")))
+        assert_equal(String(from_utf8=view.into_span()), "komira!")
+        _ = region^  # unmapped here
+
+        var before = FileIdentity.stat_path(path)
+        assert_true(before.same_file_as(FileIdentity.stat_path(path)))
+        with open(path, "w") as f:
+            f.write("komira, rewritten")
+        assert_false(before.same_file_as(FileIdentity.stat_path(path)))  # the size changed
         remove(path)
-    rmdir(dir)
+        assert_false(FileIdentity.stat_path(path).valid)  # gone
+    finally:
+        if exists(path):
+            remove(path)
+        rmdir(dir)
 ```
 
 ## Build files
 
 This package is built with buildrules' `mojo_package` and packaged for mopm as `byte_buffer`, version 0.1.0
-(`mopm.toml`). The library is `src/byte_buffer/`, its tests are `tests/`. It depends on three packages, sibling
-directories (`[dependencies]` of `mopm.toml`): `host_probe`, `libc` and `simd_ops`, each as `{ path =
-"../<name>", version = "0.1" }`. The `.conda` of this package records `mojo-komira-ai.host_probe >=0.1,<0.2`,
-`mojo-komira-ai.libc >=0.1,<0.2` and `mojo-komira-ai.simd_ops >=0.1,<0.2` as dependencies and holds none of their files:
-installing `byte_buffer` installs them with it. `libc` links a C shim of its own, and a dependent's link
+(`mopm.toml`). The library is `src/byte_buffer/`, its tests are `tests/`. It depends on these packages, sibling
+directories (`[dependencies]` of `mopm.toml`), each as `{ path = "../<name>", version = "0.1" }`:
+
+- `atomic_alias`
+- `host_probe`
+- `libc`
+- `simd_ops`
+
+The `.conda` of this package records each of them as a dependency, `mojo-komira-ai.<name> >=0.1,<0.2`, and holds
+none of their files: installing `byte_buffer` installs them with it. The tests also use `fork_join`
+(`[dev-dependencies]`), which the library does not. `libc` links a C shim of its own, and a dependent's link
 takes it from the closure; this package owns no C. The files that are not sources:
 
 | file | what |
@@ -158,9 +218,9 @@ takes it from the closure; this package owns no C. The files that are not source
 | `mopm-toolchain.toml` | the exact mopm and Mojo versions the build uses (written by hand) |
 | `buildrules.mojo.lock.bzl`, `buildrules.mojo.bzl` | written by `buildrules mojo sync` from the files above and from the manifests of the siblings; `buildrules mojo check` fails when they are stale |
 
-`:lib` is the library file, built from the `:lib` of the three siblings, and exists only once every test of `tests/`
-has passed. After any change to a source, a test, a manifest of this package or of a sibling, run
-`buildrules mojo sync` with all four packages staged, commit what it writes, and build
+`:lib` is the library file, built from the `:lib` of the siblings it depends on, and exists only once every test of
+`tests/` has passed. After any change to a source, a test, a manifest of this package or of a sibling, run
+`buildrules mojo sync` with this package and its siblings staged, commit what it writes, and build
 `komira//src/byte_buffer:lib` on the farm.
 
 `:conda` is buildrules' `mojo_conda` over `:lib`: the `.conda` of the mopm package

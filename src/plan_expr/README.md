@@ -66,6 +66,31 @@ assert_false(Bool(rows.alias_name))
 assert_equal(String(rows), "COUNT(*)")
 ```
 
+The median, and a quartile whose fraction is a FLOAT64 literal in its second
+slot:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from plan_expr.agg_expr import (
+    AGG_MEDIAN,
+    AGG_QUANTILE_CONT,
+    median,
+    quantile_cont,
+)
+from plan_expr.col_expr import col
+
+var mid = median(col("price"))
+assert_equal(Int(mid.func), Int(AGG_MEDIAN))
+
+var q1 = quantile_cont(col("price"), 0.25).alias("q1")
+assert_equal(Int(q1.func), Int(AGG_QUANTILE_CONT))
+assert_equal(q1.child1.value().literal_value().float_val, 0.25)
+assert_equal(
+    String(q1),
+    'QUANTILE_CONT(ColRef(price), Literal(ScalarValue(float64, 0.25))).alias("q1")',
+)
+```
+
 Scalar values compare by type and value, and a NULL is its own kind:
 
 <!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
