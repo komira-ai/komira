@@ -24,8 +24,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #                           kind and the fixed aps, the device token and path
 #                           checks, the topic checks.
 #   test_apns_provider      the provider over a real KernelTcpConnector against
-#                           a fake APNs on 127.0.0.1, on a caller's reactor: every request's path and
-#                           headers, each answer's outcome, the token reused
+#                           a fake APNs on 127.0.0.1, on a caller's reactor:
+#                           every request's path and headers, each answer's
+#                           outcome, the token reused
 #                           under 50 minutes and signed again at 50 and after
 #                           the clock went back, a registry fan-out, a closed
 #                           port TRANSIENT; the configuration refusals; serves

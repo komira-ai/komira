@@ -49,7 +49,10 @@
 #       that is not a bundle id is refused when the provider is built; the
 #       endpoints' hosts, ports and schemes; port 0 refused.
 #   test_serves_only_apns
-#       `apns`, and not `fcm`, `webpush`, `wns`, `APNS` or the empty name.
+#       `apns`, and not `fcm`, `webpush`, `wns`, `APNS` or the empty name,
+#       for the provider and for it bound to a reactor (`on_reactor`); the
+#       bound provider answers DEAD for a token that is not hex and sends
+#       nothing (its endpoint is a closed port, which would be TRANSIENT).
 #   test_system_clock_reads_the_wall_clock
 #       `SystemApnsClock` reads between two reads of `clock.now_unix_ms`.
 #   test_send_from_a_work_stealing_task
@@ -619,6 +622,26 @@ def test_serves_only_apns() raises:
     assert_false(provider.serves(DeviceTransport(String("APNS"))))
     assert_false(provider.serves(DeviceTransport(String(""))))
 
+    var rt = _blocking_runtime()
+    var nowhere = _Provider(
+        _http(),
+        _key(),
+        String(_TOPIC),
+        ApnsEndpoint.loopback_plaintext(_closed_port()),
+        _MovableClock(_T),
+    )
+    var bound = nowhere^.on_reactor[_Rt](rt.reactor())
+    assert_true(bound.serves(DeviceTransport.apns()))
+    assert_false(bound.serves(DeviceTransport.fcm()))
+    assert_false(bound.serves(DeviceTransport.webpush()))
+    assert_false(bound.serves(DeviceTransport.wns()))
+    assert_false(bound.serves(DeviceTransport(String("APNS"))))
+    assert_false(bound.serves(DeviceTransport(String(""))))
+    var o = bound.send_one(
+        _apns(String("not-hex")), String("evt-0001"), String("job.failed")
+    )
+    assert_equal(o.name(), "dead", "a token that is not hex, bound")
+
 
 def test_system_clock_reads_the_wall_clock() raises:
     var clock = SystemApnsClock()
@@ -636,7 +659,10 @@ def test_system_clock_reads_the_wall_clock() raises:
 def _task_reactor() raises -> Reactor[NoopSink]:
     """A reactor the task owns and passes to the send. The worker's own
     runtime refuses a `BlockingRuntime` on its thread; a reactor is not a
-    runtime."""
+    runtime. http_client's `send_buffered` takes a per-core `Reactor`, not
+    the task's share of the shared reactor, so the send blocks this worker
+    on this reactor until the answer comes: the test shows the provider
+    starts no runtime, not that the send parks the task."""
     comptime if CompilationTarget.is_macos():
         return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
     else:
