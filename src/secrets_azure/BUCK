@@ -20,6 +20,9 @@ mojo_library(
         "//src/retry:retry",
         "//src/secret_store:secret_store",
     ],
-    test_srcs = ["tests/test_azure_key_vault_store.mojo"],
+    test_srcs = [
+        "tests/test_azure_key_vault_store.mojo",
+        "tests/test_key_vault_on_work_stealing.mojo",
+    ],
     visibility = ["PUBLIC"],
 )
