@@ -24,8 +24,11 @@
 #        is an IP literal when it is a dotted quad, or an IPv6 address in
 #        a text form of RFC 4291 §2.2 (hex groups, at most one `::`, the
 #        last 32 bits optionally a dotted quad), with no brackets and no
-#        zone.
-#   3. If no SAN extension at all, fall back to subject CN (2.5.4.3).
+#        zone. An IP literal is compared with these entries only, never
+#        with a dNSName or the CN (RFC 6125 §6.2.1); a host name is never
+#        compared with them.
+#   3. If no SAN extension at all, fall back to subject CN (2.5.4.3) for a
+#      host name.
 #      Modern best-practice has deprecated CN-as-hostname, but RFC 6125
 #      §6.4.4 still allows it. There is no stricter mode that refuses the
 #      CN fallback.
@@ -454,9 +457,15 @@ def match_hostname(cert: X509Certificate, hostname: String) raises -> Bool:
     """Check whether `cert` is valid for `hostname` per RFC 6125 §6.
 
     Algorithm:
-      1. Find subjectAltName extension. If present, try DNS-name entries
-         (wildcard rules per RFC 6125 §6.4.3) then IP-address entries.
-      2. If no SAN at all, fall back to subject CN (RFC 6125 §6.4.4 —
+      1. When `hostname` is an IP literal (a dotted quad, or an IPv6
+         address in a text form of RFC 4291 §2.2), it is compared with the
+         subjectAltName's iPAddress entries only (RFC 6125 §6.2.1): never
+         with a dNSName or the subject CN, whatever they spell. Other text
+         with a ':' is no host name and matches nothing.
+      2. Otherwise find the subjectAltName extension. If present, try its
+         DNS-name entries (wildcard rules per RFC 6125 §6.4.3); an
+         iPAddress entry never matches a host name.
+      3. If no SAN at all, fall back to subject CN (RFC 6125 §6.4.4 —
          legacy compat).
 
     An empty hostname names nothing and matches no certificate (False).
@@ -465,26 +474,29 @@ def match_hostname(cert: X509Certificate, hostname: String) raises -> Bool:
     """
     if len(hostname.as_bytes()) == 0:
         return False
+    # A ':' is in an IPv6 literal and in no DNS name or dotted quad, so such
+    # a hostname is never read as IPv4 ("2001:..." is no octet).
+    var is_address = hostname.find(":") >= 0
+    var address: List[UInt8]
+    if is_address:
+        address = _parse_ipv6_literal(hostname)
+    else:
+        address = _dotted_tail(hostname.as_bytes(), 0)
+        is_address = len(address) == 4
     var san_idx = x509_find_extension(cert, _oid_subject_alt_name())
+    if is_address:
+        if san_idx < 0:
+            return False
+        var entries = _parse_san(Span(cert.extensions[san_idx].value))
+        return _has_address(entries.ip_addresses, address)
     if san_idx >= 0:
         # NOTE: Extension is Copyable + Movable but NOT ImplicitlyCopyable
         # (a POD with heap fields). Index directly into
         # cert.extensions[san_idx].value to avoid the implicit-copy reject.
         var entries = _parse_san(Span(cert.extensions[san_idx].value))
-        # Try DNS-name matches first.
         for i in range(len(entries.dns_names)):
             if _match_dns_pattern(entries.dns_names[i], hostname):
                 return True
-        # If hostname parses as an IP literal, compare with iPAddress entries.
-        # A ':' is in an IPv6 literal and in no DNS name or dotted quad, so
-        # such a hostname is never read as IPv4 ("2001:..." is no octet).
-        if hostname.find(":") >= 0:
-            return _has_address(
-                entries.ip_addresses, _parse_ipv6_literal(hostname)
-            )
-        var ipv4 = _parse_ipv4_literal(hostname)
-        if len(ipv4) == 4:
-            return _has_address(entries.ip_addresses, ipv4)
         # No SAN match — per RFC 6125 §6.4.4, when SAN is present we do
         # NOT fall back to CN. Return False.
         return False

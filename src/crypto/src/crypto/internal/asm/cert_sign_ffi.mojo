@@ -22,6 +22,7 @@ from crypto.cert.pki_types import (
     PKI_BAD_FIELD,
     PKI_KEY_MISMATCH,
     PKI_LIBRARY,
+    pki_error,
 )
 
 from .pki_ffi import (
@@ -205,13 +206,12 @@ def _check_template(t: CertificateTemplate, function: StaticString) raises:
     for i in range(len(t.ip_addresses)):
         var n = len(t.ip_addresses[i])
         if n != 4 and n != 16:
-            raise Error(
-                String(PKI_BAD_FIELD)
-                + ": "
-                + String(function)
-                + ": an IP address is "
+            raise pki_error(
+                PKI_BAD_FIELD,
+                function,
+                "an IP address is "
                 + String(n)
-                + " bytes, not 4 (IPv4) or 16 (IPv6)"
+                + " bytes, not 4 (IPv4) or 16 (IPv6)",
             )
 
 

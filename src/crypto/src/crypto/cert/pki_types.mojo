@@ -34,9 +34,7 @@ comptime PKI_LIBRARY: StaticString = "LibraryFailure"
 """aws-lc failed in a step that no input makes fail (an allocation, say)."""
 
 
-def pki_error(
-    kind: StaticString, function: StaticString, what: StaticString
-) -> Error:
+def pki_error(kind: StaticString, function: StaticString, what: String) -> Error:
     """The refusal `<kind>: <function>: <what>`."""
     return Error(String(kind) + ": " + String(function) + ": " + String(what))
 
