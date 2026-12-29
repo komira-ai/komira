@@ -12,23 +12,6 @@ Path("orders.csv").write_text(
     "6,Cy,north,60\n"
 )
 
-# SQL: every aggregate is a select item, and AS names its output column.
-with komira.Session() as s:
-    s.register_csv("orders", "orders.csv")
-    total = s.sql(
-        "SELECT count(*) AS orders, sum(amount) AS revenue,"
-        " min(amount) AS smallest, max(amount) AS largest,"
-        " count(DISTINCT customer) AS customers FROM orders"
-    )
-    print(total.to_arrow().to_pylist())
-
-    # The same per group: the key columns, then the named aggregates.
-    by_region = s.sql(
-        "SELECT region, count(*) AS orders, sum(amount) AS revenue, max(amount) AS largest"
-        " FROM orders GROUP BY region ORDER BY region"
-    )
-    print(by_region.to_arrow().to_pylist())
-
 # pandas-shaped: agg(name=("column", "function")) names each output.
 df = komira.read_csv("orders.csv")
 stats = df.groupby("region").agg(

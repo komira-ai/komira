@@ -15,8 +15,8 @@ its answer or to its line in one of two lists. Three corpora are also run
 through komira in Mojo (the third, `scalar_fn`, by the function coverage
 test below): pipeline_exec's `tests/test_sink_float_agg_duckdb.mojo` holds
 the ungrouped aggregation sink to the answers of `agg_float_ungrouped`, and
-sql_shell's `tests/test_run_sql_topn.mojo` holds `run_sql` to the answers of
-each `order_by_limit` case with a LIMIT or an OFFSET.
+sql_shell's `tests/test_run_sql_topn.mojo` holds the published libkomira to
+the answers of each `order_by_limit` case with a LIMIT or an OFFSET.
 
 ```sh
 ./buck2 build //src/tests/conformance/komira_sql_conformance:corpus
@@ -318,7 +318,6 @@ functions is the `common = yes` lines whose `row` is `FNK_REFUSED` or
 - `chr`
 - `current_date`
 - `current_timestamp`
-- `epoch`
 - `format` and `printf`
 - `gcd`
 - `initcap`

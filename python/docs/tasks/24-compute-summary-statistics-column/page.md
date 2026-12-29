@@ -1,13 +1,12 @@
 # How do I compute summary statistics of a column?
 
-Aggregate the column in SQL (`count`, `min`, `max`, `sum`, `avg`), or call the reduction on a pandas-shaped frame (`df[["price"]].median()`, `.std()`, `.var()`, `.quantile(q)`, and `df["price"].median()`, `.std()`, `.var()` and `.quantile(q)` for one number) or a polars-shaped expression.
+Call the reduction on a pandas-shaped frame (`df.agg(...)` for `count`, `min`, `max` and `mean`, `df[["price"]].median()`, `.std()`, `.var()`, `.quantile(q)`, and `df["price"].median()`, `.std()`, `.var()` and `.quantile(q)` for one number) or a polars-shaped expression.
 
 The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 ## Notes
 
-- A missing value (an empty field in a CSV file) is skipped by every statistic: `count(*)` counts the 6 rows, `count(price)` the 5 values.
-- `sum` of an integer column is a `Decimal` in SQL, as in DuckDB, where its type is a 128-bit integer.
+- A missing value (an empty field in a CSV file) is skipped by every statistic: the file has 6 rows, and `count` over `price` counts the 5 values, as the `n` of the named line shows.
 - `df.mean()`, `df.max()` and the other reductions of a frame give one row; select the column first (`df[["price"]]`) to get only its statistic.
 - `median()`, `quantile(q)`, `std()` and `var()` skip missing values, as the other statistics do. Over one value the sample `std()` and `var()` are missing (`None`) and the population ones 0; over no value every one of them is missing.
 - In the pandas-shaped frame `std()` and `var()` take `ddof=1` (the sample one, the default) or `ddof=0` (the population one); any other `ddof` is refused by name. The polars-shaped `std(ddof)` and `var(ddof)` take the same two. The same reductions work on `df.groupby(...)` and in `df.agg(...)`.

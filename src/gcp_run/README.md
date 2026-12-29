@@ -37,8 +37,8 @@ looked up in DNS.
 
 Read a job: the request on the wire and the job decoded.
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from std.memory import ArcPointer
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
@@ -49,6 +49,7 @@ from http_client.client import HttpClient
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from proto_codec.codec import decode_json
 
+
 comptime Runtime = BlockingRuntime[NoopSink]
 comptime JOB = "projects/demo-project/locations/us-central1/jobs/build"
 
@@ -74,42 +75,43 @@ def jobs_answering(body: String, sent: ArcPointer[List[UInt8]]) raises -> JobsCl
     return client^
 
 
-var sent = ArcPointer[List[UInt8]](List[UInt8]())
-var jobs = jobs_answering(
-    String('{"name":"') + JOB + '","generation":"2",'
-    + '"template":{"taskCount":1,"template":{"containers":[{"image":'
-    + '"us-docker.pkg.dev/demo-project/apps/build@sha256:9a8b"}],'
-    + '"maxRetries":0,"timeout":"600s"}},'
-    + '"terminalCondition":{"type":"Ready","state":"CONDITION_SUCCEEDED"},'
-    + '"executionCount":4}',
-    sent,
-)
-var rt = Runtime.new(NoopSink(_placeholder=UInt8(0)))
-ref reactor = rt.reactor()
-var job = jobs.get_job[Runtime](
-    decode_json[GetJobRequest](String('{"name":"') + JOB + '"}'), reactor
-)
+def main() raises:
+    var sent = ArcPointer[List[UInt8]](List[UInt8]())
+    var jobs = jobs_answering(
+        String('{"name":"') + JOB + '","generation":"2",'
+        + '"template":{"taskCount":1,"template":{"containers":[{"image":'
+        + '"us-docker.pkg.dev/demo-project/apps/build@sha256:9a8b"}],'
+        + '"maxRetries":0,"timeout":"600s"}},'
+        + '"terminalCondition":{"type":"Ready","state":"CONDITION_SUCCEEDED"},'
+        + '"executionCount":4}',
+        sent,
+    )
+    var rt = Runtime.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var job = jobs.get_job[Runtime](
+        decode_json[GetJobRequest](String('{"name":"') + JOB + '"}'), reactor
+    )
 
-var wire = String(unsafe_from_utf8=Span(sent[]))
-assert_true(wire.startswith(String("GET /v2/") + JOB + " HTTP/1.1\r\nHost: localhost\r\n"))
-assert_true("authorization: Bearer a-token\r\n" in wire)
+    var wire = String(unsafe_from_utf8=Span(sent[]))
+    assert_true(wire.startswith(String("GET /v2/") + JOB + " HTTP/1.1\r\nHost: localhost\r\n"))
+    assert_true("authorization: Bearer a-token\r\n" in wire)
 
-assert_equal(job.name, JOB)
-assert_equal(job.generation, Int64(2))  # an int64 arrives as a JSON string
-assert_equal(job.execution_count, Int32(4))
-ref task = job.template.value().template.value()
-assert_equal(task.timeout.value().seconds, Int64(600))
-assert_true(
-    job.terminal_condition.value().state
-    == Condition_State(Condition_State.CONDITION_SUCCEEDED)
-)
+    assert_equal(job.name, JOB)
+    assert_equal(job.generation, Int64(2))  # an int64 arrives as a JSON string
+    assert_equal(job.execution_count, Int32(4))
+    ref task = job.template.value().template.value()
+    assert_equal(task.timeout.value().seconds, Int64(600))
+    assert_true(
+        job.terminal_condition.value().state
+        == Condition_State(Condition_State.CONDITION_SUCCEEDED)
+    )
 ```
 
 Run it with a per-run argument and environment override. The path field
 (`name`) is not repeated in the body, and the answer is the long-running
 operation, whose metadata names the execution the run started:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_false, assert_true
 from std.memory import ArcPointer
 from async_rt.ops.waker_sink import NoopSink
@@ -120,9 +122,10 @@ from http_client.client import HttpClient
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from proto_codec.codec import decode_json
 
-comptime Runtime = BlockingRuntime[NoopSink]
 
+comptime Runtime = BlockingRuntime[NoopSink]
 comptime JOB = "projects/demo-project/locations/us-central1/jobs/build"
+
 
 def jobs_answering(body: String, sent: ArcPointer[List[UInt8]]) raises -> JobsClient[ScriptedConnector, StaticTokenSource]:
     """A JobsClient whose one request is answered 200 with `body`."""
@@ -143,32 +146,33 @@ def jobs_answering(body: String, sent: ArcPointer[List[UInt8]]) raises -> JobsCl
     )
     client.set_rest_host(String("localhost"))
     return client^
--->
-```mojo
-var run_sent = ArcPointer[List[UInt8]](List[UInt8]())
-var runner = jobs_answering(
-    String('{"name":"projects/demo-project/locations/us-central1/operations/7d1c22",')
-    + '"metadata":{"@type":"type.googleapis.com/google.cloud.run.v2.Execution",'
-    + '"name":"' + JOB + '/executions/build-x7k2p"},"done":false}',
-    run_sent,
-)
-var rt2 = Runtime.new(NoopSink(_placeholder=UInt8(0)))
-ref reactor2 = rt2.reactor()
-var operation = runner.run_job[Runtime](
-    decode_json[RunJobRequest](
-        String('{"name":"') + JOB + '","overrides":{"containerOverrides":['
-        + '{"args":["--commit=4f2a"],"env":[{"name":"STAGE","value":"test"}]}]}}'
-    ),
-    reactor2,
-)
 
-var run_wire = String(unsafe_from_utf8=Span(run_sent[]))
-assert_true(run_wire.startswith(String("POST /v2/") + JOB + ":run HTTP/1.1\r\n"))
-assert_true(run_wire.endswith(
-    '{"overrides":{"containerOverrides":[{"args":["--commit=4f2a"],'
-    + '"env":[{"name":"STAGE","value":"test"}]}]}}'
-))
-assert_false(operation.done)
-assert_equal(operation.metadata.value().type_url, "type.googleapis.com/google.cloud.run.v2.Execution")
-assert_equal(operation.metadata.value().json_members.children[0].text, String(JOB) + "/executions/build-x7k2p")
+
+def main() raises:
+    var run_sent = ArcPointer[List[UInt8]](List[UInt8]())
+    var runner = jobs_answering(
+        String('{"name":"projects/demo-project/locations/us-central1/operations/7d1c22",')
+        + '"metadata":{"@type":"type.googleapis.com/google.cloud.run.v2.Execution",'
+        + '"name":"' + JOB + '/executions/build-x7k2p"},"done":false}',
+        run_sent,
+    )
+    var rt2 = Runtime.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor2 = rt2.reactor()
+    var operation = runner.run_job[Runtime](
+        decode_json[RunJobRequest](
+            String('{"name":"') + JOB + '","overrides":{"containerOverrides":['
+            + '{"args":["--commit=4f2a"],"env":[{"name":"STAGE","value":"test"}]}]}}'
+        ),
+        reactor2,
+    )
+
+    var run_wire = String(unsafe_from_utf8=Span(run_sent[]))
+    assert_true(run_wire.startswith(String("POST /v2/") + JOB + ":run HTTP/1.1\r\n"))
+    assert_true(run_wire.endswith(
+        '{"overrides":{"containerOverrides":[{"args":["--commit=4f2a"],'
+        + '"env":[{"name":"STAGE","value":"test"}]}]}}'
+    ))
+    assert_false(operation.done)
+    assert_equal(operation.metadata.value().type_url, "type.googleapis.com/google.cloud.run.v2.Execution")
+    assert_equal(operation.metadata.value().json_members.children[0].text, String(JOB) + "/executions/build-x7k2p")
 ```

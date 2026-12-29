@@ -42,7 +42,7 @@ import pyarrow.feather as feather
 import pyarrow.parquet as pq
 
 import komira
-from komira import BindError, KomiraError, _native
+from komira import KomiraError, _native
 
 TEXT_TYPES = (pa.string(), pa.large_string(), pa.string_view())
 ROWS = 11
@@ -59,7 +59,7 @@ def raised(call):
 def refused(call, cls, message):
     """`call` raises exactly `cls` with exactly `message`; the error."""
     e = raised(call)
-    assert type(e) is cls and str(e) == message, repr(e)
+    assert (isinstance(e, cls) if cls is KomiraError else type(e) is cls) and str(e) == message, repr(e)
     return e
 
 
@@ -240,23 +240,23 @@ def test_refusals_at_the_reader(lib_dir):
         with open(empty, "wb"):
             pass
         for path in (stream, parquet, empty):
-            e = refused(lambda: komira.read_feather(path, session=s), BindError, not_a_file.format(path))
+            e = refused(lambda: komira.read_feather(path, session=s), KomiraError, not_a_file.format(path))
             assert (e.status, e.step) == (-3, "bind"), (e.status, e.step)
             assert str(e) == _native.load().last_error(s._ctx), str(e)
 
         decimals = os.path.join(work, "decimals.arrow")
         feather.write_feather(pa.table({"id": pa.array([1], pa.int64()), "d": pa.array([1], pa.decimal128(10, 2))}), decimals)
         want = "arrow ipc: '{}' has column 'd' of type decimal128, which komira does not read".format(decimals)
-        refused(lambda: komira.read_feather(decimals, session=s), BindError, want)
+        refused(lambda: komira.read_feather(decimals, session=s), KomiraError, want)
 
         wide_bytes = os.path.join(work, "large_binary.arrow")
         feather.write_feather(pa.table({"b": pa.array([b"x"], pa.large_binary())}), wide_bytes)
         want = "arrow ipc: '{}' has column 'b' of type large_binary, which komira does not read".format(wide_bytes)
-        refused(lambda: komira.read_feather(wide_bytes, session=s), BindError, want)
+        refused(lambda: komira.read_feather(wide_bytes, session=s), KomiraError, want)
 
         missing = os.path.join(work, "missing.arrow")
         e = raised(lambda: komira.read_feather(missing, session=s))
-        assert type(e) is BindError and e.status == -3, repr(e)
+        assert isinstance(e, KomiraError) and e.status == -3, repr(e)
         assert str(e).startswith("arrow ipc: '{}' cannot be opened: ".format(missing)), str(e)
 
         # A wrong session is a TypeError before the library is called.

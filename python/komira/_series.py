@@ -26,6 +26,9 @@ frame's verbs: `df[s]` filters by it and
   takes).
 - `replace(to_replace, value)` puts a value of the Series' type, or a NULL,
   where a listed value is (komira/_replace.py).
+- `map(f)` calls the Python function `f`, a `komira.udf` or a plain function
+  of a `.py` module, on each value: the engine runs it in worker processes
+  when the frame runs (komira/_series_map.py).
 - `where(cond, other)`, `mask(cond, other)` and `case_when(caselist)` give the
   Series with other values where conditions hold (a CASE, komira/_conditional.py),
   and `between(left, right, inclusive)` a boolean Series.
@@ -84,6 +87,7 @@ from . import (
     _ops,
     _refusals,
     _series_dates,
+    _series_map,
     _text,
     _windows,
 )
@@ -365,6 +369,18 @@ class Series:
         pairs = _replace.series_pairs(to_replace, value)
         node = _replace.replaced(self._node, self._type, pairs, None, False)
         return self._derive(self._node if node is None else node)
+
+    def map(self, arg: object, na_action: str | None = None) -> Series:
+        """The Series of the Python function `arg` called on each value: a
+        `komira.udf`, or a plain function defined at the top level of a `.py`
+        module (komira/_series_map.py). Assign it as a column, as in
+        `df.assign(y=df["x"].map(f))`; the engine runs it in worker processes
+        when the frame runs. For a plain function, `na_action=None` calls it
+        with a null as None and "ignore" gives a null for a null; a
+        `komira.udf` says that with its `null_mode`. A dict, a Series, a row
+        function and a function of more than one argument are refused."""
+        self._check_current()
+        return self._derive(_series_map.map_call(self._node, arg, na_action))
 
     def round(self, decimals: int = 0, *args: object, **kwargs: object) -> Series:
         """The values rounded to `decimals` places, halves to even as pandas
@@ -1086,4 +1102,5 @@ class _Membership(Series):
     __neg__ = isin = astype = cumsum = cummin = cummax = rank = rolling = _refuse
     isna = notna = isnull = notnull = _refuse
     between = bfill = case_when = ffill = interpolate = mask = where = _refuse
+    map = _refuse
     __floordiv__ = __mod__ = __rfloordiv__ = __rmod__ = _refuse

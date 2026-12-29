@@ -13,15 +13,9 @@
         deps = ["komira//src/proto_codec:proto_codec", ...],
     )
 
-is three targets, built from committed sources (tools/build/gen/README.md):
-`generated/<name>/` of the package holds what the generator wrote, and the
-library is built from those files and nothing else. A library still in the
-transition ledger (tools/build/gen/transition.bzl) has two targets and is built
-from the generator, as described next; it has no `<name>_fresh`, and `[gen]`.
+is two targets. The library is built from what the generator writes in the
+build; nothing generated is committed (tools/build/gen/README.md).
 
-  * `<name>_fresh` (committed form), the library's first gate: it regenerates
-    through `<name>_gen`, compares with `generated/<name>/` and fails, with the
-    command that rewrites the directory, when the two differ.
   * `<name>_gen`, the GENERATION half of the Mojo proto rules
     (tools/build/mojo/proto.bzl: `stage_proto_srcs`, `proto_closure`,
     `select_generated`, `generate_proto_dir`): protoc-gen-mojo writes
@@ -33,6 +27,12 @@ from the generator, as described next; it has no `<name>_fresh`, and `[gen]`.
     first test, so a library whose generated code does not lay out cannot be
     built. `<name>[gen]` is the generated directory (`gen` attr of
     mojo_library); `<name>[gen][<file>]` one file of it.
+
+A client that still commits its sources (tools/build/gen/transition.bzl) is built
+from `generated/<name>/` of its package instead, has no `[gen]`, and has a third
+target, `<name>_fresh`, its first gate: it regenerates through `<name>_gen`,
+compares with the directory and fails, with the command that rewrites it, when
+the two differ.
 
 Scope. A Google API package declares far more than a client calls, so the
 generated code is restricted to the transitive closure of `roots` (messages
@@ -136,7 +136,7 @@ Every refusal happens at analysis, in `<name>_gen`, so a BUCK file with one
 wrong mojo_gcp_client still loads.
 """
 
-load("@komira//tools/build/gen:defs.bzl", "committed_sources", "declare_fresh", "declare_uncommitted", "declare_unmigrated", "generated_state")
+load("@komira//tools/build/gen:defs.bzl", "committed_sources", "declare_fresh", "declare_uncommitted", "generated_state")
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 load(
@@ -150,6 +150,7 @@ load(
     "generate_proto_dir",
     "module_names_opt",
     "proto_closure",
+    "proto_inputs",
     "select_generated",
     "stage_proto_srcs",
 )
@@ -233,7 +234,10 @@ def _gcp_client_gen_impl(ctx):
     return [
         DefaultInfo(
             default_output = gen_dir,
-            sub_targets = {"proto": [DefaultInfo(default_output = tree)]} |
+            sub_targets = {
+                              "inputs": proto_inputs(ctx, trees, generate),
+                              "proto": [DefaultInfo(default_output = tree)],
+                          } |
                           {f: [DefaultInfo(default_output = gen_dir.project(f))] for f in files},
         ),
         ProtoSrcsInfo(trees = trees, import_paths = own_paths + dep_paths),
@@ -314,7 +318,7 @@ def _gcp_client(
     )
 
     state = generated_state(name)
-    if not state.legacy:
+    if state.committed:
         declare_fresh(name, ":" + gen, state, visibility)
         committed = committed_sources(state, [_LAYOUT_PROBE])
         if not committed:
@@ -331,8 +335,6 @@ def _gcp_client(
         )
         return
 
-    # The transition (tools/build/gen/transition.bzl): built from the generator.
-    declare_unmigrated(name, state)
     # The file names the generation action is held to (generate_proto_dir
     # refuses a missing, empty or extra file), so they can be named here. An
     # entry that is not a `.proto` path is left out rather than turned into a

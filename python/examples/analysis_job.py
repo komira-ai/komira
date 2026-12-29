@@ -7,10 +7,10 @@ the result to Parquet.
 The program writes its two inputs into <directory> (`orders.parquet` and
 `customers.csv`), runs the job with komira, writes the answer to
 `top_customers.parquet` there, and prints it. The amounts are whole cents
-(BIGINT), so every sum is exact and the same SQL run by any engine that follows
-DuckDB gives the same rows.
+(int64), so every sum is exact and DuckDB, given the same job as SQL, gives the
+same rows.
 `python/tests/test_analysis_job.py` runs this file from the installed wheel and
-compares every answer with DuckDB's.
+compares every answer with DuckDB's, run live.
 """
 
 import csv
@@ -57,51 +57,36 @@ def write_inputs(directory):
     return orders, customers
 
 
-# What each customer spent: the orders (the Parquet table `orders`) joined to
-# the customers (the CSV file) on the customer, orders with quantity 0
-# dropped, summed per customer.
-SPEND = """
-    SELECT c.region AS region, c.name AS customer,
-           count(*) AS n_orders, sum(o.amount_cents) AS sum_cents
-    FROM orders o JOIN cust c ON o.customer_id = c.id
-    WHERE o.quantity > 0
-    GROUP BY c.region, c.name
-"""
+def spend_by_customer(orders, customers, order_key="customer_id"):
+    """What each customer spent: the orders joined to the customers on
+    `order_key` (the customer's id), orders with quantity 0 dropped, counted
+    and summed per customer. The sums are cast to BIGINT, whatever width the
+    engine gives a sum."""
+    joined = orders[orders["quantity"] > 0].merge(customers, left_on=order_key, right_on="id")
+    spend = joined.groupby(["region", "name"]).agg(n_orders=("order_id", "size"), total_cents=("amount_cents", "sum"))
+    return spend.rename(columns={"name": "customer"}).astype({"total_cents": "int64"})
 
-# The sums as BIGINT: an integer SUM is DECIMAL(38, 0) in komira and HUGEINT in
-# DuckDB, and the cast is a step of its own because the engine does not serve a
-# call that wraps an aggregate.
-SPEND_CTES = (
-    "sums AS (" + SPEND + "), "
-    "spend AS (SELECT region, customer, n_orders, CAST(sum_cents AS BIGINT) AS total_cents FROM sums)"
-)
 
-# Each customer's place among its region's customers by total, and the
-# region's running total down that order.
-RANKED = """
-    SELECT region, customer, n_orders, total_cents,
-           row_number() OVER (PARTITION BY region ORDER BY total_cents DESC, customer) AS place,
-           sum(total_cents) OVER (PARTITION BY region ORDER BY total_cents DESC, customer) AS running_total
-    FROM spend
-"""
+def top_per_region(orders, customers, order_key="customer_id"):
+    """The top two customers of each region: each customer's place among its
+    region's customers by total (the larger first, ties by name), and the
+    region's running total down that order."""
+    ranked = spend_by_customer(orders, customers, order_key).sort_values(
+        ["region", "total_cents", "customer"], ascending=[True, False, True]
+    )
+    by_region = ranked.groupby("region")["total_cents"]
+    ranked = ranked.assign(
+        place=by_region.rank(method="first", ascending=False).astype("int64"),
+        running_total=by_region.cumsum(),
+    ).astype({"running_total": "int64"})
+    top = ranked[ranked["place"] <= 2].sort_values(["region", "place"])
+    return top[["region", "customer", "n_orders", "total_cents", "place", "running_total"]]
 
-# The top two customers of each region.
-TOP_PER_REGION = (
-    "WITH cust AS (SELECT id, name, region FROM read_csv('{customers}')), "
-    + SPEND_CTES + ", ranked AS (" + RANKED + ") "
-    "SELECT region, customer, n_orders, total_cents, place, running_total "
-    "FROM ranked WHERE place <= 2 ORDER BY region, place"
-)
 
-# The three customers that spent the most, over all regions.
-TOP_OVERALL = (
-    "WITH cust AS (SELECT id, name, region FROM read_csv('{customers}')), "
-    + SPEND_CTES + " "
-    "SELECT customer, region, total_cents FROM spend ORDER BY total_cents DESC, customer LIMIT 3"
-)
-
-# The result as written: the per-region top two, to Parquet.
-WRITE_RESULT = "COPY (" + TOP_PER_REGION + ") TO '{output}' (FORMAT parquet)"
+def top_overall(orders, customers):
+    """The three customers that spent the most, over all regions."""
+    spend = spend_by_customer(orders, customers).sort_values(["total_cents", "customer"], ascending=[False, True])
+    return spend.head(3)[["customer", "region", "total_cents"]]
 
 
 def run(directory):
@@ -111,12 +96,13 @@ def run(directory):
     orders, customers = write_inputs(directory)
     output = os.path.join(directory, "top_customers.parquet")
     with komira.Session() as s:
-        s.register_parquet("orders", orders)
-        per_region = s.sql(TOP_PER_REGION.format(customers=customers)).to_arrow().to_pylist()
-        overall = s.sql(TOP_OVERALL.format(customers=customers)).to_arrow().to_pylist()
-        count = s.sql(WRITE_RESULT.format(customers=customers, output=output)).to_arrow().to_pylist()
-    assert count == [{"Count": len(per_region)}], "the write reported {}, not {} rows".format(count, len(per_region))
-    return {"per_region": per_region, "overall": overall, "written": pq.read_table(output).to_pylist()}
+        o = komira.read_parquet(orders, session=s)
+        c = komira.read_csv(customers, session=s)
+        per_region = top_per_region(o, c)
+        rows = per_region.materialize().to_arrow().to_pylist()
+        overall = top_overall(o, c).materialize().to_arrow().to_pylist()
+        per_region.to_parquet(output)
+    return {"per_region": rows, "overall": overall, "written": pq.read_table(output).to_pylist()}
 
 
 def main(argv):

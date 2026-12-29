@@ -7,14 +7,17 @@
 # answers for the statements a test expects: `FakePgParse` for a Parse (a
 # RowDescription, an ErrorResponse or NoData), `FakePgCopy` for a simple Query
 # that is a COPY (typed rows, or an ErrorResponse) and `FakePgQuery` for any
-# other simple Query (text rows, an ErrorResponse, or a bare CommandComplete).
-# A statement the script does not hold is answered with ErrorResponse 42601
+# other simple Query (text rows, an ErrorResponse, or a bare CommandComplete),
+# and `FakePgCopyIn` for a simple Query that is a `COPY ... FROM STDIN (FORMAT
+# binary)` (the tuples it receives are logged; a scripted row, or a refusal,
+# ends it with an ErrorResponse). A statement the script does not hold is answered with ErrorResponse 42601
 # and recorded.
 #
 # `FakePgLog` is what each connection sent: the startup user and database,
 # every SQL text, and whether TLS and the login went through. Its entries are
 # in one global order, the order the fake received them, so `position` can say
-# which of two connections sent a statement first.
+# which of two connections sent a statement first. It also holds every tuple a
+# COPY in received and the number of CopyFail messages.
 # =============================================================================
 
 from .values import FakePgRow
@@ -140,6 +143,59 @@ struct FakePgCopy(Copyable, Movable):
         self.row_count += 1
 
 
+struct FakePgCopyIn(Copyable, Movable):
+    """A `COPY ... FROM STDIN (FORMAT binary)` the fake serves when a simple
+    Query is exactly `sql`: CopyInResponse of `columns` binary columns, then
+    the CopyData stream is checked and its tuples logged. `fail_at` and
+    `refuse` script an ErrorResponse."""
+
+    var sql: String
+    var columns: Int
+    var fail_row: Int  # the tuple, from 1, that ends the COPY; 0 for none
+    var sqlstate: String
+    var constraint: String
+    var column: String
+    var refused: Bool
+
+    def __init__(out self, var sql: String, columns: Int):
+        self.sql = sql^
+        self.columns = columns
+        self.fail_row = 0
+        self.sqlstate = String("")
+        self.constraint = String("")
+        self.column = String("")
+        self.refused = False
+
+    @staticmethod
+    def fail_at(
+        var sql: String,
+        columns: Int,
+        row: Int,
+        var sqlstate: String,
+        var constraint: String = "",
+        var column: String = "",
+    ) -> FakePgCopyIn:
+        """Once the `row`th tuple (from 1) has been read: ErrorResponse
+        (`sqlstate`, with the constraint and column fields when they are not
+        empty) and ReadyForQuery; every later CopyData, CopyDone or CopyFail
+        of that COPY is dropped. Tuples before `row` are logged, tuple `row`
+        is not."""
+        var c = FakePgCopyIn(sql^, columns)
+        c.fail_row = row
+        c.sqlstate = sqlstate^
+        c.constraint = constraint^
+        c.column = column^
+        return c^
+
+    @staticmethod
+    def refuse(var sql: String, var sqlstate: String) -> FakePgCopyIn:
+        """An ErrorResponse with `sqlstate` instead of CopyInResponse."""
+        var c = FakePgCopyIn(sql^, 0)
+        c.refused = True
+        c.sqlstate = sqlstate^
+        return c^
+
+
 # The kinds of a FakePgQuery answer.
 comptime FAKE_PG_QUERY_ROWS: UInt8 = 0
 comptime FAKE_PG_QUERY_ERROR: UInt8 = 1
@@ -205,7 +261,8 @@ struct FakePgScript(Movable):
     COMMIT with an ErrorResponse of that SQLSTATE; `commit_connection`, when
     not -1, limits the refused COMMIT to that connection (numbered as the
     log numbers them); `refuse_login_connection`, when not -1, answers that
-    connection's right password with FATAL 28P01 as a wrong one."""
+    connection's right password with FATAL 28P01 as a wrong one;
+    `commit_hang_up` logs a COMMIT and closes the connection with no answer."""
 
     var user: String
     var password: String
@@ -215,11 +272,13 @@ struct FakePgScript(Movable):
     var commit_sqlstate: String
     var commit_connection: Int
     var refuse_login_connection: Int
+    var commit_hang_up: Bool
     var tls_accept: Bool
     var connections: Int
     var parses: List[FakePgParse]
     var copies: List[FakePgCopy]
     var queries: List[FakePgQuery]
+    var copy_ins: List[FakePgCopyIn]
 
     def __init__(
         out self,
@@ -233,6 +292,7 @@ struct FakePgScript(Movable):
         var commit_sqlstate: String = "",
         commit_connection: Int = -1,
         refuse_login_connection: Int = -1,
+        commit_hang_up: Bool = False,
     ):
         self.user = user^
         self.password = password^
@@ -242,11 +302,13 @@ struct FakePgScript(Movable):
         self.commit_sqlstate = commit_sqlstate^
         self.commit_connection = commit_connection
         self.refuse_login_connection = refuse_login_connection
+        self.commit_hang_up = commit_hang_up
         self.tls_accept = tls_accept
         self.connections = connections
         self.parses = List[FakePgParse]()
         self.copies = List[FakePgCopy]()
         self.queries = List[FakePgQuery]()
+        self.copy_ins = List[FakePgCopyIn]()
 
     def add_parse(mut self, var parse: FakePgParse):
         self.parses.append(parse^)
@@ -256,6 +318,9 @@ struct FakePgScript(Movable):
 
     def add_query(mut self, var query: FakePgQuery):
         self.queries.append(query^)
+
+    def add_copy_in(mut self, var copy_in: FakePgCopyIn):
+        self.copy_ins.append(copy_in^)
 
 
 # The kinds of a log entry.
@@ -277,16 +342,29 @@ struct _LogEntry(Copyable, Movable):
         self.text = text^
 
 
+struct _CopiedRow(Copyable, Movable):
+    var connection: Int
+    var tuple: List[UInt8]
+
+    def __init__(out self, connection: Int, var tuple: List[UInt8]):
+        self.connection = connection
+        self.tuple = tuple^
+
+
 struct FakePgLog(Movable):
     """What each connection sent, in the order the fake received it (one
     global order across connections). Connections are numbered from 0 in the
     order they were accepted."""
 
     var _entries: List[_LogEntry]
+    var _rows: List[_CopiedRow]
+    var _copy_fails: List[Int]
     var _connections: Int
 
     def __init__(out self):
         self._entries = List[_LogEntry]()
+        self._rows = List[_CopiedRow]()
+        self._copy_fails = List[Int]()
         self._connections = 0
 
     def connections(self) -> Int:
@@ -312,6 +390,12 @@ struct FakePgLog(Movable):
 
     def record_ready(mut self, connection: Int):
         self._entries.append(_LogEntry(connection, _LOG_READY, String("")))
+
+    def record_copied_row(mut self, connection: Int, var tuple: List[UInt8]):
+        self._rows.append(_CopiedRow(connection, tuple^))
+
+    def record_copy_fail(mut self, connection: Int):
+        self._copy_fails.append(connection)
 
     def _text(self, connection: Int, kind: UInt8) -> String:
         for e in self._entries:
@@ -369,3 +453,21 @@ struct FakePgLog(Movable):
             if e.kind == _LOG_SQL and e.text == sql:
                 return e.connection
         return -1
+
+    def copied_rows(self, connection: Int) -> List[List[UInt8]]:
+        """Every tuple the connection's COPYs sent, in order, each as
+        `FakePgRow.tuple_bytes` spells it (the Int16 field count, then the
+        fields)."""
+        var out = List[List[UInt8]]()
+        for r in self._rows:
+            if r.connection == connection:
+                out.append(r.tuple.copy())
+        return out^
+
+    def copy_fails(self, connection: Int) -> Int:
+        """How many CopyFail messages the connection sent during a COPY."""
+        var n = 0
+        for c in self._copy_fails:
+            if c == connection:
+                n += 1
+        return n

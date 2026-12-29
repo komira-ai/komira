@@ -1,14 +1,15 @@
 // Why Zig: build tools are Zig (tools/build/README.md): the regeneration verb is
 // repeated tooling, so it is a program, not a script.
-//! regen: regenerate the committed generated sources of a library.
+//! regen: regenerate the committed generated sources of a library that commits them.
+//! Most generated libraries are to commit none (tools/build/gen/README.md): the build
+//! generates their sources, and there is nothing to regenerate.
 //!
 //!   buck2 run komira//tools/build/gen:regen -- [--buck2 <path>] <target>...
 //!
-//! A <target> is a generated library (`komira//src/aws_sqs:aws_sqs`),
-//! a package (`komira//src/gcp_firestore:`, every generated library of it),
-//! or `all` (every one in the cell `komira`; the cell `tests` and the libraries still
-//! in the transition ledger have to be named, and a ledger library has to leave the
-//! ledger first). For each library regen
+//! A <target> is a generated library (`komira//src/crm_proto:komira_crm_proto_generated`),
+//! a package (`komira//src/proto_codec:`, every generated library of it),
+//! or `all` (every one in the cell `komira` that commits its sources; those of the cell
+//! `tests` have to be named). For each library regen
 //!
 //!   1. asks buck2 for its `<name>_fresh` target (tools/build/gen/defs.bzl), which
 //!      names the library's generation target and its committed directory;
@@ -22,7 +23,7 @@
 //! The library's `<name>_fresh` check is the other half: it fails when the committed
 //! directory is not what step 3 would leave, and prints this command.
 //!
-//! Exit status: 0; 1 when buck2 failed or a target names no generated library; 2
+//! Exit status: 0; 1 when buck2 failed or a target commits no generated sources; 2
 //! for a usage error or a failure of the tool's own.
 
 const std = @import("std");
@@ -32,11 +33,6 @@ const prog = "regen";
 
 /// The kind of the rule `<name>_fresh` is (tools/build/gen/defs.bzl).
 pub const fresh_kind = "gen_fresh";
-
-/// The kind of the marker `<name>_unmigrated` a library still in the transition
-/// ledger declares (tools/build/gen/defs.bzl): no action, only a name regen can
-/// count and recognise.
-pub const unmigrated_kind = "gen_unmigrated";
 
 /// What `sync` did to a directory.
 pub const Summary = struct {
@@ -280,20 +276,16 @@ fn buck(a: std.mem.Allocator, buck2: []const u8, argv: []const []const u8) !?[]u
     return out.items;
 }
 
-/// How many libraries of `pattern` carry the ledger's marker; null when the query failed.
-fn unmigrated(a: std.mem.Allocator, buck2: []const u8, pattern: []const u8) !?usize {
-    const q = try std.fmt.allocPrint(a, "kind('^{s}$', {s})", .{ unmigrated_kind, pattern });
-    const out = (try buck(a, buck2, &.{ "uquery", q })) orelse return null;
-    var n: usize = 0;
-    var lines = std.mem.splitScalar(u8, out, '\n');
-    while (lines.next()) |l| {
-        if (std.mem.trim(u8, l, " \r").len > 0) n += 1;
-    }
-    return n;
+/// The query answered, and `arg` holds no `<name>_fresh`: it commits no generated sources.
+fn nothingCommitted(arg: []const u8) u8 {
+    std.debug.print(prog ++ ": {s} names no library with committed generated sources, so there is nothing to regenerate: a generated library is built from its generator's output on every build (tools/build/gen/README.md), unless it still commits its sources; or it is not a generated library\n", .{arg});
+    return 1;
 }
 
-fn inLedger(arg: []const u8) u8 {
-    std.debug.print(prog ++ ": {s} is still in the transition ledger (tools/build/gen/transition.bzl): it is built from the generator on every build and has no committed directory. Take its line out of the ledger (and lower `max` of //tools/build/gen:transition), then run this again\n", .{arg});
+/// buck2 failed the query for `arg` and said why above: its package does not load, or the
+/// label has no `<name>_fresh`, as a generated library that commits nothing has none.
+fn queryFailed(arg: []const u8) u8 {
+    std.debug.print(prog ++ ": buck2 could not answer for {s} (its message is above), so nothing was changed. If it is that the target {s}_fresh does not exist, the library commits no generated sources and there is nothing to regenerate (tools/build/gen/README.md)\n", .{ arg, arg });
     return 1;
 }
 
@@ -307,32 +299,9 @@ fn run(a: std.mem.Allocator, buck2: []const u8, args: []const []const u8) u8 {
     for (patterns.items, args) |p, arg| {
         const query = std.fmt.allocPrint(a, "kind('^{s}$', {s})", .{ fresh_kind, p }) catch return 2;
         const answer = buck(a, buck2, &.{ "uquery", "--json", "-a", "committed_dir", "-a", "gen", query }) catch return usage("cannot run {s}", .{buck2});
-        const out = answer orelse {
-            // buck2 knows no `<name>_fresh`. If the library has the marker of the ledger, say that.
-            if (!std.mem.eql(u8, arg, "all") and !std.mem.endsWith(u8, arg, ":") and !std.mem.endsWith(u8, arg, "...")) {
-                const marker = std.fmt.allocPrint(a, "{s}_unmigrated", .{arg}) catch return 2;
-                if ((unmigrated(a, buck2, marker) catch return 2)) |n| {
-                    if (n > 0) return inLedger(arg);
-                }
-            }
-            return 1;
-        };
+        const out = answer orelse return queryFailed(arg);
         const jobs = parseJobs(a, out) catch |e| return usage("cannot read the result of the query {s}: {s}", .{ query, @errorName(e) });
-        if (jobs.len == 0) {
-            if (!std.mem.eql(u8, arg, "all")) {
-                const marker = if (std.mem.endsWith(u8, arg, ":") or std.mem.endsWith(u8, arg, "...")) p else std.fmt.allocPrint(a, "{s}_unmigrated", .{arg}) catch return 2;
-                if ((unmigrated(a, buck2, marker) catch return 2)) |n| {
-                    if (n > 0) return inLedger(arg);
-                }
-            }
-            std.debug.print(prog ++ ": {s} names no generated library with committed sources (it is not a generated library)\n", .{arg});
-            return 1;
-        }
-        if (std.mem.eql(u8, arg, "all")) {
-            if ((unmigrated(a, buck2, "komira//...") catch return 2)) |n| {
-                std.debug.print(prog ++ ": all: skipped {d} libraries still in the transition ledger (tools/build/gen/transition.bzl): they are built from the generator and have no committed directory\n", .{n});
-            }
-        }
+        if (jobs.len == 0) return nothingCommitted(arg);
         all_jobs.appendSlice(a, jobs) catch return 2;
     }
 

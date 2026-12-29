@@ -1,12 +1,15 @@
-"""A Session used from several threads, on a stand-in (fake_threads.c, ABI
-1.3) that journals each call's entry and exit on its context, holds a call at
-a gate until the test opens it, and counts every call that enters a context
-another call is inside, or one already freed:
+"""A Session used from several threads, on a stand-in (fake_threads.c built
+with FAKE_RUN and FAKE_PLAN=11, ABI 1.11) that journals each call's entry and
+exit on its context, holds a call at a gate until the test opens it, and
+counts every call that enters a context another call is inside, or one
+already freed. A frame's terminal (`DataFrame.materialize`) is the call: its
+plan runs through komira_plan_stream, which takes its command from the
+`@@command@@` in the plan's bytes, where a frame's scan path carries it:
 
 - a call made while another thread's call on the same session is held waits
-  for it, and runs after it returns: register_parquet, a register_parquet the
-  library refuses (with its own message), sql the library refuses, sql that
-  answers (its Result reads), and sealing a credential;
+  for it, and runs after it returns: a terminal, a terminal the library
+  refuses (with its own message), a second refusal, a terminal that answers
+  (its Result reads), and sealing a credential;
 - a failed call's message is read before another thread's call runs on the
   context, so each thread gets its own error;
 - close() waits for the running call, frees the context once, after that call
@@ -27,8 +30,8 @@ seen too, and the test fails on the journal.
 
     test_threads.py --lib-dir <dir> --runtime-dir <dir>
 
-`<dir>/fake_threads/libkomira.so` is the stand-in (`--runtime-dir`, which the
-rule passes, is not read).
+`<dir>/fake_plan_v1_11/libkomira.so` is the stand-in (`--runtime-dir`, which
+the rule passes, is not read).
 """
 
 import ctypes
@@ -39,16 +42,31 @@ import threading
 
 import komira
 from komira import KomiraError, Result
-from komira import _native
+from komira import _native, _ops
 from komira._credentials import AwsKeys
+from komira._frame import DataFrame
+from komira._ops import Field
+from komira._plan import parquet_source
+from komira._plan._wire import arrow_id, field, pb
 
 import pyarrow as pa
+
+SCHEMA = pb.WireSchema(fields=[field("n", arrow_id("int64"), True)])
 
 ALREADY_READ = "the result was already read: run the query again to read it again"
 REENTERED = (
     "a call on this session was made while another call on it is running on the same thread "
     "(from a signal handler, a finalizer or a progress callback): make it after that call returns"
 )
+
+
+def run(s, cmd):
+    """The Result of the terminal of a frame on `s` whose plan the stand-in
+    runs as the command `cmd`: the frame scans a Parquet path that carries the
+    command between `@@`."""
+    path = "/stand-in/@@{}@@.parquet".format(cmd)
+    scan = _ops.scan(path, "parquet", (Field("n", "int64"),))
+    return DataFrame._new(s, scan, {path: parquet_source(path, SCHEMA.SerializeToString())}).materialize()
 
 
 class Fake:
@@ -140,12 +158,12 @@ def after(lines, first, then):
 
 
 def held(fake, s, k, b_call):
-    """Holds a register_parquet of `s` at gate k on thread A, makes `b_call`
+    """Holds a terminal of `s` at gate k on thread A, makes `b_call`
     on thread B, and opens the gate once B waits for the session or has
     returned. Returns (A, B), both finished."""
     lock = Waiting()
     s._lock = lock
-    a = Call(lambda: s.register_parquet("gate:%d" % k, "t.parquet"), lock.cond)
+    a = Call(lambda: run(s, "gate:%d" % k), lock.cond)
     a.start()
     fake.wait_entered(k)
     b = Call(b_call, lock.cond)
@@ -155,27 +173,27 @@ def held(fake, s, k, b_call):
     fake.open(k)
     a.join()
     b.join()
-    assert a.outcome == ("ok", None), a.outcome
+    assert a.outcome[0] == "ok" and type(a.outcome[1]) is Result, a.outcome
     return a, b
 
 
 def a_call_waits_for_the_call_running_on_its_session(fake, s, c):
     cred = AwsKeys("cred", key_id="k", secret="s")
     cases = [
-        (lambda: s.register_parquet("after", "t.parquet"), "register after"),
-        (lambda: s.register_parquet("fail:b refused", "t.parquet"), "register fail:b refused"),
-        (lambda: s.sql("fail:parse: bad"), "sql fail:parse: bad"),
-        (lambda: s.sql("answer"), "sql answer"),
+        (lambda: run(s, "after"), "plan after"),
+        (lambda: run(s, "fail:b refused"), "plan fail:b refused"),
+        (lambda: run(s, "fail:parse: bad"), "plan fail:parse: bad"),
+        (lambda: run(s, "answer"), "plan answer"),
         (lambda: s._seal_credential(cred), "credential_add cred"),
     ]
     for k, (call, entry) in enumerate(cases):
         _, b = held(fake, s, k, call)
         lines = fake.journal()
-        assert after(lines, "c%d register gate:%d leave" % (c, k), "c%d %s enter" % (c, entry)), lines
+        assert after(lines, "c%d plan gate:%d leave" % (c, k), "c%d %s enter" % (c, entry)), lines
         assert fake.overlaps() == 0, lines
         kind, value = b.outcome
         if k == 0:
-            assert b.outcome == ("ok", None), b.outcome
+            assert kind == "ok" and type(value) is Result, b.outcome
         elif k in (1, 2):
             text = "b refused" if k == 1 else "parse: bad"
             assert kind == "err" and type(value) is KomiraError, b.outcome
@@ -201,10 +219,10 @@ def each_thread_reads_its_own_error(fake, s, c):
     # which fails with another message, waits for A's read.
     lock = Waiting()
     s._lock = lock
-    a = Call(lambda: s.register_parquet("failgate:10:a refused", "t.parquet"), lock.cond)
+    a = Call(lambda: run(s, "failgate:10:a refused"), lock.cond)
     a.start()
     fake.wait_entered(10)
-    b = Call(lambda: s.register_parquet("fail:b refused", "t.parquet"), lock.cond)
+    b = Call(lambda: run(s, "fail:b refused"), lock.cond)
     b.start()
     with lock.cond:
         lock.cond.wait_for(lambda: lock.waiting >= 1 or b.done)
@@ -216,50 +234,54 @@ def each_thread_reads_its_own_error(fake, s, c):
         assert kind == "err" and type(e) is KomiraError and str(e) == text and e.status == -3, call.outcome
     assert fake.overlaps() == 0, fake.journal()
     # The lock was let go after both failures: a call answers.
-    assert s.register_parquet("ok", "t.parquet") is None
+    assert type(run(s, "ok")) is Result
 
 
 def two_sessions_run_at_once(fake, s, c, other, d):
     # A call on `s` is held at gate 20; one on `other` returns meanwhile.
     s._lock = Waiting()
-    a = Call(lambda: s.register_parquet("gate:20", "t.parquet"), s._lock.cond)
+    a = Call(lambda: run(s, "gate:20"), s._lock.cond)
     a.start()
     fake.wait_entered(20)
     lock = Waiting()
     other._lock = lock
-    b = Call(lambda: other.register_parquet("meanwhile", "t.parquet"), lock.cond)
+    b = Call(lambda: run(other, "meanwhile"), lock.cond)
     b.start()
     with lock.cond:
         lock.cond.wait_for(lambda: lock.waiting >= 1 or b.done)
-    assert b.done and lock.waiting == 0 and b.outcome == ("ok", None), (b.done, lock.waiting, b.outcome)
+    assert b.done and lock.waiting == 0 and b.outcome[0] == "ok" and type(b.outcome[1]) is Result, (
+        b.done,
+        lock.waiting,
+        b.outcome,
+    )
     lines = fake.journal()
-    assert "c%d register gate:20 leave" % c not in lines, lines
-    assert "c%d register meanwhile leave" % d in lines, lines
+    assert "c%d plan gate:20 leave" % c not in lines, lines
+    assert "c%d plan meanwhile leave" % d in lines, lines
     fake.open(20)
     a.join()
-    assert a.outcome == ("ok", None), a.outcome
+    assert a.outcome[0] == "ok" and type(a.outcome[1]) is Result, a.outcome
     assert fake.overlaps() == 0, fake.journal()
 
 
 def a_result_reads_while_its_session_runs_a_call(fake, s, c):
-    r = s.sql("answer")
+    r = run(s, "answer")
     s._lock = Waiting()
-    a = Call(lambda: s.register_parquet("gate:30", "t.parquet"), s._lock.cond)
+    a = Call(lambda: run(s, "gate:30"), s._lock.cond)
     a.start()
     fake.wait_entered(30)
     table = r.to_arrow()
     assert table.num_rows == 0 and table.schema.names == ["n"], table
-    assert "c%d register gate:30 leave" % c not in fake.journal()
+    assert "c%d plan gate:30 leave" % c not in fake.journal()
     fake.open(30)
     a.join()
-    assert a.outcome == ("ok", None), a.outcome
+    assert a.outcome[0] == "ok" and type(a.outcome[1]) is Result, a.outcome
 
 
 def one_result_read_by_two_threads_is_read_once(s):
     # Thread A is stopped at the second line of Result._take that it runs
     # (or as it returns, if it runs one), and the main thread reads the
     # result there.
-    r = s.sql("answer")
+    r = run(s, "answer")
     take = Result._take.__code__
     stopped, go = threading.Event(), threading.Event()
 
@@ -315,10 +337,10 @@ def close_waits_for_the_running_call(fake, s, c):
     _, b = held(fake, s, 40, s.close)
     assert b.outcome == ("ok", None), b.outcome
     lines = fake.journal()
-    assert after(lines, "c%d register gate:40 leave" % c, "c%d free - enter" % c), lines
+    assert after(lines, "c%d plan gate:40 leave" % c, "c%d free - enter" % c), lines
     assert fake.overlaps() == 0, lines
     assert s.closed
-    e = raised(lambda: s.register_parquet("late", "t.parquet"))
+    e = raised(lambda: run(s, "late"))
     assert type(e) is KomiraError and str(e) == "the session is closed", repr(e)
     s.close()
     assert fake.journal().count("c%d free - enter" % c) == 1
@@ -328,7 +350,7 @@ def a_signal_handler_calling_its_session_during_a_call_is_refused(fake, s, c):
     seen = []
 
     def handler(signum, frame):
-        for call in (lambda: s.sql("from handler"), s.close):
+        for call in (lambda: run(s, "from handler"), s.close):
             try:
                 call()
                 seen.append(None)
@@ -339,16 +361,16 @@ def a_signal_handler_calling_its_session_during_a_call_is_refused(fake, s, c):
     try:
         # The stand-in raises SIGUSR1 in this thread inside the call; the
         # handler runs once the call is back in Python, holding the session.
-        assert s.register_parquet("signal", "t.parquet") is None
+        assert type(run(s, "signal")) is Result
     finally:
         signal.signal(signal.SIGUSR1, previous)
     assert len(seen) == 2, seen
     for e in seen:
         assert type(e) is KomiraError and str(e) == REENTERED, repr(e)
     lines = fake.journal()
-    assert "c%d sql from handler enter" % c not in lines and "c%d free - enter" % c not in lines, lines
+    assert "c%d plan from handler enter" % c not in lines and "c%d free - enter" % c not in lines, lines
     assert not s.closed
-    assert s.register_parquet("after signal", "t.parquet") is None
+    assert type(run(s, "after signal")) is Result
 
 
 def raised(call):
@@ -367,9 +389,9 @@ def context_number(fake):
 
 def main(args):
     lib_dir = os.path.abspath(args[args.index("--lib-dir") + 1])
-    directory = os.path.join(lib_dir, "fake_threads")
+    directory = os.path.join(lib_dir, "fake_plan_v1_11")
     native = _native.load(directory)
-    assert native.abi_version == 1003, native.abi_version
+    assert native.abi_version == 1011, native.abi_version
     fake = Fake(os.path.join(directory, _native._LIB_NAME))
 
     s = komira.Session()

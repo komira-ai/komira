@@ -1,6 +1,10 @@
 # =============================================================================
-# run_sql: a URL where a local file path is read is refused by name
+# libkomira: a URL where a local file path is read is refused by name
 # =============================================================================
+#
+# The query is parsed and bound in this process by komira_sql_door's `SqlDoor`,
+# whose binder refuses each URL before a plan exists, so no plan reaches
+# libkomira's `komira_plan_stream`.
 #
 # What each test proves (every refusal is at step `bind`, the reason compared
 # by exact equality, the URL spelled as written):
@@ -31,11 +35,9 @@ from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
 from arrow.schema import Field, RecordBatchBuilder, SchemaBuilder
+from komira_sql_door import STEP_BIND, SqlDoor
 from parquet_writer.record_batch_writer import write_record_batch_to_parquet_bytes
 from runtime_paths import test_tmpdir
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import STEP_BIND, run_sql
 
 comptime _HEAD: String = "STORAGE_URL_REFUSED: '"
 comptime _MID: String = "' is a URL, and a local file path is read here; "
@@ -45,16 +47,16 @@ comptime _BINDING: String = (
 )
 
 
-def _new_context() raises -> EngineContext:
-    return EngineContext(EngineOptions(worker_count=2))
+def _new_context() raises -> SqlDoor:
+    return SqlDoor.open(workers=2)
 
 
-def _refusal_of(mut ctx: EngineContext, sql: String) raises -> String:
-    var out = run_sql(ctx, sql)
-    assert_false(out.ok(), "expected a refusal: " + sql)
-    assert_equal(out.refusal.value().step, STEP_BIND, sql)
-    assert_equal(len(out.batches), 0)
-    return String(out.refusal.value().reason)
+def _refusal_of(mut ctx: SqlDoor, sql: String) raises -> String:
+    var out = ctx.ask(sql)
+    assert_true(out.refused(), "expected a refusal: " + sql)
+    assert_equal(out.step, STEP_BIND, sql)
+    assert_false(Bool(out.table))
+    return String(out.reason)
 
 
 def _local_file() raises -> String:

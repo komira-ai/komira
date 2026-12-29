@@ -45,78 +45,82 @@ An error answer becomes an error that names the code and counts bytes. Here
 the server asks for a retry after 1.5 s, which the classifier honours; a
 NOT_FOUND is not retried:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from gcp_core import CODE_NOT_FOUND, CODE_UNAVAILABLE, GcpRetryClassifier, gcp_status_error_code, parse_gcp_status
+
 
 def body_bytes(s: String) -> List[UInt8]:
     var out = List[UInt8]()
     out.extend(Span(s.as_bytes()))
     return out^
 
-var busy = parse_gcp_status(
-    "POST",
-    "Commit",
-    503,
-    body_bytes(
-        '{"error":{"code":503,"message":"try later","status":"UNAVAILABLE","details":['
-        + '{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"1.5s"}]}}'
-    ),
-)
-assert_equal(busy.code(), CODE_UNAVAILABLE)
-assert_equal(busy.retry_delay_ms, 1500)
-var text = busy.message()
-assert_true(text.startswith("POST Commit: HTTP 503, UNAVAILABLE (code 14)"))
-assert_false("try later" in text)
-assert_equal(gcp_status_error_code("POST", "Commit", text), CODE_UNAVAILABLE)
 
-var classifier = GcpRetryClassifier()
-var verdict = classifier.classify(busy)
-assert_true(verdict.retryable)
-assert_equal(verdict.server_delay_ms, 1500)
+def main() raises:
+    var busy = parse_gcp_status(
+        "POST",
+        "Commit",
+        503,
+        body_bytes(
+            '{"error":{"code":503,"message":"try later","status":"UNAVAILABLE","details":['
+            + '{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"1.5s"}]}}'
+        ),
+    )
+    assert_equal(busy.code(), CODE_UNAVAILABLE)
+    assert_equal(busy.retry_delay_ms, 1500)
+    var text = busy.message()
+    assert_true(text.startswith("POST Commit: HTTP 503, UNAVAILABLE (code 14)"))
+    assert_false("try later" in text)
+    assert_equal(gcp_status_error_code("POST", "Commit", text), CODE_UNAVAILABLE)
 
-var missing = parse_gcp_status(
-    "GET", "GetDocument", 404, body_bytes('{"error":{"code":404,"status":"NOT_FOUND"}}')
-)
-assert_equal(missing.code(), CODE_NOT_FOUND)
-assert_false(classifier.classify(missing).retryable)
+    var classifier = GcpRetryClassifier()
+    var verdict = classifier.classify(busy)
+    assert_true(verdict.retryable)
+    assert_equal(verdict.server_delay_ms, 1500)
+
+    var missing = parse_gcp_status(
+        "GET", "GetDocument", 404, body_bytes('{"error":{"code":404,"status":"NOT_FOUND"}}')
+    )
+    assert_equal(missing.code(), CODE_NOT_FOUND)
+    assert_false(classifier.classify(missing).retryable)
 ```
 
 Paging a List method: `with_page_token` adds the token to the next URL,
 `next_page_token` reads it off a page, and `PageCursor` stops at the last
 page (and refuses a server that hands back the token it was sent):
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_true
+from gcp_core import PageCursor, next_page_token, with_page_token
+
 
 def body_bytes(s: String) -> List[UInt8]:
     var out = List[UInt8]()
     out.extend(Span(s.as_bytes()))
     return out^
--->
-```mojo
-from gcp_core import PageCursor, next_page_token, with_page_token
 
-var pages = List[String]()
-pages.append('{"items":[1,2],"nextPageToken":"p/2"}')
-pages.append('{"items":[3]}')
-var cursor = PageCursor()
-var urls = List[String]()
-while not cursor.done():
-    urls.append(with_page_token("/v1/things?pageSize=2", cursor.page_token()))
-    cursor.advance(next_page_token(body_bytes(pages[cursor.pages()])))
-assert_equal(cursor.pages(), 2)
-assert_equal(urls[0], "/v1/things?pageSize=2")
-assert_equal(urls[1], "/v1/things?pageSize=2&pageToken=p%2F2")
 
-var stuck = PageCursor()
-stuck.advance("t1")
-var refused = False
-try:
+def main() raises:
+    var pages = List[String]()
+    pages.append('{"items":[1,2],"nextPageToken":"p/2"}')
+    pages.append('{"items":[3]}')
+    var cursor = PageCursor()
+    var urls = List[String]()
+    while not cursor.done():
+        urls.append(with_page_token("/v1/things?pageSize=2", cursor.page_token()))
+        cursor.advance(next_page_token(body_bytes(pages[cursor.pages()])))
+    assert_equal(cursor.pages(), 2)
+    assert_equal(urls[0], "/v1/things?pageSize=2")
+    assert_equal(urls[1], "/v1/things?pageSize=2&pageToken=p%2F2")
+
+    var stuck = PageCursor()
     stuck.advance("t1")
-except:
-    refused = True
-assert_true(refused)
+    var refused = False
+    try:
+        stuck.advance("t1")
+    except:
+        refused = True
+    assert_true(refused)
 ```
 
 A `CachingTokenSource` fetches once, serves the cached token while it is
@@ -124,8 +128,8 @@ fresh, and fetches again once the clock is inside the refresh margin.
 `ManualClock` is retry's test clock; a real program passes its
 `SystemClock` and one of this package's fetchers:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
 ```mojo module
+from std.testing import assert_equal
 from gcp_core import AccessToken, AccessTokenFetcher, CachingTokenSource, GcpTokenSource
 from retry import ManualClock
 
@@ -160,8 +164,8 @@ only be asked if no file were found. Here gcloud's well-known file under
 `HOME` holds an `authorized_user` credential; with neither file nor metadata
 server, the search fails with Google's own text:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
 ```mojo module
+from std.testing import assert_equal, assert_true
 from gcp_core import ADC_KIND_AUTHORIZED_USER, ADC_NOT_FOUND, ADC_SOURCE_GCLOUD_FILE, AdcOptions, GcpHttpTransport, MapEnv, MapFiles, TokenHttpRequest, TokenHttpResponse, resolve_adc
 
 
@@ -206,17 +210,19 @@ def main() raises:
 Who a token is: the request carries the token in its form body, and the
 answer's principal is its email:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from gcp_core import TokenHttpResponse, parse_token_info, token_info_request
 
-var req = token_info_request("ya29.a/b")
-assert_equal(req.method, "POST")
-assert_equal(req.target, "/tokeninfo")
-assert_equal(req.body_text(), "access_token=ya29.a%2Fb")
-var body = List[UInt8]()
-body.extend(Span(String('{"email":"deployer@demo-project.example","sub":"42","expires_in":"3599"}').as_bytes()))
-var info = parse_token_info(TokenHttpResponse(200, body^))
-assert_equal(info.principal(), "deployer@demo-project.example")
-assert_equal(info.expires_in, 3599)
+
+def main() raises:
+    var req = token_info_request("ya29.a/b")
+    assert_equal(req.method, "POST")
+    assert_equal(req.target, "/tokeninfo")
+    assert_equal(req.body_text(), "access_token=ya29.a%2Fb")
+    var body = List[UInt8]()
+    body.extend(Span(String('{"email":"deployer@demo-project.example","sub":"42","expires_in":"3599"}').as_bytes()))
+    var info = parse_token_info(TokenHttpResponse(200, body^))
+    assert_equal(info.principal(), "deployer@demo-project.example")
+    assert_equal(info.expires_in, 3599)
 ```

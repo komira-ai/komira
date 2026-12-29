@@ -1,25 +1,31 @@
 //! The helper library's unit tests, over output captured from buck2
 //! 2026-09-15 (`audit providers` of the execution platforms, `audit
 //! execution-platform-resolution`, `audit config --json`, `log what-ran`),
-//! and `log show` of buck2 2026-11-15 (the event log, eventlog.zig).
+//! and `log show` of buck2 2026-11-15 (the event log, eventlog.zig). The
+//! budget's and the runner's `supervise` tests are budget_test.zig's.
 //! Welded: `:lib` is a `zig_test`, and every scenario's binary is built
 //! behind it (defs.bzl).
 const std = @import("std");
 const lib = @import("lib.zig");
 const t = std.testing;
 
+test {
+    _ = @import("budget_test.zig");
+}
+
 test "the command line: a scenario name, the buck2, the expected executor" {
-    const p = try lib.args.parse(&.{ "--scenario", "exec_platforms", "--buck2", "/b/buck2", "--buck2-zst", "/b/buck2.zst", "--expect", "remote" });
+    const p = try lib.args.parse(&.{ "--scenario", "exec_platforms", "--buck2", "/b/buck2", "--buck2-zst", "/b/buck2.zst", "--expect", "remote", "--budget-s", "540" });
     try t.expectEqualStrings("/b/buck2.zst", p.buck2_zst);
     try t.expectEqualStrings("exec_platforms", p.scenario);
     try t.expectEqualStrings("/b/buck2", p.buck2);
     try t.expectEqual(lib.args.Expect.remote, p.expect);
+    try t.expectEqual(@as(u64, 540), p.budget_s);
     try t.expect(!p.nested);
     try t.expect(!p.keep_scratch);
 }
 
 test "the command line: --nested is read, never ignored" {
-    const p = try lib.args.parse(&.{ "--scenario", "x", "--buck2", "b", "--buck2-zst", "z", "--expect", "local", "--nested" });
+    const p = try lib.args.parse(&.{ "--scenario", "x", "--buck2", "b", "--buck2-zst", "z", "--expect", "local", "--budget-s", "1", "--nested" });
     try t.expect(p.nested);
     try t.expectEqual(lib.args.Expect.local, p.expect);
 }
@@ -34,6 +40,11 @@ test "the command line: refusals" {
     try t.expectError(error.BadExpect, lib.args.parse(&.{ "--scenario", "x", "--buck2", "b", "--buck2-zst", "z", "--expect", "hybrid" }));
     try t.expectError(error.BadScenarioName, lib.args.parse(&.{ "--scenario", "../x", "--buck2", "b", "--buck2-zst", "z", "--expect", "remote" }));
     try t.expectError(error.BadScenarioName, lib.args.parse(&.{ "--scenario", "X", "--buck2", "b", "--buck2-zst", "z", "--expect", "remote" }));
+    // The budget is required, a whole number of seconds over 0.
+    try t.expectError(error.MissingBudget, lib.args.parse(&.{ "--scenario", "x", "--buck2", "b", "--buck2-zst", "z", "--expect", "remote" }));
+    for ([_][]const u8{ "0", "-1", "540s", "" }) |v| {
+        try t.expectError(error.BadBudget, lib.args.parse(&.{ "--scenario", "x", "--buck2", "b", "--buck2-zst", "z", "--expect", "remote", "--budget-s", v }));
+    }
 }
 
 test "the guard refuses --nested and any client but Linux x86_64" {
@@ -387,12 +398,15 @@ test "the runner's argv: isolation dir in the checkout, the inner key before `--
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    const got = try lib.runner.argv(a, "/b/buck2", "selftest_x", &.{ "bxl", "//f.bxl:check", "--", "--check", "//g:h" }, .{ .cfg = &.{"komira.coverage=yes"}, .target_platforms = "//p:q" });
+    const got = try lib.runner.argv(a, "/b/buck2", "selftest_x", &.{ "bxl", "//f.bxl:check", "--", "--check", "//g:h" }, .{ .cfg = &.{"komira.coverage=yes"}, .target_platforms = "//p:q" }, null);
     try t.expect(lib.text.eqlLists(&.{ "/b/buck2", "--isolation-dir", "selftest_x", "bxl", "//f.bxl:check", "-c", "komira_selftest.inner=true", "-c", "komira.coverage=yes", "--target-platforms", "//p:q", "--", "--check", "//g:h" }, got));
-    const kill = try lib.runner.argv(a, "/b/buck2", null, &.{"kill"}, .{ .configured = false });
+    const kill = try lib.runner.argv(a, "/b/buck2", null, &.{"kill"}, .{ .configured = false }, null);
     try t.expect(lib.text.eqlLists(&.{ "/b/buck2", "kill" }, kill));
-    const plain = try lib.runner.argv(a, "/b/buck2", "selftest_x", &.{ "audit", "providers", "//a:b" }, .{});
+    const plain = try lib.runner.argv(a, "/b/buck2", "selftest_x", &.{ "audit", "providers", "//a:b" }, .{}, null);
     try t.expect(lib.text.eqlLists(&.{ "/b/buck2", "--isolation-dir", "selftest_x", "audit", "providers", "//a:b", "-c", "komira_selftest.inner=true" }, plain));
+    // A command that sends work to the farm writes its event log, before `--`.
+    const test_cmd = try lib.runner.argv(a, "/b/buck2", "selftest_x", &.{ "test", "//a:b", "--", "--env", "X=1" }, .{}, "/l/002_test.events.json-lines");
+    try t.expect(lib.text.eqlLists(&.{ "/b/buck2", "--isolation-dir", "selftest_x", "test", "//a:b", "--event-log", "/l/002_test.events.json-lines", "-c", "komira_selftest.inner=true", "--", "--env", "X=1" }, test_cmd));
 }
 
 const CONSUMER =
