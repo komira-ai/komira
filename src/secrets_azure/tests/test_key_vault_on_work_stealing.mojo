@@ -220,7 +220,9 @@ def test_calls_from_work_stealing_tasks_finish_without_nested_runtime_error() ra
         " the vault)"
     )
     for i in range(len(handles) - 1, -1, -1):
-        var outcome = handles.pop()^.join()
+        var last = handles.pop()
+        var handle = last.take()
+        var outcome = handle^.join()
         var kind = kinds[i]
         if kind == _RESOLVE_404:
             assert_equal(outcome.message(), want_404, "the store's 404 error")
