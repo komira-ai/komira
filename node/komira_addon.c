@@ -8,10 +8,8 @@
 //   newSession(threads?, memoryLimit?) a session handle (an external): komira_ctx_new, or
 //                                      komira_ctx_new_with_options when either is not 0
 //   freeSession(session)               Promise<undefined>: destroy it once the calls made before it finish
-//   registerParquet(session, name, path)  Promise<undefined>
 //   parquetSchema(session, path)       Promise<Buffer>: the file's schema as komira.plan.v1 WireSchema bytes
 //   planRender(session, bytes)         Promise<string>: the text of a serialized plan; the plan is not run
-//   sql(session, text)                 Promise of an Arrow result: komira_sql_stream's stream, drained
 //   planStream(session, plan)          Promise of an Arrow result: komira_plan_stream's stream, drained
 //   planStreamRun(session, plan, signal?, onProgress?)
 //                                      the same through komira_plan_stream_run, under a run handle of
@@ -23,12 +21,11 @@
 //   jsonBinding(session, path)         Promise<Buffer>: the NDJSON file's WireScanBinding bytes
 //   sealCredential(session, credential)
 //                                      Promise<undefined>: seal `credential` ({ kind, name, fields })
-//   addSqlBinding(session, name, source, credential)
-//                                      Promise<undefined>: seal `credential` ({ kind, name, fields }, or
-//                                      null), then bind `name` to `source`, WireBoundSource bytes
 //   bindSource(session, name, source, credential)
-//                                      Promise<Buffer>: addSqlBinding, then the WireParquetSource bytes
-//                                      a scan names what it bound by (komira_bound_source)
+//                                      Promise<Buffer>: seal `credential` ({ kind, name, fields }, or
+//                                      null), bind `name` to `source` (WireBoundSource bytes), then the
+//                                      WireParquetSource bytes a scan names what it bound by
+//                                      (komira_bound_source)
 //   sessionStats()                     { created, freed }: contexts made and freed here
 //   importArrowStream(capsule), arrowSchema(result), arrowNextBatch(result), arrowClose(result)
 //                                      an Arrow C stream drained and described (arrow_import.c)
@@ -41,8 +38,7 @@
 // or wrong library a loader error before any JavaScript runs. With dlopen the
 // host gives the path, the addon checks `komira_abi_version` (major 1) and
 // names a missing symbol, and every failure is a JavaScript Error. A call a
-// later minor of ABI 1 added (komira_sql_stream in 1.3,
-// komira_ctx_new_with_options in 1.4, komira_last_error_code and
+// later minor of ABI 1 added (komira_ctx_new_with_options in 1.4, komira_last_error_code and
 // komira_last_error_step in 1.7, komira_plan_stream in 1.8,
 // komira_add_sql_binding in 1.10, with the three credential calls of 1.2,
 // komira_parquet_source in 1.11, komira_plan_stream_run in 1.12, with
@@ -74,19 +70,17 @@
 // byte) throws TypeError or Error with `code` and no `status`, synchronously,
 // before anything is queued.
 //
-// addSqlBinding. One queued call: the session thread opens the credential's
+// bindSource. One queued call: the session thread opens the credential's
 // definition (komira_credential_add), sets each field (komira_credential_set),
-// seals it in the session scope (komira_credential_seal), then binds the
-// source (komira_add_sql_binding), stopping at the first call that fails,
-// whose name the rejection carries. The values are copied out of JavaScript
-// when the call is made and zeroed on the session thread once the library
-// has its own copy; no message holds one. bindSource is the same call with
-// komira_bound_source of the name after it.
+// seals it in the session scope (komira_credential_seal), binds the source
+// (komira_add_sql_binding), then reads komira_bound_source of the name,
+// stopping at the first call that fails, whose name the rejection carries.
+// The values are copied out of JavaScript when the call is made and zeroed on
+// the session thread once the library has its own copy; no message holds one.
 //
-// sql, planStream, planStreamRun. The session thread runs komira_sql_stream,
-// komira_plan_stream or komira_plan_stream_run into a zeroed stream and
-// drains it there (arrow_drain); the result needs no context, so it reads
-// after freeSession. A failed drain rejects with the drain's error.
+// planStream, planStreamRun. The session thread runs komira_plan_stream or
+// komira_plan_stream_run into a zeroed stream and drains it there
+// (arrow_drain); the result needs no context, so it reads after freeSession. A failed drain rejects with the drain's error.
 //
 // planStreamRun. Each call makes its own run handle (komira_run_new) on the
 // JavaScript thread, and frees it when the call settles, after the session
@@ -120,14 +114,14 @@
 //   komira_addon.c    this text, the library's function table, the helpers
 //                     every call uses, load and abiVersion, the sessions, and
 //                     the module's exports
-//   credentials.c     sealCredential, addSqlBinding and bindSource: a credential copied
+//   credentials.c     sealCredential and bindSource: a credential copied
 //                     out of JavaScript, and its values zeroed
 //   plan_calls.c      planStream, and planStreamRun with its run handle's
 //                     abort listener and progress timer
 //   session_thread.c  the session thread: the queue, the calls run on it, and
 //                     the settling of their Promises on the JavaScript thread
-//   sources.c         registerParquet, parquetSchema, planRender, sql,
-//                     parquetSource, csvBinding and jsonBinding
+//   sources.c         parquetSchema, planRender, parquetSource, csvBinding
+//                     and jsonBinding
 #include "komira_addon.h"
 
 #include <dlfcn.h>
@@ -388,15 +382,11 @@ static napi_value js_load(napi_env env, napi_callback_info info) {
   api.last_error_code = (int32_t(*)(void *, uint8_t *, uint64_t, uint64_t *))fn;
   if (!resolve_since(env, lib, version, 7, "komira_last_error_step", &fn)) goto closed;
   api.last_error_step = (int32_t(*)(void *))fn;
-  if (!resolve(env, lib, "komira_register_parquet", &fn)) goto closed;
-  api.register_parquet = (int32_t(*)(void *, const char *, const char *))fn;
   if (!resolve(env, lib, "komira_parquet_schema", &fn)) goto closed;
   api.parquet_schema = (int32_t(*)(void *, const char *, uint8_t *, uint64_t, uint64_t *))fn;
   if (!resolve(env, lib, "komira_plan_render", &fn)) goto closed;
   api.plan_render =
       (int32_t(*)(void *, const uint8_t *, uint64_t, uint8_t *, uint64_t, uint64_t *))fn;
-  if (!resolve_since(env, lib, version, 3, "komira_sql_stream", &fn)) goto closed;
-  api.sql_stream = (int32_t(*)(void *, const char *, struct ArrowArrayStream *))fn;
   if (!resolve(env, lib, "komira_csv_binding", &fn)) goto closed;
   api.csv_binding = (int32_t(*)(void *, const char *, uint8_t, int32_t, int32_t, uint8_t *, uint64_t, uint64_t *))fn;
   if (!resolve(env, lib, "komira_json_binding", &fn)) goto closed;
@@ -621,11 +611,8 @@ NAPI_MODULE_INIT() {
       !export_fn(env, exports, "abiVersion", js_abi_version) ||
       !export_fn(env, exports, "newSession", js_new_session) ||
       !export_fn(env, exports, "freeSession", js_free_session) ||
-      !export_fn(env, exports, "registerParquet", js_register_parquet) ||
       !export_fn(env, exports, "parquetSchema", js_parquet_schema) ||
       !export_fn(env, exports, "planRender", js_plan_render) ||
-      !export_fn(env, exports, "sql", js_sql) ||
-      !export_fn(env, exports, "addSqlBinding", js_add_sql_binding) ||
       !export_fn(env, exports, "planStream", js_plan_stream) ||
       !export_fn(env, exports, "planStreamRun", js_plan_stream_run) ||
       !export_fn(env, exports, "parquetSource", js_parquet_source) ||

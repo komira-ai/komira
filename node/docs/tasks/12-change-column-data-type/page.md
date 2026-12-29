@@ -1,17 +1,17 @@
 # How do I change a column's data type?
 
-Cast it: `CAST(col AS type)` or `col::type`, to `INTEGER`, `BIGINT`, `REAL`, `DOUBLE` or, from an integer, `VARCHAR`.
+Cast it: `col("x").cast(DataType.Int64)`, to `DataType.Int32`, `Int64`, `Float32`, `Float64` or, from an integer, `Utf8`.
 
 The whole program is [example.ts](example.ts), and what it prints is [expected_output.txt](expected_output.txt): every change to komira runs the program and compares its output with that file byte for byte.
 
 ## Notes
 
 - It needs Node.js 22.18 or later, which runs a `.ts` file as it is written (`node example.ts`), and the package `@komira-ai/komira` with its peer `apache-arrow`.
-- The CSV file is read in the query, with `read_csv('items.csv')`, where the Python example registers it with `register_csv`: the package's `registerCsv` checks its arguments and then rejects with `UnsupportedOperation` today.
-- `CAST(x AS type)` and `x::type` are the same cast. `INTEGER`, `BIGINT`, `REAL` and `DOUBLE` are served as targets, and `VARCHAR` from an integer or a string operand. `CAST(<float or decimal> AS VARCHAR)` is refused by name today.
-- A cast from a float to an integer rounds half to even, as DuckDB does: 2.5 gives 2 and 3.5 gives 4. Check a float column before casting it down.
-- `toArrow()` gives an `apache-arrow` `Table`. An integer column is a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`. A `DOUBLE` column gives a `number`, which `String` writes as `3` where the Python example prints `3.0`, so the example casts back to `BIGINT` before it prints.
-- Rows come back in no promised order unless the query sorts them, so every query that returns more than one row ends in `ORDER BY`.
+- `scanCsv('items.csv')` reads the file lazily; nothing runs until `collect()`.
+- `DataType.Int32`, `Int64`, `Float32` and `Float64` are the numeric targets, and `Utf8` (also named `String`) is the text one.
+- A cast from a float to an integer drops the fraction, so 3.5 gives 3. The example rounds first with `round(0)`, which rounds half to even, so 2.5 gives 2 and 3.5 gives 4. Check a float column before casting it down.
+- `toArrow()` gives an `apache-arrow` `Table`. An `Int64` column is a 64-bit integer, which a row gives as a `bigint`, and an `Int32` column a `number`; `String` writes both without an `n`. A `Float64` column gives a `number`, which `String` writes as `3` where the Python example prints `3.0`, so the example casts back to `Int64` before it prints.
+- `sort("id")` comes first, before `select` drops the column, because rows come back in no promised order unless the frame sorts them.
 
 ## Related
 

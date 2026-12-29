@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, len, scanNdjson, type Result } from "@komira-ai/komira";
 
 // A JSON Lines file: one flat object per line. A key a record lacks reads as NULL.
 writeFileSync(
@@ -19,18 +19,18 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+// scanNdjson reads the file as a frame: the column names and types come from
+// the file, and nothing is read until collect().
+const people = scanNdjson("people.jsonl");
+await print(await people.select("id", "name", "score").sort("id").collect());
 
-// read_json reads the file as a table in the query itself: the column names
-// and types come from the file.
-await print(await s.sql("SELECT id, name, score FROM read_json('people.jsonl') ORDER BY id"));
+// A frame from a file is queried like any other: len() counts the rows,
+// count() the values that are not NULL.
+await print(
+  await people
+    .select(len().alias("n"), col("score").count().alias("scored"), col("score").max().alias("best"))
+    .collect(),
+);
 
-// A table from a file is queried like any other.
-await print(await s.sql(
-  "SELECT count(*) AS n, count(score) AS scored, max(score) AS best FROM read_json('people.jsonl')",
-));
-
-// A bare file name in FROM reads the same file.
-await print(await s.sql("SELECT name FROM 'people.jsonl' WHERE score IS NULL"));
-
-s.close();
+// filter keeps the rows whose score is NULL.
+await print(await people.filter(col("score").isNull()).select("name").collect());

@@ -953,7 +953,8 @@ struct _Parser(Movable):
         anywhere in this engine. ASOF has a NODE — `PLAN_ASOF_JOIN`, a LEFT
         as-of join (`LogicalPlan.asof_join`) that `run_plan` lowers
         (`lowering.cut_asof`) and runs over CSV and Parquet leaves, held to
-        DuckDB's ASOF LEFT JOIN by `sdk_exec`'s `test_run_plan_asof` — and
+        DuckDB's ASOF LEFT JOIN by `test_run_plan_asof`
+        (`komira_engine_linked_conformance`) — and
         no SQL LOWERING (ON -> equi-keys + one inequality -> strategy; an
         INNER `ASOF JOIN` -> the LEFT node plus a matched-row filter). The
         message names the node and the missing lowering and claims nothing

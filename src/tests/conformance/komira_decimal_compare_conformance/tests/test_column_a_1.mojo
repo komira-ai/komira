@@ -1,5 +1,5 @@
 # =============================================================================
-# DECIMAL column `a` vs literal comparisons through run_sql, against DuckDB
+# DECIMAL column `a` vs literal comparisons through libkomira, against DuckDB
 # =============================================================================
 #
 # Column a is DECIMAL(15, 2). Its literals are the bounds Q6 folds (`0.06 - 0.01`), literals with more scale than the column (`0.065`, `23.995`, `0.0000001`), integers (`24`, `0`, `-1`), integers past the column's precision and past int64 (`99999999999999999999`, `10^35`), the literal shapes `- -0.5`, `5.`, `.5`, `00.5`, `1e-2`, `1e-1` and `2.5e1`, negatives, and the column's extremes. `10^36` is an integer DuckDB cannot cast to DECIMAL(38, 2): it raises, and so must the query.
@@ -24,7 +24,7 @@
 
 from std.testing import TestSuite
 
-from komira_decimal_compare_conformance.checks import check_compare_column
+from decimal_compare_linked.checks import check_compare_column
 
 
 def test_column_a_1_matches_duckdb() raises:

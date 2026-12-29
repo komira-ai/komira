@@ -2,7 +2,7 @@
   "name": "@komira-ai/komira",
   "version": "0.0.0",
   "private": true,
-  "description": "komira, the SQL query engine, in process from Node.js.",
+  "description": "komira, the query engine, in process from Node.js: lazy frames over local and object-store files.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",

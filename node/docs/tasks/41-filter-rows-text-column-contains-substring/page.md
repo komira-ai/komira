@@ -1,18 +1,18 @@
 # How do I filter rows where a text column contains a substring?
 
-Filter in the SQL text with `LIKE '%text%'` (`ILIKE` to ignore case), or with `contains(column, 'text')`, which takes the text literally.
+Filter with `col("name").str.contains("text", true)`, which takes the text literally; lower the column first with `str.toLowerCase()` to ignore case, and use `str.startsWith("text")` for the start of the text.
 
 The whole program is [example.ts](example.ts), and what it prints is [expected_output.txt](expected_output.txt): every change to komira runs the program and compares its output with that file byte for byte.
 
 ## Notes
 
 - It needs Node.js 22.18 or later, which runs a `.ts` file as it is written (`node example.ts`), and the package `@komira-ai/komira` with its peer `apache-arrow`.
-- The CSV file is read in the query, with `read_csv('products.csv')`, where the Python example registers it with `register_csv`: the package's `registerCsv` checks its arguments and then rejects with `UnsupportedOperation` today.
-- In `LIKE`, `%` matches any run of text and `_` one character; `contains(name, 'text')` and `starts_with(name, 'text')` take the text literally, so `(` and `.` need no escaping.
-- `LIKE` is case-sensitive, so `'%Widget%'` misses `blue widget`; `ILIKE` matches it.
-- `LIKE` reads `%` and `_` in its pattern as wildcards, so to find a text that holds them, use `contains()`, which takes it literally.
+- `scanCsv("<file>")` reads a CSV file lazily, and nothing is read until `collect()`, where the Python example reads the files with `komira.read_csv` and `pl.scan_csv`.
+- `str.contains(pattern, true)` and `str.startsWith(text)` take the text literally, so `(` and `.` need no escaping. Without `true`, `contains` reads its pattern as a regular expression, where `(` and `.` mean something.
+- `contains` is case-sensitive, so `"Widget"` misses `blue widget`; lowering the column with `str.toLowerCase()` and searching for `"widget"` finds it.
+- `not()` on the predicate keeps the rows that do not match.
 - `toArrow()` gives an `apache-arrow` `Table`. An integer column is a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`.
-- Rows come back in no promised order unless the query sorts them, so every query that returns more than one row ends in `ORDER BY`.
+- Rows come back in no promised order unless the frame is sorted, so every query that returns more than one row ends in `sort`.
 
 ## Related
 
