@@ -28,11 +28,19 @@
 #     empty value; the store conforms to `SecretStore`.
 #   * test_resolve_error_names_the_handle: an error answer swallowed, or its
 #     body (a canary in error.message) put into the raised text.
+#   * test_resolve_from_a_work_stealing_task: the store, built and resolving
+#     in a task's step on a worker of `WorkStealingRuntime` (a thread that
+#     drives a runtime), starts a runtime of its own: the task ends with
+#     `NestedRuntimeError` instead of the value.
 # =============================================================================
 
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_false, assert_raises, assert_true
 
+from async_rt.runtime.nested_runtime import thread_drives_runtime
+from async_rt.work_stealing.runtime import WorkStealingConfig, WorkStealingRuntime
+from async_rt.work_stealing.step_io import StepIo
+from async_rt.work_stealing.task_cell import OUTCOME_DONE, StealableTask, TaskStep
 from gcp_core import StaticTokenSource
 from gcp_secretmanager.service import SecretManagerServiceClient
 from http_client.client import HttpClient
@@ -453,6 +461,62 @@ def test_crc_mismatch_error_holds_no_payload() raises:
     print("  test_crc_mismatch_error_holds_no_payload PASS")
 
 
+struct _ResolveOnWorker(StealableTask):
+    """A task whose one step builds a store over the scripted `answer` and
+    resolves `projects/demo-project/secrets/smtp`, on the worker that runs
+    it: DONE with the value's text, or ERR with what was raised."""
+
+    comptime Output = String
+
+    var _answer: List[UInt8]
+
+    def __init__(out self, var answer: List[UInt8]):
+        self._answer = answer^
+
+    def step(mut self, mut io: StepIo) -> TaskStep[String]:
+        _ = io
+        if not thread_drives_runtime():
+            return TaskStep[String].error(
+                String("the step ran on a thread that drives no runtime")
+            )
+        try:
+            var store = GcpSecretManagerStore(
+                _client(ArcPointer[List[UInt8]](List[UInt8]()), self._answer.copy())
+            )
+            var value = store.resolve(String("projects/demo-project/secrets/smtp"))
+            return TaskStep[String].done(_text(value))
+        except e:
+            return TaskStep[String].error(String(e))
+
+
+def test_resolve_from_a_work_stealing_task() raises:
+    var rt = WorkStealingRuntime[_ResolveOnWorker](
+        WorkStealingConfig(
+            blocking_queue=1,
+            blocking_threads=1,
+            max_registrations=4,
+            max_tasks=1,
+            worker_threads=Optional[Int](1),
+        )
+    )
+    var handle = rt.spawn(
+        _ResolveOnWorker(
+            _http(
+                200,
+                "OK",
+                '{"name":"projects/000000000000/secrets/smtp/versions/3",'
+                + '"payload":{"data":"aHVudGVyMg==","dataCrc32c":"1736498283"}}',
+            )
+        )
+    )
+    var outcome = handle^.join()
+    _ = rt^
+    assert_equal(outcome.message(), String(""))
+    assert_equal(outcome.kind(), OUTCOME_DONE)
+    assert_equal(outcome.take_value(), String("hunter2"))
+    print("  test_resolve_from_a_work_stealing_task PASS")
+
+
 def main() raises:
     test_handle_grammar()
     test_version_aliases()
@@ -462,4 +526,5 @@ def main() raises:
     test_handle_shapes()
     test_resolve_bad_handle_and_long_payload()
     test_crc_mismatch_error_holds_no_payload()
+    test_resolve_from_a_work_stealing_task()
     print("PASS gcp_secret_store")
