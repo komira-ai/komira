@@ -111,10 +111,9 @@ def unix_datagram_send(
     waiting; returns the bytes sent, all of them.
 
     Raises a `SysError` naming the address: ENOENT for a path where no file
-    is; ECONNREFUSED for a file no socket is bound to on Linux, where macOS
-    answers ENOTSOCK for a file that is no socket; EAGAIN when the
-    receiver's queue is full (ENOBUFS on macOS); and the refusals of the
-    addresses this module refuses (above).
+    is, ECONNREFUSED for a file no socket is bound to, EAGAIN when the
+    receiver's queue is full, and the refusals of the addresses this module
+    refuses (above).
     """
     var call = _checked("unix_datagram_send", address)
     var name = address.name
