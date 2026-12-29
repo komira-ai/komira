@@ -94,6 +94,10 @@ comptime _RAISED: Int32 = 99
 def _fork() raises -> Int32:
     """libc fork(), after flushing stdio so the child does not print the
     parent's buffered lines again. 0 in the child, its pid in the parent."""
+    # FFI-BOUNDARY: libc `fflush(NULL)` and `fork()`, called only from this
+    # test's process helpers. `fflush` is passed a null stream (the integer
+    # 0), which means every open stream; no Mojo pointer crosses. `fork`
+    # takes no argument and returns a pid; nothing is owned or freed.
     _ = external_call["fflush", Int32](Int(0))
     var pid = external_call["fork", Int32]()
     if pid < 0:
@@ -104,6 +108,8 @@ def _fork() raises -> Int32:
 def _exit_child(code: Int32):
     """libc _exit(): the child leaves without running the parent's
     destructors or at-exit handlers."""
+    # FFI-BOUNDARY: libc `_exit(code)` takes the exit code by value and does
+    # not return; no pointer crosses, nothing is owned or freed.
     external_call["_exit", NoneType](code)
 
 
@@ -111,6 +117,10 @@ def _child_status(pid: Int32) raises -> Int32:
     """The exit code of the child `pid`, once it has ended; -1 when it did
     not exit normally."""
     var status = List[Int32](length=1, fill=Int32(0))
+    # FFI-BOUNDARY: libc `waitpid(pid, &status, 0)`. Mojo owns `status` (a
+    # one-element List, freed by its own destructor when this function
+    # returns); libc borrows a pointer to its one Int32 only for the call,
+    # writes the status word there, and keeps no pointer after it returns.
     # SAFETY: `status` holds one Int32 and outlives the call; waitpid
     # writes the status word there and keeps no pointer.
     var r = external_call["waitpid", Int32](pid, status.unsafe_ptr(), Int32(0))
