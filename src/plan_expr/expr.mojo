@@ -549,6 +549,7 @@ def _write_expr_tag_name[W: Writer](mut writer: W, tag: UInt8):
         return
     if tag == EXPR_LIST_GET:
         writer.write(String("EXPR_LIST_GET"))
+        return
     if tag == EXPR_ZONE_CONVERT:
         writer.write(String("EXPR_ZONE_CONVERT"))
         return
