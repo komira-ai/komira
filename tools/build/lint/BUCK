@@ -128,6 +128,20 @@ zig_test(
     zig = _ZIG,
 )
 
+# The action of the steal_lint rule (steal_lint.bzl, the root package's
+# //:steal_lint): a static executable built with the pinned zig, behind its
+# tests and the lexer's.
+zig_exe(
+    name = "steal_lint",
+    exec_compatible_with = TOOL_EXEC,
+    imports = ["mojo_tokens.zig"],
+    src = "steal_lint.zig",
+    unit_tests = [":mojo_tokens_test", ":steal_lint_test", _ZIG_VERSION],
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = _ZIG,
+    visibility = ["PUBLIC"],
+)
+
 pinned_file(**pinned_kwargs("linux-x86_64", "actionlint"))
 
 pinned_file(**pinned_kwargs("darwin-arm64", "actionlint"))
