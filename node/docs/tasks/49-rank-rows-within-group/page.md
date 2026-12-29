@@ -1,20 +1,18 @@
 # How do I rank rows within a group?
 
-Use `RANK()`, `DENSE_RANK()` or `ROW_NUMBER()` with `OVER (PARTITION BY group ORDER BY ...)` in the SQL text: each row gets its place within its group.
+Use `col('amount').rank({ method: 'min', descending: true }).over('region')`, with method `'dense'` for ranks without gaps, and `cumCount().over('region')` on a sorted frame for row numbers: each row gets its place within its group.
 
 The whole program is [example.ts](example.ts), and what it prints is [expected_output.txt](expected_output.txt): every change to komira runs the program and compares its output with that file byte for byte.
 
 ## Notes
 
 - It needs Node.js 22.18 or later, which runs a `.ts` file as it is written (`node example.ts`), and the package `@komira-ai/komira` with its peer `apache-arrow`.
-- The CSV file is read in the query, with `read_csv('sales.csv')`, where the Python example registers it with `register_csv`: the package's `registerCsv` checks its arguments and then rejects with `UnsupportedOperation` today.
-- The Python example also ranks with the pandas-shaped `groupby(...).rank()`; the TypeScript package has no frame API, so the example ranks in SQL.
-- `RANK` gives tied rows the same rank and skips the ranks after them (1, 1, 3); `DENSE_RANK` does not skip (1, 1, 2); `ROW_NUMBER` gives every row its own number. Rows that tie in the window's `ORDER BY` get their row numbers in no promised order, so add a tie-breaker to it, as `ORDER BY amount DESC, rep` does.
-- `ORDER BY amount DESC` inside `OVER` ranks the largest value first. It does not sort the result: the query's own `ORDER BY` does.
-- Without `PARTITION BY`, the window is every row, and the rank is over the whole table: `di` is third overall but first in `south`.
-- A window function cannot sit in `WHERE`, which runs before it. To keep only some ranks, compute the rank in a subquery and filter it in the outer `WHERE`, as the third query does: rank 1 keeps both north reps, since they tie.
-- A named window (`OVER w` with a `WINDOW` clause) is refused: write the window inline in each `OVER (...)`.
-- `toArrow()` gives an `apache-arrow` `Table`. A rank is a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`.
+- The CSV file is scanned with `scanCsv('sales.csv', { session: s })`.
+- Method `'min'` gives tied rows the same rank and skips the ranks after them (1, 1, 3); `'dense'` does not skip (1, 1, 2). `rank` has no row-number method (`'ordinal'` is refused), so the example sorts the frame by `amount` descending and then `rep`, and `cumCount().over('region')` counts the rows of each region in that order: every row gets its own number, and `rep` breaks the tie, so the numbers are fixed.
+- `descending: true` ranks the largest value first. It does not sort the result: the last `sort` does.
+- Without `over`, the rank is over every row: `di` is third overall but first in `south`.
+- The rank is a column, so keeping only some ranks is a `filter` on it after `withColumns`, as the third frame does: rank 1 keeps both north reps, since they tie.
+- `toArrow()` gives an `apache-arrow` `Table`. A rank, and a row number, is a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`.
 
 ## Related
 

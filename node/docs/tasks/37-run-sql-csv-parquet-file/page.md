@@ -1,19 +1,19 @@
 # How do I run SQL on a CSV or Parquet file (or a DataFrame)?
 
-Name the file in the query, `FROM 'sales.csv'`, `read_csv('<file>')` or `read_parquet('<file>')`, or register a Parquet file as a table with `Session.registerParquet`, and run the SQL with `Session.sql`. An in-memory table cannot be registered yet.
+Read each file as a frame, with `scanCsv("sales.csv")` or `scanParquet("targets.parquet")`, and build the query from the frame's verbs (`filter`, `groupBy`, `join`, `select`, `sort`); `collect()` runs it.
 
 The whole program is [example.ts](example.ts), and what it prints is [expected_output.txt](expected_output.txt): every change to komira runs the program and compares its output with that file byte for byte.
 
 ## Notes
 
 - It needs Node.js 22.18 or later, which runs a `.ts` file as it is written (`node example.ts`), and the package `@komira-ai/komira` with its peer `apache-arrow`.
-- The Parquet file is made in the example itself: `COPY (<query of literal rows>) TO 'targets.parquet' (FORMAT parquet)`, run through `s.sql`, writes one file and answers one column, `Count`, with the number of rows it wrote (3). The CSV file is written with `writeFileSync`.
-- `FROM '<path>'` picks the reader from the extension (`.csv`, `.parquet`, `.json`, `.jsonl` or `.ndjson`; any other extension, such as `.tsv` or `.csv.gz`, is refused by name, so spell the reader out). `read_csv('<path>')`, `read_parquet('<path>')` and `read_json('<path>')` say the same by name; `read_parquet` also takes a pattern of many files (rank 19).
-- `registerParquet(name, path)` registers a Parquet file as the table `name`, for a query that reads it more than once or joins it with another. Registering a name again replaces it.
-- This form does part of the task: it cannot register a CSV file, nor a table held in memory. The package's `registerCsv` checks its arguments and then rejects with `UnsupportedOperation`, so the CSV file is read in the query with `read_csv`; and it has no call that registers an `apache-arrow` `Table` under a name, which is the TypeScript counterpart of the DataFrame the Python example registers with `Session.register`. In the SQL text, a table that is no file is a query of its own, which `WITH` names, as the last query does; a table your program holds can be written to a CSV file and read with `read_csv`. komira-ai/komira#2591 tracks both.
-- The Python example also prints the average amount of each region. `avg` answers a float, which `String` writes as `200` where Python writes `200.0`; this example prints `min` and `max`, which answer an integer.
-- `toArrow()` gives an `apache-arrow` `Table`. An integer column of the CSV is a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`.
-- Rows come back in no promised order unless the query sorts them, so every query that returns more than one row ends in `ORDER BY`.
+- The Parquet file is made in the example itself: `scanCsv("targets.csv").sinkParquet("targets.parquet")` writes one file and resolves with the number of rows it wrote (3), which the example prints under the heading `Count`. The CSV files are written with `writeFileSync`.
+- `scanCsv` and `scanParquet` take a path; `scanParquet` also takes a glob or a directory of many files (rank 19), and `scanNdjson` reads a JSON Lines file. Nothing is read until `collect()` or a sink runs the frame.
+- Two files join as two frames: `sales.join(targets, { on: "region", how: "inner" })`. The join keeps one `region` column, and a `filter` on `col("amount").gt(col("target"))` keeps the rows over their region's target.
+- A frame is a query you keep building on: each verb returns a new frame and changes none, so `sales` serves the group, the join and the last filter alike.
+- The Python example also prints the average amount of each region. `mean()` answers a float, which `String` writes as `200` where Python writes `200.0`; this example prints `min` and `max`, which keep the integer type.
+- `toArrow()` gives an `apache-arrow` `Table`. An integer column is a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`.
+- Rows come back in no promised order unless the frame sorts them, so every frame that returns more than one row ends in `sort`.
 
 ## Related
 

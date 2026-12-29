@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session } from "@komira-ai/komira";
+import { Session, col, scanCsv } from "@komira-ai/komira";
 
 // Orders with the day each was placed and the day it shipped. A column of
 // YYYY-MM-DD values is read as a date.
@@ -17,11 +17,18 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const s = new Session();
 
-// date_diff('day', a, b) is the number of days from a to b, as an integer.
-const rows = await (await s.sql(
-  "SELECT id, order_date, date_diff('day', order_date, ship_date) AS days" +
-    " FROM read_csv('orders.csv') ORDER BY id",
-)).toArrow();
+// A date less a date is a duration, and dt.totalDays() counts its whole days
+// as an integer.
+const rows = await (
+  await scanCsv("orders.csv", { session: s })
+    .select(
+      "id",
+      "order_date",
+      col("ship_date").minus(col("order_date")).dt.totalDays().alias("days"),
+    )
+    .sort("id")
+    .collect()
+).toArrow();
 
 // A row gives a date as its milliseconds since the Unix epoch (UTC), so a week
 // on is 7 days of milliseconds later; toISOString writes it, and its first

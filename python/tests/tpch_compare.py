@@ -310,7 +310,7 @@ def _cell_of(t, v):
 
 def result_of_table(table):
     """A `pyarrow.Table` as a `Result`: the cells and declared types of
-    src/bench_runner/convert.mojo. A column of an Arrow type that has no cell
+    src/sql_shell/bench_runner/convert.mojo. A column of an Arrow type that has no cell
     raises `Refused` (`RESULT_TYPE_UNSUPPORTED`)."""
     fields = [table.schema.field(i).type for i in range(table.num_columns)]
     types = [_declared_type(t) for t in fields]

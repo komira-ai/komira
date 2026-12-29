@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { Session, coalesce, col, concatString, lit, scanCsv, when, type Result } from "@komira-ai/komira";
 
 // Sales whose category is spelled several ways. The quotes keep the spaces
 // at the ends of the values.
@@ -32,29 +32,43 @@ async function print(result: Result): Promise<void> {
 
 const s = new Session();
 
+const sales = scanCsv("sales.csv", { session: s });
+
 // The spellings as they are, each between brackets to show its spaces:
 // eight values for three categories.
-await print(await s.sql(
-  "SELECT concat('[', category, ']') AS category, count(*) AS n" +
-    " FROM read_csv('sales.csv') GROUP BY category ORDER BY category",
-));
+await print(
+  await sales
+    .groupBy("category")
+    .agg(col("id").count().alias("n"))
+    .select(concatString([lit("["), col("category"), lit("]")], "").alias("category"), "n")
+    .sort("category")
+    .collect(),
+);
 
-// trim and lower, then map the known misspellings through the lookup
-// table: LEFT JOIN keeps every sale, and coalesce keeps the cleaned value
-// where the table has no fix for it.
-await print(await s.sql(
-  "SELECT coalesce(f.clean, c.category) AS category, sum(c.amount) AS total" +
-    " FROM (SELECT lower(trim(category)) AS category, amount FROM read_csv('sales.csv')) AS c" +
-    " LEFT JOIN read_csv('fixes.csv') AS f ON c.category = f.raw" +
-    " GROUP BY 1 ORDER BY 1",
-));
+// str.stripChars and str.toLowerCase, then map the known misspellings
+// through the lookup table: a left join keeps every sale, and coalesce keeps
+// the cleaned value where the table has no fix for it.
+const cleaned = sales.select(col("category").str.stripChars().str.toLowerCase().alias("category"), "amount");
+const fixes = scanCsv("fixes.csv", { session: s });
+await print(
+  await cleaned
+    .join(fixes, { how: "left", leftOn: "category", rightOn: "raw" })
+    .select(coalesce("clean", "category").alias("category"), "amount")
+    .groupBy("category")
+    .agg(col("amount").sum().alias("total"))
+    .sort("category")
+    .collect(),
+);
 
-// For a few fixes, a CASE does it without a table.
-await print(await s.sql(
-  "SELECT category, count(*) AS n FROM" +
-    " (SELECT CASE WHEN lower(trim(category)) = 'tys' THEN 'toys'" +
-    " ELSE lower(trim(category)) END AS category FROM read_csv('sales.csv')) AS cleaned" +
-    " GROUP BY category ORDER BY category",
-));
+// For a few fixes, when/then/otherwise does it without a table.
+const lowered = col("category").str.stripChars().str.toLowerCase();
+await print(
+  await sales
+    .select(when(lowered.eq(lit("tys"))).then(lit("toys")).otherwise(lowered).alias("category"))
+    .groupBy("category")
+    .agg(col("category").count().alias("n"))
+    .sort("category")
+    .collect(),
+);
 
 s.close();

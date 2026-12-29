@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, lit, scanCsv, scanParquet, type Result } from "@komira-ai/komira";
 
 writeFileSync("orders.csv", "order_id,customer,amount\n1,Ana,120\n2,Bo,40\n3,Ana,75\n4,Cy,200\n");
 
@@ -15,28 +15,28 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+// sinkParquet runs the frame and writes its rows to one Parquet file, in the
+// frame's order. It resolves with the number of rows written.
+const big = scanCsv("orders.csv")
+  .filter(col("amount").gtEq(75))
+  .sort("order_id")
+  .select("order_id", "customer", "amount");
+console.log("Count");
+console.log(await big.sinkParquet("big_orders.parquet"));
 
-// COPY writes a query's rows to one Parquet file and answers how many it
-// wrote.
-await print(await s.sql(
-  "COPY (SELECT order_id, customer, amount FROM read_csv('orders.csv')" +
-    " WHERE amount >= 75 ORDER BY order_id)" +
-    " TO 'big_orders.parquet' (FORMAT parquet)",
-));
+// Read the file back to check it: scanParquet reads it as a frame.
+const back = scanParquet("big_orders.parquet");
+await print(await back.sort("order_id").collect());
+await print(
+  await back.groupBy("customer").agg(col("amount").sum().alias("total")).sort("customer").collect(),
+);
 
-// Read the file back to check it: registerParquet names it as a table.
-await s.registerParquet("big_orders", "big_orders.parquet");
-await print(await s.sql("SELECT * FROM big_orders ORDER BY order_id"));
-await print(await s.sql(
-  "SELECT customer, sum(amount) AS total FROM big_orders GROUP BY customer ORDER BY customer",
-));
-
-// COMPRESSION picks the codec of the file.
-await print(await s.sql(
-  "COPY (SELECT * FROM big_orders WHERE customer = 'Ana' ORDER BY order_id)" +
-    " TO 'ana.parquet' (FORMAT parquet, COMPRESSION zstd)",
-));
-await print(await s.sql("SELECT * FROM read_parquet('ana.parquet') ORDER BY order_id"));
-
-s.close();
+// compression picks the codec of the file.
+console.log("Count");
+console.log(
+  await back
+    .filter(col("customer").eq(lit("Ana")))
+    .sort("order_id")
+    .sinkParquet("ana.parquet", { compression: "zstd" }),
+);
+await print(await scanParquet("ana.parquet").sort("order_id").collect());

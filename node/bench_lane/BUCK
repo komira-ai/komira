@@ -1,9 +1,10 @@
 load("@komira//tools/build/node:defs.bzl", "node_binding_test")
 
 # The TypeScript lane of the benchmark runner (README.md): a worker the runner
-# starts with the pinned node for nodejs-polars or for komira's TypeScript SDK,
-# and its tests. Test-only: the pinned node and the npm packages are visible to
-# komira//node/... alone (third_party/node/BUCK).
+# starts with the pinned node for nodejs-polars or for komira's TypeScript SDK
+# (each runs one lazy-frame program per corpus key), and its tests. Test-only:
+# the pinned node and the npm packages are visible to komira//node/... alone
+# (third_party/node/BUCK).
 #
 # The tests run the worker's modules in the test process (measured: at least
 # 99% of their lines and branches together covered) and the worker itself as a
@@ -26,6 +27,10 @@ _BACKEND_POLARS = [
 
 _BACKEND_KOMIRA = [
     "backend_komira.ts",
+    "queries_komira.ts",
+]
+
+_CONVERT_ARROW = [
     "convert_arrow.ts",
 ]
 
@@ -60,7 +65,7 @@ node_binding_test(
         "tests/protocol.test.ts",
         "tests/reference.test.ts",
     ],
-    covered_srcs = _BACKEND_POLARS + _BACKEND_KOMIRA[1:] + _PROTOCOL,
+    covered_srcs = _BACKEND_POLARS + _CONVERT_ARROW + _PROTOCOL,
     data = _REFERENCE | {
         m: m
         for m in _WORKER + _TEST_MODULES
@@ -83,26 +88,28 @@ _KOMIRA = {
 }
 
 # The komira library: the backend's choice of what is a refusal and what a
-# failed run, its session, every corpus key through the real engine in this
-# process and through the worker as a child process (a key the engine refuses
-# or fails while running is printed and recorded; a wrong answer fails), and
-# the command line starting it. The polars start of cli.ts is held by the same
-# cli.test.ts as in :polars_test.
+# failed run, its session and the schemas it reads at prepare, the programs of
+# queries_komira.ts (exactly the polars lane's keys, the scan, the answers SQL
+# gives over NULL and over no rows), every corpus key through the real engine in
+# this process and through the worker as a child process (a key the engine
+# refuses or fails while running is printed and recorded; a wrong answer
+# fails), and the command line starting it. The polars start of cli.ts is held
+# by the same cli.test.ts as in :polars_test.
 node_binding_test(
     name = "komira_test",
     srcs = [
         "tests/cli.test.ts",
         "tests/komira_backend.test.ts",
         "tests/komira_cli.test.ts",
+        "tests/komira_queries.test.ts",
         "tests/komira_worker.test.ts",
     ],
-    covered_srcs = [
-        "backend_komira.ts",
+    covered_srcs = _BACKEND_KOMIRA + [
         "cli.ts",
     ],
     data = _REFERENCE | _KOMIRA | {
         m: m
-        for m in ["lane_worker.ts"] + _BACKEND_POLARS + _BACKEND_KOMIRA[1:] + _PROTOCOL + _TEST_MODULES
+        for m in ["lane_worker.ts"] + _BACKEND_POLARS + _CONVERT_ARROW + _PROTOCOL + _TEST_MODULES
     },
     deps = [
         "//third_party/node:apache-arrow",

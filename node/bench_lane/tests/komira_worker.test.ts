@@ -1,13 +1,13 @@
 // The komira worker as the runner runs it: a child process of the pinned node
 // started with `--library komira --threads 2`, driven through its standard
 // input and output over the tiny reference. Every corpus key is held to
-// DuckDB's answer, declared types included; a key komira refuses is printed
-// and recorded, a wrong answer fails.
+// DuckDB's answer by the rules of `compare: values`; a key komira refuses is
+// printed and recorded, a wrong answer fails.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { datasetOf, departedTypes, loadAnswers } from "./reference.ts";
+import { datasetOf, loadAnswers } from "./reference.ts";
 import { WorkerProcess, prepareRequest, runAndCompare, runRequest } from "./worker_process.ts";
 
 const ANSWERS = loadAnswers();
@@ -32,12 +32,11 @@ test("every corpus key, over the protocol, answers as DuckDB does or is refused 
           const prepared = await w.reply();
           assert.equal(prepared["reply"], "prepared");
           assert.equal(prepared["library"], "komira");
-          assert.equal(prepared["compare"], "typed");
+          assert.equal(prepared["compare"], "values");
           assert.equal(prepared["threads"], "2 (Session threads)");
           assert.equal(prepared["memory_limit"], "1073741824 bytes (Session memoryLimit)");
         }
-        assert.equal(typeof ANSWERS[key]!.sql, "string", `answers.json holds the SQL of ${key}`);
-        const outcome = await runAndCompare(w, key, ANSWERS[key]!, "typed");
+        const outcome = await runAndCompare(w, key, ANSWERS[key]!, "values");
         if (outcome.kind === "refused") {
           assert.match(outcome.construct, /^[a-z0-9_.]+$/);
           refused.push(`${key}: ${outcome.construct}`);
@@ -66,10 +65,10 @@ test("a timed run is answered with the row count and the declared types, and no 
   try {
     w.send(await prepareRequest("h2o/q1", 2));
     await w.reply();
-    w.send(runRequest("h2o/q1", ANSWERS["h2o/q1"]!.sql as string, false));
+    w.send(runRequest("h2o/q1", "", false));
     const rows = await w.reply();
-    // komira's answer is Arrow: DuckDB's HUGEINT (a sum of integers) is its DECIMAL(38,0).
-    assert.deepEqual(rows, { reply: "rows", row_count: ANSWERS["h2o/q1"]!.rows.length, types: departedTypes(ANSWERS["h2o/q1"]!.types) });
+    // The program casts the sum to Int64: DuckDB's HUGEINT is a BIGINT here.
+    assert.deepEqual(rows, { reply: "rows", row_count: ANSWERS["h2o/q1"]!.rows.length, types: ["VARCHAR", "BIGINT"] });
     w.send({ op: "close" });
     assert.deepEqual(await w.reply(), { reply: "closed" });
   } finally {
@@ -77,16 +76,14 @@ test("a timed run is answered with the row count and the declared types, and no 
   }
 });
 
-test("SQL the engine refuses is a refused reply naming the step, and the worker serves the next request", async () => {
+test("a key with no program is a refused reply naming no_query, and the worker serves the next request", async () => {
   const w = new WorkerProcess(START);
   try {
     w.send(await prepareRequest("h2o/q1", 2));
     await w.reply();
-    w.send(runRequest("h2o/q1", "selec 1", true));
-    const reply = await w.reply();
-    assert.equal(reply["reply"], "refused");
-    assert.match(String(reply["construct"]), /^parse(\.[a-z_]+)?$/);
-    assert.deepEqual(await runAndCompare(w, "h2o/q1", ANSWERS["h2o/q1"]!, "typed"), { kind: "checked", difference: null });
+    w.send(runRequest("tpch/q23", "select 1", true));
+    assert.deepEqual(await w.reply(), { reply: "refused", construct: "no_query" });
+    assert.deepEqual(await runAndCompare(w, "h2o/q1", ANSWERS["h2o/q1"]!, "values"), { kind: "checked", difference: null });
   } finally {
     await w.end();
   }
@@ -98,7 +95,7 @@ test("close, then prepare again, then run works: a cold repetition", async () =>
     for (let round = 0; round < 2; round++) {
       w.send(await prepareRequest("h2o/q1", 2));
       assert.equal((await w.reply())["reply"], "prepared");
-      assert.deepEqual(await runAndCompare(w, "h2o/q1", ANSWERS["h2o/q1"]!, "typed"), { kind: "checked", difference: null });
+      assert.deepEqual(await runAndCompare(w, "h2o/q1", ANSWERS["h2o/q1"]!, "values"), { kind: "checked", difference: null });
       w.send({ op: "close" });
       assert.deepEqual(await w.reply(), { reply: "closed" });
     }

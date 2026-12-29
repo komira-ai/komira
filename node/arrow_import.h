@@ -1,5 +1,5 @@
 // The Arrow C stream import of the Node addon (arrow_import.c): the calls it
-// adds to the addon's exports, and the drain the addon's `sql` runs on a
+// adds to the addon's exports, and the drain the addon's `planStream` and `planStreamRun` run on a
 // session's thread.
 #ifndef KOMIRA_NODE_ARROW_IMPORT_H
 #define KOMIRA_NODE_ARROW_IMPORT_H
