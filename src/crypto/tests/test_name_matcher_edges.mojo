@@ -8,6 +8,9 @@
 #   * _parse_ipv4_literal: an empty octet, a fifth octet, a value above 255
 #     (refused as the digits are read), a trailing dot, fewer than four
 #     octets (not IPv4: empty result), and the 0 / 255 edges;
+#   * _parse_ipv6_literal: each text form of RFC 4291 section 2.2, and text
+#     that is not one (a group too many or too few, a second `::`, an empty
+#     group, five digits, a stray ':', a zone, brackets, a bad dotted quad);
 #   * match_hostname refusing a subjectAltName that is not a SEQUENCE.
 # =============================================================================
 
@@ -19,7 +22,9 @@ from crypto.cert.name_matcher import (
     _match_dns_pattern,
     _is_wildcard_pattern,
     _parse_ipv4_literal,
+    _parse_ipv6_literal,
 )
+from crypto.hex import hex_lower
 
 
 def _ip_err(s: String) -> String:
@@ -58,6 +63,60 @@ def test_ipv4_literal_values() raises:
     assert_equal(Int(r[1]), 0, "0")
     assert_equal(Int(r[2]), 10, "10")
     assert_equal(Int(r[3]), 1, "1")
+
+
+def _v6(s: String) -> String:
+    """The bytes `_parse_ipv6_literal` gives for `s` as hex, or "none" when
+    it gives none."""
+    var r = _parse_ipv6_literal(s)
+    if len(r) == 0:
+        return String("none")
+    return hex_lower(Span(r))
+
+
+def test_ipv6_literals_in_each_text_form() raises:
+    # RFC 4291 section 2.2: the full form, leading zeros, `::` at the start,
+    # in the middle and at the end, both cases of hex, and a dotted quad as
+    # the last 32 bits.
+    assert_equal(_v6("2001:db8:0:0:0:0:0:7"), "20010db8000000000000000000000007")
+    assert_equal(_v6("2001:db8::7"), "20010db8000000000000000000000007")
+    assert_equal(_v6("2001:DB8::7"), "20010db8000000000000000000000007")
+    assert_equal(_v6("ffff:FFFF::abcd:0"), "ffffffff0000000000000000abcd0000")
+    assert_equal(_v6("0001:02:003:0004::"), "00010002000300040000000000000000")
+    assert_equal(_v6("::"), "00000000000000000000000000000000")
+    assert_equal(_v6("::1"), "00000000000000000000000000000001")
+    assert_equal(_v6("::2:3:4:5:6:7:8"), "00000002000300040005000600070008")
+    assert_equal(_v6("1:2:3:4:5:6:7::"), "00010002000300040005000600070000")
+    assert_equal(_v6("::ffff:192.0.2.7"), "00000000000000000000ffffc0000207")
+    assert_equal(
+        _v6("2001:db8:1:2:3:4:192.0.2.7"), "20010db80001000200030004c0000207"
+    )
+    assert_equal(_v6("1:2:3:4:5:6:192.0.2.7"), "000100020003000400050006c0000207")
+
+
+def test_text_that_is_not_an_ipv6_literal() raises:
+    assert_equal(_v6(""), "none")
+    assert_equal(_v6(":"), "none")  # one leading ':'
+    assert_equal(_v6(":1::2"), "none")  # one leading ':'
+    assert_equal(_v6("1:2:3:4:5:6:7"), "none")  # seven groups, no '::'
+    assert_equal(_v6("1:2:3:4:5:6:7:8:9"), "none")  # nine groups
+    assert_equal(_v6("1::2:3:4:5:6:7:8"), "none")  # '::' standing for none
+    assert_equal(_v6("1::2::3"), "none")  # a second '::'
+    assert_equal(_v6("::1::"), "none")  # a second '::'
+    assert_equal(_v6(":::"), "none")  # an empty group
+    assert_equal(_v6("1:::2"), "none")  # an empty group
+    assert_equal(_v6("12345::1"), "none")  # five hex digits
+    assert_equal(_v6("1:2:3:4:5:6:7:"), "none")  # one trailing ':'
+    assert_equal(_v6("2001:db8::7%eth0"), "none")  # a zone
+    assert_equal(_v6("[2001:db8::7]"), "none")  # brackets
+    assert_equal(_v6("2001:db8::g"), "none")  # not a hex digit
+    assert_equal(_v6("example.com"), "none")
+    # A dotted quad that is not one, too short, or not last.
+    assert_equal(_v6("::1.2..3"), "none")
+    assert_equal(_v6("::1.2.3"), "none")
+    assert_equal(_v6("::256.0.0.1"), "none")
+    assert_equal(_v6("1:2:3:4:5:6:7:192.0.2.7"), "none")  # nine groups' worth
+    assert_equal(_v6("::1.2.3.4:5"), "none")  # the quad is not last
 
 
 # -----------------------------------------------------------------------------
@@ -129,5 +188,7 @@ def main() raises:
     test_dns_pattern_edges()
     test_ipv4_literal_refusals()
     test_ipv4_literal_values()
+    test_ipv6_literals_in_each_text_form()
+    test_text_that_is_not_an_ipv6_literal()
     test_san_must_be_a_sequence()
-    print("test_name_matcher_edges: 4 tests PASS")
+    print("test_name_matcher_edges: PASS")
