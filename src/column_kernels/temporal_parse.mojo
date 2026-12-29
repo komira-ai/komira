@@ -200,7 +200,8 @@ def _is_tz_char(c: UInt8) -> Bool:
 
 def _match_special(b: Span[UInt8, _], pos: Int, word: StaticString, abbr: Int) -> Int:
     """DuckDB's `Date::TryConvertDateSpecial`: match `word` case-insensitively
-    at `pos`, or a prefix of it at least `abbr` long that ends the text.
+    at `pos`, or its first `abbr` letters exactly (DuckDB reads `inf` and
+    `infinity`, and not `infi`).
     Returns the position after the match, or -1."""
     var w = word.as_bytes()
     var p = pos
@@ -251,7 +252,7 @@ def _scan_date(b: Span[UInt8, _]) -> _DateScan:
     CAST uses:
 
       * leading whitespace is skipped; a leading `-` negates the year;
-      * `infinity` (or a prefix of 3+ letters), `-infinity`, `epoch`, then
+      * `infinity` (or its first 3 letters, `inf`), `-infinity`, `epoch`, then
         only whitespace;
       * the year is any number of digits (refused past 99999999);
       * one separator out of ` `, `-`, `/`, `\\`, used twice;

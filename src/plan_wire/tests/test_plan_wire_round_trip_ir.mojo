@@ -2552,8 +2552,8 @@ def test_every_string_fn_n_member_round_trips() raises:
         String("a"), String("b"), String("s"), String("ts"),
     ]
     # The engine values, pinned in declaration order. 14 to 16 are not
-    # assigned on this branch (the trim family takes them), so the list is
-    # not 0..N: each member is held to its own number.
+    # assigned, so the list is not 0..N: each member is held to its own
+    # number.
     var want_engine: List[Int] = [
         0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 17, 18,
     ]

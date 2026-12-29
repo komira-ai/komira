@@ -8,4 +8,4 @@
   read a string column as pandas does, which casts through pyarrow: exactly `YYYY-MM-DD`, a missing
   value stays missing, and any other text fails the query. A bare `"date32"` and `pa.date32()` are
   now pandas' `TypeError` (they were accepted names, and the cast from text was refused).
-  `komira.to_datetime()` is still refused.
+  `astype` of text to a timestamp dtype is still refused; `komira.to_datetime` reads text by a format.

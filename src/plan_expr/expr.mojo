@@ -2543,8 +2543,9 @@ the evaluator refuse a non-literal format, and this factory does not check
 (it stays non-raising like the rest of the family). A text that does not match
 the format raises; `STRFNN_TRY_STRPTIME` answers NULL there.
 
-Values 14 to 16 (wire 15 to 17) are not assigned in this file: they are
-taken by the trim family, which lands separately."""
+Values 14 to 16 (wire 15 to 17) are not assigned: the vocabulary declares
+the runs (0, 13) and (17, 18), and a number in the gap is refused like any
+undeclared value."""
 
 comptime STRFNN_TRY_STRPTIME: UInt8 = 18
 """`try_strptime(text, format)` — the same shape as `STRFNN_STRPTIME`
