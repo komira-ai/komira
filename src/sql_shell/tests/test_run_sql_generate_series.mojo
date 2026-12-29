@@ -7,7 +7,8 @@
 # bound in this process (komira_sql_door's `SqlDoor`: parse, bind) and run by
 # libkomira (`komira_plan_stream`) on three workers, answer what the pinned
 # DuckDB answers (the :generate_series_oracle action in BUCK) for each case of
-# tests/generate_series/cases.sql, in DuckDB's row order; the column of a series has DuckDB's name and type; a
+# tests/generate_series/cases.sql, in DuckDB's row order; the column of a
+# series has DuckDB's name and type; a
 # zero step, a column-valued argument and the scalar spelling are refused by
 # name, by the binder, before a plan exists.
 #

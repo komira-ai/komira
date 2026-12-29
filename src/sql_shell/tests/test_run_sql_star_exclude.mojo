@@ -13,7 +13,8 @@
 # tests/star_exclude/cases.sql as a build action (`sql_oracle`). This test reads
 # the same cases.sql for the query text, binds it in this process and runs its
 # plan through libkomira (komira_sql_door's `SqlDoor`, `komira_plan_stream`)
-# over the same Parquet files, and compares the answer with DuckDB's by value and by
+# over the same Parquet files, and compares the answer with DuckDB's by value
+# and by
 # column name and order, rows as a multiset (komira_plan_harness). So a column
 # the star should have dropped, kept, or put in another place is a difference.
 #

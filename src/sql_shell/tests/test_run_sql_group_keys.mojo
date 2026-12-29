@@ -3,7 +3,8 @@
 # =============================================================================
 #
 # Covers: the published libkomira, over a Parquet table of DATE32, BOOL,
-# DECIMAL(12, 2), DECIMAL(30, 4) and INT64 columns in six row groups: GROUP BY one DATE32, BOOL
+# DECIMAL(12, 2), DECIMAL(30, 4) and INT64 columns in six row groups: GROUP BY
+# one DATE32, BOOL
 # or DECIMAL column equals an oracle computed in the test (the NULL key is one
 # group; count(*), count(v) and sum(v) per group; the key keeps its type,
 # precision and scale; decimal keys past INT64 exact); min and max of dates and
@@ -17,7 +18,8 @@
 # bound in this process by komira_sql_door's `SqlDoor` and run through
 # libkomira (`komira_plan_stream`) on a session of three workers, and compares
 # the answer with an oracle computed HERE by a loop over the same row
-# functions (never from the engine). The oracle follows DuckDB: the rows whose key is NULL form ONE group
+# functions (never from the engine). The oracle follows DuckDB: the rows whose
+# key is NULL form ONE group
 # of their own; count(*) counts the rows of a group, count(v) the rows whose v
 # is not NULL; sum(v) is DECIMAL(38, 0) here (DuckDB's HUGEINT) and is NULL for
 # a group with no non-NULL v. Group order is unspecified, so a group is found

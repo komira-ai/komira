@@ -29,7 +29,8 @@
 # files, each registered under its table name, and compares the answer with
 # DuckDB's by value: in DuckDB's row order on the query's ORDER BY keys, or as
 # a multiset when it has none (komira_plan_harness). Every case runs on one
-# worker and on three. Derived from TPC-H; not comparable to published TPC-H results.
+# worker and on three. Derived from TPC-H; not comparable to published TPC-H
+# results.
 #
 #   test_tpch_queries_with_correlated_subqueries_equal_duckdb
 #       q4 (EXISTS), q17 (a correlated avg compared with a DECIMAL), q20 (an

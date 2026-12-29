@@ -7,7 +7,8 @@
 # writes (the :group_keys_mixed_oracle action in BUCK; five row groups, NULLs
 # in every column, the empty string), answers what DuckDB answers for each
 # query of tests/group_keys_mixed/cases.sql, on one and on three workers:
-# GROUP BY an INTEGER, a VARCHAR and a DATE (in both orders, with count, sum, min and max),
+# GROUP BY an INTEGER, a VARCHAR and a DATE (in both orders, with count, sum,
+# min and max),
 # a BIGINT and an INTEGER, a BOOLEAN, a DECIMAL and a VARCHAR; under a WHERE
 # and a HAVING; count(DISTINCT) per mixed key; SELECT DISTINCT over three
 # columns; an all-NULL key; no row; every case is run.
@@ -22,7 +23,8 @@
 # plan run by libkomira's `komira_plan_stream`, which lowers it to a SINK_AGG
 # segment of the COMPOSITE row and runs it on the pipeline) over the same
 # Parquet file, and compares the answer with DuckDB's by value, rows as a
-# multiset (komira_plan_harness): the same groups, the NULL of each key column a value
+# multiset (komira_plan_harness): the same groups, the NULL of each key column
+# a value
 # of its own and the empty string another, the same aggregates. Each key
 # column of the answer also keeps the type the table declares for it (i
 # INT32, big INT64, s STRING, d DATE32, m DECIMAL128 (12, 2), b BOOL), which

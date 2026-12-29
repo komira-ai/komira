@@ -3,7 +3,8 @@
 # =============================================================================
 #
 # Covers: the published libkomira over Parquet tables in several row groups:
-# SELECT DISTINCT over an INT64 and a STRING column gives each value once and one NULL row
+# SELECT DISTINCT over an INT64 and a STRING column gives each value once and
+# one NULL row
 # (NULL and the empty string are two rows), below a filter and with ORDER BY
 # (NULLs last); COUNT(DISTINCT x) ignores NULL, is an INT64 that is 0 for no
 # rows and for all NULL, counts per group (the NULL key and an all-NULL group
@@ -16,7 +17,8 @@
 # (komira_sql_door's `SqlDoor`, `komira_plan_stream`) on a session of three
 # workers, and compares the answer with an oracle computed HERE from the same
 # values, never from the engine. The expected answers are DuckDB's for the same
-# SQL: SELECT DISTINCT treats all NULLs of a column as one value, COUNT(DISTINCT x) ignores NULL and
+# SQL: SELECT DISTINCT treats all NULLs of a column as one value,
+# COUNT(DISTINCT x) ignores NULL and
 # is an INT64 that is 0 (never NULL) for an empty or all-NULL input or group.
 # The row order of an unordered result is unspecified, so a result is read by
 # looking a row up by its key.

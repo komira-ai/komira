@@ -18,7 +18,8 @@
 # text, binds it in this process and runs its plan through libkomira
 # (komira_sql_door's `SqlDoor`: parse, bind, encode the plan, then
 # `komira_plan_stream` runs it) and compares the answer with DuckDB's by value,
-# rows as a multiset (komira_plan_harness). A `DESCRIBE` case compares the type of each column under DuckDB's type names.
+# rows as a multiset (komira_plan_harness). A `DESCRIBE` case compares the type
+# of each column under DuckDB's type names.
 #
 # Every case runs twice: over the files as committed, and over gzip copies of
 # them (`<name>.csv.gz` under the scratch directory) against the same DuckDB

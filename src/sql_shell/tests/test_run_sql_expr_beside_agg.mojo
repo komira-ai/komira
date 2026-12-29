@@ -22,7 +22,8 @@
 # runs its plan through libkomira (komira_sql_door's `SqlDoor`,
 # `komira_plan_stream`) over the same Parquet file, and compares the answer with
 # DuckDB's by value and column name, rows as a multiset (komira_plan_harness).
-# The columns the new items produce also have DuckDB's type (a string label VARCHAR, the integer
+# The columns the new items produce also have DuckDB's type (a string label
+# VARCHAR, the integer
 # literal `one` INTEGER, the count BIGINT), which the comparison by value alone
 # would not see.
 #

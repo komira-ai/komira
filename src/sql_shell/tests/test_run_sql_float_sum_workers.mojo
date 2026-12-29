@@ -20,7 +20,8 @@
 # split), binds SQL text in this process (komira_sql_door's `SqlDoor`) and runs
 # its plan through libkomira (`komira_plan_stream`) on sessions of 1, 2, 3 and
 # 7 workers, several runs each, and compares every answer bit for bit (bitcast
-# to UInt64) with a model computed HERE from the same values: each row group's kept values
+# to UInt64) with a model computed HERE from the same values: each row group's
+# kept values
 # added from +0.0 in row order, then the row groups' sums added from +0.0 in
 # file order. No answer is compared with another run of the library.
 #

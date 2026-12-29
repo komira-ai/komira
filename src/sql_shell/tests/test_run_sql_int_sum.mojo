@@ -4,7 +4,8 @@
 #
 # Covers: the published libkomira over INT64 and INT32 Parquet columns in
 # several row groups: an integer sum() is declared DECIMAL(38, 0) and exact
-# past the INT64 range (MAX and MIN rows, partials that each pass INT64, {MAX, MAX, MIN, MIN} = -2,
+# past the INT64 range (MAX and MIN rows, partials that each pass INT64, {MAX,
+# MAX, MIN, MIN} = -2,
 # per-group totals), an empty or all-NULL sum is NULL, and expressions, CASE
 # and HAVING over the sum run.
 #

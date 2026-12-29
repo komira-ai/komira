@@ -30,7 +30,8 @@
 # (komira_sql_door's `SqlDoor`, `komira_plan_stream`: libkomira optimizes and
 # lowers it to a SINK_PARTITION_BY segment and runs it on the pipeline) over
 # the same Parquet file, and compares the answer with DuckDB's by value, rows
-# as a multiset (komira_plan_harness) except for the case with an outer ORDER BY on a total
+# as a multiset (komira_plan_harness) except for the case with an outer ORDER
+# BY on a total
 # key, which compares in order. Each column of the answer also has the type
 # the documented result types give it (ranking functions, count and a sum of a
 # BIGINT INT64, avg, percent_rank, cume_dist and a sum of a DOUBLE FLOAT64,

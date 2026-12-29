@@ -4,7 +4,8 @@
 #
 # Covers: ORDER BY with LIMIT and OFFSET through the published libkomira over
 # Parquet tables in small row groups, on 1, 3 and 7 workers: each case of the
-# order_by_limit corpus with a LIMIT or an OFFSET (ties at the cut, NULLS FIRST and LAST in
+# order_by_limit corpus with a LIMIT or an OFFSET (ties at the cut, NULLS FIRST
+# and LAST in
 # both directions, NaN above inf, a 20000-row table, total orders carrying k)
 # answers the pinned DuckDB's rows in its order; the comparison reports a
 # reordered, changed, missing and added row; every staged case is run or listed
@@ -20,7 +21,8 @@
 # Parquet files in small row groups (several morsels), registered, and every
 # case of that corpus that has a LIMIT or an OFFSET is bound in this process and
 # its plan run through libkomira (komira_sql_door's `SqlDoor`,
-# `komira_plan_stream`): the case's SELECT is staged as `sql/<case>.sql` and the answer the pinned
+# `komira_plan_stream`): the case's SELECT is staged as `sql/<case>.sql` and
+# the answer the pinned
 # DuckDB gives it as `duckdb/<case>.tsv`. The comparison is by value and in
 # row order (CanonPolicy.total(): the order is part of the claim).
 #

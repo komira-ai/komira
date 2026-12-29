@@ -1906,7 +1906,8 @@ mojo_library(
 # binds its SQL text in its own process (komira_sql_door's `SqlDoor`: the SQL
 # library and the Parquet footers, no engine), encodes the plan (plan_wire) and
 # runs the bytes through libkomira's komira_plan_stream, which it loads when it
-# runs (`lib_dirs`). So a test here compiles its own file and none of the
+# runs (`lib_dirs`). `:sql_shell` is for test_run_sql_refusal_position, which
+# reads a parse refusal's position from the shell's `plan_statement`. So a test here compiles its own file and none of the
 # engine, runs after libkomira is built and gated, and
 # //tools/build/selftest/graph:libkomira_engine_free refuses an import of the
 # engine. Each test file's header says what it holds; the data blocks above are
@@ -1933,15 +1934,20 @@ mojo_library(
         "tests/test_run_sql_window_frames.mojo": _WINDOW_FRAMES_TEST_DATA,
     },
     test_deps = [
+        ":sql_shell",
         "//src/arrow:arrow",
         "//src/bench_corpus:bench_corpus",
         "//src/byte_buffer:byte_buffer",
         "//src/compression:compression",
-        "//src/fs:fs",
+        "//src/parquet:parquet",
+        "//src/parquet_api:parquet_api",
         "//src/parquet_footers:parquet_footers",
         "//src/parquet_writer:parquet_writer",
+        "//src/plan_expr:plan_expr",
         "//src/plan_ir:plan_ir",
+        "//src/plan_proto:plan_proto",
         "//src/plan_wire:plan_wire",
+        "//src/proto_codec:proto_codec",
         "//src/scalar_arithmetic:scalar_arithmetic",
         "//src/sql:sql",
         "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
