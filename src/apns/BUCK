@@ -7,7 +7,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # by an ES256 provider token signed with the team's `.p8` key and reused for
 # 50 minutes; APNs's answer read as ACCEPTED (2xx), DEAD (410, or 400
 # `BadDeviceToken`) or TRANSIENT. A key that cannot sign is refused when it
-# is read, before any send.
+# is read, before any send. Each send runs on the reactor of its caller's
+# runtime; the package starts no runtime.
 #
 # Welded tests:
 #   test_apns_outcome       the outcome map: 2xx ACCEPTED; 410 with any reason
@@ -23,12 +24,14 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #                           kind and the fixed aps, the device token and path
 #                           checks, the topic checks.
 #   test_apns_provider      the provider over a real KernelTcpConnector against
-#                           a fake APNs on 127.0.0.1: every request's path and
+#                           a fake APNs on 127.0.0.1, on a caller's reactor: every request's path and
 #                           headers, each answer's outcome, the token reused
 #                           under 50 minutes and signed again at 50 and after
 #                           the clock went back, a registry fan-out, a closed
 #                           port TRANSIENT; the configuration refusals; serves
-#                           only apns; the system clock.
+#                           only apns; the system clock; one send from a task
+#                           on WorkStealingRuntime, on its worker thread,
+#                           ACCEPTED and not NestedRuntimeError.
 mojo_library(
     name = "apns",
     srcs = glob(["*.mojo"]),

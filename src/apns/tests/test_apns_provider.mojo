@@ -18,16 +18,19 @@
 #   aa07  503 {"reason":"ServiceUnavailable"}
 #
 # The client leg runs on its own thread (komira_http_tls_e2e's
-# `serve_while`) with a real `KernelTcpConnector`:
+# `serve_while`) with a real `KernelTcpConnector`. The provider starts no
+# runtime: the leg builds a `BlockingRuntime`, as a synchronous program does,
+# and passes its reactor to every send:
 #
 #   1. one provider, its clock at T, sends to each token above, then to a
 #      credential whose token is not hex (DEAD; nothing is sent);
 #   2. the same provider at T + 2999 (the token in hand is reused), at
 #      T + 3000 (a new one, issued then) and at T + 10 (the clock went back
 #      before the token's `iat`: a new one, issued then);
-#   3. the provider inside a `ProviderRegistry`, fanning one wake out to an
-#      apns token APNs accepts, an fcm token (no provider serves it) and an
-#      apns token APNs answers 410;
+#   3. the provider bound to that reactor (`on_reactor`) inside a
+#      `ProviderRegistry`, fanning one wake out to an apns token APNs
+#      accepts, an fcm token (no provider serves it) and an apns token APNs
+#      answers 410;
 #   4. a provider pointed at a port nothing listens on.
 #
 #   test_send_over_loopback
@@ -51,15 +54,18 @@
 #       `SystemApnsClock` reads between two reads of `clock.now_unix_ms`.
 #   test_send_from_a_work_stealing_task
 #       a task on `WorkStealingRuntime`, on a worker thread (one marked as
-#       driving a runtime), builds a provider and sends one wake: the task
-#       finishes with ACCEPTED, not `NestedRuntimeError`, and the fake gets
-#       the one request.
+#       driving a runtime), builds a provider and sends one wake on a reactor
+#       the task passes in: the task finishes with ACCEPTED, not
+#       `NestedRuntimeError`, and the fake gets the one request.
 # =============================================================================
 
 from std.memory import ArcPointer
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_false, assert_true
 
-from async_rt.reactor.reactor import Reactor
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.nested_runtime import thread_drives_runtime
 from async_rt.runtime.runtime_trait import Runtime
 from async_rt.work_stealing.runtime import (
@@ -299,6 +305,13 @@ struct _FakeApns(RequestDispatcher):
 
 
 comptime _Provider = ApnsProvider[KernelTcpConnector, _MovableClock]
+comptime _Rt = BlockingRuntime[NoopSink]
+
+
+def _blocking_runtime() raises -> _Rt:
+    """The runtime a synchronous program builds; its reactor is passed to
+    each send."""
+    return _Rt.new(NoopSink(_placeholder=UInt8(0)))
 
 
 def _http() raises -> HttpClient[KernelTcpConnector]:
@@ -344,6 +357,8 @@ struct _ApnsLeg(ClientLeg):
         self.closed = List[DeliveryOutcome]()
 
     def run(mut self) raises:
+        var rt = _blocking_runtime()
+        ref reactor = rt.reactor()
         var clock = _MovableClock(_T)
         var hand = clock.share()
         var provider = _Provider(
@@ -355,22 +370,36 @@ struct _ApnsLeg(ClientLeg):
         )
         for t in _tokens():
             self.outcomes.append(
-                provider.send_one(_apns(t), String("evt-0001"), String("job.failed"))
+                provider.send_one[_Rt](
+                    _apns(t), String("evt-0001"), String("job.failed"), reactor
+                )
             )
         self.not_hex.append(
-            provider.send_one(_apns(String("not-hex")), String("evt-0001"), String("job.failed"))
+            provider.send_one[_Rt](
+                _apns(String("not-hex")),
+                String("evt-0001"),
+                String("job.failed"),
+                reactor,
+            )
         )
         self.not_hex.append(
-            provider.send_one(_apns(String("")), String("evt-0001"), String("job.failed"))
+            provider.send_one[_Rt](
+                _apns(String("")), String("evt-0001"), String("job.failed"), reactor
+            )
         )
 
         for at in [_T + 2999, _T + 3000, _T + 10]:
             hand.set(at)
             self.reuse.append(
-                provider.send_one(_apns(String("aa01")), String("evt-0002"), String("job.failed"))
+                provider.send_one[_Rt](
+                    _apns(String("aa01")),
+                    String("evt-0002"),
+                    String("job.failed"),
+                    reactor,
+                )
             )
 
-        var registry = ProviderRegistry[_Provider](provider^)
+        var registry = ProviderRegistry(provider^.on_reactor[_Rt](reactor))
         var devices = List[DeviceCredential]()
         devices.append(_apns(String("aa01")))
         devices.append(DeviceCredential.fcm(String("aa01")))
@@ -391,7 +420,9 @@ struct _ApnsLeg(ClientLeg):
             _MovableClock(_T),
         )
         self.closed.append(
-            nowhere.send_one(_apns(String("aa01")), String("evt-0001"), String("job.failed"))
+            nowhere.send_one[_Rt](
+                _apns(String("aa01")), String("evt-0001"), String("job.failed"), reactor
+            )
         )
 
 
@@ -492,7 +523,13 @@ def test_send_over_loopback() raises:
 
 def _send_refusal(var provider: _Provider) -> String:
     try:
-        var o = provider.send_one(_apns(String("aa01")), String("evt-0001"), String("job.failed"))
+        var rt = _blocking_runtime()
+        var o = provider.send_one[_Rt](
+            _apns(String("aa01")),
+            String("evt-0001"),
+            String("job.failed"),
+            rt.reactor(),
+        )
         return String("<an outcome: ") + o.name() + ">"
     except e:
         return String(e)
@@ -596,9 +633,20 @@ def test_system_clock_reads_the_wall_clock() raises:
 # -----------------------------------------------------------------------------
 
 
+def _task_reactor() raises -> Reactor[NoopSink]:
+    """A reactor the task owns and passes to the send. The worker's own
+    runtime refuses a `BlockingRuntime` on its thread; a reactor is not a
+    runtime."""
+    comptime if CompilationTarget.is_macos():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+    else:
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+
+
 def _send_one_wake(port: UInt16) raises -> DeliveryOutcome:
     """Build a provider for the fake APNs on `port` and send one wake to the
-    token it accepts."""
+    token it accepts, on a reactor of this thread's own."""
+    var reactor = _task_reactor()
     var provider = _Provider(
         _http(),
         _key(),
@@ -606,8 +654,8 @@ def _send_one_wake(port: UInt16) raises -> DeliveryOutcome:
         ApnsEndpoint.loopback_plaintext(port),
         _MovableClock(_T),
     )
-    return provider.send_one(
-        _apns(String("aa01")), String("evt-0004"), String("job.failed")
+    return provider.send_one[WorkStealingRuntime[_WorkerSend]](
+        _apns(String("aa01")), String("evt-0004"), String("job.failed"), reactor
     )
 
 
