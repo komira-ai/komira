@@ -69,6 +69,9 @@ mojo_library(
         "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
     ],
     lib_dirs = ["//src/so:libkomira[mojo_host_dist]"],
+    # README.md is komira_sql_door's: its examples of SqlDoor import what this
+    # library does not reach, and that library reaches this one.
+    readme = False,
     test_data = {
         "tests/test_arrow_binding.mojo": _WRONG_ROW,
         "tests/test_libkomira.mojo": {
@@ -189,6 +192,9 @@ mojo_shared_lib(
 #                   step, an answer that is not one batch, the wrong-row
 #                   stand-in, a plan built here, a check held to the stand-in.
 #
+# README.md, the README of both libraries, is this one's: its examples of
+# SoDoor, a run handle, SqlDoor and a check run as `[tests][readme]`.
+#
 # `deps` is the full transitive closure of the imports.
 mojo_library(
     name = "komira_sql_door",
@@ -254,6 +260,17 @@ mojo_library(
         "//src/udf:udf",
         "//src/zlib:zlib",
     ],
+    # The files README.md's examples open, by the names the tests open them by
+    # (tools/build/mojo/README.md, "README examples"): the stored plan, the CSV
+    # file it scans and its answer, a Parquet table, and the wrong-row stand-in
+    # at WRONG_ROW. The examples of SoDoor run here too.
+    readme_data = {
+        "standin/wrong_row.lib": ":standin_wrong_row",
+        "t.parquet": "//src/tests/conformance/komira_sql_conformance:scalar_fn_t[scalar_fn_t.parquet]",
+        "trips.csv": "tests/fixtures/trips.csv",
+        "trips_by_fare.hex": ":trips_by_fare",
+        "trips_by_fare.tsv": "tests/fixtures/trips_by_fare.tsv",
+    },
     test_data = {
         "tests/test_sql_door.mojo": {
             "standin/wrong_row.lib": ":standin_wrong_row",
