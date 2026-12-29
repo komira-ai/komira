@@ -21,11 +21,21 @@
 #     token endpoint that refuses the connection is a FAILED publish naming
 #     `no access token: OAuthError: the token request failed`, with nothing
 #     sent to the service.
+#   * test_a_task_on_the_work_stealing_runtime_publishes: the same
+#     composition built and called by a task on `WorkStealingRuntime`, whose
+#     worker threads are marked as threads that drive a runtime, publishes
+#     and ends DONE: the client starts no runtime of its own, so no
+#     `NestedRuntimeError`. Catches a client or a token transport that
+#     builds a `BlockingRuntime` (the task would end ERR with that error).
 # =============================================================================
 
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_true
 
+from async_rt.runtime.nested_runtime import thread_drives_runtime
+from async_rt.work_stealing.runtime import WorkStealingConfig, WorkStealingRuntime
+from async_rt.work_stealing.step_io import StepIo
+from async_rt.work_stealing.task_cell import OUTCOME_DONE, StealableTask, TaskStep
 from encoding import base64_url_decode_nopad
 from http_client.client import HttpClient
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
@@ -197,8 +207,71 @@ def test_the_production_composition() raises:
     print("  test_the_production_composition PASS")
 
 
+def _publish_once() raises -> String:
+    """Build the production composition and publish once; the outcome's
+    name, the notification id, the failures named, and whether the calling
+    thread drives a runtime."""
+    var token_wire = ArcPointer[List[UInt8]](List[UInt8]())
+    var token_answer = _response(
+        "200 OK", '{"access_token":"tok-app-9","token_type":"Bearer","expires_in":3600}'
+    )
+    var publish_wire = ArcPointer[List[UInt8]](List[UInt8]())
+    var publish_answer = _response(
+        "201 Created", '{"notification":{"id":"env-1.n.1","state":"open"},"created":true}'
+    )
+    var client = _Production(
+        HttpClient[ScriptedConnector].with_defaults(_scripted_tls(publish_answer^, publish_wire)),
+        _tokens(_scripted_tls(token_answer^, token_wire)),
+        NotifyEndpoint.https(String("notify.example.com"), 443),
+    )
+    var notice = Notice(String("job_failed"), String("A job failed"), dedupe_key=String("job_failed:j-1"))
+    var o = client.publish(notice, _NOW_US)
+    return (
+        notify_outcome_name(o.kind) + " " + o.notification_id + " named="
+        + String(client.failures_named()) + " marked=" + String(thread_drives_runtime())
+    )
+
+
+struct _PublishTask(StealableTask):
+    """One step: `_publish_once`, its text the task's value, or its error."""
+
+    comptime Output = String
+
+    var steps: Int
+
+    def __init__(out self):
+        self.steps = 0
+
+    def step(mut self, mut io: StepIo) -> TaskStep[String]:
+        self.steps += 1
+        try:
+            return TaskStep[String].done(_publish_once())
+        except e:
+            return TaskStep[String].error(String(e))
+
+
+def test_a_task_on_the_work_stealing_runtime_publishes() raises:
+    var rt = WorkStealingRuntime[_PublishTask](
+        WorkStealingConfig(
+            blocking_queue=1,
+            blocking_threads=1,
+            max_registrations=4,
+            max_tasks=2,
+            worker_threads=Optional[Int](2),
+        )
+    )
+    var handle = rt.spawn(_PublishTask())
+    var outcome = handle^.join()
+    assert_equal(outcome.message(), "", "the task's error")
+    assert_equal(outcome.kind(), OUTCOME_DONE)
+    assert_equal(outcome.take_value(), "created env-1.n.1 named=0 marked=True")
+    _ = rt^
+    print("  test_a_task_on_the_work_stealing_runtime_publishes PASS")
+
+
 def main() raises:
     test_the_token_request_on_the_wire()
     test_what_the_token_transport_raises()
     test_the_production_composition()
+    test_a_task_on_the_work_stealing_runtime_publishes()
     print("PASS notify_client token transport")
