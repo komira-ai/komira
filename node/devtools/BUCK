@@ -10,7 +10,7 @@ npm_modules(
     name = "modules",
     lockfile = "package-lock.json",
     npm = NPM,
-    visibility = ["//node:", "//node/docs:", "//node/docs/tasks:"],
+    visibility = ["//node:", "//node/docs/tasks:"],
 )
 
 # node:sqlite through the pinned types: tsc over a module that opens an

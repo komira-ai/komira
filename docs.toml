@@ -210,6 +210,7 @@ pages = [
     "src/objectstore/README.md",
     "src/objectstore_gcs/README.md",
     "src/objectstore_s3/README.md",
+    "src/s3_server/README.md",
     "src/source_url/README.md",
     "src/table_store/README.md",
     "src/telemetry_read/README.md",

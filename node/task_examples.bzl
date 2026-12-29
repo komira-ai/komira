@@ -27,18 +27,6 @@ tarballs fails the run. The output, `<name>.pass`, exists only if the install
 and every example passed, or, with `expect_failure`, the run failed with exactly
 that line.
 
-`npm_sql_tasks(name, tree, run, display, run_display, expect_failure)` is the same
-run over a SQL tree (`python/docs/sql_tasks`: `<rank>-<slug>/` directories of
-example.sql, expected_output.txt and optional probe_<name>.sql with
-probe_<name>.error.txt), in one action, in SQL mode of `run-task-example`: the
-program is `run` (`run_sql.ts`, type-checked and named `<run_display>/run_sql.ts`),
-and each directory's example.sql and each probe_<name>.sql is run by it, as a
-user would run it, from its own new empty directory holding the file as
-example.sql. The example's output is held to expected_output.txt, and a probe
-must fail with the one line of its probe_<name>.error.txt. A tree with no
-directory is refused. `display` names the tree in a refusal,
-`python/docs/sql_tasks`.
-
 `npm_task_examples(name, files, display)` declares one run per task directory
 of `files` (the package's `glob(["*/**"])`), named as the directory, and one per
 probe, `<task>__probe_<name>`, and `name`, a `ci_aggregate`
@@ -72,11 +60,9 @@ load("@komira//tools/build/readme_examples:task_pages.bzl", "probe_target", "tas
 
 def _npm_task_example_impl(ctx):
     where = str(ctx.label.raw_target())
-    named = [x for x in [ctx.attrs.task, ctx.attrs.probe, ctx.attrs.sql] if x != None]
+    named = [x for x in [ctx.attrs.task, ctx.attrs.probe] if x != None]
     if len(named) != 1:
-        fail("{}: name exactly one of task, probe and sql".format(where))
-    if (ctx.attrs.sql == None) != (ctx.attrs.sql_display == None):
-        fail("{}: sql and sql_display go together".format(where))
+        fail("{}: name exactly one of task and probe".format(where))
     dist = ctx.attrs.node[NodeDistInfo]
     npm = ctx.attrs.npm[NpmPackageInfo]
     out = ctx.actions.declare_output(ctx.label.name + ".pass")
@@ -104,10 +90,8 @@ def _npm_task_example_impl(ctx):
         cmd.add("--tarball", t)
     if ctx.attrs.task != None:
         cmd.add("--task", ctx.attrs.task)
-    elif ctx.attrs.probe != None:
-        cmd.add("--probe", ctx.attrs.probe)
     else:
-        cmd.add("--sql", ctx.attrs.sql, "--sql-display", ctx.attrs.sql_display)
+        cmd.add("--probe", ctx.attrs.probe)
     if ctx.attrs.expect_failure != None:
         cmd.add("--expect-failure", ctx.attrs.expect_failure)
     ctx.actions.run(cmd, category = "npm_task_example")
@@ -115,7 +99,7 @@ def _npm_task_example_impl(ctx):
 
 _npm_task_example = rule(
     impl = _npm_task_example_impl,
-    doc = "Installs the npm tarball `install` and `tarballs` into an empty project with the pinned npm, type-checks one task example or probe of `tree` (or, with `sql`, runs every case of a SQL tree) with the pinned TypeScript compiler, and runs it with the pinned Node.js from a new empty directory (tools/build/node_tools, `run-task-example`); the output exists only if the run passed, or, with `expect_failure`, failed with exactly that line.",
+    doc = "Installs the npm tarball `install` and `tarballs` into an empty project with the pinned npm, type-checks one task example or probe of `tree` with the pinned TypeScript compiler, and runs it with the pinned Node.js from a new empty directory (tools/build/node_tools, `run-task-example`); the output exists only if the run passed, or, with `expect_failure`, failed with exactly that line.",
     attrs = {
         "act": attrs.exec_dep(default = "komira//tools/build/node_tools:node_act", providers = [RunInfo]),
         "display": attrs.string(),
@@ -124,8 +108,6 @@ _npm_task_example = rule(
         "node": attrs.exec_dep(default = "komira//third_party/node:node", providers = [NodeDistInfo]),
         "npm": attrs.exec_dep(default = "komira//third_party/node:npm", providers = [NpmPackageInfo]),
         "probe": attrs.option(attrs.string(), default = None),
-        "sql": attrs.option(attrs.source(), default = None),
-        "sql_display": attrs.option(attrs.string(), default = None),
         "tarballs": attrs.list(attrs.source(), default = ["komira//node:package_linux_x64"] + INSTALL_REGISTRY),
         "task": attrs.option(attrs.string(), default = None),
         "tree": attrs.dep(),
@@ -237,18 +219,6 @@ def _npm_task_run_macro(**kwargs):
     _npm_task_run(**kwargs)
 
 npm_task_run = declares_docs(_npm_task_run_macro)
-
-def npm_sql_tasks(name, tree, run, display, run_display, expect_failure = None):
-    """One run over every directory of the SQL tree `tree`, with `run` as the
-    program (see the module's doc)."""
-    npm_task_example(
-        name = name,
-        display = display,
-        tree = tree,
-        sql = run,
-        sql_display = run_display,
-        expect_failure = expect_failure,
-    )
 
 def npm_task_examples(name, files, display):
     """One run per task directory and per probe of `files`, each a

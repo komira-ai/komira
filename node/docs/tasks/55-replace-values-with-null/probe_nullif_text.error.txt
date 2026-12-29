@@ -1,1 +1,0 @@
-UnsupportedOperation: bind: SQL not supported: nullif() over a STRING operand. The numeric form is served; the string form is not bound yet.

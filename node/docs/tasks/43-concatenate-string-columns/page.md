@@ -1,17 +1,18 @@
 # How do I concatenate string columns?
 
-Call `concat` on the columns and the text between them, or `concat_ws` with a separator, in the SQL text you pass to `s.sql(...)`.
+Call `concatString(["first", "last"], " ")` on the columns, with the text to put between them, and give the result a name with `.alias("name")`.
 
 The whole program is [example.ts](example.ts), and what it prints is [expected_output.txt](expected_output.txt): every change to komira runs the program and compares its output with that file byte for byte.
 
 ## Notes
 
 - It needs Node.js 22.18 or later, which runs a `.ts` file as it is written (`node example.ts`), and the package `@komira-ai/komira` with its peer `apache-arrow`.
-- The CSV file is read in the query, with `read_csv('people.csv')`, where the Python example registers it with `register_csv`: the package's `registerCsv` checks its arguments and then rejects with `UnsupportedOperation` today.
-- Bo's middle initial is an empty field in the CSV text, which `read_csv` reads as NULL.
-- `concat` joins its arguments as they are and skips a NULL one. `concat_ws(sep, ...)` puts `sep` between the values and skips a NULL one together with its separator, so Bo's name has one space, not two.
+- The CSV file is read with `scanCsv('people.csv')`. Bo's middle initial is an empty field in the CSV text, which `scanCsv` reads as a null.
+- `concatString(exprs, sep)` writes a number as text, joins the values row by row and leaves a null out together with its separator, so Bo's name has one space, not two. The result is named after the first column, so `.alias("name")` names it.
+- With `ignoreNulls` false, as `concatString({ exprs, sep, ignoreNulls: false })`, a row with a null in any column is null as a whole; the example does not use it.
+- A column whose type is neither a string nor a number is refused by name: cast it first.
 - `toArrow()` gives an `apache-arrow` `Table`. An integer column of the CSV is a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`.
-- Rows come back in no promised order unless the query sorts them, so each query ends in `ORDER BY`.
+- A frame has no promised row order unless it is sorted, so each frame ends in `sort("id")`.
 
 ## Related
 

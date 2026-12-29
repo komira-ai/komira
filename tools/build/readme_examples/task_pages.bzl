@@ -17,7 +17,7 @@ catalogue `catalogue_display` and the task files under the profile's tree, and
 fails the build.
 `shared` (optional, none by default) maps a file name to a file that every page
 of the tree links and that lives outside the task directories: the SQL tree's
-`run_sql.py` and `run_sql.ts` (docs/design/task_examples_languages.md, section
+`run_sql.py` (docs/design/task_examples_languages.md, section
 4). Each pair is given to `tasks-check` as `--shared <name>=<file>`; the names
 are exactly the profile's `shared` (tools/build/readme_examples/profiles.zig),
 or the tool refuses with a usage error.
