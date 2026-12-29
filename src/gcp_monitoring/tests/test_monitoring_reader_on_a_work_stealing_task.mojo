@@ -11,13 +11,20 @@
 #
 # The task builds everything it uses inside its one step (the connector, the
 # reader, and the reactor it passes in), so no field of the task is a reactor
-# or a pool (StealableTask's rule). The connector is http_core's
+# or a pool (StealableTask's rule). The generated client under the reader
+# takes a per-core `Reactor`, not a work-stealing `TaskReactor`, so the task
+# passes a `Reactor` it builds for the step, with the runtime it runs on,
+# `WorkStealingRuntime`, as the read's `RT`; the scripted connector never
+# waits on it. The connector is http_core's
 # ScriptedConnector: no socket, and each request is captured as it reached
 # the wire. No test reads a clock or sleeps: each joins its task.
 
 from std.memory import ArcPointer
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.nested_runtime import thread_drives_runtime
 from async_rt.work_stealing.runtime import (
     WorkStealingConfig,
@@ -90,9 +97,18 @@ struct _Read(Movable, Deinitable):
         self.wire = wire^
 
 
+def _reactor() raises -> Reactor[NoopSink]:
+    """A reactor for one step, on the host's backend."""
+    comptime if CompilationTarget.is_macos():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+    else:
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+
+
 def _read_once(answer: String) raises -> _Read:
     """Build a reader whose connector answers one dial with `answer`, and
-    read `_query()` through it on the calling thread."""
+    read `_query()` through it on the calling thread, on a reactor passed
+    in."""
     var capture = ArcPointer[List[UInt8]](List[UInt8]())
     var conn = ScriptedConnector()
     conn.arm(ScriptedStream.from_read_script_with_capture(_bytes(answer), capture))
@@ -102,7 +118,8 @@ def _read_once(answer: String) raises -> _Read:
         String("demo-project"),
     )
     r.set_host(String("127.0.0.1"), 8085, plaintext=True)
-    var page = r.read(_query())
+    var reactor = _reactor()
+    var page = r.read[WorkStealingRuntime[_ReadTask]](_query(), reactor)
     return _Read(page^, String(unsafe_from_utf8=Span(capture[])))
 
 
