@@ -689,7 +689,7 @@ def _list_blobs_xml(var blobs: String, var prefixes: String) -> String:
 
 
 def _azure_fs_serving(var response: List[UInt8]) raises -> AzureFs[
-    ScriptedConnector
+    _RT, ScriptedConnector
 ]:
     """An AzureFs whose client's connector replays ONE canned HTTP
     response — so the listing verbs run their REAL request/parse path

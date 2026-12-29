@@ -18,6 +18,8 @@ from komira_test_fake_azure import FakeAzureConnector
 
 comptime _ACCOUNT = "devstoreaccount1"
 comptime _FAKE_KEY = "VGhpcyBpcyBhIGZha2Uga2V5IGZvciB0ZXN0aW5nIDEyMzQ1Njc4OTAxMjMK"
+comptime _Blocking = BlockingRuntime[NoopSink]
+comptime _PerCore = PerCoreAsyncRuntime[NoopSink]
 
 
 def _bytes(s: String) -> List[UInt8]:
@@ -38,10 +40,24 @@ def _mk_box() raises -> FakeAzureConnector:
     return c^
 
 
-def _fs[RT: Runtime]() raises -> AzureFs[RT, FakeAzureConnector]:
-    return AzureFs[RT, FakeAzureConnector](
+def _fs_per_core() raises -> AzureFs[_PerCore, FakeAzureConnector]:
+    """An AzureFs on `box` with PerCoreAsyncRuntime as the caller's runtime."""
+    return AzureFs[_PerCore, FakeAzureConnector](
         String("box"),
-        AzureClientSpec[RT, FakeAzureConnector](
+        AzureClientSpec[_PerCore, FakeAzureConnector](
+            AzureConfig.azurite(String(_ACCOUNT)),
+            AzureCredential.shared_key(AzureSharedKey(String(_ACCOUNT), String(_FAKE_KEY))),
+            _mk_box,
+            _reactor,
+        ),
+    )
+
+
+def _fs_blocking() raises -> AzureFs[_Blocking, FakeAzureConnector]:
+    """An AzureFs on `box` with BlockingRuntime as the caller's runtime."""
+    return AzureFs[_Blocking, FakeAzureConnector](
+        String("box"),
+        AzureClientSpec[_Blocking, FakeAzureConnector](
             AzureConfig.azurite(String(_ACCOUNT)),
             AzureCredential.shared_key(AzureSharedKey(String(_ACCOUNT), String(_FAKE_KEY))),
             _mk_box,
@@ -64,17 +80,17 @@ def _read_digits[RT: Runtime](fs: AzureFs[RT, FakeAzureConnector]) raises:
 
 
 def test_a_read_on_the_per_core_runtime() raises:
-    var fs = _fs[PerCoreAsyncRuntime[NoopSink]]()
+    var fs = _fs_per_core()
     _read_digits(fs)
 
 
 def test_a_read_on_the_blocking_runtime() raises:
-    var fs = _fs[BlockingRuntime[NoopSink]]()
+    var fs = _fs_blocking()
     _read_digits(fs)
 
 
 def test_a_clone_reads_on_the_runtime_of_its_source() raises:
-    var fs = _fs[BlockingRuntime[NoopSink]]()
+    var fs = _fs_blocking()
     _read_digits(fs)
     var twin = fs.clone()
     _read_digits(twin)
