@@ -12,8 +12,12 @@
 # call fails on a worker by name; one that runs on the reactor its caller
 # passes in finishes.
 #
-# Every case runs in a task on a two-worker `WorkStealingRuntime`, and checks
-# first that its thread carries the mark:
+# Every case runs in a task on a two-worker `WorkStealingRuntime`, checks
+# first that its thread carries the mark, and passes the calls a reactor the
+# task owns for the one step it runs in. (A task on this runtime is handed no
+# per-core `Reactor`, and the HTTP client drives one; the reactor's `Sink` is
+# the runtime's, `NoopSink`. The scripted stream never waits, so the reactor
+# is never polled.)
 #
 #   (1) `send` of a bodiless GET returns the body whole;
 #   (2) `send` of a PUT with a body returns the answer's status and
@@ -30,10 +34,13 @@
 # =============================================================================
 
 from std.os.path import isfile
+from std.sys.info import CompilationTarget
 from std.pathlib import Path
 from std.tempfile import mkdtemp
 from std.testing import assert_equal, assert_false, assert_raises, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.nested_runtime import thread_drives_runtime
 from async_rt.work_stealing.runtime import WorkStealingConfig, WorkStealingRuntime
 from async_rt.work_stealing.step_io import StepIo
@@ -123,13 +130,22 @@ def _get(digest: String) -> OciRequest:
     )
 
 
+def _task_reactor() raises -> Reactor[NoopSink]:
+    """A reactor of the host's backend, owned by the task that builds it."""
+    comptime if CompilationTarget.is_macos():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+    else:
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+
+
 def _run_case(kind: Int, path: String) raises:
     """One case, on the calling thread (a worker of the runtime)."""
     assert_true(thread_drives_runtime(), "the case runs on a marked worker thread")
+    var reactor = _task_reactor()
     var data = _layer_bytes(1)
     if kind == _SEND_GET:
         var reader = HttpOciTransport[ScriptedConnector](_serves_layer)
-        var got = reader.send(_get(digest_of_bytes(Span(data))))
+        var got = reader.send[_WS](_get(digest_of_bytes(Span(data))), reactor)
         assert_equal(got.status, 200)
         assert_true(got.body == data, "a bodiless GET returns the body whole")
     elif kind == _SEND_PUT:
@@ -138,13 +154,15 @@ def _run_case(kind: Int, path: String) raises:
             HTTP_METHOD_PUT, String(_HOST), String("/v2/team/app/blobs/uploads/s?digest=x")
         )
         put.with_body(_layer_bytes(3))
-        var answer = writer.send(put^)
+        var answer = writer.send[_WS](put^, reactor)
         assert_equal(answer.status, 201)
         assert_equal(answer.header(String("location")), String("/v2/team/app/blobs/x"))
     elif kind == _FETCH_2XX:
         var transport = HttpOciTransport[ScriptedConnector](_serves_layer)
         var receiver = OciBlobReceiver(_descriptor(data), path.copy())
-        var response = transport.fetch_into(_get(digest_of_bytes(Span(data))), receiver)
+        var response = transport.fetch_into[_WS](
+            _get(digest_of_bytes(Span(data))), receiver, reactor
+        )
         assert_equal(response.status, 200)
         assert_equal(len(response.body), 0, "the body went to the receiver, not the response")
         assert_equal(receiver.received_bytes(), len(data), "every byte reached the receiver")
@@ -153,7 +171,9 @@ def _run_case(kind: Int, path: String) raises:
     elif kind == _FETCH_404:
         var transport = HttpOciTransport[ScriptedConnector](_serves_not_found)
         var receiver = OciBlobReceiver(_descriptor(data), path.copy())
-        var response = transport.fetch_into(_get(digest_of_bytes(Span(data))), receiver)
+        var response = transport.fetch_into[_WS](
+            _get(digest_of_bytes(Span(data))), receiver, reactor
+        )
         assert_equal(response.status, 404)
         assert_equal(String(unsafe_from_utf8=Span(response.body)), String("not here!"))
         assert_equal(receiver.received_bytes(), 0, "an error body is not the blob")
@@ -169,7 +189,7 @@ def _run_case(kind: Int, path: String) raises:
             contains=String("was served as bytes that hash to ")
             + digest_of_bytes(Span(_layer_bytes(2)))
         ):
-            puller.fetch_blob(_descriptor(data), path)
+            puller.fetch_blob[_WS](_descriptor(data), path, reactor)
 
 
 struct _OciCall(StealableTask):
@@ -193,8 +213,12 @@ struct _OciCall(StealableTask):
         return TaskStep[Int].done(self.kind)
 
 
-def _runtime() raises -> WorkStealingRuntime[_OciCall]:
-    return WorkStealingRuntime[_OciCall](
+# The runtime the cases run on: the `RT` of every call they make.
+comptime _WS = WorkStealingRuntime[_OciCall]
+
+
+def _runtime() raises -> _WS:
+    return _WS(
         WorkStealingConfig(
             blocking_queue=1,
             blocking_threads=1,

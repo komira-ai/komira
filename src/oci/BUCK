@@ -5,8 +5,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # transport and the redirect policy are komira_http's, the sha256 that
 # content-addresses every manifest and blob is crypto's, the JSON DOM used to
 # discover manifest descriptors is json's, the no-replace link that names a
-# verified blob is libc's, and the synchronous per-call request runs on
-# async_rt's BlockingRuntime. The tests drive the client over a scripted
+# verified blob is libc's, and every call runs on the reactor of the async_rt
+# runtime its caller passes in. The tests drive the client over a scripted
 # transport and an in-process registry: no network and no sockets.
 mojo_library(
     name = "oci",

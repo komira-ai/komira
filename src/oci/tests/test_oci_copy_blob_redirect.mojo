@@ -41,6 +41,9 @@
 
 from std.testing import assert_equal, assert_true, assert_raises
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+
 from http_core.codec.types import (
     HTTP_METHOD_GET,
     HTTP_METHOD_PUT,
@@ -51,6 +54,9 @@ from oci.oci_digest import digest_of_bytes
 from oci.oci_ref import MEDIA_TYPE_OCI_MANIFEST
 from oci.oci_transport import OciResponse, ScriptedOciTransport
 
+
+# The runtime the test passes to every registry call: the program's own.
+comptime _RT = BlockingRuntime[NoopSink]
 
 comptime _HOST: String = "europe-docker.pkg.dev"
 comptime _CDN: String = "storage.example-cdn.net"
@@ -197,6 +203,7 @@ struct _Fixture(Copyable, Movable, Deinitable):
 
 
 def test_blob_get_follows_redirect_and_uploads_the_redirected_bytes() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var f = _Fixture()
     var t = ScriptedOciTransport()
     f.queue_up_to_blob_get(t)
@@ -208,7 +215,9 @@ def test_blob_get_follows_redirect_and_uploads_the_redirected_bytes() raises:
         t^, String("src-tok"), String("dst-tok")
     )
     # A copier that does not follow redirects RAISES "returned HTTP 302" here.
-    var confirmed = copier.copy_by_digest(f.src_ref(), f.dst_ref())
+    var confirmed = copier.copy_by_digest[_RT](
+        f.src_ref(), f.dst_ref(), rt.reactor()
+    )
     assert_equal(
         confirmed,
         f.manifest_digest,
@@ -265,6 +274,7 @@ def test_blob_get_follows_redirect_and_uploads_the_redirected_bytes() raises:
 
 
 def test_bearer_is_not_forwarded_off_host_but_is_kept_on_host() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     # --- off-host: the token must be DROPPED ---------------------------------
     var f = _Fixture()
     var t = ScriptedOciTransport()
@@ -281,7 +291,9 @@ def test_bearer_is_not_forwarded_off_host_but_is_kept_on_host() raises:
     var copier = OciCopier[ScriptedOciTransport](
         t^, String("src-tok"), String("dst-tok")
     )
-    var _confirmed = copier.copy_by_digest(f.src_ref(), f.dst_ref())
+    var _confirmed = copier.copy_by_digest[_RT](
+        f.src_ref(), f.dst_ref(), rt.reactor()
+    )
 
     ref log = copier.transport()
     assert_equal(
@@ -316,7 +328,9 @@ def test_bearer_is_not_forwarded_off_host_but_is_kept_on_host() raises:
     var copier2 = OciCopier[ScriptedOciTransport](
         t2^, String("src-tok"), String("dst-tok")
     )
-    var _c2 = copier2.copy_by_digest(f2.src_ref(), f2.dst_ref())
+    var _c2 = copier2.copy_by_digest[_RT](
+        f2.src_ref(), f2.dst_ref(), rt.reactor()
+    )
     ref log2 = copier2.transport()
     assert_equal(
         log2.call_auth(4),
@@ -334,6 +348,7 @@ def test_bearer_is_not_forwarded_off_host_but_is_kept_on_host() raises:
 
 
 def test_bearer_is_not_reattached_when_a_later_hop_matches_a_previous_hop() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var f = _Fixture()
     var t = ScriptedOciTransport()
     f.queue_up_to_blob_get(t)
@@ -346,7 +361,9 @@ def test_bearer_is_not_reattached_when_a_later_hop_matches_a_previous_hop() rais
     var copier = OciCopier[ScriptedOciTransport](
         t^, String("src-tok"), String("dst-tok")
     )
-    var _confirmed = copier.copy_by_digest(f.src_ref(), f.dst_ref())
+    var _confirmed = copier.copy_by_digest[_RT](
+        f.src_ref(), f.dst_ref(), rt.reactor()
+    )
 
     ref log = copier.transport()
     assert_equal(log.call_registry(4), _CDN, "hop 1 landed on the CDN")
@@ -375,6 +392,7 @@ def test_bearer_is_not_reattached_when_a_later_hop_matches_a_previous_hop() rais
 
 
 def test_redirect_loop_is_bounded() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var f = _Fixture()
     var t = ScriptedOciTransport()
     f.queue_up_to_blob_get(t)
@@ -386,7 +404,9 @@ def test_redirect_loop_is_bounded() raises:
         t^, String("src-tok"), String("dst-tok")
     )
     with assert_raises(contains="exceeded"):
-        var _c = copier.copy_by_digest(f.src_ref(), f.dst_ref())
+        var _c = copier.copy_by_digest[_RT](
+            f.src_ref(), f.dst_ref(), rt.reactor()
+        )
     print("  test_redirect_loop_is_bounded: PASS")
 
 
@@ -396,6 +416,7 @@ def test_redirect_loop_is_bounded() raises:
 
 
 def test_plaintext_redirect_is_refused() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var f = _Fixture()
     var t = ScriptedOciTransport()
     f.queue_up_to_blob_get(t)
@@ -407,7 +428,9 @@ def test_plaintext_redirect_is_refused() raises:
     )
     # NOT silently upgraded to https, and NOT followed: refused by name.
     with assert_raises(contains="PLAINTEXT"):
-        var _c = copier.copy_by_digest(f.src_ref(), f.dst_ref())
+        var _c = copier.copy_by_digest[_RT](
+            f.src_ref(), f.dst_ref(), rt.reactor()
+        )
     print("  test_plaintext_redirect_is_refused: PASS")
 
 
@@ -419,6 +442,7 @@ def test_plaintext_redirect_is_refused() raises:
 
 
 def test_a_missing_blob_still_reports_404_not_a_redirect_error() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var f = _Fixture()
     var t = ScriptedOciTransport()
     f.queue_up_to_blob_get(t)
@@ -428,7 +452,9 @@ def test_a_missing_blob_still_reports_404_not_a_redirect_error() raises:
         t^, String("src-tok"), String("dst-tok")
     )
     with assert_raises(contains="returned HTTP 404"):
-        var _c = copier.copy_by_digest(f.src_ref(), f.dst_ref())
+        var _c = copier.copy_by_digest[_RT](
+            f.src_ref(), f.dst_ref(), rt.reactor()
+        )
     print("  test_a_missing_blob_still_reports_404_not_a_redirect_error: PASS")
 
 

@@ -29,12 +29,18 @@ from std.testing import assert_equal, assert_false, assert_raises, assert_true
 from http_core.codec.types import HTTP_METHOD_GET, HTTP_METHOD_PUT
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+
 from oci.oci_auth import OciAuth
 from oci.oci_blob_receiver import BLOB_PARTIAL_SUFFIX, OciBlobReceiver
 from oci.oci_digest import digest_of_bytes
 from oci.oci_pull import OciPuller
 from oci.oci_pull_manifest import MEDIA_TYPE_OCI_LAYER_TAR_GZIP, OciBlobDescriptor
 from oci.oci_transport import OCI_BLOB_PIECE_BYTES, HttpOciTransport, OciRequest
+
+# The runtime the test passes to every registry call: the program's own.
+comptime _RT = BlockingRuntime[NoopSink]
 
 comptime _HOST: String = "registry.example.com"
 comptime _REPO: String = "team/app"
@@ -107,11 +113,14 @@ def _get(digest: String) -> OciRequest:
 
 
 def test_a_body_larger_than_a_piece_reaches_the_receiver_whole() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var data = _layer_bytes(1)
     var transport = HttpOciTransport[ScriptedConnector](_serves_layer)
     var path = mkdtemp() + String("/layer")
     var receiver = OciBlobReceiver(_descriptor(data), path.copy())
-    var response = transport.fetch_into(_get(digest_of_bytes(Span(data))), receiver)
+    var response = transport.fetch_into[_RT](
+        _get(digest_of_bytes(Span(data))), receiver, rt.reactor()
+    )
     assert_equal(response.status, 200)
     assert_equal(len(response.body), 0, "the body went to the receiver, not the response")
     assert_equal(response.header(String("docker-content-digest")), digest_of_bytes(Span(data)))
@@ -123,11 +132,14 @@ def test_a_body_larger_than_a_piece_reaches_the_receiver_whole() raises:
 
 
 def test_an_error_answer_keeps_its_body_and_gives_the_receiver_nothing() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var data = _layer_bytes(1)
     var transport = HttpOciTransport[ScriptedConnector](_serves_not_found)
     var path = mkdtemp() + String("/layer")
     var receiver = OciBlobReceiver(_descriptor(data), path.copy())
-    var response = transport.fetch_into(_get(digest_of_bytes(Span(data))), receiver)
+    var response = transport.fetch_into[_RT](
+        _get(digest_of_bytes(Span(data))), receiver, rt.reactor()
+    )
     assert_equal(response.status, 404)
     assert_equal(String(unsafe_from_utf8=Span(response.body)), String("not here!"))
     assert_equal(receiver.received_bytes(), 0, "an error body is not the blob")
@@ -138,6 +150,7 @@ def test_an_error_answer_keeps_its_body_and_gives_the_receiver_nothing() raises:
 
 
 def test_a_substituted_body_over_http_is_refused_and_not_kept() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var data = _layer_bytes(1)
     var puller = OciPuller[HttpOciTransport[ScriptedConnector]](
         HttpOciTransport[ScriptedConnector](_serves_other_bytes),
@@ -149,23 +162,24 @@ def test_a_substituted_body_over_http_is_refused_and_not_kept() raises:
     with assert_raises(
         contains=String("was served as bytes that hash to ") + digest_of_bytes(Span(_layer_bytes(2)))
     ):
-        puller.fetch_blob(_descriptor(data), path)
+        puller.fetch_blob[_RT](_descriptor(data), path, rt.reactor())
     assert_false(isfile(path), "nothing is at the path")
     assert_false(isfile(path + BLOB_PARTIAL_SUFFIX), "no partial file is left")
     print("  test_a_substituted_body_over_http_is_refused_and_not_kept: PASS")
 
 
 def test_send_returns_a_body_and_sends_one() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var data = _layer_bytes(1)
     var reader = HttpOciTransport[ScriptedConnector](_serves_layer)
-    var got = reader.send(_get(digest_of_bytes(Span(data))))
+    var got = reader.send[_RT](_get(digest_of_bytes(Span(data))), rt.reactor())
     assert_equal(got.status, 200)
     assert_true(got.body == data, "a bodiless GET returns the body whole")
 
     var writer = HttpOciTransport[ScriptedConnector](_serves_created)
     var put = OciRequest(HTTP_METHOD_PUT, String(_HOST), String("/v2/team/app/blobs/uploads/s?digest=x"))
     put.with_body(_layer_bytes(3))
-    var answer = writer.send(put^)
+    var answer = writer.send[_RT](put^, rt.reactor())
     assert_equal(answer.status, 201)
     assert_equal(answer.header(String("location")), String("/v2/team/app/blobs/x"))
     assert_equal(len(answer.body), 0)
