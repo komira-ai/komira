@@ -97,6 +97,7 @@ struct _CountingSource(GcpTokenSource, Movable, Deinitable):
 
 
 comptime _Client = FcmClient[KernelTcpConnector, _CountingSource]
+comptime _RT = BlockingRuntime[NoopSink]
 
 
 struct _RefusingPort(Movable, Deinitable):
@@ -147,8 +148,12 @@ def _https_refusal(host: String, port: UInt16) -> String:
 
 
 def _send_refusal(mut c: _Client, token: String) -> String:
+    """The send's error, or its outcome; the reactor is that of a
+    `BlockingRuntime` this test thread builds, as a synchronous caller's."""
     try:
-        var o = c.send_one(token, _wake())
+        var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+        ref reactor = rt.reactor()
+        var o = c.send_one[_RT](reactor, token, _wake())
         return String("<an outcome: ") + fcm_outcome_name(o.kind) + " " + o.detail + ">"
     except e:
         return String(e)
@@ -368,7 +373,6 @@ def test_accessors() raises:
         _CountingSource(String("ya29.T"), String(), 0),
         FcmEndpoint.https(String("proxy.example.com"), 8443),
     )
-    comptime _RT = BlockingRuntime[NoopSink]
     var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     _eq(bad, c.tokens().access_token[_RT](rt.reactor()), "ya29.T")
     _eq(bad, c.tokens().asks, 1)

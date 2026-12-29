@@ -9,6 +9,7 @@ load("@komira//tools/build/lint:defs.bzl", "action_pins", "design_index", "lint_
 load("@komira//tools/build/lint:generated_tree.bzl", "generated_tree")
 load("@komira//tools/build/lint:readme_api_coverage.bzl", "readme_api_coverage")
 load("@komira//tools/build/lint:runtime_choice_lint.bzl", "runtime_choice_lint")
+load("@komira//tools/build/lint:steal_lint.bzl", "steal_lint")
 load("@komira//tools/build/lint:surface_capability_matrix.bzl", "surface_capability_matrix")
 load("@komira//tools/build/lint:test_weld.bzl", "test_weld")
 load("@komira//tools/build/mojo:toolchain.bzl", "zig_test")
@@ -633,6 +634,19 @@ _RUNTIME_ENTRY_POINTS = [
         not_read = _RUNTIME_ENTRY_POINTS,
         tree = ":mojo_tree",
     ),
+) for _ in _TESTS_LINTS[:1]]
+
+# A task that any worker may run keeps no state of a thread
+# (docs/design/work_stealing_runtime.md, "Thread safety in Mojo";
+# tools/build/lint/steal_lint.bzl): over every .mojo file of the cell, no
+# struct that declares StealableTask holds a field of a type of the design's
+# deny list (a pointer or a borrow, a worker's or reactor's address, a
+# per-core reactor, a borrowed erased handle, per-thread state), and none
+# builds a borrowed erased handle. The list is the tool's,
+# tools/build/lint/steal_lint.zig.
+[steal_lint(
+    name = "steal_lint",
+    tree = ":doc_tree",
 ) for _ in _TESTS_LINTS[:1]]
 
 # The public boundary (tools/build/lint/defs.bzl, public_boundary; the tool's

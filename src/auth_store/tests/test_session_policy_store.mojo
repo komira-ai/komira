@@ -36,7 +36,6 @@ from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue, Uuid, from_hyphenated
-from db.blocking import db_blocking_execute, db_blocking_query
 from db_sqlite import SqliteDatabase
 
 from auth_store import (
@@ -83,8 +82,8 @@ def _none_b() -> Optional[Bool]:
     return Optional[Bool]()
 
 
-def _rows(mut store: Store) raises -> Int:
-    var rows = db_blocking_query(store.database(), String("SELECT org FROM org_session_policy"), List[DbValue]())
+def _rows(mut store: Store, mut reactor: Reactor[Rt.Sink]) raises -> Int:
+    var rows = store.database().query[Rt](reactor, String("SELECT org FROM org_session_policy"), List[DbValue]())
     return rows.__len__()
 
 
@@ -129,7 +128,7 @@ def test_policy_defaults_to_off() raises:
     assert_false(p.enforce_2fa, "no second factor required")
     assert_equal(p.version, Int64(0), "never set")
     assert_equal(_shape(p), _shape(SessionPolicy.off(_id(20))))
-    assert_equal(_rows(store), 0, "a read writes nothing")
+    assert_equal(_rows(store, reactor), 0, "a read writes nothing")
 
 
 def test_set_then_read_back() raises:
@@ -142,7 +141,7 @@ def test_set_then_read_back() raises:
     assert_true(answered.org == _id(20))
     assert_equal(_shape(answered), "900 3600 on " + String(T0) + " v1")
     assert_equal(_read(store, reactor, 20), _shape(answered), "the stored policy is the one answered")
-    assert_equal(_rows(store), 1)
+    assert_equal(_rows(store, reactor), 1)
 
 
 def test_a_field_left_out_keeps_its_value() raises:
@@ -188,7 +187,7 @@ def test_timeouts_out_of_range_are_refused() raises:
     assert_equal(_refusal(store, reactor, 20, _none_i(), Optional[Int64](-1)), refused, "a negative absolute timeout")
     assert_equal(_refusal(store, reactor, 20, Optional[Int64](SESSION_TIMEOUT_MAX_S + 1), _none_i()), refused)
     assert_equal(_refusal(store, reactor, 20, _none_i(), Optional[Int64](SESSION_TIMEOUT_MAX_S + 1)), refused)
-    assert_equal(_rows(store), 0, "a refused set on a fresh organization writes nothing")
+    assert_equal(_rows(store, reactor), 0, "a refused set on a fresh organization writes nothing")
     _ = store.set[Rt](reactor, _id(20), Optional[Int64](900), Optional[Int64](3600), Optional[Bool](True), T0)
     var before = _read(store, reactor, 20)
     assert_equal(_refusal(store, reactor, 20, Optional[Int64](-1), Optional[Int64](60)), refused)
@@ -221,7 +220,7 @@ def test_unexpected_enforce_value_reads_required() raises:
     _ = store.set[Rt](reactor, _id(20), _none_i(), _none_i(), Optional[Bool](False), T0)
     var params = List[DbValue]()
     params.append(DbValue.int8(Int64(2)))
-    _ = db_blocking_execute(store.database(), String("UPDATE org_session_policy SET enforce_2fa = ?1"), params^)
+    _ = store.database().execute[Rt](reactor, String("UPDATE org_session_policy SET enforce_2fa = ?1"), params^)
     assert_true(store.get[Rt](reactor, _id(20)).enforce_2fa, "2 reads as required")
 
 

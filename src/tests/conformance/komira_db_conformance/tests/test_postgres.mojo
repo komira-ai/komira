@@ -36,8 +36,9 @@
 # database.
 # =============================================================================
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue
-from db.blocking import db_blocking_execute
 from db_postgres import PgDatabase
 from db_postgres.wire.connection import PgConfig
 
@@ -61,13 +62,23 @@ from komira_db_conformance import (
 )
 
 
+comptime RT = BlockingRuntime[NoopSink]
+
+
 def _exec(mut db: PgDatabase, sql: String) raises:
-    _ = db_blocking_execute(db, sql, List[DbValue]())
+    var rt = RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    _ = db.execute[RT](reactor, sql, List[DbValue]())
 
 
 def _connect_clean(config: PgConfig) raises -> PgDatabase:
-    """A connection with none of the conformance tables."""
-    var db = PgDatabase.connect_blocking(config.copy())
+    """A connection with none of the conformance tables, opened on the
+    reactor of a `BlockingRuntime` this test builds (the driver starts
+    none of its own)."""
+    var rt = RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var db = PgDatabase.connect[RT](reactor, config.copy())
+    _ = rt^
     var tables = List[String]()
     tables.append(String(DUE))
     tables.append(String(ITEMS))

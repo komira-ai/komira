@@ -8,7 +8,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # UNREGISTERED removes a device. An empty credential token is TRANSIENT and
 # nothing is sent; no access token, an empty `id` or `kind`, and a URL
 # http_client refuses (the endpoint's scheme and the connector disagree)
-# raise with gcp_fcm's error.
+# raise with gcp_fcm's error. Every send drives the per-core reactor the
+# provider's caller gave it; the provider starts no runtime.
 #
 # Welded tests:
 #   test_fcm_provider  over http_core's scripted connector: only `fcm`

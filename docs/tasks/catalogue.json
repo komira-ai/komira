@@ -215,15 +215,10 @@
     "slug": "apply-function-value-column",
     "category": "Transform",
     "question": "How do I apply a function to every value in a column?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2332",
-      "komira-ai/komira#2384",
-      "komira-ai/komira#2330"
-    ],
+    "status": "works",
     "forms": {
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2330"]},
-      "python": {"status": "partial"},
+      "python": {"status": "works"},
       "typescript": {"status": "partial", "issues": ["komira-ai/komira#2330"]},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
@@ -575,12 +570,9 @@
     "category": "Strings",
     "question": "How do I concatenate string columns?",
     "status": "works",
-    "issues": [
-      "komira-ai/komira#2373"
-    ],
     "forms": {
-      "sql": {"status": "partial", "issues": ["komira-ai/komira#2373"]},
-      "python": {"status": "partial"},
+      "sql": {"status": "works"},
+      "python": {"status": "works"},
       "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }

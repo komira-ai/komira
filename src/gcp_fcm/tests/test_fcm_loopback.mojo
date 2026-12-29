@@ -115,6 +115,7 @@ comptime _REQUEST_TIMEOUT_US = 10_000_000
 comptime _Adc = CachingTokenSource[
     AdcFetcher[_RefusingMetadata, _RefusingMetadata, FixedWallClock], ManualClock
 ]
+comptime _RT = BlockingRuntime[NoopSink]
 comptime _MintingClient = FcmClient[KernelTcpConnector, _Adc]
 comptime _StaticClient = FcmClient[KernelTcpConnector, StaticTokenSource]
 comptime _FcmAdcClient = FcmClient[
@@ -307,8 +308,10 @@ struct _FcmLeg(ClientLeg):
         self.adc_sent = List[FcmOutcome]()
 
     def run(mut self) raises:
-        comptime _RT = BlockingRuntime[NoopSink]
+        # Every send drives the reactor of the BlockingRuntime this thread
+        # builds, as a synchronous caller's.
         var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+        ref reactor = rt.reactor()
         var env = MapEnv()
         env.set(String("GCE_METADATA_HOST"), String("127.0.0.1:8080"))
         var files = MapFiles()
@@ -321,13 +324,13 @@ struct _FcmLeg(ClientLeg):
             FixedWallClock(1_790_000_000),
             ManualClock(0),
             fcm_adc_options(),
-            rt.reactor(),
+            reactor,
         )
         var minting = _MintingClient(
             _http(), adc^, String(_PROJECT), FcmEndpoint.loopback_plaintext(self.port)
         )
         try:
-            _ = minting.send_one(String("tok-ok"), _wake())
+            _ = minting.send_one[_RT](reactor, String("tok-ok"), _wake())
             self.mint_error = String("<no error>")
         except e:
             self.mint_error = String(e)
@@ -339,7 +342,7 @@ struct _FcmLeg(ClientLeg):
             FcmEndpoint.loopback_plaintext(self.port),
         )
         for t in _tokens():
-            self.outcomes.append(client.send_one(t, _wake()))
+            self.outcomes.append(client.send_one[_RT](reactor, t, _wake()))
 
         var wrong = _StaticClient(
             _http(),
@@ -347,7 +350,7 @@ struct _FcmLeg(ClientLeg):
             String(_PROJECT),
             FcmEndpoint.loopback_plaintext(self.port),
         )
-        self.wrong_bearer.append(wrong.send_one(String("tok-ok"), _wake()))
+        self.wrong_bearer.append(wrong.send_one[_RT](reactor, String("tok-ok"), _wake()))
 
         var nowhere = _StaticClient(
             _http(),
@@ -355,7 +358,7 @@ struct _FcmLeg(ClientLeg):
             String(_PROJECT),
             FcmEndpoint.loopback_plaintext(self.closed_port),
         )
-        self.closed.append(nowhere.send_one(String("tok-ok"), _wake()))
+        self.closed.append(nowhere.send_one[_RT](reactor, String("tok-ok"), _wake()))
 
         var fenv = MapEnv()
         fenv.set(
@@ -371,12 +374,12 @@ struct _FcmLeg(ClientLeg):
             _mk_tcp,
             FixedWallClock(1_790_000_000),
             ManualClock(0),
-            rt.reactor(),
+            reactor,
         )
         var adc_client = _FcmAdcClient(
             _http(), fcm_adc^, String(_PROJECT), FcmEndpoint.loopback_plaintext(self.port)
         )
-        self.adc_sent.append(adc_client.send_one(String("tok-ok"), _wake()))
+        self.adc_sent.append(adc_client.send_one[_RT](reactor, String("tok-ok"), _wake()))
 
 
 def _kind(o: FcmOutcome) -> String:
@@ -509,6 +512,8 @@ def test_token_mint_error_text() raises:
 
 
 def test_endpoint_refusals() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var msg = String()
     try:
         _ = FcmEndpoint.https(String("fcm.example.com@evil"), 443)
@@ -532,7 +537,7 @@ def test_endpoint_refusals() raises:
     )
     msg = String()
     try:
-        _ = cleartext.send_one(String("tok-ok"), _wake())
+        _ = cleartext.send_one[_RT](reactor, String("tok-ok"), _wake())
     except e:
         msg = String(e)
     assert_equal(
@@ -552,7 +557,7 @@ def test_endpoint_refusals() raises:
     )
     msg = String("<not refused>")
     try:
-        var o = mismatched.send_one(String("tok-ok"), _wake())
+        var o = mismatched.send_one[_RT](reactor, String("tok-ok"), _wake())
         msg = String("<an outcome: ") + _kind(o) + " " + o.detail + ">"
     except e:
         msg = String(e)

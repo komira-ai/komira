@@ -17,6 +17,9 @@
 # freshness: the bound still ends at the last good set's expiry + max-stale.
 # =============================================================================
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from http_auth.verifier import BearerVerifier
 from std.pathlib import Path
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
@@ -122,6 +125,18 @@ struct _Rig(Movable):
 from http_auth.jwks_cache import parse_cache_max_age
 
 
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _rt_verify[V: BearerVerifier](
+    mut verifier: V, token: String
+) raises -> VerifyOutcome:
+    """`verifier.verify` on the reactor of a BlockingRuntime built for the call."""
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    return verifier.verify[_RT](token, reactor)
+
+
 def _tok(key: List[UInt8], kid: String) raises -> String:
     return sign_rs256_compact(_header(kid), _claims(NOW, NOW + 600), key)
 
@@ -153,33 +168,33 @@ def test_unknown_kid_refetches_once_per_window_then_refuses() raises:
         200, String("max-age=3600"), _jwks_two(key, KID, String("rotated"))
     )
 
-    assert_equal(rig.verifier.verify(_tok(key, KID)).reason, String(REASON_OK))
+    assert_equal(_rt_verify(rig.verifier, _tok(key, KID)).reason, String(REASON_OK))
     assert_equal(rig.fetcher.fetch_count(), 1)
 
     # Inside the first window (60 s from the last fetch): no refetch at all.
     rig.clock.set(NOW + 10)
     var rotated = _tok(key, String("rotated"))
-    assert_equal(rig.verifier.verify(rotated).reason, String(REASON_UNKNOWN_KID))
+    assert_equal(_rt_verify(rig.verifier, rotated).reason, String(REASON_UNKNOWN_KID))
     assert_equal(rig.fetcher.fetch_count(), 1)
 
     # Window passed: exactly one refetch, still unknown, refused.
     rig.clock.set(NOW + 61)
-    assert_equal(rig.verifier.verify(rotated).reason, String(REASON_UNKNOWN_KID))
+    assert_equal(_rt_verify(rig.verifier, rotated).reason, String(REASON_UNKNOWN_KID))
     assert_equal(rig.fetcher.fetch_count(), 2)
 
     # A burst of unknown-kid tokens inside the new window: no more fetches.
     for i in range(20):
         rig.clock.set(NOW + 62 + Int64(i))
-        var out = rig.verifier.verify(_tok(key, String("rotated-") + String(i)))
+        var out = _rt_verify(rig.verifier, _tok(key, String("rotated-") + String(i)))
         assert_equal(out.reason, String(REASON_UNKNOWN_KID))
     assert_equal(rig.fetcher.fetch_count(), 2)
     # The known kid still verifies throughout, from the cache.
-    assert_equal(rig.verifier.verify(_tok(key, KID)).reason, String(REASON_OK))
+    assert_equal(_rt_verify(rig.verifier, _tok(key, KID)).reason, String(REASON_OK))
     assert_equal(rig.fetcher.fetch_count(), 2)
 
     # Next window: one refetch, and the rotated key is now published.
     rig.clock.set(NOW + 121)
-    assert_equal(rig.verifier.verify(rotated).reason, String(REASON_OK))
+    assert_equal(_rt_verify(rig.verifier, rotated).reason, String(REASON_OK))
     assert_equal(rig.fetcher.fetch_count(), 3)
     assert_equal(rig.fetcher.pending(), 0)
 
@@ -190,15 +205,15 @@ def _failed_fetch_still_starts_the_window(var rig: _Rig, key: List[UInt8]) raise
     and verify at NOW+10, so the keys must stay unavailable until NOW+61."""
     rig.fetcher.add(200, String("max-age=3600"), rsa_jwks_json(key, KID))
     var tok = _tok(key, KID)
-    assert_equal(rig.verifier.verify(tok).reason, String(REASON_KEYS_UNAVAILABLE))
+    assert_equal(_rt_verify(rig.verifier, tok).reason, String(REASON_KEYS_UNAVAILABLE))
     assert_equal(rig.fetcher.fetch_count(), 1)
     rig.clock.set(NOW + 10)
-    var out = rig.verifier.verify(tok)
+    var out = _rt_verify(rig.verifier, tok)
     assert_equal(out.reason, String(REASON_KEYS_UNAVAILABLE))
     assert_equal(out.retry_after_s, 50)
     assert_equal(rig.fetcher.fetch_count(), 1, "no retry inside the window")
     rig.clock.set(NOW + 61)
-    assert_equal(rig.verifier.verify(tok).reason, String(REASON_OK))
+    assert_equal(_rt_verify(rig.verifier, tok).reason, String(REASON_OK))
     assert_equal(rig.fetcher.fetch_count(), 2)
     assert_equal(rig.fetcher.pending(), 0)
 
@@ -228,13 +243,13 @@ def test_a_clock_stepped_back_does_not_lock_refreshes_out() raises:
     rig.fetcher.add(
         200, String("max-age=3600"), _jwks_two(key, KID, String("rotated"))
     )
-    assert_equal(rig.verifier.verify(_tok(key, KID)).reason, String(REASON_OK))
+    assert_equal(_rt_verify(rig.verifier, _tok(key, KID)).reason, String(REASON_OK))
     assert_equal(rig.fetcher.fetch_count(), 1)
     rig.clock.set(NOW - 1000)
     var rotated = sign_rs256_compact(
         _header(String("rotated")), _claims(NOW - 1000, NOW - 400), key
     )
-    assert_equal(rig.verifier.verify(rotated).reason, String(REASON_OK))
+    assert_equal(_rt_verify(rig.verifier, rotated).reason, String(REASON_OK))
     assert_equal(rig.fetcher.fetch_count(), 2)
 
 
@@ -254,10 +269,10 @@ def _bad_document_keeps_current_set(bad_status: Int, bad_body: String) raises:
     rig.fetcher.add(200, String("max-age=0"), rsa_jwks_json(key, KID))
     rig.fetcher.add(bad_status, String("max-age=3600"), bad_body)
     var tok = _tok(key, KID)
-    assert_equal(rig.verifier.verify(tok).reason, String(REASON_OK))
+    assert_equal(_rt_verify(rig.verifier, tok).reason, String(REASON_OK))
     assert_equal(rig.fetcher.fetch_count(), 1)
     rig.clock.set(NOW + 61)
-    assert_equal(rig.verifier.verify(tok).reason, String(REASON_OK), bad_body)
+    assert_equal(_rt_verify(rig.verifier, tok).reason, String(REASON_OK), bad_body)
     assert_equal(rig.fetcher.fetch_count(), 2, "the bad document was fetched")
     assert_equal(rig.verifier.key_count(), 1, "the current set is unchanged")
 
@@ -407,10 +422,10 @@ def test_exactly_64_entries_replace_the_set() raises:
         + rsa_jwk_json(key, KID)
         + String("]}"),
     )
-    assert_equal(rig.verifier.verify(_tok(key, KID)).reason, String(REASON_OK))
+    assert_equal(_rt_verify(rig.verifier, _tok(key, KID)).reason, String(REASON_OK))
     assert_equal(rig.verifier.key_count(), 64)
     assert_equal(
-        rig.verifier.verify(_tok(key, String("k-0"))).reason, String(REASON_OK)
+        _rt_verify(rig.verifier, _tok(key, String("k-0"))).reason, String(REASON_OK)
     )
     assert_equal(rig.fetcher.fetch_count(), 1)
 
@@ -433,9 +448,9 @@ def test_transport_failure_keeps_the_current_set() raises:
     rig.fetcher.add(200, String("max-age=0"), rsa_jwks_json(key, KID))
     rig.fetcher.add_failure()
     var tok = _tok(key, KID)
-    assert_equal(rig.verifier.verify(tok).reason, String(REASON_OK))
+    assert_equal(_rt_verify(rig.verifier, tok).reason, String(REASON_OK))
     rig.clock.set(NOW + 61)
-    assert_equal(rig.verifier.verify(tok).reason, String(REASON_OK))
+    assert_equal(_rt_verify(rig.verifier, tok).reason, String(REASON_OK))
     assert_equal(rig.fetcher.fetch_count(), 2)
 
 
@@ -446,7 +461,7 @@ def test_first_fetch_failing_is_keys_unavailable_not_a_pass() raises:
     var key = _key()
     var rig = _Rig(_config())
     rig.fetcher.add_failure()
-    var out = rig.verifier.verify(_tok(key, KID))
+    var out = _rt_verify(rig.verifier, _tok(key, KID))
     assert_false(out.ok())
     assert_true(out.keys_unavailable())
     assert_equal(out.reason, String(REASON_KEYS_UNAVAILABLE))
@@ -463,7 +478,7 @@ def _verify_now(mut rig: _Rig, key: List[UInt8]) raises -> VerifyOutcome:
     key set, never the token's own lifetime, decides these tests."""
     var t = rig.clock.now_unix_seconds()
     var tok = sign_rs256_compact(_header(KID), _claims(t, t + 600), key)
-    return rig.verifier.verify(tok)
+    return _rt_verify(rig.verifier, tok)
 
 
 def test_stale_keys_are_used_within_max_stale_and_refused_past_it() raises:
@@ -535,11 +550,11 @@ def test_max_stale_zero_refuses_as_soon_as_a_refresh_fails() raises:
     rig.fetcher.add(200, String("max-age=60"), rsa_jwks_json(key, KID))
     rig.fetcher.add_failure()
     var tok = _tok(key, KID)
-    assert_equal(rig.verifier.verify(tok).reason, String(REASON_OK))
+    assert_equal(_rt_verify(rig.verifier, tok).reason, String(REASON_OK))
     rig.clock.set(NOW + 60)
-    assert_equal(rig.verifier.verify(tok).reason, String(REASON_OK))
+    assert_equal(_rt_verify(rig.verifier, tok).reason, String(REASON_OK))
     rig.clock.set(NOW + 61)
-    assert_equal(rig.verifier.verify(tok).reason, String(REASON_KEYS_UNAVAILABLE))
+    assert_equal(_rt_verify(rig.verifier, tok).reason, String(REASON_KEYS_UNAVAILABLE))
 
 
 def _refused_200_does_not_renew_freshness(bad_body: String) raises:
@@ -599,15 +614,15 @@ def test_max_age_is_honoured() raises:
     rig.fetcher.add(200, String("public, max-age=120"), rsa_jwks_json(key, KID))
     rig.fetcher.add(200, String("public, max-age=120"), rsa_jwks_json(key, KID))
     var tok = _tok(key, KID)
-    assert_equal(rig.verifier.verify(tok).reason, String(REASON_OK))
+    assert_equal(_rt_verify(rig.verifier, tok).reason, String(REASON_OK))
     assert_equal(rig.fetcher.fetch_count(), 1)
     # Fresh at 119 s: served from the cache.
     rig.clock.set(NOW + 119)
-    assert_equal(rig.verifier.verify(tok).reason, String(REASON_OK))
+    assert_equal(_rt_verify(rig.verifier, tok).reason, String(REASON_OK))
     assert_equal(rig.fetcher.fetch_count(), 1)
     # Stale at 120 s: refetched.
     rig.clock.set(NOW + 120)
-    assert_equal(rig.verifier.verify(tok).reason, String(REASON_OK))
+    assert_equal(_rt_verify(rig.verifier, tok).reason, String(REASON_OK))
     assert_equal(rig.fetcher.fetch_count(), 2)
 
 
@@ -617,12 +632,12 @@ def test_default_max_age_applies_without_cache_control() raises:
     rig.fetcher.add(200, rsa_jwks_json(key, KID))
     rig.fetcher.add(200, rsa_jwks_json(key, KID))
     var tok = _tok(key, KID)
-    assert_equal(rig.verifier.verify(tok).reason, String(REASON_OK))
+    assert_equal(_rt_verify(rig.verifier, tok).reason, String(REASON_OK))
     rig.clock.set(NOW + 299)
-    assert_equal(rig.verifier.verify(tok).reason, String(REASON_OK))
+    assert_equal(_rt_verify(rig.verifier, tok).reason, String(REASON_OK))
     assert_equal(rig.fetcher.fetch_count(), 1)
     rig.clock.set(NOW + 300)
-    assert_equal(rig.verifier.verify(tok).reason, String(REASON_OK))
+    assert_equal(_rt_verify(rig.verifier, tok).reason, String(REASON_OK))
     assert_equal(rig.fetcher.fetch_count(), 2)
 
 
