@@ -8,13 +8,16 @@
 # transaction (BEGIN IMMEDIATE), so the change feed is checked here.
 # =============================================================================
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue
-from db.blocking import db_blocking_execute
 from db_sqlite import SqliteDatabase
 
 from crm import sqlite_schema
 
 from komira_crm_store_conformance import CrmTarget, run_crm_suite
+
+comptime RT = BlockingRuntime[NoopSink]
 
 
 struct SqliteCrm(CrmTarget):
@@ -32,8 +35,10 @@ struct SqliteCrm(CrmTarget):
     def fresh(mut self) raises -> SqliteDatabase:
         var db = SqliteDatabase(String(":memory:"))
         var ddl = sqlite_schema()
+        var rt = RT.new(NoopSink(_placeholder=UInt8(0)))
+        ref reactor = rt.reactor()
         for i in range(len(ddl)):
-            _ = db_blocking_execute(db, ddl[i], List[DbValue]())
+            _ = db.execute[RT](reactor, ddl[i], List[DbValue]())
         return db^
 
 
