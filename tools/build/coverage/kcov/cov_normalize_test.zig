@@ -221,9 +221,6 @@ test "exclusion over a longer map: the exclusion wins" {
     try hasNot("exclusion over a longer map", r.out.?, "gen.mojo");
 }
 
-// 3c. Merging branch lines of two classes that map to one path: true wins over
-// false (either order), false over none, and two true with the same n keep the
-// larger k.
 // A linked test's report (README.md, "A linked test"): the shared library's own source
 // sits at the top of the directory whose tests/ holds another package's test.
 test "map-file: one exact name goes to its own path, a longer name and a sibling do not" {
@@ -263,6 +260,9 @@ test "usage: a --map-file that is not one absolute file to one repository file" 
     try has("twice", twice.err, "--map-file ABS '/w/a' given twice");
 }
 
+// 3c. Merging branch lines of two classes that map to one path: true wins over
+// false (either order), false over none, and two true with the same n keep the
+// larger k.
 test "branch merge: true over false either way, false over none, the larger k" {
     var c = try Case.init();
     defer c.deinit();

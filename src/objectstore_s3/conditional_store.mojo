@@ -28,9 +28,11 @@
 #   get_stream           -> GetObject, its body in pieces (stream.mojo)
 #   put_stream           -> PutObject, or a multipart upload, drawn in
 #                           pieces, each with its SHA-256 (stream.mojo); the
-#                           user metadata of its PutOptions as x-amz-meta-*
+#                           user metadata of its PutOptions as x-amz-meta-*,
+#                           its content type as Content-Type
 #   put_stream_sha256    -> put_stream of a body that must have a SHA-256
 #   create_upload        -> CreateMultipartUpload, with the user metadata
+#                           and the content type
 #   upload_part          -> UploadPart, drawn in pieces (stream.mojo)
 #   complete_upload      -> CompleteMultipartUpload with If-None-Match /
 #                           If-Match (stream.mojo)
@@ -450,13 +452,13 @@ struct S3ConditionalStore[
         opts: PutOptions = PutOptions(),
     ) raises -> ObjectMeta:
         """`body` written as `path` under `precond`, with the user metadata
-        of `opts`, drawn in at most `S3Config.streams.part_pieces` pieces:
-        one PutObject, or a multipart upload of parts of
-        `S3Config.streams.part_bytes()` (S3Streams.put)."""
+        and the content type of `opts`, drawn in at most
+        `S3Config.streams.part_pieces` pieces: one PutObject, or a multipart
+        upload of parts of `S3Config.streams.part_bytes()` (S3Streams.put)."""
         self._build_streams_if_absent()
         return self._streams[].value().put(
             self._store[].value(), self._bucket, path.raw(), precond, chunk_bytes, body,
-            None, opts.user_metadata,
+            None, opts.user_metadata, opts.content_type,
         )
 
     def put_stream_sha256[S: ChunkSource](
@@ -469,23 +471,25 @@ struct S3ConditionalStore[
         opts: PutOptions = PutOptions(),
     ) raises -> ObjectMeta:
         """`put_stream` of a body whose SHA-256 must be `sha256`, with the
-        user metadata of `opts`: a body that does not have it raises
-        BAD_DIGEST and nothing is stored (S3 refuses one PutObject; a
-        multipart upload is aborted before its completion)."""
+        user metadata and the content type of `opts`: a body that does not
+        have it raises BAD_DIGEST and nothing is stored (S3 refuses one
+        PutObject; a multipart upload is aborted before its completion)."""
         self._build_streams_if_absent()
         return self._streams[].value().put(
             self._store[].value(), self._bucket, path.raw(), precond, chunk_bytes, body,
-            Optional[Array[UInt8, 32]](sha256.copy()), opts.user_metadata,
+            Optional[Array[UInt8, 32]](sha256.copy()), opts.user_metadata, opts.content_type,
         )
 
     # ---- MultipartStore -------------------------------------------------------
 
     def create_upload(self, path: Path, opts: PutOptions = PutOptions()) raises -> UploadId:
-        """CreateMultipartUpload of `path`, with the user metadata of `opts`:
-        the upload's id."""
+        """CreateMultipartUpload of `path`, with the user metadata and the
+        content type of `opts`: the upload's id."""
         self._build_if_absent()
         return UploadId(
-            self._store[].value().create_multipart_upload(self._bucket, path.raw(), opts.user_metadata)
+            self._store[].value().create_multipart_upload(
+                self._bucket, path.raw(), opts.user_metadata, opts.content_type
+            )
         )
 
     def upload_part[S: ChunkSource](

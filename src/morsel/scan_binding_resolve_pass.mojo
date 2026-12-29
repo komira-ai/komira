@@ -34,9 +34,10 @@
 #      is made;
 #   5. records what was resolved (`ResolvedScanSnapshot`, the side channel).
 #
-# Every other leaf is untouched: parquet, in-memory, and the MIGRATED legacy
+# Every other leaf is untouched: parquet, in-memory, the MIGRATED legacy
 # binding arms (csv / orc / avro / arrow / json), which declare a legacy source
-# type and are served by their own readers.
+# type and are served by their own readers, and a `komira.generate_series`
+# binding, which lowering serves from its parameters.
 #
 # WHY RE-ROOT AS IN-MEMORY. It is the precedent
 # `komira_engine_dispatch/pipeline_compiler.mojo:pre_resolve_cross_fs_leaves`
@@ -114,6 +115,7 @@ from plan_expr.expr import (
     EXPR_REGEXP,
     EXPR_STRUCT_FIELD,
     EXPR_STRUCT_FIELD_IDX,
+    EXPR_LIST_GET,
     EXPR_MAP_GET,
     EXPR_JSON_EXTRACT,
     EXPR_DATE_ADD,
@@ -163,6 +165,7 @@ from scan_source.scan_binding import (
 from scan_source.scan_params import ScanParams
 from scan_source.scan_registry import ScanRegistry
 from scan_source.scan_resolver import resolve_for_execution
+from scan_source.series_scan import is_series_binding
 from scan_source.source_variant import SourceVariant
 from morsel.scan_morsel_resolver import (
     ScanMorselResolvers,
@@ -275,6 +278,11 @@ def _is_open_binding_leaf(plan: LogicalPlan) -> Bool:
     legacy source type. Precondition: `plan.tag == PLAN_SCAN` and `_scan`."""
     ref sd = plan._scan.value()[]
     if not sd.source.is_binding_backed():
+        return False
+    # A `komira.generate_series` leaf (a series in FROM, and the one row of a
+    # FROM-less SELECT) needs no resolver: lowering serves it from the
+    # parameters the binding carries (`lowering.cut_scan`).
+    if is_series_binding(sd.source):
         return False
     return (
         sd.source.binding_ref().legacy_source_type
@@ -1304,6 +1312,16 @@ def resolve_expr_binding_leaves(
         )
         return n + resolve_expr_binding_leaves(
             g.key[], resolvers, scan_registry, snapshots
+        )
+    if tag == EXPR_LIST_GET:
+        if not expr._list_get:
+            return 0
+        ref lg = expr._list_get.value()
+        var n = resolve_expr_binding_leaves(
+            lg.parent[], resolvers, scan_registry, snapshots
+        )
+        return n + resolve_expr_binding_leaves(
+            lg.index[], resolvers, scan_registry, snapshots
         )
     if tag == EXPR_WHEN:
         if not expr._when:

@@ -44,6 +44,7 @@ from komira._ops import (
     Frame,
     Join,
     Limit,
+    ListGet,
     Lit,
     MapBatches,
     MathFn,
@@ -160,6 +161,7 @@ EXPR_INSTANCES = [
     MathFn2("pow", A, B),
     Extract("year", A),
     StructField(A, "f"),
+    ListGet(A, B),
     Alias(A, "n"),
     UdfCall(SCALAR, (A,)),
 ]
@@ -437,6 +439,7 @@ def test_the_source_scan_reads_every_file_of_komira_pl():
         "_frame.py",
         "_group.py",
         "_join.py",
+        "_map.py",
         "_names.py",
         "_pivot.py",
         "_schema.py",

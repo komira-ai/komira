@@ -65,11 +65,13 @@ from std.testing import assert_equal, assert_true, assert_false
 from std.memory import OwnedPointer, UnsafePointer, alloc
 
 from async_rt.ops.waker_sink import NoopSink, WakerSink
+from async_rt.reactor.per_core_reactor import per_core_reactor
 from async_rt.reactor.reactor import (
     BACKEND_MOCK,
     OP_ID_ALLOC_BASE,
     Reactor,
 )
+from async_rt.reactor.reactor_handle import ReactorHandle
 from async_rt.runtime.shared_erasure import (
     ErasedHandlerFrame,
     make_erased_handler_frame,
@@ -508,14 +510,12 @@ struct Chain2[
         self._op0 = Optional[Self.S0.Op]()
         self._op1 = Optional[Self.S1.Op]()
 
-    def step[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> HandlerStepResult[ToyResp]:
-        comptime assert (S == Self.RS), "Chain2.step sink must match the chain's RS parameter (the server" " pins one sink everywhere — same as the production NoopSink pin)"
+    def step[RH: ReactorHandle](mut self, mut reactor: RH) raises -> HandlerStepResult[ToyResp]:
+        comptime assert (RH.Sink == Self.RS), "Chain2.step sink must match the chain's RS parameter (the server" " pins one sink everywhere — same as the production NoopSink pin)"
         if self._step == _CHAIN_STAGE0:
-            return self._drive_stage0[S](reactor)
+            return self._drive_stage0[RH.Sink](per_core_reactor(reactor))
         elif self._step == _CHAIN_STAGE1:
-            return self._drive_stage1[S](reactor)
+            return self._drive_stage1[RH.Sink](per_core_reactor(reactor))
         else:
             return HandlerStepResult[ToyResp].error(
                 String("chain: step() at unexpected step")
@@ -629,29 +629,29 @@ def test_fn_chain_two_stage_multipark_direct() raises:
     var h = _build_notif_handler(Int64(5))
 
     # step 1: stage0 START -> PARKED.
-    var sr = h.step[NoopSink](reactor)
+    var sr = h.step(reactor)
     assert_true(sr.is_parked(), "stage0 parks on the auth lookup")
     var op0_id = sr.op_id()
     assert_true(op0_id >= HANDLER_OP_ID_BIAS, "op0 op_id is biased")
 
     # step 2: stage0 RESUME poll (polls_left 2 -> 1) -> still PENDING -> re-park.
-    sr = h.step[NoopSink](reactor)
+    sr = h.step(reactor)
     assert_true(sr.is_parked(), "stage0 still pending after 1 poll")
 
     # step 3: stage0 RESUME poll (1 -> 0) -> READY -> advance to stage1 -> stage1
     #          START -> PARKED on op1.
-    sr = h.step[NoopSink](reactor)
+    sr = h.step(reactor)
     assert_true(sr.is_parked(), "stage1 parks on the list query (carry threaded)")
     var op1_id = sr.op_id()
     assert_true(op1_id >= HANDLER_OP_ID_BIAS, "op1 op_id is biased")
     assert_true(op1_id != op0_id, "op1 has a distinct op_id from op0")
 
     # step 4: stage1 RESUME poll (2 -> 1) -> PENDING -> re-park.
-    sr = h.step[NoopSink](reactor)
+    sr = h.step(reactor)
     assert_true(sr.is_parked(), "stage1 still pending after 1 poll")
 
     # step 5: stage1 RESUME poll (1 -> 0) -> READY -> render -> DONE.
-    sr = h.step[NoopSink](reactor)
+    sr = h.step(reactor)
     assert_true(sr.is_done(), "render produces the terminal response")
     var resp = sr.take_response()
     assert_equal(resp.status, 200)
@@ -722,11 +722,11 @@ def test_fn_chain_unauthorized_short_circuit() raises:
     var h = _build_notif_handler(Int64(0))  # token 0 -> invalid
 
     # stage0 START -> PARKED, then 2 polls to READY, then the guard fires.
-    var sr = h.step[NoopSink](reactor)
+    var sr = h.step(reactor)
     assert_true(sr.is_parked())
-    sr = h.step[NoopSink](reactor)  # poll 2->1
+    sr = h.step(reactor)  # poll 2->1
     assert_true(sr.is_parked())
-    sr = h.step[NoopSink](reactor)  # poll 1->0 -> READY -> guard -> 401 DONE
+    sr = h.step(reactor)  # poll 1->0 -> READY -> guard -> 401 DONE
     assert_true(sr.is_done(), "invalid auth short-circuits to a one-step DONE")
     var resp = sr.take_response()
     assert_equal(resp.status, 401)

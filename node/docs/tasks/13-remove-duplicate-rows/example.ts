@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, len, scanCsv, type Result } from "@komira-ai/komira";
 
 // Rows 1 and 2 are each written twice.
 writeFileSync(
@@ -19,44 +19,44 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+const people = scanCsv("people.csv");
 
-// DISTINCT drops the rows that are equal on every column.
-await print(await s.sql(
-  "SELECT DISTINCT id, name, city FROM read_csv('people.csv') ORDER BY id",
-));
+// unique() drops the rows that are equal on every column.
+await print(await people.unique().sort("id").collect());
 
-// One row per name: DISTINCT ON keeps the first row of each name under the
-// query's ORDER BY, here the highest id.
-await print(await s.sql(
-  "SELECT DISTINCT ON (name) id, name, city FROM read_csv('people.csv')" +
-    " ORDER BY name, id DESC",
-));
+// One row per name: rank the rows of each name by id, highest first, and keep
+// rank 1, so the row with the highest id of each name is kept. unique() comes
+// first: once the copies are gone the ids of a name are distinct, so the "min"
+// rank numbers its rows 1, 2, ... The rank is a column first, and the filter
+// reads that column.
+await print(
+  await people
+    .unique()
+    .withColumns(col("id").rank("min", true).over("name").alias("place"))
+    .filter(col("place").eq(1))
+    .select("id", "name", "city")
+    .sort("name")
+    .collect(),
+);
 
-// Or number the rows of each name and keep number 1 with QUALIFY, a filter
-// over a window function's result. ORDER BY in the window chooses which
-// row of a name is kept.
-await print(await s.sql(
-  "SELECT id, name, city FROM read_csv('people.csv')" +
-    " QUALIFY row_number() OVER (PARTITION BY name ORDER BY id) = 1 ORDER BY id",
-));
+// Or rank the rows of each name by id, lowest first: the row with the lowest
+// id of each name is kept.
+await print(
+  await people
+    .unique()
+    .withColumns(col("id").rank("min").over("name").alias("place"))
+    .filter(col("place").eq(1))
+    .select("id", "name", "city")
+    .sort("id")
+    .collect(),
+);
 
-// Keep only the rows that no other row equals: group on every column and
-// keep the groups of one row.
-await print(await s.sql(
-  "SELECT id, name, city FROM read_csv('people.csv')" +
-    " GROUP BY id, name, city HAVING count(*) = 1 ORDER BY id",
-));
+// Keep only the rows that no other row equals: unique with keep "none" drops
+// every row that has a copy.
+await print(await people.unique({ keep: "none" }).sort("id").collect());
 
 // How many rows are left once the copies are dropped.
-await print(await s.sql(
-  "SELECT count(*) AS rows_kept FROM" +
-    " (SELECT DISTINCT id, name, city FROM read_csv('people.csv')) d",
-));
+await print(await people.unique().select(len().alias("rows_kept")).collect());
 
 // Only the names: select the column first.
-await print(await s.sql(
-  "SELECT DISTINCT name FROM read_csv('people.csv') ORDER BY name",
-));
-
-s.close();
+await print(await people.select("name").unique().sort("name").collect());

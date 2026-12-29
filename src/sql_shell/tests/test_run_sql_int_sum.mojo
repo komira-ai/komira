@@ -1,20 +1,22 @@
 # =============================================================================
-# run_sql: `sum()` over an integer column is DECIMAL(38, 0) and exact
+# libkomira: `sum()` over an integer column is DECIMAL(38, 0) and exact
 # =============================================================================
 #
-# Covers: run_sql over INT64 and INT32 Parquet columns in several row groups:
-# an integer sum() is declared DECIMAL(38, 0) and exact past the INT64 range
-# (MAX and MIN rows, partials that each pass INT64, {MAX, MAX, MIN, MIN} = -2,
+# Covers: the published libkomira over INT64 and INT32 Parquet columns in
+# several row groups: an integer sum() is declared DECIMAL(38, 0) and exact
+# past the INT64 range (MAX and MIN rows, partials that each pass INT64, {MAX,
+# MAX, MIN, MIN} = -2,
 # per-group totals), an empty or all-NULL sum is NULL, and expressions, CASE
 # and HAVING over the sum run.
 #
 # DuckDB types the sum of an integer as HUGEINT, which cannot overflow; this
 # engine answers DECIMAL(38, 0), Arrow's one type that holds every HUGEINT
 # total. Each test writes a Parquet table of INT64 / INT32 columns (several row
-# groups, so several morsels and several workers' partial sums), runs SQL text
-# through `run_sql` on a context of three workers, and compares the answer with
-# an oracle computed HERE in 128-bit integers from the same values, never from
-# the engine.
+# groups, so several morsels and several workers' partial sums), binds the SQL
+# text in this process and runs its plan through libkomira (komira_sql_door's
+# `SqlDoor`, `komira_plan_stream`) on a session of three workers, and compares
+# the answer with an oracle computed HERE in 128-bit integers from the same
+# values, never from the engine.
 #
 # What each test proves, and the defect it would catch:
 #   * test_the_sum_of_an_int32_and_an_int64_is_declared_decimal_38_0: the result
@@ -61,20 +63,17 @@ from arrow.schema import (
 from parquet_writer.record_batch_writer import (
     write_record_batch_to_parquet_bytes,
 )
+from komira_sql_door import SqlDoor, only_batch
 from runtime_paths import test_tmpdir
 from scalar_arithmetic.decimal_arith import I128
-from sdk_exec.engine_catalog import register_parquet
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import SqlOutcome, run_sql
 
 
 def _w(v: Int) -> I128:
     return Scalar[DType.int64](v).cast[DType.int128]()
 
 
-def _new_context() raises -> EngineContext:
-    return EngineContext(EngineOptions(worker_count=3))
+def _new_context() raises -> SqlDoor:
+    return SqlDoor.open(workers=3)
 
 
 struct _Rows(Movable):
@@ -144,7 +143,7 @@ def _batch(ref r: _Rows) raises -> RecordBatch:
 
 
 def _register(
-    mut ctx: EngineContext, name: String, ref r: _Rows, rows_per_group: Int
+    mut ctx: SqlDoor, name: String, ref r: _Rows, rows_per_group: Int
 ) raises:
     var path = test_tmpdir() + "/sql_int_sum_" + name + ".parquet"
     var bytes = write_record_batch_to_parquet_bytes(
@@ -153,23 +152,19 @@ def _register(
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
     fh.close()
-    register_parquet(ctx, "t_" + name, path)
+    ctx.register_parquet("t_" + name, path)
 
 
-def _run(mut ctx: EngineContext, sql: String) raises -> RecordBatch:
-    var out = run_sql(ctx, sql)
-    if out.refusal:
+def _run(mut ctx: SqlDoor, sql: String) raises -> RecordBatch:
+    var out = ctx.ask(sql)
+    if out.refused():
         assert_true(
             False,
-            "refused at "
-            + out.refusal.value().step
-            + ": "
-            + out.refusal.value().reason
-            + " -- "
-            + sql,
+            "refused at " + out.step + ": " + out.reason + " -- " + sql,
         )
-    assert_equal(len(out.batches), 1)
-    return out.batches.pop(0)
+    var table = out.table.take()
+    assert_equal(table.num_chunks(), 1)
+    return only_batch(table^)
 
 
 def _expect_decimal_38_0(ref batch: RecordBatch, col: Int) raises:

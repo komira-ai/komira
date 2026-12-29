@@ -98,7 +98,7 @@ a promise every surface makes that no plan node expresses.
 | `temporal_extract` | `EXPR_EXTRACT` | extract a date or time field, or truncate to a period |
 | `date_shift` | `EXPR_DATE_ADD` | shift a date by a constant interval (days, weeks, months, years) or a number of days |
 | `math_functions` | `EXPR_MATH_FN`, `EXPR_MATH_FN2`, `EXPR_ROUND_DIGITS` | math functions of one or two arguments, and round or trunc to a digit count |
-| `nested_access` | `EXPR_STRUCT_FIELD`, `EXPR_STRUCT_FIELD_IDX`, `EXPR_MAP_GET` | a struct field or a map value by key |
+| `nested_access` | `EXPR_STRUCT_FIELD`, `EXPR_STRUCT_FIELD_IDX`, `EXPR_MAP_GET`, `EXPR_LIST_GET` | a struct field, a map value by key or a list element by 1-based index |
 | `json_extract` | `EXPR_JSON_EXTRACT` | a path extracted from a JSON column |
 | `join_inner` | `PLAN_JOIN`, `JOIN_INNER` | inner join |
 | `join_left` | `PLAN_JOIN`, `JOIN_LEFT` | left outer join |
@@ -141,7 +141,7 @@ The constants that are no capability:
 | `PLAN_MAP_BATCHES` | a user function over batches or groups of its child, named by its `UdfRef`; made only by the plan-wire decoder, so no surface builds it; lowering cuts an ungrouped one, and nothing in this tree runs it yet |
 | `PLAN_STEP` | a user function as a childless source run once per run, named by its `UdfRef`; made only by the plan-wire decoder, so no surface builds it; lowering cuts it, and nothing in this tree runs it yet |
 | `EXPR_AGG_FN` | an aggregate inside an expression, made and consumed by the optimizer's scalar-broadcast rewrite; a surface's aggregates are the aggregate and group_by capabilities |
-| `EXPR_UDF_APPLY` | any runtime's user function inside an expression, keyed by content (`UdfRef`), not the registered Mojo function of `udf_map`; made only by the plan-wire decoder, so no surface builds it; lowering cuts a call that is a whole projection column, and nothing in this tree evaluates it yet |
+| `EXPR_UDF_APPLY` | any runtime's user function inside an expression, keyed by content (`UdfRef`), not the registered Mojo function of `udf_map`; made by the plan-wire decoder, and built by the pandas skin's `Series.map` and `Series.apply` and the polars skin's `map_elements` and `map_batches`; lowering cuts a call that is a whole projection column, which `OP_UDF_APPLY` evaluates |
 | `SOURCE_BINDING` | the open arm: a source kind named by its binding, not by this enum; a kind gets a capability when a surface reaches it |
 | `SOURCE_KIND_COLUMNAR`, `SOURCE_KIND_ROW`, `SOURCE_KIND_UNSET` | the layout a source format derives, which picks a reader; not something a query asks for |
 | `JOIN_ALGO_AUTO`, `JOIN_ALGO_HASH`, `JOIN_ALGO_SORT_MERGE` | the join algorithm, a physical choice with the same result |

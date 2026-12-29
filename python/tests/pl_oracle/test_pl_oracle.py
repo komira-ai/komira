@@ -34,7 +34,7 @@ import pyarrow.feather as feather
 import pyarrow.parquet as pq
 
 import komira.pl as kpl
-from komira import BindError, KomiraError, Session, UnsupportedOperation
+from komira import KomiraError, Session, UnsupportedOperation
 from komira import _native
 
 
@@ -90,15 +90,16 @@ def test_ipc_scan_refusals(session, work):
     pq.write_table(table(), parquet)
     for path in (stream, parquet):
         e = raised(lambda: kpl.scan_ipc(path, session=session))
-        assert type(e) is BindError and str(e) == not_a_file.format(path), repr(e)
+        assert isinstance(e, KomiraError) and e.step == "bind" and str(e) == not_a_file.format(path), repr(e)
     missing = os.path.join(work, "missing.arrow")
     e = raised(lambda: kpl.scan_ipc(missing, session=session))
-    assert type(e) is BindError and str(e).startswith("arrow ipc: '{}' cannot be opened: ".format(missing)), repr(e)
+    assert isinstance(e, KomiraError) and e.step == "bind", repr(e)
+    assert str(e).startswith("arrow ipc: '{}' cannot be opened: ".format(missing)), repr(e)
     decimals = os.path.join(work, "decimals.arrow")
     feather.write_feather(pa.table({"d": pa.array([1, 2], pa.decimal128(10, 2))}), decimals)
     e = raised(lambda: kpl.scan_ipc(decimals, session=session))
     want = "arrow ipc: '{}' has column 'd' of type decimal128, which komira does not read".format(decimals)
-    assert type(e) is BindError and str(e) == want, repr(e)
+    assert isinstance(e, KomiraError) and e.step == "bind" and str(e) == want, repr(e)
     # The session answers after each refusal.
     good = os.path.join(work, "t.arrow")
     feather.write_feather(table(), good)

@@ -4,7 +4,7 @@ load("@komira//tools/build/mojo:proto.bzl", "mojo_proto_library")
 # does not lie under the prefix has no import path, and is refused at
 # analysis naming the file and the prefix. Rows of the self-test scenario
 # //tools/build/selftest:analysis_refusals_proto; no target has committed
-# sources, so `<name>` is refused through `<name>_gen`.
+# sources, so each is one target and `<name>` itself is refused.
 
 # other/stray.proto is outside proto/.
 mojo_proto_library(

@@ -504,7 +504,7 @@ lives:
 **In the wheel** *(the layout itself belongs to the wheel design; these are the names this runtime needs)*:
 
 - `komira/_lib/libkomira_udf_python.so` (`.dylib` on macOS), beside `libkomira`; it links only the C library and
-  needs no Mojo runtime. The Linux wheel carries it; the macOS wheel does not yet (komira-ai/komira#2333).
+  needs no Mojo runtime. The Linux wheel and the macOS wheel carry it.
 - `komira/_udf/zygote.py`, `worker.py`, `wire.py`, `formats.py` and `rows.py`: the zygote, the worker loop, the
   wire codec, the batch formats and the row proxy.
 - `cloudpickle` and `pyarrow` are dependencies of the wheel; the worker uses the ones of the user's environment,
@@ -612,9 +612,11 @@ No code changes in this pull request. The work, each item a brief of its own:
    - the error table (`_errors.py`): `UDF_READ_SET_REQUIRED` from capture, and `OPTIMIZED_UDF_READ_SET_REQUIRED` from
      admission, each with its message and fix-it.
 
-   *Status.* Built, privately (no query runs a UDF yet): the `@udf` decorator with `columns=`, the annotation and the
-   `ROW` scan (`python/komira/_capture`), and the plan encoding with `read_set`, `arg_types` and `recorded_fields`
-   (`python/komira/_plan/_udf.py`). Not yet: the DataFrame verbs, the grouped frame's `group_by` columns, and
+   *Status.* Built: the `@udf` decorator (public as `komira.udf`) with `columns=`, the annotation and the `ROW` scan
+   (`python/komira/_capture`), which also refuses a declared `ROW` read set that the scan proves leaves out a column
+   the function reads (`UDF_FIELD_NOT_DECLARED`, at decoration), and the plan encoding with `read_set`, `arg_types` and
+   `recorded_fields` (`python/komira/_plan/_udf.py`). Not yet: the DataFrame verbs of a `ROW` or frame function, the
+   grouped frame's `group_by` columns, and
    `OPTIMIZED_UDF_READ_SET_REQUIRED`, which comes with the run door. `UDF_READ_SET_REQUIRED` is the message prefix of
    an `UnsupportedOperation`, not a table in `_errors.py`.
 5. **The TypeScript SDK's producer** (`node/`, when its UDF verbs land): the same `columns` value on every `ROW` and

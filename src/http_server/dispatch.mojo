@@ -840,7 +840,9 @@ def _drive_chain_dispatch[
     var reported_as_fault = False
 
     try:
-        var sc = chain.run_before_legs[M](req, ctx, auth_mw, auth_before_ran)
+        var sc = chain.run_before_legs[M, RT](
+            req, ctx, auth_mw, auth_before_ran, reactor
+        )
         if sc:
             # A leg short-circuited (auth 401, or a CORS preflight, etc.) — the
             # dispatcher is NEVER reached.

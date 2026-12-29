@@ -526,10 +526,10 @@ def test_async_transport_on_last_attempt_wins() raises:
 def test_step_after_done_is_an_error() raises:
     var reactor = _new_reactor()
     var sm = _SM.one_step(json_response(Int32(200), String("{}")))
-    var first = sm.step[NoopSink](reactor)
+    var first = sm.step(reactor)
     assert_true(first.is_done(), "one step")
     assert_equal(first.take_response().status, Int32(200), "the response")
-    var again = sm.step[NoopSink](reactor)
+    var again = sm.step(reactor)
     assert_true(again.is_error(), "a second step is an error")
     assert_equal(again.err_text(), String("BrokerHeartbeatSM: step() after DONE"))
     print("  test_step_after_done_is_an_error: PASS")
@@ -548,7 +548,7 @@ def test_parkable_op_error_is_step_error_and_cache_untouched() raises:
         _ids1(),
         6,
     )
-    var r = sm.step[NoopSink](reactor)
+    var r = sm.step(reactor)
     assert_true(r.is_error(), "the op's error is the step's error")
     assert_equal(
         r.err_text(), String("AsyncReassignOp read: injected transport failure")
@@ -584,7 +584,7 @@ def test_parkable_one_burst_traces_and_fills_cache() raises:
         trace=True,
     )
     var cap = _capture_begin()
-    var r = sm.step[NoopSink](reactor)
+    var r = sm.step(reactor)
     var out = _capture_end(cap)
     assert_true(r.is_done(), "slow_ticks 0: done in one step")
     assert_equal(
@@ -594,7 +594,7 @@ def test_parkable_one_burst_traces_and_fills_cache() raises:
     assert_equal(cache[].cached_effective_p, 6, "cache key: P")
     assert_equal(len(cache[].cached_membership), 1, "cache key: ids")
     assert_equal(cache[].cached_membership[0], String("1"), "cache key: id")
-    var again = sm.step[NoopSink](reactor)
+    var again = sm.step(reactor)
     assert_true(again.is_error(), "a finished parkable frame does not rerun")
     assert_equal(again.err_text(), String("BrokerHeartbeatSM: step() after DONE"))
     var http = r.take_response()
@@ -666,7 +666,7 @@ def _drive_parked(trace: Bool) raises -> String:
     var steps = 0
     var done = False
     while steps < 20 and not done:
-        var r = sm.step[NoopSink](reactor)
+        var r = sm.step(reactor)
         steps += 1
         if r.is_parked():
             ids += String(r.op_id()) + ";"
@@ -753,7 +753,7 @@ def _run(
 ) raises -> HttpResponse:
     var f = d.make_frame[_Rt](reactor, req^, Int64(7))
     for _ in range(20):
-        var r = f.step[NoopSink](reactor)
+        var r = f.step(reactor)
         if r.is_done():
             return r.take_response()
         if r.is_error():

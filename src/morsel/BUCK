@@ -40,6 +40,7 @@ mojo_library(
         "tests/test_scan_binding_learn_pass.mojo",
         "tests/test_scan_binding_limit_hint.mojo",
         "tests/test_scan_binding_resolve_pass.mojo",
+        "tests/test_scan_binding_resolve_series.mojo",
         "tests/test_scan_morsel_resolver.mojo",
         "tests/test_scan_resolver_c_box.mojo",
         "tests/test_source_hooks_apply_order.mojo",

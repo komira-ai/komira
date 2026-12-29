@@ -1,19 +1,26 @@
 # =============================================================================
 # test_run_sql_partition_topn: the top N rows per group, `WHERE rn <= N` over
-# ROW_NUMBER or RANK, through run_sql equal the pinned DuckDB
+# ROW_NUMBER or RANK, through libkomira equal the pinned DuckDB
 # =============================================================================
 #
-# Covers: run_sql over a Parquet table DuckDB wrote (the
-# :partition_topn_oracle action in BUCK) answers what the pinned DuckDB
-# answers for each case of tests/partition_topn/cases.sql, on one and three
-# workers. The optimizer fuses `rn <= K` and `rn < K` over a window that holds
-# one ROW_NUMBER or RANK into a partition top-n (`optimizer_partition_topn`),
-# which lowers to a SINK_PARTITION_TOPN segment; `rn <= 0`, `rn < 1`,
-# `BETWEEN`, `IN` and `=` are not fused and run as the window and a filter.
+# Covers: the published libkomira (the query bound in this process by
+# komira_sql_door's `SqlDoor`, its plan run by `komira_plan_stream`) over a
+# Parquet table DuckDB wrote (the :partition_topn_oracle action in BUCK)
+# answers what the pinned DuckDB answers for each case of
+# tests/partition_topn/cases.sql, on one and three workers. The optimizer
+# fuses `rn <= K` and `rn < K` over a window that holds one ROW_NUMBER or RANK
+# into a partition top-n; `rn <= 0` and `rn < 1` are not fused and run as the
+# window and a filter.
 #
 # DuckDB writes top.parquet (tests/partition_topn/data.sql) and answers each
-# case; run_sql runs the same text over the same file and its batch must equal
-# DuckDB's rows, each column of the type the table or the window gives it.
+# case; the door runs the same text over the same file and its batch must
+# equal DuckDB's rows, each column of the type the table or the window gives
+# it.
+#
+# Two cases are not here: test_at_most_n_is_cut_as_a_partition_top_n and
+# test_at_most_n_equals_the_forms_that_are_not_fused read the sink of the plan
+# the engine lowers, which libkomira does not expose; they are in
+# test_run_sql_engine_internals.
 #
 #   test_row_number_at_most_n_equals_duckdb   rn <= 2 per group of a VARCHAR
 #                                             key with a NULL group and a group
@@ -41,25 +48,9 @@
 #                                             query's columns.
 #   test_every_case_is_run                    each case of cases.sql belongs to
 #                                             one of the tests above.
-#   test_at_most_n_is_cut_as_a_partition_top_n
-#                                             the cases fused into a partition
-#                                             top-n lower to a
-#                                             SINK_PARTITION_TOPN segment, and
-#                                             the ones that keep no row do not
-#                                             (they are not fused).
-#   test_at_most_n_equals_the_forms_that_are_not_fused
-#                                             rn <= 2 against rn BETWEEN 1 AND
-#                                             2 and rn IN (1, 2), rn <= 1
-#                                             against rn = 1, rk <= K against
-#                                             rk BETWEEN 1 AND K, over a VARCHAR
-#                                             key and over one BIGINT partition
-#                                             and order key: the same rows on
-#                                             one and three workers, ROW_NUMBER
-#                                             ordered by a key with ties too
-#                                             (the same tied rows are kept).
 # =============================================================================
 
-from std.testing import TestSuite, assert_equal, assert_false, assert_true
+from std.testing import TestSuite, assert_equal, assert_true
 
 from arrow.arrow_types import ArrowType
 from arrow.schema import RecordBatch
@@ -70,14 +61,8 @@ from komira_plan_harness import (
     parse_duckdb_tsv,
     render_batch,
 )
-from physical_plan.physical_plan import SINK_PARTITION_TOPN
+from komira_sql_door import SqlDoor
 from runtime_paths import data_path, read_data
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_lower import lower_for_context
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_plan import optimize_for_run
-from sdk_exec.engine_sql import run_sql
-from sql.sql_frontend import plan_from_sql
 
 
 struct _Case(Copyable, Movable):
@@ -155,22 +140,24 @@ def _check(
     name: String, workers: Int, total: Bool, mut problems: List[String]
 ) raises:
     var label = name + " on " + String(workers) + " workers"
-    var ctx = EngineContext(EngineOptions(worker_count=workers))
-    var out = run_sql(ctx, _query(name))
-    if out.refusal:
+    var door = SqlDoor.open(workers=workers)
+    var out = door.ask(_query(name))
+    if out.refused():
         problems.append(
-            label + ": refused at " + out.refusal.value().step + ": "
-            + out.refusal.value().reason
+            label + ": refused at " + out.step + ": " + out.reason
         )
         return
-    if len(out.batches) != 1:
-        problems.append(label + ": " + String(len(out.batches)) + " batches")
+    if out.table.value().num_chunks() != 1:
+        problems.append(
+            label + ": " + String(out.table.value().num_chunks()) + " batches"
+        )
         return
-    var typed = _type_problem(out.batches[0])
+    var batch = out^.only_batch()
+    var typed = _type_problem(batch)
     if typed != "":
         problems.append(label + ": " + typed)
     var policy = CanonPolicy.total() if total else CanonPolicy.unordered()
-    var actual = render_batch(out.batches[0], policy^)
+    var actual = render_batch(batch, policy^)
     try:
         var expected = duckdb_tsv_canon(
             parse_duckdb_tsv(read_data(name + ".tsv")), actual
@@ -252,86 +239,6 @@ def test_every_case_is_run() raises:
             if cases[i].name == known[j]:
                 found = True
         assert_true(found, cases[i].name + " belongs to no test")
-
-
-def _cuts_a_partition_top_n(query: String) raises -> Bool:
-    """True when the plan `run_sql` lowers for `query` holds a
-    SINK_PARTITION_TOPN segment."""
-    var ctx = EngineContext(EngineOptions(worker_count=1))
-    ctx.begin_query()
-    var plan = plan_from_sql(query, ctx.catalog, ctx.footers)
-    var lowered = lower_for_context(optimize_for_run(plan^), ctx)
-    for i in range(len(lowered.segments)):
-        if lowered.segments[i].sink_kind == SINK_PARTITION_TOPN:
-            return True
-    return False
-
-
-def test_at_most_n_is_cut_as_a_partition_top_n() raises:
-    var fused = _row_number()
-    fused.extend(_ordered())
-    fused.extend(_rank())
-    for i in range(len(fused)):
-        assert_true(
-            _cuts_a_partition_top_n(_query(fused[i])),
-            fused[i] + " is cut as a partition top-n",
-        )
-    var none = _no_row()
-    for i in range(len(none)):
-        assert_false(
-            _cuts_a_partition_top_n(_query(none[i])),
-            none[i] + " is not fused",
-        )
-
-
-def _ranked(fn_order: String, keep: String) -> String:
-    """`SELECT id, g, o` of the rows of top.parquet whose `fn_order` window
-    column `w` passes `keep`."""
-    return (
-        "SELECT id, g, o FROM (SELECT id, g, o, "
-        + fn_order
-        + " AS w FROM read_parquet('top.parquet')) ranked WHERE "
-        + keep
-    )
-
-
-def _same_rows(fused: String, unfused: String) raises:
-    """`fused`, cut as a partition top-n, and `unfused`, which is not, give
-    the same rows on one and on three workers."""
-    assert_true(_cuts_a_partition_top_n(_local(fused)), fused + " is fused")
-    assert_false(
-        _cuts_a_partition_top_n(_local(unfused)), unfused + " is not fused"
-    )
-    for workers in range(1, 4, 2):
-        var label = fused + " against " + unfused + " on " + String(workers)
-        var ctx = EngineContext(EngineOptions(worker_count=workers))
-        var a = run_sql(ctx, _local(fused))
-        var b = run_sql(ctx, _local(unfused))
-        assert_false(Bool(a.refusal), label + ": the fused form runs")
-        assert_false(Bool(b.refusal), label + ": the unfused form runs")
-        var report = compare_canon(
-            render_batch(b.batches[0], CanonPolicy.unordered()),
-            render_batch(a.batches[0], CanonPolicy.unordered()),
-        )
-        assert_true(report.ok(), label + ": " + String(report))
-
-
-def test_at_most_n_equals_the_forms_that_are_not_fused() raises:
-    # Ordered by a key with ties: which tied rows are kept is the engine's
-    # choice, and both forms make the same one.
-    var rn_tied = String("row_number() OVER (PARTITION BY g ORDER BY o DESC)")
-    _same_rows(_ranked(rn_tied, "w <= 2"), _ranked(rn_tied, "w BETWEEN 1 AND 2"))
-    _same_rows(_ranked(rn_tied, "w <= 2"), _ranked(rn_tied, "w IN (1, 2)"))
-    _same_rows(_ranked(rn_tied, "w <= 1"), _ranked(rn_tied, "w = 1"))
-    # One BIGINT partition key and one BIGINT order key with 30 ties a value.
-    var rn_int = String("row_number() OVER (PARTITION BY q ORDER BY k)")
-    _same_rows(_ranked(rn_int, "w < 4"), _ranked(rn_int, "w BETWEEN 1 AND 3"))
-    var rn_two = String("row_number() OVER (PARTITION BY q ORDER BY k, id DESC)")
-    _same_rows(_ranked(rn_two, "w <= 3"), _ranked(rn_two, "w IN (1, 2, 3)"))
-    var rk = String("rank() OVER (PARTITION BY g ORDER BY o DESC)")
-    _same_rows(_ranked(rk, "w <= 2"), _ranked(rk, "w BETWEEN 1 AND 2"))
-    var rk_int = String("rank() OVER (PARTITION BY q ORDER BY k)")
-    _same_rows(_ranked(rk_int, "w <= 31"), _ranked(rk_int, "w BETWEEN 1 AND 31"))
 
 
 def main() raises:

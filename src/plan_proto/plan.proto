@@ -357,6 +357,16 @@ message WireScalar {
   // use either.
   reserved 20;
   reserved "error_code";
+  // The logical type of a NULL that `null_dtype_code` cannot name: no DType
+  // code is a string. Absent means the NULL is typed by `null_dtype_code`,
+  // which is what every scalar written before this field carries and what a
+  // writer emits for every NULL but a string one. `optional`, so that the
+  // binary encoder, which writes every singular field it holds, writes
+  // nothing for an absent one and every existing plan keeps its bytes.
+  // SCALAR_KIND_STRING marks a NULL of type string, read with `kind` =
+  // SCALAR_KIND_DTYPE and no `dtype_code`. Any other value, SCALAR_KIND_DTYPE
+  // and an explicit WIRE_UNSPECIFIED included, is refused by name.
+  optional ScalarKind null_kind = 21;
 }
 
 // ===========================================================================
@@ -1032,6 +1042,17 @@ message WireMapGet {
   WireExpr key = 2;
 }
 
+// `ListGetData` — `EXPR_LIST_GET`, per-row `list[index]` subscript, 1-based
+// as DuckDB's (a negative index counts from the end; 0, out of range or NULL
+// gives NULL).
+message WireListGet {
+  // ⚠ TWO RECURSION BOXES IN A NON-INTERCHANGEABLE ORDER, as `WireMapGet`:
+  // a codec that swapped `parent` and `index` would emit a structurally valid
+  // message, so the corpus never gives this arm two equal children.
+  WireExpr parent = 1;
+  WireExpr index = 2;
+}
+
 // `JsonExtractData` — `EXPR_JSON_EXTRACT`, SQL `->` / `->>` over JSON text.
 message WireJsonExtract {
   WireExpr parent = 1;
@@ -1214,6 +1235,9 @@ message WireExpr {
     // Field 29, ARM 28. APPENDED: a reader that predates it skips the unknown
     // field and refuses the node as having no arm set.
     WireDateAdd date_add = 29;
+    // Field 30, ARM 29. APPENDED after date_add, so the field number and
+    // the arm ordinal stay one apart as every arm above does.
+    WireListGet list_get = 30;
   }
 }
 
@@ -2020,9 +2044,9 @@ message WireDatabaseTable {
   string table = 8;
   // Required.
   DatabaseWriteMode mode = 9;
-  // held: 10 access, the credential's NAME (WireSourceAccess, never a value),
-  // for the server kinds. It is not declared here because bound_source.proto
-  // is not among the files the Python plan modules are generated from.
+  // Server kinds only: the credential's NAME (`WireSourceAccess.credential`),
+  // never a value. Unset for SQLite.
+  WireSourceAccess access = 10;
 }
 
 // THE ENVELOPE. A bare `WirePlan` on the wire has no way to say which build

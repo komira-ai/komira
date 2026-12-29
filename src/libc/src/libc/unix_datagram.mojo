@@ -111,7 +111,8 @@ def unix_datagram_send(
     waiting; returns the bytes sent, all of them.
 
     Raises a `SysError` naming the address: ENOENT for a path where no file
-    is, ECONNREFUSED for a file no socket is bound to, EAGAIN when the
+    is, for a file no socket is bound to ECONNREFUSED on Linux and ENOTSOCK
+    on macOS (XNU's sendto(2) finds the path is no socket), EAGAIN when the
     receiver's queue is full, and the refusals of the addresses this module
     refuses (above).
     """

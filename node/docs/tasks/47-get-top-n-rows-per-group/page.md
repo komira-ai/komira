@@ -1,18 +1,18 @@
 # How do I get the top N rows per group?
 
-Number the rows of each group with `ROW_NUMBER() OVER (PARTITION BY ... ORDER BY ...)` in the SQL text you pass to `s.sql(...)`, then keep the rows numbered up to N, in an outer query or with `QUALIFY`.
+Rank the rows of each group with `col("amount").rank("min", true).over("region")` and keep the rows ranked up to N with `filter(...)`.
 
 The whole program is [example.ts](example.ts), and what it prints is [expected_output.txt](expected_output.txt): every change to komira runs the program and compares its output with that file byte for byte.
 
 ## Notes
 
 - It needs Node.js 22.18 or later, which runs a `.ts` file as it is written (`node example.ts`), and the package `@komira-ai/komira` with its peer `apache-arrow`.
-- The CSV file is read in the query, with `read_csv('sales.csv')`, where the Python example registers it with `register_csv`: the package's `registerCsv` checks its arguments and then rejects with `UnsupportedOperation` today.
-- The pandas-shaped `groupby(...).rank(...)` of the Python example has no counterpart in this package, so the example shows only the SQL.
-- `rn <= 2` keeps the first two rows of each group; a group with fewer rows (north) keeps what it has. Rows tied on every `ORDER BY` key are numbered in no promised order, in DuckDB too: add a key that tells them apart (`ORDER BY amount DESC, rep`) when the cut can fall inside a tie. `RANK()` in place of `ROW_NUMBER()` keeps every row tied within the first two places.
-- The subquery needs an alias (`ranked` in example.ts). `QUALIFY` filters on a window function's result the way `HAVING` filters on an aggregate's, so the second query needs no subquery.
+- The CSV file is read with `scanCsv('sales.csv')`, which reads it when `collect()` runs.
+- `rank("min", true).over("region").ltEq(2)` keeps the first two rows of each group by amount, highest first; a group with fewer rows (north) keeps what it has. The amounts of a region are distinct here; rows tied within the first two places would all be kept. `rank("ordinal")`, which numbers ties by row order, is refused: a plan has no row order.
+- The second query counts rows per region with `cumCount().over({ partitionBy: "region", orderBy: "amount", descending: true })`, which numbers the rows of a group in the order of amount, highest first; the filter keeps the first two.
+- The result of a filter is sorted again at the end, with `sort(["region", "amount"], [false, true])`: region ascending, amount descending.
 - `toArrow()` gives an `apache-arrow` `Table`. An integer column of the CSV is a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`.
-- Rows come back in no promised order unless the query sorts them, so each query ends in `ORDER BY`.
+- Rows come back in no promised order unless the frame is sorted, so each query ends in `sort(...)`.
 
 ## Related
 

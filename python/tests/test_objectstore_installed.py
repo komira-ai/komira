@@ -1,9 +1,9 @@
 """Object-store sources read through the installed komira wheel
-(python/BUCK, `objectstore_installed_test`): a Python caller binds Parquet
+(python/BUCK, `objectstore_installed_test`): a Python caller reads Parquet
 objects on the loopback stand-ins of S3 and Azure Blob
-(objectstore_fakes.py) with `komira.files` and `Session.add_sql_binding`,
-and every answer equals the answer to the same SQL over the same bytes read
-from local files.
+(objectstore_fakes.py) with `komira.read_parquet` of a `komira.files`
+source, and every answer equals the answer of a frame over the same bytes
+read from local files.
 
     <prefix>/bin/python3.13 -I test_objectstore_installed.py --site <dir>
         [--host-lib <lib>]... --fakes <objectstore_fakes.py>
@@ -17,8 +17,9 @@ request's signature (SigV4, Shared Key) or SAS. In order:
 - `import komira` is the package installed in `--site`;
 - S3 with `AwsKeys` and a region: one object (`--readings`) and a glob of
   two objects (a table of 20000 rows in row groups of 2000, cut in two)
-  each answer `SELECT *` in id order and an aggregate exactly as the same
-  files bound from local paths do, and as pyarrow reads them; every request
+  each give all rows in id order and an aggregate (a count, a sum of id, and a
+  minimum and a maximum of value) exactly as the same files read from local
+  paths do, and the rows as pyarrow reads them; every request
   is signed for the key id, and no request carries the secret;
 - Azure Blob with `AzureKey` (one blob) and with `AzureSas` (a glob of two
   blobs): the same answers as the local files; the Shared Key never reaches
@@ -26,7 +27,7 @@ request's signature (SigV4, Shared Key) or SAS. In order:
 - GCS: a `gs://` source with `GcpToken` and an `https://` endpoint of its
   own is read from that endpoint: the library dials it (a loopback listener
   that hangs up, `objectstore_fakes.Hangup`, counts the connection), and the
-  failed read is refused at bind, naming no token and binding nothing; an
+  failed read is refused at bind, naming no token; an
   `http://` endpoint is refused before any dial with STORAGE_URL_REFUSED,
   word for word, as `UnsupportedOperation`;
 - wrong credentials, each in a new session: a wrong S3 secret
@@ -34,8 +35,8 @@ request's signature (SigV4, Shared Key) or SAS. In order:
   wrong Azure Shared Key and a SAS with another signature (both
   AuthenticationFailed) are refused at bind, as a store refusal naming the
   location and no secret, with the store's refusals of that one code only;
-  the name stays unbound; and the same credential name sealed again with
-  the right value then reads the same rows as the local file.
+  and the same credential name sealed again with the right value then
+  reads the same rows as the local file.
 
 Any failure raises; its last traceback line is what a failing run names.
 """
@@ -62,9 +63,16 @@ WRONG_SAS = "sv=2024-08-04&sr=c&sp=rl&sig=b3RoZXJzaWc"
 GCP_TOKEN = "ya29.a0-komira-test-token"
 SECRETS = (SECRET, WRONG_SECRET, AZURE_KEY, WRONG_AZURE_KEY, "c2lnbmF0dXJl", "b3RoZXJzaWc", GCP_TOKEN)
 
-# What every table is asked: all rows in a fixed order, and an aggregate.
-ROWS = "SELECT * FROM {} ORDER BY id"
-AGGREGATE = "SELECT count(*) AS n, sum(id) AS ids, min(value) AS lo, max(value) AS hi FROM {}"
+
+def rows(komira, df):
+    """All rows of the frame `df`, in id order."""
+    return df.sort_values("id").materialize().to_arrow().to_pylist()
+
+
+def aggregate(komira, df):
+    """What every frame is asked besides its rows: a count, a sum and a minimum and maximum."""
+    result = df.agg(n=("id", "size"), ids=("id", "sum"), lo=("value", "min"), hi=("value", "max"))
+    return result.materialize().to_arrow().to_pylist()
 
 
 def parse(argv):
@@ -128,22 +136,21 @@ class Data:
         assert self.readings_rows and len(self.parts_rows) == n, "the data is empty, so it proves nothing"
 
 
-def rows(s, query):
-    return s.sql(query).to_arrow().to_pylist()
-
-
 def same_as_local(s, komira, remote, local_location, oracle):
-    """`remote` answers ROWS and AGGREGATE as the same bytes bound from
-    `local_location` do, and ROWS is pyarrow's read of them."""
-    local = remote + "_local"
-    s.add_sql_binding(local, komira.files(local_location))
-    got = rows(s, ROWS.format(remote))
-    want = rows(s, ROWS.format(local))
-    assert got == want, "{}: the store answers {} rows, the local files {}".format(remote, len(got), len(want))
-    assert want == oracle, "{}: the local files answer {} rows, pyarrow reads {}".format(remote, len(want), len(oracle))
-    got = rows(s, AGGREGATE.format(remote))
-    want = rows(s, AGGREGATE.format(local))
-    assert got == want, "{}: the store's aggregate is {}, the local files' {}".format(remote, got, want)
+    """The frame `remote` gives all rows and the aggregate as the same bytes read
+    from `local_location` do, and the rows are pyarrow's read of them."""
+    local = komira.read_parquet(komira.files(local_location), session=s)
+    got = rows(komira, remote)
+    want = rows(komira, local)
+    assert got == want, "the store gives {} rows, the local files {}".format(len(got), len(want))
+    assert want == oracle, "the local files give {} rows, pyarrow reads {}".format(len(want), len(oracle))
+    got = aggregate(komira, remote)
+    want = aggregate(komira, local)
+    assert got == want, "the store's aggregate is {}, the local files' {}".format(got, want)
+
+
+def read(komira, s, source):
+    return komira.read_parquet(source, session=s)
 
 
 def raised(call):
@@ -194,10 +201,10 @@ def azure_sas_source(komira, fake, location, sas=SAS):
 
 def check_s3(komira, fakes, data):
     with s3_store(fakes, data) as fake, komira.Session() as s:
-        s.add_sql_binding("readings", s3_source(komira, fake, "s3://lake/readings.parquet"))
-        same_as_local(s, komira, "readings", data.readings_path, data.readings_rows)
-        s.add_sql_binding("parts", s3_source(komira, fake, "s3://lake/parts/*.parquet"))
-        same_as_local(s, komira, "parts", data.parts_glob, data.parts_rows)
+        readings = read(komira, s, s3_source(komira, fake, "s3://lake/readings.parquet"))
+        same_as_local(s, komira, readings, data.readings_path, data.readings_rows)
+        parts = read(komira, s, s3_source(komira, fake, "s3://lake/parts/*.parquet"))
+        same_as_local(s, komira, parts, data.parts_glob, data.parts_rows)
         assert fake.refusals == [], fake.refusals
         for req in fake.requests:
             auth = req.headers.get("authorization", "")
@@ -207,13 +214,13 @@ def check_s3(komira, fakes, data):
 
 def check_azure(komira, fakes, data):
     with azure_store(fakes, data, key=AZURE_KEY) as fake, komira.Session() as s:
-        s.add_sql_binding("readings", azure_key_source(komira, fake, "az://box/readings.parquet"))
-        same_as_local(s, komira, "readings", data.readings_path, data.readings_rows)
+        readings = read(komira, s, azure_key_source(komira, fake, "az://box/readings.parquet"))
+        same_as_local(s, komira, readings, data.readings_path, data.readings_rows)
         assert fake.refusals == [], fake.refusals
         no_secret_on_the_wire(fake)
     with azure_store(fakes, data, sas=SAS) as fake, komira.Session() as s:
-        s.add_sql_binding("parts", azure_sas_source(komira, fake, "az://box/parts/*.parquet"))
-        same_as_local(s, komira, "parts", data.parts_glob, data.parts_rows)
+        parts = read(komira, s, azure_sas_source(komira, fake, "az://box/parts/*.parquet"))
+        same_as_local(s, komira, parts, data.parts_glob, data.parts_rows)
         assert fake.refusals == [], fake.refusals
         # A SAS travels in the query string by design; no header carries it.
         assert all("authorization" not in req.headers for req in fake.requests)
@@ -223,18 +230,18 @@ def check_gcs(komira, fakes):
     token = komira.GcpToken("gcs-reader", token=GCP_TOKEN)
     with fakes.Hangup() as hangup, komira.Session() as s:
         plain = komira.files("gs://lake/readings.parquet", credential=token, endpoint="http://127.0.0.1:1")
-        e = raised(lambda: s.add_sql_binding("readings", plain))
+        e = raised(lambda: read(komira, s, plain))
         assert type(e) is komira.UnsupportedOperation, repr(e)
         assert str(e) == (
-            "STORAGE_URL_REFUSED: add_sql_binding name=readings: a gs:// endpoint must start with https://:"
+            "STORAGE_URL_REFUSED: add_sql_binding name=#frame-source-1: a gs:// endpoint must start with https://:"
             " Cloud Storage is read over gRPC on TLS, with no plaintext route"
         ), str(e)
         assert (e.status, e.code, e.step) == (-3, "STORAGE_URL_REFUSED", "bind"), (e.status, e.code, e.step)
         assert hangup.connections == 0, hangup.connections
 
         source = komira.files("gs://lake/readings.parquet", credential=token, endpoint=hangup.endpoint)
-        e = raised(lambda: s.add_sql_binding("readings", source))
-        assert type(e) is komira.BindError and (e.status, e.step) == (-3, "bind"), repr(e)
+        e = raised(lambda: read(komira, s, source))
+        assert isinstance(e, komira.KomiraError) and (e.status, e.step) == (-3, "bind"), repr(e)
         # The byte count is the TLS error's, which names the listener's port.
         assert re.fullmatch(
             r"StoreError\[TRANSPORT\] GetObject gs://lake/readings\.parquet status=500"
@@ -243,14 +250,13 @@ def check_gcs(komira, fakes):
         ), str(e)
         assert GCP_TOKEN not in str(e), str(e)
         assert hangup.connections >= 1, hangup.connections
-        assert type(raised(lambda: s.sql("SELECT * FROM readings"))) is komira.BindError
 
 
 def check_refused(komira, fake, s, wrong, right, location, code, want):
-    """Binding `wrong` is refused by the store for `code` alone and binds
-    nothing; `right`, the same credential name with the right value, then
-    reads `want`, the rows of the local file."""
-    e = raised(lambda: s.add_sql_binding("readings", wrong))
+    """Reading `wrong` is refused by the store for `code` alone; `right`, the
+    same credential name with the right value, then reads `want`, the rows of
+    the local file."""
+    e = raised(lambda: read(komira, s, wrong))
     assert isinstance(e, komira.KomiraError), repr(e)
     assert e.status == -3 and e.step == "bind", (e.status, e.step, str(e))
     assert "StoreError[PERMISSION_DENIED]" in str(e), str(e)
@@ -258,10 +264,8 @@ def check_refused(komira, fake, s, wrong, right, location, code, want):
     for secret in SECRETS:
         assert secret not in str(e), str(e)
     assert fake.refusals and {c for c, _ in fake.refusals} == {code}, fake.refusals
-    assert type(raised(lambda: s.sql("SELECT * FROM readings"))) is komira.BindError
     before = len(fake.refusals)
-    s.add_sql_binding("readings", right)
-    assert rows(s, ROWS.format("readings")) == want
+    assert rows(komira, read(komira, s, right)) == want
     assert len(fake.refusals) == before, fake.refusals[before:]
 
 

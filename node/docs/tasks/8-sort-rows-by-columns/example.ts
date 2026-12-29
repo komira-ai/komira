@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { scanCsv, type Result } from "@komira-ai/komira";
 
 // Cy has no score: the empty field reads as NULL.
 writeFileSync("scores.csv", "name,team,score\nAna,red,9\nBo,blue,7\nCy,red,\nDi,blue,9\nEd,red,7\nFlo,blue,5\n");
@@ -16,26 +16,24 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+const scores = scanCsv("scores.csv");
 
-// ORDER BY lists the keys, each with its own direction. A NULL sorts last
-// in both directions unless the key says NULLS FIRST.
-await print(await s.sql(
-  "SELECT name, team, score FROM read_csv('scores.csv')" +
-    " ORDER BY team, score DESC",
-));
+// sort lists the keys, each with its own direction. nullsLast puts the NULL
+// of a key after its other values; without it, a NULL comes first.
+await print(await scores
+  .select("name", "team", "score")
+  .sort(["team", "score"], [false, true], true)
+  .collect());
 
-// NULLS FIRST moves the NULL score to the front; name breaks the tie
+// nullsLast false moves the NULL score to the front; name breaks the tie
 // between rows with the same score.
-await print(await s.sql(
-  "SELECT name, score FROM read_csv('scores.csv')" +
-    " ORDER BY score DESC NULLS FIRST, name",
-));
+await print(await scores
+  .select("name", "score")
+  .sort(["score", "name"], [true, false], false)
+  .collect());
 
 // Directions mix freely: team downwards, then score upwards, then name.
-await print(await s.sql(
-  "SELECT name, team, score FROM read_csv('scores.csv')" +
-    " ORDER BY team DESC, score, name",
-));
-
-s.close();
+await print(await scores
+  .select("name", "team", "score")
+  .sort(["team", "score", "name"], [true, false, false], true)
+  .collect());

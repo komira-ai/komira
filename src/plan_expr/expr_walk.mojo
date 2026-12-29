@@ -83,6 +83,7 @@ from plan_expr.expr import (
     EXPR_STRUCT_FIELD,
     EXPR_STRUCT_FIELD_IDX,
     EXPR_MAP_GET,
+    EXPR_LIST_GET,
     EXPR_MATH_FN,
     EXPR_MATH_FN2,
     EXPR_ROUND_DIGITS,
@@ -94,6 +95,7 @@ from plan_expr.expr import (
     EXPR_DATE_ADD,
     EXPR_EXTRACT,
     EXPR_JSON_EXTRACT,
+    EXTRACT_EPOCH,
     _is_name_unit,
     _is_trunc_unit,
     string_fn_returns_int,
@@ -329,7 +331,7 @@ def walk_expr_column_refs[S: ExprNameSink](expr: Expr, mut sink: S):
         ONLY under the un-armed tag, so the scan never reads it.
 
     # DERIVED FACTS — re-derive with the gate, never hand-count.
-    # arms: 24
+    # arms: 25
     # unwalked: EXPR_BETWEEN EXPR_COL_IDX EXPR_LITERAL EXPR_SORT_KEY
 
     `EXPR_COL_IDX` (a column by INDEX — no name to add) and `EXPR_LITERAL`
@@ -410,6 +412,10 @@ def walk_expr_column_refs[S: ExprNameSink](expr: Expr, mut sink: S):
         # would prune it.
         walk_expr_column_refs(expr.map_get_parent_ref(), sink)
         walk_expr_column_refs(expr.map_get_key_ref(), sink)
+    elif expr.tag == EXPR_LIST_GET:
+        # Two children, as `EXPR_MAP_GET`: the index may be a column.
+        walk_expr_column_refs(expr.list_get_parent_ref(), sink)
+        walk_expr_column_refs(expr.list_get_index_ref(), sink)
     elif expr.tag == EXPR_AGG_FN:
         # Agg-as-expression (scalar broadcast): the `child` is the
         # aggregate's input. Normally consumed by
@@ -729,7 +735,7 @@ def walk_expr_field[P: ColRefFieldPolicy](
     everything else, it is this function.
 
     # DERIVED FACTS — re-derive with the gate, never hand-count.
-    # arms: 23
+    # arms: 24
     # unwalked: EXPR_AGG_FN EXPR_COL_IDX EXPR_CORRELATED_SUBQUERY EXPR_SORT_KEY EXPR_WINDOW_FN
 
     Every member of the unwalked set still lands on the `null` fallback and
@@ -804,6 +810,13 @@ def walk_expr_field[P: ColRefFieldPolicy](
             #
             # ⚠ NULLABILITY IS `False`, matching every other literal here and
             # matching `broadcast_scalar`'s non-nullable `StringArray`.
+            return Field("literal", ArrowType.STRING, False)
+        # ⚠ A STRING-TYPED NULL IS A STRING TOO. No DType names Utf8, so its
+        # type is `null_kind`, which `from_dtype` below never reads: without
+        # this arm it would be declared `ArrowType.NULL` while
+        # `broadcast_scalar` builds a STRING column of NULLs. Non-nullable,
+        # like every literal here.
+        if sv.is_null_string():
             return Field("literal", ArrowType.STRING, False)
         # A typed NULL now
         # carries `dtype == DTYPE_NONE`; its declared logical type lives in
@@ -1345,7 +1358,9 @@ def walk_expr_field[P: ColRefFieldPolicy](
         #                   declared type must follow the child, not the
         #                   Int32/Int64 storage the kernel returned.
         #   field units  -> INT64 (year / month / day / quarter / hour /
-        #                   minute / second).
+        #                   minute / second), and epoch_ms / epoch_us.
+        #   EXTRACT_EPOCH -> FLOAT64: DuckDB v1.5.5 `epoch(ts)` is DOUBLE
+        #                   seconds, fractional for a sub-second instant.
         #
         # ⭐ TWO RULES IN THIS ARM, BOTH INVISIBLE TO A VALUE COMPARISON:
         #
@@ -1370,6 +1385,8 @@ def walk_expr_field[P: ColRefFieldPolicy](
             )
             trunc_child.name = String("date_trunc")
             return trunc_child^
+        if expr.extract_unit() == EXTRACT_EPOCH:
+            return Field("extract", ArrowType.FLOAT64, True)
         return Field("extract", ArrowType.INT64, True)
 
     elif expr.tag == EXPR_DATE_ADD:
@@ -1425,6 +1442,15 @@ def walk_expr_field[P: ColRefFieldPolicy](
             mg_parent.child_arrow_type(1),
             mg_parent.child_nullable(1),
         )
+
+    elif expr.tag == EXPR_LIST_GET:
+        # A LIST Field declares ONE flat child, the element (`Field.list_of`).
+        # The result is always nullable: an index of 0, out of range or NULL
+        # gives NULL whatever the element's own nullability.
+        var lg_parent = walk_expr_field[P](expr.list_get_parent_ref(), schema, missing)
+        if lg_parent.arrow_type != ArrowType.LIST or lg_parent.num_children() < 1:
+            return Field("list_get", ArrowType.NULL, True)
+        return Field("list_get", lg_parent.child_arrow_type(0), True)
 
     else:
         # ⛔ REACHING HERE PRODUCES AN UNEXPORTABLE COLUMN. The tags still

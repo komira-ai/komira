@@ -76,15 +76,12 @@ sas = komira.AzureSas("reports-reader", account="salesacct", sas="sv=2024-08-04&
 print(sas)
 
 with komira.Session() as s:
-    s.add_sql_binding("sales", komira.files("az://reports/2026/*.parquet", credential=sas, endpoint=endpoint))
-    totals = s.sql("SELECT product, sum(units) AS units FROM sales GROUP BY product ORDER BY product")
-    for row in totals.to_arrow().to_pylist():
-        print(row)
-
-    # The frame readers take the same source; the credential is sealed on the
-    # session under its name, and the frame's plan holds only the name the
-    # source is bound under.
+    # The credential is sealed on the session under its name, and the frame's
+    # plan holds only the name the source is bound under.
     reports = komira.read_parquet(komira.files("az://reports/2026/*.parquet", credential=sas, endpoint=endpoint), session=s)
+    totals = reports.groupby("product", as_index=False)["units"].sum().sort_values("product")
+    for row in totals.materialize().to_arrow().to_pylist():
+        print(row)
     print(reports.columns)
     q1 = kpl.scan_parquet(komira.files("az://reports/2026/q1.parquet", credential=sas, endpoint=endpoint), session=s)
     print(q1.sort("units").collect().to_arrow().to_pylist())
@@ -92,8 +89,8 @@ with komira.Session() as s:
     # Google Cloud Storage is read with komira.GcpToken, an OAuth access
     # token; an unsigned read of a gs:// location is refused by name.
     try:
-        s.add_sql_binding("events", komira.files("gs://events/2026/*.parquet", credential=komira.ANONYMOUS))
+        komira.read_parquet(komira.files("gs://events/2026/*.parquet", credential=komira.ANONYMOUS), session=s)
     except komira.KomiraError as e:
-        print(type(e).__name__, e.code)
+        print(e.code)
 
 server.shutdown()

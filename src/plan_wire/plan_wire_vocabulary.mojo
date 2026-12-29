@@ -255,19 +255,19 @@ def plan_tag_wire_name(wire: Int32) -> String:
 #     SortData/TopNData, not as an Expr arm
 # ==========================================================================
 
-comptime EXPR_TAG_WIRE_MEMBERS: Int = 30
+comptime EXPR_TAG_WIRE_MEMBERS: Int = 31
 comptime EXPR_TAG_ENGINE_MIN: UInt8 = 0
-comptime EXPR_TAG_ENGINE_MAX: UInt8 = 29
+comptime EXPR_TAG_ENGINE_MAX: UInt8 = 30
 comptime EXPR_TAG_WIRE_MIN: Int32 = 1
-comptime EXPR_TAG_WIRE_MAX: Int32 = 30
+comptime EXPR_TAG_WIRE_MAX: Int32 = 31
 
 
 def expr_tag_is_declared(engine_tag: UInt8) -> Bool:
     """Does the engine declare this ExprTag value?
 
-    Runs: [(0, 29)]. Total, never raising.
+    Runs: [(0, 30)]. Total, never raising.
     """
-    return engine_tag <= 29
+    return engine_tag <= 30
 
 
 def expr_tag_to_wire(engine_tag: UInt8) raises -> Int32:
@@ -424,6 +424,9 @@ def write_expr_tag_wire_name[W: Writer](mut writer: W, wire: Int32):
         return
     if wire == 30:
         writer.write("EXPR_DATE_ADD")
+        return
+    if wire == 31:
+        writer.write("EXPR_LIST_GET")
         return
     writer.write("ExprTag#", Int(wire))
 
@@ -2808,27 +2811,27 @@ def math_fn2_wire_name(wire: Int32) -> String:
 
 # ==========================================================================
 # ExtractField — engine prefix `EXTRACT_`
-# Temporal field extraction / truncation / calendar name unit. Sparse:
-# extraction 0-14, truncation 16-25, calendar names 26-27 — 15 is a
-# RESERVED HOLE, and the membership test
+# Temporal field extraction / truncation / calendar name / epoch-count
+# unit. Sparse: extraction 0-14, truncation 16-25, calendar names 26-27,
+# epoch counts 28-30 — 15 is a RESERVED HOLE, and the membership test
 # consults this vocabulary rather than range-checking so a unit landing in
 # it is REFUSED at encode.
 # Declared in: src/plan_expr/expr.mojo
 # ==========================================================================
 
-comptime EXTRACT_FIELD_WIRE_MEMBERS: Int = 27
+comptime EXTRACT_FIELD_WIRE_MEMBERS: Int = 30
 comptime EXTRACT_FIELD_ENGINE_MIN: UInt8 = 0
-comptime EXTRACT_FIELD_ENGINE_MAX: UInt8 = 27
+comptime EXTRACT_FIELD_ENGINE_MAX: UInt8 = 30
 comptime EXTRACT_FIELD_WIRE_MIN: Int32 = 1
-comptime EXTRACT_FIELD_WIRE_MAX: Int32 = 28
+comptime EXTRACT_FIELD_WIRE_MAX: Int32 = 31
 
 
 def extract_field_is_declared(engine_tag: UInt8) -> Bool:
     """Does the engine declare this ExtractField value?
 
-    Runs: [(0, 14), (16, 27)]. Total, never raising.
+    Runs: [(0, 14), (16, 30)]. Total, never raising.
     """
-    return engine_tag <= 14 or (engine_tag >= 16 and engine_tag <= 27)
+    return engine_tag <= 14 or (engine_tag >= 16 and engine_tag <= 30)
 
 
 def extract_field_to_wire(engine_tag: UInt8) raises -> Int32:
@@ -2959,6 +2962,15 @@ def write_extract_field_wire_name[W: Writer](mut writer: W, wire: Int32):
         return
     if wire == 28:
         writer.write("EXTRACT_MONTHNAME")
+        return
+    if wire == 29:
+        writer.write("EXTRACT_EPOCH")
+        return
+    if wire == 30:
+        writer.write("EXTRACT_EPOCH_MS")
+        return
+    if wire == 31:
+        writer.write("EXTRACT_EPOCH_US")
         return
     writer.write("ExtractField#", Int(wire))
 
@@ -4481,7 +4493,7 @@ def plan_wire_space_member_count(space: Int) raises -> Int:
     if space == 0:
         return 20
     if space == 1:
-        return 30
+        return 31
     if space == 2:
         return 39
     if space == 3:
@@ -4523,7 +4535,7 @@ def plan_wire_space_member_count(space: Int) raises -> Int:
     if space == 21:
         return 2
     if space == 22:
-        return 27
+        return 30
     if space == 23:
         return 10
     if space == 24:
@@ -4554,7 +4566,7 @@ def plan_wire_space_engine_max(space: Int) raises -> UInt8:
     if space == 0:
         return 21
     if space == 1:
-        return 29
+        return 30
     if space == 2:
         return 38
     if space == 3:
@@ -4596,7 +4608,7 @@ def plan_wire_space_engine_max(space: Int) raises -> UInt8:
     if space == 21:
         return 1
     if space == 22:
-        return 27
+        return 30
     if space == 23:
         return 9
     if space == 24:

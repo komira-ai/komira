@@ -1,4 +1,4 @@
-// File sources: `files(location, options?)`, what Session.addSqlBinding binds and a lazy frame's readers (scan.ts) read
+// File sources: `files(location, options?)`, what a lazy frame's readers (scan.ts) read
 // (docs/design/credentials_and_writes.md, decision 1), as the Python
 // package's `komira.files` (python/komira/_sources.py).
 //
@@ -161,8 +161,7 @@ let makeSource: (shown: string) => FileSource;
 
 /**
  * Data files at a location, how to reach their store, and the credential that
- * reads them: what `files` makes, and Session.addSqlBinding binds or
- * `scanParquet` reads. It has no
+ * reads them: what `files` makes, and `scanParquet` reads. It has no
  * own property; its toString() shows a secret of its credential as `<set>`.
  */
 export class FileSource {
@@ -189,8 +188,7 @@ export class FileSource {
 }
 
 /**
- * Parquet files at `location`, a source `scanParquet` reads and
- * Session.addSqlBinding binds to a SQL name.
+ * Parquet files at `location`, a source `scanParquet` reads.
  *
  * `location` is a local path or glob, or the URL of an object store:
  * `s3://bucket/key` (`s3a://` too), `gs://bucket/object` (`gcs://` too), or

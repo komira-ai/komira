@@ -1,8 +1,8 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, scanCsv, type Result } from "@komira-ai/komira";
 
-// Order 6 has no region: its field is empty, which reads as NULL.
+// Order 6 has no region: its field is empty, which reads as null.
 writeFileSync(
   "orders.csv",
   "order_id,customer,region\n1,Ana,east\n2,Bo,west\n3,Ana,east\n4,Cy,north\n5,Bo,west\n6,Di,\n",
@@ -19,23 +19,20 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+const orders = scanCsv("orders.csv");
 
-// DISTINCT keeps one row per value, NULL among them, sorted for a stable
-// order.
-await print(await s.sql("SELECT DISTINCT region FROM read_csv('orders.csv') ORDER BY region"));
+// unique keeps one row per value, null among them; sort puts null last for a
+// stable order.
+const regions = orders.select("region").unique().sort("region", false, true);
+await print(await regions.collect());
 
-// count(DISTINCT ...) is how many values there are, NULL not counted.
-await print(await s.sql("SELECT count(DISTINCT region) AS regions FROM read_csv('orders.csv')"));
+// How many values there are: count() skips null, so the null is not counted.
+await print(await orders.unique("region").select(col("region").count().alias("regions")).collect());
 
-// Over two columns, DISTINCT keeps one row per pair that occurs.
-await print(await s.sql(
-  "SELECT DISTINCT customer, region FROM read_csv('orders.csv') ORDER BY customer",
-));
+// Over two columns, unique keeps one row per pair that occurs.
+await print(await orders.select("customer", "region").unique().sort("customer").collect());
 
-// The values as a TypeScript array: a string per value, null for NULL.
-const table = await (await s.sql("SELECT DISTINCT region FROM read_csv('orders.csv') ORDER BY region")).toArrow();
-const regions: unknown[] = table.toArray().map((row) => row["region"]);
-console.log(JSON.stringify(regions));
-
-s.close();
+// The values as a TypeScript array: a string per value, null for null.
+const table = await (await regions.collect()).toArrow();
+const values: unknown[] = table.toArray().map((row) => row["region"]);
+console.log(JSON.stringify(values));

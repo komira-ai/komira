@@ -40,8 +40,9 @@ Every refusal is a `ShellRefusal`, whose `message` is the text libkomira's SQL c
   engine's text), `TABLE_ALREADY_EXISTS` for `CREATE TABLE` of a table the session holds,
   `COPY_PARTITION_BY_UNSERVED` for a `COPY` with `PARTITION_BY`, `COPY_CSV_OPTIONS_UNSERVED`
   for a `COPY` to CSV with options other than DuckDB's defaults, and the plan codec's
-  `PLAN_WIRE_UNSUPPORTED_*` refusal for a plan it cannot carry (a FROM-less `SELECT`, whose
-  relation is an in-memory row, is one). A `COPY` destination the engine refuses (a URL, CSV or
+  `PLAN_WIRE_UNSUPPORTED_*` refusal for a plan it cannot carry (a scan of a table registered
+  from memory, whose rows are live data, is one; a FROM-less `SELECT` is not, its one row being
+  a source the plan describes). A `COPY` destination the engine refuses (a URL, CSV or
   JSON with lz4) is refused at `bind` by libkomira, with the engine's text;
 - `optimize`, `lower`, `execute`: libkomira's message, unchanged.
 
@@ -156,13 +157,18 @@ var plan: ShellPlan = plan_statement(
 assert_equal(plan.writes, True)
 assert_equal(plan_envelope_from_bytes(plan.bytes.copy()).write_target.value().path, "stops.json")
 
+var literal: ShellPlan = plan_statement("SELECT 42 AS n", SqlCatalog(), ParquetFooters())
+assert_equal(literal.writes, False)
+var decoded = plan_envelope_from_bytes(literal.bytes.copy())
+assert_equal(decoded.take_plan().output_schema.field_name(0), "n")
+
 var why = String("")
 try:
-    _ = plan_statement("SELECT 42", SqlCatalog(), ParquetFooters())
+    _ = plan_statement("SELECT *", SqlCatalog(), ParquetFooters())
 except e:
     assert_equal(e.step, String(STEP_BIND))
     why = e.message
-assert_true(why.startswith("bind: PLAN_WIRE_UNSUPPORTED_SOURCE_IN_MEMORY: "))
+assert_true(why.startswith("bind: SQL bind error: * expression without FROM clause"))
 
 try:
     _ = SqlShell("no/such/libkomira.so")
@@ -231,7 +237,7 @@ modules are in `corpus_runner/`:
 | module | does |
 |---|---|
 | `corpus` | `read_corpus(name, cases_dir, tables_dir)`: a corpus's cases (`<case>.sql` beside its committed `<case>.tsv`) in byte order and its tables (`<table>.parquet`); `parse_case`, a case's row order line and its query (every other line but comments, trimmed and joined with a space); `parse_list`, a list's `<corpus>/<case>` TAB text lines. Anything misplaced or malformed is refused, every problem of one directory or list at once |
-| `run` | `run_corpus(corpus, lists, report, workers)`: a new `SqlShell` per corpus with its tables registered, each case bound, encoded and run through libkomira's plan door, its answer written as the corpus writes DuckDB's (`komira_corpus_answer`, the TypeScript runner's spelling, the rows sorted for `-- order: rows`) and compared with the committed one byte for byte, header included |
+| `run` | `run_corpus(corpus, lists, report, workers)`: a new `SqlShell` per corpus with its tables registered, each case bound, encoded and run through libkomira's plan door, its answer written as the corpus writes DuckDB's (`komira_corpus_answer`, the corpus's answer spelling, the rows sorted for `-- order: rows`) and compared with the committed one byte for byte, header included |
 | `judge` | `judge(report, key, outcome, lists)`: a case is held to exactly one of DuckDB's answer, its line in the corpus's `refusals.tsv`, its line in `differences.tsv`, or, for a case `tests/corpus_gaps.tsv` names, the shell's refusal in that list (a gap case the shell does as the corpus's lists say is a closed gap, its line to remove); anything else is a problem with the lines to add to or remove from the lists. `stray_lines` and `lines_of_no_case` hold the lists to the corpus; `assert_held` fails with every problem, then every change |
 
 Every `ShellRefusal` is a refusal, held by its whole message (libkomira names no step number for

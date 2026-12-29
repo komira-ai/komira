@@ -49,6 +49,8 @@ from authz_live import (
     AuthzClock,
     LiveAuthzClient,
 )
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from http_auth import Es256JwksVerifier, FixedAuthClock, ScriptedJwksFetcher
 from http_auth.testing import ec_jwks_json
 from identity_token import (
@@ -74,6 +76,7 @@ comptime ALICE = "0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60a1"
 comptime BOB = "0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60a2"
 comptime BOOK = "0190ab1c-3d4e-7f80-8a1b-2c3d4e5f6101"
 comptime NOW: Int64 = 1800000000
+comptime _RT = BlockingRuntime[NoopSink]
 # The login service's key and the ledger's credential key.
 comptime LOGIN_KEY: Int = 0x40
 comptime LEDGER_KEY: Int = 0x41
@@ -278,6 +281,7 @@ def _start_line() -> List[String]:
 
 struct _Ledger(Movable):
     var verifier: Es256JwksVerifier[ScriptedJwksFetcher, FixedAuthClock]
+    var runtime: _RT
     var permissions: LiveAuthzClient[_LoginChecks, _Clock]
     var tokens: ServiceTokens[_LoginTokens]
 
@@ -296,6 +300,7 @@ struct _Ledger(Movable):
             ),
         )
         self.verifier = token_verifier(flags, fetcher^, FixedAuthClock(NOW))
+        self.runtime = _RT.new(NoopSink(_placeholder=UInt8(0)))
         self.permissions = permission_check(
             flags, _key(LEDGER_KEY), checks^, _Clock(NOW)
         )
@@ -303,7 +308,7 @@ struct _Ledger(Movable):
 
     def write_book(mut self, token: String) raises -> Int:
         """The status of a write to the book by the bearer of `token`."""
-        var verdict = self.verifier.verify(token)
+        var verdict = self.verifier.verify[_RT](token, self.runtime.reactor())
         if not verdict.ok():
             return 401
         var outcome = self.permissions.decide(

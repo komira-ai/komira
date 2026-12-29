@@ -26,7 +26,7 @@ runs it through the engine's plan entry (`komira_plan_stream_run`, which takes
 no SQL), and returns a `Result`, read once as above. Every call runs the plan
 again. The install test runs this program on the installed wheel.
 
-`materialize()` runs the plan under a run handle, as `Session.sql` runs a query:
+`materialize()` runs the plan under a run handle:
 
 - Ctrl-C while the plan runs cancels it: the engine stops at its next check,
   `materialize` raises `KeyboardInterrupt`, nothing the plan computed is kept,

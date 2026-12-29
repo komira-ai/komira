@@ -126,6 +126,15 @@ def test_a_null_literal_is_keyed_by_its_type() raises:
     _lit(ScalarValue.null(DType.float64), "L:n:float64")
 
 
+def test_a_string_null_literal_is_keyed_as_utf8() raises:
+    """A string-typed NULL is neither the untyped NULL nor a DType's."""
+    _lit(ScalarValue.null_string(), "L:n:utf8")
+    assert_true(
+        _scalar_fingerprint(ScalarValue.null_string())
+        != _scalar_fingerprint(ScalarValue())
+    )
+
+
 # =============================================================================
 # 2. Expression arms
 # =============================================================================
@@ -355,6 +364,29 @@ def test_struct_and_map_access() raises:
             Expr.map_get(_c("m"), Expr.literal(ScalarValue.from_string(String("k"))))
         ),
         "MG:(C:1:m)[L:s1:k]",
+    )
+
+
+def test_list_get_folds_the_index() raises:
+    """`l[1]` and `l[2]` are different values, and a list get is not a map
+    get with the same children."""
+    var one = _expr_fingerprint(
+        Expr.list_get(_c("l"), Expr.literal(ScalarValue.from_string(String("k"))))
+    )
+    assert_equal(one, "LG:(C:1:l)[L:s1:k]")
+    assert_true(
+        _expr_fingerprint(Expr.list_get(_c("l"), _c("i")))
+        != _expr_fingerprint(Expr.list_get(_c("l"), _c("j")))
+    )
+    assert_true(
+        _expr_fingerprint(Expr.list_get(_c("l"), _c("i")))
+        != _expr_fingerprint(Expr.list_get(_c("i"), _c("l")))
+    )
+    assert_true(
+        one
+        != _expr_fingerprint(
+            Expr.map_get(_c("l"), Expr.literal(ScalarValue.from_string(String("k"))))
+        )
     )
 
 

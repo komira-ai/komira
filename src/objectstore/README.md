@@ -33,6 +33,23 @@ A vendor-neutral object-storage layer, with no network code of its own:
   the source's; `FaultStore` and `GateStore` pass it on; the local store has
   nowhere to keep it and refuses a non-empty one as `NOT_IMPLEMENTED`
   before it writes anything.
+- Content type (S3's `Content-Type`): the same `PutOptions` names a
+  `ContentType`, none by default. `ContentType(text)` refuses, as
+  `MALFORMED`, a text a header could not carry as it is: empty, a byte that
+  is not printable US-ASCII or tab, or a space or tab at either end; the
+  text is not parsed as a media type. A store that sends one (objectstore_s3)
+  puts it on the request that begins the object; the in-memory and local
+  stores have no content type, take it and keep nothing, and no meta
+  answers it.
+- A request that got no answer is one of three `StoreError` kinds, by how
+  far it got: `NOT_SENT` (it never reached a store: the name lookup, the
+  connect or the TLS handshake failed, the URL was refused, or no
+  credential could be had; sending it again, or elsewhere, cannot apply it
+  twice), `STALLED` (it was sent and no byte of an answer came within the
+  request timeout) and `TRANSPORT` (an answer that started and was cut
+  short, or any other failure on the way). A stalled or transport failure
+  may have been applied. All three are `is_retryable`, as are `THROTTLED`
+  and `CONFLICT`.
 - Test wrappers over a `RefinedStore`: `FaultStore` fails the calls it is
   told to and counts every call; `GateStore` holds one call before or after
   the wrapped store answers until the test releases it.
@@ -75,6 +92,22 @@ try:
 except:
     refused = True
 assert_true(refused)
+```
+
+A request that got no answer, by how far it got:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
+```mojo
+from objectstore import STORE_ERR_NOT_SENT, STORE_ERR_STALLED, StoreError
+
+var unsent = StoreError.not_sent(String("GetObject s3://lake/k: connect refused"))
+assert_equal(String(unsent.to_error()), "StoreError[NOT_SENT] GetObject s3://lake/k: connect refused")
+assert_equal(StoreError.kind_of(String(unsent.to_error())), STORE_ERR_NOT_SENT)
+assert_true(unsent.is_not_sent() and unsent.is_retryable())
+var stalled = StoreError.stalled(String("GetObject s3://lake/k: no answer"))
+assert_equal(StoreError.kind_of(String(stalled.to_error())), STORE_ERR_STALLED)
+assert_true(stalled.is_stalled() and stalled.is_retryable())
+assert_false(stalled.is_transport())
 ```
 
 Conditional writes against the in-memory store, the same contract the cloud
@@ -285,12 +318,13 @@ def main() raises:
 
 User metadata: a write names it in its `PutOptions`, the key in any case, and
 `head` answers it with the key lower-case; a key S3 could not send is refused
-before any store sees it:
+before any store sees it. The options name a content type the same way:
 
 <!-- mojo-hidden from std.testing import assert_equal, assert_true -->
 ```mojo module
 from objectstore import (
     ChunkSource,
+    ContentType,
     Path,
     PutOptions,
     STORE_ERR_MALFORMED,
@@ -330,6 +364,11 @@ def main() raises:
 
     var upload = store.create_upload(Path.parse("tables/b"), PutOptions())  # no metadata
     store.abort_upload(Path.parse("tables/b"), upload)
+
+    var typed = PutOptions(content_type=ContentType("application/octet-stream"))
+    assert_equal(typed.content_type.value().text(), "application/octet-stream")
+    var body2 = Bytes([4, 5])
+    _ = store.put_stream(Path.parse("tables/c"), WritePrecondition.none(), 2, body2, typed^)
 
     var kind = UInt8(0)
     var refused = UserMetadata()

@@ -1,17 +1,17 @@
 # How do I group by a column and sum another column?
 
-Use `GROUP BY` on the column and `sum()` on the other: `SELECT region, sum(amount) FROM read_csv('orders.csv') GROUP BY region ORDER BY region`.
+Group by the column and sum the other: `orders.groupBy("region").agg(col("amount").sum().alias("total")).sort("region")`.
 
 The whole program is [example.ts](example.ts), and what it prints is [expected_output.txt](expected_output.txt): every change to komira runs the program and compares its output with that file byte for byte.
 
 ## Notes
 
 - It needs Node.js 22.18 or later, which runs a `.ts` file as it is written (`node example.ts`), and the package `@komira-ai/komira` with its peer `apache-arrow`.
-- The CSV file is read in the query, with `read_csv('orders.csv')`, where the Python example registers it with `register_csv`: the package's `registerCsv` checks its arguments and then rejects with `UnsupportedOperation` today.
-- `GROUP BY` promises no row order, so both queries end in `ORDER BY region`, which leaves no ties because each region is one row.
+- The CSV file is read with `scanCsv("orders.csv")`, and the frame is run by `collect()`.
+- `groupBy` promises no row order, so both frames end in `sort("region")`, which leaves no ties because each region is one row.
 - `String` writes a double without a trailing `.0`, so the region total 200.0 prints as `200`; 165.75 and 230.5 print as they are. Python prints the same double as `200.0`.
-- `count(*)` is a 64-bit integer, which a row gives as a `bigint`, and `String` writes it without the `n`. `sum()` and `max()` of the float column `amount` are doubles.
-- A `sum()` of an integer column is a `DECIMAL(38, 0)` (DuckDB's is a 128-bit integer, which Arrow has no type for), and `String` writes its value as its digits. A cast around an aggregate, `CAST(sum(x) AS BIGINT)`, is refused by name today.
+- `len()` counts the rows of a group and is a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`. `sum` and `max` of the float column `amount` are doubles.
+- `agg` takes any number of expressions, each named with `alias`, so one pass gives several aggregates.
 
 ## Related
 

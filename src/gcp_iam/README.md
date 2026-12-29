@@ -47,8 +47,8 @@ reserved `example.com` domain (a real one is
 address as written and checks no shape). Creating a service account: the
 parent is in the path, the account id and account in the body:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from std.memory import ArcPointer
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
@@ -58,8 +58,10 @@ from http_client.client import HttpClient
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from proto_codec.codec import decode_json_lenient
 
+
 comptime Runtime = BlockingRuntime[NoopSink]
 comptime Client = IAMClient[ScriptedConnector, StaticTokenSource]
+
 
 def http_answer(status: String, body: String) -> List[UInt8]:
     var text = (
@@ -71,6 +73,7 @@ def http_answer(status: String, body: String) -> List[UInt8]:
     out.extend(Span(text.as_bytes()))
     return out^
 
+
 def scripted_client(answer: List[UInt8], sent: ArcPointer[List[UInt8]]) raises -> Client:
     var stream = ScriptedStream.from_read_script_with_capture(answer.copy(), sent)
     var c = Client(
@@ -79,34 +82,37 @@ def scripted_client(answer: List[UInt8], sent: ArcPointer[List[UInt8]]) raises -
     )
     c.set_rest_host(String("localhost"))
     return c^
-var sent = ArcPointer[List[UInt8]](List[UInt8]())
-var c = scripted_client(
-    http_answer(
-        "200 OK",
-        '{"name":"projects/demo/serviceAccounts/runner@example.com",'
-        + '"projectId":"demo","email":"runner@example.com","displayName":"Runner"}',
-    ),
-    sent,
-)
-var rt = Runtime.new(NoopSink(_placeholder=UInt8(0)))
-ref reactor = rt.reactor()
-var account = decode_json_lenient[ServiceAccount](String('{"displayName":"Runner"}'))
-var created = c.create_service_account[Runtime](
-    CreateServiceAccountRequest(String("projects/demo"), String("runner"), account^),
-    reactor,
-)
-var wire = String(unsafe_from_utf8=Span(sent[]))
-assert_true(wire.startswith("POST /v1/projects/demo/serviceAccounts HTTP/1.1\r\n"))
-assert_true("\r\nauthorization: Bearer test-access-token\r\n" in wire)
-assert_true(wire.endswith(
-    '\r\n\r\n{"accountId":"runner","serviceAccount":{"displayName":"Runner"}}'
-))
-assert_equal(created.email, "runner@example.com")
+
+
+def main() raises:
+    var sent = ArcPointer[List[UInt8]](List[UInt8]())
+    var c = scripted_client(
+        http_answer(
+            "200 OK",
+            '{"name":"projects/demo/serviceAccounts/runner@example.com",'
+            + '"projectId":"demo","email":"runner@example.com","displayName":"Runner"}',
+        ),
+        sent,
+    )
+    var rt = Runtime.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var account = decode_json_lenient[ServiceAccount](String('{"displayName":"Runner"}'))
+    var created = c.create_service_account[Runtime](
+        CreateServiceAccountRequest(String("projects/demo"), String("runner"), account^),
+        reactor,
+    )
+    var wire = String(unsafe_from_utf8=Span(sent[]))
+    assert_true(wire.startswith("POST /v1/projects/demo/serviceAccounts HTTP/1.1\r\n"))
+    assert_true("\r\nauthorization: Bearer test-access-token\r\n" in wire)
+    assert_true(wire.endswith(
+        '\r\n\r\n{"accountId":"runner","serviceAccount":{"displayName":"Runner"}}'
+    ))
+    assert_equal(created.email, "runner@example.com")
 ```
 
 The account's email is one path segment, so its `@` is escaped:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_true
 from std.memory import ArcPointer
 from async_rt.ops.waker_sink import NoopSink
@@ -116,9 +122,10 @@ from gcp_iam.iam import GetServiceAccountRequest, IAMClient
 from http_client.client import HttpClient
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 
-comptime Runtime = BlockingRuntime[NoopSink]
 
+comptime Runtime = BlockingRuntime[NoopSink]
 comptime Client = IAMClient[ScriptedConnector, StaticTokenSource]
+
 
 def http_answer(status: String, body: String) -> List[UInt8]:
     var text = (
@@ -130,6 +137,7 @@ def http_answer(status: String, body: String) -> List[UInt8]:
     out.extend(Span(text.as_bytes()))
     return out^
 
+
 def scripted_client(answer: List[UInt8], sent: ArcPointer[List[UInt8]]) raises -> Client:
     var stream = ScriptedStream.from_read_script_with_capture(answer.copy(), sent)
     var c = Client(
@@ -138,20 +146,21 @@ def scripted_client(answer: List[UInt8], sent: ArcPointer[List[UInt8]]) raises -
     )
     c.set_rest_host(String("localhost"))
     return c^
--->
-```mojo
-var sent = ArcPointer[List[UInt8]](List[UInt8]())
-var c = scripted_client(http_answer("200 OK", '{"email":"runner@example.com"}'), sent)
-var rt = Runtime.new(NoopSink(_placeholder=UInt8(0)))
-ref reactor = rt.reactor()
-_ = c.get_service_account[Runtime](
-    GetServiceAccountRequest(String("projects/demo/serviceAccounts/runner@example.com")),
-    reactor,
-)
-var wire = String(unsafe_from_utf8=Span(sent[]))
-assert_true(wire.startswith(
-    "GET /v1/projects/demo/serviceAccounts/runner%40example.com HTTP/1.1\r\n"
-))
+
+
+def main() raises:
+    var sent = ArcPointer[List[UInt8]](List[UInt8]())
+    var c = scripted_client(http_answer("200 OK", '{"email":"runner@example.com"}'), sent)
+    var rt = Runtime.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    _ = c.get_service_account[Runtime](
+        GetServiceAccountRequest(String("projects/demo/serviceAccounts/runner@example.com")),
+        reactor,
+    )
+    var wire = String(unsafe_from_utf8=Span(sent[]))
+    assert_true(wire.startswith(
+        "GET /v1/projects/demo/serviceAccounts/runner%40example.com HTTP/1.1\r\n"
+    ))
 ```
 
 A role's name picks its binding: a predefined role and a project's custom
@@ -159,7 +168,7 @@ role go to different paths, and a predefined role cannot be deleted (no
 DeleteRole binding takes it), so that request is refused before anything is
 written:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_true
 from std.memory import ArcPointer
 from async_rt.ops.waker_sink import NoopSink
@@ -169,9 +178,10 @@ from gcp_iam.iam import DeleteRoleRequest, GetRoleRequest, IAMClient
 from http_client.client import HttpClient
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 
-comptime Runtime = BlockingRuntime[NoopSink]
 
+comptime Runtime = BlockingRuntime[NoopSink]
 comptime Client = IAMClient[ScriptedConnector, StaticTokenSource]
+
 
 def http_answer(status: String, body: String) -> List[UInt8]:
     var text = (
@@ -183,6 +193,7 @@ def http_answer(status: String, body: String) -> List[UInt8]:
     out.extend(Span(text.as_bytes()))
     return out^
 
+
 def scripted_client(answer: List[UInt8], sent: ArcPointer[List[UInt8]]) raises -> Client:
     var stream = ScriptedStream.from_read_script_with_capture(answer.copy(), sent)
     var c = Client(
@@ -191,43 +202,44 @@ def scripted_client(answer: List[UInt8], sent: ArcPointer[List[UInt8]]) raises -
     )
     c.set_rest_host(String("localhost"))
     return c^
--->
-```mojo
-var rt = Runtime.new(NoopSink(_placeholder=UInt8(0)))
-ref reactor = rt.reactor()
 
-var sent = ArcPointer[List[UInt8]](List[UInt8]())
-var c = scripted_client(http_answer("200 OK", '{"name":"roles/viewer"}'), sent)
-_ = c.get_role[Runtime](GetRoleRequest(String("roles/viewer")), reactor)
-assert_true(String(unsafe_from_utf8=Span(sent[])).startswith("GET /v1/roles/viewer HTTP/1.1\r\n"))
 
-var sent2 = ArcPointer[List[UInt8]](List[UInt8]())
-var c2 = scripted_client(http_answer("200 OK", '{"name":"projects/demo/roles/deployer"}'), sent2)
-_ = c2.get_role[Runtime](GetRoleRequest(String("projects/demo/roles/deployer")), reactor)
-assert_true(String(unsafe_from_utf8=Span(sent2[])).startswith(
-    "GET /v1/projects/demo/roles/deployer HTTP/1.1\r\n"
-))
+def main() raises:
+    var rt = Runtime.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
 
-var sent3 = ArcPointer[List[UInt8]](List[UInt8]())
-var c3 = scripted_client(http_answer("200 OK", "{}"), sent3)
-var raised = String()
-try:
-    _ = c3.delete_role[Runtime](DeleteRoleRequest(String("roles/viewer"), List[UInt8]()), reactor)
-except e:
-    raised = String(e)
-assert_equal(
-    raised,
-    "REST method DeleteRole: the request matches none of its paths:"
-    + " /v1/{name=organizations/*/roles/*}, /v1/{name=projects/*/roles/*}",
-)
-assert_equal(len(sent3[]), 0)
+    var sent = ArcPointer[List[UInt8]](List[UInt8]())
+    var c = scripted_client(http_answer("200 OK", '{"name":"roles/viewer"}'), sent)
+    _ = c.get_role[Runtime](GetRoleRequest(String("roles/viewer")), reactor)
+    assert_true(String(unsafe_from_utf8=Span(sent[])).startswith("GET /v1/roles/viewer HTTP/1.1\r\n"))
+
+    var sent2 = ArcPointer[List[UInt8]](List[UInt8]())
+    var c2 = scripted_client(http_answer("200 OK", '{"name":"projects/demo/roles/deployer"}'), sent2)
+    _ = c2.get_role[Runtime](GetRoleRequest(String("projects/demo/roles/deployer")), reactor)
+    assert_true(String(unsafe_from_utf8=Span(sent2[])).startswith(
+        "GET /v1/projects/demo/roles/deployer HTTP/1.1\r\n"
+    ))
+
+    var sent3 = ArcPointer[List[UInt8]](List[UInt8]())
+    var c3 = scripted_client(http_answer("200 OK", "{}"), sent3)
+    var raised = String()
+    try:
+        _ = c3.delete_role[Runtime](DeleteRoleRequest(String("roles/viewer"), List[UInt8]()), reactor)
+    except e:
+        raised = String(e)
+    assert_equal(
+        raised,
+        "REST method DeleteRole: the request matches none of its paths:"
+        + " /v1/{name=organizations/*/roles/*}, /v1/{name=projects/*/roles/*}",
+    )
+    assert_equal(len(sent3[]), 0)
 ```
 
 A non-2xx answer raises. The error names the verb, the method, the HTTP
 status and the canonical code from the `google.rpc.Status` envelope, and
 quotes no byte of the body; `gcp_status_error_code` reads the code back:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_false, assert_true
 from std.memory import ArcPointer
 from async_rt.ops.waker_sink import NoopSink
@@ -237,9 +249,10 @@ from gcp_iam.iam import GetServiceAccountRequest, IAMClient
 from http_client.client import HttpClient
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 
-comptime Runtime = BlockingRuntime[NoopSink]
 
+comptime Runtime = BlockingRuntime[NoopSink]
 comptime Client = IAMClient[ScriptedConnector, StaticTokenSource]
+
 
 def http_answer(status: String, body: String) -> List[UInt8]:
     var text = (
@@ -251,6 +264,7 @@ def http_answer(status: String, body: String) -> List[UInt8]:
     out.extend(Span(text.as_bytes()))
     return out^
 
+
 def scripted_client(answer: List[UInt8], sent: ArcPointer[List[UInt8]]) raises -> Client:
     var stream = ScriptedStream.from_read_script_with_capture(answer.copy(), sent)
     var c = Client(
@@ -259,27 +273,28 @@ def scripted_client(answer: List[UInt8], sent: ArcPointer[List[UInt8]]) raises -
     )
     c.set_rest_host(String("localhost"))
     return c^
--->
-```mojo
-var sent = ArcPointer[List[UInt8]](List[UInt8]())
-var c = scripted_client(
-    http_answer(
-        "404 Not Found",
-        '{"error":{"code":404,"message":"Unknown service account secret-sa","status":"NOT_FOUND"}}',
-    ),
-    sent,
-)
-var rt = Runtime.new(NoopSink(_placeholder=UInt8(0)))
-ref reactor = rt.reactor()
-var raised = String()
-try:
-    _ = c.get_service_account[Runtime](
-        GetServiceAccountRequest(String("projects/demo/serviceAccounts/secret-sa@example.com")),
-        reactor,
+
+
+def main() raises:
+    var sent = ArcPointer[List[UInt8]](List[UInt8]())
+    var c = scripted_client(
+        http_answer(
+            "404 Not Found",
+            '{"error":{"code":404,"message":"Unknown service account secret-sa","status":"NOT_FOUND"}}',
+        ),
+        sent,
     )
-except e:
-    raised = String(e)
-assert_true(raised.startswith("GET GetServiceAccount: HTTP 404, NOT_FOUND (code 5)"))
-assert_false("secret-sa" in raised)
-assert_equal(gcp_status_error_code("GET", "GetServiceAccount", raised), CODE_NOT_FOUND)
+    var rt = Runtime.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var raised = String()
+    try:
+        _ = c.get_service_account[Runtime](
+            GetServiceAccountRequest(String("projects/demo/serviceAccounts/secret-sa@example.com")),
+            reactor,
+        )
+    except e:
+        raised = String(e)
+    assert_true(raised.startswith("GET GetServiceAccount: HTTP 404, NOT_FOUND (code 5)"))
+    assert_false("secret-sa" in raised)
+    assert_equal(gcp_status_error_code("GET", "GetServiceAccount", raised), CODE_NOT_FOUND)
 ```

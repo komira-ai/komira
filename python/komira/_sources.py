@@ -1,10 +1,10 @@
-"""File sources: `files(location, ...)`, what `Session.add_sql_binding` binds
-(docs/design/credentials_and_writes.md, decision 1).
+"""File sources: `files(location, ...)`, what `komira.read_parquet` and
+`komira.pl.scan_parquet` read (docs/design/credentials_and_writes.md, decision 1).
 
 A source says where data is and who reads it. Building one does no I/O and
-calls no library; `Session.add_sql_binding` seals its credential on the
-session and binds a SQL name to it through `komira_add_sql_binding`, with the
-source as the bytes of a `komira.plan.v1.WireBoundSource`
+calls no library; a frame reader seals its credential on the session and
+binds a name of the session to it through `komira_bind_source`
+(`Session._bind_frame_source`), with the source as the bytes of a `komira.plan.v1.WireBoundSource`
 (src/plan_proto/bound_source.proto). Those bytes carry the credential's NAME
 and the store's settings, never a value: a secret leaves Python only through
 `komira_credential_set`'s byte buffer, when the session seals it.
@@ -12,7 +12,7 @@ and the store's settings, never a value: a secret leaves Python only through
 `location` is a local path, a glob, or a URL. A string that starts with a
 scheme (`<letters>://`) is a URL and is kept as written; anything else is a
 local path, with `~` expanded and made absolute against the working directory
-now, as `Session.register_parquet` does. `credential=`, `endpoint=`,
+now, as a frame reader resolves a path. `credential=`, `endpoint=`,
 `region=` and `url_style=` say how to reach an object store; the names are
 DuckDB's S3 settings (`ENDPOINT`, `REGION`, `URL_STYLE`).
 
@@ -169,8 +169,8 @@ def files(
     region: str | None = None,
     url_style: str | None = None,
 ) -> _FileSource:
-    """Parquet files at `location`, a source `Session.add_sql_binding` binds
-    to a SQL name.
+    """Parquet files at `location`, a source `komira.read_parquet` and
+    `komira.pl.scan_parquet` read.
 
     `location` is a local path or glob, or a URL of an object store:
     `s3://bucket/key` (`s3a://` too), `gs://bucket/object` (`gcs://` too),
