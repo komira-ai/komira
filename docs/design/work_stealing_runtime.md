@@ -598,9 +598,12 @@ the rule together:
 
 1. **A trait bound.** `WorkStealingRuntime.spawn` takes `T: StealableTask`. A type is never
    stealable by accident.
-2. **A build lint.** `//:steal_lint` (NEW, a Zig tool beside `//:pointer_lint`) reads every struct
-   that declares `StealableTask` and refuses a field of a type on the deny list above. Its negative
-   cases are a fixture per denied type (rule T15).
+2. **A build lint.** `//:steal_lint` (EXISTS since step 10: a Zig tool beside `//:pointer_lint`,
+   `tools/build/lint/steal_lint.zig`) reads every struct that declares `StealableTask` and refuses
+   a field of a type on the deny list above, also inside another type or behind an alias or a
+   struct of the same file. Its per-thread pools are `PerCorePool`, `H2ClientPool` (the HTTP/2
+   client pool) and `SessionCache` (the TLS session cache). Its negative cases are a fixture per
+   denied type (rule T15), the scenarios of `tools/build/lint/steal_lint_test.zig`.
 3. **A test that moves every step.** A test fixture runs each step of a task on a different thread
    from the step before. Each `StealableTask` in `async_rt` has a case in it (EXISTS since step 9:
    `test_every_step_on_a_new_thread`, in `src/async_rt/tests/test_work_stealing_handler_task.mojo`).
