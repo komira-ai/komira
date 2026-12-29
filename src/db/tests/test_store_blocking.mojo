@@ -591,14 +591,19 @@ def _ws_round(id: String) raises -> List[String]:
     it in as any caller passes its own."""
     var out = List[String]()
     out.append(String("marked=") + String(thread_drives_runtime()))
-    var reactor = Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK)
+    var reactor = Reactor[NoopSink](
+        NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK
+    )
     var store = Store[SqliteDb](SqliteDb())
     store.db().exec_ret = 1
     store.db().one = _row(id, 1, "", True, _s3("id", "n", "note"))
     store.begin[WsRt](reactor)
     var row = _Thing(id.copy(), 1, Optional[String]())
-    out.append(String("inserted=") + String(store.insert[WsRt, _Thing](reactor, row)))
-    var back = store.query_one[WsRt, _Thing](reactor, "SELECT id, n, note FROM things", _params(id, 1))
+    var inserted = store.insert[WsRt, _Thing](reactor, row)
+    out.append(String("inserted=") + String(inserted))
+    var back = store.query_one[WsRt, _Thing](
+        reactor, "SELECT id, n, note FROM things", _params(id, 1)
+    )
     out.append(String("read=") + back.id + "," + String(back.n))
     store.commit[WsRt](reactor)
     var db = store^.into_db()
@@ -632,12 +637,11 @@ comptime WsRt = WorkStealingRuntime[_DbTask]
 def test_db_calls_on_a_work_stealing_task_finish_without_nested_runtime_error() raises:
     """Eight tasks on a `WorkStealingRuntime` of two workers each run a
     transaction through `Store` on the worker that runs them, with the
-    reactor the task passes in. Every
-    worker thread is marked as one that drives a runtime, so a db call that
-    started a runtime of its own there would end the task with
-    `NestedRuntimeError`. Each task finishes with its full log; with eight
-    tasks on two threads, a worker runs a db call after another has run on
-    it."""
+    reactor the task passes in. Every worker thread is marked as one that
+    drives a runtime, so a db call that started a runtime of its own there
+    would end the task with `NestedRuntimeError`. Each task finishes with its
+    full log; with eight tasks on two threads, a worker runs a db call after
+    another has run on it."""
     var rt = WorkStealingRuntime[_DbTask](
         WorkStealingConfig(
             blocking_queue=1,
@@ -663,8 +667,13 @@ def test_db_calls_on_a_work_stealing_task_finish_without_nested_runtime_error() 
         want.append("inserted=1")
         want.append("read=" + id + ",1")
         want.append("BEGIN")
-        want.append("execute INSERT INTO things (id, n, note) VALUES (?1, ?2, ?3) [1=" + id + ",3=1,1~]")
-        want.append("query_one SELECT id, n, note FROM things [1=" + id + ",3=1]")
+        want.append(
+            "execute INSERT INTO things (id, n, note) VALUES (?1, ?2, ?3) [1="
+            + id + ",3=1,1~]"
+        )
+        want.append(
+            "query_one SELECT id, n, note FROM things [1=" + id + ",3=1]"
+        )
         want.append("COMMIT")
         _expect_log(got, want)
     assert_false(thread_drives_runtime(), "the joining thread is not a worker")
