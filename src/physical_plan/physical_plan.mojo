@@ -104,9 +104,11 @@ from physical_plan.sink_data import (
 #   25: `SOURCE_AVRO` and `SourceSpecPod.avro_path` / `avro_schema` -- a
 #       segment that reads one local Avro object container file and delivers
 #       a stated subset of its columns.
+#   26: `OP_UNNEST` and `MorselOp.unnest_column` / `unnest_keep_empty` /
+#       `unnest_keep_null` -- one output row per element of a LIST column.
 #   Retired `MorselOp` tag values (4-13) are not reused.
 
-comptime PHYSICAL_PLAN_IR_VERSION: Int = 25
+comptime PHYSICAL_PLAN_IR_VERSION: Int = 26
 
 
 # =============================================================================
