@@ -19,10 +19,24 @@
 
 from std.testing import assert_equal, assert_true, assert_false
 
+from containers.slab import Slab
+
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.nested_runtime import thread_drives_runtime
 from async_rt.runtime.runtime_trait import Runtime
+from async_rt.work_stealing.runtime import (
+    WorkStealingConfig,
+    WorkStealingJoinHandle,
+    WorkStealingRuntime,
+)
+from async_rt.work_stealing.step_io import StepIo
+from async_rt.work_stealing.task_cell import (
+    OUTCOME_DONE,
+    StealableTask,
+    TaskStep,
+)
 
 from db.blocking import (
     db_blocking_execute,
@@ -648,6 +662,82 @@ def test_store_decode_row_and_rows() raises:
     print("  [10] Store.decode_row / decode_rows OK")
 
 
+# =============================================================================
+# 4 — the db surface on a task of WorkStealingRuntime
+# =============================================================================
+def _ws_round(id: String) raises -> List[String]:
+    """What one task of `_DbTask` does on its worker: whether the worker is
+    marked as a thread that drives a runtime, then a transaction that inserts
+    one row through the db surface, and the backend's log."""
+    var out = List[String]()
+    out.append(String("marked=") + String(thread_drives_runtime()))
+    var db = SqliteDb()
+    db_blocking_begin(db)
+    _ = db_blocking_execute(db, "INSERT INTO things (id) VALUES (?1)", _params(id, 1))
+    db_blocking_commit(db)
+    for i in range(len(db.log)):
+        out.append(db.log[i])
+    return out^
+
+
+struct _DbTask(StealableTask):
+    """A task that runs `_ws_round` in its one step and finishes with what it
+    returned, or with the error it raised."""
+
+    comptime Output = List[String]
+
+    var id: String
+
+    def __init__(out self, var id: String):
+        self.id = id^
+
+    def step(mut self, mut io: StepIo) -> TaskStep[List[String]]:
+        _ = io
+        try:
+            return TaskStep[List[String]].done(_ws_round(self.id))
+        except e:
+            return TaskStep[List[String]].error(String(e))
+
+
+def test_db_calls_on_a_work_stealing_task_finish_without_nested_runtime_error() raises:
+    """Eight tasks on a `WorkStealingRuntime` of two workers each run a
+    transaction through the db surface on the worker that runs them. Every
+    worker thread is marked as one that drives a runtime, so a db call that
+    started a runtime of its own there would end the task with
+    `NestedRuntimeError`. Each task finishes with its full log; with eight
+    tasks on two threads, a worker runs a db call after another has run on
+    it."""
+    var rt = WorkStealingRuntime[_DbTask](
+        WorkStealingConfig(
+            blocking_queue=1,
+            blocking_threads=1,
+            max_registrations=4,
+            max_tasks=8,
+            worker_threads=Optional[Int](2),
+        )
+    )
+    var handles = Slab[WorkStealingJoinHandle[_DbTask]]()
+    for i in range(8):
+        handles.append(rt.spawn(_DbTask(String("w") + String(i))))
+    for i in range(8):
+        # `pop` hands the handles back last spawned first: task 7 - i.
+        var last = handles.pop()
+        var handle = last.take()
+        var outcome = handle^.join()
+        assert_equal(outcome.kind(), OUTCOME_DONE, outcome.message())
+        var got = outcome.take_value()
+        var id = String("w") + String(7 - i)
+        var want = List[String]()
+        want.append("marked=True")
+        want.append("BEGIN")
+        want.append("execute INSERT INTO things (id) VALUES (?1) [1=" + id + ",3=1]")
+        want.append("COMMIT")
+        _expect_log(got, want)
+    assert_false(thread_drives_runtime(), "the joining thread is not a worker")
+    _ = rt^
+    print("  [11] db calls on work-stealing tasks finish OK")
+
+
 def main() raises:
     print("== db blocking helpers + Store ==")
     test_blocking_raw_verbs_pass_sql_params_and_results()
@@ -660,4 +750,5 @@ def main() raises:
     test_store_query_decodes_rows_by_name()
     test_store_query_opt_and_one()
     test_store_decode_row_and_rows()
+    test_db_calls_on_a_work_stealing_task_finish_without_nested_runtime_error()
     print("PASS test_store_blocking")
