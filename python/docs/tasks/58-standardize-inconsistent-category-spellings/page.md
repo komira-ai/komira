@@ -8,7 +8,7 @@ The program is [example.py](example.py). komira's tests run it against the built
 
 - `trim()` removes spaces and `lower()` fixes case, so `Books`, `  books` and `BOOKS ` become `books` and group together.
 - A lookup table (`fixes.csv`, joined with `LEFT JOIN` and `coalesce`) turns known misspellings into the right value and leaves every other value as cleaned; a `CASE` does the same for a few fixes.
-- On the pandas-shaped frame `.str.strip()` removes all whitespace, as pandas does, and `.str.lower()` fixes case. That frame has no `Series.map` (komira-ai/komira#2370). After the clean-up, `df["category"].replace("tys", "toys")` maps a known misspelling by exact match ([rank 55](../55-replace-values-with-null/page.md)); the example leaves it out, so `tys` stays a separate group in its output.
+- On the pandas-shaped frame `.str.strip()` removes all whitespace, as pandas does, and `.str.lower()` fixes case. Its `Series.map` (newer than 0.1.1623) calls a Python function and refuses a dict, so a lookup of known spellings stays `replace` (komira-ai/komira#2370). After the clean-up, `df["category"].replace("tys", "toys")` maps a known misspelling by exact match ([rank 55](../55-replace-values-with-null/page.md)); the example leaves it out, so `tys` stays a separate group in its output.
 - The polars-shaped frame has `str.strip_chars()` and `str.to_lowercase()` but no `replace()` yet (komira-ai/komira#2371), so the example does not use it.
 
 ## Related
