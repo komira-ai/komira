@@ -19,7 +19,7 @@ const std = @import("std");
 const t = std.testing;
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
-const KNOWN = "tools/build/lint/runtime_choice_known.tsv";
+const KNOWN = "tests/runtime_choice_known.tsv";
 const USAGE = "usage: change --event <pull_request|merge_group> --group-base <sha or empty> --out <dir>\n";
 
 const Outcome = struct { code: u8, stderr: []const u8, dir: []const u8 };

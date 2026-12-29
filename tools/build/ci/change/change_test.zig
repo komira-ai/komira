@@ -26,7 +26,7 @@ const SHA256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 const CHANGED = "src/containers/BUCK\ndocs/ci.md\n";
 
 /// The file that only shrinks (change.zig, `only_shrinks`).
-const KNOWN = "tools/build/lint/runtime_choice_known.tsv";
+const KNOWN = "tests/runtime_choice_known.tsv";
 /// The command that reads it on both sides of a pull request.
 const SHRINK_PR = "grep -a -n  HEAD^1 HEAD -- " ++ KNOWN;
 /// The coverage holds' command of a pull request, and its answer when neither side has one.
