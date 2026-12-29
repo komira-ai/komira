@@ -85,9 +85,8 @@ comptime _WorkStealing = WorkStealingRuntime[_Finished]
 def _reactor() raises -> Reactor[NoopSink]:
     """The reactor a caller hands the backend: the sink of all three
     runtimes is `NoopSink`, on the host's own backend."""
-    comptime if CompilationTarget.is_linux():
-        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
-    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+    var backend = BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
 
 
 # =============================================================================

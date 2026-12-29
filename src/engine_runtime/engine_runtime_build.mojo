@@ -54,6 +54,12 @@ from host_probe.engine_placement import EnginePlacement
 from .hardware_topology import HardwareTopology
 
 
+comptime EngineRuntime = PerCoreAsyncRuntime[NoopSink]
+"""The engine's runtime: the type `build_engine_runtime` builds. A library
+the engine calls is generic over its caller's `RT: Runtime`; code that runs on
+the engine names this as that `RT` instead of naming a runtime type itself."""
+
+
 # =============================================================================
 # NoopSink factory for PerCoreAsyncRuntime[NoopSink] construction.
 #
@@ -147,7 +153,7 @@ def build_engine_runtime(
     nw: Int,
     log_tls_key: UInt64 = UInt64(0),
     placement: EnginePlacement = EnginePlacement(),
-) raises -> PerCoreAsyncRuntime[NoopSink]:
+) raises -> EngineRuntime:
     """Build the engine's `PerCoreAsyncRuntime` with `nw` compute workers and,
     when `placement.io_lane` is on AND the host has sibling hyperthreads,
     a smaller IO lane pinned (under `placement.pin_workers`) to
@@ -196,7 +202,7 @@ def build_engine_runtime_for_topology(
     topology: HardwareTopology,
     log_tls_key: UInt64 = UInt64(0),
     placement: EnginePlacement = EnginePlacement(),
-) raises -> PerCoreAsyncRuntime[NoopSink]:
+) raises -> EngineRuntime:
     """`topology` -> the runtime `EngineContext(topology)` would have built.
 
     ⭐ THE ENTRY POINT FOR AN ENGINE-TIER TEST, AND THE REASON IT IS A FUNCTION
