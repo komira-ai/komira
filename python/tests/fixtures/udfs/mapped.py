@@ -1,6 +1,7 @@
-"""Functions `Series.map` takes and refuses (test_series_map.py), and komira.pl's
-`map_elements` and `map_batches` (test_pl_map.py), declared
-with the public `komira.udf` or left plain."""
+"""Functions `Series.map` and `Series.apply` take and refuse
+(test_series_map.py, test_series_apply.py), and komira.pl's `map_elements`
+and `map_batches` (test_pl_map.py), declared with the public `komira.udf` or
+left plain."""
 
 import komira
 
@@ -42,6 +43,10 @@ def keyword_only(*, x: int) -> int:
 
 def plain(x: int) -> str:
     return str(x)
+
+
+def plain_complex(x: int) -> complex:
+    return complex(x)
 
 
 def plain_no_return_hint(x):

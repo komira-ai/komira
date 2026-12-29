@@ -15,6 +15,9 @@
 # syntax.
 # =============================================================================
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from http_auth.verifier import BearerVerifier
 from std.pathlib import Path
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
@@ -127,6 +130,18 @@ from http_auth.config import (
     is_reserved_claim_name,
     validate_trust_anchor,
 )
+
+
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _rt_verify[V: BearerVerifier](
+    mut verifier: V, token: String
+) raises -> VerifyOutcome:
+    """`verifier.verify` on the reactor of a BlockingRuntime built for the call."""
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    return verifier.verify[_RT](token, reactor)
 
 
 def _args(*xs: String) -> List[String]:
@@ -503,10 +518,10 @@ def test_leeway_flag_reaches_the_claim_check() raises:
     var tok = sign_rs256_compact(_header(KID), _claims(NOW - 600, NOW), key)
     var dflt = _Rig(parse_bearer_jwt_flags(_base()))
     dflt.fetcher.add(200, rsa_jwks_json(key, KID))
-    assert_equal(dflt.verifier.verify(tok).reason, String(REASON_OK))
+    assert_equal(_rt_verify(dflt.verifier, tok).reason, String(REASON_OK))
     var zero = _Rig(parse_bearer_jwt_flags(_plus(_base(), String("--leeway-s=0"))))
     zero.fetcher.add(200, rsa_jwks_json(key, KID))
-    assert_equal(zero.verifier.verify(tok).reason, String(REASON_EXPIRED))
+    assert_equal(_rt_verify(zero.verifier, tok).reason, String(REASON_EXPIRED))
 
 
 def test_jwks_max_stale_flag() raises:
