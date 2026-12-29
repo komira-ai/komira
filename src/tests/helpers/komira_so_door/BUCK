@@ -165,6 +165,7 @@ mojo_shared_lib(
         "//src/tests/conformance/komira_engine_linked_conformance:",
         "//src/tests/conformance/komira_multifile_scan_conformance:",
         "//src/tests/conformance/komira_read_json_conformance:",
+        "//src/tests/conformance/komira_sql_conformance:",
         "//src/tests/e2e/komira_read_orc_e2e:",
     ],
 )
