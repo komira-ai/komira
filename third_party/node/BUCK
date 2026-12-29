@@ -45,12 +45,10 @@ _NEGATIVE = [
 # consumer of the other Node.js lines, of npm and of the tarballs npm installs.
 _INSTALL_TEST = ["komira//node:"]
 
-# The TypeScript common-task examples (node/docs/tasks/BUCK) and the SQL tree's
-# Node run (node/docs/BUCK), both through node/task_examples.bzl, install the
-# same npm tarballs with the same npm, and run `:node` (visible to node/...
-# above).
+# The TypeScript common-task examples (node/docs/tasks/BUCK), through
+# node/task_examples.bzl, install the npm tarballs with the npm, and run `:node`
+# (visible to node/... above).
 _TASK_EXAMPLES = [
-    "komira//node/docs:",
     "komira//node/docs/tasks:",
 ]
 

@@ -1,21 +1,21 @@
 # How do I find rows in A that are not in B (anti-join)?
 
-Keep the rows of A with no match in B: in the SQL text, `WHERE NOT EXISTS (SELECT 1 FROM b WHERE b.k = a.k)`, or `a ANTI JOIN b ON b.k = a.k`.
+Keep the rows of A with no match in B: `a.join(b, { leftOn: "k", rightOn: "k", how: "anti" })` on lazy frames.
 
 The whole program is [example.ts](example.ts), and what it prints is [expected_output.txt](expected_output.txt): every change to komira runs the program and compares its output with that file byte for byte.
 
 ## Notes
 
 - It needs Node.js 22.18 or later, which runs a `.ts` file as it is written (`node example.ts`), and the package `@komira-ai/komira` with its peer `apache-arrow`.
-- The CSV files are read in the query, with `read_csv('<file>')`, where the Python example registers them with `register_csv`: the package's `registerCsv` checks its arguments and then rejects with `UnsupportedOperation` today.
-- The Python example also shows the pandas-shaped `~isin` and the polars-shaped `join(how="anti")`; the TypeScript package has no frame API, so the example writes the anti join in SQL, where `ANTI JOIN` is the form of `how="anti"`.
+- `scanCsv("<file>")` reads each file when a frame is collected.
+- The Python example also shows the pandas-shaped `~isin`; the TypeScript example writes the anti join with `join(..., { how: "anti" })`, the form of the polars-shaped `join(how="anti")`.
 - An anti join returns only A's columns, and a row of A once however many rows of B match it: Ana has two orders and is in no result.
-- `NOT EXISTS`, `ANTI JOIN` and `LEFT JOIN ... WHERE o.order_id IS NULL` give the same rows. The left join tests a column of B that is never NULL where a row matched, and the test goes in `WHERE`, after the join.
-- `NOT IN (SELECT ...)` is the spelling that surprises: when the list holds a NULL, `x NOT IN` the list is never true, so the fourth query answers no row. Leave the NULLs out of the list, as the fifth query does, or use `NOT EXISTS`, which a NULL in B never empties.
-- A NULL key matches nothing, so a row of A whose key is NULL is kept by `NOT EXISTS`: order 14, whose empty `customer_id` field reads as NULL, is among the orders whose customer is not listed.
+- An anti join, and a left join followed by `filter(col("order_id").isNull())`, give the same rows. The left join tests a column of B that is never null where a row matched, and the test goes in `filter`, after the join.
+- `isIn(list).not()` is a different test, and the list is an array of values, at most 64, so the example collects the orders' `customer_id` first. In SQL, `x NOT IN (a list that holds a NULL)` is never true, so a list with a NULL finds no row; the example's `notIn` says that rule in a line, returning `lit(false)` for a list with a `null`, because `isIn` itself does not follow it. Leave the nulls out of the list, as the fifth frame does, or use the anti join, which a null in B never empties.
+- A null key matches nothing, so a row of A whose key is null is kept by the anti join: order 14, whose empty `customer_id` field reads as null, is among the orders whose customer is not listed.
 - An anti join has a direction: the customers with no order (Bo and Di) are not the orders with no customer (13 and 14).
-- Rows come back in no promised order unless the query sorts them, so every query ends in `ORDER BY`.
-- `toArrow()` gives an `apache-arrow` `Table`. An integer column of the CSV is a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`. A NULL comes back as `null`, which `print` writes as `NULL`.
+- Rows come back in no promised order unless the frame sorts them, so every frame ends in `sort`.
+- `toArrow()` gives an `apache-arrow` `Table`. An integer column of the CSV is a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`. A null comes back as `null`, which `print` writes as `NULL`.
 
 ## Related
 

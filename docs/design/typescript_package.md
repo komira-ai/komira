@@ -8,10 +8,11 @@ release's API, is approved as written; D4, when npm publishing starts, is A.
 
 ## What problem does this solve?
 
-People should be able to `npm install` komira and run SQL over their local files from Node, with
-Arrow data back. komira has a Node addon over `libkomira` ([node/README.md](../../node/README.md)),
-and a private package over it that runs SQL (`Session.sql`) and answers Arrow (`Result`), but both
-are test-only and nothing of them is published.
+People should be able to `npm install` komira and run lazy frames over their local files and object
+stores from Node, with Arrow data back. komira has a Node addon over `libkomira`
+([node/README.md](../../node/README.md)), and a package over it that runs frames (`scanParquet`,
+`LazyDataFrame`, `collect`) and answers Arrow (`Result`). SQL text is not a call of the package:
+it runs in the SQL shell ([sql_frontend.md](sql_frontend.md)).
 
 The Python package ([python_package.md](python_package.md)) is the sibling. Both bind the same
 library through the same C calls ([libkomira_run_abi.md](libkomira_run_abi.md)). This document
@@ -23,7 +24,7 @@ covers the parts that are Node's own:
 - where the Excel SDK and the later surfaces sit.
 
 Fixed before this design, and not reopened here:
-- **One C ABI.** The run calls are `komira_sql_stream` and `komira_plan_stream`, with an Arrow C
+- **One C ABI.** The run call is `komira_plan_stream`, with an Arrow C
   stream as the result ([libkomira_run_abi.md](libkomira_run_abi.md)). This design adds no
   libkomira call.
 - **The package is self-contained.** The owner ruled that every language package carries one
@@ -54,15 +55,15 @@ Fixed before this design, and not reopened here:
   - It defines `NAPI_VERSION 8` and uses `NAPI_MODULE_INIT`, so it is context-aware. Its function
     table is process-wide, and a worker thread shares it (the comment at the table). `:thread_test`
     loads it in worker threads.
-  - It exports `load`, `abiVersion`, `newSession`, `freeSession`, `registerParquet`,
-    `parquetSchema`, `planRender`, `sql`, `addSqlBinding`, `sessionStats`, the calls a frame needs
+  - It exports `load`, `abiVersion`, `newSession`, `freeSession`,
+    `parquetSchema`, `planRender`, `sessionStats`, the calls a frame needs
     (`bindSource`, `planStream`, `planStreamRun`, `parquetSource`, `csvBinding`, `jsonBinding` and
     `sealCredential`), and the Arrow import's `importArrowStream`, `arrowSchema`, `arrowNextBatch`
     and `arrowClose` (below). [node/README.md](../../node/README.md) lists each with what it does.
 - **How it binds libkomira.** `load(path)` opens the library with `dlopen(RTLD_NOW | RTLD_LOCAL)`
   and requires `komira_abi_version()` major 1. It then resolves seven symbols by name, and a
   missing one is named in a `KOMIRA_MISSING_SYMBOL` error. It also resolves
-  `komira_sql_stream` (1.3), `komira_ctx_new_with_options` (1.4), `komira_last_error_code` and `komira_last_error_step`
+  `komira_ctx_new_with_options` (1.4), `komira_last_error_code` and `komira_last_error_step`
   (1.7), `komira_plan_stream` (1.8), `komira_add_sql_binding` (1.10), `komira_parquet_source` (1.11)
   and `komira_plan_stream_run` (1.12): each is required when the library's minor includes it and may
   be missing from an older library, where the call that needs it is refused naming both versions
@@ -78,7 +79,7 @@ Fixed before this design, and not reopened here:
   type tag makes the addon refuse another addon's externals. The finalizer frees the context if
   `freeSession` did not, so a context is freed once.
   - Each session owns one native thread, started by its first call, which runs the session's
-    calls in call order. `registerParquet`, `parquetSchema`, `planRender` and `freeSession`
+    calls in call order. `parquetSchema`, `planRender` and `freeSession`
     return Promises, settled through a thread-safe function that is referenced only while a call
     is pending.
   - `freeSession` refuses new calls at once and frees the context after the calls made before it.
@@ -92,9 +93,9 @@ Fixed before this design, and not reopened here:
   throws an error with a `code` and no `status`: `KOMIRA_ARG`, `KOMIRA_NOT_LOADED`,
   `KOMIRA_SESSION_FREED`, `KOMIRA_LOAD_FAILED`, `KOMIRA_ABI_MISMATCH`, `KOMIRA_MISSING_SYMBOL`,
   `KOMIRA_LOADED`, and from `newSession` `KOMIRA_ABI_TOO_OLD` and `KOMIRA_CTX_REFUSED`, and from a
-  call that needs a newer minor than the library's (`sql`, `planStream`, `planStreamRun`,
-  `parquetSource`, `sealCredential`, `addSqlBinding`, `bindSource`) `KOMIRA_ABI_TOO_OLD`.
-- **`sql`.** `sql(session, text)` runs `komira_sql_stream` on the session thread into a zeroed
+  call that needs a newer minor than the library's (`planStream`, `planStreamRun`,
+  `parquetSource`, `sealCredential`, `bindSource`) `KOMIRA_ABI_TOO_OLD`.
+- **Draining.** `planStream` runs `komira_plan_stream` on the session thread into a zeroed
   stream and drains it there (step 1 of [Arrow: from the C stream to
   JavaScript](#arrow-from-the-c-stream-to-javascript)). Its Promise resolves with the drained result
   the Arrow import's calls read, which needs no context, so it reads after `freeSession`.
@@ -104,7 +105,7 @@ Fixed before this design, and not reopened here:
   handle serves `planStreamRun` only. Nor has `komira_orc_binding`.
 - **EXISTS** The Arrow import of [Arrow: from the C stream to
   JavaScript](#arrow-from-the-c-stream-to-javascript), steps 1 to 3, over the stream
-  `komira_sql_stream` fills (drained on the session thread) and over a stream handed to
+  `komira_plan_stream` fills (drained on the session thread) and over a stream handed to
   `importArrowStream` as a capsule (an N-API external tagged as an Arrow C stream,
   [node/arrow_c.h](../../node/arrow_c.h)), which it drains on the JavaScript thread. The private
   module is [node/src/arrow_import.ts](../../node/src/arrow_import.ts) (`tableOf`, `openBatches`,
@@ -119,7 +120,7 @@ Fixed before this design, and not reopened here:
   - `:load_test` runs [load.test.mjs](../../node/load.test.mjs) and
     [capacity.test.mjs](../../node/capacity.test.mjs). They cover the load refusals, using
     stand-ins built from [tests/fake_libkomira.c](../../node/tests/fake_libkomira.c): ABI 2.0,
-    ABI 0.999, a missing `komira_plan_render`, ABI 1.3 without `komira_sql_stream`, ABI 1.7
+    ABI 0.999, a missing `komira_plan_render`, ABI 1.7
     without `komira_last_error_code`, and a library that records the capacity it was given.
   - `:session_test` runs [session.test.mjs](../../node/session.test.mjs). It covers errors with
     their last error, the frozen schema bytes of `two_columns.parquet`, plan text, wrong-kind
@@ -135,11 +136,8 @@ Fixed before this design, and not reopened here:
     round trip of every type of the exporter's set, with nulls, offsets and a dictionary, an empty
     stream, failing callbacks, a misaligned buffer, malformed arrays and unmapped formats. It
     measures `node/src/arrow_import.ts`: at least 99% of its lines and branches covered.
-  - `:package_test` runs the package's tests, `sql` and `Result` among them, over the real
-    library (a Parquet file of three rows the engine writes, a syntax error and an unknown table
-    with their codes and steps) and over a stand-in of ABI 1.9
-    ([tests/fake_sql.c](../../node/tests/fake_sql.c)) whose `komira_sql_stream` answers fixed
-    queries.
+  - `:package_test` runs the package's tests, the lazy frame and `Result` among them, over the
+    real library (a Parquet file of three rows).
   - `:plan_test` runs [plan.test.mjs](../../node/plan.test.mjs) and
     [plan_abi.test.mjs](../../node/plan_abi.test.mjs) over the same stand-in at ABI 1.12 and 1.9:
     plans run to Arrow results, a run cancelled by an `AbortSignal` and its progress given to a
@@ -196,13 +194,13 @@ Fixed before this design, and not reopened here:
 
 - **Published from `main`.** **EXISTS** The package of parts 3 and 4 (below, "Where the work lands"):
   `node/package.json` (`"private": true`, named `@komira-ai/komira` as D1 ruled), the TypeScript
-  sources in `node/src/`, `Session.sql` and `Result` among them, and the `.js` and `.d.ts` files
+  sources in `node/src/`, the lazy frame and `Result` among them, and the `.js` and `.d.ts` files
   `//node:dist` compiles from them. The private Arrow import of part 2
   (`node/src/arrow_import.ts`) is one of those sources, read by `Result`.
   `.github/workflows/npm.yml` (§4) builds the release set and runs the install test on every push to
   `main`, and publishes it: the owner's go (D4, ruled A) was the change of `release/npm_publish.txt`
-  to `publish: on` in the pull request where `sql` first worked from the installed package on Linux
-  and on macOS.
+  to `publish: on` in the pull request where the package first worked from the installed package on
+  Linux and on macOS.
 
 ### The library under it
 
@@ -249,8 +247,9 @@ Fixed before this design, and not reopened here:
 
 ## 2. The first release's surface
 
-The first release matches the Python package's SQL-first release ([python_package.md](python_package.md)
-decision 3). The names are the same words in camelCase
+The first release was SQL-first, as the Python package's was ([python_package.md](python_package.md)
+decision 3). SQL has since left the package: its surface is the frame, and the names are the same
+words as the Python frame's, in camelCase
 ([optimized_plan_sources.md](optimized_plan_sources.md) §15.9 fixes that for every SDK), and the
 behaviour is the same except where Node's idiom differs, as noted in each item.
 
@@ -258,8 +257,11 @@ behaviour is the same except where Node's idiom differs, as noted in each item.
 import * as km from "@komira-ai/komira";          // the name D1 ruled
 
 await using s = new km.Session({ threads: 8 });
-await s.registerParquet("trips", "data/trips.parquet");
-const result = await s.sql("SELECT vendor, count(*) AS n FROM trips GROUP BY vendor");
+const result = await km
+  .scanParquet("data/trips.parquet", { session: s })
+  .groupBy("vendor")
+  .agg(km.len().alias("n"))
+  .collect();
 const table = await result.toArrow();               // an apache-arrow Table
 console.log(table.toArray());
 ```
@@ -270,16 +272,11 @@ The package exports these names and nothing else. The test `exports_test` holds 
 
 | name | what it is |
 |---|---|
-| `new Session(options?)` | one engine context (`komira_ctx_new`) and its tables. The options are `{ threads?: number, memoryLimit?: number }`, passed to `komira_ctx_new_with_options` (ABI 1.4), which takes them as arguments; with neither, the session is `komira_ctx_new`'s. A later option, `caFile?: string`, adds trusted roots for `https://` reads, as Python's `ca_file=` ([credentials_and_writes.md](credentials_and_writes.md) decision 9). `memoryLimit` is in bytes, and an omitted option takes the engine's default. Options are arguments, never environment variables (rule S2) |
-| `session.registerParquet(name, path): Promise<void>` | `komira_register_parquet`. `path` is a `string` or a `file:` `URL`. A relative path resolves against the working directory when the call is made, as Node's `fs` does, and `~` is not expanded. Registering a name again replaces it |
-| `session.registerCsv(name, path, options?)`, `session.registerNdjson(name, path)` | CSV and newline-delimited JSON. They arrive with libkomira calls that register those formats by name. No design has those calls yet: [libkomira_run_abi.md](libkomira_run_abi.md) §7 says only "the later source calls", and today's `komira_csv_binding` and `komira_json_binding` return bindings, not registrations. The CSV options are the ones `komira_csv_binding` takes: `{ delimiter?: string, header?: boolean, allVarchar?: boolean }` |
-| `session.sql(query): Promise<Result>` | runs one SQL statement through `komira_sql_stream`. **The official door of the first release**. A later second argument, `sql(query, bindings?)`, binds sources for one statement ([credentials_and_writes.md](credentials_and_writes.md) decision 12) |
-| `session.addSqlBinding(name, source): Promise<void>` | binds a SQL name to a `files` source, replacing a table of that name, as Python's `add_sql_binding` (decision 12 of [credentials_and_writes.md](credentials_and_writes.md)). On the session's thread the source's credential is sealed under its name (`komira_credential_add`, `_set`, `_seal`), then `komira_add_sql_binding` (ABI 1.10) binds the `WireBoundSource` bytes, which carry the credential's name and never a value. A refusal rejects with the library's `KomiraError`, step `bind`, naming no secret |
-| `files(location, options?): FileSource` | Parquet files at a local path or glob, or at an `s3://`, `gs://` or `az://` location, as Python's `komira.files`. The options are `{ credential?, endpoint?, region?, urlStyle? }`; `credential` defaults to `AMBIENT`. A local path resolves as `registerParquet`'s does. A credential of another store, or a credential or setting on a local path, is a `RangeError` |
+| `new Session(options?)` | one engine context (`komira_ctx_new`). The options are `{ threads?: number, memoryLimit?: number }`, passed to `komira_ctx_new_with_options` (ABI 1.4), which takes them as arguments; with neither, the session is `komira_ctx_new`'s. A later option, `caFile?: string`, adds trusted roots for `https://` reads, as Python's `ca_file=` ([credentials_and_writes.md](credentials_and_writes.md) decision 9). `memoryLimit` is in bytes, and an omitted option takes the engine's default. Options are arguments, never environment variables (rule S2) |
+| `files(location, options?): FileSource` | Parquet files at a local path or glob, or at an `s3://`, `gs://` or `az://` location, as Python's `komira.files`. The options are `{ credential?, endpoint?, region?, urlStyle? }`; `credential` defaults to `AMBIENT`. A local path resolves against the working directory when `files` is called. A credential of another store, or a credential or setting on a local path, is a `RangeError` |
 | `AwsKeys`, `AwsProfile`, `GcpServiceAccount`, `GcpToken`, `AzureKey`, `AzureSas`, `AMBIENT`, `ANONYMOUS` | the credentials, as Python's: `new AwsKeys(name, { keyId, secret, sessionToken? })` and so on, the options in camelCase, and the two built-in values. The type they share is `Credential`. A credential's fields are held off the object, so it has no own property; `String` and `util.inspect` show each secret as `<set>`, and `JSON.stringify` gives `{}` |
 | `session.close()`, `session.closed`, `session[Symbol.dispose]()`, `session[Symbol.asyncDispose]()` | closing is idempotent, and `using` / `await using` close the session |
-| `Result` | the answer of one `sql` call: `toArrow(): Promise<Table>`, and `[Symbol.asyncIterator]()`, which yields `apache-arrow` `RecordBatch`es |
-| `sql(query)`, `registerParquet(name, path)` | the same calls on a default session (below) |
+| `Result` | the answer of one `collect` call: `toArrow(): Promise<Table>`, and `[Symbol.asyncIterator]()`, which yields `apache-arrow` `RecordBatch`es |
 | `abiVersion(): number` | `komira_abi_version()`, `major * 1000 + minor` |
 | `version: string` | the package's version |
 | `KomiraError`, `LibraryLoadError`, `UnsupportedCpuError`, `UnsupportedOperation` | the errors (below) |
@@ -290,7 +287,7 @@ The package has no `bin` and no command: `npm install` is the only step (decisio
 
 Behaviour the pull requests implement, fixed here so they agree:
 
-- **Every call into the library is asynchronous.** `registerParquet` and `sql` return promises,
+- **Every call into the library is asynchronous.** `collect` and the sinks return promises,
   and the event loop never waits on the engine.
   - Each session owns one native thread, started by its first call. The thread runs the session's
     library calls in the order they were made, and settles each promise through a thread-safe
@@ -300,9 +297,9 @@ Behaviour the pull requests implement, fixed here so they agree:
   - A long query never occupies the libuv thread pool, which `fs` and `dns` share.
   - Sessions are independent, so two sessions run at once.
   - Python is synchronous here because its idiom is. Node's idiom is a promise.
-- **`sql` fails early.** Its promise rejects on a syntax error, an unknown table or column, or a
-  refusal at bind, optimize or lower. In the first release the result is materialized, so it also
-  rejects on an execute error. The contract leaves room for an error later, from `toArrow()` or
+- **A frame fails when it is collected.** `collect()` rejects on an unknown column, a missing file
+  or a refusal at bind, optimize or lower. In the first release the result is materialized, so it
+  also rejects on an execute error. The contract leaves room for an error later, from `toArrow()` or
   from iteration, when the stream becomes incremental. That change is additive.
 - **A `Result` is read once.** The first `toArrow()` or iteration takes the batches. A second read
   rejects with `KomiraError("the result was already read")`, as in Python.
@@ -313,7 +310,7 @@ Behaviour the pull requests implement, fixed here so they agree:
     not depend on the context ([libkomira_run_abi.md](libkomira_run_abi.md) §5). This settles,
     for Node, the case the Python design left to its session pull request.
   - A session that is never closed is closed by its finalizer, as `freeSession` is today.
-- **The default session.** `km.sql` and `km.registerParquet` use one `Session` per JavaScript
+- **The default session.** A scan that names no `session` runs on one `Session` per JavaScript
   environment, made with default options at the first call and never closed. A worker thread has
   its own default session.
   - It is per environment rather than per process, as Python's is, because an N-API external
@@ -331,7 +328,7 @@ from typed arrays. The addon therefore reads the C stream itself
 ([libkomira_run_abi.md](libkomira_run_abi.md) §9 leaves this choice to the Node binding), and hands
 JavaScript the buffers without copying them.
 
-1. **On the session thread**, the addon calls `komira_sql_stream` into a zeroed
+1. **On the session thread**, the addon calls `komira_plan_stream` into a zeroed
    `struct ArrowArrayStream`, then calls `get_schema` and `get_next` until the end of the stream.
    - The stream is materialized today, so this only moves pointers.
    - A non-zero callback status rejects the promise with `get_last_error`'s text.
@@ -409,13 +406,11 @@ handle passed to `komira_sql_stream_run` (and, since 1.12, `komira_plan_stream_r
 `planStreamRun` cancels the run when an `AbortSignal` aborts and gives a callback the run's
 progress ([node/README.md](../../node/README.md#cancel-and-progress)). The package offers it on a
 lazy frame's terminal, `collect({ signal, progress })`
-([node/README.md](../../node/README.md#lazy-frames)); `sql` does not take it yet.
+([node/README.md](../../node/README.md#lazy-frames)).
 
 An `AbortSignal` that only rejected the promise would leave the engine running and holding the
-session's thread, so it is not offered.
-- When the addon binds the run handle, `sql(query, { signal })` is added: an additive option.
-- An aborted query then rejects with a `KomiraError` whose `status` is the cancelled code.
-- After it, the session stays usable.
+session's thread, so it is not offered. An aborted `collect` rejects with a `KomiraError` whose
+`status` is the cancelled code, and the session stays usable.
 
 ### Explicitly later
 
@@ -440,10 +435,7 @@ session's thread, so it is not offered.
   no `komira/node` runtime exists yet, so none could be set.
 - **Remote jobs.** These submit an `OptimizedPlan` to a job manager, after its codec exists
   ([optimized_plan.md](optimized_plan.md)).
-- **Also later:** a source bound for one statement, `s.sql(query, { orders_table })`
-  ([credentials_and_writes.md](credentials_and_writes.md) decision 12; `s.addSqlBinding(name,
-  source)` binds one to the session, above); writes; progress; `explain()`
-  through `komira_plan_render`.
+- **Also later:** `explain()` through `komira_plan_render`.
 
 ## 3. Packaging
 
@@ -683,7 +675,7 @@ workflow file, so publishing has a file of its own, as PyPI does. It runs on pus
 4. **smoke** (no identity): one named Zig tool, `//release/ci:npm_smoke` (**EXISTS**), run as one
    step (rule B4).
    - It installs the exact version from the registry into an empty directory, compares each
-     package's `integrity` with `npm_set.json`, and runs `SELECT 1`. There is no step between the
+     package's `integrity` with `npm_set.json`, and scans a one-row CSV file. There is no step between the
      install and the query.
    - This job is the one place a test reaches the network, and it reaches only the npm registry.
 5. **staged tests, then promote** (**EXISTS**; [docs/ci.md, Staged, then latest](../ci.md#staged-then-latest)).
@@ -760,9 +752,9 @@ linux-x86_64.
     The loader's text varies by platform, so this test checks the class and the file name. The
     other refusals assert the full message by equality (rule T13). **EXISTS** with the package rule:
     `node/tests/missing_runtime.test.ts`, on the directory without `libMSupportGlobals.so`.
-  - `SELECT 1 AS n` and a `GROUP BY` over the checked-in Parquet fixture answer as DuckDB does.
-  - An unknown table, a syntax error and an unsupported construct reject from `sql` with their
-    class, `step` and `code`.
+  - A `GROUP BY` over the checked-in Parquet, CSV and NDJSON fixtures answers alike.
+  - An unknown column and a missing file reject from `collect` with their class, `step` and
+    `code`.
   - A second read of a `Result` rejects.
   - An unread `Result` of a closed session reads.
   - Arguments of the wrong type or value throw before the library is called.
@@ -801,9 +793,8 @@ linux-x86_64.
     `mojo-compiler` and no library path in the test's environment but the one naming node's own
     C++ runtime (`libstdc++`, `libgcc_s`, and `libatomic` for Node 26, which a user's system has and the build workers do
     not), which is what a user's machine has;
-  - `SELECT 1`;
-  - a `GROUP BY` over Parquet, CSV and NDJSON fixtures: the Parquet one registered, the CSV and
-    NDJSON ones through `read_csv` and `read_json` until those registrations exist;
+  - a frame over a CSV file answering one row;
+  - a group-by over Parquet, CSV and NDJSON fixtures;
   - an `apache-arrow` `instanceof` check on the result;
   - a `require()` of the package from CommonJS.
 - It runs once per pinned Node: 22, 24 and 26 on linux-x64, each its own action
@@ -816,34 +807,12 @@ linux-x86_64.
   job `build-macos-arm64`, installs the main package that names the macOS package on the macOS
   Node.js 22, 24 and 26.
 
-### SQL conformance, reused
+### SQL conformance
 
-The SQL cases are data already: `src/tests/conformance/komira_sql_conformance/cases/<corpus>/`
-holds `tables.sql`, `<case>.sql` and the committed DuckDB answer `<case>.tsv`
-([README](../../src/tests/conformance/komira_sql_conformance/README.md)). The Node runner,
-`//node:sql_conformance_test` ([node/tests/conformance](../../node/tests/conformance/README.md)), runs
-every case through `Session.sql`. A Python end-to-end runner over them is planned but not built. The Mojo package
-`src/sql_shell/sql_e2e` holds komira's SQL to DuckDB through the SQL shell (and `so.sql_result` for
-the cases the shell does not answer yet) over a corpus of its own, on `komira_test_oracle`'s datasets and its own regression tables; its `test_sql_<capability>`
-targets fill the `sql` cells of the matrix. The Node runner reads **the same files through Buck2 targets**,
-and copies none of them.
-- **Tables.** Both runners register the same Parquet export of each corpus's `tables.sql`, built
-  once by DuckDB as a target beside the corpus. Neither runner executes `CREATE TABLE`.
-- **Answers.** Both runners render each Arrow cell by the rules of the committed TSV (NULL as an
-  empty cell, `""`, shortest round-trip floats, `nan`/`inf`, decimals at their scale), sort when
-  the case says `order: rows`, and compare text with the header.
-- **Refusals.** The cases komira refuses by name sit in one list both runners read, with the
-  refusal each expects, so the two languages cannot disagree on what is supported. The cases komira
-  answers otherwise than DuckDB sit in a second list beside it, `differences.tsv`, each with how its
-  answer differs, so every case is held to exactly one outcome and a fix shows as a removed line.
-- **Negatives.** A fixture corpus with one wrong committed answer must fail the Node runner, the
-  negative case of rule T15.
-- **The matrix.** The `sql` cells of `tests/surface_capability_matrix.bzl` are filled by the
-  per-capability tests of `src/sql_shell/sql_e2e`, which run each case through the SQL shell (a case
-  it does not answer yet through `so.sql_result`, the call libkomira's `komira_sql_stream` wraps). The matrix lint counts a `py_test` or
-  `python_binding_test` as a test, as the pandas and polars cells' tests (`src/tests/e2e/pandas_e2e`,
-  `polars_e2e`) are. The Node runner checks the binding, not a new surface: SQL is one surface,
-  however it is reached. The `ts_polars` and `excel` cells are filled by those SDKs.
+The package runs no SQL, so it has no SQL conformance runner. SQL text is held to DuckDB's answers by
+the SQL shell's runner over `src/tests/conformance/komira_sql_conformance`
+([README](../../src/tests/conformance/komira_sql_conformance/README.md)); the frame surface is held by
+the `ts_polars` cells of `tests/surface_capability_matrix.bzl`.
 
 ## 6. The Excel SDK
 
@@ -948,22 +917,20 @@ The names and behaviour of §2:
 - `apache-arrow` as a required peer dependency at `^21.2.0`;
 - ESM only, on Node 22.12 and later;
 - paths resolved as Node's `fs` resolves them, with no `~`;
-- `registerCsv` and `registerNdjson` as the names for CSV and NDJSON;
 - no cancel until the addon binds libkomira's run handle.
 
-Recommendation: approve as written. The CSV and NDJSON names should be the Python package's too
-(`register_csv`, `register_ndjson`), which its registration change has not named yet.
+Recommendation: approve as written.
 
 ### D4. When npm publishing starts
 
-**Ruled: A.** `npm.yml` publishes on every push to `main` from the first version in which `sql`
-works. The go is the reviewed change of `release/npm_publish.txt` from `publish: off` to
-`publish: on`, made in the pull request where `sql` first works from the installed package on Linux
+**Ruled: A.** `npm.yml` publishes on every push to `main` from the first version in which a query
+runs. The go is the reviewed change of `release/npm_publish.txt` from `publish: off` to
+`publish: on`, made in the pull request where a query first worked from the installed package on Linux
 and on macOS. The rest of this section records the options compared.
 
 The owner gave the go for PyPI releases from the workflow.
-- Option A: publish from `npm.yml` on every push to `main`, from the first version in which `sql`
-  works.
+- Option A: publish from `npm.yml` on every push to `main`, from the first version in which a query
+  runs.
 - Option B: publish before then, as Python's release 1 does, with no query call.
 
 Recommendation: **A**. With the scope held there is no name to protect early, and an npm package
@@ -982,7 +949,7 @@ Whichever option is ruled, the go itself is one reviewed change: `release/npm_pu
 - No public behaviour is configured by an environment variable.
 - The public names are exactly the list `exports_test` holds.
 - Each platform package's native files are the bytes its install test ran.
-- A query answers what DuckDB answers for the same SQL, or is refused by name.
+- A frame answers what DuckDB answers for the same question asked in SQL, or is refused by name.
 - The package adds no libkomira call. Node reaches the engine only through the calls Python uses.
 
 ## What are the limits and open questions?
@@ -1006,14 +973,13 @@ Each part is its own change, with its tests:
 1. the addon's session thread and asynchronous calls;
 2. the Arrow import, against a stand-in stream;
 3. the TypeScript package with its loader and public names;
-4. `sql` and `Result`, once `komira_sql_stream` exists;
-5. errors, session options, and CSV and NDJSON registration, each after its library change;
+4. `Result`;
+5. errors and session options, each after its library change;
 6. the package rule and the release set, consuming the self-contained directory of the libkomira
    target (`//src/so:libkomira[dist]`, which the wheel already uses);
 7. the macOS and linux-arm64 builds (the macOS one **EXISTS**);
 8. the install tests (the linux-x64 one **EXISTS**: `//node:install_test`);
 9. `npm.yml`;
-10. the SQL conformance runner.
 
 The change that first ships the addon also updates
 [third_party/node/README.md](../../third_party/node/README.md) ("Never shipped") and its

@@ -20,14 +20,31 @@
 #       is no context, a named error.
 #   test_a_refusal_expected_of_a_plan_that_answers_is_an_error
 #       refusal() raises when the plan answers, so a test that expects a
-#       refusal cannot pass on an answer.
+#       refusal cannot pass on an answer; under a run handle too.
+#   test_a_run_handle_counts_and_cancels
+#       a plan under a new handle gives the committed answer and leaves every
+#       segment it counted finished; under a cancelled one it is refused with
+#       status -6, step 5 and code QUERY_CANCELLED, run() raising the same text;
+#       the session then answers.
+#   test_a_path_is_described_or_refused
+#       two_columns.parquet has a schema and is its own one path; it is no
+#       Arrow IPC and no ORC file: each refusal has status -3, step bind and
+#       libkomira's message, and the raising call gives the same text; a
+#       refusal asked of a path that is described is a named error.
 from std.testing import TestSuite, assert_equal, assert_true
 
 from komira_plan_harness import require_table_matches
-from komira_so_door import KOMIRA_ABI, SoDoor, stored_plan
+from komira_so_door import (
+    KOMIRA_ABI,
+    REFUSED_AT_EXECUTE,
+    STATUS_CANCELLED,
+    SoDoor,
+    stored_plan,
+)
 
 comptime PLAN = "trips_by_fare.hex"
 comptime ANSWER = "trips_by_fare.tsv"
+comptime PARQUET = "two_columns.parquet"
 
 
 def _answer() raises -> String:
@@ -111,6 +128,87 @@ def test_a_refusal_expected_of_a_plan_that_answers_is_an_error() raises:
     except e:
         text = String(e)
     assert_equal(text, "SO_DOOR_ANSWERED: the plan was expected to be refused and answered 4 row(s)")
+    text = String("refused")
+    try:
+        _ = door.refusal(stored_plan(PLAN), door.new_run())
+    except e:
+        text = String(e)
+    assert_equal(text, "SO_DOOR_ANSWERED: the plan was expected to be refused and answered 4 row(s)")
+
+
+def test_a_run_handle_counts_and_cancels() raises:
+    var door = SoDoor.open(workers=2)
+    var run = door.new_run()
+    assert_equal(run.progress().total, 0)
+    require_table_matches(_answer(), door.run(stored_plan(PLAN), run))
+    var counted = run.progress()
+    assert_true(counted.total > 0)
+    assert_equal(counted.done, counted.total)
+    var cancelled = door.new_run()
+    cancelled.cancel()
+    var refusal = door.refusal(stored_plan(PLAN), cancelled)
+    assert_equal(refusal.status, STATUS_CANCELLED)
+    assert_equal(refusal.step, REFUSED_AT_EXECUTE)
+    assert_equal(refusal.code, "QUERY_CANCELLED")
+    assert_equal(cancelled.progress().done, 0)
+    var text = String("answered")
+    try:
+        _ = door.run(stored_plan(PLAN), cancelled)
+    except e:
+        text = String(e)
+    assert_equal(text, String("SO_DOOR_REFUSED: ") + String(refusal))
+    require_table_matches(_answer(), door.run(stored_plan(PLAN)))
+
+
+def _contains(bytes: List[UInt8], text: String) -> Bool:
+    var want = text.as_bytes()
+    for i in range(len(bytes) - len(want) + 1):
+        var same = True
+        for j in range(len(want)):
+            if bytes[i + j] != want[j]:
+                same = False
+                break
+        if same:
+            return True
+    return False
+
+
+def test_a_path_is_described_or_refused() raises:
+    var door = SoDoor.open()
+    assert_true(_contains(door.parquet_schema(PARQUET), "i64"))
+    assert_true(_contains(door.parquet_source(PARQUET, 0), PARQUET))
+    var arrow = door.arrow_binding_refusal(PARQUET)
+    assert_equal(arrow.status, -3)
+    assert_equal(arrow.step, 2)
+    assert_equal(arrow.code, "")
+    assert_true(arrow.message.startswith("arrow ipc: 'two_columns.parquet' is not an Arrow IPC file"), arrow.message)
+    var raised = String("described")
+    try:
+        _ = door.arrow_binding(PARQUET)
+    except e:
+        raised = String(e)
+    assert_equal(raised, String("SO_DOOR_REFUSED: ") + String(arrow))
+    var orc = door.orc_binding_refusal(PARQUET)
+    assert_equal(orc.status, -3)
+    assert_equal(orc.step, 2)
+    assert_equal(orc.code, "SQL_BIND_ERROR")
+    raised = String("described")
+    try:
+        _ = door.orc_binding(PARQUET)
+    except e:
+        raised = String(e)
+    assert_equal(raised, String("SO_DOOR_REFUSED: ") + String(orc))
+    raised = String("refused")
+    try:
+        _ = door.parquet_source_refusal(PARQUET, 0)
+    except e:
+        raised = String(e)
+    assert_true(
+        raised.startswith(
+            "SO_DOOR_ANSWERED: komira_parquet_source was expected to refuse 'two_columns.parquet' and answered "
+        ),
+        raised,
+    )
 
 
 def main() raises:

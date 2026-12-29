@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, len, scanCsv, type Result } from "@komira-ai/komira";
 
 writeFileSync(
   "orders.csv",
@@ -19,19 +19,31 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+const orders = scanCsv("orders.csv");
 
-// Every aggregate is a select item, and AS names its output column.
-await print(await s.sql(
-  "SELECT count(*) AS orders, sum(amount) AS revenue," +
-    " min(amount) AS smallest, max(amount) AS largest," +
-    " count(DISTINCT customer) AS customers FROM read_csv('orders.csv')",
-));
+// Every aggregate is an expression in select(), and alias() names its output
+// column.
+await print(
+  await orders
+    .select(
+      len().alias("orders"),
+      col("amount").sum().alias("revenue"),
+      col("amount").min().alias("smallest"),
+      col("amount").max().alias("largest"),
+      col("customer").nUnique().alias("customers"),
+    )
+    .collect(),
+);
 
 // The same per group: the key columns, then the named aggregates.
-await print(await s.sql(
-  "SELECT region, count(*) AS orders, sum(amount) AS revenue, max(amount) AS largest" +
-    " FROM read_csv('orders.csv') GROUP BY region ORDER BY region",
-));
-
-s.close();
+await print(
+  await orders
+    .groupBy("region")
+    .agg(
+      len().alias("orders"),
+      col("amount").sum().alias("revenue"),
+      col("amount").max().alias("largest"),
+    )
+    .sort("region")
+    .collect(),
+);

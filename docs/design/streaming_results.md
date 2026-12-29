@@ -1997,8 +1997,11 @@ rows, an Arrow type and not one of komira's own (§11, §12 decision 31).
 
 ### 7.2 Node
 
-`Result` keeps its two reads (`node/src/result.ts`). `session.sql(query)` is unchanged. The new
-`session.stream(query)` calls `komira_sql_open` and pulls the first batch on the session's native thread
+This section was written while the package ran SQL text. It runs frames only now
+([sql_frontend.md](sql_frontend.md)), so the stream below is a frame's answer, opened through the plan
+door rather than `komira_sql_open`; the reads it describes do not change.
+
+`Result` keeps its two reads (`node/src/result.ts`). The stream opens and pulls the first batch on the session's native thread
 before the promise settles, for the reason given for Python. Its `Result` keeps the stream, instead of
 draining it.
 

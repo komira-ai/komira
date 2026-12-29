@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, lit, scanCsv, when, type Result } from "@komira-ai/komira";
 
 // A small CSV file. Prices are whole numbers of cents.
 writeFileSync("items.csv", "name,price,qty\nana,1050,4\nbo,325,9\ncy,800,16\n");
@@ -16,25 +16,32 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+const items = scanCsv("items.csv");
 
-// A function of a column is an expression in SELECT, and the engine runs it
+// A function of a column is an expression in select, and the engine runs it
 // over every value of the column.
-await print(await s.sql(
-  "SELECT name, upper(name) AS shout, length(name) AS letters," +
-    " replace(name, 'a', '4') AS swapped, price * 2 AS double_price," +
-    " abs(qty - 10) AS gap," +
-    " CASE WHEN price > 500 THEN 'high' ELSE 'low' END AS band" +
-    " FROM read_csv('items.csv') ORDER BY name",
-));
+await print(
+  await items
+    .select(
+      "name",
+      col("name").str.toUpperCase().alias("shout"),
+      col("name").str.lenChars().alias("letters"),
+      col("name").str.replaceAll("a", "4", true).alias("swapped"),
+      col("price").mul(2).alias("double_price"),
+      col("qty").sub(10).abs().alias("gap"),
+      when(col("price").gt(500)).then(lit("high")).otherwise(lit("low")).alias("band"),
+    )
+    .sort("name")
+    .collect(),
+);
 
 // A function of a column can also filter rows, or feed an aggregate.
-await print(await s.sql(
-  "SELECT name FROM read_csv('items.csv') WHERE length(name) > 2 ORDER BY name",
-));
-await print(await s.sql(
-  "SELECT sum(abs(qty - 10)) AS total_gap, max(length(name)) AS longest" +
-    " FROM read_csv('items.csv')",
-));
-
-s.close();
+await print(await items.filter(col("name").str.lenChars().gt(2)).select("name").sort("name").collect());
+await print(
+  await items
+    .select(
+      col("qty").sub(10).abs().sum().alias("total_gap"),
+      col("name").str.lenChars().max().alias("longest"),
+    )
+    .collect(),
+);

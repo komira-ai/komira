@@ -6,8 +6,10 @@
 # libkomira's komira_sql_stream wraps: run_sql over the session's tables, the
 # resident twins registered from memory). Its answer is held to DuckDB's by
 # value and in row order (sql_e2e/compare.mojo), or its refusal to
-# refusals.tsv word for word. Every case runs here, whether or not the SQL
-# shell answers it (shell_gaps.tsv is the shell's: sql_e2e_shell).
+# refusals.tsv word for word. The cases the SQL shell answers are held to
+# DuckDB there (sql_e2e_shell); of the whole corpus only the shell's gaps
+# (shell_gaps.tsv) run here, because a plan cannot carry the in-memory rows
+# they read.
 #
 # Every problem names its case and is reported, not only the first.
 # =============================================================================
@@ -63,13 +65,16 @@ def check_case(mut session: Session, sql_case: SqlCase, listed: Optional[String]
     return judge_case(sql_case, answered, table^, refusal, listed)
 
 
-def check_corpus_run_sql(mut session: Session, corpus: Corpus) -> E2eReport:
+def check_corpus_run_sql(mut session: Session, corpus: Corpus, gaps_only: Bool = False) -> E2eReport:
     """Every case of `corpus` run through `session`, after the corpus's own
-    problems: answered as DuckDB does, or refused as refusals.tsv lists."""
+    problems: answered as DuckDB does, or refused as refusals.tsv lists. With
+    `gaps_only`, only the cases its gap list names."""
     var report = E2eReport()
     for p in corpus.problems:
         report.problems.append(p)
     for c in corpus.cases:
+        if gaps_only and not corpus.gap_of(c.name):
+            continue
         var listed = corpus.refusal_of(c.name)
         var problem = check_case(session, c, listed)
         if problem:

@@ -77,7 +77,7 @@ fn expectLockRefused(c: *Case, lock: []const u8, want: []const u8) !void {
     try t.expectEqualStrings(want, why);
 }
 
-test "the smoke installs the set's version into an empty project from the registry, holds the lock to the set and runs SELECT 1" {
+test "the smoke installs the set's version into an empty project from the registry, holds the lock to the set and scans a CSV file" {
     var c = Case{ .arena = std.heap.ArenaAllocator.init(t.allocator), .tmp = t.tmpDir(.{}) };
     defer c.arena.deinit();
     defer c.tmp.cleanup();
@@ -96,14 +96,13 @@ test "the smoke installs the set's version into an empty project from the regist
     try t.expectEqualStrings("", try h.readAll(c.a(), &c.tmp, "work/registry-wait/npmrc-global"));
     try t.expectEqual(@as(usize, 0), c.pause.times);
     try t.expectEqualStrings(SERVED_LOG ++
-        "npm_smoke: @komira-ai/komira@0.1.7 from the registry: the lock holds the set's integrity, and SELECT 1 answered 1\n", log.written());
+        "npm_smoke: @komira-ai/komira@0.1.7 from the registry: the lock holds the set's integrity, and the CSV scan answered 1\n", log.written());
 }
 
 test "the program imports the package by its name and prints its version, the column names and the value" {
-    try t.expect(std.mem.startsWith(u8, lib.smoke.program, "import { Session, version } from \"@komira-ai/komira\";\n"));
-    try t.expect(std.mem.indexOf(u8, lib.smoke.program, "session.sql(\"SELECT 1 AS n\")") != null);
+    try t.expect(std.mem.indexOf(u8, lib.smoke.program, "import { scanCsv, version } from \"@komira-ai/komira\";\n") != null);
+    try t.expect(std.mem.indexOf(u8, lib.smoke.program, "await scanCsv(\"n.csv\").collect()") != null);
     try t.expect(std.mem.indexOf(u8, lib.smoke.program, "console.log(`${version} ${names} ${table.getChild(\"n\")?.get(0)}`);") != null);
-    try t.expect(std.mem.indexOf(u8, lib.smoke.program, "await session[Symbol.asyncDispose]();") != null);
 }
 
 test "an install that fails while the registry catches up is tried again, the pause between attempts, and refused after the last" {
@@ -243,7 +242,7 @@ test "the install waits until the registry serves every package of the set: a pa
         "npm_smoke: the registry does not serve @komira-ai/komira@0.1.7 yet (poll 2 of 21), asking again in 30 s\n" ++
         "npm_smoke: the registry does not serve @komira-ai/komira@0.1.7 yet (poll 3 of 21), asking again in 30 s\n" ++
         "npm_smoke: the registry serves every package of the set at 0.1.7, each tarball too (poll 4)\n" ++
-        "npm_smoke: @komira-ai/komira@0.1.7 from the registry: the lock holds the set's integrity, and SELECT 1 answered 1\n", log.written());
+        "npm_smoke: @komira-ai/komira@0.1.7 from the registry: the lock holds the set's integrity, and the CSV scan answered 1\n", log.written());
 }
 
 test "a registry that does not serve the set within ten minutes is refused before any install, naming each package and npm's last answer" {
@@ -328,7 +327,7 @@ test "a version the registry lists before its tarball answers: the install waits
         "npm_smoke: the registry does not serve the tarball of @komira-ai/komira-linux-x64-gnu@0.1.7 yet (poll 3 of 21), asking again in 30 s\n" ++
         "npm_smoke: the registry does not serve the tarball of @komira-ai/komira-linux-x64-gnu@0.1.7 yet (poll 4 of 21), asking again in 30 s\n" ++
         "npm_smoke: the registry serves every package of the set at 0.1.7, each tarball too (poll 5)\n" ++
-        "npm_smoke: @komira-ai/komira@0.1.7 from the registry: the lock holds the set's integrity, and SELECT 1 answered 1\n", log.written());
+        "npm_smoke: @komira-ai/komira@0.1.7 from the registry: the lock holds the set's integrity, and the CSV scan answered 1\n", log.written());
 
     // one package not listed and another listed without its tarball, in one poll: each named as it stands
     var c2 = Case{ .arena = std.heap.ArenaAllocator.init(t.allocator), .tmp = t.tmpDir(.{}) };
