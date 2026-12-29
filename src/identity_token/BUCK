@@ -136,6 +136,7 @@ mojo_test(
     srcs = ["tests/standalone/identity_token_anchor.mojo"],
     deps = [
         ":identity_token",
+        "//src/async_rt:async_rt",
         "//src/http_auth:http_auth",
         "//src/jose:jose",
         "//src/jwks:jwks",

@@ -3,7 +3,8 @@
 # =============================================================================
 #
 # `BearerVerifier` is what `BearerJwtMiddleware` is generic over: one method
-# taking the token text and returning a `VerifyOutcome` (a principal, or a
+# taking the token text and the caller's reactor (a JWKS fetch runs on it) and
+# returning a `VerifyOutcome` (a principal, or a
 # reason code from reasons.mojo). It never raises and never echoes the token.
 #
 # Two verifiers, one per trust-anchor kind, each checking tokens of its one
@@ -42,6 +43,8 @@
 # issuer or algorithm (jose's verifier.mojo header says why).
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from json import JsonValue
 
 from http_server.middleware import Principal
@@ -108,7 +111,9 @@ struct VerifyOutcome(Copyable, Movable, Deinitable):
 trait BearerVerifier(Movable, Deinitable):
     """Turns a bearer token into a principal or a refusal. Must not raise."""
 
-    def verify(mut self, token: String) -> VerifyOutcome:
+    def verify[RT: Runtime](
+        mut self, token: String, mut reactor: Reactor[RT.Sink]
+    ) -> VerifyOutcome:
         ...
 
 
@@ -146,13 +151,17 @@ struct _AnchorVerifier[F: JwksFetcher, C: AuthClock](Movable, Deinitable):
         """How many keys the cache holds now."""
         return self._cache.key_count()
 
-    def verify(mut self, token: String) -> VerifyOutcome:
+    def verify[RT: Runtime](
+        mut self, token: String, mut reactor: Reactor[RT.Sink]
+    ) -> VerifyOutcome:
         try:
-            return self._verify(token)
+            return self._verify[RT](token, reactor)
         except:
             return VerifyOutcome(refused=REASON_INTERNAL)
 
-    def _verify(mut self, token: String) raises -> VerifyOutcome:
+    def _verify[RT: Runtime](
+        mut self, token: String, mut reactor: Reactor[RT.Sink]
+    ) raises -> VerifyOutcome:
         var parts_o = split_compact_jws(token)
         if not parts_o:
             return VerifyOutcome(refused=REASON_MALFORMED_TOKEN)
@@ -163,7 +172,7 @@ struct _AnchorVerifier[F: JwksFetcher, C: AuthClock](Movable, Deinitable):
             return VerifyOutcome(refused=hv.reason)
 
         var now = self._clock.now_unix_seconds()
-        self._cache.ensure(hv.kid, now)
+        self._cache.ensure[RT](hv.kid, now, reactor)
         if not self._cache.keys_usable(now):
             return VerifyOutcome(
                 keys_unavailable_retry_after_s=self._cache.retry_after_s(now)
@@ -226,8 +235,10 @@ struct Rs256JwksVerifier[F: JwksFetcher, C: AuthClock](
         """How many keys the cache holds now."""
         return self._core.key_count()
 
-    def verify(mut self, token: String) -> VerifyOutcome:
-        return self._core.verify(token)
+    def verify[RT: Runtime](
+        mut self, token: String, mut reactor: Reactor[RT.Sink]
+    ) -> VerifyOutcome:
+        return self._core.verify[RT](token, reactor)
 
 
 struct Es256JwksVerifier[F: JwksFetcher, C: AuthClock](
@@ -252,5 +263,7 @@ struct Es256JwksVerifier[F: JwksFetcher, C: AuthClock](
         """How many keys the cache holds now."""
         return self._core.key_count()
 
-    def verify(mut self, token: String) -> VerifyOutcome:
-        return self._core.verify(token)
+    def verify[RT: Runtime](
+        mut self, token: String, mut reactor: Reactor[RT.Sink]
+    ) -> VerifyOutcome:
+        return self._core.verify[RT](token, reactor)

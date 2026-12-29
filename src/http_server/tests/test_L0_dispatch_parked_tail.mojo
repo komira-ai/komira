@@ -127,10 +127,13 @@ struct _PassMiddleware(Deinitable, Middleware, Movable):
     def __init__(out self):
         pass
 
-    def before(
+    def before[
+        RT: Runtime
+    ](
         mut self,
         mut req: HttpRequest,
         mut ctx: RequestContext,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> Optional[HttpResponse]:
         return Optional[HttpResponse]()
 

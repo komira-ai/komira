@@ -191,8 +191,9 @@ struct H1KeepAliveConn(PooledResource):
         counter (the out-of-pool no-reconnect probe). The cheap-vacate cycle NEVER
         calls this (it MOVES the conn, never re-dials).
 
-        In production `PgDatabase.pooled_connect` stands up a `BlockingRuntime` and
-        runs the full TCP->TLS->SCRAM handshake; the real `H1KeepAliveConn` factory
+        In production a Postgres pool opens its connections on its caller's
+        reactor (`PgPool.connect[RT]`, the full TCP->TLS->SCRAM handshake, while
+        `PgDatabase.pooled_connect` refuses); the real `H1KeepAliveConn` factory
         would stand up the same blocking runtime and call
         `connector.connect[BlockingRuntime](reactor, ip_be, port)` to dial the
         socket. Here we dial deterministically + socket-free (a fresh
