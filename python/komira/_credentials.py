@@ -6,8 +6,7 @@ carries (the binding reads with the value sealed under it); a frame's plan
 carries the binding's name and never the credential's. Its fields are what
 `Session._seal_credential` copies into the session's secret store through
 `komira_credential_add`, `_set` and `_seal` (src/so/README.md, Credentials). `komira.files` takes one as its
-`credential=`, and `Session.add_sql_binding` seals it when it binds the
-source. The package exports the kinds a file source takes (`AwsKeys`,
+`credential=`, and a frame reader seals it when it binds the source. The package exports the kinds a file source takes (`AwsKeys`,
 `AwsProfile`, `GcpServiceAccount`, `GcpToken`, `AzureKey`, `AzureSas`,
 `AMBIENT` and `ANONYMOUS`); `BearerToken` and `OAuth2ClientCredentials`,
 which only a catalog takes, stay private until a catalog can be bound.

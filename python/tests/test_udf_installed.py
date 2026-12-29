@@ -50,8 +50,7 @@ the runtime's own tests). In order:
   next `materialize()` of the first frame runs in a new worker; a call inside
   a larger expression (`map(f) + 1`) is refused by the engine as
   `LOWERING_UDF_UNSERVED`; a frame of a session of its own runs, and closing
-  that session removes its scratch tree; a SQL query naming the function is
-  refused at `sql()` by its exact message;
+  that session removes its scratch tree;
 - a module whose row function reads a column outside its `columns=` is
   refused as it is imported, with `UDF_FIELD_NOT_DECLARED`;
 - no zygote or worker of a runtime hosted here outlives its shutdown.
@@ -420,18 +419,6 @@ def main(argv):
             raise AssertionError("a row function reading outside its read set was declared")
         finally:
             sys.path.remove(user_dir)
-        with komira.Session() as s:
-            s.register_parquet("t", path)
-            try:
-                s.sql("SELECT score(a, b) AS score FROM t")
-            except komira.UnsupportedOperation as e:
-                want = (
-                    "bind: SQL not supported: scalar function 'score'. No UDFs are declared on this catalog either "
-                    "\u2014 declare one with `catalog.declare_udf(f)`"
-                )
-                assert str(e) == want, "SQL naming the UDF is refused with {!r} ({}), not {!r}".format(str(e), type(e).__name__, want)
-            else:
-                raise AssertionError("SQL naming a Python function ran")
 
         code_root = os.path.join(work, "code")
         os.mkdir(code_root)

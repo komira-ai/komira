@@ -126,6 +126,15 @@ def test_a_null_literal_is_keyed_by_its_type() raises:
     _lit(ScalarValue.null(DType.float64), "L:n:float64")
 
 
+def test_a_string_null_literal_is_keyed_as_utf8() raises:
+    """A string-typed NULL is neither the untyped NULL nor a DType's."""
+    _lit(ScalarValue.null_string(), "L:n:utf8")
+    assert_true(
+        _scalar_fingerprint(ScalarValue.null_string())
+        != _scalar_fingerprint(ScalarValue())
+    )
+
+
 # =============================================================================
 # 2. Expression arms
 # =============================================================================

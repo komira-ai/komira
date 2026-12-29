@@ -142,9 +142,9 @@ trait StealableTask(Movable, Deinitable):
     keeps this rule; a shared value whose shared part is atomic (an
     `ArcPointer` of atomics, a `CancellationToken` clone, the producer side of
     an `mpsc` channel); or an op id of the shared reactor, or the
-    `Registration` that owns one, or a `SharedReactor` handle; or a
-    `BlockingPool` handle, or the `BlockingCall` a job's result comes
-    through. It holds no
+    `Registration` that owns one, or a `SharedReactor` handle, or a
+    `TaskReactor`; or a `BlockingPool` handle, or the `BlockingCall` a job's
+    result comes through. It holds no
     `UnsafePointer` or `Pointer` borrow, no worker id or reactor address, no
     `Reactor`, and no per-thread pool."""
 

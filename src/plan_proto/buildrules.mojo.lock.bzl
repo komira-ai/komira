@@ -210,7 +210,7 @@ GRAPH_JSON = r'''{
         {"path": "src/plan_proto/generated/plan_proto/_parts/plan__WireRoundDigits_next.mojo", "sha256": "cccd5cdc8c0accae03dfd6f33e30624cf280e0905437587bed22358009eb1216"},
         {"path": "src/plan_proto/generated/plan_proto/_parts/plan__WireRowSample_decl.mojo", "sha256": "7d1a7bff8a8c7403b7243a6161a22f1d38c66f752baff3d26c60e705c9c6c5ae"},
         {"path": "src/plan_proto/generated/plan_proto/_parts/plan__WireRowSample_next.mojo", "sha256": "82a3f746248645e5ccc512540c83fb0d996349c50bd3e28a025b4becdc990a0c"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan__WireScalar_decl.mojo", "sha256": "086341520af2167b1193f9856b78d87d3e5e68a0884db885cdd1838ae77f6d3c"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan__WireScalar_decl.mojo", "sha256": "9822fe71a67a32a621e52b820ba54ea7c8d290ff73ec1b56377a1a7ba16e4465"},
         {"path": "src/plan_proto/generated/plan_proto/_parts/plan__WireScalar_next.mojo", "sha256": "65d1516fa617e5bb7c583d068a48843103c9b4fbc13fd07e03fb7e21375f3854"},
         {"path": "src/plan_proto/generated/plan_proto/_parts/plan__WireScanBinding_decl.mojo", "sha256": "ba08f303bab6bc9b6f677ffdf866c71a856ad21d4d71adca6ded60520219f41c"},
         {"path": "src/plan_proto/generated/plan_proto/_parts/plan__WireScanBinding_next.mojo", "sha256": "c86de0d877e45a95a5c29e814f2dc11ae3420e79e8a3e2499ff0c712271f2590"},
@@ -461,7 +461,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_field_numbers_scan.mojo", "sha256": "53057115a76363f428e9034075b9d3856be2019658f635bc4c4ea5989dc153c9"}
+        {"path": "src/plan_proto/tests/test_plan_field_numbers_scan.mojo", "sha256": "55b27575e2c0439ba63d19fe14c6068e22b51f7f3772f4f8dd5d00310c511a78"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -721,7 +721,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"path": "src/plan_proto/generated/plan_proto/_parts/plan__WireRoundDigits_next.mojo", "sha256": "cccd5cdc8c0accae03dfd6f33e30624cf280e0905437587bed22358009eb1216"},
         {"path": "src/plan_proto/generated/plan_proto/_parts/plan__WireRowSample_decl.mojo", "sha256": "7d1a7bff8a8c7403b7243a6161a22f1d38c66f752baff3d26c60e705c9c6c5ae"},
         {"path": "src/plan_proto/generated/plan_proto/_parts/plan__WireRowSample_next.mojo", "sha256": "82a3f746248645e5ccc512540c83fb0d996349c50bd3e28a025b4becdc990a0c"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan__WireScalar_decl.mojo", "sha256": "086341520af2167b1193f9856b78d87d3e5e68a0884db885cdd1838ae77f6d3c"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan__WireScalar_decl.mojo", "sha256": "9822fe71a67a32a621e52b820ba54ea7c8d290ff73ec1b56377a1a7ba16e4465"},
         {"path": "src/plan_proto/generated/plan_proto/_parts/plan__WireScalar_next.mojo", "sha256": "65d1516fa617e5bb7c583d068a48843103c9b4fbc13fd07e03fb7e21375f3854"},
         {"path": "src/plan_proto/generated/plan_proto/_parts/plan__WireScanBinding_decl.mojo", "sha256": "ba08f303bab6bc9b6f677ffdf866c71a856ad21d4d71adca6ded60520219f41c"},
         {"path": "src/plan_proto/generated/plan_proto/_parts/plan__WireScanBinding_next.mojo", "sha256": "c86de0d877e45a95a5c29e814f2dc11ae3420e79e8a3e2499ff0c712271f2590"},
@@ -972,7 +972,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_field_numbers_scan.mojo", "sha256": "53057115a76363f428e9034075b9d3856be2019658f635bc4c4ea5989dc153c9"}
+        {"path": "src/plan_proto/tests/test_plan_field_numbers_scan.mojo", "sha256": "55b27575e2c0439ba63d19fe14c6068e22b51f7f3772f4f8dd5d00310c511a78"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -1229,7 +1229,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"path": "src/plan_proto/generated/plan_proto/_parts/plan__WireRoundDigits_next.mojo", "sha256": "cccd5cdc8c0accae03dfd6f33e30624cf280e0905437587bed22358009eb1216"},
         {"path": "src/plan_proto/generated/plan_proto/_parts/plan__WireRowSample_decl.mojo", "sha256": "7d1a7bff8a8c7403b7243a6161a22f1d38c66f752baff3d26c60e705c9c6c5ae"},
         {"path": "src/plan_proto/generated/plan_proto/_parts/plan__WireRowSample_next.mojo", "sha256": "82a3f746248645e5ccc512540c83fb0d996349c50bd3e28a025b4becdc990a0c"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan__WireScalar_decl.mojo", "sha256": "086341520af2167b1193f9856b78d87d3e5e68a0884db885cdd1838ae77f6d3c"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan__WireScalar_decl.mojo", "sha256": "9822fe71a67a32a621e52b820ba54ea7c8d290ff73ec1b56377a1a7ba16e4465"},
         {"path": "src/plan_proto/generated/plan_proto/_parts/plan__WireScalar_next.mojo", "sha256": "65d1516fa617e5bb7c583d068a48843103c9b4fbc13fd07e03fb7e21375f3854"},
         {"path": "src/plan_proto/generated/plan_proto/_parts/plan__WireScanBinding_decl.mojo", "sha256": "ba08f303bab6bc9b6f677ffdf866c71a856ad21d4d71adca6ded60520219f41c"},
         {"path": "src/plan_proto/generated/plan_proto/_parts/plan__WireScanBinding_next.mojo", "sha256": "c86de0d877e45a95a5c29e814f2dc11ae3420e79e8a3e2499ff0c712271f2590"},
@@ -1480,7 +1480,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_field_numbers_scan.mojo", "sha256": "53057115a76363f428e9034075b9d3856be2019658f635bc4c4ea5989dc153c9"}
+        {"path": "src/plan_proto/tests/test_plan_field_numbers_scan.mojo", "sha256": "55b27575e2c0439ba63d19fe14c6068e22b51f7f3772f4f8dd5d00310c511a78"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
