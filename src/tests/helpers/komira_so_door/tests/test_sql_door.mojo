@@ -16,6 +16,13 @@
 #     batch of several.
 #   * test_the_wrong_row_library_answers_every_query: over the stand-in a query
 #     answers, with the stand-in's rows and not the table's.
+#   * test_a_plan_bound_here_runs_later: `bind` gives the plan `run` answers as
+#     `ask` answers its text; `refusal` gives libkomira's refusal of a plan; text
+#     that does not bind raises the binder's error.
+#   * test_a_check_opens_the_library_it_is_given: `open_sql_door` opens
+#     libkomira with the options given, the stand-in that answers every plan
+#     with its own rows, and the one that refuses every plan; a check that reads
+#     its answer passes on the first and fails on the others.
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
@@ -24,6 +31,13 @@ from arrow.record_batch import RecordBatch
 from arrow.schema import Field, Schema, SchemaBuilder
 from arrow.table import Table
 from containers.slab import Slab
+from komira_so_door import (
+    LIBKOMIRA,
+    REFUSED_AT_EXECUTE,
+    WRONG_ANSWERS,
+    WRONG_REFUSALS,
+    require_each_fails,
+)
 from komira_sql_door import (
     STEP_BIND,
     STEP_ENCODE,
@@ -31,6 +45,8 @@ from komira_sql_door import (
     STEP_RUN,
     SqlAnswer,
     SqlDoor,
+    only_batch,
+    open_sql_door,
     open_wrong_row,
 )
 from runtime_paths import data_path
@@ -115,6 +131,41 @@ def test_the_wrong_row_library_answers_every_query() raises:
     assert_equal(batch.schema.field_name(1), "city")
     # What this process refuses never reaches the library.
     _expect_refusal(door, "SELECT nosuch FROM t", STEP_BIND, "nosuch")
+
+
+def test_a_plan_bound_here_runs_later() raises:
+    var door = _with_table(SqlDoor.open(workers=2))
+    var plan = door.bind(QUERY)
+    var batch = only_batch(door.run(plan))
+    assert_equal(batch.num_rows(), 1)
+    assert_equal(String(batch.column_as_string(0).get(0)), "ABCDEFGH")
+    var starved = _with_table(SqlDoor.open(workers=2, memory_budget_bytes=1))
+    var refusal = starved.refusal(starved.bind("SELECT k, s FROM t ORDER BY s"))
+    assert_equal(refusal.step, REFUSED_AT_EXECUTE)
+    assert_equal(refusal.code, "MEMORY_BUDGET_EXCEEDED")
+    var text = String("bound")
+    try:
+        _ = door.bind("SELECT nosuch FROM t")
+    except e:
+        text = String(e)
+    assert_true("nosuch" in text, text)
+
+
+def _one_row(library: Int) raises:
+    var door = _with_table(open_sql_door(library))
+    assert_equal(door.ask(QUERY).only_batch().num_rows(), 1)
+
+
+def test_a_check_opens_the_library_it_is_given() raises:
+    _one_row(LIBKOMIRA)
+    require_each_fails(["one_row"], [_one_row])
+    var starved = _with_table(open_sql_door(LIBKOMIRA, memory_budget_bytes=1))
+    var plan = starved.bind("SELECT k, s FROM t ORDER BY s")
+    assert_equal(starved.refusal(plan).code, "MEMORY_BUDGET_EXCEEDED")
+    var answering = open_sql_door(WRONG_ANSWERS)
+    assert_equal(answering.run(plan).num_rows(), 4)
+    var refusing = open_sql_door(WRONG_REFUSALS)
+    assert_equal(refusing.refusal(plan).code, "WRONG_REFUSAL")
 
 
 def main() raises:

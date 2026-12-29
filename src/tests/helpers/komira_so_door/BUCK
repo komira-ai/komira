@@ -6,8 +6,9 @@ load("@komira//tools/build/mojo:proto_fixture.bzl", "proto_encode")
 # path, holds it to the ABI version the test expects, opens a context with a
 # worker count and a memory budget, and runs plan bytes through
 # komira_plan_stream, giving an arrow Table or the refusal's status, step,
-# code and message. It also asks libkomira for the binding of an Arrow IPC or
-# ORC file and for the schema and the files of a Parquet path. The foreign
+# code and message; under a run handle, through komira_plan_stream_run. It also
+# asks libkomira for the binding of an Arrow IPC or ORC file and for the schema
+# and the files of a Parquet path. The foreign
 # calls are komira_plan_harness's door_ffi.mojo, which PlanDoor uses too: the
 # library holds no pointer (the stand-in under tests/ takes its caller's, as
 # libkomira does). A result is compared with a committed answer by
@@ -31,7 +32,7 @@ load("@komira//tools/build/mojo:proto_fixture.bzl", "proto_encode")
 #   test_libkomira   libkomira itself: a stored plan against its committed
 #                    answer, the ABI version, a malformed plan's code and
 #                    message, the context options, a path described and
-#                    one refused.
+#                    one refused, a run handle.
 #   test_orc_binding   komira_orc_binding: the binding of an ORC file under
 #                    each codec, the one SQL's read_orc scans, each refusal.
 #   test_parquet_source   komira_parquet_source: the files, the schema and the
@@ -144,6 +145,11 @@ mojo_shared_lib(
         "komira_parquet_schema",
         "komira_parquet_source",
         "komira_plan_stream",
+        "komira_plan_stream_run",
+        "komira_run_cancel",
+        "komira_run_free",
+        "komira_run_new",
+        "komira_run_progress",
     ],
     exports_exact = True,
     deps = [
@@ -159,6 +165,7 @@ mojo_shared_lib(
         "//src/tests/conformance/komira_engine_linked_conformance:",
         "//src/tests/conformance/komira_multifile_scan_conformance:",
         "//src/tests/conformance/komira_read_json_conformance:",
+        "//src/tests/conformance/komira_sql_conformance:",
         "//src/tests/e2e/komira_read_orc_e2e:",
     ],
 )
@@ -168,7 +175,9 @@ mojo_shared_lib(
 # parses and binds a query in the test's process (sql, parquet_footers),
 # encodes its plan (plan_wire) and runs the bytes through libkomira with
 # komira_so_door, so a test over it compiles none of the engine. An answer is
-# an Arrow table, or the step that refused and its message.
+# an Arrow table, or the step that refused and its message. A test that builds
+# a plan of its own runs it with `run`, and `open_sql_door` opens the library a
+# check of checks.mojo is given.
 #
 # libkomira's directory reaches every run of the welded tests, and of the tests
 # of any library that depends on this one, through komira_so_door's `lib_dirs`.
@@ -179,7 +188,7 @@ mojo_shared_lib(
 # The welded test (its header says what each case holds):
 #   test_sql_door   an answer over a registered Parquet table, a refusal of each
 #                   step, an answer that is not one batch, the wrong-row
-#                   stand-in.
+#                   stand-in, a plan built here, a check held to the stand-in.
 #
 # `deps` is the full transitive closure of the imports.
 mojo_library(

@@ -189,7 +189,9 @@ Other SQL-driven suites move with their subject:
 - The tests named `test_run_sql_*` test parse, bind and run together. They are in the SQL
   process's package (`src/sql_shell/tests/`, built as `//src/sql_shell:run_sql_tests`, a library with no libkomira directory), with the `COPY` read-back against DuckDB and
   `copy_runner`; they call `run_sql` until it leaves the engine. The engine-only coverage they gave is
-  plan tests in `sdk_exec`, next to `test_run_plan` (`test_run_plan_*`).
+  the plan tests (`test_run_plan_*`) of `komira_engine_linked_conformance`, which run plan bytes through
+  the published libkomira, and of `sdk_exec`, for what the library does not expose. `sdk_exec`'s README
+  says of each test file which of the two it can be.
 - The end-to-end SQL suite (`src/sql_shell/sql_e2e`) runs through two doors, a library each: the
   shell door (`sql_e2e_shell`) calls the SQL library and the plan door, and the run_sql door
   (`sql_e2e_run_sql`) calls `so.sql_result`; the cases the shell does not answer yet are listed in
