@@ -3,11 +3,12 @@
 # DuckDB answers
 # =============================================================================
 #
-# Covers: run_sql over a Parquet table the pinned DuckDB writes (the
-# :group_keys_mixed_oracle action in BUCK; five row groups, NULLs in every
-# column, the empty string) answers what DuckDB answers for each query of
-# tests/group_keys_mixed/cases.sql, on one and on three workers: GROUP BY an
-# INTEGER, a VARCHAR and a DATE (in both orders, with count, sum, min and max),
+# Covers: the published libkomira, over a Parquet table the pinned DuckDB
+# writes (the :group_keys_mixed_oracle action in BUCK; five row groups, NULLs
+# in every column, the empty string), answers what DuckDB answers for each
+# query of tests/group_keys_mixed/cases.sql, on one and on three workers:
+# GROUP BY an INTEGER, a VARCHAR and a DATE (in both orders, with count, sum,
+# min and max),
 # a BIGINT and an INTEGER, a BOOLEAN, a DECIMAL and a VARCHAR; under a WHERE
 # and a HAVING; count(DISTINCT) per mixed key; SELECT DISTINCT over three
 # columns; an all-NULL key; no row; every case is run.
@@ -18,10 +19,12 @@
 # period of its own, the VARCHAR also holding the empty string) and answers
 # each query of tests/group_keys_mixed/cases.sql as a build action
 # (`sql_oracle`). This test reads the same cases.sql for the query text, runs
-# it through `run_sql` (parse, bind, optimize, lower to a SINK_AGG segment of
-# the COMPOSITE row, run on the pipeline) over the same Parquet file, and
-# compares the answer with DuckDB's by value, rows as a multiset
-# (komira_plan_harness): the same groups, the NULL of each key column a value
+# it through komira_sql_door's `SqlDoor` (parse and bind in this process, the
+# plan run by libkomira's `komira_plan_stream`, which lowers it to a SINK_AGG
+# segment of the COMPOSITE row and runs it on the pipeline) over the same
+# Parquet file, and compares the answer with DuckDB's by value, rows as a
+# multiset (komira_plan_harness): the same groups, the NULL of each key column
+# a value
 # of its own and the empty string another, the same aggregates. Each key
 # column of the answer also keeps the type the table declares for it (i
 # INT32, big INT64, s STRING, d DATE32, m DECIMAL128 (12, 2), b BOOL), which
@@ -53,7 +56,7 @@
 from std.testing import TestSuite, assert_equal, assert_true
 
 from arrow.arrow_types import ArrowType
-from arrow.schema import RecordBatch
+from arrow.record_batch import RecordBatch
 from komira_plan_harness import (
     CanonPolicy,
     compare_canon,
@@ -61,10 +64,8 @@ from komira_plan_harness import (
     parse_duckdb_tsv,
     render_batch,
 )
+from komira_sql_door import SqlDoor, only_batch
 from runtime_paths import data_path, read_data
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import run_sql
 
 
 struct _Case(Copyable, Movable):
@@ -136,21 +137,20 @@ def _check(name: String, workers: Int, mut problems: List[String]) raises:
     var text = query.replace(
         "'mixed.parquet'", "'" + data_path("mixed.parquet") + "'"
     )
-    var ctx = EngineContext(EngineOptions(worker_count=workers))
-    var out = run_sql(ctx, text)
-    if out.refusal:
-        problems.append(
-            label + ": refused at " + out.refusal.value().step + ": "
-            + out.refusal.value().reason
-        )
+    var door = SqlDoor.open(workers=workers)
+    var out = door.ask(text)
+    if out.refused():
+        problems.append(label + ": refused at " + out.step + ": " + out.reason)
         return
-    if len(out.batches) != 1:
-        problems.append(label + ": " + String(len(out.batches)) + " batches")
+    var table = out.table.take()
+    if table.num_chunks() != 1:
+        problems.append(label + ": " + String(table.num_chunks()) + " batches")
         return
-    var typed = _key_type_problem(out.batches[0])
+    var batch = only_batch(table^)
+    var typed = _key_type_problem(batch)
     if typed != "":
         problems.append(label + ": " + typed)
-    var actual = render_batch(out.batches[0], CanonPolicy.unordered())
+    var actual = render_batch(batch, CanonPolicy.unordered())
     try:
         var expected = duckdb_tsv_canon(
             parse_duckdb_tsv(read_data(name + ".tsv")), actual

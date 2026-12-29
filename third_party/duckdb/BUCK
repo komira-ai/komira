@@ -23,7 +23,7 @@ _LICENSE_SIZE = 1072
 # declare a sql_oracle, the Q6 phase probe's rule and the `tpch_sf1` rule of
 # src/tpch_answers (both run the benchmark's TPC-H staging, which starts this
 # binary), the `csv_oracle` of src/sql_shell (DuckDB's answers to the read_csv
-# cases test_run_sql_csv holds run_sql to; test data only), and the fixtures of
+# cases test_run_sql_csv holds libkomira to; test data only), and the fixtures of
 # the rule's own
 # tests in the `tests` cell. That cell exists only in komira's own checkout; a label naming it would fail to load in a
 # repository that uses komira as a cell, so it is named only when it exists.

@@ -1,5 +1,5 @@
 # =============================================================================
-# run_sql: a grouped FLOAT / DOUBLE sum() or avg() is the same bits on every
+# libkomira: a grouped FLOAT / DOUBLE sum() or avg() is the same bits on every
 # worker count
 # =============================================================================
 #
@@ -8,12 +8,13 @@
 # partial per morsel in file order. Each test writes a Parquet table with small
 # row groups (one row group is one morsel: the aggregation segment's morsel
 # size is at least 1024 rows, far above 37, so a row group is never split),
-# runs SQL text through `run_sql` on contexts of 1, 4 and 16 workers, several
-# runs each, and compares every answer bit for bit (as UInt64) with a model
-# computed HERE from the same values: per group, each row group's kept values
-# added from +0.0 in row order, then the row groups' sums added from +0.0 in
-# file order; MIN and MAX in DuckDB's order of floats. No answer is compared
-# with another run of the engine. What each test proves:
+# binds SQL text in this process (komira_sql_door's `SqlDoor`), runs its plan
+# through the published libkomira (`komira_plan_stream`) on sessions of 1, 4
+# and 16 workers, several runs each, and compares every answer bit for bit
+# (as UInt64) with a model computed HERE from the same values: per group, each
+# row group's kept values added from +0.0 in row order, then the row groups'
+# sums added from +0.0 in file order; MIN and MAX in DuckDB's order of floats.
+# No answer is compared with another run of libkomira. What each test proves:
 #
 #   * test_grouped_float_aggregates_match_the_model_on_1_4_and_16_workers:
 #     GROUP BY an INT64 key with a NULL group, over 30 row groups of 37 rows
@@ -47,11 +48,8 @@ from arrow.string_array import StringArray
 from parquet_writer.record_batch_writer import (
     write_record_batch_to_parquet_bytes,
 )
+from komira_sql_door import SqlDoor, only_batch
 from runtime_paths import test_tmpdir
-from sdk_exec.engine_catalog import register_parquet
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import run_sql
 
 comptime _RUNS = 3
 comptime _ROW_GROUP_ROWS = 37
@@ -145,26 +143,22 @@ def _write(name: String, ref t: _Table, rows_per_group: Int) raises -> String:
     return path
 
 
-def _context(workers: Int, path: String) raises -> EngineContext:
-    var ctx = EngineContext(EngineOptions(worker_count=workers))
-    register_parquet(ctx, "t", path)
-    return ctx^
+def _context(workers: Int, path: String) raises -> SqlDoor:
+    var door = SqlDoor.open(workers=workers)
+    door.register_parquet("t", path)
+    return door^
 
 
-def _run(mut ctx: EngineContext, sql: String) raises -> RecordBatch:
-    var out = run_sql(ctx, sql)
-    if out.refusal:
+def _run(mut door: SqlDoor, sql: String) raises -> RecordBatch:
+    var out = door.ask(sql)
+    if out.refused():
         assert_true(
             False,
-            "refused at "
-            + out.refusal.value().step
-            + ": "
-            + out.refusal.value().reason
-            + " -- "
-            + sql,
+            "refused at " + out.step + ": " + out.reason + " -- " + sql,
         )
-    assert_equal(len(out.batches), 1)
-    return out.batches.pop(0)
+    var table = out.table.take()
+    assert_equal(table.num_chunks(), 1)
+    return only_batch(table^)
 
 
 def _fless(a: Float64, b: Float64) -> Bool:
@@ -267,10 +261,10 @@ def test_grouped_float_aggregates_match_the_model_on_1_4_and_16_workers() raises
     var path = _write("int_key", t, _ROW_GROUP_ROWS)
     var want = _model(t, _ROW_GROUP_ROWS, 1.0)
     for w in _worker_counts():
-        var ctx = _context(w, path)
+        var door = _context(w, path)
         for run in range(_RUNS):
             var b = _run(
-                ctx,
+                door,
                 "select k, sum(v), avg(v), min(v), max(v), count(v), count(*)"
                 " from t group by k order by k nulls first",
             )
@@ -287,10 +281,10 @@ def test_a_string_keyed_grouped_float_sum_matches_the_model() raises:
     var path = _write("string_key", t, _ROW_GROUP_ROWS)
     var want = _model(t, _ROW_GROUP_ROWS, 1.0)
     for w in _worker_counts():
-        var ctx = _context(w, path)
+        var door = _context(w, path)
         for run in range(_RUNS):
             var b = _run(
-                ctx,
+                door,
                 "select s, sum(v), avg(v), min(v), max(v), count(v), count(*)"
                 " from t group by s order by s nulls first",
             )
@@ -307,10 +301,10 @@ def test_a_two_column_key_grouped_float_sum_matches_the_model() raises:
     var path = _write("two_keys", t, _ROW_GROUP_ROWS)
     var want = _model(t, _ROW_GROUP_ROWS, 1.0)
     for w in _worker_counts():
-        var ctx = _context(w, path)
+        var door = _context(w, path)
         for run in range(_RUNS):
             var b = _run(
-                ctx,
+                door,
                 "select k, sum(v), avg(v), min(v), max(v), count(v), count(*)"
                 " from t group by k, s order by k nulls first",
             )
@@ -327,9 +321,9 @@ def test_a_grouped_sum_of_a_computed_float_input_matches_the_model() raises:
     var path = _write("computed", t, _ROW_GROUP_ROWS)
     var want = _model(t, _ROW_GROUP_ROWS, 2.0)
     for w in _worker_counts():
-        var ctx = _context(w, path)
+        var door = _context(w, path)
         var b = _run(
-            ctx,
+            door,
             "select k, sum(v * 2.0), avg(v * 2.0) from t group by k"
             " order by k nulls first",
         )
@@ -362,10 +356,10 @@ def test_cancelling_values_per_group_sum_to_one_on_every_worker_count() raises:
     # One row per row group: eight morsels, added in file order per group.
     var path = _write("cancel", t, 1)
     for w in _worker_counts():
-        var ctx = _context(w, path)
+        var door = _context(w, path)
         for _ in range(_RUNS):
             var b = _run(
-                ctx, "select k, sum(v), avg(v) from t group by k order by k"
+                door, "select k, sum(v), avg(v) from t group by k order by k"
             )
             assert_equal(b.num_rows(), 2)
             for g in range(2):
