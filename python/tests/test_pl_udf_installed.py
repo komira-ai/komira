@@ -29,6 +29,10 @@ caught before the engine is. In order:
 - over a file of many row groups, which reaches the engine in more than one
   batch, `map_batches` over the whole column answers every row from its own
   value (each row's value is different), and so does `map_elements`;
+- over a column of nulls only, `skip_nulls=True` gives every row a null and
+  `skip_nulls=False` every row the function's answer for None;
+- a function that raises on a row fails the collect as `UDF_RAISED`, naming
+  the function and its row in the batch;
 - a call inside a larger expression (`map_elements(f) + 1`) and a call in a
   filter are refused by the engine as `LOWERING_UDF_UNSERVED`.
 
@@ -68,6 +72,12 @@ def is_big(a: int) -> bool:
 @komira.udf
 def tripled_udf(a: int) -> int:
     return a * 3 - 1
+
+
+def boom(a: int) -> int:
+    if a == 7:
+        raise ValueError("seven is refused")
+    return a
 '''
 
 # The rows of the Parquet file, by id: nulls in each column, zero, negatives,
@@ -240,6 +250,33 @@ def main(argv):
         got = big_lf.collect().to_arrow()
         same("map_batches over the whole column of many row groups", by_id(got, "m"), [a - 7 for a in big_a])
         same("map_elements over the whole column of many row groups", by_id(got, "t"), [a * 3 - 1 for a in big_a])
+
+        # A column of nulls only: polars gives a null per row under
+        # skip_nulls=True, and tripled(None), -1000, under skip_nulls=False.
+        nulls_path = os.path.join(work, "nulls.parquet")
+        pq.write_table(pa.table({"id": pa.array([0, 1, 2], pa.int64()), "a": pa.array([None, None, None], pa.int64())}), nulls_path)
+        got = (
+            kpl.scan_parquet(nulls_path)
+            .with_columns(
+                kpl.col("a").map_elements(user.tripled, return_dtype="int64").alias("skip"),
+                kpl.col("a").map_elements(user.tripled, return_dtype="int64", skip_nulls=False).alias("call"),
+            )
+            .collect()
+            .to_arrow()
+        )
+        same("map_elements of nulls, skip_nulls=True", by_id(got, "skip"), [None, None, None])
+        same("map_elements of nulls, skip_nulls=False", by_id(got, "call"), [-1000, -1000, -1000])
+
+        # A function that raises fails the run, naming itself and its row.
+        try:
+            lf.with_columns(kpl.col("a").map_elements(user.boom).alias("x")).collect().to_arrow()
+        except komira.KomiraError as e:
+            text = str(e)
+        else:
+            raise AssertionError("a frame whose function raises ran")
+        want = "execute: UDF_RAISED: UDF 0 (user_pl_udfs:boom, komira/python) (ERR_RAISED): "
+        assert text.startswith(want), "boom is refused with {!r}, not {!r}...".format(text, want)
+        assert "ValueError: seven is refused" in text and "(row 3 of the batch)" in text, text
 
         # A call that is not a whole column is refused by the engine by name.
         refused("a call under +", under_plus, "LOWERING_UDF_UNSERVED")

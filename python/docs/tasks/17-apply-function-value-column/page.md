@@ -1,6 +1,6 @@
 # How do I apply a function to every value in a column?
 
-Write the function as an expression over the column: a built-in SQL function in `SELECT`, arithmetic and `.str` methods on a pandas-shaped Series, or expressions in `with_columns` on the polars-shaped frame. A Python function of your own runs through `Series.map(f)` on the pandas-shaped frame or `Expr.map_elements(f)` and `Expr.map_batches(f)` on the polars-shaped one, on the Linux wheels (newer than the PyPI release 0.1.1623); `Series.apply` is not available yet.
+Write the function as an expression over the column: a built-in SQL function in `SELECT`, arithmetic and `.str` methods on a pandas-shaped Series, or expressions in `with_columns` on the polars-shaped frame. A Python function of your own runs through `Series.map(f)` on the pandas-shaped frame or `Expr.map_elements(f)` and `Expr.map_batches(f, is_elementwise=True)` on the polars-shaped one, on the Linux wheels (newer than the PyPI release 0.1.1623); `Series.apply` is not available yet.
 
 The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
