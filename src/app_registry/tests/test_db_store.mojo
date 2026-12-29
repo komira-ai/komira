@@ -63,7 +63,6 @@ from db import (
     Uuid,
     from_hyphenated,
 )
-from db.blocking import db_blocking_execute, db_blocking_query
 from db_sqlite import SqliteDatabase
 
 from app_registry import (
@@ -375,8 +374,8 @@ def test_migrations_apply_once() raises:
     assert_equal(runner.run[Rt](reactor, registry_migrations(String("sqlite"))), 3)
     assert_equal(runner.run[Rt](reactor, registry_migrations(String("sqlite"))), 0)
     var db = runner^.into_db()
-    var rows = db_blocking_query(
-        db,
+    var rows = db.query[Rt](
+        reactor,
         String(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
             " AND name NOT LIKE '_komira_%' ORDER BY name"
@@ -461,7 +460,7 @@ def test_head_without_its_version() raises:
     ref reactor = rt.reactor()
     var store = _racing()
     _ = store.register[Rt](reactor, _id(1), _record("One."), _by(), T0)
-    _ = db_blocking_execute(store.database().inner, String("DELETE FROM app_registry_version"), List[DbValue]())
+    _ = store.database().inner.execute[Rt](reactor, String("DELETE FROM app_registry_version"), List[DbValue]())
     var codes = List[String]()
     var message = String()
     try:
@@ -489,7 +488,7 @@ def test_stored_record_that_does_not_parse() raises:
     ref reactor = rt.reactor()
     var store = _racing()
     _ = store.register[Rt](reactor, _id(1), _record("One."), _by(), T0)
-    _ = db_blocking_execute(store.database().inner, String("UPDATE app_registry_version SET record = '{}'"), List[DbValue]())
+    _ = store.database().inner.execute[Rt](reactor, String("UPDATE app_registry_version SET record = '{}'"), List[DbValue]())
     var message = String()
     try:
         _ = store.versions[Rt](reactor, _key(), 0, 10)
@@ -647,7 +646,7 @@ def test_into_database_keeps_every_version() raises:
     var v1 = store.register[Rt](reactor, _id(1), _record("One."), _by(), T0).envelope.copy()
     var v2 = store.update[Rt](reactor, 1, _record("Two."), _by(), T1).envelope.copy()
     var db = store^.into_database()
-    var rows = db_blocking_query(db, String("SELECT version FROM app_registry_version ORDER BY version"), List[DbValue]())
+    var rows = db.query[Rt](reactor, String("SELECT version FROM app_registry_version ORDER BY version"), List[DbValue]())
     assert_equal(rows.__len__(), 2)
     var again = DbRegistryStore[SqliteDatabase](db^)
     var history = again.versions[Rt](reactor, _key(), 0, 10).versions.copy()

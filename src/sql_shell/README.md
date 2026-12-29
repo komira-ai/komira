@@ -40,8 +40,9 @@ Every refusal is a `ShellRefusal`, whose `message` is the text libkomira's SQL c
   engine's text), `TABLE_ALREADY_EXISTS` for `CREATE TABLE` of a table the session holds,
   `COPY_PARTITION_BY_UNSERVED` for a `COPY` with `PARTITION_BY`, `COPY_CSV_OPTIONS_UNSERVED`
   for a `COPY` to CSV with options other than DuckDB's defaults, and the plan codec's
-  `PLAN_WIRE_UNSUPPORTED_*` refusal for a plan it cannot carry (a FROM-less `SELECT`, whose
-  relation is an in-memory row, is one). A `COPY` destination the engine refuses (a URL, CSV or
+  `PLAN_WIRE_UNSUPPORTED_*` refusal for a plan it cannot carry (a scan of a table registered
+  from memory, whose rows are live data, is one; a FROM-less `SELECT` is not, its one row being
+  a source the plan describes). A `COPY` destination the engine refuses (a URL, CSV or
   JSON with lz4) is refused at `bind` by libkomira, with the engine's text;
 - `optimize`, `lower`, `execute`: libkomira's message, unchanged.
 
@@ -156,13 +157,18 @@ var plan: ShellPlan = plan_statement(
 assert_equal(plan.writes, True)
 assert_equal(plan_envelope_from_bytes(plan.bytes.copy()).write_target.value().path, "stops.json")
 
+var literal: ShellPlan = plan_statement("SELECT 42 AS n", SqlCatalog(), ParquetFooters())
+assert_equal(literal.writes, False)
+var decoded = plan_envelope_from_bytes(literal.bytes.copy())
+assert_equal(decoded.take_plan().output_schema.field_name(0), "n")
+
 var why = String("")
 try:
-    _ = plan_statement("SELECT 42", SqlCatalog(), ParquetFooters())
+    _ = plan_statement("SELECT *", SqlCatalog(), ParquetFooters())
 except e:
     assert_equal(e.step, String(STEP_BIND))
     why = e.message
-assert_true(why.startswith("bind: PLAN_WIRE_UNSUPPORTED_SOURCE_IN_MEMORY: "))
+assert_true(why.startswith("bind: SQL bind error: * expression without FROM clause"))
 
 try:
     _ = SqlShell("no/such/libkomira.so")

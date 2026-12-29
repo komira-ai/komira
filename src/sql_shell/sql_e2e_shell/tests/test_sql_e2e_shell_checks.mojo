@@ -18,8 +18,7 @@ from sql_shell import SqlShell
 from sql_e2e import Corpus, Gap, Refusal, SqlCase
 from sql_e2e_shell import check_case_shell, check_corpus_shell, open_shell
 
-# One row read from a file: the shell answers it (a query with no FROM reads
-# a resident batch, which the shell refuses).
+# One row read from a file: the shell answers it.
 comptime _ONE = "-- one row\nSELECT 1 AS n FROM nulls LIMIT 1\n"
 comptime _TWO_IDS = "SELECT id FROM nulls WHERE id < 2 ORDER BY id ASC NULLS LAST"
 # One row from a resident twin: the shell refuses it.

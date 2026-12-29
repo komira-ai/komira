@@ -875,6 +875,23 @@ mojo_test(
   `mojo_bundle` ships `data` files mode 0644, so a shipped script is run
   through its interpreter (`bash <path>`), not executed directly.
 
+### Unix sockets on a Mac: `access = ["loopback"]`
+
+A macOS job of the farm has TCP and UDP on the Mac's loopback and no Unix
+socket: its sandbox refuses `bind(2)` of a socket path with EPERM. A library
+whose welded tests or README examples bind Unix sockets below their
+directory says `access = ["loopback"]` (`//src/http_server:http_server`,
+`//src/http_client:http_client`), the wording of buildrules'
+`blackbox_test`. Built for macOS, every action of that library then runs on
+the execution platform `komira//tools/build/platforms:darwin-arm64-loopback`:
+the macOS workers' set with the pairs of `[komira_re]
+darwin_arm64_loopback_properties` added, which ask the farm for Unix sockets
+below the job's directory ([access.bzl](access.bzl), and
+[the platforms README](../platforms/README.md#macos)). Built for Linux
+nothing changes. An unknown name is refused when the BUCK file loads; with
+remote execution and the key unset, the library fails analysis for macOS,
+naming the key.
+
 ## Compile refusals: mojo_compile_refusals
 
 ```python
