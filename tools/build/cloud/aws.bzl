@@ -579,8 +579,11 @@ def _aws_client_gen_impl(ctx):
     # The scan lists the package's files; the parts directory it reads itself.
     scan = ctx.actions.write(_ENV_SCAN_PATH, _env_scan_text(ctx, [f for f in files if f != _PARTS]))
 
-    # What the output pins by digest, for a test that holds the two equal.
-    pinned = {"model": ctx.attrs.model}
+    # What the output pins by digest, each at the name it is pinned by, for a test that holds
+    # the two equal. The model's is `<service>/<api version>`, the version its directory in
+    # botocore's layout names (`_service_of`).
+    model_dirs = ctx.attrs.model.short_path.split("/")[:-1]
+    pinned = {_service_of(ctx) + "/" + (model_dirs[-1] if model_dirs else "model"): ctx.attrs.model}
     if ctx.attrs.endpoint_rules:
         pinned |= {"endpoint-ruleset": ctx.attrs.endpoint_rules, "partitions": ctx.attrs.partitions}
     return [DefaultInfo(
