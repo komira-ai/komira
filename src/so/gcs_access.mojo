@@ -18,8 +18,8 @@
 # for the run (`StaticTokenSource`). A test hands in a fake factory instead
 # (`StoreConnectors.gcs`). The backend takes its runtime from its caller: a
 # session's GCS reads run on its engine, so its `RT` is the engine's
-# (`engine_runtime`'s `EngineRuntime`), and the factory hands it a reactor of
-# that runtime's sink.
+# (`sdk_exec`'s `EngineRuntime`), and the factory hands it a reactor of that
+# runtime's sink.
 #
 # No refusal here echoes the endpoint or the token, and `GcsAccess` is not
 # Writable. Nothing here reads the environment.
@@ -29,7 +29,6 @@ from std.sys.info import CompilationTarget
 
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
-from engine_runtime.engine_runtime_build import EngineRuntime
 from gcp_core import StaticTokenSource
 from http_client.client import HttpClientConfig
 from objectstore_gcs import (
@@ -43,6 +42,7 @@ from objectstore_gcs import (
     build_gcs_tls_connector,
 )
 from retry import SystemClock
+from sdk_exec.engine_context import EngineRuntime
 
 comptime _URL_REFUSED = "STORAGE_URL_REFUSED"
 """The code of a GCS endpoint refused by `GcsAccess.at`: the one the bindings
