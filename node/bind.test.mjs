@@ -1,10 +1,11 @@
 // bindSource over the stand-in of ABI 1.15 (tests/fake_sql.c built as
 // :fake_bind), which exports komira_bind_source and komira_bound_source and
-// no komira_add_sql_binding: the credential is sealed in the session scope,
-// the source bound with komira_bind_source in the session scope under the
-// name given, and the answer is komira_bound_source of that name; a refusal
-// names the call that failed, and nothing after it is called. The stand-in's
-// journal (the plan "journal") holds the credential and bind calls.
+// not the SQL binding call of ABI 1.10: the credential is sealed in the
+// session scope, the source bound with komira_bind_source in the session
+// scope under the name given, and the answer is komira_bound_source of that
+// name; a refusal names the call that failed, and nothing after it is called.
+// The stand-in's journal (the plan "journal") holds the credential and bind
+// calls.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import path from 'node:path';

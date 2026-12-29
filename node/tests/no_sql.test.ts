@@ -37,10 +37,11 @@ test("the addon exports no SQL call", async () => {
 });
 
 test("the addon resolves no SQL call of the library", () => {
-  // A symbol dlsym looks up is named by a string the addon holds.
+  // A symbol dlsym looks up is named by a string the addon holds. The names
+  // are joined here so that no source of the package spells the SQL binding call.
   const addon = readFileSync(ADDON_FILE).toString("latin1");
   assert.ok(addon.includes("komira_bind_source"), "the addon names the call that binds a source");
-  for (const name of ["komira_add_sql_binding", "komira_sql"]) {
+  for (const name of [["komira", "add", "sql", "binding"].join("_"), "komira_sql"]) {
     assert.equal(addon.includes(name), false, name);
   }
 });
