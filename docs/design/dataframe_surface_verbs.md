@@ -933,7 +933,7 @@ polars-shaped (`kpl`):
 
 Plan: a boolean `WireUdfApply` in a FILTER.
 
-Engine today: refused at lower: `s.map(f)` builds the call (`udf_map`), and lowering refuses a call in a predicate (`LOWERING_UDF_UNSERVED`) and a filter of the UDF kind (`LOWERING_UNCUTTABLE_NODE`).
+Engine today: refused at lower: `s.map(f)` and `expr.map_elements(f)` build the call (`udf_map`), and lowering refuses a call in a predicate (`LOWERING_UDF_UNSERVED`) and a filter of the UDF kind (`LOWERING_UNCUTTABLE_NODE`).
 
 pandas-shaped (`km`):
 
@@ -941,13 +941,13 @@ pandas-shaped (`km`):
 
 polars-shaped (`kpl`):
 
-- `lf.filter(expr.map_elements(f, return_dtype="bool"))` (not built)
+- `lf.filter(expr.map_elements(f, return_dtype="bool"))`
 
 ### `udf_map`
 
 Plan: a `UdfRef` called by `WireUdfApply`.
 
-Engine today: cut for `s.map(f)`, whose call `df.assign(name=s.map(f))` makes a whole column (python/komira/_series_map.py); the other spellings are not built. libkomira's plan entry runs an envelope that carries `UdfRef` entries (`SCALAR` or `MAP_BATCHES_COLUMN`) when the session holds a UDF runtime (`komira_udf_runtime_set`) and refuses it with `OPTIMIZED_ENV_RUNTIME_MISSING` at step `bind` when it holds none. Lowering cuts a call that is a whole projection column (`OP_UDF_APPLY`, which the pipeline serves) and refuses one inside a larger expression (`LOWERING_UDF_UNSERVED`).
+Engine today: cut for `s.map(f)`, whose call `df.assign(name=s.map(f))` makes a whole column (python/komira/_series_map.py), and for `expr.map_elements(f)` and `expr.map_batches(f, is_elementwise=True)` as a whole column of `with_columns` or `select` (python/komira/pl/_map.py; `map_batches` without `is_elementwise=True`, which polars calls with the whole column, is refused by name, since the engine calls the function per batch); the other spellings are not built. libkomira's plan entry runs an envelope that carries `UdfRef` entries (`SCALAR` or `MAP_BATCHES_COLUMN`) when the session holds a UDF runtime (`komira_udf_runtime_set`) and refuses it with `OPTIMIZED_ENV_RUNTIME_MISSING` at step `bind` when it holds none. Lowering cuts a call that is a whole projection column (`OP_UDF_APPLY`, which the pipeline serves) and refuses one inside a larger expression (`LOWERING_UDF_UNSERVED`).
 
 pandas-shaped (`km`):
 
@@ -957,8 +957,8 @@ pandas-shaped (`km`):
 
 polars-shaped (`kpl`):
 
-- `expr.map_batches(f, return_dtype=...)` (not built)
-- `expr.map_elements(f, return_dtype=...)` (not built)
+- `expr.map_batches(f, return_dtype=..., is_elementwise=True)`
+- `expr.map_elements(f, return_dtype=...)`
 
 ### `union`
 

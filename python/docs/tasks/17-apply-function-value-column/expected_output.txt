@@ -1,2 +1,3 @@
 [{'name': 'ana', 'price': 10.5, 'qty': 4, 'shout': 'ANA', 'double_price': 21.0}, {'name': 'bo', 'price': 3.25, 'qty': 9, 'shout': 'BO', 'double_price': 6.5}, {'name': 'cy', 'price': 8.0, 'qty': 16, 'shout': 'CY', 'double_price': 16.0}]
 [{'name': 'ana', 'price': 10.5, 'qty': 4, 'shout': 'ANA', 'double_price': 21.0}, {'name': 'bo', 'price': 3.25, 'qty': 9, 'shout': 'BO', 'double_price': 6.5}, {'name': 'cy', 'price': 8.0, 'qty': 16, 'shout': 'CY', 'double_price': 16.0}]
+['name', 'price', 'qty', 'with_tax'] double
