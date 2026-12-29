@@ -567,6 +567,7 @@ The tests of this package:
 | `test_plan_cache_full_sink_hash` | `compose_full_cache_key` | none fits | 5 / 5 | stays: internal function |
 | `test_plan_validation_gate_direct` | `plan_validation_outcome`, `validate_plan_at_entry` | none fits | 7 / 27 | stays: internal functions on hand-built plans |
 | `test_plan_validation_routes_ledger` | `plan_validation_routes`, `ledger_self_check`, `scan_binding_gate_wiring` | none fits | 18 / 34 | stays: internal ledger |
+| `test_register_iceberg_on_a_runtime_thread` | `register_iceberg_table` on a thread marked as driving a runtime | none fits | 1 / 3 | stays: Iceberg registration, and the mark of the calling thread |
 | `test_resolved_cache_lru_eviction_stress` | `PlanCompileCache` | none fits | 2 / 8 | stays: internal cache |
 | `test_resolved_cache_pin_count` | `PlanCompileCache` | none fits | 3 / 10 | stays: internal cache |
 | `test_run_control` | `run_sql`, `run_sql_with`, `RunControl` | `komira_plan_stream_run`, `komira_run_*` | 8 / 33 | moves in part (its queries have no FROM and need one). Stay: `test_a_fresh_control_is_not_cancelled_and_counts_nothing`, `test_a_cancel_is_one_way_and_shared`, `test_a_cancel_through_a_share_reaches_the_original` (`RunControl` itself); `test_run_sql_with_is_cancelled_the_same_way` (`run_sql_with`) |
