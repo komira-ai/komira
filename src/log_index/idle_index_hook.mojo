@@ -115,7 +115,7 @@ comptime DRAIN_CAP: Int = 24
 # -----------------------------------------------------------------------------
 # IdleIndexContext[Storage, engine_origin] — the concrete parametric context the
 # hook body names (the thing the worker cannot name). Held in a long-lived raw
-# home owned by the caller of the install.
+# home owned by the caller of the factory.
 # -----------------------------------------------------------------------------
 
 
@@ -278,12 +278,12 @@ struct IdleIndexContext[
 
 
 # -----------------------------------------------------------------------------
-# InstalledIndexHook — the install return, and the thing that keeps the engine
+# InstalledIndexHook — the factory's return, and the thing that keeps the engine
 # alive.
 # -----------------------------------------------------------------------------
 #
 # `ErasedHook` is plain data and carries no origin; that is the point of it, it
-# is the type-erasure boundary the worker can name. If the install returned a
+# is the type-erasure boundary the worker can name. If the factory returned a
 # bare `ErasedHook`, no live value in the caller's frame would have a type that
 # mentions `engine_origin`, and the compiler's as-soon-as-possible destruction
 # would end the engine's life at its last direct use (the emit), before the hook
@@ -291,7 +291,7 @@ struct IdleIndexContext[
 # (what that looks like: a freed block reads as an engine with zero workers and
 # partly valid rings, and which record goes bad depends on allocator traffic).
 #
-# The fix is a type, not a convention. The install returns THIS struct, whose
+# The fix is a type, not a convention. The factory returns THIS struct, whose
 # type mentions `engine_origin`, so the borrow the hook holds is a borrow the
 # compiler can see. Every use of the returned value (the fire in between, the
 # flush, the drop) extends the engine's life past that point.
@@ -306,7 +306,7 @@ struct IdleIndexContext[
 # do not return the bare `ErasedHook`.
 #
 # The field is not redundant with the `MutCarriedHandle` inside
-# `IdleIndexContext`: that one is consumed into the erased home at install and
+# `IdleIndexContext`: that one is consumed into the erased home by the factory and
 # vanishes from the caller's type environment, which is the hole this struct
 # closes.
 #
@@ -319,8 +319,9 @@ struct InstalledIndexHook[
     Storage: CloneableConditionalWriteStore,
     engine_origin: Origin[mut=True],
 ](Movable, Copyable, Deinitable):
-    """The install return: the `ErasedHook` plus the engine borrow that makes
-    the hook's lifetime dependency visible to the compiler."""
+    """The factory's return: the `ErasedHook` the caller installs, plus the
+    engine borrow that makes the hook's lifetime dependency visible to the
+    compiler."""
 
     var hook: ErasedHook
     # The keepalive. Never dereferenced; the fire path reaches the engine through

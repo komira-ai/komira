@@ -799,7 +799,7 @@ change, or must stay off the new runtime, before a service uses it there.
 | The `BlockingRuntime` per call or per client (for example `src/db/blocking.mojo`, `src/aws_core/aws_send.mojo`, `src/gcp_core/token_http.mojo`, `src/http_auth/jwks_fetch.mojo`) | The call parks its own thread, and the library picks its own runtime. | Until its step in the order of work (step 15), the call runs on the blocking pool, whose threads are not marked, so `NestedRuntimeError` does not fire there. Then it takes the reactor handle from its caller. On the engine (`PerCoreAsyncRuntime`) there is no blocking pool: an S3 read builds the `aws_core` transport, and with it the `BlockingRuntime`, on the worker itself (`src/objectstore_s3/s3_fs.mojo`, `_ensure_stores`), and a Postgres scan starts one there too (`src/db_source_postgres/postgres_scan_kind.mojo`). So the engine's workers are not marked until the steps for `aws_core` and `db_source_postgres`. |
 | `src/async_rt/runtime/worker.mojo`, `Worker._ready_cache`; `src/async_rt/runtime/morsel_step_driver.mojo`; `src/async_rt/runtime/parked_morsel_slab.mojo` | A completion is routed only to the worker that owns the reactor. | Not used. The registration table replaces them. |
 | `src/async_rt/runtime/task_context.mojo`, `TaskContext` | A task holds its worker's address and its reactor's address. | Not allowed in a stealable task. |
-| `src/azure_blob/azure_fs.mojo`, `src/gcp_firestore/firestore_watch_source.mojo`, `src/http_client/response_body.mojo`, `src/log_index/idle_index_hook.mojo`, `src/objectstore_gcs/grpc_backend.mojo` | Name `PerCoreAsyncRuntime` in library code. | Made generic over `[RT: Runtime]` (step 14). |
+| `src/azure_blob/azure_fs.mojo`, `src/gcp_firestore/firestore_watch_source.mojo`, `src/http_client/response_body.mojo`, `src/objectstore_gcs/grpc_backend.mojo` | Name `PerCoreAsyncRuntime` in library code. | Made generic over `[RT: Runtime]` (step 14). |
 | `src/async_rt/runtime/runtime.mojo`, `PerCoreAsyncRuntime.poll_completions` | Workers 0 and 1 are "independent async universes", and two threads must not drive one worker. | No change; the new runtime does not share this. |
 | `src/async_rt/runtime/runtime_trait.mojo`, the docstrings of `MODEL_*` and `Runtime` | They say the client branches on the model and sizes pools by `worker_count()`. | Corrected with the conformer (step 4). |
 
@@ -910,7 +910,9 @@ Each step is one pull request in this repository. Each lists its first tests fro
     `test_blocking_runtime_on_a_worker_thread_raises_nested_runtime_error`.
 14. **One step per library that names `PerCoreAsyncRuntime`:** `azure_blob`, `gcp_firestore`,
     `http_client`, `log_index`, `objectstore_gcs`. Each becomes generic over `[RT: Runtime]` and
-    removes its row from the known-uses file.
+    removes its row from the known-uses file. `log_index` takes no runtime at all: the idle-hook
+    slot is a member of `PerCoreAsyncRuntime`, not of the trait, so `make_native_index_idle_hook`
+    builds the hook and its caller installs it on the runtime it built.
     Tests: each package's existing tests, run with the runtime the test passes in.
 15. **One step per library that starts a private `BlockingRuntime`:** `apns`, `aws_core`,
     `broker_coordinator`, `db`, `db_postgres`, `gcp_core`, `gcp_fcm`, `gcp_firestore`,
