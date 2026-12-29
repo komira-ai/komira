@@ -49,13 +49,29 @@
 #       `apns`, and not `fcm`, `webpush`, `wns`, `APNS` or the empty name.
 #   test_system_clock_reads_the_wall_clock
 #       `SystemApnsClock` reads between two reads of `clock.now_unix_ms`.
+#   test_send_from_a_work_stealing_task
+#       a task on `WorkStealingRuntime`, on a worker thread (one marked as
+#       driving a runtime), builds a provider and sends one wake: the task
+#       finishes with ACCEPTED, not `NestedRuntimeError`, and the fake gets
+#       the one request.
 # =============================================================================
 
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_false, assert_true
 
 from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.nested_runtime import thread_drives_runtime
 from async_rt.runtime.runtime_trait import Runtime
+from async_rt.work_stealing.runtime import (
+    WorkStealingConfig,
+    WorkStealingRuntime,
+)
+from async_rt.work_stealing.step_io import StepIo
+from async_rt.work_stealing.task_cell import (
+    OUTCOME_DONE,
+    StealableTask,
+    TaskStep,
+)
 from clock import now_unix_ms
 from crypto.ecdsa_p256 import ecdsa_p256_verify
 from encoding import base64_url_decode_nopad, hex_decode, pem_encode
@@ -575,6 +591,102 @@ def test_system_clock_reads_the_wall_clock() raises:
     assert_true(before <= read and read <= after)
 
 
+# -----------------------------------------------------------------------------
+# A send from a task on the work-stealing runtime.
+# -----------------------------------------------------------------------------
+
+
+def _send_one_wake(port: UInt16) raises -> DeliveryOutcome:
+    """Build a provider for the fake APNs on `port` and send one wake to the
+    token it accepts."""
+    var provider = _Provider(
+        _http(),
+        _key(),
+        String(_TOPIC),
+        ApnsEndpoint.loopback_plaintext(port),
+        _MovableClock(_T),
+    )
+    return provider.send_one(
+        _apns(String("aa01")), String("evt-0004"), String("job.failed")
+    )
+
+
+struct _WorkerSend(StealableTask):
+    """A task whose one step sends one wake (`_send_one_wake`) on the worker
+    that runs it, and finishes with the outcome's name. A step on a thread
+    not marked as driving a runtime fails instead, so the test cannot pass
+    off a worker."""
+
+    comptime Output = String
+
+    var port: UInt16
+
+    def __init__(out self, port: UInt16):
+        self.port = port
+
+    def step(mut self, mut io: StepIo) -> TaskStep[String]:
+        if not thread_drives_runtime():
+            return TaskStep[String].error(
+                String("the step ran on a thread that drives no runtime")
+            )
+        try:
+            return TaskStep[String].done(_send_one_wake(self.port).name())
+        except e:
+            return TaskStep[String].error(String(e))
+
+
+struct _WorkerLeg(ClientLeg):
+    var port: UInt16
+    var kind: UInt8
+    var message: String
+    var value: String
+
+    def __init__(out self, port: UInt16):
+        self.port = port
+        self.kind = UInt8(255)
+        self.message = String()
+        self.value = String()
+
+    def run(mut self) raises:
+        var rt = WorkStealingRuntime[_WorkerSend](
+            WorkStealingConfig(
+                blocking_queue=1,
+                blocking_threads=1,
+                max_registrations=4,
+                max_tasks=1,
+                worker_threads=Optional[Int](1),
+            )
+        )
+        var outcome = rt.spawn(_WorkerSend(self.port))^.join()
+        self.kind = outcome.kind()
+        self.message = outcome.message()
+        if self.kind == OUTCOME_DONE:
+            self.value = outcome.take_value()
+        _ = rt^
+
+
+def test_send_from_a_work_stealing_task() raises:
+    var router = Router()
+    router.add(HttpMethod.post(), "/", 0)
+    var server = HttpServer(
+        config=HttpServerConfig.default_ephemeral(), router=router^
+    )
+    var port = server.local_port()
+    var loop = DispatchServeLoop(server^, _FakeApns())
+    var leg = _WorkerLeg(port)
+    serve_while(loop, leg)
+
+    assert_equal(leg.message, "", "the task's error")
+    assert_equal(Int(leg.kind), Int(OUTCOME_DONE), "the task's outcome")
+    assert_equal(leg.value, "accepted")
+    ref fake = loop.dispatcher
+    assert_equal(len(fake.paths), 1, "requests the fake received")
+    assert_equal(fake.paths[0], "/3/device/aa01")
+    assert_equal(
+        fake.bodies[0], apns_wake_json(String("evt-0004"), String("job.failed"))
+    )
+
+
 def main() raises:
     test_serves_only_apns()
     print("PASS serves only apns")
@@ -584,3 +696,5 @@ def main() raises:
     print("PASS configuration refusals")
     test_send_over_loopback()
     print("PASS send over loopback")
+    test_send_from_a_work_stealing_task()
+    print("PASS send from a work-stealing task")
