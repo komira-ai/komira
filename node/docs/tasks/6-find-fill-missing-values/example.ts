@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, lit, scanCsv, when, type Result } from "@komira-ai/komira";
 
 // A small CSV file: an empty field reads as NULL.
 writeFileSync("readings.csv", "id,city,score,qty\n1,Oslo,12.5,3\n2,,8.0,\n3,Lima,,\n4,Rome,,\n");
@@ -16,31 +16,39 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+const readings = scanCsv("readings.csv");
 
-// IS NULL finds the rows with a missing value.
-await print(await s.sql(
-  "SELECT id FROM read_csv('readings.csv') WHERE score IS NULL ORDER BY id",
-));
+// isNull finds the rows with a missing value.
+await print(await readings.filter(col("score").isNull()).select("id").sort("id").collect());
 
-// count(*) less count(column) counts the missing values of each column.
-await print(await s.sql(
-  "SELECT count(*) - count(city) AS city_missing," +
-    " count(*) - count(score) AS score_missing," +
-    " count(*) - count(qty) AS qty_missing FROM read_csv('readings.csv')",
-));
+// Summing isNull counts the missing values of each column.
+await print(
+  await readings
+    .select(
+      col("city").isNull().sum().alias("city_missing"),
+      col("score").isNull().sum().alias("score_missing"),
+      col("qty").isNull().sum().alias("qty_missing"),
+    )
+    .collect(),
+);
 
-// COALESCE puts a value where one is missing.
-await print(await s.sql(
-  "SELECT id, COALESCE(city, 'unknown') AS city," +
-    " COALESCE(score, 0) AS score, COALESCE(qty, 0) AS qty" +
-    " FROM read_csv('readings.csv') ORDER BY id",
-));
+// fillNull puts a value where one is missing.
+await print(
+  await readings
+    .select(
+      "id",
+      col("city").fillNull("unknown").alias("city"),
+      col("score").fillNull(0).alias("score"),
+      col("qty").fillNull(0).alias("qty"),
+    )
+    .sort("id")
+    .collect(),
+);
 
 // A column that says whether a value is present.
-await print(await s.sql(
-  "SELECT id, CASE WHEN score IS NULL THEN 'no' ELSE 'yes' END AS has_score" +
-    " FROM read_csv('readings.csv') ORDER BY id",
-));
-
-s.close();
+await print(
+  await readings
+    .select("id", when(col("score").isNull()).then(lit("no")).otherwise(lit("yes")).alias("has_score"))
+    .sort("id")
+    .collect(),
+);

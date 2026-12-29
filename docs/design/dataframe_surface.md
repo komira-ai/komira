@@ -195,10 +195,11 @@ The frames are immutable, except for one pandas idiom:
     by `AGG_UDF`.
   - The verbs are the libraries' own (`map_elements`, `map_batches`, `Series.map`, `DataFrame.apply`)
     and are in the verb tables.
-  - The capture of a user function (`komira._capture`), its `UdfRef` in the plan (`komira._plan`) and
-    the worker runtime (`komira._udf`) are built privately, and no query runs a UDF yet. Until the
-    public frames and the plan entry reach them, each of these verbs raises `UnsupportedOperation`
-    naming the verb.
+  - The capture of a user function (`komira._capture`, whose decorator is public as `komira.udf`),
+    its `UdfRef` in the plan (`komira._plan`) and the worker runtime (`komira._udf`) are built, and
+    the plan door runs a `SCALAR` or `MAP_BATCHES_COLUMN` call that is a whole projection column.
+    The pandas skin's `Series.map(f)` builds that call; the verbs not built yet raise
+    `AttributeError`, as every spelling marked not built does.
   - The UDF verbs' `return_dtype` and null mode are the UDF design's.
 
 ### 4. Readers, sessions and in-memory data

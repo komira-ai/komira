@@ -1,5 +1,5 @@
 # =============================================================================
-# DECIMAL column `fb` vs literal comparisons through run_sql, against DuckDB
+# DECIMAL column `fb` vs literal comparisons through libkomira, against DuckDB
 # =============================================================================
 #
 # Column fb is DECIMAL(18, 2) against DOUBLE literals: DuckDB converts a stored value past 2^53 in two parts, so 90071992547409.93 (unscaled 2^53 + 1) compares as 90071992547409.9375.
@@ -22,7 +22,7 @@
 
 from std.testing import TestSuite
 
-from komira_decimal_compare_conformance.checks import check_compare_column
+from decimal_compare_linked.checks import check_compare_column
 
 
 def test_column_fb_matches_duckdb() raises:

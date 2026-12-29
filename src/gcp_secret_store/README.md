@@ -41,28 +41,30 @@ and a handle the grammar refuses is not quoted.
 
 Handles, the version a resolve reads, and what the grammar refuses:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_raises, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_raises, assert_true
 from gcp_secret_store import GCP_VERSION_LATEST, GcpSecretRef, crc32c, parse_gcp_secret_ref
 
-var secret: GcpSecretRef = parse_gcp_secret_ref("projects/demo-project/secrets/smtp")
-assert_true(not secret.names_version())
-assert_equal(secret.secret_name(), "projects/demo-project/secrets/smtp")
-assert_equal(secret.version_name(), "projects/demo-project/secrets/smtp/versions/" + GCP_VERSION_LATEST)
 
-var regional = parse_gcp_secret_ref("projects/demo-project/locations/us-central1/secrets/smtp/versions/3")
-assert_true(regional.is_regional())
-assert_equal(regional.parent(), "projects/demo-project/locations/us-central1")
+def main() raises:
+    var secret: GcpSecretRef = parse_gcp_secret_ref("projects/demo-project/secrets/smtp")
+    assert_true(not secret.names_version())
+    assert_equal(secret.secret_name(), "projects/demo-project/secrets/smtp")
+    assert_equal(secret.version_name(), "projects/demo-project/secrets/smtp/versions/" + GCP_VERSION_LATEST)
 
-var aliased = parse_gcp_secret_ref("projects/demo-project/secrets/smtp/versions/prod")
-assert_equal(aliased.version, "prod")
+    var regional = parse_gcp_secret_ref("projects/demo-project/locations/us-central1/secrets/smtp/versions/3")
+    assert_true(regional.is_regional())
+    assert_equal(regional.parent(), "projects/demo-project/locations/us-central1")
 
-with assert_raises(contains="neither 'latest', a version number nor a version alias"):
-    _ = parse_gcp_secret_ref("projects/demo-project/secrets/smtp/versions/03")
-with assert_raises(contains="secret id is not 1 to 255"):
-    _ = parse_gcp_secret_ref('projects/demo-project/secrets/{"password":"hunter2"}')
+    var aliased = parse_gcp_secret_ref("projects/demo-project/secrets/smtp/versions/prod")
+    assert_equal(aliased.version, "prod")
 
-assert_equal(Int(crc32c("123456789".as_bytes())), 0xE3069283)
+    with assert_raises(contains="neither 'latest', a version number nor a version alias"):
+        _ = parse_gcp_secret_ref("projects/demo-project/secrets/smtp/versions/03")
+    with assert_raises(contains="secret id is not 1 to 255"):
+        _ = parse_gcp_secret_ref('projects/demo-project/secrets/{"password":"hunter2"}')
+
+    assert_equal(Int(crc32c("123456789".as_bytes())), 0xE3069283)
 ```
 
 A store. Its client answers from a scripted connector, one canned answer;
@@ -70,15 +72,17 @@ an application passes a `TlsConnector` and a token source such as
 `gcp_core`'s Application Default Credentials, and the store owns its
 client:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_raises -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_raises
 from gcp_core import StaticTokenSource
 from gcp_secret_store import GcpSecretManagerStore
 from gcp_secretmanager.service import SecretManagerServiceClient
 from http_client.client import HttpClient
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 
+
 comptime Client = SecretManagerServiceClient[ScriptedConnector, StaticTokenSource]
+
 
 def _answering(body: String) raises -> Client:
     var http = (
@@ -96,19 +100,21 @@ def _answering(body: String) raises -> Client:
     client.set_rest_host("localhost")
     return client^
 
-var store = GcpSecretManagerStore(_answering(
-    '{"name":"projects/000000000000/secrets/smtp/versions/3",'
-    + '"payload":{"data":"aHVudGVyMg==","dataCrc32c":"1736498283"}}'
-))
-var value = store.resolve("projects/demo-project/secrets/smtp")
-assert_equal(value.len(), 7)
-assert_equal(String(value), "SecretValue(<redacted:7B>)")
 
-var unchecked = GcpSecretManagerStore(_answering(
-    '{"name":"projects/000000000000/secrets/smtp/versions/3","payload":{"data":"aHVudGVyMg=="}}'
-))
-with assert_raises(contains="the answer carries no dataCrc32c"):
-    _ = unchecked.resolve("projects/demo-project/secrets/smtp")
+def main() raises:
+    var store = GcpSecretManagerStore(_answering(
+        '{"name":"projects/000000000000/secrets/smtp/versions/3",'
+        + '"payload":{"data":"aHVudGVyMg==","dataCrc32c":"1736498283"}}'
+    ))
+    var value = store.resolve("projects/demo-project/secrets/smtp")
+    assert_equal(value.len(), 7)
+    assert_equal(String(value), "SecretValue(<redacted:7B>)")
+
+    var unchecked = GcpSecretManagerStore(_answering(
+        '{"name":"projects/000000000000/secrets/smtp/versions/3","payload":{"data":"aHVudGVyMg=="}}'
+    ))
+    with assert_raises(contains="the answer carries no dataCrc32c"):
+        _ = unchecked.resolve("projects/demo-project/secrets/smtp")
 ```
 
 ## Tests

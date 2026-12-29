@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, len, scanCsv, type Result } from "@komira-ai/komira";
 
 // Order 6 has no amount: its field is empty, which reads as NULL.
 writeFileSync(
@@ -19,37 +19,23 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+const orders = scanCsv("orders.csv");
 
-// count(*) counts the rows of each GROUP BY key. Sort by the count, and
+// groupBy(key).len(name) counts the rows of each key. Sort by the count, and
 // break its ties by the key.
-await print(await s.sql(
-  "SELECT region, count(*) AS orders FROM read_csv('orders.csv')" +
-    " GROUP BY region ORDER BY orders DESC, region",
-));
+await print(await orders.groupBy("region").len("orders").sort(["orders", "region"], [true, false]).collect());
 
-// The two biggest groups: LIMIT after the sort.
-await print(await s.sql(
-  "SELECT region, count(*) AS orders FROM read_csv('orders.csv')" +
-    " GROUP BY region ORDER BY orders DESC, region LIMIT 2",
-));
+// The two biggest groups: head after the sort.
+await print(await orders.groupBy("region").len("orders").sort(["orders", "region"], [true, false]).head(2).collect());
 
 // Two keys: one row per pair that occurs.
-await print(await s.sql(
-  "SELECT region, customer, count(*) AS orders FROM read_csv('orders.csv')" +
-    " GROUP BY region, customer ORDER BY region, customer",
-));
+await print(await orders.groupBy(["region", "customer"]).len("orders").sort(["region", "customer"]).collect());
 
-// count(amount) counts the values that are not NULL; count(*) counts rows.
-await print(await s.sql(
-  "SELECT region, count(*) AS orders, count(amount) AS with_amount FROM read_csv('orders.csv')" +
-    " GROUP BY region ORDER BY region",
-));
+// count() of a column counts the values that are not NULL; len() counts rows.
+await print(await orders.groupBy("region").agg(
+  len().alias("orders"),
+  col("amount").count().alias("with_amount"),
+).sort("region").collect());
 
-// HAVING keeps the groups whose count passes a test.
-await print(await s.sql(
-  "SELECT region, count(*) AS orders FROM read_csv('orders.csv')" +
-    " GROUP BY region HAVING count(*) > 1 ORDER BY region",
-));
-
-s.close();
+// filter on the counted frame keeps the groups whose count passes a test.
+await print(await orders.groupBy("region").len("orders").filter(col("orders").gt(1)).sort("region").collect());

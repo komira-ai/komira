@@ -147,7 +147,7 @@ mojo_library(
 )
 
 # The six pyarrow-written ORC files, for the SQL end-to-end test of read_orc,
-# which reads them by value through run_sql, and for Python's read_orc test.
+# which reads them by value through libkomira, and for Python's read_orc test.
 [export_file(
     name = "tests/fixtures/orc/" + f,
     visibility = [

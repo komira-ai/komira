@@ -8,6 +8,7 @@ load(
     "SCM_GROUNDING",
     "SCM_MATRIX",
     "SCM_NOT_CAPABILITIES",
+    "SCM_PACKAGES",
     "SCM_ROOT",
     "SCM_SURFACES",
     "scm_set",
@@ -71,6 +72,36 @@ load(
         ("floor", None, None, None, None, SCM_FLOOR + 1),
         # No surface: the lint checks nothing, so it fails.
         ("empty", [], None, None, [], 0),
+    ]
+]
+
+# A surface given a package (`packages`, SCM_PACKAGES: polars is given
+# pandas_e2e): a polars row naming a target of polars_e2e, the default
+# package, is refused; a pandas row naming a target of polars_e2e is refused
+# too, since the default still holds for a surface the dict does not name;
+# and a key that is no surface is refused. Each is one finding, analysed by
+# //tools/build/selftest:analysis_refusals_lint.
+[
+    surface_capability_matrix(
+        name = name,
+        capabilities = SCM_CAPABILITIES,
+        files = SCM_FILES,
+        floor = SCM_FLOOR,
+        grounding = SCM_GROUNDING,
+        not_capabilities = SCM_NOT_CAPABILITIES,
+        packages = packages,
+        root = SCM_ROOT,
+        rows = rows,
+        surfaces = SCM_SURFACES,
+    )
+    for name, packages, rows in [
+        ("given_package_default_refused", SCM_PACKAGES, SCM_MATRIX),
+        (
+            "given_package_leaves_other_surfaces",
+            SCM_PACKAGES,
+            scm_set(scm_set(SCM_MATRIX, "polars", "filter", E2E + "pandas_e2e:test_filter"), "pandas", "errors", E2E + "polars_e2e:test_filter"),
+        ),
+        ("given_package_not_a_surface", {"spark": SCM_ROOT + "/tests/e2e/pandas_e2e"}, SCM_MATRIX),
     ]
 ]
 

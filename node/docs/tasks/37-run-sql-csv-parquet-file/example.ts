@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, len, scanCsv, scanParquet, type Result } from "@komira-ai/komira";
 
 // A CSV file to query.
 writeFileSync("sales.csv", "id,region,amount\n1,east,120\n2,west,80\n3,east,45\n4,north,200\n5,west,150\n");
@@ -16,37 +16,37 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+// A Parquet file to query, written from a frame of a small CSV file: the
+// write resolves with the number of rows it wrote.
+writeFileSync("targets.csv", "region,target\neast,100\nwest,100\nnorth,150\n");
+console.log("Count");
+console.log(await scanCsv("targets.csv").sinkParquet("targets.parquet"));
 
-// A Parquet file to query, made by COPY over a query of literal rows.
-await print(await s.sql(
-  "COPY (SELECT 'east' AS region, 100 AS target" +
-    " UNION ALL SELECT 'west', 100 UNION ALL SELECT 'north', 150)" +
-    " TO 'targets.parquet' (FORMAT parquet)",
-));
+// scanCsv reads a CSV file as a frame; group it by region and name the
+// aggregates.
+const sales = scanCsv("sales.csv");
+await print(
+  await sales
+    .groupBy("region")
+    .agg(len().alias("orders"), col("amount").min().alias("smallest"), col("amount").max().alias("biggest"))
+    .sort("region")
+    .collect(),
+);
 
-// The file's name in FROM: the reader is chosen by its extension.
-await print(await s.sql(
-  "SELECT region, count(*) AS orders, min(amount) AS smallest, max(amount) AS biggest" +
-    " FROM 'sales.csv' GROUP BY region ORDER BY region",
-));
+// scanParquet reads a Parquet file as a frame.
+const targets = scanParquet("targets.parquet");
+await print(await targets.sort("region").collect());
 
-// read_parquet and read_csv name the reader.
-await print(await s.sql("SELECT * FROM read_parquet('targets.parquet') ORDER BY region"));
+// Two files join as two frames: join on the key, then keep the rows over
+// their region's target.
+await print(
+  await sales
+    .join(targets, { on: "region", how: "inner" })
+    .filter(col("amount").gt(col("target")))
+    .select("id", "region", "amount", "target")
+    .sort("id")
+    .collect(),
+);
 
-// registerParquet registers a Parquet file as a table, by a name of your
-// choosing; join it with a CSV file read in the query.
-await s.registerParquet("targets", "targets.parquet");
-await print(await s.sql(
-  "SELECT s.id AS id, s.region AS region, s.amount AS amount, t.target AS target" +
-    " FROM read_csv('sales.csv') AS s JOIN targets AS t ON s.region = t.region" +
-    " WHERE s.amount > t.target ORDER BY s.id",
-));
-
-// A table that is no file: WITH names a query, and the next query reads it.
-await print(await s.sql(
-  "WITH big AS (SELECT id, amount FROM 'sales.csv' WHERE amount > 100)" +
-    " SELECT id, amount FROM big ORDER BY id",
-));
-
-s.close();
+// A frame is a query you can keep building on: filter it, then select from it.
+await print(await sales.filter(col("amount").gt(100)).select("id", "amount").sort("id").collect());

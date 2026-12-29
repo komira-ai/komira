@@ -7,6 +7,13 @@ name the same set); for a `row` only, a static scan of the function's bytecode
 for `r.name` and `r["name"]` reads of the row parameter. A function whose reads
 are not bounded by one of these is refused: the set never defaults to every
 column. The result ascends by UTF-8 bytes.
+
+A `row` function's declared set is checked against the same scan: when the
+scan bounds the reads and finds a column the set leaves out, the function is
+refused with `UDF_FIELD_NOT_DECLARED`, the code the worker gives such a read
+(udf_python_worker.md section 6.1), here on the user's machine before any
+plan is built. A scan that cannot bound the reads leaves the declared set as
+it is.
 """
 
 from __future__ import annotations
@@ -99,8 +106,27 @@ def refuse_row_types(name: str, kind: str, hints: dict) -> None:
             )
 
 
+def check_declared_reads(name: str, code, declared) -> None:
+    """Refuses the row function `name` (its code object `code`) when the scan
+    of its reads proves it reads a column the declared read set `declared`
+    leaves out. A scan that cannot bound the reads proves nothing, and the
+    declared set stands."""
+    names, problem = scan_row(code)
+    if problem is not None:
+        return
+    outside = [n for n in names if n not in set(declared)]
+    if outside:
+        listed = ", ".join(repr(n) for n in outside)
+        raise UnsupportedOperation(
+            f"UDF_FIELD_NOT_DECLARED: the row function `{name}()` reads {listed}, which its read set "
+            f"{list(utf8_sorted(declared))} does not hold: add it to columns=[...]"
+        )
+
+
 def resolve(name: str, kind: str, fn, columns, hints: dict) -> tuple:
-    """The read set of `fn`, a `row` or `map_batches_frame` function."""
+    """The read set of `fn`, a `row` or `map_batches_frame` function. A
+    declared set of a `row` function must hold every column the scan of its
+    reads finds (`check_declared_reads`)."""
     code = fn.__code__
     parameter = code.co_varnames[0] if code.co_argcount >= 1 else None
     annotation = hints.get(parameter) if parameter is not None else None
@@ -113,11 +139,11 @@ def resolve(name: str, kind: str, fn, columns, hints: dict) -> tuple:
                 f"{annotation.__qualname__} has {list(utf8_sorted(annotated))}; give one of them, "
                 f"or make them equal"
             )
-        return utf8_sorted(columns)
-    if columns is not None:
-        return utf8_sorted(columns)
-    if annotated is not None:
-        return utf8_sorted(annotated)
+    declared = columns if columns is not None else annotated
+    if declared is not None:
+        if kind == "row":
+            check_declared_reads(name, code, declared)
+        return utf8_sorted(declared)
     if kind == "row":
         names, problem = scan_row(code)
         if problem is None:
