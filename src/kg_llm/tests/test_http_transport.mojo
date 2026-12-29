@@ -36,6 +36,11 @@
 #                       settings (test_timeout_value_reaches_the_connector).
 #   scheme              a connector that reports TLS gets an https request
 #                       (test_https_connector_posts_https).
+#   work-stealing task  a call from a task on WorkStealingRuntime, whose
+#                       worker thread drives a runtime, posts and returns the
+#                       body; the transport starts no runtime of its own, so
+#                       no NestedRuntimeError
+#                       (test_a_task_on_the_work_stealing_runtime_posts).
 # =============================================================================
 
 from std.memory import Pointer
@@ -45,6 +50,17 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.tcp_stream import TcpListener, TcpStream
+from async_rt.work_stealing.runtime import (
+    WorkStealingConfig,
+    WorkStealingRuntime,
+)
+from async_rt.work_stealing.step_io import StepIo
+from async_rt.work_stealing.task_cell import (
+    OUTCOME_DONE,
+    OUTCOME_ERR,
+    StealableTask,
+    TaskStep,
+)
 from atomic_alias import AtomicI64
 from fork_join import ForkJoinBody, fork_join
 from http_core.transport.kernel_tcp import KernelTcpConnector
@@ -624,6 +640,85 @@ def test_a_failed_call_is_not_retried() raises:
     assert_equal(r[0].result, "")
     assert_equal(len(r[1].requests), 1)
     assert_equal(r[1].served, 1)
+
+
+# -----------------------------------------------------------------------------
+# A call from a task on the work-stealing runtime.
+#
+# The worker threads of WorkStealingRuntime are marked as threads that drive a
+# runtime, and a BlockingRuntime refuses to start on one with
+# NestedRuntimeError. The leg runs the runtime with one worker, spawns one task
+# whose single step makes the call, and joins it from the leg's thread.
+# -----------------------------------------------------------------------------
+
+
+struct _WorkStealingPost(StealableTask):
+    """One step: post `{}` to the server and finish with the body."""
+
+    comptime Output = String
+
+    var port: UInt16
+
+    def __init__(out self, port: UInt16):
+        self.port = port
+
+    def step(mut self, mut io: StepIo) -> TaskStep[String]:
+        _ = io
+        try:
+            var ep = WireEndpoint(
+                "127.0.0.1",
+                self.port,
+                "/wire/post",
+                timeout_ms=_TIMEOUT_MS,
+                max_response_bytes=_MAX_BYTES,
+            )
+            var t = HttpChatTransport[KernelTcpConnector, NoAuth](
+                _mk, ep^, NoAuth()
+            )
+            return TaskStep[String].done(t.complete("{}"))
+        except e:
+            return TaskStep[String].error(String(e))
+
+
+struct _WorkStealingLeg(ClientLeg):
+    var port: UInt16
+    var result: String
+    var error: String
+
+    def __init__(out self, port: UInt16):
+        self.port = port
+        self.result = String()
+        self.error = String()
+
+    def run(mut self) raises:
+        var rt = WorkStealingRuntime[_WorkStealingPost](
+            WorkStealingConfig(
+                blocking_queue=1,
+                blocking_threads=1,
+                max_registrations=4,
+                max_tasks=1,
+                worker_threads=Optional[Int](1),
+            )
+        )
+        var handle = rt.spawn(_WorkStealingPost(self.port))
+        var outcome = handle^.join()
+        if outcome.kind() == OUTCOME_DONE:
+            self.result = outcome.take_value()
+        elif outcome.kind() == OUTCOME_ERR:
+            self.error = outcome.message()
+        else:
+            self.error = String("the task was cancelled")
+        _ = rt^
+
+
+def test_a_task_on_the_work_stealing_runtime_posts() raises:
+    var server = _Server(_one(http_reply(200, '{"from":"a worker"}')))
+    var leg = _WorkStealingLeg(server.port)
+    _serve_while(server, leg)
+    assert_equal(leg.error, "")
+    assert_equal(leg.result, '{"from":"a worker"}')
+    assert_equal(len(server.requests), 1)
+    assert_equal(_body(server, 0), "{}")
 
 
 # -----------------------------------------------------------------------------
