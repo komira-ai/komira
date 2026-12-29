@@ -87,6 +87,7 @@ from . import (
     _refusals,
     _replace,
     _resample,
+    _series_map,
     _verbs,
     _windows,
     _write,
@@ -255,6 +256,7 @@ class DataFrame:
         columns, `df[cond]` the rows where the boolean Series `cond` (or a
         function of the frame returning one) is true."""
         if callable(key) and not isinstance(key, Series):
+            _series_map.refuse_udf_value(key, "df[f]")
             key = key(self)
         if isinstance(key, _Membership):
             how, column, values = key._join(self)
@@ -354,6 +356,7 @@ class DataFrame:
         items: dict[str, _ops.Node] = {}
         windows: Windows = ()
         for name, value in columns.items():
+            _series_map.refuse_udf_value(value, f"assign({name}=...)")
             if callable(value) and not isinstance(value, Series):
                 current = self
                 if items:

@@ -14,22 +14,23 @@ from objectstore.types import (
     STORE_ERR_INVALID_PART,
     STORE_ERR_MALFORMED,
     STORE_ERR_NOT_FOUND,
-    STORE_ERR_NOT_IMPLEMENTED,
+    STORE_ERR_NOT_SENT,
     STORE_ERR_PERMISSION_DENIED,
     STORE_ERR_PRECONDITION,
+    STORE_ERR_STALLED,
     STORE_ERR_THROTTLED,
     STORE_ERR_TOO_LARGE,
     STORE_ERR_TRANSPORT,
     StoreError,
+    _STORE_ERR_LAST,
 )
 
 
 def test_every_kind_reads_back_from_its_text() raises:
-    """Each kind, from 1 to the last (`STORE_ERR_NOT_IMPLEMENTED`), survives
-    `to_error` -> `kind_of`, and no two kinds share a name."""
+    """Each kind up to the last survives `to_error` -> `kind_of`, and no two
+    kinds share a name; the number past the last is no kind."""
     var names = List[String]()
-    var last = Int(STORE_ERR_NOT_IMPLEMENTED)
-    for k in range(1, last + 1):
+    for k in range(1, Int(_STORE_ERR_LAST) + 1):
         var e = StoreError(UInt8(k), String("m"), 0).to_error()
         assert_equal(Int(StoreError.kind_of(String(e))), k)
         var name = StoreError.kind_name(UInt8(k))
@@ -38,7 +39,29 @@ def test_every_kind_reads_back_from_its_text() raises:
             assert_true(names[j] != name, "two kinds named " + name)
         names.append(name)
     assert_equal(StoreError.kind_name(UInt8(0)), String("UNKNOWN"))
-    assert_equal(StoreError.kind_name(UInt8(last + 1)), String("UNKNOWN"))
+    assert_equal(StoreError.kind_name(_STORE_ERR_LAST + 1), String("UNKNOWN"))
+    var past = StoreError(_STORE_ERR_LAST + 1, String("m"), 0).to_error()
+    assert_equal(Int(StoreError.kind_of(String(past))), 0)
+
+
+def test_not_sent_and_stalled() raises:
+    """The kinds of a request that got no answer: numbers 14 and 15, their
+    names, factories (no HTTP status) and predicates."""
+    assert_equal(Int(STORE_ERR_NOT_SENT), 14)
+    assert_equal(Int(STORE_ERR_STALLED), 15)
+    var n = StoreError.not_sent(String("x"))
+    assert_true(n.is_not_sent())
+    assert_false(n.is_stalled())
+    assert_false(n.is_transport())
+    assert_equal(n.http_status, 0)
+    var s = StoreError.stalled(String("x"))
+    assert_true(s.is_stalled())
+    assert_false(s.is_not_sent())
+    assert_equal(s.http_status, 0)
+    assert_equal(String(n.to_error()), String("StoreError[NOT_SENT] x"))
+    assert_equal(String(s.to_error()), String("StoreError[STALLED] x"))
+    assert_equal(Int(StoreError.kind_of(String("StoreError[NOT_SENT] x"))), 14)
+    assert_equal(Int(StoreError.kind_of(String("StoreError[STALLED] x"))), 15)
 
 
 def test_the_new_kinds() raises:
@@ -73,13 +96,17 @@ def test_the_new_kinds() raises:
 
 
 def test_only_transient_kinds_retry() raises:
-    """THROTTLED, TRANSPORT and CONFLICT retry; every other kind does not."""
-    for k in range(1, Int(STORE_ERR_NOT_IMPLEMENTED) + 1):
+    """THROTTLED, TRANSPORT and CONFLICT retry, and so do NOT_SENT and
+    STALLED, which were TRANSPORT before they had kinds of their own; every
+    other kind does not."""
+    for k in range(1, Int(_STORE_ERR_LAST) + 1):
         var e = StoreError(UInt8(k), String("m"), 0)
         var want = (
             UInt8(k) == STORE_ERR_THROTTLED
             or UInt8(k) == STORE_ERR_TRANSPORT
             or UInt8(k) == STORE_ERR_CONFLICT
+            or UInt8(k) == STORE_ERR_NOT_SENT
+            or UInt8(k) == STORE_ERR_STALLED
         )
         assert_equal(e.is_retryable(), want, "kind " + StoreError.kind_name(UInt8(k)))
 
@@ -137,6 +164,7 @@ def test_cas_readers_agree() raises:
 def main() raises:
     test_every_kind_reads_back_from_its_text()
     test_the_new_kinds()
+    test_not_sent_and_stalled()
     test_only_transient_kinds_retry()
     test_error_text_is_exact()
     test_kind_of_reads_the_first_token_only()

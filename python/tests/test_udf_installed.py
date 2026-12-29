@@ -1,6 +1,7 @@
-"""A Python UDF declared with `@udf` and run by the komira/python runtime of
-the installed komira wheel, its answers held to a plain Python loop over the
-same rows (python/BUCK, `udf_installed_test`).
+"""A Python UDF declared with the public `@komira.udf` (or a plain function),
+added to a frame as a column with `Series.map` and run by the komira/python
+runtime of the installed komira wheel, its answers held to a plain Python loop
+over the same rows (python/BUCK, `udf_installed_test`).
 
     <prefix>/bin/python3.13 -I test_udf_installed.py --site <dir>
         [--host-lib <lib>]... --udf-host <udf_host.py>
@@ -14,7 +15,7 @@ the runtime's own tests). In order:
 - `import komira` is the package installed in `--site`, and the wheel carries
   the runtime at `<site>/komira/_lib/libkomira_udf_python.so`;
 - a module of the user's own, written to a new directory that is no
-  installed distribution, declares the functions with `komira._capture.udf`;
+  installed distribution, declares the functions with `komira.udf`;
   each call, over the columns of a frame `komira.read_parquet` made of a
   Parquet file, encodes as a UdfRef whose code is a bundle of that module, and
   a row function's explicit read set (`columns=`) is its UdfRef's read set;
@@ -33,14 +34,25 @@ the runtime's own tests). In order:
   answer;
 - the row function with the read set is refused by the runtime, which does
   not run that shape yet, with the field it does not read;
-- the engine runs the frame with the UDF column at `materialize()`: the
-  session sets the wheel's runtime on its context and writes the code objects
-  its plan names, and the `score` column equals the loop row for row, the
-  other column is untouched, and a second `materialize()` of the same frame
-  gives the same answer; a function that raises on a row is refused with its
-  row, a function that kills its worker is refused as a crash and the next
-  `materialize()` of the score frame runs in a new worker; closing the session
-  removes its scratch tree;
+- the engine runs a frame whose column `df.assign(t=df["a"].map(f))` added
+  at `materialize()`: the session sets the wheel's runtime on its context and
+  writes the code objects its plan names, and the `t` column equals the loop
+  row for row, the other columns are untouched, and a second `materialize()`
+  of the same frame gives the same answer; so do a string function, a plain
+  function given every value (`na_action=None`, a null as None) and given no
+  null (`na_action="ignore"`), and a column function over Arrow arrays;
+- over a file of many row groups, which reaches the engine in more than one
+  batch, every row's `t` is the loop's for that row's own `a` (each row's `a`
+  is different, so an answer given to another row does not match), and
+  sorted by id the column equals the loop over the file's rows in order;
+- a function that raises on a row is refused as `UDF_RAISED` with its row, a
+  function that kills its worker is refused as `UDF_WORKER_CRASHED` and the
+  next `materialize()` of the first frame runs in a new worker; a call inside
+  a larger expression (`map(f) + 1`) is refused by the engine as
+  `LOWERING_UDF_UNSERVED`; a frame of a session of its own runs, and closing
+  that session removes its scratch tree;
+- a module whose row function reads a column outside its `columns=` is
+  refused as it is imported, with `UDF_FIELD_NOT_DECLARED`;
 - no zygote or worker of a runtime hosted here outlives its shutdown.
 
 Any failure raises; its last traceback line is what a failing run names.
@@ -67,44 +79,71 @@ import signal
 
 import pyarrow.compute as pc
 
-from komira._capture import udf
+import komira
 
 
-@udf
+@komira.udf
 def score(a: int, b: int) -> int:
     if a is None or b is None:
         return None
     return a * 3 - b
 
 
-@udf
+@komira.udf
+def triple(a: int) -> int:
+    return a * 3 - 1
+
+
+@komira.udf
 def tag(s: str) -> str:
     return None if s is None else "<" + s.upper() + ">"
 
 
-@udf(kind="map_batches_column", return_dtype="int64")
+def plain_tag(s: str) -> str:
+    return "(none)" if s is None else s.lower()
+
+
+@komira.udf(kind="map_batches_column", return_dtype="int64")
 def shifted(values):
     return pc.subtract(values, 7)
 
 
-@udf
+@komira.udf
 def boom(a: int) -> int:
     if a == 7:
         raise ValueError("seven is refused")
     return a
 
 
-@udf
+@komira.udf
 def die(a: int) -> int:
     if a == 7:
         os.kill(os.getpid(), signal.SIGKILL)
     return a
 
 
-@udf(kind="row", return_dtype="int64", columns=("a", "b"))
+@komira.udf(kind="row", return_dtype="int64", columns=("a", "b"))
 def row_total(r):
     return r.a + r.b
 '''
+
+# A module whose row function reads `b`, which its read set leaves out.
+OUTSIDE_MODULE = "user_outside"
+
+OUTSIDE_SOURCE = '''\
+import komira
+
+
+@komira.udf(kind="row", return_dtype="int64", columns=["a"])
+def outside(r):
+    return r.a + r.b
+'''
+
+# The rows of the file of many row groups, by id: `a` is a different value on
+# every row, so a value the engine gave another row's call does not match.
+BIG_ROWS = 200_000
+BIG_GROUP = 20_000
+
 
 # The same module with `score` answering one more than it should.
 WRONG_SOURCE = USER_SOURCE.replace("return a * 3 - b", "return a * 3 - b + 1")
@@ -220,7 +259,6 @@ def main(argv):
     import pyarrow.parquet as pq
 
     from komira._capture import write_code
-    from komira._frame import DataFrame
     from komira._ops import ColRef, Project
     from komira._plan import encode_plan
     from komira.plan.v1 import plan_pb2 as pb
@@ -286,43 +324,101 @@ def main(argv):
         loop_shifted = [None if a is None else a - 7 for a in ROWS["a"]]
         assert loop_score == [user.score(a, b) for a, b in zip(ROWS["a"], ROWS["b"])]
 
-        # What the engine does with the frame: it runs the UDF column through
-        # the runtime the session sets, and refuses a function that fails.
-        plan, envelope = planned_frame(("a", ColRef("a")), ("score", user.score.expr(ColRef("a"), ColRef("b"))))
-        score_frame = DataFrame._new(frame._session, plan, frame._sources)
+        # What the engine does with a frame the public verbs build: the
+        # column of `map` runs through the runtime the session sets, and a
+        # function that fails is refused.
+        loop_triple = [None if a is None else a * 3 - 1 for a in ROWS["a"]]
+        loop_plain_tag = ["(none)" if s is None else s.lower() for s in ROWS["s"]]
+        score_frame = frame.assign(t=frame["a"].map(user.triple))
         for run in ("the first run", "a second run on the same session"):
             got = score_frame.materialize().to_arrow()
-            assert got.schema.names == ["a", "score"], got.schema.names
+            assert got.schema.names == ["a", "b", "s", "t"], got.schema.names
             same_as_loop("a of the frame, " + run, got.column("a").to_pylist(), ROWS["a"])
-            same_as_loop("score of the frame, " + run, got.column("score").to_pylist(), loop_score)
+            same_as_loop("t of the frame, " + run, got.column("t").to_pylist(), loop_triple)
+        mapped = frame.assign(
+            tag=frame["s"].map(user.tag),
+            plain=frame["s"].map(user.plain_tag),
+            ignored=frame["s"].map(user.plain_tag, na_action="ignore"),
+            shifted=frame["a"].map(user.shifted),
+        )
+        got = mapped.materialize().to_arrow()
+        same_as_loop("tag of the frame", got.column("tag").to_pylist(), loop_tag)
+        same_as_loop("a plain function given every value", got.column("plain").to_pylist(), loop_plain_tag)
+        loop_ignored = [None if s is None else s.lower() for s in ROWS["s"]]
+        same_as_loop("a plain function with na_action='ignore'", got.column("ignored").to_pylist(), loop_ignored)
+        same_as_loop("shifted of the frame", got.column("shifted").to_pylist(), loop_shifted)
 
-        def refused(name, *args):
-            plan, _ = planned_frame((name, getattr(user, name).expr(*args)))
+        # A file of many row groups: the rows reach the engine in more than
+        # one batch, and each row's `t` must be the loop's for that row's `a`.
+        big_path = os.path.join(work, "big.parquet")
+        big_ids = list(range(BIG_ROWS))
+        big_a = [(i * 7919) % BIG_ROWS - BIG_ROWS // 2 for i in big_ids]
+        big = pa.table({"id": pa.array(big_ids, pa.int64()), "a": pa.array(big_a, pa.int64())})
+        pq.write_table(big, big_path, row_group_size=BIG_GROUP)
+        assert pq.ParquetFile(big_path).metadata.num_row_groups == BIG_ROWS // BIG_GROUP
+        big_frame = komira.read_parquet(big_path)
+        got = big_frame.assign(t=big_frame["a"].map(user.triple)).materialize().to_arrow()
+        ids, a_got, t_got = (got.column(n).to_pylist() for n in ("id", "a", "t"))
+        assert sorted(ids) == big_ids, "the frame's ids are not the file's"
+        for i, a, t in zip(ids, a_got, t_got):
+            if a != big_a[i] or t != big_a[i] * 3 - 1:
+                raise AssertionError("row id {}: a {!r} and t {!r}, the loop a {!r} and t {!r}".format(i, a, t, big_a[i], big_a[i] * 3 - 1))
+        got = big_frame.sort_values("id").assign(t=lambda d: d["a"].map(user.triple)).materialize().to_arrow()
+        same_as_loop("t of the sorted frame of many row groups", got.column("t").to_pylist(), [a * 3 - 1 for a in big_a])
+
+        def refused(fn):
             try:
-                DataFrame._new(frame._session, plan, frame._sources).materialize().to_arrow()
+                frame.assign(x=frame["a"].map(fn)).materialize().to_arrow()
             except komira.KomiraError as e:
                 return str(e)
-            raise AssertionError("the frame with {} ran".format(name))
+            raise AssertionError("the frame with {} ran".format(fn.__name__))
 
-        text = refused("boom", ColRef("a"))
+        text = refused(user.boom)
         want = "execute: UDF_RAISED: UDF 0 (user_udfs:boom, komira/python) (ERR_RAISED): "
         assert text.startswith(want), "boom is refused with {!r}, not {!r}...".format(text, want)
         assert "ValueError: seven is refused" in text and "(row 3 of the batch)" in text, text
-        text = refused("die", ColRef("a"))
+        text = refused(user.die)
         want = "execute: UDF_WORKER_CRASHED: UDF 0 (user_udfs:die, komira/python) (ERR_WORKER_CRASHED): "
         assert text.startswith(want), "die is refused with {!r}, not {!r}...".format(text, want)
         got = score_frame.materialize().to_arrow()
-        same_as_loop("score after a worker crashed", got.column("score").to_pylist(), loop_score)
+        same_as_loop("t after a worker crashed", got.column("t").to_pylist(), loop_triple)
+
+        # A call inside a larger expression is refused by the engine by name.
+        try:
+            frame.assign(y=frame["a"].map(user.triple) + 1).materialize().to_arrow()
+        except komira.UnsupportedOperation as e:
+            assert e.code == "LOWERING_UDF_UNSERVED", "a call under + is refused with {!r} ({})".format(str(e), e.code)
+        else:
+            raise AssertionError("a frame with a call under + ran")
 
         # A session of its own runs the frame too, and closing it removes the
         # scratch tree it made.
         own = komira.Session()
-        got = DataFrame._new(own, score_frame._plan, frame._sources).materialize().to_arrow()
-        same_as_loop("score on a session of its own", got.column("score").to_pylist(), loop_score)
+        own_frame = komira.read_parquet(path, session=own)
+        got = own_frame.assign(t=own_frame["a"].map(user.triple)).materialize().to_arrow()
+        same_as_loop("t on a session of its own", got.column("t").to_pylist(), loop_triple)
         scratch = own._udf.root
         assert scratch is not None and os.path.isdir(os.path.join(scratch, "code")), scratch
         own.close()
         assert not os.path.exists(scratch), "closing the session left {}".format(scratch)
+
+        # A row function that reads a column its read set leaves out is
+        # refused when its module is imported, where it is decorated.
+        with open(os.path.join(user_dir, OUTSIDE_MODULE + ".py"), "w", encoding="utf-8") as f:
+            f.write(OUTSIDE_SOURCE)
+        sys.path.insert(0, user_dir)
+        try:
+            importlib.import_module(OUTSIDE_MODULE)
+        except komira.UnsupportedOperation as e:
+            want = (
+                "UDF_FIELD_NOT_DECLARED: the row function `outside()` reads 'b', which its read set ['a'] "
+                "does not hold: add it to columns=[...]"
+            )
+            assert str(e) == want, "the row function is refused with {!r}, not {!r}".format(str(e), want)
+        else:
+            raise AssertionError("a row function reading outside its read set was declared")
+        finally:
+            sys.path.remove(user_dir)
 
         code_root = os.path.join(work, "code")
         os.mkdir(code_root)

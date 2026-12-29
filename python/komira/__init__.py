@@ -10,11 +10,12 @@ file by `sqlite:` connection string and a Postgres table or query by
 `read_sql_table`; the password is sealed as a session credential and never
 enters the plan), groups and reduces them (`groupby`, `agg`), stacks frames
 (`concat`), melts wide columns into long rows (`melt`), reads integers and
-text as timestamps (`to_datetime`), and builds a plan that runs on a
-`Session` at `materialize()`, whose `Result` reads as Arrow (pyarrow)
-(docs/design/dataframe_surface.md). `komira.pl` is the polars-shaped form of
-the same frames. The package takes no SQL text: SQL runs in the SQL shell,
-`komira-sql` (src/sql_shell). The public names
+text as timestamps (`to_datetime`), adds the column of a Python function
+declared with `@udf` (`Series.map`, run in worker processes), and builds a
+plan that runs on a `Session` at `materialize()`, whose `Result` reads as
+Arrow (pyarrow) (docs/design/dataframe_surface.md). `komira.pl` is the
+polars-shaped form of the same frames. The package takes no SQL text: SQL runs
+in the SQL shell, `komira-sql` (src/sql_shell). The public names
 are exactly `__all__`; every other module is private
 (docs/design/python_package.md). Importing the package does not load the
 library: the first `Session()`, reader or `abi_version()` does. A name the
@@ -32,6 +33,7 @@ import logging as _logging
 from importlib import metadata as _metadata
 
 from . import _credentials, _native
+from ._capture import udf
 from ._credentials import AwsKeys, AwsProfile, AzureKey, AzureSas, GcpServiceAccount, GcpToken
 from ._cut import cut
 from ._db import read_sql, read_sql_query, read_sql_table
@@ -127,4 +129,5 @@ __all__ = [
     "read_sql_query",
     "read_sql_table",
     "to_datetime",
+    "udf",
 ]

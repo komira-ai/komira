@@ -126,6 +126,7 @@ def main(args):
         "read_sql_query",
         "read_sql_table",
         "to_datetime",
+        "udf",
     ]
     assert komira.__all__ == want, komira.__all__
     assert issubclass(LibraryLoadError, KomiraError) and issubclass(KomiraError, Exception)

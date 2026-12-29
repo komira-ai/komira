@@ -1,20 +1,21 @@
 # =============================================================================
-# run_sql: UNION ALL over Parquet tables, with DuckDB's type widening
+# libkomira: UNION ALL over Parquet tables, with DuckDB's type widening
 # =============================================================================
 #
 # Covers: UNION ALL over six small Parquet tables equals DuckDB for the same
 # SQL: INTEGER with BIGINT is BIGINT, INTEGER with FLOAT is FLOAT, BIGINT or
 # FLOAT or a DECIMAL with DOUBLE is DOUBLE, DECIMAL(12,2) with DECIMAL(10,4) is
 # DECIMAL(14,4) and with INTEGER DECIMAL(12,2) (branches widened to DuckDB's
-# common type), values exact and NULLs kept; three branches with a FROM-less
-# one (a literal branch), count(*), sum, aggregates, GROUP BY and WHERE over
+# common type), values exact and NULLs kept; three branches with a
+# literal one (over generate_series(1, 1)), count(*), sum,
+# aggregates, GROUP BY and WHERE over
 # `FROM (... UNION ALL ...) u`, an empty branch, the first branch's names,
 # LIMIT, integer literal branches (INTEGER, or BIGINT when one needs it); a
 # VARCHAR with an INTEGER (no common type) is refused at bind and an ORDER BY
-# before UNION ALL at parse; and an ORDER BY with no union (the sort sinks'
-# data reaches the builder).
+# before UNION ALL at parse; and an ORDER BY with no union.
 #
-# Six one-column Parquet tables are written here and registered on a context:
+# Six small Parquet tables are written here and registered on a session of
+# komira_sql_door's `SqlDoor`:
 #
 #   t_i32 (a INTEGER, s VARCHAR)  (1, 'x'), (NULL, 'y'), (3, 'z')
 #   t_i64 (b BIGINT, s VARCHAR)   (5000000000, 'p'), (-7, 'q')
@@ -23,7 +24,9 @@
 #   t_d2  (p DECIMAL(12,2))       123.45, -0.01
 #   t_d4  (q DECIMAL(10,4))       1.2345, NULL
 #
-# Each test runs one SQL text with run_sql and compares the result with what
+# Each test binds one SQL text in this process (`SqlDoor.ask`), runs its plan
+# through the published libkomira (`komira_plan_stream`) and compares the
+# result with what
 # DuckDB answers for the same SQL over the same rows: the column's name, its
 # Arrow type (DuckDB's type: INTEGER is INT32, BIGINT INT64, FLOAT FLOAT32,
 # DOUBLE FLOAT64, DECIMAL(p,s) DECIMAL128(p, s)), and the values in order
@@ -48,7 +51,7 @@
 #     is DECIMAL(12,2) (an INTEGER needs ten digits before the point).
 #   * test_decimal_and_double_widen_to_double: DECIMAL with DOUBLE is DOUBLE.
 #   * test_three_branches_and_a_literal_branch: three branches, the last a
-#     FROM-less SELECT of two bare literals (both named `literal`), ordered;
+#     SELECT of two bare literals over generate_series(1, 1), ordered;
 #     the result keeps the first branch's names.
 #   * test_aggregates_over_a_derived_union: count(*) and sum over
 #     `FROM (... UNION ALL ...) u`.
@@ -63,11 +66,10 @@
 #   * test_a_limit_over_a_union_keeps_that_many_rows: LIMIT 2 with no ORDER BY
 #     keeps two rows of the union.
 #   * test_an_order_by_runs_through_run_sql: `ORDER BY` with no union, both
-#     directions. Catches run_lowered_plan not handing the builder the sort
-#     sinks' data (every ORDER BY was refused at execute).
+#     directions, through libkomira.
 #   * test_unions_with_no_common_type_or_misplaced_clauses_are_refused: a
 #     VARCHAR with a DOUBLE is refused at bind naming the column; an ORDER BY
-#     before UNION ALL is refused at parse; the context runs the next query.
+#     before UNION ALL is refused at parse; the session runs the next query.
 
 from std.testing import TestSuite, assert_equal, assert_true, assert_false
 
@@ -81,11 +83,8 @@ from byte_buffer.heap_region import HeapRegion
 from parquet_writer.record_batch_writer import (
     write_record_batch_to_parquet_bytes,
 )
+from komira_sql_door import SqlDoor, STEP_BIND, STEP_PARSE
 from runtime_paths import test_tmpdir
-from sdk_exec.engine_catalog import register_parquet
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import STEP_BIND, STEP_PARSE, run_sql
 
 
 # =============================================================================
@@ -182,16 +181,16 @@ def _decimal_table(
     return rb.build(sb.build())
 
 
-def _context() raises -> EngineContext:
-    var ctx = EngineContext(EngineOptions(worker_count=2))
-    register_parquet(ctx, "t_i32", _write("i32", _t_i32()))
-    register_parquet(ctx, "t_i64", _write("i64", _t_i64()))
-    register_parquet(ctx, "t_f32", _write("f32", _t_f32()))
-    register_parquet(ctx, "t_f64", _write("f64", _t_f64()))
+def _context() raises -> SqlDoor:
+    var door = SqlDoor.open(workers=2)
+    door.register_parquet("t_i32", _write("i32", _t_i32()))
+    door.register_parquet("t_i64", _write("i64", _t_i64()))
+    door.register_parquet("t_f32", _write("f32", _t_f32()))
+    door.register_parquet("t_f64", _write("f64", _t_f64()))
     # 123.45 and -0.01 as DECIMAL(12,2); 1.2345 and NULL as DECIMAL(10,4).
-    register_parquet(ctx, "t_d2", _write("d2", _decimal_table("p", 12, 2, 12345, -1, False)))
-    register_parquet(ctx, "t_d4", _write("d4", _decimal_table("q", 10, 4, 12345, 0, True)))
-    return ctx^
+    door.register_parquet("t_d2", _write("d2", _decimal_table("p", 12, 2, 12345, -1, False)))
+    door.register_parquet("t_d4", _write("d4", _decimal_table("q", 10, 4, 12345, 0, True)))
+    return door^
 
 
 # =============================================================================
@@ -199,20 +198,15 @@ def _context() raises -> EngineContext:
 # =============================================================================
 
 
-def _run(mut ctx: EngineContext, sql: String) raises -> RecordBatch:
-    var out = run_sql(ctx, sql)
-    if out.refusal:
+def _run(mut door: SqlDoor, sql: String) raises -> RecordBatch:
+    var out = door.ask(sql)
+    if out.refused():
         assert_true(
             False,
-            "refused at "
-            + out.refusal.value().step
-            + ": "
-            + out.refusal.value().reason
-            + " -- "
-            + sql,
+            "refused at " + out.step + ": " + out.reason + " -- " + sql,
         )
-    assert_equal(len(out.batches), 1)
-    return out.batches.pop(0)
+    assert_equal(out.table.value().num_chunks(), 1)
+    return out^.only_batch()
 
 
 def _expect_column(
@@ -279,17 +273,17 @@ def _expect_decimal(
 
 
 def test_int_and_bigint_widen_to_bigint() raises:
-    var ctx = _context()
-    var batch = _run(ctx, "select a from t_i32 union all select b from t_i64 order by a")
+    var door = _context()
+    var batch = _run(door, "select a from t_i32 union all select b from t_i64 order by a")
     _expect_column(batch, 0, "a", ArrowType.INT64)
     _expect_i64(batch, 0, [-7, 1, 3, 5000000000, 0], null_at=4)
 
 
 def test_int_and_float_widen_to_float() raises:
-    var ctx = _context()
+    var door = _context()
     # No ORDER BY: the sort sink takes no FLOAT32 key; the rows come branch
     # by branch.
-    var batch = _run(ctx, "select a from t_i32 union all select c from t_f32")
+    var batch = _run(door, "select a from t_i32 union all select c from t_f32")
     _expect_column(batch, 0, "a", ArrowType.FLOAT32)
     assert_equal(batch.num_rows(), 5)
     var values = batch.column_at(0).as_primitive[DType.float32]()
@@ -301,39 +295,39 @@ def test_int_and_float_widen_to_float() raises:
 
 
 def test_bigint_and_double_widen_to_double_in_branch_order() raises:
-    var ctx = _context()
-    var batch = _run(ctx, "select b from t_i64 union all select d from t_f64")
+    var door = _context()
+    var batch = _run(door, "select b from t_i64 union all select d from t_f64")
     _expect_column(batch, 0, "b", ArrowType.FLOAT64)
     _expect_f64(batch, 0, [5000000000.0, -7.0, 0.1, 0.0], null_at=3)
 
 
 def test_float_and_double_widen_to_double() raises:
-    var ctx = _context()
-    var batch = _run(ctx, "select c as x from t_f32 union all select d from t_f64 order by x")
+    var door = _context()
+    var batch = _run(door, "select c as x from t_f32 union all select d from t_f64 order by x")
     _expect_column(batch, 0, "x", ArrowType.FLOAT64)
     _expect_f64(batch, 0, [0.1, 1.5, 2.25, 0.0], null_at=3)
 
 
 def test_two_decimals_widen_to_the_wider_digits_and_scale() raises:
-    var ctx = _context()
+    var door = _context()
     # No ORDER BY: the sort sink takes no DECIMAL key; the rows come branch
     # by branch.
-    var batch = _run(ctx, "select p from t_d2 union all select q from t_d4")
+    var batch = _run(door, "select p from t_d2 union all select q from t_d4")
     assert_equal(batch.schema.field_name(0), "p")
     # 123.4500, -0.0100, 1.2345, NULL as DECIMAL(14,4).
     _expect_decimal(batch, 0, 14, 4, [1234500, -100, 12345, 0], null_at=3)
 
 
 def test_decimal_and_integer_widen_to_the_decimal() raises:
-    var ctx = _context()
-    var batch = _run(ctx, "select p from t_d2 union all select a from t_i32")
+    var door = _context()
+    var batch = _run(door, "select p from t_d2 union all select a from t_i32")
     # 123.45, -0.01, 1.00, NULL, 3.00 as DECIMAL(12,2), branch by branch.
     _expect_decimal(batch, 0, 12, 2, [12345, -1, 100, 0, 300], null_at=3)
 
 
 def test_decimal_and_double_widen_to_double() raises:
-    var ctx = _context()
-    var batch = _run(ctx, "select p from t_d2 union all select d from t_f64")
+    var door = _context()
+    var batch = _run(door, "select p from t_d2 union all select d from t_f64")
     _expect_column(batch, 0, "p", ArrowType.FLOAT64)
     _expect_f64(batch, 0, [123.45, -0.01, 0.1, 0.0], null_at=3)
 
@@ -344,11 +338,11 @@ def test_decimal_and_double_widen_to_double() raises:
 
 
 def test_three_branches_and_a_literal_branch() raises:
-    var ctx = _context()
+    var door = _context()
     var batch = _run(
-        ctx,
+        door,
         "select a as n, s from t_i32 union all select b, s from t_i64"
-        " union all select 9, 'w' order by n",
+        " union all select 9, 'w' from generate_series(1, 1) order by n",
     )
     assert_equal(batch.num_columns(), 2)
     _expect_column(batch, 0, "n", ArrowType.INT64)
@@ -362,9 +356,9 @@ def test_three_branches_and_a_literal_branch() raises:
 
 
 def test_aggregates_over_a_derived_union() raises:
-    var ctx = _context()
+    var door = _context()
     var batch = _run(
-        ctx,
+        door,
         "select count(*) as c, sum(n) as total from"
         " (select a as n from t_i32 union all select b from t_i64) u",
     )
@@ -376,9 +370,9 @@ def test_aggregates_over_a_derived_union() raises:
 
 
 def test_a_grouped_count_over_a_union_of_three() raises:
-    var ctx = _context()
+    var door = _context()
     var batch = _run(
-        ctx,
+        door,
         "select s, count(*) as n from (select s from t_i32 union all"
         " select s from t_i64 union all select s from t_i32) u"
         " group by s order by s",
@@ -394,9 +388,9 @@ def test_a_grouped_count_over_a_union_of_three() raises:
 
 
 def test_a_filter_above_a_union() raises:
-    var ctx = _context()
+    var door = _context()
     var batch = _run(
-        ctx,
+        door,
         "select n from (select a as n from t_i32 union all select b from t_i64) u"
         " where n > 2 order by n",
     )
@@ -404,18 +398,18 @@ def test_a_filter_above_a_union() raises:
 
 
 def test_an_empty_branch_adds_no_rows() raises:
-    var ctx = _context()
+    var door = _context()
     var batch = _run(
-        ctx, "select a from t_i32 where a > 100 union all select b from t_i64"
+        door, "select a from t_i32 where a > 100 union all select b from t_i64"
     )
     _expect_column(batch, 0, "a", ArrowType.INT64)
     _expect_i64(batch, 0, [5000000000, -7])
 
 
 def test_the_first_branch_names_the_columns() raises:
-    var ctx = _context()
+    var door = _context()
     var batch = _run(
-        ctx, "select a as lead from t_i32 union all select b as other from t_i64"
+        door, "select a as lead from t_i32 union all select b as other from t_i64"
     )
     assert_equal(batch.num_columns(), 1)
     _expect_column(batch, 0, "lead", ArrowType.INT64)
@@ -423,51 +417,47 @@ def test_the_first_branch_names_the_columns() raises:
 
 
 def test_integer_literal_branches_are_integer_unless_one_is_bigint() raises:
-    var ctx = _context()
-    var small = _run(ctx, "select 1 as n union all select 2")
+    var door = _context()
+    var small = _run(door, "select 1 as n from generate_series(1, 1)"
+        " union all select 2 from generate_series(1, 1)")
     _expect_column(small, 0, "n", ArrowType.INT32)
     _expect_i32(small, 0, [1, 2])
-    var wide = _run(ctx, "select 1 as n union all select 5000000000")
+    var wide = _run(door, "select 1 as n from generate_series(1, 1)"
+        " union all select 5000000000 from generate_series(1, 1)")
     _expect_column(wide, 0, "n", ArrowType.INT64)
     _expect_i64(wide, 0, [1, 5000000000])
 
 
 def test_a_limit_over_a_union_keeps_that_many_rows() raises:
-    var ctx = _context()
-    var batch = _run(ctx, "select a from t_i32 union all select b from t_i64 limit 2")
+    var door = _context()
+    var batch = _run(door, "select a from t_i32 union all select b from t_i64 limit 2")
     assert_equal(batch.num_rows(), 2)
     _expect_column(batch, 0, "a", ArrowType.INT64)
 
 
 def test_an_order_by_runs_through_run_sql() raises:
-    # The sort sink's data reaches the builder (`run_lowered_plan` hands it
-    # `params.sort`), with no union in the plan, descending and ascending.
-    var ctx = _context()
-    _expect_i64(_run(ctx, "select b from t_i64 order by b"), 0, [-7, 5000000000])
+    # A sort with no union in the plan, ascending and descending.
+    var door = _context()
+    _expect_i64(_run(door, "select b from t_i64 order by b"), 0, [-7, 5000000000])
     _expect_i64(
-        _run(ctx, "select b from t_i64 order by b desc"), 0, [5000000000, -7]
+        _run(door, "select b from t_i64 order by b desc"), 0, [5000000000, -7]
     )
 
 
 def test_unions_with_no_common_type_or_misplaced_clauses_are_refused() raises:
-    var ctx = _context()
-    var mixed = run_sql(ctx, "select s from t_i32 union all select d from t_f64")
-    assert_true(Bool(mixed.refusal))
-    assert_equal(mixed.refusal.value().step, String(STEP_BIND))
-    assert_true(
-        "UNION ALL column 1" in mixed.refusal.value().reason,
-        mixed.refusal.value().reason,
+    var door = _context()
+    var mixed = door.ask("select s from t_i32 union all select d from t_f64")
+    assert_true(mixed.refused())
+    assert_equal(mixed.step, String(STEP_BIND))
+    assert_true("UNION ALL column 1" in mixed.reason, mixed.reason)
+    var early = door.ask(
+        "select a from t_i32 order by a union all select b from t_i64"
     )
-    var early = run_sql(
-        ctx, "select a from t_i32 order by a union all select b from t_i64"
-    )
-    assert_true(Bool(early.refusal))
-    assert_equal(early.refusal.value().step, String(STEP_PARSE))
-    assert_true(
-        "ORDER BY" in early.refusal.value().reason, early.refusal.value().reason
-    )
-    # The context runs the next query.
-    var batch = _run(ctx, "select b from t_i64 union all select b from t_i64")
+    assert_true(early.refused())
+    assert_equal(early.step, String(STEP_PARSE))
+    assert_true("ORDER BY" in early.reason, early.reason)
+    # The session runs the next query.
+    var batch = _run(door, "select b from t_i64 union all select b from t_i64")
     _expect_i64(batch, 0, [5000000000, -7, 5000000000, -7])
 
 
