@@ -481,8 +481,10 @@ wheel_install_test(
 # run by the komira/python runtime the wheel carries when the frame is
 # collected; each answer equals polars' answer for the same program over the
 # same rows, which the test holds as data (no polars runs), with skip_nulls
-# both ways, map_batches over a whole column of many row groups, and the
-# engine's refusal of a call under + and in a filter.
+# both ways, map_batches over a whole column of many row groups, frames of no
+# rows and a batch of no rows among batches with rows (the answer's dtypes, and
+# no call of the function), and the engine's refusal of a call under + and in a
+# filter.
 wheel_install_test(
     name = "pl_udf_installed_test",
     python = "komira//third_party/python:cpython",
