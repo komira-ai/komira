@@ -177,7 +177,7 @@ def test_row_sample_op_vocabulary_is_complete_against_engine_count() raises:
     assert_equal(row_sample_op_wire_name(2), "RSM_IN_RANGE")
     assert_equal(row_sample_op_wire_name(3), "RSM_MIX")
     assert_equal(row_sample_op_wire_name(4), "RowSampleOp#4")
-    assert_equal(expr_tag_wire_name(31), "EXPR_ROW_SAMPLE")
+    assert_equal(expr_tag_wire_name(32), "EXPR_ROW_SAMPLE")
 
 
 def test_countless_space_totals_are_pinned() raises:

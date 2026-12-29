@@ -243,7 +243,7 @@ Field numbers are the next free numbers at the pinned commit.
 | `WireScanNode` | `Boundedness boundedness = 13` (`BOUNDED`, `UNBOUNDED`) | Required in OPTIMIZED; admitted in RAW too (below). Marks a source with no end, which makes the plan a streaming plan. |
 | `WireScanNode` | `WireAccessPath access_path = 14` | Required in OPTIMIZED; admitted in RAW. The scan's access path (full, text index, vector index), with its index generation and consistency mode (§15.5). |
 | `WirePlan` | new arms `index_lookup = 23`, `expand = 24` | A query per input row against an index, and graph traversal (§15.6, §15.7). Admitted in both contexts. |
-| `WireExpr` | new arm `WireRowSample row_sample = 30` (engine tag `EXPR_ROW_SAMPLE` 30, `ExprTag` 31) | OPTIMIZED only, under `format_version` 2. The seeded hash of a row identity: the sample key, the in-range test and the mix of two ids ([row_sampling.md](row_sampling.md) decisions 1 and 3). RAW refuses it by name. |
+| `WireExpr` | new arm `WireRowSample row_sample = 31` (engine tag `EXPR_ROW_SAMPLE` 31, `ExprTag` 32) | OPTIMIZED only, under `format_version` 2. The seeded hash of a row identity: the sample key, the in-range test and the mix of two ids ([row_sampling.md](row_sampling.md) decisions 1 and 3). RAW refuses it by name. |
 | `WirePlan` | new arm `WireExchangeNode exchange = 20` | `{child = 1, kind = 2 (GATHER, BROADCAST, HASH, RANGE), keys = 3, key_encoding = 4, ordering = 5, partitions = 6, adaptive_allowed = 7, key_groups = 8}`. `partitions = 0` means "filled in at the cut" (§8); `key_groups` is set only below keyed state (§8.4). |
 
 The UDF arms of §10.4 (`WireUdfApply`, `WireMapBatchesNode`, `WireStepNode`, the `AGG_UDF` aggregate function),

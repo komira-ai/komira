@@ -140,7 +140,7 @@ def admit_optimized_plan(
             OPTIMIZED_PLAN_VERSION_UNSUPPORTED
             + ": format_version "
             + String(Int(header.format_version))
-            + " does not include the sample expansion (WireExpr.row_sample, field 30); a plan that carries it declares format_version 2"
+            + " does not include the sample expansion (WireExpr.row_sample, field 31); a plan that carries it declares format_version 2"
         )
     var plan = decoded.take_plan()
     _check_canonical(header.body)

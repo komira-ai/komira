@@ -3,7 +3,7 @@
 # =============================================================================
 #
 # `Expr.row_sample_*` is carried as a `WireRowSample` (`WireExpr.row_sample`,
-# field 30, arm 29): the operation (wire = engine + 1), the seed, the range
+# field 31, arm 30): the operation (wire = engine + 1), the seed, the range
 # `[lo, hi)` with `has_hi` saying whether `hi` is a bound, the sample version
 # and the children. Only an OPTIMIZED plan carries it; a RAW plan refuses it.
 # This file holds the codec to that shape:
@@ -18,7 +18,7 @@
 #   * an unspecified or undeclared operation, a sample version other than 1,
 #     and each field or child count an operation does not hold are refused by
 #     name, by the full message;
-#   * a reader that does not know field 30 sees an expression with no arm;
+#   * a reader that does not know field 31 sees an expression with no arm;
 #   * `optimized_plan_read` reports the sample expansion wherever it sits;
 #   * the value gate reaches every child slot (the UDF walk's own rows are in
 #     test_plan_wire_udf_walk.mojo).
@@ -58,7 +58,7 @@ comptime _MAX: UInt64 = 18446744073709551615
 
 comptime _RAW_REFUSAL: String = (
     "PLAN_WIRE_UNSUPPORTED_OPTIMIZER_DECISION: EXPR_ROW_SAMPLE"
-    " (WireExpr.row_sample, field 30) is the expansion of a row sample, which"
+    " (WireExpr.row_sample, field 31) is the expansion of a row sample, which"
     " only an optimized plan carries; a RAW plan never holds it"
 )
 
@@ -365,7 +365,7 @@ def test_the_wire_numbers_of_the_sample_are_pinned() raises:
     assert_equal(RowSampleOp.RSM_KEY, 1)
     assert_equal(RowSampleOp.RSM_IN_RANGE, 2)
     assert_equal(RowSampleOp.RSM_MIX, 3)
-    assert_equal(ExprTag.EXPR_ROW_SAMPLE, 31)
+    assert_equal(ExprTag.EXPR_ROW_SAMPLE, 32)
 
 
 # ---- the RAW context refuses the arm ----------------------------------------
@@ -569,15 +569,15 @@ def test_a_mix_with_the_wrong_children_or_fields_is_refused_naming_the_field() r
 
 def test_a_reader_without_field_30_refuses_the_expression_by_name() raises:
     """The bytes of a plan with a row sample, with that arm's field number
-    rewritten to 1000 (a number no arm declares, as field 30 is to a reader
+    rewritten to 1000 (a number no arm declares, as field 31 is to a reader
     built before it), decode with the arm skipped as an unknown field; the expression
     then has no `node` arm and the plan is refused as malformed."""
     var bytes = optimized_plan_to_bytes(_project(_key(UInt64(1))), _no_udfs())
-    # Field 30, wire type 2: tag bytes 0xF2 0x01. Field 1000: 0xC2 0x3E.
+    # Field 31, wire type 2: tag bytes 0xFA 0x01. Field 1000: 0xC2 0x3E.
     var at = -1
     var hits = 0
     for i in range(len(bytes) - 1):
-        if bytes[i] == 0xF2 and bytes[i + 1] == 0x01:
+        if bytes[i] == 0xFA and bytes[i + 1] == 0x01:
             at = i
             hits += 1
     assert_equal(hits, 1, "the plan holds exactly one field-30 tag")

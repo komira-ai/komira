@@ -36,6 +36,7 @@ from plan_expr.expr import (
     EXPR_EXTRACT,
     EXPR_IN_LIST,
     EXPR_JSON_EXTRACT,
+    EXPR_LIST_GET,
     EXPR_LITERAL,
     EXPR_MAP_GET,
     EXPR_MATH_FN,
@@ -62,6 +63,7 @@ from .eval_in_list import _eval_in_list
 from .project_access import (
     _project_extract,
     _project_json_extract,
+    _project_list_get,
     _project_map_get,
     _project_struct_field,
     _project_struct_field_idx,
@@ -130,6 +132,9 @@ def _eval_column_expr(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegio
 
     elif expr.tag == EXPR_MAP_GET:
         return _project_map_get(expr, batch)
+
+    elif expr.tag == EXPR_LIST_GET:
+        return _project_list_get(expr, batch)
 
     elif expr.tag == EXPR_JSON_EXTRACT:
         return _project_json_extract(expr, batch)

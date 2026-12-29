@@ -70,7 +70,7 @@ All **EXISTS**, checked on `main`:
 - **The plan has no sample node.**
   - `src/plan_ir/logical_plan.mojo` declares `PLAN_SCAN` (0) to `PLAN_STEP` (20). Ids 16 and 17 are
     retired.
-  - The plan's one expression that hashes is `EXPR_ROW_SAMPLE` (engine tag 30 in
+  - The plan's one expression that hashes is `EXPR_ROW_SAMPLE` (engine tag 31 in
     `src/plan_expr/expr.mojo`). Nothing in this tree produces it yet: no node expands into it, and
     only an OPTIMIZED plan carries it.
   - No scan produces a row-position column.
@@ -229,8 +229,8 @@ lands. [optimized_plan_sources.md](optimized_plan_sources.md) already reserves:
 
 So if those land first, the sample takes engine tag 23 (`PlanTag` 24).
 
-The expression took its numbers in slice 2: `EXPR_ROW_SAMPLE` is engine tag 30 and `ExprTag` 31, the
-`WireExpr` arm is field 30, and the OPTIMIZED plan's `format_version` is 2. Vector distance, which
+The expression took its numbers in slice 2: `EXPR_ROW_SAMPLE` is engine tag 31 and `ExprTag` 32, the
+`WireExpr` arm is field 31, and the OPTIMIZED plan's `format_version` is 2. Vector distance, which
 the same document reserves, takes the next free numbers when it lands.
 
 | field | meaning |
@@ -611,7 +611,7 @@ catalogue.
      render-in-hash test, RAW
      refusing the arm, and the two compatibility tests of
      [How is it tested?](#how-is-it-tested) item 7.
-   - Built. `EXPR_ROW_SAMPLE` is engine tag 30, `ExprTag` 31 and `WireExpr` field 30, and an
+   - Built. `EXPR_ROW_SAMPLE` is engine tag 31, `ExprTag` 32 and `WireExpr` field 31, and an
      OPTIMIZED plan that holds it declares `format_version` 2. The RAW plan refuses the arm by
      name. A plan without it keeps `format_version` 1. Nothing produces the expression yet: slice 4
      does.

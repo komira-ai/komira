@@ -42,7 +42,8 @@ struct ExprTag(ProtoEnum, Copyable, Movable, ImplicitlyCopyable):
     comptime EXPR_UDF_APPLY: Int = 28
     comptime EXPR_ROUND_DIGITS: Int = 29
     comptime EXPR_DATE_ADD: Int = 30
-    comptime EXPR_ROW_SAMPLE: Int = 31
+    comptime EXPR_LIST_GET: Int = 31
+    comptime EXPR_ROW_SAMPLE: Int = 32
 
     def __eq__(self, other: Self) -> Bool:
         return self.value == other.value
@@ -115,6 +116,8 @@ struct ExprTag(ProtoEnum, Copyable, Movable, ImplicitlyCopyable):
         elif self.value == 30:
             return String("EXPR_DATE_ADD")
         elif self.value == 31:
+            return String("EXPR_LIST_GET")
+        elif self.value == 32:
             return String("EXPR_ROW_SAMPLE")
         return String(self.value)
 
@@ -186,8 +189,10 @@ struct ExprTag(ProtoEnum, Copyable, Movable, ImplicitlyCopyable):
             return Self(29)
         if s == "EXPR_DATE_ADD":
             return Self(30)
-        if s == "EXPR_ROW_SAMPLE":
+        if s == "EXPR_LIST_GET":
             return Self(31)
+        if s == "EXPR_ROW_SAMPLE":
+            return Self(32)
         return Self(0)
 
     @staticmethod
@@ -251,6 +256,8 @@ struct ExprTag(ProtoEnum, Copyable, Movable, ImplicitlyCopyable):
             return True
         if s == "EXPR_DATE_ADD":
             return True
+        if s == "EXPR_LIST_GET":
+            return True
         if s == "EXPR_ROW_SAMPLE":
             return True
         return False
@@ -261,4 +268,4 @@ struct ExprTag(ProtoEnum, Copyable, Movable, ImplicitlyCopyable):
         vocabulary, for a refusal that says what IS accepted. ERROR PATH
         ONLY: it allocates.
         """
-        return String("EXPR_WIRE_UNSPECIFIED,EXPR_COL_REF,EXPR_COL_IDX,EXPR_LITERAL,EXPR_BINARY_OP,EXPR_UNARY_OP,EXPR_CAST,EXPR_ALIAS,EXPR_STRING_OP,EXPR_WHEN,EXPR_IN_LIST,EXPR_AGG_FN,EXPR_WINDOW_FN,EXPR_CORRELATED_SUBQUERY,EXPR_REGEXP,EXPR_STRUCT_FIELD,EXPR_STRUCT_FIELD_IDX,EXPR_MAP_GET,EXPR_JSON_EXTRACT,EXPR_EXTRACT,EXPR_MATH_FN,EXPR_MATH_FN2,EXPR_SUBSTRING,EXPR_STRING_FN,EXPR_UDF_CALL,EXPR_STRING_FN_N,EXPR_UDF_APPLY,EXPR_ROUND_DIGITS,EXPR_DATE_ADD,EXPR_ROW_SAMPLE")
+        return String("EXPR_WIRE_UNSPECIFIED,EXPR_COL_REF,EXPR_COL_IDX,EXPR_LITERAL,EXPR_BINARY_OP,EXPR_UNARY_OP,EXPR_CAST,EXPR_ALIAS,EXPR_STRING_OP,EXPR_WHEN,EXPR_IN_LIST,EXPR_AGG_FN,EXPR_WINDOW_FN,EXPR_CORRELATED_SUBQUERY,EXPR_REGEXP,EXPR_STRUCT_FIELD,EXPR_STRUCT_FIELD_IDX,EXPR_MAP_GET,EXPR_JSON_EXTRACT,EXPR_EXTRACT,EXPR_MATH_FN,EXPR_MATH_FN2,EXPR_SUBSTRING,EXPR_STRING_FN,EXPR_UDF_CALL,EXPR_STRING_FN_N,EXPR_UDF_APPLY,EXPR_ROUND_DIGITS,EXPR_DATE_ADD,EXPR_LIST_GET,EXPR_ROW_SAMPLE")

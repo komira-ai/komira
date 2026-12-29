@@ -572,7 +572,7 @@ def test_a_row_sample_is_written_by_the_optimized_context_and_refused_by_the_raw
     assert_equal(
         refused,
         PLAN_WIRE_UNSUPPORTED_OPTIMIZER_DECISION
-        + ": EXPR_ROW_SAMPLE (WireExpr.row_sample, field 30) is the expansion"
+        + ": EXPR_ROW_SAMPLE (WireExpr.row_sample, field 31) is the expansion"
         + " of a row sample, which only an optimized plan carries; a RAW plan"
         + " never holds it",
     )

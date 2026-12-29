@@ -138,7 +138,7 @@ def test_a_version_1_header_over_a_body_with_the_sample_expansion_is_refused() r
     assert_equal(
         message,
         OPTIMIZED_PLAN_VERSION_UNSUPPORTED
-        + ": format_version 1 does not include the sample expansion (WireExpr.row_sample, field 30);"
+        + ": format_version 1 does not include the sample expansion (WireExpr.row_sample, field 31);"
         + " a plan that carries it declares format_version 2",
     )
 

@@ -562,7 +562,7 @@ producer's optimizer ran. They differ in the fields below, and each rule is in
 | a scan's `row_count` | admitted | refused on decode, and refused on encode when the plan still holds one (`OPTIMIZED_FIELD_UNSUPPORTED`) |
 | a scan's table statistics | refused (`PLAN_WIRE_UNSUPPORTED_TABLE_STATS`) | refused (`OPTIMIZED_FIELD_UNSUPPORTED` on encode, the table-stats token on decode) |
 | a scan binding's `access` (a credential name) | written, read, and the envelope declares version 6 | refused on encode and on decode (`OPTIMIZED_FIELD_UNSUPPORTED`) |
-| `WireExpr.row_sample` (field 30, `EXPR_ROW_SAMPLE`) | refused on encode and on decode, before the payload is read (`PLAN_WIRE_UNSUPPORTED_OPTIMIZER_DECISION`) | written and restored; the operation, the `sample_version` (only 1; `PLAN_WIRE_SAMPLE_VERSION_UNSUPPORTED`) and the fields each operation holds are checked (`PLAN_WIRE_MALFORMED`) |
+| `WireExpr.row_sample` (field 31, `EXPR_ROW_SAMPLE`) | refused on encode and on decode, before the payload is read (`PLAN_WIRE_UNSUPPORTED_OPTIMIZER_DECISION`) | written and restored; the operation, the `sample_version` (only 1; `PLAN_WIRE_SAMPLE_VERSION_UNSUPPORTED`) and the fields each operation holds are checked (`PLAN_WIRE_MALFORMED`) |
 
 Statistics live only in the header's advice, outside the digest, and no host
 decision reads one from the plan, so a producer strips them before it

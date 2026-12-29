@@ -40,7 +40,7 @@
 # `index_coverage`; `ScanStats.source`, `columns`) and a reserved one are
 # fields version 1 does not include, so a version-1 header that carries one
 # is understated. Version 2 adds no header field: it adds the sample expansion
-# (`WireExpr.row_sample`, field 30) to the body, so a header walk reads a
+# (`WireExpr.row_sample`, field 31) to the body, so a header walk reads a
 # version-2 header exactly as it reads a version-1 one. No version has been
 # released yet; the first release fixes version 1 for good (§9.2).
 # =============================================================================

@@ -39,7 +39,7 @@
 #                producer strips them first; the decoder refuses `row_count`
 #                on a scan, so a body cannot smuggle one back into the digest.
 #
-#   WireExpr.row_sample (field 30), the `EXPR_ROW_SAMPLE` arm
+#   WireExpr.row_sample (field 31), the `EXPR_ROW_SAMPLE` arm
 #       RAW      refused on encode and on decode
 #                (`PLAN_WIRE_UNSUPPORTED_OPTIMIZER_DECISION`, `raw_row_sample_refusal`):
 #                it is the expansion of a row sample, which a producer's
@@ -102,7 +102,7 @@ def raw_row_sample_refusal(token: String) -> Error:
     plan_wire_codec.mojo declares and passes in, since this file is imported
     by it."""
     return Error(
-        token + ": EXPR_ROW_SAMPLE (WireExpr.row_sample, field 30) is the"
+        token + ": EXPR_ROW_SAMPLE (WireExpr.row_sample, field 31) is the"
         + " expansion of a row sample, which only an optimized plan carries;"
         + " a RAW plan never holds it"
     )
