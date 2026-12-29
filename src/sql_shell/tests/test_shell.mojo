@@ -41,8 +41,9 @@
 #     column.
 #   * test_a_copy_of_a_from_less_select_reads_back: COPY of a UNION ALL of
 #     literal rows to a CSV file writes run_sql's bytes, `n,s`, `1,x`, `2,y`;
-#     COPY of typed literals to a Parquet file reads back through the shell
-#     with each column's type and value.
+#     COPY of typed literals (an INTEGER cast, a DECIMAL(4, 2), a string, a
+#     boolean) to a Parquet file reads back through the shell with each
+#     column's type and value.
 #   * test_from_less_refusals_stay_refusals: SELECT * with no FROM (DuckDB's
 #     "* expression without FROM clause") and a bare NULL column (a NULL
 #     literal with no type) are still refused at `bind` with run_sql's text,
@@ -312,8 +313,8 @@ def test_a_copy_of_a_from_less_select_reads_back() raises:
     var parquet = _scratch("literals.parquet")
     _ = _new(
         pair.shell,
-        "COPY (SELECT 42 AS i, CAST('2.5' AS DECIMAL(4, 2)) AS d, 'x' AS s,"
-        " true AS b) TO '" + parquet + "'",
+        "COPY (SELECT CAST(42 AS INTEGER) AS i, CAST('2.5' AS DECIMAL(4, 2))"
+        " AS d, 'x' AS s, true AS b) TO '" + parquet + "'",
     )
     var back = _answer(
         pair, "SELECT i, d, s, b FROM read_parquet('" + parquet + "')"
