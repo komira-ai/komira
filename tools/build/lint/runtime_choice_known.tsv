@@ -36,4 +36,3 @@ secrets_azure	starts a private BlockingRuntime inside a call; takes the reactor 
 secrets_conjur	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 smtp_client	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 webpush	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
-wns	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15

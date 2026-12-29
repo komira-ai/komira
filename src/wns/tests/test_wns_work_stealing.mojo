@@ -8,16 +8,20 @@
 # What the test proves:
 #   * test_send_from_a_work_stealing_task: a task on a worker of
 #     `WorkStealingRuntime` (a thread marked as one that drives a runtime)
-#     builds the provider and sends one wake: the token request, then the wake
-#     with that token, and the outcome of the status the scripted WNS answers
-#     (200 accepted, 410 dead, 503 transient). Every task finishes with its
+#     builds a reactor in its step, passes it to both transports of the
+#     provider, and sends one wake: the token request, then the wake with that
+#     token, and the outcome of the status the scripted WNS answers (200
+#     accepted, 410 dead, 503 transient). Every task finishes with its
 #     outcome, none with `NestedRuntimeError`, and each step ran on a marked
 #     thread; the thread that spawns and joins is not marked.
 # =============================================================================
 
 from std.memory import ArcPointer
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_false
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.nested_runtime import thread_drives_runtime
 from async_rt.work_stealing.runtime import (
     WorkStealingConfig,
@@ -69,28 +73,48 @@ def _wire(written: ArcPointer[List[UInt8]]) -> String:
     return String(from_utf8_lossy=Span(written[].copy()))
 
 
-comptime _Http = WnsHttpTransport[ScriptedConnector]
+def _backend() -> UInt8:
+    comptime if CompilationTarget.is_macos():
+        return BACKEND_KQUEUE
+    else:
+        return BACKEND_EPOLL
 
 
-def _transport(var c: ScriptedConnector) raises -> _Http:
-    return _Http(HttpClient[ScriptedConnector].with_defaults(c^))
+# The caller's runtime: the task's own. Its `Sink` is `NoopSink`, the sink of
+# the reactor the task builds.
+comptime _Rt = WorkStealingRuntime[_SendTask]
+comptime _Http[o: MutOrigin] = WnsHttpTransport[ScriptedConnector, _Rt, o]
+
+
+def _transport[
+    o: MutOrigin
+](var c: ScriptedConnector, ref [o] reactor: Reactor[NoopSink]) -> _Http[o]:
+    return _Http[o](HttpClient[ScriptedConnector].with_defaults(c^), reactor)
 
 
 def _send(status_line: String) raises -> String:
-    """Build the production composition over scripted connectors, send one
-    wake, and answer the outcome's name, then `|` and the first line of the
-    wake as written, then `|` and its bearer header."""
+    """Build a reactor and the production composition over it and over
+    scripted connectors, send one wake, and answer the outcome's name, then
+    `|` and the first line of the wake as written, then `|` and its bearer
+    header."""
+    var reactor = Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), _backend())
+    var answer = _send_on(status_line, reactor)
+    _ = reactor^
+    return answer^
+
+
+def _send_on[o: MutOrigin](status_line: String, ref [o] reactor: Reactor[NoopSink]) raises -> String:
     var token_wire = ArcPointer[List[UInt8]](List[UInt8]())
     var wake_wire = ArcPointer[List[UInt8]](List[UInt8]())
-    var p = WnsProvider[_Http, _Http, SystemWnsClock](
-        ClientSecretSource[_Http](
-            _transport(_scripted_tls(_response("200 OK", _TOKEN_ANSWER), token_wire)),
+    var p = WnsProvider[_Http[o], _Http[o], SystemWnsClock](
+        ClientSecretSource[_Http[o]](
+            _transport(_scripted_tls(_response("200 OK", _TOKEN_ANSWER), token_wire), reactor),
             SecretValue.from_string("s3cr+t"),
             client_id="ms-app://s-1-15-2-1111",
             token_endpoint=WNS_LIVE_TOKEN_ENDPOINT,
             scope=WNS_LIVE_SCOPE,
         ),
-        _transport(_scripted_tls(_response(status_line, ""), wake_wire)),
+        _transport(_scripted_tls(_response(status_line, ""), wake_wire), reactor),
         SystemWnsClock(),
     )
     var o = p.send_one(
