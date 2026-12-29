@@ -8,7 +8,7 @@
 # What the test proves:
 #   * test_send_from_a_work_stealing_task: a task on a worker of
 #     `WorkStealingRuntime` (a thread marked as one that drives a runtime)
-#     builds a reactor in its step, passes it to both transports of the
+#     builds two reactors in its step, one for each transport of the
 #     provider, and sends one wake: the token request, then the wake with that
 #     token, and the outcome of the status the scripted WNS answers (200
 #     accepted, 410 dead, 503 transient). Every task finishes with its
@@ -93,31 +93,41 @@ def _transport[
 
 
 def _send(status_line: String) raises -> String:
-    """Build a reactor and the production composition over it and over
-    scripted connectors, send one wake, and answer the outcome's name, then
-    `|` and the first line of the wake as written, then `|` and its bearer
-    header."""
-    var reactor = Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), _backend())
-    var answer = _send_on(status_line, reactor)
-    _ = reactor^
+    """Build a reactor for each transport and the production composition
+    over them and over scripted connectors, send one wake, and answer the
+    outcome's name, then `|` and the first line of the wake as written, then
+    `|` and its bearer header. A call cannot take two values that borrow one
+    reactor mutably, so the token transport and the wake transport each have
+    their own."""
+    var token_reactor = Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), _backend())
+    var wake_reactor = Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), _backend())
+    var answer = _send_on(status_line, token_reactor, wake_reactor)
+    _ = token_reactor^
+    _ = wake_reactor^
     return answer^
 
 
-def _send_on[o: MutOrigin](status_line: String, ref [o] reactor: Reactor[NoopSink]) raises -> String:
+def _send_on[
+    t: MutOrigin, w: MutOrigin
+](
+    status_line: String,
+    ref [t] token_reactor: Reactor[NoopSink],
+    ref [w] wake_reactor: Reactor[NoopSink],
+) raises -> String:
     var token_wire = ArcPointer[List[UInt8]](List[UInt8]())
     var wake_wire = ArcPointer[List[UInt8]](List[UInt8]())
-    var p = WnsProvider[_Http[o], _Http[o], SystemWnsClock](
-        ClientSecretSource[_Http[o]](
-            _transport(_scripted_tls(_response("200 OK", _TOKEN_ANSWER), token_wire), reactor),
+    var p = WnsProvider[_Http[t], _Http[w], SystemWnsClock](
+        ClientSecretSource[_Http[t]](
+            _transport(_scripted_tls(_response("200 OK", _TOKEN_ANSWER), token_wire), token_reactor),
             SecretValue.from_string("s3cr+t"),
             client_id="ms-app://s-1-15-2-1111",
             token_endpoint=WNS_LIVE_TOKEN_ENDPOINT,
             scope=WNS_LIVE_SCOPE,
         ),
-        _transport(_scripted_tls(_response(status_line, ""), wake_wire), reactor),
+        _transport(_scripted_tls(_response(status_line, ""), wake_wire), wake_reactor),
         SystemWnsClock(),
     )
-    var o = p.send_one(
+    var outcome = p.send_one(
         DeviceCredential(DeviceTransport.wns(), String(_CHANNEL), String(""), String("")),
         String("evt-0001"),
         String("job.failed"),
@@ -129,7 +139,7 @@ def _send_on[o: MutOrigin](status_line: String, ref [o] reactor: Reactor[NoopSin
         bearer = String("bearer tok-wns-7")
     if not _wire(token_wire).startswith("POST /accesstoken.srf HTTP/1.1\r\n"):
         raise Error("the token request was not sent first")
-    return String(o.name()) + "|" + String(first) + "|" + bearer
+    return String(outcome.name()) + "|" + String(first) + "|" + bearer
 
 
 struct _SendTask(StealableTask):
@@ -179,7 +189,7 @@ def test_send_from_a_work_stealing_task() raises:
     while i > 0:
         i -= 1
         var last = handles.pop()
-        var outcome = last.take()^.join()
+        var outcome = last.take().join()
         assert_equal(outcome.message(), String(""), statuses[i])
         assert_equal(outcome.kind(), OUTCOME_DONE, statuses[i])
         assert_equal(

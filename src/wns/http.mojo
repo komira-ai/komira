@@ -14,12 +14,13 @@
 # runtime"). The caller passes the reactor its runtime drives the client with
 # (`Reactor[RT.Sink]` of the `RT: Runtime` it names), and the transport
 # borrows it for as long as it lives: the reactor's origin is the transport's
-# `origin`, so the reactor outlives every transport over it, and the two
-# transports of one provider may borrow the same one. A synchronous caller
-# passes the reactor of the `BlockingRuntime` its program built; a task on
-# `WorkStealingRuntime` passes a reactor of its own, since its worker thread
-# refuses to start a runtime (`NestedRuntimeError`). Each call drives the
-# reactor on the calling thread until the answer is in.
+# `origin`, so the reactor outlives every transport over it. The two
+# transports of one provider take two reactors: a call (the provider's
+# constructor) cannot take two values that borrow one reactor mutably. A
+# synchronous caller passes the reactor of a `BlockingRuntime` it built; a
+# task on `WorkStealingRuntime` passes reactors it built in its step, since
+# its worker thread refuses to start a runtime (`NestedRuntimeError`). Each
+# call drives the reactor on the calling thread until the answer is in.
 #
 #   post_wake:  POST <channel URI>, with `Authorization: Bearer <token>`,
 #               `Content-Type: application/octet-stream`, `X-WNS-Type:

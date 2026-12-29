@@ -3,7 +3,7 @@
 #   production composition (`WnsProvider` over two `WnsHttpTransport`s and
 #   `SystemWnsClock`), over http_core's scripted connector: no socket, no
 #   DNS. Each test is the synchronous caller: it builds a `BlockingRuntime`
-#   and passes its reactor to every transport it makes.
+#   and passes its reactor to the transport it makes.
 # =============================================================================
 #
 # What each test proves:
@@ -23,8 +23,8 @@
 #     token endpoint over https with the client-secret form, then sends the
 #     wake over https to the channel with that token: ACCEPTED. A token
 #     endpoint that refuses the connection makes `send_one` raise, and the
-#     channel is never written to. Both transports borrow the one reactor
-#     of the test's runtime.
+#     channel is never written to. Each transport borrows the reactor of a
+#     runtime of its own.
 # =============================================================================
 
 from std.memory import ArcPointer
@@ -183,25 +183,28 @@ def test_what_the_http_transport_raises() raises:
 
 
 comptime _Http[o: MutOrigin] = WnsHttpTransport[ScriptedConnector, _Rt, o]
-comptime _Production[o: MutOrigin] = WnsProvider[_Http[o], _Http[o], SystemWnsClock]
+comptime _Production[t: MutOrigin, w: MutOrigin] = WnsProvider[_Http[t], _Http[w], SystemWnsClock]
 
 
 def _production[
-    o: MutOrigin
+    t: MutOrigin, w: MutOrigin
 ](
     var token_connector: ScriptedConnector,
     var wns_connector: ScriptedConnector,
-    ref [o] reactor: Reactor[NoopSink],
-) raises -> _Production[o]:
-    return _Production[o](
-        ClientSecretSource[_Http[o]](
-            _transport(token_connector^, reactor),
+    ref [t] token_reactor: Reactor[NoopSink],
+    ref [w] wake_reactor: Reactor[NoopSink],
+) raises -> _Production[t, w]:
+    """The provider over two transports, each on its own reactor: a call
+    cannot take two values that borrow one reactor mutably."""
+    return _Production[t, w](
+        ClientSecretSource[_Http[t]](
+            _transport(token_connector^, token_reactor),
             SecretValue.from_string("s3cr+t"),
             client_id="ms-app://s-1-15-2-1111",
             token_endpoint=WNS_LIVE_TOKEN_ENDPOINT,
             scope=WNS_LIVE_SCOPE,
         ),
-        _transport(wns_connector^, reactor),
+        _transport(wns_connector^, wake_reactor),
         SystemWnsClock(),
     )
 
@@ -211,8 +214,8 @@ def _credential() -> DeviceCredential:
 
 
 def test_the_production_composition() raises:
-    var rt = _runtime()
-    ref reactor = rt.reactor()
+    var token_rt = _runtime()
+    var wake_rt = _runtime()
     var token_wire = ArcPointer[List[UInt8]](List[UInt8]())
     var token_answer = _response(
         "200 OK", '{"access_token":"tok-wns-9","token_type":"bearer","expires_in":86400}'
@@ -221,7 +224,8 @@ def test_the_production_composition() raises:
     var p = _production(
         _scripted_tls(token_answer^, token_wire),
         _scripted_tls(_response("200 OK", ""), wake_wire),
-        reactor,
+        token_rt.reactor(),
+        wake_rt.reactor(),
     )
     var o = p.send_one(_credential(), String("evt-0001"), String("job.failed"))
     assert_equal(o.name(), "accepted")
@@ -246,7 +250,14 @@ def test_the_production_composition() raises:
     var down = ScriptedConnector()
     down.arm_connect_error(_ECONNREFUSED)
     var unused = ArcPointer[List[UInt8]](List[UInt8]())
-    var tokenless = _production(down^, _scripted_tls(List[UInt8](), unused), reactor)
+    var down_token_rt = _runtime()
+    var down_wake_rt = _runtime()
+    var tokenless = _production(
+        down^,
+        _scripted_tls(List[UInt8](), unused),
+        down_token_rt.reactor(),
+        down_wake_rt.reactor(),
+    )
     var msg = String("<no raise>")
     try:
         _ = tokenless.send_one(_credential(), String("evt-0001"), String("job.failed"))

@@ -49,8 +49,9 @@ Everything is exported from `wns`:
   http_client `HttpClient[C]`; make one for the token source and one for the
   wakes. The runtime is the caller's: `reactor` is the `Reactor[RT.Sink]` of
   the caller's `RT: Runtime`, and the transport borrows it (`origin` is its
-  origin), so both transports of a provider may take the same one. A
-  synchronous caller passes the reactor of the `BlockingRuntime` its program
+  origin). The token transport and the wake transport of one provider take
+  two reactors, since a call cannot take two values that borrow one reactor
+  mutably. A synchronous caller passes the reactor of a `BlockingRuntime` it
   built; a task on `WorkStealingRuntime` passes a reactor it built in its
   step. The library starts no runtime. The deadline of a call is the
   client's.
