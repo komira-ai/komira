@@ -206,7 +206,7 @@ Fixed before this design, and not reopened here:
 
 ### The library under it
 
-- **EXISTS** `libkomira` is at ABI 1.17, with the exports of its golden
+- **EXISTS** `libkomira` is at ABI 1.18, with the exports of its golden
   ([src/so/abi/komira.tsv](../../src/so/abi/komira.tsv)).
   - `komira_sql_stream` (1.3) runs SQL text and answers an Arrow C stream.
     `komira_sql_stream_run` (1.6) runs it under a run handle that another thread cancels
@@ -235,6 +235,8 @@ Fixed before this design, and not reopened here:
     `read_orc('path')` scans. The addon does not bind it.
   - `komira_csv_binding_with_skip` (1.17) is `komira_csv_binding` for a CSV file whose first
     `skip` lines are not data; `skip` is an `int64_t`.
+  - `komira_udf_runtime_set` (1.18) gives the session a UDF runtime library to run the UDFs of a
+    plan on; the addon does not bind it.
   - On linux-x86_64 it is one file with its native owners' C linked in, as on macOS, with run path
     `$ORIGIN/lib:$ORIGIN`; its size is in the table of [src/so/README.md](../../src/so/README.md).
   - It needs the three Mojo runtime libraries at load time: `libKGENCompilerRTShared`,
@@ -433,7 +435,9 @@ session's thread, so it is not offered.
 - **The Excel SDK** (§6).
 - **UDFs written in TypeScript.** They run in Node worker processes, the `komira/node` runtime of
   [udf_runtime_interface.md](udf_runtime_interface.md), never in the engine's process or in an
-  isolate. The plan door refuses an envelope with UDFs by name until then.
+  isolate. The plan door runs the UDFs of an envelope on the session's UDF runtime
+  (`komira_udf_runtime_set`, ABI 1.18) and refuses one by name when the session holds none;
+  no `komira/node` runtime exists yet, so none could be set.
 - **Remote jobs.** These submit an `OptimizedPlan` to a job manager, after its codec exists
   ([optimized_plan.md](optimized_plan.md)).
 - **Also later:** a source bound for one statement, `s.sql(query, { orders_table })`
@@ -819,8 +823,8 @@ holds `tables.sql`, `<case>.sql` and the committed DuckDB answer `<case>.tsv`
 ([README](../../src/tests/conformance/komira_sql_conformance/README.md)). The Node runner,
 `//node:sql_conformance_test` ([node/tests/conformance](../../node/tests/conformance/README.md)), runs
 every case through `Session.sql`. A Python end-to-end runner over them is planned but not built. The Mojo package
-`src/tests/e2e/sql_e2e` holds komira's SQL to DuckDB through `so.sql_result` over a corpus of its
-own, on `komira_test_oracle`'s datasets and its own regression tables; its `test_sql_<capability>`
+`src/sql_shell/sql_e2e` holds komira's SQL to DuckDB through the SQL shell (and `so.sql_result` for
+the cases the shell does not answer yet) over a corpus of its own, on `komira_test_oracle`'s datasets and its own regression tables; its `test_sql_<capability>`
 targets fill the `sql` cells of the matrix. The Node runner reads **the same files through Buck2 targets**,
 and copies none of them.
 - **Tables.** Both runners register the same Parquet export of each corpus's `tables.sql`, built
@@ -835,8 +839,8 @@ and copies none of them.
 - **Negatives.** A fixture corpus with one wrong committed answer must fail the Node runner, the
   negative case of rule T15.
 - **The matrix.** The `sql` cells of `tests/surface_capability_matrix.bzl` are filled by the
-  per-capability tests of `src/tests/e2e/sql_e2e`, which run each case through `so.sql_result`, the
-  call libkomira's `komira_sql_stream` wraps. The matrix lint counts a `py_test` or
+  per-capability tests of `src/sql_shell/sql_e2e`, which run each case through the SQL shell
+  (`scan_in_memory` through `so.sql_result`, the call libkomira's `komira_sql_stream` wraps). The matrix lint counts a `py_test` or
   `python_binding_test` as a test, as the pandas and polars cells' tests (`src/tests/e2e/pandas_e2e`,
   `polars_e2e`) are. The Node runner checks the binding, not a new surface: SQL is one surface,
   however it is reached. The `ts_polars` and `excel` cells are filled by those SDKs.

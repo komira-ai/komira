@@ -5,8 +5,8 @@
 # summary and annotations on the lines. INFORMATIONAL: it runs after the
 # merge, so it blocks nothing; a coverage drop it shows is fixed forward.
 #
-# Two jobs, so that the job holding a write token runs no code of the
-# repository:
+# Three jobs, so that the job holding a write token runs no code of the
+# repository, and the linked census holds back no check run:
 #   measure  contents: read and id-token: write (the farm connection), no
 #            write token: checks out the pushed commit and runs
 #            .github/ci/coverage_measure.sh, which builds the coverage reports
@@ -22,6 +22,12 @@
 #            downloads the artifact and sends the bodies (POST, then PATCHes
 #            in file order); a run it created and did not complete (a failed
 #            PATCH, a cancelled job) is completed by its last step.
+#   linked   the permissions of `measure`, after it and beside `post`, which
+#            does not wait for it: the linked census
+#            (tools/build/coverage/README.md), what the tests that load a
+#            shared library ran in the changed libraries compiled into it, on
+#            this job's summary page and in an artifact. A test that fails is
+#            listed; no other job reads the result.
 #
 # THE RANGE is the push: from `github.event.before`, main before it, to
 # `github.sha`, main after it. For a push of one merge the base is the merged
@@ -44,7 +50,7 @@
 # end `measure` red in `git merge-base`, not measure something else.
 #
 # There is no path filter: a change to documentation alone finds at most the
-# library whose package holds it. Both jobs run on a GitHub-hosted runner, with
+# library whose package holds it. Every job runs on a GitHub-hosted runner, with
 # every action pinned.
 name: coverage
 
@@ -117,6 +123,70 @@ jobs:
         with:
           name: coverage-${{ github.sha }}
           path: ${{ runner.temp }}/coverage/publish
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+      # What the `linked` job reads: the changed packages and the list of the
+      # commit's files.
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: linked-inputs-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/coverage/packages.txt
+            ${{ runner.temp }}/coverage/repo-files
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+      - name: Stop buck2
+        if: always()
+        run: ./buck2 kill || true
+
+  linked:
+    needs: measure
+    runs-on: ubuntu-24.04
+    # As `measure`: a changed engine library compiles libkomira's coverage
+    # build, over an hour, before the first test runs against it.
+    timeout-minutes: 330
+    permissions:
+      contents: read
+      # for farm-connect only: the token Tailscale trusts
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: linked-inputs-${{ github.sha }}
+          path: ${{ runner.temp }}/coverage
+      - uses: ./.github/actions/farm-connect
+        with:
+          ts-client-id: ${{ vars.TS_CLIENT_ID }}
+          ts-audience: ${{ vars.TS_AUDIENCE }}
+          farm-address: ${{ vars.FARM_ADDRESS }}
+          farm-instance: ${{ vars.FARM_INSTANCE }}
+          farm-properties: ${{ vars.FARM_LINUX_X86_64_PROPERTIES }}
+          tls: ${{ vars.FARM_TLS || 'false' }}
+      - name: the buckconfig names the farm
+        run: |
+          for key in linux_x86_64_properties; do
+            ./buck2 audit config "komira_re.$key" --style json | grep -q '": *"[^"]' ||
+              { echo "the machine buckconfig sets no [komira_re] $key: this job would build on the runner"; exit 1; }
+          done
+      - name: build covcheck
+        run: ./buck2 build '//tools/build/coverage:covcheck_bin[runnable]' --out "$RUNNER_TEMP/covcheck"
+      - name: the linked runs
+        run: ./buck2 bxl komira//tools/build/coverage/linked.bxl:runs -c komira.coverage=true @tools/build/coverage/linked_packages.args "@$RUNNER_TEMP/coverage/packages.txt" >"$RUNNER_TEMP/linked_runs.tsv"
+      - name: the linked census
+        run: |
+          "$RUNNER_TEMP/covcheck/covcheck_bin" linked --runs "$RUNNER_TEMP/linked_runs.tsv" \
+            --repo-files "$RUNNER_TEMP/coverage/repo-files" --source-root . \
+            --summary-out "$GITHUB_STEP_SUMMARY" --result-out "$RUNNER_TEMP/linked.json"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: linked-${{ github.sha }}
+          path: ${{ runner.temp }}/linked.json
           if-no-files-found: error
           overwrite: true
           retention-days: 30

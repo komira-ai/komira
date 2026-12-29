@@ -6,15 +6,18 @@ from sync.spin_mutex import SpinMutex
 
 
 struct FakeS3State(Movable):
-    """The objects of every bucket (`<bucket>/<key>` -> body, ETag), kept
-    sorted by name, the faults still to inject, and what the write verbs
-    did."""
+    """The objects of every bucket (`<bucket>/<key>` -> body, ETag, user
+    metadata), kept sorted by name, the faults still to inject, and what the
+    write verbs did."""
 
     # Held while a request is answered (FakeS3Stream.try_read).
     var lock: SpinMutex
     var names: List[String]
     var bodies: List[List[UInt8]]
     var etags: List[String]
+    # Each object's user metadata: its `x-amz-meta-*` header lines (each
+    # ending CRLF), names in the case the write sent them, "" for none.
+    var metas: List[String]
     var next_etag: Int
     # The next `conflicts` conditional PutObjects (If-Match or
     # If-None-Match) are answered 409 ConditionalRequestConflict, writing
@@ -38,6 +41,8 @@ struct FakeS3State(Movable):
     var upload_names: List[String]
     var upload_open: List[Bool]
     var upload_sha256: List[Bool]
+    # The `x-amz-meta-*` header lines each upload was created with.
+    var upload_metas: List[String]
     var part_upload: List[Int]
     var part_number: List[Int]
     var part_bodies: List[List[UInt8]]
@@ -99,6 +104,7 @@ struct FakeS3State(Movable):
         self.names = List[String]()
         self.bodies = List[List[UInt8]]()
         self.etags = List[String]()
+        self.metas = List[String]()
         self.next_etag = 1
         self.conflicts = conflicts
         self.max_requests = max_requests
@@ -109,6 +115,7 @@ struct FakeS3State(Movable):
         self.upload_names = List[String]()
         self.upload_open = List[Bool]()
         self.upload_sha256 = List[Bool]()
+        self.upload_metas = List[String]()
         self.part_upload = List[Int]()
         self.part_number = List[Int]()
         self.part_bodies = List[List[UInt8]]()
@@ -137,6 +144,7 @@ struct FakeS3State(Movable):
             _ = self.names.pop(at)
             _ = self.bodies.pop(at)
             _ = self.etags.pop(at)
+            _ = self.metas.pop(at)
 
     def open_upload(self, name: String, query: String) raises -> Int:
         """The index of the open upload of `name` the query's `uploadId`
@@ -196,13 +204,16 @@ struct FakeS3State(Movable):
                 return i
         return -1
 
-    def put(mut self, name: String, var body: List[UInt8]) -> String:
+    def put(mut self, name: String, var body: List[UInt8], meta: String = "") -> String:
+        """Store `body` as `name` with the user metadata lines `meta` (none
+        by default), in place of what `name` held: its new ETag."""
         var etag = String('"etag-') + String(self.next_etag) + '"'
         self.next_etag += 1
         var at = self.find(name)
         if at >= 0:
             self.bodies[at] = body^
             self.etags[at] = etag
+            self.metas[at] = meta
             return etag
         var i = 0
         while i < len(self.names) and self.names[i] < name:
@@ -210,6 +221,7 @@ struct FakeS3State(Movable):
         self.names.insert(i, name)
         self.bodies.insert(i, body^)
         self.etags.insert(i, etag)
+        self.metas.insert(i, meta)
         return etag
 
 
