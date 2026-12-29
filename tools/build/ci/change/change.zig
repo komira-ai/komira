@@ -65,7 +65,7 @@ pub const Refusal = error{
 
 /// The files that only shrink (see the header): one path per line, in byte order.
 pub const only_shrinks = [_][]const u8{
-    "tools/build/lint/runtime_choice_known.tsv",
+    "tests/runtime_choice_known.tsv",
 };
 
 pub const Usage = error{ UnknownArgument, MissingValue, MissingArgument, RepeatedArgument };

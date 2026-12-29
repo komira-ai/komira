@@ -590,8 +590,11 @@ _TESTS_LINTS = [
 # A library never picks or starts a runtime
 # (docs/design/work_stealing_runtime.md; tools/build/lint/runtime_choice_lint.bzl):
 # no library file under src/ names a concrete runtime type in code, outside
-# the packages of tools/build/lint/runtime_choice_known.tsv, which only
-# shrinks. Not read: async_rt, which defines the runtimes; the engine's entry
+# the packages of tests/runtime_choice_known.tsv, which only
+# shrinks. The file sits beside the pointer lint's data files, outside
+# tools/build/ (rules.bzl WIDEN): a change that removes a row selects these
+# two lints and what depends on them, not the whole check set
+# (tools/build/ci/runtime_choice_known_cases.bxl). Not read: async_rt, which defines the runtimes; the engine's entry
 # points engine_runtime and sdk_exec, which build one; and app_entry, the komira
 # entry point the build setting drives, which builds the runtime of the place
 # the setting names (komira-ai/mopm docs/design/build-settings.md, "A library
@@ -605,7 +608,7 @@ _RUNTIME_ENTRY_POINTS = [
 
 [runtime_choice_lint(
     name = "runtime_choice_lint",
-    known = "tools/build/lint/runtime_choice_known.tsv",
+    known = "tests/runtime_choice_known.tsv",
     not_read = _RUNTIME_ENTRY_POINTS,
     tree = ":doc_tree",
 ) for _ in _TESTS_LINTS[:1]]
@@ -630,7 +633,7 @@ _RUNTIME_ENTRY_POINTS = [
     ),
     runtime_choice_lint(
         name = "runtime_choice_lint_generated",
-        known = "tools/build/lint/runtime_choice_known.tsv",
+        known = "tests/runtime_choice_known.tsv",
         not_read = _RUNTIME_ENTRY_POINTS,
         tree = ":mojo_tree",
     ),
