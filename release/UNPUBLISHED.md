@@ -87,8 +87,6 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`bench_corpus`](../src/bench_corpus/) | none | every library it imports is published, and its README.md holds 1 example |
 | [`bench_data`](../src/bench_data/) | test-only | the datasets of komira's own benchmarks: their manifests, a verifier and a table generator |
 | [`bench_duckdb`](../src/bench_duckdb/) | test-only | the DuckDB comparison arm of komira's own benchmarks |
-| [`bench_q6_phases`](../src/bench_q6_phases/) | test-only | a profiling probe of the engine's phases on one benchmark query, built only for benchmark runs |
-| [`bench_runner`](../src/bench_runner/) | test-only | runs komira's own benchmarks against DuckDB and writes their result file |
 | [`broker`](../src/broker/) | depends on an unpublished library | imports `arrow`, `arrow_ipc`, `async_rt`, `column_kernels`, `objectstore`, `plan_expr`, `scan_resolver`, `scan_source` |
 | [`broker_compaction`](../src/broker_compaction/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`broker_coordinator`](../src/broker_coordinator/) | depends on an unpublished library | imports `async_rt`, `broker`, `http_core`, `http_server`, `objectstore` |

@@ -34,7 +34,7 @@ _FILES = [d + "." + f for d in _DATASETS for f in ["parquet", "csv"]]
     name = name,
     srcs = _GEN + ["datasets/write.sql"],
     outputs = _FILES,
-    visibility = ["//src/tests/..."],
+    visibility = ["//src/sql_shell:", "//src/tests/..."],
 ) for name in ["datasets", "datasets_twin"]]
 
 sql_oracle(
@@ -75,7 +75,7 @@ _CASES = [p[len("oracle/"):-len(".sql")] for p in glob(["oracle/*/*.sql"])]
     ],
     inputs = dict(_TABLES, **{"case.sql": "oracle/" + case + ".sql"}),
     outputs = ["expected.tsv"],
-    visibility = ["//src/tests/..."],
+    visibility = ["//src/sql_shell:", "//src/tests/..."],
 ) for case in _CASES]
 
 sql_oracle(
