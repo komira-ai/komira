@@ -265,8 +265,9 @@ differs from the earlier SDK in these points, each for the reason given:
   a terminal reads once, as a `Result` does; a frame is bound to its session's lock and fork rules
   (decision 3).
 - **No in-process UDF callback and no Excel calls.** Python UDFs run in worker processes
-  ([udf_runtime_interface.md](udf_runtime_interface.md)); `Series.map` and `Series.apply` take a
-  `komira.udf` or a plain function, and both wheels carry the runtime that runs it.
+  ([udf_runtime_interface.md](udf_runtime_interface.md)); `Series.map`, `Series.apply` and komira.pl's
+  `map_elements` and `map_batches` take a `komira.udf` or a plain function, and both wheels carry
+  the runtime that runs it.
 
 ### 5. The default session
 

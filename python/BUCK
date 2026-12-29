@@ -484,6 +484,21 @@ wheel_install_test(
     files = {"--udf-host": "komira//python/tests:udf_host.py"},
 )
 
+# komira.pl's Expr.map_elements and Expr.map_batches from the installed wheel
+# on CPython 3.13 (tests/test_pl_udf_installed.py): plain functions of a
+# module of the user's own, and a komira.udf, over a frame scan_parquet made,
+# run by the komira/python runtime the wheel carries when the frame is
+# collected; each answer equals polars' answer for the same program over the
+# same rows, which the test holds as data (no polars runs), with skip_nulls
+# both ways, map_batches over a whole column of many row groups, and the
+# engine's refusal of a call under + and in a filter.
+wheel_install_test(
+    name = "pl_udf_installed_test",
+    python = "komira//third_party/python:cpython",
+    wheels = [":komira_wheel", _PYARROW_WHL[""], _PROTOBUF_WHL],
+    script = "komira//python/tests:test_pl_udf_installed.py",
+)
+
 # The wheel files of pandas 3.0.6 and its requirements on CPython 3.13
 # (third_party/python/pins.bzl).
 _PANDAS_WHL = ["komira//third_party/python:" + w["file"] for w in WHEELS if w["name"] in [

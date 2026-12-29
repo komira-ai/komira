@@ -60,16 +60,17 @@ def _name(fn: object) -> str:
     return getattr(fn, "__qualname__", None) or repr(fn)
 
 
-def _check_one_argument(fn: object, name: str, verb: str) -> None:
+def check_one_argument(fn: object, name: str, verb: str = "Series.map(f)", what: str = "one value") -> None:
     """A `TypeError` unless `fn`, a plain function the capture took (so its
     hints resolve and its signature reads), can be called with one positional
-    argument."""
+    argument; `verb` calls it with `what` (komira.pl's `map_elements` and
+    `map_batches` say theirs)."""
     signature = inspect.signature(fn)
     try:
         signature.bind(None)
     except TypeError:
         raise TypeError(
-            f"{verb}(f) calls `{name}{signature}` with one value, and it cannot be called with one argument"
+            f"{verb} calls `{name}{signature}` with {what}, and it cannot be called with one argument"
         ) from None
 
 
@@ -101,7 +102,7 @@ def map_call(node: _ops.Node, arg: object, na_action: object, verb: str = "Serie
             "columns of the frame: no verb runs a row or map_batches_frame function yet"
         )
     fn.spec()
-    _check_one_argument(fn._fn, name, verb)
+    check_one_argument(fn._fn, name, f"{verb}(f)")
     return fn.expr(node)
 
 

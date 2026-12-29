@@ -7,4 +7,5 @@
   `by_row=False`, a method name and a list or dict of functions are refused by name, and a value
   the column's type cannot hold fails the run with `UDF_RETURN_TYPE_MISMATCH`. The macOS arm64
   wheel now carries the komira/python worker runtime (`komira/_lib/libkomira_udf_python.dylib`),
-  so `Series.map` and `Series.apply` run there as on Linux.
+  so `Series.map`, `Series.apply` and komira.pl's `map_elements` and `map_batches` run there as
+  on Linux.

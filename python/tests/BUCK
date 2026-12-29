@@ -781,6 +781,27 @@ python_binding_test(
     ],
 )
 
+# komira.pl's Expr.map_elements and Expr.map_batches over a frame
+# scan_parquet made (test_pl_map.py), on the real library and CPython 3.13:
+# the plan of each call (its UdfRef's entry, kind and null mode, polars'
+# skip_nulls), its type and output name, and every refusal by its message.
+# The functions are the module Series.map's test reads; no UDF runs here
+# (python/BUCK's pl_udf_installed_test runs them).
+python_binding_test(
+    name = "pl_map_test",
+    src = "test_pl_map.py",
+    srcs = [
+        "fixtures/udfs/__init__.py",
+        "fixtures/udfs/mapped.py",
+    ],
+    data = {"libkomira": LIBKOMIRA},
+    deps = [
+        "//python:komira_with_plan_modules",
+        "komira//third_party/python:protobuf",
+        _PYARROW[""],
+    ],
+)
+
 # The protobuf runtimes the tests below load the generated plan modules under:
 # 7.36.2, the range's upper edge (third_party/python's `:protobuf`), 5.29.1,
 # the lower edge, and 5.28.3, the release below the range
@@ -1883,7 +1904,8 @@ python_binding_test(
 # (the wheel alone, the wheel beside Modular's runtime, and the wheel after an
 # upgrade from the previous release), the test of a UDF from the installed
 # wheel with the host of the UDF runtime's C ABI it runs the runtime through
-# (test_udf_installed.py, udf_host.py), the test of object-store sources from
+# (test_udf_installed.py, udf_host.py), the test of komira.pl's map_elements
+# and map_batches run from the installed wheel (test_pl_udf_installed.py), the test of object-store sources from
 # the installed wheel with the loopback stand-ins of S3 and Azure Blob it
 # serves them from (test_objectstore_installed.py, objectstore_fakes.py), the
 # test of Series.apply from the installed wheel beside pandas
@@ -1899,6 +1921,7 @@ python_binding_test(
     "test_tpch_installed.py",
     "test_udf_installed.py",
     "test_objectstore_installed.py",
+    "test_pl_udf_installed.py",
     "test_series_apply_installed.py",
     "objectstore_fakes.py",
     "tpch_compare.py",

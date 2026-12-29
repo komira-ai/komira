@@ -198,7 +198,8 @@ The frames are immutable, except for one pandas idiom:
   - The capture of a user function (`komira._capture`, whose decorator is public as `komira.udf`),
     its `UdfRef` in the plan (`komira._plan`) and the worker runtime (`komira._udf`) are built, and
     the plan door runs a `SCALAR` or `MAP_BATCHES_COLUMN` call that is a whole projection column.
-    The pandas skin's `Series.map(f)` and `Series.apply(f)` build that call; the verbs not built yet raise
+    The pandas skin's `Series.map(f)` and `Series.apply(f)` and the polars skin's `map_elements(f)`
+    and `map_batches(f, is_elementwise=True)` build that call; the verbs not built yet raise
     `AttributeError`, as every spelling marked not built does.
   - The UDF verbs' `return_dtype` and null mode are the UDF design's.
 
