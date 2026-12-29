@@ -85,7 +85,8 @@ credential, and the password sealed later is the session's value for both.
   - One split is read by the COPY above on the open's own connection. More
     are read under one snapshot: that connection, the coordinator, runs
     `SELECT pg_export_snapshot()` and stays open; up to `connections`
-    connections, each on a thread of its own, read the splits in turn,
+    connections, all driven on the caller's reactor on the calling thread,
+    read the splits at once, each connection its splits in turn,
     each split in its own `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY`
     and `SET TRANSACTION SNAPSHOT '<id>'` before its COPY, then COMMIT; the
     coordinator COMMITs after the last. The batches are returned in split

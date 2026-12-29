@@ -67,8 +67,9 @@
 #
 # `connections` (the resolver's, at most POSTGRES_SCAN_MAX_CONNECTIONS) bounds
 # the connections that read splits; the coordinator is one more. Every login
-# is asked of the login source before any split connection is made. The password is revealed only to `startup_and_auth`, as a String
-# that lives for that call; `PgConfig.password` stays empty. A failure is
+# is asked of the login source before any split connection is made. The
+# password is revealed only to `startup_and_auth`, as a String that lives for
+# that call; `PgConfig.password` stays empty. A failure is
 # raised without the server's text (`pg_remap_error`), and a login failure
 # names the credential. The request's predicate is a hint and is not used:
 # the engine keeps the whole filter above the scan.

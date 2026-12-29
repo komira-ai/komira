@@ -447,34 +447,38 @@ struct ErasedScanMorselResolver(ScanMorselResolver, Movable, Deinitable):
 
     # ---- ScanResolver (tier 1) -------------------------------------------------
 
-    def epoch(self) -> UInt64:
-        """SAFETY: `_home` owns R's heap home for this facade's lifetime. The
+    def _home_bytes(self) -> UnsafePointer[UInt8, MutUntrackedOrigin]:
+        """The home as the vtable's byte pointer: the one cast site of every
+        call but the drop.
+
+        SAFETY: `_home` owns R's heap home for this facade's lifetime. The
         byte ptr formed here is reinterpreted by the trampoline as the SAME R
         bound at `erase[R]` and used in place (not moved, not freed). The
         mutable cast is required by the vtable's single pointer type; every
         trampoline calls only a `read self` method of R, so nothing writes
-        through it. The wildcard origin is confined to this cast-site body."""
-        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
+        through it. The wildcard origin is confined to this cast-site body and
+        to the call that passes its result straight to a trampoline."""
+        return self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
+
+    def epoch(self) -> UInt64:
+        """SAFETY: as `_home_bytes`."""
+        var p = self._home_bytes()
         return self._epoch_fn(p)
 
     def is_bound(self, kind_id: UInt32, handle: Int) -> Bool:
-        """A foreign kind is never bound here. SAFETY: as `epoch`."""
+        """A foreign kind is never bound here. SAFETY: as `_home_bytes`."""
         if kind_id != self._descriptor.kind_id:
             return False
-        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
-            MutUntrackedOrigin
-        ]()
+        var p = self._home_bytes()
         return self._is_bound_fn(p, kind_id, handle)
 
     def resolve_snapshot(self, binding: ScanBinding) raises -> UInt64:
         """Re-read the CURRENT snapshot token for `binding`. Refuses a foreign
-        kind. SAFETY: as `epoch`."""
+        kind. SAFETY: as `_home_bytes`."""
         self._refuse_foreign(binding, String("resolve"))
-        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
-            MutUntrackedOrigin
-        ]()
+        var p = self._home_bytes()
         return self._resolve_snapshot_fn(p, binding)
 
     # ---- ScanMorselResolver (tier 2) -------------------------------------------
@@ -484,11 +488,9 @@ struct ErasedScanMorselResolver(ScanMorselResolver, Movable, Deinitable):
 
     def build_binding(self, params: ScanParams) raises -> ScanBinding:
         """The kind's `build_binding` for `params`, checked as `_refuse_missing`
-        and `_refuse_foreign` say. SAFETY: as `epoch`."""
+        and `_refuse_foreign` say. SAFETY: as `_home_bytes`."""
         self._refuse_missing(params)
-        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
-            MutUntrackedOrigin
-        ]()
+        var p = self._home_bytes()
         var b = self._build_binding_fn(p, params)
         self._refuse_foreign(b, String("return"))
         return b^
@@ -501,11 +503,9 @@ struct ErasedScanMorselResolver(ScanMorselResolver, Movable, Deinitable):
     ) raises -> ScanBinding:
         """The kind's `learn_binding` for `params` under the session
         credential `credential`, on the caller's `reactor`, checked as
-        `build_binding` is. SAFETY: as `epoch`."""
+        `build_binding` is. SAFETY: as `_home_bytes`."""
         self._refuse_missing(params)
-        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
-            MutUntrackedOrigin
-        ]()
+        var p = self._home_bytes()
         var b = self._learn_binding_fn(p, params, credential, reactor)
         self._refuse_foreign(b, String("return"))
         return b^
@@ -536,11 +536,9 @@ struct ErasedScanMorselResolver(ScanMorselResolver, Movable, Deinitable):
         self, req: ScanRequest, mut reactor: Reactor[NoopSink]
     ) raises -> ScanOpened:
         """Drain the scan `req.binding` names, on the caller's `reactor`.
-        Refuses a foreign kind. SAFETY: as `epoch`."""
+        Refuses a foreign kind. SAFETY: as `_home_bytes`."""
         self._refuse_foreign(req.binding, String("open"))
-        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
-            MutUntrackedOrigin
-        ]()
+        var p = self._home_bytes()
         return self._open_scan_fn(p, req, reactor)
 
     def __deinit__(deinit self):

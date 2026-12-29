@@ -254,7 +254,7 @@ def _keep_last(
     mut op: PgCopyOutOp,
     columns: List[PgCopyColumn],
     mut batches: Slab[RecordBatch],
-):
+) raises:
     """After PG_COPY_READY: append the rows `op` holds still, if any."""
     var last = op.take_batch()
     if last.row_count() > 0:

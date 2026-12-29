@@ -72,8 +72,8 @@ def _values(opened_rows: Int, r: ErasedScanMorselResolver, b: ScanBinding) raise
 
 
 def _open_error(r: ErasedScanMorselResolver, b: ScanBinding) -> String:
-    var reactor = _reactor()
     try:
+        var reactor = _reactor()
         _ = r.open_scan(ScanRequest(b.copy()), reactor)
     except e:
         return String(e)

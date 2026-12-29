@@ -79,8 +79,8 @@ def _build_error(r: ErasedScanMorselResolver, params: ScanParams) -> String:
 
 
 def _open_error(r: ErasedScanMorselResolver, var req: ScanRequest) -> String:
-    var reactor = _reactor()
     try:
+        var reactor = _reactor()
         _ = r.open_scan(req, reactor)
     except e:
         return String(e)

@@ -49,9 +49,9 @@
 # them under the names they always had.
 
 from arrow.schema import RecordBatch
+from arrow.write_target import WriteTarget
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
-from arrow.write_target import WriteTarget
 from fs.scan_fs import ScanFsOpener
 from morsel.scan_binding_learn_pass import (
     learn_binding_columns,
