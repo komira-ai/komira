@@ -62,12 +62,16 @@ inputs:
     description: Absolute directories, separated by `:` or spaces, that a macOS test run searches for a library it opens by its bare name, before /usr/local/lib:/usr/lib (buildrules' `macos_library_dirs`). Only with darwin-properties; left out, dyld's own defaults apply.
     required: false
     default: ""
+  darwin-loopback-properties:
+    description: The key=value pairs, comma separated, that a macOS job adds to darwin-properties to bind and connect Unix sockets below its own directory (`[komira_re] darwin_arm64_loopback_properties`, what a Mojo library's `access = ["loopback"]` asks for; tools/build/mojo/access.bzl). Only with darwin-properties; left out, such a library fails analysis for macOS, naming the key.
+    required: false
+    default: ""
   run-token:
     description: Whether to send the run's GitHub OIDC token, for the audience `kbf-job-class`, as the request header `x-ci-oidc-token` (buck2's `http_headers`, after x-kbf-qos), `true` or `false`. The farm picks the run's job class from it, which orders its job queue; a run that sends none is the default class. The token is masked in the log. A failed request writes no token header and one warning, and the step still succeeds. Needs the permission `id-token` set to `write`, which the tailnet join needs already.
     required: false
     default: "false"
   darwin-config-file:
-    description: An absolute path, on the runner, to write the macOS keys (darwin-properties, darwin-macos-hosts, macos-library-dirs) to, as a buckconfig of their own, instead of into the machine buckconfig. Only with darwin-properties. Set, the job's buck2 commands configure no macOS platform unless they name the file with `--config-file`, so a job builds for macOS in the one step that asks and every other step keeps the linux-only configuration (release.yml's mopm-stage). Left out, the keys go into the machine buckconfig.
+    description: An absolute path, on the runner, to write the macOS keys (darwin-properties, darwin-macos-hosts, macos-library-dirs, darwin-loopback-properties) to, as a buckconfig of their own, instead of into the machine buckconfig. Only with darwin-properties. Set, the job's buck2 commands configure no macOS platform unless they name the file with `--config-file`, so a job builds for macOS in the one step that asks and every other step keeps the linux-only configuration (release.yml's mopm-stage). Left out, the keys go into the machine buckconfig.
     required: false
     default: ""
   farm-qos:
@@ -104,6 +108,7 @@ runs:
         DARWIN_PROPERTIES: ${{ inputs.darwin-properties }}
         DARWIN_MACOS_HOSTS: ${{ inputs.darwin-macos-hosts }}
         MACOS_LIBRARY_DIRS: ${{ inputs.macos-library-dirs }}
+        DARWIN_LOOPBACK_PROPERTIES: ${{ inputs.darwin-loopback-properties }}
         DARWIN_CONFIG_FILE: ${{ inputs.darwin-config-file }}
         TLS: ${{ inputs.tls }}
         TLS_CA_CERTS: ${{ inputs.tls-ca-certs }}
@@ -134,7 +139,7 @@ runs:
         nl='
         '
         cr=$(printf '\r')
-        for v in "$FARM_ADDRESS" "$FARM_INSTANCE" "$FARM_PROPERTIES" "$DARWIN_PROPERTIES" "$DARWIN_MACOS_HOSTS" "$MACOS_LIBRARY_DIRS" "$DARWIN_CONFIG_FILE" "$TLS" "$TLS_CA_CERTS" "$FARM_QOS" "$RUN_TOKEN"; do
+        for v in "$FARM_ADDRESS" "$FARM_INSTANCE" "$FARM_PROPERTIES" "$DARWIN_PROPERTIES" "$DARWIN_MACOS_HOSTS" "$MACOS_LIBRARY_DIRS" "$DARWIN_LOOPBACK_PROPERTIES" "$DARWIN_CONFIG_FILE" "$TLS" "$TLS_CA_CERTS" "$FARM_QOS" "$RUN_TOKEN"; do
           case "$v" in
             *"$nl"* | *"$cr"*) refuse "an input holds a line break; each value must be one line of the buckconfig" ;;
           esac
@@ -183,6 +188,20 @@ runs:
           done
           set +f
           [ "$n" -gt 0 ] || refuse "macos-library-dirs is set but names no directory"
+        fi
+        # The pairs a macOS job adds to ask for Unix sockets: only with a macOS set, and
+        # each a key=value pair (komira's platform rules refuse another at load).
+        if [ -n "$DARWIN_LOOPBACK_PROPERTIES" ]; then
+          [ -n "$DARWIN_PROPERTIES" ] || refuse "darwin-loopback-properties is set but darwin-properties is empty"
+          case ",$DARWIN_LOOPBACK_PROPERTIES," in
+            *,,* | *,=* | *=,*) refuse "darwin-loopback-properties is not key=value pairs separated by commas" ;;
+          esac
+          for pair in $(printf '%s' "$DARWIN_LOOPBACK_PROPERTIES" | tr ',' ' '); do
+            case "$pair" in
+              *=*) ;;
+              *) refuse "darwin-loopback-properties holds '$pair', which is no key=value pair" ;;
+            esac
+          done
         fi
         # The file of the macOS keys: only with a macOS set (it would hold nothing), and
         # absolute (a step's `--config-file` resolves a relative path from the checkout).
@@ -284,6 +303,7 @@ runs:
         DARWIN_PROPERTIES: ${{ inputs.darwin-properties }}
         DARWIN_MACOS_HOSTS: ${{ inputs.darwin-macos-hosts }}
         MACOS_LIBRARY_DIRS: ${{ inputs.macos-library-dirs }}
+        DARWIN_LOOPBACK_PROPERTIES: ${{ inputs.darwin-loopback-properties }}
         DARWIN_CONFIG_FILE: ${{ inputs.darwin-config-file }}
         TLS: ${{ inputs.tls }}
         TLS_CA_CERTS: ${{ inputs.tls-ca-certs }}
@@ -347,6 +367,9 @@ runs:
           echo "  darwin_macos_hosts = $DARWIN_MACOS_HOSTS"
           if [ -n "$MACOS_LIBRARY_DIRS" ]; then
             echo "  macos_library_dirs = $MACOS_LIBRARY_DIRS"
+          fi
+          if [ -n "$DARWIN_LOOPBACK_PROPERTIES" ]; then
+            echo "  darwin_arm64_loopback_properties = $DARWIN_LOOPBACK_PROPERTIES"
           fi
         }
         dir="$HOME/.buckconfig.d"
