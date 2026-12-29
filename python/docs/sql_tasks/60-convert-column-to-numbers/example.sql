@@ -25,7 +25,7 @@ COPY (
 
 -- The new file reads count as integers and level as doubles, NULL in the
 -- empty fields. level is shown in hundredths, an integer, because a double
--- prints differently from Python and from TypeScript.
+-- prints as 7.0, not as an exact integer.
 SELECT sensor, count, CAST(round(level * 100) AS BIGINT) AS level_x100
 FROM read_csv('numbers.csv')
 ORDER BY sensor;

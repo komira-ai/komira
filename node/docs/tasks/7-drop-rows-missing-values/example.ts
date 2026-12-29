@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, scanCsv, type Result } from "@komira-ai/komira";
 
 // A small CSV file: an empty field reads as NULL.
 writeFileSync(
@@ -19,25 +19,19 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+const people = scanCsv("people.csv");
 
-// Keep the rows with no missing value: test every column with IS NOT NULL.
-await print(await s.sql(
-  "SELECT id, name, score, city FROM read_csv('people.csv')" +
-    " WHERE name IS NOT NULL AND score IS NOT NULL AND city IS NOT NULL" +
-    " ORDER BY id",
-));
+// Keep the rows with no missing value: dropNulls over every column.
+await print(await people.dropNulls("name", "score", "city").sort("id").collect());
 
 // Test one column only: the rows whose score is present.
-await print(await s.sql(
-  "SELECT id, name, score, city FROM read_csv('people.csv')" +
-    " WHERE score IS NOT NULL ORDER BY id",
-));
+await print(await people.dropNulls("score").sort("id").collect());
 
-// OR keeps a row that has a value in at least one of the columns.
-await print(await s.sql(
-  "SELECT id FROM read_csv('people.csv')" +
-    " WHERE name IS NOT NULL OR score IS NOT NULL ORDER BY id",
-));
-
-s.close();
+// or keeps a row that has a value in at least one of the columns.
+await print(
+  await people
+    .filter(col("name").isNotNull().or(col("score").isNotNull()))
+    .select("id")
+    .sort("id")
+    .collect(),
+);

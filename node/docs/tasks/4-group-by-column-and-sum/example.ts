@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, len, scanCsv, type Result } from "@komira-ai/komira";
 
 writeFileSync(
   "orders.csv",
@@ -18,19 +18,17 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+const orders = scanCsv("orders.csv");
 
-// GROUP BY the column, sum() the other, ORDER BY to fix the row order.
+// groupBy the column, sum() the other, sort to fix the row order.
 // The sum of a float column is a float.
-await print(await s.sql(
-  "SELECT region, sum(amount) AS total FROM read_csv('orders.csv')" +
-    " GROUP BY region ORDER BY region",
-));
+await print(await orders.groupBy("region").agg(col("amount").sum().alias("total")).sort("region").collect());
 
 // Several aggregates in one pass, each named.
-await print(await s.sql(
-  "SELECT region, count(*) AS orders, sum(amount) AS total, max(amount) AS largest" +
-    " FROM read_csv('orders.csv') GROUP BY region ORDER BY region",
-));
-
-s.close();
+await print(
+  await orders
+    .groupBy("region")
+    .agg(len().alias("orders"), col("amount").sum().alias("total"), col("amount").max().alias("largest"))
+    .sort("region")
+    .collect(),
+);

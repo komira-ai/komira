@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { concat, len, lit, scanCsv, type Result } from "@komira-ai/komira";
 
 // Two small CSV files with the same columns. An empty field reads as NULL.
 writeFileSync("jan.csv", "id,name,amt\n1,Ana,9\n2,Bo,7\n");
@@ -17,32 +17,22 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+const jan = scanCsv("jan.csv");
+const feb = scanCsv("feb.csv");
 
-// UNION ALL stacks the rows of one query after the rows of the other. The
-// columns match by position, so each SELECT lists them in the same order.
-await print(await s.sql(
-  "SELECT id, name, amt FROM read_csv('jan.csv')" +
-    " UNION ALL SELECT id, name, amt FROM read_csv('feb.csv') ORDER BY id",
-));
+// concat stacks the rows of one frame after the rows of the other. The
+// columns match by position, so each frame lists them in the same order.
+await print(await concat([jan, feb]).sort("id").collect());
 
 // Tag each row with the table it came from.
-await print(await s.sql(
-  "SELECT 'jan' AS month, id, name, amt FROM read_csv('jan.csv')" +
-    " UNION ALL SELECT 'feb', id, name, amt FROM read_csv('feb.csv') ORDER BY id",
-));
+const tagged = concat([
+  jan.select(lit("jan").alias("month"), "id", "name", "amt"),
+  feb.select(lit("feb").alias("month"), "id", "name", "amt"),
+]);
+await print(await tagged.sort("id").collect());
 
-// UNION ALL keeps every row, UNION drops the rows that repeat. Here a file
-// is stacked on itself.
-await print(await s.sql(
-  "SELECT count(*) AS union_all_rows FROM (" +
-    "SELECT id, name, amt FROM read_csv('jan.csv')" +
-    " UNION ALL SELECT id, name, amt FROM read_csv('jan.csv')) AS t",
-));
-await print(await s.sql(
-  "SELECT count(*) AS union_rows FROM (" +
-    "SELECT id, name, amt FROM read_csv('jan.csv')" +
-    " UNION SELECT id, name, amt FROM read_csv('jan.csv')) AS t",
-));
-
-s.close();
+// concat keeps every row, unique drops the rows that repeat. Here a file is
+// stacked on itself.
+const twice = concat([jan, jan]);
+await print(await twice.select(len().alias("union_all_rows")).collect());
+await print(await twice.unique().select(len().alias("union_rows")).collect());

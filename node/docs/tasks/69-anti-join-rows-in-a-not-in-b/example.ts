@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, lit, scanCsv, type Expr, type Result } from "@komira-ai/komira";
 
 // Ana has two orders and Cy one; Bo and Di have none. Order 13 names
 // customer 9, who is not listed, and order 14 has no customer: an empty
@@ -19,50 +19,53 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+const customers = scanCsv("customers.csv");
+const orders = scanCsv("orders.csv");
 
-// NOT EXISTS keeps the customers that have no order.
-await print(await s.sql(
-  "SELECT c.id AS id, c.name AS name FROM read_csv('customers.csv') AS c" +
-    " WHERE NOT EXISTS (SELECT 1 FROM read_csv('orders.csv') AS o WHERE o.customer_id = c.id)" +
-    " ORDER BY id",
-));
+// An anti join keeps the customers that have no order, once each, with none
+// of the orders' columns.
+await print(await customers
+  .join(orders, { leftOn: "id", rightOn: "customer_id", how: "anti" })
+  .sort("id")
+  .collect());
 
-// ANTI JOIN says the same in FROM: each customer with no matching order,
-// once, with none of the orders' columns.
-await print(await s.sql(
-  "SELECT c.id AS id, c.name AS name" +
-    " FROM read_csv('customers.csv') AS c ANTI JOIN read_csv('orders.csv') AS o" +
-    " ON o.customer_id = c.id ORDER BY id",
-));
+// The same with only the key of the orders, which is all the join reads.
+await print(await customers
+  .join(orders.select("customer_id"), { leftOn: "id", rightOn: "customer_id", how: "anti" })
+  .sort("id")
+  .collect());
 
-// A LEFT JOIN, kept where no order matched.
-await print(await s.sql(
-  "SELECT c.id AS id, c.name AS name" +
-    " FROM read_csv('customers.csv') AS c LEFT JOIN read_csv('orders.csv') AS o" +
-    " ON o.customer_id = c.id WHERE o.order_id IS NULL ORDER BY id",
-));
+// A left join, kept where no order matched.
+await print(await customers
+  .join(orders, { leftOn: "id", rightOn: "customer_id", how: "left" })
+  .filter(col("order_id").isNull())
+  .select("id", "name")
+  .sort("id")
+  .collect());
 
-// NOT IN gives no row here: order 14's customer_id is NULL, and
-// x NOT IN (a list that holds a NULL) is never true.
-await print(await s.sql(
-  "SELECT c.id AS id, c.name AS name FROM read_csv('customers.csv') AS c" +
-    " WHERE c.id NOT IN (SELECT customer_id FROM read_csv('orders.csv')) ORDER BY id",
-));
+// The customer_id of every order, in a list, with its NULL.
+const ordered = [...(await (await orders.select("customer_id").collect()).toArrow())]
+  .map((row) => row["customer_id"] as bigint | null);
 
-// Leave the NULLs out of the list, and NOT IN finds Bo and Di.
-await print(await s.sql(
-  "SELECT c.id AS id, c.name AS name FROM read_csv('customers.csv') AS c" +
-    " WHERE c.id NOT IN (SELECT customer_id FROM read_csv('orders.csv')" +
-    " WHERE customer_id IS NOT NULL) ORDER BY id",
-));
+// SQL's x NOT IN (a list that holds a NULL) is never true; isIn(...).not()
+// has no such rule, so the example says it: no row when the list has a NULL.
+const notIn = (name: string, list: (bigint | null)[]): Expr =>
+  list.includes(null) ? lit(false) : col(name).isIn(list).not();
+
+await print(await customers
+  .filter(notIn("id", ordered))
+  .sort("id")
+  .collect());
+
+// Leave the NULLs out of the list, and the test finds Bo and Di.
+await print(await customers
+  .filter(notIn("id", ordered.filter((v) => v !== null)))
+  .sort("id")
+  .collect());
 
 // The other way round: the orders whose customer is not listed. Order 14's
 // NULL matches no customer, so it is kept too.
-await print(await s.sql(
-  "SELECT o.order_id AS order_id, o.customer_id AS customer_id FROM read_csv('orders.csv') AS o" +
-    " WHERE NOT EXISTS (SELECT 1 FROM read_csv('customers.csv') AS c WHERE c.id = o.customer_id)" +
-    " ORDER BY order_id",
-));
-
-s.close();
+await print(await orders
+  .join(customers, { leftOn: "customer_id", rightOn: "id", how: "anti" })
+  .sort("order_id")
+  .collect());

@@ -3,8 +3,8 @@
 # answers in the corpus's spelling, and the rule a host holds a cell to.
 # =============================================================================
 #
-# `answer_difference` states how an answer differs from DuckDB's the way the
-# TypeScript runner's `difference()` (node/tests/conformance/corpus.ts) does.
+# `answer_difference` states how an answer differs from DuckDB's as the line
+# the corpus's differences.tsv holds.
 # By default every line is held byte for byte. An `AnswerRule` says what
 # else a row cell may be, for a host that is not the oracle's:
 #

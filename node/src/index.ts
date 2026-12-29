@@ -1,10 +1,10 @@
-// komira: lazy frames in the shape of nodejs-polars and SQL over local files and object stores,
+// komira: lazy frames in the shape of nodejs-polars over local files and object stores,
 // with libkomira, the komira query engine, in process (docs/design/typescript_package.md).
 //
 // This is the package's one entry. Its public names are exactly the ones
 // exported here; every other module is private. Importing it loads nothing:
-// the first Session, registerParquet, sql or abiVersion loads libkomira from
-// the platform package npm installed beside it.
+// the first Session, abiVersion call, collect or sink of a frame
+// loads libkomira from the platform package npm installed beside it.
 
 import { call, load } from "./native.ts";
 
@@ -48,8 +48,8 @@ export type { JoinOptions } from "./join.ts";
 export type { ColumnSelection, ConcatOptions, UniqueKeep, UniqueOptions, UnpivotOptions } from "./reshape.ts";
 export { Result } from "./result.ts";
 export type { CloudOptions, ScanCsvOptions, ScanNdjsonOptions, ScanParquetOptions, ScanPath } from "./scan.ts";
-export { Session, registerParquet, sql } from "./session.ts";
-export type { CsvOptions, FilePath, SessionOptions } from "./session.ts";
+export { Session } from "./session.ts";
+export type { SessionOptions } from "./session.ts";
 export type { SinkCsvOptions, SinkNdJsonOptions, SinkParquetOptions } from "./sink.ts";
 export type { ExprStringNameSpace, ParseOptions, ToDatetimeOptions } from "./text.ts";
 export { version } from "./version.ts";

@@ -6,7 +6,7 @@
 # corpus's tables registered first: each case's query is bound and encoded
 # in this process and run through libkomira's plan door, as `komira-sql`
 # runs a statement. Its answer is written as the corpus writes DuckDB's
-# (komira_corpus_answer's `answer_text`, the TypeScript runner's spelling,
+# (komira_corpus_answer's `answer_text`, the corpus's answer spelling,
 # its rows sorted for `-- order: rows`) and compared with the committed one
 # (`answer_difference`, the line differences.tsv holds); a refusal is its
 # message. `judge` then holds the outcome to the lists. Every case runs, so
