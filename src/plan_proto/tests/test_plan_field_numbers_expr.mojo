@@ -32,6 +32,7 @@ from plan_proto.plan import (
     WireFrame,
     WireInList,
     WireJsonExtract,
+    WireListGet,
     WireMapGet,
     WireMathFn,
     WireMathFn2,
@@ -691,6 +692,14 @@ def test_struct_and_map_access(mut L: _Ledger) raises:
     assert_equal(_idx(mg.key[0]), 40, "WireMapGet: _idx(mg.key[0])")
     _same(encode_proto(mg), g, "WireMapGet")
 
+    var lg = List[UInt8]()
+    _m(L, lg, "WireListGet.parent", _expr(L, 91))
+    _m(L, lg, "WireListGet.index", _expr(L, 92))
+    var lgm = decode_proto[WireListGet](lg.copy())
+    assert_equal(_idx(lgm.parent[0]), 91, "WireListGet: _idx(lgm.parent[0])")
+    assert_equal(_idx(lgm.index[0]), 92, "WireListGet: _idx(lgm.index[0])")
+    _same(encode_proto(lgm), lg, "WireListGet")
+
     var j = List[UInt8]()
     _m(L, j, "WireJsonExtract.parent", _expr(L, 42))
     _s(L, j, "WireJsonExtract.path_segments", "a")
@@ -809,6 +818,8 @@ def _arm_of(e: WireExpr) -> String:
         out.append("round_digits")
     if len(e.date_add) > 0:
         out.append("date_add")
+    if len(e.list_get) > 0:
+        out.append("list_get")
     if len(e.zone_convert) > 0:
         out.append("zone_convert")
     var joined = String("")
@@ -818,7 +829,7 @@ def _arm_of(e: WireExpr) -> String:
 
 
 def test_expr_arms(mut L: _Ledger) raises:
-    """oneof node { 2 col_ref .. 30 zone_convert } (1 is reserved): each arm,
+    """oneof node { 2 col_ref .. 31 zone_convert } (1 is reserved): each arm,
     written under its ledger number, decodes as that arm by name."""
     var arms = _names(
         "col_ref col_idx literal binary_op unary_op alias in_list cast"
@@ -826,6 +837,7 @@ def test_expr_arms(mut L: _Ledger) raises:
         + " string_op regexp struct_field struct_field_idx map_get json_extract"
         + " window_fn string_fn string_fn_n udf_call udf_apply"
         + " round_digits date_add"
+        + " list_get"
         + " zone_convert"
     )
     for k in range(len(arms)):
@@ -978,6 +990,8 @@ WireStructField.parent 1
 WireStructField.field_name 2
 WireStructFieldIdx.parent 1
 WireStructFieldIdx.field_idx 2
+WireListGet.parent 1
+WireListGet.index 2
 WireMapGet.parent 1
 WireMapGet.key 2
 WireJsonExtract.parent 1
@@ -1024,7 +1038,8 @@ WireExpr.udf_call 26
 WireExpr.udf_apply 27
 WireExpr.round_digits 28
 WireExpr.date_add 29
-WireExpr.zone_convert 30
+WireExpr.list_get 30
+WireExpr.zone_convert 31
 WireAggExpr.func 1
 WireAggExpr.has_child0 2
 WireAggExpr.child0 3

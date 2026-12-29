@@ -10,7 +10,7 @@
 #     timestamp literal. Absent or empty is a naive literal, which is what a
 #     plan written before the field meant, and an absent field writes no
 #     bytes, so a naive literal's encoding is the one it always had.
-#   * `WireExpr.zone_convert` (field 30, arm ordinal 29): a zone conversion
+#   * `WireExpr.zone_convert` (field 31, arm ordinal 30): a zone conversion
 #     with its two zone names and its gap and fold policies.
 #
 # What these tests hold:

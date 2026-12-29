@@ -20,6 +20,7 @@ from plan_expr.expr import (
     BIN_EQ,
     BIN_GT,
     BIN_NE,
+    EXPR_ZONE_CONVERT,
     UN_IS_NOT_NULL,
     UN_NOT,
 )
@@ -351,7 +352,7 @@ def test_a_zone_convert_is_refused_by_name_on_encode() raises:
         _ = pplan_to_bytes(_source_bare(), ops)
     except e:
         failure = String(e)
-    assert_equal(failure, PPLAN_WIRE_UNSUPPORTED_EXPR_TAG + ": tag 30")
+    assert_equal(failure, PPLAN_WIRE_UNSUPPORTED_EXPR_TAG + ": tag " + String(Int(EXPR_ZONE_CONVERT)))
 
 
 def _filter_on(var v: ScalarValue) -> Slab[MorselOp]:

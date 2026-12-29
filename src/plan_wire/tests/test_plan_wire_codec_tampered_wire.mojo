@@ -551,6 +551,40 @@ def test_an_in_list_with_no_child_is_refused() raises:
     )
 
 
+def test_a_list_get_with_an_empty_parent_box_is_refused() raises:
+    """A `WireListGet` whose parent box is empty is refused by name, never
+    decoded as a subscript of nothing."""
+    var plan = _project(Expr.list_get(Expr.col_ref(String("a")), _i(1)))
+    var env = _env(plan)
+    var w = _root(env)
+    var e = _project_expr(w)
+    var g = e.list_get[0].copy()
+    g.parent = List[WireExpr]()
+    e.list_get[0] = g^
+    _assert_refused(
+        String("list_get no parent"), plan,
+        _with_root(env^, _with_project_expr(w^, e^)),
+        String("WireListGet.parent carries 0 exprs in its recursion box"),
+    )
+
+
+def test_a_list_get_with_an_empty_index_box_is_refused() raises:
+    """A `WireListGet` whose index box is empty is refused by name, never
+    decoded with a defaulted index."""
+    var plan = _project(Expr.list_get(Expr.col_ref(String("a")), _i(1)))
+    var env = _env(plan)
+    var w = _root(env)
+    var e = _project_expr(w)
+    var g = e.list_get[0].copy()
+    g.index = List[WireExpr]()
+    e.list_get[0] = g^
+    _assert_refused(
+        String("list_get no index"), plan,
+        _with_root(env^, _with_project_expr(w^, e^)),
+        String("WireListGet.index carries 0 exprs in its recursion box"),
+    )
+
+
 def test_an_alias_with_no_child_is_refused() raises:
     var plan = _project(Expr.alias(Expr.col_ref(String("a")), String("x")))
     var env = _env(plan)

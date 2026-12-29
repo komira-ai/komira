@@ -84,6 +84,7 @@ from plan_expr.expr import (
     EXPR_STRUCT_FIELD,
     EXPR_STRUCT_FIELD_IDX,
     EXPR_MAP_GET,
+    EXPR_LIST_GET,
     EXPR_MATH_FN,
     EXPR_MATH_FN2,
     EXPR_ROUND_DIGITS,
@@ -413,6 +414,10 @@ def walk_expr_column_refs[S: ExprNameSink](expr: Expr, mut sink: S):
         # would prune it.
         walk_expr_column_refs(expr.map_get_parent_ref(), sink)
         walk_expr_column_refs(expr.map_get_key_ref(), sink)
+    elif expr.tag == EXPR_LIST_GET:
+        # Two children, as `EXPR_MAP_GET`: the index may be a column.
+        walk_expr_column_refs(expr.list_get_parent_ref(), sink)
+        walk_expr_column_refs(expr.list_get_index_ref(), sink)
     elif expr.tag == EXPR_AGG_FN:
         # Agg-as-expression (scalar broadcast): the `child` is the
         # aggregate's input. Normally consumed by
@@ -1447,6 +1452,14 @@ def walk_expr_field[P: ColRefFieldPolicy](
             mg_parent.child_nullable(1),
         )
 
+    elif expr.tag == EXPR_LIST_GET:
+        # A LIST Field declares ONE flat child, the element (`Field.list_of`).
+        # The result is always nullable: an index of 0, out of range or NULL
+        # gives NULL whatever the element's own nullability.
+        var lg_parent = walk_expr_field[P](expr.list_get_parent_ref(), schema, missing)
+        if lg_parent.arrow_type != ArrowType.LIST or lg_parent.num_children() < 1:
+            return Field("list_get", ArrowType.NULL, True)
+        return Field("list_get", lg_parent.child_arrow_type(0), True)
     elif expr.tag == EXPR_ZONE_CONVERT:
         # The child's unit and nullability under the zone tag `result_tz`
         # (docs/design/time_zone_conversion.md, section 2). The shape

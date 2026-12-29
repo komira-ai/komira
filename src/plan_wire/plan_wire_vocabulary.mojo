@@ -423,6 +423,9 @@ def write_expr_tag_wire_name[W: Writer](mut writer: W, wire: Int32):
         writer.write("EXPR_DATE_ADD")
         return
     if wire == 31:
+        writer.write("EXPR_LIST_GET")
+        return
+    if wire == 32:
         writer.write("EXPR_ZONE_CONVERT")
         return
     writer.write("ExprTag#", Int(wire))
