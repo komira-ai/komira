@@ -51,11 +51,13 @@ from std.memory import ArcPointer
 from std.testing import assert_equal, assert_true, assert_false
 
 from async_rt.ops.waker_sink import NoopSink, WakerSink
+from async_rt.reactor.per_core_reactor import per_core_reactor
 from async_rt.reactor.reactor import (
     BACKEND_MOCK,
     OP_ID_ALLOC_BASE,
     Reactor,
 )
+from async_rt.reactor.reactor_handle import ReactorHandle
 from async_rt.runtime.shared_erasure import (
     ErasedHandlerFrame,
     make_erased_handler_frame,
@@ -310,13 +312,13 @@ struct _H1StreamHandlerSM(Movable, Deinitable, SuspendableHandler):
         self._bursts_remaining = n_bursts
         self._conn_in_pool = False
 
-    def step[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> HandlerStepResult[Int]:
+    def step[RH: ReactorHandle](
+        mut self, mut reactor: RH
+    ) raises -> HandlerStepResult[Int]:
         if self._step == H1_STEP_BURST:
-            return self._do_burst[S](reactor)
+            return self._do_burst[RH.Sink](per_core_reactor(reactor))
         elif self._step == H1_STEP_IDLE:
-            return self._resume_idle[S](reactor)
+            return self._resume_idle[RH.Sink](per_core_reactor(reactor))
         else:
             return HandlerStepResult[Int].error(
                 String("h1-stream-poc: step() at unexpected step")

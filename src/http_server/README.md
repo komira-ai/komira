@@ -83,8 +83,8 @@ TLS on TCP only.
 
 Routing, with path parameters, a wildcard, and the 404 / 405 distinction:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_raises, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_raises, assert_true
 from std.collections.dict import Dict
 from http_core.codec import HttpMethod
 from http_server.routing import Router
@@ -93,53 +93,57 @@ comptime GET_ORDER = 1
 comptime CREATE_ORDER = 2
 comptime STATIC = 3
 
-var router = Router()
-router.add(HttpMethod.get(), "/orders/:id", GET_ORDER)
-router.add(HttpMethod.post(), "/orders", CREATE_ORDER)
-router.add(HttpMethod.get(), "/static/*", STATIC)
-assert_equal(router.len(), 3)
 
-var params = Dict[String, String]()
-var hit = router.match_route(HttpMethod.get(), "/orders/42", params)
-assert_equal(hit.value(), GET_ORDER)
-assert_equal(params["id"], "42")
-assert_equal(router.match_route(HttpMethod.get(), "/static/css/site.css", params).value(), STATIC)
+def main() raises:
+    var router = Router()
+    router.add(HttpMethod.get(), "/orders/:id", GET_ORDER)
+    router.add(HttpMethod.post(), "/orders", CREATE_ORDER)
+    router.add(HttpMethod.get(), "/static/*", STATIC)
+    assert_equal(router.len(), 3)
 
-# DELETE /orders/42: the path exists, the method does not -> 405, not 404.
-assert_false(router.match_route(HttpMethod.delete(), "/orders/42", params).__bool__())
-assert_true(router.has_path_match("/orders/42"))
-assert_false(router.has_path_match("/invoices/1"))  # -> 404
-assert_equal(len(router.allowed_methods("/orders/42")), 1)  # Allow: GET
+    var params = Dict[String, String]()
+    var hit = router.match_route(HttpMethod.get(), "/orders/42", params)
+    assert_equal(hit.value(), GET_ORDER)
+    assert_equal(params["id"], "42")
+    assert_equal(router.match_route(HttpMethod.get(), "/static/css/site.css", params).value(), STATIC)
 
-with assert_raises():
-    router.add(HttpMethod.get(), "/orders/:id", 9)  # already registered
+    # DELETE /orders/42: the path exists, the method does not -> 405, not 404.
+    assert_false(router.match_route(HttpMethod.delete(), "/orders/42", params).__bool__())
+    assert_true(router.has_path_match("/orders/42"))
+    assert_false(router.has_path_match("/invoices/1"))  # -> 404
+    assert_equal(len(router.allowed_methods("/orders/42")), 1)  # Allow: GET
+
+    with assert_raises():
+        router.add(HttpMethod.get(), "/orders/:id", 9)  # already registered
 ```
 
 The CORS middleware answers a preflight itself and decorates ordinary
 responses:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from http_core.codec import HttpMethod, HttpRequest, HttpResponse
 from http_server.middleware import CorsMiddleware, RequestContext
 
-var cors = CorsMiddleware.permissive()
-var ctx = RequestContext.new()
 
-var preflight = HttpRequest(HttpMethod.options(), "/api/items")
-preflight.headers["origin"] = "https://app.example.com"
-preflight.headers["access-control-request-method"] = "POST"
-var early = cors.before(preflight, ctx)
-assert_true(Bool(early))
-assert_equal(Int(early.value().status), 204)
-assert_equal(early.value().headers["access-control-allow-origin"], "*")
+def main() raises:
+    var cors = CorsMiddleware.permissive()
+    var ctx = RequestContext.new()
 
-var get = HttpRequest(HttpMethod.get(), "/api/items")
-get.headers["origin"] = "https://app.example.com"
-assert_false(Bool(cors.before(get, ctx)))  # not a preflight: the handler runs
-var response = HttpResponse(status=Int32(200))
-cors.after(get, response, ctx)
-assert_equal(response.headers["access-control-allow-origin"], "*")
+    var preflight = HttpRequest(HttpMethod.options(), "/api/items")
+    preflight.headers["origin"] = "https://app.example.com"
+    preflight.headers["access-control-request-method"] = "POST"
+    var early = cors.before(preflight, ctx)
+    assert_true(Bool(early))
+    assert_equal(Int(early.value().status), 204)
+    assert_equal(early.value().headers["access-control-allow-origin"], "*")
+
+    var get = HttpRequest(HttpMethod.get(), "/api/items")
+    get.headers["origin"] = "https://app.example.com"
+    assert_false(Bool(cors.before(get, ctx)))  # not a preflight: the handler runs
+    var response = HttpResponse(status=Int32(200))
+    cors.after(get, response, ctx)
+    assert_equal(response.headers["access-control-allow-origin"], "*")
 ```
 
 A handler that pulls each request body in pieces, on a server listening on
@@ -244,8 +248,8 @@ def main() raises:
 Limits on what one client may hold open, HTTP/1.1 and HTTP/2 on one port,
 and a drain, on a server that reads the time from a clock the example moves:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from clock import ManualClock
 from http_core.transport.grpc_emit import NoopGrpcDispatch
 from http_server.conn_limits import ConnectionLimits
@@ -254,27 +258,29 @@ from http_server.server import HttpServer, HttpServerConfig
 
 comptime SECOND: UInt64 = 1_000_000_000
 
-var config = HttpServerConfig.default_ephemeral()
-config.h2_prior_knowledge = True  # an HTTP/2 preface is served as h2
-config.limits.max_connections = 256  # the 257th waits in the kernel's queue
-config.limits.max_requests = 100  # the 100th answer says Connection: close
-config.limits.header_timeout_ns = 10 * SECOND
-config.limits.handshake_timeout_ns = 10 * SECOND
-config.limits.read_timeout_ns = 30 * SECOND
-config.limits.write_timeout_ns = 10 * SECOND
-config.limits.drain_timeout_ns = 10 * SECOND
-assert_equal(ConnectionLimits.none().max_connections, 0)  # 0: no limit
 
-var clock = ManualClock()
-var server = HttpServer[NoopGrpcDispatch, ManualClock](
-    config=config, router=Router(), grpc=NoopGrpcDispatch(), clock=clock.copy()
-)
-assert_false(server.is_drained())  # no drain has begun
-_ = server.serve_one_iteration(Int32(1_000))
-clock.advance_ns(60 * SECOND)  # every limit runs on this clock
-server.begin_drain()  # accept nothing more; end what is open
-_ = server.serve_one_iteration(Int32(1_000))
-assert_true(server.is_drained())  # nothing was open
+def main() raises:
+    var config = HttpServerConfig.default_ephemeral()
+    config.h2_prior_knowledge = True  # an HTTP/2 preface is served as h2
+    config.limits.max_connections = 256  # the 257th waits in the kernel's queue
+    config.limits.max_requests = 100  # the 100th answer says Connection: close
+    config.limits.header_timeout_ns = 10 * SECOND
+    config.limits.handshake_timeout_ns = 10 * SECOND
+    config.limits.read_timeout_ns = 30 * SECOND
+    config.limits.write_timeout_ns = 10 * SECOND
+    config.limits.drain_timeout_ns = 10 * SECOND
+    assert_equal(ConnectionLimits.none().max_connections, 0)  # 0: no limit
+
+    var clock = ManualClock()
+    var server = HttpServer[NoopGrpcDispatch, ManualClock](
+        config=config, router=Router(), grpc=NoopGrpcDispatch(), clock=clock.copy()
+    )
+    assert_false(server.is_drained())  # no drain has begun
+    _ = server.serve_one_iteration(Int32(1_000))
+    clock.advance_ns(60 * SECOND)  # every limit runs on this clock
+    server.begin_drain()  # accept nothing more; end what is open
+    _ = server.serve_one_iteration(Int32(1_000))
+    assert_true(server.is_drained())  # nothing was open
 ```
 
 A handler that answers a range of a file, and takes over a connection
@@ -428,13 +434,15 @@ def main() raises:
 
 The listen port from a port flag's value:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from http_server.serving import DEFAULT_SERVE_PORT, parse_serve_port
 
-assert_equal(parse_serve_port("9090"), 9090)
-assert_equal(parse_serve_port("0"), 0)  # the kernel picks a port
-assert_equal(parse_serve_port(""), DEFAULT_SERVE_PORT)
-assert_equal(parse_serve_port("70000"), DEFAULT_SERVE_PORT)  # out of range
-assert_equal(DEFAULT_SERVE_PORT, 8080)
+
+def main() raises:
+    assert_equal(parse_serve_port("9090"), 9090)
+    assert_equal(parse_serve_port("0"), 0)  # the kernel picks a port
+    assert_equal(parse_serve_port(""), DEFAULT_SERVE_PORT)
+    assert_equal(parse_serve_port("70000"), DEFAULT_SERVE_PORT)  # out of range
+    assert_equal(DEFAULT_SERVE_PORT, 8080)
 ```

@@ -63,7 +63,7 @@ from std.memory import OwnedPointer, Pointer
 from std.memory.alloc import unsafe_alloc
 
 from async_rt.ops.waker_sink import NoopSink, WakerSink
-from async_rt.reactor.reactor import Reactor
+from async_rt.reactor.reactor_handle import ReactorHandle
 from async_rt.runtime.suspendable_handler import (
     HandlerStepResult,
     SuspendableHandler,
@@ -144,14 +144,10 @@ trait AsyncOp(Movable, Deinitable):
 
     comptime Out: Movable & Deinitable
 
-    def start[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> Int64:
+    def start[RH: ReactorHandle](mut self, mut reactor: RH) raises -> Int64:
         ...
 
-    def poll[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> UInt8:
+    def poll[RH: ReactorHandle](mut self, mut reactor: RH) raises -> UInt8:
         ...
 
     def op_state(self) -> UInt8:
@@ -236,9 +232,11 @@ trait Renderer(Movable, Deinitable):
 # =============================================================================
 # The cursor ladder lives HERE, written ONCE in framework code. Conforms to
 # SuspendableHandler (Resp = R.Resp) so make_erased boxes it into ONE
-# ErasedFrame[S]. RS (the sink) is FIRST on the bare struct only to dodge the
-# `step[S]` shadow ("invalid redefinition of 'S'"); the USER alias
-# `StagedHandlerNoop[R, *Stages]` pins RS = NoopSink and presents the
+# ErasedFrame[S]. RS (the sink) is FIRST on the bare struct; `step[RH]` takes
+# any `ReactorHandle` whose `Sink` is RS, and the ops take the same handle, so a
+# StagedHandler whose ops use only the handle's calls also runs as a
+# work-stealing task (`HandlerTask`, whose `TaskReactor.Sink` is NoopSink). The
+# USER alias `StagedHandlerNoop[R, *Stages]` pins RS = NoopSink and presents the
 # Renderer FIRST, *Stages LAST surface.
 #
 # Storage:
@@ -298,23 +296,23 @@ struct StagedHandler[
         self._r = r^
 
     def step[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> HandlerStepResult[
+        RH: ReactorHandle
+    ](mut self, mut reactor: RH) raises -> HandlerStepResult[
         Self.R.Resp
     ]:
-        comptime assert (S == Self.RS), "StagedHandler.step sink must match RS (the server pins one sink)"
+        comptime assert (RH.Sink == Self.RS), "StagedHandler.step: the reactor's sink must match RS (the server pins one sink)"
         # The @parameter for unrolls; the branch with i == _step is the live one.
         comptime for i in range(Self.Stages.__len__()):
             if Int(self._step) == i:
-                return self._drive_stage[i, S](reactor)
+                return self._drive_stage[i, RH](reactor)
         # Cursor at DONE (or out of range) — should never be re-stepped.
         return HandlerStepResult[Self.R.Resp].error(
             String("StagedHandler.step at terminal/unknown cursor")
         )
 
     def _drive_stage[
-        i: Int, S: WakerSink & Movable & Deinitable
-    ](mut self, mut reactor: Reactor[S]) raises -> HandlerStepResult[
+        i: Int, RH: ReactorHandle
+    ](mut self, mut reactor: RH) raises -> HandlerStepResult[
         Self.R.Resp
     ]:
         if not self._has_op:
@@ -322,7 +320,7 @@ struct StagedHandler[
             # threaded carry box otherwise), build the op via the user's make_op.
             var carry_in = self._take_carry_in[i]()
             var op = self._stages[i].make_op(carry_in^)
-            var oid = op.start[S](reactor)
+            var oid = op.start(reactor)
             if op.op_state() == OP_ERR:
                 var msg = op.err_text()
                 self._step = _STAGED_DONE
@@ -334,11 +332,11 @@ struct StagedHandler[
             )
             self._has_op = True
             if self._peek_op_state[i]() == OP_READY:
-                return self._complete_stage[i, S](reactor)
+                return self._complete_stage[i, RH](reactor)
             return HandlerStepResult[Self.R.Resp].parked(oid)
         # Resume: recover op[i] from the box, poll it, re-box if still pending.
         var op = _unbox[Self.Stages[i].Op](self._op_box.take())
-        var st = op.poll[S](reactor)
+        var st = op.poll(reactor)
         if st == OP_ERR:
             var msg = op.err_text()
             self._has_op = False
@@ -350,7 +348,7 @@ struct StagedHandler[
             self._op_box = Optional[OwnedPointer[UInt8]](
                 _box[Self.Stages[i].Op](op^)
             )
-            return self._complete_stage[i, S](reactor)
+            return self._complete_stage[i, RH](reactor)
         var oid = op.op_id()
         self._op_box = Optional[OwnedPointer[UInt8]](
             _box[Self.Stages[i].Op](op^)
@@ -381,8 +379,8 @@ struct StagedHandler[
         return st
 
     def _complete_stage[
-        i: Int, S: WakerSink & Movable & Deinitable
-    ](mut self, mut reactor: Reactor[S]) raises -> HandlerStepResult[
+        i: Int, RH: ReactorHandle
+    ](mut self, mut reactor: RH) raises -> HandlerStepResult[
         Self.R.Resp
     ]:
         # op[i] is READY in the box. Take its Out as the carry. For stage 0 also
@@ -403,20 +401,20 @@ struct StagedHandler[
                 return HandlerStepResult[Self.R.Resp].done(
                     self._r.guard_response()
                 )
-            return self._advance_after[i, S](
+            return self._advance_after[i, RH](
                 reactor,
                 _move_reinterpret[Self.R.Guard0, Self.Stages[i].Op.Out](
                     guard_carry^
                 ),
             )
         else:
-            return self._advance_after[i, S](reactor, out^)
+            return self._advance_after[i, RH](reactor, out^)
 
     def _advance_after[
-        i: Int, S: WakerSink & Movable & Deinitable
+        i: Int, RH: ReactorHandle
     ](
         mut self,
-        mut reactor: Reactor[S],
+        mut reactor: RH,
         var carry_out: Self.Stages[i].Op.Out,
     ) raises -> HandlerStepResult[Self.R.Resp]:
         """Common tail of _complete_stage: either render (last stage) or thread
@@ -444,7 +442,7 @@ struct StagedHandler[
                     ](carry_out^)
                 )
             )
-            return self._drive_stage[i + 1, S](reactor)
+            return self._drive_stage[i + 1, RH](reactor)
 
 
 # =============================================================================

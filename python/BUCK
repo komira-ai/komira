@@ -292,8 +292,9 @@ wheel_file(
 # package imports from the prefix at the wheel's version, with its licences
 # and the runtime's licence texts and the Requires-Dist `--requires-dist`;
 # libkomira loads at the ABI version of src/so/abi/komira.tsv, a Parquet file
-# registers and a missing one raises KomiraError, `SELECT 1 AS n` and an
-# aggregate over tests/fixtures/readings.parquet answer their rows as pyarrow,
+# reads with komira.read_parquet and a missing one raises KomiraError, an
+# aggregate frame over tests/fixtures/readings.parquet answers its row as pyarrow,
+# zstd and lz4 Parquet read back as written and a zstd to_parquet is read back,
 # the quickstart (examples/quickstart.py) runs from the installed package in a
 # new empty directory and prints what examples/quickstart.expected holds, and
 # leaves weather.parquet there and nothing else, the METADATA description is
@@ -399,11 +400,12 @@ _OTHER_RUNTIME = "newer" if is_newer(_OTHER_MOJO, _TOOLCHAIN_MOJO) else "older"
     files = _TEST_FILES,
 ) for p in PYTHONS]
 
-# TPC-H q1 .. q22 at scale factor 1 through the installed wheel, against
-# DuckDB's answers (python/tests/test_tpch_installed.py): the wheel and its
+# TPC-H q1 .. q22 at scale factor 1 through the installed wheel, as DataFrame
+# programs, against DuckDB's recorded answers (python/tests/test_tpch_installed.py): the wheel and its
 # pyarrow in an empty prefix as above, the staged data, the recorded answers and
-# the query texts of `//src/tpch_answers:tpch_sf1`, and the answer check of
-# python/tests/tpch_compare.py. Each query is accepted and answered, its
+# the query texts of `//src/tpch_answers:tpch_sf1` (held to the recorded digest,
+# not run), and the answer check of
+# python/tests/tpch_compare.py. Each query's program is accepted and answered, its
 # signature equals DuckDB's (exact for integers, decimals and texts, within 1e-9
 # for doubles, the declared type of each column the same) and its rows are in
 # the order of its ORDER BY; the per-query table is the test's output and a
@@ -465,8 +467,7 @@ wheel_install_test(
 # writes the code objects; the frame's materialize runs the plan); every answer
 # equals a Python loop over the same rows, a code object whose function answers
 # otherwise is found unequal by the same comparison, and a function that raises
-# or kills its worker is refused by its exact message. The engine's refusal of
-# SQL naming the function is held to its exact message.
+# or kills its worker is refused by its exact message.
 wheel_install_test(
     name = "udf_installed_test",
     python = "komira//third_party/python:cpython",
@@ -476,20 +477,20 @@ wheel_install_test(
 )
 
 # Object-store sources from the installed wheel on CPython 3.13
-# (tests/test_objectstore_installed.py): a Python caller binds Parquet objects
+# (tests/test_objectstore_installed.py): a Python caller reads Parquet objects
 # on the loopback stand-ins of S3 and Azure Blob (tests/objectstore_fakes.py:
 # HTTP servers on 127.0.0.1, port 0, in the test's own process, which verify
 # each request's SigV4 or Shared Key signature, or its SAS) with
-# `komira.files` and `Session.add_sql_binding`. One object and a glob of two
-# on each store answer SQL exactly as the same bytes bound from local files
-# do, and as pyarrow reads them, and no request carries a secret; a `gs://`
-# source with a GcpToken is read from the endpoint it names (a loopback
-# listener that hangs up counts the dial, and the refusal names no token),
-# and an `http://` endpoint for it is refused by name before any dial; a wrong
-# S3 secret, a wrong access key id, a wrong Shared Key and a SAS of another
-# signature are each refused at bind as the store's refusal, naming no
-# secret and binding nothing, and the credential sealed again with the right
-# value then reads.
+# `komira.read_parquet` of a `komira.files` source. One object and a glob of
+# two on each store give the rows and an aggregate exactly as a frame over the
+# same bytes read from local files does, and as pyarrow reads them, and no
+# request carries a secret; a `gs://` source with a GcpToken is read from the
+# endpoint it names (a loopback listener that hangs up counts the dial, and
+# the refusal names no token), and an `http://` endpoint for it is refused by
+# name before any dial; a wrong S3 secret, a wrong access key id, a wrong
+# Shared Key and a SAS of another signature are each refused at bind as the
+# store's refusal, naming no secret, and the credential sealed again with the
+# right value then reads.
 wheel_install_test(
     name = "objectstore_installed_test",
     python = "komira//third_party/python:cpython",

@@ -9,6 +9,9 @@
 #                 and the `BlockingCall` a job's result comes through
 #   global_queue  the global queue: a list linked through the task cells,
 #                 under a lock, with an atomic length
+#   handler_task  `HandlerTask`: a `SuspendableHandler` run as a stealable
+#                 task, and `TaskReactor`, the `ReactorHandle` it hands the
+#                 handler
 #   idle          parking and waking the workers: the searching and unparked
 #                 counts, the parked list, a wait word per worker
 #   local_queue   a worker's LIFO slot and its local ring, and the `Stealer`

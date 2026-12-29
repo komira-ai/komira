@@ -41,18 +41,20 @@ Then, in order:
   is `--readme` byte for byte: the wheel's description, README.md followed by
   the assembled changelog (//python:changelog[description]);
 - `komira.abi_version()` is the `version` line of the ABI golden;
-- `Session().register_parquet` registers the Parquet fixture, and a missing
-  file raises `KomiraError` with the engine's status;
-- `Session.sql("SELECT 1 AS n").to_arrow()` is one row, `n` INT32 holding 1,
-  and an aggregate over `--readings` (`id` 1 to 5, `value` 10.5 to 50.5) is
-  its one row of count, sum, min and max, read with the installed pyarrow;
+- `komira.read_parquet` reads the Parquet fixture (its two columns are the
+  frame's columns), and a missing file raises `KomiraError` with the engine's
+  status;
+- a frame over `--readings` (`id` 1 to 5, `value` 10.5 to 50.5) aggregated with
+  `agg` is its one row of count, sum, min and max, read with the installed
+  pyarrow;
 - a Parquet file the installed pyarrow wrote with zstd, and one it wrote
   with lz4 (Parquet's LZ4_RAW, which pyarrow's metadata names LZ4), each
-  1000 rows, every column chunk of each in that codec, are registered and read back
-  equal to what pyarrow wrote, and `COPY ... TO ... (FORMAT parquet,
-  COMPRESSION zstd)` writes a file pyarrow reads back equal to its query,
-  with every column chunk ZSTD: the codecs are linked into libkomira, so
-  neither needs a libzstd or a liblz4 on the host (macOS has neither);
+  1000 rows, every column chunk of each in that codec, are read by
+  `komira.read_parquet` and read back equal to what pyarrow wrote, and
+  `to_parquet(..., compression="zstd")` of a filtered frame of the zstd file
+  writes a file pyarrow reads back equal to the frame's rows, with every column
+  chunk ZSTD: the codecs are linked into libkomira, so neither needs a libzstd
+  or a liblz4 on the host (macOS has neither);
 - a DataFrame of `--readings` (`komira.read_parquet`), filtered, projected,
   given a computed column, sorted and cut with `head`, runs through the plan
   door at `materialize()` with the installed protobuf and answers its two
@@ -248,12 +250,15 @@ def check_metadata(dist, opts):
 
 def check_compressed_parquet(s):
     """zstd and lz4 Parquet through the session `s`: a file pyarrow wrote
-    with each codec reads back as written, and a zstd COPY writes a file
-    pyarrow reads back as the query answered."""
+    with each codec reads back as written, and a frame written with zstd is a
+    file pyarrow reads back as the frame answered."""
     import pyarrow as pa
     import pyarrow.parquet as pq
 
+    import komira
+
     rows = [{"id": i, "word": "w{}".format(i % 7)} for i in range(1000)]
+    frames = {}
     table = pa.Table.from_pylist(rows, schema=pa.schema([("id", pa.int64()), ("word", pa.string())]))
     # The names pyarrow's metadata gives each codec of the footer. Parquet's
     # LZ4_RAW (codec 7, what compression="lz4" writes) is reported by Arrow's
@@ -266,20 +271,20 @@ def check_compressed_parquet(s):
         meta = pq.ParquetFile(path).metadata
         written = sorted({meta.row_group(g).column(c).compression for g in range(meta.num_row_groups) for c in range(meta.num_columns)})
         assert len(written) == 1 and written[0] in stored, "pyarrow wrote column chunks {} for compression={}, not one of {}".format(written, codec, list(stored))
-        s.register_parquet(codec + "_rows", path)
-        got = s.sql("SELECT id, word FROM {}_rows ORDER BY id".format(codec)).to_arrow().to_pylist()
+        frames[codec] = komira.read_parquet(path, session=s)
+        got = frames[codec][["id", "word"]].sort_values("id").materialize().to_arrow().to_pylist()
         assert got == rows, "the {} Parquet file read back {} rows, the first differing at {}".format(
             codec, len(got), next((i for i, (a, b) in enumerate(zip(got, rows)) if a != b), min(len(got), len(rows)))
         )
 
     out = os.path.join(os.getcwd(), "copied_zstd.parquet")
-    # sql runs the COPY; to_arrow reads its answer.
-    s.sql("COPY (SELECT id, word FROM zstd_rows WHERE id < 500) TO '{}' (FORMAT parquet, COMPRESSION zstd)".format(out)).to_arrow()
+    zstd = frames["zstd"]
+    zstd[zstd["id"] < 500][["id", "word"]].to_parquet(out, compression="zstd")
     meta = pq.ParquetFile(out).metadata
     codecs = sorted({meta.row_group(g).column(c).compression for g in range(meta.num_row_groups) for c in range(meta.num_columns)})
-    assert codecs == ["ZSTD"], "COPY ... COMPRESSION zstd wrote column chunks {}".format(codecs)
+    assert codecs == ["ZSTD"], "to_parquet(compression=\"zstd\") wrote column chunks {}".format(codecs)
     back = pq.read_table(out).sort_by("id").to_pylist()
-    assert back == rows[:500], "the zstd file COPY wrote reads back {} rows, not the 500 it was given".format(len(back))
+    assert back == rows[:500], "the zstd file to_parquet wrote reads back {} rows, not the 500 it was given".format(len(back))
 
 
 def run_quickstart(opts, abi):
@@ -350,27 +355,25 @@ def main(argv):
     assert komira.abi_version() == want_abi, "komira.abi_version() is {}, the golden says {}".format(komira.abi_version(), want_abi)
 
     with komira.Session() as s:
-        assert s.register_parquet("two_columns", opts["parquet"]) is None
+        two = komira.read_parquet(opts["parquet"], session=s)
+        assert len(two.columns) == 2, "the two-column fixture read as {}".format(two.columns)
         missing = os.path.join(os.getcwd(), "missing.parquet")
         try:
-            s.register_parquet("missing", missing)
+            komira.read_parquet(missing, session=s)
         except komira.KomiraError as e:
             assert e.status == -3, "a missing file raised status {}, not -3: {}".format(e.status, e)
             assert str(e), "a missing file raised KomiraError with no message"
         else:
-            raise AssertionError("register_parquet of {} did not raise".format(missing))
+            raise AssertionError("read_parquet of {} did not raise".format(missing))
 
-        # SQL, read as Arrow by the installed pyarrow.
-        one = s.sql("SELECT 1 AS n").to_arrow()
-        assert one.schema.names == ["n"] and str(one.schema.field("n").type) == "int32", one.schema
-        assert one.to_pylist() == [{"n": 1}], one.to_pylist()
-        s.register_parquet("readings", opts["readings"])
-        agg = s.sql("SELECT count(*) AS n, sum(value) AS total, min(id) AS lo, max(id) AS hi FROM readings").to_arrow()
+        # An aggregate, read as Arrow by the installed pyarrow.
+        readings = komira.read_parquet(opts["readings"], session=s)
+        agg = readings.agg(n=("id", "size"), total=("value", "sum"), lo=("id", "min"), hi=("id", "max")).materialize().to_arrow()
         want = [{"n": 5, "total": 152.5, "lo": 1, "hi": 5}]
         assert agg.to_pylist() == want, "the aggregate over {} is {}, not {}".format(opts["readings"], agg.to_pylist(), want)
 
-        # A DataFrame over the same file, run as a plan with no SQL.
-        df = komira.read_parquet(opts["readings"], session=s)
+        # A DataFrame over the same file, filtered, computed, sorted and cut.
+        df = readings
         top = (
             df[df["value"] > 20.0][["id", "value"]]
             .assign(twice=lambda d: d["value"] * 2)
