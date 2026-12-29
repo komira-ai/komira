@@ -1,15 +1,15 @@
-"""Which scalar functions run through `run_sql`, and which do not.
+"""Which scalar functions run, and which do not: the table's text.
 
 `sql.sql_fn_table.sql_scalar_fn_spec` names every SQL function the binder has
 a row for. A row can mean four different things, and counting the lines of the
 table (or its rows) says none of them:
 
   * a row that lowers (`FNK_MATH_FN` and the other lowering kinds) and a case
-    of the `scalar_fn` corpus calls it: the case is run through `run_sql` over
-    the corpus's tables T and E and its rows are compared with the committed answer
-    of the pinned DuckDB (`equal`, `equal_within_4_ulps`, `differs`), or the
-    run refuses at a step (`refused_<step>`: the name bound or did not, and
-    the step says where it stopped);
+    of the `scalar_fn` corpus calls it: the case is run over the corpus's
+    tables T and E and its rows are compared with the committed answer of the
+    pinned DuckDB (`equal`, `equal_within_4_ulps`, `differs`), or the run
+    refuses at a step (`refused_<step>`: the name bound or did not, and the
+    step says where it stopped);
   * a row that lowers and no case calls it (`no_case`): bound by the table,
     never run by this measurement;
   * a refusal row (`FNK_REFUSED`): `SELECT <name>(k) FROM T` is run, and the
@@ -17,16 +17,24 @@ table (or its rows) says none of them:
     working as written; `probe:ok` would be a refused name that runs);
   * a name with no row at all (`NO_ROW`), probed the same way.
 
+This module runs nothing. It reads the rows, the staged cases and their
+answers, compares one answer, and writes the table from the outcomes it is
+given. The cases run in two places (README.md, "Function coverage"):
+`function_coverage_linked` runs every case through the published libkomira,
+and sdk_exec's test_run_plan runs through `run_sql` the cases the plan codec
+refuses, which cannot reach libkomira, in a test that compiles the engine
+already. `codec_refused.tsv` holds those cases with the outcome `run_sql`
+measures for each; `credited_outcomes` puts them beside libkomira's, and fails
+by name when the list and what the codec does disagree.
+
 Two limits of what a line says. A case is credited to every function it
 calls (`called_names` reads every identifier before a parenthesis), so a count
 is per case, not per function. `unreadable` is any raise of the comparison
 (render, parse or compare): a result type the answer parser does not read
 (it reads timestamps and lists of strings, komira_plan_harness/duckdb_tsv.mojo),
-or a cell spelt as DuckDB does not write it. `measure` returns the table as text, one line per name; the test holds
-it to the committed file, so the file cannot say more or less than the engine
-does. The rows are read from the table's source text, not from a list kept
-beside it: a row added to the table is a new line here and fails the test
-until the committed file has it.
+or a cell spelt as DuckDB does not write it. The rows are read from the
+table's source text, not from a list kept beside it: a row added to the table
+is a new line here and fails the test until the committed file has it.
 
 The committed file is measured where the pinned DuckDB runs (linux-x86_64,
 glibc's libm). Elsewhere a transcendental function's answer is held to the
@@ -36,22 +44,18 @@ same there: `fold_libm_outcomes` counts them as one `equal`, in the measured
 and the committed table alike. `differs` stays `differs`.
 """
 
+from std.collections import Dict
 from std.os import listdir
 from arrow.schema import RecordBatch
 from komira_plan_harness import (
     CanonPolicy,
     FloatTolerance,
-    calls_transcendental,
     compare_canon,
     duckdb_tsv_canon,
     parse_duckdb_tsv,
     render_batch,
 )
 from runtime_paths import data_path, read_data
-from sdk_exec.engine_catalog import register_parquet
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import run_sql
 
 comptime TABLE_HEADER: String = (
     "# What each line measured (src/tests/conformance/komira_sql_conformance/README.md).\n"
@@ -200,7 +204,7 @@ def called_names(query: String) -> List[String]:
     return out^
 
 
-def _query_of(text: String) -> String:
+def query_of(text: String) -> String:
     """A case's SELECT: its file without the comment lines."""
     var out = String("")
     for line in text.split("\n"):
@@ -240,39 +244,34 @@ def compare_answer(
     return String(report)
 
 
-def _outcome(mut ctx: EngineContext, sql: String, tsv: String, ordered: Bool) -> String:
-    """How one case ended: `equal`, `equal_within_4_ulps`, `differs`,
-    `refused_<step>`, `batches_<n>` (not one result batch) or `unreadable`."""
-    var out = run_sql(ctx, sql)
-    if out.refusal:
-        return String("refused_") + out.refusal.value().step
-    if len(out.batches) != 1:
-        return String("batches_") + String(len(out.batches))
+def answer_outcome(batch: RecordBatch, tsv: String, ordered: Bool) -> String:
+    """How one case's one batch compares with DuckDB's answer `tsv`: `equal`,
+    `equal_within_4_ulps`, `differs`, or `unreadable` when the comparison
+    raises."""
     try:
-        if compare_answer(out.batches[0], tsv, ordered, 0) == "":
+        if compare_answer(batch, tsv, ordered, 0) == "":
             return String("equal")
-        if compare_answer(out.batches[0], tsv, ordered, 4) == "":
+        if compare_answer(batch, tsv, ordered, 4) == "":
             return String("equal_within_4_ulps")
         return String("differs")
     except:
         return String("unreadable")
 
 
-def probe(mut ctx: EngineContext, name: String) -> String:
-    """How `SELECT <name>(k) FROM T` ends: `refused_<step>` or `ok`."""
-    var out = run_sql(ctx, "SELECT " + name + "(k) FROM T")
-    if out.refusal:
-        return String("refused_") + out.refusal.value().step
-    return String("ok")
+struct StagedCase(Copyable, Movable):
+    """One `scalar_fn` case as a test stages it: its name, its SELECT, its
+    DuckDB answer, and whether that answer is in row order."""
 
+    var name: String
+    var sql: String
+    var tsv: String
+    var ordered: Bool
 
-def new_context() raises -> EngineContext:
-    """A context with the corpus's tables T and E registered as `t` and
-    `e`."""
-    var ctx = EngineContext(EngineOptions(worker_count=2))
-    register_parquet(ctx, "t", data_path("scalar_fn_t.parquet"))
-    register_parquet(ctx, "e", data_path("scalar_fn_e.parquet"))
-    return ctx^
+    def __init__(out self, name: String, sql: String, tsv: String, ordered: Bool):
+        self.name = name
+        self.sql = sql
+        self.tsv = tsv
+        self.ordered = ordered
 
 
 def case_names() raises -> List[String]:
@@ -292,6 +291,27 @@ def case_names() raises -> List[String]:
     return out^
 
 
+def case_from_text(name: String, text: String, tsv: String) -> StagedCase:
+    """The case `name` whose file holds `text` (its row order line, comments
+    and SELECT) and whose DuckDB answer is `tsv`."""
+    return StagedCase(name, query_of(text), tsv, text.startswith("-- order: query"))
+
+
+def staged_case(name: String) raises -> StagedCase:
+    """The case staged as `sql/<name>.sql`, with its answer
+    `duckdb/<name>.tsv`."""
+    return case_from_text(name, read_data("sql/" + name + ".sql"), read_data("duckdb/" + name + ".tsv"))
+
+
+def staged_cases() raises -> List[StagedCase]:
+    """Every staged case, in `case_names` order."""
+    var out = List[StagedCase]()
+    var names = case_names()
+    for i in range(len(names)):
+        out.append(staged_case(names[i]))
+    return out^
+
+
 struct CaseRun(Copyable, Movable):
     """One case: the names it calls, whether it calls a transcendental
     function (libm_rule.calls_transcendental) and how it ended."""
@@ -308,16 +328,142 @@ struct CaseRun(Copyable, Movable):
         self.outcome = outcome
 
 
-def run_cases(mut ctx: EngineContext) raises -> List[CaseRun]:
-    var runs = List[CaseRun]()
-    var names = case_names()
+def refusal_token(message: String) -> String:
+    """The name a refusal's message starts with (`PLAN_WIRE_TOO_DEEP` of
+    `PLAN_WIRE_TOO_DEEP: ...`): its text before the first `: ` when that is
+    upper-case letters, digits and underscores; "" otherwise."""
+    var colon = message.find(": ").or_else(-1)
+    if colon <= 0:
+        return String("")
+    var word = String(message[byte = 0 : colon])
+    var bytes = word.as_bytes()
+    for i in range(len(bytes)):
+        var c = Int(bytes[i])
+        if not ((c >= 65 and c <= 90) or (c >= 48 and c <= 57) or c == 95):
+            return String("")
+    return word^
+
+
+struct CodecRefused(Copyable, Movable):
+    """One line of codec_refused.tsv: a case the plan codec refuses, the
+    refusal's token, and the outcome `run_sql` measures for the case."""
+
+    var case_name: String
+    var token: String
+    var outcome: String
+
+    def __init__(out self, case_name: String, token: String, outcome: String):
+        self.case_name = case_name
+        self.token = token
+        self.outcome = outcome
+
+
+def read_codec_refused(text: String) raises -> List[CodecRefused]:
+    """The lines of codec_refused.tsv, in file order. `#` lines and empty
+    lines are comments.
+
+    Raises:
+        CODEC_REFUSED_LINE naming the line, for a line that is not three
+        non-empty tab-separated fields, and for one that does not sort after
+        the line before it by case (one line per case, in byte order).
+    """
+    var out = List[CodecRefused]()
+    for piece in text.split("\n"):
+        var line = String(piece)
+        if line.byte_length() == 0 or line.startswith("#"):
+            continue
+        var fields = line.split("\t")
+        if len(fields) != 3 or fields[0] == "" or fields[1] == "" or fields[2] == "":
+            raise Error("CODEC_REFUSED_LINE: not case, refusal and outcome, tab-separated: " + line)
+        var name = String(fields[0])
+        if len(out) > 0 and not (out[len(out) - 1].case_name < name):
+            raise Error("CODEC_REFUSED_LINE: not after `" + out[len(out) - 1].case_name + "` in byte order: " + line)
+        out.append(CodecRefused(name, String(fields[1]), String(fields[2])))
+    return out^
+
+
+struct DoorMeasured(Copyable, Movable):
+    """How one case ended where the codec carries its plan: its outcome; or,
+    where the plan codec refused it, the refusal's token and message, with
+    no outcome."""
+
+    var outcome: String
+    var by_codec: Bool
+    """Whether the plan codec refused the case."""
+    var codec: String
+    """The plan codec's token ("" for a refusal whose message names none,
+    and when the plan was carried)."""
+    var detail: String
+    """The codec's message; "" when the plan was carried."""
+
+    def __init__(out self, outcome: String):
+        self.outcome = outcome
+        self.by_codec = False
+        self.codec = String("")
+        self.detail = String("")
+
+    def __init__(out self, *, codec: String, detail: String):
+        self.outcome = String("")
+        self.by_codec = True
+        self.codec = codec
+        self.detail = detail
+
+
+def credited_outcomes(
+    names: List[String], measured: List[DoorMeasured], listed: List[CodecRefused]
+) raises -> List[String]:
+    """The outcome of each case of `names` (`measured` is in the same order):
+    the measured one where the codec carried the case, and the outcome
+    `listed` gives where the codec refused it with the listed token.
+
+    Raises:
+        CODEC_REFUSED_LIST, naming every case that breaks the list: a case the
+        codec refuses that the list lacks or lists under another token, a
+        listed case the codec carries, and a listed name that is no case.
+    """
+    if len(names) != len(measured):
+        raise Error(
+            "CODEC_REFUSED_LIST: " + String(len(names)) + " cases and " + String(len(measured))
+            + " measurements"
+        )
+    var at = Dict[String, Int]()
+    for i in range(len(listed)):
+        at[listed[i].case_name] = i
+    var staged = Dict[String, Bool]()
+    var problems = String("")
+    var out = List[String]()
     for i in range(len(names)):
-        var text = read_data("sql/" + names[i] + ".sql")
-        var sql = _query_of(text)
-        var ordered = text.startswith("-- order: query")
-        var tsv = read_data("duckdb/" + names[i] + ".tsv")
-        runs.append(CaseRun(names[i], called_names(sql), calls_transcendental(sql), _outcome(ctx, sql, tsv, ordered)))
-    return runs^
+        staged[names[i]] = True
+        ref m = measured[i]
+        var line = at.get(names[i])
+        if not m.by_codec:
+            out.append(m.outcome)
+            if line:
+                problems += (
+                    "\n  `" + names[i] + "` is listed (" + listed[line.value()].token
+                    + ") and the plan codec carries it, measured " + m.outcome + ": delete its line"
+                )
+            continue
+        out.append(String(""))
+        if not line:
+            problems += (
+                "\n  `" + names[i] + "` is refused by the plan codec and not listed, so nothing runs it: "
+                + m.detail + "\n    add the line `" + names[i] + "<TAB>" + m.codec
+                + "<TAB><its outcome through run_sql>`, which src/sdk_exec/tests/test_run_plan.mojo runs"
+            )
+        elif listed[line.value()].token != m.codec:
+            problems += (
+                "\n  `" + names[i] + "` is listed as " + listed[line.value()].token
+                + " and the plan codec refuses it as " + m.codec + ": " + m.detail
+            )
+        else:
+            out[i] = listed[line.value()].outcome
+    for i in range(len(listed)):
+        if listed[i].case_name not in staged:
+            problems += "\n  `" + listed[i].case_name + "` is listed and is no staged case: delete its line"
+    if problems.byte_length() > 0:
+        raise Error("CODEC_REFUSED_LIST: codec_refused.tsv is not what the plan codec does:" + problems)
+    return out^
 
 
 def _count_text(outcomes: List[String]) -> String:
@@ -349,34 +495,72 @@ def _count_text(outcomes: List[String]) -> String:
     return out^
 
 
-def _line(
-    mut ctx: EngineContext,
-    runs: List[CaseRun],
-    common: List[String],
-    name: String,
-    kind: String,
-    family: String,
-) -> String:
+struct NameLine(Copyable, Movable):
+    """One line of the table before it is measured: a name, the kind of its
+    row (`NO_ROW` when it has none) and its refusal family."""
+
+    var name: String
+    var kind: String
+    var family: String
+
+    def __init__(out self, name: String, kind: String, family: String):
+        self.name = name
+        self.kind = kind
+        self.family = family
+
+    def is_probed(self) -> Bool:
+        """Whether the line's outcome is a probe (`SELECT <name>(k) FROM T`):
+        a refusal row, or a name with no row."""
+        return not self.name.startswith("$") and (self.kind == "FNK_REFUSED" or self.kind == _ROW_NONE)
+
+
+def table_names(source: String) raises -> List[NameLine]:
+    """A line per name of the table's rows in `source` and of the
+    common-analysis list, sorted by name."""
+    var rows = ladder_rows(source)
+    var common = common_analysis_names()
+    var lines = List[NameLine]()
+    for r in range(len(rows)):
+        for k in range(len(rows[r].names)):
+            lines.append(NameLine(rows[r].names[k], rows[r].kind, rows[r].family))
+    for c in range(len(common)):
+        var found = False
+        for n in range(len(lines)):
+            if lines[n].name == common[c]:
+                found = True
+        if not found:
+            lines.append(NameLine(common[c], String(_ROW_NONE), String("-")))
+    for i in range(1, len(lines)):
+        var j = i
+        while j > 0 and lines[j - 1].name > lines[j].name:
+            var tmp = lines[j - 1].copy()
+            lines[j - 1] = lines[j].copy()
+            lines[j] = tmp^
+            j -= 1
+    return lines^
+
+
+def _line(line: NameLine, runs: List[CaseRun], common: List[String], probe: String) -> String:
     var is_common = String("-")
     for i in range(len(common)):
-        if common[i] == name:
+        if common[i] == line.name:
             is_common = String("yes")
     var outcomes = List[String]()
     for i in range(len(runs)):
         for j in range(len(runs[i].calls)):
-            if runs[i].calls[j] == name:
+            if runs[i].calls[j] == line.name:
                 outcomes.append(runs[i].outcome)
     var outcome: String
-    if name.startswith("$"):
+    if line.name.startswith("$"):
         outcome = String("internal")
-    elif kind == "FNK_REFUSED" or kind == _ROW_NONE:
-        outcome = String("probe:") + probe(ctx, name)
+    elif line.is_probed():
+        outcome = String("probe:") + probe
     elif len(outcomes) == 0:
         outcome = String("no_case")
     else:
         outcome = _count_text(outcomes)
     return (
-        name + "\t" + kind + "\t" + family + "\t" + is_common + "\t"
+        line.name + "\t" + line.kind + "\t" + line.family + "\t" + is_common + "\t"
         + String(len(outcomes)) + "\t" + outcome
     )
 
@@ -477,43 +661,62 @@ struct Measurement(Movable):
         self.libm_names = libm_names^
 
 
-def measure(source: String) raises -> Measurement:
-    """The committed table's text: a line per name of the table's rows and of
-    the common-analysis list, sorted by name; with the names a host other
-    than the oracle's folds (`fold_libm_outcomes`)."""
-    var ctx = new_context()
-    var runs = run_cases(ctx)
-    var rows = ladder_rows(source)
+def coverage_table(
+    lines: List[NameLine], runs: List[CaseRun], probes: List[String]
+) raises -> Measurement:
+    """The committed table's text: a line per entry of `lines` (`table_names`
+    order), its outcome counted from `runs`, or `probes[i]` for a probed line
+    (`NameLine.is_probed`); with the names a host other than the oracle's
+    folds (`fold_libm_outcomes`). Raises when `probes` is not one entry per
+    line."""
+    if len(probes) != len(lines):
+        raise Error(String(len(probes)) + " probe outcomes for " + String(len(lines)) + " lines")
     var common = common_analysis_names()
-    var names = List[String]()
-    var kinds = List[String]()
-    var families = List[String]()
-    for r in range(len(rows)):
-        for k in range(len(rows[r].names)):
-            names.append(rows[r].names[k])
-            kinds.append(rows[r].kind)
-            families.append(rows[r].family)
-    for c in range(len(common)):
-        var found = False
-        for n in range(len(names)):
-            if names[n] == common[c]:
-                found = True
-        if not found:
-            names.append(common[c])
-            kinds.append(String(_ROW_NONE))
-            families.append(String("-"))
-    var order = List[Int]()
-    for i in range(len(names)):
-        order.append(i)
-    for i in range(1, len(order)):
-        var j = i
-        while j > 0 and names[order[j - 1]] > names[order[j]]:
-            var tmp = order[j - 1]
-            order[j - 1] = order[j]
-            order[j] = tmp
-            j -= 1
     var text = String(TABLE_HEADER)
-    for i in range(len(order)):
-        var at = order[i]
-        text += _line(ctx, runs, common, names[at], kinds[at], families[at]) + "\n"
+    for i in range(len(lines)):
+        text += _line(lines[i], runs, common, probes[i]) + "\n"
     return Measurement(text^, libm_line_names(runs))
+
+
+def _key(line: String) -> String:
+    """A line's name (its text before the first tab; a comment line is its
+    own key)."""
+    var tab = line.find("\t").or_else(-1)
+    if tab < 0 or line.startswith("#"):
+        return line
+    return String(line[byte=:tab])
+
+
+def _lines(text: String) -> List[String]:
+    var out = List[String]()
+    for piece in text.split("\n"):
+        if piece.byte_length() > 0:
+            out.append(String(piece))
+    return out^
+
+
+def changed_lines(committed: String, measured: String) raises -> String:
+    """The lines of `measured` that are not in `committed`, each as `+ line`,
+    and the lines of `committed` it drops or changes, each as `- line`, in
+    the measured order (a changed line is its `- ` line then its `+ ` line;
+    a dropped line comes last). The test runner prints only the end of a
+    failing test's output, so a failure message holds these, not the whole
+    table."""
+    var old = Dict[String, String]()
+    var old_lines = _lines(committed)
+    for line in old_lines:
+        old[_key(line)] = line
+    var seen = Dict[String, Bool]()
+    var out = String()
+    for line in _lines(measured):
+        var k = _key(line)
+        seen[k] = True
+        if k in old:
+            if old[k] != line:
+                out += "- " + old[k] + "\n+ " + line + "\n"
+        else:
+            out += "+ " + line + "\n"
+    for line in old_lines:
+        if _key(line) not in seen:
+            out += "- " + line + "\n"
+    return out

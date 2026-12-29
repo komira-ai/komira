@@ -1,5 +1,5 @@
 # =============================================================================
-# DECIMAL column `xr` vs literal comparisons through run_sql, against DuckDB
+# DECIMAL column `xr` vs literal comparisons through libkomira, against DuckDB
 # =============================================================================
 #
 # Column xr is DECIMAL(38, 0) and holds +-(10^38 - 1): any literal with a fraction widens it past DECIMAL(38) and raises; integers compare, up to the column's own extreme; 10^38 raises.
@@ -22,7 +22,7 @@
 
 from std.testing import TestSuite
 
-from komira_decimal_compare_conformance.checks import check_compare_column
+from decimal_compare_linked.checks import check_compare_column
 
 
 def test_column_xr_matches_duckdb() raises:

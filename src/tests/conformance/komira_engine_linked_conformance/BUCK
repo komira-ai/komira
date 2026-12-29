@@ -1,0 +1,142 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
+
+# Test-only: plans run by the published libkomira. A test here compiles none of
+# the engine: it makes a plan in its own process, from SQL text (sql,
+# parquet_footers) or from a plan node (plan_ir), encodes it (plan_wire) and
+# runs the bytes through libkomira's komira_plan_stream or
+# komira_plan_stream_run (komira_so_door), which it loads when it runs. So it
+# runs after libkomira is built and gated, and
+# //tools/build/selftest/graph:libkomira_engine_free refuses an import of the
+# engine.
+#
+# The welded tests (each file's header says what each case holds, and each has a
+# case that the wrong-row stand-in fails its checks):
+#   test_hive_scan                   a glob registered over a Hive tree: the h_*
+#                                    queries of komira_multifile_scan_conformance's
+#                                    `:answers` over its `:files`.
+#   test_run_plan                    a filter, a sort and an aggregate; a file
+#                                    removed after binding.
+#   test_run_plan_asof               the as-of join node, held to DuckDB
+#                                    (`:asof_oracle`).
+#   test_run_plan_control            a run handle's cancel and progress.
+#   test_run_plan_duration           a cast to a DURATION type.
+#   test_run_plan_operators          joins, subqueries, windows, set operations,
+#                                    aggregates.
+#   test_run_plan_sources            CSV, trees, globs, Iceberg, generate_series.
+#   test_run_plan_write              a plan written to Parquet, CSV and JSON.
+#   test_run_plan_write_partitioned  a plan written to a partition tree.
+_MULTIFILE = "//src/tests/conformance/komira_multifile_scan_conformance:"
+
+_WRONG_ROW = "//src/tests/helpers/komira_so_door:standin_wrong_row"
+
+# DuckDB's tables and answers for test_run_plan_asof: tests/asof/data.sql
+# writes the trades t, the quotes q and q2, and the empty e and te (Parquet in
+# row groups of 3 rows, and t, q and q2 as CSV too), and each line of
+# tests/asof/cases.sql is one ASOF LEFT JOIN over them and writes its answer.
+_ASOF_CASES = [
+    "backward_keyed_parquet",
+    "backward_keyed_csv",
+    "forward_keyed_parquet",
+    "forward_keyed_csv",
+    "backward_no_key_parquet",
+    "backward_no_key_csv",
+    "forward_no_key_parquet",
+    "forward_no_key_csv",
+    "backward_timestamp_parquet",
+    "forward_timestamp_parquet",
+    "backward_two_keys_parquet",
+    "backward_two_keys_csv",
+    "backward_ties_reordered_parquet",
+    "backward_ties_reordered_csv",
+    "forward_ties_reordered_parquet",
+    "forward_ties_reordered_csv",
+    "backward_empty_right_parquet",
+    "backward_empty_left_parquet",
+]
+
+_ASOF_TABLES = [
+    "t.parquet",
+    "q.parquet",
+    "q2.parquet",
+    "e.parquet",
+    "te.parquet",
+    "t.csv",
+    "q.csv",
+    "q2.csv",
+]
+
+sql_oracle(
+    name = "asof_oracle",
+    srcs = [
+        "tests/asof/data.sql",
+        "tests/asof/cases.sql",
+    ],
+    outputs = _ASOF_TABLES + [c + ".tsv" for c in _ASOF_CASES],
+)
+
+_ASOF_TEST_DATA = {
+    "cases.sql": "tests/asof/cases.sql",
+    "standin/wrong_row.lib": _WRONG_ROW,
+}
+
+_ASOF_TEST_DATA.update({t: ":asof_oracle[" + t + "]" for t in _ASOF_TABLES})
+
+_ASOF_TEST_DATA.update({c + ".tsv": ":asof_oracle[" + c + ".tsv]" for c in _ASOF_CASES})
+
+mojo_library(
+    name = "komira_engine_linked_conformance",
+    srcs = ["__init__.mojo"],
+    conda = False,
+    lib_dirs = ["//src/so:libkomira[mojo_host_dist]"],
+    test_data = {
+        "tests/test_hive_scan.mojo": {
+            "answers.tsv": _MULTIFILE + "answers[answers.tsv]",
+            "hive/yr=2028/tag=blue/dt=2028-01-02/part-0.parquet": _MULTIFILE + "files[hive_1.parquet]",
+            "hive/yr=2028/tag=red/dt=2028-01-01/part-0.parquet": _MULTIFILE + "files[hive_0.parquet]",
+            "hive/yr=2029/tag=blue/dt=2028-03-05/part-0.parquet": _MULTIFILE + "files[hive_3.parquet]",
+            "hive/yr=2029/tag=red/dt=2028-01-01/part-0.parquet": _MULTIFILE + "files[hive_2.parquet]",
+            "standin/wrong_row.lib": _WRONG_ROW,
+        },
+        "tests/test_run_plan.mojo": {"standin/wrong_row.lib": _WRONG_ROW},
+        "tests/test_run_plan_asof.mojo": _ASOF_TEST_DATA,
+        "tests/test_run_plan_control.mojo": {"standin/wrong_row.lib": _WRONG_ROW},
+        "tests/test_run_plan_duration.mojo": {"standin/wrong_row.lib": _WRONG_ROW},
+        "tests/test_run_plan_operators.mojo": {"standin/wrong_row.lib": _WRONG_ROW},
+        "tests/test_run_plan_sources.mojo": {"standin/wrong_row.lib": _WRONG_ROW},
+        "tests/test_run_plan_write.mojo": {"standin/wrong_row.lib": _WRONG_ROW},
+        "tests/test_run_plan_write_partitioned.mojo": {"standin/wrong_row.lib": _WRONG_ROW},
+    },
+    test_deps = [
+        "//src/arrow:arrow",
+        "//src/byte_buffer:byte_buffer",
+        "//src/compression:compression",
+        "//src/parquet:parquet",
+        "//src/parquet_api:parquet_api",
+        "//src/parquet_footers:parquet_footers",
+        "//src/parquet_writer:parquet_writer",
+        "//src/plan_expr:plan_expr",
+        "//src/plan_ir:plan_ir",
+        "//src/plan_proto:plan_proto",
+        "//src/plan_wire:plan_wire",
+        "//src/proto_codec:proto_codec",
+        "//src/scalar_arithmetic:scalar_arithmetic",
+        "//src/sql:sql",
+        "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
+        "//src/tests/helpers/komira_so_door:komira_so_door",
+        "//src/tests/helpers/komira_so_door:komira_sql_door",
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    test_srcs = [
+        "tests/test_hive_scan.mojo",
+        "tests/test_run_plan.mojo",
+        "tests/test_run_plan_asof.mojo",
+        "tests/test_run_plan_control.mojo",
+        "tests/test_run_plan_duration.mojo",
+        "tests/test_run_plan_operators.mojo",
+        "tests/test_run_plan_sources.mojo",
+        "tests/test_run_plan_write.mojo",
+        "tests/test_run_plan_write_partitioned.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)
