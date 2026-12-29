@@ -1,19 +1,19 @@
 # How do I lowercase, trim and replace text in a column?
 
-Call `lower`, `trim` and `replace` on the column in the SQL text you pass to `s.sql(...)`; they nest, so one expression does all three.
+Call `str.toLowerCase()`, `str.stripChars()` and `str.replaceAll(...)` on the column; they chain, so one expression does all three: `col("name").str.stripChars().str.toLowerCase().str.replaceAll("-", " ", true)`.
 
 The whole program is [example.ts](example.ts), and what it prints is [expected_output.txt](expected_output.txt): every change to komira runs the program and compares its output with that file byte for byte.
 
 ## Notes
 
 - It needs Node.js 22.18 or later, which runs a `.ts` file as it is written (`node example.ts`), and the package `@komira-ai/komira` with its peer `apache-arrow`.
-- The CSV file is read in the query, with `read_csv('people.csv')`, where the Python example registers it with `register_csv`: the package's `registerCsv` checks its arguments and then rejects with `UnsupportedOperation` today.
+- `scanCsv` reads the file when the frame is collected, with `collect()`, on the default session.
 - The quotes around `"  Ana SMITH "` and `" cy   LEE"` in the CSV text keep the spaces at their ends in the values.
-- The pandas-shaped `.str.lower()` and `.str.replace()` of the Python example have no counterpart in this package, so the example shows only the SQL.
-- `trim(s)` takes the spaces off both ends of a value and leaves the ones inside, as the second query shows: `' cy   LEE'` keeps its three inner spaces. `ltrim` and `rtrim` take them off one end only. With a second argument, `trim(s, chars)`, `ltrim(s, chars)` and `rtrim(s, chars)` take off any of the characters of `chars` instead of spaces, as DuckDB does.
-- `replace(s, from, to)` replaces every occurrence of `from`, and matches it as plain text, not as a pattern. `lower` and `upper` change the case of every letter.
+- `str.stripChars()` takes the whitespace off both ends of a value and leaves the ones inside, as the second frame shows: `' cy   LEE'` keeps its three inner spaces. `str.stripCharsStart()` and `str.stripCharsEnd()` take it off one end only; given a text, `stripChars(characters)` takes off those characters instead.
+- `str.replaceAll(pattern, value, literal)` replaces every occurrence; with `literal` true, as here, `pattern` is plain text, and without it a pattern is a regular expression. `str.replace` replaces the first one. `str.toLowerCase()` and `str.toUpperCase()` change the case of every letter.
+- `str.lenChars()` counts characters, so the lengths include the spaces.
 - `toArrow()` gives an `apache-arrow` `Table`. An integer column of the CSV is a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`.
-- Rows come back in no promised order unless the query sorts them, so each query ends in `ORDER BY`.
+- Rows come back in no promised order unless the frame sorts them, so each frame sorts by `id` before it selects.
 
 ## Related
 

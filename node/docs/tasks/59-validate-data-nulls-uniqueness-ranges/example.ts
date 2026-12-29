@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, len, scanCsv, type LazyDataFrame, type Result } from "@komira-ai/komira";
 
 // A missing age, a missing name, an id used twice, ages outside 0..120, and
 // one at 120. An empty field reads as NULL.
@@ -20,43 +20,42 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-// One query per rule; each counts the rows that break it, and 0 means the
+const people = scanCsv("people.csv");
+
+// One frame per rule; each counts the rows that break it, and 0 means the
 // rule holds.
-const checks: [string, string][] = [
-  ["id is null", "SELECT count(*) AS bad FROM read_csv('people.csv') WHERE id IS NULL"],
-  ["name is null", "SELECT count(*) AS bad FROM read_csv('people.csv') WHERE name IS NULL"],
-  ["age is null", "SELECT count(*) AS bad FROM read_csv('people.csv') WHERE age IS NULL"],
+const checks: [string, LazyDataFrame][] = [
+  ["id is null", people.filter(col("id").isNull()).select(len().alias("bad"))],
+  ["name is null", people.filter(col("name").isNull()).select(len().alias("bad"))],
+  ["age is null", people.filter(col("age").isNull()).select(len().alias("bad"))],
   [
     "age outside 0..120",
-    "SELECT count(*) AS bad FROM read_csv('people.csv') WHERE age < 0 OR age > 120",
+    people.filter(col("age").lt(0).or(col("age").gt(120))).select(len().alias("bad")),
   ],
   [
     "id repeated",
-    "SELECT count(*) AS bad FROM" +
-      " (SELECT id FROM read_csv('people.csv') GROUP BY id HAVING count(*) > 1) AS d",
+    people.groupBy("id").agg(len().alias("n")).filter(col("n").gt(1)).select(len().alias("bad")),
   ],
 ];
 
-const s = new Session();
-
-// count(*) is a 64-bit integer, which a row gives as a bigint.
-for (const [rule, sql] of checks) {
-  const table = await (await s.sql(sql)).toArrow();
+// len() is a 64-bit integer, which a row gives as a bigint.
+for (const [rule, frame] of checks) {
+  const table = await (await frame.collect()).toArrow();
   const bad: unknown = table.get(0)?.["bad"];
   console.log(`${bad === 0n ? "ok  " : "FAIL"} ${rule}: ${String(bad)}`);
 }
 
 // The rows that break the null and range rules, not just their count.
-await print(await s.sql(
-  "SELECT id, name, age FROM read_csv('people.csv')" +
-    " WHERE name IS NULL OR age IS NULL OR age < 0 OR age > 120 ORDER BY id, name",
-));
+await print(await people
+  .filter(col("name").isNull().or(col("age").isNull()).or(col("age").lt(0)).or(col("age").gt(120)))
+  .select("id", "name", "age")
+  .sort(["id", "name"])
+  .collect());
 
 // The rows whose id is used more than once, from a window count.
-await print(await s.sql(
-  "SELECT id, name, age FROM" +
-    " (SELECT id, name, age, count(*) OVER (PARTITION BY id) AS n FROM read_csv('people.csv')) AS counted" +
-    " WHERE n > 1 ORDER BY id, name",
-));
-
-s.close();
+await print(await people
+  .withColumns(col("id").count().over("id").alias("n"))
+  .filter(col("n").gt(1))
+  .select("id", "name", "age")
+  .sort(["id", "name"])
+  .collect());

@@ -2,13 +2,12 @@
 
 Use `UNPIVOT (score FOR quarter IN (q1, q2, q3))`: one row per listed column, the column's name in `quarter` and its value in `score`. `UNPIVOT INCLUDE NULLS` also keeps the rows whose value is NULL.
 
-The statements are [example.sql](example.sql). komira's tests run them with `run_sql.py` against the built wheel and with `run_sql.ts` against the built npm package, and hold what each prints to [expected_output.txt](expected_output.txt), byte for byte.
+The statements are [example.sql](example.sql). komira's tests run them with `run_sql.py` against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 To run the statements:
 
 1. Save [example.sql](example.sql) in an empty folder.
 2. Python: run `pip install komira`, save [run_sql.py](../run_sql.py) in that folder, and run `python run_sql.py` there.
-3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (`run_sql.ts` uses top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save [run_sql.ts](../../../../node/docs/run_sql.ts) in that folder, and run `node run_sql.ts` there.
 
 ## Notes
 
@@ -18,7 +17,7 @@ To run the statements:
 - The listed columns must be of one type: `UNPIVOT` over columns of different types is refused by name, where DuckDB would cast them to a common type. Cast them to one type first.
 - The `UNPIVOT` statement, `UNPIVOT t ON c1, c2 INTO NAME n VALUE v`, is refused by name; the `UNPIVOT` clause above does the same.
 - Rows come back in no promised order unless the query sorts them: add `ORDER BY`.
-- The scores are `BIGINT`; the Python lines and the TypeScript lines print them as their digits.
+- The scores are `BIGINT`; the example prints them as their digits.
 
 ## Related
 

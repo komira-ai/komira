@@ -18,7 +18,9 @@ too. The `mojo_test` macro reads the key when the BUCK file is loaded (a rule
 cannot read configuration) and passes it as `test_timeout_s`; a BUCK file may
 not set it. A library's `test_srcs` are build actions, not tests: buck2 gives
 them no timeout, and this limit does not apply to them: their own is the
-hang limit at the end of this file (README.md, "Time limits").
+hang limit at the end of this file (README.md, "Time limits"). A build
+self-test scenario's budget is test_timeout_s less TEST_LIMIT_MARGIN_S too,
+counted in its own time (tools/build/selftest/README.md, "Time limits").
 """
 
 # The `--timeout` of buck2's test runner when `buck2 test` passes none.

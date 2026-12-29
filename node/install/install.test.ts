@@ -61,11 +61,9 @@ const PUBLIC_NAMES = [
   "files",
   "len",
   "lit",
-  "registerParquet",
   "scanCsv",
   "scanNdjson",
   "scanParquet",
-  "sql",
   "version",
   "when",
 ];
@@ -157,51 +155,44 @@ test("libkomira, its addon and the Mojo runtime load from the installed platform
   }
 });
 
-test("SELECT 1 answers one INT32 row, as a Table of the installed apache-arrow", async () => {
-  const s = new komira.Session();
-  try {
-    const table = await (await s.sql("SELECT 1 AS n")).toArrow();
-    assert.ok(table instanceof arrow.Table);
-    assert.deepEqual(table.schema.fields.map((f) => f.name), ["n"]);
-    assert.ok(table.schema.fields[0]?.type instanceof arrow.Int32);
-    assert.deepEqual(rows(table), [[1]]);
-    for await (const batch of await s.sql("SELECT 1 AS n")) {
-      assert.ok(batch instanceof arrow.RecordBatch);
-    }
-  } finally {
-    await s[Symbol.asyncDispose]();
+test("a frame over a CSV file answers one Int64 row, as a Table of the installed apache-arrow", async () => {
+  const frame = komira.scanCsv(path.join(PROJECT, "fixtures", "sales.csv")).select(komira.col("amount").max().alias("hi"));
+  const table = await (await frame.collect()).toArrow();
+  assert.ok(table instanceof arrow.Table);
+  assert.deepEqual(table.schema.fields.map((f) => f.name), ["hi"]);
+  assert.ok(table.schema.fields[0]?.type instanceof arrow.Int64);
+  assert.deepEqual(rows(table), [[12n]]);
+  for await (const batch of await frame.collect()) {
+    assert.ok(batch instanceof arrow.RecordBatch);
   }
 });
 
-/** The GROUP BY over one source of the eight sales rows. */
-function byRegion(from: string): string {
-  return `SELECT region, count(*) AS n, min(amount) AS lo, max(amount) AS hi FROM ${from} GROUP BY region ORDER BY region`;
+/** The count, the lowest and the highest amount of each region of one source of the eight sales rows. */
+function byRegion(from: komira.LazyDataFrame): komira.LazyDataFrame {
+  const amount = komira.col("amount");
+  return from.groupBy("region").agg(amount.count().alias("n"), amount.min().alias("lo"), amount.max().alias("hi")).sort("region");
 }
 
-/** DuckDB's answer to byRegion over each of the three fixtures, which hold the same rows. */
+/** The answer to byRegion over each of the three fixtures, which hold the same rows. */
 const BY_REGION = [
   ["east", 3n, 1n, 10n],
   ["north", 2n, 3n, 9n],
   ["west", 3n, 4n, 12n],
 ];
 
-test("a GROUP BY over the Parquet, CSV and NDJSON fixtures answers as DuckDB does", async () => {
+test("a group-by over the Parquet, CSV and NDJSON fixtures answers alike", async () => {
   const fixture = (name: string): string => path.join(PROJECT, "fixtures", name);
-  const s = new komira.Session();
-  try {
-    await s.registerParquet("sales", fixture("sales.parquet"));
-    // CSV and NDJSON through the engine's table functions: registerCsv and
-    // registerNdjson are not supported yet.
-    const sources = ["sales", `read_csv('${fixture("sales.csv")}')`, `read_json('${fixture("sales.ndjson")}')`];
-    for (const from of sources) {
-      const table = await (await s.sql(byRegion(from))).toArrow();
-      assert.deepEqual(table.schema.fields.map((f) => f.name), ["region", "n", "lo", "hi"], from);
-      for (const f of table.schema.fields.slice(1)) {
-        assert.ok(f.type instanceof arrow.Int64, `${from}: ${f.name} is ${String(f.type)}`);
-      }
-      assert.deepEqual(rows(table), BY_REGION, from);
+  const sources = {
+    "sales.parquet": komira.scanParquet(fixture("sales.parquet")),
+    "sales.csv": komira.scanCsv(fixture("sales.csv")),
+    "sales.ndjson": komira.scanNdjson(fixture("sales.ndjson")),
+  };
+  for (const [name, source] of Object.entries(sources)) {
+    const table = await (await byRegion(source).collect()).toArrow();
+    assert.deepEqual(table.schema.fields.map((f) => f.name), ["region", "n", "lo", "hi"], name);
+    for (const f of table.schema.fields.slice(1)) {
+      assert.ok(f.type instanceof arrow.Int64, `${name}: ${f.name} is ${String(f.type)}`);
     }
-  } finally {
-    await s[Symbol.asyncDispose]();
+    assert.deepEqual(rows(table), BY_REGION, name);
   }
 });
