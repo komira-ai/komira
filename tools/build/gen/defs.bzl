@@ -139,14 +139,16 @@ def library_form(target, has_files, mopm_package, listed = COMMITTED, built = BU
     `mopm_package` whether its package has a `mopm.toml`. In the cell `komira` a
     library commits its sources only when `listed` (transition.bzl) names it or
     its package is a mopm package, and a committed directory of any other is
-    refused. A library of `komira//src/` that commits nothing has a line in
-    `built` (built.bzl), which the checks over every library read, and one that
-    commits its sources has none. In every other cell (`tests`, and a repository that uses komira as
+    refused. A library with a line in `built` commits nothing even in a mopm
+    package's directory: there it is a fixture of tests outside the package
+    (db_sqlite's `records_db`), and the package ships none of it. A library of
+    `komira//src/` that commits nothing has a line in `built` (built.bzl), which
+    the checks over every library read, and one that commits its sources has none. In every other cell (`tests`, and a repository that uses komira as
     a cell) the directory decides: a library that has one is built from it.
     """
     if target.split("//")[0] != "komira":
         return has_files, None
-    committed = mopm_package or target in listed
+    committed = (mopm_package and target not in built) or target in listed
     if has_files and not committed:
         return False, "generated sources are build outputs and are not committed: delete the directory (tools/build/gen/README.md)"
     if committed and target in built:

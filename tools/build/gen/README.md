@@ -67,7 +67,10 @@ Two groups of libraries are built from a directory of the checkout instead,
   and a listed library with no directory fails when it is built. `:transition_lint` holds the list sorted and free of
   duplicates, and `:transition` is the list as a file.
 - those of a package with a `mopm.toml`. mopm reads a package's sources from its
-  committed files, so these commit theirs, and need no line in the list.
+  committed files, so these commit theirs, and need no line in the list. A
+  library of such a package's directory with a line in `built.bzl` is no source
+  of the package but a fixture of tests outside it (db_sqlite's `records_db`):
+  it is built from the generator, and a committed directory of it is refused.
 
 `library_form` in [`defs.bzl`](defs.bzl) is the rule, and
 [`form_cases.bzl`](form_cases.bzl) its cases, run when this package loads. It
