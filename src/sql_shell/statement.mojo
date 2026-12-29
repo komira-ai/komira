@@ -36,8 +36,8 @@
 # the engine's refusal of the URL.
 #
 # A plan the codec cannot carry is refused at step `bind` with the codec's own
-# `PLAN_WIRE_UNSUPPORTED_*` message: a FROM-less SELECT, whose binder relation
-# is an in-memory row, is one.
+# `PLAN_WIRE_UNSUPPORTED_*` message: a scan of a table registered from memory,
+# whose rows are live data, is one.
 
 from arrow.write_target import WCOMP_SNAPPY, WFMT_CSV, WFMT_PARQUET, WriteTarget
 from csv.csv_write_dialect import CsvWriteDialect

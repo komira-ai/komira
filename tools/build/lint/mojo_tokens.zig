@@ -1,5 +1,6 @@
 //! mojo_tokens: a line-at-a-time lexer of Mojo source text, shared by the
-//! lint tools that read Mojo as code (pointer_lint.zig).
+//! lint tools that read Mojo as code (each Zig tool of this directory that
+//! imports it).
 //!
 //! `Lexer.scan` splits one line into spans: code, a string literal (`"..."`
 //! or `'...'`, a backslash escaping the next byte; one left open runs to the

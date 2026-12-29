@@ -56,10 +56,13 @@
 #
 # Every I/O method is METHOD-`[RT: Runtime]`-
 # parametric and takes `mut reactor: Reactor[RT.Sink]`. The caller supplies
-# the runtime (a `BlockingRuntime[NoopSink]` for single-shot / tests — via the
-# `blocking_*` sugar in `db.blocking`; a `PerCoreAsyncRuntime` for
-# concurrent / pipelined production reads). pg parks its wire I/O on the
-# reactor (so N connections' queries interleave on ONE reactor); sqlite is
+# the runtime and its reactor; the package never starts a runtime of its own
+# (docs/design/work_stealing_runtime.md, "A library never picks or starts a
+# runtime"). A synchronous caller or a test passes the reactor of the
+# `BlockingRuntime[NoopSink]` its program built; a `PerCoreAsyncRuntime` worker
+# passes its own, for concurrent / pipelined production reads. pg parks its
+# wire I/O on the reactor (so N connections' queries interleave on ONE
+# reactor); sqlite is
 # in-process synchronous FFI and IGNORES the reactor (`_ = reactor`) — the
 # param exists purely for trait uniformity so ONE `Store[DB]` / `JobStore[DB]`
 # cascade drives both backends. `placeholder` / `now_expr` stay reactor-free
@@ -101,10 +104,12 @@ trait Database(Movable, Deinitable):
 
     Every I/O method is METHOD-`[RT: Runtime]`-
     parametric and takes `mut reactor: Reactor[RT.Sink]`. The caller supplies
-    the runtime (a `BlockingRuntime[NoopSink]` for single-shot / tests — via the
-    `blocking_*` sugar in `db.blocking`; a `PerCoreAsyncRuntime` for
-    concurrent / pipelined production reads). pg parks its wire I/O on the
-    reactor (so N connections' queries interleave on ONE reactor); sqlite is
+    the runtime and its reactor; the package never starts one of its own. A
+    synchronous caller or a test passes the reactor of the
+    `BlockingRuntime[NoopSink]` its program built; a `PerCoreAsyncRuntime`
+    worker passes its own, for concurrent / pipelined production reads. pg
+    parks its wire I/O on the reactor (so N connections' queries interleave on
+    ONE reactor); sqlite is
     in-process synchronous FFI and IGNORES the reactor (`_ = reactor`) — the
     param exists purely for trait uniformity so ONE `Store[DB]` / `JobStore[DB]`
     cascade drives both backends."""
@@ -446,9 +451,8 @@ trait SqlDatabase(Database):
     ) raises -> DbRows:
         """Atomically transition up to `n` rows from `pending` -> `assigned`
         and return them, matching on the queue/status column named `phase_col`
-        (defaulted to `"phase"` at the neutral `claim_rows` layer + the
-        `db_blocking_claim_pending` sugar so existing callers are byte-identical;
-        a store whose queue column is named differently passes its own name
+        (defaulted to `"phase"` at the neutral `claim_rows` layer so existing
+        callers are byte-identical; a store whose queue column is named differently passes its own name
         without renaming the column). Each driver realizes the exclusivity
         natively (pg: FOR UPDATE SKIP LOCKED; sqlite: BEGIN IMMEDIATE + UPDATE
         ... WHERE id IN (SELECT ... LIMIT n) RETURNING)."""

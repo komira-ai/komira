@@ -1,0 +1,2 @@
+-- `||` of two string columns with a NULL on each side and an empty string, a NULL keyword on either side, and `concat()` beside it, which skips the NULL where `||` returns it.
+SELECT id, a || b AS ab, a || ' ' || b AS spaced, NULL || a AS null_left, b || NULL AS null_right, concat(a, b) AS skip, concat(a, b) || '!' AS mixed, (a || b) IS NULL AS ab_null FROM concat_pairs ORDER BY id ASC NULLS LAST

@@ -35,10 +35,11 @@ no search dependency.
 - `idle_index_hook`: the hook a per-core runtime fires in an idle window. It
   drains up to `DRAIN_CAP` records from that worker's log ring, builds an L0
   split and publishes it to the worker's own shard, with the same
-  object-first, summary-second order. `install_native_index_idle_hook` installs
-  it and returns an `InstalledIndexHook`, which the owner passes to
-  `flush_all_pending_via_hook` (the final flush after the runtime joins its
-  workers) and then to `drop_installed_hook`.
+  object-first, summary-second order. `make_native_index_idle_hook` builds it
+  and returns an `InstalledIndexHook`. The library takes no runtime: the owner
+  installs `installed.hook` on every worker of the runtime it built, then passes
+  the `InstalledIndexHook` to `flush_all_pending_via_hook` (the final flush
+  after the runtime joins its workers) and then to `drop_installed_hook`.
 
 The store is a type parameter bounded by `objectstore`'s
 `ConditionalWriteStore` (`CloneableConditionalWriteStore` for the hook). No

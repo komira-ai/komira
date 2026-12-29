@@ -841,7 +841,7 @@ Three facts about the graph:
 - No `.mojo` file outside `sdk_exec` imports it. `src/so/BUCK` lists `iceberg_catalog` and
   `iceberg_scan` among its deps, but no source under `src/so` names `engine_iceberg` or
   `register_iceberg_table`.
-- Its users are two tests: `sql_shell/tests/test_run_sql_iceberg.mojo`, which calls it from SQL, and
+- Its users are two tests: `sql_shell/tests/test_run_sql_engine_internals.mojo`, whose Iceberg cases call it, and
   the registration tests of `sdk_exec/tests/test_run_plan.mojo`, which move with it.
 - Its README section moves with it.
 - It takes a row in UNPUBLISHED.md ("depends on an unpublished library": `iceberg_catalog`,
