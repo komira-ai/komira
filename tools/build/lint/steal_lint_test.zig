@@ -170,6 +170,44 @@ test "names that refer to each other end the search and find nothing" {
     }}, &.{});
 }
 
+test "an alias of one struct is read only in that struct and in the structs the search enters" {
+    try expectFindings(&.{.{ .path = "src/store_a/task.mojo", .contents =
+    \\struct _Other(Movable):
+    \\    comptime R = Reactor[NoopSink]
+    \\    var n: Int
+    \\
+    \\struct _Holder(Movable):
+    \\    comptime P = UnsafePointer[UInt8, MutExternalOrigin]
+    \\    var p: Self.P
+    \\
+    \\struct _Task(StealableTask):
+    \\    var x: R
+    \\    var h: _Holder
+    }}, &.{
+        site("src/store_a/task.mojo", "11", "_Task.h: _Holder: holds UnsafePointer (through _Holder, P), a raw pointer"),
+    });
+}
+
+test "a module alias over several lines or with parameters is followed; comptime if and assert are not aliases" {
+    try expectFindings(&.{.{ .path = "src/store_a/task.mojo", .contents =
+    \\comptime if HAS_IO == True:
+    \\    comptime Q = Int
+    \\comptime assert WIDTH == 8, "a byte"
+    \\comptime _Wide = Optional[
+    \\    UnsafePointer[UInt8, MutExternalOrigin]
+    \\]
+    \\comptime _Ptr[T: AnyType] = UnsafePointer[T, MutExternalOrigin]
+    \\
+    \\struct _Task(StealableTask):
+    \\    var w: _Wide
+    \\    var p: _Ptr[Int]
+    \\    var n: Q
+    }}, &.{
+        site("src/store_a/task.mojo", "10", "_Task.w: _Wide: holds UnsafePointer (through _Wide), a raw pointer"),
+        site("src/store_a/task.mojo", "11", "_Task.p: _Ptr[Int]: holds UnsafePointer (through _Ptr), a raw pointer"),
+    });
+}
+
 // ---- which structs are read ----
 
 test "a struct that refines StealableTask through a trait is read" {
@@ -261,6 +299,25 @@ test "two names in one field and two tasks in one file are each reported at thei
     });
 }
 
+test "a file with CRLF line ends is read like one with LF" {
+    try expectFindings(&.{.{ .path = "src/store_a/task.mojo", .contents = "struct _Task(StealableTask):\r\n    var n: Int\r\n\r\n    var r: Reactor[NoopSink]\r\n" }}, &.{
+        site("src/store_a/task.mojo", "4", "_Task.r: Reactor[NoopSink]: holds Reactor, a per-core reactor"),
+    });
+}
+
+test "a trait named inside brackets of the conformance list does not make a struct read" {
+    try expectFindings(&.{.{ .path = "src/store_a/task.mojo", .contents =
+    \\trait Wrapped(Holds[StealableTask]):
+    \\    pass
+    \\
+    \\struct Adapter(Wraps[StealableTask], Wrapped):
+    \\    var p: UnsafePointer[UInt8, MutExternalOrigin]
+    \\
+    \\struct _Task(StealableTask):
+    \\    var n: Int
+    }}, &.{});
+}
+
 // ---- the result ----
 
 test "a tree with no struct declaring StealableTask is a finding" {
@@ -275,7 +332,7 @@ test "a tree with no struct declaring StealableTask is a finding" {
     try testing.expectEqualStrings("steal_lint: no struct of the tree declares StealableTask or a trait that refines it, so nothing was checked", got.findings[0]);
 }
 
-test "the result: success names the count, failure escapes and lists the findings" {
+test "the result: success names the count, failure escapes and lists the findings, drops control bytes, and stops at 200 lines" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -290,4 +347,14 @@ test "the result: success names the count, failure escapes and lists the finding
         "{\"version\": 1, \"data\": {\"status\": \"failure\", \"message\": \"steal_lint: 1 finding line(s)\\nkomira//src/a/t.mojo:4: _Task.held: Reactor[\\\"q\\\"]\\t\\\\\\n\"}}\n",
         try sl.resultJson(a, lines, 1),
     );
+    try testing.expectEqualStrings(
+        "{\"version\": 1, \"data\": {\"status\": \"failure\", \"message\": \"steal_lint: 1 finding line(s)\\na\\n\"}}\n",
+        try sl.resultJson(a, &.{"a\x01\x1f\r"}, 1),
+    );
+    var many: [201][]const u8 = undefined;
+    for (&many, 0..) |*m, k| m.* = try std.fmt.allocPrint(a, "f{d}", .{k});
+    const capped = try sl.resultJson(a, &many, 201);
+    try testing.expect(std.mem.startsWith(u8, capped, "{\"version\": 1, \"data\": {\"status\": \"failure\", \"message\": \"steal_lint: 201 finding line(s)\\n"));
+    try testing.expect(std.mem.indexOf(u8, capped, "\\nf199\\n") != null);
+    try testing.expect(std.mem.indexOf(u8, capped, "f200") == null);
 }

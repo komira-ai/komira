@@ -19,8 +19,10 @@
 //! The structs read are those whose conformance list (the parentheses after
 //! the name and its parameters, over as many lines as its brackets take)
 //! names `StealableTask`, or a trait of the tree whose own list names it or
-//! such a trait, as a whole word (`task_cell.StealableTask` counts). A
-//! parameter bound (`[T: StealableTask]`) does not make a struct read. The
+//! such a trait, as a whole word outside brackets (`task_cell.StealableTask`
+//! counts, `Wraps[StealableTask]` does not). A parameter bound
+//! (`[T: StealableTask]`) does not make a struct read. A line may end in
+//! CRLF. The
 //! struct's body is the lines indented deeper than its header, up to the
 //! first line at the header's indent or less outside brackets; its fields are
 //! the `var <names>: <type>` lines at the body's own indent (a method's
@@ -29,8 +31,9 @@
 //! A finding is, for each field of such a struct:
 //!   - its type names a denied type (`denied_types`) as a whole word,
 //!     anywhere in the type (`Optional[UnsafePointer[...]]`), or names an
-//!     alias (`comptime <name> = <type>`, of the module or of a struct) or a
-//!     struct of the same file whose type, or one of whose fields' types,
+//!     alias (`comptime <name> = <type>`: of the module, or of the struct the
+//!     type is read in, which is the task or a struct the search entered) or
+//!     a struct of the same file whose type, or one of whose fields' types,
 //!     does, searched in reading order, each name once; the first denied type
 //!     found is reported, with the names it was found through;
 //!   - its name is a worker's or a reactor's address (`denied_fields`, the
@@ -173,7 +176,8 @@ fn codeLines(a: Allocator, contents: []const u8) ![]const Line {
     var no: usize = 0;
     while (pos < contents.len) {
         const e = std.mem.indexOfScalarPos(u8, contents, pos, '\n') orelse contents.len;
-        const line = contents[pos..e];
+        // A CRLF line ends at its `\r`.
+        const line = if (e > pos and contents[e - 1] == '\r') contents[pos .. e - 1] else contents[pos..e];
         pos = e + 1;
         no += 1;
         try lx.scan(a, line, &spans);
@@ -286,18 +290,26 @@ fn aliasOf(text: []const u8) ?Alias {
     return .{ .name = name, .rhs = text[p + 1 ..] };
 }
 
-/// The names of a file that a field's type may reach a denied type through:
-/// each alias to its type, each struct to its fields' types.
-const Locals = std.StringHashMap(std.ArrayList([]const u8));
+/// A type a name stands for, and the struct whose aliases the type's words
+/// are read in (null: the module's names only).
+const Entry = struct { ty: []const u8, scope: ?[]const u8 };
 
-fn addLocal(a: Allocator, locals: *Locals, name: []const u8, ty: []const u8) !void {
-    const gop = try locals.getOrPut(name);
-    if (!gop.found_existing) gop.value_ptr.* = std.ArrayList([]const u8).empty;
-    try gop.value_ptr.append(a, ty);
+/// Names to the types they stand for.
+const Names = std.StringHashMap(std.ArrayList(Entry));
+
+/// The names of a file that a field's type may reach a denied type through:
+/// the module's (each alias to its type, each struct to its fields' types),
+/// and each struct's own aliases, read only inside that struct.
+const Scope = struct { module: Names, of_struct: std.StringHashMap(Names) };
+
+fn addName(a: Allocator, names: *Names, name: []const u8, e: Entry) !void {
+    const gop = try names.getOrPut(name);
+    if (!gop.found_existing) gop.value_ptr.* = std.ArrayList(Entry).empty;
+    try gop.value_ptr.append(a, e);
 }
 
-/// The fields of a body, and its aliases into `locals`.
-fn fieldsOf(a: Allocator, lines: []const Line, d: Decl, locals: *Locals) ![]const Field {
+/// The fields of a body, and its aliases into `aliases`.
+fn fieldsOf(a: Allocator, lines: []const Line, d: Decl, aliases: *Names) ![]const Field {
     var out = std.ArrayList(Field).empty;
     var i = d.body_start;
     while (i < d.body_end) {
@@ -310,7 +322,7 @@ fn fieldsOf(a: Allocator, lines: []const Line, d: Decl, locals: *Locals) ![]cons
         i = g.next;
         const text = g.text[l.indent..];
         if (aliasOf(text)) |al| {
-            try addLocal(a, locals, al.name, al.rhs);
+            try addName(a, aliases, al.name, .{ .ty = al.rhs, .scope = d.name });
             continue;
         }
         if (!std.mem.startsWith(u8, text, "var") or text.len == 3 or !isBlank(text[3])) continue;
@@ -323,17 +335,24 @@ fn fieldsOf(a: Allocator, lines: []const Line, d: Decl, locals: *Locals) ![]cons
 const Hit = struct { deny: Deny, through: []const []const u8 };
 
 /// The first denied type `ty` names, in reading order, directly or through
-/// the names of `locals` not yet `seen`.
-fn search(a: Allocator, ty: []const u8, locals: *const Locals, seen: *std.StringHashMap(void), path: *std.ArrayList([]const u8)) Allocator.Error!?Hit {
+/// a name not yet `seen`: an alias of the struct `scope` first, then a name
+/// of the module.
+fn search(a: Allocator, ty: []const u8, scope: ?[]const u8, sc: *const Scope, seen: *std.StringHashMap(void), path: *std.ArrayList([]const u8)) Allocator.Error!?Hit {
     var it = Words{ .s = ty };
     while (it.next()) |w| {
         if (deniedType(w)) |d| return .{ .deny = d, .through = try a.dupe([]const u8, path.items) };
-        const tys = locals.get(w) orelse continue;
-        if (seen.contains(w)) continue;
-        try seen.put(w, {});
+        var key = w;
+        var entries: ?std.ArrayList(Entry) = null;
+        if (scope) |s| if (sc.of_struct.get(s)) |own| if (own.get(w)) |e| {
+            entries = e;
+            key = try std.fmt.allocPrint(a, "{s}.{s}", .{ s, w });
+        };
+        const es = entries orelse sc.module.get(w) orelse continue;
+        if (seen.contains(key)) continue;
+        try seen.put(key, {});
         try path.append(a, w);
-        for (tys.items) |t| {
-            if (try search(a, t, locals, seen, path)) |hit| return hit;
+        for (es.items) |e| {
+            if (try search(a, e.ty, e.scope, sc, seen, path)) |hit| return hit;
         }
         _ = path.pop();
     }
@@ -353,9 +372,23 @@ fn byPath(_: void, x: File, y: File) bool {
 /// A file's code lines and its structs and traits.
 const Parsed = struct { file: File, lines: []const Line, decls: []const Decl };
 
+/// The conformance list names a trait of `traits` as a whole word outside
+/// brackets (`Wraps[StealableTask]` names `Wraps`).
 fn conforms(d: Decl, traits: *const std.StringHashMap(void)) bool {
-    var it = Words{ .s = d.parents };
-    while (it.next()) |w| if (traits.contains(w)) return true;
+    const s = d.parents;
+    var depth: i64 = 0;
+    var i: usize = 0;
+    while (i < s.len) {
+        const c = s[i];
+        if (isWord(c) and (i == 0 or !isWord(s[i - 1]))) {
+            const e = wordEnd(s, i);
+            if (depth == 0 and traits.contains(s[i..e])) return true;
+            i = e;
+            continue;
+        }
+        depth += tok.depth(s[i .. i + 1]);
+        i += 1;
+    }
     return false;
 }
 
@@ -385,19 +418,21 @@ pub fn check(a: Allocator, input: Input) !Result {
     var out = std.ArrayList([]const u8).empty;
     var checked: usize = 0;
     for (parsed.items) |p| {
-        var locals = Locals.init(a);
+        var sc = Scope{ .module = Names.init(a), .of_struct = std.StringHashMap(Names).init(a) };
         for (p.lines, 0..) |l, i| {
             if (l.indent != 0) continue;
             if (aliasOf(l.text)) |al| {
                 const g = try gather(a, p.lines, i, p.lines.len);
-                try addLocal(a, &locals, al.name, if (aliasOf(g.text)) |whole| whole.rhs else al.rhs);
+                try addName(a, &sc.module, al.name, .{ .ty = if (aliasOf(g.text)) |whole| whole.rhs else al.rhs, .scope = null });
             }
         }
         var fields = std.ArrayList([]const Field).empty;
         for (p.decls) |d| {
-            const fs = try fieldsOf(a, p.lines, d, &locals);
+            var own = Names.init(a);
+            const fs = try fieldsOf(a, p.lines, d, &own);
             try fields.append(a, fs);
-            if (d.kind == .struct_decl) for (fs) |f| try addLocal(a, &locals, d.name, f.ty);
+            try sc.of_struct.put(d.name, own);
+            if (d.kind == .struct_decl) for (fs) |f| try addName(a, &sc.module, d.name, .{ .ty = f.ty, .scope = d.name });
         }
 
         var found = std.ArrayList(Finding).empty;
@@ -417,7 +452,7 @@ pub fn check(a: Allocator, input: Input) !Result {
                 var seen = std.StringHashMap(void).init(a);
                 try seen.put(d.name, {});
                 var path = std.ArrayList([]const u8).empty;
-                const hit = (try search(a, f.ty, &locals, &seen, &path)) orelse continue;
+                const hit = (try search(a, f.ty, d.name, &sc, &seen, &path)) orelse continue;
                 var through = std.ArrayList(u8).empty;
                 if (hit.through.len > 0) {
                     try through.appendSlice(a, " (through ");
