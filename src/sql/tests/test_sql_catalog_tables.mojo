@@ -13,8 +13,11 @@
 #      registration, and table_of returns a copy of the registered triple.
 #      (catches: the batch overload binding under the unfolded name)
 #   3. from_less_relation_schema / from_less_relation_scan: one INT64
-#      column named FROM_LESS_COLUMN, not nullable, and one row.
-#      (catches: a zero-row or two-row FROM-less relation)
+#      column named FROM_LESS_COLUMN, not nullable; the scan's source is the
+#      `komira.generate_series` binding (a source the plan codec carries, not
+#      an in-memory batch) whose values are exactly the one row 0, and the
+#      scan states the row count 1. (catches: a zero-row or two-row FROM-less
+#      relation, and its row held as an in-memory batch)
 #   4. SqlCatalog.declare_udf forwards to its SqlUdfCatalog.
 #   5. Each class of UDF name SQL cannot carry is refused with its own
 #      message, quoting the name as registered: an empty name, a fast-path
@@ -37,6 +40,11 @@ from arrow.record_batch import RecordBatch, RecordBatchBuilder
 from arrow.schema import Field, Schema, SchemaBuilder
 from arrow.table import Table
 from plan_expr.declared_scalar_udf import DeclaredScalarUdf
+from scan_source.series_scan import (
+    is_series_binding,
+    series_spec_of,
+    series_values,
+)
 
 from sql.sql_udf_catalog import SqlUdfCatalog, refuse_undeclarable_udf_name
 from sql.sql_catalog import (
@@ -145,8 +153,16 @@ def test_from_less_relation_is_one_int64_row() raises:
     assert_false(s.field_nullable(0))
     var plan = from_less_relation_scan()
     assert_true(plan.is_scan())
-    assert_equal(plan.scan_data_ref().source.estimate_rows(), 1)
+    ref sd = plan.scan_data_ref()
+    assert_true(is_series_binding(sd.source))
+    assert_equal(sd.row_count.value(), 1)
     assert_equal(plan.output_schema.field_name(0), String(FROM_LESS_COLUMN))
+    var spec = series_spec_of(sd.source.binding_ref())
+    assert_equal(spec.column, String(FROM_LESS_COLUMN))
+    assert_false(spec.timestamp)
+    var values = series_values(spec, 0, 4)
+    assert_equal(len(values), 1)
+    assert_equal(values[0], Int64(0))
 
 
 def test_catalog_declare_udf_forwards_to_its_udf_catalog() raises:

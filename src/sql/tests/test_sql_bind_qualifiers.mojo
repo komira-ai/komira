@@ -25,6 +25,10 @@
 #      lowering);
 #      `t.k` over `FROM t AS x` is an unknown column; and a derived table
 #      named like an aliased table's hidden name binds.
+#   4. The leaf of a FROM-less derived table, which the plan texts above
+#      write, is the scan of the `komira.generate_series` binding of
+#      `range(0, 1)`, with its parameters and identity, not an in-memory
+#      batch.
 
 from std.testing import TestSuite, assert_equal
 
@@ -37,7 +41,7 @@ from plan_ir.logical_plan import LogicalPlan, PLAN_FILTER, PLAN_PROJECT
 
 from sql.sql_token import tokenize
 from sql.sql_parser import parse_sql
-from sql.sql_catalog import SqlCatalog
+from sql.sql_catalog import SqlCatalog, from_less_relation_scan
 from sql.sql_bind_parquet import NoParquetFooters
 from sql.sql_binder import bind_statement
 
@@ -121,7 +125,12 @@ def _refs(sql: String) raises -> String:
     return _plan_refs(_plan(sql))
 
 
-comptime _INMEM = "Scan(path=\"__in_memory__\", type=IN_MEMORY, inmem_id=1605317327532927430, source_kind=COLUMNAR)\n"
+comptime _FROM_LESS = (
+    "Scan(path=\"range\", type=BINDING, binding=komira.generate_series(range,"
+    " column=__komira_from_less_row, inclusive=false, start=0, step=1,"
+    " step_months=0, stop=1, timestamp=false), bsid=6399090492726342049,"
+    " bid=8979689918240248496, source_kind=COLUMNAR)\n"
+)
 comptime _T = "Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
 comptime _U = "Scan(path=\"u.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
 comptime _KK = "Scan(path=\"kk.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
@@ -132,7 +141,7 @@ comptime _ONE_AS_A = "Project(exprs=[Alias(Literal(ScalarValue(int64, 1)), \"a\"
 def test_same_alias_derived_tables_at_two_levels_are_two_relations() raises:
     var want = String(
         "Project(exprs=[Alias(BinaryOp(ADD, ColRef(a), Literal(ScalarValue(int64, 1))), \"a\")])\n"
-        "  " + _ONE_AS_A + "    " + _INMEM
+        "  " + _ONE_AS_A + "    " + _FROM_LESS
     )
     _check("SELECT * FROM (SELECT a + 1 AS a FROM (SELECT 1 AS a) AS d) AS d", want)
     _check("SELECT * FROM (SELECT a + 1 AS a FROM (SELECT 1 AS a) AS e) AS d", want)
@@ -141,7 +150,7 @@ def test_same_alias_derived_tables_at_two_levels_are_two_relations() raises:
 def test_a_derived_alias_qualifies_a_select_item() raises:
     _check(
         "SELECT d.a FROM (SELECT 1 AS a) AS d",
-        "Project(exprs=[ColRef(a)])\n  " + _ONE_AS_A + "    " + _INMEM,
+        "Project(exprs=[ColRef(a)])\n  " + _ONE_AS_A + "    " + _FROM_LESS,
     )
 
 
@@ -202,7 +211,7 @@ def test_an_alias_hides_the_table_name_in_a_select_item() raises:
         "SELECT t.a, x.k FROM t AS x, (SELECT 1 AS a) AS t",
         "Project(exprs=[ColRef(a), ColRef(k)])\n"
         "  Join(type=CROSS, on=[])\n"
-        "    " + _T + "    " + _ONE_AS_A + "      " + _INMEM,
+        "    " + _T + "    " + _ONE_AS_A + "      " + _FROM_LESS,
     )
 
 
@@ -271,6 +280,10 @@ def test_an_alias_hides_the_table_name_in_a_correlated_body() raises:
         "    " + _T,
     )
     assert_equal(_refs(not_in), "k,v")
+
+
+def test_the_from_less_leaf_is_a_series_scan() raises:
+    assert_equal(String(from_less_relation_scan()), _FROM_LESS)
 
 
 def main() raises:

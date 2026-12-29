@@ -32,39 +32,41 @@ the sender wrote, except for the trace headers the SMTP side adds on top
 (`Return-Path`, `Received`, `Authentication-Results: <host>; none`); a reader
 of stored mail should take the first of each.
 
-```mojo
+```mojo module
 from imap_server import ImapServerConfig, ImapTestServer
 from mail_store import store_message
 from objectstore import SharedInMemoryConditionalStore
 from std.testing import assert_equal, assert_true
 
-var raw = List[UInt8]()
-for b in "Subject: hello\r\n\r\nhi\r\n".as_bytes():
-    raw.append(b)
 
-# A server over an in-memory store. LOGIN without TLS is allowed here only
-# because the example has no socket.
-var config = ImapServerConfig("imap.example.com", False)
-var server = ImapTestServer[SharedInMemoryConditionalStore](
-    config^, SharedInMemoryConditionalStore()
-)
-server.add_user("bob@example.com", "pw")
-_ = store_message(server.store, "bob@example.com", "INBOX", raw)
+def main() raises:
+    var raw = List[UInt8]()
+    for b in "Subject: hello\r\n\r\nhi\r\n".as_bytes():
+        raw.append(b)
 
-var conn = server.connect()
-_ = server.login(conn, "bob@example.com", "pw")
-var selected = server.send(conn, "a1 SELECT INBOX\r\n")
-assert_true(selected.startswith("* 1 EXISTS\r\n"))
-var fetched = server.send(conn, "a2 FETCH 1 (FLAGS BODY.PEEK[])\r\n")
-assert_true(fetched.endswith("a2 OK FETCH completed\r\n"))
-assert_equal(
-    server.send(conn, "a3 STORE 1 +FLAGS (\\Deleted)\r\n"),
-    "* 1 FETCH (FLAGS (\\Deleted))\r\na3 OK STORE completed\r\n",
-)
-assert_equal(
-    server.send(conn, "a4 EXPUNGE\r\n"),
-    "* 1 EXPUNGE\r\na4 OK EXPUNGE completed\r\n",
-)
+    # A server over an in-memory store. LOGIN without TLS is allowed here only
+    # because the example has no socket.
+    var config = ImapServerConfig("imap.example.com", False)
+    var server = ImapTestServer[SharedInMemoryConditionalStore](
+        config^, SharedInMemoryConditionalStore()
+    )
+    server.add_user("bob@example.com", "pw")
+    _ = store_message(server.store, "bob@example.com", "INBOX", raw)
+
+    var conn = server.connect()
+    _ = server.login(conn, "bob@example.com", "pw")
+    var selected = server.send(conn, "a1 SELECT INBOX\r\n")
+    assert_true(selected.startswith("* 1 EXISTS\r\n"))
+    var fetched = server.send(conn, "a2 FETCH 1 (FLAGS BODY.PEEK[])\r\n")
+    assert_true(fetched.endswith("a2 OK FETCH completed\r\n"))
+    assert_equal(
+        server.send(conn, "a3 STORE 1 +FLAGS (\\Deleted)\r\n"),
+        "* 1 FETCH (FLAGS (\\Deleted))\r\na3 OK STORE completed\r\n",
+    )
+    assert_equal(
+        server.send(conn, "a4 EXPUNGE\r\n"),
+        "* 1 EXPUNGE\r\na4 OK EXPUNGE completed\r\n",
+    )
 ```
 
 ## Serving
