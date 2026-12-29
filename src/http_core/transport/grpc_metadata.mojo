@@ -25,7 +25,7 @@
 from http_core.codec.h2.hpack import HpackHeader
 
 
-struct GrpcMetadata(Copyable, Movable, Deinitable):
+struct GrpcMetadata(Copyable, Movable, Deinitable, Sized):
     """A gRPC call's request metadata: its header fields without the pseudo
     headers. Read with `get` and `get_all`; built by the serve loop."""
 
