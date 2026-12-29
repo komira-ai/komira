@@ -1,8 +1,8 @@
 # The run_sql door of the corpus: the cases the SQL shell does not answer yet
 # (shell_gaps.tsv), held to the pinned DuckDB's answer by value and in row order
 # through `so.sql_result`, or refused with exactly the text refusals.tsv lists.
-# Each reads rows held in memory (a table registered from memory, or the one
-# row of a query with no FROM), which no plan carries to libkomira; every other
+# Each reads rows held in memory (a table registered from memory), which no
+# plan carries to libkomira; every other
 # case is held to DuckDB by test_sql_e2e_shell. This is the one welded test of
 # the corpus that links the engine, so the checks of this door are here too.
 #

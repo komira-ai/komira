@@ -10,6 +10,8 @@ tables of dataframe_surface_verbs.md), with no library and no plan modules:
   `hasattr` is False and the `AttributeError` message equals the table's text
   word for word;
 - `unpivot` is a verb of a frame, in no table;
+- `map_elements` and `map_batches` are verbs of an expression, in no
+  table, and the refusal of `Expr.apply` names `map_elements`, which exists;
 - a name in no table raises Python's own message, and a name starting with
   `_` a bare `AttributeError` (so `_repr_html_` and other probes find
   nothing);
@@ -162,6 +164,9 @@ def test_expr_refusal_table_and_python_message():
         assert not hasattr(e, name), name
         refused(lambda: getattr(e, name), AttributeError, message)
     refused(lambda: e.pct_change, AttributeError, "'Expr' object has no attribute 'pct_change'")
+    for name in ("map_batches", "map_elements"):
+        assert name not in EXPR_TABLE and callable(getattr(e, name)) and name in dir(e), name
+    assert "use map_elements(" in EXPR_TABLE["apply"] and hasattr(e, "map_elements")
     for name in ("concat", "join"):
         assert not hasattr(e.str, name), name
         refused(

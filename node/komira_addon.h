@@ -66,12 +66,11 @@ typedef struct {
   int32_t (*run_cancel)(void *);
   int32_t (*run_progress)(void *, uint64_t *, uint64_t *);
   int32_t (*plan_stream_run)(void *, const uint8_t *, uint64_t, void *, struct ArrowArrayStream *);  // ABI 1.12; NULL from an older library
-  // ABI 1.2, resolved with komira_add_sql_binding, the one call they serve:
-  // required from 1.10, and NULL from an older library.
+  // ABI 1.2: required from 1.10, and NULL from an older library.
   int32_t (*credential_add)(void *, int32_t, const char *, int32_t *);
   int32_t (*credential_set)(void *, int32_t, int32_t, const uint8_t *, uint64_t);
   int32_t (*credential_seal)(void *, int32_t, int32_t);
-  int32_t (*add_sql_binding)(void *, const char *, const uint8_t *, uint64_t, int32_t);  // ABI 1.10; NULL from an older library
+  int32_t (*bind_source)(void *, const char *, const uint8_t *, uint64_t, int32_t);  // ABI 1.14; NULL from an older library
   int32_t (*bound_source)(void *, const char *, uint8_t *, uint64_t, uint64_t *);  // ABI 1.15; NULL from an older library
 } Api;
 

@@ -195,6 +195,7 @@ repository variables (Settings > Secrets and variables > Actions > Variables):
 | `FARM_INSTANCE` | its instance name |
 | `FARM_LINUX_X86_64_PROPERTIES` | the worker property set of the linux x86_64 actions |
 | `FARM_DARWIN_ARM64_PROPERTIES`, `FARM_DARWIN_MACOS_HOSTS`, `FARM_MACOS_LIBRARY_DIRS` | the macOS arm64 worker property set, the host identities of those workers, and the directories a macOS test run searches for a library (the last is optional): the `darwin-properties`, `darwin-macos-hosts` and `macos-library-dirs` inputs, passed by the job `release-macos` of `release-macos.yml`, by the job `build-macos-arm64` of `pypi.yml`, by the job `build-macos-arm64` of `npm.yml` and by the job `mopm-stage` of `release.yml` (which also passes `darwin-config-file`, so that only its step `build the packages`, the build of `//release:mopm_release_artifacts`, sees them: [the mopm jobs](#the-mopm-jobs)), and by no other job |
+| `FARM_DARWIN_ARM64_LOOPBACK_PROPERTIES` | the pairs a macOS job adds to the macOS worker property set to bind Unix sockets below its directory (optional): the `darwin-loopback-properties` input of farm-connect, written as `[komira_re] darwin_arm64_loopback_properties`, passed by the job `release-macos` of `release-macos.yml` only; without it a Mojo library with `access = ["loopback"]` fails analysis for macOS, naming the key (tools/build/mojo/access.bzl) |
 | `FARM_TLS` | `true` when the service serves REAPI over TLS; unset or empty means `false`. Each workflow passes it as farm-connect's `tls`, so the address and its transport change together |
 
 Variables are not masked, and a job's logs are public. The action masks the
@@ -771,7 +772,7 @@ merged and closed with the change that fixed it:
 | komira-ai/komira#2002 | `elfsyms` read no Mach-O archive, so snappy's prefix header failed | komira-ai/komira#2158 |
 
 What those sweeps left, none of it a `//src` library that failed to build for darwin-arm64 then (the
-one that fails now, `test_run_sql_make_date`, a test of `//src/sql_shell:run_sql_tests` since it moved from `sdk_exec`, is in the table above, komira-ai/komira#2531):
+one that failed in that sweep, `test_run_sql_make_date`, is in the table above, komira-ai/komira#2531; it has since moved from `sdk_exec` to `//src/sql_shell:sql_linked_tests`, and the cases of it that libkomira refuses on decode to `test_run_sql_codec_refused` in `//src/sql_shell:run_sql_tests`):
 
 - `//third_party/aws-lc`'s libssl and `bssl` stay linux-x86_64 only (limit `aws-lc-x86-64-linux`).
   No library depends on them: only the `mojo_test`s of `//src/tests/e2e/komira_tls_interop_e2e`,
