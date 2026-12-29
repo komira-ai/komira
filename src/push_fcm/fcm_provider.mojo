@@ -39,8 +39,17 @@
 #     empty`);
 #   * a URL http_client refuses (`HttpError[URL_INVALID]`: the endpoint's
 #     scheme and the connector disagree).
+#
+# THE REACTOR. gcp_fcm's `send_one` takes its reactor from its caller, and
+# so does the provider: its caller gives it a per-core `Reactor[RT.Sink]`
+# when it is built, and every send drives that reactor on the calling
+# thread. The provider builds no reactor and starts no runtime. It holds the
+# reactor rather than taking one per call because push_provider's
+# `PushDeliveryProvider.send_one` has no reactor argument.
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from gcp_core import GcpTokenSource
 from gcp_fcm import FcmClient, FcmOutcome, FcmWake
 from http_core.transport.io_stream import Connector
@@ -62,22 +71,31 @@ def _delivery_outcome(outcome: FcmOutcome) -> DeliveryOutcome:
     return DeliveryOutcome.transient()
 
 
-struct FcmProvider[C: Connector, T: GcpTokenSource](
+struct FcmProvider[C: Connector, T: GcpTokenSource, RT: Runtime](
     Movable, PushDeliveryProvider
 ):
     """The `fcm` transport's provider: each credential's token is an FCM
     registration token, sent a wake of `id` and `kind` through the
-    `FcmClient` it owns (module header for the outcomes and what raises).
+    `FcmClient` it owns, on the reactor its caller gave it (module header
+    for the outcomes, what raises, and the reactor).
 
     - `C`: the client's connector (a TLS one for FCM itself).
     - `T`: the client's bearer source
-      (`fcm_application_default_token_source` in production)."""
+      (`fcm_application_default_token_source` in production).
+    - `RT`: the caller's runtime type; its `Sink` is the reactor's."""
 
     var _client: FcmClient[Self.C, Self.T]
+    var _reactor: Reactor[Self.RT.Sink]
 
-    def __init__(out self, var client: FcmClient[Self.C, Self.T]):
-        """A provider sending through `client`, which it owns."""
+    def __init__(
+        out self,
+        var client: FcmClient[Self.C, Self.T],
+        var reactor: Reactor[Self.RT.Sink],
+    ):
+        """A provider sending through `client` on `reactor`, both of which
+        it owns."""
         self._client = client^
+        self._reactor = reactor^
 
     def serves(self, transport: DeviceTransport) -> Bool:
         """True for `fcm` only, compared byte for byte (`FCM` is not
@@ -92,7 +110,7 @@ struct FcmProvider[C: Connector, T: GcpTokenSource](
         registry routes by `serves`."""
         if credential.token.byte_length() == 0:
             return DeliveryOutcome.transient()
-        var outcome = self._client.send_one(
-            credential.token, FcmWake(id.copy(), kind.copy())
+        var outcome = self._client.send_one[Self.RT](
+            self._reactor, credential.token, FcmWake(id.copy(), kind.copy())
         )
         return _delivery_outcome(outcome)
