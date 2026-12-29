@@ -3,7 +3,8 @@
 # =============================================================================
 #
 # `PgConnection`'s wire I/O rides the shared `async_rt` reactor
-# (TcpStream + s2n TlsConnection over `Reactor[RT.Sink]`) via
+# (TcpStream + s2n TlsConnection over `Reactor[RT.Sink]`, or the TcpStream
+# alone under the `prefer` and `disable` modes) via
 # `PgReactorStream` — see pg_tls.mojo. Every would-block PARKS on the reactor
 # instead of blocking in-syscall.
 #
@@ -45,10 +46,12 @@ from async_rt.runtime.runtime_trait import Runtime
 from db_postgres.wire.pg_config import (
     PgCancelKey,
     PgConfig,
+    PgSessionOptions,
     PgSite,
     PgTlsMode,
     DATABASE_AUTH_METHOD_UNSUPPORTED,
 )
+from db_postgres.wire.pg_session import pg_session_check, pg_session_sql
 from db_postgres.wire.pg_statement import PreparedStatement
 from db_postgres.wire.pg_tls import PgReactorStream, pg_reactor_connect
 from db_postgres.wire.pgwire import (
@@ -126,8 +129,9 @@ def _pg_error_from_fields(ef: ErrorFields) -> String:
 # PgConnection — one server session.
 # =============================================================================
 struct PgConnection(Movable, Deinitable):
-    """One Postgres server session over SCRAM-over-TLS, riding the shared
-    `async_rt` reactor. Owns the encrypted stream. NOT Copyable (single
+    """One Postgres server session over SCRAM-over-TLS (or SCRAM in
+    plaintext, under the `prefer` and `disable` modes), riding the shared
+    `async_rt` reactor. Owns the stream. NOT Copyable (single
     owner of the socket). Move via `^`.
 
     STRUCTURE: the wire I/O is METHOD-`[RT]`-parametric (every public
@@ -179,9 +183,11 @@ struct PgConnection(Movable, Deinitable):
         mut reactor: Reactor[RT.Sink], var config: PgConfig
     ) raises -> PgConnection:
         """Open a connection: TCP -> SSLRequest -> TLS 1.3 (in `config.tls`'s
-        mode) -> StartupMessage -> SCRAM-SHA-256 -> AuthenticationOk ->
-        ReadyForQuery. Returns a connection in the IDLE state, ready for
-        execute / query.
+        mode; no SSLRequest under `disable`, and no TLS under `prefer` when
+        the server answers `N`) -> StartupMessage (with `config.session`'s
+        startup options) -> SCRAM-SHA-256 -> AuthenticationOk -> ReadyForQuery -> the session's
+        limits and checks (`open_session`). Returns a connection in the IDLE
+        state, ready for execute / query.
 
         Dials over the CALLER's `reactor` via the shared `pg_reactor_connect[RT]`
         path (parking on the reactor at every would-block), then drives the
@@ -193,8 +199,9 @@ struct PgConnection(Movable, Deinitable):
         )
         var conn = PgConnection(stream^, config.site())
         conn.startup_and_auth[RT](
-            reactor, config.user, config.password, config.database
+            reactor, config.user, config.password, config.database, config.session
         )
+        conn.open_session[RT](reactor, config.session)
         return conn^
 
     def startup_and_auth[
@@ -205,14 +212,19 @@ struct PgConnection(Movable, Deinitable):
         user: String,
         password: String,
         database: String,
+        session: PgSessionOptions = PgSessionOptions(),
     ) raises:
-        """Send StartupMessage, drive the SCRAM-SHA-256 exchange to
+        """Send StartupMessage (with `session`'s `application_name` and
+        `search_path`), drive the SCRAM-SHA-256 exchange to
         AuthenticationOk, then read the startup's tail to ReadyForQuery. A
         server that asks for an MD5 or a cleartext password is refused by
         name (`DATABASE_AUTH_METHOD_UNSUPPORTED`): komira sends a password
         only inside SCRAM."""
         # ── StartupMessage. ──
-        self._send_all[RT](reactor, Span[UInt8](encode_startup(user, database)))
+        var startup = encode_startup(
+            user, database, session.application_name, session.search_path
+        )
+        self._send_all[RT](reactor, Span[UInt8](startup))
 
         # ── Read AuthenticationSASL (mechanism list). ──
         var sasl_msg = self._read_until_type[RT](reactor, MSG_AUTH)
@@ -348,6 +360,16 @@ struct PgConnection(Movable, Deinitable):
                 )
             guard += 1
         raise Error("PgConnection: did not reach ReadyForQuery")
+
+    def open_session[
+        RT: Runtime,
+    ](mut self, mut reactor: Reactor[RT.Sink], options: PgSessionOptions) raises:
+        """Set `options`' session limits and check its `synchronous_commit`,
+        in one simple query (pg_session.mojo); nothing is sent when it asks
+        for neither. A refusal raises; the session stays at ReadyForQuery."""
+        var sql = pg_session_sql(options)
+        if len(sql.as_bytes()) > 0:
+            pg_session_check(self.query[RT](reactor, sql), options, self._site)
 
     # -------------------------------------------------------------------------
     # query / execute — simple-query protocol.
@@ -676,7 +698,7 @@ struct PgConnection(Movable, Deinitable):
     ](
         mut self, mut reactor: Reactor[RT.Sink], data: Span[UInt8, _]
     ) raises:
-        """Send all `data` over the encrypted stream, driving the caller's
+        """Send all `data` over the stream, driving the caller's
         reactor. PARK-BUFFER: `data` is the caller's live pgwire encode buffer;
         no slice of it escapes the park inside PgReactorStream.send_all."""
         self._stream.send_all[RT](reactor, data)
@@ -794,6 +816,12 @@ struct PgConnection(Movable, Deinitable):
     @always_inline
     def closed(self) -> Bool:
         return self._closed
+
+    def buffered(self) -> Bool:
+        """Whether bytes the server sent are already read and not yet
+        handed out, here or in the TLS session, so a wait on the socket
+        would not see them."""
+        return self._available() > 0 or self._stream.has_buffered()
 
     @always_inline
     def stream_fd(self) -> Int32:

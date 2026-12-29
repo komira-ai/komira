@@ -2,7 +2,7 @@
 
 `komira//tools/build/toolchains/kcov:kcov` is kcov v42, the line coverage
 tool of the Mojo coverage variant. It is built from source on the farm, with
-two changes ([Patches](#patches)), and the target is a directory (`[bin]` is
+the changes of [Patches](#patches), and the target is a directory (`[bin]` is
 its `bin/kcov`):
 
 | path | what |
@@ -154,10 +154,10 @@ cache eviction would then re-run all of them.
 `kcov_build` changes v42's source before compiling it. Each
 changed line holds `KOMIRA PATCH`, and the build fails when an expression
 marks another number of lines than expected (a new kcov changed the code
-there), so a patch is never silently lost. Both make a test run under kcov
-as it runs in the release gate (test 43 of the
+there), so a patch is never silently lost. The first two make a test run
+under kcov as it runs in the release gate (test 43 of the
 [tests README](../../tests/README.md#43-coverage-runs) holds each red on v42
-as released):
+as released); the third lets a large test start under kcov at all:
 
 1. **No CPU pin.** v42 pins itself and the traced program to the CPU it
    started on (`tie_process_to_cpu` in `engines/ptrace_linux.cc`:
@@ -180,6 +180,27 @@ as released):
    that failed and left a child exiting 0 later passed. Now only the first
    process (the test) sets it, and a death by signal N gives 128+N, as a
    shell reports it.
+3. **One filter per source path.** kcov starts the program stopped and
+   lets it run only after it has read every line entry of the binary's line
+   tables (`collector.cc`, `run`: `m_engine.start`, then
+   `m_fileParser.parse()`). For each entry v42 mangles its source path
+   (`filter.cc`, `mangleSourcePath`: a `realpath`, a `std::regex` built from
+   `--replace-src-path`'s pattern and applied, and a second `realpath`), then
+   each of the collector and the reporter filters it (`runFilters`:
+   `--include-path`, through one more `realpath` each). `get_real_path` caches
+   only a path that resolves, and the names of every library a test is
+   linked with (all but the measured library's and the test's own) resolve
+   to nothing kcov can open, so each entry cost a regular expression
+   compiled and four uncached `realpath` calls. A test of a library with a wide
+   closure (`//src/so:so`'s, at -O0 with line tables) has so many entries
+   that its run was killed at the [limit](../../coverage/kcov/README.md#cov_run)
+   before the test's `main` started. `mangleSourcePath` and `runFilters`
+   of the `Filter` class now answer from a map of the paths they were given
+   before (`memo_mangle`, `memo_filters`; `memo_include` adds the header),
+   and the original bodies, renamed `mangleSourcePathOnce` and
+   `runFiltersOnce`, run once per distinct path. The answer for a path is
+   the one its first entry got: the sources kcov resolves are staged before
+   it starts and nothing moves them while it parses.
 
 kcov still disables address randomization for the program
 (`ADDR_NO_RANDOMIZE` through `personality`), and still waits for every

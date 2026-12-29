@@ -31,9 +31,9 @@ from relay import (
     TicketPolicy,
     conn_id_of_name,
     conn_name,
-    encode_close_code,
     signal_frame,
 )
+from websocket import encode_close_code
 
 
 comptime ISS = "https://id.example.test"

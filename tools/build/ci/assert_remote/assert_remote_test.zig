@@ -1,6 +1,7 @@
 //! Each test is a defect assert_remote would let through if it were wrong.
 //! The logs in fixtures/ are recorded buck2 output (a build, a bxl run, each
-//! once with actions run on the farm and once fully cached, and a failed
+//! once with actions run on the farm and once fully cached, a bxl run that
+//! only configured and analysed but uploaded its inputs, and a failed
 //! build). A log buck2 never printed here (an action run locally, a changed
 //! summary) is a recorded one with the one line changed, in the test.
 const std = @import("std");
@@ -10,6 +11,7 @@ const t = std.testing;
 const build_remote = @embedFile("fixtures/build_remote.log");
 const build_cached = @embedFile("fixtures/build_cached.log");
 const bxl_remote = @embedFile("fixtures/bxl_remote.log");
+const bxl_analysis_cold = @embedFile("fixtures/bxl_analysis_cold.log");
 const bxl_cached = @embedFile("fixtures/bxl_cached.log");
 const build_unknown_target = @embedFile("fixtures/build_failed_unknown_target.log");
 const test_none_ran = @embedFile("fixtures/test_none_ran.log");
@@ -53,6 +55,63 @@ test "a fully cached build prints no summary and passes on its zero-byte network
 test "a fully cached bxl run prints no summary and passes on its zero-byte network line" {
     try t.expect(std.mem.indexOf(u8, bxl_cached, "Commands:") == null);
     try t.expectEqual(ar.Verdict.ok, ar.verdict(bxl_cached));
+}
+
+test "a bxl run that only configured and analysed passes though it uploaded its inputs: no build action, no summary" {
+    try t.expect(std.mem.indexOf(u8, bxl_analysis_cold, "Commands:") == null);
+    try t.expect(std.mem.indexOf(u8, bxl_analysis_cold, "Cache hits:") == null);
+    try t.expect(std.mem.indexOf(u8, bxl_analysis_cold, "Network: up 1.1MiB  down 18KiB") != null);
+    try t.expectEqual(ar.Verdict.ok, ar.verdict(bxl_analysis_cold));
+}
+
+test "an analysing bxl run with a cache-hits line but no summary fails: a build action ran and its summary is missing" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const log = try edit(arena.allocator(), bxl_analysis_cold, "[2026-12-11T06:00:28.827+00:00] Network:", "Cache hits: 100%\n[2026-12-11T06:00:28.827+00:00] Network:");
+    try t.expectEqual(ar.Verdict.missing_summary, ar.verdict(log));
+}
+
+test "an analysing bxl run whose summary counts a local action fails" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const log = try edit(arena.allocator(), bxl_analysis_cold, "[2026-12-11T06:00:28.827+00:00] Network:", "Cache hits: 0%\nCommands: 1 (cached: 0, remote: 0, local: 1)\n[2026-12-11T06:00:28.827+00:00] Network:");
+    try t.expectEqual(ar.Verdict{ .local_execution = 1 }, ar.verdict(log));
+}
+
+test "a build that moved bytes with no summary fails though its log is otherwise the analysing bxl run's: only a bxl run is excused" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const log = try edit(arena.allocator(), bxl_analysis_cold, "BXL SUCCEEDED", "BUILD SUCCEEDED");
+    try t.expectEqual(ar.Verdict.missing_summary, ar.verdict(log));
+}
+
+test "a bxl run with no summary and no network line fails: a log without buck2's closing lines is not a pass" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const log = try drop(arena.allocator(), bxl_analysis_cold, "Network:");
+    try t.expectEqual(ar.Verdict.missing_summary, ar.verdict(log));
+    try t.expectEqual(ar.Verdict.missing_summary, ar.verdict("BXL SUCCEEDED\n"));
+}
+
+test "a bxl run that moved bytes with no summary and no success line fails" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const log = try drop(arena.allocator(), bxl_analysis_cold, "BXL SUCCEEDED");
+    try t.expectEqual(ar.Verdict.missing_summary, ar.verdict(log));
+}
+
+test "a success word inside another line is not the bxl run's success line" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const log = try edit(arena.allocator(), bxl_analysis_cold, "BXL SUCCEEDED", "darwin_analysis: BXL SUCCEEDED");
+    try t.expectEqual(ar.Verdict.missing_summary, ar.verdict(log));
+}
+
+test "a failed analysing bxl run fails" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const log = try edit(arena.allocator(), bxl_analysis_cold, "BXL SUCCEEDED", "BXL FAILED");
+    try t.expectEqual(ar.Verdict.run_failed, ar.verdict(log));
 }
 
 test "a test run with nothing to execute passes: no action, no summary" {

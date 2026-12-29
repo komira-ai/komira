@@ -1,0 +1,67 @@
+# The Mojo runtime entry points, by C name: where Modular's published source
+# defines each at the pinned tag, and whether the static runtime (static_rt.c)
+# defines it. `rt_entries check` (tools/build/mojo/tools/rt_entries.zig) names
+# the file of a refused one from here; `:entries_golden` holds the table to the
+# archive, to the names the fixtures of tools/build/examples/static import and
+# to the names the pinned runtime libraries define (README.md, "A pin bump").
+#
+#   tag<TAB><the source tag the rows are read at>
+#   <name><TAB>static|runtime<TAB><file>:<line>
+#
+# static: static_rt.c defines it. runtime: only Modular's runtime library does.
+# One row per line, sorted by name.
+
+tag	mojo/v1.1.0
+KGEN_CompilerRT_AlignedAlloc	static	Mojo/lib/CompilerRT/Memory.cpp:37
+KGEN_CompilerRT_AlignedFree	static	Mojo/lib/CompilerRT/Memory.cpp:49
+KGEN_CompilerRT_AsyncRT_AndThen	runtime	Mojo/lib/CompilerRT/AsyncRT.cpp:136
+KGEN_CompilerRT_AsyncRT_Complete	runtime	Mojo/lib/CompilerRT/AsyncRT.cpp:67
+KGEN_CompilerRT_AsyncRT_DestroyChain	runtime	Mojo/lib/CompilerRT/AsyncRT.cpp:61
+KGEN_CompilerRT_AsyncRT_DestroySpinWaiter	runtime	Mojo/lib/CompilerRT/AsyncRT.cpp:193
+KGEN_CompilerRT_AsyncRT_Execute	runtime	Mojo/lib/CompilerRT/AsyncRT.cpp:127
+KGEN_CompilerRT_AsyncRT_GetCurrentCPUDevice	static	Mojo/lib/CompilerRT/AsyncRT.cpp:156
+KGEN_CompilerRT_AsyncRT_GetOrCreateCPUDevice	static	Mojo/lib/CompilerRT/AsyncRT.cpp:162
+KGEN_CompilerRT_AsyncRT_InitializeChain	runtime	Mojo/lib/CompilerRT/AsyncRT.cpp:53
+KGEN_CompilerRT_AsyncRT_InitializeSpinWaiter	runtime	Mojo/lib/CompilerRT/AsyncRT.cpp:181
+KGEN_CompilerRT_AsyncRT_ParallelismLevel	runtime	Mojo/lib/CompilerRT/AsyncRT.cpp:170
+KGEN_CompilerRT_AsyncRT_ReleaseCPUDevice	static	Mojo/lib/CompilerRT/AsyncRT.cpp:148
+KGEN_CompilerRT_AsyncRT_SpinWaiter_Wait	runtime	Mojo/lib/CompilerRT/AsyncRT.cpp:187
+KGEN_CompilerRT_AsyncRT_Wait	runtime	Mojo/lib/CompilerRT/AsyncRT.cpp:73
+KGEN_CompilerRT_AsyncRT_Wait_Timeout	runtime	Mojo/lib/CompilerRT/AsyncRT.cpp:83
+KGEN_CompilerRT_DestroyGlobals	static	Mojo/lib/CompilerRT/Globals.cpp:107
+KGEN_CompilerRT_ExternalProfilerAnnotationIsEnabled	runtime	Mojo/lib/CompilerRT/ExternalProfilerAnnotationBridge.cpp:105
+KGEN_CompilerRT_ExternalProfilerAnnotationMark	runtime	Mojo/lib/CompilerRT/ExternalProfilerAnnotationBridge.cpp:81
+KGEN_CompilerRT_ExternalProfilerAnnotationPop	runtime	Mojo/lib/CompilerRT/ExternalProfilerAnnotationBridge.cpp:72
+KGEN_CompilerRT_ExternalProfilerAnnotationPush	runtime	Mojo/lib/CompilerRT/ExternalProfilerAnnotationBridge.cpp:62
+KGEN_CompilerRT_ExternalProfilerAnnotationSetEnabled	runtime	Mojo/lib/CompilerRT/ExternalProfilerAnnotationBridge.cpp:93
+KGEN_CompilerRT_GetArgV	static	Mojo/lib/CompilerRT/System.cpp:93
+KGEN_CompilerRT_GetGlobalOrNull	runtime	Mojo/lib/CompilerRT/Globals.cpp:35
+KGEN_CompilerRT_GetNextOpId	runtime	Mojo/lib/CompilerRT/Tracing.cpp:70
+KGEN_CompilerRT_GetOrCreateGlobal	static	Mojo/lib/CompilerRT/Globals.cpp:28
+KGEN_CompilerRT_GetOrCreateGlobalIndexed	runtime	Mojo/lib/CompilerRT/Globals.cpp:83
+KGEN_CompilerRT_GetStackTrace	static	Mojo/lib/CompilerRT/System.cpp:132
+KGEN_CompilerRT_InsertGlobal	runtime	Mojo/lib/CompilerRT/Globals.cpp:48
+KGEN_CompilerRT_NumLogicalCores	runtime	Mojo/lib/CompilerRT/System.cpp:37
+KGEN_CompilerRT_NumPerformanceCores	runtime	Mojo/lib/CompilerRT/System.cpp:44
+KGEN_CompilerRT_NumPhysicalCores	runtime	Mojo/lib/CompilerRT/System.cpp:30
+KGEN_CompilerRT_PrintStackTraceOnFault	static	Mojo/lib/CompilerRT/System.cpp:121
+KGEN_CompilerRT_Python_SetPythonPath	runtime	Mojo/lib/CompilerRT/Python.cpp:70
+KGEN_CompilerRT_RangeBegin	runtime	Mojo/lib/CompilerRT/RangeBridge.cpp:48
+KGEN_CompilerRT_RangeDisable	runtime	Mojo/lib/CompilerRT/RangeBridge.cpp:88
+KGEN_CompilerRT_RangeEnable	runtime	Mojo/lib/CompilerRT/RangeBridge.cpp:81
+KGEN_CompilerRT_RangeEnd	runtime	Mojo/lib/CompilerRT/RangeBridge.cpp:56
+KGEN_CompilerRT_RangeIsEnabled	runtime	Mojo/lib/CompilerRT/RangeBridge.cpp:103
+KGEN_CompilerRT_RangeIsRecording	runtime	Mojo/lib/CompilerRT/RangeBridge.cpp:119
+KGEN_CompilerRT_RangeStep	runtime	Mojo/lib/CompilerRT/RangeBridge.cpp:70
+KGEN_CompilerRT_SetArgV	static	Mojo/lib/CompilerRT/System.cpp:98
+KGEN_CompilerRT_SetAsanAllocators	runtime	Mojo/lib/CompilerRT/Memory.cpp:30
+KGEN_CompilerRT_TimeTraceProfilerBegin	runtime	Mojo/lib/CompilerRT/Tracing.cpp:43
+KGEN_CompilerRT_TimeTraceProfilerBeginDetail	runtime	Mojo/lib/CompilerRT/Tracing.cpp:30
+KGEN_CompilerRT_TimeTraceProfilerBeginTask	runtime	Mojo/lib/CompilerRT/Tracing.cpp:21
+KGEN_CompilerRT_TimeTraceProfilerEnd	runtime	Mojo/lib/CompilerRT/Tracing.cpp:52
+KGEN_CompilerRT_TimeTraceProfilerGetCurrentId	runtime	Mojo/lib/CompilerRT/Tracing.cpp:58
+KGEN_CompilerRT_TimeTraceProfilerSetCurrentId	runtime	Mojo/lib/CompilerRT/Tracing.cpp:64
+KGEN_CompilerRT_TracyIsEnabled	runtime	Mojo/lib/CompilerRT/TracyBridge.cpp:30
+KGEN_CompilerRT_TracyZoneBegin	runtime	Mojo/lib/CompilerRT/TracyBridge.cpp:39
+KGEN_CompilerRT_TracyZoneEnd	runtime	Mojo/lib/CompilerRT/TracyBridge.cpp:51
+KGEN_CompilerRT_fprintf	static	Mojo/lib/CompilerRT/System.cpp:53

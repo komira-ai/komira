@@ -5,9 +5,6 @@ library. Checked:
   every one once, and `UNICODE_WHITE_SPACE` exactly the Unicode White_Space
   characters (Python's whitespace without U+001C to U+001F, which Unicode does
   not count), so a strip with no argument trims what Python and polars trim;
-- `trim` builds the engine's character-set trim of each side;
-- `escape` puts a backslash before each character the engine's patterns read
-  as syntax and before no other, so `\\d` stays a backslash and a `d`;
 - `polars_replacement` reads `$$`, `$n`, `${n}`, a `$` that starts no group,
   a group the pattern does not have (''), `$0` and a backslash as polars does,
   and refuses a named group, a group past 9 and a pattern whose groups
@@ -22,7 +19,6 @@ import sys
 
 from komira import _text
 from komira._errors import UnsupportedOperation
-from komira._ops import ColRef, Lit, StringFnN
 
 # Unicode's PropList.txt, White_Space: 0009..000D, 0020, 0085, 00A0, 1680,
 # 2000..200A, 2028, 2029, 202F, 205F, 3000.
@@ -58,21 +54,6 @@ def test_unicode_white_space_is_the_white_space_property_and_python_whitespace_w
     assert len(set(_text.UNICODE_WHITE_SPACE)) == len(_text.UNICODE_WHITE_SPACE) == 25
     assert set(_text.PYTHON_WHITESPACE) - set(_text.UNICODE_WHITE_SPACE) == {"\x1c", "\x1d", "\x1e", "\x1f"}
     assert "​" not in _text.PYTHON_WHITESPACE  # a zero-width space is no whitespace to either
-
-
-def test_trim_builds_the_engine_character_set_trim_of_each_side():
-    s = ColRef("s")
-    assert _text.trim(s, "xy", "both") == StringFnN("trim", (s, Lit("xy")))
-    assert _text.trim(s, "xy", "left") == StringFnN("ltrim", (s, Lit("xy")))
-    assert _text.trim(s, "", "right") == StringFnN("rtrim", (s, Lit("")))
-
-
-def test_escape_puts_a_backslash_before_each_character_of_syntax_and_no_other():
-    assert _text.escape("a.b") == "a\\.b"
-    assert _text.escape("\\.^$|?*+()[]{}") == "\\\\\\.\\^\\$\\|\\?\\*\\+\\(\\)\\[\\]\\{\\}"
-    assert _text.escape("\\d") == "\\\\d"
-    assert _text.escape("été -/#,<>:=!") == "été -/#,<>:=!"
-    assert _text.escape("") == ""
 
 
 def test_matches_empty_is_true_of_a_pattern_that_matches_the_empty_string_and_no_other():

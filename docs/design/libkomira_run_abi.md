@@ -49,6 +49,8 @@ The golden (`src/so/abi/komira.tsv`) holds both.
   (64 MiB) in [komira.tsv](../../src/so/abi/komira.tsv).
 - **EXISTS** ABI 1.2: the three credential calls and their `constant` rows (kinds, fields and
   `KOMIRA_BIND_SESSION`), twelve exports in all.
+  - **EXISTS** ABI 1.15: the `constant` rows `KOMIRA_CRED_PASSWORD` 9, `KOMIRA_FIELD_USER` 14 and
+    `KOMIRA_FIELD_PASSWORD` 15 (a database login), with no new export.
   - The 1.1 conventions: the two-call output protocol and a last error per
     context.
   - Each call that works on the context (register, schema, binding, render)
@@ -82,6 +84,16 @@ The golden (`src/so/abi/komira.tsv`) holds both.
   - The exported arrays share column buffers by reference count, so the arrays
     outlive the stream.
   - Its release callbacks null `release`, and they are idempotent.
+- **EXISTS** ABI 1.18: `komira_udf_runtime_set(ctx, library, code_root,
+  batch_deadline_ms, options, options_len)` gives the session a UDF runtime
+  library (komira's Python runtime is `libkomira_udf_python.so`), opened by
+  `src/udf_host` ([src/so/README.md](../../src/so/README.md)). The Python
+  package sets it the first time a plan with UDFs runs on a session
+  (`python/komira/_udf_runtime.py`). Its row in `src/so/abi/komira.tsv` is the one of version 1.18.
+  Not built: the SQL call of a Python function, the `ROW` and
+  `MAP_BATCHES_FRAME` kinds, grouped UDFs, memory accounting for a UDF, a host
+  cancel of a running UDF call, and a bound on a runtime's start-up and
+  shutdown.
 - **EXISTS** The plan conformance harness speaks the earlier SDK's door ABI
   (`src/tests/helpers/komira_plan_harness/door.mojo`): a `const char *`
   `komira_last_error`, a `komira_plan_stream` like the one below, and
@@ -181,14 +193,24 @@ to every later run on the context.
 
 The input is an authored `komira.plan.v1.WirePlanEnvelope`. These are the same
 bytes `komira_plan_render` renders, and the format the SDKs' plan builders write.
-- **Envelopes it refuses.** The door decodes with `plan_envelope_from_bytes` and
-  refuses an envelope that carries a UDF list (`PLAN_WIRE_UDFS_DROPPED`, at
-  `decode`, -3) until the UDFs' own design lands.
-- **Envelopes it writes.** An envelope with a write target (format version 5)
-  is run by `run_plan_write` instead of `run_plan`, as
+- **Envelopes with UDFs.** The door decodes with `plan_envelope_from_bytes` and
+  binds the envelope's UDF list at step `bind`, before any row is read: a list
+  on a session with no UDF runtime is refused with `OPTIMIZED_ENV_RUNTIME_MISSING`,
+  and every UDF is admitted and loaded on the runtime the session holds
+  (`komira_udf_runtime_set`, ABI 1.18, §2), with the refusals of
+  [udf_runtime_interface.md](udf_runtime_interface.md) §4 (`OPTIMIZED_ENV_CODE_MISSING`,
+  `OPTIMIZED_UDF_*`). A UDF call in a projection column (`SCALAR` and
+  `MAP_BATCHES_COLUMN`) then runs in the runtime's workers; a failure in a batch
+  is a -3 at `execute` named `UDF_RAISED`, `UDF_WORKER_CRASHED`,
+  `UDF_DEADLINE_EXCEEDED` and the like ([src/udf_host](../../src/udf_host/README.md)).
+  A UDF kind the lowering does not serve is refused by name at `lower`.
+- **Envelopes it writes.** An envelope with a write target (format version 5,
+  or 7 when the target carries partition columns) is run by `run_plan_write`
+  instead of `run_plan`, as
   [credentials_and_writes.md](credentials_and_writes.md#10-writes) decides: the
-  plan's rows go to a local Parquet, CSV or newline-delimited JSON file, and the
-  stream answers the one-row BIGINT `Count` that `COPY ... TO` answers. The
+  plan's rows go to a local Parquet, CSV or newline-delimited JSON file, or with
+  partition columns to a Hive-partitioned directory of Parquet or CSV files, and
+  the stream answers the one-row BIGINT `Count` that `COPY ... TO` answers. The
   destination is checked at `bind` before the plan runs (a URL is
   `STORAGE_URL_REFUSED`, CSV or JSON with lz4 `COPY_COMPRESSION_UNSUPPORTED`),
   and the file is written all or nothing at `execute`. The signature of
@@ -248,10 +270,11 @@ given:
   environment variable and as a session argument. Neither is carried. A frame
   always travels as a plan, and configuration is never read from the environment
   (rule S2).
-- **No Python UDFs in either entry yet.** The earlier SDK reached them only
+- **Python UDFs only through the plan door.** The earlier SDK reached them only
   through SQL text, as in-process callbacks. Rule B21 requires Python UDFs to run
-  in zygote-forked workers, so neither entry carries them until that design lands.
-  The plan door refuses an envelope with UDFs by name (§3).
+  in zygote-forked workers, so the SQL entry carries none. The plan door runs an
+  envelope's UDFs on the session's UDF runtime (§3), and refuses one by name when
+  the session holds none. The SQL call of a Python function is not built.
 - **One engine per session.** The earlier SDK built a fresh engine context for
   every call. Here the session keeps one `EngineContext` (§7).
 
@@ -343,7 +366,7 @@ The port adds no code. The six codes of ABI 1.1 cover the two run calls:
 | 0 `KOMIRA_OK` | `*out` holds a stream |
 | -1 `KOMIRA_ERR_NULL_CTX` | NULL `ctx` |
 | -2 `KOMIRA_ERR_NULL_ARG` | NULL `sql`, `plan` or `out` |
-| -3 `KOMIRA_ERR_ENGINE` | invalid UTF-8; a parse, bind, optimize, lower or execute refusal; an unsupported feature refused by name (rule B21); a result type the stream cannot carry; a plan the decoder refuses, including an envelope with UDFs; a write destination the engine refuses; an engine that fails to build |
+| -3 `KOMIRA_ERR_ENGINE` | invalid UTF-8; a parse, bind, optimize, lower or execute refusal; an unsupported feature refused by name (rule B21); a result type the stream cannot carry; a plan the decoder refuses; a UDF the session's runtime does not admit, or one that fails in a batch; a write destination the engine refuses; an engine that fails to build |
 | -4 `KOMIRA_ERR_BUFFER_TOO_SMALL` | not returned by the run calls (no byte output) |
 | -5 `KOMIRA_ERR_TOO_LARGE` | `plan_len`, or SQL text, above 64 MiB |
 
@@ -365,7 +388,8 @@ additive. Today the README says only that every failure is negative.
   that needs it: a registration (`komira_register_parquet`, `komira_add_sql_binding`) or
   a run.
   - The describe calls (`komira_parquet_schema`, `komira_csv_binding`,
-    `komira_json_binding`, `komira_plan_render`) do not build it.
+    `komira_json_binding`, `komira_arrow_binding`, `komira_plan_render`) do not build it.
+    `komira_orc_binding` (1.16) is a describe call too, and does not build it either.
   - If the build fails, the call returns -3 with the engine's message. The session
     stays without an engine, so a later call tries again.
   - The earlier SDK built an engine context per call, so it had no such rule.
@@ -418,8 +442,8 @@ otherwise fail fast. The port keeps that answer and makes it explicit:
      aborts in the middle of a query (for example at the first compressed Parquet
      page).
    - **EXISTS:** every call that can reach a codec (the Parquet, CSV and JSON
-     register calls, `komira_add_sql_binding`, the three describe calls, `komira_sql_stream`,
-     `komira_sql_stream_run` and `komira_plan_stream`; not
+     register calls, `komira_add_sql_binding`, the four describe calls (the Arrow IPC binding among them), `komira_sql_stream`,
+     `komira_sql_stream_run`, `komira_plan_stream` and `komira_plan_stream_run`; not
      `komira_register_arrow_stream`, which reads no file) first opens libz through a
      raising probe (`probe_codec_libraries` in `compression.codec_libraries`),
      so a missing library is -3 at that call. Today the engine is built by `komira_ctx_new`, and the probe runs

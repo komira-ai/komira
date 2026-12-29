@@ -16,7 +16,7 @@ from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue
 from db_sqlite import SqliteDatabase, SqliteTableReader
-from db_sqlite.table_reader import _open_failure, _read_failure
+from db_sqlite.reader_support import _open_failure, _read_failure
 
 comptime RT = BlockingRuntime[NoopSink]
 
@@ -65,7 +65,7 @@ def _chmod(path: String, mode: Int) raises:
     # SAFETY: `p` owns the NUL-terminated path and outlives this synchronous
     # call; chmod reads it and keeps no pointer.
     var rc = external_call["chmod", Int32](
-        p.as_c_string_slice().unsafe_ptr(), Int32(mode)
+        p.as_c_string_span().ptr(), Int32(mode)
     )
     if rc != 0:
         raise Error("test: chmod failed for '" + path + "'")
@@ -76,7 +76,7 @@ def _writable(path: String) -> Bool:
     # SAFETY: as in `_chmod`; access reads the path and keeps no pointer.
     # 2 is W_OK.
     return (
-        external_call["access", Int32](p.as_c_string_slice().unsafe_ptr(), Int32(2))
+        external_call["access", Int32](p.as_c_string_span().ptr(), Int32(2))
         == 0
     )
 

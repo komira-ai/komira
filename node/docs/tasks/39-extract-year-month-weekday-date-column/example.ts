@@ -25,8 +25,7 @@ await print(await s.sql(
     " FROM read_csv('days.csv') ORDER BY id",
 ));
 
-// The weekday as a name: komira's SQL has no dayname() yet, so map the
-// isodow number to a name in TypeScript.
+// The weekday as a name: map the isodow number to a name in TypeScript.
 const NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const table = await (await s.sql("SELECT id, isodow(d) AS isodow FROM read_csv('days.csv') ORDER BY id")).toArrow();
 console.log("id\tname");

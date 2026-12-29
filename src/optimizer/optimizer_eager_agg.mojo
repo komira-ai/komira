@@ -782,15 +782,11 @@ def _eager_rec(var plan: LogicalPlan) raises -> LogicalPlan:
 
 
 def _copy_agg_expr_array_local(arr: AggExprArray) -> AggExprArray:
-    """Deep copy an AggExprArray (child slot 0 + alias only — sufficient
-    for the whitelist-restricted aggregates this pass rebuilds)."""
+    """Deep copy an AggExprArray, every child slot and the alias. The walk
+    rebuilds every Aggregate it does not rewrite through here, whatever its
+    function, so a slot past 0 (QUANTILE_CONT's fraction, CORR's second
+    input) must survive the copy."""
     var result = AggExprArray()
     for i in range(len(arr)):
-        var child_copy: Optional[Expr] = None
-        if arr[i].child:
-            child_copy = arr[i].child.value().copy()
-        var alias_copy: Optional[String] = None
-        if arr[i].alias_name:
-            alias_copy = arr[i].alias_name.value().copy()
-        result.append(AggExpr(arr[i].func, child_copy^, alias_copy^))
+        result.append(arr[i].copy())
     return result^

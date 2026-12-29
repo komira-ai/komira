@@ -36,43 +36,47 @@ batches (`arrow`).
 Parsing Canonical Form drops attributes that do not affect parsing, and the
 fingerprint matches the spec's published value for `"int"`:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from avro import AvroSchema
 
-var schema = AvroSchema.parse(
-    '{"type":"record","name":"Test","doc":"ignored",'
-    '"fields":[{"name":"f","type":"long","doc":"d"},{"name":"g","type":"int"}]}'
-)
-assert_equal(
-    schema.parsing_canonical_form(),
-    '{"name":"Test","type":"record","fields":[{"name":"f","type":"long"},{"name":"g","type":"int"}]}',
-)
-assert_equal(AvroSchema.parse('"int"').fingerprint(), 0x7275D51A3F395C8F)
-assert_equal(AvroSchema.parse('{"type":"int"}').parsing_canonical_form(), '"int"')
+
+def main() raises:
+    var schema = AvroSchema.parse(
+        '{"type":"record","name":"Test","doc":"ignored",'
+        '"fields":[{"name":"f","type":"long","doc":"d"},{"name":"g","type":"int"}]}'
+    )
+    assert_equal(
+        schema.parsing_canonical_form(),
+        '{"name":"Test","type":"record","fields":[{"name":"f","type":"long"},{"name":"g","type":"int"}]}',
+    )
+    assert_equal(AvroSchema.parse('"int"').fingerprint(), 0x7275D51A3F395C8F)
+    assert_equal(AvroSchema.parse('{"type":"int"}').parsing_canonical_form(), '"int"')
 ```
 
 Avro's zigzag varint keeps small magnitudes short: -3 is the single byte `0x05`:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from avro import decode_zigzag_long, encode_long, encode_string
 
-var out = List[UInt8]()
-encode_long(-3, out)
-encode_string("hi", out)
-assert_equal(out, [0x05, 0x04, 0x68, 0x69])  # -3, then length 2 and "hi"
-var first = decode_zigzag_long(Span(out), 0)
-assert_equal(first.value, -3)
-assert_equal(first.new_pos, 1)
+
+def main() raises:
+    var out = List[UInt8]()
+    encode_long(-3, out)
+    encode_string("hi", out)
+    assert_equal(out, [0x05, 0x04, 0x68, 0x69])  # -3, then length 2 and "hi"
+    var first = decode_zigzag_long(Span(out), 0)
+    assert_equal(first.value, -3)
+    assert_equal(first.new_pos, 1)
 ```
 
 Write a batch to an in-memory container and read it back, once with the
 writer's schema and once through a reader schema that drops a field and adds
 one with a default:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
@@ -82,33 +86,35 @@ from arrow.string_array import StringArray
 from avro import AVRO_CODEC_NULL, AvroWriterOptions, decode_ocf_header
 from avro import read_avro_bytes, read_avro_bytes_resolved, write_avro_bytes
 
-var sb = SchemaBuilder()
-sb.add_field(Field("id", ArrowType.INT64, False))
-sb.add_field(Field("name", ArrowType.STRING, False))
-var ids: List[Int64] = [1, 2, 3]
-var names: List[String] = ["pen", "ink", "eraser"]
-var builder = RecordBatchBuilder.with_capacity(2)
-builder.add_column(Column.from_primitive[DType.int64](PrimitiveArray[DType.int64].from_list(ids)))
-builder.add_column(Column.from_string(StringArray.from_strings(names)))
-var batch = builder.build(sb.build())
 
-var ocf = write_avro_bytes(batch, AvroWriterOptions(AVRO_CODEC_NULL))
-assert_equal(String(unsafe_from_utf8=ocf[0:3]), "Obj")  # the magic "Obj" 0x01
-assert_equal(ocf[3], 1)
-assert_equal(decode_ocf_header(Span(ocf)).codec_name(), "null")
+def main() raises:
+    var sb = SchemaBuilder()
+    sb.add_field(Field("id", ArrowType.INT64, False))
+    sb.add_field(Field("name", ArrowType.STRING, False))
+    var ids: List[Int64] = [1, 2, 3]
+    var names: List[String] = ["pen", "ink", "eraser"]
+    var builder = RecordBatchBuilder.with_capacity(2)
+    builder.add_column(Column.from_primitive[DType.int64](PrimitiveArray[DType.int64].from_list(ids)))
+    builder.add_column(Column.from_string(StringArray.from_strings(names)))
+    var batch = builder.build(sb.build())
 
-var back = read_avro_bytes(Span(ocf))
-assert_equal(back.num_rows(), 3)
-assert_equal(back.column_as_primitive_int64(0).get(2), 3)
-assert_equal(back.column_as_string(1).get(1), "ink")
+    var ocf = write_avro_bytes(batch, AvroWriterOptions(AVRO_CODEC_NULL))
+    assert_equal(String(unsafe_from_utf8=ocf[0:3]), "Obj")  # the magic "Obj" 0x01
+    assert_equal(ocf[3], 1)
+    assert_equal(decode_ocf_header(Span(ocf)).codec_name(), "null")
 
-var reader_schema = String(
-    '{"type":"record","name":"topLevelRecord","fields":['
-    '{"name":"id","type":"long"},'
-    '{"name":"score","type":"double","default":7.5}]}'
-)
-var resolved = read_avro_bytes_resolved(Span(ocf), reader_schema)
-assert_equal(resolved.num_columns(), 2)
-assert_equal(resolved.column_as_primitive_int64(0).get(0), 1)
-assert_equal(resolved.column_as_primitive_float64(1).get(2), 7.5)
+    var back = read_avro_bytes(Span(ocf))
+    assert_equal(back.num_rows(), 3)
+    assert_equal(back.column_as_primitive_int64(0).get(2), 3)
+    assert_equal(back.column_as_string(1).get(1), "ink")
+
+    var reader_schema = String(
+        '{"type":"record","name":"topLevelRecord","fields":['
+        '{"name":"id","type":"long"},'
+        '{"name":"score","type":"double","default":7.5}]}'
+    )
+    var resolved = read_avro_bytes_resolved(Span(ocf), reader_schema)
+    assert_equal(resolved.num_columns(), 2)
+    assert_equal(resolved.column_as_primitive_int64(0).get(0), 1)
+    assert_equal(resolved.column_as_primitive_float64(1).get(2), 7.5)
 ```

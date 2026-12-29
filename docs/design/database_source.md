@@ -1,6 +1,6 @@
 # Database sources: reading a SQLite, Postgres or MySQL table or query result into a frame
 
-Status: design, not built. Nothing in this document exists in code unless it is marked **EXISTS**.
+Status: design, partly built: slices 1 to 4 of [Slices](#slices) are built (SQLite, through `read_sql`, `read_sql_query` and `read_sql_table`, and `komira.pl`'s `read_database` and `read_database_uri` with `partition_on`, and filter and `head` pushdown into a table read), slice 5 (the Postgres client's COPY reader), slice 6 (Postgres, through the three pandas readers), slice 7 (Postgres parallel reads: an exported snapshot, `ctid` splits of a table and `partition_on` ranges of a query, through `komira.pl`'s two readers too), slice 8 (`db_source_postgres_integration`: the pinned PostgreSQL server on the farm, and the Postgres type table held to the pinned DuckDB's `postgres` extension) and slice 9 (the MySQL client); the rest is not. Nothing else in this document exists in code unless it is marked **EXISTS**.
 **PROPOSED** marks what this design adds. Statements marked *(inferred)* are reasoning, not something
 read in code or in a specification. Statements marked *(to confirm)* are DuckDB, pandas or polars
 behaviour that this document read from that project's documentation but has not run against the
@@ -52,15 +52,17 @@ hands the password to the library under a generated credential name
 
 A user keeps data in an operational database and wants to work on it with komira: join it with Parquet
 files, aggregate it, or take a query's result as a frame. Five common tasks in
-[docs/tasks/catalogue.json](../tasks/catalogue.json) need this, and all are `gap` or `partial` today:
+[docs/tasks/catalogue.json](../tasks/catalogue.json) need this. Their status in the catalogue after slice 6 is in the table:
 
 | rank | question | status today | what this design gives |
 |---|---|---|---|
-| 20 | load a database query result into a DataFrame | gap | `read_sql_query`, `read_sql`, `kpl.read_database`, `kpl.read_database_uri` |
-| 86 | read a whole table from Postgres, MySQL or SQLite | gap | `read_sql_table`, `read_sql` with a table name |
-| 87 | copy a table from one database to another | gap | the read half; the write half is komira-ai/komira#2335 |
+| 20 | load a database query result into a DataFrame | partial | `read_sql_query`, `read_sql`, `kpl.read_database`, `kpl.read_database_uri` |
+| 86 | read a whole table from Postgres, MySQL or SQLite | partial | `read_sql_table`, `read_sql` with a table name |
+| 87 | copy a table from one database to another | partial | the read half; the write half is komira-ai/komira#2335 |
 | 90 | keep history of changing rows (slowly changing dimension) | partial | reading the history table back; changing it is komira-ai/komira#2335 |
-| 91 | query a SQLite file with SQL | gap | `read_sql_query` with SQLite's own SQL against the file |
+| 91 | query a SQLite file with SQL | works | `read_sql_query` with SQLite's own SQL against the file |
+
+After slice 6, ranks 20 and 86 read two engines of three (SQLite and Postgres) and stay partial until MySQL is read; rank 87 stays partial, its read half now reading Postgres too.
 
 Rank 91 asks for SQL against a SQLite file. Under the frame-only shape it is answered by
 `read_sql_query`, whose SQL is SQLite's own text, sent to SQLite as an opaque parameter. komira's own SQL
@@ -150,7 +152,7 @@ Checked with `git ls-tree` and `git grep` on `main`.
   (`python/docs/tasks/90-keep-history-changing-rows/example.py`) builds the history rows with komira,
   takes them with `to_arrow().to_pylist()`, and inserts them with `sqlite3`. Its page says komira
   "cannot read the history table back from the database (komira-ai/komira#2334)".
-- **`to_sql` is refused** at attribute lookup (`python/komira/_refusals.py`); no `read_sql` row exists.
+- **`to_sql`** is a verb of the frame ([database_table_write.md](database_table_write.md)); it is no longer refused at attribute lookup.
 
 What the existing drivers give a database source:
 
@@ -159,7 +161,7 @@ What the existing drivers give a database source:
 | libsqlite3, built from the pinned amalgamation, every symbol renamed `komira_sqlite3_*` | `third_party/sqlite/BUCK`, `//third_party/sqlite:sqlite3` | yes |
 | the SQLite FFI boundary: open, prepare, step, finalize, typed column reads | `src/db_sqlite/ffi.mojo` | partly. It declares no `SQLITE_OPEN_READONLY`, no `column_double` and no `column_decltype`, and the driver opens `READWRITE \| CREATE` (`sqlite_driver.mojo`), so a missing file is created |
 | SQLite row decoding | `src/db_sqlite/sqlite_driver.mojo` (`_render_cell`) | no. A float arrives as SQLite's text rendering, and a 16-byte BLOB is read as a UUID |
-| Postgres connection: TCP on a reactor, SSLRequest, TLS over s2n, SCRAM-SHA-256 | `src/db_postgres/wire/connection.mojo`, `pg_tls.mojo`, `scram.mojo` | yes, with two changes: `verify_cert` defaults to `False`, and a server that refuses TLS cannot be reached at all |
+| Postgres connection: TCP on a reactor, SSLRequest, TLS over s2n, SCRAM-SHA-256 | `src/db_postgres/wire/connection.mojo`, `pg_tls.mojo`, `scram.mojo` | yes, with two changes: `verify_cert` defaults to `False`, and a server that refuses TLS can be reached only under the client's `prefer` and `disable` modes, which the source does not take |
 | Postgres framing: `PgReadFrame`, the poll-shaped `PgQueryOp` | `src/db_postgres/wire/pg_query_op.mojo` | yes |
 | Postgres values: ten OIDs (bool, bytea, int4, int8, text, varchar, jsonb, uuid, timestamptz, text[]) | `src/db_postgres/wire/pg_types.mojo`, `pg_binary.mojo` | partly. Results are fully buffered in a `List[PgRow]`; there is no COPY, no float, numeric, date, timestamp or int2 decoder, and an unknown OID reads as its raw binary bytes tagged as text |
 | scan kinds, splits and the pushdown gate | `src/scan_source`, `src/scan_resolver` | yes: a database reader is one more scan kind |
@@ -254,7 +256,7 @@ STDOUT (FORMAT binary)`, over komira's own client.** This is DuckDB's default, `
   ignored, as the specification says; the header extension skipped by its length; per tuple a 16-bit
   field count equal to the projected column count; per field a 32-bit length, `-1` for NULL; the
   trailer `-1`. Any other byte is `STORAGE_MALFORMED`.
-- **What the client gains** (**PROPOSED**, in `db_postgres/wire`, the package that owns the protocol):
+- **What the client gains** (**EXISTS**, slice 5, in `db_postgres/wire`, the package that owns the protocol):
   `CopyOutResponse`, `CopyData` and `CopyDone` handling in a poll-shaped `PgCopyOutOp`; binary decoders
   for int2, float4, float8, numeric, date, time, timestamp and bpchar beside the existing ones; a
   per-column check that every OID in the answer is mapped before the first row is decoded.
@@ -267,7 +269,8 @@ STDOUT (FORMAT binary)`, over komira's own client.** This is DuckDB's default, `
   string's `sslmode` query parameter, libpq's own name, may say `verify-full` (the default) or
   `require` (encrypt without checking, which every message then names); every other value, and
   plaintext, is refused (`DATABASE_LOCATION_REFUSED` for the value, `DATABASE_TLS_REQUIRED` for a
-  server that refuses TLS), as `pg_reactor_connect` refuses plaintext today. The existing client's
+  server that refuses TLS), as `pg_reactor_connect` refuses plaintext under those two modes. The
+  client's `prefer` and `disable` modes are not taken from a connection string. The existing client's
   `verify_cert = False` default is not used by the source. A Unix-domain socket host is refused with the
   other connection-string shapes komira does not read (`DATABASE_LOCATION_REFUSED`).
 
@@ -335,7 +338,8 @@ and polars 1.44.2)*:
     not a URL (a libpq `key=value` string): `DATABASE_LOCATION_REFUSED`;
   - a query parameter other than `sslmode` on `postgresql://`, any query parameter on `mysql://` or
     `sqlite://`, and an `sslmode` other than `verify-full` or `require`: `DATABASE_LOCATION_REFUSED`,
-    naming the parameter, never ignored;
+    naming the parameter (on `postgresql://` by its position, never its text, which may be a
+    password pasted in the wrong place), never ignored;
   - a server string with no password: `CREDENTIAL_UNBOUND`. komira reads no `~/.pgpass` and no
     environment;
   - a host that is a Unix-domain socket path, or a SQLite path that starts with `file:`:
@@ -431,7 +435,8 @@ kpl.read_database_uri(query, uri, *, partition_on=None, partition_range=None, pa
   `partition_num` ranges over `partition_range` (or over the column's minimum and maximum, read first),
   as connectorx does *(to confirm against connectorx's documented split)*. The range only places the cut
   points: the first and last partitions are open-ended and the first also reads NULLs, so the rows are
-  exactly one read's ([A query in the database's own SQL](#a-query-in-the-databases-own-sql)). komira serves them on SQLite
+  exactly one read's ([A query in the database's own SQL](#a-query-in-the-databases-own-sql)), range by
+  range, so a query's `ORDER BY` holds within a range only. komira serves them on SQLite
   and Postgres, where every partition reads one snapshot, and refuses them on MySQL
   ([Snapshots](#one-snapshot-per-scan)). A list of queries as `query` is refused: each partition must be
   the same query.
@@ -484,7 +489,7 @@ the pushdown tests assert equal rows on tables with no refused value.
 |---|---|---|
 | projection | always, into a table read | the column list of the `SELECT`, in the database's quoting (`"c"`, or `` `c` `` for MySQL) |
 | `==`, `!=`, `<`, `<=`, `>`, `>=`, `isin`, `isna`, `notna`, `&` | the column is an integer, decimal, boolean, date or timestamp, and the value is of the column's type. On SQLite a date or timestamp column is not pushed until the oracle confirms which stored texts DuckDB accepts there ([SQLite types](#sqlite)) | a parameter or a literal of the column's type |
-| the same on a text column | equality and `isin` always; ranges only on a Postgres `text` or `varchar` column under the `C` or `POSIX` collation, a MySQL column under a NO PAD binary collation (`utf8mb4_0900_bin`), or a SQLite column under `BINARY`. A Postgres `bpchar` column and every MySQL PAD SPACE collation (`utf8mb4_bin` among them) are never range-pushed: they compare `'a '` equal to `'a'` | as above |
+| the same on a text column | equality and `isin` always; ranges only on a Postgres `text` or `varchar` column under the `C` or `POSIX` collation, a MySQL column under a NO PAD binary collation (`utf8mb4_0900_bin`), or a SQLite comparison under `BINARY`. A Postgres `bpchar` column and every MySQL PAD SPACE collation (`utf8mb4_bin` among them) are never range-pushed: they compare `'a '` equal to `'a'` | as above |
 | a float column, `\|` (or), string methods, function calls, casts | never in the first slices | stays above the scan |
 | `head(n)` | the scan carries no filter at all and nothing between it and `head` needs an order | `LIMIT n` in the remote `SELECT`, through the execution-time `ScanRequest.limit` (**EXISTS**); the plan has no limit slot on a scan and gains none |
 | sort, aggregates, joins | never | komira runs them |
@@ -499,6 +504,25 @@ the pushdown tests assert equal rows on tables with no refused value.
   keeps; their equality only widens, and stays pushed.
 - **Why floats wait.** NaN and `-0.0` compare differently across the three engines and komira *(inferred;
   not checked per engine)*. A float predicate stays above the scan until a slice measures them.
+- **SQLite, as built (EXISTS, slice 4).** The engine hands the table kind the conjuncts its gate
+  accepted; the kind (`db_source_sqlite`) offers its reader each conjunct that is a column against a
+  literal of the column's type, or an `IN` list of such literals, on a BIGINT or VARCHAR column, and the
+  reader (`db_sqlite`) writes the ones that are exact on the file:
+  - an integer value on a column whose declared type gives it INTEGER affinity, as `"id" > ?1`;
+  - a text value on a column with TEXT affinity (declared `CHAR`, `CLOB` or `TEXT`), written with an
+    explicit `COLLATE BINARY`, as `"name" COLLATE BINARY < ?1`. The explicit collation takes precedence
+    over the column's own (`NOCASE`, `RTRIM`, or one komira's connection does not have), so the
+    comparison is the byte order komira uses whatever the column declares, and no collation is learned
+    or carried in the plan. A text range is written only when the file's text is UTF-8
+    (`PRAGMA encoding`): `BINARY` compares the stored bytes, and UTF-16 bytes sort differently from
+    UTF-8 bytes. Equality, `!=` and `isin` are written in any encoding.
+  - nothing into a view or a virtual table (a column's affinity and comparisons there need not be its
+    declared type's), no more than 64 conditions, and no more than 999 bound values.
+
+  A VARCHAR column whose declared type has none of those words (`JSON`) has NUMERIC affinity
+  in SQLite, which would turn a bound `'5'` into the number 5, so it takes nothing. `isna`, `notna` and
+  `|` do not reach the kind: the engine's comparison gate passes neither a unary test nor an `OR`. The
+  limit of `head(n)` is written as `LIMIT n` only when the request carries no predicate.
 - **How a pushed value is written.** SQLite takes bind parameters (`?1`, `?2`). Postgres cannot: a
   `COPY (<query>)` takes no bind parameters *(inferred from the `COPY` reference, which accepts a query
   but names no parameters)*, and MySQL's `COM_QUERY` has none. So for those two komira renders each
@@ -539,10 +563,11 @@ once, and a NULL is read once: the partitions together are exactly the query's r
 
 ## Column types
 
-The DuckDB answers in these tables are read from DuckDB's documentation. They stay *to confirm* until
-slices 2 (SQLite), 8 (Postgres) and 11 (MySQL) pin DuckDB's extensions for the oracle and run every row
-against it
-([Tests](#how-is-it-tested)).
+The DuckDB answers in these tables were first read from DuckDB's documentation. The SQLite table is
+compared with the pinned DuckDB's `sqlite` extension (slice 2, `komira_sqlite_scan_conformance`), and
+the Postgres table with its `postgres` extension against the pinned PostgreSQL server (slice 8,
+`db_source_postgres_integration`); the MySQL table stays *to confirm* until slice 11 pins DuckDB's
+`mysql` extension and runs every row against it ([Tests](#how-is-it-tested)).
 
 A column's type is fixed when the reader is called, from the database's declared type. The tables below
 are DuckDB's documented mappings where DuckDB documents one, so that the same table gives the same
@@ -559,7 +584,7 @@ naming the column and the reason, never the value.
 ### SQLite
 
 From the declared type, by DuckDB's rules
-([DuckDB sqlite extension](https://duckdb.org/docs/1.4/core_extensions/sqlite)) *(to confirm for 1.5.6)*:
+([DuckDB sqlite extension](https://duckdb.org/docs/1.4/core_extensions/sqlite)), compared with the pinned DuckDB 1.5.6's extension by `komira_sqlite_scan_conformance`:
 
 | declared type contains | komira type |
 |---|---|
@@ -569,18 +594,30 @@ From the declared type, by DuckDB's rules
 | `REAL`, `FLOA`, `DOUB`, `DEC` or `NUM` | DOUBLE |
 | `DATE` (and not `TIME`) | DATE |
 | `TIME` | TIMESTAMP |
+| `BOOL` | BOOLEAN |
 | anything else | VARCHAR |
 
+- A column declared `BOOLEAN` (any declared type containing `BOOL`) reads as BOOLEAN, as Spark reads it (the
+  SQLite JDBC driver reports `Types.BOOLEAN`) and polars does. SQLite has no boolean storage class and stores a
+  boolean as the integer 0 or 1, so 0 reads as false, 1 as true and NULL as null. Any other integer is refused
+  with `DATABASE_VALUE_UNREPRESENTABLE`, and any other storage class (a text such as `'true'`) with
+  `DATABASE_VALUE_TYPE_MISMATCH`; both name the column and the row (`row=<n>`, counted from 1 over the read),
+  never the value. This row departs from DuckDB, whose `sqlite_scanner` gives such a column no boolean type:
+  `komira_sqlite_scan_conformance` takes DuckDB's values of it through a `CAST(... AS BOOLEAN)`.
 - SQLite stores each value with its own storage class, so a value can disagree with its column. DuckDB
   raises `Mismatch Type Error: Invalid type in column "i": column was declared as integer, found "hello"
   of type "text" instead.` komira refuses the same value by name, `DATABASE_VALUE_TYPE_MISMATCH`, naming
   the column, its declared type and the storage class found, never the value.
 - DuckDB's `sqlite_all_varchar` setting, which reads every column as VARCHAR, is not served; a query can
-  cast instead (`read_sql_query` with `CAST` in the SQLite text).
+  cast instead, in the frame: a column the SQLite text computes, a `CAST` included, has no declared type and reads as BLOB.
 - Which text DuckDB accepts for a DATE or TIMESTAMP column, and whether it accepts an integer there, is
   *to confirm*; komira takes DuckDB's answer once the oracle has the extension ([Tests](#how-is-it-tested)).
 
 ### Postgres
+
+Compared with DuckDB 1.5.6's `postgres` extension over PostgreSQL 17 by `db_source_postgres_integration`:
+the type of every row, and every value of a table holding each row's limits, special values, NULLs and
+empty values.
 
 | Postgres type (OID) | komira type |
 |---|---|
@@ -588,8 +625,8 @@ From the declared type, by DuckDB's rules
 | `smallint` (21), `integer` (23), `bigint` (20) | SMALLINT, INTEGER, BIGINT |
 | `real` (700), `double precision` (701) | FLOAT, DOUBLE |
 | `numeric(p, s)` (1700), p ≤ 38 | DECIMAL(p, s) |
-| `numeric` with no precision, or p > 38 | DOUBLE, as DuckDB reads it *(the later DuckDB pages describe this under `pg_numeric_as_varchar = false`; to confirm for 1.5.6)* |
-| `text` (25), `varchar` (1043), `bpchar` (1042), `name` (19) | VARCHAR |
+| `numeric` with no precision, or p > 38 | DOUBLE, as DuckDB reads it |
+| `text` (25), `varchar` (1043), `bpchar` (1042), `name` (19) | VARCHAR; a `bpchar` (`char(n)`) value without its trailing spaces, as DuckDB reads it |
 | `bytea` (17) | BLOB |
 | `date` (1082) | DATE |
 | `time` (1083) | TIME |
@@ -597,19 +634,23 @@ From the declared type, by DuckDB's rules
 | `timestamptz` (1184) | TIMESTAMP WITH TIME ZONE, as UTC microseconds |
 
 Refused by name: `uuid` (komira has no UUID type: [query_semantics_types.md](query_semantics_types.md)),
-`json` and `jsonb` (DuckDB types them JSON, which komira has no type for), `interval`, `timetz`, `money`, every array type, enum types, composite types, range types, `inet`,
+`json` and `jsonb` (komira has no JSON type), `interval`, `timetz`, `money`, every array type, enum types, composite types, range types, `inet`,
 `cidr`, `macaddr`, `bit`, `varbit`, `xml`, `tsvector`, `tsquery`, `oid`, and every extension type
-(`hstore`, `geometry`). DuckDB reads several of these (as UUID, INTERVAL, LIST, ENUM or VARCHAR);
-each is a parity gap until komira has the type, never a silently different answer.
+(`hstore`, `geometry`). DuckDB 1.5.6's `postgres` extension reads every one of the built-in ones: `uuid`
+as UUID, `interval` as INTERVAL, `timetz` as TIME WITH TIME ZONE, an array as a LIST, an enum as ENUM, a
+composite as STRUCT, `oid` as UINTEGER, and the others as VARCHAR. Each is a parity gap until komira has
+the type, never a silently different answer.
 
 Values refused at read with `DATABASE_VALUE_UNREPRESENTABLE`:
 
 - `infinity` and `-infinity` in a `date`, `timestamp` or `timestamptz` column, by the existing ruling
   that "a reader or cast that meets the text `infinity` for a DATE or TIMESTAMP column raises by name"
-  ([query_semantics.md](query_semantics.md) §12.3, a REPRESENTATION DEPARTURE).
-- `NaN`, `Infinity` and `-Infinity` in a `numeric` column read as DECIMAL; in a `numeric` read as
-  DOUBLE they are the float values *(to confirm DuckDB's answer)*.
-- A date or timestamp outside DuckDB's range (§12.4).
+  ([query_semantics.md](query_semantics.md) §12.3, a REPRESENTATION DEPARTURE). DuckDB reads them as its
+  own infinite values.
+- `NaN`, `Infinity` and `-Infinity` in a `numeric` column read as DECIMAL (DuckDB reads a NaN there as
+  NULL); in a `numeric` read as DOUBLE they are the float values, as DuckDB reads them.
+- A date or timestamp outside DuckDB's range (§12.4). DuckDB reads a timestamp past the end of its range
+  as another instant (`294270-01-01` as `290286-12-14 (BC) 15:58:10.448384`).
 
 ### MySQL
 
@@ -655,6 +696,15 @@ registered outside core with no core edit"). No arm is added to `WireScanSource`
 | `komira.mysql.query` | `host`, `port`, `database`, `tls`, `query` (STR) | `WireScanBinding.access` |
 | any of the six, with `partition_on` | adds `partition_column` (STR), `partition_lo` (I64), `partition_hi` (I64), `partition_num` (I64); `partition_lo` and `partition_hi` place the interior cut points and are not bounds | as the kind |
 
+- **EXISTS** for `komira.sqlite.query` (slice 3): `partition_column` and `partition_num` (at least 1)
+  come together, `partition_lo` and `partition_hi` (`lo <= hi`) come together and only with them, and
+  each missing companion, wrong type or bad value is refused by name (`DATABASE_LOCATION_REFUSED`).
+  `komira.sqlite.table` defines none of them: komira's readers take `partition_on` only with a
+  query. Without `partition_lo` and `partition_hi`, the column's MIN and MAX are read at execution,
+  inside the read's snapshot, and a NULL or non-integer one reads the query in one range.
+- **EXISTS** for `komira.postgres.query` (slice 7): the same four params under the same rules and
+  messages; `komira.postgres.table` defines none of them, and its `ctid` splits need no params.
+
 - **The kind names and param keys are wire names**, permanent once a release emits them
   ([optimized_plan_sources.md](optimized_plan_sources.md) §15.11), not SDK names. Every param is in
   identity. A later option is a new optional key.
@@ -662,20 +712,21 @@ registered outside core with no core edit"). No arm is added to `WireScanSource`
   `host` and `database` are refused on decode when they hold `@`, `/`, `?`, `#`, `=`, a space or a
   scheme; `path` is refused when it starts with `file:`. `query` is the database's SQL, the one opaque
   text param, never parsed by komira ([What must always hold](#what-must-always-hold)).
-- **`access` is a new optional field, `WireScanBinding.access = 17` (`WireSourceAccess`), PROPOSED** by
-  the credentials design: `WireSourceAccess` exists today only in `bound_source.proto`'s `WireFileSource`,
-  and `plan.proto`'s `WireScanBinding` ends at field 16. Slice 6 adds it. It holds only the credential
-  name. Its `endpoint`, `region`, `addressing` and `signing_service` are empty for
+- **`access` is a new optional field, `WireScanBinding.access = 17` (`WireSourceAccess`), EXISTS** (slice 6),
+  proposed by the credentials design. It holds only the credential
+  name; the Postgres kinds set it, and an optimized plan refuses a scan that carries one
+  (`OPTIMIZED_FIELD_UNSUPPORTED`). Its `endpoint`, `region`, `addressing` and `signing_service` are empty for
   a database: the location is in the params. A plan with `access` declares envelope format version 6,
   by that design's rule, so an older reader refuses it by name instead of dropping the field.
 - **`WireScanBinding.schema`** holds the columns the reader learned. At execution the scan compares the
   database's columns with it and refuses a change with `DATABASE_SCHEMA_CHANGED`, naming the first
   column that differs. It never reads a renamed or retyped column under the old type.
 - **The pushdown gate** is `SHAPED`, with the comparison bits and `allow_in_list` and `allow_and_recurse`
-  set. The collation and float rules of [Pushdown](#pushdown) live in the kind's `classify` hook, owned by
-  the kind's package, since they depend on the column's collation, which the reader learns with the
-  schema. The column's collation travels as a param, `collation.<column>` (STR), so the hook reads only
-  plan data.
+  set. The collation and float rules of [Pushdown](#pushdown) are applied by the kind when it opens the
+  scan, owned by the kind's package: the gate hands it the conjuncts it accepted, and the kind writes only
+  the exact ones. For Postgres and MySQL they depend on the column's collation, which the reader learns
+  with the schema; the column's collation travels as a param, `collation.<column>` (STR). SQLite needs no
+  such param: its pushed text comparisons name `BINARY` themselves ([Pushdown](#pushdown)).
 - **Packages** (**PROPOSED**): `db_source` (the shared pieces: param keys, the type-mapping refusals, the
   pushed-`WHERE` renderer per dialect, Arrow batch building, the error codes), `db_source_sqlite`,
   `db_source_postgres`, `db_source_mysql`, and the client `mysql_wire`. The Postgres client changes land
@@ -685,7 +736,10 @@ registered outside core with no core edit"). No arm is added to `WireScanSource`
 
 1. **Reader.** The Python reader parses the connection string, sends any password through the credential
    calls, builds a scan of the database kind, and runs the zero-row probe through `komira_plan_stream`
-   to learn the columns and collations, refusing an unmapped type by name.
+   to learn the columns and collations, refusing an unmapped type by name. The engine's learn pass
+   calls the kind's `learn_binding(params, credential)`, the `ScanMorselResolver` method that gives a
+   kind the plan binding's credential name; its default is `build_binding` plus the name. On Postgres
+   the probe is Parse and Describe only.
 2. **Frame verbs.** Each verb adds a node to the plan. Nothing is read.
 3. **Optimize.** Projection, filters and the row limit are pushed into the scan as for any kind with a
    `SHAPED` gate. No optimizer rule is specific to a database *(a decision: the gate and the classify
@@ -705,7 +759,7 @@ A scan returns the table as of one moment, never a mix of before and after a con
 
 | engine | how |
 |---|---|
-| SQLite | one connection runs the whole scan inside one read transaction (`BEGIN`, then the first `SELECT`, which is where SQLite takes the snapshot). In WAL mode the reader keeps its snapshot while writers commit; in rollback-journal mode its shared lock holds writers off until it ends ([wal.html](https://www.sqlite.org/wal.html)). A locked database waits up to a fixed busy timeout and then fails with `DATABASE_BUSY` *(5 seconds, the `BUSY_TIMEOUT` default on DuckDB's current SQLite page; to confirm for 1.5.6)* |
+| SQLite | one connection runs the whole scan inside one read transaction (`BEGIN`, then the first `SELECT`, which is where SQLite takes the snapshot; built for `partition_on` as a statement stepped to its first row and left unfinished, which holds the transaction open the same way). In WAL mode the reader keeps its snapshot while writers commit; in rollback-journal mode its shared lock holds writers off until it ends ([wal.html](https://www.sqlite.org/wal.html)). A locked database waits up to a fixed busy timeout and then fails with `DATABASE_BUSY` *(5 seconds, the `BUSY_TIMEOUT` default on DuckDB's current SQLite page; to confirm for 1.5.6)* |
 | Postgres | a coordinating connection runs `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY` and `SELECT pg_export_snapshot()`, and stays open for the scan. Every split's connection runs `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY` and `SET TRANSACTION SNAPSHOT '<id>'` before its `COPY`. The snapshot is "available for import only until the end of the transaction that exported it" ([functions-admin](https://www.postgresql.org/docs/current/functions-admin.html)), which is why the coordinator stays open. DuckDB describes the same scheme for its parallel Postgres scan *(to confirm for 1.5.6)* |
 | MySQL | one connection, `START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY` at `REPEATABLE READ`. The snapshot "applies only to InnoDB" (MySQL 8.4 Reference Manual, "START TRANSACTION, COMMIT, and ROLLBACK Statements"); a table of another storage engine is refused by name (`DATABASE_SNAPSHOT_UNAVAILABLE`, naming the table and its engine): reading it would break the rule above. DuckDB reads such tables, so this is a parity gap, as an unmapped type is (decision 16) |
 
@@ -735,7 +789,7 @@ komira-ai/komira#2335 owns every call that changes a database. This design stops
 
 | this design (read) | komira-ai/komira#2335 (write) |
 |---|---|
-| `read_sql`, `read_sql_query`, `read_sql_table`, `kpl.read_database`, `kpl.read_database_uri` | `DataFrame.to_sql`, `kpl` `write_database`; the `to_sql` refusal row stays until then |
+| `read_sql`, `read_sql_query`, `read_sql_table`, `kpl.read_database`, `kpl.read_database_uri` | `DataFrame.to_sql` (built, for SQLite), `kpl` `write_database` |
 | the connection strings of [Connection strings](#connection-strings-and-credentials), parsed by the SDK | the same strings, parsed the same way |
 | a read-only transaction; the reader opens SQLite read-only | a write transaction and its all-or-nothing rule |
 | the type mapping from the database | the type mapping into the database, and its refusals |
@@ -773,7 +827,7 @@ without it, those rows raise `KomiraError` itself.
 | `DATABASE_TRANSPORT` | connect failure, reset, timeout, end of stream mid-`COPY` | `bind` or `execute` | `StorageError` |
 | `DATABASE_PROTOCOL_UNSUPPORTED` | a critical COPY header flag, a MySQL capability komira needs and the server lacks | `execute` | `DatabaseError` |
 | `DATABASE_SNAPSHOT_UNAVAILABLE` | a MySQL table whose storage engine gives no consistent snapshot (not InnoDB) | `bind` | `UnsupportedOperation` |
-| `DATABASE_PARTITION_UNSUPPORTED` | `partition_on` on MySQL, or on a column that is not an integer | `bind` | `UnsupportedOperation` |
+| `DATABASE_PARTITION_UNSUPPORTED` | `partition_on` on MySQL, on a column that is not an integer column of the result (on SQLite: one whose declared type does not read as BIGINT, or no column of that exact name), or on a query that cannot be read as a subquery (on SQLite: one SQLite cannot prepare inside `SELECT * FROM (...)`, such as one ending in `;`) | `bind` | `UnsupportedOperation` |
 | `DATABASE_SERVER_ERROR` | any other server error; the message carries its SQLSTATE or MySQL error number, not its text | `bind` or `execute` | `DatabaseError` |
 
 - `bind` is the reader's call (its zero-row probe); `execute` is the terminal that runs the frame.
@@ -894,14 +948,20 @@ run in the pull request's check on the farm; the integration targets below run o
   scratch directory with TLS on a loopback port the server is given at start. They are named
   `*_integration` targets that run on the farm, never in the pull request's check (rule B9). Until they
   have passed, a page says the engine is checked against the fake only. Where they run is a question for
-  the owner.
+  the owner. **EXISTS** for Postgres (slice 8): `//src/db_source_postgres:db_source_postgres_integration`
+  runs PostgreSQL 17 ([third_party/postgresql](../../third_party/postgresql/README.md)) and is built and
+  run on request (`./buck2 test`); no schedule runs it yet.
 - **DuckDB parity.** The oracle runs the pinned DuckDB 1.5.6 with no network, and DuckDB's `sqlite`,
   `postgres` and `mysql` extensions are not part of the pinned build *(inferred from the oracle's
   `native_libs` and its no-network rule)*. To compare type mappings, the extension binaries must be
   pinned by URL and SHA-256 like any other native. For SQLite that makes every type-table row a parity
   test: the same file, DuckDB's column types and values and komira's. For Postgres and MySQL, parity
   needs the integration servers as well. Until the extensions are pinned, the type tables stay marked
-  *to confirm*.
+  *to confirm*. **EXISTS** for SQLite (slice 2) and Postgres (slice 8): DuckDB's `postgres` extension
+  cannot run inside an oracle action (its `.safe_mode` refuses an ATTACH of a Postgres database, and the
+  server lives only while the test runs), so `db_source_postgres_integration` runs the pinned DuckDB
+  itself with the extension loaded, against the server it starts, and compares the types and values
+  of every type-table row, a query read, a read in `ctid` splits and one in `partition_on` ranges.
 
 ### Python
 
@@ -911,7 +971,7 @@ run in the pull request's check on the farm; the integration targets below run o
   their SQLite file with the standard library's `sqlite3` and read it with komira's readers (the rank 87
   page writes its copy with `sqlite3`, the write half being komira-ai/komira#2335), so they run in
   the task check, which installs nothing but komira, pyarrow and protobuf. Their Postgres and MySQL
-  fences are `not-tested`, as rank 22's Postgres fence is today.
+  fences say `ignore (<reason>)`, as rank 22's Postgres fence does today.
 - The rank 90 page reads its history table back with `read_sql_table`; its probe for changing the table
   stays, because that is komira-ai/komira#2335.
 - A test of the package asserts that it imports no database library: the read reaches the database only
@@ -931,13 +991,15 @@ The packages this design adds or changes; a row marked **EXISTS** is built:
 
 | package | change |
 |---|---|
-| `src/db_sqlite` | read-only open, `column_double`, `column_decltype`, `SqliteTableReader` |
-| `src/db_postgres/wire` | `PgCopyOutOp`, binary decoders, verified TLS by default |
+| `src/db_sqlite` | read-only open, `column_double`, `column_decltype`, `SqliteTableReader`; **EXISTS**: `SqlitePartition` and the reader's `partition=`, the ranges of a query read in one read transaction (slice 3); the pushed WHERE and LIMIT of a table read (`SqliteCondition`, slice 4) |
+| `src/db_postgres/wire` (**EXISTS**, slice 5) | `PgCopyOutOp`, binary decoders, verified TLS by default; a `bpchar` value read without its trailing spaces (slice 8) |
 | `src/mysql_wire` (new, **EXISTS**) | the MySQL client: handshake, verified TLS, `caching_sha2_password`, `COM_QUERY` and the text resultset (slice 9) |
-| `src/db_source` (new) | params, type-mapping refusals, the pushed-`WHERE` renderer, batch building, error codes |
-| `src/db_source_sqlite`, `src/db_source_postgres`, `src/db_source_mysql` (new) | the six scan kinds |
-| `src/so` | `libkomira.so` links the database packages; the password credential kind and field rows |
-| `python/komira` | the connection-string parser, the pandas readers, `komira.pl`'s two readers |
+| `src/db_source` (new, **EXISTS** in part) | params, type-mapping refusals, the pushed-`WHERE` renderer, batch building, error codes; built: the error codes, the table and query parameters, the fingerprint, the schema check and the SQLite path check (slice 2) |
+| `src/db_source_mysql` (new) | two of the six scan kinds |
+| `src/db_source_postgres` (new, **EXISTS**) | `komira.postgres.table` and `komira.postgres.query` (slice 6): the descriptors, the bindings, the Parse and Describe probe, and a scan in one `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY` transaction; the query kind's partition params, and a scan of several splits (`ctid` page ranges of a table, `partition_on` ranges of a query) read on up to 8 connections that import the coordinator's exported snapshot (slice 7); `db_source_postgres_integration`, both kinds against the pinned server held to DuckDB's answers (slice 8) |
+| `src/db_source_sqlite` (new, **EXISTS**) | `komira.sqlite.table` and `komira.sqlite.query` (slice 2), and the query kind's partition params (slice 3); filter and `head` pushdown into a table read (slice 4) |
+| `src/so` (**EXISTS** in part) | the password credential kind (ABI kind 9) and its field rows (14 and 15) at ABI 1.15, and `SessionLogins`, which registers the Postgres kinds with the engine's worker count as their connection bound; `libkomira.so` links `db_source_postgres` (slices 6 and 7), and links the MySQL package when it exists |
+| `python/komira` (**EXISTS** in part) | the SQLite and Postgres connection-string parsers and the pandas readers on both (slices 2 and 6), and `komira.pl`'s two readers on SQLite (slice 3) and on Postgres (slice 7); the MySQL parser is not built |
 
 ## Changes to other documents
 
@@ -1012,7 +1074,7 @@ cross-release test (rule B8).
 | 5 | `db_postgres/wire`: `PgCopyOutOp`, the binary decoders, verified TLS by default, refusing MD5 and cleartext by name | fake-server COPY, decoder boundary and failure tests | none |
 | 6 | the password credential kind (ABI kind 9, fields 14 and 15); `WireScanBinding.access = 17` and envelope format version 6; the SDK's parser for `postgresql:` strings; the `komira.postgres.table` and `.query` kinds with one split; the readers on Postgres; redaction tests | fake-server end-to-end tests; redaction tests; connection-string tests for `postgresql:`; ABI golden rows; `test_scan_binding_access_cross_release` (the previous release refuses a version-6 plan with `access` by name; the new release reads a version-5 plan with no `access`) | none: 86 and 20 stay partial, with two engines of three; 87 stays partial, now reading Postgres too |
 | 7 | Postgres parallel reads: the exported snapshot, `ctid` splits, `partition_on` | snapshot protocol tests | none |
-| 8 | `db_source_postgres_integration` on the farm, and the DuckDB `postgres` extension pinned for the oracle | the parity runs | none; turns *to confirm* rows into tested ones |
+| 8 | `db_source_postgres_integration` on the farm, and the DuckDB `postgres` extension pinned for the integration test, which runs DuckDB itself (an oracle cannot attach a Postgres server) | the parity runs | none; turns *to confirm* rows into tested ones |
 | 9 | `mysql_wire`: handshake, TLS, `caching_sha2_password`, text resultset | fake-server protocol tests | none |
 | 10 | the SDK's parser for `mysql:` strings, the MySQL kinds, the readers on MySQL; pushdown with the MySQL collation rule | fake-server end-to-end tests; connection-string tests for `mysql:` | none: 86 and 20 stay partial until slice 11's integration run has passed |
 | 11 | `db_source_mysql_integration` and the DuckDB `mysql` extension pinned for the oracle | parity runs | 86 partial → works and 20 partial → works: both are reads, every engine the question names reads, and the server engines have passed their integration runs. 87 and 90 stay partial |

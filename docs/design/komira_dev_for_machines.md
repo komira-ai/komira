@@ -76,6 +76,7 @@ the HTML pages: the catalogue and each task's `page.md`, `example.py` and `expec
 | `/llms.txt` | the head ([python/docs/tasks/llms_head.md](../../python/docs/tasks/llms_head.md): what komira is, the install line and its platforms, the start links), then `## Tasks`, one item per task page in rank order (its question, the link to its Markdown copy, its one-line answer, and for a partial task that part of it works), then `## Not yet`, each task with no Python page, tagged specified and linking its first issue when it has one |
 | `/llms-full.txt` | the head, then every task page in rank order: its question, its URL, its program and its exact output, its notes |
 | `/tasks/<slug>/index.md` | the Markdown copy of the task page `/tasks/<slug>/` |
+| `/tasks/<slug>/<file>` | each file of the task's directory its page links (`example.py`, `expected_output.txt`), byte for byte |
 | `/sitemap.xml` | the home, install, catalogue and reference pages, and every task page |
 | `/robots.txt` | every crawler allowed, and the sitemap |
 
@@ -83,11 +84,14 @@ the HTML pages: the catalogue and each task's `page.md`, `example.py` and `expec
   it. Links between pages, and the sitemap, use that URL. Each HTML page names itself with
   `<link rel="canonical">` and its copy with `<link rel="alternate" type="text/markdown"
   href="index.md">` (the site's generator writes the head).
-- **The copy is the page.** It is `page.md` with the include markers dropped (the fence after
-  each is the file, which the pages check holds equal byte for byte), each `<!-- not-tested: ...
-  -->` marker made the visible line "Not run by komira's tests: ...", and each link to another task
-  page made its canonical URL. The tool refuses anything else it would have to guess about: another
-  HTML comment, a reference definition, a relative link that is not a task page at its rank.
+- **The copy is the page.** It is `page.md` with each fence whose info string says `ignore (...)`
+  given the visible line "Not run by komira's tests: ...", and each link to another task page made
+  its canonical URL. A page links its files
+  ([docs/tasks/README.md](../tasks/README.md#a-page-that-links-its-files)), so each such link is
+  made the file's URL, `/tasks/<slug>/<file>`, and the file itself is put in a fence after the block
+  that links it, so the copy holds the program and its output. The tool refuses anything else it would have to guess about: another HTML comment, a
+  reference definition, a relative link that is neither a task page at its rank nor a file of the
+  page's own directory.
 - **The copies sit at `index.md`**, which the llms.txt format allows for a URL that ends in `/`, and
   which the site design already names.
 - **No content negotiation.** GitHub Pages serves a file for a path and cannot answer
@@ -136,6 +140,13 @@ to the tested files. What this design adds and does not add:
   DataFrame pages), and three rules for agents, each a fact the build holds: use the task pages'
   programs, do not write komira code for a task with no Python page, and the install line. Listing komira needs a
   submission by the repository's owner (held step 1).
+- **A skill** for agents that install one: [skills/komira/skill.md](../../skills/komira/skill.md),
+  written by hand, says what komira is, how a task runs in Python, and links the programs of the
+  task pages by their URLs in the repository. buildrules' docs tools make from it the bundle an agent
+  installs (`SKILL.md` and its tarball), which the skill's site carries under `skills/`; nothing
+  publishes it yet. Every link of the text is checked to name a file of a tested task example,
+  whose run must pass first; the check sits in python/docs/tasks, beside those runs, because only
+  the Python surface may depend on them (`//:python_closure`).
 - **The generated reference** joins the agents' sources when the site's build writes it: the
   site's llms.txt links it, and context7.json gains its folder if it is committed as Markdown.
 - **Readers that need no listing.** Services that serve any public GitHub repository or llms.txt
@@ -171,11 +182,14 @@ to the tested files. What this design adds and does not add:
 |---|---|
 | `//tools/build/llms:tool` | the Zig tool: `site-text` writes the files above ([site_text.zig](../../tools/build/llms/site_text.zig)), `answers-check` checks the record ([answers.zig](../../tools/build/llms/answers.zig)); built behind its unit tests, `:llms_unit` |
 | `//python/docs/tasks:llms` | `site-text` over [the catalogue](../tasks/catalogue.json) and the Python task pages, after `:pages` and `:examples` |
+| `//python/docs/tasks:skill_examples_link_existing_tested_files` | every link of the skill's text names a file of a task example whose run passed, and each example it lists is linked ([tools/build/skill_links](../../tools/build/skill_links/README.md)) |
+| `//skills/komira:docs` | the skill's site, with the bundle of `:docs_skill` under `skills/` |
 | `//docs/llm_answers:check` | `answers-check` over the questions and every round |
 
-The rules are in [tools/build/llms/defs.bzl](../../tools/build/llms/defs.bzl). Both targets are
-roots of the pull request's check, so a page that the copy cannot carry, or a record row that
-breaks the format, fails the pull request that brings it.
+The rules of `//python/docs/tasks:llms` and `//docs/llm_answers:check` are in
+[tools/build/llms/defs.bzl](../../tools/build/llms/defs.bzl). Both are roots of the pull request's
+check, so a page that the copy cannot carry, or a record row that breaks the format, fails the pull
+request that brings it.
 
 ## The steps held for the owner
 

@@ -1,8 +1,7 @@
 # =============================================================================
 # test_ws_handshake.mojo: the opening handshake, in memory.
 #
-# The accept key: the RFC 6455 section 1.3 example and two more keys whose
-# values were computed outside this package. The connect request
+# The accept key itself is websocket's (its test_handshake). The connect request
 # (`parse_connect`): a full request with its key and ticket; header names in
 # any case with spaces and tabs around the value, `Upgrade` in any case and
 # `upgrade` as one element of a `Connection` list; the query string ignored;
@@ -20,7 +19,6 @@ from std.testing import assert_equal, assert_true
 from relay import (
     build_accept_response,
     build_reject_response,
-    compute_accept_key,
     parse_connect,
 )
 
@@ -47,18 +45,6 @@ comptime _HEADERS = _BASE + "Sec-WebSocket-Protocol: komira-relay.v1, ticket.h.p
 
 def _code(head: String, max_ticket: Int = 4096) -> String:
     return parse_connect(head, max_ticket).code
-
-
-def test_accept_key_vectors() raises:
-    assert_equal(
-        compute_accept_key("dGhlIHNhbXBsZSBub25jZQ=="), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
-    )
-    assert_equal(
-        compute_accept_key("x3JJHMbDL1EzLkh9GBhXDw=="), "HSmrc0sMlYUkAGmm5OPpG2HaGWk="
-    )
-    assert_equal(
-        compute_accept_key("AQIDBAUGBwgJCgsMDQ4PEA=="), "C/0nmHhBztSRGR1CwL6Tf4ZjwpY="
-    )
 
 
 def test_parse_a_full_connect() raises:
@@ -174,7 +160,6 @@ def test_reject_response_bytes() raises:
 
 
 def main() raises:
-    test_accept_key_vectors()
     test_parse_a_full_connect()
     test_parse_header_case_whitespace_and_lists()
     test_bad_upgrade_refusals()

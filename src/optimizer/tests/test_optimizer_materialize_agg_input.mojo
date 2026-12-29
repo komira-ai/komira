@@ -2,7 +2,8 @@
 
 `materialize_agg_input` lifts every aggregate input that is not a column
 reference (or an alias of one) into a Project spliced under the Aggregate,
-and points the aggregate at the new column. Each test names the defect it
+and points the aggregate at the new column. A QUANTILE_CONT's literal
+fraction is a parameter, not an input, and stays in its slot. Each test names the defect it
 catches.
 """
 
@@ -15,11 +16,19 @@ from plan_expr.expr import (
     EXPR_ALIAS,
     EXPR_BINARY_OP,
     EXPR_COL_REF,
+    EXPR_LITERAL,
     BIN_ADD,
     BIN_MUL,
     BIN_GT,
 )
-from plan_expr.agg_expr import AggExpr, AGG_SUM, AGG_COUNT, AGG_CORR, AGG_MAX
+from plan_expr.agg_expr import (
+    AGG_CORR,
+    AGG_COUNT,
+    AGG_MAX,
+    AGG_QUANTILE_CONT,
+    AGG_SUM,
+    AggExpr,
+)
 from plan_expr.scalar_value import ScalarValue
 from plan_ir.logical_plan import (
     LogicalPlan,
@@ -302,6 +311,74 @@ def test_aggregates_under_every_node_kind_are_rewritten() raises:
 # =============================================================================
 
 
+def _quantile(var value: Expr, var fraction: Expr, name: String) -> AggExpr:
+    var agg = AggExpr(AGG_QUANTILE_CONT, Optional(value^), Optional(name))
+    agg.child1 = Optional(fraction^)
+    return agg^
+
+
+def test_quantile_fraction_literal_stays_in_its_slot() raises:
+    """quantile_cont(a, 0.25) over Scan(a,b,c): no Project, and slot 1 is
+    still the literal 0.25. The fraction is a parameter the sink reads when
+    it is built, not an input column.
+
+    Catches: the fraction lifted into `__agg_in_0`, which the sink then
+    refuses as "takes a constant fraction, not an expression"."""
+    var fraction = Expr.literal(ScalarValue.from_float(0.25))
+    var out = materialize_agg_input(LogicalPlan.aggregate(
+        ExprArray(), _one(_quantile(Expr.col_ref("a"), fraction^, "q1")), _scan()
+    ))
+    assert_equal(_child(out).tag, PLAN_SCAN)
+    ref slot1 = out._aggregate.value()[].agg_exprs[0].child1
+    assert_true(Bool(slot1))
+    assert_equal(slot1.value().tag, EXPR_LITERAL)
+    assert_equal(slot1.value().literal_value().float_val, 0.25)
+
+
+def test_quantile_derived_value_is_lifted_and_fraction_kept() raises:
+    """quantile_cont(a * b, 0.75): the value is lifted as __agg_in_0, the
+    Project carries that column alone, and slot 1 is still the literal 0.75.
+
+    Catches: the fraction lifted beside the value (a second column
+    __agg_in_1, and a column reference in slot 1)."""
+    var fraction = Expr.literal(ScalarValue.from_float(0.75))
+    var out = materialize_agg_input(LogicalPlan.aggregate(
+        ExprArray(), _one(_quantile(_mul("a", "b"), fraction^, "q3")), _scan()
+    ))
+    var proj = _child(out)
+    assert_equal(proj.tag, PLAN_PROJECT)
+    assert_equal(_out_names(proj), String("__agg_in_0"))
+    ref agg = out._aggregate.value()[].agg_exprs[0]
+    assert_equal(_slot_name(agg.child), String("__agg_in_0"))
+    assert_equal(agg.child1.value().tag, EXPR_LITERAL)
+    assert_equal(agg.child1.value().literal_value().float_val, 0.75)
+
+
+def test_quantile_fraction_expression_is_still_lifted() raises:
+    """quantile_cont(a, b + 1): a fraction that is not a literal is lifted
+    like any derived input, so the sink sees a column and refuses it by name.
+
+    Catches: every slot 1 of a QUANTILE_CONT kept, a derived one included,
+    which the sink would then have to evaluate."""
+    var out = materialize_agg_input(LogicalPlan.aggregate(
+        ExprArray(),
+        _one(_quantile(Expr.col_ref("a"), Expr.binary(BIN_ADD, Expr.col_ref("b"), _lit(1)), "q")),
+        _scan(),
+    ))
+    assert_equal(_child(out).tag, PLAN_PROJECT)
+    assert_equal(_slot_name(out._aggregate.value()[].agg_exprs[0].child1), String("__agg_in_0"))
+
+
+def test_literal_input_of_another_aggregate_is_lifted() raises:
+    """sum(7): a literal in an input slot of any aggregate but QUANTILE_CONT's
+    fraction is lifted, as before.
+
+    Catches: every literal slot kept, which `resolve_col_index` refuses."""
+    var out = materialize_agg_input(LogicalPlan.aggregate(ExprArray(), _one(_sum(_lit(7), "s")), _scan()))
+    assert_equal(_child(out).tag, PLAN_PROJECT)
+    assert_equal(_slot_name(out._aggregate.value()[].agg_exprs[0].child), String("__agg_in_0"))
+
+
 def test_trivially_resolvable_and_referenced_name() raises:
     """A column reference, a column index and an alias of either are
     resolvable; an alias of a binop and a literal are not. Only a column
@@ -331,5 +408,9 @@ def main() raises:
     test_project_passes_every_column_when_it_cannot_narrow()
     test_existing_project_is_folded_not_stacked()
     test_aggregates_under_every_node_kind_are_rewritten()
+    test_literal_input_of_another_aggregate_is_lifted()
+    test_quantile_derived_value_is_lifted_and_fraction_kept()
+    test_quantile_fraction_expression_is_still_lifted()
+    test_quantile_fraction_literal_stays_in_its_slot()
     test_trivially_resolvable_and_referenced_name()
     print("All optimizer_materialize_agg_input tests passed.")

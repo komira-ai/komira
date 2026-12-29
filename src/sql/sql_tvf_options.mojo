@@ -43,6 +43,12 @@ comptime TVF_AVRO: UInt8 = 4
 # no footer names its files. A table's metadata does, and the caller's
 # `SqlParquetFooters.iceberg_relation` reads it before binding.
 comptime TVF_ICEBERG: UInt8 = 5
+# `read_orc`. An ORC file carries its schema in its FOOTER, so the bind reads the
+# footer (no stripe is opened, no row decoded) and `TvfOptions` is left at its
+# defaults: there is no dialect to steer. Like Avro it is outside the parquet
+# footer split (`is_parquet_tvf_kind` is False), routed through `sql_tvf_bind`,
+# and lowers to the ORC source (`SOURCE_ORC`) over one local file.
+comptime TVF_ORC: UInt8 = 6
 
 # `read_parquet(..., hive_partitioning = ...)`: AUTO (no option written) reads
 # Hive `key=value` directories when every file of the relation has the same
@@ -50,6 +56,14 @@ comptime TVF_ICEBERG: UInt8 = 5
 comptime HIVE_PARTITIONING_AUTO: UInt8 = 0
 comptime HIVE_PARTITIONING_ON: UInt8 = 1
 comptime HIVE_PARTITIONING_OFF: UInt8 = 2
+
+# `read_json(..., format = ...)`: AUTO (no option written, or 'auto') reads the
+# file as one JSON array when its first non-whitespace byte is `[` and as
+# newline-delimited records otherwise; NEWLINE_DELIMITED ('newline_delimited',
+# 'nd') and ARRAY ('array') demand that shape and refuse a file of the other.
+comptime JSON_FORMAT_AUTO: UInt8 = 0
+comptime JSON_FORMAT_NEWLINE_DELIMITED: UInt8 = 1
+comptime JSON_FORMAT_ARRAY: UInt8 = 2
 
 
 struct TvfOptions(Copyable, Movable):
@@ -71,6 +85,8 @@ struct TvfOptions(Copyable, Movable):
                       `CsvReadOptions`' default, and what every corpus fixture
                       is written with.
         delimiter:    DuckDB `delim=`/`sep=` (CSV), one byte. Default ','.
+        skip:         DuckDB `skip=` (CSV), the number of raw lines to skip
+                      at the start of the file, before the header. Default 0.
         hive_partitioning: DuckDB `hive_partitioning=` (`read_parquet`), one of
                       `HIVE_PARTITIONING_AUTO` (the default, no option
                       written), `_ON` or `_OFF`. Honored by the footer reader
@@ -81,23 +97,48 @@ struct TvfOptions(Copyable, Movable):
         snapshot_from_id: DuckDB `snapshot_from_id=` (`iceberg_scan`), the
                       snapshot to read instead of the current one. Default
                       None. Honored by the same reader.
+        json_format:  DuckDB `format=` (`read_json`), one of `JSON_FORMAT_AUTO`
+                      (the default, no option written, or 'auto'),
+                      `JSON_FORMAT_NEWLINE_DELIMITED` or `JSON_FORMAT_ARRAY`.
+                      Honored by `json_tvf_schema`, which checks it against the
+                      file's first character.
     """
 
     var all_varchar: Bool
     var has_header: Bool
     var delimiter: UInt8
+    var skip: Int
     var hive_partitioning: UInt8
     var allow_moved_paths: Bool
     var snapshot_from_id: Optional[Int64]
+    var json_format: UInt8
 
     def __init__(out self):
         self.all_varchar = False
         self.has_header = True
         self.delimiter = UInt8(ord(","))
+        self.skip = 0
         self.hive_partitioning = HIVE_PARTITIONING_AUTO
         self.allow_moved_paths = False
         self.snapshot_from_id = None
+        self.json_format = JSON_FORMAT_AUTO
 
+
+
+def json_format_value(word: String) raises -> UInt8:
+    """The `JSON_FORMAT_*` a `read_json(..., format='<word>')` names (any
+    case), or a refusal naming the word and the formats there are."""
+    var f = word.lower()
+    if f == "newline_delimited" or f == "nd":
+        return JSON_FORMAT_NEWLINE_DELIMITED
+    if f == "array":
+        return JSON_FORMAT_ARRAY
+    if f == "auto":
+        return JSON_FORMAT_AUTO
+    raise Error(
+        "SQL not supported: read_json format='" + f
+        + "' — the formats are 'auto', 'array' and 'newline_delimited'"
+    )
 
 def _replacement_scan_kind(path: String) raises -> UInt8:
     """The TVF kind a `FROM '<path>'` replacement scan reads, by extension —

@@ -145,9 +145,9 @@ def _init_zlib_ffi_handle() -> OwnedDLHandle:
     error), so we `abort`: an unloadable libz cannot serve any later call.
     """
     try:
-        return OwnedDLHandle(LIBZ_SONAME)
+        return OwnedDLHandle(LIBZ_SONAME)  # cov: unreachable libz is a declared native dependency every test loads; a host without it cannot run them
     except e:
-        abort("libz dlopen failed (zlib FFI handle init)")
+        abort("libz dlopen failed (zlib FFI handle init)")  # cov: unreachable libz is a declared native dependency every test loads; a host without it cannot run them
 
 
 comptime _ZLIB_FFI_GLOBAL = _Global[
@@ -585,7 +585,7 @@ def _zlib_skip_stream_ffi[
         rc = handle_ptr[].call["inflate", Int32](strm, _Z_NO_FLUSH)
         if Int(rc) == Int(_Z_STREAM_END):
             break
-        if Int(rc) != Int(_Z_OK) and Int(rc) != Int(_Z_BUF_ERROR):
+        if Int(rc) != Int(_Z_OK) and Int(rc) != Int(_Z_BUF_ERROR):  # cov: unreachable libz returns Z_BUF_ERROR only from a call that made no progress, and every round offers fresh output room and input is left (the loop ends when it runs out)
             var consumed_err = _z_stream_total_in(strm)
             _ = handle_ptr[].call["inflateEnd", Int32](strm)
             strm.free()
@@ -608,14 +608,14 @@ def _zlib_skip_stream_ffi[
                 + String(src_size) + ")"
             )
         guard += 1
-        if guard > _SKIP_MAX_ROUNDS:
-            _ = handle_ptr[].call["inflateEnd", Int32](strm)
-            strm.free()
-            scratch.free()
-            raise Error(
-                "libz inflate: skip exceeded " + String(_SKIP_MAX_ROUNDS)
-                + " rounds (" + String(_SKIP_MAX_ROUNDS * _SKIP_SCRATCH_BYTES)
-                + " decompressed bytes) — refusing a runaway stream"
+        if guard > _SKIP_MAX_ROUNDS:  # cov: unreachable only a stream that decodes to more than 16 GiB gets here, too slow for a unit test
+            _ = handle_ptr[].call["inflateEnd", Int32](strm)  # cov: unreachable only a stream that decodes to more than 16 GiB gets here, too slow for a unit test
+            strm.free()  # cov: unreachable only a stream that decodes to more than 16 GiB gets here, too slow for a unit test
+            scratch.free()  # cov: unreachable only a stream that decodes to more than 16 GiB gets here, too slow for a unit test
+            raise Error(  # cov: unreachable only a stream that decodes to more than 16 GiB gets here, too slow for a unit test
+                "libz inflate: skip exceeded " + String(_SKIP_MAX_ROUNDS)  # cov: unreachable only a stream that decodes to more than 16 GiB gets here, too slow for a unit test
+                + " rounds (" + String(_SKIP_MAX_ROUNDS * _SKIP_SCRATCH_BYTES)  # cov: unreachable only a stream that decodes to more than 16 GiB gets here, too slow for a unit test
+                + " decompressed bytes) — refusing a runaway stream"  # cov: unreachable only a stream that decodes to more than 16 GiB gets here, too slow for a unit test
             )
 
     var consumed = _z_stream_total_in(strm)
@@ -712,10 +712,10 @@ def _zlib_deflate_into_sliced[
     var written = _zlib_deflate_ffi(
         dst.unsafe_ptr(), cap, src.unsafe_ptr(), n, level, window_bits, slice
     )
-    if written > cap:
-        raise Error(
-            "zlib_deflate_into: libz reported " + String(written)
-            + " bytes written into a " + String(cap) + "-byte buffer"
+    if written > cap:  # cov: unreachable libz never reports more bytes than it was offered
+        raise Error(  # cov: unreachable libz never reports more bytes than it was offered
+            "zlib_deflate_into: libz reported " + String(written)  # cov: unreachable libz never reports more bytes than it was offered
+            + " bytes written into a " + String(cap) + "-byte buffer"  # cov: unreachable libz never reports more bytes than it was offered
         )
     return written
 
@@ -767,16 +767,16 @@ def zlib_inflate_into[
         outcome = _zlib_inflate_once(
             dst.unsafe_ptr(), cap, src.unsafe_ptr(), n, window_bits
         )
-    if outcome.written > cap:
-        raise Error(
-            "zlib_inflate_into: libz reported " + String(outcome.written)
-            + " bytes written into a " + String(cap) + "-byte buffer"
+    if outcome.written > cap:  # cov: unreachable libz never reports more bytes than it was offered
+        raise Error(  # cov: unreachable libz never reports more bytes than it was offered
+            "zlib_inflate_into: libz reported " + String(outcome.written)  # cov: unreachable libz never reports more bytes than it was offered
+            + " bytes written into a " + String(cap) + "-byte buffer"  # cov: unreachable libz never reports more bytes than it was offered
         )
     if Int(outcome.rc) == Int(_Z_STREAM_END):
         return outcome.written
-    if Int(outcome.rc) == Int(_Z_OK) or Int(outcome.rc) == Int(_Z_BUF_ERROR):
+    if Int(outcome.rc) == Int(_Z_OK) or Int(outcome.rc) == Int(_Z_BUF_ERROR):  # cov: unreachable libz returns Z_BUF_ERROR only from a call that made no progress, and a first call offered input always takes some into its bit buffer
         # Input left unread means libz stopped for want of output space.
-        if outcome.unread > 0 and outcome.unwritten == 0:
+        if outcome.unread > 0 and outcome.unwritten == 0:  # cov: unreachable with Z_OK, libz stopped because the input ran out or the output filled, so input left means no room left
             raise Error(
                 "zlib_inflate_into: the stream decodes to more than the "
                 + String(len(dst)) + "-byte destination"
@@ -876,10 +876,10 @@ def zlib_skip_stream(
     # this synchronous call; libz reads at most `n` and keeps no pointer past
     # `inflateEnd`.
     var consumed = _zlib_skip_stream_ffi(src.unsafe_ptr(), n, window_bits)
-    if consumed > n:
-        raise Error(
-            "zlib_skip_stream: libz reported " + String(consumed)
-            + " bytes consumed from a " + String(n) + "-byte source"
+    if consumed > n:  # cov: unreachable libz never reports more bytes than it was offered
+        raise Error(  # cov: unreachable libz never reports more bytes than it was offered
+            "zlib_skip_stream: libz reported " + String(consumed)  # cov: unreachable libz never reports more bytes than it was offered
+            + " bytes consumed from a " + String(n) + "-byte source"  # cov: unreachable libz never reports more bytes than it was offered
         )
     return consumed
 

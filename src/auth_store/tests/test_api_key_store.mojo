@@ -391,8 +391,10 @@ def test_list_shows_prefix_and_label_never_the_hash() raises:
     tokens.append(c.as_str())
     var text = _listed(listed)
     for i in range(len(tokens)):
-        assert_equal(text.find(tokens[i]), -1, "no listed text holds a key")
-        assert_equal(text.find(hash_token(tokens[i])), -1, "no listed text holds a hash")
+        assert_true(tokens[i] not in text, "no listed text holds a key")
+        assert_true(
+            hash_token(tokens[i]) not in text, "no listed text holds a hash"
+        )
     assert_equal(
         _listed(store.list_keys[Rt](reactor, _id(20), Optional[Uuid](_id(30)))),
         "ak_20212223 key 1",

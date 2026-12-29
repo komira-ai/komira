@@ -145,6 +145,24 @@ def _recv_all(mut server: TlsConnection) raises -> List[UInt8]:
     return out^
 
 
+def _recv_at_least(
+    mut server: TlsConnection, server_fd: Int32, n: Int
+) raises -> List[UInt8]:
+    """What the client sent, read until there are at least `n` bytes: a
+    record the client has written need not be readable on the server end yet
+    when the client's call returns (on macOS loopback it can arrive a moment
+    later). Read one round at a time with a wait on `server_fd` between
+    rounds (at most 64 rounds)."""
+    var out = _recv_all(server)
+    for _ in range(64):
+        if len(out) >= n:
+            return out^
+        _ = wait_readable(server_fd, Int32(-1), -1)
+        for b in _recv_all(server):
+            out.append(b)
+    return out^
+
+
 def _auth(sub: Int32, extra: Int) -> List[UInt8]:
     """An Authentication message with subcode `sub` and `extra` zero bytes
     after it (an MD5 request carries a 4-byte salt)."""
@@ -218,8 +236,8 @@ def _startup_refusal(mode: PgTlsMode, sub: Int32, extra: Int) raises -> String:
         pg_refuse_auth_method(conn.read_message[BRT](rt.reactor()), conn.site())
     except e:
         raised = String(e)
-    var sent = _recv_all(server)
     var want = _startup_bytes()
+    var sent = _recv_at_least(server, fds[0], len(want))
     assert_equal(len(sent), len(want), "StartupMessage length")
     for i in range(len(want)):
         assert_equal(Int(sent[i]), Int(want[i]), "StartupMessage byte")

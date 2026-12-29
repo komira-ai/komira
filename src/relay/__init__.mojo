@@ -9,12 +9,11 @@ the hosts only. It never reads a payload: it decodes a frame's header, copies
 the body, and keeps nothing but in-memory state that clients and apps rebuild
 after a restart.
 
+The RFC 6455 frame codec and the accept key are `websocket`'s.
+
 The modules:
-- `ws_frame`: the RFC 6455 frame codec (client frames decoded and unmasked,
-  server frames encoded unmasked with FIN set).
-- `ws_handshake`: the opening handshake (the accept key over `crypto.sha1` and
-  `encoding.base64_encode`, the `/v1/connect` request with its ticket in the
-  subprotocols, the 101 and error responses).
+- `ws_handshake`: the opening handshake (the `/v1/connect` request with its
+  ticket in the subprotocols, the 101 and error responses).
 - `relay_ticket`: the grammars, `TicketPolicy`, `check_ticket` over `jose`,
   and `TicketLedger`, which spends each ticket once.
 - `relay_signal`: the signal frame and its `ref` and `cursor` grammar.
@@ -29,33 +28,12 @@ The modules:
 No pointer type appears in its public surface.
 """
 
-from .ws_frame import (
-    WS_DECODE_ERROR,
-    WS_DECODE_FRAME,
-    WS_DECODE_NEED_MORE,
-    WS_MAX_PAYLOAD_BYTES,
-    WS_OP_BINARY,
-    WS_OP_CLOSE,
-    WS_OP_CONTINUATION,
-    WS_OP_PING,
-    WS_OP_PONG,
-    WS_OP_TEXT,
-    WsDecodeResult,
-    WsFrame,
-    decode_frame,
-    encode_close,
-    encode_close_code,
-    encode_frame,
-    encode_pong,
-    encode_text,
-)
 from .ws_handshake import (
     CONNECT_PATH,
     ConnectRequest,
     RELAY_SUBPROTOCOL,
     build_accept_response,
     build_reject_response,
-    compute_accept_key,
     parse_connect,
 )
 from .relay_core import (

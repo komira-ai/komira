@@ -18,7 +18,7 @@ Covered:
   two-byte character it removes that character and no other with its first
   byte; `to_strip=""` removes nothing;
 - the same programs as DuckDB `trim(s, chars)`, `ltrim` and `rtrim` give the same
-  answers, so the plan's trim is DuckDB's;
+  answers;
 - SQL: `trim(s, 'xy')`, `ltrim(s, 'xy')` and `rtrim(s, 'xy')` of a komira
   session equal DuckDB's, and `trim(s)` still removes spaces only, as DuckDB's
   does.

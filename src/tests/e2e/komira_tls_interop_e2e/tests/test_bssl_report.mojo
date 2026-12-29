@@ -4,11 +4,20 @@
 # protocol, the CRLF of the -www answer is not part of a value, a fact
 # printed twice or not at all is an error (a report of two connections must
 # not pass as one), and the cipher-name table maps s2n's names to the RFC
-# names bssl prints and refuses a name it does not know.
+# names bssl prints and refuses a name it does not know. s_server's stderr
+# starts with the `Listening on port <n>` line of the tool's listen()
+# (third_party/aws-lc/bssl_listening.c): `listening_port` reads the port from
+# it, and the report is read as before.
 
 from std.testing import assert_equal, assert_raises, assert_true
 
-from komira_tls_interop_e2e import is_tls13_suite, parse_report, standard_cipher_name, tls_version_name
+from komira_tls_interop_e2e import (
+    is_tls13_suite,
+    listening_port,
+    parse_report,
+    standard_cipher_name,
+    tls_version_name,
+)
 
 
 comptime _STDERR = (
@@ -44,6 +53,19 @@ def test_two_reports_or_none_are_errors() raises:
         _ = parse_report(String("Connected.\n"))
 
 
+def test_server_stderr_with_its_listening_line() raises:
+    var server_stderr = (
+        "Listening on port 40123\nConnected.\n  Version: TLSv1.3\n  Resumed session: no\n"
+        + "  Cipher: TLS_AES_128_GCM_SHA256\n  ALPN protocol: \n"
+    )
+    # await_listening reads the peer's stdout (empty for s_server) and stderr.
+    assert_equal(Int(listening_port(String("") + "\n" + server_stderr)), 40123)
+    var r = parse_report(server_stderr)
+    assert_equal(r.version, String("TLSv1.3"))
+    assert_equal(r.cipher, String("TLS_AES_128_GCM_SHA256"))
+    assert_equal(r.alpn, String(""))
+
+
 def test_cipher_names() raises:
     assert_equal(standard_cipher_name(String("TLS_AES_128_GCM_SHA256")), String("TLS_AES_128_GCM_SHA256"))
     assert_equal(
@@ -70,6 +92,7 @@ def main() raises:
     test_reads_the_three_facts()
     test_www_answer_and_empty_alpn()
     test_two_reports_or_none_are_errors()
+    test_server_stderr_with_its_listening_line()
     test_cipher_names()
     test_version_names()
     print("test_bssl_report PASS")

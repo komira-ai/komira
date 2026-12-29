@@ -3,12 +3,18 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # Passwords: the stored PBKDF2-HMAC-SHA256 hash
 # (`pbkdf2_sha256$<iterations>$<salt hex>$<key hex>`, 600,000 rounds, a 16-byte
 # salt, a constant-time verify that answers False for a value that does not
-# parse, and the fixed value an unknown email is checked against) and the
+# parse, and the fixed value an unknown email is checked against), the stored
+# Argon2id hash (the PHC string `$argon2id$v=19$m=..,t=..,p=..$<salt>$<tag>`,
+# computed by crypto's Argon2id at the cost the string states), and the
 # policy a new password must meet (10 code points, not one of twenty common
 # passwords in any ASCII case). Pure but for the salt, which comes from the
 # system entropy source. See __init__.mojo.
 #
 # The welded tests (each file's header says what each case holds):
+# - test_argon2id_hash: PHC strings the Rust coordinator wrote verify (one
+#   lane and more), a changed salt or tag fails, the cost is read from each
+#   string, create's form and refusals, the cost bounds, and every malformed
+#   value refused.
 # - test_password_hash: create and verify, distinct salts, independent
 #   PBKDF2 values, the iteration count read from the stored value, the
 #   count written held to the stored range (a count outside it does not
@@ -29,6 +35,7 @@ mojo_library(
         "//src/encoding:encoding",
     ],
     test_srcs = [
+        "tests/test_argon2id_hash.mojo",
         "tests/test_no_product_vocabulary.mojo",
         "tests/test_password_hash.mojo",
         "tests/test_password_policy.mojo",

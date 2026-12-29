@@ -82,10 +82,17 @@ TABLES = {
     },
     "ExprDateTimeNameSpace": {
         name: (
-            ".dt.{name}() is not supported yet: komira.pl's dt has truncate(every); "
-            "the pandas-shaped frame's .dt has the date parts"
+            ".dt.{name}() is not supported yet: komira.pl's dt has truncate(every), epoch(time_unit), "
+            "total_days() and total_seconds(); the pandas-shaped frame's .dt has the date parts"
         )
         for name in ("year", "quarter", "month", "day", "weekday", "ordinal_day", "hour", "minute", "second")
+    },
+    "ExprStringNameSpace": {
+        name: (
+            ".str.{name}() joins the values of a column into one string, an aggregate the plan has no "
+            "node for: join the strings of each row with komira.pl.concat_str"
+        )
+        for name in ("concat", "join")
     },
 }
 

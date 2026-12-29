@@ -24,6 +24,7 @@ mojo_library(
         "//src/async_api:async_api",
         "//src/atomic_alias:atomic_alias",
         "//src/byte_buffer:byte_buffer",
+        "//src/clock:clock",
         "//src/containers:containers",
         "//src/compression:compression",
         "//src/counters:counters",

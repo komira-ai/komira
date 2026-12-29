@@ -17,8 +17,9 @@
 #     cursor and the batch being filled), and hands out a `PgCopyBatch`
 #     whenever one fills, so the reader never holds the whole result.
 #   * `pg_cancel` asks the server to cancel the session's running statement:
-#     a CancelRequest on a connection of its own (TLS in the same mode, so the
-#     secret key never crosses the network in plaintext), carrying the
+#     a CancelRequest on a connection of its own (in the session's TLS mode:
+#     under a mode that encrypts the secret key never crosses the network in
+#     plaintext; under `disable`, or `prefer` after `N`, it does), carrying the
 #     BackendKeyData the session's startup read. The running COPY then ends
 #     with SQLSTATE 57014, `DATABASE_SERVER_ERROR`, and the session is ready
 #     for its next statement.
@@ -116,7 +117,8 @@ def pg_send_cancel[
     mut stream: PgReactorStream, mut reactor: Reactor[RT.Sink], key: PgCancelKey
 ) raises:
     """Send a CancelRequest for `key` on `stream`, a connection opened for it
-    alone (past SSLRequest and TLS, before any StartupMessage). The server
+    alone (past SSLRequest and TLS when its mode uses them, before any
+    StartupMessage). The server
     answers nothing and closes it."""
     var msg = encode_cancel_request(key.pid, key.secret)
     stream.send_all[RT](reactor, Span[UInt8](msg))

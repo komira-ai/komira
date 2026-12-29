@@ -1,21 +1,20 @@
 """The native directory of libkomira with every CPU level a platform row ships, and the check that each level loads from it.
 
-    libkomira_variants(name, libs, native_owners, omit = [])
+    libkomira_variants(name, libs, omit = [])
 
 One directory, laid out as docs/design/isa_variants.md (decision 2) states, for linux-x86_64:
 
     VARIANTS                          the manifest: one line per variant, lowest first
     libkomira.so                      the floor variant (x86-64-v2)
     variants/<level>/libkomira.so     every other variant (x86-64-v3); run path $ORIGIN/../../lib
-    lib/<owner>.so.1                  the native owners, one copy for every variant
     lib/<Mojo runtime library>        the compiler's three runtime libraries, one copy
 
 `libs` maps each variant name of the row's `isa_variants`
 (tools/build/platforms/isa_variants.bzl) to its link of libkomira (src/so/BUCK); it must name
 exactly the row's variants. The manifest is written from the row, so the table is the only place
-the variants and the CPU features each needs are stated. The owners are the files of
-`native_owners` and everything they need, compiled once at the floor CPU (the C toolchain's), and
-the runtime libraries are the toolchain's. The host's C++ runtime (libstdc++.so.6, libgcc_s.so.1)
+the variants and the CPU features each needs are stated. Each variant links its native owners'
+C in (src/so/BUCK), so lib/ holds no owner's library; the runtime libraries are the
+toolchain's. The host's C++ runtime (libstdc++.so.6, libgcc_s.so.1)
 is not in it: a host provides it as it provides glibc. `omit` leaves the named paths out: a
 negative fixture of the check below, never a shipped directory. Linux x86_64 only, like
 the variants it links: another target platform skips it and the check (`libkomira_variants_manifest`
@@ -47,7 +46,6 @@ linking any variant: the manifest the language packages' selector tests read
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
 load("@komira//tools/build/mojo:providers.bzl", "MojoToolchainInfo")
 load("@komira//tools/build/mojo:shared_lib.bzl", "HOST_CXX_RUNTIME")
-load("@komira//tools/build/native:shared.bzl", "NativeSharedInfo")
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
 load("@komira//tools/build/platforms:isa_variants.bzl", "variant_libs_refusals", "variant_path", "variants_manifest")
 load("@komira//tools/build/platforms:table.bzl", "row")
@@ -76,11 +74,6 @@ def _variants_impl(ctx):
     for n in r["runtime_libs"]:
         if n not in HOST_CXX_RUNTIME:
             files["lib/" + n] = tc.runtime.project(n)
-    for o in ctx.attrs.native_owners:
-        for soname, so in o[NativeSharedInfo].closure.items():
-            if "lib/" + soname in files and files["lib/" + soname] != so:
-                fail("{}: two libraries are named lib/{}".format(ctx.label, soname))
-            files["lib/" + soname] = so
     for p in ctx.attrs.omit:
         # A path the directory does not hold fails here: pop has no default.
         files.pop(p)
@@ -88,10 +81,9 @@ def _variants_impl(ctx):
 
 _libkomira_variants = rule(
     impl = _variants_impl,
-    doc = "The native directory of libkomira with every CPU level of the linux-x86_64 row: VARIANTS, the floor at libkomira.so, the others under variants/<level>/, and one lib/ of owners and Mojo runtime libraries. See variants.bzl.",
+    doc = "The native directory of libkomira with every CPU level of the linux-x86_64 row: VARIANTS, the floor at libkomira.so, the others under variants/<level>/, and one lib/ of Mojo runtime libraries. See variants.bzl.",
     attrs = {
         "libs": attrs.dict(attrs.string(), attrs.dep()),
-        "native_owners": attrs.list(attrs.dep(providers = [NativeSharedInfo])),
         "omit": attrs.list(attrs.string(), default = []),
         "toolchain": attrs.toolchain_dep(default = "toolchains//:mojo", providers = [MojoToolchainInfo]),
     },

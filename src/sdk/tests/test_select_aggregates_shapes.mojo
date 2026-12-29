@@ -248,14 +248,14 @@ def test_aggregate_expr_refusal() raises:
     var unnamed = ExprArray()
     unnamed.append(_bin(_lit(), _agg()))
     var why = aggregate_expr_refusal(unnamed, False)
-    assert_true(why.find("no column as its LEFTMOST leaf") != -1, why)
+    assert_true("no column as its LEFTMOST leaf" in why, why)
     var computed = ExprArray()
     computed.append(
         _bin(_c("v"), Expr.agg_fn(AGG_MEAN, Expr.binary(BIN_MUL, _c("v"), _lit())))
     )
     assert_equal(aggregate_expr_refusal(computed, False), "", "reduce: served")
     var b = aggregate_expr_refusal(computed, True)
-    assert_true(b.find("an aggregate of a COMPUTED expression") != -1, b)
+    assert_true("an aggregate of a COMPUTED expression" in b, b)
 
 
 def test_predicate_aggregate_refusal() raises:
@@ -264,7 +264,7 @@ def test_predicate_aggregate_refusal() raises:
         BIN_GT, _c("v"), Expr.agg_fn(AGG_MEAN, _bin(_c("v"), _lit()))
     )
     var why = predicate_aggregate_refusal(computed)
-    assert_true(why.find("COMPUTED") != -1, why)
+    assert_true("COMPUTED" in why, why)
 
 
 def test_name_unaliased() raises:

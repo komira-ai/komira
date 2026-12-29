@@ -33,53 +33,57 @@ Requests, exactly as they go on the wire: a `GetFunction` by ARN (the `:`
 of the ARN percent-encoded in the path), an `Invoke` whose payload is the
 body, and a name the model's bounds refuse:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_raises -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_raises
 from aws_lambda.aws_lambda import LambdaGetFunctionRequest, LambdaInvocationRequest, build_get_function_request, build_invoke_request
 
-var get = LambdaGetFunctionRequest(String("arn:aws:lambda:us-east-1:123456789012:function:jobs"))
-get.set_qualifier(String("live"))
-var req = build_get_function_request(get)
-assert_equal(req.method, "GET")
-assert_equal(
-    req.uri,
-    "/2015-03-31/functions/arn%3Aaws%3Alambda%3Aus-east-1%3A123456789012%3Afunction%3Ajobs?Qualifier=live",
-)
-assert_equal(len(req.body), 0)
 
-var invoke = LambdaInvocationRequest(String("jobs"))
-invoke.set_invocation_type(String("RequestResponse"))
-var payload = List[UInt8]()
-payload.extend(Span(String('{"rawPath":"/healthz"}').as_bytes()))
-invoke.set_payload(payload^)
-var call = build_invoke_request(invoke)
-assert_equal(call.method, "POST")
-assert_equal(call.uri, "/2015-03-31/functions/jobs/invocations")
-assert_equal(call.header(String("X-Amz-Invocation-Type")), "RequestResponse")
-assert_equal(call.header(String("Content-Type")), "application/octet-stream")
-assert_equal(call.body_text(), '{"rawPath":"/healthz"}')
+def main() raises:
+    var get = LambdaGetFunctionRequest(String("arn:aws:lambda:us-east-1:123456789012:function:jobs"))
+    get.set_qualifier(String("live"))
+    var req = build_get_function_request(get)
+    assert_equal(req.method, "GET")
+    assert_equal(
+        req.uri,
+        "/2015-03-31/functions/arn%3Aaws%3Alambda%3Aus-east-1%3A123456789012%3Afunction%3Ajobs?Qualifier=live",
+    )
+    assert_equal(len(req.body), 0)
 
-# `FunctionName` has a minimum length of 1 in the model.
-with assert_raises(contains="FunctionName"):
-    _ = build_get_function_request(LambdaGetFunctionRequest(String("")))
+    var invoke = LambdaInvocationRequest(String("jobs"))
+    invoke.set_invocation_type(String("RequestResponse"))
+    var payload = List[UInt8]()
+    payload.extend(Span(String('{"rawPath":"/healthz"}').as_bytes()))
+    invoke.set_payload(payload^)
+    var call = build_invoke_request(invoke)
+    assert_equal(call.method, "POST")
+    assert_equal(call.uri, "/2015-03-31/functions/jobs/invocations")
+    assert_equal(call.header(String("X-Amz-Invocation-Type")), "RequestResponse")
+    assert_equal(call.header(String("Content-Type")), "application/octet-stream")
+    assert_equal(call.body_text(), '{"rawPath":"/healthz"}')
+
+    # `FunctionName` has a minimum length of 1 in the model.
+    with assert_raises(contains="FunctionName"):
+        _ = build_get_function_request(LambdaGetFunctionRequest(String("")))
 ```
 
 Where a call goes, from the endpoint ruleset:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from aws_lambda.aws_lambda import LambdaEndpointConfig, LambdaGetFunctionRequest, aws_lambda_endpoint_rules, resolve_get_function_endpoint
 
-var rules = aws_lambda_endpoint_rules()
-var input = LambdaGetFunctionRequest(String("jobs"))
-assert_equal(
-    resolve_get_function_endpoint(rules, LambdaEndpointConfig(String("us-west-2")), input).url,
-    "https://lambda.us-west-2.amazonaws.com",
-)
-assert_equal(
-    resolve_get_function_endpoint(rules, LambdaEndpointConfig(String("cn-north-1")), input).url,
-    "https://lambda.cn-north-1.amazonaws.com.cn",
-)
+
+def main() raises:
+    var rules = aws_lambda_endpoint_rules()
+    var input = LambdaGetFunctionRequest(String("jobs"))
+    assert_equal(
+        resolve_get_function_endpoint(rules, LambdaEndpointConfig(String("us-west-2")), input).url,
+        "https://lambda.us-west-2.amazonaws.com",
+    )
+    assert_equal(
+        resolve_get_function_endpoint(rules, LambdaEndpointConfig(String("cn-north-1")), input).url,
+        "https://lambda.cn-north-1.amazonaws.com.cn",
+    )
 ```
 
 The client end to end, with no socket: `http_core`'s
@@ -89,12 +93,13 @@ memory. A real program passes a connector that dials the network instead.
 The second call shows a function that threw: `invoke` returns, with
 `function_error` set and the error payload intact.
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_raises, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_raises, assert_true
 from aws_core import AwsCredential, StaticCredsSource
 from aws_lambda.aws_lambda import LambdaClient, LambdaEndpointConfig, LambdaGetFunctionRequest, LambdaInvocationRequest
 from http_client.client import HttpClientConfig
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
+
 
 def _answer(status: Int, reason: String, body: String, headers: String) -> ScriptedStream:
     var text = (
@@ -107,10 +112,12 @@ def _answer(status: Int, reason: String, body: String, headers: String) -> Scrip
     raw.extend(Span(text.as_bytes()))
     return ScriptedStream.from_read_script(raw^)
 
+
 def _ran() raises -> ScriptedConnector:
     return ScriptedConnector.with_stream(
         _answer(200, "OK", '{"statusCode":200,"body":"ok"}', "X-Amz-Executed-Version: $LATEST\r\n")
     )
+
 
 def _threw() raises -> ScriptedConnector:
     return ScriptedConnector.with_stream(
@@ -122,6 +129,7 @@ def _threw() raises -> ScriptedConnector:
         )
     )
 
+
 def _not_found() raises -> ScriptedConnector:
     return ScriptedConnector.with_stream(
         _answer(
@@ -131,6 +139,7 @@ def _not_found() raises -> ScriptedConnector:
             "X-Amzn-Errortype: ResourceNotFoundException\r\n",
         )
     )
+
 
 def _lambda(mk: def () raises thin -> ScriptedConnector) raises -> LambdaClient[ScriptedConnector, StaticCredsSource]:
     # A custom endpoint: the scripted connector is plain HTTP and dials nothing.
@@ -144,6 +153,7 @@ def _lambda(mk: def () raises thin -> ScriptedConnector) raises -> LambdaClient[
         config^,
     )
 
+
 def _health_check() -> LambdaInvocationRequest:
     var input = LambdaInvocationRequest(String("jobs"))
     input.set_invocation_type(String("RequestResponse"))
@@ -152,19 +162,21 @@ def _health_check() -> LambdaInvocationRequest:
     input.set_payload(payload^)
     return input^
 
-var client = _lambda(_ran)
-var out = client.invoke(_health_check())
-assert_equal(out.status_code.value(), Int32(200))
-assert_equal(out.executed_version.value(), "$LATEST")
-assert_equal(String(unsafe_from_utf8=Span(out.payload.value())), '{"statusCode":200,"body":"ok"}')
-assert_true(not out.function_error)
 
-var failed = _lambda(_threw)
-var err = failed.invoke(_health_check())
-assert_equal(err.function_error.value(), "Unhandled")
-assert_equal(String(unsafe_from_utf8=Span(err.payload.value())), '{"errorMessage":"boom","errorType":"Error"}')
+def main() raises:
+    var client = _lambda(_ran)
+    var out = client.invoke(_health_check())
+    assert_equal(out.status_code.value(), Int32(200))
+    assert_equal(out.executed_version.value(), "$LATEST")
+    assert_equal(String(unsafe_from_utf8=Span(out.payload.value())), '{"statusCode":200,"body":"ok"}')
+    assert_true(not out.function_error)
 
-var missing = _lambda(_not_found)
-with assert_raises(contains="GetFunction failed: HTTP 404 ResourceNotFoundException Function not found: jobs"):
-    _ = missing.get_function(LambdaGetFunctionRequest(String("jobs")))
+    var failed = _lambda(_threw)
+    var err = failed.invoke(_health_check())
+    assert_equal(err.function_error.value(), "Unhandled")
+    assert_equal(String(unsafe_from_utf8=Span(err.payload.value())), '{"errorMessage":"boom","errorType":"Error"}')
+
+    var missing = _lambda(_not_found)
+    with assert_raises(contains="GetFunction failed: HTTP 404 ResourceNotFoundException Function not found: jobs"):
+        _ = missing.get_function(LambdaGetFunctionRequest(String("jobs")))
 ```

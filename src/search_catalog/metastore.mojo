@@ -794,7 +794,7 @@ def list_live_splits_across_shards_with_seq[
 
     Order is deterministic: discovered shards in LIST order, then the
     unsharded lineage."""
-    var union = List[ShardedLiveSplitEntry]()
+    var union_entries = List[ShardedLiveSplitEntry]()
 
     # A retired shard holds only seals and reaped stubs and never accepts
     # another publish, so it has nothing to contribute; skipping it keeps the
@@ -811,20 +811,20 @@ def list_live_splits_across_shards_with_seq[
             storage, lineage_prefix, shard_ids[i], index_name
         )
         for j in range(len(shard_entries)):
-            union.append(shard_entries[j].copy())
+            union_entries.append(shard_entries[j].copy())
 
     # An index created after sharding simply has no chunks here.
     var legacy_entries = _replay_shard_entries(
         storage, index_meta_prefix, String(""), index_name
     )
     for j in range(len(legacy_entries)):
-        union.append(legacy_entries[j].copy())
+        union_entries.append(legacy_entries[j].copy())
 
-    var skip = _collect_merge_input_uuids_sharded(union)
+    var skip = _collect_merge_input_uuids_sharded(union_entries)
     var out = List[ShardedLiveSplitEntry]()
-    for i in range(len(union)):
-        if not _uuid_in_flat(skip, union[i].summary.split_uuid):
-            out.append(union[i].copy())
+    for i in range(len(union_entries)):
+        if not _uuid_in_flat(skip, union_entries[i].summary.split_uuid):
+            out.append(union_entries[i].copy())
     return out^
 
 

@@ -22,9 +22,16 @@
 # 206's Content-Range and hold it against the range asked for.
 #
 # Connectors: TlsConnector, and SchemeConnector (plaintext or TLS, fixed
-# when it is made) with its production form KernelSchemeConnector.
+# when it is made) with its production form KernelSchemeConnector;
+# ClientTlsConnector (a given trust, a client certificate read again before
+# each request), JudgedAddressConnector (dial an address already judged under
+# the URL's name), AddressGuard (refuse an address class before connect) and
+# UnixConnector (HTTP over a Unix-domain socket).
+#
+# Retry-After: retry_after_seconds reads a response's wait in whole seconds.
 # =============================================================================
 
+from .address_class import AddressClass, AddressGuard, classify_address
 from .auth import (
     AuthProvider,
     BearerTokenProvider,
@@ -40,6 +47,12 @@ from .body_frame import (
     BODY_FRAME_KIND_TRAILERS,
     BodyFrame,
     body_frame_kind_name,
+)
+from .body_pieces import (
+    BODY_PIECES_NO_TOTAL_CAP,
+    BodyPiece,
+    BodyPieceReader,
+    BodyPieceWindow,
 )
 from .response_body import (
     BufferedResponseBody,
@@ -72,6 +85,9 @@ from .session_cache import (
     SessionCache,
 )
 from .tls_connector import TlsClientStream, TlsConnector
+from .client_tls import ClientIdentity, ClientTlsConnector, TlsTrust
+from .judged_address import JudgedAddressConnector
+from .unix_connector import UnixConnector, UnixIoStream
 from .scheme_connector import (
     KernelSchemeConnector,
     SchemeConnector,
@@ -205,6 +221,7 @@ from .retry import (
     RetryPolicy,
     is_idempotent_method,
 )
+from .retry_after import parse_retry_after_seconds, retry_after_seconds
 from .service import (
     ClientRequest,
     HttpLayer,

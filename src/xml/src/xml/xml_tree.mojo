@@ -165,11 +165,14 @@ def _strip(s: StringSlice) -> String:
     return String(unsafe_from_utf8=b[lo:hi])
 
 
-def parse_xml(doc: StringSlice) raises -> XmlNode:
+def parse_xml(doc: StringSlice, skip_doctype: Bool = False) raises -> XmlNode:
     """Parse `doc` into a namespace-resolved tree. Raises on any input that
     is not a well-formed (XML 1.0) and namespace-well-formed document, and on
-    any DTD; see `xml_reader.mojo` for the list."""
-    var rd = XmlReader.from_string(doc)
+    any DTD; see `xml_reader.mojo` for the list. With `skip_doctype`, a
+    DOCTYPE with no internal subset (an Apple property list's) is stepped
+    over instead, as `XmlReader` does in that mode; no entity is expanded in
+    either mode."""
+    var rd = XmlReader.from_string(doc, skip_doctype)
     # An explicit stack of (node, ns-scope-marker). Mojo has no recursion-free
     # tree builder in stdlib, so we keep partially-built nodes in a stack and
     # attach each to its parent on the matching END.

@@ -7,14 +7,19 @@
 //! `npm install --ignore-scripts --engine-strict --prefer-online`, so npm resolves the platform package for this
 //! host from the main package's optionalDependencies and apache-arrow as its peer, as it does for a user.
 //!
-//! The registry serves a version some minutes after its publish. So before the install the registry is asked
-//! for every package of the set (`npm view <name>@<version> version --prefer-online`, in the set's order) every
-//! `delay_ms`, for at most `wait_ms` (10 minutes unless the cases give another bound), until each has
-//! answered with the set's version; a package that answered is not asked again. One that has not answered by
-//! then is refused, naming each such package and npm's last answer for it. With `delay_ms` 0 the registry is
-//! asked once. The install is then tried up to `attempts` times, `delay_ms` apart, `--prefer-online` so that an
-//! attempt asks the registry again rather than reading the answer an earlier one cached. Then, with no command
-//! between the install and the query:
+//! The registry serves a version some minutes after its publish, and it can list a version in the package's
+//! metadata minutes before the version's tarball answers: then npm, which skips an optional dependency it cannot
+//! download, installs the main package without its platform package. So before the install the registry is
+//! asked for every package of the set, in the set's order, every `delay_ms`, for at most `wait_ms` (10 minutes
+//! unless the cases give another bound) (`waitForRegistry`): first `npm view <name>@<version> version
+//! --prefer-online` until it answers with the set's version, then, from the same poll on,
+//! `npm pack <name>@<version> --dry-run` until it exits 0, which downloads the tarball as the install does and
+//! holds it to the registry's `dist.integrity`, and writes nothing. That download keeps its own npm cache
+//! (`<work>/registry-wait`), so the install downloads the tarball from the registry again. A package whose
+//! tarball answered is not asked again. One that has not by then is refused, naming each such package and npm's
+//! last answer for it. With `delay_ms` 0 the registry is asked once. The install is then tried up to `attempts`
+//! times, `delay_ms` apart, `--prefer-online` so that an attempt asks the registry again rather than reading the
+//! answer an earlier one cached. Then, with no command between the install and the query:
 //!  - package-lock.json holds the main package and at least one platform package of the set, each at the set's
 //!    version and with the set's integrity; it holds no other package of the scope and no package that has an
 //!    install script;
@@ -124,55 +129,82 @@ pub fn checkLock(a: Allocator, why: *[]const u8, set: set_mod.Set, text: []const
     if (platforms == 0) return refuse(a, why, "npm installed no platform package of the set for this host ({d} in the set)", .{set.packages.len - 1});
 }
 
-/// How npm answered a package the registry does not serve yet: for the refusal after the last poll.
-fn lastAnswer(a: Allocator, r: npm.Ran) Error![]const u8 {
+/// How npm answered a package the registry does not serve yet: for the refusal after the last poll. Two lines of
+/// stderr are kept, from its start when `from_start` (`npm pack`, whose error comes first and the path of its
+/// log last) or from its end (`npm view`).
+fn lastAnswer(a: Allocator, r: npm.Ran, from_start: bool) Error![]const u8 {
     const out = std.mem.trim(u8, r.stdout, " \t\r\n");
+    const err = if (from_start) try common.firstLines(a, r.stderr, 2) else try common.lastLines(a, r.stderr, 2);
     if (r.code) |c| {
-        if (c != 0) return try std.fmt.allocPrint(a, "exit status {d}: {s}", .{ c, try common.lastLines(a, r.stderr, 2) });
+        if (c != 0) return try std.fmt.allocPrint(a, "exit status {d}: {s}", .{ c, err });
         if (out.len == 0) return "no version";
         return try std.fmt.allocPrint(a, "\"{s}\"", .{out});
     }
-    return try std.fmt.allocPrint(a, "no exit status (a signal): {s}", .{try common.lastLines(a, r.stderr, 2)});
+    return try std.fmt.allocPrint(a, "no exit status (a signal): {s}", .{err});
 }
 
+/// Where a package of the set stands in the wait: not listed at the set's version yet, listed but its tarball
+/// not downloaded yet, or downloaded.
+const Stage = enum { unlisted, listed, served };
+
+/// The directory under the work directory whose npm cache the tarball downloads of the wait keep.
+const wait_dir = "registry-wait";
+
 /// Asks the registry for every package of `set` until each answers `npm view <name>@<version> version` with the
-/// set's version: every `opts.delay_ms`, at most `opts.wait_ms` in all (once when the delay is 0). Refused,
-/// naming each package not served and npm's last answer for it, when the bound is reached.
+/// set's version and then `npm pack <name>@<version> --dry-run` with exit status 0 (its tarball downloaded and
+/// held to the registry's integrity, with the npm cache of `<work>/registry-wait`, nothing written): every
+/// `opts.delay_ms`, at most `opts.wait_ms` in all (once when the delay is 0). Refused, naming each package not
+/// served and npm's last answer for it, when the bound is reached.
 pub fn waitForRegistry(a: Allocator, why: *[]const u8, runner: npm.Runner, opts: Options, set: set_mod.Set, log: *std.Io.Writer) !void {
     const polls: u64 = if (opts.delay_ms == 0) 1 else 1 + opts.wait_ms / opts.delay_ms;
-    const served = try a.alloc(bool, set.packages.len);
-    @memset(served, false);
+    const probe = npm.Tools{ .node = opts.tools.node, .npm = opts.tools.npm, .work = try std.fs.path.join(a, &.{ opts.tools.work, wait_dir }) };
+    try probe.prepare(a, why);
+    const stage = try a.alloc(Stage, set.packages.len);
+    @memset(stage, .unlisted);
     const last = try a.alloc([]const u8, set.packages.len);
     var poll: u64 = 1;
     while (true) : (poll += 1) {
         var missing = std.ArrayList([]const u8).empty;
+        var pending = std.ArrayList([]const u8).empty;
         for (set.packages, 0..) |p, i| {
-            if (served[i]) continue;
+            if (stage[i] == .served) continue;
             const spec = try std.fmt.allocPrint(a, "{s}@{s}", .{ p.name, p.version });
-            const argv = try opts.tools.argv(a, &.{ "view", spec, "version", "--prefer-online" });
-            const r = try npm.run(a, why, runner, try std.fmt.allocPrint(a, "asking the registry for {s}", .{spec}), argv, opts.tools.work);
-            if (r.code != null and r.code.? == 0 and std.mem.eql(u8, std.mem.trim(u8, r.stdout, " \t\r\n"), p.version)) {
-                served[i] = true;
+            if (stage[i] == .unlisted) {
+                const argv = try opts.tools.argv(a, &.{ "view", spec, "version", "--prefer-online" });
+                const r = try npm.run(a, why, runner, try std.fmt.allocPrint(a, "asking the registry for {s}", .{spec}), argv, opts.tools.work);
+                if (r.code == null or r.code.? != 0 or !std.mem.eql(u8, std.mem.trim(u8, r.stdout, " \t\r\n"), p.version)) {
+                    last[i] = try std.fmt.allocPrint(a, "npm view: {s}", .{try lastAnswer(a, r, false)});
+                    try missing.append(a, spec);
+                    try pending.append(a, spec);
+                    continue;
+                }
+                stage[i] = .listed;
+            }
+            const argv = try probe.argv(a, &.{ "pack", spec, "--dry-run" });
+            const r = try npm.run(a, why, runner, try std.fmt.allocPrint(a, "downloading the tarball of {s}", .{spec}), argv, probe.work);
+            if (r.code != null and r.code.? == 0) {
+                stage[i] = .served;
                 continue;
             }
-            last[i] = try lastAnswer(a, r);
+            last[i] = try std.fmt.allocPrint(a, "npm pack --dry-run: {s}", .{try lastAnswer(a, r, true)});
             try missing.append(a, spec);
+            try pending.append(a, try std.fmt.allocPrint(a, "the tarball of {s}", .{spec}));
         }
         if (missing.items.len == 0) {
-            try log.print("npm_smoke: the registry serves every package of the set at {s} (poll {d})\n", .{ set.version, poll });
+            try log.print("npm_smoke: the registry serves every package of the set at {s}, each tarball too (poll {d})\n", .{ set.version, poll });
             try log.flush();
             return;
         }
         if (poll >= polls) {
             var answers = std.ArrayList([]const u8).empty;
             for (set.packages, 0..) |p, i| {
-                if (!served[i]) try answers.append(a, try std.fmt.allocPrint(a, "{s}@{s}: {s}", .{ p.name, p.version, last[i] }));
+                if (stage[i] != .served) try answers.append(a, try std.fmt.allocPrint(a, "{s}@{s}: {s}", .{ p.name, p.version, last[i] }));
             }
-            return refuse(a, why, "the registry did not serve {s} after a wait of {d} s (polls: {d}, {d} s apart); npm view's last answers: {s}", .{
+            return refuse(a, why, "the registry did not serve {s} after a wait of {d} s (polls: {d}, {d} s apart); npm's last answers: {s}", .{
                 try std.mem.join(a, ", ", missing.items), (polls - 1) * opts.delay_ms / 1000, polls, opts.delay_ms / 1000, try std.mem.join(a, "; ", answers.items),
             });
         }
-        try log.print("npm_smoke: the registry does not serve {s} yet (poll {d} of {d}), asking again in {d} s\n", .{ try std.mem.join(a, ", ", missing.items), poll, polls, opts.delay_ms / 1000 });
+        try log.print("npm_smoke: the registry does not serve {s} yet (poll {d} of {d}), asking again in {d} s\n", .{ try std.mem.join(a, ", ", pending.items), poll, polls, opts.delay_ms / 1000 });
         try log.flush();
         opts.pause.wait(opts.delay_ms);
     }

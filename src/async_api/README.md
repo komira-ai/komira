@@ -27,29 +27,31 @@ The package root re-exports nothing; import each name from its module:
 Cancellation flows down a token tree, never up. The first reason given wins,
 and the never-cancelled token ignores `cancel`:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from async_api.token import CancellationToken
 
-var root = CancellationToken.new()
-var child = root.child()
-var shared = root.clone()  # the same token, a second owner
 
-var leaf = child.child()
-leaf.cancel("leaf done")
-assert_true(leaf.is_cancelled())
-assert_false(child.is_cancelled())  # not upward
+def main() raises:
+    var root = CancellationToken.new()
+    var child = root.child()
+    var shared = root.clone()  # the same token, a second owner
 
-root.cancel("deadline")
-root.cancel("ignored")  # idempotent: the first reason stays
-assert_true(shared.is_cancelled())
-assert_true(child.is_cancelled())  # downward
-assert_equal(child.reason(), "deadline")
-assert_equal(leaf.reason(), "deadline")  # the outermost reason wins
+    var leaf = child.child()
+    leaf.cancel("leaf done")
+    assert_true(leaf.is_cancelled())
+    assert_false(child.is_cancelled())  # not upward
 
-var never = CancellationToken.never()
-never.cancel("no effect")
-assert_false(never.is_cancelled())
+    root.cancel("deadline")
+    root.cancel("ignored")  # idempotent: the first reason stays
+    assert_true(shared.is_cancelled())
+    assert_true(child.is_cancelled())  # downward
+    assert_equal(child.reason(), "deadline")
+    assert_equal(leaf.reason(), "deadline")  # the outermost reason wins
+
+    var never = CancellationToken.never()
+    never.cancel("no effect")
+    assert_false(never.is_cancelled())
 ```
 
 A shared-payload fork-join: each chunk squares its own slice of the input into
@@ -58,8 +60,8 @@ inline on the calling thread; a pooled dispatcher (one implementing
 `ParallelDispatch`) runs the same work across its workers. Outside any
 dispatch the pool depth is zero:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
 ```mojo module
+from std.testing import assert_equal
 from async_api.fork_join_shared import fork_join_pool_depth, fork_join_shared
 from async_api.parallel_dispatch import NoDispatch
 from async_api.shared_chunk_work import SharedChunkWork

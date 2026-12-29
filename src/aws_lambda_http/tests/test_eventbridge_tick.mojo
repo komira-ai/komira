@@ -305,14 +305,14 @@ def _must_raise_tick_naming(
             + needle
             + String("'")
         )
-    if text.find(needle) == -1:
+    if needle not in text:
         raise Error(
             String("the refusal did not name '")
             + needle
             + String("'; it said: ")
             + text
         )
-    if text.find(forbidden) != -1:
+    if forbidden in text:
         raise Error(
             String("the refusal named '")
             + forbidden
@@ -869,11 +869,10 @@ def test_a_1_0_event_reports_the_APIGW_refusal_and_not_the_TICK_one() raises:
 
     # The API Gateway arm's own refusal, naming the FORMAT.
     assert_true(
-        transport.last_error.find(String("unsupported payload format version"))
-        != -1
+        String("unsupported payload format version") in transport.last_error
     )
     # ⛔ And NOT the tick arm's. A fallback reader reports this one.
-    assert_equal(transport.last_error.find(String("eventbridge-tick")), -1)
+    assert_true(String("eventbridge-tick") not in transport.last_error)
 
 
 def test_an_unconvertible_payload_reaches_the_ERROR_channel_not_a_500() raises:

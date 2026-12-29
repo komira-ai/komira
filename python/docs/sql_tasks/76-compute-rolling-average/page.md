@@ -2,98 +2,13 @@
 
 Average over a window of rows: `avg(sales) OVER (ORDER BY day_no ROWS BETWEEN 2 PRECEDING AND CURRENT ROW)` is the mean of each row and the two rows before it.
 
-<!-- include example.sql -->
-```sql
--- The input file, made by COPY over a query of literal rows: sales per day.
-COPY (
-  SELECT 1 AS day_no, 10 AS sales
-  UNION ALL SELECT 2, 20
-  UNION ALL SELECT 3, 60
-  UNION ALL SELECT 4, 40
-  UNION ALL SELECT 5, 50
-) TO 'sales.csv' (FORMAT csv, HEADER true);
-
--- avg over the row and the two before it, in day order: the first rows
--- average over the rows there are. The average is a DOUBLE, so the inner
--- query keeps it in whole tenths, and the outer one writes the tenths as
--- text with a point before the last digit.
-SELECT day_no, sales,
-  concat(CAST(tenths // 10 AS VARCHAR), '.', CAST(tenths % 10 AS VARCHAR)) AS avg3
-FROM (
-  SELECT day_no, sales,
-    CAST(round(avg(sales) OVER (ORDER BY day_no
-      ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) * 10) AS BIGINT) AS tenths
-  FROM read_csv('sales.csv')
-) AS rolled
-ORDER BY day_no;
-
--- count over the same window says how many rows each average read: keep
--- the rows whose window is full to average over exactly three days.
-SELECT day_no, n,
-  concat(CAST(tenths // 10 AS VARCHAR), '.', CAST(tenths % 10 AS VARCHAR)) AS avg3
-FROM (
-  SELECT day_no,
-    count(sales) OVER (ORDER BY day_no ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS n,
-    CAST(round(avg(sales) OVER (ORDER BY day_no
-      ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) * 10) AS BIGINT) AS tenths
-  FROM read_csv('sales.csv')
-) AS rolled
-WHERE n = 3
-ORDER BY day_no;
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-Count
-5
-day_no	sales	avg3
-1	10	10.0
-2	20	15.0
-3	60	30.0
-4	40	40.0
-5	50	50.0
-day_no	n	avg3
-3	3	30.0
-4	3	40.0
-5	3	50.0
-```
+The statements are [example.sql](example.sql). komira's tests run them with `run_sql.py` against the built wheel and with `run_sql.ts` against the built npm package, and hold what each prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 To run the statements:
 
-1. Save them as `example.sql` in an empty folder.
-2. Python: run `pip install komira`, save the lines below as `run_sql.py` in that folder, and run `python run_sql.py` there.
-3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (the lines use top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save the lines below as `run_sql.ts`, and run `node run_sql.ts` there.
-
-<!-- include run_sql.py -->
-```python
-import komira
-
-with komira.Session() as s:
-    for statement in filter(str.strip, open("example.sql").read().split(";\n")):
-        table = s.sql(statement).to_arrow()
-        print("\t".join(table.column_names))
-        for row in table.to_pylist():
-            print("\t".join("NULL" if v is None else str(v) for v in row.values()))
-```
-
-<!-- include run_sql.ts -->
-```typescript
-import { readFileSync } from "node:fs";
-import { Session } from "@komira-ai/komira";
-
-const s = new Session();
-for (const statement of readFileSync("example.sql", "utf8").split(";\n").filter((q) => q.trim())) {
-  const table = await (await s.sql(statement)).toArrow();
-  const names = table.schema.fields.map((f) => f.name);
-  console.log(names.join("\t"));
-  for (const row of table) {
-    console.log(names.map((n) => { const v: unknown = row[n]; return v == null ? "NULL" : String(v); }).join("\t"));
-  }
-}
-s.close();
-```
+1. Save [example.sql](example.sql) in an empty folder.
+2. Python: run `pip install komira`, save [run_sql.py](../run_sql.py) in that folder, and run `python run_sql.py` there.
+3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (`run_sql.ts` uses top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save [run_sql.ts](../../../../node/docs/run_sql.ts) in that folder, and run `node run_sql.ts` there.
 
 ## Notes
 

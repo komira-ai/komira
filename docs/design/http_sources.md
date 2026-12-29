@@ -482,15 +482,15 @@ network, and rank 31's example already serves its files from a loopback server i
   - The page says, in its prose and in a comment in the program, that a real server is read the
     same way with its `https://` URL. The program uses `http://` only because the stand-in runs on
     the loopback address.
-  - Every line runs in the check. Nothing is `not-tested`.
+  - Every line runs in the check. No fence says `ignore`.
 - **Option B** (if the owner refuses). The same program over `https://`. The test authority's
   certificate and a leaf key for `127.0.0.1` are held as text in `example.py`, written to files in
   the directory it runs in, and passed with `ca_file=`. It runs in the check, but the page shows
   about sixty lines of PEM text that teach the reader nothing.
 - **Option C** (if the owner refuses B too). `example.py` runs option A's flow through
-  `register_parquet` on a local file. The page shows the `https://` form in a fence marked
-  `<!-- not-tested: reading a real https:// server needs the network, which the example runs
-  without -->`, and says so in its prose. This needs the owner's yes, because the page's main
+  `register_parquet` on a local file. The page shows the `https://` form in a fence whose info
+  string is `python ignore (reading a real https:// server needs the network, which the example
+  runs without)`, and says so in its prose. This needs the owner's yes, because the page's main
   answer would not run.
 
 **The catalogue.** Rank 95 (`read-csv-parquet-file-url`) is a `gap` with komira-ai/komira#2345.

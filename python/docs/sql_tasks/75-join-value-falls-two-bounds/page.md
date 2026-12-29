@@ -2,91 +2,13 @@
 
 Put the range in the join's `ON`: `JOIN read_csv('bands.csv') AS b ON r.reading BETWEEN b.lo AND b.hi` pairs each row with the row whose bounds contain its value.
 
-<!-- include example.sql -->
-```sql
--- The two input files, made by COPY over a query of literal rows.
-COPY (
-  SELECT 1 AS id, 5 AS reading
-  UNION ALL SELECT 2, 10
-  UNION ALL SELECT 3, 19
-  UNION ALL SELECT 4, 25
-  UNION ALL SELECT 5, 40
-) TO 'readings.csv' (FORMAT csv, HEADER true);
-
-COPY (
-  SELECT 'low' AS band, 0 AS lo, 9 AS hi
-  UNION ALL SELECT 'mid', 10, 19
-  UNION ALL SELECT 'high', 20, 29
-) TO 'bands.csv' (FORMAT csv, HEADER true);
-
--- A range join: ON takes a condition between the two tables, not only
--- an equality. BETWEEN includes both bounds. read_csv reads each file in
--- the query itself.
-SELECT r.id AS id, r.reading AS reading, b.band AS band
-FROM read_csv('readings.csv') AS r JOIN read_csv('bands.csv') AS b
-  ON r.reading BETWEEN b.lo AND b.hi
-ORDER BY r.id;
-
--- The same join with two comparisons: here the upper bound is excluded.
-SELECT r.id AS id, b.band AS band
-FROM read_csv('readings.csv') AS r JOIN read_csv('bands.csv') AS b
-  ON r.reading >= b.lo AND r.reading < b.hi
-ORDER BY r.id;
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-Count
-5
-Count
-3
-id	reading	band
-1	5	low
-2	10	mid
-3	19	mid
-4	25	high
-id	band
-1	low
-2	mid
-4	high
-```
+The statements are [example.sql](example.sql). komira's tests run them with `run_sql.py` against the built wheel and with `run_sql.ts` against the built npm package, and hold what each prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 To run the statements:
 
-1. Save them as `example.sql` in an empty folder.
-2. Python: run `pip install komira`, save the lines below as `run_sql.py` in that folder, and run `python run_sql.py` there.
-3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (the lines use top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save the lines below as `run_sql.ts`, and run `node run_sql.ts` there.
-
-<!-- include run_sql.py -->
-```python
-import komira
-
-with komira.Session() as s:
-    for statement in filter(str.strip, open("example.sql").read().split(";\n")):
-        table = s.sql(statement).to_arrow()
-        print("\t".join(table.column_names))
-        for row in table.to_pylist():
-            print("\t".join("NULL" if v is None else str(v) for v in row.values()))
-```
-
-<!-- include run_sql.ts -->
-```typescript
-import { readFileSync } from "node:fs";
-import { Session } from "@komira-ai/komira";
-
-const s = new Session();
-for (const statement of readFileSync("example.sql", "utf8").split(";\n").filter((q) => q.trim())) {
-  const table = await (await s.sql(statement)).toArrow();
-  const names = table.schema.fields.map((f) => f.name);
-  console.log(names.join("\t"));
-  for (const row of table) {
-    console.log(names.map((n) => { const v: unknown = row[n]; return v == null ? "NULL" : String(v); }).join("\t"));
-  }
-}
-s.close();
-```
+1. Save [example.sql](example.sql) in an empty folder.
+2. Python: run `pip install komira`, save [run_sql.py](../run_sql.py) in that folder, and run `python run_sql.py` there.
+3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (`run_sql.ts` uses top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save [run_sql.ts](../../../../node/docs/run_sql.ts) in that folder, and run `node run_sql.ts` there.
 
 ## Notes
 

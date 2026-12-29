@@ -1,0 +1,7 @@
+4 rows written
+[('order_id', 'BIGINT'), ('customer', 'VARCHAR'), ('amount', 'BIGINT')]
+(1, 'Ana', 120)
+(2, 'Bo', 40)
+(3, 'Ana', 75)
+(4, 'Cy', 200)
+[{'order_id': 1, 'customer': 'Ana', 'amount': 120}, {'order_id': 2, 'customer': 'Bo', 'amount': 40}, {'order_id': 3, 'customer': 'Ana', 'amount': 75}, {'order_id': 4, 'customer': 'Cy', 'amount': 200}]

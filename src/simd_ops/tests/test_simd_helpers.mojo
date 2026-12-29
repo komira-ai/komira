@@ -266,6 +266,32 @@ def test_min_max_scalar_vs_simd_parity() raises:
     ptr.free()
 
 
+def _check_min_max_extremes_in_tail[dtype: DType](n: Int) raises:
+    """`_simd_min_max` over `0, 1, ..., n - 2, -1000`: the maximum is the
+    element before the last and the minimum the last, so whatever the SIMD
+    width, both lie in the scalar tail, or the whole input is the tail."""
+    var ptr = alloc[Scalar[dtype]](n)
+    for k in range(n - 1):
+        ptr.store[width=1](k, Scalar[dtype](k))
+    ptr.store[width=1](n - 1, Scalar[dtype](-1000))
+    var res = _simd_min_max[dtype](ptr, n)
+    assert_equal(res[0], Scalar[dtype](-1000))
+    assert_equal(res[1], Scalar[dtype](n - 2))
+    ptr.free()
+
+
+def test_min_max_extremes_in_tail_every_length() raises:
+    """For every length from 2 to 64, int32 and int64: an input shorter than
+    one SIMD vector (no SIMD chunk at all) and inputs whose tail holds a new
+    minimum and a new maximum give the true (min, max). 64 elements cover
+    every SIMD width of these types on every supported target (up to
+    AVX-512), so the result does not depend on the CPU the test is compiled
+    for."""
+    for n in range(2, 65):
+        _check_min_max_extremes_in_tail[DType.int32](n)
+        _check_min_max_extremes_in_tail[DType.int64](n)
+
+
 # =============================================================================
 # Count-if tests
 # =============================================================================

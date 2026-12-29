@@ -61,6 +61,7 @@ from scalar_arithmetic.decimal_arith import (
     decimal_mul_result_ps_checked,
 )
 from plan_expr.literal_domain import int_literal_fits
+from plan_expr.timestamp_difference import timestamp_difference_field
 from plan_expr.udf_type_field import udf_type_to_field
 from plan_expr.expr import (
     Expr,
@@ -90,8 +91,10 @@ from plan_expr.expr import (
     EXPR_STRING_FN_N,
     EXPR_UDF_CALL,
     EXPR_UDF_APPLY,
+    EXPR_DATE_ADD,
     EXPR_EXTRACT,
     EXPR_JSON_EXTRACT,
+    _is_name_unit,
     _is_trunc_unit,
     string_fn_returns_int,
     string_fn_n_returns_int,
@@ -494,6 +497,10 @@ def walk_expr_column_refs[S: ExprNameSink](expr: Expr, mut sink: S):
         # PARQUET scan fails identically; a test that feeds an IN-MEMORY
         # source cannot see it, because that source prunes nothing.
         walk_expr_column_refs(expr.extract_child_ref(), sink)
+    elif expr.tag == EXPR_DATE_ADD:
+        # `d + INTERVAL '1' MONTH` / `d + 7`: the date carries every column
+        # ref; the months and days are plan-literals.
+        walk_expr_column_refs(expr.date_add_child_ref(), sink)
     # Unwalked tags are enumerated in the derived-facts block above and pinned
     # by a repository lint. There is no second copy to keep in sync — that is
     # the point of this module.
@@ -871,6 +878,12 @@ def walk_expr_field[P: ColRefFieldPolicy](
                 return Field(
                     "expr", ArrowType.INTERVAL_MONTH_DAY_NANO, True
                 )
+
+        # timestamp - timestamp of one unit (timestamp_difference.mojo).
+        if bop == BIN_SUB:
+            var duration = timestamp_difference_field(left_field, right_field)
+            if duration:
+                return duration.value().copy()
 
         # decimal {+,-,*,/} decimal — compute (p,s).
         if (
@@ -1318,12 +1331,14 @@ def walk_expr_field[P: ColRefFieldPolicy](
         # ★ The eval arm computes `extract(year from d)` and `date_trunc(...)`;
         # without this arm both would be typed `null`.
         #
-        # ⚠ THE RULE IS NOT RESTATED HERE, IT IS DELEGATED. `_is_trunc_unit`
-        # in `expr.mojo` is the SINGLE discriminator between the two
-        # families, and it is the same one `_eval_column_expr` branches on —
-        # copying the unit list into this file would be the very defect this
-        # module exists to delete.
+        # ⚠ THE RULE IS NOT RESTATED HERE, IT IS DELEGATED. `_is_name_unit`
+        # and `_is_trunc_unit` in `expr.mojo` are the discriminators between
+        # the three families, and they are the same ones `_eval_column_expr`
+        # branches on — copying the unit list into this file would be the
+        # very defect this module exists to delete.
         #
+        #   name units   -> STRING (`dayname` / `monthname`), nullable: a
+        #                   NULL value is a NULL name.
         #   trunc units  -> the CHILD's own temporal type. The eval arm
         #                   explicitly re-stamps `col_out.arrow_type` to
         #                   DATE32 / the source TIMESTAMP unit, so the
@@ -1347,6 +1362,8 @@ def walk_expr_field[P: ColRefFieldPolicy](
         #     RENAMED instead, exactly as the alias arm does, which also
         #     carries decimal (p,s), `_dict_index_type`, `_flags`, kv-metadata
         #     and nested children for free.
+        if _is_name_unit(expr.extract_unit()):
+            return Field("extract", ArrowType.STRING, True)
         if _is_trunc_unit(expr.extract_unit()):
             var trunc_child = walk_expr_field[P](
                 expr.extract_child_ref(), schema, missing
@@ -1354,6 +1371,12 @@ def walk_expr_field[P: ColRefFieldPolicy](
             trunc_child.name = String("date_trunc")
             return trunc_child^
         return Field("extract", ArrowType.INT64, True)
+
+    elif expr.tag == EXPR_DATE_ADD:
+        # A DATE moved by constant months and days is a DATE: the eval arm
+        # stamps its output DATE32 (the INTERVAL forms add a cast to
+        # TIMESTAMP above this node, which the EXPR_CAST arm types).
+        return Field("date_add", ArrowType.DATE32, True)
 
     elif expr.tag == EXPR_STRUCT_FIELD:
         var sf_parent = walk_expr_field[P](

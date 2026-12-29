@@ -1,8 +1,8 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
-import { ANONYMOUS, AwsKeys, KomiraError, Session, files, type Result } from "@komira-ai/komira";
+import { AwsKeys, KomiraError, col, files, lit, scanCsv, scanParquet, type Result } from "@komira-ai/komira";
 
 // Prints a result: a line of its column names, then a line per row, the
 // values separated by a tab.
@@ -15,11 +15,11 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
-
-// Two small Parquet files, made by COPY over a query of literal rows.
-await s.sql("COPY (SELECT 'east' AS region, 120 AS amount UNION ALL SELECT 'east', 45) TO 'east.parquet' (FORMAT parquet)");
-await s.sql("COPY (SELECT 'west' AS region, 80 AS amount UNION ALL SELECT 'west', 150) TO 'west.parquet' (FORMAT parquet)");
+// Two small Parquet files to serve.
+writeFileSync("orders.csv", "region,amount\neast,120\neast,45\nwest,80\nwest,150\n");
+const orders = scanCsv("orders.csv");
+await orders.filter(col("region").eq(lit("east"))).sinkParquet("east.parquet");
+await orders.filter(col("region").eq(lit("west"))).sinkParquet("west.parquet");
 
 // A stand-in for S3 on this machine, so the program runs with no account and
 // no network: it serves the two files by path, as an S3 emulator does.
@@ -61,19 +61,19 @@ const endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 const keys = new AwsKeys("sales-reader", { keyId: "AKIDEXAMPLE", secret: "stand-in-secret" });
 console.log(String(keys));
 
-// One object, or a glob of objects, under a SQL name.
-await s.addSqlBinding("east", files("s3://sales/2026/east.parquet", { credential: keys, region: "eu-west-1", endpoint }));
-await s.addSqlBinding("sales", files("s3://sales/2026/*.parquet", { credential: keys, region: "eu-west-1", endpoint }));
-await print(await s.sql("SELECT count(*) AS orders, sum(amount) AS total FROM east"));
-await print(await s.sql("SELECT region, sum(amount) AS total FROM sales GROUP BY region ORDER BY region"));
+// One object, or a glob of objects.
+const total = col("amount").sum().alias("total");
+const east = scanParquet(files("s3://sales/2026/east.parquet", { credential: keys, region: "eu-west-1", endpoint }));
+await print(await east.select(col("amount").count().alias("orders"), total).collect());
+const sales = scanParquet(files("s3://sales/2026/*.parquet", { credential: keys, region: "eu-west-1", endpoint }));
+await print(await sales.groupBy("region").agg(total).sort("region").collect());
 
-// What komira does not read yet is refused by name when you bind it.
+// What komira does not read yet is refused by name when you collect it.
 try {
-  await s.addSqlBinding("events", files("https://example.com/sales/2026.parquet", { credential: ANONYMOUS }));
+  await scanParquet("https://example.com/sales/2026.parquet").collect();
 } catch (e) {
   if (!(e instanceof KomiraError)) throw e;
   console.log(e.name, e.code);
 }
 
-s.close();
 server.close();

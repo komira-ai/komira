@@ -200,11 +200,16 @@ comptime EXPR_JSON_EXTRACT: UInt8 = 19
 #     sub-day field).
 #   - EXTRACT_TRUNC_* -> same type as input (DATE32 / TIMESTAMP_*),
 #     value rounded down to the period start.
+#   - EXTRACT_DAYNAME / EXTRACT_MONTHNAME -> the English name of the
+#     value's weekday ('Sunday' .. 'Saturday') or month ('January' ..
+#     'December'), DuckDB's `dayname` / `monthname`.
 #
 # Output type:
-#   * Field extracts (year/month/day/hour/...) -> INT32 Column.
+#   * Field extracts (year/month/day/hour/...) -> INT64 Column.
 #   * date_trunc(DATE32, *) -> DATE32 Column.
 #   * date_trunc(TIMESTAMP_*, *) -> same TIMESTAMP_* unit.
+#   * dayname / monthname -> STRING (Utf8) Column; a NULL value is a NULL
+#     name.
 comptime EXPR_EXTRACT: UInt8 = 20
 
 # Scalar floating-point math
@@ -367,6 +372,22 @@ comptime EXPR_UDF_APPLY: UInt8 = 27
 # space is held to this tag by the walker-arms test and the tag count.
 comptime EXPR_ROUND_DIGITS: UInt8 = 28
 
+# A DATE shifted by a constant calendar amount: `{months, days, child}`.
+# `child` evaluates to a DATE32 column; the node answers DATE32, the date
+# `months` calendar months and then `days` days on (either may be negative).
+# Adding months keeps the day of the month and clamps it to the last day of
+# the target month (2024-01-31 + 1 month = 2024-02-29, 2024-02-29 - 12
+# months = 2023-02-28), as PostgreSQL and DuckDB do. A NULL date answers
+# NULL; a result outside the 32-bit day range of DATE32 is refused by name
+# by the evaluator.
+#
+# The SQL binder lowers `d + n` (integer n) to `{0, n, d}` and
+# `d +/- INTERVAL` / `date_add(d, INTERVAL)` to `{months, days, d}` under a
+# cast to TIMESTAMP, which is the type DuckDB answers for a DATE plus an
+# INTERVAL. The pair is a plan constant, never a column: the plan has no
+# INTERVAL value.
+comptime EXPR_DATE_ADD: UInt8 = 29
+
 
 
 # =============================================================================
@@ -387,7 +408,7 @@ comptime EXPR_ROUND_DIGITS: UInt8 = 28
 # Adding an `EXPR_*` constant above means bumping the count and adding one arm
 # below.
 
-comptime EXPR_TAG_COUNT: Int = 29
+comptime EXPR_TAG_COUNT: Int = 30
 """One past the highest `EXPR_*` tag id.
 
 Every `EXPR_*` constant is declared in this file, so this covers the whole
@@ -489,6 +510,9 @@ def _write_expr_tag_name[W: Writer](mut writer: W, tag: UInt8):
         return
     if tag == EXPR_ROUND_DIGITS:
         writer.write(String("EXPR_ROUND_DIGITS"))
+        return
+    if tag == EXPR_DATE_ADD:
+        writer.write(String("EXPR_DATE_ADD"))
         return
     writer.write(String("tag#") + String(Int(tag)))
     return
@@ -594,33 +618,26 @@ comptime EXTRACT_SECOND: UInt8 = 6
 
 # -- the DAY-INDEX family ------------
 #
-# ⚠ THESE MUST STAY BELOW 16 AND THE REASON IS `_is_trunc_unit`, NOT TIDINESS.
-# The whole engine discriminates "field extract" from "date_trunc" with the
-# single predicate `unit >= EXTRACT_TRUNC_YEAR` below — one function, delegated
-# by `expr_walk` (and by the column evaluator and the row-mode walkers, which
-# are not in this tree) rather than restated (see `expr_walk.mojo`'s EXTRACT
-# arm, which says so). A new FIELD unit numbered above 25 would be typed as a
-# date_trunc by every one of them: DECLARED as the child's temporal type over an
-# INT64 buffer. The 7..15 run was left free for exactly this, and 15 is
-# deliberately still free — `test_an_extract_unit_in_the_sparse_hole_is_refused`
-# needs a value BETWEEN the two declared runs, because a codec that
-# RANGE-CHECKED instead of consulting the vocabulary would accept it.
+# ⚠ THE FAMILIES ARE TOLD APART BY `_is_trunc_unit` AND `_is_name_unit`, NOT
+# BY TIDINESS. The whole engine discriminates "field extract" from
+# "date_trunc" from "calendar name" with those two predicates below — delegated
+# by `expr_walk` and by the column evaluator rather than restated (see
+# `expr_walk.mojo`'s EXTRACT arm, which says so). `_is_trunc_unit` is the
+# BOUNDED run 16..25: a unit outside it is never typed as its child's
+# temporal type.
 #
-# ⚠ THE FIELD RUN IS 0..14 AND **15 IS THE ONLY HOLE LEFT**.
-# The next temporal field unit (`era` / `decade` / `century` / `millennium`
-# / `epoch` / `julian` / `nanosecond` / `timezone_hour` / `timezone_minute`
-# are all real DuckDB parts with no unit here) cannot simply take 16+:
-# that is the truncation run and `_is_trunc_unit` is an OPEN-ENDED `>= 16`.
-# Extending the field family past 15 means turning that predicate into a
-# BOUNDED range (`16..25`) first — one edit, in one place, because every
-# consumer delegates to it — and then the hole test has to move above the
-# whole space, where it stops discriminating a range check from a
-# vocabulary lookup. That is a decision, not a mechanical step.
+# ⚠ THE FIELD RUN IS 0..14, THE TRUNCATION RUN 16..25, THE NAME RUN 26..27,
+# AND **15 IS A HOLE ON PURPOSE**. `test_an_extract_unit_in_the_sparse_hole_is_refused`
+# needs a value BETWEEN two declared runs, because a codec that RANGE-CHECKED
+# instead of consulting the vocabulary would accept it. A new unit takes the
+# next number above the name run, with its own predicate if its output type
+# is not INT64.
 #
-# ⚠ EVERY MEMBER RETURNS BIGINT AND NONE OF THEM IS A "SMALL" INT. Measured on
-# DuckDB v1.5.3: `typeof(dayofweek(DATE '2026-09-13'))` = BIGINT. `walk_expr_field`
-# types the whole non-trunc family INT64 in one line, so a new field unit needs
-# no type arm — which is only true while every member IS an INT64.
+# ⚠ EVERY FIELD MEMBER RETURNS BIGINT AND NONE OF THEM IS A "SMALL" INT.
+# Measured on DuckDB v1.5.3: `typeof(dayofweek(DATE '2026-09-13'))` = BIGINT.
+# `walk_expr_field` types the whole field family INT64 in one line, so a new
+# field unit needs no type arm — which is only true while every member IS an
+# INT64. The name run is the one that is not, and has its own arm.
 #
 # ⛔ `dayofweek` AND `isodow` ARE TWO UNITS, NOT ONE WITH AN OFFSET, AND SUNDAY
 # IS THE ONLY WITNESS. MEASURED v1.5.3: `dayofweek` is Sunday=**0**, Monday=1 …
@@ -666,8 +683,8 @@ comptime EXTRACT_YEARWEEK: UInt8 = 12
 comptime EXTRACT_MILLISECOND: UInt8 = 13
 comptime EXTRACT_MICROSECOND: UInt8 = 14
 
-# date_trunc units.  Encoded in a separate sub-range so the eval-arm
-# can branch on (unit >= EXTRACT_TRUNC_YEAR) for the trunc family.
+# date_trunc units.  Encoded in a separate sub-range (16..25) so the
+# eval-arm can branch on `_is_trunc_unit` for the trunc family.
 comptime EXTRACT_TRUNC_YEAR: UInt8 = 16
 comptime EXTRACT_TRUNC_QUARTER: UInt8 = 17
 comptime EXTRACT_TRUNC_MONTH: UInt8 = 18
@@ -679,10 +696,28 @@ comptime EXTRACT_TRUNC_SECOND: UInt8 = 23
 comptime EXTRACT_TRUNC_MILLISECOND: UInt8 = 24
 comptime EXTRACT_TRUNC_MICROSECOND: UInt8 = 25
 
+# -- the CALENDAR NAME family --------
+#
+# DuckDB's `dayname(x)` and `monthname(x)`
+# (https://duckdb.org/docs/stable/sql/functions/date and
+# https://duckdb.org/docs/stable/sql/functions/timestamp): a DATE or a
+# TIMESTAMP in, a VARCHAR out, the English name whatever the locale. A
+# timestamp names the day and month of its date (`dayname(TIMESTAMP
+# '2028-02-29 23:59:59.999999')` = 'Tuesday'), and NULL in is NULL out.
+comptime EXTRACT_DAYNAME: UInt8 = 26
+comptime EXTRACT_MONTHNAME: UInt8 = 27
+
 @always_inline
 def _is_trunc_unit(unit: UInt8) -> Bool:
-    """True if `unit` is an EXTRACT_TRUNC_* (date_trunc family)."""
-    return unit >= EXTRACT_TRUNC_YEAR
+    """True if `unit` is an EXTRACT_TRUNC_* (date_trunc family, 16..25)."""
+    return unit >= EXTRACT_TRUNC_YEAR and unit <= EXTRACT_TRUNC_MICROSECOND
+
+
+@always_inline
+def _is_name_unit(unit: UInt8) -> Bool:
+    """True if `unit` is EXTRACT_DAYNAME or EXTRACT_MONTHNAME: an extract
+    whose output is a STRING column, not an INT64 one."""
+    return unit == EXTRACT_DAYNAME or unit == EXTRACT_MONTHNAME
 
 
 comptime REGEXP_LIKE: UInt8 = 0           # Bool — `regexp_like` / `regexp_matches` / `~`
@@ -2398,6 +2433,28 @@ struct RoundDigitsData(Movable):
         pass
 
 
+struct DateAddData(Movable):
+    """Payload for `EXPR_DATE_ADD` (tag 29): the DATE32 `child` shifted by
+    `months` calendar months (the day clamped to the month's end) and then by
+    `days` days. Constructed via `Expr.date_add(months, days, child)`."""
+
+    var child: OwnedPointer[Expr]
+    var months: Int32
+    var days: Int32
+
+    def __init__(out self, var child: Expr, months: Int32, days: Int32):
+        self.child = OwnedPointer(child^)
+        self.months = months
+        self.days = days
+
+    def copy(self) -> Self:
+        return Self(self.child[].copy(), self.months, self.days)
+
+    # PORT(1.0.0): explicit destructor, as on `ExtractData`.
+    def __deinit__(deinit self):
+        pass
+
+
 
 # THE STRING-SIMILARITY family. Three ops, three SQL
 # names, all Utf8 x Utf8 -> **FLOAT64**.
@@ -2969,6 +3026,9 @@ struct Expr(Movable, Writable):
     var _udf_apply: Optional[UdfApplyData]
     # Rounding to a digit count. Populated when tag == EXPR_ROUND_DIGITS.
     var _round_digits: Optional[RoundDigitsData]
+    # A DATE shifted by constant months and days. Populated when
+    # tag == EXPR_DATE_ADD.
+    var _date_add: Optional[DateAddData]
 
     # --- Private constructor (all fields) ---
 
@@ -3002,6 +3062,7 @@ struct Expr(Movable, Writable):
         self._string_fn_n = None
         self._udf_apply = None
         self._round_digits = None
+        self._date_add = None
 
     def copy(self) -> Self:
         """Deep copy of the expression tree.
@@ -3070,6 +3131,8 @@ struct Expr(Movable, Writable):
             e._udf_apply = self._udf_apply.value().copy()
         elif self.tag == EXPR_ROUND_DIGITS:
             e._round_digits = self._round_digits.value().copy()
+        elif self.tag == EXPR_DATE_ADD:
+            e._date_add = self._date_add.value().copy()
         # else: unknown tag — return placeholder Expr(tag) as-is.
         return e^
 
@@ -3646,8 +3709,8 @@ struct Expr(Movable, Writable):
     def extract(unit: UInt8, var child: Expr) -> Expr:
         """Create an `EXPR_EXTRACT` node carrying a temporal field selector.
 
-        `unit` is one of the `EXTRACT_*` (field) or `EXTRACT_TRUNC_*`
-        (date_trunc family) constants.  `child` must evaluate to a
+        `unit` is one of the `EXTRACT_*` (field or calendar name) or
+        `EXTRACT_TRUNC_*` (date_trunc family) constants.  `child` must evaluate to a
         DATE32 or TIMESTAMP_* Column at eval time.
         """
         var e = Expr(EXPR_EXTRACT)
@@ -4268,6 +4331,40 @@ struct Expr(Movable, Writable):
     ) -> ref [origin_of(self._round_digits.value().child[])] Expr:
         """The rounded operand. Requires tag == EXPR_ROUND_DIGITS."""
         return self._round_digits.value().child[]
+
+    # -- a DATE shifted by constant months and days (EXPR_DATE_ADD) --------
+
+    @staticmethod
+    @always_inline
+    def date_add(months: Int32, days: Int32, var child: Expr) -> Expr:
+        """Create an `EXPR_DATE_ADD` node: the DATE32 `child` moved
+        `months` calendar months (the day clamped to the end of the target
+        month) and then `days` days. Answers DATE32."""
+        var e = Expr(EXPR_DATE_ADD)
+        e._date_add = DateAddData(child^, months, days)
+        return e^
+
+    @always_inline
+    def is_date_add(self) -> Bool:
+        """True if tag == EXPR_DATE_ADD."""
+        return self.tag == EXPR_DATE_ADD
+
+    @always_inline
+    def date_add_child_ref(self) -> ref [origin_of(self._date_add.value().child[])] Expr:
+        """The DATE32 operand. Requires tag == EXPR_DATE_ADD."""
+        return self._date_add.value().child[]
+
+    @always_inline
+    def date_add_months(self) -> Int32:
+        """The calendar months added (negative to go back). Requires
+        tag == EXPR_DATE_ADD."""
+        return self._date_add.value().months
+
+    @always_inline
+    def date_add_days(self) -> Int32:
+        """The days added after the months (negative to go back). Requires
+        tag == EXPR_DATE_ADD."""
+        return self._date_add.value().days
 
     @staticmethod
     @always_inline
@@ -5381,6 +5478,15 @@ struct Expr(Movable, Writable):
             for i in range(len(ua.args)):
                 writer.write(", ")
                 ua.args[i].write_to(writer)
+            writer.write(")")
+        elif self.tag == EXPR_DATE_ADD:
+            # ⛔ PLAN IDENTITY: both constants and the child, so that two
+            # shifts by different amounts never share a compiled plan.
+            ref da = self._date_add.value()
+            writer.write(
+                "DateAdd(months=", Int(da.months), ", days=", Int(da.days), ", "
+            )
+            da.child[].write_to(writer)
             writer.write(")")
         elif self.tag == EXPR_MATH_FN2:
             ref mf2 = self._math_fn2.value()

@@ -66,7 +66,7 @@ def _field(op: UInt8, col: String, digits: Int) raises -> Field:
 
 def test_tag_value_count_and_name() raises:
     assert_equal(Int(EXPR_ROUND_DIGITS), 28)
-    assert_equal(EXPR_TAG_COUNT, 29)
+    assert_equal(EXPR_TAG_COUNT, 30)
     assert_equal(expr_tag_name(EXPR_ROUND_DIGITS), "EXPR_ROUND_DIGITS")
     assert_equal(RDG_OP_COUNT, 3)
 

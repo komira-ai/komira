@@ -1,4 +1,5 @@
-"""`Session.add_sql_binding` on a library older than ABI 1.10, the stand-in
+"""`Session.add_sql_binding` and the frame readers' `komira.files` sources on
+a library older than ABI 1.10 and ABI 1.15, the stand-in
 of ABI 1.2 (fake_libkomira.c), whose fake store records every credential
 call:
 
@@ -6,6 +7,9 @@ call:
 - `add_sql_binding` raises `KomiraError` naming the call and the version it
   needs, and seals nothing: the fake store records no call, so a library that
   cannot bind never receives the source's secret;
+- `komira.read_parquet` and `komira.pl.scan_parquet` of a `komira.files`
+  source raise `KomiraError` naming `komira_bound_source` and ABI 1.15, and
+  seal nothing, in the same way;
 - the session answers the next call: `_seal_credential` still seals there.
 
     test_sql_binding_minor.py --lib-dir <dir> --runtime-dir <dir>
@@ -18,6 +22,7 @@ import os
 import sys
 
 import komira
+import komira.pl as kpl
 from komira import AwsKeys, KomiraError, _native, files
 
 
@@ -52,6 +57,15 @@ def main(args):
         else:
             raise AssertionError("add_sql_binding on ABI 1.2 raised nothing")
         assert take(native.path) == []
+        want = "komira_bound_source needs libkomira ABI version 1.15; the library at {} is 1.2".format(native.path)
+        for read in (komira.read_parquet, kpl.scan_parquet):
+            try:
+                read(source, session=s)
+            except KomiraError as e:
+                assert type(e) is KomiraError and str(e) == want and e.status is None, repr(e)
+            else:
+                raise AssertionError("a frame read of a files source on ABI 1.2 raised nothing")
+            assert take(native.path) == []
         s._seal_credential(keys)
         assert [line.split(" ")[0] for line in take(native.path)] == ["add", "set", "set", "seal"]
     print("sql_binding_minor: refused on libkomira {} before any seal".format(komira.abi_version()))

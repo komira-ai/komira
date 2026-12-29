@@ -437,6 +437,30 @@ scenario [`analysis_refusals_proto`](../selftest/analysis_refusals_proto.zig)).
 `db`, and a declared `outs` file the plugin does not write (a `.proto`
 without a table) fails the generation (`tasks_db_wrong_outs`).
 
+What a repository using komira needs of `mojo_proto_library` is in subpackages
+of `functional/proto`, each library welded to its test and each `gen_check`
+reading what was generated, all built by the pull request check:
+[`module_names`](functional/proto/module_names/BUCK) (two `maintenance.proto`
+files in two directories, one package, a module each),
+[`messages_only`](functional/proto/messages_only/BUCK) (a file with a
+`service`, its messages and no client, on the message runtime alone) and
+[`cross_package`](functional/proto/cross_package/BUCK) (`srcs` of
+[`vendored`](functional/proto/vendored/BUCK) under `strip_import_prefix`, one
+of them imported by its stripped path). The `module_names` and
+`strip_import_prefix` refusals
+([`negative/proto/module_names`](negative/proto/module_names/BUCK),
+[`negative/proto/strip_import_prefix`](negative/proto/strip_import_prefix/BUCK))
+are rows of [`analysis_refusals_proto`](../selftest/analysis_refusals_proto.zig),
+a self-test scenario in the same check. The same service file without
+`messages_only` ([`negative/proto/messages_only`](negative/proto/messages_only/BUCK))
+generates the client and imports `grpc`, which the check holds
+(`svc_full_proto_client` in the `messages_only` package); that it then fails
+to compile on `grpc` is [`red_builds_proto`](../selftest/red_builds_proto.zig),
+which compiles and so, like every red-build scenario, is not in the check. A
+consumer whose `toolchains//:rust` is its own, beside `komira_toolchains()`,
+analysing `toolchains//:mojo_proto`, protoc-gen-mojo and a
+`mojo_proto_library`, is [`consumer_cell`](../selftest/consumer_cell.zig).
+
 [`proto_fixture_check`](../mojo/README.md#wire-fixtures-proto_fixture_check):
 building [`functional/proto_fixture`](functional/proto_fixture/BUCK) is its
 self-test, so the pull-request check runs it, and with it the check's welded
@@ -1070,6 +1094,7 @@ With coverage, a library's conda package (what ships), not the library, waits fo
 ## 53. [Surface capability matrix](lint_tests.md#53-the-surface-capability-matrix)
 ## 54. [Hermetic Node.js: planted defects](../node/README.md#planted-defects) (self-test scenarios)
 ## 55. [The ABI golden and the C header](../mojo/README.md#the-abi-golden-and-the-c-header): (self-test scenario [`planted_red_builds_abi_golden`](../selftest/planted_red_builds_abi_golden.zig))
+## 56. [Where a program runs: runs_on and host](../mojo/README.md#where-a-program-runs-runs_on-and-host): [`functional/runs_on`](functional/runs_on/BUCK) builds in the pull request check (the table, the defines, the programs that print their setting, and the cases of [`negative/runs_on`](negative/runs_on/BUCK)); the refusals are self-test scenarios ([`analysis_refusals_mojo`](../selftest/analysis_refusals_mojo.zig), [`config_refusals`](../selftest/config_refusals.zig))
 
 ## 49. Assert level, defines and memory cap
 

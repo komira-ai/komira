@@ -2,64 +2,7 @@
 
 `lag(sales) OVER (ORDER BY t)` reads the previous row's value and `lead(sales) OVER (ORDER BY t)` the next one's, so `sales - lag(sales) OVER (ORDER BY t)` is the change from the previous row.
 
-<!-- include example.ts -->
-```typescript
-import { writeFileSync } from "node:fs";
-
-import { Session, type Result } from "@komira-ai/komira";
-
-// Daily sales, one row per step t.
-writeFileSync("sales.csv", "t,sales\n1,10\n2,13\n3,13\n4,9\n");
-
-// Prints a result: a line of its column names, then a line per row, the
-// values separated by a tab.
-async function print(result: Result): Promise<void> {
-  const table = await result.toArrow();
-  const names = table.schema.fields.map((f) => f.name);
-  console.log(names.join("\t"));
-  for (const row of table) {
-    console.log(names.map((n) => { const v: unknown = row[n]; return v == null ? "NULL" : String(v); }).join("\t"));
-  }
-}
-
-const s = new Session();
-
-// lag looks at the previous row in the window's order, lead at the next
-// one; both read NULL where there is no such row. The change from the
-// previous row is the value minus its lag.
-await print(await s.sql(
-  "SELECT t, sales, lag(sales) OVER (ORDER BY t) AS prev, lead(sales) OVER (ORDER BY t) AS nxt," +
-    " sales - lag(sales) OVER (ORDER BY t) AS change FROM read_csv('sales.csv') ORDER BY t",
-));
-
-// The change as a whole percent of the previous value (round() gives a
-// DOUBLE, which the cast makes an integer), and the direction as a word.
-await print(await s.sql(
-  "SELECT t, sales, CAST(round((sales - prev) * 100.0 / prev) AS BIGINT) AS pct," +
-    " CASE WHEN prev IS NULL THEN 'first' WHEN sales > prev THEN 'up'" +
-    " WHEN sales < prev THEN 'down' ELSE 'same' END AS direction" +
-    " FROM (SELECT t, sales, lag(sales) OVER (ORDER BY t) AS prev FROM read_csv('sales.csv')) AS steps" +
-    " ORDER BY t",
-));
-
-s.close();
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-t	sales	prev	nxt	change
-1	10	NULL	13	NULL
-2	13	10	13	3
-3	13	13	9	0
-4	9	13	NULL	-4
-t	sales	pct	direction
-1	10	NULL	first
-2	13	30	up
-3	13	0	same
-4	9	-31	down
-```
+The whole program is [example.ts](example.ts), and what it prints is [expected_output.txt](expected_output.txt): every change to komira runs the program and compares its output with that file byte for byte.
 
 ## Notes
 

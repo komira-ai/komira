@@ -2,87 +2,13 @@
 
 Count the rows with `count(*)`, take the first rows with `ORDER BY ... LIMIT n`, and read the column names from a `LIMIT 0` query over the file.
 
-<!-- include example.sql -->
-```sql
--- The input file, made by COPY over a query of literal rows. The last
--- fare is missing: NULLIF(0, 0) is an integer NULL, which COPY writes as
--- an empty field.
-COPY (
-  SELECT 1 AS id, 'Oslo' AS city, 3 AS km, 12 AS fare
-  UNION ALL SELECT 2, 'Lima', 8, 20
-  UNION ALL SELECT 3, 'Oslo', 5, 7
-  UNION ALL SELECT 4, 'Rome', 2, 30
-  UNION ALL SELECT 5, 'Lima', 11, NULLIF(0, 0)
-) TO 'trips.csv' (FORMAT csv, HEADER true);
-
--- The row count: count(*) counts the rows. read_csv reads the file in
--- the query itself.
-SELECT count(*) AS n FROM read_csv('trips.csv');
-
--- The first rows: ORDER BY with LIMIT. Without ORDER BY, LIMIT returns
--- some rows, not the first ones.
-SELECT * FROM read_csv('trips.csv') ORDER BY id LIMIT 2;
-
--- The columns: LIMIT 0 returns no rows, and the result still names the
--- columns of the file.
-SELECT * FROM read_csv('trips.csv') LIMIT 0;
-
--- count(column) counts the values that are not NULL, so it shows the
--- missing fare.
-SELECT count(*) AS rows_total, count(fare) AS fare_values
-FROM read_csv('trips.csv');
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-Count
-5
-n
-5
-id	city	km	fare
-1	Oslo	3	12
-2	Lima	8	20
-id	city	km	fare
-rows_total	fare_values
-5	4
-```
+The statements are [example.sql](example.sql). komira's tests run them with `run_sql.py` against the built wheel and with `run_sql.ts` against the built npm package, and hold what each prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 To run the statements:
 
-1. Save them as `example.sql` in an empty folder.
-2. Python: run `pip install komira`, save the lines below as `run_sql.py` in that folder, and run `python run_sql.py` there.
-3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (the lines use top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save the lines below as `run_sql.ts`, and run `node run_sql.ts` there.
-
-<!-- include run_sql.py -->
-```python
-import komira
-
-with komira.Session() as s:
-    for statement in filter(str.strip, open("example.sql").read().split(";\n")):
-        table = s.sql(statement).to_arrow()
-        print("\t".join(table.column_names))
-        for row in table.to_pylist():
-            print("\t".join("NULL" if v is None else str(v) for v in row.values()))
-```
-
-<!-- include run_sql.ts -->
-```typescript
-import { readFileSync } from "node:fs";
-import { Session } from "@komira-ai/komira";
-
-const s = new Session();
-for (const statement of readFileSync("example.sql", "utf8").split(";\n").filter((q) => q.trim())) {
-  const table = await (await s.sql(statement)).toArrow();
-  const names = table.schema.fields.map((f) => f.name);
-  console.log(names.join("\t"));
-  for (const row of table) {
-    console.log(names.map((n) => { const v: unknown = row[n]; return v == null ? "NULL" : String(v); }).join("\t"));
-  }
-}
-s.close();
-```
+1. Save [example.sql](example.sql) in an empty folder.
+2. Python: run `pip install komira`, save [run_sql.py](../run_sql.py) in that folder, and run `python run_sql.py` there.
+3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (`run_sql.ts` uses top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save [run_sql.ts](../../../../node/docs/run_sql.ts) in that folder, and run `node run_sql.ts` there.
 
 ## Notes
 

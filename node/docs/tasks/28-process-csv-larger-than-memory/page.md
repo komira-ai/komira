@@ -2,67 +2,7 @@
 
 Read the file in the query and put the filter and the aggregate there too, so that only the small answer reaches JavaScript; `new Session({ memoryLimit })` caps what a query may hold. Memory use on a file larger than memory was not measured here.
 
-<!-- include example.ts -->
-```typescript
-import { writeFileSync } from "node:fs";
-
-import { Session, type Result } from "@komira-ai/komira";
-
-// A stand-in for a big file: 5000 sales rows, id,city,amount.
-const cities = ["Oslo", "Lima", "Pune"];
-let text = "id,city,amount\n";
-for (let i = 1; i <= 5000; i++) {
-  text += `${i},${cities[i % 3]},${i % 50}\n`;
-}
-writeFileSync("sales.csv", text);
-
-// Prints a result: a line of its column names, then a line per row, the
-// values separated by a tab.
-async function print(result: Result): Promise<void> {
-  const table = await result.toArrow();
-  const names = table.schema.fields.map((f) => f.name);
-  console.log(names.join("\t"));
-  for (const row of table) {
-    console.log(names.map((n) => { const v: unknown = row[n]; return v == null ? "NULL" : String(v); }).join("\t"));
-  }
-}
-
-// memoryLimit caps the bytes the operators of one query may hold.
-const s = new Session({ memoryLimit: 256 * 1024 * 1024 });
-
-// Every query reads the file: the filter and the group-by run in the
-// engine, and only the small answer comes back.
-await print(await s.sql(
-  "SELECT city, count(*) AS n, sum(amount) AS total FROM read_csv('sales.csv')" +
-    " WHERE amount >= 10 GROUP BY city ORDER BY city",
-));
-
-// The answer's batches are handed over one at a time with for await.
-const big = await s.sql("SELECT id, amount FROM read_csv('sales.csv') WHERE amount >= 40");
-let rowsSeen = 0;
-let amountSum = 0;
-for await (const batch of big) {
-  rowsSeen += batch.numRows;
-  for (const row of batch) {
-    const v: unknown = row["amount"];
-    amountSum += Number(v);
-  }
-}
-console.log(rowsSeen, amountSum);
-
-s.close();
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-city	n	total
-Lima	1334	39353
-Oslo	1333	39330
-Pune	1333	39317
-1000 44500
-```
+The whole program is [example.ts](example.ts), and what it prints is [expected_output.txt](expected_output.txt): every change to komira runs the program and compares its output with that file byte for byte.
 
 ## Notes
 

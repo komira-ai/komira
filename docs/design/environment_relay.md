@@ -3,7 +3,9 @@
 Status: design. Stage 1 of section 10.4 (the move) is built as [`src/relay`](../../src/relay/). Of stage 2, the
 connect checks of section 4.3 except rows 10 and 11, the pending-handshake limit of row 0 and the JWKS refresh behind
 `keys_unavailable` in row 5, the signal frame, and the `publish`, `send`, `close` and `list` calls are built; bridges, the limits of section 8, `max_age`, pings and timeouts, the poller and the binary are not,
-nor are stages 3 and 4. "Today" means the WebSocket multiplexer as it exists in the private repository it was written in (section 2).
+nor are stages 3 and 4.
+The six calls of section 5.1 are built as [`src/relay_sdk`](../../src/relay_sdk/); its `bridge` gets `no_route` until the relay serves bridges.
+"Today" means the WebSocket multiplexer as it exists in the private repository it was written in (section 2).
 "Target" is what this document specifies. Statements marked *(inferred)* are reasoning, not facts read from code.
 Each limit in section 8 is a default that a flag can change, except where it says fixed.
 
@@ -320,10 +322,10 @@ struct Grant(Movable):                  # not Writable: the ticket must not reac
     def expires_at(self) -> Int64
     def subprotocols(self) -> List[String]   # ["komira-relay.v1", "ticket.<JWS>"]
 
-struct RelayClient[C: Connector]:
+struct RelayClient[C: Connector, T: TokenEndpointTransport, K: AuthClock]:
     def __init__(out self, *, relay_url: String, issuer_token_url: String, client_id: String,
-                 var assertion_signer: JwsSigner, var credentials: ClientCredentialSource[...],
-                 var http: HttpClient[C]) raises
+                 var assertion_signer: JwsSigner, var credentials: ClientCredentialSource[T],
+                 var http: HttpClient[C], var clock: K) raises
     def grant(mut self, shares: List[ShareId], subject_token: Optional[String] = None,
               max_age_s: Int = 7200) raises -> Grant
     def publish(mut self, share: ShareId, signal: Signal) raises -> Int
@@ -336,8 +338,14 @@ struct RelayClient[C: Connector]:
 A refusal raises an `Error` whose message is `relay: <code>`, with `<code>` from the table above, or
 `ticket_malformed`, or the OAuth `error` of a refused grant (`invalid_target`, `invalid_request`,
 `invalid_grant`, `invalid_client`). This follows the fixed-reason convention of `jose` and `http_auth`. The message never carries a token. The
-exact names of `BridgeOptions`, `CloseTarget`, `ConnFilter` and `ConnPage` are settled in the SDK's pull request.
-Their fields are the request fields above.
+names are `BridgeOptions` (optional `idle_timeout_s` and `max_age_s`, each sent only when set), `CloseTarget`
+(made by `CloseTarget.conn`, `.bridge`, `.sub` or `.share`, so it names exactly one), `ConnFilter` (optional
+`share` and `sub`) and `ConnPage` (`conns`, a list of `ConnRow`, and `next_page_token`). The clock `K` dates the
+service token and the grant's assertion. Beyond the codes above, the SDK raises `relay: bad_reply` for an answer
+that is not the relay's or the issuer's, `relay: no_service_token` when the token source raises, and
+`relay: unreachable` when a request gets no answer. A value made outside its grammar raises the relay's code for
+that field (`bad_share`, `bad_conn`, `bad_ticket_id`, `bad_bridge`, `bad_ref`, `bad_cursor`, and `bad_body` for a
+sub), and the constructor raises `bad_relay_url`, `bad_issuer_token_url` or `bad_client_id`.
 
 ## 6. The WebSocket: connect, signal frames, bridged frames, close codes
 

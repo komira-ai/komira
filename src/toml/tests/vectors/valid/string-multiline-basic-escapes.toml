@@ -1,0 +1,2 @@
+s = """tab\there
+newline\nhere \u00E9 \U0001F600 quote \" backslash \\"""

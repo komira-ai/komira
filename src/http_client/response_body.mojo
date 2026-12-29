@@ -807,7 +807,7 @@ struct RecvRingBody[S: IoStream](
         return rb^
 
     def set_max_body_bytes(mut self, n: Int):
-        """Override the default 100 MiB body cap. Used by tests."""
+        """Override the body cap; streaming readers and tests set their own."""
         self._max_body_bytes = n
 
     def set_scratch_size(mut self, n: Int):

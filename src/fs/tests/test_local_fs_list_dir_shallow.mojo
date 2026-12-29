@@ -37,7 +37,7 @@ comptime _Fs = LocalFs[NoopSink]
 def _sh(cmd: String) raises:
     var cmd_local = cmd
     var rc = external_call["system", Int32](
-        cmd_local.as_c_string_slice().unsafe_ptr()
+        cmd_local.as_c_string_span().ptr()
     )
     if Int(rc) != 0:
         raise Error("shell command failed rc=" + String(Int(rc)) + ": " + cmd)

@@ -15,10 +15,10 @@
 #   protocol     : rest-xml (restXml)
 #   model key    : s3/2006-03-01
 #   model sha256 : 429763d64912af5edae4c7a0f20a8ac3e6fecf734cde5fc465016bc8badcdef9
-#   operations   : AbortMultipartUpload, CompleteMultipartUpload, CopyObject, CreateMultipartUpload, DeleteObject, DeleteObjects, GetObject, HeadObject, ListBuckets, ListObjects, ListObjectsV2, PutObject, UploadPart
+#   operations   : AbortMultipartUpload, CompleteMultipartUpload, CopyObject, CreateMultipartUpload, DeleteObject, DeleteObjects, GetObject, HeadObject, ListBuckets, ListMultipartUploads, ListObjects, ListObjectsV2, ListParts, PutObject, UploadPart, UploadPartCopy
 #   endpoints    : ruleset sha256 088b99384d974eccad5ecc250caaf56faaefeb2effe2a1c8c731b87b9699b742
 #                  partitions sha256 0caf9dfe139339c47a64e10e61f7ae436e7fb1c94353a4f862b1409d17b3545c
-#   shapes       : 47 messages, 19 enums
+#   shapes       : 57 messages, 19 enums
 #   generator    : aws-client-gen version 15
 #   mode         : client
 #   customize    : s3 (botocore handlers.py: 200-with-<Error> as an
@@ -105,49 +105,60 @@ from ._parts.aws_s3_p02 import (
     S3CompleteMultipartUploadRequest, S3CompletedMultipartUpload, S3CompletedPart,
     S3CopyObjectOutput,
 )
-from ._parts.aws_s3_p03 import (
-    S3CopyObjectRequest, S3CopyObjectResult, S3CreateMultipartUploadOutput,
-)
+from ._parts.aws_s3_p03 import S3CopyObjectRequest, S3CopyObjectResult, S3CopyPartResult
 from ._parts.aws_s3_p04 import (
-    S3CreateMultipartUploadRequest, S3Delete, S3DeleteObjectOutput, S3DeleteObjectRequest,
-    S3DeleteObjectsOutput, S3DeleteObjectsRequest, S3DeletedObject, S3EncryptionTypeMismatch,
+    S3CreateMultipartUploadOutput, S3CreateMultipartUploadRequest, S3Delete, S3DeleteObjectOutput,
+    S3DeleteObjectRequest, S3DeleteObjectsOutput, S3DeleteObjectsRequest,
 )
-from ._parts.aws_s3_p05 import S3Error_, S3GetObjectOutput, S3GetObjectRequest
+from ._parts.aws_s3_p05 import (
+    S3DeletedObject, S3EncryptionTypeMismatch, S3Error_, S3GetObjectOutput, S3GetObjectRequest,
+)
 from ._parts.aws_s3_p06 import (
-    S3HeadObjectOutput, S3HeadObjectRequest, S3InvalidObjectState, S3InvalidRequest,
+    S3HeadObjectOutput, S3HeadObjectRequest, S3Initiator, S3InvalidObjectState, S3InvalidRequest,
     S3InvalidWriteOffset, S3ListBucketsOutput,
 )
 from ._parts.aws_s3_p07 import (
-    S3ListBucketsRequest, S3ListObjectsOutput, S3ListObjectsRequest, S3ListObjectsV2Output,
-    S3ListObjectsV2Request, S3NoSuchBucket, S3NoSuchKey, S3NoSuchUpload,
+    S3ListBucketsRequest, S3ListMultipartUploadsOutput, S3ListMultipartUploadsRequest,
+    S3ListObjectsOutput, S3ListObjectsRequest,
 )
 from ._parts.aws_s3_p08 import (
-    S3Object, S3ObjectIdentifier, S3ObjectNotInActiveTierError, S3Owner, S3PutObjectOutput,
+    S3ListObjectsV2Output, S3ListObjectsV2Request, S3ListPartsOutput, S3ListPartsRequest,
+    S3MultipartUpload, S3NoSuchBucket,
 )
 from ._parts.aws_s3_p09 import (
-    S3PutObjectRequest, S3RestoreStatus, S3TooManyParts, S3UploadPartOutput, S3UploadPartRequest,
-    build_abort_multipart_upload_request,
+    S3NoSuchKey, S3NoSuchUpload, S3Object, S3ObjectIdentifier, S3ObjectNotInActiveTierError,
+    S3Owner, S3Part, S3PutObjectOutput,
 )
 from ._parts.aws_s3_p10 import (
+    S3PutObjectRequest, S3RestoreStatus, S3TooManyParts, S3UploadPartCopyOutput,
+    S3UploadPartCopyRequest,
+)
+from ._parts.aws_s3_p11 import (
+    S3UploadPartOutput, S3UploadPartRequest, build_abort_multipart_upload_request,
     parse_abort_multipart_upload_response, build_complete_multipart_upload_request,
     parse_complete_multipart_upload_response, build_copy_object_request, parse_copy_object_response,
     build_create_multipart_upload_request, parse_create_multipart_upload_response,
     build_delete_object_request, parse_delete_object_response, build_delete_objects_request,
+)
+from ._parts.aws_s3_p12 import (
     parse_delete_objects_response, build_get_object_request, parse_get_object_head,
     parse_get_object_response, build_head_object_request, parse_head_object_response,
-    build_list_buckets_request, parse_list_buckets_response,
+    build_list_buckets_request, parse_list_buckets_response, build_list_multipart_uploads_request,
+    parse_list_multipart_uploads_response, build_list_objects_request, parse_list_objects_response,
+    build_list_objects_v2_request, parse_list_objects_v2_response, build_list_parts_request,
+    parse_list_parts_response, build_put_object_request,
 )
-from ._parts.aws_s3_p11 import (
-    build_list_objects_request, parse_list_objects_response, build_list_objects_v2_request,
-    parse_list_objects_v2_response, build_put_object_request, parse_put_object_response,
-    build_upload_part_request, parse_upload_part_response, S3_ENDPOINT_RULESET, S3_PARTITIONS,
-    aws_s3_endpoint_rules, S3EndpointConfig, resolve_abort_multipart_upload_endpoint,
+from ._parts.aws_s3_p13 import (
+    parse_put_object_response, build_upload_part_request, parse_upload_part_response,
+    build_upload_part_copy_request, parse_upload_part_copy_response, S3_ENDPOINT_RULESET,
+    S3_PARTITIONS, aws_s3_endpoint_rules, S3EndpointConfig, resolve_abort_multipart_upload_endpoint,
     resolve_complete_multipart_upload_endpoint, resolve_copy_object_endpoint,
     resolve_create_multipart_upload_endpoint, resolve_delete_object_endpoint,
     resolve_delete_objects_endpoint, resolve_get_object_endpoint, resolve_head_object_endpoint,
-    resolve_list_buckets_endpoint, resolve_list_objects_endpoint, resolve_list_objects_v2_endpoint,
-    resolve_put_object_endpoint, resolve_upload_part_endpoint,
+    resolve_list_buckets_endpoint, resolve_list_multipart_uploads_endpoint,
+    resolve_list_objects_endpoint, resolve_list_objects_v2_endpoint, resolve_list_parts_endpoint,
+    resolve_put_object_endpoint, resolve_upload_part_endpoint, resolve_upload_part_copy_endpoint,
 )
-from ._parts.aws_s3_p12 import S3Client, _aws_s3_error
+from ._parts.aws_s3_p14 import S3Client, _aws_s3_error
 
 # End of aws_s3, generated by aws-client-gen.

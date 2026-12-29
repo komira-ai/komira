@@ -2,7 +2,7 @@
 
 As test_pl_oracle_frames.py: each case is one program written once for both
 modules, run through komira.pl, whose frame is encoded as a plan (a union of
-one projection per unpivoted column) and run by `komira_plan_stream`, and
+one projection per unpivoted column) and run by `komira_plan_stream_run`, and
 through the pinned polars; the answer must be the same frame, values and
 dtypes (`polars.testing.assert_frame_equal`, rows as a multiset, since polars
 leaves the row order of an unpivot unspecified and komira's frame is

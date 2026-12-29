@@ -82,7 +82,7 @@ Where the two documents differ on `komira_direct`, this one is its design.
 - **pipeline**: a run of operators over morsels of rows that ends in one **sink**, the step that
   gathers its rows (aggregate, sort, collect, hash build). The engine's word is *segment*.
 - **physical plan**: the pipelines, their operators and sinks, and the edges between them, as the
-  executor runs them (`physical_plan`, IR version 21).
+  executor runs them (`physical_plan`, IR version 25).
 - **lowering**: the engine step that turns a logical plan, the output of SQL's binder, into a
   physical plan (`lowering.lower`).
 - **typed value**: a `komira_direct` value whose Mojo type names a schema struct or a column type, so
@@ -519,8 +519,11 @@ site's launch back.
 ### Measured
 
 **MEASURED** on the build farm's Linux x86_64 workers, at `-O3` (the `mojo_binary` default) and
-`--target-cpu` x86-64-v3. The engine program is `//src/sdk_exec:copy_runner`, the one program in
-`sdk_exec`; it imports `sdk_exec`, whose closure is what `komira_direct` links.
+`--target-cpu` x86-64-v3. The engine program is `//src/sdk_exec:copy_runner`, at the measured
+commit the one program in `sdk_exec`; it imports `sdk_exec`, whose closure is what `komira_direct`
+links. Both programs of the table have since moved with the SQL-driven tests to `src/sql_shell`
+(`//src/sql_shell:copy_runner`, and `//src/sql_shell:komira_bench_runner_main`, which now also runs
+stored plans); the figures are those of the targets as named, at the measured commit.
 
 | program | libraries reached, at the measured commit (`./buck2 uquery "kind(mojo_library, deps(<target>))"`; the count includes the test helpers a library's tests name) | one `mojo build` | executable |
 |---|---|---|---|

@@ -2,94 +2,13 @@
 
 `lag(sales) OVER (ORDER BY t)` reads the previous row's value and `lead(sales) OVER (ORDER BY t)` the next one's, so `sales - lag(sales) OVER (ORDER BY t)` is the change from the previous row.
 
-<!-- include example.sql -->
-```sql
--- The input file, made by COPY over a query of literal rows: daily sales,
--- one row per step t.
-COPY (
-  SELECT 1 AS t, 10 AS sales
-  UNION ALL SELECT 2, 13
-  UNION ALL SELECT 3, 13
-  UNION ALL SELECT 4, 9
-) TO 'sales.csv' (FORMAT csv, HEADER true);
-
--- lag looks at the previous row in the window's order, lead at the next
--- one; both read NULL where there is no such row. The change from the
--- previous row is the value minus its lag.
-SELECT t, sales,
-  lag(sales) OVER (ORDER BY t) AS prev,
-  lead(sales) OVER (ORDER BY t) AS nxt,
-  sales - lag(sales) OVER (ORDER BY t) AS change
-FROM read_csv('sales.csv')
-ORDER BY t;
-
--- The change as a whole percent of the previous value (round() gives a
--- DOUBLE, which the cast makes an integer), and the direction as a word.
-SELECT t, sales,
-  CAST(round((sales - prev) * 100.0 / prev) AS BIGINT) AS pct,
-  CASE WHEN prev IS NULL THEN 'first'
-    WHEN sales > prev THEN 'up'
-    WHEN sales < prev THEN 'down'
-    ELSE 'same' END AS direction
-FROM (
-  SELECT t, sales, lag(sales) OVER (ORDER BY t) AS prev
-  FROM read_csv('sales.csv')
-) AS steps
-ORDER BY t;
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-Count
-4
-t	sales	prev	nxt	change
-1	10	NULL	13	NULL
-2	13	10	13	3
-3	13	13	9	0
-4	9	13	NULL	-4
-t	sales	pct	direction
-1	10	NULL	first
-2	13	30	up
-3	13	0	same
-4	9	-31	down
-```
+The statements are [example.sql](example.sql). komira's tests run them with `run_sql.py` against the built wheel and with `run_sql.ts` against the built npm package, and hold what each prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 To run the statements:
 
-1. Save them as `example.sql` in an empty folder.
-2. Python: run `pip install komira`, save the lines below as `run_sql.py` in that folder, and run `python run_sql.py` there.
-3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (the lines use top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save the lines below as `run_sql.ts`, and run `node run_sql.ts` there.
-
-<!-- include run_sql.py -->
-```python
-import komira
-
-with komira.Session() as s:
-    for statement in filter(str.strip, open("example.sql").read().split(";\n")):
-        table = s.sql(statement).to_arrow()
-        print("\t".join(table.column_names))
-        for row in table.to_pylist():
-            print("\t".join("NULL" if v is None else str(v) for v in row.values()))
-```
-
-<!-- include run_sql.ts -->
-```typescript
-import { readFileSync } from "node:fs";
-import { Session } from "@komira-ai/komira";
-
-const s = new Session();
-for (const statement of readFileSync("example.sql", "utf8").split(";\n").filter((q) => q.trim())) {
-  const table = await (await s.sql(statement)).toArrow();
-  const names = table.schema.fields.map((f) => f.name);
-  console.log(names.join("\t"));
-  for (const row of table) {
-    console.log(names.map((n) => { const v: unknown = row[n]; return v == null ? "NULL" : String(v); }).join("\t"));
-  }
-}
-s.close();
-```
+1. Save [example.sql](example.sql) in an empty folder.
+2. Python: run `pip install komira`, save [run_sql.py](../run_sql.py) in that folder, and run `python run_sql.py` there.
+3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (`run_sql.ts` uses top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save [run_sql.ts](../../../../node/docs/run_sql.ts) in that folder, and run `node run_sql.ts` there.
 
 ## Notes
 

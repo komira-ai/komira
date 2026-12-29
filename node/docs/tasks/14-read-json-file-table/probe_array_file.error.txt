@@ -1,1 +1,0 @@
-UnsupportedOperation: parse: SQL not supported: read_json format='array' — this reader is newline-delimited (JSONL) only at line 1, column 55

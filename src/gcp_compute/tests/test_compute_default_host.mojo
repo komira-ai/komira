@@ -15,6 +15,7 @@ from std.testing import assert_equal, assert_true
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from gcp_compute.compute import (
+    AcceleratorTypesClient,
     BackendBucketsClient,
     BackendServicesClient,
     FirewallsClient,
@@ -23,6 +24,7 @@ from gcp_compute.compute import (
     GlobalForwardingRulesClient,
     GlobalOperationsClient,
     InstancesClient,
+    MachineTypesClient,
     NetworksClient,
     RegionNetworkEndpointGroupsClient,
     RegionOperationsClient,
@@ -33,6 +35,7 @@ from gcp_compute.compute import (
     TargetHttpsProxiesClient,
     UrlMapsClient,
     ZoneOperationsClient,
+    ZonesClient,
 )
 from gcp_core import StaticTokenSource
 from http_client.client import HttpClient
@@ -74,10 +77,13 @@ def _token() raises -> TS:
 
 def test_every_client_starts_at_compute_googleapis_com() raises:
     # No `set_rest_host`, nothing sent.
+    assert_equal(AcceleratorTypesClient[SC, TS](_http(), _token())._rest_host, _HOST)
     var instances = InstancesClient[SC, TS](_http(), _token())
     assert_equal(instances._rest_host, _HOST)
     assert_equal(instances._client._connector.connect_call_count(), 0)
+    assert_equal(MachineTypesClient[SC, TS](_http(), _token())._rest_host, _HOST)
     assert_equal(ZoneOperationsClient[SC, TS](_http(), _token())._rest_host, _HOST)
+    assert_equal(ZonesClient[SC, TS](_http(), _token())._rest_host, _HOST)
     assert_equal(RegionOperationsClient[SC, TS](_http(), _token())._rest_host, _HOST)
     assert_equal(GlobalOperationsClient[SC, TS](_http(), _token())._rest_host, _HOST)
     assert_equal(RegionsClient[SC, TS](_http(), _token())._rest_host, _HOST)

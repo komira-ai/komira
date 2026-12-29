@@ -1,0 +1,20 @@
+// A service and its messages. Generated with `messages_only`, the package is
+// the messages alone and needs only the message runtime; without it, the
+// service's client imports the transport
+// (../../../../negative/proto/messages_only holds a copy of this file built so).
+syntax = "proto3";
+
+package example.svc.v1;
+
+service PingService {
+  rpc Ping(PingRequest) returns (PingResponse);
+}
+
+message PingRequest {
+  string text = 1;
+}
+
+message PingResponse {
+  string text = 1;
+  int64 count = 2;
+}

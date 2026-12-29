@@ -13,7 +13,9 @@
 from std.testing import assert_true, assert_equal, assert_false
 
 from crypto.cert import (
+    mozilla_root_ders,
     mozilla_root_store,
+    x509_parse_certificate,
     root_store_verify,
     X509Certificate,
 )
@@ -165,6 +167,26 @@ def test_root_store_verify_empty_chain_raises() raises:
 
 
 # -----------------------------------------------------------------------------
+# Test 6: the DER list is the store, root for root.
+# -----------------------------------------------------------------------------
+
+
+def test_root_ders_are_the_roots_the_store_parses() raises:
+    """`mozilla_root_ders` gives one DER certificate (a SEQUENCE) per root,
+    and parsing entry i gives the root `mozilla_root_store` holds at i: a TLS
+    library handed the DERs trusts exactly the roots this package verifies
+    chains against."""
+    var ders = mozilla_root_ders()
+    var roots = mozilla_root_store()
+    assert_equal(len(ders), len(roots))
+    for i in range(len(ders)):
+        assert_equal(ders[i][0], UInt8(0x30))
+        var parsed = x509_parse_certificate(Span(ders[i]))
+        assert_equal(_cn_of(parsed), _cn_of(roots[i]))
+        assert_true(parsed.serial_number == roots[i].serial_number)
+
+
+# -----------------------------------------------------------------------------
 # Main: gate runner.
 # -----------------------------------------------------------------------------
 
@@ -175,4 +197,5 @@ def main() raises:
     test_root_store_expected_cns()
     test_root_store_all_self_issued()
     test_root_store_verify_empty_chain_raises()
-    print("test_root_store.mojo: 5/5 GREEN")
+    test_root_ders_are_the_roots_the_store_parses()
+    print("test_root_store.mojo: GREEN")

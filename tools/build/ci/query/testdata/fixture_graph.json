@@ -1,0 +1,47 @@
+{
+  "komira//tools/build/ci/fixture:leaf_src": {
+    "buck.type": "filegroup",
+    "buck.deps": []
+  },
+  "komira//tools/build/ci/fixture:leaf": {
+    "buck.type": "_ci_aggregate_rule",
+    "buck.deps": [
+      "komira//tools/build/ci/fixture:leaf_src"
+    ]
+  },
+  "komira//tools/build/ci/fixture:mid": {
+    "buck.type": "_ci_aggregate_rule",
+    "buck.deps": [
+      "komira//tools/build/ci/fixture:leaf"
+    ]
+  },
+  "komira//tools/build/ci/fixture:top": {
+    "buck.type": "_ci_aggregate_rule",
+    "buck.deps": [
+      "komira//tools/build/ci/fixture:mid"
+    ]
+  },
+  "komira//tools/build/ci/fixture/agg:agg_missing": {
+    "buck.type": "_ci_aggregate_rule",
+    "buck.deps": [
+      "komira//tools/build/ci/fixture:top"
+    ]
+  },
+  "komira//tools/build/ci/fixture:lonely_src": {
+    "buck.type": "filegroup",
+    "buck.deps": []
+  },
+  "komira//tools/build/ci/fixture:lonely": {
+    "buck.type": "_ci_aggregate_rule",
+    "buck.deps": [
+      "komira//tools/build/ci/fixture:lonely_src"
+    ]
+  },
+  "komira//tools/build/ci/fixture/agg:agg_complete": {
+    "buck.type": "_ci_aggregate_rule",
+    "buck.deps": [
+      "komira//tools/build/ci/fixture:top",
+      "komira//tools/build/ci/fixture:lonely"
+    ]
+  }
+}

@@ -228,7 +228,7 @@ def test_wake_without_source_sends_no_source_key() raises:
     )
     var body = fcm_message_json(String(_TOKEN), two)
     assert_equal(body, golden)
-    assert_equal(body.find(String('"source"')), -1, "no source key at all")
+    assert_true(String('"source"') not in body, "no source key at all")
     _expect(
         _keys(body, String("data")),
         [String("id"), String("kind")],

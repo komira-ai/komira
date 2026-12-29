@@ -24,9 +24,8 @@ from relay import (
     ROLE_JOINER,
     RelayRegistry,
     Ticket,
-    WS_OP_BINARY,
-    encode_frame,
 )
+from websocket import WS_OP_BINARY, encode_frame
 
 
 def _bytes(s: String) -> List[UInt8]:

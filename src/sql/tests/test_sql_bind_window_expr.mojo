@@ -292,8 +292,9 @@ def test_windows_where_duckdb_refuses_them_are_refused_with_its_reason() raises:
     )
     assert_equal(
         _err("SELECT k + rank() OVER (ORDER BY k) AS x, count(*) FROM t GROUP BY k"),
-        "SQL not supported: a window function combined with GROUP BY /"
-        " aggregation in the same SELECT",
+        "SQL not supported: a window function inside an expression or an ORDER"
+        " BY key, in a SELECT that aggregates (select the window as its own"
+        " item)",
     )
 
 

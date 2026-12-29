@@ -103,6 +103,59 @@ test "parse: refusals" {
     try t.expectEqualStrings("with --solib, <test_repo> src/imp/other.mojo must be a directory then <test> tests/test_a.mojo", diag);
 }
 
+test "parse: --linked, its sources and its owners in any order, then --gen and the gate's own" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var diag: []const u8 = "";
+    const none = try parseOf(a, &.{ "--gen", "g.mojo" }, &diag);
+    try t.expect(!none.linked);
+    const bare = try parseOf(a, &.{ "--linked", "--env", "A=1" }, &diag);
+    try t.expect(bare.linked);
+    try t.expectEqual(@as(usize, 0), bare.linked_srcs.len);
+    try t.expectEqual(@as(usize, 0), bare.owners.len);
+    try t.expectEqual(@as(usize, 2), bare.rest.len);
+    const p = try parseOf(a, &.{ "--linked", "--owner", "low", "art/low", "src/low/", "--owner-gen", "low/gen.mojo", "--linked-src", "abi.mojo", "art/abi.mojo", "src/so/abi.mojo", "--owner", "top", "art/top", "", "--gen", "g.mojo", "--lib-dir", "d" }, &diag);
+    try t.expectEqual(@as(usize, 1), p.linked_srcs.len);
+    try t.expectEqualStrings("abi.mojo", p.linked_srcs[0].path);
+    try t.expectEqualStrings("art/abi.mojo", p.linked_srcs[0].file);
+    try t.expectEqualStrings("src/so/abi.mojo", p.linked_srcs[0].repo);
+    try t.expectEqual(@as(usize, 2), p.owners.len);
+    try t.expectEqualStrings("low", p.owners[0].import);
+    try t.expectEqualStrings("art/low", p.owners[0].dir);
+    try t.expectEqualStrings("src/low/", p.owners[0].repo);
+    try t.expectEqualStrings("", p.owners[1].repo);
+    try t.expectEqual(@as(usize, 1), p.owner_gen.len);
+    try t.expectEqualStrings("low/gen.mojo", p.owner_gen[0]);
+    try t.expectEqual(@as(usize, 1), p.gen.len);
+    try t.expectEqualStrings("--lib-dir", p.rest[0]);
+}
+
+test "parse: --linked refuses --solib, the test's own import, and a path kcov or the report could not hold" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const cases = [_]struct { args: []const []const u8, want: []const u8 }{
+        .{ .args = &.{ "--solib", "a.so", "--linked" }, .want = "--linked and --solib: a linked test is no shared library's driver" },
+        .{ .args = &.{ "--linked", "--linked-src", "a.mojo", "f" }, .want = "--linked-src needs 3 value(s)" },
+        .{ .args = &.{ "--linked", "--owner", "low" }, .want = "--owner needs 3 value(s)" },
+        .{ .args = &.{ "--linked", "--owner-gen" }, .want = "--owner-gen needs 1 value(s)" },
+        .{ .args = &.{ "--linked", "--owner", "imp", "d", "src/imp/" }, .want = "--owner imp is not the import name of another library" },
+        .{ .args = &.{ "--linked", "--owner", "", "d", "x/" }, .want = "--owner  is not the import name of another library" },
+        .{ .args = &.{ "--linked", "--owner", "a-b", "d", "x/" }, .want = "--owner a-b is not the import name of another library" },
+        .{ .args = &.{ "--linked", "--owner", "low", "d", "src/low" }, .want = "--owner low: the repository directory src/low must be empty or relative with a trailing /" },
+        .{ .args = &.{ "--linked", "--owner", "low", "d", "/src/low/" }, .want = "--owner low: the repository directory /src/low/ must be empty or relative with a trailing /" },
+        .{ .args = &.{ "--linked", "--linked-src", "/abs.mojo", "f", "r.mojo" }, .want = "--linked-src /abs.mojo must be a relative file path without a space, , or :" },
+        .{ .args = &.{ "--linked", "--linked-src", "a.mojo", "f", "/r.mojo" }, .want = "--linked-src a.mojo: the repository path /r.mojo must be a relative file path" },
+        .{ .args = &.{ "--linked", "--owner-gen", "low/a b.mojo" }, .want = "--owner-gen low/a b.mojo must be a relative file path without a space, , or :" },
+    };
+    for (cases) |c| {
+        var diag: []const u8 = "";
+        try t.expectError(error.Usage, parseOf(a, c.args, &diag));
+        try t.expectEqualStrings(c.want, diag);
+    }
+}
+
 test "pkgRepo, dirPart, parseLimit" {
     try t.expectEqualStrings("", C.pkgRepo("test_a.mojo", "test_a.mojo").?);
     try t.expectEqualStrings("src/imp/", C.pkgRepo("src/imp/tests/test_a.mojo", "tests/test_a.mojo").?);

@@ -194,6 +194,24 @@ def _server_recv_all(mut server: TlsConnection) raises -> List[UInt8]:
     return out^
 
 
+def _server_recv_until(
+    mut server: TlsConnection, server_fd: Int32, mut out: List[UInt8], n: Int
+) raises:
+    """Append what the client sent to `out` until it holds at least `n`
+    bytes: a record the client has written need not be readable on the
+    server end yet when the client's call returns (on macOS loopback it can
+    arrive a moment later). Read one round at a time with a wait on
+    `server_fd` between rounds (at most 64 rounds)."""
+    for b in _server_recv_all(server):
+        out.append(b)
+    for _ in range(64):
+        if len(out) >= n:
+            return
+        _ = wait_readable(server_fd, Int32(-1), -1)
+        for b in _server_recv_all(server):
+            out.append(b)
+
+
 # -----------------------------------------------------------------------------
 # Backend message builders
 # -----------------------------------------------------------------------------
@@ -602,7 +620,12 @@ def test_query_prepared_binds_binary_params_and_uses_row_description() raises:
 
     # Both parameters binary (format 1); the INT4 as its 4 big-endian bytes,
     # the NULL as length -1 with no bytes.
-    var bind = _bind_params(_server_recv_all(rig.server))
+    # The Bind leads what the client sent: its type and length, then the
+    # body that length names.
+    var sent = List[UInt8]()
+    _server_recv_until(rig.server, rig.server_fd, sent, 5)
+    _server_recv_until(rig.server, rig.server_fd, sent, 1 + _i32(sent, 1))
+    var bind = _bind_params(sent)
     var want = List[Int]()
     want.append(2)  # format codes
     want.append(1)

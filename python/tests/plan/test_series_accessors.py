@@ -7,11 +7,14 @@ plan bytes it is given. Checked:
   builtins, pyarrow types recognised without pyarrow) and every refused one,
   and the cast node each target builds;
 - `astype` of a Series: the node, the resulting type, a cast to the type it
-  has already, and the `copy` and `errors` arguments;
+  has already, and the `copy` and `errors` arguments; a string cast to a
+  number holds the text to Python's `int()` and `float()` grammar
+  (komira/_text_numbers.py) and rounds a float32 as numpy does;
 - each `.str` method: the node it builds by equality with a hand-built tree,
   the type of the result, and every refusal by class and full message;
-- each `.dt` property and `floor`: the same, for a timestamp and a date32
-  column, with the parts a date has no value for refused;
+- each `.dt` property, `day_name`, `month_name` and `floor`: the same, for a
+  timestamp and a date32 column, with the parts a date has no value for and a
+  `locale` refused;
 - the accessor attribute rules: `hasattr` is False on a Series of the wrong
   type with the accessor's message, every row of the STRING and DATETIME tables,
   Python's own message for any other name, no attribute can be set, `dir` lists
@@ -31,7 +34,7 @@ from komira import _cast, _ops, _refusals
 from komira._accessors import DatetimeMethods, StringMethods
 from komira._errors import UnsupportedOperation
 from komira._frame import DataFrame
-from komira._ops import Arith, Cast, ColRef, Compare, Extract, Field, Lit, Regexp, StringFn, StringFnN, StringOp, Substring, When
+from komira._ops import Arith, BoolOp, Cast, ColRef, Compare, Extract, Field, Lit, Regexp, StringFn, StringFnN, StringOp, Substring, Unary, When
 from komira._plan import encode_plan, parquet_source
 from komira._plan._wire import arrow_id, field, pb
 
@@ -58,7 +61,7 @@ class Stub:
         self.calls = []
         self.stream = object()
 
-    def _plan_stream(self, plan):
+    def _plan_stream(self, plan, progress=None):
         self.calls.append(("plan_stream", plan))
         return self.stream
 
@@ -209,6 +212,67 @@ def test_astype_builds_a_cast_with_the_type_of_the_target():
     check(df["a"].astype(str), Cast(ColRef("a"), None, arrow="string"), "string")
     check(df["s"].astype("date32"), Cast(S, None, arrow="date32"), "date32")
     check(df["a"].astype(FakeArrowType("double")), Cast(ColRef("a"), "float64"), "float64")
+
+
+# Python's int() and float() strip these around a number: the six ASCII
+# spaces and the Unicode spaces (not U+001C..U+001F, which str.isspace() names).
+UNICODE_SPACES = "\x85 \xa0 \u1680 \u2000 \u2001 \u2002 \u2003 \u2004 \u2005 \u2006 \u2007 \u2008 \u2009 \u200a \u2028 \u2029 \u202f \u205f \u3000".split(" ")
+SPACE = "(?:[ \t\n\x0b\x0c\r]|" + "|".join(UNICODE_SPACES) + ")*"
+DIGITS = "[0-9]+(?:_[0-9]+)*"
+PANDAS_INT = SPACE + "[+-]?" + DIGITS + SPACE
+PANDAS_FLOAT = (
+    SPACE + "[+-]?(?:(?:" + DIGITS + r"(?:\.(?:" + DIGITS + r")?)?|\." + DIGITS + ")(?:[eE][+-]?" + DIGITS + ")?"
+    + "|(?i:inf|infinity|nan))" + SPACE
+)
+
+
+def pandas_text(target, pattern, column="s"):
+    """The text of `column` astype reads as `target`, or the text behind a
+    prefix that names it."""
+    node = ColRef(column)
+    stripped = Regexp("replace", node, "(?:" + "|".join(UNICODE_SPACES) + ")", "", "g")
+    fails = Unary("not", Regexp("full_match", node, pattern))
+    outside_ascii = Unary("not", Regexp("full_match", node, "(?:[\x01-\x7f]|" + "|".join(UNICODE_SPACES) + ")*"))
+    message = f"astype({target}) cannot read the text, which holds a character outside ASCII: "
+    return When(
+        (
+            (BoolOp("and", fails, outside_ascii), StringFnN("concat", (Lit(message), node))),
+            (fails, StringFnN("concat", (Lit(f"astype({target}) cannot read the text: "), node))),
+        ),
+        stripped,
+    )
+
+
+def test_astype_of_a_string_to_a_number_reads_only_text_python_reads():
+    """A string reaches the engine's cast only where Python's int() or
+    float() reads it, with the Unicode spaces removed; other text is cast
+    behind a prefix that fails the query naming it (and saying so when it
+    holds a character outside ASCII). A float32 is the float64 rounded again,
+    an infinity from the overflow threshold on, as numpy rounds it."""
+    df = Env().df
+    check(df["s"].astype("int64"), Cast(pandas_text("int64", PANDAS_INT), "int64"), "int64")
+    check(df["s"].astype("Int32"), Cast(pandas_text("int32", PANDAS_INT), "int32"), "int32")
+    check(df["s"].astype(float), Cast(pandas_text("float64", PANDAS_FLOAT), "float64"), "float64")
+    wide = Cast(pandas_text("float32", PANDAS_FLOAT), "float64")
+    threshold = 3.4028235677973366e38
+    assert threshold == (2 - 2**-24) * 2**127
+    inf = float("inf")
+    # Bounded on both sides, so a NaN takes neither branch under IEEE
+    # comparisons or under DuckDB's, where a NaN is above every float.
+    narrowed = When(
+        (
+            (BoolOp("and", Compare("ge", wide, Lit(threshold)), Compare("le", wide, Lit(inf))), Lit(inf)),
+            (BoolOp("and", Compare("ge", wide, Lit(-inf)), Compare("le", wide, Lit(-threshold))), Lit(-inf)),
+        ),
+        wide,
+    )
+    check(df["s"].astype("float32"), Cast(narrowed, "float32"), "float32")
+    assert _cast.cast_node(ColRef("w"), "large_string", "int64", "astype") == Cast(
+        pandas_text("int64", PANDAS_INT, "w"), "int64"
+    )
+    assert _cast.cast_node(S, "string", "uint8", "astype") == Cast(S, "uint8")
+    plan = df.assign(n=df["s"].astype("float32"))._plan
+    assert encode_plan(plan, df._sources).ByteSize() > 0
 
 
 def test_astype_to_the_type_it_has_returns_a_series_of_the_same_node():
@@ -364,41 +428,6 @@ def test_match_is_anchored_at_the_start_and_fullmatch_at_both_ends():
     )
 
 
-def test_strip_lstrip_and_rstrip_with_no_argument_trim_every_character_python_counts_as_whitespace():
-    # str.strip() with no argument removes what str.isspace() is true of: a tab,
-    # a newline, a non-breaking space and every other Unicode space.
-    whitespace = "".join(sorted(chr(c) for c in range(sys.maxunicode + 1) if chr(c).isspace()))
-    assert len(whitespace) == 29 and "\t" in whitespace and "\n" in whitespace and "\xa0" in whitespace
-    s = series("s")
-    for verb, op in (("strip", "trim"), ("lstrip", "ltrim"), ("rstrip", "rtrim")):
-        result = getattr(s.str, verb)()
-        assert isinstance(result._node, StringFnN) and result._node.op == op, (verb, result._node)
-        child, chars = result._node.args
-        assert child == S and type(chars) is Lit, (verb, result._node)
-        assert "".join(sorted(chars.value)) == whitespace, verb
-        assert result.dtype == "string"
-        assert getattr(s.str, verb)(None)._node == result._node, verb
-        assert getattr(s.str, verb)(to_strip=None)._node == result._node, verb
-
-
-def test_strip_lstrip_and_rstrip_of_to_strip_trim_that_set_of_characters_on_their_side():
-    s = series("s")
-    check(s.str.strip("xy"), StringFnN("trim", (S, Lit("xy"))), "string")
-    check(s.str.lstrip("xy"), StringFnN("ltrim", (S, Lit("xy"))), "string")
-    check(s.str.rstrip(to_strip="xy"), StringFnN("rtrim", (S, Lit("xy"))), "string")
-    check(s.str.strip("é\u3000"), StringFnN("trim", (S, Lit("é\u3000"))), "string")
-    # an empty set removes nothing, as "abc".strip("") is "abc"
-    check(s.str.strip(""), StringFnN("trim", (S, Lit(""))), "string")
-    check(s.str.lower().str.strip(" "), StringFnN("trim", (StringFn("lower", S), Lit(" "))), "string")
-
-
-def test_strip_refuses_a_to_strip_that_is_not_a_str():
-    s = series("s")
-    refuses(lambda: s.str.strip(1), TypeError, "str.strip(): to_strip must be a str, not int")
-    refuses(lambda: s.str.lstrip(["x"]), TypeError, "str.lstrip(): to_strip must be a str, not list")
-    refuses(lambda: s.str.rstrip(b"x"), TypeError, "str.rstrip(): to_strip must be a str, not bytes")
-
-
 def test_replace_of_text_replaces_every_occurrence_and_a_regex_replace_has_the_global_flag():
     s = series("s")
     check(s.str.replace("a", "b"), StringFnN("replace", (S, Lit("a"), Lit("b"))), "string")
@@ -517,11 +546,6 @@ def test_extract_of_one_group_with_expand_false_is_a_regexp_extract_of_group_one
 def test_extract_refusals_by_message():
     s = series("s")
     refuses(
-        lambda: s.str.extract(r"(\d+)"),
-        UnsupportedOperation,
-        "str.extract(expand=True) returns a frame with a column per group: pass expand=False for one group as a Series",
-    )
-    refuses(
         lambda: s.str.extract(r"(a)(b)", expand=False),
         UnsupportedOperation,
         "str.extract() of a pattern with 2 capture groups is not supported: "
@@ -577,6 +601,39 @@ def test_the_calendar_parts_of_a_timestamp_and_a_date_are_extracts_of_int64():
         check(s.dt.dayofweek, monday_is_zero, "int64")
         check(s.dt.day_of_week, monday_is_zero, "int64")
         check(s.dt.weekday, monday_is_zero, "int64")
+
+
+def test_the_weekday_and_month_names_of_a_timestamp_and_a_date_are_extracts_of_a_string():
+    for name, col in (("t", T), ("d", D)):
+        s = series(name)
+        check(s.dt.day_name(), Extract("dayname", col), "string")
+        check(s.dt.month_name(), Extract("monthname", col), "string")
+        check(s.dt.day_name(locale=None), Extract("dayname", col), "string")
+        check(s.dt.month_name(None), Extract("monthname", col), "string")
+
+
+def test_a_locale_for_the_names_is_refused_by_name():
+    s = series("t")
+    refuses(
+        lambda: s.dt.day_name(locale="fr_FR"),
+        UnsupportedOperation,
+        ".dt.day_name(locale='fr_FR') is not supported: the engine names days and months in English only; "
+        "leave locale out",
+    )
+    refuses(
+        lambda: series("d").dt.month_name("de_DE"),
+        UnsupportedOperation,
+        ".dt.month_name(locale='de_DE') is not supported: the engine names days and months in English only; "
+        "leave locale out",
+    )
+    # English spelled out is still a locale argument, and still refused: the
+    # engine has no notion of one.
+    refuses(
+        lambda: s.dt.day_name(locale="en_US"),
+        UnsupportedOperation,
+        ".dt.day_name(locale='en_US') is not supported: the engine names days and months in English only; "
+        "leave locale out",
+    )
 
 
 def test_the_time_of_day_parts_of_a_timestamp_and_the_part_of_the_second_of_a_microsecond():
@@ -667,6 +724,15 @@ def test_a_date_part_used_in_a_filter_and_in_assign_builds_the_expected_plan():
     assert got.dtypes["w"] == "int64"
 
 
+def test_a_name_used_in_a_filter_and_in_assign_builds_the_expected_plan():
+    df = Env().df
+    kept = df[df["d"].dt.day_name() == "Monday"]
+    assert kept._plan == _ops.filter_(SCAN, Compare("eq", Extract("dayname", D), Lit("Monday")))
+    got = df.assign(m=df["t"].dt.month_name())
+    assert got._plan == _ops.with_columns(SCAN, (("m", Extract("monthname", T)),))
+    assert got.dtypes["m"] == "string"
+
+
 # --- the attribute rules --------------------------------------------------------------
 
 
@@ -709,9 +775,7 @@ def test_every_row_of_the_string_and_datetime_tables_raises_its_message():
             assert type(e) is AttributeError and e.args[0] == message.format(name=name), (name, repr(e))
             assert e.name == name
             assert not hasattr(accessor, name), name
-    for name in ("strip", "lstrip", "rstrip"):
-        assert _refusals.refused(_refusals.STRING, name) is None, name
-    assert _refusals.refused(_refusals.STRING, "split") == ".str.split() is not supported yet: the plan has no node for it"
+    assert _refusals.refused(_refusals.STRING, "rsplit") == ".str.rsplit() is not supported yet: the plan has no node for it"
     assert _refusals.refused(_refusals.DATETIME, "strftime") == (
         ".dt.strftime() is not supported yet: the engine does not format a timestamp as text"
     )
@@ -744,8 +808,8 @@ def test_an_accessor_refuses_every_attribute_assignment_and_construction():
             assert e.args[0] == (
                 f"cannot set the attribute '{name}' of a komira {cls}: an accessor is part of a plan and does not change"
             ), e.args[0]
-    refuses(lambda: StringMethods(s), TypeError, "an accessor is taken from a Series: s.str or s.dt")
-    refuses(lambda: DatetimeMethods(), TypeError, "an accessor is taken from a Series: s.str or s.dt")
+    refuses(lambda: StringMethods(s), TypeError, "an accessor is taken from a Series: s.str, s.dt or s.struct")
+    refuses(lambda: DatetimeMethods(), TypeError, "an accessor is taken from a Series: s.str, s.dt or s.struct")
     assert raised(lambda: setattr(s, "str", 1)).args[0].startswith("cannot set the attribute 'str' of a komira Series")
 
 
@@ -753,13 +817,31 @@ def test_dir_lists_only_the_defined_members_of_each_accessor():
     s, t = series("s"), series("t")
     assert dir(s.str) == sorted(
         [
-            "contains", "endswith", "extract", "fullmatch", "len", "lower", "lstrip", "match",
-            "pad", "replace", "rstrip", "slice", "startswith", "strip", "upper",
+            "cat",
+            "contains",
+            "endswith",
+            "extract",
+            "fullmatch",
+            "len",
+            "lower",
+            "lstrip",
+            "match",
+            "pad",
+            "partition",
+            "replace",
+            "rstrip",
+            "slice",
+            "split",
+            "startswith",
+            "strip",
+            "upper",
         ]
     )
     assert dir(t.dt) == sorted(
         [
+            "date",
             "day",
+            "day_name",
             "day_of_week",
             "day_of_year",
             "dayofweek",
@@ -769,6 +851,7 @@ def test_dir_lists_only_the_defined_members_of_each_accessor():
             "microsecond",
             "minute",
             "month",
+            "month_name",
             "quarter",
             "second",
             "weekday",

@@ -13,7 +13,9 @@ It depends on the core packages (`arrow`, `arrow_ipc`,
 
 Modules: `arrow_stream_reader`, `arrow_file_reader` (in-memory File and
 auto-detect), `arrow_file_reader_codec` (codec-reporting and strict readers),
-`arrow_file_reader_mmap` (memory-mapped path reader), `ipc_stream_frames`
+`arrow_file_reader_mmap` (memory-mapped path reader), `arrow_ipc_file_facts`
+(the footer's schema and the first batch's body codec of one file, the columns
+a scan serves), `ipc_stream_frames`
 (package-private frame helpers), `ipc_dict_cache`, `batch_morsel_source`,
 `cte_morsel_source`.
 

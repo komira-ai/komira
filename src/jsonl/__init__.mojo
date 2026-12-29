@@ -20,7 +20,9 @@ Record-level codec:
 
 Columnar reading and writing: key dispatch, typed value parsers, schema
 inference, the JSONL materializer (serial and parallel), the streaming JSONL
-source, and the JSON / JSONL writers (`json_writer`). The SIMD structural
+source, and the JSON / JSONL writers (`json_writer`). Schema inference reads an
+object value as a STRUCT column (one level); `array_records` turns a JSON file
+that is one array of objects into the JSON Lines the rest reads. The SIMD structural
 index and the `json_extract` kernel live in `json_index`.
 
 Dependency direction (cycle-free):
@@ -34,6 +36,7 @@ from jsonl.json_compatible import JsonCompatible
 from jsonl.encode import write_record
 from jsonl.decode import parse_record
 from jsonl.schema_inference import infer_jsonl_schema
+from jsonl.array_records import json_array_to_lines, json_text_is_array
 
 # streaming primitives for files >100MB.
 from jsonl.line_splitter import (

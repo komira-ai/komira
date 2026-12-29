@@ -1,0 +1,5 @@
+{'id': 1, 'name': 'pen', 'price': 1.5, 'added': datetime.date(2026, 9, 1), 'note': None}
+{'id': 2, 'name': 'ink', 'price': 12.25, 'added': datetime.date(2026, 9, 15), 'note': 'refill'}
+{'id': 3, 'name': 'pad', 'price': 4.0, 'added': datetime.date(2026, 10, 2), 'note': None}
+[{'price': 12.25, 'name': 'ink'}, {'price': 4.0, 'name': 'pad'}, {'price': 1.5, 'name': 'pen'}]
+True

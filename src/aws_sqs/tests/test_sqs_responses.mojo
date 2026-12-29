@@ -15,15 +15,18 @@
 # code, as botocore and the Go v2 SDK report it; the shape name, the name of
 # the generated error struct, is the body's `__type`.
 from aws_sqs.aws_sqs import (
+    SQSInvalidMessageContents,
     SQSQueueDoesNotExist,
     SQSQueueNameExists,
     SQSReceiptHandleIsInvalid,
+    SQSSendMessageResult,
     parse_create_queue_response,
     parse_delete_message_response,
     parse_delete_queue_response,
     parse_get_queue_attributes_response,
     parse_get_queue_url_response,
     parse_receive_message_response,
+    parse_send_message_response,
     parse_set_queue_attributes_response,
 )
 from aws_core import (
@@ -118,6 +121,63 @@ def test_receive_nothing() raises:
     assert_equal(len(empty.messages.value()), 0)
 
 
+def test_send_message_fifo() raises:
+    var r = parse_send_message_response(
+        _ok(
+            String(
+                '{"MD5OfMessageBody":"5d41402abc4b2a76b9719d911017c592",'
+                + '"MessageId":"0f8c8a3e-0000-4000-8000-000000000003",'
+                + '"SequenceNumber":"18882098765432100000"}'
+            )
+        )
+    )
+    assert_equal(r.md5_of_message_body.value(), "5d41402abc4b2a76b9719d911017c592")
+    assert_equal(r.message_id.value(), "0f8c8a3e-0000-4000-8000-000000000003")
+    assert_equal(r.sequence_number.value(), "18882098765432100000")
+    assert_false(Bool(r.md5_of_message_attributes))
+    assert_false(Bool(r.md5_of_message_system_attributes))
+
+
+def test_send_message_standard() raises:
+    # A standard queue answers no SequenceNumber; the attribute digests come
+    # back when attributes were sent.
+    var r = parse_send_message_response(
+        _ok(
+            String(
+                '{"MD5OfMessageBody":"5d41402abc4b2a76b9719d911017c592",'
+                + '"MD5OfMessageAttributes":"d25a6aea97eb8f585bfa92d314504a92",'
+                + '"MD5OfMessageSystemAttributes":"5ae4d5d7636402d80f4eb6d213245a88",'
+                + '"MessageId":"0f8c8a3e-0000-4000-8000-000000000004"}'
+            )
+        )
+    )
+    assert_equal(r.md5_of_message_attributes.value(), "d25a6aea97eb8f585bfa92d314504a92")
+    assert_equal(r.md5_of_message_system_attributes.value(), "5ae4d5d7636402d80f4eb6d213245a88")
+    assert_equal(r.message_id.value(), "0f8c8a3e-0000-4000-8000-000000000004")
+    assert_false(Bool(r.sequence_number))
+
+
+def test_send_message_result_written_as_sqs_answers() raises:
+    # The answer a stand-in for SQS writes: the members in the model's order,
+    # an unset one absent, and read back to the same values.
+    var r = SQSSendMessageResult()
+    r.set_message_id(String("0f8c8a3e-0000-4000-8000-000000000006"))
+    r.set_md5_of_message_body(String("5d41402abc4b2a76b9719d911017c592"))
+    r.set_sequence_number(String("18882098765432100001"))
+    var text = r.to_aws_json().serialize()
+    assert_equal(
+        text,
+        '{"MD5OfMessageBody":"5d41402abc4b2a76b9719d911017c592",'
+        + '"MessageId":"0f8c8a3e-0000-4000-8000-000000000006",'
+        + '"SequenceNumber":"18882098765432100001"}',
+    )
+    var back = parse_send_message_response(_ok(text))
+    assert_equal(back.message_id.value(), "0f8c8a3e-0000-4000-8000-000000000006")
+    assert_equal(back.sequence_number.value(), "18882098765432100001")
+    assert_false(Bool(back.md5_of_message_attributes))
+    assert_equal(SQSSendMessageResult().to_aws_json().serialize(), "{}")
+
+
 def test_empty_results() raises:
     # DeleteMessage, DeleteQueue and SetQueueAttributes answer 200 with an
     # empty body, or `{}`; both decode.
@@ -158,6 +218,42 @@ def test_queue_does_not_exist() raises:
     # The modeled error shape carries the message.
     var e = SQSQueueDoesNotExist.from_aws_json(parse_json_value(resp.body_text()))
     assert_equal(e.message.value(), "The specified queue does not exist.")
+
+
+def test_invalid_message_contents() raises:
+    # SendMessage of a body with a character outside SQS's allowed set: an
+    # error shape that only SendMessage's errors bring into the package.
+    var resp = AwsResponse.of_text(
+        400,
+        String(
+            '{"__type":"com.amazonaws.sqs#InvalidMessageContents",'
+            + '"message":"Invalid binary character #x1 was found in the message body."}'
+        ),
+    )
+    resp.add_header(String("x-amzn-query-error"), String("InvalidMessageContents;Sender"))
+    var info = aws_json_error_info(resp)
+    assert_equal(info.code, "InvalidMessageContents")
+    assert_equal(aws_error_code_from_body(resp.body), "InvalidMessageContents")
+    var e = SQSInvalidMessageContents.from_aws_json(parse_json_value(resp.body_text()))
+    assert_equal(
+        e.message.value(), "Invalid binary character #x1 was found in the message body."
+    )
+
+
+def test_invalid_message_contents_written_as_sqs_answers() raises:
+    # The error body a stand-in for SQS writes for a refused body: its
+    # message under `message`, read back by the generated decoder.
+    var e = SQSInvalidMessageContents()
+    e.set_message(String("Invalid binary character #x1 was found in the message body."))
+    var text = e.to_aws_json().serialize()
+    assert_equal(
+        text, '{"message":"Invalid binary character #x1 was found in the message body."}'
+    )
+    assert_equal(
+        SQSInvalidMessageContents.from_aws_json(parse_json_value(text)).message.value(),
+        "Invalid binary character #x1 was found in the message body.",
+    )
+    assert_equal(SQSInvalidMessageContents().to_aws_json().serialize(), "{}")
 
 
 def test_queue_name_exists() raises:
@@ -202,9 +298,14 @@ def main() raises:
     test_get_queue_attributes()
     test_receive_message()
     test_receive_nothing()
+    test_send_message_fifo()
+    test_send_message_standard()
+    test_send_message_result_written_as_sqs_answers()
     test_empty_results()
     test_a_body_that_is_not_json_is_refused()
     test_queue_does_not_exist()
+    test_invalid_message_contents()
+    test_invalid_message_contents_written_as_sqs_answers()
     test_queue_name_exists()
     test_receipt_handle_is_invalid_from_the_header()
     test_throttled_without_a_body()

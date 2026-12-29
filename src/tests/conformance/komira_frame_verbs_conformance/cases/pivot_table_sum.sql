@@ -1,0 +1,3 @@
+-- order: query
+-- df.pivot_table(index='region', columns='product', values='amount', aggfunc='sum'): one column per product in order; a cell with rows sums its values (0 when all are NULL); a cell with no rows is NULL; rows with a NULL key are left out; rows sorted by region.
+SELECT region, CASE WHEN count(*) FILTER (WHERE product = 'cap') > 0 THEN coalesce(sum(amount) FILTER (WHERE product = 'cap'), 0) END AS cap, CASE WHEN count(*) FILTER (WHERE product = 'ink') > 0 THEN coalesce(sum(amount) FILTER (WHERE product = 'ink'), 0) END AS ink, CASE WHEN count(*) FILTER (WHERE product = 'pen') > 0 THEN coalesce(sum(amount) FILTER (WHERE product = 'pen'), 0) END AS pen FROM sales WHERE region IS NOT NULL AND product IS NOT NULL GROUP BY region ORDER BY region

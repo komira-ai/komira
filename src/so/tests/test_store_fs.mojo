@@ -523,7 +523,7 @@ def test_each_bucket_signs_with_its_own_credential() raises:
     except e:
         message = String(e)
     assert_true(message.find("PERMISSION_DENIED") >= 0)
-    assert_equal(message.find(_SECRET), -1)
+    assert_false(_SECRET in message, message)
 
 
 def test_an_https_endpoint_is_refused_by_a_connector_that_is_not_tls() raises:

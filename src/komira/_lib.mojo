@@ -15,17 +15,23 @@
 # - The context (`void *` from komira_ctx_new or komira_ctx_new_with_options):
 #   carried as an Int word by the Session, freed once by `free_context` with
 #   komira_ctx_free when the Session is dropped. 0 is NULL and is never freed.
-# - C strings (a table name, the SQL text, a Parquet, CSV or JSON path): `c_string` copies the Mojo String
+# - C strings (a Parquet, CSV or JSON path): `c_string` copies the Mojo String
 #   into a List[UInt8] with a NUL after it; the caller keeps the list alive
 #   across the one call, and drops it after. The library copies what it keeps.
-# - WireBoundSource and WirePlanEnvelope bytes: a List[UInt8] the caller owns,
-#   borrowed for the one komira_add_sql_binding or komira_plan_stream call,
+# - WirePlanEnvelope bytes: a List[UInt8] the caller owns,
+#   borrowed for the one komira_plan_stream call,
 #   dropped after; the library copies or decodes them before it returns.
 # - WireParquetSource and WireScanBinding bytes (the two-call protocol of
 #   komira_parquet_source, komira_csv_binding and komira_json_binding):
 #   `_source_bytes` asks for the length into a List[UInt64] it owns, with an
 #   empty List[UInt8] and a capacity of 0, then for the bytes into a
 #   List[UInt8] of exactly that length, which it returns.
+# - Credential names, field values and a source's WireBoundSource bytes (the
+#   calls komira_credential_add, _set and _seal and komira_bind_source): a
+#   NUL-ended copy of the name, an Int32 slot for the id the library writes, and
+#   a List[UInt8] of the value or the bytes, each owned by the calling frame and
+#   borrowed for the one call; the library copies what it keeps. WireParquetSource
+#   bytes of komira_bound_source: `bound_source` asks as `_source_bytes` does.
 # - Error text and code (the two-call protocol of komira_last_error and
 #   komira_last_error_code): `_two_call` asks for the length into a List[UInt64]
 #   it owns, then for the bytes into a List[UInt8] of exactly that length, and
@@ -35,9 +41,20 @@
 #   for its scratch structs) and writes a released stream into it. The library
 #   fills it only on KOMIRA_OK; arrow_ipc's drain_record_batch_stream_table then
 #   copies every buffer into a Table and calls the stream's release once, on
-#   every path. `_read_stream`, which `run_sql` and `run_plan` call, frees the
+#   every path. `_read_stream`, which `run_plan` calls, frees the
 #   slot on every path.
 # - getcwd's buffer: a List[UInt8] this frame owns, borrowed for the one call.
+# - A run handle (`void *` from komira_run_new, never NULL): carried as an Int
+#   word by `_Running`, which makes one per plan and frees it with
+#   komira_run_free in `close`, once the call given it has returned.
+# - The run's job (`void *` from komira_mojo_run_start in
+#   native/komira_mojo_run.c): it holds the address of komira_plan_stream_run
+#   (looked up with `get_symbol`, valid while the library is loaded, which is
+#   for good) and borrows the context, the plan's bytes, the handle and the
+#   stream's slot, all of which `_Running` owns and keeps alive until
+#   komira_mojo_run_finish has joined the job's thread and freed the job.
+# - The SIGINT latch of native/komira_mojo_run.c: taken with a ticket before
+#   the job starts and given back on every path; it holds no Mojo memory.
 """The calls of libkomira's C interface the package makes, behind functions that
 take and return Mojo values, and the checks made before the library is used.
 
@@ -48,6 +65,21 @@ the CPU is checked against x86-64-v3, the level the library is built for. After
 it is opened, its ABI version must be 1.11 or a later 1.x (`komira_parquet_source`
 is 1.11; `komira_csv_binding` and `komira_json_binding` are 1.1), and every call
 this package makes must be there.
+
+A frame over a `files` source also needs komira_credential_add, _set and _seal
+(1.2), komira_bind_source (1.14) and komira_bound_source (1.15): a library of
+ABI 1.15 or later must have them (`files_calls`); an older one opens as before
+and refuses such a frame, before anything is sealed (`check_files_abi`).
+
+On a library of ABI 1.12 or later, a plan runs under a run handle
+(`_Running`): komira_plan_stream_run on a helper thread, while the calling
+thread waits for it, reads the handle's progress for a `Progress`
+(`run_plan_reporting`), and cancels the handle when the callback raises or
+when a SIGINT (Ctrl-C) came, then raises that. Only the loop that calls the
+callback is generic over it; the rest is compiled once. komira_run_new, komira_run_free, komira_run_cancel,
+komira_run_progress and komira_plan_stream_run must be there in such a
+library (`run_calls`). On a 1.11 library a plan runs with komira_plan_stream,
+which cannot be interrupted, and a `Progress` is refused.
 
 After a call returns a status other than KOMIRA_OK, `refusal` reads the three
 last-error calls of the context before any other call on it, and makes the
@@ -61,7 +93,7 @@ from std.memory import alloc
 from std.sys import CompilationTarget
 
 from arrow.table import Table
-from arrow_ipc.c_data_stream import CArrowArrayStream
+from arrow_ipc.c_data_stream import CArrowArrayStream, consumer_release_c_stream
 from arrow_ipc.c_stream_table import drain_record_batch_stream_table
 from komira_error import (
     ARGUMENT_INVALID,
@@ -74,6 +106,8 @@ from komira_error import (
     Stage,
     stage_of,
 )
+
+from .progress import Progress
 
 comptime SONAME: StaticString = "libkomira.dylib" if CompilationTarget.is_macos() else "libkomira.so"
 """The library's file name, opened from the loader's search path."""
@@ -88,7 +122,6 @@ komira_parquet_source."""
 
 comptime KOMIRA_OK = 0
 comptime KOMIRA_ERR_BUFFER_TOO_SMALL = -4
-comptime KOMIRA_BIND_SESSION: Int32 = 1
 # komira_parquet_source: partition columns when every file has the same keys.
 comptime KOMIRA_HIVE_AUTO: Int32 = 0
 
@@ -110,12 +143,59 @@ def calls() -> List[String]:
         "komira_last_error",
         "komira_last_error_code",
         "komira_last_error_step",
-        "komira_add_sql_binding",
-        "komira_sql_stream",
         "komira_parquet_source",
         "komira_csv_binding",
         "komira_json_binding",
         "komira_plan_stream",
+    ]
+
+
+comptime PLAN_RUN_MINOR = 12
+"""The ABI minor that added komira_plan_stream_run: a plan runs under a run
+handle on a library of this minor or later."""
+
+comptime FILES_MINOR = 15
+"""The ABI minor that added komira_bound_source, the last call a `files` source
+needs: a frame over one reads on a library of this minor or later."""
+
+comptime KOMIRA_BIND_SESSION: Int32 = 1
+"""The scope of a credential and of a bound source: the session's own."""
+
+comptime POLL_MS: Int32 = 50
+"""How long the calling thread waits for a plan's run before it reads the
+run's progress and looks for a SIGINT."""
+
+comptime QUERY_CANCELLED: StaticString = "QUERY_CANCELLED"
+"""The library's code of a cancelled run, which a Ctrl-C's refusal carries
+too."""
+
+comptime INTERRUPTED: StaticString = "QUERY_CANCELLED: execute: Ctrl-C (SIGINT) cancelled the run"
+"""The message of the KomiraError a run stopped by a SIGINT raises."""
+
+
+def run_calls() -> List[String]:
+    """The calls a library of ABI 1.12 or later must have besides `calls()`:
+    the run handle and the plan's run under one."""
+    return [
+        "komira_run_new",
+        "komira_run_free",
+        "komira_run_cancel",
+        "komira_run_progress",
+        "komira_plan_stream_run",
+    ]
+
+
+def files_calls() -> List[String]:
+    """The calls a library of ABI 1.15 or later must have besides `calls()`: the
+    sealing of a credential (1.2), and the binding of a source (1.14) and the
+    answer of its Parquet source (1.15). An older library is opened without
+    them, and refuses a frame over a `files` source when it is run."""
+    return [
+        "komira_credential_add",
+        "komira_credential_set",
+        "komira_credential_seal",
+        "komira_bind_source",
+        "komira_bound_source",
     ]
 
 
@@ -309,6 +389,10 @@ def open_library(path: String) raises KomiraError -> Library:
     var version = Int(slot[].call["komira_abi_version", Int32]())
     check_abi_version(path, version)
     var names = calls()
+    if version % 1000 >= PLAN_RUN_MINOR:
+        names.extend(run_calls())
+    if version % 1000 >= FILES_MINOR:
+        names.extend(files_calls())
     for i in range(len(names)):
         ref name = names[i]
         if not slot[].check_symbol(name):
@@ -450,29 +534,6 @@ def refusal(lib: Library, ctx: Int, op: String, status: Int) -> KomiraError:
     return KomiraError(stage, text^, code=code^, step=step^, status=status)
 
 
-def add_binding(lib: Library, ctx: Int, name: String, source: List[UInt8]) raises KomiraError:
-    """Binds `name` to the WireBoundSource bytes `source` in `ctx`
-    (komira_add_sql_binding, scope KOMIRA_BIND_SESSION). The library's refusal
-    is raised as its KomiraError."""
-    var c_name = c_string("name", name)
-    # The library refuses a NULL source even when it is empty, and an empty
-    # list may hold no buffer: one byte is kept past the end of the bytes.
-    var bytes = source.copy()
-    bytes.append(0)
-    # SAFETY: `c_name` and `bytes` are lists this frame owns, borrowed for the
-    # one call; the library copies what it keeps and holds no pointer after it
-    # returns. The two reads of their lengths below keep both alive past it.
-    var rc = Int(
-        lib.handle[].call["komira_add_sql_binding", Int32](
-            ctx, c_name.unsafe_ptr(), bytes.unsafe_ptr(), UInt64(len(source)), KOMIRA_BIND_SESSION
-        )
-    )
-    _ = len(c_name)
-    _ = len(bytes)
-    if rc != KOMIRA_OK:
-        raise refusal(lib, ctx, "komira_add_sql_binding", rc)
-
-
 def _stream_box() -> UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]:
     # SAFETY: one heap slot for the ArrowArrayStream, untracked because it is
     # no Mojo value's storage; it is written here with a released stream
@@ -483,24 +544,22 @@ def _stream_box() -> UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]:
     return box
 
 
-def run_sql(lib: Library, ctx: Int, query: String) raises KomiraError -> Table:
-    """Runs the one statement `query` in `ctx` (komira_sql_stream) and reads
-    its answer into a Table, every buffer copied and the stream released. The
-    library's refusal is raised as its KomiraError; an answer that cannot be
-    read is RESULT_NOT_READ at stage RUNTIME."""
-    var sql = c_string("query", query)
-    var box = _stream_box()
-    # SAFETY: `sql` is a list this frame owns, borrowed for the call (the
-    # library copies the text); its length is read after the call so it lives
-    # past it. The box is ours; the library writes it only on KOMIRA_OK.
-    var rc = Int(lib.handle[].call["komira_sql_stream", Int32](ctx, sql.unsafe_ptr(), box))
-    _ = len(sql)
-    return _read_stream(lib, ctx, "komira_sql_stream", rc, box)
+def runs_plans(lib: Library) -> Bool:
+    """Whether `lib` runs a plan under a run handle (ABI 1.12 or later)."""
+    return lib.version % 1000 >= PLAN_RUN_MINOR
 
 
 def run_plan(lib: Library, ctx: Int, plan: List[UInt8]) raises KomiraError -> Table:
-    """Runs the WirePlanEnvelope bytes `plan` in `ctx` (komira_plan_stream) and
-    reads its answer as run_sql does."""
+    """Runs the WirePlanEnvelope bytes `plan` in `ctx` and reads its answer
+    into a Table, every buffer copied and the stream released: under a run
+    handle on a library of ABI 1.12 or later (`_Running`, so a Ctrl-C cancels
+    it), with komira_plan_stream on an older one."""
+    if runs_plans(lib):
+        var running = _Running(lib, ctx, plan)
+        while not running.step(lib):
+            pass
+        running.finish(lib)
+        return running.close(lib, ctx)
     # The library refuses a NULL plan even when it is empty, and an empty list
     # may hold no buffer: one byte is kept past the end of the bytes.
     var bytes = plan.copy()
@@ -513,6 +572,178 @@ def run_plan(lib: Library, ctx: Int, plan: List[UInt8]) raises KomiraError -> Ta
     var rc = Int(lib.handle[].call["komira_plan_stream", Int32](ctx, bytes.unsafe_ptr(), UInt64(len(plan)), box))
     _ = len(bytes)
     return _read_stream(lib, ctx, "komira_plan_stream", rc, box)
+
+
+def run_plan_reporting[
+    P: Progress
+](lib: Library, ctx: Int, plan: List[UInt8], mut progress: P) raises KomiraError -> Table:
+    """`run_plan` with its progress given to `progress`: each reading of the
+    run that differs from the one before (the first compared is (0, 0)), on
+    this thread, and once the run answered, its last reading if that was not
+    yet given. A KomiraError `progress` raises cancels the run and is raised
+    once the call returned. A library older than ABI 1.12 has no run handle to
+    read it from: LIBRARY_VERSION_UNSUPPORTED, before the plan is given to it.
+
+    The loop is the only part of a run that depends on `P`: what it does with
+    the job, the handle and SIGINT is `_Running`'s, compiled once."""
+    if not runs_plans(lib):
+        raise KomiraError(
+            Stage.SETUP,
+            String("komira_plan_stream_run needs libkomira ABI version ") + String(ABI_MAJOR) + "."
+            + String(PLAN_RUN_MINOR) + "; the library at " + lib.path + " is " + String(lib.version // 1000) + "."
+            + String(lib.version % 1000),
+            code=String(LIBRARY_VERSION_UNSUPPORTED),
+        )
+    var running = _Running(lib, ctx, plan)
+    while not running.step(lib):
+        if running.changed:
+            try:
+                progress(running.seen.done, running.seen.total)
+            except e:
+                running.stopped_by(lib, e^)
+                break
+    running.finish(lib)
+    if running.changed:
+        try:
+            progress(running.seen.done, running.seen.total)
+        except e:
+            running.stopped_by(lib, e^)
+    return running.close(lib, ctx)
+
+
+@fieldwise_init
+struct _Reading(Copyable, ImplicitlyCopyable):
+    """A run's (done, total) plan segments."""
+
+    var done: Int
+    var total: Int
+
+    def same(self, other: _Reading) -> Bool:
+        return self.done == other.done and self.total == other.total
+
+
+def _reading(lib: Library, run: Int) -> _Reading:
+    """The run handle's progress (komira_run_progress, which answers KOMIRA_OK
+    for a handle that is not NULL, as komira_run_new's never is)."""
+    var done = List[UInt64](length=1, fill=0)
+    var total = List[UInt64](length=1, fill=0)
+    # SAFETY: `done` and `total` each hold one UInt64 this frame owns, borrowed
+    # for the call, which writes each once and keeps no pointer; both are read
+    # below, so the lists live past the call.
+    _ = lib.handle[].call["komira_run_progress", Int32](run, done.unsafe_ptr(), total.unsafe_ptr())
+    return _Reading(Int(done[0]), Int(total[0]))
+
+
+def _interrupted() -> KomiraError:
+    """The KomiraError of a run a SIGINT stopped."""
+    return KomiraError(
+        Stage.RUNTIME, String(INTERRUPTED), code=String(QUERY_CANCELLED), step=String("execute")
+    )
+
+
+struct _Running(Movable):
+    """One plan run by komira_plan_stream_run under a new run handle, on a
+    helper thread (native/komira_mojo_run.c), with the SIGINT latch taken.
+
+    Made by `__init__`; then `step` until it answers True, `finish` once, and
+    `close` once, which gives back the latch, frees the handle and reads the
+    answer as run_plan does, or raises why the run stopped. The calling thread
+    wakes every POLL_MS milliseconds while the run runs (`step`): it reads the
+    run's progress and keeps it in `seen`, with `changed` saying whether it
+    differs from the reading before, and cancels the run when a SIGINT came
+    since the run started (unless SIGINT was ignored then) or a caller gave
+    `stopped_by` an error. Once the call returned, its answer, if it made one,
+    is released and that error is raised: the caller's, or for a SIGINT
+    QUERY_CANCELLED at stage RUNTIME with the message INTERRUPTED, whatever
+    the call answered."""
+
+    var bytes: List[UInt8]
+    var run: Int
+    var box: UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]
+    var ticket: Int64
+    var job: Int
+    var status: Int
+    var stop: Optional[KomiraError]
+    var seen: _Reading
+    var changed: Bool
+
+    def __init__(out self, lib: Library, ctx: Int, plan: List[UInt8]):
+        # The library refuses a NULL plan even when it is empty, and an empty
+        # list may hold no buffer: one byte is kept past the end of the bytes.
+        self.bytes = plan.copy()
+        self.bytes.append(0)
+        self.run = lib.handle[].call["komira_run_new", Int]()
+        # SAFETY: the stream's slot from `_stream_box`, owned by this run
+        # until `close` frees it, on every path.
+        self.box = _stream_box()
+        self.status = KOMIRA_OK
+        self.stop = Optional[KomiraError](None)
+        self.seen = _Reading(0, 0)
+        self.changed = False
+        # SAFETY: the address of the library's komira_plan_stream_run, which
+        # open_library checked is there; the library is never closed, so it
+        # stays valid. It is only handed to the job, which calls it with the C
+        # signature of src/so/abi/komira.tsv.
+        var call = lib.handle[].get_symbol[NoneType]("komira_plan_stream_run")
+        self.ticket = external_call["komira_mojo_sigint_take", Int64]()
+        # SAFETY: the job borrows the bytes' buffer, the box and the handle,
+        # all of which this run owns and keeps until `close`, after `finish`
+        # joined the job's thread. Moving the run moves the list, not its
+        # buffer.
+        self.job = external_call["komira_mojo_run_start", Int](
+            call, ctx, self.bytes.unsafe_ptr(), UInt64(len(plan)), self.run, self.box
+        )
+
+    def step(mut self, lib: Library) -> Bool:
+        """Waits at most POLL_MS milliseconds for the call. True when it
+        returned, or when the run was stopped now (a SIGINT came), its handle
+        cancelled; else the run's progress is in `seen` and `changed`."""
+        if external_call["komira_mojo_run_wait", Int32](self.job, POLL_MS) != 0:
+            return True
+        var now = _reading(lib, self.run)
+        self.changed = not now.same(self.seen)
+        self.seen = now
+        if external_call["komira_mojo_sigint_since", Int32](self.ticket) != 0:
+            self.stopped_by(lib, _interrupted())
+            return True
+        return False
+
+    def stopped_by(mut self, lib: Library, var error: KomiraError):
+        """Cancels the run, which stops at its next check, and keeps `error`
+        to raise from `close`. Called at most once: `step` answers True once
+        it called it, and a caller calls it only while `step` and `finish`
+        kept no error."""
+        _ = lib.handle[].call["komira_run_cancel", Int32](self.run)
+        self.stop = error^
+
+    def finish(mut self, lib: Library):
+        """Joins the job's thread and keeps the call's status; then, when the
+        run was not stopped and answered, its last reading in `seen`, with
+        `changed` saying whether it differs from the one before."""
+        self.status = Int(external_call["komira_mojo_run_finish", Int32](self.job))
+        self.changed = False
+        if not self.stop and self.status == KOMIRA_OK:
+            var last = _reading(lib, self.run)
+            self.changed = not last.same(self.seen)
+            self.seen = last
+
+    def close(mut self, lib: Library, ctx: Int) raises KomiraError -> Table:
+        """Gives back the latch and frees the handle, then raises why the run
+        was stopped, its answer released, or reads the answer; the box is
+        freed on every path. A SIGINT that came while the call was returning
+        stops the run too."""
+        if not self.stop and external_call["komira_mojo_sigint_since", Int32](self.ticket) != 0:
+            self.stop = _interrupted()
+        external_call["komira_mojo_sigint_give", NoneType](self.ticket)
+        lib.handle[].call["komira_run_free", NoneType](self.run)
+        if self.stop:
+            if self.status == KOMIRA_OK:
+                # SAFETY: on KOMIRA_OK the box holds the stream the call made,
+                # which nobody reads: its own release frees it.
+                consumer_release_c_stream(self.box)
+            self.box.unsafe_free()
+            raise self.stop.take()
+        return _read_stream(lib, ctx, "komira_plan_stream_run", self.status, self.box)
 
 
 # SAFETY: `box` is the slot `_stream_box` allocated for this one call, owned
@@ -631,6 +862,114 @@ def json_binding(lib: Library, ctx: Int, path: String) raises KomiraError -> Lis
     every column typed as the library infers it (komira_json_binding), read as
     `_source_bytes` reads them."""
     return _source_bytes(lib, ctx, JSON_BINDING, "komira_json_binding", path, 0, False)
+
+
+def check_files_abi(lib: Library) raises KomiraError:
+    """Refuses a library older than ABI 1.15 before a `files` source is read
+    through it, so that nothing is sealed or bound first: LIBRARY_VERSION_UNSUPPORTED
+    naming komira_bound_source and both versions."""
+    var minor = lib.version % 1000
+    if minor < FILES_MINOR:
+        raise KomiraError(
+            Stage.SETUP,
+            String("reading a files source needs komira_bound_source, which is ABI 1.") + String(FILES_MINOR)
+            + "; libkomira at " + lib.path + " has ABI version " + String(lib.version // 1000) + "." + String(minor),
+            code=String(LIBRARY_VERSION_UNSUPPORTED),
+        )
+
+
+def credential_add(lib: Library, ctx: Int, kind: Int, name: String) raises KomiraError -> Int:
+    """Opens the definition of a credential of `kind` (a KOMIRA_CRED_*) named
+    `name` (komira_credential_add) and answers its id."""
+    var c_name = c_string("name", name)
+    var out = List[Int32](length=1, fill=0)
+    # SAFETY: `c_name` and `out` are lists this frame owns and keeps alive
+    # across the call, borrowed for it; the library reads the name and writes
+    # one Int32 into `out`, and keeps no pointer.
+    var rc = Int(lib.handle[].call["komira_credential_add", Int32](ctx, Int32(kind), c_name.unsafe_ptr(), out.unsafe_ptr()))
+    if rc != KOMIRA_OK:
+        raise refusal(lib, ctx, "komira_credential_add", rc)
+    return Int(out[0])
+
+
+def credential_set(lib: Library, ctx: Int, cred_id: Int, field: Int, value: String) raises KomiraError:
+    """Sets the field `field` (a KOMIRA_FIELD_*) of the open definition
+    `cred_id` to the bytes of `value` (komira_credential_set). The refusal's
+    text is the library's, which holds no value."""
+    var bytes = List[UInt8](value.as_bytes())
+    # SAFETY: `bytes` is a list this frame owns and keeps alive across the
+    # call, borrowed for it; the library copies len(bytes) bytes and keeps no
+    # pointer.
+    var rc = Int(
+        lib.handle[].call["komira_credential_set", Int32](
+            ctx, Int32(cred_id), Int32(field), bytes.unsafe_ptr(), UInt64(len(bytes))
+        )
+    )
+    if rc != KOMIRA_OK:
+        raise refusal(lib, ctx, "komira_credential_set", rc)
+
+
+def credential_seal(lib: Library, ctx: Int, cred_id: Int) raises KomiraError:
+    """Makes the definition `cred_id` the session's value of its name
+    (komira_credential_seal)."""
+    var rc = Int(lib.handle[].call["komira_credential_seal", Int32](ctx, Int32(cred_id), KOMIRA_BIND_SESSION))
+    if rc != KOMIRA_OK:
+        raise refusal(lib, ctx, "komira_credential_seal", rc)
+
+
+def bind_source(lib: Library, ctx: Int, name: String, wire: List[UInt8]) raises KomiraError:
+    """Binds `name` on the session to the source of the WireBoundSource bytes
+    `wire` (komira_bind_source, session scope)."""
+    var c_name = c_string("name", name)
+    # SAFETY: `c_name` and `wire` are lists the caller owns and keeps alive
+    # across the call, borrowed for it; the library decodes the bytes and
+    # keeps no pointer.
+    var rc = Int(
+        lib.handle[].call["komira_bind_source", Int32](
+            ctx, c_name.unsafe_ptr(), wire.unsafe_ptr(), UInt64(len(wire)), KOMIRA_BIND_SESSION
+        )
+    )
+    if rc != KOMIRA_OK:
+        raise refusal(lib, ctx, "komira_bind_source", rc)
+
+
+def _bound_call(lib: Library, ctx: Int, c_name: List[UInt8], mut buf: List[UInt8], mut got: List[UInt64]) -> Int:
+    # SAFETY: `c_name`, `buf` and `got` are lists the caller owns and keeps
+    # alive across the call, borrowed for it; the library reads the name,
+    # writes at most len(buf) bytes into `buf` and one UInt64 into `got`, and
+    # keeps no pointer. An empty `buf` goes with a capacity of 0.
+    return Int(
+        lib.handle[].call["komira_bound_source", Int32](
+            ctx, c_name.unsafe_ptr(), buf.unsafe_ptr(), UInt64(len(buf)), got.unsafe_ptr()
+        )
+    )
+
+
+def bound_source(lib: Library, ctx: Int, name: String) raises KomiraError -> List[UInt8]:
+    """The WireParquetSource bytes of the table `name` bound on the session
+    (komira_bound_source), by the two-call protocol of `_source_bytes`."""
+    var c_name = c_string("name", name)
+    var buf = List[UInt8]()
+    var need = List[UInt64](length=1, fill=0)
+    var rc = _bound_call(lib, ctx, c_name, buf, need)
+    if rc == KOMIRA_OK:
+        return List[UInt8]()
+    if rc != KOMIRA_ERR_BUFFER_TOO_SMALL:
+        raise refusal(lib, ctx, "komira_bound_source", rc)
+    var n = Int(need[0])
+    buf = List[UInt8](length=n, fill=0)
+    var got = List[UInt64](length=1, fill=0)
+    rc = _bound_call(lib, ctx, c_name, buf, got)
+    if rc != KOMIRA_OK:
+        raise refusal(lib, ctx, "komira_bound_source", rc)
+    if Int(got[0]) != n:
+        raise KomiraError(
+            Stage.BIND,
+            "komira_bound_source changed its length between the two calls",
+            code=String(RESULT_NOT_READ),
+            status=rc,
+        )
+    return buf^
 
 
 def working_directory() raises KomiraError -> String:

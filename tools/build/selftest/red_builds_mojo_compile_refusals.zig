@@ -11,8 +11,8 @@
 //!     of the exit status alone, which any compile error would satisfy.
 //!
 //! Each refusal row's target must fail analysis with the rule's message
-//! (lib/refusals.zig): no fixture, an empty message, a fixture that is not a
-//! `.mojo` file, a fixture also in `srcs`.
+//! (lib/refusals.zig): a dep that is not a Mojo library, no fixture, an empty
+//! message, a fixture that is not a `.mojo` file, a fixture also in `srcs`.
 //!
 //! What works: //tools/build/mojo/compile_refusals_testdata:probe, each of
 //! whose fixtures is refused with its message. The tool's other verdicts (a
@@ -42,6 +42,11 @@ const REDS = [_]lib.Row{
 };
 
 const REFUSALS = [_]lib.Row{
+    .{
+        .name = "dep_not_mojo_refused",
+        .target = N ++ "dep_not_mojo",
+        .text = "mojo_compile_refusals " ++ N ++ "dep_not_mojo: dep " ++ N ++ "not_mojo_files is not a Mojo library (it provides no MojoInfo)",
+    },
     .{
         .name = "no_fixtures_refused",
         .target = N ++ "no_fixtures",

@@ -15,17 +15,18 @@ Path("sales.csv").write_text(
     "2026-11-03,9.5\n"
 )
 
-# SQL: date_trunc cuts each date down to the start of its day, week (Monday) or month,
-# and ORDER BY sorts the buckets by date.
-with komira.Session() as s:
-    s.register_csv("sales", "sales.csv")
-    for unit in ("day", "week", "month"):
-        rows = s.sql(
-            "SELECT bucket, sum(amount) AS total, count(*) AS n FROM ("
-            f"SELECT date_trunc('{unit}', sold_on) AS bucket, amount FROM sales"
-            ") AS b GROUP BY bucket ORDER BY bucket"
-        )
-        print(unit, rows.to_arrow().to_pylist())
+lf = kpl.scan_csv("sales.csv")
+
+# polars-shaped: dt.truncate cuts each date down to the start of its day, week
+# (Monday) or month; group_by the result, aggregate, and sort the buckets by date.
+for unit, every in (("day", "1d"), ("week", "1w"), ("month", "1mo")):
+    rows = (
+        lf.with_columns(kpl.col("sold_on").dt.truncate(every).alias("bucket"))
+        .group_by("bucket")
+        .agg(kpl.col("amount").sum().alias("total"), kpl.len().alias("n"))
+        .sort("bucket")
+    )
+    print(unit, rows.collect().to_arrow().to_pylist())
 
 # pandas-shaped: resample by the date column. pandas labels a day by itself, a
 # week ("W") by the Sunday that ends it, and a month by its first day ("MS") or
@@ -37,7 +38,6 @@ for rule in ("D", "W", "MS", "ME"):
 
 # polars-shaped: group_by_dynamic names each window by its start, as
 # col("sold_on").dt.truncate(every) does (a week starts on Monday).
-lf = kpl.scan_csv("sales.csv")
 for every in ("1d", "1w", "1mo"):
     windows = lf.group_by_dynamic("sold_on", every=every).agg(
         kpl.col("amount").sum().alias("total"), kpl.len().alias("n")

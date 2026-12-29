@@ -2,85 +2,13 @@
 
 Write the function as a built-in SQL function in `SELECT`, `WHERE` or an aggregate, and the engine runs it over every value of the column. A function of your own is not available yet, so this form is partial.
 
-<!-- include example.sql -->
-```sql
--- The input file, made by COPY over a query of literal rows. Prices are
--- whole numbers of cents.
-COPY (
-  SELECT 'ana' AS name, 1050 AS price, 4 AS qty
-  UNION ALL SELECT 'bo', 325, 9
-  UNION ALL SELECT 'cy', 800, 16
-) TO 'items.csv' (FORMAT csv, HEADER true);
-
--- A function of a column is an expression in SELECT, and the engine runs it
--- over every value of the column.
-SELECT name, upper(name) AS shout, length(name) AS letters,
-  replace(name, 'a', '4') AS swapped, price * 2 AS double_price,
-  abs(qty - 10) AS gap,
-  CASE WHEN price > 500 THEN 'high' ELSE 'low' END AS band
-FROM read_csv('items.csv')
-ORDER BY name;
-
--- A function of a column can also filter rows, or feed an aggregate.
-SELECT name
-FROM read_csv('items.csv')
-WHERE length(name) > 2
-ORDER BY name;
-
-SELECT sum(abs(qty - 10)) AS total_gap, max(length(name)) AS longest
-FROM read_csv('items.csv');
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-Count
-3
-name	shout	letters	swapped	double_price	gap	band
-ana	ANA	3	4n4	2100	6	high
-bo	BO	2	bo	650	1	low
-cy	CY	2	cy	1600	6	high
-name
-ana
-total_gap	longest
-13	3
-```
+The statements are [example.sql](example.sql). komira's tests run them with `run_sql.py` against the built wheel and with `run_sql.ts` against the built npm package, and hold what each prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 To run the statements:
 
-1. Save them as `example.sql` in an empty folder.
-2. Python: run `pip install komira`, save the lines below as `run_sql.py` in that folder, and run `python run_sql.py` there.
-3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (the lines use top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save the lines below as `run_sql.ts`, and run `node run_sql.ts` there.
-
-<!-- include run_sql.py -->
-```python
-import komira
-
-with komira.Session() as s:
-    for statement in filter(str.strip, open("example.sql").read().split(";\n")):
-        table = s.sql(statement).to_arrow()
-        print("\t".join(table.column_names))
-        for row in table.to_pylist():
-            print("\t".join("NULL" if v is None else str(v) for v in row.values()))
-```
-
-<!-- include run_sql.ts -->
-```typescript
-import { readFileSync } from "node:fs";
-import { Session } from "@komira-ai/komira";
-
-const s = new Session();
-for (const statement of readFileSync("example.sql", "utf8").split(";\n").filter((q) => q.trim())) {
-  const table = await (await s.sql(statement)).toArrow();
-  const names = table.schema.fields.map((f) => f.name);
-  console.log(names.join("\t"));
-  for (const row of table) {
-    console.log(names.map((n) => { const v: unknown = row[n]; return v == null ? "NULL" : String(v); }).join("\t"));
-  }
-}
-s.close();
-```
+1. Save [example.sql](example.sql) in an empty folder.
+2. Python: run `pip install komira`, save [run_sql.py](../run_sql.py) in that folder, and run `python run_sql.py` there.
+3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (`run_sql.ts` uses top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save [run_sql.ts](../../../../node/docs/run_sql.ts) in that folder, and run `node run_sql.ts` there.
 
 ## Notes
 

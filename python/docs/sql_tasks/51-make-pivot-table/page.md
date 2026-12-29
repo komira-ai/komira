@@ -2,97 +2,13 @@
 
 Use `PIVOT (sum(amount) FOR product IN ('pen', 'ink'))`: one column per listed value, one row per value of the other columns. A `CASE WHEN` per column does the same by hand. The `PIVOT` statement that finds the columns in the data is not served yet.
 
-<!-- include example.sql -->
-```sql
--- The input file, made by COPY over a query of literal rows. south sells
--- only caps, a product the pivots below do not list.
-COPY (
-  SELECT 'east' AS region, 'pen' AS product, 10 AS amount
-  UNION ALL SELECT 'east', 'ink', 5
-  UNION ALL SELECT 'west', 'pen', 7
-  UNION ALL SELECT 'west', 'pen', 3
-  UNION ALL SELECT 'north', 'ink', 9
-  UNION ALL SELECT 'south', 'cap', 4
-) TO 'sales.csv' (FORMAT csv, HEADER true);
-
--- PIVOT: one column per listed product, one output row per region. A pair
--- that never occurs is NULL.
-SELECT *
-FROM read_csv('sales.csv') PIVOT (sum(amount) FOR product IN ('pen', 'ink'))
-ORDER BY region;
-
--- count instead of sum: a pair that never occurs counts 0.
-SELECT *
-FROM read_csv('sales.csv') PIVOT (count(amount) FOR product IN ('pen', 'ink'))
-ORDER BY region;
-
--- The same table with one conditional sum per new column; ELSE 0 turns a
--- missing pair into 0.
-SELECT region,
-  sum(CASE WHEN product = 'pen' THEN amount ELSE 0 END) AS pen,
-  sum(CASE WHEN product = 'ink' THEN amount ELSE 0 END) AS ink
-FROM read_csv('sales.csv')
-GROUP BY region
-ORDER BY region;
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-Count
-6
-region	pen	ink
-east	10	5
-north	NULL	9
-south	NULL	NULL
-west	10	NULL
-region	pen	ink
-east	1	1
-north	0	1
-south	0	0
-west	2	0
-region	pen	ink
-east	10	5
-north	0	9
-south	0	0
-west	10	0
-```
+The statements are [example.sql](example.sql). komira's tests run them with `run_sql.py` against the built wheel and with `run_sql.ts` against the built npm package, and hold what each prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 To run the statements:
 
-1. Save them as `example.sql` in an empty folder.
-2. Python: run `pip install komira`, save the lines below as `run_sql.py` in that folder, and run `python run_sql.py` there.
-3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (the lines use top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save the lines below as `run_sql.ts`, and run `node run_sql.ts` there.
-
-<!-- include run_sql.py -->
-```python
-import komira
-
-with komira.Session() as s:
-    for statement in filter(str.strip, open("example.sql").read().split(";\n")):
-        table = s.sql(statement).to_arrow()
-        print("\t".join(table.column_names))
-        for row in table.to_pylist():
-            print("\t".join("NULL" if v is None else str(v) for v in row.values()))
-```
-
-<!-- include run_sql.ts -->
-```typescript
-import { readFileSync } from "node:fs";
-import { Session } from "@komira-ai/komira";
-
-const s = new Session();
-for (const statement of readFileSync("example.sql", "utf8").split(";\n").filter((q) => q.trim())) {
-  const table = await (await s.sql(statement)).toArrow();
-  const names = table.schema.fields.map((f) => f.name);
-  console.log(names.join("\t"));
-  for (const row of table) {
-    console.log(names.map((n) => { const v: unknown = row[n]; return v == null ? "NULL" : String(v); }).join("\t"));
-  }
-}
-s.close();
-```
+1. Save [example.sql](example.sql) in an empty folder.
+2. Python: run `pip install komira`, save [run_sql.py](../run_sql.py) in that folder, and run `python run_sql.py` there.
+3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (`run_sql.ts` uses top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save [run_sql.ts](../../../../node/docs/run_sql.ts) in that folder, and run `node run_sql.ts` there.
 
 ## Notes
 

@@ -36,6 +36,7 @@ from komira._credentials import (
     GcpServiceAccount,
     GcpToken,
     OAuth2ClientCredentials,
+    _PasswordCredential,
 )
 from komira._errors import CredentialsError
 
@@ -158,6 +159,9 @@ def check_repr_and_copies():
     assert repr(
         OAuth2ClientCredentials("c", client_id="etl", client_secret="cs", scope="s", token_url="https://t.example/x")
     ) == ("OAuth2ClientCredentials('c', client_id=<set>, client_secret=<set>, scope='s', token_url='https://t.example/x')")
+    assert repr(_PasswordCredential("pg", user="app", password="hunter2")) == (
+        "_PasswordCredential('pg', user='app', password=<set>)"
+    )
     assert str(GcpToken("g", token="ya29.secret")) == "GcpToken('g', token=<set>)"
 
     # No pickle, at any protocol, and no copy.
@@ -298,6 +302,10 @@ def check_seal(s, store):
     s._seal_credential(GcpToken("long", token="é" * 2048))
     assert store.take() == ["add 4 long 11", "set 11 6 " + "c3a9" * 2048, "seal 11 1"]
 
+    # A password credential: the user, then the password, kind 9, fields 14 and 15.
+    s._seal_credential(_PasswordCredential("pg", user="app", password="p\u00e4ss"))
+    assert store.take() == ["add 9 pg 12", "set 12 14 " + hexed("app"), "set 12 15 " + hexed("p\u00e4ss"), "seal 12 1"]
+
     # The built-in two need no definition: nothing is called.
     assert s._seal_credential(AMBIENT) is None
     assert s._seal_credential(ANONYMOUS) is None
@@ -327,7 +335,7 @@ def check_refusals(s, store):
         "CREDENTIALS_INVALID: set credential=bad-value: the stand-in refuses field 2",
     )
     assert e.status == -3
-    assert store.take() == ["add 1 bad-value 12", "set 12 1 69"]
+    assert store.take() == ["add 1 bad-value 13", "set 13 1 69"]
 
     e = expect(
         lambda: s._seal_credential(BearerToken("refuse_seal", token="t")),
@@ -335,7 +343,7 @@ def check_refusals(s, store):
         "CREDENTIALS_INVALID: seal credential=refuse_seal: the stand-in refuses it",
     )
     assert e.status == -3
-    assert store.take() == ["add 7 refuse_seal 13", "set 13 6 74"]
+    assert store.take() == ["add 7 refuse_seal 14", "set 14 6 74"]
 
     # Not an engine refusal: a NULL-argument status is a plain KomiraError
     # with its message, and a -3 with no last error is a plain KomiraError
@@ -352,7 +360,7 @@ def check_refusals(s, store):
 
     # The session still works after each refusal.
     s._seal_credential(GcpToken("after", token="t"))
-    assert store.take() == ["add 4 after 14", "set 14 6 74", "seal 14 1"]
+    assert store.take() == ["add 4 after 15", "set 15 6 74", "seal 15 1"]
 
 
 def check_native(native, ctx, store):

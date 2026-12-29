@@ -1,1 +1,0 @@
-SELECT TRY_CAST('oops' AS BIGINT) AS n;

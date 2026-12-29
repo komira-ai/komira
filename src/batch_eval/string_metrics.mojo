@@ -403,15 +403,15 @@ def _jaccard_bytes(a: String, b: String) raises -> Float64:
     for i in range(len(bb)):
         in_b[Int(bb[i])] = True
     var inter = 0
-    var union = 0
+    var union_count = 0
     for v in range(256):
         if in_a[v] and in_b[v]:
             inter += 1
         if in_a[v] or in_b[v]:
-            union += 1
-    # ⚠ `union` CANNOT BE ZERO HERE — both operands are non-empty, so each
+            union_count += 1
+    # ⚠ `union_count` CANNOT BE ZERO HERE — both operands are non-empty, so each
     # contributes at least one byte. The refusal above is what establishes it.
-    return Float64(inter) / Float64(union)
+    return Float64(inter) / Float64(union_count)
 
 
 def _utf8_first_codepoint(b: Span[UInt8, _], empty: Int) -> Int:

@@ -1,0 +1,43 @@
+# rerun_check: the verdict of check.bxl read from a buildrules query of the graph, not from
+# Buck2's analysis (README.md, "The check from the graph"). Built with buildrules' Zig rules,
+# which measure the coverage of a Zig package; welded: the tool is built only when its cases
+# pass. rerun.bzl and check.bxl are loaded by path, not targets of this package.
+load("@buildrules//rules/coverage:zig_cover.bzl", "zig_coverage")
+load("@buildrules//rules/zig:zig.bzl", "zig_exe", "zig_test")
+load("@komira//tools/build/lint:doc_tree.bzl", "package_docs")
+
+# The package's doc_tree (tools/build/lint/doc_tree.bzl): buildrules' rules do not declare it, as
+# komira's own rules do through declares_docs.
+package_docs()
+
+_ZIG = "buildrules//rules/pins:zig_next"
+
+zig_test(
+    name = "rerun_check_unit",
+    src = "rerun_check_test.zig",
+    imports = [
+        "rerun_check.zig",
+        "testdata/query.json",
+    ],
+    deps = ["//tools/build/side_by_side:testkit"],
+    zig = _ZIG,
+)
+
+# The coverage of rerun_check.zig, held to coverage_floor.txt. rerun_check_main.zig only
+# forwards to rerun_check.run, which the cases run.
+zig_coverage(
+    test_targets = [":rerun_check_unit"],
+    expect = ["tools/build/rerun/rerun_check.zig"],
+)
+
+zig_exe(
+    name = "rerun_check",
+    src = "rerun_check_main.zig",
+    imports = ["rerun_check.zig"],
+    unit_tests = [
+        ":rerun_check_unit",
+        "buildrules//rules/pins:zig_next_version",
+    ],
+    zig = _ZIG,
+    visibility = ["PUBLIC"],
+)

@@ -12,11 +12,14 @@ literal and `len` for `len()`.
 
 The types are polars 1.44.2's where the engine can give them (komira/pl/
 _types.py): a sum keeps polars' type for a signed or a float input, `mean`,
-`median`, `std` and `var` of a Float32 are Float32, an int literal beside an
-Int32 column gives an Int32, and a bare int literal is an Int32. A count, `len()`
-and `str.len_chars()` are Int64 where polars gives UInt32, as is the sum of a
-boolean or a UInt32 column. The sum of no values is 0 (ruling 10). `/` is true
-division, and `//` and `%` floor as Python does (ruling 9).
+`median`, `quantile`, `std` and `var` of a Float32 are Float32, an int
+literal beside an Int32 column gives an Int32, and a bare int literal is an
+Int32. A count, `len()` and `str.len_chars()` are Int64 where polars gives
+UInt32, as is the sum of a boolean or a UInt32 column. The sum of no values
+is 0 (ruling 10). `/` is true division, and `//` and `%` floor as Python does
+(ruling 9). `quantile` interpolates linearly, SQL's `quantile_cont`, and
+takes only `interpolation="linear"`: polars' default, "nearest", and its
+other methods are refused by name.
 """
 
 from __future__ import annotations
@@ -26,6 +29,7 @@ import datetime
 import decimal
 
 from komira import _text
+from komira._duration import duration_ticks
 from komira._errors import UnsupportedOperation
 from komira._ops import (
     Agg,
@@ -46,10 +50,11 @@ from komira._ops import (
     is_in,
     is_predicate,
 )
+from komira._text_numbers import polars_cast
 
-from . import _names, _types
+from . import _dt, _names, _types
 
-__all__ = ["Expr", "ExprStringNameSpace", "col", "len", "lit", "when"]
+__all__ = ["Expr", "ExprStringNameSpace", "col", "concat_str", "len", "lit", "when"]
 
 _LITERALS = (
     bool,
@@ -110,6 +115,8 @@ _STATISTICS = {
     "std": "stddev_samp",
     "var": "var_samp",
 }
+# The engine aggregate of `std` and `var` for ddof=0, the population ones.
+_POPULATION = {"std": "stddev_pop", "var": "var_pop"}
 
 
 def _lower_value(value: object, scope) -> Node:
@@ -372,7 +379,10 @@ class Expr:
         """The value as `dtype` (a dtype name or a `pyarrow.DataType`). With
         `strict=False` a value that does not convert is null; with the default
         it fails the query. A float becomes an integer by truncation, as in
-        polars. The casts supported are among int32, int64, float32, float64
+        polars, and text becomes a number only where polars reads one: ASCII
+        digits with a sign, and for a float a `.`, an exponent, `inf` and `nan`
+        (`komira/_text_numbers.py`); `' 12 '`, `'1_000'` and `'2.5'` as an
+        integer do not convert. The casts supported are among int32, int64, float32, float64
         and string, and from a narrower integer to one of those numbers; any
         other is refused at the verb."""
         if not isinstance(strict, bool):
@@ -391,14 +401,18 @@ class Expr:
         return self._unary(lambda a, s: Unary("is_not_null", a))
 
     def fill_null(self, value: object = None, strategy: object = None, limit: object = None) -> Expr:
-        """The value, or `value` where it is null. A `strategy` or a `limit`,
-        which fill from neighbouring rows, are refused: a frame has no row order
-        to fill by."""
-        if strategy is not None or limit is not None:
-            raise UnsupportedOperation(
-                "fill_null: strategy= and limit= fill from neighbouring rows, which a "
-                "plan does not order; fill with a value: fill_null(value)"
-            )
+        """The value, or `value` where it is null. `strategy="forward"` and
+        `"backward"` fill from the nearest value before or after, as
+        `forward_fill` and `backward_fill` do; `limit` and the other
+        strategies are refused."""
+        if value is not None and strategy is not None:
+            raise ValueError("cannot specify both 'value' and 'strategy'.")
+        if limit is not None:
+            raise UnsupportedOperation("fill_null: limit= is not supported; every null is filled")
+        if strategy is not None:
+            from . import _fill as fills
+
+            return fills.strategy(self, strategy)
         if value is None:
             raise TypeError("fill_null needs a value")
         fill = _as_expr(value)
@@ -511,12 +525,19 @@ class Expr:
         return Expr(lower, name, True)
 
     def _statistic(self, verb: str, ddof: object = None) -> Expr:
-        if ddof is not None and (isinstance(ddof, bool) or ddof != 1):
-            raise UnsupportedOperation(f"{verb}: ddof={ddof!r} is not supported; only ddof=1 is")
+        func = _STATISTICS[verb]
+        if ddof is not None:
+            if isinstance(ddof, bool) or ddof not in (0, 1):
+                raise UnsupportedOperation(
+                    f"{verb}: ddof={ddof!r} is not supported; use ddof=1, the sample {verb}, "
+                    f"or ddof=0, the population {verb}"
+                )
+            if ddof == 0:
+                func = _POPULATION[verb]
 
         def build(arg, found):
             finish = (lambda ref: Cast(ref, "float32")) if found == "float32" else _same
-            return Agg(_STATISTICS[verb], (_wide(arg, found),)), finish
+            return Agg(func, (_wide(arg, found),)), finish
 
         return self._aggregate(verb, build)
 
@@ -529,12 +550,28 @@ class Expr:
         return self._statistic("median")
 
     def std(self, ddof: int = 1) -> Expr:
-        """The sample standard deviation (`ddof=1`)."""
+        """The standard deviation: the sample one (`ddof=1`) or the population
+        one (`ddof=0`); null over no values, and over one value for ddof=1."""
         return self._statistic("std", ddof)
 
     def var(self, ddof: int = 1) -> Expr:
-        """The sample variance (`ddof=1`)."""
+        """The variance: the sample one (`ddof=1`) or the population one
+        (`ddof=0`); null over no values, and over one value for ddof=1."""
         return self._statistic("var", ddof)
+
+    def quantile(self, quantile: float, interpolation: str = "nearest") -> Expr:
+        """The `quantile` quantile, by linear interpolation between the two
+        nearest values (SQL's `quantile_cont`); null over no values.
+        `quantile` is a number from 0 to 1. Only `interpolation="linear"` is
+        supported: polars' default, "nearest", and its other methods are
+        refused by name, so write `quantile(q, interpolation="linear")`."""
+        fraction = Lit(check_fraction(quantile, interpolation))
+
+        def build(arg, found):
+            finish = (lambda ref: Cast(ref, "float32")) if found == "float32" else _same
+            return Agg("quantile_cont", (_wide(arg, found), fraction)), finish
+
+        return self._aggregate("quantile", build)
 
     # ---- windows (komira/pl/_window.py) ---------------------------------------------
 
@@ -558,7 +595,9 @@ class Expr:
     def rank(self, method: str = "average", *, descending: bool = False, seed: object = None) -> Expr:
         """The rank of each value among the frame's (or, inside `over`, its
         partition's): `"average"`, `"min"`, `"max"` or `"dense"`. A null
-        ranks null. An Int64 (polars: UInt32), a Float64 for `"average"`."""
+        ranks null. An Int64 (polars: UInt32), a Float64 for `"average"`.
+        `"ordinal"` breaks ties by the order of `over(order_by=...)` or the
+        frame's sort, and is refused where there is none."""
         from . import _window
 
         return _window.rank(self, method, descending, seed)
@@ -633,6 +672,26 @@ class Expr:
 
         return _window.diff(self, n, null_behavior)
 
+    def forward_fill(self, limit: int | None = None) -> Expr:
+        """Each null replaced by the nearest value before it in the frame's
+        order (or `over(order_by=...)`); `limit` is refused."""
+        from . import _fill as fills
+
+        return fills.fill(self, "forward_fill", limit)
+
+    def backward_fill(self, limit: int | None = None) -> Expr:
+        """Each null replaced by the nearest value after it, as `forward_fill`."""
+        from . import _fill as fills
+
+        return fills.fill(self, "backward_fill", limit)
+
+    def interpolate(self, method: str = "linear") -> Expr:
+        """Each null between two values on the line between them by row
+        position; nulls before the first and after the last stay null."""
+        from . import _fill as fills
+
+        return fills.interpolate(self, method)
+
     # ---- namespaces ------------------------------------------------------------
 
     @property
@@ -646,6 +705,13 @@ class Expr:
         from ._dt import ExprDateTimeNameSpace
 
         return ExprDateTimeNameSpace(self)
+
+    @property
+    def struct(self):
+        """The field access of a struct expression (komira/pl/_struct.py)."""
+        from ._struct import ExprStructNameSpace
+
+        return ExprStructNameSpace(self)
 
 
 def _same(ref: Node) -> Node:
@@ -687,10 +753,22 @@ def _plain(op: str):
     """`a <op> b` for `+`, `-` and `*`. The engine has no arithmetic over an
     Int32 or Float32 column, so such an operand is widened to Int64 or Float64;
     where polars' type is Int32 or Float32 (two such columns, or one beside a
-    dynamic literal) the result is cast back once."""
+    dynamic literal) the result is cast back once. `+` of two strings joins
+    them, null where either is (komira/_text.py)."""
 
     def build(a: Node, b: Node, scope) -> Node:
+        temporal = _dt.arith(op, a, b, scope)
+        if temporal is not None:
+            return temporal
         ka, kb = _types.kind(a, scope), _types.kind(b, scope)
+        if op == "add" and (ka in _types.STRINGS or kb in _types.STRINGS):
+            if not (ka in _types.STRINGS and kb in _types.STRINGS):
+                other = kb if ka in _types.STRINGS else ka
+                other = {_types.DYN_INT: "int literal", _types.DYN_FLOAT: "float literal"}.get(other, other)
+                raise UnsupportedOperation(
+                    f"+ of a string and a {other} is not supported: cast the other operand to a string first"
+                )
+            return _text.concat((a, b))
         numbers = _types.NUM4 | {_types.DYN_INT, _types.DYN_FLOAT}
         if ka in numbers and kb in numbers and ("int32" in (ka, kb) or "float32" in (ka, kb)):
             work, final = _types.case_types([ka, kb], op)
@@ -718,11 +796,25 @@ def _wide(node: Node, k: str) -> Node:
     return node
 
 
+def _ticks(node: Node, other: Node, scope) -> Node:
+    """`node`, when it is a `datetime.timedelta` literal compared with a
+    Duration column or expression `other`, as the integer of `other`'s
+    ticks; any other node itself."""
+    if isinstance(node, Lit) and isinstance(node.value, datetime.timedelta):
+        found = scope.arrow_type(other)
+        if found.startswith("duration_"):
+            return Lit(duration_ticks(found, node.value, "column"))
+    return node
+
+
 def _compare(op: str):
     """A comparison; an Int32 or Float32 operand is compared as Int64 or
-    Float64, which the engine compares (the answer is the same)."""
+    Float64, which the engine compares (the answer is the same). A
+    `datetime.timedelta` beside a Duration is the integer of the Duration's
+    ticks."""
 
     def build(a: Node, b: Node, scope) -> Node:
+        a, b = _ticks(a, b, scope), _ticks(b, a, scope)
         return Compare(op, _wide(a, _types.kind(a, scope)), _wide(b, _types.kind(b, scope)))
 
     return build
@@ -814,7 +906,9 @@ def _checked_cast(node: Node, scope, target: str, try_cast: bool) -> Node:
         source == "uint32" and target == "int32"
     ):
         return _cast(node, target, try_cast)
-    if (source in numbers and target == "string") or (source in _types.STRINGS and target in numbers):
+    if source in _types.STRINGS and target in numbers:
+        return polars_cast(node, target, try_cast)
+    if source in numbers and target == "string":
         return _cast(node, target, try_cast)
     raise UnsupportedOperation(f"cast: a cast from {source} to {target} is not supported yet")
 
@@ -869,25 +963,79 @@ class ExprStringNameSpace:
             )
         return self._expr._unary(lambda a, s: StringOp("contains", a, pattern))
 
-    def _strip(self, verb: str, side: str, characters: str | None) -> Expr:
+    def to_date(self, format: str | None = None, *, strict: bool = True, exact: bool = True, cache: bool = True) -> Expr:
+        """The text read as a Date by `format`, or by ISO 8601 when None
+        (komira/pl/_dt.py). `cache` changes nothing."""
+        return self._expr._unary(_dt.text_to("str.to_date", "date", format, None, None, strict, exact, "raise"))
+
+    def to_datetime(
+        self,
+        format: str | None = None,
+        *,
+        time_unit: str | None = None,
+        time_zone: str | None = None,
+        strict: bool = True,
+        exact: bool = True,
+        cache: bool = True,
+        ambiguous: str = "raise",
+    ) -> Expr:
+        """The text read as a Datetime of `time_unit` ("us" when None) by
+        `format`, or by ISO 8601 when None. `cache` changes nothing."""
+        unit = "us" if time_unit is None else time_unit
+        return self._expr._unary(
+            _dt.text_to("str.to_datetime", "datetime", format, unit, time_zone, strict, exact, ambiguous)
+        )
+
+    def strptime(
+        self,
+        dtype: object,
+        format: str | None = None,
+        *,
+        strict: bool = True,
+        exact: bool = True,
+        cache: bool = True,
+        ambiguous: str = "raise",
+    ) -> Expr:
+        """The text read as `dtype`, a pyarrow date32 or a timestamp of "ms",
+        "us" or "ns", as `to_date` and `to_datetime` read it."""
+        to, unit = _dt.strptime_target(dtype)
+        return self._expr._unary(_dt.text_to("str.strptime", to, format, unit, None, strict, exact, ambiguous))
+
+    def _strip(self, verb: str, characters: str | None, side: str) -> Expr:
         if characters is not None:
             _need_text(verb, "characters", characters)
         chars = _text.UNICODE_WHITE_SPACE if characters is None else characters
-        return self._expr._unary(lambda a, s: _text.trim(a, chars, side))
+        return self._expr._unary(lambda a, s: _text.strip(a, chars, side))
 
     def strip_chars(self, characters: str | None = None) -> Expr:
-        """The string without the characters of `characters` at either end: a
-        set of characters, not a prefix. `None` removes the Unicode whitespace
-        (`White_Space`), a tab, a newline and a non-breaking space among it."""
-        return self._strip("str.strip_chars", "both", characters)
+        """The string without the characters of `characters` at either end,
+        or without whitespace (Unicode's White_Space) there when None."""
+        return self._strip("str.strip_chars", characters, "both")
 
     def strip_chars_start(self, characters: str | None = None) -> Expr:
-        """The string without the characters of `characters` at its start, as `strip_chars`."""
-        return self._strip("str.strip_chars_start", "left", characters)
+        """The string without the characters of `characters` at its start,
+        or without whitespace there when None."""
+        return self._strip("str.strip_chars_start", characters, "left")
 
     def strip_chars_end(self, characters: str | None = None) -> Expr:
-        """The string without the characters of `characters` at its end, as `strip_chars`."""
-        return self._strip("str.strip_chars_end", "right", characters)
+        """The string without the characters of `characters` at its end, or
+        without whitespace there when None."""
+        return self._strip("str.strip_chars_end", characters, "right")
+
+    def split(self, by: str, *, inclusive: bool = False) -> Expr:
+        """The pieces of the string cut at the text `by`, a list of strings."""
+        _need_text("str.split", "by", by)
+        if inclusive is not False:
+            raise UnsupportedOperation(
+                "str.split(inclusive=True) keeps each separator on the piece before it, which this release "
+                "does not build: split with inclusive=False"
+            )
+        if by == "":
+            raise UnsupportedOperation(
+                "str.split: an empty by splits between characters, which this release does not build: "
+                "give a separator with a character in it"
+            )
+        return self._expr._unary(lambda a, s: _text.split_list(a, by))
 
     def _replace(self, verb: str, pattern: str, value: str, literal: bool, every: bool) -> Expr:
         _need_text(verb, "pattern", pattern)
@@ -903,7 +1051,7 @@ class ExprStringNameSpace:
         if literal and every:
             return self._expr._unary(lambda a, s: StringFnN("replace", (a, Lit(pattern), Lit(value))))
         if literal:
-            regex, replacement = _text.escape(pattern), value.replace("\\", "\\\\")
+            regex, replacement = _text.literal_pattern(pattern), value.replace("\\", "\\\\")
         else:
             regex, replacement = pattern, _text.polars_replacement(value, pattern, verb)
         flags = "g" if every else ""
@@ -935,6 +1083,63 @@ class ExprStringNameSpace:
 def _need_text(verb: str, what: str, value: object) -> None:
     if not isinstance(value, builtins.str):
         raise TypeError(f"{verb}: {what} must be a str, not {type(value).__name__}")
+
+
+def check_fraction(quantile: object, interpolation: object) -> float:
+    """`quantile`'s fraction once checked, as a float: a number from 0 to 1,
+    interpolated linearly (SQL's `quantile_cont`), the one method served."""
+    if isinstance(quantile, Expr):
+        raise UnsupportedOperation(
+            "quantile: a fraction given as an expression is not supported; give a number from 0 to 1"
+        )
+    if isinstance(quantile, bool) or not isinstance(quantile, (int, float)):
+        raise TypeError(f"quantile: the fraction must be a number from 0 to 1, not {type(quantile).__name__}")
+    if not 0 <= quantile <= 1:
+        raise ValueError(f"quantile should be between 0.0 and 1.0, not {quantile!r}")
+    if interpolation != "linear":
+        raise UnsupportedOperation(
+            f"quantile: interpolation={interpolation!r} is not supported; only 'linear' is, SQL's "
+            f"quantile_cont: write quantile({quantile!r}, interpolation='linear')"
+        )
+    return float(quantile)
+
+
+def concat_str(
+    exprs: object, *more_exprs: object, separator: str = "", ignore_nulls: bool = False
+) -> Expr:
+    """The strings of `exprs` (an expression, a column name, or a list of
+    them) and `more_exprs` joined by `separator`, row by row, named after the
+    first: null where any is null, or with `ignore_nulls=True` joined from
+    the ones that are not ('' where all are null). Every operand must be a
+    string."""
+    _need_text("concat_str", "separator", separator)
+    if not isinstance(ignore_nulls, bool):
+        raise TypeError(f"concat_str: ignore_nulls must be a bool, not {type(ignore_nulls).__name__}")
+    listed = list(exprs) if isinstance(exprs, (list, tuple)) else [exprs]
+    parts = [col(e) if isinstance(e, builtins.str) else _as_expr(e) for e in listed + list(more_exprs)]
+    if not parts:
+        raise ValueError("concat_str needs at least one expression")
+
+    def lower(scope):
+        nodes = []
+        for e in parts:
+            node = e._lower(scope)
+            k = _types.kind(node, scope)
+            if k not in _types.STRINGS:
+                raise UnsupportedOperation(
+                    f"concat_str: '{e._name}' is {k}, not a string: cast it to a string first"
+                )
+            nodes.append(node)
+        if ignore_nulls:
+            return _text.concat_ws(separator, tuple(nodes))
+        joined = [nodes[0]]
+        for node in nodes[1:]:
+            if separator:
+                joined.append(Lit(separator))
+            joined.append(node)
+        return _text.concat(tuple(joined))
+
+    return Expr(lower, parts[0]._name, any(e._has_agg for e in parts))
 
 
 def col(name: str) -> Expr:

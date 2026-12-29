@@ -31,7 +31,12 @@ inputs differ in a column's type or nullability.
 
 A `Write` is the root of a plan only. It is not a node: `encode_plan` encodes its
 child as the envelope's plan and its target as `WirePlanEnvelope.write_target`,
-and gives the envelope the format version that carries a write target.
+and gives the envelope the format version that carries a write target (the
+version that carries partition columns when the target names them). A
+`DatabaseTable` target is the `database` case of the target, built from typed
+fields (the kind, the absolute path of the file, the table, the mode) and
+nothing of the connection string it was parsed from; its envelope declares the
+version that carries it, and `format` and `codec` stay unset.
 
 The `UdfRef`s of the plan's user functions are collected in a `UdfTable` while
 the nodes are encoded, leaf to root, and become `WirePlanEnvelope.udfs`.
@@ -49,6 +54,7 @@ from komira._ops._expr import Alias, ColRef, Node
 from komira._ops._rel import (
     PLAN_NODES,
     Aggregate,
+    DatabaseTable,
     Distinct,
     Filter,
     Join,
@@ -81,6 +87,36 @@ FORMAT_VERSION = 4
 # The format version of a plan that carries one
 # (`PLAN_WIRE_WRITE_TARGET_MIN_VERSION`, the same file).
 WRITE_FORMAT_VERSION = 5
+
+# The format version of a plan whose target is a database table
+# (`PLAN_WIRE_DATABASE_WRITE_MIN_VERSION`, src/plan_wire/plan_wire_admit.mojo).
+DATABASE_WRITE_FORMAT_VERSION = 8
+
+# The `DatabaseKind` number of a database held in one local file (plan.proto).
+# The encoder spells it as its number: its enum name holds the word this
+# package's names never hold (tests/test_plan_no_sql.py), and
+# tests/test_plan_rel.py holds the number to that enum value.
+_FILE_DATABASE_KIND = 1
+
+# Each database write mode's wire name (`DatabaseWriteMode`).
+_DATABASE_MODES = {
+    "create": "DATABASE_WRITE_MODE_CREATE",
+    "replace": "DATABASE_WRITE_MODE_REPLACE",
+    "append": "DATABASE_WRITE_MODE_APPEND_OR_CREATE",
+    "delete_rows": "DATABASE_WRITE_MODE_DELETE_ROWS_OR_CREATE",
+}
+
+# The format version of a plan whose scan carries an access, the credential
+# name of a database source (`PLAN_WIRE_ACCESS_MIN_VERSION`, in
+# src/plan_wire/plan_wire_admit.mojo). A plan with a file write target and an
+# access declares this one, the highest floor it needs; a plan with a database
+# target declares `DATABASE_WRITE_FORMAT_VERSION`, which is higher.
+ACCESS_FORMAT_VERSION = 6
+
+# The format version of a plan whose write target carries partition columns
+# (`PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION`, in src/plan_wire/plan_wire_admit.mojo),
+# higher than a file target's and an access's, lower than a database target's.
+PARTITIONED_FORMAT_VERSION = 7
 
 # Each write format's wire name and its default codec: the codec a target that
 # names none gets (komira/_ops/_rel.py, `WriteTarget`).
@@ -231,10 +267,27 @@ def encode_node(
     return out
 
 
+def _carries_access(message) -> bool:
+    """Whether a scan binding anywhere inside `message` (a node, an expression, a
+    subquery) sets `access`."""
+    if isinstance(message, pb.WireScanBinding) and message.HasField("access"):
+        return True
+    for descriptor, value in message.ListFields():
+        if descriptor.message_type is None:
+            continue
+        # A repeated field's value is a container of messages, which has no
+        # ListFields; the plan has no map fields.
+        for child in (value,) if hasattr(value, "ListFields") else value:
+            if _carries_access(child):
+                return True
+    return False
+
+
 def encode_plan(plan, sources: Mapping[str, pb.WireScanSource]) -> pb.WirePlanEnvelope:
     """The plan `plan` as the `WirePlanEnvelope` the plan door takes; a `Write`
-    root adds its target to the envelope. `sources` maps the path of each scan
-    to what it reads (`parquet_source`, `binding_source`). Raises `UnsupportedOperation` for a node the engine
+    root adds its target to the envelope, with its partition columns.
+    `sources` maps the path of each scan to what it reads (`parquet_source`,
+    `binding_source`). Raises `UnsupportedOperation` for a node the engine
     cannot run as written, and the errors of `encode_expr` for an expression."""
     if not isinstance(plan, PLAN_NODES):
         raise TypeError(f"plan must be a plan node, not {type(plan).__name__}")
@@ -247,10 +300,22 @@ def encode_plan(plan, sources: Mapping[str, pb.WireScanSource]) -> pb.WirePlanEn
     udfs = UdfTable()
     out.plan.CopyFrom(encode_node(plan, sources, udfs))
     out.udfs.extend(udfs.refs)
-    if target is not None:
+    if _carries_access(out.plan):
+        out.format_version = ACCESS_FORMAT_VERSION
+    if isinstance(target, DatabaseTable):
+        out.format_version = max(out.format_version, DATABASE_WRITE_FORMAT_VERSION)
+        table = out.write_target.database
+        table.kind = _FILE_DATABASE_KIND
+        table.path = target.path
+        table.table = target.table
+        table.mode = getattr(pb, _DATABASE_MODES[target.mode])
+    elif target is not None:
         wire_format, default_codec = _WRITE_FORMATS[target.format]
-        out.format_version = WRITE_FORMAT_VERSION
+        out.format_version = max(out.format_version, WRITE_FORMAT_VERSION)
         out.write_target.path = target.path
         out.write_target.format = getattr(vocab, wire_format)
         out.write_target.codec = getattr(vocab, "WCOMP_" + (target.codec or default_codec).upper())
+        if target.partition_by:
+            out.format_version = PARTITIONED_FORMAT_VERSION
+            out.write_target.partition_by.extend(target.partition_by)
     return out

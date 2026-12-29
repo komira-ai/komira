@@ -67,6 +67,14 @@ struct TreeDigest(Equatable, ImplicitlyCopyable, Movable, Writable):
         return out
 
     @staticmethod
+    def from_bytes(data: Span[UInt8, _]) -> Optional[TreeDigest]:
+        """The digest whose 32 bytes are `data`, as a binary format stores
+        one; none unless `data` is exactly 32 bytes."""
+        if len(data) != DIGEST_BYTES:
+            return None
+        return TreeDigest._from_span(data, 0)
+
+    @staticmethod
     def _from_span(data: Span[UInt8, _], start: Int) -> TreeDigest:
         """The 32 bytes at `data[start:]`; the caller has checked they are
         there."""

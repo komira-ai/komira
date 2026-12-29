@@ -14,6 +14,8 @@
 #   * a digest's text is 64 lowercase hex digits, read back to the same
 #     digest; another length, a non-hex character or an upper-case digit is
 #     refused `MALFORMED_DIGEST`;
+#   * a digest's 32 bytes, as a binary format stores them, read back to the
+#     same digest by `from_bytes`; 31 or 33 bytes are none;
 #   * two children or two records are equal only when every field is: a
 #     difference in name, mode, size, digest or target alone makes them differ;
 #   * each kind, refusal, child, record and error writes what it says it does.
@@ -199,6 +201,23 @@ def test_digest_text_round_trips_and_malformed_refused() raises:
         "malformed digest: a character that is not a lowercase hex digit at"
         + " offset 0",
     )
+
+
+def test_digest_bytes_round_trip_and_other_lengths_are_none() raises:
+    var digest = TreeDigest.from_hex(ABC_SHA256)
+    var raw = digest.to_bytes()
+    var back = TreeDigest.from_bytes(Span(raw))
+    assert_true(Bool(back))
+    assert_true(back.value() == digest)
+    # Bytes inside a larger buffer: the 32 bytes at offset 1.
+    var framed = List[UInt8]()
+    framed.append(0xFF)
+    framed.extend(Span(raw))
+    framed.append(0xFF)
+    assert_true(TreeDigest.from_bytes(Span(framed)[1:33]).value() == digest)
+    assert_false(Bool(TreeDigest.from_bytes(Span(framed)[1:32])))
+    assert_false(Bool(TreeDigest.from_bytes(Span(framed)[0:33])))
+    assert_false(Bool(TreeDigest.from_bytes(Span(List[UInt8]()))))
 
 
 def test_kinds_refusals_children_and_errors_write_their_names() raises:

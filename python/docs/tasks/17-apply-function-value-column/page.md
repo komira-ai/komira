@@ -2,50 +2,7 @@
 
 Write the function as an expression over the column: a built-in SQL function in `SELECT`, arithmetic and `.str` methods on a pandas-shaped Series, or expressions in `with_columns` on the polars-shaped frame. A Python function of your own (`Series.apply`, `map_elements`) is not available yet.
 
-<!-- include example.py -->
-```python
-from pathlib import Path
-
-import komira
-import komira.pl as pl
-
-Path("items.csv").write_text("name,price,qty\nana,10.5,4\nbo,3.25,9\ncy,8,16\n")
-
-# SQL: a function of a column is an expression in SELECT.
-with komira.Session() as s:
-    s.register_csv("items", "items.csv")
-    out = s.sql(
-        "SELECT name, upper(name) AS shout, sqrt(qty) AS root,"
-        " price * 2 AS double_price,"
-        " CASE WHEN price > 5 THEN 'high' ELSE 'low' END AS band"
-        " FROM items ORDER BY name"
-    )
-    for row in out.to_arrow().to_pylist():
-        print(row)
-
-# pandas-shaped: arithmetic and .str methods on a column, then assign.
-df = komira.read_csv("items.csv")
-df = df.assign(shout=df["name"].str.upper(), double_price=df["price"] * 2)
-print(df.sort_values("name").materialize().to_arrow().to_pylist())
-
-# polars-shaped: expressions in with_columns.
-lf = pl.scan_csv("items.csv").with_columns(
-    pl.col("name").str.to_uppercase().alias("shout"),
-    (pl.col("price") * 2).alias("double_price"),
-)
-print(lf.sort("name").collect().to_arrow().to_pylist())
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-{'name': 'ana', 'shout': 'ANA', 'root': 2.0, 'double_price': 21.0, 'band': 'high'}
-{'name': 'bo', 'shout': 'BO', 'root': 3.0, 'double_price': 6.5, 'band': 'low'}
-{'name': 'cy', 'shout': 'CY', 'root': 4.0, 'double_price': 16.0, 'band': 'high'}
-[{'name': 'ana', 'price': 10.5, 'qty': 4, 'shout': 'ANA', 'double_price': 21.0}, {'name': 'bo', 'price': 3.25, 'qty': 9, 'shout': 'BO', 'double_price': 6.5}, {'name': 'cy', 'price': 8.0, 'qty': 16, 'shout': 'CY', 'double_price': 16.0}]
-[{'name': 'ana', 'price': 10.5, 'qty': 4, 'shout': 'ANA', 'double_price': 21.0}, {'name': 'bo', 'price': 3.25, 'qty': 9, 'shout': 'BO', 'double_price': 6.5}, {'name': 'cy', 'price': 8.0, 'qty': 16, 'shout': 'CY', 'double_price': 16.0}]
-```
+The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 ## Notes
 

@@ -2,62 +2,7 @@
 
 `regexp_extract(text, pattern, group)` in the SQL text returns the text of one capture group of a regular expression.
 
-<!-- include example.ts -->
-```typescript
-import { writeFileSync } from "node:fs";
-
-import { Session, type Result } from "@komira-ai/komira";
-
-// Prints a result: a line of its column names, then a line per row, the
-// values separated by a tab.
-async function print(result: Result): Promise<void> {
-  const table = await result.toArrow();
-  const names = table.schema.fields.map((f) => f.name);
-  console.log(names.join("\t"));
-  for (const row of table) {
-    console.log(names.map((n) => { const v: unknown = row[n]; return v == null ? "NULL" : String(v); }).join("\t"));
-  }
-}
-
-const s = new Session();
-
-writeFileSync(
-  "contacts.csv",
-  "id,contact\n1,ana@shop.example\n2,bo@mail.example\n3,no email\n4,cy@shop.example\n",
-);
-
-// regexp_extract(text, pattern, group) returns the text of one capture group,
-// and an empty string where the pattern does not match (row 3).
-await print(await s.sql(
-  "SELECT id," +
-    " regexp_extract(contact, '^([a-z]+)@', 1) AS name," +
-    " regexp_extract(contact, '@([a-z.]+)', 1) AS domain," +
-    " contact" +
-    " FROM read_csv('contacts.csv') ORDER BY id",
-));
-
-// Group 0 is the whole match. regexp_matches keeps the rows that match.
-await print(await s.sql(
-  "SELECT id, regexp_extract(contact, '[a-z]+@shop', 0) AS matched" +
-    " FROM read_csv('contacts.csv') WHERE regexp_matches(contact, '@shop[.]') ORDER BY id",
-));
-
-s.close();
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-id	name	domain	contact
-1	ana	shop.example	ana@shop.example
-2	bo	mail.example	bo@mail.example
-3			no email
-4	cy	shop.example	cy@shop.example
-id	matched
-1	ana@shop
-4	cy@shop
-```
+The whole program is [example.ts](example.ts), and what it prints is [expected_output.txt](expected_output.txt): every change to komira runs the program and compares its output with that file byte for byte.
 
 ## Notes
 

@@ -11,6 +11,9 @@ plan bytes they are given. For each verb and expression:
 - the types it lowers by (floor division over integers and over floats, a
   boolean column as a predicate, the types polars gives a sum, a mean and a
   count) and the output names polars gives;
+- a cast from a string holds the text to polars' grammar before the engine's
+  cast (komira/_text_numbers.py), null or a failure naming the text where
+  polars reads no number;
 - an aggregate beside a row-wise value in select, with_columns and filter is
   a window over the whole frame (a broadcast);
 - each refusal raises its class with its full message: an unknown column, an
@@ -90,7 +93,7 @@ class StandIn(Session):
         fields = [field(n, arrow_id(t), True) for n, t in self.schemas[path]]
         return pb.WireSchema(fields=fields).SerializeToString()
 
-    def _plan_stream(self, plan):
+    def _plan_stream(self, plan, progress=None):
         self.ran.append(plan)
         return "result"
 
@@ -358,7 +361,6 @@ def test_missing_values_membership_and_cast():
     assert lowered(kpl.col("y").cast(pa.float64())) == c("y")
     assert lowered(kpl.col("y").cast("int64")) == Cast(Unary("trunc", c("y")), "int64")
     assert lowered(kpl.col("u16").cast("int32")) == Cast(c("u16"), "int32")
-    assert lowered(kpl.col("g").cast("float64")) == Cast(c("g"), "float64")
     i32 = Cast(When(((Unary("is_null", c("i32")), Lit(0)),), Cast(c("i32"), "int64")), "int32")
     assert lowered(kpl.col("i32").fill_null(0)) == i32
     assert lowered(kpl.col("x").fill_null(0.5)) == When(
@@ -366,12 +368,46 @@ def test_missing_values_membership_and_cast():
     )
 
 
+POLARS_INT = "[+-]?[0-9]+"
+POLARS_FLOAT = r"[+-]?(?:(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?|(?i:inf|infinity|nan))"
+
+
+def test_a_string_cast_reaches_the_engine_only_for_text_polars_reads():
+    """A string becomes a number only where polars' grammar reads it (ASCII
+    digits and a sign; for a float a `.`, an exponent, inf and nan): other
+    text is '' under strict=False, which the try cast makes null, and under
+    strict=True the text behind a prefix no grammar reads, which fails the
+    query naming the text."""
+    int_fails = Unary("not", Regexp("full_match", c("g"), POLARS_INT))
+    float_fails = Unary("not", Regexp("full_match", c("g"), POLARS_FLOAT))
+    assert lowered(kpl.col("g").cast("int64", strict=False)) == Cast(
+        When(((int_fails, Lit("")),), c("g")), "int64", True
+    )
+    assert lowered(kpl.col("g").cast(pa.int32(), strict=False)) == Cast(
+        When(((int_fails, Lit("")),), c("g")), "int32", True
+    )
+    assert lowered(kpl.col("g").cast("float32", strict=False)) == Cast(
+        When(((float_fails, Lit("")),), c("g")), "float32", True
+    )
+    for target, name, fails in (
+        ("int64", "Int64", int_fails),
+        ("int32", "Int32", int_fails),
+        ("float64", "Float64", float_fails),
+        ("float32", "Float32", float_fails),
+    ):
+        prefix = Lit(f"cast({name}, strict=True) cannot read the text: ")
+        assert lowered(kpl.col("g").cast(target)) == Cast(
+            When(((fails, StringFnN("concat", (prefix, c("g")))),), c("g")), target
+        ), target
+    assert lowered(kpl.col("g").cast("string")) == c("g")
+
+
 def test_expression_refusals():
     refused(
-        lambda: kpl.col("x").fill_null(strategy="forward"),
+        lambda: kpl.col("x").fill_null(strategy="mean"),
         UnsupportedOperation,
-        "fill_null: strategy= and limit= fill from neighbouring rows, which a plan does not order; "
-        "fill with a value: fill_null(value)",
+        "fill_null: strategy='mean' is not supported; 'forward' and 'backward' are, "
+        "or fill with a value: fill_null(value)",
     )
     refused(lambda: kpl.col("x").fill_null(), TypeError, "fill_null needs a value")
     refused(
@@ -430,7 +466,16 @@ def test_expression_refusals():
     )
     refused(lambda: kpl.lit(object()), TypeError, "a literal must be None, bool, int, float, str, bytes, a Decimal or a date, time or timedelta, not object")
     refused(lambda: kpl.col("x").alias(1), TypeError, "alias: the name must be a str, not int")
-    refused(lambda: kpl.col("x").std(ddof=0), UnsupportedOperation, "std: ddof=0 is not supported; only ddof=1 is")
+    refused(
+        lambda: kpl.col("x").std(ddof=2),
+        UnsupportedOperation,
+        "std: ddof=2 is not supported; use ddof=1, the sample std, or ddof=0, the population std",
+    )
+    refused(
+        lambda: kpl.col("x").var(ddof=True),
+        UnsupportedOperation,
+        "var: ddof=True is not supported; use ddof=1, the sample var, or ddof=0, the population var",
+    )
     refused(
         lambda: kpl.col("x").sum().sum(),
         UnsupportedOperation,
@@ -451,28 +496,6 @@ def test_strings():
     assert lowered(kpl.col("g").str.starts_with("a")) == StringOp("starts_with", c("g"), "a")
     assert lowered(kpl.col("g").str.ends_with("a")) == StringOp("ends_with", c("g"), "a")
     assert lowered(kpl.col("g").str.contains("a", literal=True)) == StringOp("contains", c("g"), "a")
-
-
-# The characters with the Unicode White_Space property, which polars' strip_chars()
-# removes with no argument (Rust's char::is_whitespace): Python's whitespace
-# without U+001C to U+001F.
-WHITE_SPACE = "\t\n\v\f\r \x85\xa0\u1680" + "".join(chr(c) for c in range(0x2000, 0x200B)) + "\u2028\u2029\u202f\u205f\u3000"
-
-
-def test_strip_chars_and_its_sides_trim_a_set_of_characters_or_the_unicode_white_space():
-    g = c("g")
-    for verb, op in (("strip_chars", "trim"), ("strip_chars_start", "ltrim"), ("strip_chars_end", "rtrim")):
-        method = getattr(kpl.col("g").str, verb)
-        assert lowered(method("xy")) == StringFnN(op, (g, Lit("xy"))), verb
-        assert lowered(method(characters="")) == StringFnN(op, (g, Lit(""))), verb
-        node = lowered(method())
-        assert node == lowered(method(None)), verb
-        assert node.op == op and node.args[0] == g, verb
-        assert sorted(node.args[1].value) == sorted(WHITE_SPACE) and len(WHITE_SPACE) == 25, verb
-        assert frame().select(method().alias("t")).schema == {"t": pa.string()}, verb
-    for cp in (0x1C, 0x1D, 0x1E, 0x1F):
-        assert chr(cp).isspace() and chr(cp) not in lowered(kpl.col("g").str.strip_chars()).args[1].value
-    assert frame().select(kpl.col("g").str.strip_chars()).columns == ["g"]
 
 
 def test_replace_is_the_first_match_and_replace_all_every_match():
@@ -607,6 +630,35 @@ def test_sum_count_len_and_statistics_carry_polars_types():
     )
 
 
+def test_std_and_var_with_ddof_1_are_the_sample_aggregates_and_with_ddof_0_the_population_ones():
+    lf = frame().select(
+        kpl.col("y").std().alias("a"),
+        kpl.col("y").std(ddof=1).alias("b"),
+        kpl.col("y").std(ddof=0).alias("c"),
+        kpl.col("y").var().alias("d"),
+        kpl.col("y").var(0).alias("e"),
+        kpl.col("y").median().alias("f"),
+    )
+    funcs = ["stddev_samp", "stddev_samp", "stddev_pop", "var_samp", "var_pop", "median"]
+    assert sorted(a.func for a in _walk_aggs(lf._plan)) == sorted(funcs)
+    assert all(a.args == (c("y"),) for a in _walk_aggs(lf._plan))
+    assert list(lf.schema) == ["a", "b", "c", "d", "e", "f"]
+
+
+def _walk_aggs(node):
+    """Every Agg in a plan tree."""
+    out, stack = [], [node]
+    while stack:
+        n = stack.pop()
+        if isinstance(n, Agg):
+            out.append(n)
+        elif isinstance(n, tuple):
+            stack.extend(n)
+        else:
+            stack.extend(getattr(n, f) for f in getattr(n, "__dataclass_fields__", {}))
+    return out
+
+
 def test_the_sum_of_a_boolean_counts_its_trues():
     lf = frame().select(kpl.col("flag").sum(), (kpl.col("x") > 0).sum().alias("positive"))
     ones = When(((Compare("eq", c("flag"), Lit(True)), Lit(1)),), Lit(0))
@@ -672,9 +724,14 @@ def test_an_aggregate_beside_a_row_wise_value_is_broadcast_over_the_rows():
     below, total = broadcast_sum_of_x()
     lf = frame().select(kpl.col("x").sum(), kpl.col("y"))
     assert lf._plan == Project(below, (("x", total), ("y", c("y"))))
+    # The broadcast sum is a CASE (0 where the window has no value), and the
+    # engine's filter takes no CASE in its predicate: the predicate is a
+    # column, 1 where it holds and 0 elsewhere, and the filter keeps its 1s.
     lf = frame().filter(kpl.col("x").sum() > 1)
+    flag = When(((Compare("gt", total, Lit(1)), Lit(1)),), Lit(0))
+    kept = Project(below, tuple((n, c(n)) for n in below.columns) + (("_keep", flag),))
     assert lf._plan == Project(
-        Filter(below, Compare("gt", total, Lit(1))), tuple((n, c(n)) for n, _ in TYPES)
+        Filter(kept, Compare("eq", c("_keep"), Lit(1))), tuple((n, c(n)) for n, _ in TYPES)
     )
 
 

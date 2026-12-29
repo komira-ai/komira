@@ -246,6 +246,8 @@ runtime copies in that directory are byte-identical to the pinned linux-x86_64 p
 | `libkomira.so` | 5 | 0 | 0 |
 | each of the eight `libkomira_*_native.so.1` | 0 | 0 | 0 |
 
+The owner rows record the measurement when the owners were separate libraries; `libkomira.so` now links them in, one file like macOS.
+
 This agrees with the "target's undefined symbols it defines" column of the table in
 [src/so/README.md](../../src/so/README.md). `strings` finds no other runtime name in
 `libkomira.so`, so nothing is looked up by a literal name with `dlsym`.

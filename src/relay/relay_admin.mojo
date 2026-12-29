@@ -46,6 +46,7 @@ from json import (
     write_i64_dec,
     write_json_string,
 )
+from websocket import encode_close_code
 
 from .relay_core import (
     CLOSE_BY_CONN,
@@ -57,7 +58,6 @@ from .relay_core import (
 )
 from .relay_signal import is_signal_cursor, is_signal_ref, signal_frame
 from .relay_ticket import is_app_name, is_share_id, is_subject, share_app
-from .ws_frame import encode_close_code
 
 
 comptime ADMIN_MAX_BODY_BYTES: Int = 16 * 1024

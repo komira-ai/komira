@@ -1,6 +1,8 @@
 """`LazyFrame`: a polars-shaped query over Parquet, CSV or newline-delimited
-JSON files, run by the library as a logical plan (komira_plan_stream), whose
-rows `collect` answers or a sink writes to a file.
+JSON files, run by the library as a logical plan (komira_plan_stream_run under
+a run handle, or komira_plan_stream on a library of ABI 1.11), whose rows
+`collect` answers or a sink writes to a file. A Ctrl-C cancels the plan of a
+sink as it does that of `collect`.
 
     from komira import col, scan_parquet
 
@@ -11,9 +13,12 @@ rows `collect` answers or a sink writes to a file.
 A LazyFrame is a value: each verb returns a new frame and reads nothing.
 `collect()` reads the files' schema, checks the names and types of every verb,
 builds the plan and runs it, and returns the `Result`. The verbs are polars':
-`filter`, `select`, `with_columns`, `group_by(...).agg(...)`, `sort` and
-`head`. As in komira's Python frames, there is no row order unless `sort`
+`filter`, `select`, `with_columns`, `group_by(...).agg(...)`, `sort`,
+`head`, `unique` and `drop_nulls`. As in komira's Python frames, there is no row order unless `sort`
 gives one, so `head` on an unsorted frame returns some `n` rows.
+
+`collect()` runs the plan under a run handle: Ctrl-C while it runs cancels it,
+and `collect(progress=p)` gives the run's plan segments to `p`, a `Progress`.
 
 `scan_parquet`, `scan_csv` and `scan_ndjson` start a frame; `sink_parquet`,
 `sink_csv` and `sink_ndjson` run it and write its rows to a file, through the
@@ -28,13 +33,27 @@ from plan_proto.plan import WireWriteTarget
 
 from plan_proto.plan_vocabulary import WriteFormat
 
-from ._plan import AGG, FILTER, HEAD, SELECT, SORT, Verb, WITH_COLUMNS, verb, write_target
-from ._run import CSV, NDJSON, Scan, parquet_scan, run_frame, write_frame
+from ._plan import (
+    AGG,
+    DROP_NULLS,
+    FILTER,
+    HEAD,
+    Options,
+    SELECT,
+    SORT,
+    UNIQUE,
+    Verb,
+    WITH_COLUMNS,
+    verb,
+)
+from ._run import CSV, NDJSON, Scan, files_scan, parquet_scan, run_frame, run_frame_reporting, write_frame
 from ._sink import csv_options, parquet_codec, path_of, shown, text_codec, write_options
+from ._write_target import write_target
 from .expr import Expr, col
-from .files import _scheme_length, files
+from .files import Files, _is_object_store, _scheme_length, files
+from .progress import Progress
 from .result import Result
-from .session import Session
+from ._session import Session
 
 
 struct LazyFrame(Copyable, Movable):
@@ -47,6 +66,13 @@ struct LazyFrame(Copyable, Movable):
     def __init__(out self, *, var _scan: Scan, var _verbs: List[Verb]):
         self._scan = _scan^
         self._verbs = _verbs^
+
+    def _source_name(self, mut session: Session) -> String:
+        """The name this frame's `files` source is bound as on `session`; "" for
+        a scan that binds nothing."""
+        if self._scan.source:
+            return session._next_source_name()
+        return String("")
 
     def _then(self, var v: Verb) -> LazyFrame:
         var verbs = self._verbs.copy()
@@ -104,14 +130,70 @@ struct LazyFrame(Copyable, Movable):
         another. A negative `n` is refused by `collect` (ARGUMENT_INVALID)."""
         return self._then(verb(HEAD, List[Expr](), n=n))
 
+    def unique(self, *, keep: String = "any", maintain_order: Bool = False) -> LazyFrame:
+        """One row for each distinct row: `keep="any"` keeps any one of the
+        rows of a value, `keep="none"` the rows whose value no other row
+        has; a NULL equals a NULL here. The frame is unordered. `collect`
+        refuses `keep="first"` and `"last"`, and `maintain_order=True`, which
+        need row order (EXPRESSION_UNSUPPORTED), and another `keep`
+        (ARGUMENT_INVALID)."""
+        return self._then(verb(UNIQUE, List[Expr](), options=Options(None, keep, maintain_order)))
+
+    def unique(self, subset: List[String], *, keep: String = "any", maintain_order: Bool = False) -> LazyFrame:
+        """`unique` over the values of the columns `subset`; `collect`
+        refuses an empty subset and a column named twice (ARGUMENT_INVALID)."""
+        return self._then(verb(UNIQUE, List[Expr](), options=Options(subset.copy(), keep, maintain_order)))
+
+    def unique(self, subset: String, *, keep: String = "any", maintain_order: Bool = False) -> LazyFrame:
+        """`unique` over the one column `subset`."""
+        var names = List[String]()
+        names.append(subset)
+        return self.unique(names, keep=keep, maintain_order=maintain_order)
+
+    def drop_nulls(self) -> LazyFrame:
+        """The rows with no NULL in any column. A NaN is not NULL."""
+        return self._then(verb(DROP_NULLS, List[Expr](), options=Options(None, "any", False)))
+
+    def drop_nulls(self, subset: List[String]) -> LazyFrame:
+        """The rows with no NULL in the columns `subset`; an empty subset
+        keeps every row."""
+        return self._then(verb(DROP_NULLS, List[Expr](), options=Options(subset.copy(), "any", False)))
+
+    def drop_nulls(self, subset: String) -> LazyFrame:
+        """The rows where the column `subset` is not NULL."""
+        var names = List[String]()
+        names.append(subset)
+        return self.drop_nulls(names)
+
     def collect(self) raises KomiraError -> Result:
-        """Runs the query in a new Session and returns its answer."""
+        """Runs the query in a new Session and returns its answer.
+
+        The plan runs under a run handle (libkomira ABI 1.12): a Ctrl-C
+        (SIGINT) while it runs cancels it, and `collect` raises QUERY_CANCELLED
+        at stage RUNTIME, the answer dropped. SIGINT's action, the one that
+        ends the program or a handler of the program's own, is set aside while the
+        plan runs and put back after; a program that ignores SIGINT keeps
+        that, and its plan runs on. On a library of ABI 1.11 the plan cannot
+        be interrupted."""
         var session = Session()
-        return run_frame(session._lib, session._ctx, self._scan, self._verbs)
+        var name = self._source_name(session)
+        return run_frame(session._lib, session._ctx, self._scan, self._verbs, name)
+
+    def collect[P: Progress](self, mut progress: P) raises KomiraError -> Result:
+        """`collect`, with `progress(done, total)` called with the plan
+        segments the run finished and the segments its plan has, as the
+        `Progress` trait says. A KomiraError `progress` raises cancels the
+        run and is raised from here. A library of ABI 1.11 has no run handle
+        to read the progress from: LIBRARY_VERSION_UNSUPPORTED."""
+        var session = Session()
+        var name = self._source_name(session)
+        return run_frame_reporting(session._lib, session._ctx, self._scan, self._verbs, progress, name)
 
     # Each sink runs the query in a new Session, as `collect` does, and the
-    # library writes its rows to the file `path`: a local path, made absolute
-    # now as `files` makes it, or a URL, which the library refuses by name
+    # library writes its rows to the file `path` (for `sink_parquet` with
+    # `partition_by`, the directory `path`, as its docstring says): a local
+    # path, made absolute now as `files` makes it, or a URL, which the
+    # library refuses by name
     # (STORAGE_URL_REFUSED). The format follows the sink and the codec
     # `compression`, never the file's extension. The library writes the file
     # whole or not at all: an existing file is replaced, or left as it was
@@ -129,15 +211,53 @@ struct LazyFrame(Copyable, Movable):
         maintain_order: Bool = True,
         mkdir: Bool = False,
         lazy: Bool = False,
+        partition_by: List[String] = List[String](),
     ) raises KomiraError:
         """Writes the rows to the Parquet file `path`, with the frame's column
         names and types. `compression` is "zstd" (polars' default),
         "snappy", "gzip", "lz4" or "uncompressed"; `compression_level`,
-        `mkdir=True` and `lazy=True` are refused."""
+        `mkdir=True` and `lazy=True` are refused.
+
+        With `partition_by` not empty, `path` is written as a Hive-partitioned
+        directory instead, the tree SQL `COPY ... (PARTITION_BY (...))`
+        writes: one `column=value` level per name, in order, one
+        `data_0.parquet` in each directory, the partition columns kept out of
+        the files. `path` must not exist or be an empty directory
+        (COPY_TARGET_EXISTS, at BIND), and its parent must exist
+        (STORAGE_NOT_FOUND, at BIND). The library refuses a name the frame
+        does not have (PLAN_WIRE_PARTITION_COLUMN_MISSING, at PARSE, naming
+        it and the frame's columns), a name given twice and a list of every
+        column (PLAN_WIRE_UNSUPPORTED_WRITE_TARGET, at PARSE), and a float or
+        other column the directory names do not hold (COPY_TYPE_UNSUPPORTED),
+        each before anything is written."""
         var dest = path_of(path)
         write_options("sink_parquet", compression_level, mkdir, lazy)
         var codec = parquet_codec(compression)
-        self._write(write_target(dest, WriteFormat.WFMT_PARQUET, codec))
+        self._write(write_target(dest, WriteFormat.WFMT_PARQUET, codec, partition_by.copy()))
+
+    def sink_parquet(
+        self,
+        path: String,
+        *,
+        partition_by: String,
+        compression: String = "zstd",
+        compression_level: Optional[Int] = None,
+        maintain_order: Bool = True,
+        mkdir: Bool = False,
+        lazy: Bool = False,
+    ) raises KomiraError:
+        """`sink_parquet` partitioned by the one column `partition_by`."""
+        var by = List[String]()
+        by.append(partition_by)
+        self.sink_parquet(
+            path,
+            compression=compression,
+            compression_level=compression_level,
+            maintain_order=maintain_order,
+            mkdir=mkdir,
+            lazy=lazy,
+            partition_by=by^,
+        )
 
     def sink_csv(
         self,
@@ -187,7 +307,8 @@ struct LazyFrame(Copyable, Movable):
 
     def _write(self, var target: WireWriteTarget) raises KomiraError:
         var session = Session()
-        write_frame(session._lib, session._ctx, self._scan, self._verbs, target^)
+        var name = self._source_name(session)
+        write_frame(session._lib, session._ctx, self._scan, self._verbs, target^, name)
 
 
 struct LazyGroupBy(Copyable, Movable):
@@ -221,6 +342,71 @@ def scan_parquet(source: String) raises KomiraError -> LazyFrame:
             code=String(ARGUMENT_INVALID),
         )
     return LazyFrame(_scan=parquet_scan(location^), _verbs=List[Verb]())
+
+
+def scan_parquet(source: Files) raises KomiraError -> LazyFrame:
+    """A LazyFrame over the Parquet files of the `files` value `source`, local
+    or in an object store (`s3://`, `gs://`, `az://` and their other
+    schemes). Nothing is read until `collect` or a sink: then its credential
+    is sealed on the frame's own session, the source bound there under a name
+    of the session (`#frame-source-<n>`), and the plan built over the files
+    the library lists. The plan carries that name, the keys and the schema,
+    never the credential. A library older than ABI 1.15 refuses it
+    (LIBRARY_VERSION_UNSUPPORTED) before anything is sealed; one that cannot read
+    the source refuses it by name when it is bound (for example
+    STORAGE_REGION_UNKNOWN, or STORAGE_URL_REFUSED for `https://`)."""
+    return LazyFrame(_scan=files_scan(source.copy()), _verbs=List[Verb]())
+
+
+def _refuse_url(reader: String, kind: String, source: Files) -> KomiraError:
+    """The refusal of a CSV or JSON reader given a `files` value of a URL,
+    naming what is missing: an object store's (`s3://`, `gs://`, `az://` and
+    their other schemes) is BIND_SOURCE_UNSUPPORTED, since the engine has no
+    reader of CSV or JSON objects in an object store yet; any other scheme's,
+    `https://` among them, is STORAGE_URL_REFUSED, since the library has no
+    source of those locations yet."""
+    var location = source.location()
+    var scheme = String(location[byte = : location.find("://")])
+    if _is_object_store(scheme):
+        return KomiraError(
+            Stage.SETUP,
+            "BIND_SOURCE_UNSUPPORTED: " + reader + " was given a files source of '" + scheme + "://', and the"
+            " engine does not read " + kind + " objects from an object store yet: that needs an object-store"
+            " reader of CSV and JSON objects, which is not built. Parquet objects of an object store are read"
+            " by scan_parquet, and a local " + kind + " file by a files source of its path",
+            code=String("BIND_SOURCE_UNSUPPORTED"),
+        )
+    var missing: String
+    if scheme == "http" or scheme == "https":
+        missing = "an " + scheme + ":// source, with its credential rules, is not built (komira-ai/komira#2345)"
+    else:
+        missing = "no store of this library reads '" + scheme + "://' locations"
+    return KomiraError(
+        Stage.SETUP,
+        "STORAGE_URL_REFUSED: " + reader + " was given a files source of '" + scheme + "://', which this"
+        " library does not read: " + missing + ". A local " + kind + " file is read by a files source of its path",
+        code=String("STORAGE_URL_REFUSED"),
+    )
+
+
+def scan_csv(source: Files, *, separator: String = ",", has_header: Bool = True) raises KomiraError -> LazyFrame:
+    """`scan_csv` over the local file a `files` value names, read as its path.
+    A `files` value of a URL is refused before the library is called, naming
+    what is missing (`_refuse_url`): an object store's is
+    BIND_SOURCE_UNSUPPORTED, since the engine does not read CSV objects from
+    an object store yet, and any other URL's, `https://` among them,
+    STORAGE_URL_REFUSED."""
+    if source._is_url():
+        raise _refuse_url("scan_csv", "CSV", source)
+    return scan_csv(source.location(), separator=separator, has_header=has_header)
+
+
+def scan_ndjson(source: Files) raises KomiraError -> LazyFrame:
+    """`scan_ndjson` over the local file a `files` value names, refused for a
+    URL as `scan_csv` refuses it."""
+    if source._is_url():
+        raise _refuse_url("scan_ndjson", "JSON", source)
+    return scan_ndjson(source.location())
 
 
 def scan_csv(source: String, *, separator: String = ",", has_header: Bool = True) raises KomiraError -> LazyFrame:

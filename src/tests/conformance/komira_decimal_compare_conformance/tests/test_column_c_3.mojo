@@ -1,5 +1,5 @@
 # =============================================================================
-# DECIMAL column `c` vs literal comparisons through run_sql, against DuckDB
+# DECIMAL column `c` vs literal comparisons through libkomira, against DuckDB
 # =============================================================================
 #
 # Column c is DECIMAL(19, 2), the narrowest that does not fit an int64, with rows at and past 2^63 - 1 hundredths. Its literals are those of column a at its own extremes, the int64 limits as integers and as decimals, and integers past int64 (`9223372036854775808`, `18446744073709551615`, `18446744073709551616`).
@@ -24,7 +24,7 @@
 
 from std.testing import TestSuite
 
-from komira_decimal_compare_conformance.checks import check_compare_column
+from decimal_compare_linked.checks import check_compare_column
 
 
 def test_column_c_3_matches_duckdb() raises:

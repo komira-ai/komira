@@ -1,11 +1,14 @@
 //! The common-tasks check (tasks.zig): what passes, its report, and each
 //! refusal of the catalogue and of a task directory, word for word, for the
 //! python and the typescript profile (the sql profile's are in
-//! tasks_sql_test.zig).
+//! tasks_sql_test.zig). The fixture pages link their files, as every task
+//! page does (task_page.zig); the page rules themselves are held in
+//! task_page_test.zig, and here only what the directory check reports of a
+//! page: its refusals, named by the page, and that a file the directory lacks
+//! is refused once, by the directory.
 
 const std = @import("std");
 const tasks = @import("tasks.zig");
-const include = @import("include.zig");
 const profiles = @import("profiles.zig");
 const t = std.testing;
 
@@ -68,12 +71,21 @@ const CAT_TS_ONE = catalogue(R1_BOTH, R2_PY);
 
 const EXAMPLE = "import komira\nprint(1)\n";
 const EXPECTED = "1\n";
-const PAGE = "# How do I read a CSV file?\n\nAnswer.\n\n<!-- include example.py -->\n```python\nimport komira\nprint(1)\n```\n\n<!-- include expected_output.txt -->\n```text\n1\n```\n";
-const PAGE2 = "# How do I write a CSV file?\n\n<!-- include example.py -->\n```python\nimport komira\nprint(1)\n```\n\n<!-- include expected_output.txt -->\n```text\n1\n```\n";
+const LINK_EXAMPLE_PY = "[example.py](example.py)";
+const LINK_EXAMPLE_TS = "[example.ts](example.ts)";
+const LINK_EXPECTED = "[expected_output.txt](expected_output.txt)";
+
+/// A page of a task directory that links `example` and expected_output.txt.
+fn page(comptime question: []const u8, comptime example: []const u8) []const u8 {
+    return "# " ++ question ++ "\n\nAnswer.\n\nThe program: " ++ example ++ "\n\nWhat it prints: " ++ LINK_EXPECTED ++ "\n";
+}
+
+const PAGE = page(Q1, LINK_EXAMPLE_PY);
+const PAGE2 = page(Q2, LINK_EXAMPLE_PY);
 
 const TS_EXAMPLE = "import { Session } from \"@komira-ai/komira\";\nconsole.log(1);\n";
-const TS_PAGE = "# How do I read a CSV file?\n\nAnswer.\n\n<!-- include example.ts -->\n```typescript\nimport { Session } from \"@komira-ai/komira\";\nconsole.log(1);\n```\n\n<!-- include expected_output.txt -->\n```text\n1\n```\n";
-const TS_PAGE2 = "# How do I write a CSV file?\n\n<!-- include example.ts -->\n```typescript\nimport { Session } from \"@komira-ai/komira\";\nconsole.log(1);\n```\n\n<!-- include expected_output.txt -->\n```text\n1\n```\n";
+const TS_PAGE = page(Q1, LINK_EXAMPLE_TS);
+const TS_PAGE2 = page(Q2, LINK_EXAMPLE_TS);
 
 const FILES = [_]tasks.File{
     .{ .name = "example.py", .data = EXAMPLE },
@@ -661,42 +673,42 @@ fn expectAll(list: []const tasks.Task, want: []const []const u8) !void {
     for (want, got) |w, g| try t.expectEqualStrings(w, g);
 }
 
-test "each missing file is refused, and the page's include of it too" {
-    try expectAll(&.{holding("1-read-csv-file", &.{ FILES[1], FILES[2] })}, &.{
-        "d/1-read-csv-file: no example.py",
-        "d/1-read-csv-file/page.md:5: include example.py: the task directory has no example.py",
-    });
-    try expectAll(&.{holding("1-read-csv-file", &.{ FILES[0], FILES[2] })}, &.{
-        "d/1-read-csv-file: no expected_output.txt",
-        "d/1-read-csv-file/page.md:11: include expected_output.txt: the task directory has no expected_output.txt",
-    });
+test "each missing file is refused by the directory alone: the page that links it raises no refusal of its own" {
+    try expectOnly(CATALOGUE, &.{holding("1-read-csv-file", &.{ FILES[1], FILES[2] })}, "d/1-read-csv-file: no example.py");
+    try expectOnly(CATALOGUE, &.{holding("1-read-csv-file", &.{ FILES[0], FILES[2] })}, "d/1-read-csv-file: no expected_output.txt");
     try expectOnly(CATALOGUE, &.{holding("1-read-csv-file", &.{ FILES[0], FILES[1] })}, "d/1-read-csv-file: no page.md");
 }
 
-test "a typescript directory with an example.ts and no expected_output.txt is refused, and the page's include of it too" {
+test "a typescript directory with no expected_output.txt, or no example.ts, is refused by the directory alone" {
+    try expectOnlyFor(typescript(), CAT_TS_ONE, &.{holding("1-read-csv-file", &.{ TS_FILES[0], TS_FILES[2] })}, "d/1-read-csv-file: no expected_output.txt");
+    try expectOnlyFor(typescript(), CAT_TS_ONE, &.{holding("1-read-csv-file", &.{ TS_FILES[1], TS_FILES[2] })}, "d/1-read-csv-file: no example.ts");
+}
+
+test "a typescript page that does not link example.ts is refused, naming the link to write" {
+    const no_link = "# How do I read a CSV file?\n\nAnswer.\n\nWhat it prints: " ++ LINK_EXPECTED ++ "\n";
+    try expectOnlyFor(typescript(), CAT_TS_ONE, &.{holding("1-read-csv-file", &.{ TS_FILES[0], TS_FILES[1], .{ .name = "page.md", .data = no_link } })}, "d/1-read-csv-file/page.md: example.ts is a file every task page shows and no link [example.ts](example.ts) names it");
+}
+
+test "a python page whose only mention of expected_output.txt is in a code span or a fence is refused" {
+    const spanned = "# How do I read a CSV file?\n\nAnswer " ++ LINK_EXAMPLE_PY ++ " and `" ++ LINK_EXPECTED ++ "`.\n\n```\n" ++ LINK_EXPECTED ++ "\n```\n";
+    try expectOnly(CATALOGUE, &.{holding("1-read-csv-file", &.{ FILES[0], FILES[1], .{ .name = "page.md", .data = spanned } })}, "d/1-read-csv-file/page.md: expected_output.txt is a file every task page shows and no link [expected_output.txt](expected_output.txt) names it");
+}
+
+test "a typescript page with a python or sql fence that says no ignore is refused, as is a python page with a typescript one" {
+    const with_python = TS_PAGE ++ "\n```python\nimport komira\n```\n";
+    try expectOnlyFor(typescript(), CAT_TS_ONE, &.{holding("1-read-csv-file", &.{ TS_FILES[0], TS_FILES[1], .{ .name = "page.md", .data = with_python } })}, "d/1-read-csv-file/page.md:9: a ```python fence on a task page: no run backs it, so link the file that is run, or write `ignore (<reason>)` after its word");
+    const with_sql = TS_PAGE ++ "\n```sql\nselect 1;\n```\n";
+    try expectOnlyFor(typescript(), CAT_TS_ONE, &.{holding("1-read-csv-file", &.{ TS_FILES[0], TS_FILES[1], .{ .name = "page.md", .data = with_sql } })}, "d/1-read-csv-file/page.md:9: a ```sql fence on a task page: no run backs it, so link the file that is run, or write `ignore (<reason>)` after its word");
+    const with_ts = PAGE ++ "\n```typescript\nconsole.log(1);\n```\n";
+    try expectOnly(CATALOGUE, &.{holding("1-read-csv-file", &.{ FILES[0], FILES[1], .{ .name = "page.md", .data = with_ts } })}, "d/1-read-csv-file/page.md:9: a ```typescript fence on a task page: no run backs it, so link the file that is run, or write `ignore (<reason>)` after its word");
+}
+
+test "a fence of another profile's word that says ignore with a reason passes" {
+    const ignored = TS_PAGE ++ "\n```python ignore (the Python form is on its own page)\nimport komira\n```\n";
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
-    const got = try refusalsFor(arena.allocator(), typescript(), CAT_TS_ONE, &.{holding("1-read-csv-file", &.{ TS_FILES[0], TS_FILES[2] })});
-    try t.expectEqual(@as(usize, 2), got.len);
-    try t.expectEqualStrings("d/1-read-csv-file: no expected_output.txt", got[0]);
-    try t.expectEqualStrings("d/1-read-csv-file/page.md:11: include expected_output.txt: the task directory has no expected_output.txt", got[1]);
-    // The same directory with no example.ts.
-    const none = try refusalsFor(arena.allocator(), typescript(), CAT_TS_ONE, &.{holding("1-read-csv-file", &.{ TS_FILES[1], TS_FILES[2] })});
-    try t.expectEqual(@as(usize, 2), none.len);
-    try t.expectEqualStrings("d/1-read-csv-file: no example.ts", none[0]);
-    try t.expectEqualStrings("d/1-read-csv-file/page.md:5: include example.ts: the task directory has no example.ts", none[1]);
-}
-
-test "a typescript page that differs from example.ts by one byte is stale, naming its line" {
-    const changed = "# How do I read a CSV file?\n\nAnswer.\n\n<!-- include example.ts -->\n```typescript\nimport { Session } from \"@komira-ai/komira\";\nconsole.log(2);\n```\n\n<!-- include expected_output.txt -->\n```text\n1\n```\n";
-    try expectOnlyFor(typescript(), CAT_TS_ONE, &.{holding("1-read-csv-file", &.{ TS_FILES[0], TS_FILES[1], .{ .name = "page.md", .data = changed } })}, "d/1-read-csv-file/page.md:8: include example.ts is stale: this line is not line 2 of d/1-read-csv-file/example.ts; " ++ include.TASK_FILL_HINT);
-}
-
-test "a typescript page with an unmarked python or sql fence is refused, as is a python page with a typescript one" {
-    const with_python = TS_PAGE ++ "\n```python\nimport komira\n```\n";
-    try expectOnlyFor(typescript(), CAT_TS_ONE, &.{holding("1-read-csv-file", &.{ TS_FILES[0], TS_FILES[1], .{ .name = "page.md", .data = with_python } })}, "d/1-read-csv-file/page.md:16: a ```python fence that shows no file: put <!-- include <file> --> or <!-- not-tested: <reason> --> on the line before it");
-    const with_ts = PAGE ++ "\n```typescript\nconsole.log(1);\n```\n";
-    try expectOnly(CATALOGUE, &.{holding("1-read-csv-file", &.{ FILES[0], FILES[1], .{ .name = "page.md", .data = with_ts } })}, "d/1-read-csv-file/page.md:16: a ```typescript fence that shows no file: put <!-- include <file> --> or <!-- not-tested: <reason> --> on the line before it");
+    const got = try refusalsFor(arena.allocator(), typescript(), CAT_TS_ONE, &.{holding("1-read-csv-file", &.{ TS_FILES[0], TS_FILES[1], .{ .name = "page.md", .data = ignored } })});
+    try t.expectEqual(@as(usize, 0), got.len);
 }
 
 test "a probe without its error line, or an error line without its probe, is refused" {
@@ -731,17 +743,18 @@ test "a probe in a form that works is refused" {
 }
 
 test "the page's own refusals are reported, named by the page" {
-    const page = "# Reading CSV\n\n<!-- include example.py -->\n```python\nimport komira\nprint(1)\n```\n\n<!-- include expected_output.txt -->\n```text\n1\n```\n";
-    try expectOnly(CATALOGUE, &.{holding("1-read-csv-file", &.{ FILES[0], FILES[1], .{ .name = "page.md", .data = page } })}, "d/1-read-csv-file/page.md:1: the first line is not \"# How do I read a CSV file?\"");
+    const wrong_title = "# Reading CSV\n\n" ++ LINK_EXAMPLE_PY ++ "\n\n" ++ LINK_EXPECTED ++ "\n";
+    try expectOnly(CATALOGUE, &.{holding("1-read-csv-file", &.{ FILES[0], FILES[1], .{ .name = "page.md", .data = wrong_title } })}, "d/1-read-csv-file/page.md:1: the first line is not \"# How do I read a CSV file?\"");
 }
 
 test "every refusal is reported, and a refused check reports no directory" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
-    const one = holding("1-read-csv-file", &.{ .{ .name = "example.py", .data = "x\n" }, FILES[1], FILES[2] });
+    const no_link = "# How do I read a CSV file?\n\nWhat it prints: " ++ LINK_EXPECTED ++ "\n";
+    const one = holding("1-read-csv-file", &.{ FILES[0], FILES[1], .{ .name = "page.md", .data = no_link } });
     const r = try tasks.check(arena.allocator(), python(), "d", "c.json", CATALOGUE, &.{ one, good("3-read-excel") }, &.{});
     try t.expectEqual(@as(usize, 2), r.refusals.len);
-    try t.expectEqualStrings("d/1-read-csv-file/page.md:7: include example.py is stale: this line is not line 1 of d/1-read-csv-file/example.py; " ++ include.TASK_FILL_HINT, r.refusals[0]);
+    try t.expectEqualStrings("d/1-read-csv-file/page.md: example.py is a file every task page shows and no link [example.py](example.py) names it", r.refusals[0]);
     try t.expectEqualStrings("d/3-read-excel: rank 3 is a gap, which has no example", r.refusals[1]);
     try t.expectEqualStrings("", r.report);
 }

@@ -15,8 +15,24 @@ SELECT id, month(order_date) AS month, day(order_date) AS day,
 FROM read_csv('orders.csv')
 ORDER BY id;
 
--- Adding days works for a constant date: DATE '...' + INTERVAL is folded
--- to a date when the query is bound. Here it ends a range: the orders that
+-- A date column plus a number of days stays a date: order_date + 7 is a
+-- week on. Plus an INTERVAL it is a timestamp; a month keeps the day of the
+-- month, or takes the month's last day (2027-01-30 plus a month is
+-- 2027-02-28). month() and day() read both.
+SELECT id, day(order_date + 7) AS week_on_day,
+  month(order_date + INTERVAL '1' MONTH) AS next_month,
+  day(order_date + INTERVAL '1' MONTH) AS next_month_day
+FROM read_csv('orders.csv')
+ORDER BY id;
+
+-- A shifted date column compares with another date column: the orders that
+-- shipped more than three days after they were placed.
+SELECT id
+FROM read_csv('orders.csv')
+WHERE ship_date > order_date + INTERVAL '3' DAY
+ORDER BY id;
+
+-- A constant date shifts the same way. Here it ends a range: the orders that
 -- shipped in the week from 2028-02-27.
 SELECT id
 FROM read_csv('orders.csv')

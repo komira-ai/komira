@@ -14,36 +14,32 @@ Path("orders.csv").write_text(
     "5,Bo,west,150\n"
 )
 
-QUERY = "SELECT order_id, customer, amount FROM orders WHERE amount > 100 ORDER BY order_id"
-
-with komira.Session() as s:
-    s.register_csv("orders", "orders.csv")
-
-    # SQL: a query's answer is a Result, and to_arrow() reads it as a pyarrow Table.
-    table = s.sql(QUERY).to_arrow()
-    print(table.num_rows, table.column_names)
-    print(table.to_pylist())
-    print(table.to_pydict())
-
-    # A Result is read once: reading it again says so.
-    result = s.sql(QUERY)
-    result.to_arrow()
-    try:
-        result.to_arrow()
-    except komira.KomiraError as e:
-        print(e)
-
-    # Any Arrow reader takes a Result as it is: pa.table reads it whole, and
-    # to_reader() hands over its record batches as they arrive.
-    print(pa.table(s.sql(QUERY)).equals(table))
-    print(sum(batch.num_rows for batch in s.sql(QUERY).to_reader()))
-
-# pandas-shaped: materialize() runs the frame and returns the same Result.
+# pandas-shaped: materialize() runs the frame, and its answer is a Result;
+# to_arrow() reads the Result as a pyarrow Table.
 df = komira.read_csv("orders.csv")
-big = df[df["amount"] > 100][["order_id", "customer", "amount"]]
-print(big.sort_values("order_id").materialize().to_arrow().to_pylist() == table.to_pylist())
+big = df[df["amount"] > 100][["order_id", "customer", "amount"]].sort_values("order_id")
+table = big.materialize().to_arrow()
+print(table.num_rows, table.column_names)
+print(table.to_pylist())
+print(table.to_pydict())
 
-# polars-shaped: collect() runs the frame and returns the same Result.
+# A Result is read once: reading it again says so.
+result = big.materialize()
+result.to_arrow()
+try:
+    result.to_arrow()
+except komira.KomiraError as e:
+    print(e)
+
+# Any Arrow reader takes a Result as it is: pa.table reads it whole, and
+# to_reader() hands over its record batches as they arrive.
+print(pa.table(big.materialize()).equals(table))
+print(sum(batch.num_rows for batch in big.materialize().to_reader()))
+
+# Running the frame again gives a new Result with the same rows.
+print(big.materialize().to_arrow().equals(table))
+
+# polars-shaped: collect() runs the frame and returns the same kind of Result.
 lf = kpl.scan_csv("orders.csv")
-big = lf.filter(kpl.col("amount") > 100).select("order_id", "customer", "amount")
-print(big.sort("order_id").collect().to_arrow().to_pylist() == table.to_pylist())
+over = lf.filter(kpl.col("amount") > 100).select("order_id", "customer", "amount")
+print(over.sort("order_id").collect().to_arrow().to_pylist() == table.to_pylist())

@@ -1,0 +1,60 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# Test-only: an Arrow answer written as the SQL conformance corpus writes
+# DuckDB's answers (corpus_answer.mojo): the header line and a line per row,
+# TAB between cells, each cell spelled as DuckDB's CSV writer spells it (a float
+# at its shortest digits, a decimal at its scale, `(BC)` dates, +00 for a
+# zone, BLOB bytes as \xHH, lists as `[a, b]`), the same spellings as the
+# TypeScript runner's render.ts; and the line of the corpus's differences.tsv
+# for two such texts, as that runner's `difference()` states it
+# (difference.mojo), held byte for byte on linux-x86_64, the oracle's host, and
+# on another host with a NaN alike a NaN of either sign and a transcendental
+# case's DOUBLE alike within 4 ulp (komira_plan_harness's libm_rule). A
+# differential test writes each path's answer and compares it, line for line,
+# with the committed one. _bignat.mojo is the exact integer arithmetic of the
+# FLOAT digit search and of 128 and 256-bit decimals, _reads.mojo the checked
+# buffer reads.
+#
+# The welded tests:
+#   test_corpus_answer
+#                     every spelling render.test.ts pins, in the corpus's CSV
+#                     form: a float at its shortest digits, laid out
+#                     positionally from 1e-4 to below 1e16, a FLOAT giving up
+#                     to the DOUBLE's digits where its search is unsure, a
+#                     NaN and a zero keeping their sign; decimals of 128 and
+#                     256 bits at their scale; dates before year 1 with
+#                     (BC); timestamps with a floored day, a trimmed fraction
+#                     and +00 only for a zone; BLOB bytes, text quoting and
+#                     list elements quoted as DuckDB quotes them; header
+#                     names made new; rows in UTF-8 byte order, NULL first;
+#                     slice offsets on every layout; a type the corpus never
+#                     answers with refused by name; a column whose values
+#                     buffer is short, or that has no offsets buffer, or whose
+#                     offsets run backwards or past the child, refused by
+#                     name.
+#   test_difference   the difference line's header and row parts, `no line`,
+#                     final LF and JSON escapes; byte for byte on the
+#                     reference host, a NaN of the other sign included; on
+#                     another host a NaN alike a NaN of either sign, a
+#                     transcendental case's DOUBLE alike within 4 ulp and not
+#                     5, and nothing else alike: a DOUBLE 1 ulp off in a case
+#                     calling no transcendental function, -0.0 and 0.0, inf
+#                     and -inf, a NaN and a number, an integer, decimal or
+#                     text cell, another cell count, another header.
+mojo_library(
+    name = "komira_corpus_answer",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    conda = False,
+    deps = [
+        "//src/arrow:arrow",
+        "//src/arrow_ipc:arrow_ipc",
+        "//src/byte_buffer:byte_buffer",
+        "//src/containers:containers",
+        "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
+    ],
+    test_srcs = [
+        "tests/test_corpus_answer.mojo",
+        "tests/test_difference.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)

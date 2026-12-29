@@ -38,6 +38,25 @@ takes the variable.
 ./buck2 bxl //tools/build/rerun/check.bxl:check -c komira.rerun='komira//src/foo:foo#1'
 ```
 
+## The check from the graph
+
+`rerun_check` (`rerun_check.zig`, `:rerun_check`) reaches the same verdict
+without analysis, from a buildrules query of the graph. Every rule that takes
+the value (the table below lists them) declares `RERUN_ATTRS`, whose hidden
+`_rerun` attribute defaults to `[komira] rerun`. So in
+`buck2 uquery --output-all-attributes` under the same `-c komira.rerun=V`, the
+targets of rules that take it are those whose `_rerun` is `V`, and a label
+naming one of them is accepted. rerun_check parses the
+value as the rules do and gives check.bxl's messages word for word. Its one
+known difference is `mojo_adopted_library`: the rule declares `RERUN_ATTRS` and
+passes `rerun_env` to its README gate, but returns no `RerunInfo`. check.bxl
+refuses its targets and rerun_check accepts them. The pull request's check runs
+both and compares them ([side_by_side/README.md](../side_by_side/README.md)).
+
+```sh
+rerun_check --rerun 'komira//src/foo:foo#1' --query <buildrules uquery --json of _rerun and buck.type>
+```
+
 ## The rules that take it
 
 [`rerun.bzl`](rerun.bzl) holds the helper: a rule declares `RERUN_ATTRS`
