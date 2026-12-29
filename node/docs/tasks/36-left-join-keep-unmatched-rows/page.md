@@ -1,21 +1,20 @@
 # How do I left join and keep unmatched rows?
 
-Write `LEFT JOIN ... ON`: every row of the left table stays, and the right table's columns are NULL where nothing matched.
+Call `customers.join(orders, { on: "customer_id", how: "left" })`: every row of the left frame stays, and the right frame's columns are null where nothing matched.
 
 The whole program is [example.ts](example.ts), and what it prints is [expected_output.txt](expected_output.txt): every change to komira runs the program and compares its output with that file byte for byte.
 
 ## Notes
 
 - It needs Node.js 22.18 or later, which runs a `.ts` file as it is written (`node example.ts`), and the package `@komira-ai/komira` with its peer `apache-arrow`.
-- The CSV files are read in the query, with `read_csv('<file>')`, where the Python example registers them with `register_csv`: the package's `registerCsv` checks its arguments and then rejects with `UnsupportedOperation` today.
-- The Python example also joins with the pandas-shaped `merge(..., how="left")`; the TypeScript package has no frame API, so the example joins in SQL.
-- Order 13 belongs to customer 9, who is not in `customers.csv`: a left join drops right rows with no left match. `FULL JOIN` keeps the unmatched rows of both sides; `RIGHT JOIN` keeps every order but drops Bo.
-- To find the unmatched rows, add `WHERE o.order_id IS NULL`, a column of the right table that is never NULL where a row matched. The test goes in `WHERE`, after the join; in `ON` it would only change which orders match.
-- `count(o.order_id)` skips NULLs, so a customer with no order counts 0; `count(*)` counts the one row the left join gives Bo, so it answers 1.
-- A NULL key matches nothing in an `ON` equality.
-- A join gives rows in no promised order. Sort them with `ORDER BY`, using keys that leave no ties among the rows you print.
-- Each query gives every column its own output name with `AS`; the output of one query must not repeat a column name.
-- `toArrow()` gives an `apache-arrow` `Table`. An integer column of the CSV is a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`. A NULL comes back as `null`, which `print` writes as `NULL`.
+- The CSV files are read with `scanCsv('<file>')`, which reads each when `collect()` runs.
+- Order 13 belongs to customer 9, who is not in `customers.csv`: a left join drops right rows with no left match. `how: "full"` keeps the unmatched rows of both sides; `how: "right"` keeps every order but drops Bo.
+- A left join writes the key once: both files have a `customer_id` column and the result has one. A right column whose name the result already has takes the suffix `_right` (`suffix` changes it).
+- To find the unmatched rows, filter on `col("order_id").isNull()`, a column of the right frame that is never null where a row matched. `how: "anti"` gives the same customers with only the left frame's columns.
+- `col("order_id").count()` counts the values that are not null, so a customer with no order counts 0; `len()` counts the one row the left join gives Bo, so it answers 1.
+- A null key matches nothing in the join.
+- A join gives rows in no promised order. Sort them with `sort([...])`, using keys that leave no ties among the rows you print.
+- `toArrow()` gives an `apache-arrow` `Table`. An integer column of the CSV is a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`. A null comes back as `null`, which `print` writes as `NULL`.
 
 ## Related
 

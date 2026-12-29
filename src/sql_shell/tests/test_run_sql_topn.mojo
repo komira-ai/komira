@@ -1,10 +1,11 @@
 # =============================================================================
-# run_sql: ORDER BY with LIMIT and OFFSET equals DuckDB, ties and NULLs included
+# libkomira: ORDER BY with LIMIT and OFFSET equals DuckDB, ties and NULLs included
 # =============================================================================
 #
-# Covers: ORDER BY with LIMIT and OFFSET through run_sql over Parquet tables in
-# small row groups, on 1, 3 and 7 workers: each case of the order_by_limit
-# corpus with a LIMIT or an OFFSET (ties at the cut, NULLS FIRST and LAST in
+# Covers: ORDER BY with LIMIT and OFFSET through the published libkomira over
+# Parquet tables in small row groups, on 1, 3 and 7 workers: each case of the
+# order_by_limit corpus with a LIMIT or an OFFSET (ties at the cut, NULLS FIRST
+# and LAST in
 # both directions, NaN above inf, a 20000-row table, total orders carrying k)
 # answers the pinned DuckDB's rows in its order; the comparison reports a
 # reordered, changed, missing and added row; every staged case is run or listed
@@ -18,8 +19,10 @@
 # of the `order_by_limit` corpus's tables.sql
 # (src/tests/conformance/komira_sql_conformance). They are written here as
 # Parquet files in small row groups (several morsels), registered, and every
-# case of that corpus that has a LIMIT or an OFFSET is run through `run_sql`:
-# the case's SELECT is staged as `sql/<case>.sql` and the answer the pinned
+# case of that corpus that has a LIMIT or an OFFSET is bound in this process and
+# its plan run through libkomira (komira_sql_door's `SqlDoor`,
+# `komira_plan_stream`): the case's SELECT is staged as `sql/<case>.sql` and
+# the answer the pinned
 # DuckDB gives it as `duckdb/<case>.tsv`. The comparison is by value and in
 # row order (CanonPolicy.total(): the order is part of the claim).
 #
@@ -44,7 +47,7 @@
 
 from std.math import inf, nan
 from std.os import listdir
-from std.testing import TestSuite, assert_equal, assert_true
+from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
@@ -59,14 +62,11 @@ from komira_plan_harness import (
     parse_duckdb_tsv,
     render_batch,
 )
+from komira_sql_door import STEP_BIND, STEP_PARSE, SqlDoor, only_batch
 from parquet_writer.record_batch_writer import (
     write_record_batch_to_parquet_bytes,
 )
 from runtime_paths import data_path, read_data, test_tmpdir
-from sdk_exec.engine_catalog import register_parquet
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import STEP_BIND, STEP_PARSE, run_sql
 
 comptime _STAGED_CASES = 43
 
@@ -221,7 +221,7 @@ def _table_u() raises -> RecordBatch:
 
 
 def _register(
-    mut ctx: EngineContext, name: String, var batch: RecordBatch, rows_per_group: Int
+    mut door: SqlDoor, name: String, var batch: RecordBatch, rows_per_group: Int
 ) raises:
     var path = test_tmpdir() + "/sql_topn_" + name + ".parquet"
     var bytes = write_record_batch_to_parquet_bytes(
@@ -230,14 +230,14 @@ def _register(
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
     fh^.close()
-    register_parquet(ctx, name, path)
+    door.register_parquet(name, path)
 
 
-def _context(workers: Int) raises -> EngineContext:
-    var ctx = EngineContext(EngineOptions(worker_count=workers))
-    _register(ctx, "t", _table_t(), 4)
-    _register(ctx, "u", _table_u(), 1500)
-    return ctx^
+def _context(workers: Int) raises -> SqlDoor:
+    var door = SqlDoor.open(workers=workers)
+    _register(door, "t", _table_t(), 4)
+    _register(door, "u", _table_u(), 1500)
+    return door^
 
 
 # =============================================================================
@@ -310,32 +310,33 @@ def _compare(batch: RecordBatch, tsv: String) raises -> String:
 
 
 def _run_cases(workers: Int) raises -> Int:
-    var ctx = _context(workers)
+    var door = _context(workers)
     var names = _case_names()
     var problems = String("")
     var ran = 0
     var refused = 0
     for i in range(len(names)):
         ref name = names[i]
-        var out = run_sql(ctx, _query(name))
+        var out = door.ask(_query(name))
         if _is_refused(name):
-            if not out.refusal or _REFUSED_TOKEN not in out.refusal.value().reason:
+            if not out.refused() or _REFUSED_TOKEN not in out.reason:
                 problems += "\n  " + name + ": expected a refusal naming " + _REFUSED_TOKEN
-            elif out.refusal.value().step != String(STEP_BIND):
-                problems += "\n  " + name + ": refused at " + out.refusal.value().step
+            elif out.step != String(STEP_BIND):
+                problems += "\n  " + name + ": refused at " + out.step
             else:
                 refused += 1
             continue
-        if out.refusal:
+        if out.refused():
             problems += (
-                "\n  " + name + ": refused at " + out.refusal.value().step
-                + ": " + out.refusal.value().reason
+                "\n  " + name + ": refused at " + out.step + ": " + out.reason
             )
             continue
-        if len(out.batches) != 1:
-            problems += "\n  " + name + ": " + String(len(out.batches)) + " batches"
+        var table = out.table.take()
+        if table.num_chunks() != 1:
+            problems += "\n  " + name + ": " + String(table.num_chunks()) + " batches"
             continue
-        var diff = _compare(out.batches[0], read_data("duckdb/" + name + ".tsv"))
+        var batch = only_batch(table^)
+        var diff = _compare(batch, read_data("duckdb/" + name + ".tsv"))
         if diff != "":
             problems += "\n  " + name + " on " + String(workers) + " workers: " + diff
             continue
@@ -384,13 +385,11 @@ def test_every_case_is_run() raises:
 
 
 def test_the_comparison_is_not_vacuous() raises:
-    var ctx = _context(3)
-    var out = run_sql(
-        ctx, "SELECT a FROM t ORDER BY a ASC NULLS LAST LIMIT 5"
-    )
-    assert_true(not out.refusal)
-    assert_equal(len(out.batches), 1)
-    ref batch = out.batches[0]
+    var door = _context(3)
+    var out = door.ask("SELECT a FROM t ORDER BY a ASC NULLS LAST LIMIT 5")
+    assert_true(not out.refused())
+    assert_equal(out.table.value().num_chunks(), 1)
+    var batch = out^.only_batch()
     assert_equal(_compare(batch, "a\n-5\n0\n1\n1\n2\n"), String(""))
     assert_true(_compare(batch, "a\n-5\n0\n1\n2\n1\n") != "", "other order")
     assert_true(_compare(batch, "a\n-5\n0\n1\n1\n3\n") != "", "other value")
@@ -399,12 +398,12 @@ def test_the_comparison_is_not_vacuous() raises:
 
 
 def test_a_negative_limit_is_refused_before_it_runs() raises:
-    var ctx = _context(1)
-    var out = run_sql(ctx, "SELECT a FROM t ORDER BY a LIMIT -1")
-    assert_true(Bool(out.refusal))
-    assert_equal(out.refusal.value().step, String(STEP_PARSE))
-    assert_true(out.refusal.value().reason != "", "a reason")
-    assert_equal(len(out.batches), 0)
+    var door = _context(1)
+    var out = door.ask("SELECT a FROM t ORDER BY a LIMIT -1")
+    assert_true(out.refused())
+    assert_equal(out.step, String(STEP_PARSE))
+    assert_true(out.reason != "", "a reason")
+    assert_false(Bool(out.table))
 
 
 def main() raises:

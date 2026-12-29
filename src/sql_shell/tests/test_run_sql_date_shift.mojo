@@ -3,20 +3,23 @@
 # integer answers what DuckDB answers
 # =============================================================================
 #
-# Covers: run_sql over a Parquet table the pinned DuckDB writes (the
-# :date_shift_oracle action in BUCK; orders(id, order_date, ship_date), two
-# DATE columns with a NULL in each) answers what DuckDB answers for each query
-# of tests/date_shift/cases.sql, on one and on three workers. The table's dates
-# cover the month-end clamp (31 Jan, 31 Mar, 29 Feb), a non-leap 31 Jan, a date
-# before 1970 and a ship date exactly seven days after its order date.
+# Covers: the published libkomira, over a Parquet table the pinned DuckDB
+# writes (the :date_shift_oracle action in BUCK; orders(id, order_date,
+# ship_date), two DATE columns with a NULL in each) answers what DuckDB answers
+# for each query of tests/date_shift/cases.sql, on one and on three workers.
+# The table's dates cover the month-end clamp (31 Jan, 31 Mar, 29 Feb), a
+# non-leap 31 Jan, a date before 1970 and a ship date exactly seven days after
+# its order date.
 #
 # The pinned DuckDB writes the table (tests/date_shift/data.sql) and answers
 # each query of tests/date_shift/cases.sql as a build action (`sql_oracle`).
-# This test reads the same cases.sql for the query text, runs it through
-# `run_sql` over the same Parquet file, and compares the answer with DuckDB's
-# by value and column name, rows as a multiset (komira_plan_harness). The type
-# of the shifted column is held to DuckDB's too, which the comparison by value
-# alone would not see: TIMESTAMP for an INTERVAL, DATE for an integer.
+# This test reads the same cases.sql for the query text, binds it in this
+# process and runs its plan through libkomira (komira_sql_door's `SqlDoor`,
+# `komira_plan_stream`) over the same Parquet file, and compares the answer
+# with DuckDB's by value and column name, rows as a multiset
+# (komira_plan_harness). The type of the shifted column is held to DuckDB's
+# too, which the comparison by value alone would not see: TIMESTAMP for an
+# INTERVAL, DATE for an integer.
 #
 #   test_a_date_shifted_by_an_interval_equals_duckdb_and_is_a_timestamp
 #       `order_date + INTERVAL '7' DAY`; `+ INTERVAL '1' MONTH` clamping 31 Jan
@@ -34,7 +37,8 @@
 #       is not in the first answer.
 #   test_a_column_valued_interval_is_refused_by_name
 #       `INTERVAL (id) DAY` and a date plus an integer column are refused at
-#       their own steps (the parser, the binder) with their own messages.
+#       their own steps (the parser, the binder, both run in this process by
+#       `SqlDoor`) with their own messages.
 #   test_every_case_is_run
 #       each case of cases.sql belongs to one of the tests above.
 # =============================================================================
@@ -50,10 +54,8 @@ from komira_plan_harness import (
     parse_duckdb_tsv,
     render_batch,
 )
+from komira_sql_door import SqlDoor, only_batch
 from runtime_paths import data_path, read_data
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import run_sql
 
 
 struct _Case(Copyable, Movable):
@@ -113,21 +115,20 @@ def _check(name: String, workers: Int, mut problems: List[String]) raises:
     var text = query.replace(
         "'orders.parquet'", "'" + data_path("orders.parquet") + "'"
     )
-    var ctx = EngineContext(EngineOptions(worker_count=workers))
-    var out = run_sql(ctx, text)
-    if out.refusal:
-        problems.append(
-            label + ": refused at " + out.refusal.value().step + ": "
-            + out.refusal.value().reason
-        )
+    var door = SqlDoor.open(workers=workers)
+    var out = door.ask(text)
+    if out.refused():
+        problems.append(label + ": refused at " + out.step + ": " + out.reason)
         return
-    if len(out.batches) != 1:
-        problems.append(label + ": " + String(len(out.batches)) + " batches")
+    var table = out.table.take()
+    if table.num_chunks() != 1:
+        problems.append(label + ": " + String(table.num_chunks()) + " batches")
         return
-    var typed = _type_problem(out.batches[0])
+    var batch = only_batch(table^)
+    var typed = _type_problem(batch)
     if typed != "":
         problems.append(label + ": " + typed)
-    var actual = render_batch(out.batches[0], CanonPolicy.unordered())
+    var actual = render_batch(batch, CanonPolicy.unordered())
     try:
         var expected = duckdb_tsv_canon(
             parse_duckdb_tsv(read_data(name + ".tsv")), actual
@@ -192,14 +193,13 @@ def test_a_date_compared_with_a_shifted_date_equals_duckdb() raises:
 
 
 def _refusal_reason(sql: String, step: String) raises -> String:
-    var ctx = EngineContext(EngineOptions(worker_count=1))
-    var out = run_sql(
-        ctx,
-        sql.replace("'orders.parquet'", "'" + data_path("orders.parquet") + "'"),
+    var door = SqlDoor.open(workers=1)
+    var out = door.ask(
+        sql.replace("'orders.parquet'", "'" + data_path("orders.parquet") + "'")
     )
-    assert_true(Bool(out.refusal), "expected a refusal: " + sql)
-    assert_equal(out.refusal.value().step, step, sql)
-    return out.refusal.value().reason
+    assert_true(out.refused(), "expected a refusal: " + sql)
+    assert_equal(out.step, step, sql)
+    return out.reason
 
 
 def test_a_column_valued_interval_is_refused_by_name() raises:

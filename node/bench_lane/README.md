@@ -7,7 +7,7 @@ pinned Node.js 24, for two libraries:
 | library | what it is | what it runs |
 |---|---|---|
 | `polars` | [nodejs-polars](../../third_party/node/README.md) 0.26.2, with its native package for linux x64 | one lazy query per corpus key ([`queries_polars.ts`](queries_polars.ts)), collected |
-| `komira` | the komira TypeScript package ([`node/`](../README.md)) | the SQL text the runner gives, through `Session.sql` |
+| `komira` | the komira TypeScript package ([`node/`](../README.md)) | one lazy-frame program per corpus key ([`queries_komira.ts`](queries_komira.ts)), collected |
 
 The contract with the runner (the protocol, the answer's JSON and declared types, the rules the
 queries follow) is the lane contract shared with the Python lane (`python/bench_lane`). This file
@@ -38,21 +38,28 @@ give for it.
 | | threads | memory limit | `compare` |
 |---|---|---|---|
 | `polars` | `POLARS_MAX_THREADS` set to `--threads`. nodejs-polars does not report its pool size, so the reply says what was set, not what the library measured | none: nodejs-polars has no memory limit. The reply says so; a `memory_limit_bytes` in `prepare` is not applied, and the reply says that too | `values`: decimal columns are read as Float64 |
-| `komira` | `new Session({ threads })` | `new Session({ memoryLimit })` when `prepare` gives one above 0, else the Session's default | `typed`: DECIMAL stays decimal |
+| `komira` | `new Session({ threads })` | `new Session({ memoryLimit })` when `prepare` gives one above 0, else the Session's default | `values`: decimal columns are read as Float64 |
 
 The `prepared` reply carries `lane: "typescript"`, the library, its own version string (`pl.version`
 for polars, the package's `version` for komira) and these two texts.
 
 ## The queries
 
-`queries_polars.ts` has one implementation per corpus key (`tpch/q1` to `q22`, `h2o/q1` to `q10`,
-`h2o/j1` to `j5`; the SQL is in `src/bench_corpus`). Each is written once, the way a polars user
-writes it: `scanParquet` per table, the operators of the query, a lazy frame that the worker
-collects. The rules:
+`queries_polars.ts` and `queries_komira.ts` have one implementation per corpus key (`tpch/q1` to
+`q22`, `h2o/q1` to `q10`, `h2o/j1` to `j5`; the SQL is in `src/bench_corpus`). Each is written once,
+the way a polars user writes it: `scanParquet` per table, the operators of the query, a lazy frame
+that the worker collects. The komira frame has nodejs-polars's names, so the two files are the same
+programs. Where the komira frame has no verb, the program says the same with the operators it has:
+a rename is an `alias` in the scan, a groupby key or a select; the two largest values of a group
+(h2o q8) are the first two rows of a `cumCount` window ordered by value; a correlation (h2o q9) is
+computed from the sums of the rows that have both values; the suppliers of an order's late lines
+(TPC-H Q21) are counted over the late lines in a frame of their own; the mean of a filtered column
+(Q22) is the mean of a `when`. The rules:
 
 - Every table is read from its Parquet file inside the run, and only the columns the query names
-  (`parquetScan`). The files are the paths `prepare` gave; nothing is read at `prepare` and nothing
-  is kept between runs.
+  (`parquetScan`). The files are the paths `prepare` gave; nothing is kept between runs. The komira
+  library reads each file's schema at `prepare` (an empty read of the file), so that a file it cannot
+  open is a fault of `prepare`; polars reads nothing at `prepare`.
 - A DECIMAL column is cast to Float64 when it is read. TPC-H decimals are `DECIMAL(15,2)`, so
   the answer's decimal columns are floats, which is what `compare: values` declares.
 - The answer has the SQL's columns, names and order of columns; for a query with a top-level ORDER BY
@@ -70,8 +77,10 @@ collects. The rules:
 
 The TPC-H queries are derived from TPC-H; not comparable to published TPC-H results.
 
-Every key has a query in this lane; none is refused for a missing operator. A key the lane does not
-know (any other key) is `refused` with the token `no_query`.
+Every key has a program in both libraries; none is refused for a missing operator. A key the lane
+does not know (any other key) is `refused` with the token `no_query`. What the komira engine itself
+refuses or fails while running is the engine's answer,
+recorded as below.
 
 ## The answer
 
@@ -96,14 +105,16 @@ A library's answer becomes the protocol's JSON in [`convert.ts`](convert.ts) (va
 ## Refusals and failures
 
 - `refused`: the query cannot run in this library. polars: `no_query`, and `result_type_unsupported`.
-  komira: the SDK's refusal named `<step>.<CODE>` (`bind.SQL_UNKNOWN_TABLE`; the step alone when
-  there is no code, the code alone for an `UnsupportedOperation` without a step), for an error of the
-  `parse`, `bind`, `optimize` or `lower` step or an `UnsupportedOperation`; tokens are lower-cased
+  komira: `no_query`, and the SDK's refusal named `<step>.<CODE>` (`bind.BIND_SOURCE_UNSUPPORTED`; the
+  step alone when there is no code, the code alone for an `UnsupportedOperation` without a step), for
+  an error of the `parse`, `bind`, `optimize` or `lower` step or an `UnsupportedOperation`, whether
+  the program raised it while it was built or `collect()` rejected with it; tokens are lower-cased
   for the reply. An error of the `execute` step (out of memory, say) is not a refusal.
 - `exec_fail`: the library raised while running the query. The message goes to the console.
 - `fault`: a request the worker cannot serve (not JSON, not an object, an unknown op, a missing or
   mistyped field, a `prepare` for another thread count, a `run` before `prepare`, a `prepare` whose
-  files the library cannot open). The worker replies and exits with 1. A second `prepare` without a
+  files the library cannot open). A `run` request carries the corpus' SQL text in `sql`, which the
+  runner sends and neither library reads. The worker replies and exits with 1. A second `prepare` without a
   `close` drops the first session first.
 
 ## The comparison policy
@@ -113,8 +124,9 @@ runner's tolerances, row by row, which is stricter than the runner (it compares 
 signatures): as a multiset of rows; in the order of the query's ORDER BY when it has one (ties in
 any order); integers and text exact; floats within max(1e-9 of the larger magnitude, 1e-6); for
 `compare: values`, decimals as floats and declared types not compared; for `compare: typed`, the
-declared types equal as well, DuckDB's HUGEINT being komira's DECIMAL(38,0) (the runner's one
-allowed departure, values exact). A key komira refuses or fails to run is printed (`komira refuses
+declared types equal as well, DuckDB's HUGEINT being DECIMAL(38,0) (the runner's one allowed
+departure, values exact; no library of this lane declares `typed` now, and `reference.test.ts` holds
+the rule). A key komira refuses or fails to run is printed (`komira refuses
 <key>: <token>`, `komira fails <key> while running: <message>`) and recorded, as the runner records
 UNSUPPORTED and EXEC_FAIL; a wrong answer fails the test.
 
@@ -126,7 +138,7 @@ UNSUPPORTED and EXEC_FAIL; a wrong answer fails the test.
 | [`cli.ts`](cli.ts) | the flags, the library's import (after `POLARS_MAX_THREADS` is set) |
 | [`worker.ts`](worker.ts) | the protocol: requests, replies, faults, the `Backend` a library implements |
 | [`backend_polars.ts`](backend_polars.ts), [`backend_komira.ts`](backend_komira.ts) | the two libraries behind it |
-| [`queries_polars.ts`](queries_polars.ts) | the 37 polars queries and the Parquet scan |
+| [`queries_polars.ts`](queries_polars.ts), [`queries_komira.ts`](queries_komira.ts) | the queries of each library, one per corpus key, and its Parquet scan |
 | [`convert.ts`](convert.ts), [`convert_polars.ts`](convert_polars.ts), [`convert_arrow.ts`](convert_arrow.ts) | the answer's JSON and declared types |
 
 ## Tests
@@ -152,7 +164,8 @@ modules are measured: at least 99% of their lines and branches together covered.
 
 | test file | proves |
 |---|---|
-| `tests/komira_backend.test.ts` | which engine errors are a refusal named `<step>.<CODE>` and which a failed run; the session gets the threads and the memory limit and each table is registered by name; close and a second prepare drop the session; every corpus key through the real engine is DuckDB's answer, declared types included (DuckDB's HUGEINT being komira's DECIMAL(38,0), the runner's one allowed departure), or is refused or fails while running and is printed (the engine's coverage, which the runner records as UNSUPPORTED or EXEC_FAIL); SQL that does not parse or bind is a refusal named by its step |
-| `tests/komira_worker.test.ts` | the komira worker as a child process: every corpus key through the protocol, as in the backend test; a timed run has no rows line; refused SQL is a `refused` reply; close, prepare, run again; another thread count is a fault; a file that does not exist is a fault with the engine's message |
+| `tests/komira_backend.test.ts` | which engine errors are a refusal named `<step>.<CODE>` and which a failed run, whether raised while the program is built or by `collect()`; the session gets the threads and the memory limit and `prepare` reads each file's schema, and rejects for a file it cannot read; close and a second prepare drop the session; a key with no program is refused `no_query`; a program over a table that was not registered fails by naming it; every corpus key through the real engine is DuckDB's answer by `compare: values`, or is refused or fails while running and is printed (the engine's coverage, which the runner records as UNSUPPORTED or EXEC_FAIL); a program the engine refuses by name is a refusal |
+| `tests/komira_queries.test.ts` | the komira lane has a program for exactly the corpus' keys, which are the polars lane's keys; the scan reads decimals as Float64, only the named columns, under their new names; a sum over no rows and over only NULLs is NULL; a correlation is NULL without a pair and NaN for a constant column; the two largest values of a group are two rows, ties counted as rows |
+| `tests/komira_worker.test.ts` | the komira worker as a child process: every corpus key through the protocol, as in the backend test; a timed run has no rows line and the declared types; a key with no program is a `refused` reply and the worker serves on; close, prepare, run again; another thread count is a fault; a file that does not exist is a fault with the engine's message |
 | `tests/komira_cli.test.ts` | `--library komira` starts a Session with `--threads` and serves |
 | `tests/cli.test.ts` | the same file as above, here so that `cli.ts` is covered on both libraries |

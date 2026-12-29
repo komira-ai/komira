@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { Session, col, scanCsv, type Result } from "@komira-ai/komira";
 
 // ana and bo tie in north.
 writeFileSync(
@@ -21,29 +21,43 @@ async function print(result: Result): Promise<void> {
 
 const s = new Session();
 
-// Window functions over a partition. RANK leaves a gap after a tie,
-// DENSE_RANK does not, ROW_NUMBER numbers the rows without ties, so rep
-// breaks the tie to make its numbers fixed.
-await print(await s.sql(
-  "SELECT region, rep, amount," +
-    " RANK() OVER (PARTITION BY region ORDER BY amount DESC) AS rnk," +
-    " DENSE_RANK() OVER (PARTITION BY region ORDER BY amount DESC) AS dense," +
-    " ROW_NUMBER() OVER (PARTITION BY region ORDER BY amount DESC, rep) AS rn" +
-    " FROM read_csv('sales.csv') ORDER BY region, rn",
-));
+// rank over a partition. Method "min" leaves a gap after a tie, "dense" does
+// not, and cumCount of the rows sorted by amount and then rep numbers them
+// without ties, so rep breaks the tie to make its numbers fixed.
+const sales = scanCsv("sales.csv", { session: s });
+const rank = { method: "min", descending: true } as const;
+await print(
+  await sales
+    .sort(["amount", "rep"], [true, false])
+    .select(
+      "region",
+      "rep",
+      "amount",
+      col("amount").rank(rank).over("region").alias("rnk"),
+      col("amount").rank({ method: "dense", descending: true }).over("region").alias("dense"),
+      col("rep").cumCount().over("region").alias("rn"),
+    )
+    .sort(["region", "rn"])
+    .collect(),
+);
 
-// Without PARTITION BY, one ranking over every row.
-await print(await s.sql(
-  "SELECT rep, region, amount, RANK() OVER (ORDER BY amount DESC) AS overall" +
-    " FROM read_csv('sales.csv') ORDER BY overall, rep",
-));
+// Without a partition, one ranking over every row.
+await print(
+  await sales
+    .select("rep", "region", "amount", col("amount").rank(rank).alias("overall"))
+    .sort(["overall", "rep"])
+    .collect(),
+);
 
-// Keep the best rank of each region: the rank is computed in a subquery and
-// filtered in the outer WHERE. Both north reps tie at rank 1.
-await print(await s.sql(
-  "SELECT region, rep, amount FROM (SELECT region, rep, amount," +
-    " RANK() OVER (PARTITION BY region ORDER BY amount DESC) AS rnk" +
-    " FROM read_csv('sales.csv')) AS ranked WHERE rnk = 1 ORDER BY region, rep",
-));
+// Keep the best rank of each region: the rank is computed in a column and
+// filtered. Both north reps tie at rank 1.
+await print(
+  await sales
+    .withColumns(col("amount").rank(rank).over("region").alias("rnk"))
+    .filter(col("rnk").eq(1))
+    .select("region", "rep", "amount")
+    .sort(["region", "rep"])
+    .collect(),
+);
 
 s.close();

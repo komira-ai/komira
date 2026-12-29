@@ -1,22 +1,25 @@
 # =============================================================================
-# test_run_sql_csv: read_csv through run_sql answers what DuckDB answers
+# test_run_sql_csv: read_csv through libkomira answers what DuckDB answers
 # =============================================================================
 #
-# Covers: read_csv through run_sql answers what the pinned DuckDB answers (the
-# :csv_oracle action in BUCK) for every case of tests/csv/cases.sql: the
+# Covers: read_csv through the published libkomira answers what the pinned
+# DuckDB answers (the :csv_oracle action in BUCK) for every case of
+# tests/csv/cases.sql: the
 # inferred types and the rows of typed, quoted, NULL-bearing and |-delimited
 # files and of a header with no row, filters, grouped and ungrouped aggregates
 # and all_varchar, each over the committed file and over a gzip copy; files
 # with no header line, whose columns are named column0, column1, ... as
-# DuckDB names them; every case is run; a missing file is refused at bind.
+# DuckDB names them; every case is run; a missing file is refused at bind (the
+# SQL binder, in this process).
 #
 # The cases are the lines of tests/csv/cases.sql: the pinned DuckDB runs each
 # query over the committed CSV files as a build action (`sql_oracle`) and
 # writes its answer as a TSV; this test reads the same file for the query
-# text, runs that text through `run_sql` (parse, bind, optimize, lower to a
-# SOURCE_CSV segment, run on the pipeline) and compares the answer with
-# DuckDB's by value, rows as a multiset (komira_plan_harness). A
-# `DESCRIBE` case compares the type of each column under DuckDB's type names.
+# text, binds it in this process and runs its plan through libkomira
+# (komira_sql_door's `SqlDoor`: parse, bind, encode the plan, then
+# `komira_plan_stream` runs it) and compares the answer with DuckDB's by value,
+# rows as a multiset (komira_plan_harness). A `DESCRIBE` case compares the type
+# of each column under DuckDB's type names.
 #
 # Every case runs twice: over the files as committed, and over gzip copies of
 # them (`<name>.csv.gz` under the scratch directory) against the same DuckDB
@@ -71,7 +74,7 @@
 #                                       column1, column2.
 # =============================================================================
 
-from std.testing import TestSuite, assert_equal, assert_true
+from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
 from arrow.schema import RecordBatch
@@ -83,10 +86,8 @@ from komira_plan_harness import (
     parse_duckdb_tsv,
     render_batch,
 )
+from komira_sql_door import STEP_BIND, STEP_PARSE, SqlDoor, only_batch
 from runtime_paths import data_path, read_data, test_tmpdir
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import STEP_BIND, run_sql
 
 
 def _files() -> List[String]:
@@ -190,18 +191,16 @@ def _duckdb_type(t: ArrowType) -> String:
 
 
 def _run(text: String, mut problems: List[String], label: String) raises -> Optional[RecordBatch]:
-    var ctx = EngineContext(EngineOptions(worker_count=3))
-    var out = run_sql(ctx, text)
-    if out.refusal:
-        problems.append(
-            label + ": refused at " + out.refusal.value().step + ": "
-            + out.refusal.value().reason
-        )
+    var door = SqlDoor.open(workers=3)
+    var out = door.ask(text)
+    if out.refused():
+        problems.append(label + ": refused at " + out.step + ": " + out.reason)
         return None
-    if len(out.batches) != 1:
-        problems.append(label + ": " + String(len(out.batches)) + " batches")
+    var table = out.table.take()
+    if table.num_chunks() != 1:
+        problems.append(label + ": " + String(table.num_chunks()) + " batches")
         return None
-    return Optional(out.batches.pop(0))
+    return Optional(only_batch(table^))
 
 
 def _check_types(c: _Case, gz: Bool, mut problems: List[String]) raises:
@@ -316,28 +315,25 @@ def test_every_case_is_run() raises:
 
 
 def test_a_missing_csv_is_refused_at_bind() raises:
-    var ctx = EngineContext(EngineOptions(worker_count=1))
-    var out = run_sql(
-        ctx, "SELECT * FROM read_csv('" + test_tmpdir() + "/absent.csv')"
+    var door = SqlDoor.open(workers=1)
+    var out = door.ask(
+        "SELECT * FROM read_csv('" + test_tmpdir() + "/absent.csv')"
     )
-    assert_true(Bool(out.refusal))
-    assert_equal(out.refusal.value().step, String(STEP_BIND))
-    assert_equal(len(out.batches), 0)
+    assert_true(out.refused())
+    assert_equal(out.step, String(STEP_BIND))
+    assert_false(Bool(out.table))
 
 
 def test_a_csv_with_no_header_row_names_its_columns_column0_column1() raises:
-    var ctx = EngineContext(EngineOptions(worker_count=1))
-    var out = run_sql(
-        ctx,
+    var door = SqlDoor.open(workers=1)
+    var out = door.ask(
         "SELECT * FROM read_csv('" + data_path("pipe.csv")
-        + "', delim = '|', header = false)",
+        + "', delim = '|', header = false)"
     )
-    assert_true(
-        not out.refusal,
-        out.refusal.value().reason if out.refusal else String(""),
-    )
-    assert_equal(len(out.batches), 1)
-    ref batch = out.batches[0]
+    assert_true(not out.refused(), out.reason)
+    var table = out.table.take()
+    assert_equal(table.num_chunks(), 1)
+    var batch = only_batch(table^)
     assert_equal(batch.schema.num_columns(), 3)
     assert_equal(batch.schema.field_name(0), "column0")
     assert_equal(batch.schema.field_name(1), "column1")
@@ -347,15 +343,15 @@ def test_a_csv_with_no_header_row_names_its_columns_column0_column1() raises:
 
 
 def test_a_negative_skip_is_refused_at_parse() raises:
-    var ctx = EngineContext(EngineOptions(worker_count=1))
-    var out = run_sql(
-        ctx, "SELECT * FROM read_csv('" + data_path("skip.csv") + "', skip = -1)"
+    var door = SqlDoor.open(workers=1)
+    var out = door.ask(
+        "SELECT * FROM read_csv('" + data_path("skip.csv") + "', skip = -1)"
     )
-    assert_true(Bool(out.refusal))
-    assert_equal(out.refusal.value().step, String("parse"))
-    assert_equal(len(out.batches), 0)
+    assert_true(out.refused())
+    assert_equal(out.step, String(STEP_PARSE))
+    assert_false(Bool(out.table))
     assert_equal(
-        out.refusal.value().reason,
+        out.reason,
         "SQL not supported: read_csv skip=-1 — skip is the number of lines to"
         " skip at the start of the file and must be 0 or more (DuckDB refuses"
         " a negative skip too)",
@@ -363,18 +359,18 @@ def test_a_negative_skip_is_refused_at_parse() raises:
 
 
 def test_a_skip_past_every_line_is_refused_at_bind() raises:
-    var ctx = EngineContext(EngineOptions(worker_count=1))
-    var out = run_sql(
-        ctx, "SELECT * FROM read_csv('" + data_path("skip.csv") + "', skip = 99)"
+    var door = SqlDoor.open(workers=1)
+    var out = door.ask(
+        "SELECT * FROM read_csv('" + data_path("skip.csv") + "', skip = 99)"
     )
-    assert_true(Bool(out.refusal))
-    assert_equal(out.refusal.value().step, String(STEP_BIND))
-    assert_equal(len(out.batches), 0)
+    assert_true(out.refused())
+    assert_equal(out.step, String(STEP_BIND))
+    assert_false(Bool(out.table))
     assert_true(
         "CSV_SKIP_PAST_END: skip=99 skips every line of the file, which has 8"
         " lines; no header or record is left to read"
-        in out.refusal.value().reason,
-        out.refusal.value().reason,
+        in out.reason,
+        out.reason,
     )
 
 

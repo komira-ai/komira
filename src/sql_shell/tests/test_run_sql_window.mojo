@@ -1,11 +1,11 @@
 # =============================================================================
-# test_run_sql_window: window functions through run_sql answer what DuckDB
-# answers
+# test_run_sql_window: window functions through the published libkomira answer
+# what DuckDB answers
 # =============================================================================
 #
-# Covers: run_sql over a Parquet table DuckDB wrote (the :window_oracle action
-# in BUCK) answers what the pinned DuckDB answers for each case of
-# tests/window/cases.sql: row_number, rank, dense_rank, percent_rank,
+# Covers: the published libkomira, over a Parquet table DuckDB wrote (the
+# :window_oracle action in BUCK), answers what the pinned DuckDB answers for
+# each case of tests/window/cases.sql: row_number, rank, dense_rank, percent_rank,
 # cume_dist, ntile, lag and lead (offsets, defaults, BIGINT, DOUBLE and
 # VARCHAR), running sums over the default RANGE frame and over a unique key,
 # running min, max, avg and count over tied keys, whole-partition sum, count,
@@ -18,7 +18,7 @@
 # every case is run, sum, avg, min and max over an INTEGER among them; a
 # DECIMAL order key, and windows over the groups of a GROUP BY ordered by an
 # aggregate; a DATE partition key and a float default over a BIGINT lag are
-# LOWERING_WINDOW_UNSERVED refusals at step lower.
+# LOWERING_WINDOW_UNSERVED refusals of libkomira at its lower step.
 #
 # The pinned DuckDB writes the table (tests/window/data.sql: 5000 rows in five
 # row groups; a BIGINT id with no tie, an INTEGER, a VARCHAR and a BOOLEAN
@@ -26,10 +26,12 @@
 # VARCHAR, INTEGER, DATE and DECIMAL(12, 2) value columns, each with NULLs at
 # a period of its own) and answers each query of tests/window/cases.sql as a
 # build action (`sql_oracle`). This test reads the same cases.sql for the
-# query text, runs it through `run_sql` (parse, bind, optimize, lower to a
-# SINK_PARTITION_BY segment, run on the pipeline) over the same Parquet file,
-# and compares the answer with DuckDB's by value, rows as a multiset
-# (komira_plan_harness) except for the case with an outer ORDER BY on a total
+# query text, binds it in this process and runs its plan through libkomira
+# (komira_sql_door's `SqlDoor`, `komira_plan_stream`: libkomira optimizes and
+# lowers it to a SINK_PARTITION_BY segment and runs it on the pipeline) over
+# the same Parquet file, and compares the answer with DuckDB's by value, rows
+# as a multiset (komira_plan_harness) except for the case with an outer ORDER
+# BY on a total
 # key, which compares in order. Each column of the answer also has the type
 # the documented result types give it (ranking functions, count and a sum of a
 # BIGINT INT64, avg, percent_rank, cume_dist and a sum of a DOUBLE FLOAT64,
@@ -111,7 +113,8 @@
 #   test_unserved_windows_are_named_refusals_at_lower
 #                                            a DATE partition key and a float
 #                                            default over a BIGINT lag are
-#                                            refused at step lower with a
+#                                            refused by libkomira at its lower
+#                                            step with a
 #                                            LOWERING_WINDOW_UNSERVED reason.
 #
 # Every case runs on one worker and on three. Explicit ROWS and RANGE frames
@@ -129,10 +132,9 @@ from komira_plan_harness import (
     parse_duckdb_tsv,
     render_batch,
 )
+from komira_so_door import REFUSED_AT_LOWER
+from komira_sql_door import SqlDoor, only_batch
 from runtime_paths import data_path, read_data
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import STEP_LOWER, run_sql
 
 comptime _REFUSAL_PREFIX = "LOWERING_WINDOW_UNSERVED: "
 
@@ -238,22 +240,21 @@ def _check(
     var text = query.replace(
         "'win.parquet'", "'" + data_path("win.parquet") + "'"
     )
-    var ctx = EngineContext(EngineOptions(worker_count=workers))
-    var out = run_sql(ctx, text)
-    if out.refusal:
-        problems.append(
-            label + ": refused at " + out.refusal.value().step + ": "
-            + out.refusal.value().reason
-        )
+    var door = SqlDoor.open(workers=workers)
+    var out = door.ask(text)
+    if out.refused():
+        problems.append(label + ": refused at " + out.step + ": " + out.reason)
         return
-    if len(out.batches) != 1:
-        problems.append(label + ": " + String(len(out.batches)) + " batches")
+    var table = out.table.take()
+    if table.num_chunks() != 1:
+        problems.append(label + ": " + String(table.num_chunks()) + " batches")
         return
-    var typed = _type_problem(out.batches[0])
+    var batch = only_batch(table^)
+    var typed = _type_problem(batch)
     if typed != "":
         problems.append(label + ": " + typed)
     var policy = CanonPolicy.total() if total else CanonPolicy.unordered()
-    var actual = render_batch(out.batches[0], policy^)
+    var actual = render_batch(batch, policy^)
     try:
         var expected = duckdb_tsv_canon(
             parse_duckdb_tsv(read_data(name + ".tsv")), actual
@@ -428,7 +429,8 @@ def test_every_case_is_run() raises:
 struct _Refusal(Copyable, Movable):
     var label: String
     var query: String
-    # The whole reason lowering gives, after the LOWERING_WINDOW_UNSERVED token.
+    # The whole reason libkomira's lowering gives, after the
+    # LOWERING_WINDOW_UNSERVED token.
     var reason: String
 
     def __init__(
@@ -463,14 +465,15 @@ def test_unserved_windows_are_named_refusals_at_lower() raises:
         var text = r.query.replace(
             "'win.parquet'", "'" + data_path("win.parquet") + "'"
         )
-        var ctx = EngineContext(EngineOptions(worker_count=1))
-        var out = run_sql(ctx, text)
-        assert_true(Bool(out.refusal), r.label + " is refused")
-        var step = out.refusal.value().step
-        var reason = out.refusal.value().reason
-        assert_equal(step, String(STEP_LOWER), r.label + ": step")
+        var door = SqlDoor.open(workers=1)
+        var out = door.ask(text)
+        assert_true(out.refused(), r.label + " is refused")
+        var refusal = door.refusal(door.bind(text))
+        assert_equal(refusal.step, REFUSED_AT_LOWER, r.label + ": step")
         assert_equal(
-            reason, _REFUSAL_PREFIX + r.reason, r.label + ": reason"
+            refusal.message,
+            "lower: " + _REFUSAL_PREFIX + r.reason,
+            r.label + ": reason",
         )
 
 

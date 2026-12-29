@@ -1,9 +1,10 @@
 # =============================================================================
-# run_sql: SELECT DISTINCT and COUNT(DISTINCT x) over Parquet tables
+# libkomira: SELECT DISTINCT and COUNT(DISTINCT x) over Parquet tables
 # =============================================================================
 #
-# Covers: run_sql over Parquet tables in several row groups: SELECT DISTINCT
-# over an INT64 and a STRING column gives each value once and one NULL row
+# Covers: the published libkomira over Parquet tables in several row groups:
+# SELECT DISTINCT over an INT64 and a STRING column gives each value once and
+# one NULL row
 # (NULL and the empty string are two rows), below a filter and with ORDER BY
 # (NULLs last); COUNT(DISTINCT x) ignores NULL, is an INT64 that is 0 for no
 # rows and for all NULL, counts per group (the NULL key and an all-NULL group
@@ -11,11 +12,13 @@
 # columns gives each pair once.
 #
 # Each test writes a Parquet table t(k INT64, v INT64, s STRING) with small row
-# groups (several morsels, so several workers' partial states to merge), runs
-# SQL text through `run_sql` on a context of three workers, and compares the
-# answer with an oracle computed HERE from the same values, never from the
-# engine. The expected answers are DuckDB's for the same SQL: SELECT DISTINCT
-# treats all NULLs of a column as one value, COUNT(DISTINCT x) ignores NULL and
+# groups (several morsels, so several workers' partial states to merge), binds
+# SQL text in this process and runs its plan through libkomira
+# (komira_sql_door's `SqlDoor`, `komira_plan_stream`) on a session of three
+# workers, and compares the answer with an oracle computed HERE from the same
+# values, never from the engine. The expected answers are DuckDB's for the same
+# SQL: SELECT DISTINCT treats all NULLs of a column as one value,
+# COUNT(DISTINCT x) ignores NULL and
 # is an INT64 that is 0 (never NULL) for an empty or all-NULL input or group.
 # The row order of an unordered result is unspecified, so a result is read by
 # looking a row up by its key.
@@ -62,23 +65,20 @@ from arrow.schema import (
     SchemaBuilder,
 )
 from arrow.string_array import StringArray
+from komira_sql_door import SqlDoor, only_batch
 from parquet_writer.record_batch_writer import (
     write_record_batch_to_parquet_bytes,
 )
 from runtime_paths import test_tmpdir
 from scalar_arithmetic.decimal_arith import I128
-from sdk_exec.engine_catalog import register_parquet
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import run_sql
 
 
 def _w(v: Int) -> I128:
     return Scalar[DType.int64](v).cast[DType.int128]()
 
 
-def _new_context() raises -> EngineContext:
-    return EngineContext(EngineOptions(worker_count=3))
+def _new_context() raises -> SqlDoor:
+    return SqlDoor.open(workers=3)
 
 
 struct _Rows(Movable):
@@ -148,7 +148,7 @@ def _batch(ref r: _Rows) raises -> RecordBatch:
 
 
 def _register(
-    mut ctx: EngineContext, name: String, ref r: _Rows, rows_per_group: Int
+    mut ctx: SqlDoor, name: String, ref r: _Rows, rows_per_group: Int
 ) raises:
     var path = test_tmpdir() + "/sql_distinct_" + name + ".parquet"
     var bytes = write_record_batch_to_parquet_bytes(
@@ -157,23 +157,19 @@ def _register(
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
     fh^.close()
-    register_parquet(ctx, "t_" + name, path)
+    ctx.register_parquet("t_" + name, path)
 
 
-def _run(mut ctx: EngineContext, sql: String) raises -> RecordBatch:
-    var out = run_sql(ctx, sql)
-    if out.refusal:
+def _run(mut ctx: SqlDoor, sql: String) raises -> RecordBatch:
+    var out = ctx.ask(sql)
+    if out.refused():
         assert_true(
             False,
-            "refused at "
-            + out.refusal.value().step
-            + ": "
-            + out.refusal.value().reason
-            + " -- "
-            + sql,
+            "refused at " + out.step + ": " + out.reason + " -- " + sql,
         )
-    assert_equal(len(out.batches), 1)
-    return out.batches.pop(0)
+    var table = out.table.take()
+    assert_equal(table.num_chunks(), 1)
+    return only_batch(table^)
 
 
 def _is_null(ref batch: RecordBatch, col: Int, row: Int) -> Bool:

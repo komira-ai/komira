@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, len, lit, scanCsv, when, type Result } from "@komira-ai/komira";
 
 // One row per ticket. No api ticket is high, and no data ticket is low.
 writeFileSync("tickets.csv", "team,priority\nweb,high\nweb,low\nweb,high\napi,low\napi,low\ndata,high\n");
@@ -16,29 +16,16 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+const tickets = scanCsv("tickets.csv");
 
-// PIVOT with count: one row per team, one column per listed priority. A pair
-// that never occurs counts 0.
-await print(await s.sql(
-  "SELECT * FROM read_csv('tickets.csv') PIVOT (count(*) FOR priority IN ('high', 'low'))" +
-    " ORDER BY team",
-));
+// One column per listed priority: the sum of a 1 for each row of that priority
+// counts the rows. A pair that never occurs counts 0.
+const high = when(col("priority").eq(lit("high"))).then(1).otherwise(0).sum().alias("high");
+const low = when(col("priority").eq(lit("low"))).then(1).otherwise(0).sum().alias("low");
+await print(await tickets.groupBy("team").agg(high, low).sort("team").collect());
 
-// The same table by hand, one count(CASE WHEN ...) per column, with each
-// team's total beside it.
-await print(await s.sql(
-  "SELECT team," +
-    " count(CASE WHEN priority = 'high' THEN 1 END) AS high," +
-    " count(CASE WHEN priority = 'low' THEN 1 END) AS low," +
-    " count(*) AS total" +
-    " FROM read_csv('tickets.csv') GROUP BY team ORDER BY team",
-));
+// The same table with each team's total beside it.
+await print(await tickets.groupBy("team").agg(high, low, len().alias("total")).sort("team").collect());
 
 // The long form: one row per pair that occurs.
-await print(await s.sql(
-  "SELECT team, priority, count(*) AS n FROM read_csv('tickets.csv')" +
-    " GROUP BY team, priority ORDER BY team, priority",
-));
-
-s.close();
+await print(await tickets.groupBy(["team", "priority"]).agg(len().alias("n")).sort(["team", "priority"]).collect());

@@ -5,7 +5,7 @@
 // data from the descriptions.
 //
 //   importArrowStream(capsule)   Promise of a result: the stream drained
-//   (sql(session, text) in komira_addon.c resolves to a result of the same kind)
+//   (planStream and planStreamRun in plan_calls.c resolve to a result of the same kind)
 //   arrowSchema(result)          the stream's schema, described
 //   arrowNextBatch(result)       the next batch, described, or null at the end
 //   arrowClose(result)           release what the result still holds; again is a no-op
@@ -18,8 +18,8 @@
 // stream are released. The stream is materialized by its producer, so the
 // drain only moves structs. It needs no napi_env: importArrowStream runs it on
 // the JavaScript thread over a stream it moves out of its capsule (arrow_c.h),
-// and the addon's `sql` on the session's thread over the stream
-// komira_sql_stream filled (komira_addon.c).
+// and the addon's `planStream` and `planStreamRun` on the session's thread over the stream
+// komira_plan_stream or komira_plan_stream_run filled (session_thread.c).
 //
 // The descriptions. A schema becomes { format, name, flags, metadata,
 // children, dictionary }, metadata as [key, value] pairs or null. A batch
@@ -326,7 +326,7 @@ static Result *get_result(napi_env env, napi_callback_info info, bool allow_clos
       napi_typeof(env, argv[0], &t) != napi_ok || t != napi_external ||
       napi_check_object_type_tag(env, argv[0], &g_result_tag, &tagged) != napi_ok || !tagged ||
       napi_get_value_external(env, argv[0], &data) != napi_ok || data == NULL) {
-    throw_type(env, "the result must be a value importArrowStream or sql resolved to");
+    throw_type(env, "the result must be a value importArrowStream or planStreamRun resolved to");
     return NULL;
   }
   Result *r = data;

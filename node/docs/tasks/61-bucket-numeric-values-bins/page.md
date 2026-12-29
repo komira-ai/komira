@@ -1,19 +1,18 @@
 # How do I bucket numeric values into bins?
 
-Label each range with `CASE WHEN ... THEN ... ELSE ... END` in the SQL text, or subtract the remainder (`score - score % 20`) to get bins of equal width, and count the rows of each bin with `GROUP BY`.
+Label each range with `when(...).then(...).otherwise(...)`, or subtract the remainder (`col("score").sub(col("score").rem(20))`) to get bins of equal width, and count the rows of each bin with `groupBy("lo").agg(len())`.
 
 The whole program is [example.ts](example.ts), and what it prints is [expected_output.txt](expected_output.txt): every change to komira runs the program and compares its output with that file byte for byte.
 
 ## Notes
 
 - It needs Node.js 22.18 or later, which runs a `.ts` file as it is written (`node example.ts`), and the package `@komira-ai/komira` with its peer `apache-arrow`.
-- The CSV file is read in the query, with `read_csv('scores.csv')`, where the Python example registers it with `register_csv`: the package's `registerCsv` checks its arguments and then rejects with `UnsupportedOperation` today.
-- The Python example also bins with the polars-shaped `when(...).then(...).otherwise(...)`; the package's lazy frame has that too, and this example bins in SQL.
-- `CASE WHEN` tests its branches in order and takes the first that holds, so write the highest range first. A row that matches none takes the `ELSE` value, or NULL without an `ELSE`; a NULL score matches no `>=` test.
-- `score - score % 20` keeps an integer an integer: 95 gives 80, and 100 gives 100, a bin of its own. `/` on two integers answers a `DOUBLE`, which a row gives as a `number`, so `String` writes `80` for `80.0`.
-- A bin that no row falls in has no row in the `GROUP BY` result.
-- Rows come back in no promised order unless the query sorts them, so every query ends in `ORDER BY`.
-- `toArrow()` gives an `apache-arrow` `Table`. An integer column of the CSV is a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`. `count` answers a 64-bit integer too.
+- `scanCsv("<file>")` reads a CSV file lazily, and nothing is read until `collect()`, where the Python example reads the files with `komira.read_csv` and `pl.scan_csv`.
+- `when` tests its branches in order and takes the first that holds, so write the highest range first. A row that matches none takes the `otherwise` value, or NULL without one; a NULL score matches no `gtEq` test.
+- `score - score % 20` keeps an integer an integer: 95 gives 80, and 100 gives 100, a bin of its own.
+- A bin that no row falls in has no row in the `groupBy` result.
+- Rows come back in no promised order unless the frame is sorted, so every query ends in `sort`.
+- `toArrow()` gives an `apache-arrow` `Table`. An integer column of the CSV is a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`. `len()` answers a 64-bit integer too.
 
 ## Related
 

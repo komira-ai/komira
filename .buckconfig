@@ -116,7 +116,12 @@
   # with `-- --timeout <s>`, pass `-c komira.test_timeout_s=<s>` too. 600 is
   # buck2's default, set here so the limit is written down. A library's
   # `test_srcs` are build actions, which carry no timeout: the executor's
-  # default applies to them (tools/build/mojo/README.md, "Time limits").
+  # default applies to them (tools/build/mojo/README.md, "Time limits"). A
+  # build self-test scenario's budget is this less the same 60 s, counted in
+  # its own time, without the time its builds wait in the farm's queue; the
+  # pull request check runs the scenarios alone under a runner timeout over its
+  # step's bound, and passes no `-c` (tools/build/selftest/README.md, "Time
+  # limits").
   test_timeout_s = 600
 
 [http]

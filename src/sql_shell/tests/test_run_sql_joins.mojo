@@ -1,17 +1,20 @@
 # =============================================================================
-# run_sql over inner equi-joins: the shapes of TPC-H Q3, Q5 and Q10
+# libkomira over inner equi-joins: the shapes of TPC-H Q3, Q5 and Q10
 # =============================================================================
 #
-# Covers: run_sql over six TPC-H-typed Parquet tables (INT32 and INT64 keys
-# with NULLs and unmatched keys, DECIMAL(15,2) money, DATE32): the shapes of
+# Covers: the published libkomira (the query bound in this process by
+# komira_sql_door's `SqlDoor`, its plan run by `komira_plan_stream`) over six
+# TPC-H-typed Parquet tables (INT32 and INT64 keys with NULLs and unmatched
+# keys, DECIMAL(15,2) money, DATE32): the shapes of
 # Q3, Q5 (a six-table join on two keys) and Q10 as comma joins in WHERE, with a
 # revenue sum by one column, and their count(*), equal an oracle computed row
 # by row in the test; JOIN ... ON counts the key pairs over INT32, INT64 and
-# mixed keys; the unedited Q3 text is a named LOWERING_ refusal at step lower.
+# mixed keys; the unedited Q3 text is a refusal of libkomira at step execute
+# that names its sort key.
 #
 # Six TPC-H-typed tables (customer, orders, lineitem, supplier, nation, region)
-# are written here as Parquet files in several row groups and registered on an
-# EngineContext. Every cell is a function of its row number. Join keys are
+# are written here as Parquet files in several row groups and registered on a
+# SqlDoor. Every cell is a function of its row number. Join keys are
 # INT32 (custkey, suppkey, nationkey, regionkey) and INT64 (orderkey); money is
 # DECIMAL(15,2); dates are DATE32. Each key column holds NULLs, and some keys
 # have no partner on the other side, so a NULL key that wrongly matched, or a
@@ -39,14 +42,14 @@
 #     l_returnflag = 'R' and a date range, grouped by the INT32 c_custkey, give
 #     the oracle's groups and revenues.
 #   * test_join_counts_without_group_by_match_the_oracle: count(*) of each of
-#     the three joins equals the oracle's row count, one context running all
+#     the three joins equals the oracle's row count, one door running all
 #     three.
 #   * test_explicit_join_on_counts_key_pairs_of_each_key_type: JOIN ... ON over
 #     INT32 = INT32, INT64 = INT64, INT32 = INT64 and a key with repeated,
 #     NULL and unmatched values count the pairs of equal non-NULL keys.
 #   * test_a_refused_tpch_text_stays_a_named_refusal: the unedited text of Q3
-#     is a refusal at step `execute` that names its DECIMAL revenue sort key,
-#     and the context answers a join afterwards.
+#     is libkomira's refusal at step execute that names its DECIMAL revenue
+#     sort key, and the door answers a join afterwards.
 
 from std.testing import TestSuite, assert_equal, assert_true, assert_false
 
@@ -65,12 +68,10 @@ from bench_corpus.catalog import find_query
 from parquet_writer.record_batch_writer import (
     write_record_batch_to_parquet_bytes,
 )
+from komira_so_door import REFUSED_AT_EXECUTE
+from komira_sql_door import SqlAnswer, SqlDoor
 from runtime_paths import test_tmpdir
 from scalar_arithmetic.decimal_arith import I128
-from sdk_exec.engine_catalog import register_parquet
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import STEP_EXECUTE, SqlOutcome, run_sql
 
 
 # Day numbers (days since the epoch) of the dates the queries name.
@@ -84,8 +85,8 @@ def _w(v: Int) -> I128:
     return Scalar[DType.int64](v).cast[DType.int128]()
 
 
-def _new_context() raises -> EngineContext:
-    return EngineContext(EngineOptions(worker_count=3))
+def _new_door() raises -> SqlDoor:
+    return SqlDoor.open(workers=3)
 
 
 struct _IntCol(Movable):
@@ -302,7 +303,7 @@ def _add_str(
 
 
 def _publish(
-    mut ctx: EngineContext,
+    mut door: SqlDoor,
     prefix: String,
     table: String,
     mut sb: SchemaBuilder,
@@ -317,35 +318,35 @@ def _publish(
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
     fh^.close()
-    register_parquet(ctx, table, path)
+    door.register_parquet(table, path)
 
 
-def _register_all(mut ctx: EngineContext, ref t: _Tpch, prefix: String) raises:
+def _register_all(mut door: SqlDoor, ref t: _Tpch, prefix: String) raises:
     var sb = SchemaBuilder()
     var rb = RecordBatchBuilder()
     _add_int(sb, rb, "r_regionkey", t.reg_key, 32)
     _add_str(sb, rb, "r_name", t.reg_name)
-    _publish(ctx, prefix, "region", sb, rb, 2)
+    _publish(door, prefix, "region", sb, rb, 2)
 
     sb = SchemaBuilder()
     rb = RecordBatchBuilder()
     _add_int(sb, rb, "n_nationkey", t.nat_key, 32)
     _add_str(sb, rb, "n_name", t.nat_name)
     _add_int(sb, rb, "n_regionkey", t.nat_region, 32)
-    _publish(ctx, prefix, "nation", sb, rb, 8)
+    _publish(door, prefix, "nation", sb, rb, 8)
 
     sb = SchemaBuilder()
     rb = RecordBatchBuilder()
     _add_int(sb, rb, "s_suppkey", t.supp_key, 32)
     _add_int(sb, rb, "s_nationkey", t.supp_nation, 32)
-    _publish(ctx, prefix, "supplier", sb, rb, 20)
+    _publish(door, prefix, "supplier", sb, rb, 20)
 
     sb = SchemaBuilder()
     rb = RecordBatchBuilder()
     _add_int(sb, rb, "c_custkey", t.cust_key, 32)
     _add_int(sb, rb, "c_nationkey", t.cust_nation, 32)
     _add_str(sb, rb, "c_mktsegment", t.cust_seg)
-    _publish(ctx, prefix, "customer", sb, rb, 40)
+    _publish(door, prefix, "customer", sb, rb, 40)
 
     sb = SchemaBuilder()
     rb = RecordBatchBuilder()
@@ -353,7 +354,7 @@ def _register_all(mut ctx: EngineContext, ref t: _Tpch, prefix: String) raises:
     _add_int(sb, rb, "o_custkey", t.ord_cust, 32)
     _add_int(sb, rb, "o_orderdate", t.ord_date, 32, True)
     _add_int(sb, rb, "o_shippriority", t.ord_prio, 32)
-    _publish(ctx, prefix, "orders", sb, rb, 64)
+    _publish(door, prefix, "orders", sb, rb, 64)
 
     sb = SchemaBuilder()
     rb = RecordBatchBuilder()
@@ -363,7 +364,7 @@ def _register_all(mut ctx: EngineContext, ref t: _Tpch, prefix: String) raises:
     _add_money(sb, rb, "l_discount", t.li_disc)
     _add_int(sb, rb, "l_shipdate", t.li_ship, 32, True)
     _add_str(sb, rb, "l_returnflag", t.li_flag)
-    _publish(ctx, prefix, "lineitem", sb, rb, 100)
+    _publish(door, prefix, "lineitem", sb, rb, 100)
 
 
 # --------------------------------------------------------------- the oracles
@@ -564,16 +565,11 @@ def _count_of(from_where: String) -> String:
 # ------------------------------------------------------------------ checkers
 
 
-def _expect_ok(ref out: SqlOutcome, text: String) raises:
-    if out.refusal:
+def _expect_ok(ref out: SqlAnswer, text: String) raises:
+    if out.refused():
         assert_true(
             False,
-            "refused at "
-            + out.refusal.value().step
-            + ": "
-            + out.refusal.value().reason
-            + " -- "
-            + text,
+            "refused at " + out.step + ": " + out.reason + " -- " + text,
         )
 
 
@@ -589,51 +585,49 @@ def _key_text(ref batch: RecordBatch, row: Int) raises -> String:
 
 
 def _expect_groups(
-    mut ctx: EngineContext, text: String, key_name: String, ref want: _Groups
+    mut door: SqlDoor, text: String, key_name: String, ref want: _Groups
 ) raises:
     """The answer of `text` (a key column, then `revenue`) holds exactly the
     oracle's groups, each once, with the oracle's DECIMAL(38, 4) revenue."""
-    var out = run_sql(ctx, text)
+    var out = door.ask(text)
     _expect_ok(out, text)
+    var batch = out^.only_batch()
     var hit = List[Bool]()
     for _ in range(len(want.keys)):
         hit.append(False)
     var total = 0
-    for b in range(len(out.batches)):
-        ref batch = out.batches[b]
-        assert_equal(batch.num_columns(), 2)
-        assert_equal(batch.schema.field_name(0), key_name)
-        assert_equal(batch.schema.field_name(1), "revenue")
-        ref rev = batch.column_at(1)
-        assert_equal(rev.decimal_precision(), 38)
-        assert_equal(rev.decimal_scale(), 4)
-        for r in range(batch.num_rows()):
-            var key = _key_text(batch, r)
-            var idx = want.index_of(key)
-            assert_true(idx >= 0, "a group the oracle does not have: " + key)
-            assert_false(hit[idx], "the group appears twice: " + key)
-            hit[idx] = True
-            if want.has[idx]:
-                assert_false(rev.is_null_at(r), "revenue is NULL for " + key)
-                assert_true(
-                    rev.as_decimal128().get_i128(r) == _w(want.sums[idx]),
-                    "revenue differs from the oracle for group " + key,
-                )
-            else:
-                assert_true(
-                    rev.is_null_at(r), "revenue is not NULL for " + key
-                )
-            total += 1
+    assert_equal(batch.num_columns(), 2)
+    assert_equal(batch.schema.field_name(0), key_name)
+    assert_equal(batch.schema.field_name(1), "revenue")
+    ref rev = batch.column_at(1)
+    assert_equal(rev.decimal_precision(), 38)
+    assert_equal(rev.decimal_scale(), 4)
+    for r in range(batch.num_rows()):
+        var key = _key_text(batch, r)
+        var idx = want.index_of(key)
+        assert_true(idx >= 0, "a group the oracle does not have: " + key)
+        assert_false(hit[idx], "the group appears twice: " + key)
+        hit[idx] = True
+        if want.has[idx]:
+            assert_false(rev.is_null_at(r), "revenue is NULL for " + key)
+            assert_true(
+                rev.as_decimal128().get_i128(r) == _w(want.sums[idx]),
+                "revenue differs from the oracle for group " + key,
+            )
+        else:
+            assert_true(rev.is_null_at(r), "revenue is not NULL for " + key)
+        total += 1
     assert_equal(total, len(want.keys))
 
 
-def _expect_count(mut ctx: EngineContext, text: String, want: Int) raises:
-    var out = run_sql(ctx, text)
+def _expect_count(mut door: SqlDoor, text: String, want: Int) raises:
+    var out = door.ask(text)
     _expect_ok(out, text)
-    assert_equal(len(out.batches), 1)
-    assert_equal(out.batches[0].num_rows(), 1)
+    assert_equal(out.table.value().num_chunks(), 1)
+    var batch = out^.only_batch()
+    assert_equal(batch.num_rows(), 1)
     assert_equal(
-        Int(out.batches[0].column_at(0).as_primitive[DType.int64]().get(0)),
+        Int(batch.column_at(0).as_primitive[DType.int64]().get(0)),
         want,
     )
 
@@ -645,10 +639,10 @@ def test_q3_shape_revenue_by_order_matches_the_oracle() raises:
     var t = _make()
     var want = _oracle_q3(t)
     assert_true(len(want.keys) > 5, "the fixture leaves Q3's shape too small")
-    var ctx = _new_context()
-    _register_all(ctx, t, "sql_joins_q3")
+    var door = _new_door()
+    _register_all(door, t, "sql_joins_q3")
     _expect_groups(
-        ctx, _revenue_by("l_orderkey", _q3_from_where()), "l_orderkey", want
+        door, _revenue_by("l_orderkey", _q3_from_where()), "l_orderkey", want
     )
 
 
@@ -656,19 +650,21 @@ def test_q5_shape_revenue_by_nation_matches_the_oracle() raises:
     var t = _make()
     var want = _oracle_q5(t)
     assert_true(len(want.keys) >= 2, "the fixture leaves Q5's shape too small")
-    var ctx = _new_context()
-    _register_all(ctx, t, "sql_joins_q5")
-    _expect_groups(ctx, _revenue_by("n_name", _q5_from_where()), "n_name", want)
+    var door = _new_door()
+    _register_all(door, t, "sql_joins_q5")
+    _expect_groups(
+        door, _revenue_by("n_name", _q5_from_where()), "n_name", want
+    )
 
 
 def test_q10_shape_revenue_by_customer_matches_the_oracle() raises:
     var t = _make()
     var want = _oracle_q10(t)
     assert_true(len(want.keys) > 5, "the fixture leaves Q10's shape too small")
-    var ctx = _new_context()
-    _register_all(ctx, t, "sql_joins_q10")
+    var door = _new_door()
+    _register_all(door, t, "sql_joins_q10")
     _expect_groups(
-        ctx, _revenue_by("c_custkey", _q10_from_where()), "c_custkey", want
+        door, _revenue_by("c_custkey", _q10_from_where()), "c_custkey", want
     )
 
 
@@ -678,22 +674,22 @@ def test_join_counts_without_group_by_match_the_oracle() raises:
     var q5 = _oracle_q5(t)
     var q10 = _oracle_q10(t)
     assert_true(q3.rows > 0 and q5.rows > 0 and q10.rows > 0)
-    var ctx = _new_context()
-    _register_all(ctx, t, "sql_joins_counts")
-    _expect_count(ctx, _count_of(_q3_from_where()), q3.rows)
-    _expect_count(ctx, _count_of(_q5_from_where()), q5.rows)
-    _expect_count(ctx, _count_of(_q10_from_where()), q10.rows)
+    var door = _new_door()
+    _register_all(door, t, "sql_joins_counts")
+    _expect_count(door, _count_of(_q3_from_where()), q3.rows)
+    _expect_count(door, _count_of(_q5_from_where()), q5.rows)
+    _expect_count(door, _count_of(_q10_from_where()), q10.rows)
 
 
 def test_explicit_join_on_counts_key_pairs_of_each_key_type() raises:
     var t = _make()
-    var ctx = _new_context()
-    _register_all(ctx, t, "sql_joins_on")
+    var door = _new_door()
+    _register_all(door, t, "sql_joins_on")
     # INT32 = INT32: orders per customer.
     var cust_orders = _pairs(t.ord_cust, t.cust_key)
     assert_true(cust_orders > 0)
     _expect_count(
-        ctx,
+        door,
         "select count(*) from orders join customer on o_custkey = c_custkey",
         cust_orders,
     )
@@ -702,7 +698,7 @@ def test_explicit_join_on_counts_key_pairs_of_each_key_type() raises:
     var li_orders = _pairs(t.li_order, t.ord_key)
     assert_true(li_orders > 0)
     _expect_count(
-        ctx,
+        door,
         "select count(*) from lineitem inner join orders on l_orderkey ="
         " o_orderkey",
         li_orders,
@@ -711,7 +707,7 @@ def test_explicit_join_on_counts_key_pairs_of_each_key_type() raises:
     var li_supp = _pairs(t.li_supp, t.supp_key)
     assert_true(li_supp > 0)
     _expect_count(
-        ctx,
+        door,
         "select count(*) from lineitem join supplier on l_suppkey = s_suppkey",
         li_supp,
     )
@@ -719,7 +715,7 @@ def test_explicit_join_on_counts_key_pairs_of_each_key_type() raises:
     var mixed = _pairs(t.cust_key, t.ord_key)
     assert_true(mixed > 0)
     _expect_count(
-        ctx,
+        door,
         "select count(*) from customer join orders on c_custkey = o_orderkey",
         mixed,
     )
@@ -728,21 +724,23 @@ def test_explicit_join_on_counts_key_pairs_of_each_key_type() raises:
 def test_a_refused_tpch_text_stays_a_named_refusal() raises:
     var t = _make()
     var q3 = _oracle_q3(t)
-    var ctx = _new_context()
-    _register_all(ctx, t, "sql_joins_refused")
-    var out = run_sql(ctx, find_query(String("tpch/q3")).text)
-    assert_false(out.ok(), "the unedited Q3 is expected to stay refused")
+    var door = _new_door()
+    _register_all(door, t, "sql_joins_refused")
+    var text = find_query(String("tpch/q3")).text
+    var out = door.ask(text)
+    assert_true(out.refused(), "the unedited Q3 is expected to stay refused")
+    var refusal = door.refusal(door.bind(text))
     # Its ORDER BY ... LIMIT is cut as a top-n, whose first key, the
     # DECIMAL(38, 4) revenue, is a type the sort sink does not order.
-    assert_equal(out.refusal.value().step, String(STEP_EXECUTE))
-    var reason = out.refusal.value().reason
+    assert_equal(refusal.step, REFUSED_AT_EXECUTE)
+    var reason = refusal.message
     assert_true(
         "sorts by 'revenue', of unsupported sort key type" in reason,
         "reason '" + reason + "' does not name the revenue sort key",
     )
-    assert_equal(len(out.batches), 0)
-    # The refusal leaves the context answering joins.
-    _expect_count(ctx, _count_of(_q3_from_where()), q3.rows)
+    assert_false(Bool(out.table))
+    # The refusal leaves the door answering joins.
+    _expect_count(door, _count_of(_q3_from_where()), q3.rows)
 
 
 def main() raises:
