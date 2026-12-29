@@ -62,6 +62,7 @@ mojo_library(
         "tests/test_pg_driver_mappers.mojo",
         "tests/test_pg_listen.mojo",
         "tests/test_pg_plaintext.mojo",
+        "tests/test_pg_pool_caller_reactor.mojo",
         "tests/test_pg_pool_lease.mojo",
         "tests/test_pg_query_op_poll.mojo",
         "tests/test_pg_session.mojo",
