@@ -2,13 +2,12 @@
 
 `read_csv` reads ISO text (`2026-09-15`) as a date; for any other format, `strptime(text, format)` parses the text in the query, and `CAST(text AS DATE)` and `TRY_CAST` parse ISO text held as text.
 
-The statements are [example.sql](example.sql). komira's tests run them with `run_sql.py` against the built wheel and with `run_sql.ts` against the built npm package, and hold what each prints to [expected_output.txt](expected_output.txt), byte for byte.
+The statements are [example.sql](example.sql). komira's tests run them with `run_sql.py` against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 To run the statements:
 
 1. Save [example.sql](example.sql) in an empty folder.
 2. Python: run `pip install komira`, save [run_sql.py](../run_sql.py) in that folder, and run `python run_sql.py` there.
-3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (`run_sql.ts` uses top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save [run_sql.ts](../../../../node/docs/run_sql.ts) in that folder, and run `node run_sql.ts` there.
 
 ## Notes
 
@@ -17,7 +16,7 @@ To run the statements:
 - This form is partial (komira-ai/komira#2366): these are refused by name, `%z` and `%Z` (DuckDB answers a `TIMESTAMP WITH TIME ZONE`), `%n` (a `TIMESTAMP_NS`), the week-based `%G %V %u %U %W %w`, a list of formats, and a format that is not a constant.
 - `read_csv` types a column of `YYYY-MM-DD` values as a date, so `year`, `month`, `day`, `date_diff` and comparisons with `DATE '...'` work on it with no parsing step.
 - `us_orders.csv` and `mixed_orders.csv` are read as text: `MM/DD/YYYY` is not ISO, and `unknown` is no date. `strptime` is written once per output column; each gives the same `TIMESTAMP`, and `year`, `month` and `day` read it as they read a date.
-- The example prints the parts of each date, `year`, `month` and `day`, which are integers: the Python lines and the TypeScript lines print a date differently, and an integer the same.
+- The example prints the parts of each date, `year`, `month` and `day`, which are integers, rather than the date itself.
 - Rows come back in no promised order unless the query sorts them, so every query that returns more than one row ends in `ORDER BY`.
 
 ## Related

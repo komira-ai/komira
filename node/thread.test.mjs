@@ -72,9 +72,9 @@ test.afterEach(() => {
 test('calls on one session run one at a time in call order on one thread off the JavaScript thread, and settle in that order', async () => {
   const { s, id, js } = open();
   const { order, track } = settleOrder();
-  const a = track('a', addon.registerParquet(s, gate(1), 'any.parquet'));
+  const a = track('a', addon.parquetSchema(s, gate(1)));
   const b = track('b', addon.parquetSchema(s, 'b-schema'));
-  const c = track('c', addon.registerParquet(s, 'fail:c failed', 'any.parquet'));
+  const c = track('c', addon.parquetSchema(s, 'fail:c failed'));
   const d = track('d', addon.planRender(s, Buffer.from('d-plan')));
   control.waitEntered(1);
   // The first call is held in the library: the three after it wait for it.
@@ -82,10 +82,10 @@ test('calls on one session run one at a time in call order on one thread off the
   assert.equal(held.length, 2, held.join(' | '));
   assert.equal(held[0], `new ${js}`);
   const worker = thread(held[1]);
-  assert.equal(held[1], `register gate:1 ${worker}`);
+  assert.equal(held[1], `schema gate:1 ${worker}`);
   assert.notEqual(worker, js, 'the call ran on the JavaScript thread');
   control.open(1);
-  assert.equal(await a, undefined);
+  assert.equal((await a).toString(), 'gate:1');
   const schema = await b;
   assert.ok(Buffer.isBuffer(schema));
   assert.equal(schema.toString(), 'b-schema');
@@ -94,7 +94,7 @@ test('calls on one session run one at a time in call order on one thread off the
     assert.equal(err.status, -3);
     assert.equal(err.code, 'KOMIRA_ERR_ENGINE');
     assert.equal(err.lastError, 'c failed');
-    assert.equal(err.message, 'komira_register_parquet failed (status -3): c failed');
+    assert.equal(err.message, 'komira_parquet_schema failed (status -3): c failed');
     return true;
   });
   assert.equal(await d, 'plan:d-plan');
@@ -102,9 +102,9 @@ test('calls on one session run one at a time in call order on one thread off the
   assert.equal(await addon.freeSession(s), undefined);
   assert.deepEqual(of(id), [
     `new ${js}`,
-    `register gate:1 ${worker}`,
+    `schema gate:1 ${worker}`,
     `schema b-schema ${worker}`,
-    `register fail:c failed ${worker}`,
+    `schema fail:c failed ${worker}`,
     `render d-plan ${worker}`,
     `free ${worker}`,
   ]);
@@ -123,9 +123,9 @@ test('two sessions run at once: a call on one settles while a call on the other 
   const one = open();
   const two = open();
   let oneSettled = false;
-  const held = addon.registerParquet(one.s, gate(2), 'any.parquet').then(() => { oneSettled = true; });
+  const held = addon.parquetSchema(one.s, gate(2)).then(() => { oneSettled = true; });
   control.waitEntered(2);
-  assert.equal(await addon.registerParquet(two.s, 'alone', 'any.parquet'), undefined);
+  assert.equal((await addon.parquetSchema(two.s, 'alone')).toString(), 'alone');
   assert.equal(oneSettled, false, 'the held call settled before its gate opened');
   const t1 = thread(of(one.id)[1]);
   const t2 = thread(of(two.id)[1]);
@@ -142,13 +142,12 @@ test('freeSession while a call is held waits for it and for the calls queued bef
   const { s, id, js } = open();
   const before = addon.sessionStats();
   const { order, track } = settleOrder();
-  const held = track('held', addon.registerParquet(s, gate(3), 'any.parquet'));
+  const held = track('held', addon.parquetSchema(s, gate(3)));
   const queued = track('queued', addon.parquetSchema(s, 'queued'));
   control.waitEntered(3);
   const free1 = track('free1', addon.freeSession(s));
   // Refused at once, before anything is queued: the session takes no call.
   for (const call of [
-    () => addon.registerParquet(s, 'late', 'any.parquet'),
     () => addon.parquetSchema(s, 'late'),
     () => addon.planRender(s, Buffer.from('late')),
   ]) {
@@ -162,7 +161,7 @@ test('freeSession while a call is held waits for it and for the calls queued bef
   assert.equal(addon.sessionStats().freed, before.freed, 'the context was freed under a running call');
   assert.ok(!of(id).some((e) => e.startsWith('free ')));
   control.open(3);
-  assert.equal(await held, undefined);
+  assert.equal((await held).toString(), 'gate:3');
   assert.equal((await queued).toString(), 'queued');
   assert.equal(await free1, undefined);
   assert.equal(await free2, undefined);
@@ -172,7 +171,7 @@ test('freeSession while a call is held waits for it and for the calls queued bef
   assert.equal(addon.sessionStats().freed - before.freed, 1, 'komira_ctx_free was not called exactly once');
   const entries = of(id);
   const worker = thread(entries[1]);
-  assert.deepEqual(entries, [`new ${js}`, `register gate:3 ${worker}`, `schema queued ${worker}`, `free ${worker}`]);
+  assert.deepEqual(entries, [`new ${js}`, `schema gate:3 ${worker}`, `schema queued ${worker}`, `free ${worker}`]);
 });
 
 test('freeSession of a session that made no call frees it before it returns', async () => {
@@ -186,7 +185,7 @@ test('freeSession of a session that made no call frees it before it returns', as
 
 test('a call copies its plan bytes when it is made: changing the array while the call is queued changes nothing', async () => {
   const { s } = open();
-  const held = addon.registerParquet(s, gate(4), 'any.parquet');
+  const held = addon.parquetSchema(s, gate(4));
   const plan = Buffer.from('original');
   const rendered = addon.planRender(s, plan);
   const empty = addon.planRender(s, new Uint8Array(0));
@@ -217,7 +216,7 @@ test('a session dropped while its call is held is not finalized until the call s
     const made = open();
     id = made.id;
     js = made.js;
-    return addon.registerParquet(made.s, gate(5), 'any.parquet');
+    return addon.parquetSchema(made.s, gate(5));
   })();
   control.waitEntered(5);
   // A fixed number of collections: a finalizer that runs under the pending
@@ -225,7 +224,7 @@ test('a session dropped while its call is held is not finalized until the call s
   await collect(() => false, 50);
   assert.ok(!of(id).some((e) => e.startsWith('free ')), 'the session was finalized while its call was pending');
   control.open(5);
-  assert.equal(await pending, undefined);
+  assert.equal((await pending).toString(), 'gate:5');
   await collect(() => of(id).some((e) => e.startsWith('free ')));
   const entries = of(id);
   assert.equal(entries.filter((e) => e.startsWith('free ')).length, 1, entries.join(' | '));
@@ -242,7 +241,7 @@ const { parentPort, workerData } = require('node:worker_threads');
 const addon = require(workerData.addon);
 addon.load(workerData.lib);
 const s = addon.newSession();
-addon.registerParquet(s, workerData.cmd, 'any.parquet')
+addon.parquetSchema(s, workerData.cmd)
   .then(() => addon.parquetSchema(s, 'from the worker'))
   .then((bytes) => parentPort.postMessage(bytes.toString()));
 parentPort.postMessage('queued');
@@ -274,7 +273,7 @@ test('a worker thread runs its session on a thread of its own, its pending call 
   assert.notEqual(runner, maker);
   assert.deepEqual(entries, [
     `new ${maker}`,
-    `register gate:6 ${runner}`,
+    `schema gate:6 ${runner}`,
     `schema from the worker ${runner}`,
     `free ${maker}`,
   ]);

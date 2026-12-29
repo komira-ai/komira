@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, date, scanCsv, type Result } from "@komira-ai/komira";
 
 // Prints a result: a line of its column names, then a line per row, the
 // values separated by a tab.
@@ -13,34 +13,34 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
-
-// ISO text (YYYY-MM-DD) is read as a date by read_csv itself.
+// ISO text (YYYY-MM-DD) is read as a date by scanCsv itself.
 writeFileSync("orders.csv", "id,shipped\n1,2026-09-15\n2,2026-10-01\n3,2026-12-31\n");
-const types = await (await s.sql("SELECT shipped FROM read_csv('orders.csv')")).toArrow();
+const orders = scanCsv("orders.csv");
+const types = await (await orders.select("shipped").collect()).toArrow();
 console.log(String(types.schema.fields[0]?.type));
-await print(await s.sql(
-  "SELECT id, year(shipped) AS year, month(shipped) AS month, day(shipped) AS day," +
-    " date_diff('day', DATE '2026-09-01', shipped) AS days" +
-    " FROM read_csv('orders.csv') WHERE shipped >= DATE '2026-10-01' ORDER BY id",
-));
+const shipped = col("shipped");
+await print(
+  await orders
+    .filter(shipped.gtEq(date(2026, 10, 1)))
+    .select(
+      "id",
+      shipped.dt.year().alias("year"),
+      shipped.dt.month().alias("month"),
+      shipped.dt.day().alias("day"),
+      shipped.minus(date(2026, 9, 1)).dt.totalDays().alias("days"),
+    )
+    .sort("id")
+    .collect(),
+);
 
-// Any other format: strptime(text, format) parses the text in the query,
-// by a format of % directives, and gives a timestamp.
+// Any other format: str.toDate reads the text by the format. A value that does
+// not match makes collect() reject.
 writeFileSync("us_orders.csv", "id,shipped\n1,09/15/2026\n2,10/20/2026\n3,12/31/2026\n");
-await print(await s.sql(
-  "SELECT id, year(strptime(shipped, '%m/%d/%Y')) AS year," +
-    " month(strptime(shipped, '%m/%d/%Y')) AS month, day(strptime(shipped, '%m/%d/%Y')) AS day" +
-    " FROM read_csv('us_orders.csv')" +
-    " WHERE strptime(shipped, '%m/%d/%Y') < TIMESTAMP '2026-12-01 00:00:00' ORDER BY id",
-));
-
-// ISO text in a column of text: TRY_CAST gives the date, and NULL for text
-// that is not one (CAST would fail the query on "unknown").
-writeFileSync("mixed_orders.csv", "id,shipped\n1,2026-09-15\n2,unknown\n3,2026-12-31\n");
-await print(await s.sql(
-  "SELECT id, year(TRY_CAST(shipped AS DATE)) AS year, month(TRY_CAST(shipped AS DATE)) AS month" +
-    " FROM read_csv('mixed_orders.csv') ORDER BY id",
-));
-
-s.close();
+const parsed = scanCsv("us_orders.csv").withColumns(col("shipped").str.toDate("%m/%d/%Y"));
+await print(
+  await parsed
+    .filter(shipped.lt(date(2026, 12, 1)))
+    .select("id", shipped.dt.year().alias("year"), shipped.dt.month().alias("month"), shipped.dt.day().alias("day"))
+    .sort("id")
+    .collect(),
+);

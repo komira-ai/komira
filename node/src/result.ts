@@ -1,9 +1,9 @@
-// Result: the answer of one Session.sql call (docs/design/typescript_package.md,
+// Result: the answer of one `collect` of a lazy frame (docs/design/typescript_package.md,
 // "Public names" and "Behaviour"), read once, as one apache-arrow Table or as
 // its RecordBatches.
 //
-// The addon ran komira_sql_stream and drained the Arrow C stream on the
-// session's thread before `sql` resolved, so a Result holds the answer's
+// The addon ran komira_plan_stream_run and drained the Arrow C stream on the
+// session's thread before `collect` resolved, so a Result holds the answer's
 // schema and batches in native memory and needs neither the session nor its
 // context: it reads after the session is closed. The batches become
 // apache-arrow data over that memory through the private Arrow import
@@ -17,7 +17,7 @@ import { openBatches, tableOf, type ArrowAddon } from "./arrow_import.ts";
 import { KomiraError } from "./errors.ts";
 import { call } from "./native.ts";
 
-/** What a Result reads: the addon's Arrow calls and the drained result `sql` resolved with. */
+/** What a Result reads: the addon's Arrow calls and the drained result `collect` resolved with. */
 export interface ResultSource {
   readonly addon: ArrowAddon;
   readonly handle: object;
@@ -26,10 +26,10 @@ export interface ResultSource {
 let construct: (source: ResultSource) => Result;
 
 /**
- * The answer of one `sql` call, read once: the first `toArrow()`, or the first
+ * The answer of one `collect` call, read once: the first `toArrow()`, or the first
  * step of an iteration, takes its batches, and any later read rejects with
  * KomiraError("the result was already read"). It reads after its session is
- * closed. Made by `Session.sql` and the module-level `sql`, never by user code.
+ * closed. Made by `collect`, never by user code.
  */
 export class Result {
   #source: ResultSource | null;
@@ -86,7 +86,7 @@ export class Result {
   }
 }
 
-/** A Result over `source`, for `Session.sql`. */
+/** A Result over `source`, for `collect`. */
 export function resultOf(source: ResultSource): Result {
   return construct(source);
 }

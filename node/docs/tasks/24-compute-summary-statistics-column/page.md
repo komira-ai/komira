@@ -1,16 +1,16 @@
 # How do I compute summary statistics of a column?
 
-Aggregate the column in one `SELECT`: `count`, `count(DISTINCT ...)`, `min`, `max`, `sum` and `avg`. The median, the quartiles, the standard deviation and the variance are frame methods, and the TypeScript package has no frame API yet.
+Aggregate the column in one `select`: `len()`, `col("price").count()`, `nUnique()`, `min()`, `max()`, `sum()` and `mean()`. `median()`, `std()` and `var()` are there too.
 
 The whole program is [example.ts](example.ts), and what it prints is [expected_output.txt](expected_output.txt): every change to komira runs the program and compares its output with that file byte for byte.
 
 ## Notes
 
 - It needs Node.js 22.18 or later, which runs a `.ts` file as it is written (`node example.ts`), and the package `@komira-ai/komira` with its peer `apache-arrow`.
-- This form is partial: the median, the quartiles, the standard deviation and the variance of a column are frame methods (`median()`, `quantile(q)`, `std()` and `var()` in the Python example), and the TypeScript package has no frame API yet, so they are not shown here.
-- The CSV file is read in the query, with `read_csv('prices.csv')`, where the Python example registers it with `register_csv`: the package's `registerCsv` checks its arguments and then rejects with `UnsupportedOperation` today.
-- A missing value (an empty cell of the file) is skipped by every statistic: `count(*)` counts the 6 rows, `count(price)` the 5 values.
-- `count`, `min` and `max` of an integer column are 64-bit integers, which a row gives as a `bigint`; `String` writes it without the `n`. `sum` is a `DECIMAL(38, 0)` (DuckDB's is a 128-bit integer, which Arrow has no type for), and `String` writes its value as its digits. `avg` is a double: `String` writes 26.2 as it is, and a whole mean without a trailing `.0`, where Python prints `26.0`.
+- A missing value (an empty cell of the file) is skipped by every statistic but `len()`: it counts the 6 rows, `count()` the 5 values.
+- `nUnique()` counts a missing value as a value of its own, as polars does, so the example takes one off with `when(len().gt(price.count())).then(1).otherwise(0)` when the column has a missing value, to get the 4 distinct prices.
+- `median()`, `std()` and `var()` take the column the same way; the example prints only the statistics of its expected output.
+- `len()`, `count()`, `min()`, `max()` and `sum()` of an integer column are 64-bit integers, which a row gives as a `bigint`; `String` writes it without the `n`. `mean()` is a double: `String` writes 26.2 as it is, and a whole mean without a trailing `.0`, where Python prints `26.0`.
 
 ## Related
 

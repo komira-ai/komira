@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, scanCsv, type Result } from "@komira-ai/komira";
 
 writeFileSync(
   "orders.csv",
@@ -18,32 +18,27 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-// A list of strings written as a SQL list: each value quoted, a quote
-// inside a value doubled.
-function sqlList(values: readonly string[]): string {
-  return values.map((v) => "'" + v.replace(/'/g, "''") + "'").join(", ");
-}
-
 const wanted = ["east", "north"];
-const s = new Session();
+const orders = scanCsv("orders.csv");
 
-// IN keeps the rows whose value is in the list.
-await print(await s.sql(
-  "SELECT order_id, region FROM read_csv('orders.csv')" +
-    ` WHERE region IN (${sqlList(wanted)}) ORDER BY order_id`,
-));
+// isIn keeps the rows whose value is in the list.
+await print(await orders
+  .filter(col("region").isIn(wanted))
+  .select("order_id", "region")
+  .sort("order_id")
+  .collect());
 
-// NOT IN keeps the others.
-await print(await s.sql(
-  "SELECT order_id, region FROM read_csv('orders.csv')" +
-    ` WHERE region NOT IN (${sqlList(wanted)}) ORDER BY order_id`,
-));
+// not() on the test keeps the others.
+await print(await orders
+  .filter(col("region").isIn(wanted).not())
+  .select("order_id", "region")
+  .sort("order_id")
+  .collect());
 
 // Numbers work the same way.
 const ids = [2, 4, 6];
-await print(await s.sql(
-  "SELECT order_id, customer FROM read_csv('orders.csv')" +
-    ` WHERE order_id IN (${ids.join(", ")}) ORDER BY order_id`,
-));
-
-s.close();
+await print(await orders
+  .filter(col("order_id").isIn(ids))
+  .select("order_id", "customer")
+  .sort("order_id")
+  .collect());

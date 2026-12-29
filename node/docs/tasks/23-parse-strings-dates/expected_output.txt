@@ -5,7 +5,3 @@ id	year	month	day	days
 id	year	month	day
 1	2026	9	15
 2	2026	10	20
-id	year	month
-1	2026	9
-2	NULL	NULL
-3	2026	12
