@@ -615,6 +615,9 @@ a library runs its welded tests on the macOS workers. No pull request or merge g
   `release/BUCK` globs. Two pull requests that add libraries add different files. A library whose
   visibility is its own names `//release:` (and `src/PACKAGE` gives it to every `//src` target that
   names none), since the target depends on each.
+- **The checks beside the libraries.** The target also builds `DARWIN_SRC_CHECKS`: tests that compare
+  what a macOS build uses with what a Linux build uses, such as the one that holds a generated library's
+  sources for macOS equal to those for Linux ([generated sources](design/generated_sources.md)).
 - **Kept current in the pull request.** `cases.bxl` in `pr / check` (`release/darwin_src.bxl`'s `stale`) fails
   when the files are not the query's answer less the table, naming each file to add or delete and the
   command that writes them all from the graph:
@@ -939,8 +942,9 @@ are listed too, and the check accepts a name no member has. The file keeps the n
 or repeated line, and an empty file. It is a committed claim, not a live read: it does not notice a claim the
 registry lost, and `prod-stage` stays the last word.
 
-**Every library not published says why.** Every Mojo library under `src/` (a directory with a `BUCK` file and a
-`.mojo` file outside its `tests/`) is either a member or has a row in
+**Every library not published says why.** Every Mojo library under `src/` (a directory with a `BUCK` file and either
+a `.mojo` file outside its `tests/` or a library built from its generator's output, listed in
+`tools/build/gen/built.bzl`) is either a member or has a row in
 [`release/UNPUBLISHED.md`](../release/UNPUBLISHED.md) with the reason it is not published, and
 `//release:unpublished_cases` refuses a pull request that leaves a library out of both, keeps the row of a member,
 keeps a row for a deleted directory, keeps a row that names a published library as the one it waits for, or holds a
