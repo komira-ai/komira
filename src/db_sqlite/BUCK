@@ -121,6 +121,13 @@ mojo_db_proto_library(
     outs = ["records_db.mojo"],
     import_prefix = "example",
     proto_deps = ["//tools/build/proto-codegen:db_options"],
+    # The checks over every generated library read its output (tools/build/gen/built.bzl),
+    # and //release:darwin_src_libs builds it for macOS.
+    visibility = [
+        "//:",
+        "//release:",
+        "//tools/build/gen:",
+    ],
     deps = ["//src/db:db"],
 )
 

@@ -1,19 +1,20 @@
 // Session against a stand-in libkomira of ABI 1.1 whose
-// komira_register_parquet fails with status -3 (KOMIRA_ERR_ENGINE) and the
-// last error FAKE_ENGINE_TEXT: an engine refusal is a KomiraError carrying the
-// status and the engine's text as its message, with no code and no step,
-// which a library older than ABI 1.7 cannot give. Arguments of the wrong type
-// or value are TypeError or RangeError, raised before the library is called
-// (the stand-in would refuse any call that reached it). Session options need
-// ABI 1.4 and `sql` ABI 1.3, so this library refuses them by both versions. The registrations
-// this package does not bind yet are refused by name. Closing is idempotent.
+// komira_parquet_schema fails with status -3 (KOMIRA_ERR_ENGINE) and the
+// last error FAKE_ENGINE_TEXT, so the collect of every frame is refused by it:
+// an engine refusal is a KomiraError carrying the status and the engine's text
+// as its message, with no code and no step, which a library older than ABI 1.7
+// cannot give. Arguments of the wrong type or value are TypeError or
+// RangeError, raised before the library is called (the stand-in would refuse
+// any call that reached it). Session options need ABI 1.4, so this library
+// refuses them by both versions. Closing is idempotent.
 
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
-import { KomiraError, UnsupportedOperation } from "../src/errors.ts";
+import { KomiraError } from "../src/errors.ts";
+import { scanCsv, scanNdjson, scanParquet, type LazyDataFrame } from "../src/index.ts";
 import { load, loadFrom, setHost } from "../src/native.ts";
 import { Session } from "../src/session.ts";
 import { ADDON_FILE, LINUX_X64, addonOpened, fake, refused, rejected } from "./helpers.ts";
@@ -23,6 +24,9 @@ setHost(LINUX_X64);
 
 /** The stand-in's last error (node/BUCK, :fake_engine_error). */
 const FAKE_ENGINE_TEXT = "IO Error: the stand-in refuses every file";
+
+/** A frame on `s` whose collect reaches the stand-in, which refuses it. */
+const reaching = (s: Session, file: string | URL = "/nonexistent/t.parquet"): LazyDataFrame => scanParquet(file, { session: s });
 
 test("session options: wrong types and values, before the library is loaded", () => {
   const cases: [unknown, ErrorConstructor, string][] = [
@@ -50,7 +54,7 @@ test("session options: wrong types and values, before the library is loaded", ()
 test("the stand-in loads, and an engine refusal carries its status and text, with no code or step before ABI 1.7", async () => {
   const native = loadFrom(ADDON_FILE, fake("engine_error"), LINUX_X64);
   const s = new Session({});
-  const before = await s.registerParquet("t", "/nonexistent/t.parquet").catch((e: unknown) => e);
+  const before = await reaching(s).collect().catch((e: unknown) => e);
   assert.ok(before instanceof KomiraError);
   assert.equal(before.constructor, KomiraError);
   assert.deepEqual([before.message, before.status, before.code, before.step], [FAKE_ENGINE_TEXT, -3, null, null]);
@@ -78,102 +82,54 @@ test("the stand-in loads, and an engine refusal carries its status and text, wit
   assert.equal(stats().created, made);
 });
 
-test("sql on a library older than ABI 1.3 is refused naming both versions, and the session still works", async () => {
-  const native = load();
-  const s = new Session();
-  const e = await s.sql("SELECT 1").catch((err: unknown) => err);
-  assert.ok(e instanceof KomiraError);
-  assert.deepEqual(
-    [e.constructor, e.message, e.status, e.code, e.step],
-    [KomiraError, `komira_sql_stream needs libkomira ABI version 1.3; the library at ${native.library} is 1.1`, null, null, null],
-  );
-  assert.equal(await rejected(s.registerParquet("t", "/nonexistent/t.parquet"), KomiraError), FAKE_ENGINE_TEXT);
-  await s[Symbol.asyncDispose]();
-});
-
-test("sql: a query that is not a string is a TypeError, and a NUL byte or a lone surrogate a RangeError", async () => {
+test("scanParquet: a wrong path is a TypeError or RangeError, and the library is not called", () => {
   const s = new Session();
   const cases: [unknown, ErrorConstructor, string][] = [
-    [1, TypeError, "the query must be a string"],
-    [undefined, TypeError, "the query must be a string"],
-    [Buffer.from("SELECT 1"), TypeError, "the query must be a string"],
-    ["SELECT 1\0", RangeError, "the query holds a NUL byte"],
-    ["SELECT '\ud800'", RangeError, "the query holds a lone surrogate, which UTF-8 cannot spell"],
-  ];
-  for (const [query, cls, message] of cases) {
-    assert.equal(await rejected(s.sql(query as string), cls), message, message);
-  }
-  await s[Symbol.asyncDispose]();
-});
-
-test("registerParquet: a wrong argument is a TypeError or RangeError, and the library is not called", async () => {
-  const s = new Session();
-  const cases: [unknown, unknown, ErrorConstructor, string][] = [
-    [1, "/x.parquet", TypeError, "the table name must be a string"],
-    ["", "/x.parquet", RangeError, "the table name is empty"],
-    ["t\0", "/x.parquet", RangeError, "the table name holds a NUL byte"],
-    ["t\ud800", "/x.parquet", RangeError, "the table name holds a lone surrogate, which UTF-8 cannot spell"],
-    ["t", 1, TypeError, "the path must be a string or a file: URL"],
-    ["t", Buffer.from("/x"), TypeError, "the path must be a string or a file: URL"],
-    ["t", "", RangeError, "the path is empty"],
-    ["t", "/x\0.parquet", RangeError, "the path holds a NUL byte"],
-    ["t", "/x\udc00.parquet", RangeError, "the path holds a lone surrogate, which UTF-8 cannot spell"],
-    ["t", new URL("file:///x%00.parquet"), RangeError, "the path holds a NUL byte"],
-    ["t", new URL("https://example.com/x.parquet"), RangeError, "the path must be a file: URL, not a https: one"],
+    [1, TypeError, "the path must be a string or a file: URL"],
+    [Buffer.from("/x"), TypeError, "the path must be a string or a file: URL"],
+    ["", RangeError, "the path is empty"],
+    ["/x\0.parquet", RangeError, "the path holds a NUL byte"],
+    ["/x\udc00.parquet", RangeError, "the path holds a lone surrogate, which UTF-8 cannot spell"],
+    [new URL("file:///x%00.parquet"), RangeError, "the path holds a NUL byte"],
     [
-      "t",
       new URL("file://host.example/x.parquet"),
       RangeError,
       'the path file://host.example/x.parquet is not a file of this host: File URL host must be "localhost" or empty on linux',
     ],
   ];
-  for (const [name, file, cls, message] of cases) {
-    assert.equal(await rejected(s.registerParquet(name as string, file as string), cls), message, message);
+  for (const [file, cls, message] of cases) {
+    assert.equal(refused(() => scanParquet(file as string, { session: s }), cls), message, message);
   }
-  // A file: URL and a relative path reach the library, which refuses them.
+  s.close();
+});
+
+test("a file: URL and a relative path reach the library, which refuses them", async () => {
+  const s = new Session();
   for (const file of [pathToFileURL("/nonexistent/t.parquet"), "t.parquet", path.join("..", "t.parquet")]) {
-    assert.equal(await rejected(s.registerParquet("t", file), KomiraError), FAKE_ENGINE_TEXT);
+    assert.equal(await rejected(reaching(s, file).collect(), KomiraError), FAKE_ENGINE_TEXT);
   }
   await s[Symbol.asyncDispose]();
 });
 
-test("registerCsv and registerNdjson check their arguments, then are refused by name", async () => {
+test("scanCsv and scanNdjson check their arguments before the library is called", () => {
   const s = new Session();
-  assert.equal(
-    await rejected(s.registerCsv("t", "/x.csv"), UnsupportedOperation),
-    "registerCsv is not supported yet: this package does not yet bind the call that registers a CSV file by name; registerParquet " +
-      "registers a Parquet file",
-  );
-  assert.equal(
-    await rejected(s.registerCsv("t", "/x.csv", { delimiter: "|", header: true, allVarchar: false }), UnsupportedOperation),
-    "registerCsv is not supported yet: this package does not yet bind the call that registers a CSV file by name; registerParquet " +
-      "registers a Parquet file",
-  );
-  assert.equal(
-    await rejected(s.registerNdjson("t", new URL("file:///x.ndjson")), UnsupportedOperation),
-    "registerNdjson is not supported yet: this package does not yet bind the call that registers a newline-delimited JSON file by " +
-      "name; registerParquet registers a Parquet file",
-  );
   const csv: [unknown[], ErrorConstructor, string][] = [
-    [[2, "/x.csv"], TypeError, "the table name must be a string"],
-    [["t", 2], TypeError, "the path must be a string or a file: URL"],
-    [["t", "/x.csv", "|"], TypeError, "the CSV options must be an object"],
-    [["t", "/x.csv", { sep: "|" }], TypeError, 'the CSV options has no option "sep"; its options are delimiter, header, allVarchar'],
-    [["t", "/x.csv", { delimiter: 9 }], TypeError, "delimiter must be a string"],
-    [["t", "/x.csv", { delimiter: "" }], RangeError, 'delimiter must be one ASCII character other than NUL, not ""'],
-    [["t", "/x.csv", { delimiter: ";;" }], RangeError, 'delimiter must be one ASCII character other than NUL, not ";;"'],
-    [["t", "/x.csv", { delimiter: "é" }], RangeError, 'delimiter must be one ASCII character other than NUL, not "é"'],
-    [["t", "/x.csv", { delimiter: "\0" }], RangeError, 'delimiter must be one ASCII character other than NUL, not "\\u0000"'],
-    [["t", "/x.csv", { header: "yes" }], TypeError, "header must be a boolean"],
-    [["t", "/x.csv", { allVarchar: 1 }], TypeError, "allVarchar must be a boolean"],
+    [[2], TypeError, "the path must be a string or a file: URL"],
+    [["/x.csv", "|"], TypeError, "the scanCsv options must be an object"],
+    [["/x.csv", { delimiter: "|" }], TypeError, 'the scanCsv options has no option "delimiter"; its options are cloudOptions, hasHeader, sep, session'],
+    [["/x.csv", { sep: 9 }], TypeError, "sep must be a string"],
+    [["/x.csv", { sep: "" }], RangeError, 'sep must be one ASCII character other than NUL, not ""'],
+    [["/x.csv", { sep: ";;" }], RangeError, 'sep must be one ASCII character other than NUL, not ";;"'],
+    [["/x.csv", { sep: "é" }], RangeError, 'sep must be one ASCII character other than NUL, not "é"'],
+    [["/x.csv", { sep: "\0" }], RangeError, 'sep must be one ASCII character other than NUL, not "\\u0000"'],
+    [["/x.csv", { hasHeader: "yes" }], TypeError, "hasHeader must be a boolean"],
   ];
   for (const [args, cls, message] of csv) {
-    const call = s.registerCsv(...(args as [string, string]));
-    assert.equal(await rejected(call, cls), message, message);
+    assert.equal(refused(() => scanCsv(...(args as [string])), cls), message, message);
   }
-  assert.equal(await rejected(s.registerNdjson("", "/x.ndjson"), RangeError), "the table name is empty");
-  assert.equal(await rejected(s.registerNdjson("t", ""), RangeError), "the path is empty");
-  await s[Symbol.asyncDispose]();
+  assert.equal(refused(() => scanNdjson("", { session: s }), RangeError), "the path is empty");
+  assert.equal(refused(() => scanNdjson(new URL("file:///x%00.ndjson")), RangeError), "the path holds a NUL byte");
+  s.close();
 });
 
 test("close frees the context once, and a closed session refuses every call", async () => {
@@ -188,10 +144,10 @@ test("close frees the context once, and a closed session refuses every call", as
   const after = stats();
   assert.deepEqual([after.created - before.created, after.freed - before.freed], [1, 1]);
   for (const call of [
-    s.registerParquet("t", "/x.parquet"),
-    s.registerCsv("t", "/x.csv"),
-    s.registerNdjson("t", "/x.ndjson"),
-    s.sql("SELECT 1"),
+    scanParquet("/x.parquet", { session: s }).collect(),
+    scanCsv("/x.csv", { session: s }).collect(),
+    scanNdjson("/x.ndjson", { session: s }).collect(),
+    scanParquet("/x.parquet", { session: s }).sinkParquet("/y.parquet"),
   ]) {
     const e = await call.catch((err: unknown) => err);
     assert.ok(e instanceof KomiraError);
@@ -199,8 +155,7 @@ test("close frees the context once, and a closed session refuses every call", as
     assert.deepEqual([e.message, e.status, e.code], ["the session is closed", null, null]);
   }
   // An argument of the wrong type is still a TypeError on a closed session.
-  assert.equal(await rejected(s.registerParquet(1 as never, "/x"), TypeError), "the table name must be a string");
-  assert.equal(await rejected(s.sql(1 as never), TypeError), "the query must be a string");
+  assert.equal(refused(() => scanParquet(1 as never, { session: s }), TypeError), "the path must be a string or a file: URL");
 });
 
 test("Symbol.dispose and Symbol.asyncDispose close the session, and so do using and await using", async () => {
@@ -230,16 +185,16 @@ test("a call made before close still runs and settles; close refuses later calls
   const s = new Session();
   const before = stats();
   // Queued on the session's thread before close: it runs, and the stand-in refuses it.
-  const queued = s.registerParquet("t", "/nonexistent/t.parquet");
+  const queued = reaching(s).collect();
   s.close();
   assert.equal(s.closed, true);
-  assert.equal(await rejected(s.registerParquet("u", "/nonexistent/u.parquet"), KomiraError), "the session is closed");
+  assert.equal(await rejected(reaching(s, "/nonexistent/u.parquet").collect(), KomiraError), "the session is closed");
   assert.equal(await rejected(queued, KomiraError), FAKE_ENGINE_TEXT);
   // await using settles only once the context is freed, after its calls.
-  let pending: Promise<void>;
+  let pending: Promise<unknown>;
   {
     await using u = new Session();
-    pending = u.registerParquet("t", "/nonexistent/t.parquet");
+    pending = reaching(u).collect();
     pending.catch(() => undefined);
   }
   assert.equal(await rejected(pending, KomiraError), FAKE_ENGINE_TEXT);

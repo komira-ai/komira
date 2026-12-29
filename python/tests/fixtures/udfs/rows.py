@@ -291,6 +291,17 @@ def declared_non_ascii(r):
     return helper(r)
 
 
+# Not decorated here: decorating it with a read set that leaves out `a` or
+# `b` raises, and the test does that itself.
+def reads_a_and_b(r):
+    return r.a + r["b"]
+
+
+@udf(kind="row", return_dtype="int64")
+def typed_reads_outside(r: Pair):
+    return r.a + r.c
+
+
 @udf(kind="row", return_dtype="int64")
 def typed(r: Pair):
     return r["a"]

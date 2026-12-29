@@ -63,6 +63,12 @@ load("@komira//tools/build/toolchains:defs.bzl", "variant_toolchain")
 # lost worker refused at `execute` by their codes with the session usable
 # after, a UDF the runtime cannot load refused at `bind`, and each refusal of
 # setting a runtime;
+# test_postgres_write_plan holds plan_result over a plan whose target is a
+# Postgres table, run against the fake Postgres server (a test_dep, TLS
+# fixtures staged): the rows written in one transaction and answered as
+# `Count`, a refused row rolled back with a message that holds no value, no
+# password in the plan's bytes, and an unsealed credential refused before any
+# connection;
 # test_sqlite_pushdown_plan holds a filter or a head over such a scan run by
 # an engine whose kind pushes and by one with pushdown off: the SQL the
 # database is sent (a WHERE with bound values, a LIMIT only with no filter,
@@ -232,6 +238,7 @@ mojo_library(
         "tests/test_gcs_store_fs.mojo",
         "tests/test_plan_cancel.mojo",
         "tests/test_plan_result_udfs.mojo",
+        "tests/test_postgres_write_plan.mojo",
         "tests/test_register_arrow.mojo",
         "tests/test_register_patterns.mojo",
         "tests/test_register_text.mojo",
@@ -247,11 +254,16 @@ mojo_library(
     ],
     test_deps = [
         "//src/tests/helpers/komira_test_fake_azure:komira_test_fake_azure",
+        "//src/tests/helpers/komira_test_fake_postgres:komira_test_fake_postgres",
         "//src/tests/helpers/komira_test_fake_s3:komira_test_fake_s3",
         "//src/tests/helpers/komira_test_udf_host:komira_test_udf_host",
     ],
     test_data = {
         "tests/test_plan_result_udfs.mojo": {"echo.so": "//src/tests/helpers/komira_udf_spike_abi:echo"},
+        "tests/test_postgres_write_plan.mojo": {
+            "src/http_core/tests/fixtures/tls/leaf_cert.pem": "//src/http_core:tests/fixtures/tls/leaf_cert.pem",
+            "src/http_core/tests/fixtures/tls/leaf_key.pem": "//src/http_core:tests/fixtures/tls/leaf_key.pem",
+        },
         "tests/test_register_arrow.mojo": ["tests/fixtures/two_columns.parquet"],
         "tests/test_register_text.mojo": ["tests/fixtures/two_columns.parquet"],
         "tests/test_sources.mojo": ["tests/fixtures/two_columns.parquet"],
@@ -453,6 +465,7 @@ mojo_shared_lib(
         "//src/tests/conformance/komira_engine_linked_conformance:",
         "//src/tests/conformance/komira_multifile_scan_conformance:",
         "//src/tests/conformance/komira_read_json_conformance:",
+        "//src/tests/conformance/komira_sql_conformance:",
         "//src/tests/e2e/komira_read_orc_e2e:",
         "//src/tests/e2e/komira_sql_shell_e2e:",
         "//src/tests/e2e/pandas_e2e:",

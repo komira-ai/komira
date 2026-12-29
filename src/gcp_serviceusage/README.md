@@ -29,8 +29,8 @@ up in DNS.
 Enable an API for a project. The name rides the path, so the body is empty;
 the answer is an operation still running:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from std.memory import ArcPointer
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
@@ -39,6 +39,7 @@ from gcp_serviceusage.resources import State
 from gcp_serviceusage.serviceusage import EnableServiceRequest, GetServiceRequest, ServiceUsageClient
 from http_client.client import HttpClient
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
+
 
 comptime Runtime = BlockingRuntime[NoopSink]
 comptime RUN_API = "projects/demo-project/services/run.googleapis.com"
@@ -65,30 +66,31 @@ def usage_answering(body: String, sent: ArcPointer[List[UInt8]]) raises -> Servi
     return client^
 
 
-var sent = ArcPointer[List[UInt8]](List[UInt8]())
-var client = usage_answering(
-    String('{"name":"operations/op-1","metadata":{"@type":')
-    + '"type.googleapis.com/google.api.serviceusage.v1.OperationMetadata"}}',
-    sent,
-)
-var rt = Runtime.new(NoopSink(_placeholder=UInt8(0)))
-ref reactor = rt.reactor()
-var operation = client.enable_service[Runtime](EnableServiceRequest(String(RUN_API)), reactor)
+def main() raises:
+    var sent = ArcPointer[List[UInt8]](List[UInt8]())
+    var client = usage_answering(
+        String('{"name":"operations/op-1","metadata":{"@type":')
+        + '"type.googleapis.com/google.api.serviceusage.v1.OperationMetadata"}}',
+        sent,
+    )
+    var rt = Runtime.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var operation = client.enable_service[Runtime](EnableServiceRequest(String(RUN_API)), reactor)
 
-var wire = String(unsafe_from_utf8=Span(sent[]))
-assert_true(wire.startswith(
-    "POST /v1/projects/demo-project/services/run.googleapis.com:enable HTTP/1.1\r\n"
-))
-assert_true(wire.endswith("\r\n\r\n{}"))
-assert_equal(operation.name, "operations/op-1")
-assert_false(operation.done)
-assert_false(Bool(operation.error))
+    var wire = String(unsafe_from_utf8=Span(sent[]))
+    assert_true(wire.startswith(
+        "POST /v1/projects/demo-project/services/run.googleapis.com:enable HTTP/1.1\r\n"
+    ))
+    assert_true(wire.endswith("\r\n\r\n{}"))
+    assert_equal(operation.name, "operations/op-1")
+    assert_false(operation.done)
+    assert_false(Bool(operation.error))
 ```
 
 Read whether it is on. The answer's `config` is skipped; the name, parent
 and state are read:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_true
 from std.memory import ArcPointer
 from async_rt.ops.waker_sink import NoopSink
@@ -99,9 +101,10 @@ from gcp_serviceusage.serviceusage import GetServiceRequest, ServiceUsageClient
 from http_client.client import HttpClient
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 
-comptime Runtime = BlockingRuntime[NoopSink]
 
+comptime Runtime = BlockingRuntime[NoopSink]
 comptime RUN_API = "projects/demo-project/services/run.googleapis.com"
+
 
 def usage_answering(body: String, sent: ArcPointer[List[UInt8]]) raises -> ServiceUsageClient[ScriptedConnector, StaticTokenSource]:
     """A client whose one request is answered 200 with `body`."""
@@ -122,23 +125,24 @@ def usage_answering(body: String, sent: ArcPointer[List[UInt8]]) raises -> Servi
     )
     client.set_rest_host(String("localhost"))
     return client^
--->
-```mojo
-var get_sent = ArcPointer[List[UInt8]](List[UInt8]())
-var reader = usage_answering(
-    String('{"name":"projects/123456789012/services/run.googleapis.com",')
-    + '"config":{"name":"run.googleapis.com","title":"Cloud Run Admin API"},'
-    + '"state":"ENABLED","parent":"projects/123456789012"}',
-    get_sent,
-)
-var rt2 = Runtime.new(NoopSink(_placeholder=UInt8(0)))
-ref reactor2 = rt2.reactor()
-var service = reader.get_service[Runtime](GetServiceRequest(String(RUN_API)), reactor2)
 
-var get_wire = String(unsafe_from_utf8=Span(get_sent[]))
-assert_true(get_wire.startswith(
-    "GET /v1/projects/demo-project/services/run.googleapis.com HTTP/1.1\r\n"
-))
-assert_equal(service.parent, "projects/123456789012")
-assert_true(service.state == State(State.ENABLED))
+
+def main() raises:
+    var get_sent = ArcPointer[List[UInt8]](List[UInt8]())
+    var reader = usage_answering(
+        String('{"name":"projects/123456789012/services/run.googleapis.com",')
+        + '"config":{"name":"run.googleapis.com","title":"Cloud Run Admin API"},'
+        + '"state":"ENABLED","parent":"projects/123456789012"}',
+        get_sent,
+    )
+    var rt2 = Runtime.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor2 = rt2.reactor()
+    var service = reader.get_service[Runtime](GetServiceRequest(String(RUN_API)), reactor2)
+
+    var get_wire = String(unsafe_from_utf8=Span(get_sent[]))
+    assert_true(get_wire.startswith(
+        "GET /v1/projects/demo-project/services/run.googleapis.com HTTP/1.1\r\n"
+    ))
+    assert_equal(service.parent, "projects/123456789012")
+    assert_true(service.state == State(State.ENABLED))
 ```

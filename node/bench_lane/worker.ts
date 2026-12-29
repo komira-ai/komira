@@ -25,6 +25,7 @@ export interface RunRequest {
   readonly key: string;
   readonly suite: string;
   readonly id: string;
+  /** The corpus' SQL text, which the runner sends and neither library of this lane reads: each runs the program of its `key`. */
   readonly sql: string;
   readonly materialize: boolean;
 }

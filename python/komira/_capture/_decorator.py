@@ -1,10 +1,14 @@
-"""The `@udf` decorator and the `Udf` it returns (private).
+"""The `@udf` decorator, public as `komira.udf`, and the `Udf` it returns.
 
 `Udf` is the user's function: calling it runs the function unchanged, so the
 komira/python worker, which imports `module:qualname` and calls the module
 attribute, gets the function. Capture is lazy, because at decoration time the
 function's module is still executing: `spec()` reads the function, its hints
-and its module on first use and keeps the result.
+and its module on first use and keeps the result. The one check made at
+decoration is that of a `row` function's `columns=` against the scan of its
+reads (`_readset.check_declared_reads`), which needs only its code. The
+class and its methods are private: a frame verb (`Series.map`) takes the
+`Udf` and calls `expr` itself.
 """
 
 from __future__ import annotations
@@ -78,6 +82,9 @@ class Udf:
         self._declaration = declaration
         self._captured = None
         functools.update_wrapper(self, fn)
+        code = getattr(fn, "__code__", None)
+        if declaration.kind == "row" and declaration.columns is not None and code is not None:
+            _readset.check_declared_reads(getattr(fn, "__qualname__", repr(fn)), code, declaration.columns)
 
     def __call__(self, *args, **kwargs):
         return self._fn(*args, **kwargs)
@@ -165,7 +172,13 @@ def udf(
     stability="stable",
     null_mode=None,
 ):
-    """Declare a user function, as `@udf` or `@udf(...)`.
+    """Declare a Python function that a frame calls on its rows, as
+    `@komira.udf` or `@komira.udf(...)`: `df["a"].map(f)` is then the column of
+    `f` over the column `a`, which the engine computes in worker processes
+    when the frame runs. The decorated function is still the function: calling
+    it calls it. It is defined at the top level of a `.py` module, which
+    the workers import from a copy of it. A frame of a `row` or
+    `map_batches_frame` function does not run yet.
 
     - `kind`: `scalar`, `map_batches_column`, `row` or `map_batches_frame`.
     - `return_dtype`: a column function's type, else taken from its return hint;
@@ -183,10 +196,16 @@ def udf(
       `row` function cannot take a `timestamp[ns]` argument.
     - `columns`: the read set of a `row` or `map_batches_frame` function, else a
       TypedDict or dataclass annotation of its first parameter, else (`row`
-      only) a scan of its reads.
+      only) a scan of its reads. A `row` function whose reads the scan finds
+      outside its declared set is refused with `UDF_FIELD_NOT_DECLARED`.
     - `stability`: `immutable`, `stable` or `volatile`. `null_mode`: `manual` or
       `propagate`; the default is `propagate` for the two column kinds and
       `manual` for `row` and `map_batches_frame`.
+
+    A refusal is an `UnsupportedOperation` whose message starts with its code
+    (`UDF_READ_SET_INVALID`, `UDF_READ_SET_REQUIRED`, `UDF_FIELD_NOT_DECLARED`,
+    `UDF_CAPTURE_UNSUPPORTED`, ...); a wrong argument type is a `TypeError`
+    and a value outside the lists above a `ValueError`.
     """
     declaration = _declare(kind, return_dtype, schema, columns, stability, null_mode)
     if fn is None:

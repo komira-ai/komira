@@ -14,16 +14,21 @@
 # unchanged. A `run` refusal is SoDoor's own error (SO_DOOR_REFUSED, with
 # libkomira's step, code and message). Queries only: a COPY or a CREATE TABLE
 # AS is refused at `bind` (STATEMENT_NOT_A_QUERY).
+#
+# A test that changes the plan, or runs it later, takes it from `bind` and gives
+# it to `run` or `refusal`. A test whose checks also run on the wrong libraries of
+# checks.mojo opens its sessions with `open_sql_door`.
 # =============================================================================
 
 from arrow.record_batch import RecordBatch
 from arrow.table import Table
-from komira_so_door import SoDoor
+from komira_so_door import LIBKOMIRA, SoDoor, SoRefusal, open_door
 from parquet_footers.parquet_footers import ParquetFooters, register_parquet_table
+from plan_ir.logical_plan import LogicalPlan
 from plan_wire import plan_to_bytes
 from sql.sql_binder import bind_statement
 from sql.sql_catalog import SqlCatalog
-from sql.sql_frontend import query_plan
+from sql.sql_frontend import plan_from_sql, query_plan
 from sql.sql_parser import parse_sql
 from sql.sql_token import tokenize
 
@@ -64,11 +69,7 @@ struct SqlAnswer(Movable):
         SQL_DOOR_NOT_ONE_BATCH for an answer of another number of batches."""
         if not self.table:
             raise Error(String("SQL_DOOR_NO_ANSWER: refused at ") + self.step + ": " + self.reason)
-        var table = self.table.take()
-        var chunks = table.take_chunks()
-        if len(chunks) != 1:
-            raise Error(String("SQL_DOOR_NOT_ONE_BATCH: the answer has ") + String(len(chunks)) + " batches")
-        return chunks.swap_remove(0)
+        return only_batch(self.table.take())
 
 
 struct SqlDoor(Movable):
@@ -109,6 +110,37 @@ struct SqlDoor(Movable):
             return SqlAnswer(self.door.run(bytes))
         except e:
             return SqlAnswer(step^, String(e))
+
+    def bind(self, text: String) raises -> LogicalPlan:
+        """The plan of the one query `text`, its footers read now. Raises the
+        parser's or the binder's own error."""
+        return plan_from_sql(text, self.catalog, ParquetFooters())
+
+    def run(mut self, plan: LogicalPlan) raises -> Table:
+        """The rows of `plan`, encoded and run by the library (`SoDoor.run`)."""
+        return self.door.run(plan_to_bytes(plan))
+
+    def refusal(mut self, plan: LogicalPlan) raises -> SoRefusal:
+        """The library's refusal of `plan` (`SoDoor.refusal`)."""
+        return self.door.refusal(plan_to_bytes(plan))
+
+
+def only_batch(var table: Table) raises -> RecordBatch:
+    """The one batch of `table`. SQL_DOOR_NOT_ONE_BATCH for another number."""
+    var chunks = table.take_chunks()
+    if len(chunks) != 1:
+        raise Error(String("SQL_DOOR_NOT_ONE_BATCH: the answer has ") + String(len(chunks)) + " batches")
+    return chunks.swap_remove(0)
+
+
+def open_sql_door(
+    library: Int, *, workers: Int = 2, memory_budget_bytes: Int = 0
+) raises -> SqlDoor:
+    """A fresh session on the library a `Check` is given (checks.mojo). The
+    options are libkomira's alone: the stand-in reads neither."""
+    if library == LIBKOMIRA:
+        return SqlDoor.open(workers=workers, memory_budget_bytes=memory_budget_bytes)
+    return SqlDoor(open_door(library))
 
 
 def open_wrong_row(path: String) raises -> SqlDoor:

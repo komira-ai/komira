@@ -18,15 +18,9 @@
         ],
     )
 
-is three targets, built from committed sources (tools/build/gen/README.md):
-`generated/<name>/` of the package holds what the generator wrote, and the
-library is built from those files and nothing else. A library still in the
-transition ledger (tools/build/gen/transition.bzl) has two targets and is built
-from the generator, as described next; it has no `<name>_fresh`, and `[gen]`.
+is two targets. The library is built from what the generator writes in the
+build; nothing generated is committed (tools/build/gen/README.md).
 
-  * `<name>_fresh` (committed form), the library's first gate: it regenerates
-    through `<name>_gen`, compares with `generated/<name>/` and fails, with the
-    command that rewrites the directory, when the two differ.
   * `<name>_gen`, the generation action: komira//tools/build/proto-codegen:
     aws-client-gen writes `gen/<name>/` with `__init__.mojo`, the module
     `<name>.mojo` and `_layout_probe.mojo` (one `size_of` per emitted
@@ -46,6 +40,12 @@ from the generator, as described next; it has no `<name>_fresh`, and `[gen]`.
     `<name>[gen]` is the generated directory (the `gen` attr of
     mojo_library); `<name>[gen][<file>]` one file of it. The client is
     imported as `<name>.<name>`.
+
+A client that still commits its sources (tools/build/gen/transition.bzl) is built
+from `generated/<name>/` of its package instead, has no `[gen]`, and has a third
+target, `<name>_fresh`, its first gate: it regenerates through `<name>_gen`,
+compares with the directory and fails, with the command that rewrites it, when
+the two differ.
 
 Environment scan. `<name>_gen[_no_env_reads.mojo]` is a test written at
 analysis for this client, welded as the library's second `test_srcs` entry,
@@ -142,7 +142,7 @@ Every refusal of the rule happens at analysis, in `<name>_gen`, so a BUCK
 file with one wrong mojo_aws_client still loads.
 """
 
-load("@komira//tools/build/gen:defs.bzl", "committed_data", "committed_sources", "declare_fresh", "declare_uncommitted", "declare_unmigrated", "generated_state")
+load("@komira//tools/build/gen:defs.bzl", "committed_data", "committed_sources", "declare_fresh", "declare_uncommitted", "generated_state")
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
@@ -578,9 +578,18 @@ def _aws_client_gen_impl(ctx):
     files = ["__init__.mojo", import_name + ".mojo", _LAYOUT_PROBE, _PARTS] + [h.basename for h in ctx.attrs.hand_srcs]
     # The scan lists the package's files; the parts directory it reads itself.
     scan = ctx.actions.write(_ENV_SCAN_PATH, _env_scan_text(ctx, [f for f in files if f != _PARTS]))
+
+    # What the output pins by digest, each at the name it is pinned by, for a test that holds
+    # the two equal. The model's is `<service>/<api version>`, the version its directory in
+    # botocore's layout names (`_service_of`).
+    model_dirs = ctx.attrs.model.short_path.split("/")[:-1]
+    pinned = {_service_of(ctx) + "/" + (model_dirs[-1] if model_dirs else "model"): ctx.attrs.model}
+    if ctx.attrs.endpoint_rules:
+        pinned |= {"endpoint-ruleset": ctx.attrs.endpoint_rules, "partitions": ctx.attrs.partitions}
     return [DefaultInfo(
         default_output = gen_dir,
         sub_targets = {f: [DefaultInfo(default_output = gen_dir.project(f))] for f in files} | {
+            "inputs": [DefaultInfo(default_output = ctx.actions.copied_dir("inputs", pinned))],
             _ENV_SCAN: [DefaultInfo(default_output = scan)],
         },
     )]
@@ -677,12 +686,10 @@ def _aws_client(
     )
 
     state = generated_state(name)
-    if not state.legacy:
+    if state.committed:
         _committed_client(name, gen, state, deps, test_srcs, test_data, vis | kwargs)
         return
 
-    # The transition (tools/build/gen/transition.bzl): built from the generator.
-    declare_unmigrated(name, state)
     # The file names the generation action is held to (it refuses a missing,
     # empty or extra file), so they can be named here. A hand_srcs entry that
     # is not a `.mojo` path is left out rather than turned into a sub-target

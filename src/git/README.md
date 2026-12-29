@@ -222,209 +222,227 @@ and `Sha1dc`.
 Hash a blob and build a tree, under both formats (ids from git's test
 suite, `t/oid-info/hash-info` and `t/t0000-basic.sh`):
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from git import MODE_BLOB, ObjectFormat, ObjectKind, Tree, hash_object
 
-var empty = List[UInt8]()
-for f in range(2):
-    var format = ObjectFormat.sha1() if f == 0 else ObjectFormat.sha256()
-    var blob = hash_object(format, ObjectKind.blob(), Span(empty))
-    var tree = Tree(format)
-    tree.add(MODE_BLOB, "should-be-empty", blob)
-    if f == 0:
-        assert_equal(blob.to_hex(), "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391")
-        assert_equal(tree.id().to_hex(), "7bb943559a305bdd6bdee2cef6e5df2413c3d30a")
-    else:
-        assert_equal(
-            tree.id().to_hex(),
-            "1710c07a6c86f9a3c7376364df04c47ee39e5a5e221fcdd84b743bc9bb7e2bc5",
-        )
+
+def main() raises:
+    var empty = List[UInt8]()
+    for f in range(2):
+        var format = ObjectFormat.sha1() if f == 0 else ObjectFormat.sha256()
+        var blob = hash_object(format, ObjectKind.blob(), Span(empty))
+        var tree = Tree(format)
+        tree.add(MODE_BLOB, "should-be-empty", blob)
+        if f == 0:
+            assert_equal(blob.to_hex(), "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391")
+            assert_equal(tree.id().to_hex(), "7bb943559a305bdd6bdee2cef6e5df2413c3d30a")
+        else:
+            assert_equal(
+                tree.id().to_hex(),
+                "1710c07a6c86f9a3c7376364df04c47ee39e5a5e221fcdd84b743bc9bb7e2bc5",
+            )
 ```
 
 Parse a commit, read its fields, and get the same bytes and id back:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from git import ObjectFormat, parse_commit
 
-var text = String(
-    "tree "
-    "087704a96baf1c2d1c869a8b084481e121c88b5b"
-    "\n"
-    "author A U Thor <author@example.com> 1112911993 -0700\n"
-    "committer C O Mitter <committer@example.com> 1112911993 -0700\n"
-    "\nInitial commit\n"
-)
-var payload = List[UInt8](text.as_bytes())
-var commit = parse_commit(ObjectFormat.sha1(), Span(payload))
-assert_equal(commit.author.time, 1112911993)
-assert_equal(commit.committer.tz, "-0700")
-assert_equal(len(commit.parents), 0)
-assert_equal(len(commit.serialize()), len(payload))
-assert_equal(commit.id().to_hex(), "bb0e40b5d718273d8cd5d4806d4913aa21783ef4")
+
+def main() raises:
+    var text = String(
+        "tree "
+        "087704a96baf1c2d1c869a8b084481e121c88b5b"
+        "\n"
+        "author A U Thor <author@example.com> 1112911993 -0700\n"
+        "committer C O Mitter <committer@example.com> 1112911993 -0700\n"
+        "\nInitial commit\n"
+    )
+    var payload = List[UInt8](text.as_bytes())
+    var commit = parse_commit(ObjectFormat.sha1(), Span(payload))
+    assert_equal(commit.author.time, 1112911993)
+    assert_equal(commit.committer.tz, "-0700")
+    assert_equal(len(commit.parents), 0)
+    assert_equal(len(commit.serialize()), len(payload))
+    assert_equal(commit.id().to_hex(), "bb0e40b5d718273d8cd5d4806d4913aa21783ef4")
 ```
 
 Write a loose object and read it back by id:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from git import ObjectFormat, ObjectKind, encode_loose, hash_object, loose_path, read_loose
 
-var content = List[UInt8](String("hello path0\n").as_bytes())
-var id = hash_object(ObjectFormat.sha1(), ObjectKind.blob(), Span(content))
-var file = encode_loose(ObjectKind.blob(), Span(content))
-var back = read_loose(id, Span(file), 1 << 20)
-assert_true(back.kind == ObjectKind.blob())
-assert_equal(len(back.payload), 12)
-assert_equal(loose_path(id), "f8/7290f8eb2cbbea7857214459a0739927eab154")
+
+def main() raises:
+    var content = List[UInt8](String("hello path0\n").as_bytes())
+    var id = hash_object(ObjectFormat.sha1(), ObjectKind.blob(), Span(content))
+    var file = encode_loose(ObjectKind.blob(), Span(content))
+    var back = read_loose(id, Span(file), 1 << 20)
+    assert_true(back.kind == ObjectKind.blob())
+    assert_equal(len(back.payload), 12)
+    assert_equal(loose_path(id), "f8/7290f8eb2cbbea7857214459a0739927eab154")
 ```
 
 Frame and read pkt-lines (the examples of gitprotocol-common):
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from git import PKT_DATA, PKT_FLUSH, PKT_NEED_MORE, append_pkt_flush, append_pkt_text, read_pkt_line
 
-var wire = List[UInt8]()
-append_pkt_text(wire, "a\n")
-append_pkt_flush(wire)
-var first = read_pkt_line(Span(wire), 0)
-assert_equal(first.kind, PKT_DATA)
-assert_equal(first.consumed, 6)  # "0006a\n"
-var second = read_pkt_line(Span(wire), first.consumed)
-assert_equal(second.kind, PKT_FLUSH)
-var half = List[UInt8](String("0006a").as_bytes())
-assert_equal(read_pkt_line(Span(half), 0).kind, PKT_NEED_MORE)
+
+def main() raises:
+    var wire = List[UInt8]()
+    append_pkt_text(wire, "a\n")
+    append_pkt_flush(wire)
+    var first = read_pkt_line(Span(wire), 0)
+    assert_equal(first.kind, PKT_DATA)
+    assert_equal(first.consumed, 6)  # "0006a\n"
+    var second = read_pkt_line(Span(wire), first.consumed)
+    assert_equal(second.kind, PKT_FLUSH)
+    var half = List[UInt8](String("0006a").as_bytes())
+    assert_equal(read_pkt_line(Span(half), 0).kind, PKT_NEED_MORE)
 ```
 
 Hash with collision detection (FIPS 180-2's "abc" vector; ordinary input
 is plain SHA-1 and reports no collision):
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false
 from git import Sha1dc, is_object_id_collision, sha1dc
 
-var abc = List[UInt8](String("abc").as_bytes())
-var digest = sha1dc(Span(abc))  # raises on a detected collision
-assert_equal(digest[0], UInt8(0xA9))  # a9993e36...
-var h = Sha1dc()
-h.update(Span(abc))
-var out = Array[UInt8, 20](fill=0)
-assert_false(h.finalize_into(out))  # True would mean: collision detected
-assert_equal(out[19], UInt8(0x9D))  # ...9cd0d89d
-assert_false(is_object_id_collision("git: loose object: empty file"))
+
+def main() raises:
+    var abc = List[UInt8](String("abc").as_bytes())
+    var digest = sha1dc(Span(abc))  # raises on a detected collision
+    assert_equal(digest[0], UInt8(0xA9))  # a9993e36...
+    var h = Sha1dc()
+    h.update(Span(abc))
+    var out = Array[UInt8, 20](fill=0)
+    assert_false(h.finalize_into(out))  # True would mean: collision detected
+    assert_equal(out[19], UInt8(0x9D))  # ...9cd0d89d
+    assert_false(is_object_id_collision("git: loose object: empty file"))
 ```
 
 Check ref names as `git check-ref-format` does:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from git import check_ref_format, is_valid_ref_name, normalize_ref_name
 
-assert_true(is_valid_ref_name("refs/heads/main"))
-assert_false(is_valid_ref_name("refs/heads/topic.lock"))
-assert_false(is_valid_ref_name("refs/heads/v@{1}"))
-assert_true(is_valid_ref_name("main", allow_onelevel=True))
-assert_equal(normalize_ref_name("refs///heads/main"), "refs/heads/main")
-try:
-    check_ref_format("refs/heads/a..b")
-    assert_true(False)
-except e:
-    assert_equal(String(e), "git: bad ref name: contains '..'")
+
+def main() raises:
+    assert_true(is_valid_ref_name("refs/heads/main"))
+    assert_false(is_valid_ref_name("refs/heads/topic.lock"))
+    assert_false(is_valid_ref_name("refs/heads/v@{1}"))
+    assert_true(is_valid_ref_name("main", allow_onelevel=True))
+    assert_equal(normalize_ref_name("refs///heads/main"), "refs/heads/main")
+    try:
+        check_ref_format("refs/heads/a..b")
+        assert_true(False)
+    except e:
+        assert_equal(String(e), "git: bad ref name: contains '..'")
 ```
 
 Apply a delta (a copy of the base's first five bytes, then an insert):
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from git import apply_delta
 
-var base = List[UInt8](String("hello, world").as_bytes())
-var delta = List[UInt8]()
-for b in [12, 8, 0x90, 5, 3, 33, 33, 33]:
-    delta.append(UInt8(b))
-var out = apply_delta(Span(base), Span(delta), 1 << 20)
-assert_equal(len(out), 8)  # "hello!!!"
-assert_equal(Int(out[4]), 111)
-assert_equal(Int(out[5]), 33)
+
+def main() raises:
+    var base = List[UInt8](String("hello, world").as_bytes())
+    var delta = List[UInt8]()
+    for b in [12, 8, 0x90, 5, 3, 33, 33, 33]:
+        delta.append(UInt8(b))
+    var out = apply_delta(Span(base), Span(delta), 1 << 20)
+    assert_equal(len(out), 8)  # "hello!!!"
+    assert_equal(Int(out[4]), 111)
+    assert_equal(Int(out[5]), 33)
 ```
 
 A protocol v2 ls-refs exchange, client and server in one process (the
 transport only carries the bytes):
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from git import V2_LS_REFS, AdvertisedRef, FetchV2Client, ObjectFormat, ObjectId
 from git import UploadPackV2Server, append_ls_refs_response
 
-var sha1 = ObjectFormat.sha1()
-var server = UploadPackV2Server("komira-git/1", sha1)
-var client = FetchV2Client("komira-git/1", sha1)
-var wire = List[UInt8]()
-server.append_advertisement(wire)
-client.feed(Span(wire))
-assert_true(client.read_advertisement())
-assert_true(client.capabilities.supports_feature("fetch", "shallow"))
 
-var prefixes: List[String] = ["refs/heads/"]
-var request = List[UInt8]()
-client.append_ls_refs_request(request, prefixes)
-server.feed(Span(request))
-var r = server.next_request()
-assert_equal(r.command, V2_LS_REFS)
+def main() raises:
+    var sha1 = ObjectFormat.sha1()
+    var server = UploadPackV2Server("komira-git/1", sha1)
+    var client = FetchV2Client("komira-git/1", sha1)
+    var wire = List[UInt8]()
+    server.append_advertisement(wire)
+    client.feed(Span(wire))
+    assert_true(client.read_advertisement())
+    assert_true(client.capabilities.supports_feature("fetch", "shallow"))
 
-var tip = ObjectId.parse_hex(sha1, "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391")
-var refs = List[AdvertisedRef]()
-refs.append(AdvertisedRef("refs/heads/main", tip))
-refs.append(AdvertisedRef("refs/tags/v1", tip))
-var head = AdvertisedRef("HEAD", tip, "refs/heads/main")
-var response = List[UInt8]()
-append_ls_refs_response(response, r.ls_refs, head^, refs)
-client.feed(Span(response))
-var listed = client.read_ls_refs()
-assert_true(listed.complete)
-assert_equal(len(listed.refs), 1)  # only refs/heads/ was asked for
-assert_equal(listed.refs[0].name, "refs/heads/main")
+    var prefixes: List[String] = ["refs/heads/"]
+    var request = List[UInt8]()
+    client.append_ls_refs_request(request, prefixes)
+    server.feed(Span(request))
+    var r = server.next_request()
+    assert_equal(r.command, V2_LS_REFS)
+
+    var tip = ObjectId.parse_hex(sha1, "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391")
+    var refs = List[AdvertisedRef]()
+    refs.append(AdvertisedRef("refs/heads/main", tip))
+    refs.append(AdvertisedRef("refs/tags/v1", tip))
+    var head = AdvertisedRef("HEAD", tip, "refs/heads/main")
+    var response = List[UInt8]()
+    append_ls_refs_response(response, r.ls_refs, head^, refs)
+    client.feed(Span(response))
+    var listed = client.read_ls_refs()
+    assert_true(listed.complete)
+    assert_equal(len(listed.refs), 1)  # only refs/heads/ was asked for
+    assert_equal(listed.refs[0].name, "refs/heads/main")
 ```
 
 An atomic push of two deletes, one refused by the server, so the other
 fails too:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from git import AdvertisedRef, ObjectFormat, ObjectId, PushCommand, PushReport
 from git import ReceivePackConfig, ReceivePackServer, SendPackClient, append_push_report
 
-var sha1 = ObjectFormat.sha1()
-var tip = ObjectId.parse_hex(sha1, "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391")
-var server = ReceivePackServer(ReceivePackConfig("komira-git/1", sha1))
-var client = SendPackClient("komira-git/1", sha1)
-var refs = List[AdvertisedRef]()
-refs.append(AdvertisedRef("refs/heads/a", tip))
-refs.append(AdvertisedRef("refs/heads/b", tip))
-var wire = List[UInt8]()
-server.append_advertisement(wire, refs)
-client.feed(Span(wire))
-assert_true(client.read_advertisement())
 
-var commands = List[PushCommand]()
-commands.append(PushCommand(tip, ObjectId.zero(sha1), "refs/heads/a"))
-commands.append(PushCommand(tip, ObjectId.zero(sha1), "refs/heads/b"))
-var request = List[UInt8]()
-client.append_push_request(request, commands, atomic=True)
-server.feed(Span(request))
-var push = server.read_request()
-assert_true(push.complete and push.atomic)
-assert_false(push.needs_pack())  # deletes only: no pack follows
+def main() raises:
+    var sha1 = ObjectFormat.sha1()
+    var tip = ObjectId.parse_hex(sha1, "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391")
+    var server = ReceivePackServer(ReceivePackConfig("komira-git/1", sha1))
+    var client = SendPackClient("komira-git/1", sha1)
+    var refs = List[AdvertisedRef]()
+    refs.append(AdvertisedRef("refs/heads/a", tip))
+    refs.append(AdvertisedRef("refs/heads/b", tip))
+    var wire = List[UInt8]()
+    server.append_advertisement(wire, refs)
+    client.feed(Span(wire))
+    assert_true(client.read_advertisement())
 
-var report = PushReport(push)
-report.reject(1, "protected branch")
-var response = List[UInt8]()
-append_push_report(response, push, report)
-client.feed(Span(response))
-var status = client.read_status()
-assert_equal(status.unpack_status, "ok")
-assert_equal(status.reasons[0], "atomic push failure")
-assert_equal(status.reasons[1], "protected branch")
+    var commands = List[PushCommand]()
+    commands.append(PushCommand(tip, ObjectId.zero(sha1), "refs/heads/a"))
+    commands.append(PushCommand(tip, ObjectId.zero(sha1), "refs/heads/b"))
+    var request = List[UInt8]()
+    client.append_push_request(request, commands, atomic=True)
+    server.feed(Span(request))
+    var push = server.read_request()
+    assert_true(push.complete and push.atomic)
+    assert_false(push.needs_pack())  # deletes only: no pack follows
+
+    var report = PushReport(push)
+    report.reject(1, "protected branch")
+    var response = List[UInt8]()
+    append_push_report(response, push, report)
+    client.feed(Span(response))
+    var status = client.read_status()
+    assert_equal(status.unpack_status, "ok")
+    assert_equal(status.reasons[0], "atomic push failure")
+    assert_equal(status.reasons[1], "protected branch")
 ```

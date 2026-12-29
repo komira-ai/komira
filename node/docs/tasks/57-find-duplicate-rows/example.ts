@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, len, scanCsv, type Result } from "@komira-ai/komira";
 
 // Rows 7 and 8 have no email: an empty field reads as NULL.
 writeFileSync(
@@ -27,37 +27,49 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+const people = scanCsv("people.csv");
 
 // Group by the columns that define a duplicate and keep the groups seen
-// twice or more. The rows with no email form one group of their own.
-await print(await s.sql(
-  "SELECT email, count(*) AS n FROM read_csv('people.csv')" +
-    " GROUP BY email HAVING count(*) > 1 ORDER BY email",
-));
+// twice or more. The rows with no email form one group of their own, which
+// sorts last because nullsLast is true.
+await print(
+  await people
+    .groupBy("email")
+    .agg(len().alias("n"))
+    .filter(col("n").gt(1))
+    .sort("email", false, true)
+    .collect(),
+);
 
 // The key is every column named: name and email together find only Bo.
-await print(await s.sql(
-  "SELECT name, email, count(*) AS n FROM read_csv('people.csv')" +
-    " GROUP BY name, email HAVING count(*) > 1 ORDER BY name, email",
-));
+await print(
+  await people
+    .groupBy(["name", "email"])
+    .agg(len().alias("n"))
+    .filter(col("n").gt(1))
+    .sort(["name", "email"], false, true)
+    .collect(),
+);
 
 // A window count keeps every row of each duplicated group, whole. The
-// WHERE leaves out the rows with no email.
-await print(await s.sql(
-  "SELECT id, name, email FROM" +
-    " (SELECT id, name, email, count(*) OVER (PARTITION BY email) AS n" +
-    " FROM read_csv('people.csv') WHERE email IS NOT NULL) AS counted" +
-    " WHERE n > 1 ORDER BY id",
-));
+// first filter leaves out the rows with no email.
+await print(
+  await people
+    .filter(col("email").isNotNull())
+    .withColumns(len().over("email").alias("n"))
+    .filter(col("n").gt(1))
+    .select("id", "name", "email")
+    .sort("id")
+    .collect(),
+);
 
-// Only the extra copies: number the rows of each group and keep the later
-// ones, so the first row of a group is not reported.
-await print(await s.sql(
-  "SELECT id, name, email FROM" +
-    " (SELECT id, name, email, row_number() OVER (PARTITION BY name, email ORDER BY id) AS rn" +
-    " FROM read_csv('people.csv')) AS numbered" +
-    " WHERE rn > 1 ORDER BY id",
-));
-
-s.close();
+// Only the extra copies: number the rows of each group, in id order, and
+// keep the later ones, so the first row of a group is not reported.
+await print(
+  await people
+    .withColumns(col("id").cumCount().over({ partitionBy: ["name", "email"], orderBy: "id" }).alias("rn"))
+    .filter(col("rn").gt(1))
+    .select("id", "name", "email")
+    .sort("id")
+    .collect(),
+);

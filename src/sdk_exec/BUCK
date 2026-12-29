@@ -1,74 +1,15 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
-load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
-
-# The test data below is a block per test (its cases, its oracle, its
-# *_TEST_DATA map) and one `test_data` entry per test. The existing blocks
-# and lists keep the order they were added in and are not re-sorted. A new
-# one is placed by name all the same: a new block directly after the block of
-# the test whose name sorts last before its own, and a new list or
-# `test_data` entry on its own line directly after the entry that sorts last
-# before it (first when none does), never at the end. Two changes that each
-# add a test then change different lines.
-
-# DuckDB's tables and answers for test_run_plan_asof: tests/asof/data.sql
-# writes the trades t, the quotes q and q2, and the empty e and te (Parquet in
-# row groups of 3 rows, and t, q and q2 as CSV too), and each line of
-# tests/asof/cases.sql is one ASOF LEFT JOIN over them and writes its answer.
-_ASOF_CASES = [
-    "backward_keyed_parquet",
-    "backward_keyed_csv",
-    "forward_keyed_parquet",
-    "forward_keyed_csv",
-    "backward_no_key_parquet",
-    "backward_no_key_csv",
-    "forward_no_key_parquet",
-    "forward_no_key_csv",
-    "backward_timestamp_parquet",
-    "forward_timestamp_parquet",
-    "backward_two_keys_parquet",
-    "backward_two_keys_csv",
-    "backward_ties_reordered_parquet",
-    "backward_ties_reordered_csv",
-    "forward_ties_reordered_parquet",
-    "forward_ties_reordered_csv",
-    "backward_empty_right_parquet",
-    "backward_empty_left_parquet",
-]
-
-_ASOF_TABLES = [
-    "t.parquet",
-    "q.parquet",
-    "q2.parquet",
-    "e.parquet",
-    "te.parquet",
-    "t.csv",
-    "q.csv",
-    "q2.csv",
-]
-
-sql_oracle(
-    name = "asof_oracle",
-    srcs = [
-        "tests/asof/data.sql",
-        "tests/asof/cases.sql",
-    ],
-    outputs = _ASOF_TABLES + [c + ".tsv" for c in _ASOF_CASES],
-)
-
-_ASOF_TEST_DATA = {"cases.sql": "tests/asof/cases.sql"}
-
-_ASOF_TEST_DATA.update({t: ":asof_oracle[" + t + "]" for t in _ASOF_TABLES})
-
-_ASOF_TEST_DATA.update({c + ".tsv": ":asof_oracle[" + c + ".tsv]" for c in _ASOF_CASES})
 
 # The engine-execution layer of the SDK: twelve modules (ten leaves plus the
 # plan gate modules) and the engine context with its SQL door and its plan
 # door (see README.md). Each module's header says what it is for.
 #
 # The welded tests are every tests/test_*.mojo file; a new test is a new file
-# there, and its header says what it covers. The tests that drive the engine
-# from SQL text live in src/sql_shell, with the SQL library. The data a test reads (the oracle actions and
-# the *_TEST_DATA maps above) is keyed by the test's path in test_data.
+# there, and its header says what it covers. A test that only runs plans and
+# reads answers does not belong here: it runs through libkomira
+# (komira_engine_linked_conformance). README.md says which test needs the engine
+# and why. The tests that drive the engine from SQL text live in src/sql_shell,
+# with the SQL library.
 mojo_library(
     name = "sdk_exec",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
@@ -175,13 +116,22 @@ mojo_library(
         "//src/objectstore_gcs:objectstore_gcs",
         "//src/objectstore_s3:objectstore_s3",
         "//src/source_url:source_url",
+        "//src/tests/conformance/komira_sql_conformance:komira_sql_conformance",
         "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
         "//src/tests/helpers/komira_test_arrow_c_consumer:komira_test_arrow_c_consumer",
         "//src/tests/helpers/komira_test_fake_azure:komira_test_fake_azure",
         "//src/tests/helpers/komira_test_fake_s3:komira_test_fake_s3",
     ],
+    # test_run_plan runs the scalar_fn cases the plan codec refuses through
+    # run_sql (src/tests/conformance/komira_sql_conformance, "Function
+    # coverage"): the list, every case of the corpus, and its tables T and E.
     test_data = {
-        "tests/test_run_plan_asof.mojo": _ASOF_TEST_DATA,
+        "tests/test_run_plan.mojo": {
+            "codec_refused.tsv": "//src/tests/conformance/komira_sql_conformance:codec_refused.tsv",
+            "scalar_fn": "//src/tests/conformance/komira_sql_conformance:scalar_fn_cases",
+            "scalar_fn_e.parquet": "//src/tests/conformance/komira_sql_conformance:scalar_fn_t[scalar_fn_e.parquet]",
+            "scalar_fn_t.parquet": "//src/tests/conformance/komira_sql_conformance:scalar_fn_t[scalar_fn_t.parquet]",
+        },
     },
     visibility = ["PUBLIC"],
 )

@@ -1,14 +1,16 @@
 // The komira library of the TypeScript lane: the komira TypeScript SDK, one
-// Session for the run, the Parquet files registered by `prepare` and each
-// query's SQL text run as it is given.
+// Session for the run, and the lazy-frame programs of queries_komira.ts run over
+// the Parquet files `prepare` was given: each program is collected as the
+// answer.
 
 import { KomiraError, UnsupportedOperation, type Session } from "@komira-ai/komira";
 
 import { Refusal, type Answer } from "./convert.ts";
 import { arrowAnswer } from "./convert_arrow.ts";
+import { QUERIES, parquetScan, type Komira, type Query } from "./queries_komira.ts";
 import type { Backend, Prepared, PrepareRequest, RunRequest } from "./worker.ts";
 
-/** The steps of a query before it runs: an error from one of them is the engine refusing the query. */
+/** The steps of a run before it executes: an error from one of them is the engine refusing the program. */
 const PLANNING_STEPS: ReadonlySet<string> = new Set(["parse", "bind", "optimize", "lower"]);
 
 /** The refusal the engine's error is, named `<step>.<CODE>` (or the step or the code alone), or null for an error of the run itself. */
@@ -25,18 +27,22 @@ export function refusalOf(error: unknown): Refusal | null {
 }
 
 /**
- * The komira backend. `session` makes a Session with the thread count and
- * the memory limit (undefined: none) `prepare` is given; `version` is the
- * package's version.
+ * The komira backend over the module `komira`. `session` makes a Session
+ * with the thread count and the memory limit (undefined: none) `prepare` is
+ * given, by default a `Session` of the module; `queries` are the programs by
+ * corpus key.
  */
 export function komiraBackend(
-  version: string,
-  session: (options: { threads: number; memoryLimit?: number }) => Session,
+  komira: Komira,
+  session: (options: { threads: number; memoryLimit?: number }) => Session = (options) => new komira.Session(options),
+  queries: Readonly<Record<string, Query>> = QUERIES,
 ): Backend {
   let open: Session | null = null;
+  let paths = new Map<string, string>();
   const close = async (): Promise<void> => {
     const s = open;
     open = null;
+    paths = new Map();
     await s?.[Symbol.asyncDispose]();
   };
   return {
@@ -45,23 +51,28 @@ export function komiraBackend(
       const options = request.memoryLimitBytes > 0 ? { threads: request.threads, memoryLimit: request.memoryLimitBytes } : { threads: request.threads };
       const s = session(options);
       open = s;
+      // The files' schemas are read here, so that a file that cannot be read is a fault of `prepare`.
       for (const table of request.tables) {
-        await s.registerParquet(table.name, table.path);
+        await (await komira.scanParquet(table.path, { session: s }).head(0).collect()).toArrow();
       }
+      paths = new Map(request.tables.map((t) => [t.name, t.path]));
       return {
         lane: "typescript",
         library: "komira",
-        version,
+        version: komira.version,
         threads: `${request.threads} (Session threads)`,
         memoryLimit: request.memoryLimitBytes > 0 ? `${request.memoryLimitBytes} bytes (Session memoryLimit)` : "none given (the Session default)",
-        compare: "typed",
+        compare: "values",
       };
     },
 
     async run(request: RunRequest): Promise<Answer> {
-      const s = open as Session;
+      const query = Object.hasOwn(queries, request.key) ? queries[request.key] : undefined;
+      if (query === undefined) {
+        throw new Refusal("no_query", `the komira lane has no query ${request.key}`);
+      }
       try {
-        return arrowAnswer(await (await s.sql(request.sql)).toArrow());
+        return arrowAnswer(await (await query(komira, parquetScan(komira, open as Session, paths)).collect()).toArrow());
       } catch (e) {
         throw refusalOf(e) ?? e;
       }

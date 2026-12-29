@@ -9,6 +9,7 @@
 # Changes need the release approver's review (.github/CODEOWNERS).
 
 load("@komira//tools/build/ci:roots.bzl", "labels_of")
+load("@komira//tools/build/gen:built.bzl", "BUILT")
 load("@komira//tools/build/lint:doc_tree.bzl", "docs_checked")
 load("@komira//tools/build/mojo:toolchain.bzl", "zig_test")
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
@@ -234,11 +235,13 @@ zig_test(
 # published one whose row stays, a row for a deleted directory, or a row that says it waits on a
 # library that has since been published fails this build action, naming the library
 # (unpublished_test.zig says what each case catches). The libraries are read from the paths of the
-# cell's root doc_tree (unpublished.bzl), which only komira's own checkout declares.
+# cell's root doc_tree, which only komira's own checkout declares, and from BUILT
+# (tools/build/gen/built.bzl): unpublished.bzl.
 [
     (
         src_library_paths(
             name = "src_library_paths",
+            built = BUILT,
             tree = "//:doc_tree",
         ),
         zig_test(
@@ -376,7 +379,7 @@ mopm_darwin_libs(
 # //src/...)` less DARWIN_SRC_EXCLUDED, read from the committed files under darwin_src/ (one empty file per
 # target, named by its label). release-macos.yml's step `build every //src library for macOS` builds it with
 # `--target-platforms komira//tools/build/platforms:darwin-arm64` on the farm's macOS workers, after the
-# merge, so each library's welded tests run there. No pull request builds it: //ci:pr leaves it out (EXCLUDED
+# merge, so each library's welded tests run there. It builds DARWIN_SRC_CHECKS with them. No pull request builds it: //ci:pr leaves it out (EXCLUDED
 # of tools/build/ci/rules.bzl), and release-macos.yml's last step holds the files to the graph and configures and
 # analyses it for darwin-arm64, running no action (darwin_analysis.bxl).
 darwin_src_libs(

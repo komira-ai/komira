@@ -24,5 +24,15 @@ from .checks import (
     open_door,
     require_each_fails,
 )
-from .so_door import KOMIRA_ABI, SONAME, SoDoor, SoRefusal
+from .so_door import (
+    KOMIRA_ABI,
+    REFUSED_AT_BIND,
+    REFUSED_AT_DECODE,
+    REFUSED_AT_EXECUTE,
+    REFUSED_AT_LOWER,
+    SONAME,
+    STATUS_CANCELLED,
+    SoDoor,
+    SoRefusal,
+)
 from .stored_plan import plan_from_hex, stored_plan

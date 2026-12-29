@@ -41,6 +41,11 @@ from clock import now_ns as _mono_now_ns
 from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.runtime_trait import Runtime
 from http_client.body import BytesBody, EmptyBody, RequestBody
+from http_client.error import (
+    HTTP_ERROR_CONNECT_FAILED,
+    HTTP_ERROR_NONE,
+    HTTP_ERROR_URL_INVALID,
+)
 # ⛔ THE OUTBOUND-BUDGET RULE. A budget may not exceed the deadline of the
 # context it runs inside; a serving process builds its clients from
 # `HttpClientConfig.for_serving_ceiling(ceiling)`, which derives the budget
@@ -562,6 +567,10 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
     var _test_clock: Optional[ArcPointer[Int]]
     """None in production. See `set_test_clock`."""
 
+    var _send_outcome: ArcPointer[Int]
+    """How the last `send` or `send_buffered` failed, when this client
+    knows it. See `last_send_outcome`."""
+
     def __init__(out self, config: HttpClientConfig, var connector: Self.C):
         self._config = config
         self._connector = connector^
@@ -578,6 +587,7 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
         ]()
         self._dial_resolves = 0
         self._test_clock = None
+        self._send_outcome = ArcPointer[Int](Int(HTTP_ERROR_NONE))
 
     def set_test_clock(mut self, clock_cell: ArcPointer[Int]):
         """Drive `send_buffered` on an HTTP/1 connection with scripted time:
@@ -585,8 +595,41 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
         drain all read `clock_cell` (microseconds) instead of the system clock,
         so a test decides how much time passes and when. Production code never
         calls this; the field stays None and every deadline reads the system
-        clock as before."""
+        clock as before. `send` reads it too, for its head and body."""
         self._test_clock = Optional[ArcPointer[Int]](clock_cell)
+
+    def last_send_outcome(self) -> UInt8:
+        """How the last `send` or `send_buffered` failed, as an `HttpError`
+        kind this client recorded by where the failure happened, never read
+        from an error's text:
+
+          * `HTTP_ERROR_URL_INVALID`: the URL's scheme did not match the
+            connector; nothing was dialed.
+          * `HTTP_ERROR_CONNECT_FAILED`: the dial raised (the name lookup,
+            the TCP connect or the TLS handshake); no request byte was
+            written.
+          * `HTTP_ERROR_STALLED`: the request was written, or partly, and
+            no byte of an answer arrived before the request deadline.
+          * `HTTP_ERROR_NONE`: the send succeeded, or failed in a way this
+            client does not record (a reset, a cut answer, an HTTP/2
+            stream, a redial after a reused connection failed).
+
+        Each `send` and `send_buffered` starts it at NONE."""
+        return UInt8(self._send_outcome[])
+
+    def _dial_noting[RT: Runtime](
+        mut self, mut reactor: Reactor[RT.Sink], host: String, port: UInt16
+    ) raises -> Self.C.Stream:
+        """Resolve and dial `host:port`; a raise records CONNECT_FAILED
+        (`last_send_outcome`) and propagates unchanged."""
+        try:
+            var ip_be = self._resolve_dial_ip_be(host, port)
+            return self._connector.connect[RT](
+                reactor=reactor, ip_be=ip_be, port=port,
+            )
+        except e:
+            self._send_outcome[] = Int(HTTP_ERROR_CONNECT_FAILED)
+            raise e^
 
     @staticmethod
     def with_defaults(var connector: Self.C) -> HttpClient[Self.C]:
@@ -1272,12 +1315,16 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
         For the slurp-on-send / HttpService.call semantic, use
         `send_buffered` instead.
         """
+        self._send_outcome[] = Int(HTTP_ERROR_NONE)
         var max_body = self._config.max_response_body_bytes
         var req_timeout = self._budget_for(req)
         var body = req.body.take()
+        var outcome = Optional[ArcPointer[Int]](self._send_outcome)
+        var clock_cell = self._test_clock.copy()
         return _run_one_request_streaming[RT, Self.C, B](
             req^, body^,
             self._connector, reactor, max_body, req_timeout,
+            outcome^, clock_cell^,
         )
 
     def send_grpc_pooled[RT: Runtime, B: RequestBody](
@@ -2038,7 +2085,10 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
         """
         var is_https = req.url.is_https()
         var is_http = req.url.is_http()
-        _scheme_check_or_raise[Self.C](is_https, is_http, self._connector)
+        _scheme_check_noting[Self.C](
+            is_https, is_http, self._connector,
+            Optional[ArcPointer[Int]](self._send_outcome),
+        )
         # ONE read for all FOUR arms below (h2-found, h2-dialed, h1-cached,
         # h1-dialed). Two of those four have already shipped a dropped
         # `request_timeout_us` argument — see the ⛔ blocks at the cached and
@@ -2186,6 +2236,7 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
                         req^, body^, cached_stream^, reactor, max_body_bytes,
                         Span[UInt8](scratch_arr_cached),
                         req_timeout, self._test_clock.copy(),
+                        Optional[ArcPointer[Int]](self._send_outcome),
                     )
                 except e:
                     var first_err = String(e)
@@ -2258,10 +2309,7 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
         # Resolve ONLY here: this IS the dial. Every
         # pooled-reuse return above leaves without entering
         # the (unbounded, uncancellable) resolve step.
-        var ip_be_dial = self._resolve_dial_ip_be(host_str, port)
-        var stream = self._connector.connect[RT](
-            reactor=reactor, ip_be=ip_be_dial, port=port,
-        )
+        var stream = self._dial_noting[RT](reactor, host_str, port)
         var alpn = stream.negotiated_protocol()
         if Int(alpn) == Int(NEGOTIATED_HTTP_2):
             # h2 path — register the newly-dialed conn in the pool +
@@ -2344,6 +2392,7 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
             req^, body^, stream^, reactor, max_body_bytes,
             Span[UInt8](scratch_arr),
             req_timeout, self._test_clock.copy(),
+            Optional[ArcPointer[Int]](self._send_outcome),
         )
         var resp_dial = ClientResponse[BufferedResponseBody](
             BufferedResponseBody.from_bytes(List[UInt8]())
@@ -2381,6 +2430,7 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
         dropped after the response — h1 keepalive checkin is
         (requires RecvRingBody.take_stream() refactor).
         """
+        self._send_outcome[] = Int(HTTP_ERROR_NONE)
         var max_body = self._config.max_response_body_bytes
         var body = req.body.take()
         return self._dispatch_pooled_buffered[RT, B](
@@ -2873,6 +2923,41 @@ def _scheme_check_or_raise[C2: Connector](
         )
 
 
+def _scheme_check_noting[C2: Connector](
+    is_https: Bool, is_http: Bool, ref connector: C2,
+    outcome: Optional[ArcPointer[Int]],
+) raises:
+    """`_scheme_check_or_raise`; a refusal records URL_INVALID in `outcome`
+    (`HttpClient.last_send_outcome`) and propagates unchanged."""
+    try:
+        _scheme_check_or_raise[C2](is_https, is_http, connector)
+    except e:
+        if outcome:
+            outcome.value()[] = Int(HTTP_ERROR_URL_INVALID)
+        raise e^
+
+
+def _dial_free_noting[RT: Runtime, C2: Connector](
+    mut connector: C2,
+    mut reactor: Reactor[RT.Sink],
+    host: String,
+    port: UInt16,
+    outcome: Optional[ArcPointer[Int]],
+) raises -> C2.Stream:
+    """Resolve `host` (`_ip_be_for_connector`), name it to the connector
+    for SNI (`Connector.set_dial_host`) and dial; a raise records
+    CONNECT_FAILED in `outcome` (`HttpClient.last_send_outcome`) and
+    propagates unchanged."""
+    try:
+        var ip_be = _ip_be_for_connector[C2](host, port)
+        connector.set_dial_host(host.copy())
+        return connector.connect[RT](reactor=reactor, ip_be=ip_be, port=port)
+    except e:
+        if outcome:
+            outcome.value()[] = Int(HTTP_ERROR_CONNECT_FAILED)
+        raise e^
+
+
 def _allocate_local_read_head_scratch() -> List[UInt8]:
     """
     Allocate a 4 KB byte buffer for OutboundDriver._drive_read_head's
@@ -2900,6 +2985,8 @@ def _run_one_request_streaming[
     mut reactor: Reactor[RT.Sink],
     max_body_bytes: Int,
     request_timeout_us: Int = 0,
+    outcome: Optional[ArcPointer[Int]] = None,
+    clock_cell: Optional[ArcPointer[Int]] = None,
 ) raises -> ClientResponse[RecvRingBody[C2.Stream]]:
     """Streaming default. Dial via the connector, drive the
     OutboundDriver through head-write + body-write (via
@@ -2928,20 +3015,18 @@ def _run_one_request_streaming[
     whatever the caller stated. 0 = none authored (unchanged 600s)."""
     var is_https = req.url.is_https()
     var is_http = req.url.is_http()
-    _scheme_check_or_raise[C2](is_https, is_http, connector)
+    _scheme_check_noting[C2](is_https, is_http, connector, outcome)
     var host_str = req.url.host_copy()
     var port = req.url.effective_port()
-    var ip_be = _ip_be_for_connector[C2](host_str, port)
-    # ★ PER-REQUEST SNI — the host, not just the address. See
-    # `Connector.set_dial_host`.
-    # ⚠ THIS HELPER CONSULTS NO POOL AND ALWAYS DIALS, so the resolve
-    # above it is unconditional BY CONSTRUCTION and there is nothing here
-    # to make lazy. The `HttpClient` methods that DO probe a pool resolve
-    # at their dial points instead (`_resolve_dial_ip_be`); do not copy
-    # this shape into one of them.
-    connector.set_dial_host(host_str.copy())
-    var stream = connector.connect[RT](
-        reactor=reactor, ip_be=ip_be, port=port,
+    # ★ PER-REQUEST SNI — the host, not just the address: `_dial_free_noting`
+    # names it to the connector (`Connector.set_dial_host`) before the dial.
+    # ⚠ THIS HELPER CONSULTS NO POOL AND ALWAYS DIALS, so the resolve in
+    # `_dial_free_noting` is unconditional BY CONSTRUCTION and there is
+    # nothing here to make lazy. The `HttpClient` methods that DO probe a
+    # pool resolve at their dial points instead (`_resolve_dial_ip_be`); do
+    # not copy this shape into one of them.
+    var stream = _dial_free_noting[RT, C2](
+        connector, reactor, host_str, port, outcome
     )
     # capture
     # the HEAD-method flag BEFORE swapping out request_bytes, so the
@@ -2957,6 +3042,8 @@ def _run_one_request_streaming[
     var driver = OutboundDriver.new(req_bytes^)
     driver.set_max_response_body_bytes(max_body_bytes)
     driver.set_is_head_request(is_head)
+    driver.set_test_clock(clock_cell.copy())
+    driver.set_outcome_cell(outcome.copy())
     # Streaming arm: bound the drive loop when a positive
     # timeout was authored (0 = the 600s default for every caller
     # that authors none). Mirrors `_run_one_request_buffered_h1`.
@@ -3126,6 +3213,7 @@ def _run_one_request_buffered_h1[
     scratch: Span[UInt8, scratch_o],
     request_timeout_us: Int = 0,
     clock_cell: Optional[ArcPointer[Int]] = None,
+    outcome: Optional[ArcPointer[Int]] = None,
 ) raises -> _H1BufferedResult[S]:
     """The h1 buffered branch after stream is dialed +
     ALPN known. Mirrors the original `_run_one_request_buffered` body
@@ -3161,6 +3249,7 @@ def _run_one_request_buffered_h1[
     driver.set_max_response_body_bytes(max_body_bytes)
     driver.set_is_head_request(is_head)
     driver.set_test_clock(clock_cell.copy())
+    driver.set_outcome_cell(outcome.copy())
     # bound the drive loop when a positive timeout was
     # configured (0 = the generous 600s default — unchanged for every
     # existing caller).
