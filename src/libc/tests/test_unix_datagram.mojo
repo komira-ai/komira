@@ -9,7 +9,8 @@
 # The cases:
 #   * a datagram sent to a path reaches the socket bound there, whole;
 #   * a send to a path where nothing is answers ENOENT, and to a file that
-#     is no socket ECONNREFUSED, each naming the path;
+#     is no socket ECONNREFUSED on Linux and ENOTSOCK on macOS, each naming
+#     the path;
 #   * a send to a socket whose queue is full answers EAGAIN at once (the send
 #     never waits: a readiness notice must not hang a start);
 #   * an empty path (EINVAL), a path too long for an AF_UNIX address
@@ -41,6 +42,7 @@ from std.sys.info import CompilationTarget
 from std.tempfile import mkdtemp
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
+from libc.errno_text import _errno_text as _libc_errno_text
 from libc.sys_error import Errno, SysError
 from libc.unix_datagram import (
     UnixAddress,
@@ -121,6 +123,16 @@ def _bind_error(address: UnixAddress) -> SysError:
     return _no_error()
 
 
+def _not_a_socket_errno() -> ErrNo:
+    """The errno of a send to a file that is no socket: ECONNREFUSED on Linux
+    (nothing is bound there); ENOTSOCK on macOS, whose kernel refuses a path
+    that is no socket before it looks for a receiver."""
+    comptime if CompilationTarget.is_macos():
+        return ErrNo.ENOTSOCK
+    else:
+        return ErrNo.ECONNREFUSED
+
+
 def _bind_is_refused_here(test_name: String) raises -> Bool:
     """True, after saying so on standard output, when this macOS host refuses
     to bind a socket path in the working directory with EPERM (the build
@@ -192,18 +204,17 @@ def test_a_send_to_a_missing_socket_path_answers_enoent() raises:
 
 
 def test_a_send_to_a_file_that_is_no_socket_is_refused() raises:
-    """A send to a regular file is refused with ECONNREFUSED (nothing is
-    bound there), naming the path; the file is left as it was."""
+    """A send to a regular file is refused, naming the path, with the errno
+    of the platform (`_not_a_socket_errno`); the file is left as it was."""
     var scratch = _Scratch()
     with open("plain", "w") as f:
         f.write("x")
     var data = _bytes("READY=1")
+    var refused = Int32(_not_a_socket_errno().value)
     var e = _send_error(UnixAddress.path("plain"), Span(data))
-    assert_true(e.code == Int32(ErrNo.ECONNREFUSED.value))
+    assert_true(e.code == refused, String(e))
     assert_equal(
-        String(e),
-        "unix_datagram_send('plain'): "
-        + _errno_text("ECONNREFUSED", ErrNo.ECONNREFUSED),
+        String(e), "unix_datagram_send('plain'): " + _libc_errno_text(refused)
     )
     with open("plain", "r") as f:
         assert_equal(f.read(), "x")
