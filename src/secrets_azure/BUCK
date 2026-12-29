@@ -1,13 +1,13 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
-# A SecretStore over Azure Key Vault's data plane (one GET per resolve), and
+# A secret store over Azure Key Vault's data plane (one GET per resolve), and
 # the Entra token sources it reads through (a service principal or a managed
 # identity, over azure_core's providers with the audience set to Key
-# Vault). It depends on secret_store (the port), azure_core (the
+# Vault). It depends on secret_store (SecretValue), azure_core (the
 # providers), http_client and http_core (the REST client, the
 # Connector seam and the scripted connector the tests use) and async_rt
-# (the blocking runtime that drives one request per call). The welded test runs
-# over ScriptedConnector: no socket, no DNS, no vault.
+# (the Runtime trait and the Reactor each call takes from its caller). The
+# welded tests run over ScriptedConnector: no socket, no DNS, no vault.
 mojo_library(
     name = "secrets_azure",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),

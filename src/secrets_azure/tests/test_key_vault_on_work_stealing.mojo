@@ -7,7 +7,8 @@
 # A worker thread of `WorkStealingRuntime` drives a runtime, so starting a
 # `BlockingRuntime` on it raises `NestedRuntimeError`
 # (async_rt/runtime/nested_runtime.mojo). Each task here checks that it runs
-# on such a thread, then makes one call of this package:
+# on such a thread, then makes one call of this package with the reactor the
+# task hands it:
 #
 #   * `resolve` of a handle the scripted vault answers with 200: the task
 #     finishes with the secret's plaintext;
@@ -17,12 +18,22 @@
 #     managed-identity source: the task finishes with the minted token.
 #
 # Several tasks of each kind run on two workers at once.
+#
+# The HTTP stack under this package (http_client, azure_core's providers)
+# still takes a per-core `Reactor`, and a task of `WorkStealingRuntime` holds
+# none (a `StealableTask` may not hold one as a field), so each step builds
+# the reactor it hands in. A reactor is not a runtime: building one is not
+# refused on a worker thread. The calls name `WorkStealingRuntime` as their
+# runtime type, whose `Sink` that reactor has.
 # =============================================================================
 
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal
 
 from containers.slab import Slab
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.nested_runtime import thread_drives_runtime
 from async_rt.work_stealing.runtime import (
     WorkStealingConfig,
@@ -118,27 +129,38 @@ def _mk_imds_token() -> ScriptedConnector:
 # The task.
 # -----------------------------------------------------------------------------
 
+# The runtime the tasks run on: the type the calls take as `RT`.
+comptime _RT = WorkStealingRuntime[_KvTask]
+
+
+def _task_reactor() raises -> Reactor[NoopSink]:
+    """The reactor a step hands to this package's calls (module header)."""
+    comptime if CompilationTarget.is_macos():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+    else:
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+
 
 def _resolve_on_worker(
-    mk: def () thin -> ScriptedConnector,
+    mk: def () thin -> ScriptedConnector, mut reactor: Reactor[NoopSink]
 ) raises -> String:
     var store = AzureKeyVaultStore[
         ScriptedConnector, StaticAzureTokenSource
     ].with_dial_host(mk, StaticAzureTokenSource(_TOKEN), _DIAL_HOST)
-    var value = store.resolve(_REF)
+    var value = store.resolve[_RT](_REF, reactor)
     return String(unsafe_from_utf8=value.revealed_bytes())
 
 
-def _sp_token_on_worker() raises -> String:
+def _sp_token_on_worker(mut reactor: Reactor[NoopSink]) raises -> String:
     var src = ServicePrincipalTokenSource[ScriptedConnector](
         _mk_sp_token, "tenant.example", "app-id", "app-secret"
     )
-    return src.access_token()
+    return src.access_token[_RT](reactor)
 
 
-def _mi_token_on_worker() raises -> String:
+def _mi_token_on_worker(mut reactor: Reactor[NoopSink]) raises -> String:
     var src = ManagedIdentityTokenSource[ScriptedConnector](_mk_imds_token)
-    return src.access_token()
+    return src.access_token[_RT](reactor)
 
 
 struct _KvTask(StealableTask):
@@ -155,13 +177,14 @@ struct _KvTask(StealableTask):
         if not thread_drives_runtime():
             return TaskStep[String].error(_NOT_ON_A_WORKER)
         try:
+            var reactor = _task_reactor()
             if self.kind == _RESOLVE:
-                return TaskStep[String].done(_resolve_on_worker(_mk_ok))
+                return TaskStep[String].done(_resolve_on_worker(_mk_ok, reactor))
             if self.kind == _RESOLVE_404:
-                return TaskStep[String].done(_resolve_on_worker(_mk_404))
+                return TaskStep[String].done(_resolve_on_worker(_mk_404, reactor))
             if self.kind == _SP_TOKEN:
-                return TaskStep[String].done(_sp_token_on_worker())
-            return TaskStep[String].done(_mi_token_on_worker())
+                return TaskStep[String].done(_sp_token_on_worker(reactor))
+            return TaskStep[String].done(_mi_token_on_worker(reactor))
         except e:
             return TaskStep[String].error(String(e))
 
