@@ -17,6 +17,8 @@
 #                 losing a repeated value or reordering them.
 #   case          a lookup by `Authorization` missing `authorization`.
 #   absent        an absent name answering a value or a stale entry.
+#   empty, -bin   a field with an empty value read as absent; a `-bin`
+#                 value decoded or altered on its way to the handler.
 #   unpadded      the details value written padded, or with the url-safe
 #                 alphabet (`-_` in place of `+/`), or not base64 at all;
 #                 each base64 tail (no padding, one `=`, two `==`) is
@@ -240,6 +242,20 @@ def test_metadata_absent_name_and_empty_metadata() raises:
     only_pseudo.append(_h(":method", "POST"))
     only_pseudo.append(_h(":path", "/a.B/C"))
     assert_equal(len(GrpcMetadata.from_request_headers(only_pseudo)), 0)
+
+
+def test_metadata_empty_value_and_bin_field_read_as_sent() raises:
+    """A field sent with an empty value is present (Some("")), not absent;
+    a `-bin` field's value is the client's base64 text, not decoded."""
+    var hs = List[HpackHeader]()
+    hs.append(_h(":path", "/a.B/C"))
+    hs.append(_h("x-empty", ""))
+    hs.append(_h("trace-bin", "AAEC"))
+    var md = GrpcMetadata.from_request_headers(hs)
+    assert_equal(len(md), 2)
+    assert_true(Bool(md.get("x-empty")), "an empty value is still a field")
+    assert_equal(md.get("x-empty").value(), "")
+    assert_equal(md.get("trace-bin").value(), "AAEC")
 
 
 def test_metadata_copy_is_independent_of_its_source() raises:

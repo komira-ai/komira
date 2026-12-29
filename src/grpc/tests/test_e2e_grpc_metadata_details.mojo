@@ -13,8 +13,10 @@
 #
 # On the other thread komira's own client drives it: `GrpcClient` for the
 # calls it can make, and a plain `HttpClient` where the test must read the
-# trailer block itself (the `GrpcClient` does not expose it). The trailer's
-# details value is decoded with the client's `base64_decode_standard`.
+# trailer block itself (the `GrpcClient` does not expose it, and its error
+# carries the status code and message only, not the details). The trailer's
+# details value is decoded with the grpc package's `base64_decode_standard`,
+# the decoder its `-bin` metadata goes through.
 #
 # The legs, all against ONE server:
 #   A. unary: `GrpcClient.unary_call` sends `authorization` through
