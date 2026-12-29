@@ -43,7 +43,7 @@ export interface Addon extends ArrowAddon {
   /**
    * On the session's thread, as one call: seals `credential` (komira_credential_add,
    * _set for each field, _seal) unless it is null, binds `source`, the
-   * WireBoundSource bytes (komira_add_sql_binding), then komira_bound_source
+   * WireBoundSource bytes (komira_bind_source), then komira_bound_source
    * (ABI 1.15) of `name`: the `WireParquetSource` bytes a scan names what it
    * bound by. The Promise rejects with the status of the first call that failed.
    */

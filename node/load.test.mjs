@@ -126,6 +126,13 @@ test('a library whose minor promises komira_plan_stream_run (1.12) and lacks it 
   });
 });
 
+test('a library whose minor promises komira_bind_source (1.14) and lacks it names the missing symbol', () => {
+  assert.throws(() => addon.load(fake('libkomira_fake_v1_14_no_bind.so')), {
+    code: 'KOMIRA_MISSING_SYMBOL',
+    message: 'libkomira has no symbol komira_bind_source',
+  });
+});
+
 test('a library whose minor promises komira_bound_source (1.15) and lacks it names the missing symbol', () => {
   assert.throws(() => addon.load(fake('libkomira_fake_v1_15_no_bound.so')), {
     code: 'KOMIRA_MISSING_SYMBOL',
