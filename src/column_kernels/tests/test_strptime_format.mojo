@@ -7,13 +7,12 @@
 # grammar: the value, or the outcome class and the exact message.
 # =============================================================================
 
-from std.testing import TestSuite, assert_equal, assert_false, assert_true
+from std.testing import TestSuite, assert_equal, assert_true
 
 from arrow.string_array import StringArray
 
-from column_kernels.temporal_parse import TP_FORMAT, TP_INFINITE, TP_OK, TP_RANGE
+from column_kernels.temporal_parse import TP_FORMAT, TP_INFINITE, TP_OK
 from column_kernels.strptime_format import (
-    StrptimeFormat,
     compile_strptime_format,
     strptime_column,
     strptime_error,

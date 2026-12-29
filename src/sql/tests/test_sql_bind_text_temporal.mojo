@@ -12,7 +12,7 @@
 # NULL TIMESTAMP as in DuckDB.
 # =============================================================================
 
-from std.testing import TestSuite, assert_equal, assert_false, assert_true
+from std.testing import TestSuite, assert_equal, assert_true
 
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, Schema, SchemaBuilder
@@ -140,9 +140,10 @@ def test_non_text_operands_are_refused_by_name() raises:
     )
 
 
-def test_other_temporal_targets_and_numeric_try_cast_keep_their_refusals() raises:
+def test_other_temporal_targets_keep_their_refusals_and_numeric_try_cast_binds() raises:
     """TIMESTAMP_NS / TIMESTAMPTZ / TIME from text are not served and keep
-    the target table's refusal; TRY_CAST to a number is still refused."""
+    the target table's refusal; TRY_CAST of text to a number still binds to
+    its NULL-on-failure cast, untouched by the temporal arm."""
     for ty in [String("TIMESTAMP_NS"), String("TIMESTAMPTZ"), String("TIME")]:
         assert_true(
             _err("SELECT CAST(s AS " + ty + ") FROM t").startswith(
@@ -151,11 +152,7 @@ def test_other_temporal_targets_and_numeric_try_cast_keep_their_refusals() raise
             ),
             ty,
         )
-    assert_true(
-        _err("SELECT TRY_CAST(s AS BIGINT) FROM t").startswith(
-            "SQL not supported: TRY_CAST. Its contract"
-        )
-    )
+    _assert_text_cast("SELECT TRY_CAST(s AS BIGINT) FROM t", ArrowType.INT64, True)
 
 
 def test_strptime_binds_its_opcode_typed_timestamp() raises:

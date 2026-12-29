@@ -2,39 +2,31 @@
 # temporal_parse — text -> DATE32 / TIMESTAMP_US, the way DuckDB parses it
 # =============================================================================
 #
-# Three parsers, each a port of the DuckDB v1.5 routine named beside it:
+# Two parsers, each a port of the DuckDB v1.5 routine named beside it:
 #
 #   parse_date_text        CAST(<text> AS DATE)       Date::TryConvertDate
 #   parse_timestamp_text   CAST(<text> AS TIMESTAMP)  Timestamp::TryConvertTimestamp
-#   strptime_parse         strptime / try_strptime    StrpTimeFormat::Parse
 #
-# and the column orchestrators the evaluator calls:
+# the strict error texts, DuckDB's word for word (`date_cast_error`,
+# `timestamp_cast_error`), and the column functions the evaluator calls:
 #
 #   cast_string_to_date32(sa, try_mode)        -> PrimitiveArray[int32]  (days)
 #   cast_string_to_timestamp_us(sa, try_mode)  -> PrimitiveArray[int64]  (micros)
-#   strptime_column(sa, fmt, try_mode)         -> PrimitiveArray[int64]  (micros)
 #
 # Null in -> null out. Strict mode raises DuckDB's own message for the first
-# row that does not parse; try mode (TRY_CAST, try_strptime) answers NULL for
-# that row instead.
+# row that does not parse; try mode (TRY_CAST) answers NULL for that row
+# instead. The outcome codes (`TP_*`) and the civil-calendar helpers here are
+# also what `strptime_format.mojo` builds on.
 #
 # References (the behaviour each rule below reproduces):
 #   https://duckdb.org/docs/stable/sql/expressions/cast.html
 #   https://duckdb.org/docs/stable/sql/data_types/date.html
 #   https://duckdb.org/docs/stable/sql/data_types/timestamp.html
-#   https://duckdb.org/docs/stable/sql/functions/dateformat.html
 #
 # What DuckDB answers that an Arrow column cannot hold is refused by name in
 # both modes: the special values `infinity` / `-infinity` (an infinite date or
 # timestamp). Answering NULL for them under TRY would be a wrong answer that
 # looks like TRY's own output.
-#
-# The strptime directives served are the ones whose DuckDB result is a plain
-# TIMESTAMP and that this file reproduces exactly: %Y %y %-y %m %-m %d %-d %b
-# %h %B %a %A %H %-H %I %-I %p %M %-M %S %-S %f %g %j %-j %c %x %X %T %%.
-# Refused by name: %z and %Z (DuckDB returns TIMESTAMP WITH TIME ZONE for
-# them), %n (DuckDB returns TIMESTAMP_NS), and the week-based %G %V %u %U %W
-# %w. Any other directive is DuckDB's own "Unrecognized format" error.
 #
 # Encapsulation: `Span[UInt8, _]` in, values out; no pointers.
 # =============================================================================

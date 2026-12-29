@@ -345,6 +345,10 @@ def strptime_parse(
     try_strptime answers the format's default fields (its
     conversion reads the parsed fields and not the special value)."""
     var size = len(b)
+    # Every error position is counted from the first character after the
+    # leading spaces, as DuckDB's (`StrpTimeFormat::Parse` advances `data`
+    # past them and starts `pos` at 0), and the caret is printed under the
+    # whole text (`FormatStrpTimeError`: `string(position, ' ') + "^"`).
     var off = 0
     while off < size and _is_space(b[off]):
         off += 1
@@ -404,6 +408,8 @@ def strptime_parse(
                 while l < len(lit) and _is_space(lit[l]):
                     l += 1
                 continue
+            # One past the character that differs, as DuckDB's: it compares
+            # `data[pos++] != literal[l++]` and then sets `error_position = pos`.
             if pos >= size or b[pos] != lit[l]:
                 return _fail(
                     "Literal does not match, expected " + f.literals[i], pos + 1 - off

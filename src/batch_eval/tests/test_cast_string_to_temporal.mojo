@@ -16,7 +16,7 @@
 # Expected values are DuckDB v1.5's answers for the same text.
 # =============================================================================
 
-from std.testing import TestSuite, assert_equal, assert_false, assert_true
+from std.testing import TestSuite, assert_equal, assert_true
 
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
