@@ -181,7 +181,7 @@ A recorded answer is one record per query (`format_reference`, `parse_references
 
 ## Declared column types
 
-Both engines state a declared type for every result column, in one vocabulary, and the comparison fails by name when they differ. A DECIMAL(38,2) against a DECIMAL(38,4), or a BIGINT against a DECIMAL(18,0), is a different result even when every value is equal, because the rule is the same result as DuckDB for the same SQL. DuckDB's side is the `column_type` of `DESCRIBE <query>`; komira's side is the Arrow type of the result batches (`bench_runner`, `convert.mojo`). Equal means the same vocabulary entry:
+Both engines state a declared type for every result column, in one vocabulary, and the comparison fails by name when they differ. A DECIMAL(38,2) against a DECIMAL(38,4), or a BIGINT against a DECIMAL(18,0), is a different result even when every value is equal, because the rule is the same result as DuckDB for the same SQL. DuckDB's side is the `column_type` of `DESCRIBE <query>`; komira's side is the Arrow type of the result batches (`src/sql_shell/bench_runner`, `convert.mojo`). Equal means the same vocabulary entry:
 
 | vocabulary entry | DuckDB `DESCRIBE` name | Arrow type that equals it |
 |---|---|---|

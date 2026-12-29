@@ -10,10 +10,9 @@
 # the first its clean-up found: a store that cannot be emptied fails.
 # =============================================================================
 
-from objectstore.refined_store import RefinedStore
 from objectstore.types import ObjectMeta
 
-from .calls import LIST_ALL_KEYS, PAGE_BOUND, listed, remove, walk
+from .calls import ConformingStore, LIST_ALL_KEYS, PAGE_BOUND, listed, remove, walk
 from .cases_list import list_case, pages_case
 from .cases_race import create_race
 from .cases_read import delete_case, head_case, range_case
@@ -38,7 +37,7 @@ from .violation import (
 )
 
 
-def check_case[S: RefinedStore](
+def check_case[S: ConformingStore](
     case_id: UInt8, store: S, prefix: String, identical: IdenticalPut
 ) raises Violation:
     """Run case `case_id` against `store` under `prefix`, which should hold nothing,
@@ -73,7 +72,7 @@ def check_case[S: RefinedStore](
         )
 
 
-def clean[S: RefinedStore](case_id: UInt8, store: S, prefix: String) raises Violation:
+def clean[S: ConformingStore](case_id: UInt8, store: S, prefix: String) raises Violation:
     """Delete every key under `prefix`; the prefix must then list nothing."""
     var left = walk(case_id, store, prefix, LIST_ALL_KEYS, PAGE_BOUND)
     for i in range(len(left)):
@@ -81,7 +80,7 @@ def clean[S: RefinedStore](case_id: UInt8, store: S, prefix: String) raises Viol
     listed(case_id, store, prefix, List[ObjectMeta]())
 
 
-def run_suite[S: RefinedStore](store: S, root: String, identical: IdenticalPut) -> Report:
+def run_suite[S: ConformingStore](store: S, root: String, identical: IdenticalPut) -> Report:
     """Run every case against `store`, each under `<root><case>/`, clean up
     after each, and report what each found (module header). `identical` is
     what the store answers to a create of the bytes a key holds."""

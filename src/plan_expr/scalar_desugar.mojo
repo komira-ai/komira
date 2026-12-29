@@ -374,8 +374,9 @@ def year_derived_of(which: UInt8, var child: Expr) -> Expr:
         #
         # ⚠ THE TYPED NULL LITERAL HERE IS INT64 BECAUSE THE BRANCHES ARE.
         # A string-valued CASE takes `ScalarValue.null_string()` instead
-        # (`concat_null_propagating` above); `dayname`/`monthname` are still
-        # unbound, and that shape is the one they would use.
+        # (`concat_null_propagating` above). (`dayname`/`monthname` do not
+        # need it: they are EXTRACT units whose kernel carries the input's
+        # validity.)
         var ecases = List[WhenCaseData]()
         ecases.append(
             WhenCaseData(

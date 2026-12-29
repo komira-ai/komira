@@ -26,14 +26,13 @@
 # credential, as before. A directory bucket lists keys in no particular
 # order (`list`).
 #
-# The parameters: `C` the http_core connector (TCP, TLS, or a
-# scripted one in tests), `T` the credential source (aws_core's
-# `AwsCredsSource`: a static one, the default chain, or the shared
-# refreshing chain a cloned client needs, `SharedCredsSource`), `K` the
-# signing clock (`AwsClock`: the system clock, a fixed one in tests). A store holds ONE
-# transport over one connector, so its requests share a kept-alive
-# connection, and it is not shared between threads: a second thread takes
-# its own store (S3ConditionalStore.clone).
+# The parameters: `C` the http_core connector (TCP, TLS, a scripted one in tests; with
+# `S3Config.ca_file`, TLS trusting it over `C`, trust.mojo), `T` the credential source (aws_core's
+# `AwsCredsSource`: a static one, the default chain, or the shared refreshing chain a cloned
+# client needs, `SharedCredsSource`), `K` the signing clock (`AwsClock`: the system clock, a
+# fixed one in tests). A store holds ONE transport over one connector, so its requests share a
+# kept-alive connection, and it is not shared between threads: a second thread takes its own
+# store (S3ConditionalStore.clone).
 #
 # Each request runs aws_core's retry loop under `S3Config.retry`,
 # paying for each retry from the store's own `AwsRetryQuota` (botocore's
@@ -129,6 +128,7 @@ from byte_buffer.byte_view import ByteView
 from http_client.client import HttpClientConfig
 from http_core.transport.io_stream import Connector
 from objectstore.coalesce import CoalescePlan, CoalescedRange, plan_coalesce
+from objectstore.user_metadata import UserMetadata
 from objectstore.types import (
     CoalescePolicy,
     ListResult,
@@ -147,6 +147,7 @@ from .ranges import (
     s3_parse_content_range,
     s3_suffix_range_header,
 )
+from .s3_metadata import s3_metadata_field, s3_user_metadata
 from .s3express import (
     S3EXPRESS_CREATE_SESSION_URI,
     S3ExpressSession,
@@ -156,6 +157,7 @@ from .s3express import (
     s3express_session_expired,
     s3express_session_from_xml,
 )
+from .trust import _S3Dial
 from .url_decode import s3_url_decode
 
 
@@ -248,7 +250,7 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
     # S3's endpoint ruleset, loaded once, and what this store asks of it.
     var _rules: EndpointRuleSet
     var _endpoint_config: S3EndpointConfig
-    var _transport: AwsConnectorTransport[Self.C]
+    var _transport: AwsConnectorTransport[_S3Dial[Self.C]]
     var _clock: Self.K
     # The retry quota every request of this store spends from.
     var _retry_quota: AwsRetryQuota
@@ -270,8 +272,8 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
         default). S3's endpoint ruleset is loaded once, here. `sessions`
         holds the S3 Express sessions of directory buckets: a copy of the
         handle another store holds shares that store's sessions."""
-        self._transport = AwsConnectorTransport[Self.C](
-            http_config, mk_connector()
+        self._transport = AwsConnectorTransport[_S3Dial[Self.C]](
+            http_config, _S3Dial[Self.C](config, mk_connector())
         )
         self._creds = creds^
         self._rules = aws_s3_endpoint_rules()
@@ -369,6 +371,20 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
             s3express_session=s3express_session,
         )
 
+    def stream_signing(
+        mut self, bucket: String, resolved: ResolvedEndpoint
+    ) raises -> Tuple[AwsSigningTarget, AwsCredential]:
+        """Where `resolved` sends a request of `bucket`, and the credential
+        `_send` signs it with (a directory bucket's session, made now if the
+        cache holds none), for a send on another transport (stream.mojo)."""
+        var target = aws_signing_target(
+            resolved, self._config.region, String(S3_SERVICE), allow_s3express_session=True
+        )
+        var cred = self._creds.credentials()
+        if target.s3express_session:
+            cred = self._s3express_session(bucket, cred)
+        return (target^, cred^)
+
     def _s3express_session(
         mut self, bucket: String, account: AwsCredential
     ) raises -> AwsCredential:
@@ -415,9 +431,8 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
     # ---- metadata -----------------------------------------------------------
 
     def head(mut self, bucket: String, key: String) raises -> ObjectMeta:
-        """HeadObject: the size, the ETag (also the CAS handle in
-        `version`) and the last-modified time. An absent key raises
-        NOT_FOUND (S3 sends no body, so the code is "404")."""
+        """HeadObject: the size, the ETag (also the CAS handle in `version`), the last-modified
+        time and the user metadata. An absent key raises NOT_FOUND (S3 sends no body: "404")."""
         var input = S3HeadObjectRequest(bucket, key)
         var res = self._send(
             bucket,
@@ -428,13 +443,9 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
             raise self._fail("HeadObject", bucket, key, res)
         var out = parse_head_object_response(res^.into_response())
         var etag = out.e_tag.value().copy() if out.e_tag else String("")
-        return ObjectMeta(
-            location=key,
-            size=out.content_length.value() if out.content_length else Int64(-1),
-            etag=etag.copy(),
-            last_modified_unix_ms=_unix_ms(out.last_modified),
-            version=etag^,
-        )
+        var size = out.content_length.value() if out.content_length else Int64(-1)
+        var user_metadata = s3_user_metadata(out.metadata)
+        return ObjectMeta(key, size, etag.copy(), _unix_ms(out.last_modified), etag^, user_metadata)
 
     # ---- reads -------------------------------------------------------------
 
@@ -462,9 +473,9 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
             raise self._fail("GetObject", bucket, key, res)
         return res^
 
-    def get(mut self, bucket: String, key: String) raises -> List[UInt8]:
-        """GetObject without a Range: the whole object."""
-        var out = parse_get_object_response(self._get(bucket, key, String("")).into_response())
+    def get(mut self, bucket: String, key: String, if_match: String = "") raises -> List[UInt8]:
+        """The whole object; with `if_match`, only if its ETag is that (412: PRECONDITION)."""
+        var out = parse_get_object_response(self._get(bucket, key, String(""), if_match).into_response())
         if not out.body:
             return List[UInt8]()
         return out.body.take()
@@ -875,11 +886,13 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
 
     # ---- multipart -----------------------------------------------------------
 
-    def create_multipart_upload(mut self, bucket: String, key: String) raises -> String:
-        """CreateMultipartUpload: the UploadId every later part, the
-        completion and the abort name. An upload once created costs storage
-        until it is completed or aborted."""
+    def create_multipart_upload(
+        mut self, bucket: String, key: String, metadata: UserMetadata = UserMetadata()
+    ) raises -> String:
+        """CreateMultipartUpload of an object with the user `metadata`: the UploadId every later
+        part, the completion and the abort name. It costs storage until completed or aborted."""
         var input = S3CreateMultipartUploadRequest(bucket, key)
+        input.metadata = s3_metadata_field(metadata)
         var res = self._send(
             bucket,
             build_create_multipart_upload_request(input),

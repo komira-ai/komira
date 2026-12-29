@@ -22,7 +22,7 @@ rows are compared with the rows worked out by hand:
 - the notebook display: a frame's is its names over their types (also for a
   file removed after the read), and a sorted frame's Result shows its six
   rows with NULLs and stays unread, so `to_arrow` reads them all after;
-- read_csv (`sep`, `header`) and read_json (lines=True and lines=False, a
+- read_csv (`sep`, `header`, `skiprows`) and read_json (lines=True and lines=False, a
   nested object as a struct column, flattened with `s.struct.field` and
   polars' `struct.field` and `unnest`), and a CSV read with no header, whose
   columns are column0, column1, ... as DuckDB names them;
@@ -31,6 +31,9 @@ rows are compared with the rows worked out by hand:
   KomiraError "the session is closed" at each reader and at the terminal of a
   frame made before the close; the readers without `session=` share the
   process's default session; a Series of another frame is refused in a verb;
+  bytes that are not a plan envelope reach the engine, which refuses them
+  with status -3 and its `decode: ` last error (not a protobuf DecodeError
+  raised before the call);
 - an ABI 1.7 stand-in (in a new interpreter) refuses the plan door, and
   `Session.register` of Arrow data (ABI 1.9), with the message that names the
   call, the version it needs and the library; the refused registration has
@@ -106,6 +109,7 @@ PEOPLE = [
     {"id": 3, "name": "cy", "score": None},
 ]
 CSV_TEXT = "id,name,score\n1,ann,10.5\n2,,20\n3,cy,\n"
+NOTED_TEXT = "exported by hand\n" + CSV_TEXT
 PIPE_TEXT = "id|name|score\n1|ann|10.5\n2||20\n3|cy|\n"
 JSONL_TEXT = (
     '{"id":1,"name":"ann","score":10.5}\n'
@@ -168,6 +172,7 @@ def write_files(work):
     for key, name, text in (
         ("csv", "people.csv", CSV_TEXT),
         ("pipe", "people_pipe.csv", PIPE_TEXT),
+        ("noted", "people_noted.csv", NOTED_TEXT),
         ("jsonl", "events.jsonl", JSONL_TEXT),
     ):
         out[key] = os.path.join(work, name)
@@ -810,6 +815,34 @@ def test_read_csv(lib_dir):
         assert p.csv in df.explain()
 
 
+def test_read_csv_skiprows_reads_the_rows_after_the_note_line(lib_dir):
+    """`skiprows=1` drops the note line above the header: the same columns, types and rows as the file without it."""
+    with workspace() as (s, p):
+        df = komira.read_csv(p.noted, skiprows=1, session=s)
+        assert df.columns == ["id", "name", "score"], df.columns
+        assert df.dtypes["id"] == "int64" and df.dtypes["score"] == "float64", df.dtypes
+        got = text_rows(df)
+        assert got is None or got == PEOPLE, got
+        got = text_rows(df[df["id"] >= 2])
+        assert got is None or got == PEOPLE[1:], got
+        # None and 0 skip nothing.
+        for skiprows in (None, 0):
+            df = komira.read_csv(p.csv, skiprows=skiprows, session=s)
+            assert df.columns == ["id", "name", "score"], df.columns
+
+
+def test_read_csv_skiprows_past_the_last_line_is_refused_by_the_engine(lib_dir):
+    """A skip that leaves no line of the file raises at the reader with the engine's named error."""
+    with workspace() as (s, p):
+        e = raised(lambda: komira.read_csv(p.csv, skiprows=4, session=s))
+        assert isinstance(e, KomiraError) and e.status == -3, repr(e)
+        want = (
+            "CSV_SKIP_PAST_END: skip=4 skips every line of the file, which has 4 lines; "
+            "no header or record is left to read"
+        )
+        assert str(e) == want, str(e)
+
+
 def test_read_csv_without_header_names_columns_column0_column1(lib_dir):
     """`header=None`: every line is a row and the columns are column0,
     column1, ... as DuckDB names them, with their inferred types; a header
@@ -1133,6 +1166,19 @@ def test_series_of_another_frame_refused(lib_dir):
             assert [r["v"] for r in got] == [2, 3, 4, 5, 6, 7], got
 
 
+def test_malformed_plan_refused_by_the_engine(lib_dir):
+    """Bytes that are not a plan envelope reach the engine, which refuses them with its last error, not a DecodeError."""
+    with workspace() as (s, p):
+        native = _native.load()
+        for plan in (b"plan", b"\xff"):
+            e = raised(lambda: s._plan_stream(plan))
+            assert isinstance(e, KomiraError) and e.status == -3, (plan, repr(e))
+            assert str(e) == native.last_error(s._ctx) and str(e).startswith("decode: "), (plan, str(e))
+            assert s._udf.root is None, (plan, s._udf.root)
+        # The session still answers.
+        assert by_id(rows_of(komira.read_parquet(p.parquet, session=s))) == ROWS
+
+
 def test_stand_in_refuses_plan_stream(lib_dir):
     """On an ABI 1.7 library the plan door and register refuse with the version message, and nothing else is refused."""
     assert child("stand_in", lib_dir) == "stand-in: done\n"
@@ -1161,6 +1207,8 @@ TESTS = [
     test_notebook_display,
     test_explain,
     test_read_csv,
+    test_read_csv_skiprows_reads_the_rows_after_the_note_line,
+    test_read_csv_skiprows_past_the_last_line_is_refused_by_the_engine,
     test_read_csv_without_header_names_columns_column0_column1,
     test_read_json,
     test_read_json_array_file_equals_the_lines_file,
@@ -1174,6 +1222,7 @@ TESTS = [
     test_closed_session,
     test_default_session,
     test_series_of_another_frame_refused,
+    test_malformed_plan_refused_by_the_engine,
     test_stand_in_refuses_plan_stream,
 ]
 

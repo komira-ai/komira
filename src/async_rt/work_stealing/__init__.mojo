@@ -4,6 +4,9 @@
 # docs/design/work_stealing_runtime.md builds the runtime in steps. This
 # package holds what has landed:
 #
+#   blocking_pool the blocking pool: its fixed threads, its bounded queue
+#                 (`BlockingQueueFullError`), `BlockingPool.spawn_blocking`
+#                 and the `BlockingCall` a job's result comes through
 #   global_queue  the global queue: a list linked through the task cells,
 #                 under a lock, with an atomic length
 #   idle          parking and waking the workers: the searching and unparked
@@ -16,11 +19,14 @@
 #                 join, cancel, shutdown, and the `Runtime` conformance
 #   shared_reactor the shared reactor: one epoll set (kqueue), the
 #                 registration table (`Registration`,
-#                 `RegistrationLimitError`) and the driver
+#                 `RegistrationLimitError`, the completion entries), the
+#                 timer wheel and the driver
 #   step_io       what a worker hands to each step: the cooperative budget
 #                 and the task's waiter token
 #   task_slots    the live tasks by waiter token
 #   task_state  the task state word and its transitions
+#   timers      timers on the shared reactor's timer wheel (`Timer`) and the
+#               driver's turn
 #   worker      the worker loop, its turns at the driver, and the worker
 #               threads
 #   task_cell   the task cell, its references (`TaskRef`, `Notified`) and the

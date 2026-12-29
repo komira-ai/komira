@@ -940,7 +940,8 @@ struct _Parser(Movable):
         anywhere in this engine. ASOF has a NODE — `PLAN_ASOF_JOIN`, a LEFT
         as-of join (`LogicalPlan.asof_join`) that `run_plan` lowers
         (`lowering.cut_asof`) and runs over CSV and Parquet leaves, held to
-        DuckDB's ASOF LEFT JOIN by `sdk_exec`'s `test_run_plan_asof` — and
+        DuckDB's ASOF LEFT JOIN by `test_run_plan_asof`
+        (`komira_engine_linked_conformance`) — and
         no SQL LOWERING (ON -> equi-keys + one inequality -> strategy; an
         INNER `ASOF JOIN` -> the LEFT node plus a matched-row filter). The
         message names the node and the missing lowering and claims nothing
@@ -1115,7 +1116,7 @@ struct _Parser(Movable):
             # `_refuse_option_for_kind`.
             #
             # ⛔ AN OPTION THE KIND DOES NOT READ MUST NOT PARSE CLEAN. A key in
-            # `_parse_tvf_options`' allowlist (`header`, `delim`/`sep`,
+            # `_parse_tvf_options`' allowlist (`header`, `delim`/`sep`, `skip`,
             # `quote`, `escape`, `parallel`, `compression`, `auto_detect`)
             # that is accepted for ANY kind is recorded on a `TvfOptions` the
             # avro or parquet binder never reads, so
@@ -1326,7 +1327,7 @@ struct _Parser(Movable):
         one of them:
 
           1. SEMANTIC — it changes what the result IS (`all_varchar`, `header`,
-             `delim`, `hive_partitioning`, and for `iceberg_scan`
+             `delim`, `skip`, `hive_partitioning`, and for `iceberg_scan`
              `allow_moved_paths` and `snapshot_from_id`). Recorded on `TvfOptions`; the binder honors it.
           2. NEUTRAL-BY-VALUE — it changes only HOW the engine gets there
              (`parallel`, `auto_detect=true`), or it restates something our
@@ -1484,6 +1485,32 @@ struct _Parser(Movable):
                 opts.snapshot_from_id = Optional[Int64](
                     self._small_int_tok("snapshot_from_id")
                 )
+                self._advance()
+            elif key == "skip":
+                if kind != TVF_CSV:
+                    self._refuse_option_for_kind(fname, key, kind, "read_csv")
+                if self._kind() == TK_MINUS:
+                    self._advance()  # '-'
+                    if self._kind() == TK_INT:
+                        var digits = String(self.tokens[self.pos].int_val)
+                        if self.tokens[self.pos].text.byte_length() > 0:
+                            digits = String(self.tokens[self.pos].text)
+                        raise Error(
+                            "SQL not supported: " + fname + " skip=-" + digits
+                            + " — skip is the number of lines to skip at the"
+                            + " start of the file and must be 0 or more"
+                            + " (DuckDB refuses a negative skip too)"
+                        )
+                    raise Error(
+                        "SQL syntax error: " + fname + " option 'skip' expects"
+                        + " a whole number of lines (0 or more)"
+                    )
+                if self._kind() != TK_INT:
+                    raise Error(
+                        "SQL syntax error: " + fname + " option 'skip' expects"
+                        + " a whole number of lines (0 or more)"
+                    )
+                opts.skip = Int(self._small_int_tok("skip"))
                 self._advance()
             elif key == "format":
                 if kind != TVF_JSON:

@@ -56,7 +56,7 @@ from byte_buffer.memory_region import MemoryRegion
 #
 #     var val_copy = value                    # local String
 #     var val_ptr = UnsafePointer[UInt8](     # raw pointer via unsafe_from_address
-#         unsafe_from_address=Int(val_copy.as_c_string_slice().unsafe_ptr())
+#         unsafe_from_address=Int(val_copy.as_c_string_span().ptr())
 #     )
 #
 # That pattern LAUNDERS THE LIFETIME: once the pointer goes through

@@ -282,7 +282,7 @@ coverage is the package's own: `:coverage` (line and branch counts per file), `:
 repository paths), `:coverage[branches]` (one lcov file per test, the branch records from the compiler's IR) and, when
 `coverage_floor.txt` (`lines NN.NN`, and `branches NN.NN` when the package has branches) sits beside the BUCK file,
 `:coverage_floor`, which is a minimum: the build fails when the line or the branch coverage falls below its figure; above it, it passes and prints a hint to raise
-the floor (the pull request check builds it). `coverage.yml` selects these packages as well as `mojo_library` targets, and feeds their reports and branch records to `covcheck`, which
+the floor (the pull request check builds it). `coverage.yml`, which runs after each merge, selects these packages as well as `mojo_library` targets, and feeds their reports and branch records to `covcheck`, which
 counts the library's sources only, for lines and for branches (the tests' own sources are in the reports and left out); a `branch` line of the
 package's `coverage_held` is checked against those branch records. `conda_package` takes the adopted library as it takes a
 `mojo_library`, so the conda packages of the libraries that depend on it still name it. The mopm package's `.conda` is
@@ -309,6 +309,40 @@ the sha256-pinned packages of the graph, so a run finds the pinned file and noth
 run check is not (it runs with no library path at all), and a package that pins nothing changes no command. The proof is `tests//negative/adopt_system_libs`: its positive targets are ordinary builds (a library's welded test, its kcov run `[coverage][tests]` and branch run `[coverage][branch]`, a `mojo_test` under `buck2 test`, and a `mojo_shared_lib` whose driver calls an export that opens the library; a `mojo_shared_lib`'s gate and coverage drivers are given the directories of its `deps` too), and the scenario `planted_red_builds_adopt_system_libs` asserts that the same dependent of a `:lib` that forgot its pins fails its welded test and its `mojo_test` with the loader's refusal, that a library naming the adopted label in `test_deps` only builds, and that its dependent then fails its own welded test (it gets no directories). A library two levels below the adopted label (`:consumer2`) is an ordinary green target: the directories travel through `deps` of `deps`. The kcov, branch and shared-library runs are not asserted red.
 
 A `mojo_library` whose code opens a shared library the build makes, rather than a pinned conda-forge one, names that library's directory in `lib_dirs` (`lib_dirs = ["//src/so:libkomira[mojo_host_dist]"]` in src/komira). The directories join the library's `MojoInfo.system_libs` ahead of those of its `deps`, so its welded tests, its README examples, its coverage and mutation runs, and those of every library or test that depends on it, get each as `--lib-dir`, as for the pinned files above. A compile is never given them.
+
+This is how a test consumes a `.so` the build makes: it opens the library by its file name through the loader when it runs (`OwnedDLHandle`), and its
+package names the directory in `lib_dirs`. The directory is an input of the run action alone. So the test waits for the library's gate, runs again
+when the library's bytes change, with no compile, and does not run when the library does not build or its gate fails
+(`tests//functional/lib_dirs`, held by the scenario [`lib_dirs_runs`](../selftest/lib_dirs_runs.zig)); and a change to a source of the library selects
+the test in the pull request's check ([`lib_dirs_cases.bxl`](../ci/lib_dirs_cases.bxl)). Linking a `.so` from `deps` is not supported (the end of
+[C-ABI shared libraries](#c-abi-shared-libraries)).
+
+Two graph checks hold a package that loads libkomira to that shape ([`libkomira_loads.zig`](../selftest/graph/libkomira_loads.zig)):
+
+- `//tools/build/selftest/graph:libkomira_engine_free`: a target whose runs are given a directory of libkomira (its own `lib_dirs`, or one its
+  `deps` or `test_deps` carry) links none of `//src/pipeline_exec`, `//src/sdk_exec` and `//src/so`; otherwise its tests compile the whole engine
+  again, which loading the library is there to avoid. The tests that may link it are named, each with its reason, in
+  [`libkomira_engine_allowed.tsv`](../selftest/graph/libkomira_engine_allowed.tsv); a row whose test links the engine no more is refused.
+- `//tools/build/selftest/graph:libkomira_no_cycle`: no target libkomira is built from depends on it, `test_deps` and every branch of a `select`
+  included. A test helper that a library of the engine names in `test_deps` therefore takes no `lib_dirs` on libkomira: that library's tests would
+  wait for the libkomira built from it.
+
+A release of libkomira runs those tests. They depend on the library, so building the wheel or an npm package does not run them:
+`pypi.yml` and `npm.yml` list them from the build graph and run the list, and a failing test stops the release. A package that names libkomira in
+`lib_dirs`, or depends on one that does, is on the list with nothing to edit
+([`libkomira_tests.bxl`](../../../release/libkomira_tests.bxl), held by the scenario
+[`libkomira_release_tests`](../selftest/libkomira_release_tests.zig)):
+
+```sh
+./buck2 bxl //release/libkomira_tests.bxl:labels > <file>
+./buck2 test --build-default-info @<file>
+```
+
+**The CPU level a test loads.** Plain `//src/so:libkomira` is the build for the platform row's own `target_cpu`
+([`table.bzl`](../platforms/table.bzl)): x86-64-v3 on linux x86_64, `apple-m1` on macOS arm64. A test that loads it exercises the Mojo code of that level and no other (the C archives in
+every link are built for the row's floor).
+On linux x86_64 it is not the floor: the floor is x86-64-v2, `//src/so:libkomira_x86_64_v2`, which a package installs at the plain path of its native directory
+([`../package/libkomira`](../package/libkomira/README.md)).
 
 ## Binaries and tests
 
@@ -909,7 +943,7 @@ built by the scenario
 load("@komira//tools/build/mojo:proto.bzl", "mojo_proto_library")
 ```
 
-`mojo_proto_library(name, srcs, deps, proto_deps, import_prefix, strip_import_prefix, bundle_proto_deps, module_names, messages_only, test_srcs)`
+`mojo_proto_library(name, srcs, deps, proto_deps, import_prefix, strip_import_prefix, bundle_proto_deps, module_names, messages_only, one_declaration_per_file, test_srcs)`
 runs protoc with the `protoc-gen-mojo` plugin over `srcs` (`.proto` files)
 and precompiles the generated directory, one `<stem>.mojo` per `.proto` plus
 an `__init__.mojo`, into `<name>.mojoc`.
@@ -924,6 +958,9 @@ an `__init__.mojo`, into `<name>.mojoc`.
   `strip_import_prefix = "proto"` the file above is imported as
   `agent/v1/host.proto`. A source that does not lie under the prefix is
   refused at analysis, naming the file and the prefix.
+- **`one_declaration_per_file`**: each module is written as a facade and two
+  files per declaration, so that changes of different declarations merge ("Generated
+  files under 1000 lines" below). Only for a library with that need.
 - **`module_names`** (import path -> module): the module a generated file is
   written as, in place of its basename's stem. The generated package is flat,
   so two files with one basename (`agent/v1/maintenance.proto` and
@@ -1185,6 +1222,34 @@ itself, a top-level statement that is neither an import nor a declaration,
 a name declared twice, and a module whose facade would reach the limit (about
 four thousand names).
 
+**One file per declaration.** The split by size moves declarations between
+files, and every header holds the sha256 of its input, so any two changes of
+one `.proto` conflict in the committed files, and in a mopm package's lock,
+which holds a line with the sha256 of each. A library whose `.proto` files
+several changes edit at once sets `one_declaration_per_file = True`
+(`src/plan_proto`). Every module of it, whatever its size, is then written by
+`split_by_declaration`
+([`proto-codegen/src/split/by_declaration.rs`](../proto-codegen/src/split/by_declaration.rs)):
+
+| file | holds | changes when |
+|---|---|---|
+| `<stem>.mojo` | the documentation, and a star import of the first `_next` file | the first declaration, in the order of the `_decl` paths, does |
+| `_parts/<stem>__<Name>_decl.mojo` | the declaration `<Name>` and the imports it uses | that declaration does |
+| `_parts/<stem>__<Name>_next.mojo` | a re-export of `<Name>` and a star import of the next `_next` file | the declaration after it is added or removed |
+
+The headers name the inputs without a digest: `<name>_fresh` compares the bytes
+of the files and never read it. The `_next` files also stand between the lock
+lines of two declarations' `_decl` files, since git treats neighbouring lines as
+one place (not for a lowercase nested name such as `X_e`, whose files sort
+between the two of `X`). What still conflicts is two changes of one declaration,
+and a declaration added directly before or after one that the other change adds
+or edits.
+`tests//functional/plan_proto_merge:merge` holds this with git over the files of
+`src/plan_proto`. The rule refuses a declaration whose name starts with `_`,
+which a star import leaves out, and two names that differ only in case, whose
+files are one file where file names ignore case. Every import from `<stem>` names what it
+named before.
+
 `_parts/` is in every generated package, split or not, because the rules
 name a library's sources before the generator has run: its `__init__.mojo`
 is written by the generation action (`proto_gen`, `aws_act`), which also
@@ -1307,7 +1372,9 @@ generated entry file and no `komira_main`; that is `mojo_binary[shared]`.
 - **`[dist]`** (Linux x86_64 and macOS arm64). On Linux: `[runnable]` without the C++ runtime (`libstdc++.so.6` and `libgcc_s.so.1`, `HOST_CXX_RUNTIME` in [shared_lib.bzl](shared_lib.bzl)): the library, its `native_owners` closure and the three Mojo runtime libraries in `lib/`, taken from the toolchain's `mojo_runtime`, the pinned download that compiled the library. On macOS arm64 it is `libkomira.dylib` (install name `@rpath/libkomira.dylib`, run path `@loader_path/lib`) and, in `lib/`, the three Mojo runtime libraries of the darwin row (`libAsyncRTRuntimeGlobals.dylib`, `libKGENCompilerRTShared.dylib`, `libMSupportGlobals.dylib`) and the closure of each `native_owners` library (`libkomira` has none: its C archives are linked in on both platforms), with no C++ runtime (libc++ and libSystem are the system's). It is the directory a language package carries as it is (the Python wheel copies it to `komira/_lib/`, on Linux and macOS arm64, [python/BUCK](../../../python/BUCK)); a host provides the C++ runtime, as it provides glibc. On Linux, `[runnable]` keeps the C++ runtime because a build worker has none. `komira//tools/build/package/libkomira:libkomira_dist_load` copies it elsewhere and loads it from a C caller with no library path.
 - **`[mojo_host_dist]`** (Linux x86_64 and macOS arm64): `[dist]` without the Mojo runtime libraries. On Linux, the library and its `native_owners` closure in `lib/`; on macOS arm64, the same (none for `libkomira`, which is one file on both platforms). It is the directory a package for a Mojo program carries: the program has the runtime of the same pin loaded already, and the loader binds the library's runtime entries to the loaded images. `src/komira` runs its welded tests and README examples against `//src/so:libkomira[mojo_host_dist]` (`lib_dirs`, below).
 - **`native_owners`** names `native_shared_library` targets (a library's own shared library, [`../native`](../native/README.md)), linked ahead of the C archives of the closure: the `.so` is NEEDED on each owner's SONAME and the owner's names are bound there instead of to a static copy. The gate stages each owner and what it needs in `lib/` beside the library (the run path `$ORIGIN/lib` finds them). On macOS arm64 the link line is the same: ld64 records each owner by its install name (`@rpath/libkomira_<library>_native.1.dylib`) as an `LC_LOAD_DYLIB`, binds the owner's names to it through the two-level namespace, and the library's run path `@loader_path/lib` finds the staged copy; an owner that needs another finds it beside itself (`@loader_path`). No codesign step is needed: ld64 signs an arm64 output ad hoc (`linker-signed`) as it writes it, and nothing rewrites the file afterwards, so every copy keeps a valid signature. The archives stay on the link line, so a name the owner does not export is still embedded silently; [`examples/shared_lib_native`](../examples/shared_lib_native/README.md) measures it, its driver (`call_driver.mojo`) opens the owner's SONAME and checks that the library's own dynamic symbol table leaves the owner's names undefined (on macOS, that each is undefined and bound to the owner's install name, and that the library carries `LC_CODE_SIGNATURE`). `tests//negative/shared_lib:owner_embedded` is the same library without the attribute with a smaller driver (`owner_embedded_driver.mojo`) that only opens the owner's SONAME, so it is red on the missing NEEDED edge and does not read the symbol table; `tests//negative/shared_lib:owner_embedded_bound` runs `call_driver.mojo` itself against that library and is red on the symbol table.
-- **Not yet:** consuming a `.so` from a `deps` edge (a consumer linking it, or generating its `@extern` declarations).
+- **Consuming one.** A test, or a library, opens the `.so` by its file name when it runs, from a directory named in `lib_dirs`
+  (`lib_dirs = ["//src/so:libkomira[mojo_host_dist]"]`; [above](#libraries-built-with-buildrules) and `tests//functional/lib_dirs`).
+- **Not yet:** consuming a `.so` from a `deps` edge at link time (a consumer linking it, or generating its `@extern` declarations).
 
 ### The ABI golden and the C header
 

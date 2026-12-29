@@ -74,7 +74,7 @@ is made, not when `komira` is imported.
 from __future__ import annotations
 
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from types import ModuleType
 from typing import TYPE_CHECKING, Any
 
@@ -1120,7 +1120,13 @@ class DataFrame:
         """The frame's rows, run now: what `Session.register` registers."""
         return self.materialize()
 
-    def to_parquet(self, path: str | os.PathLike[str], *, compression: str | None = "snappy") -> None:
+    def to_parquet(
+        self,
+        path: str | os.PathLike[str],
+        *,
+        compression: str | None = "snappy",
+        partition_cols: str | list[str] | tuple[str, ...] | None = None,
+    ) -> None:
         """Runs the frame's plan and writes all its rows to the Parquet file
         `path`, in the frame's order when it is ordered. `compression` is
         "snappy" (the default), "gzip", "zstd", "lz4" or None. The file is
@@ -1129,10 +1135,23 @@ class DataFrame:
         resolved against the working directory now and `~` is expanded. The
         engine's refusal raises its error: a URL (`UnsupportedOperation`,
         `STORAGE_URL_REFUSED`), a directory that is not there (`StorageError`),
-        a column type the writer does not write (`UnsupportedOperation`)."""
+        a column type the writer does not write (`UnsupportedOperation`).
+
+        `partition_cols`, a column name or a list of them, writes `path` as a
+        Hive-partitioned directory instead, the tree SQL `COPY ... (PARTITION_BY
+        (...))` writes: one `column=value` level per name, in order, one
+        `data_0.parquet` in each directory, the partition columns kept out of
+        the files. `path` must not exist or be an empty directory
+        (`UnsupportedOperation`, `COPY_TARGET_EXISTS`), and its parent must
+        exist (`StorageError`). A name the frame lacks is a `KeyError`, an
+        empty list or a name given twice a `ValueError`, and naming every
+        column is refused (`UnsupportedOperation`), each before anything
+        runs; a partition column of a float or other type the directory names
+        do not hold is refused by the engine (`COPY_TYPE_UNSUPPORTED`)."""
         dest = _write.destination(path, "to_parquet")
         codec = _write.parquet_codec(compression)
-        _write.write(self._session, self._plan, self._sources, dest, "parquet", codec)
+        by = _write.partition_columns("to_parquet", "partition_cols", partition_cols, self._plan.columns)
+        _write.write(self._session, self._plan, self._sources, dest, "parquet", codec, by)
 
     def to_csv(
         self,
@@ -1380,11 +1399,31 @@ def read_parquet(path: str | os.PathLike[str] | _FileSource, *, session: Session
     return _scan_frame(session, path, "parquet", schema, _encoder().parquet_source(path, schema_bytes))
 
 
+def _skiprows(skiprows: object) -> int:
+    """The number of lines `read_csv(skiprows=...)` skips: None is 0, an int
+    from 0 up is itself; a collection of row numbers or a function is refused
+    as unbuilt, a bool or another type as a TypeError, a negative int as a
+    ValueError."""
+    if skiprows is None:
+        return 0
+    if callable(skiprows) or (isinstance(skiprows, Iterable) and not isinstance(skiprows, (str, bytes))):
+        raise UnsupportedOperation(
+            f"read_csv(skiprows=<{type(skiprows).__name__}>) drops the rows it names or selects, "
+            "which komira does not build: pass the number of lines to skip at the start of the file, or None"
+        )
+    if isinstance(skiprows, bool) or not isinstance(skiprows, int):
+        raise TypeError("skiprows must be None or an int, not {}".format(type(skiprows).__name__))
+    if skiprows < 0:
+        raise ValueError("skiprows must be 0 or more, not {}".format(skiprows))
+    return skiprows
+
+
 def read_csv(
     path: str | os.PathLike[str] | _FileSource,
     *,
     sep: str = ",",
     header: int | str | None = "infer",
+    skiprows: int | None = None,
     chunksize: int | None = None,
     iterator: bool = False,
     session: Session | None = None,
@@ -1393,10 +1432,14 @@ def read_csv(
     of a local path, read as that path), its column names and types
     inferred by the engine now, from the start of the file. `sep` is the one
     ASCII character between fields; `header` is "infer" or 0 when the first
-    line holds the column names, None when it does not. Failures, paths and
-    `session` are as for `read_parquet`. pandas' chunked reading,
-    `chunksize` other than None and `iterator` other than False, raises
-    `UnsupportedOperation` before the file is touched. A `komira.files` source
+    line holds the column names, None when it does not. `skiprows` is None
+    or the number of lines (0 or more) to skip at the start of the file
+    before the header, as SQL's `read_csv(..., skip = n)` does; a list of row
+    numbers or a function of the row number, which pandas reads as rows to
+    drop, is not built. Needs libkomira ABI 1.17 when `skiprows` is above 0.
+    Failures, paths and `session` are as for `read_parquet`. pandas' chunked
+    reading, `chunksize` other than None and `iterator` other than False,
+    raises `UnsupportedOperation` before the file is touched. A `komira.files` source
     of an object store raises `UnsupportedOperation` (code
     `BIND_SOURCE_UNSUPPORTED`) before any library call: the engine does not
     read CSV objects from an object store yet, and nothing is sealed or
@@ -1417,11 +1460,12 @@ def read_csv(
             f"read_csv(header={header!r}) reads the column names from another line than the first: "
             'use header="infer" (or 0) for names on the first line, or header=None for none'
         )
+    skip = _skiprows(skiprows)
     if isinstance(path, _FileSource):
         path = _local_files_path("read_csv", "CSV", path)
     session = _session_of(session)
     path = _local_path(path)
-    binding = session._csv_binding(path, delimiter=sep, header=has_header)
+    binding = session._csv_binding(path, delimiter=sep, header=has_header, skip=skip)
     schema = _wire().pb.WireScanBinding.FromString(binding).schema
     return _scan_frame(session, path, "csv", schema, _encoder().binding_source(binding))
 

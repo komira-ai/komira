@@ -280,6 +280,8 @@ def _runtime(
 ) raises -> WorkStealingRuntime[_IoProbe]:
     return WorkStealingRuntime[_IoProbe](
         WorkStealingConfig(
+            blocking_queue=1,
+            blocking_threads=1,
             max_registrations=max_registrations,
             max_tasks=16,
             worker_threads=Optional[Int](workers),

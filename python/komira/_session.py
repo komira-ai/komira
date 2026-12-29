@@ -47,6 +47,7 @@ from ._credentials import _BuiltIn, _Credential
 from ._errors import KomiraError, UnsupportedOperation, error_class
 from ._sources import _FITS as _OBJECT_STORES
 from ._sources import _URL, _FileSource
+from ._udf_runtime import UdfRuntime
 
 if TYPE_CHECKING:
     import pandas
@@ -97,11 +98,16 @@ class Session:
         self._owner: int | None = None
         # The number of names `_bind_frame_source` has taken on this session.
         self._frame_sources = 0
-        self._free = weakref.finalize(self, native.ctx_free, ctx)
+        self._udf = UdfRuntime()
+        self._free = weakref.finalize(self, self._udf.free, native, ctx)
         # At interpreter exit the operating system reclaims the context with
         # the library, which is never unloaded; calling into it then is not
         # needed.
         self._free.atexit = False
+        # The UDF scratch tree is removed at interpreter exit too, after the
+        # context is left to the operating system: a session never closed
+        # leaves no directory behind.
+        self._scratch = weakref.finalize(self, self._udf.remove)
 
     @property
     def closed(self) -> bool:
@@ -319,6 +325,7 @@ class Session:
             raise TypeError("progress must be callable, not {}".format(type(progress).__name__))
         with self._held():
             ctx = self._live()
+            self._udf.prepare(self._native, ctx, plan)
             if progress is not None or self._native.has("komira_plan_stream_run"):
                 stream = _run.run_plan(self._native, ctx, plan, progress)
             else:
@@ -362,12 +369,13 @@ class Session:
         with self._held():
             return self._native.parquet_source(self._live(), path, hive_partitioning)
 
-    def _csv_binding(self, path: str, *, delimiter: str, header: bool) -> bytes:
+    def _csv_binding(self, path: str, *, delimiter: str, header: bool, skip: int = 0) -> bytes:
         """The `WireScanBinding` bytes of the local CSV file at the absolute
-        `path` (`komira_csv_binding`), its columns inferred now."""
+        `path` (`komira_csv_binding`, or `komira_csv_binding_with_skip` for a
+        non-zero `skip`), its columns inferred now after the skipped lines."""
         with self._held():
             return self._native.csv_binding(
-                self._live(), path, delimiter=delimiter, has_header=header, all_varchar=False
+                self._live(), path, delimiter=delimiter, has_header=header, all_varchar=False, skip=skip
             )
 
     def _json_binding(self, path: str) -> bytes:

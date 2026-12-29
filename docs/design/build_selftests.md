@@ -179,6 +179,15 @@ rules. Graph checks are BXL scripts that the gate runs, following the test_weld 
     `graph/python_closure.zig` says what is refused. Its allowlist, `tests/python_closure_allowlist.bzl`,
     holds the Python surface (the binding tests and `python/`) and a ceiling of today's findings that only shrinks. Its fixtures
     are `tests//negative/python_closure`, run by the scenario `graph_check_refusals`.
+  - `libkomira_engine_free` (no row): a target of `//src/...` whose runs are given a directory of
+    libkomira links none of the engine's libraries, but for the tests its allowlist names. The facts are
+    each such target (from the provider the Mojo rules return, `MojoRunLibsInfo`), its test files and its
+    configured closure. `libkomira_no_cycle` (no row): no target libkomira is built from depends on
+    libkomira. Its facts are the unconfigured closure, so an edge in a branch another platform takes counts;
+    buck2 refuses a cycle of the configuration it builds by itself. `graph/libkomira_loads.zig` says what
+    is refused; the fixtures of both are `tests//negative/libkomira_loads`, run by the scenario
+    `graph_check_refusals_libkomira`. The scenario `libkomira_release_tests` runs what a release of
+    libkomira runs over the same kind of target: the list of `release/libkomira_tests.bxl`, then the tests.
   - `readme_coverage` (no row): `release/README_COVERAGE.md` is the text the graph and the READMEs make.
     The facts are the mojo_adopted_library, mojo_library and readme_e2e targets of `//src/...` and
     `//release/readme_e2e/verify:` (unconfigured: each one's rule kind and its `readme` or `package`),
@@ -664,6 +673,9 @@ they run in `pr / check`). Files stay under 1000 lines. It offers only what the 
     configs and an absolute-path scanner.
   - cquery configurations, `audit execution-platform-resolution`, uquery label sets, `audit config`
     values, and a BXL runner.
+  - the event log (`buck2 log show`) into what-ran rows, one per command at the end of each action
+    (`lib/eventlog.zig`). `log what-ran` lists a farm execution only when the farm reported the action
+    as executing; the end of an action records its commands either way. `lib_dirs_runs` reads it.
 - **Scratch tree.** It snapshots the tracked files (`git ls-files`), plus the local farm config if
   present, under `buck-out/selftest_tmp/<scenario>`, inside the checkout. Without a `.buckroot`,
   buck2 takes the topmost directory holding a `.buckconfig` as the project root, so such a tree would

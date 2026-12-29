@@ -22,7 +22,9 @@ and the targets it queries, as strings, never as dependencies, and its Zig
 checker. .github/workflows/pr.yml runs the BXL for each graph_check; the checker runs over the facts the BXL collected as a build action.
 python_closure and readme_coverage also read files (`trees`, doc_tree targets
 as strings, and `srcs`); python_closure takes its allowlist (`surface`,
-`ceiling`).
+`ceiling`). libkomira_engine_free and libkomira_no_cycle take the labels of the
+shared library (`library`), and the first the engine's (`engine`) and its
+allowlist (`allow`).
 """
 
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
@@ -42,6 +44,7 @@ _SELFTEST = "komira//tools/build/selftest"
 LIB_SRCS = [
     "lib/args.zig",
     "lib/consumer.zig",
+    "lib/eventlog.zig",
     "lib/expect.zig",
     "lib/guard.zig",
     "lib/lib.zig",
@@ -173,6 +176,9 @@ def _graph_check_impl(ctx):
             files = {(ctx.label.package + "/" if ctx.label.package else "") + f.short_path: f for f in ctx.attrs.srcs},
             surface = ctx.attrs.surface,
             ceiling = ctx.attrs.ceiling,
+            library = ctx.attrs.library,
+            engine = ctx.attrs.engine,
+            allow = ctx.attrs.allow,
         ),
     ]
 
@@ -181,7 +187,7 @@ graph_check_rule = rule(
     attrs = {
         "check": attrs.string(),
         "checker": attrs.exec_dep(providers = [RunInfo]),
-        "targets": attrs.list(attrs.string()),
+        "targets": attrs.list(attrs.string(), default = []),
         # python_closure and readme_coverage: the doc_tree targets they read
         # the files of, as strings keyed by their cell's path in the
         # repository, and more files of this package (python_closure: the
@@ -192,6 +198,13 @@ graph_check_rule = rule(
         # the Python surface, and the exact findings allowed today.
         "surface": attrs.list(attrs.string(), default = []),
         "ceiling": attrs.list(attrs.string(), default = []),
+        # libkomira_engine_free and libkomira_no_cycle: the shared libraries
+        # whose loaders they read. libkomira_engine_free: the libraries a
+        # loader may not link, and the TSV of the tests that may
+        # (graph/libkomira_loads.zig). Labels are strings, never dependencies.
+        "library": attrs.list(attrs.string(), default = []),
+        "engine": attrs.list(attrs.string(), default = []),
+        "allow": attrs.option(attrs.source(), default = None),
     },
 )
 

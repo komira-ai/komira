@@ -521,13 +521,10 @@
     "slug": "extract-year-month-weekday-date-column",
     "category": "Time",
     "question": "How do I extract year, month and weekday from a date column?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2393"
-    ],
+    "status": "works",
     "forms": {
-      "sql": {"status": "partial"},
-      "python": {"status": "partial"},
+      "sql": {"status": "works"},
+      "python": {"status": "works"},
       "typescript": {"status": "partial"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
@@ -1325,14 +1322,11 @@
     "slug": "read-csv-odd-delimiter-no-header",
     "category": "Read",
     "question": "How do I read a CSV with an odd delimiter, no header or extra lines?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2365"
-    ],
+    "status": "works",
     "forms": {
-      "sql": {"status": "partial", "issues": ["komira-ai/komira#2365"]},
-      "python": {"status": "partial"},
-      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2365"]},
+      "sql": {"status": "works"},
+      "python": {"status": "works"},
+      "typescript": {"status": "partial"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   }

@@ -14,6 +14,7 @@ from objectstore.types import (
     STORE_ERR_INVALID_PART,
     STORE_ERR_MALFORMED,
     STORE_ERR_NOT_FOUND,
+    STORE_ERR_NOT_IMPLEMENTED,
     STORE_ERR_PERMISSION_DENIED,
     STORE_ERR_PRECONDITION,
     STORE_ERR_THROTTLED,
@@ -24,10 +25,11 @@ from objectstore.types import (
 
 
 def test_every_kind_reads_back_from_its_text() raises:
-    """Each of the twelve kinds survives `to_error` -> `kind_of`, and no two
-    kinds share a name."""
+    """Each kind, from 1 to the last (`STORE_ERR_NOT_IMPLEMENTED`), survives
+    `to_error` -> `kind_of`, and no two kinds share a name."""
     var names = List[String]()
-    for k in range(1, 13):
+    var last = Int(STORE_ERR_NOT_IMPLEMENTED)
+    for k in range(1, last + 1):
         var e = StoreError(UInt8(k), String("m"), 0).to_error()
         assert_equal(Int(StoreError.kind_of(String(e))), k)
         var name = StoreError.kind_name(UInt8(k))
@@ -36,7 +38,7 @@ def test_every_kind_reads_back_from_its_text() raises:
             assert_true(names[j] != name, "two kinds named " + name)
         names.append(name)
     assert_equal(StoreError.kind_name(UInt8(0)), String("UNKNOWN"))
-    assert_equal(StoreError.kind_name(UInt8(13)), String("UNKNOWN"))
+    assert_equal(StoreError.kind_name(UInt8(last + 1)), String("UNKNOWN"))
 
 
 def test_the_new_kinds() raises:
@@ -72,7 +74,7 @@ def test_the_new_kinds() raises:
 
 def test_only_transient_kinds_retry() raises:
     """THROTTLED, TRANSPORT and CONFLICT retry; every other kind does not."""
-    for k in range(1, 13):
+    for k in range(1, Int(STORE_ERR_NOT_IMPLEMENTED) + 1):
         var e = StoreError(UInt8(k), String("m"), 0)
         var want = (
             UInt8(k) == STORE_ERR_THROTTLED

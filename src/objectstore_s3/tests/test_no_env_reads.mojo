@@ -25,6 +25,8 @@ comptime _FILES: List[String] = [
     "__init__.mojo",
     "conditional_store.mojo",
     "config.mojo",
+    "copy.mojo",
+    "delete.mojo",
     "errors.mojo",
     "inflight.mojo",
     "presign.mojo",
@@ -33,9 +35,12 @@ comptime _FILES: List[String] = [
     "s3_fs.mojo",
     "s3_fs_jobs.mojo",
     "s3_fs_options.mojo",
+    "s3_metadata.mojo",
     "s3_scan_fs.mojo",
     "s3express.mojo",
     "store.mojo",
+    "stream.mojo",
+    "trust.mojo",
     "url_decode.mojo",
 ]
 

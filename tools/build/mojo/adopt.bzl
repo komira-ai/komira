@@ -35,7 +35,7 @@ them until buildrules has them. Its coverage is the package's own: `:coverage` (
 and branch counts), `:coverage[reports]` (one kcov report per test, the per-line records),
 `:coverage[branches]` (one lcov file per test, the branch records) and, with a
 `coverage_floor.txt` beside the BUCK file, `:coverage_floor` (the line floor and the branch floor, minimums: the build fails below either and above it prints a hint to raise it; the pull
-request check builds). The pull request's coverage job (`coverage.yml`) selects `mojo_package`
+request check builds). The coverage job that runs after each merge (`coverage.yml`) selects `mojo_package`
 packages as well as `mojo_library` targets and reads `:coverage[reports]` and `:coverage[branches]`: line and branch coverage, the
 per-line annotations and the `line` and `branch` entries of `coverage_held`.
 
@@ -116,11 +116,12 @@ load("@prelude//cxx:cxx_toolchain_types.bzl", "CxxToolchainInfo")
 load("@prelude//linking:link_info.bzl", "Archive", "ArchiveLinkable", "LibOutputStyle", "LinkInfo", "LinkInfos", "MergedLinkInfo", "create_merged_link_info", "create_merged_link_info_for_propagation")
 load("@prelude//linking:types.bzl", "Linkage")
 load(":defs.bzl", "adopt_link_tail", "adopt_readme_test")
+load(":coverage_linked.bzl", "mojo_sources")
 load(":dlopen.bzl", "DLOPEN_ATTRS", "dlopen_closure", "dlopen_refusal", "dlopen_rows")
 load(":graph.bzl", "GRAPH_ATTRS", "library_graph", "tests_graph")
 load(":native_facts.bzl", "native_facts")
 load(":opt_level.bzl", "TEST_OPT_LEVEL")
-load(":providers.bzl", "MojoInfo", "MojoPkgTSet", "MojoToolchainInfo", "mojo_pkg_children", "welded_tests_info")
+load(":providers.bzl", "MojoInfo", "MojoPkgTSet", "MojoRunLibsInfo", "MojoToolchainInfo", "mojo_pkg_children", "welded_tests_info")
 load(":readme.bzl", "readme_gate")
 load(":system_libs.bzl", "dep_system_libs", "merge_system_libs", "own_system_libs", "run_args")
 load(":test_limit.bzl", "HANG_LIMIT_ATTRS")
@@ -307,6 +308,8 @@ def _impl(ctx):
             readme = ctx.attrs.readme,
             system_libs = system_libs,
         ),
+        MojoRunLibsInfo(dirs = system_libs),
+        mojo_sources(ctx, import_name, src_dir, root),
         welded_tests_info(ctx.attrs.test_srcs),
     ]
 

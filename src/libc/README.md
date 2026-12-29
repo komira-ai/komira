@@ -113,13 +113,28 @@ each name from its module:
   `xattr_calls` and `xfs_quota` raise (and `trusted_open` carries): the call with its arguments, the errno, and its `Errno` kind, the
   same on every platform, which a caller branches on
   (`e.errno == Errno.ELOOP`).
+- `libc.udp_socket`: IPv4 UDP sockets: `udp_bind` binds one to a
+  `UdpEndpoint` (an `Ipv4Address` and a port; a named port is shared with
+  SO_REUSEADDR, port 0 takes a port no other socket shares), with
+  `broadcast` (SO_BROADCAST) and to one `interface` (SO_BINDTODEVICE, Linux
+  only; macOS answers ENOSYS); `udp_send_to` sends one datagram,
+  `udp_recv_from` receives one and names its sender (`ReceivedDatagram`),
+  and `udp_local` says where a socket is bound. The socket is blocking;
+  async_rt's `UdpSocket` parks it on a reactor. Each call raises a
+  `SysError`.
+- `libc.unix_datagram`: `unix_datagram_send`, one datagram to the AF_UNIX
+  datagram socket at a `UnixAddress` (a path, or on Linux an abstract name),
+  sent without waiting, as a service sends systemd `READY=1`: a full queue
+  answers EAGAIN, a missing path ENOENT; and `unix_datagram_bind`, the
+  socket that receives such datagrams. Each call raises a `SysError`.
 - The C shim (`native/komira_libc_posix.c`) holds the fixed-arity wrappers
   over the variadic and platform-width POSIX calls, including the read-only
   memory-map, `munmap` and `madvise` wrappers `byte_buffer` calls, and the
   socket, pipe and splice wrappers, which return `-errno` on failure.
   `native/komira_libc_at.c` holds the wrappers of `at_calls`,
   `file_calls`, `ioctl_calls` and `xattr_calls` and the errno names and
-  kinds; `native/komira_libc_host.c`
+  kinds; `native/komira_libc_datagram.c` those of `udp_socket` and
+  `unix_datagram`; `native/komira_libc_host.c`
   those of `mount_calls`, `namespaces`, `process_calls` and `xfs_quota`. Every platform constant (flags, resolve scopes, signals,
   limits, errno kinds) is mapped there from this package's own numbers.
 
@@ -717,6 +732,61 @@ finally:
     rmdir(dir)
 ```
 
+A UDP datagram goes from one socket to another on loopback, and the receive
+names its sender; a socket that may broadcast says so when it is bound. A
+service tells the socket at a path that it is ready with one datagram that
+never waits, and a send to a path where nothing is answers ENOENT:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from std.os import chdir, remove, rmdir
+from std.pathlib import cwd
+from std.tempfile import mkdtemp
+from libc.sys_error import Errno
+from libc.udp_socket import (
+    Ipv4Address,
+    UdpEndpoint,
+    udp_bind,
+    udp_local,
+    udp_recv_from,
+    udp_send_to,
+)
+from libc.unix_datagram import UnixAddress, unix_datagram_bind, unix_datagram_send
+from libc.unix_socket import recv_frame
+
+var server = udp_bind(UdpEndpoint(Ipv4Address.LOOPBACK, 0), broadcast=True)
+var client = udp_bind(UdpEndpoint(Ipv4Address.LOOPBACK, 0))
+var hello = List[UInt8]("hello".as_bytes())
+_ = udp_send_to(client.raw(), Span(hello), udp_local(server.raw()))
+var buf = List[UInt8](length=16, fill=0)
+var got = udp_recv_from(server.raw(), Span(buf))
+assert_equal(got.byte_count, 5)
+assert_true(got.sender == udp_local(client.raw()))
+assert_equal(String(got.sender.address), "127.0.0.1")
+_ = server^
+_ = client^
+
+# Socket addresses hold short paths: name the socket relative to a fresh
+# directory, entered.
+var home = String(cwd())
+var dir = mkdtemp()
+chdir(dir)
+var notify = unix_datagram_bind(UnixAddress.path("notify.sock"))
+var ready = List[UInt8]("READY=1".as_bytes())
+assert_equal(unix_datagram_send(UnixAddress.path("notify.sock"), Span(ready)), 7)
+assert_equal(recv_frame(notify.raw(), Span(buf)).byte_count, 7)
+_ = notify^
+var missing = Errno.OTHER
+try:
+    _ = unix_datagram_send(UnixAddress.path("gone.sock"), Span(ready))
+except e:
+    missing = e.errno  # a SysError: its errno is the same on every platform
+assert_true(missing == Errno.ENOENT)
+remove(dir + "/notify.sock")
+chdir(home)
+rmdir(dir)
+```
+
 ## Files
 
 | file | what it holds |
@@ -726,12 +796,15 @@ finally:
 | `process_calls.mojo` | `Resource`, `Signal`, `geteuid`, `getegid`, `setuid`, `setgid`, `setgroups`, `setrlimit`, `getpriority`, `setpriority`, `kill`, `kill_group`, `execv` |
 | `sys_error.mojo` | `Errno`, `SysError` |
 | `trusted_open.mojo` | `TrustRule`, `TrustRefusal`, `TrustError`, `open_trusted` |
+| `udp_socket.mojo` | `Ipv4Address`, `UdpEndpoint`, `ReceivedDatagram`, `udp_bind`, `udp_local`, `udp_send_to`, `udp_recv_from` |
+| `unix_datagram.mojo` | `UnixAddress`, `unix_datagram_bind`, `unix_datagram_send` |
 | `fd_write_all.mojo` | `write_all_fd` |
 | `file_calls.mojo` | `FsType`, `fstat`, `fchown`, `fchmod`, `statfs`, `fstatfs` |
 | `ioctl_calls.mojo` | `IOCTL_MAX_ATTACHED`, `IoctlRequest`, `IoctlDirection`, `ioctl_request`, `IoctlArg`, `ioctl` |
 | `mount_calls.mojo` | `MountAttrs`, `open_tree_clone`, `mount_setattr`, `move_mount` |
 | `namespaces.mojo` | `Namespace`, `NsListeners`, `unshare`, `setns`, `bind_in_netns` |
 | `native/komira_libc_at.c` | the C of `at_calls`, `file_calls`, `ioctl_calls` and `xattr_calls`, and the errno names and kinds |
+| `native/komira_libc_datagram.c` | the C of `udp_socket` and `unix_datagram` |
 | `native/komira_libc_host.c` | the C of `mount_calls`, `namespaces`, `process_calls` and `xfs_quota` |
 | `chunked_write.mojo` | `write_chunked` and `write_chunked_string` |
 | `owned_fd.mojo` | `OwnedFd` |
@@ -751,7 +824,7 @@ finally:
 
 This package is built with buildrules' `mojo_package` and packaged for mopm as `libc`, version 0.1.0
 (`mopm.toml`). The library is `src/libc/` (the Mojo files of the table above), its tests are `tests/`.
-The C shim is a native library of the package, `[native.komira_libc_posix]` in `mopm.toml` (its three C files):
+The C shim is a native library of the package, `[native.komira_libc_posix]` in `mopm.toml` (the C files of `native/`):
 `mojo_package` compiles it into `libkomira_libc_posix.a`, links it into the tests of this package and of every package that
 depends on it, and packs it into the package under `lib/`. A program that imports `libc` from the
 installed package links that archive. The files that are not sources:

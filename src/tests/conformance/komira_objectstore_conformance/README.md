@@ -1,15 +1,19 @@
 # komira_objectstore_conformance
 
 What a create-only object store must do, as ten cases written once and generic
-over any `objectstore` `RefinedStore`: claims, create-only, identical-put,
-create-race, streamed, range, head, delete, list and pages. Each module header
-says what its cases check and which defect each catches.
+over any `ConformingStore`: claims, create-only, identical-put, create-race,
+streamed, range, head, delete, list and pages. Each module header says what its
+cases check and which defect each catches. `ConformingStore` is the verbs the
+cases call: objectstore's `CloneableConditionalWriteStore`, `PagedListStore`
+and `StreamingStore`. Every `RefinedStore` is one, and so is a store that has
+those verbs and not yet multipart, copy or `delete_if_match`.
 
 The package is test-only (`conda = False`) and ships nothing. Its welded tests
 run the suite on `SharedInMemoryConditionalStore` (and the `FaultStore` and
 `GateStore` wrappers over it) and on `LocalFsConditionalStore`, and on
 `DefectStore`, a store broken one way at a time, so that each case is shown
-to find its defect.
+to find its defect. objectstore_s3's welded tests run it on
+`S3ConditionalStore` over komira's fake S3.
 
 ## Running the suite on a store
 

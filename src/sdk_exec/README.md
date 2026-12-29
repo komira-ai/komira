@@ -55,7 +55,7 @@ do is a free function in a module of its own.
 | `engine_write` | `write_copy_result(batch, dest, fmt, codec, dialect)`: the result batch as a file at the local path `dest` in the format `fmt` (a CSV file in the `csv.csv_write_dialect.CsvWriteDialect` `dialect`, DuckDB's defaults when it is left out), through `fs.atomic_write.write_file_atomic` (all or nothing), returning the rows written; `write_parquet_result(batch, dest, codec)` and `write_text_result(batch, dest, fmt, codec, dialect)` (CSV or JSON), which it calls; `check_copy_columns(batch, dest, fmt, dialect)`, the refusals of a result's columns before anything is written; `count_result(rows)`, the one-row BIGINT `Count` batch a COPY answers; `check_copy_target(dest, fmt, codec)`, the refusals of a URL and of lz4 for CSV or JSON |
 | `engine_write_partitioned` | `write_partitioned_result(batch, dest, fmt, codec, partition_by, dialect)`: a `COPY ... (PARTITION_BY (...))` result as DuckDB writes it, one `<column>=<value>` directory level per partition column and one `data_0.<ext>` file per distinct combination (`partition_file_name`), written with `engine_write`'s `write_copy_result` (a CSV file in `dialect`), returning the rows written; `check_partitioned_target(dest, partition_by)`, the refusals of a target that is a file or a directory holding anything (`COPY_TARGET_EXISTS`) and of a missing parent directory (`STORAGE_NOT_FOUND`); `partition_value_segment(value)`, a value's escaped directory text |
 | `engine_write_text` | `encode_csv(batch, dialect)` and `encode_ndjson(batch)`: the bytes DuckDB's COPY writes for a result as CSV (in `dialect`, DuckDB's defaults when it is left out) and as newline-delimited JSON; `formatted_timestamp(type)`, the timestamp types TIMESTAMPFORMAT applies to; `compress_text(bytes, codec)`, the whole file as gzip or zstd; `text_writable(type)`; and the cell texts they are made of, `csv_double_text`, `json_double_text`, `date_text`, `decimal_text` |
-| `engine_plan` | `run_plan(ctx, plan) -> SqlOutcome`: a logical plan that is already built (decoded from a `WirePlanEnvelope` by `plan_wire.plan_from_bytes`, or built in Mojo) optimized, lowered and run, with no SQL front end: the module imports none of `sql`'s tokenizer, parser, binder or front end, and a scan leaf carries its own source, so no table need be registered. `run_plan_batch(ctx, plan, opener, step)` is those three steps, which `run_sql` runs after it binds, so both doors share one route from the optimizer down. `run_plan_write(ctx, plan, target)` (and `run_plan_write(ctx, plan, target, opener)`) is the plan door's `COPY <plan> TO <target>`: it refuses the destination as `COPY ... TO` does, at step `bind` and before the plan runs or a file is touched (`STORAGE_URL_REFUSED` for a path with `://`, `COPY_COMPRESSION_UNSUPPORTED` for CSV or JSON with lz4), runs the plan's three steps, writes the result with `engine_write`'s `write_copy_result` and answers `count_result(rows)`, the one-row BIGINT `Count`; the bytes of the file are the ones `run_sql` writes for the same rows. A target with `partition_by` is also checked by `check_partitioned_target` at `bind` and written by `write_partitioned_result`, the tree `COPY ... (PARTITION_BY (...))` writes. `optimize_for_run(plan)` is `optimize` (refusing a plan that needs a scalar subquery executed first, `OPTIMIZE_UNRESOLVED_SCALAR`) and then `plan_cse_eliminate`, which holds each subtree the plan repeats once (a CTE read twice, two equal UNION ALL branches) so lowering cuts it once and every reference reads it (`lowering.cut_shared`). Nothing raises: `SqlOutcome.refusal` holds the step (`optimize`, `lower`, `execute`) and that step's own message. `run_plan_with(ctx, plan, opener)` runs with the opener a scan of a bucket is read through. `run_plan_with(ctx, plan, opener, control)` and `run_plan_write(ctx, plan, target, opener, control)` run under a `RunControl`, as `run_sql`'s form does: a cancel stops the plan's run at its next check, refused at step `execute`; optimize, lower, a write's destination check and its write are not polled. `SqlOutcome`, `SqlRefusal` and those step names (`bind` among them) are defined here |
+| `engine_plan` | `run_plan(ctx, plan) -> SqlOutcome`: a logical plan that is already built (decoded from a `WirePlanEnvelope` by `plan_wire.plan_from_bytes`, or built in Mojo) optimized, lowered and run, with no SQL front end: the module imports none of `sql`'s tokenizer, parser, binder or front end, and a scan leaf carries its own source, so no table need be registered. `run_plan_batch(ctx, plan, opener, step)` is those three steps, which `run_sql` runs after it binds, so both doors share one route from the optimizer down. `run_plan_write(ctx, plan, target)` (and `run_plan_write(ctx, plan, target, opener)`) is the plan door's `COPY <plan> TO <target>`: it refuses the destination as `COPY ... TO` does, at step `bind` and before the plan runs or a file is touched (`STORAGE_URL_REFUSED` for a path with `://`, `COPY_COMPRESSION_UNSUPPORTED` for CSV or JSON with lz4), runs the plan's three steps, writes the result with `engine_write`'s `write_copy_result` and answers `count_result(rows)`, the one-row BIGINT `Count`; the bytes of the file are the ones `run_sql` writes for the same rows. A target with `partition_by` is also checked by `check_partitioned_target` at `bind` and written by `write_partitioned_result`, the tree `COPY ... (PARTITION_BY (...))` writes. `optimize_for_run(plan)` is `optimize` (refusing a plan that needs a scalar subquery executed first, `OPTIMIZE_UNRESOLVED_SCALAR`) and then `plan_cse_eliminate`, which holds each subtree the plan repeats once (a CTE read twice, two equal UNION ALL branches) so lowering cuts it once and every reference reads it (`lowering.cut_shared`). Nothing raises: `SqlOutcome.refusal` holds the step (`optimize`, `lower`, `execute`) and that step's own message. `run_plan_with(ctx, plan, opener)` runs with the opener a scan of a bucket is read through. `run_plan_with(ctx, plan, opener, control)` and `run_plan_write(ctx, plan, target, opener, control)` run under a `RunControl`, as `run_sql`'s form does: a cancel stops the plan's run at its next check, refused at step `execute`; optimize, lower, a write's destination check and its write are not polled. `run_plan`, `run_plan_with`, `run_plan_write`, `run_plan_batch` and `run_lowered_plan_with` each have an overload that takes `udfs: ArcPointer[UdfBinding]` (`udf_host.runtime`), the plan's UDFs admitted on a runtime, alone or after a `control`: lowering gets the `UdfRef` list through `lower_for_context(plan, ctx, udfs)` and the run gives the binding to the builder, so an `OP_UDF_APPLY` calls them; the overloads without it lower a plan with no UDF list, and a plan that calls one is refused at `lower`. `SqlOutcome`, `SqlRefusal` and those step names (`bind` among them) are defined here |
 | `engine_plan_sink` | `run_plan_into_sink(ctx, plan, sink, opener, control, rows_per_batch) -> SqlOutcome`: the plan door's write into a `scan_source.sink.Sink` that is not a file (the SQLite table sink, `db_source_sqlite.SqliteTableSink`). It runs the plan as `run_plan_write` does (`run_plan_batch`), then `init_sink` with the answer's schema, `accept_batch` once per slice of at most `rows_per_batch` rows in order, and `finish`, and answers `count_result(rows)`, the one-row BIGINT `Count`. The engine is not streamed: the whole answer is one batch before the first slice, as for a file write. A cancel on `control` is looked for before each slice and refuses at step `execute` with `pipeline_exec`'s cancelled error carrying the control's reason, as a cancel inside the plan's run does; one that comes after the last slice leaves the write standing. The sink is owned by the call and dropped before it returns, so a refused or cancelled write of an all-or-nothing sink is rolled back first. A sink's own refusal is step `execute` with its message unchanged. Nothing raises |
 | `engine_sql` | `run_sql(ctx, text) -> SqlOutcome`: tokenize and parse, `bind_statement`, then `engine_plan`'s steps (`optimize_for_run`, lower, run), and for a `COPY ... TO` write the file and answer `Count`. Each call adds one to `ctx.statements_parsed` as it starts to parse, so a caller can tell that a run went through the SQL front end. Nothing raises: `SqlOutcome.refusal` holds the step (`parse`, `bind`, `optimize`, `lower`, `execute`), that step's own message, and for `parse` the `SqlPosition` (line and column, from 1) where the text stopped parsing (`SqlRefusal.position`, `None` for every other step and for `run_plan`); `engine_plan`'s `SqlOutcome`, `SqlRefusal`, `OPTIMIZE_UNRESOLVED_SCALAR` and step names are named here too. `run_sql_with(ctx, text, opener)` runs with the opener a scan of a bucket is read through. `run_sql(ctx, text, control)` and `run_sql_with(ctx, text, opener, control)` run under a `RunControl`: a cancel stops the plan's run at its next check and is refused at step `execute` with `pipeline_exec`'s cancelled error; parse, bind, optimize, lower and a COPY's write are not polled |
 | `run_control` | `RunControl`: a cancel token and a segment progress counter (`pipeline_exec.run_progress.RunProgress`) behind a shared handle (`share()`). `cancel()` is one-way and may come from several threads at once: the first call claims the token through an atomic cell and cancels it with `RUN_CANCEL_REASON` (`the caller cancelled the run`), every later one does nothing. `snapshot()` reads the progress (`done` at most `total`); `token()` and `progress()` are what a run is handed |
@@ -525,9 +525,120 @@ assert_equal(refusal, "run_sql refused at step bind: no column nope")
 
 The tests are every `tests/test_*.mojo` file of the package. They run when the
 package is built (the `sdk_exec` target), and each file's header says what it
-covers. A new test is a new file there, with no list to extend. The one test
-that needs DuckDB to read back the files `COPY` wrote,
-`tests/test_copy_readback_duckdb.mojo`, runs with the `copy_readback` target.
+covers. A new test is a new file there, with no list to extend. A test belongs
+here when it needs the engine in its own binary; a test that runs plans and
+reads their answers runs them through the published libkomira instead (the next
+section says which is which). The tests that drive the engine from SQL text
+(`test_run_sql_*`, the `COPY` read-back against DuckDB and `copy_runner`) are
+the SQL library's, in `src/sql_shell`.
+
+### Which tests need the engine
+
+A test that links `sdk_exec` compiles the engine again. A test that needs only
+its answers can run plan bytes through the published libkomira instead
+(`komira_so_door` and `komira_sql_door`; the
+`komira_engine_linked_conformance`
+package holds them), and compiles none of it. The tables below say of each test
+file that links the engine which it is: `moves`, `moves in part` (the cases that
+stay, or the ones that move, are named) or `stays`, with the reason.
+
+A test stays when it calls an internal function, needs what the C ABI does not
+expose (the lowered plan, a spill directory, timers, cache counts, scan-kind or
+Iceberg registration, an object store of the test's own, the file system's
+fault injection), checks a property of its own binary, or runs a plan whose
+bytes `plan_wire` refuses: a scan of memory, which the one-row relation of a
+SELECT with no FROM is too. A linked test sends plan bytes, never SQL text, so
+beside the calls named here it makes only the context, version and error calls.
+A case that expects a parse or bind refusal gets it from the SQL library.
+
+The verdict of a file that has not moved comes from reading it, not from running
+it through libkomira: a move can still meet a plan that `plan_wire` refuses.
+
+Cases are `def test_` lines and assertions are `assert_*(` calls in the file, as
+this counts them: `grep -c '^def test_' <file>` and
+`grep -oE '\bassert_[a-z_]+\(' <file> | wc -l`.
+
+The tests of this package:
+
+| Test file | Calls | ABI calls a linked version needs | Cases / assertions | Verdict |
+| --- | --- | --- | --- | --- |
+| `test_arrow_result` | `arrow_result`, `SqlOutcome` | none fits | 9 / 10 | stays: `arrow_result` is internal, called on hand-built batches with masks and offsets |
+| `test_copy_partitioned_write` | `write_partitioned_result`, `check_partitioned_target`, `partition_value_segment`, `partition_file_name` | none fits | 7 / 37 | stays: internal functions on hand-built batches |
+| `test_copy_text_encoding` | the encoders and writers of `engine_write` and `engine_write_text` | none fits | 14 / 64 | stays: internal functions on hand-built batches |
+| `test_plan_cache_full_sink_hash` | `compose_full_cache_key` | none fits | 5 / 5 | stays: internal function |
+| `test_plan_validation_gate_direct` | `plan_validation_outcome`, `validate_plan_at_entry` | none fits | 7 / 27 | stays: internal functions on hand-built plans |
+| `test_plan_validation_routes_ledger` | `plan_validation_routes`, `ledger_self_check`, `scan_binding_gate_wiring` | none fits | 18 / 34 | stays: internal ledger |
+| `test_resolved_cache_lru_eviction_stress` | `PlanCompileCache` | none fits | 2 / 8 | stays: internal cache |
+| `test_resolved_cache_pin_count` | `PlanCompileCache` | none fits | 3 / 10 | stays: internal cache |
+| `test_run_control` | `run_sql`, `run_sql_with`, `RunControl` | `komira_plan_stream_run`, `komira_run_*` | 8 / 33 | moves in part (its queries have no FROM and need one). Stay: `test_a_fresh_control_is_not_cancelled_and_counts_nothing`, `test_a_cancel_is_one_way_and_shared`, `test_a_cancel_through_a_share_reaches_the_original` (`RunControl` itself); `test_run_sql_with_is_cancelled_the_same_way` (`run_sql_with`) |
+| `test_run_plan` | `run_plan`, `run_plan_write`, `run_sql`, `optimize_for_run`, `lower_for_context`, `register_iceberg_table` | none fits | 15 / 94 | stays: this file holds what the moved files left (see below), and runs through `run_sql` the cases of komira_sql_conformance's `codec_refused.tsv`, whose plans libkomira cannot decode |
+| `test_run_plan_context` | `run_plan`, `EngineOptions`, the footer cache, `phase_timers` | `komira_plan_stream` | 10 / 61 | moves in part. Move: `test_a_tiny_memory_budget_is_refused_at_execute`, `test_contexts_can_be_created_and_dropped_repeatedly`, `test_the_same_budget_without_a_spill_directory_is_refused_at_execute`. The rest stay: timers, footer cache counts, `EngineOptions` checks, spill directory |
+| `test_run_plan_into_sink` | `run_plan_into_sink`, a `Sink` of its own | none fits | 8 / 17 | stays: internal function; the ABI takes no sink |
+| `test_run_plan_remote` | `run_plan_with`, the S3, GCS and Azure openers | none fits | 9 / 19 | stays: fake object stores |
+| `test_run_plan_scan_kind` | `EngineContext.register_scan_kind` | none fits | 4 / 22 | stays: scan-kind registration |
+| `test_run_sql_avro` | `run_sql` | `komira_plan_stream` | 8 / 25 | moves: a refusal of the Avro decoder is asked with `SqlDoor.refusal` |
+| `test_run_sql_dayname` | `run_sql` | `komira_plan_stream` | 3 / 11 | moves: its SELECTs have no FROM and need one (`generate_series(1, 1)`) |
+| `test_secret_capability_reveal` | `SecretCapability.open_connection_for` | none fits | 6 / 19 | stays: internal function, with a consumer and a store of its own |
+
+The plan tests that run through libkomira now, in
+`komira_engine_linked_conformance`; the counts are of the file there, and the
+calls are those of the engine it made here. `test_run_plan` is in both packages:
+there it holds the answers, here the comparison with `run_sql`, the statement
+counter and the cases the others left.
+
+| Test file | Calls | ABI calls a linked version needs | Cases / assertions | Verdict |
+| --- | --- | --- | --- | --- |
+| `test_run_plan` | `run_plan` | `komira_plan_stream` | 4 / 7 | moved; what is named above stays here |
+| `test_run_plan_asof` | `run_plan` | `komira_plan_stream` | 10 / 12 | moved |
+| `test_run_plan_control` | `run_plan_with`, `run_plan_write`, `RunControl` | `komira_plan_stream`, `komira_plan_stream_run`, `komira_run_*` | 7 / 26 | moved |
+| `test_run_plan_duration` | `run_plan` | `komira_plan_stream` | 4 / 5 | moved |
+| `test_run_plan_operators` | `run_plan`, `optimize_for_run`, `lower_for_context` | `komira_plan_stream` | 19 / 13 | moved; the lowered-plan checks stay in `test_run_plan` |
+| `test_run_plan_sources` | `run_plan`, `run_plan_with`, `register_iceberg_table` | `komira_plan_stream` | 16 / 57 | moved; Iceberg registration, a replaced file refused from the registered table, in-memory scans, FROM-less queries and `make_date` of a NULL literal stay in `test_run_plan` |
+| `test_run_plan_write` | `run_plan_write` | `komira_plan_stream` | 9 / 42 | moved; the in-memory TIME table and the full disk (`komira_fs_test_inject_write_failure`) stay in `test_run_plan` |
+| `test_run_plan_write_partitioned` | `run_plan_write`, `run_sql` | `komira_plan_stream` | 6 / 25 | moved; the comparison with SQL COPY stays in `test_run_plan` |
+
+The SQL tests, in `src/sql_shell/tests` (`//src/sql_shell:run_sql_tests`), all of
+which call `EngineContext` and `EngineOptions` too:
+
+| Test file | Calls | ABI calls a linked version needs | Cases / assertions | Verdict |
+| --- | --- | --- | --- | --- |
+| `test_run_sql_copy_csv_options` | `run_sql`, `register_parquet` | none fits | 10 / 26 | stays: a plan's write target carries no CSV options (delimiter, quote, NULL text, header, date formats) |
+| `test_run_sql_copy_parquet` | `run_sql`, `register_parquet` | `komira_plan_stream` | 12 / 52 | moves in part, its in-memory tables written as Parquet first. Stay: `test_refused_copies_touch_no_file` (a TIME column exists only in memory), `test_a_failed_write_leaves_the_old_file` (full disk injected). A TIMESTAMP_S column is written as microseconds, so its own unit is not reached |
+| `test_run_sql_copy_partitioned` | `run_sql` | `komira_plan_stream` | 5 / 30 | moves: one query has no FROM and needs one |
+| `test_run_sql_copy_text` | `run_sql`, `register_parquet` | `komira_plan_stream` | 7 / 40 | moves in part, as `copy_parquet`. Stay: `test_refused_text_copies_touch_no_file` (TIME column), `test_a_failed_write_leaves_the_old_file` |
+| `test_run_sql_correlated` | `run_sql`, `register_parquet` | `komira_plan_stream` | 8 / 16 | moves |
+| `test_run_sql_csv` | `run_sql` | `komira_plan_stream` | 12 / 23 | moves |
+| `test_run_sql_cte` | `run_sql`, `optimize_for_run`, `lower_for_context`, `run_lowered_plan` | `komira_plan_stream` | 6 / 16 | moves in part. Stay, for the segments of the lowered plan: `test_a_cte_read_twice_is_aggregated_once`, `test_a_repeat_that_holds_a_repeat_is_cut_once`, `test_a_filtered_scan_read_twice_is_scanned_twice_over_one_input` |
+| `test_run_sql_date_shift` | `run_sql` | `komira_plan_stream` | 6 / 9 | moves |
+| `test_run_sql_distinct` | `run_sql`, `register_parquet` | `komira_plan_stream` | 10 / 56 | moves |
+| `test_run_sql_expr_beside_agg` | `run_sql` | `komira_plan_stream` | 3 / 4 | moves |
+| `test_run_sql_float_sum_workers` | `run_sql`, `register_parquet` | `komira_plan_stream` | 4 / 16 | moves |
+| `test_run_sql_gcs_azure` | `run_sql_with`, the GCS and Azure openers | none fits | 8 / 34 | stays: fake object stores |
+| `test_run_sql_generate_series` | `run_sql` | `komira_plan_stream` | 7 / 12 | moves |
+| `test_run_sql_group_keys` | `run_sql`, `register_parquet` | `komira_plan_stream` | 8 / 49 | moves |
+| `test_run_sql_group_keys_mixed` | `run_sql` | `komira_plan_stream` | 5 / 4 | moves |
+| `test_run_sql_grouped_float_workers` | `run_sql`, `register_parquet` | `komira_plan_stream` | 5 / 20 | moves |
+| `test_run_sql_iceberg` | `run_sql`, `register_parquet`, `register_iceberg_table` | `komira_plan_stream` | 10 / 50 | moves in part. Stay: `test_a_table_registered_through_a_storage_based_catalog_is_queried_by_name`, `test_registration_options_and_refusals` (Iceberg registration), `test_the_cutters_kind_name_is_the_bindings` (internal constant) |
+| `test_run_sql_int_sum` | `run_sql`, `register_parquet` | `komira_plan_stream` | 11 / 58 | moves |
+| `test_run_sql_join_kinds` | `run_sql` | `komira_plan_stream` | 10 / 12 | moves |
+| `test_run_sql_joins` | `run_sql`, `register_parquet` | `komira_plan_stream` | 6 / 27 | moves |
+| `test_run_sql_make_date` | `run_sql`, `register_parquet` | `komira_plan_stream` | 12 / 35 | moves in part. Stays: `test_a_null_argument_gives_null_and_never_raises`, whose NULL literal in arithmetic is refused on decode (`PLAN_WIRE_INCOMPARABLE_LITERAL`) |
+| `test_run_sql_multifile` | `run_sql`, `register_parquet` | `komira_plan_stream` | 11 / 42 | moves in part. Stays: `test_a_file_replaced_between_queries_is_read_again`, whose refusal at `lower` comes from the engine's registered table |
+| `test_run_sql_no_from` | `run_sql`, `register_parquet`, `run_lowered_plan` | `komira_plan_stream` | 10 / 41 | moves in part. Move: `test_union_all_of_literals_still_binds`, `test_a_literal_over_a_parquet_table`. The rest stay: their queries have no FROM, or scan memory |
+| `test_run_sql_partition_topn` | `run_sql`, `optimize_for_run`, `lower_for_context` | `komira_plan_stream` | 6 / 11 | moves in part. Stay, for the sink of the lowered plan: `test_at_most_n_is_cut_as_a_partition_top_n`, `test_at_most_n_equals_the_forms_that_are_not_fused` |
+| `test_run_sql_q6` | `run_sql`, `register_parquet`, `EngineOptions`, the footer cache; `pipeline_exec.tpch_q6` | `komira_plan_stream` | 16 / 55 | moves in part, once the table builder leaves `pipeline_exec.tpch_q6` (an engine module). Stay: `test_the_footer_is_read_once_across_bind_and_lower`, `test_two_queries_on_one_context`, `test_a_file_replaced_between_queries_is_read_again` (footer cache counts), `test_options_are_validated` |
+| `test_run_sql_refusal_position` | `run_sql` | `komira_plan_stream` | 2 / 17 | moves: the position is read from `sql.sql_parse_text`, and the closing query needs a FROM |
+| `test_run_sql_s3` | `run_sql_with`, the S3 opener | none fits | 8 / 24 | stays: fake object store |
+| `test_run_sql_set_ops` | `run_sql` | `komira_plan_stream` | 12 / 7 | moves in part: every test function, without the cases `literals`, `union_literals` and `union_scan_vs_literal`, whose SELECTs have no FROM |
+| `test_run_sql_spill` | `run_sql`, `register_parquet`, `EngineOptions.spill_directory` | `komira_plan_stream` | 5 / 26 | moves in part. Moves: `test_the_same_budget_without_a_spill_directory_is_refused_at_execute`. The rest stay: spill directory |
+| `test_run_sql_star_exclude` | `run_sql` | `komira_plan_stream` | 3 / 4 | moves |
+| `test_run_sql_subquery` | `run_sql` | `komira_plan_stream` | 13 / 9 | moves in part: every test function, without the case `scalar_select_no_from`. To check when moved: the NULL literals of `in_list_null` and `not_in_list_null` may be refused on decode |
+| `test_run_sql_timers_off` | `run_sql`, `register_parquet`, `phase_timers` | none fits | 1 / 7 | stays: the timers of its own binary |
+| `test_run_sql_topn` | `run_sql`, `register_parquet` | `komira_plan_stream` | 6 / 20 | moves |
+| `test_run_sql_union_all` | `run_sql`, `register_parquet` | `komira_plan_stream` | 17 / 48 | moves: two tests have a branch with no FROM and need one |
+| `test_run_sql_url_refused` | `run_sql` | none: the front end refuses each | 10 / 23 | moves |
+| `test_run_sql_window` | `run_sql` | `komira_plan_stream` | 10 / 7 | moves |
+| `test_run_sql_window_frames` | `run_sql` | `komira_plan_stream` | 9 / 16 | moves |
 
 ## Limits
 

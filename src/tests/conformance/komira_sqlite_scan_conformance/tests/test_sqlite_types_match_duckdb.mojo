@@ -16,6 +16,7 @@
 #     writer with DATABASE_TYPE_UNSUPPORTED naming the column, before a file is
 #     made.
 
+from std.os import rmdir
 from std.os.path import exists
 from std.tempfile import mkdtemp
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -181,10 +182,14 @@ def _refused_types() -> List[_Refused]:
 
 def test_types_komira_refuses_on_purpose_are_refused() raises:
     var refused = _refused_types()
+    # One directory for every refusal: none creates a file, so it is empty at
+    # the end and removed with `rmdir`, which refuses a directory that holds
+    # anything.
+    var dir = mkdtemp()
     for i in range(len(refused)):
         ref one = refused[i]
         assert_true(one.reason.byte_length() > 0, "a refusal has its reason")
-        var path = mkdtemp() + "/refused.db"
+        var path = dir + "/refused.db"
         var sb = SchemaBuilder()
         sb.add_field(Field("id", ArrowType.INT64, True))
         sb.add_field(Field(one.column, one.arrow_type, True))
@@ -200,6 +205,7 @@ def test_types_komira_refuses_on_purpose_are_refused() raises:
             + " cannot be written to SQLite",
         )
         assert_false(exists(path), one.reason)
+    rmdir(dir)
 
 
 def main() raises:
