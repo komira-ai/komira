@@ -19,6 +19,12 @@ and a deadline on every phase. What it offers:
   auth (`AuthProvider`);
 - typed failures (`HttpError`, the `HTTP_ERROR_*` kinds), and an outbound
   time budget (`outbound_budget_us`);
+- how far the last `send` or `send_buffered` got
+  (`HttpClient.last_send_outcome`), recorded where it failed and never read
+  from an error's text: `HTTP_ERROR_CONNECT_FAILED` (the name lookup, the
+  connect or the TLS handshake raised), `HTTP_ERROR_URL_INVALID` (the
+  scheme did not match the connector), `HTTP_ERROR_STALLED` (sent, and no
+  byte of an answer before the request deadline), else `HTTP_ERROR_NONE`;
 - `TlsConnector.upgrade`: STARTTLS, a TLS client handshake over an
   already-connected plaintext stream; it refuses a stream that still holds
   bytes the peer sent before the handshake;
@@ -190,6 +196,32 @@ assert_equal(len(last), 500)
 window.give_back(last^)
 assert_false(reader.next_piece[BlockingRuntime[NoopSink]](window, reactor, token))
 assert_equal(reader.delivered_bytes(), 2500)
+```
+
+How far a send got, recorded where it failed: a dial that raises (here a
+scripted connector with nothing armed) records `HTTP_ERROR_CONNECT_FAILED`,
+whatever the dial's error says:
+
+<!-- mojo-hidden
+from std.testing import assert_equal
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from http_core.transport.scripted import ScriptedConnector
+-->
+```mojo
+from http_client import HTTP_ERROR_CONNECT_FAILED, HTTP_ERROR_NONE, HeaderMap, HttpClient, Url, build_get_request
+
+var client = HttpClient[ScriptedConnector].with_defaults(ScriptedConnector())
+assert_equal(client.last_send_outcome(), HTTP_ERROR_NONE)
+var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+ref reactor = rt.reactor()
+try:
+    _ = client.send_buffered[BlockingRuntime[NoopSink]](
+        build_get_request(Url.parse(String("http://127.0.0.1:8080/k")), HeaderMap())^, reactor
+    )
+except:
+    pass
+assert_equal(client.last_send_outcome(), HTTP_ERROR_CONNECT_FAILED)
 ```
 
 The connectors that pick where a request goes. `AddressGuard` refuses a

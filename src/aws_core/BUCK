@@ -96,6 +96,10 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # the connector-factory entry point; and one dial to a closed loopback
 # port through the kernel connector, so the classifier reads the text the
 # production dial raises.
+# test_aws_send_outcome reads how far a request got from both transports
+# (no socket): every attempt refused, an answer then a refusal, a stall on
+# either attempt, a refused URL, a request refused before its client, and
+# the streaming transport's one attempt.
 # test_aws_streaming sends over http_client and a scripted connector (no
 # socket) with a response cap smaller than every body it streams: a 2xx body
 # passes whole in pieces while the buffered transport refuses it, at most N
@@ -175,6 +179,7 @@ mojo_library(
         "tests/test_aws_rest_xml_errors.mojo",
         "tests/test_aws_retry.mojo",
         "tests/test_aws_send.mojo",
+        "tests/test_aws_send_outcome.mojo",
         "tests/test_aws_send_unsigned.mojo",
         "tests/test_aws_streaming.mojo",
         "tests/test_aws_text.mojo",
