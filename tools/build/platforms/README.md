@@ -264,6 +264,16 @@ needs `darwin_macos_hosts` too, since a macOS host's SDK and tools are not
 inputs of the action. Setting up the workers is in
 [the toolchain README](../toolchains/README.md), "macOS".
 
+`darwin_arm64_loopback_properties` (optional) is the pairs a macOS job adds
+to that set to bind and connect Unix sockets below its own directory, which
+the farm's macOS sandbox otherwise refuses. With it, a second macOS execution
+platform, `darwin-arm64-loopback` (the `darwin-arm64` configuration with the
+`mac_loopback` constraint), is registered after the first, with the merged
+set. A pair may only add a key: one the workers' set already names is
+refused. Only a Mojo library that says `access = ["loopback"]`
+(../mojo/access.bzl) runs there. A local build on a Mac registers the same
+platform locally.
+
 buildrules reads every `[buildrules_re]` key from the root cell's configuration (komira's own `.buckconfig` when
 komira is built standalone), and besides `macos_aarch64_properties` its Mojo rules read two more keys; the committed
 `.buckconfig` points both at `[komira_re]` (`$(config ...)`, no value committed): `darwin_macos_hosts` (the hosts

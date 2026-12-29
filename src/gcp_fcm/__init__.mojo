@@ -11,7 +11,8 @@ content-blind wake of one device.
                 5xx, or no answer) or REFUSED (any other status), with the
                 server's retry delay; never body text.
   client.mojo   `FcmClient[C: Connector, T: GcpTokenSource]` and its
-                `send_one`, `send_failure_outcome` (a send with no
+                `send_one`, on the reactor its caller passes (the package
+                starts no runtime), `send_failure_outcome` (a send with no
                 answer), `FcmEndpoint`, and
                 `fcm_application_default_token_source` and its seamed
                 `fcm_application_default_token_source_from` (gcp_core's

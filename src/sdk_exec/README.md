@@ -546,8 +546,7 @@ A test stays when it calls an internal function, needs what the C ABI does not
 expose (the lowered plan, a spill directory, timers, cache counts, scan-kind or
 Iceberg registration, an object store of the test's own, the file system's
 fault injection), checks a property of its own binary, or runs a plan whose
-bytes `plan_wire` refuses: a scan of memory, which the one-row relation of a
-SELECT with no FROM is too. A linked test sends plan bytes, never SQL text, so
+bytes `plan_wire` refuses: a scan of memory. A linked test sends plan bytes, never SQL text, so
 beside the calls named here it makes only the context, version and error calls.
 A case that expects a parse or bind refusal gets it from the SQL library.
 
@@ -577,7 +576,7 @@ The tests of this package:
 | `test_run_plan_remote` | `run_plan_with`, the S3, GCS and Azure openers | none fits | 9 / 19 | stays: fake object stores |
 | `test_run_plan_scan_kind` | `EngineContext.register_scan_kind` | none fits | 4 / 22 | stays: scan-kind registration |
 | `test_run_sql_avro` | `run_sql` | `komira_plan_stream` | 8 / 25 | moves: a refusal of the Avro decoder is asked with `SqlDoor.refusal` |
-| `test_run_sql_codec_refused` | `run_sql`, `register_parquet`, `run_lowered_plan` | none fits | 14 / 45 | stays: the cases left by `make_date`, `no_from`, `set_ops` and `subquery`, whose plans `plan_wire` refuses (a SELECT with no FROM, a scan of memory, a NULL literal in arithmetic, a plan nested too deep) |
+| `test_run_sql_codec_refused` | `run_sql`, `register_parquet`, `run_lowered_plan` | none fits | 14 / 45 | stays: the cases left by `make_date`, `no_from`, `set_ops` and `subquery`, whose plans `plan_wire` refuses (a scan of memory, a NULL literal in arithmetic, a plan nested too deep), and the cases with no FROM, which `plan_wire` now carries (`sql_shell`'s `test_shell` runs FROM-less SELECTs through libkomira) |
 | `test_run_sql_copy_failures` | `run_sql`, `register_parquet` | none fits | 4 / 30 | stays: the cases left by `copy_parquet` and `copy_text`, a TIME column only in memory and a full disk (`komira_fs_test_inject_write_failure`) |
 | `test_run_sql_dayname` | `run_sql` | `komira_plan_stream` | 3 / 11 | moves: its SELECTs have no FROM and need one (`generate_series(1, 1)`) |
 | `test_secret_capability_reveal` | `SecretCapability.open_connection_for` | none fits | 6 / 19 | stays: internal function, with a consumer and a store of its own |

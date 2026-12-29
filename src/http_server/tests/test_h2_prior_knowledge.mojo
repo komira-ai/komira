@@ -47,6 +47,7 @@ from async_rt.reactor.socket_setup import (
     shutdown_write,
     sockaddr_in_bytes,
     socket_tcp_nonblocking,
+    wait_readable,
 )
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
@@ -528,6 +529,14 @@ def test_an_http2_write_the_socket_refuses_closes_the_connection() raises:
 # -----------------------------------------------------------------------------
 
 
+def _arrived(fd: Int32) raises:
+    """Wait, without a time limit, until `fd` has bytes to read. A loopback
+    write is in the peer's receive queue when it returns on Linux, but macOS
+    can queue it a moment later, so a sniff that must see the bytes waits
+    for them first."""
+    assert_true(wait_readable(fd, Int32(-1), -1))
+
+
 def test_a_sniff_with_nothing_to_read_waits_then_tells_a_split_preface() raises:
     # The server has accepted the client and read nothing: the sniff is
     # driven by hand on its connection.
@@ -538,7 +547,7 @@ def test_a_sniff_with_nothing_to_read_waits_then_tells_a_split_preface() raises:
     assert_equal(r.server._conns[0].head_carry_len(), 0)
     var head = _bytes("PRI * HTTP/2")
     assert_true(try_io_write(r.fd, Span(head)).is_ready())
-    # A loopback write is in the peer's receive queue when it returns.
+    _arrived(r.server._conns[0].fd())
     assert_equal(_sniff_preface(r.server._conns[0], io_buf), _SNIFF_WAIT)
     assert_equal(r.server._conns[0].head_carry_len(), len(head))
     assert_false(r.server._conns[0].is_h2())
@@ -546,6 +555,7 @@ def test_a_sniff_with_nothing_to_read_waits_then_tells_a_split_preface() raises:
     assert_equal(r.server._conns[0].head_carry_len(), len(head))
     var rest = _bytes(".0\r\n\r\nSM\r\n\r\n")
     assert_true(try_io_write(r.fd, Span(rest)).is_ready())
+    _arrived(r.server._conns[0].fd())
     assert_equal(_sniff_preface(r.server._conns[0], io_buf), _SNIFF_H2)
     assert_true(r.server._conns[0].is_h2())
     assert_equal(r.server._conns[0]._state, CONN_STATE_H2_PREFACE_WAIT)
