@@ -6,11 +6,11 @@ komira-ai/komira#2352 and komira-ai/komira#2285, and it uses the names of sectio
 design). Facts about main name the command or file that shows them.
 
 **Where the site lives.** The site's source, its build and its deploy are not in this repository:
-they are checked in to a private repository of the project, and nothing is published until the owner
-has reviewed the site. This document fixes, for komira, the launch rule, the tabs and what each page
-shows, and it names the inputs komira gives the site's build: the catalogue, the task trees, every
-example's run on Linux and on macOS, and the package's docstrings. It names no target, workflow or
-file of the site's own build.
+they are checked in to a private repository of the project, whose deploy workflow publishes the site
+on every merge that changes it. This document fixes, for komira, the launch rule, the tabs and what
+each page shows, and it names the inputs komira gives the site's build: the catalogue, the task
+trees, every example's run on Linux and on macOS, and the package's docstrings. It names no target,
+workflow or file of the site's own build.
 
 ## The launch rule
 
@@ -34,7 +34,9 @@ The owner's rule for komira.dev:
 - **No Windows.** The site lists Linux x86_64 and macOS arm64 only, with CPython 3.11 to 3.14. It
   says that Intel Macs are not supported, and it has no Windows or WSL2 row and no claim about
   Windows.
-- **Hosting is GitHub Pages**, deployed from komira's main, with no cloud spend.
+- **The site is static files on a static host.** A deploy workflow in a private repository of the
+  project builds it and publishes it on every merge that changes it; komira holds only the pages
+  and examples.
 
 ## The structure
 
@@ -285,44 +287,24 @@ Each refusal is a Zig test with a negative case (T15):
 
 ## Hosting and deploy
 
-The site is static files on GitHub Pages: no server, no database, no cloud account. Its deploy
-workflow lives with the site's source, and it is held: nothing is published until the owner has
-reviewed the site and taken the steps below.
+The site is static files on a static host: no server, no database, and no code of its own runs
+where it is served. A deploy workflow in a private repository of the project, kept with the site's
+source, builds the site and publishes it on every merge that changes it. komira holds only the
+pages and examples the build reads; nothing in this repository builds, deploys or hosts the site.
 
-The deploy, once he turns it on:
-
-- **When it runs.** After each `pypi.yml` run on main whose promotion to PyPI succeeded, on the
-  commit that run built, and by `workflow_dispatch` for a commit of main. So the site shows the
-  examples of the commit whose wheel `pip install komira` gives. An example that uses a feature on
-  main that PyPI does not have yet waits for the next promotion.
-- **What it does.** It builds the site on the farm, which builds every example's Linux
-  and macOS run of that commit, and uploads the directory as the Pages artifact. The `deploy` job
-  publishes it in the environment `github-pages`. Every step is one named command or target (B4), on
-  a hosted runner, with every action pinned by commit SHA and `permissions: {}` at the top (B10); the
-  deploy job alone gets `pages: write` and `id-token: write`.
+- **What the build reads.** komira at the commit the site's repository pins. Nothing ties that pin
+  to a PyPI release, so the pinned commit can be ahead of PyPI's newest release, and an example page
+  can show a feature that `pip install komira` does not give yet. Only the install and landing pages
+  are held to the release: they say only what PyPI publishes.
+- **What it does.** It builds the site on the farm, which builds every example's Linux and macOS run
+  of that commit, and publishes the built directory.
 - **The first publish** is the first deploy whose build passed, so it comes once every example
   passes on Linux and on macOS, as the launch rule says.
-- **The custom domain.** The artifact holds `CNAME` with the one line `komira.dev`, which tells Pages
-  the domain.
+- **HTTPS only.** Every `.dev` name is on the HSTS preload list, so the site is served over HTTPS
+  only.
 
-### The steps held for the owner
-
-Each touches GitHub's settings or DNS, so each is the owner's own:
-
-1. **Pages on.** In the repository's settings, Pages takes its source from GitHub Actions, and the
-   environment `github-pages` deploys from main only.
-2. **The domain verified.** In the organisation's Pages settings, add `komira.dev` as a verified
-   domain. GitHub gives a TXT record to set (step 3).
-3. **DNS at the registrar.** komira.dev's name servers are the registrar's (`dig +short komira.dev
-   NS`), and its apex points at a parking address today (`dig +short komira.dev A`). The records to
-   set are GitHub Pages' published ones, in the pull request that builds the site.
-4. **The custom domain.** In the repository's Pages settings, set `komira.dev` and, once the
-   certificate is issued, "Enforce HTTPS". Every `.dev` name is on the HSTS preload list, so the
-   site is served over HTTPS only.
-
-Until step 1, the deploy job fails and changes nothing. The `komira.dev` row of
-[tests/public_boundary_hosts.tsv](../../tests/public_boundary_hosts.tsv) lands with the first URL
-in the repository that names the host.
+The `komira.dev` row of [tests/public_boundary_hosts.tsv](../../tests/public_boundary_hosts.tsv)
+lands with the first URL in the repository that names the host.
 
 ## The measures
 
@@ -337,21 +319,21 @@ The research names five measures for komira.dev:
 5. searches with no result, or followed by leaving, and the top queries that name a task with no
    page.
 
-GitHub Pages keeps no logs and runs no code, so each measure needs an analytics service whose page
-script the site loads. Choosing one is the owner's (it decides what readers' data leaves the page,
-and no address of one may be committed, S1). The launch build sends nothing. The browser script
+The site runs no code of its own where it is served, so each measure needs an analytics service whose
+page script the site loads. Choosing one is the owner's (it decides what readers' data leaves the
+page, and no address of one may be committed, S1). The launch build sends nothing. The browser script
 keeps its copy, search, tab and filter handlers in one place, so a later change can add the events
 without moving them.
 
 ## The first publish
 
-**What it needs**, each a step of the build pull request or of the owner:
+**What it needs**, each a step of the build pull request:
 
 1. The site's build, with its source: the generator, the reference and its docstring check, the
    two "See it work" programs, the performance benchmark and its first recorded run, the browser
    script and the deploy workflow.
-2. Every example of `python/docs/tasks/` passing on Linux and macOS at a commit PyPI promoted.
-3. The owner's review of the site, and his steps above.
+2. Every example of `python/docs/tasks/` passing on Linux and macOS at the commit the site's
+   repository pins.
 
 **What it does not wait for**: TypeScript, Mojo and Mojo direct; a site per release; analytics.
 
@@ -396,16 +378,18 @@ the examples design, as a tab on the same example pages:
 2. **The site builds only when every example passed on Linux and macOS**, because the runs are
    inputs of its build. So the launch rule's condition is the build's, and the first publish is the
    first deploy that builds.
-3. **The deploy follows PyPI's promotion**, so a page never shows an example that the wheel
-   `pip install komira` gives cannot run.
+3. **The build reads komira at the commit the site's repository pins**, not at a PyPI release, so
+   an example page can be ahead of the wheel `pip install komira` gives; nothing holds the examples
+   to the release today. The install and landing pages say only what PyPI publishes.
 4. **The site's source, build and deploy live outside this repository**, checked in to a private
-   repository of the project and not published until the owner has reviewed the site, as he ruled.
-   This repository keeps what the site reads from komira, and the rule for the launch and the tabs.
+   repository of the project, whose deploy workflow publishes the site on every merge that changes
+   it. This repository keeps what the site reads from komira, and the rule for the launch and the
+   tabs.
 5. **"See it work" is two programs of its own**, one folder per syntax, run like the
    task examples. Splitting one task's `example.py` into tabs would need markers in a task file and a
    rule for which output lines belong to which part.
-6. **The examples live at `/examples/<slug>/`**, the name the owner's rule uses. Nothing is published
-   yet, so no URL changes.
+6. **The examples live at `/examples/<slug>/`**, the name the owner's rule uses. No example page had a
+   URL before this design, so no URL changes.
 7. **The performance numbers are a recorded run, not a build output.** A timing measured in a build
    action would change with the worker that ran it; the recorded `results.tsv` is a measurement
    record of the machine it ran on, and the program checks the three answers are equal before it
