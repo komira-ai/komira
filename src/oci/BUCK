@@ -32,6 +32,7 @@ mojo_library(
         "tests/test_oci_layout_reader.mojo",
         "tests/test_oci_layout_reader_refusals.mojo",
         "tests/test_oci_location.mojo",
+        "tests/test_oci_on_work_stealing_runtime.mojo",
         "tests/test_oci_pull_bearer.mojo",
         "tests/test_oci_pull_blob_verified.mojo",
         "tests/test_oci_pull_http_transport.mojo",
