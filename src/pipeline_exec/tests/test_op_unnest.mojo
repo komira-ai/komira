@@ -14,7 +14,8 @@
 #     NULL list's row only.
 #   * STRING and INT64 elements; a NULL element inside a list stays NULL.
 #   * Columns before and after the list column keep their order, names and
-#     values; the list column is replaced in place by the element column.
+#     values; the list column is replaced in place by the element column. A
+#     second LIST column and a STRUCT column beside it are repeated whole.
 #   * The output schema holds the element type, nullable when the list's child
 #     is nullable or either flag is set, and the other fields unchanged.
 #   * A selection-masked input unnests only its selected rows.
@@ -51,6 +52,7 @@ from arrow.schema import (
     SchemaBuilder,
 )
 from arrow.string_array import StringArray
+from arrow.struct_array import StructArray
 from async_api.token import CancellationToken
 from byte_buffer.owned_aligned_buffer import OwnedAlignedBuffer
 from morsel.morsel import Morsel
@@ -222,6 +224,58 @@ def test_keep_null_alone_keeps_the_null_list_and_drops_the_empty_list() raises:
     assert_equal(xs[0], 1)
     assert_equal(xs[2], 2)
     assert_true(m.batch.schema.field_nullable(1))
+
+
+def test_a_list_and_a_struct_column_beside_the_unnested_one_repeat() raises:
+    """A second LIST column and a STRUCT column beside the unnested list are
+    repeated whole on each of their row's output rows: two explodes one
+    after the other, and a struct carried through. Catches a fixed-width
+    gather of a nested column (it raised: a list has no byte width)."""
+    var xs_lists = List[List[Int]]()
+    xs_lists.append([1, 2])
+    xs_lists.append([3])
+    var ys_lists = List[List[Int]]()
+    ys_lists.append([10, 20, 30])
+    ys_lists.append(List[Int]())
+    var ids = PrimitiveArray[DType.int64].allocate(2)
+    ids.set(0, Int64(7))
+    ids.set(1, Int64(8))
+    var names: List[String] = ["f"]
+    var tagged = PrimitiveArray[DType.int64].allocate(2)
+    tagged.set(0, Int64(70))
+    tagged.set(1, Int64(80))
+    var sb = SchemaBuilder()
+    sb.add_field(Field("id", ArrowType.INT64, False))
+    sb.add_field(Field.list_of("xs", ArrowType.INT64, True))
+    sb.add_field(Field.list_of("ys", ArrowType.INT64, True))
+    var st = Field("s", ArrowType.STRUCT, True)
+    st.add_child(String("f"), ArrowType.INT64, False)
+    sb.add_field(st^)
+    var builder = RecordBatchBuilder()
+    builder.add_column(Column.from_primitive[DType.int64](ids^))
+    builder.add_column(Column.from_list(ListArray.from_int_lists(xs_lists)))
+    builder.add_column(Column.from_list(ListArray.from_int_lists(ys_lists)))
+    builder.add_column(
+        Column.from_struct(
+            StructArray.from_columns_1(
+                names, Column.from_primitive[DType.int64](tagged^)
+            )
+        )
+    )
+    var m = _run_flags(builder.build(sb.build()), False, False)
+    _expect(int64_column(m.batch, 0), [7, 7, 8])
+    _expect(int64_column(m.batch, 1), [1, 2, 3])
+    var ys = m.batch.column_at(2).as_list()
+    assert_equal(ys.get_length(0), 3)
+    assert_equal(ys.get_length(1), 3)
+    assert_equal(ys.get_length(2), 0)
+    var ys_child = ys.child.as_primitive[DType.int64]()
+    assert_equal(ys_child.get(ys.get_offset(1) + 2), Int64(30))
+    assert_true(m.batch.column_at(3).arrow_type == ArrowType.STRUCT)
+    var f = m.batch.column_at(3).child_at(0).as_primitive[DType.int64]()
+    assert_equal(f.get(0), Int64(70))
+    assert_equal(f.get(1), Int64(70))
+    assert_equal(f.get(2), Int64(80))
 
 
 def test_an_empty_or_null_list_gives_one_null_row_with_keep_empty() raises:

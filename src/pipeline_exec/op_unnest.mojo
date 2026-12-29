@@ -6,7 +6,9 @@
 # `UnnestOp` per worker. The operator finds the column by name in each morsel's
 # schema, which must hold a LIST of one flat child, and replaces it IN PLACE
 # (same position, same name) by an element column; every other column is
-# repeated once per output row of its input row. Per input row, in input order:
+# repeated once per output row of its input row (a LIST, STRUCT or MAP column
+# beside it with the column kernels' take, any other by the join gather). Per
+# input row, in input order:
 #
 #   a list of n > 0 elements   n rows, the elements in list order (a NULL
 #                              element stays NULL);
@@ -31,6 +33,7 @@ from std.builtin.swap import swap
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, RecordBatch, RecordBatchBuilder, Schema, SchemaBuilder
 from column_kernels.compiler_helpers import materialize_selection_if_present
+from column_kernels.union_compute import _take_column_dispatch
 from exec_types.exec_result import (
     ExecResult,
     FILTERED_EMPTY,
@@ -45,6 +48,15 @@ from physical_plan.physical_plan import MorselOp, OP_UNNEST
 
 comptime UNNEST_CHUNK_ROWS = 65536
 """The output rows after which a chunk of whole input rows ends."""
+
+
+def _is_nested(arrow_type: ArrowType) -> Bool:
+    """A layout with children: LIST, STRUCT or MAP."""
+    return (
+        arrow_type == ArrowType.LIST
+        or arrow_type == ArrowType.STRUCT
+        or arrow_type == ArrowType.MAP
+    )
 
 
 def _find_list_column(ref schema: Schema, column: String) raises -> Int:
@@ -215,6 +227,12 @@ struct UnnestOp(MorselOperatorImpl):
                     builder,
                     sb,
                 )
+            elif _is_nested(held.column_at(c).arrow_type):
+                # A LIST, STRUCT or MAP column beside the unnested one (a
+                # second list, say) has no fixed width for the gather below;
+                # the column kernels' take repeats its rows with their
+                # offsets and children.
+                builder.add_column(_take_column_dispatch(held.column_at(c), outer))
             else:
                 emit_gather_column_projected(
                     held,
