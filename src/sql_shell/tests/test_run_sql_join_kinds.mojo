@@ -3,7 +3,7 @@
 # what DuckDB answers
 # =============================================================================
 #
-# Covers: run_sql over small Parquet tables DuckDB wrote (the
+# Covers: the published libkomira, over small Parquet tables DuckDB wrote (the
 # :join_kinds_oracle action in BUCK; several row groups, NULL, duplicate and
 # unmatched keys, an empty table) answers what the pinned DuckDB answers for
 # each case of tests/join_kinds/cases.sql, on one and three workers: LEFT,
@@ -12,17 +12,17 @@
 # empty table on either side; SEMI and ANTI joins as EXISTS, NOT EXISTS, IN,
 # NOT IN (NULL-aware) and the SEMI JOIN and ANTI JOIN keywords; CROSS joins
 # (also past one output chunk), a comma join and uncorrelated scalar
-# subqueries; a LEFT JOIN with a residual over both sides is still refused at
-# lower; every case is run.
+# subqueries; a LEFT JOIN with a residual over both sides is refused by
+# libkomira at its lower step; every case is run.
 #
 # The pinned DuckDB writes the tables (tests/join_kinds/data.sql: l and r in
 # small row groups, each with NULL, duplicate and unmatched keys of BIGINT,
 # VARCHAR, INTEGER and DOUBLE; n, a BIGINT column without NULL; e, the columns
 # of r and no row; big, 300 rows) and answers each query of
 # tests/join_kinds/cases.sql as a build action (`sql_oracle`). This test reads
-# the same cases.sql for the query text, runs it through `run_sql` (parse, bind,
-# optimize, lower to a hash build segment and a fused probe, run on the
-# pipeline) over the same Parquet files, and compares the answer with DuckDB's
+# the same cases.sql for the query text, binds it in this process and runs its
+# plan through libkomira (komira_sql_door's `SqlDoor`, `komira_plan_stream`)
+# over the same Parquet files, and compares the answer with DuckDB's
 # by value, rows as a multiset (komira_plan_harness): the same rows, the NULL
 # padding of an unmatched row, the same aggregates. Every case runs on one
 # worker and on three, so a RIGHT or FULL join's unmatched build rows are
@@ -66,7 +66,8 @@
 #   test_a_left_join_with_a_residual_over_both_sides_is_refused_by_lowering
 #                                            a LEFT JOIN whose ON holds a
 #                                            conjunct over both sides is
-#                                            refused at step `lower` with
+#                                            refused by libkomira at its
+#                                            lower step with
 #                                            LOWERING_JOIN_UNSERVED naming
 #                                            the residual predicate.
 #   test_a_right_join_after_an_inner_join_on_is_refused_at_parse
@@ -87,10 +88,9 @@ from komira_plan_harness import (
     parse_duckdb_tsv,
     render_batch,
 )
+from komira_so_door import REFUSED_AT_LOWER
+from komira_sql_door import SqlDoor, STEP_PARSE, STEP_RUN, only_batch
 from runtime_paths import data_path, read_data
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import STEP_LOWER, STEP_PARSE, run_sql
 
 
 struct _Case(Copyable, Movable):
@@ -139,18 +139,16 @@ def _check(name: String, workers: Int, mut problems: List[String]) raises:
     if query == "":
         problems.append(label + ": cases.sql holds no case " + name)
         return
-    var ctx = EngineContext(EngineOptions(worker_count=workers))
-    var out = run_sql(ctx, _with_paths(query))
-    if out.refusal:
-        problems.append(
-            label + ": refused at " + out.refusal.value().step + ": "
-            + out.refusal.value().reason
-        )
+    var door = SqlDoor.open(workers=workers)
+    var out = door.ask(_with_paths(query))
+    if out.refused():
+        problems.append(label + ": refused at " + out.step + ": " + out.reason)
         return
-    if len(out.batches) != 1:
-        problems.append(label + ": " + String(len(out.batches)) + " batches")
+    var table = out.table.take()
+    if table.num_chunks() != 1:
+        problems.append(label + ": " + String(table.num_chunks()) + " batches")
         return
-    var actual = render_batch(out.batches[0], CanonPolicy.unordered())
+    var actual = render_batch(only_batch(table^), CanonPolicy.unordered())
     try:
         var expected = duckdb_tsv_canon(
             parse_duckdb_tsv(read_data(name + ".tsv")), actual
@@ -300,16 +298,18 @@ def test_a_left_join_with_a_residual_over_both_sides_is_refused_by_lowering() ra
         "SELECT l.lk AS lk, r.rk AS rk FROM read_parquet('l.parquet') l LEFT"
         " JOIN read_parquet('r.parquet') r ON l.lk = r.rk AND l.lv < r.rv"
     )
-    var ctx = EngineContext(EngineOptions(worker_count=2))
-    var out = run_sql(ctx, _with_paths(query))
-    assert_false(out.ok(), "expected a refusal")
-    assert_equal(out.refusal.value().step, String(STEP_LOWER))
+    var door = SqlDoor.open(workers=2)
+    var sql = _with_paths(query)
+    var out = door.ask(sql)
+    assert_true(out.refused(), "expected a refusal")
+    var refusal = door.refusal(door.bind(sql))
+    assert_equal(refusal.step, REFUSED_AT_LOWER)
     assert_equal(
-        out.refusal.value().reason,
-        "LOWERING_JOIN_UNSERVED: Join (a residual predicate) is not served by"
-        " the hash join",
+        refusal.message,
+        "lower: LOWERING_JOIN_UNSERVED: Join (a residual predicate) is not"
+        " served by the hash join",
     )
-    assert_equal(len(out.batches), 0)
+    assert_equal(out.step, String(STEP_RUN))
 
 
 def test_a_right_join_after_an_inner_join_on_is_refused_at_parse() raises:
@@ -318,17 +318,17 @@ def test_a_right_join_after_an_inner_join_on_is_refused_at_parse() raises:
         " l JOIN read_parquet('r.parquet') r ON l.lk = r.rk RIGHT JOIN"
         " read_parquet('n.parquet') n ON r.rk = n.nk"
     )
-    var ctx = EngineContext(EngineOptions(worker_count=2))
-    var out = run_sql(ctx, _with_paths(query))
-    assert_false(out.ok(), "expected a refusal")
-    assert_equal(out.refusal.value().step, String(STEP_PARSE))
+    var door = SqlDoor.open(workers=2)
+    var out = door.ask(_with_paths(query))
+    assert_true(out.refused(), "expected a refusal")
+    assert_equal(out.step, String(STEP_PARSE))
     assert_true(
-        out.refusal.value().reason.startswith(
+        out.reason.startswith(
             "SQL not supported: a RIGHT or FULL JOIN after an INNER JOIN"
         ),
-        out.refusal.value().reason,
+        out.reason,
     )
-    assert_equal(len(out.batches), 0)
+    assert_false(Bool(out.table))
 
 
 def test_every_case_is_run() raises:

@@ -32,12 +32,18 @@ clients. It holds:
   `http_core` `Connector` and retries as botocore's standard mode
   does (`AwsRetryClassifier`, `AwsRetryQuota`). `AwsEchoConnector` is a test
   double that answers each request with its own head.
+  `AwsConnectorTransport.request_outcome` says how far the attempts since
+  `begin_request` got, from what the HTTP client recorded
+  (`HttpClient.last_send_outcome`): STALLED if any attempt stalled, NONE
+  if any was answered or failed another way, else the CONNECT_FAILED or
+  URL_INVALID of a request no attempt of which left.
 - The streaming send: `AwsStreamingTransport` and
   `send_sigv4_signed_streaming_request` send a body of any size, drawn from
   a `http_client` `RequestBody` in pieces, and hand a 2xx body out in the
   pieces of a `BodyPieceWindow`, at most its count held at once; an error
   answer is read whole up to the client's response cap
-  (`AwsStreamingResponse.error_result`). It sends once and never retries.
+  (`AwsStreamingResponse.error_result`). It sends once and never retries;
+  `last_outcome` is how far that one attempt got.
 
 It has no service operations of its own: those are the generated clients.
 Nothing here reads the environment or a file except through the seams
@@ -358,4 +364,27 @@ def main() raises:
     assert_equal(sizes[2], 500)
     assert_equal(resp.delivered_bytes(), 2500)
     assert_equal(window.held(), 0)
+```
+
+How far a request that got no answer got: here no attempt could dial (the
+scripted connector has nothing armed), so none reached the service:
+
+```mojo module
+from std.testing import assert_equal
+from aws_core import AwsConnectorTransport, CredentialHttpRequest
+from http_client import HTTP_ERROR_CONNECT_FAILED, HTTP_ERROR_NONE, HttpClientConfig
+from http_core.transport.scripted import ScriptedConnector
+
+
+def main() raises:
+    var transport = AwsConnectorTransport[ScriptedConnector](HttpClientConfig.defaults(), ScriptedConnector())
+    transport.begin_request()
+    assert_equal(transport.request_outcome(), HTTP_ERROR_NONE)
+    var req = CredentialHttpRequest(String("GET"), String("http"), String("127.0.0.1"), 9000, String("/k"))
+    for _ in range(2):
+        try:
+            _ = transport.send(req)
+        except:
+            pass
+    assert_equal(transport.request_outcome(), HTTP_ERROR_CONNECT_FAILED)
 ```

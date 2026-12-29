@@ -1,11 +1,12 @@
 # =============================================================================
-# run_sql: a FLOAT / DOUBLE sum() or avg() is the same bits on every worker count
+# libkomira: a FLOAT / DOUBLE sum() or avg() has the same bits on any workers
 # =============================================================================
 #
-# Covers: run_sql over a DOUBLE and a FLOAT column in small row groups on 1, 2,
-# 3 and 7 workers, several runs each: an ungrouped sum() and avg() have the
-# same bits on every worker count, equal to a model that adds each row group
-# from +0.0 in row order and the row groups in file order (exact 1.0 / 0.25 for
+# Covers: the published libkomira over a DOUBLE and a FLOAT column in small row
+# groups on 1, 2, 3 and 7 workers, several runs each: an ungrouped sum() and
+# avg() have the same bits on every worker count, equal to a model that adds
+# each row group from +0.0 in row order and the row groups in file order (exact
+# 1.0 / 0.25 for
 # 1e16, 1, -1e16, 1; mixed magnitudes with NULLs; under a WHERE), and an
 # integer sum beside them stays an exact DECIMAL(38, 0).
 #
@@ -16,11 +17,13 @@
 # Each test writes a Parquet table with small row groups (one row group is one
 # morsel: the aggregation segment's morsel size is at least
 # MIN_MORSEL_ROWS_DEFAULT = 1024 rows, far above 37 rows, so a row group is never
-# split), runs SQL text through `run_sql` on contexts of 1, 2, 3 and 7 workers,
-# several runs each, and compares every answer bit for bit (bitcast to UInt64)
-# with a model computed HERE from the same values: each row group's kept values
+# split), binds SQL text in this process (komira_sql_door's `SqlDoor`) and runs
+# its plan through libkomira (`komira_plan_stream`) on sessions of 1, 2, 3 and
+# 7 workers, several runs each, and compares every answer bit for bit (bitcast
+# to UInt64) with a model computed HERE from the same values: each row group's
+# kept values
 # added from +0.0 in row order, then the row groups' sums added from +0.0 in
-# file order. No answer is compared with another run of the engine.
+# file order. No answer is compared with another run of the library.
 #
 # What each test proves, and the defect it would catch:
 #   * test_cancelling_sums_answer_the_same_exact_value_on_every_worker_count:
@@ -54,15 +57,12 @@ from arrow.schema import (
     RecordBatchBuilder,
     SchemaBuilder,
 )
+from komira_sql_door import SqlDoor, only_batch
 from parquet_writer.record_batch_writer import (
     write_record_batch_to_parquet_bytes,
 )
 from runtime_paths import test_tmpdir
 from scalar_arithmetic.decimal_arith import I128
-from sdk_exec.engine_catalog import register_parquet
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import run_sql
 
 comptime _RUNS = 10
 comptime _ROW_GROUP_ROWS = 37
@@ -120,26 +120,22 @@ def _write(
     return path
 
 
-def _context(workers: Int, table: String, path: String) raises -> EngineContext:
-    var ctx = EngineContext(EngineOptions(worker_count=workers))
-    register_parquet(ctx, table, path)
-    return ctx^
+def _context(workers: Int, table: String, path: String) raises -> SqlDoor:
+    var door = SqlDoor.open(workers=workers)
+    door.register_parquet(table, path)
+    return door^
 
 
-def _run(mut ctx: EngineContext, sql: String) raises -> RecordBatch:
-    var out = run_sql(ctx, sql)
-    if out.refusal:
+def _run(mut door: SqlDoor, sql: String) raises -> RecordBatch:
+    var out = door.ask(sql)
+    if out.refused():
         assert_true(
             False,
-            "refused at "
-            + out.refusal.value().step
-            + ": "
-            + out.refusal.value().reason
-            + " -- "
-            + sql,
+            "refused at " + out.step + ": " + out.reason + " -- " + sql,
         )
-    assert_equal(len(out.batches), 1)
-    return out.batches.pop(0)
+    var table = out.table.take()
+    assert_equal(table.num_chunks(), 1)
+    return only_batch(table^)
 
 
 def _double(ref batch: RecordBatch, col: Int) raises -> Float64:
@@ -233,10 +229,10 @@ def test_cancelling_sums_answer_the_same_exact_value_on_every_worker_count() rai
     for x in range(4):
         f_model += Float64(f[x])
     for w in _worker_counts():
-        var ctx = _context(w, "t", path)
+        var door = _context(w, "t", path)
         for _ in range(_RUNS):
             var batch = _run(
-                ctx, "select sum(v), avg(v), sum(f), count(*) from t"
+                door, "select sum(v), avg(v), sum(f), count(*) from t"
             )
             assert_equal(batch.num_rows(), 1)
             assert_equal(_bits(_double(batch, 0)), _bits(1.0))
@@ -256,9 +252,9 @@ def test_a_sum_and_avg_of_mixed_magnitudes_are_bit_identical_to_the_model() rais
     var path = _write("mixed", v, v_null, f, i, _ROW_GROUP_ROWS)
     var m = _model(v, v_null, _ROW_GROUP_ROWS, False)
     for w in _worker_counts():
-        var ctx = _context(w, "t", path)
+        var door = _context(w, "t", path)
         for _ in range(_RUNS):
-            var batch = _run(ctx, "select sum(v), avg(v) from t")
+            var batch = _run(door, "select sum(v), avg(v) from t")
             assert_equal(_bits(_double(batch, 0)), _bits(m.sum))
             assert_equal(_bits(_double(batch, 1)), _bits(m.avg()))
 
@@ -272,10 +268,10 @@ def test_a_filtered_float_sum_is_bit_identical_to_the_model() raises:
     var path = _write("filtered", v, v_null, f, i, _ROW_GROUP_ROWS)
     var m = _model(v, v_null, _ROW_GROUP_ROWS, True)
     for w in _worker_counts():
-        var ctx = _context(w, "t", path)
+        var door = _context(w, "t", path)
         for _ in range(_RUNS):
             var batch = _run(
-                ctx, "select sum(v), avg(v) from t where v > 0"
+                door, "select sum(v), avg(v) from t where v > 0"
             )
             assert_equal(_bits(_double(batch, 0)), _bits(m.sum))
             assert_equal(_bits(_double(batch, 1)), _bits(m.avg()))
@@ -293,8 +289,8 @@ def test_an_integer_sum_beside_a_float_sum_stays_exact() raises:
     for x in range(len(i)):
         want += Scalar[DType.int64](i[x]).cast[DType.int128]()
     for w in _worker_counts():
-        var ctx = _context(w, "t", path)
-        var batch = _run(ctx, "select sum(i), sum(v) from t")
+        var door = _context(w, "t", path)
+        var batch = _run(door, "select sum(i), sum(v) from t")
         assert_true(
             batch.schema.field_arrow_type(0) == ArrowType.DECIMAL128,
             "sum(i) is not DECIMAL128",

@@ -1,11 +1,18 @@
 load("@komira//tools/build/mojo:toolchain.bzl", "zig_exe", "zig_test")
+load("@komira//tools/build/gen:built_checks.bzl", "built_from_generator")
 load("@komira//tools/build/gen:defs.bzl", "gen_transition")
+load("@komira//tools/build/gen:form_cases.bzl", "library_form_cases")
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
 
-# Committed generated sources (README.md, defs.bzl): the freshness check every
-# generated library runs first (`fresh`), the verb that regenerates the
-# committed directory (`regen`), and the checks of the pieces that name them.
-# The process cases of both tools are tests//functional/gen_tools.
+# Generated sources (README.md, defs.bzl): the checks of the libraries built from their
+# generator's output (`built_from_generator`), and, for a library that still
+# commits its sources, the freshness check it runs first (`fresh`), the verb that
+# regenerates the committed directory (`regen`), and the checks of the pieces that
+# name them. The process cases of both tools are tests//functional/gen_tools.
+
+# Fails loading this package when `library_form` (defs.bzl) does not answer as
+# form_cases.bzl says.
+library_form_cases()
 
 _ZIG = "komira//tools/build/toolchains:zig_next"
 
@@ -73,18 +80,28 @@ zig_test(
     zig = _ZIG,
 )
 
-# The transition ledger (transition.bzl) as a file, and the lint that holds it
-# (README.md, "Transition"). `max` is the number of libraries the ledger holds:
-# change it with the ledger, in the same commit.
-gen_transition(
-    name = "transition",
-    max = 2,
+# Every library of BUILT (built.bzl) is built from its generator's output: its compiled
+# sources are that output, which pins the bytes of the inputs the build has now and is the
+# same as the output for each Linux platform (output_test.zig, one test per library:
+# built_checks.bzl). release-macos.yml builds this for darwin-arm64 too (DARWIN_SRC_CHECKS
+# of release/darwin_src.bzl), after the merge, which holds the macOS build's output to the
+# Linux ones.
+built_from_generator(
+    name = "built_from_generator",
+    busybox = "komira//tools/build/toolchains:busybox",
+    # //ci:pr builds it, and //release:darwin_src_libs builds it for macOS.
+    visibility = ["PUBLIC"],
+    zig = _ZIG,
 )
+
+# The list of the libraries whose sources are still committed (transition.bzl) as a
+# file, and the lint that holds it (README.md, "Libraries that still commit").
+gen_transition(name = "transition")
 
 zig_test(
     name = "transition_lint",
     exec_compatible_with = LINUX_X86_64,
-    data = {"transition": ":transition"},
+    data = {"committed.txt": ":transition"},
     src = "transition_test.zig",
     busybox = "komira//tools/build/toolchains:busybox",
     zig = _ZIG,

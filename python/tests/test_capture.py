@@ -713,6 +713,45 @@ def test_declared_columns_bound_an_otherwise_unbounded_row():
     assert rows.declared_columns(types.SimpleNamespace()) == 1
 
 
+def test_a_row_function_whose_reads_its_columns_do_not_hold_is_refused_when_decorated():
+    def declare(columns):
+        return lambda: udf(kind="row", return_dtype="int64", columns=columns)(rows.reads_a_and_b)
+
+    refuses(
+        declare(["a"]),
+        UnsupportedOperation,
+        "UDF_FIELD_NOT_DECLARED: the row function `reads_a_and_b()` reads 'b', which its read set ['a'] "
+        "does not hold: add it to columns=[...]",
+    )
+    refuses(
+        declare([]),
+        UnsupportedOperation,
+        "UDF_FIELD_NOT_DECLARED: the row function `reads_a_and_b()` reads 'a', 'b', which its read set [] "
+        "does not hold: add it to columns=[...]",
+    )
+    refuses(
+        declare(["c", "b"]),
+        UnsupportedOperation,
+        "UDF_FIELD_NOT_DECLARED: the row function `reads_a_and_b()` reads 'a', which its read set ['b', 'c'] "
+        "does not hold: add it to columns=[...]",
+    )
+
+
+def test_a_row_function_whose_columns_hold_its_reads_keeps_the_declared_set():
+    exact = udf(kind="row", return_dtype="int64", columns=["b", "a"])(rows.reads_a_and_b)
+    assert read_set(exact) == ("a", "b")
+    wider = udf(kind="row", return_dtype="int64", columns=["c", "b", "a"])(rows.reads_a_and_b)
+    assert read_set(wider) == ("a", "b", "c")
+
+
+def test_a_row_function_whose_reads_its_annotation_does_not_hold_is_refused_at_capture():
+    spec_refuses(
+        rows.typed_reads_outside,
+        "UDF_FIELD_NOT_DECLARED: the row function `typed_reads_outside()` reads 'c', which its read set "
+        "['a', 'b'] does not hold: add it to columns=[...]",
+    )
+
+
 def test_a_row_call_passes_its_read_set():
     assert rows.attribute.expr() == UdfCall(rows.attribute.spec(), (ColRef("a"), ColRef("b")))
     assert rows.non_ascii.expr().args == tuple(ColRef(n) for n in ("a", "z", "é", "日本", "😀"))
