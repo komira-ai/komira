@@ -973,8 +973,8 @@ struct RealBuilder[
     ) raises -> Schema:
         """The schema of the rows that reach operator `upto` of the chain (the
         segment's output for `upto` = the operator count): the source's, as
-        each projection (run over a batch of no rows), join probe and UDF
-        apply (their output schemas) before it reshapes it."""
+        each projection (run over a batch of no rows), join probe, UDF apply
+        and unnest (their output schemas) before it reshapes it."""
         var schema = source_schema.copy()
         for i in range(upto):
             if desc.ops[i].tag == OP_JOIN_PROBE:
@@ -984,6 +984,7 @@ struct RealBuilder[
             if desc.ops[i].tag == OP_UDF_APPLY:
                 var at = self._parts_index(desc, i)
                 schema = self._parts[at].udf.value().output_schema(schema)
+                continue
             if desc.ops[i].tag == OP_UNNEST:
                 var at = self._parts_index(desc, i)
                 schema = self._parts[at].unnest.value().output_schema(schema)

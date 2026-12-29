@@ -12,7 +12,8 @@
 #     not own) give no row, or with both flags one row whose element is NULL;
 #     keep_empty alone keeps the empty list's row only, keep_null alone the
 #     NULL list's row only.
-#   * STRING and INT64 elements; a NULL element inside a list stays NULL.
+#   * STRING and INT64 elements; a NULL element inside a list stays NULL; a
+#     list column at a nonzero offset (a sliced list) unnests its own rows.
 #   * Columns before and after the list column keep their order, names and
 #     values; the list column is replaced in place by the element column. A
 #     second LIST column and a STRUCT column beside it are repeated whole.
@@ -338,6 +339,38 @@ def _list_with_null_elements() raises -> Column[HeapRegion]:
     offsets.set_length(Int64(3 * size_of[Int32]()))
     var arr = ListArray(offsets^, child^.materialize(), None, 2, 0)
     return Column.from_list(arr^)
+
+
+def _offset_lists() raises -> RecordBatch:
+    """Rows of a LIST column viewed from row 1: [1], [2, 3], NULL (spanning
+    [9, 9]) and [4, 5, 6], with `_offset` 1 and 3 rows, so the batch's rows
+    are [2, 3], NULL, [4, 5, 6] (a sliced list)."""
+    var lists = List[List[Int]]()
+    lists.append([1])
+    lists.append([2, 3])
+    lists.append([9, 9])
+    lists.append([4, 5, 6])
+    var valid = _valid(4)
+    valid[2] = False
+    var xs = Column.from_list(ListArray.from_int_lists_nullable(lists, valid))
+    xs._offset = 1
+    xs._length = 3
+    return _assemble(_ids(3), xs^, _names_of(3))
+
+
+def test_a_list_column_at_a_nonzero_offset_reads_its_own_rows() raises:
+    """A list column whose rows start at `_offset` 1 unnests its own rows:
+    the offsets, the NULL bit and the elements are read at `_offset + row`.
+    Catches a read from row 0 (it would give [1] first)."""
+    var m = _run_flags(_offset_lists(), False, False)
+    _expect(int64_column(m.batch, 0), [0, 0, 2, 2, 2])
+    _expect(int64_column(m.batch, 1), [2, 3, 4, 5, 6])
+    var kept = _run_flags(_offset_lists(), False, True)
+    _expect(int64_column(kept.batch, 0), [0, 0, 1, 2, 2, 2])
+    var nulls = null_column(kept.batch, 1)
+    assert_false(nulls[1])
+    assert_true(nulls[2])
+    assert_false(nulls[3])
 
 
 def test_a_null_element_inside_a_list_stays_null() raises:

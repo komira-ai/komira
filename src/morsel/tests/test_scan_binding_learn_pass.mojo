@@ -12,7 +12,8 @@ built plans, nothing executed. What it pins:
   * the binding's credential name reaches a kind's `learn_binding`, and the
     default `learn_binding` keeps it on the learned binding;
   * `plan_has_served_open_leaf` finds a served leaf under every node kind it
-    reads, on either side of a two-child node, and nothing else: an in-memory
+    reads (an Unnest over a leaf with a list column included), on either side
+    of a two-child node, and nothing else: an in-memory
     scan, a leaf of a kind nothing serves and a union with no served child are
     not one.
 """
@@ -21,7 +22,8 @@ from std.memory import ArcPointer, OwnedPointer
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.record_batch import RecordBatch
-from arrow.schema import Field, Schema
+from arrow.arrow_types import ArrowType
+from arrow.schema import Field, Schema, SchemaBuilder
 from containers.slab import Slab
 from plan_expr.agg_expr import AggExpr, AGG_SUM
 from plan_expr.expr import Expr
@@ -479,6 +481,21 @@ def test_the_gate_finds_a_served_leaf_under_every_node_kind_it_reads() raises:
     _found(LogicalPlan.union(u^, _schema_ab()), set, "UNION.children[1]")
 
 
+def test_the_gate_finds_a_served_leaf_under_an_unnest() raises:
+    """An Unnest over a served open leaf (with a list column to unnest) holds
+    a served leaf: the gate descends the Unnest's child. Without that arm the
+    gate answers False and the engine skips resolving the leaf's binding."""
+    var tally = ArcPointer(_Tally())
+    var set = _set_of(tally)
+    var sb = SchemaBuilder()
+    sb.add_field(Field("a", ArrowType.INT64, True))
+    sb.add_field(Field.list_of("xs", ArrowType.INT64, True))
+    var leaf = _leaf(String(_KIND_A), sb.build(), String("t"))
+    _found(
+        LogicalPlan.unnest(leaf^, String("xs"), False, False), set, "UNNEST"
+    )
+
+
 def test_the_gate_reports_no_leaf_where_none_is_served() raises:
     var tally = ArcPointer(_Tally())
     var set = _set_of(tally)
@@ -510,5 +527,6 @@ def main() raises:
     suite.test[test_a_served_open_leaf_is_found_through_plan_children]()
     suite.test[test_a_learned_leaf_keeps_its_projection_and_its_pushed_filter]()
     suite.test[test_the_gate_finds_a_served_leaf_under_every_node_kind_it_reads]()
+    suite.test[test_the_gate_finds_a_served_leaf_under_an_unnest]()
     suite.test[test_the_gate_reports_no_leaf_where_none_is_served]()
     suite^.run()

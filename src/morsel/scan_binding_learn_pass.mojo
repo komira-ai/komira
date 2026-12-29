@@ -40,6 +40,7 @@ from plan_ir.logical_plan import (
     PLAN_SORT,
     PLAN_TOPN,
     PLAN_UNION,
+    PLAN_UNNEST,
 )
 from scan_source.scan_binding import SCAN_LEGACY_SOURCE_TYPE_NONE
 from scan_source.source_variant import SourceVariant
@@ -176,6 +177,10 @@ def plan_has_served_open_leaf(
     if tag == PLAN_MAP_BATCHES and plan._map_batches:
         return plan_has_served_open_leaf(
             plan._map_batches.value()[].child[], resolvers
+        )
+    if tag == PLAN_UNNEST and plan._unnest:
+        return plan_has_served_open_leaf(
+            plan._unnest.value()[].child[], resolvers
         )
     if tag == PLAN_JOIN and plan._join:
         ref j = plan._join.value()[]
