@@ -9,6 +9,19 @@
 # two, one for the token source and one for the provider, each over its own
 # `HttpClient`.
 #
+# THE RUNTIME IS THE CALLER'S. A library never picks or starts a runtime
+# (docs/design/work_stealing_runtime.md, "A library never picks or starts a
+# runtime"). The caller passes the reactor its runtime drives the client with
+# (`Reactor[RT.Sink]` of the `RT: Runtime` it names), and the transport
+# borrows it for as long as it lives: the reactor's origin is the transport's
+# `origin`, so the reactor outlives every transport over it. The two
+# transports of one provider take two reactors: a call (the provider's
+# constructor) cannot take two values that borrow one reactor mutably. A
+# synchronous caller passes the reactor of a `BlockingRuntime` it built; a
+# task on `WorkStealingRuntime` passes reactors it built in its step, since
+# its worker thread refuses to start a runtime (`NestedRuntimeError`). Each
+# call drives the reactor on the calling thread until the answer is in.
+#
 #   post_wake:  POST <channel URI>, with `Authorization: Bearer <token>`,
 #               `Content-Type: application/octet-stream`, `X-WNS-Type:
 #               wns/raw`, `X-WNS-Cache-Policy: cache`, `X-WNS-TTL: 3600`
@@ -30,8 +43,10 @@
 # `wns_channel_refusal` (channel.mojo), which this transport does not repeat.
 # =============================================================================
 
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
+from std.memory import Pointer
+
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from http_client.body import BytesBody
 from http_client.client import HttpClient, build_request_with_body
 from http_client.header_map import HeaderMap
@@ -53,20 +68,29 @@ from .request import (
 comptime FORM_CONTENT_TYPE: String = "application/x-www-form-urlencoded"
 
 
-struct WnsHttpTransport[C: Connector](
+struct WnsHttpTransport[C: Connector, RT: Runtime, origin: MutOrigin](
     Movable, TokenEndpointTransport, WnsTransport
 ):
     """The wakes and the token requests over http_client (see the file
-    header). `C` is the connector the `HttpClient` dials."""
+    header).
+
+    - `C`: the connector the `HttpClient` dials.
+    - `RT`: the caller's runtime; its `Sink` types the reactor.
+    - `origin`: the origin of the caller's reactor, which the transport
+      borrows."""
 
     var _http: HttpClient[Self.C]
-    var _rt: BlockingRuntime[NoopSink]
+    var _reactor: Pointer[Reactor[Self.RT.Sink], Self.origin]
 
-    def __init__(out self, var http: HttpClient[Self.C]) raises:
-        """A transport over `http`. Raises when the blocking runtime it
-        drives the client with cannot start."""
+    def __init__(
+        out self,
+        var http: HttpClient[Self.C],
+        ref [Self.origin] reactor: Reactor[Self.RT.Sink],
+    ):
+        """A transport over `http` that drives it with `reactor`, the
+        caller's, which it borrows for as long as it lives."""
         self._http = http^
-        self._rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+        self._reactor = Pointer(to=reactor)
 
     def post_wake(mut self, request: WnsRequest) raises -> Int:
         """POST the wake (see the file header) and answer the status."""
@@ -82,8 +106,7 @@ struct WnsHttpTransport[C: Connector](
             headers^,
             BytesBody.from_str(request.body),
         )
-        ref reactor = self._rt.reactor()
-        var resp = self._http.send_buffered[BlockingRuntime[NoopSink], BytesBody](req^, reactor)
+        var resp = self._http.send_buffered[Self.RT, BytesBody](req^, self._reactor[])
         return Int(resp.status)
 
     def post_form(mut self, url: String, form: String) raises -> TokenEndpointReply:
@@ -95,8 +118,7 @@ struct WnsHttpTransport[C: Connector](
         var req = build_request_with_body[BytesBody](
             HttpMethod.post(), Url.parse(url), headers^, BytesBody.from_str(form)
         )
-        ref reactor = self._rt.reactor()
-        var resp = self._http.send_buffered[BlockingRuntime[NoopSink], BytesBody](req^, reactor)
+        var resp = self._http.send_buffered[Self.RT, BytesBody](req^, self._reactor[])
         var status = Int(resp.status)
         var bytes = resp.body.take_bytes()
         var text: String
