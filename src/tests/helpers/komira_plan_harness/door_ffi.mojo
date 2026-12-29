@@ -247,7 +247,7 @@ struct DoorRun(Movable):
     # SAFETY: `_lib` is the DoorLibrary's heap slot (never freed); `_run` is the
     # library's handle, made by the constructor and freed once in `__deinit__`.
     # Neither leaves this file.
-    var _lib: UnsafePointer[OwnedDLHandle, MutUntrackedOrigin]
+    var _lib: Pointer[OwnedDLHandle, MutUntrackedOrigin]
     var _run: _Void
 
     def __init__(out self, session: DoorSession):

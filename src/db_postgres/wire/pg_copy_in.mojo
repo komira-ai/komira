@@ -25,7 +25,7 @@
 # never the message, detail, hint or context text, which can hold a row's
 # values.
 #
-# Encapsulation: no UnsafePointer in any signature; the reactor is threaded
+# Encapsulation: no Pointer in any signature; the reactor is threaded
 # per call.
 # =============================================================================
 

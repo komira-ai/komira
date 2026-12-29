@@ -226,7 +226,7 @@ def komira_plan_stream(
 @export
 def komira_plan_stream_run(
     # SAFETY: as komira_plan_stream, which this forwards to.
-    ctx: Int, plan: Int, plan_len: UInt64, run: Int, out_stream: UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]
+    ctx: Int, plan: Int, plan_len: UInt64, run: Int, out_stream: Pointer[CArrowArrayStream, MutUntrackedOrigin]
 ) abi("C") -> Int32:
     return komira_plan_stream(ctx, plan, plan_len, out_stream)
 
@@ -250,7 +250,7 @@ def komira_run_cancel(run: Int) abi("C") -> Int32:
 def komira_run_progress(
     # SAFETY: `done` and `total` are the caller's one UInt64 slot each, alive for
     # this call and written once; no pointer is kept.
-    run: Int, done: UnsafePointer[UInt64, MutUntrackedOrigin], total: UnsafePointer[UInt64, MutUntrackedOrigin]
+    run: Int, done: Pointer[UInt64, MutUntrackedOrigin], total: Pointer[UInt64, MutUntrackedOrigin]
 ) abi("C") -> Int32:
     done[] = 0
     total[] = 0
