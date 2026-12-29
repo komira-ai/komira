@@ -276,7 +276,7 @@ test('a closed result refuses its calls, and closing again does nothing', async 
   const closed = { code: 'KOMIRA_ARROW_CLOSED', message: 'the Arrow result was closed' };
   assert.throws(() => addon.arrowSchema(result), closed);
   assert.throws(() => addon.arrowNextBatch(result), closed);
-  const notResult = { name: 'TypeError', code: 'KOMIRA_ARG', message: 'the result must be a value importArrowStream or sql resolved to' };
+  const notResult = { name: 'TypeError', code: 'KOMIRA_ARG', message: 'the result must be a value importArrowStream or planStreamRun resolved to' };
   for (const v of [{}, foreign.make(), stand.stream(twoBatches())]) {
     assert.throws(() => addon.arrowSchema(v), notResult);
     assert.throws(() => addon.arrowNextBatch(v), notResult);

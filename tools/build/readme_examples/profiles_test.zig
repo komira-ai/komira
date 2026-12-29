@@ -63,20 +63,18 @@ test "the names are listed as a sentence says them" {
     try t.expectEqualStrings("sql, python, typescript or mojo", try profiles.list(arena.allocator()));
 }
 
-test "only the sql profile has shared files, steps and statement rules, and its steps are five whole lines" {
+test "only the sql profile has shared files, steps and statement rules, and its steps are four whole lines" {
     for (profiles.PROFILES) |p| {
         const is_sql = std.mem.eql(u8, p.name, "sql");
-        try t.expectEqual(is_sql, p.shared.len == 2);
+        try t.expectEqual(is_sql, p.shared.len == 1);
         try t.expectEqual(is_sql, p.steps != null);
         try t.expectEqual(is_sql, p.statements);
     }
     const sql = profiles.named("sql").?;
     try t.expectEqualStrings("run_sql.py", sql.shared[0].name);
     try t.expectEqualStrings("../run_sql.py", sql.shared[0].link);
-    try t.expectEqualStrings("run_sql.ts", sql.shared[1].name);
-    try t.expectEqualStrings("../../../../node/docs/run_sql.ts", sql.shared[1].link);
     const steps = sql.steps.?;
-    try t.expectEqual(@as(usize, 5), std.mem.count(u8, steps, "\n"));
+    try t.expectEqual(@as(usize, 4), std.mem.count(u8, steps, "\n"));
     try t.expect(steps[steps.len - 1] == '\n');
     try t.expect(std.mem.indexOf(u8, steps, "\r") == null);
     // Each shared file's link ends in its name after a `/`, and no shared name has a `/`.

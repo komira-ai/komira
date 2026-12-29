@@ -273,7 +273,7 @@ The slices build on:
 
 - **Mojo, in memory:** `FakeGcsStorageBackend` (`objectstore_gcs/fake_backend.mojo`) already stands
   in for the backend. It carries the `so` and `sdk_exec` tests, as `test_run_sql_gcs_azure.mojo`
-  already does for the engine.
+  (in `sql_shell`) already does for the engine.
 - **Mojo, on the wire:** the scripted-connector tests of `test_gcs_grpc_backend.mojo` hold every call's
   bytes.
 - **A loopback gRPC stand-in built by Buck2.** `test_gcs_grpc_trust.mojo` already runs a Mojo

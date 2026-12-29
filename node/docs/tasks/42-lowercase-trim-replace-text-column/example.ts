@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, scanCsv, type Result } from "@komira-ai/komira";
 
 // Names with spaces at their ends, mixed case and a hyphen. The quotes keep
 // the spaces in the values.
@@ -17,19 +17,22 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+const people = scanCsv("people.csv");
 
-// lower, trim and replace compose as functions: trim takes the spaces off
-// both ends, lower the case, and replace turns each '-' into a space.
-await print(await s.sql(
-  "SELECT id, replace(lower(trim(name)), '-', ' ') AS name" +
-    " FROM read_csv('people.csv') ORDER BY id",
-));
+// toLowerCase, stripChars and replaceAll compose as calls on the column:
+// stripChars takes the spaces off both ends, toLowerCase the case, and
+// replaceAll turns each "-" into a space.
+await print(
+  await people
+    .sort("id")
+    .select("id", col("name").str.stripChars().str.toLowerCase().str.replaceAll("-", " ", true).alias("name"))
+    .collect(),
+);
 
-// trim leaves the spaces inside a value: the lengths before and after.
-await print(await s.sql(
-  "SELECT id, length(name) AS before, length(trim(name)) AS after" +
-    " FROM read_csv('people.csv') ORDER BY id",
-));
-
-s.close();
+// stripChars leaves the spaces inside a value: the lengths before and after.
+await print(
+  await people
+    .sort("id")
+    .select("id", col("name").str.lenChars().alias("before"), col("name").str.stripChars().str.lenChars().alias("after"))
+    .collect(),
+);

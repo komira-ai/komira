@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, lit, scanCsv, type Result } from "@komira-ai/komira";
 
 writeFileSync(
   "orders.csv",
@@ -18,24 +18,25 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+const orders = scanCsv("orders.csv");
 
-// The columns you want in SELECT, the condition in WHERE.
-await print(await s.sql(
-  "SELECT order_id, customer, amount FROM read_csv('orders.csv')" +
-    " WHERE amount > 100 ORDER BY order_id",
-));
+// The columns you want in select, the condition in filter.
+await print(await orders.filter(col("amount").gt(100)).sort("order_id").select("order_id", "customer", "amount").collect());
 
 // Several conditions, and a list of allowed values.
-await print(await s.sql(
-  "SELECT order_id, region FROM read_csv('orders.csv')" +
-    " WHERE amount >= 45 AND region IN ('east', 'north') ORDER BY order_id",
-));
+await print(
+  await orders
+    .filter(col("amount").gtEq(45).and(col("region").isIn(["east", "north"])))
+    .sort("order_id")
+    .select("order_id", "region")
+    .collect(),
+);
 
 // Conditions on two columns, one column selected.
-await print(await s.sql(
-  "SELECT order_id FROM read_csv('orders.csv')" +
-    " WHERE region = 'west' AND amount > 100 ORDER BY order_id",
-));
-
-s.close();
+await print(
+  await orders
+    .filter(col("region").eq(lit("west")).and(col("amount").gt(100)))
+    .sort("order_id")
+    .select("order_id")
+    .collect(),
+);

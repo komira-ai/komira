@@ -21,7 +21,7 @@
 
 from std.testing import TestSuite
 
-from komira_decimal_compare_conformance.checks import (
+from komira_decimal_compare_conformance.double_conversion import (
     check_double_conversion_of_columns,
     check_double_conversion_of_literals,
 )

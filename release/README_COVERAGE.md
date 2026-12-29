@@ -82,9 +82,7 @@ Run by nobody:
 | [`bench_corpus`](../src/bench_corpus/README.md) | no | no | mojo_library | yes | build gate |
 | [`bench_data`](../src/bench_data/README.md) | no | no | mojo_library | yes | build gate |
 | [`bench_duckdb`](../src/bench_duckdb/README.md) | no | no | mojo_library | yes | build gate |
-| [`bench_q6_phases`](../src/bench_q6_phases/README.md) | no | no | mojo_library | yes | build gate |
 | [`bench_report`](../src/bench_report/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
-| [`bench_runner`](../src/bench_runner/README.md) | no | no | mojo_library | yes | build gate |
 | [`broker`](../src/broker/README.md) | no | no | mojo_library | yes | build gate |
 | [`broker_compaction`](../src/broker_compaction/README.md) | no | no | mojo_library | yes | build gate |
 | [`broker_coordinator`](../src/broker_coordinator/README.md) | no | no | mojo_library | yes | build gate |
@@ -287,6 +285,7 @@ Run by nobody:
 | [`row_format`](../src/row_format/README.md) | no | no | mojo_library | yes | build gate |
 | [`rowcell`](../src/rowcell/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`runtime_paths`](../src/runtime_paths/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
+| [`s3_server`](../src/s3_server/README.md) | no | no | mojo_library | yes | build gate |
 | [`scalar_arithmetic`](../src/scalar_arithmetic/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`scan_planning`](../src/scan_planning/README.md) | no | no | mojo_library | yes | build gate |
 | [`scan_resolver`](../src/scan_resolver/README.md) | no | no | mojo_library | yes | build gate |

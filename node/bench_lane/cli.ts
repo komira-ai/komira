@@ -26,9 +26,8 @@ async function backend(library: string, threads: number): Promise<Backend> {
     return polarsBackend((await import("nodejs-polars")).default, threads);
   }
   if (library === "komira") {
-    const { Session, version } = await import("@komira-ai/komira");
     const { komiraBackend } = await import("./backend_komira.ts");
-    return komiraBackend(version, (options) => new Session(options));
+    return komiraBackend(await import("@komira-ai/komira"));
   }
   throw new Error(`unknown library ${JSON.stringify(library)}: it is polars or komira`);
 }

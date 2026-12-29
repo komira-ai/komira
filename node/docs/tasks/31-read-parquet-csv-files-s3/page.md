@@ -12,7 +12,7 @@ The whole program is [example.ts](example.ts), and what it prints is [expected_o
 - `cloudOptions` takes the option names nodejs-polars takes: `{ aws_access_key_id, aws_secret_access_key, aws_session_token?, aws_region, aws_endpoint_url? }`. An option komira has no setting for is refused by name, and nothing is read from the environment.
 - `region` is required for `s3://`: a source without one is refused with `STORAGE_REGION_UNKNOWN`. `endpoint` reaches a store that is not AWS's own (an emulator, as here, or another S3-compatible store; `http://` is plaintext), and is addressed by path; `urlStyle: "vhost"` or `"path"` chooses, as DuckDB's `URL_STYLE` does.
 - The program runs a stand-in for S3 in the same process, so that it needs no account: the engine reads it from a thread of its own while the stand-in answers on Node's event loop. Against real S3, leave the stand-in and `endpoint` out.
-- Azure Blob and Google Cloud Storage are read the same way, with `AzureKey` or `AzureSas`, and with `GcpToken`. `s.addSqlBinding(name, files(...))` gives the same source a name in the session's SQL.
+- Azure Blob and Google Cloud Storage are read the same way, with `AzureKey` or `AzureSas`, and with `GcpToken`.
 - Not read yet, each refused by name when the frame is collected (a CSV or JSON `files` source when it is scanned): CSV and JSON objects, `https://` locations (`STORAGE_URL_REFUSED`, as the last line shows), the process's own AWS identity (`AMBIENT`, the default credential: `CREDENTIALS_NOT_FOUND`), unsigned reads (`ANONYMOUS`) and `AwsProfile` on `s3://`. komira-ai/komira#2337 tracks them.
 - `toArrow()` gives an `apache-arrow` `Table`; `String` writes each total as its digits.
 
