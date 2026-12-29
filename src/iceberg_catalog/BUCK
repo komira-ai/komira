@@ -45,6 +45,7 @@ mojo_library(
         "tests/test_iceberg_rest_error_messages.mojo",
         "tests/test_iceberg_rest_errors.mojo",
         "tests/test_iceberg_rest_http_transport.mojo",
+        "tests/test_iceberg_rest_on_work_stealing_runtime.mojo",
         "tests/test_iceberg_rest_test_catalog.mojo",
         "tests/test_iceberg_rest_test_catalog_scripting.mojo",
         "tests/test_iceberg_rest_write.mojo",
