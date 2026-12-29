@@ -89,8 +89,8 @@ drops the cache: it never serves the old token. `mint_count()` and
 A person's token minted by a keyring and verified against the key set it
 publishes; 300 s after it was issued it is refused.
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from identity_token import (
     IdentityClaim,
     IdentityTokenVerifier,
@@ -103,43 +103,45 @@ from jwks import parse_jwk_set
 from secret_store import SecretValue
 from uuid.uuid import from_hyphenated
 
-var d = List[UInt8](length=32, fill=UInt8(0))
-d[31] = UInt8(0x40)
-var now: Int64 = 1800000000
-var ring = identity_keyring(publish_lead_s=300, now=now - 300)
-var signer = identity_signer(SecretValue(Span(d)))
-var kid = signer.kid()
-ring.rotate(signer^, now - 300)
-_ = ring.render_jwks(now - 300)
-ring.promote(kid, now)
 
-var person = from_hyphenated("0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60a1")
-var org = from_hyphenated("0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60b2")
-var app = from_hyphenated("0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60c3")
-var claim = IdentityClaim.for_user(
-    issuer="https://login.example.com",
-    subject=person,
-    org=org,
-    audience=app,
-    iat=now,
-)
-var token = mint_identity_token(ring, claim, now)
+def main() raises:
+    var d = List[UInt8](length=32, fill=UInt8(0))
+    d[31] = UInt8(0x40)
+    var now: Int64 = 1800000000
+    var ring = identity_keyring(publish_lead_s=300, now=now - 300)
+    var signer = identity_signer(SecretValue(Span(d)))
+    var kid = signer.kid()
+    ring.rotate(signer^, now - 300)
+    _ = ring.render_jwks(now - 300)
+    ring.promote(kid, now)
 
-var verifier = IdentityTokenVerifier(
-    parse_jwk_set(ring.render_jwks(now)),
-    issuer="https://login.example.com",
-    audience=app,
-)
-var verified = verifier.verify(token, now + 299)
-assert_true(verified.subject() == person)
-assert_true(verified.subject_kind() == SubjectKind.user())
+    var person = from_hyphenated("0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60a1")
+    var org = from_hyphenated("0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60b2")
+    var app = from_hyphenated("0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60c3")
+    var claim = IdentityClaim.for_user(
+        issuer="https://login.example.com",
+        subject=person,
+        org=org,
+        audience=app,
+        iat=now,
+    )
+    var token = mint_identity_token(ring, claim, now)
 
-var refused = String("")
-try:
-    _ = verifier.verify(token, now + 300)
-except e:
-    refused = String(e)
-assert_equal(refused, "JoseError: the token has expired")
+    var verifier = IdentityTokenVerifier(
+        parse_jwk_set(ring.render_jwks(now)),
+        issuer="https://login.example.com",
+        audience=app,
+    )
+    var verified = verifier.verify(token, now + 299)
+    assert_true(verified.subject() == person)
+    assert_true(verified.subject_kind() == SubjectKind.user())
+
+    var refused = String("")
+    try:
+        _ = verifier.verify(token, now + 300)
+    except e:
+        refused = String(e)
+    assert_equal(refused, "JoseError: the token has expired")
 ```
 
 An app that calls another app signs its own `service` tokens with a
@@ -147,8 +149,8 @@ refreshing source. The source reuses its token until 60 s before `exp`,
 then mints the next one, and the callee verifies the token against the
 caller's public key.
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from identity_token import (
     IdentityTokenVerifier,
     RefreshingIdentityTokenSource,
@@ -159,49 +161,51 @@ from jwks import Jwk, parse_jwk_set, render_jwk_set
 from secret_store import SecretValue
 from uuid.uuid import from_hyphenated
 
-var d = List[UInt8](length=32, fill=UInt8(0))
-d[31] = UInt8(0x41)
-var caller = from_hyphenated("0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60d4")
-var org = from_hyphenated("0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60b2")
-var callee = from_hyphenated("0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60c3")
-var source = RefreshingIdentityTokenSource(
-    SecretValue(Span(d)),
-    issuer="https://caller.example.com",
-    subject=caller,
-    org=org,
-    audience=callee,
-)
-assert_true(source.subject() == caller)
-assert_true(source.audience() == callee)
 
-var now: Int64 = 1800000000
-var first = source.token_at(now)
-assert_equal(source.cached_expiry().value(), now + 300)
-assert_equal(source.token_at(now + 239), first)
-assert_equal(source.mint_count(), 1)
-var second = source.token_at(now + 240)
-assert_true(second != first)
-assert_equal(source.mint_count(), 2)
-assert_equal(source.cached_expiry().value(), now + 540)
+def main() raises:
+    var d = List[UInt8](length=32, fill=UInt8(0))
+    d[31] = UInt8(0x41)
+    var caller = from_hyphenated("0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60d4")
+    var org = from_hyphenated("0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60b2")
+    var callee = from_hyphenated("0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60c3")
+    var source = RefreshingIdentityTokenSource(
+        SecretValue(Span(d)),
+        issuer="https://caller.example.com",
+        subject=caller,
+        org=org,
+        audience=callee,
+    )
+    assert_true(source.subject() == caller)
+    assert_true(source.audience() == callee)
 
-var keys = List[Jwk]()
-keys.append(identity_signer(SecretValue(Span(d))).public_jwk())
-var verifier = IdentityTokenVerifier(
-    parse_jwk_set(render_jwk_set(keys)),
-    issuer="https://caller.example.com",
-    audience=callee,
-)
-var claim = verifier.verify(second, now + 240)
-assert_true(claim.subject() == caller)
-assert_true(claim.subject_kind() == SubjectKind.service())
+    var now: Int64 = 1800000000
+    var first = source.token_at(now)
+    assert_equal(source.cached_expiry().value(), now + 300)
+    assert_equal(source.token_at(now + 239), first)
+    assert_equal(source.mint_count(), 1)
+    var second = source.token_at(now + 240)
+    assert_true(second != first)
+    assert_equal(source.mint_count(), 2)
+    assert_equal(source.cached_expiry().value(), now + 540)
+
+    var keys = List[Jwk]()
+    keys.append(identity_signer(SecretValue(Span(d))).public_jwk())
+    var verifier = IdentityTokenVerifier(
+        parse_jwk_set(render_jwk_set(keys)),
+        issuer="https://caller.example.com",
+        audience=callee,
+    )
+    var claim = verifier.verify(second, now + 240)
+    assert_true(claim.subject() == caller)
+    assert_true(claim.subject_kind() == SubjectKind.service())
 ```
 
 An agent's token is minted and verified like a person's. The verified claim
 says it is an agent, so an app that keeps an operation for people refuses
 it from the claim alone, before it asks anything live.
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from identity_token import (
     IdentityClaim,
     IdentityTokenVerifier,
@@ -214,44 +218,46 @@ from jwks import parse_jwk_set
 from secret_store import SecretValue
 from uuid.uuid import from_hyphenated
 
-var d = List[UInt8](length=32, fill=UInt8(0))
-d[31] = UInt8(0x42)
-var now: Int64 = 1800000000
-var ring = identity_keyring(publish_lead_s=300, now=now - 300)
-var signer = identity_signer(SecretValue(Span(d)))
-var kid = signer.kid()
-ring.rotate(signer^, now - 300)
-_ = ring.render_jwks(now - 300)
-ring.promote(kid, now)
 
-var agent = from_hyphenated("0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60e5")
-var org = from_hyphenated("0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60b2")
-var app = from_hyphenated("0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60c3")
-var token = mint_identity_token(
-    ring,
-    IdentityClaim.for_agent(
+def main() raises:
+    var d = List[UInt8](length=32, fill=UInt8(0))
+    d[31] = UInt8(0x42)
+    var now: Int64 = 1800000000
+    var ring = identity_keyring(publish_lead_s=300, now=now - 300)
+    var signer = identity_signer(SecretValue(Span(d)))
+    var kid = signer.kid()
+    ring.rotate(signer^, now - 300)
+    _ = ring.render_jwks(now - 300)
+    ring.promote(kid, now)
+
+    var agent = from_hyphenated("0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60e5")
+    var org = from_hyphenated("0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60b2")
+    var app = from_hyphenated("0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60c3")
+    var token = mint_identity_token(
+        ring,
+        IdentityClaim.for_agent(
+            issuer="https://login.example.com",
+            subject=agent,
+            org=org,
+            audience=app,
+            iat=now,
+        ),
+        now,
+    )
+    var verifier = IdentityTokenVerifier(
+        parse_jwk_set(ring.render_jwks(now)),
         issuer="https://login.example.com",
-        subject=agent,
-        org=org,
         audience=app,
-        iat=now,
-    ),
-    now,
-)
-var verifier = IdentityTokenVerifier(
-    parse_jwk_set(ring.render_jwks(now)),
-    issuer="https://login.example.com",
-    audience=app,
-)
-var caller = verifier.verify(token, now)
-assert_true(caller.subject() == agent)
-assert_true(caller.subject_kind() == SubjectKind.agent())
+    )
+    var caller = verifier.verify(token, now)
+    assert_true(caller.subject() == agent)
+    assert_true(caller.subject_kind() == SubjectKind.agent())
 
-# An approval is for people: anything but a user is refused here.
-var approval = String("allowed")
-if caller.subject_kind() != SubjectKind.user():
-    approval = String("refused: approvals are for people")
-assert_equal(approval, "refused: approvals are for people")
+    # An approval is for people: anything but a user is refused here.
+    var approval = String("allowed")
+    if caller.subject_kind() != SubjectKind.user():
+        approval = String("refused: approvals are for people")
+    assert_equal(approval, "refused: approvals are for people")
 ```
 
 ## Build files

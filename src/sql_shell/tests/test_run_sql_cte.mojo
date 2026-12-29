@@ -1,23 +1,22 @@
 # =============================================================================
-# test_run_sql_cte: WITH queries through run_sql answer what DuckDB answers
+# test_run_sql_cte: WITH queries through libkomira answer what DuckDB answers
 # =============================================================================
 #
-# Covers: WITH queries through run_sql answer what the pinned DuckDB answers
-# (the :cte_oracle action in BUCK) for each case of tests/cte/cases.sql: a CTE
-# read once (filtered, chained, unread, with NULL counts, sorted, inside a
-# derived table) and read more than once (a grouped aggregation, the same under
-# two filters, a distinct three times, a filtered scan, a limit, a subquery
-# reading a CTE twice, an ungrouped aggregation); every case is run; a grouped
-# aggregation read twice is lowered to one aggregation segment both branches
-# read, a subquery holding a repeat written twice to one aggregation segment,
-# and a filtered scan read twice to two scans.
+# Covers: WITH queries through the published libkomira answer what the pinned
+# DuckDB answers (the :cte_oracle action in BUCK) for each case of
+# tests/cte/cases.sql: a CTE read once (filtered, chained, unread, with NULL
+# counts, sorted, inside a derived table) and read more than once (a grouped
+# aggregation, the same under two filters, a distinct three times, a filtered
+# scan, a limit, a subquery reading a CTE twice, an ungrouped aggregation);
+# every case is run.
 #
 # The cases are the lines of tests/cte/cases.sql: the pinned DuckDB runs each
 # query over the committed tests/cte/sales.csv as a build action
 # (`sql_oracle`) and writes its answer as a TSV; this test reads the same file
-# for the query text, runs that text through `run_sql` (parse, bind, optimize,
-# hold each repeated subtree once, lower, run) and compares the answer with
-# DuckDB's by value, rows as a multiset (komira_plan_harness).
+# for the query text, binds that text in this process and runs its plan
+# through libkomira (komira_sql_door's `SqlDoor`: parse, bind, encode the plan,
+# then `komira_plan_stream` runs it) and compares the answer with DuckDB's by
+# value, rows as a multiset (komira_plan_harness).
 #
 #   test_a_cte_read_once_equals_duckdb
 #                       a CTE under a filter and an aggregation, one that reads
@@ -34,20 +33,12 @@
 #   test_every_case_is_run
 #                       each case of cases.sql belongs to one of the tests
 #                       above, so none is skipped.
-#   test_a_cte_read_twice_is_aggregated_once
-#                       the plan run_sql lowers (`optimize_for_run`, then
-#                       `lower_for_context`) for a grouped aggregation read
-#                       twice holds one aggregation segment whose output both
-#                       branches read, and running it gives each group twice.
-#   test_a_repeat_that_holds_a_repeat_is_cut_once
-#                       a count over a CTE read twice, itself written twice,
-#                       is lowered (each repeat found by its hash before
-#                       folding) with one aggregation segment, and answers the
-#                       count twice.
-#   test_a_filtered_scan_read_twice_is_scanned_twice_over_one_input
-#                       a CTE of a filtered scan read twice is two scans of
-#                       the file, each with the filter, and no segment reads
-#                       another's output to get it.
+#
+# Not here: test_a_cte_read_twice_is_aggregated_once,
+# test_a_repeat_that_holds_a_repeat_is_cut_once and
+# test_a_filtered_scan_read_twice_is_scanned_twice_over_one_input read the
+# segments of the lowered plan, which only the engine holds; they are in
+# test_run_sql_engine_internals.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_true
@@ -59,24 +50,8 @@ from komira_plan_harness import (
     parse_duckdb_tsv,
     render_batch,
 )
-from lowering.lowered_plan import LoweredPlan
-from physical_plan.physical_plan import (
-    SINK_AGG,
-    SOURCE_CONCAT,
-    SOURCE_CSV,
-    SOURCE_SINK_OUTPUT,
-)
+from komira_sql_door import SqlDoor, only_batch
 from runtime_paths import data_path, read_data
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_execute import run_lowered_plan
-from sdk_exec.engine_lower import lower_for_context
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_plan import optimize_for_run
-from sdk_exec.engine_sql import run_sql
-from sql.sql_binder import bind_statement
-from sql.sql_frontend import query_plan
-from sql.sql_parser import parse_sql
-from sql.sql_token import tokenize
 
 
 struct _Case(Copyable, Movable):
@@ -111,18 +86,19 @@ def _with_path(query: String) raises -> String:
 
 
 def _check(c: _Case, mut problems: List[String]) raises:
-    var ctx = EngineContext(EngineOptions(worker_count=3))
-    var out = run_sql(ctx, _with_path(c.query))
-    if out.refusal:
+    var door = SqlDoor.open(workers=3)
+    var out = door.ask(_with_path(c.query))
+    if out.refused():
         problems.append(
-            c.name + ": refused at " + out.refusal.value().step + ": "
-            + out.refusal.value().reason
+            c.name + ": refused at " + out.step + ": " + out.reason
         )
         return
-    if len(out.batches) != 1:
-        problems.append(c.name + ": " + String(len(out.batches)) + " batches")
+    var table = out.table.take()
+    if table.num_chunks() != 1:
+        problems.append(c.name + ": " + String(table.num_chunks()) + " batches")
         return
-    var actual = render_batch(out.batches[0], CanonPolicy.unordered())
+    var batch = only_batch(table^)
+    var actual = render_batch(batch, CanonPolicy.unordered())
     try:
         var expected = duckdb_tsv_canon(
             parse_duckdb_tsv(read_data(c.name + ".tsv")), actual
@@ -167,109 +143,6 @@ def test_every_case_is_run() raises:
             name.startswith("one_") or name.startswith("twice_"),
             name + " belongs to no test",
         )
-
-
-# =============================================================================
-# The plan run_sql lowers
-# =============================================================================
-
-
-def _lowered(mut ctx: EngineContext, text: String) raises -> LoweredPlan:
-    """The plan `run_sql` lowers for `text`: the bound plan through
-    `optimize_for_run`, then `lower_for_context`."""
-    ctx.begin_query()
-    var bound = bind_statement(
-        parse_sql(tokenize(_with_path(text))), ctx.catalog, ctx.footers
-    )
-    var optimized = optimize_for_run(query_plan(bound^))
-    return lower_for_context(optimized, ctx)
-
-
-def _count(lp: LoweredPlan, sink_kind: UInt8) -> Int:
-    var n = 0
-    for i in range(len(lp.segments)):
-        if lp.segments[i].sink_kind == sink_kind:
-            n += 1
-    return n
-
-
-def _sources(lp: LoweredPlan, source_kind: UInt8) -> Int:
-    var n = 0
-    for i in range(len(lp.segments)):
-        if lp.segments[i].source_kind == source_kind:
-            n += 1
-    return n
-
-
-def _reads(lp: LoweredPlan, producer: Int) -> Int:
-    """How many times the sources of `lp` name the output of `producer`."""
-    var n = 0
-    for i in range(len(lp.segments)):
-        ref s = lp.segments[i]
-        if s.source_kind != SOURCE_SINK_OUTPUT and s.source_kind != SOURCE_CONCAT:
-            continue
-        for j in range(len(s.source_spec.dep_seg_ids)):
-            if s.source_spec.dep_seg_ids[j] == producer:
-                n += 1
-    return n
-
-
-def test_a_cte_read_twice_is_aggregated_once() raises:
-    var ctx = EngineContext(EngineOptions(worker_count=2))
-    var lp = _lowered(
-        ctx,
-        "WITH t AS (SELECT region, count(*) AS n FROM read_csv('sales.csv')"
-        " GROUP BY region) SELECT region, n FROM t UNION ALL"
-        " SELECT region, n FROM t",
-    )
-    assert_equal(_count(lp, SINK_AGG), 1)
-    assert_equal(_sources(lp, SOURCE_CSV), 1)
-    # One segment's output (the aggregation's, or that of the segment that
-    # projects it) is what both branches read.
-    var twice = 0
-    for i in range(len(lp.segments)):
-        if _reads(lp, i) == 2:
-            twice += 1
-    assert_equal(twice, 1)
-    var batch = run_lowered_plan(ctx, lp^)
-    # Four regions, each twice.
-    assert_equal(batch.num_rows(), 8)
-
-
-def test_a_repeat_that_holds_a_repeat_is_cut_once() raises:
-    var ctx = EngineContext(EngineOptions(worker_count=2))
-    var branch = String(
-        "SELECT n FROM (SELECT count(*) AS n FROM (SELECT region FROM d"
-        " UNION ALL SELECT region FROM d) u) a"
-    )
-    var lp = _lowered(
-        ctx,
-        "WITH d AS (SELECT region FROM read_csv('sales.csv') WHERE qty > 2) "
-        + branch
-        + " UNION ALL "
-        + branch,
-    )
-    assert_equal(_count(lp, SINK_AGG), 1)
-    var batch = run_lowered_plan(ctx, lp^)
-    # qty > 2 keeps six rows; d twice is twelve, and a is read twice.
-    assert_equal(batch.num_rows(), 2)
-    var n = batch.column_at(0).as_primitive[DType.int64]()
-    assert_equal(Int(n.get(0)), 12)
-    assert_equal(Int(n.get(1)), 12)
-
-
-def test_a_filtered_scan_read_twice_is_scanned_twice_over_one_input() raises:
-    var ctx = EngineContext(EngineOptions(worker_count=2))
-    var lp = _lowered(
-        ctx,
-        "WITH f AS (SELECT id, qty FROM read_csv('sales.csv') WHERE qty > 4)"
-        " SELECT id, qty FROM f UNION ALL SELECT id, qty FROM f",
-    )
-    assert_equal(_sources(lp, SOURCE_CSV), 2)
-    assert_equal(_sources(lp, SOURCE_SINK_OUTPUT), 0)
-    var batch = run_lowered_plan(ctx, lp^)
-    # qty > 4: rows 2, 4, 6 and 8, each twice.
-    assert_equal(batch.num_rows(), 8)
 
 
 def main() raises:

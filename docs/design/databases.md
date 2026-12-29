@@ -199,7 +199,7 @@ The database sources ([database_source.md](database_source.md)) read through thr
 | `src/db_sqlite/src/db_sqlite/reader_support.mojo` | the private helpers of `SqliteTableReader` (declared-type kinds, column values, parsers) | none (internal to the package) |
 | `src/db_postgres/pg_driver.mojo`, `pg_pool.mojo` | the Postgres driver and its pool | `PgDatabase`, `PgPool` |
 | `src/db/src/db/pool.mojo` | the generic pool | `Pool`, `PooledResource` |
-| `src/db/src/db/migration.mojo`, `blocking.mojo` | migrations, and blocking wrappers that run a call on a one-shot runtime | `MigrationRunner`, `Migration`, `db_blocking_query` |
+| `src/db/src/db/migration.mojo` | migrations | `MigrationRunner`, `Migration` |
 | `src/db_postgres/wire/connection.mojo`, `pg_tls.mojo`, `scram.mojo`, `pgwire.mojo` | connect, TLS, SCRAM, framing | `PgConfig`, `PgConnection`, `pg_reactor_connect`, `verify_server_signature` |
 | `src/db_postgres/wire/pg_config.mojo`, `pg_statement.mojo` | connection parameters, TLS modes, refusal messages, the cancel key; prepared statements | `PgConfig`, `PgTlsMode`, `PgSite`, `PgCancelKey`, `PreparedStatement` |
 | `src/db_postgres/wire/pg_copy_types.mojo`, `pg_copy_frame.mojo`, `pg_copy_op.mojo` | the binary COPY reader: type mapping and decoders, framing and batches, the operation, describe and cancel | `pg_copy_columns`, `PgCopyFrame`, `PgCopyBatch`, `PgCopyOutOp`, `pg_describe_columns`, `pg_cancel` |

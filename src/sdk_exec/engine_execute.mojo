@@ -18,8 +18,8 @@
 # refused with `SCAN_FS_UNSERVED`. The run's one footer cache keys each file
 # system's entries apart (`FileSystem.key_prefix`).
 #
-# A plan that scans an in-memory batch (a SELECT with no FROM reads the
-# binder's one-row relation) names it by its index in `params.batches`; each
+# A plan that scans an in-memory batch (a table registered from memory)
+# names it by its index in `params.batches`; each
 # source is handed to the builder as one resident batch, in that order, so
 # the builder's handle is the plan's index. A source of several batches is
 # concatenated into one, and a source of none is an empty batch of its schema.

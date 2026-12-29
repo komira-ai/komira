@@ -9,13 +9,16 @@
 # back.
 # =============================================================================
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue
-from db.blocking import db_blocking_execute
 from db_sqlite import SqliteDatabase
 
 from contacts import sqlite_schema
 
 from komira_contacts_store_conformance import ContactsTarget, run_contacts_suite
+
+comptime RT = BlockingRuntime[NoopSink]
 
 
 struct SqliteContacts(ContactsTarget):
@@ -29,9 +32,11 @@ struct SqliteContacts(ContactsTarget):
 
     def fresh(mut self) raises -> SqliteDatabase:
         var db = SqliteDatabase(String(":memory:"))
+        var rt = RT.new(NoopSink(_placeholder=UInt8(0)))
+        ref reactor = rt.reactor()
         var ddl = sqlite_schema()
         for i in range(len(ddl)):
-            _ = db_blocking_execute(db, ddl[i], List[DbValue]())
+            _ = db.execute[RT](reactor, ddl[i], List[DbValue]())
         return db^
 
 
