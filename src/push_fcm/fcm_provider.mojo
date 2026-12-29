@@ -41,6 +41,8 @@
 #     scheme and the connector disagree).
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from gcp_core import GcpTokenSource
 from gcp_fcm import FcmClient, FcmOutcome, FcmWake
 from http_core.transport.io_stream import Connector
@@ -84,12 +86,19 @@ struct FcmProvider[C: Connector, T: GcpTokenSource](
         served)."""
         return transport == DeviceTransport.fcm()
 
-    def send_one(
-        mut self, credential: DeviceCredential, id: String, kind: String
+    def send_one[
+        RT: Runtime
+    ](
+        mut self,
+        credential: DeviceCredential,
+        id: String,
+        kind: String,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> DeliveryOutcome:
         """Wake the device whose registration token is `credential.token`
         with `{id, kind}`. The credential's transport is not read again: the
-        registry routes by `serves`."""
+        registry routes by `serves`. `reactor` is the caller's; the client
+        still sends on its own runtime, so it is not used yet."""
         if credential.token.byte_length() == 0:
             return DeliveryOutcome.transient()
         var outcome = self._client.send_one(

@@ -44,7 +44,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #                            of a subscription's keys, and the forms
 #                            accepted.
 #   test_webpush_loopback    WebPushProvider over a real socket against a
-#                            fake push service on 127.0.0.1: the request as
+#                            fake push service on 127.0.0.1, on the reactor
+#                            of the test's BlockingRuntime: the request as
 #                            it arrived (headers, a token that verifies for
 #                            the endpoint's origin, a body that decrypts to
 #                            exactly {id, kind}), each status's outcome

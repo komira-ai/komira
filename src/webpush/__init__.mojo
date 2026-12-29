@@ -17,7 +17,8 @@
                          push_provider seam's Web Push transport, with
                          `WebPushSubscription` (a credential read and
                          checked), `WebPushEndpoints` and `webpush_outcome`
-                         (2xx ACCEPTED, 404 and 410 DEAD, else TRANSIENT)
+                         (2xx ACCEPTED, 404 and 410 DEAD, else TRANSIENT);
+                         each send runs on its caller's reactor
 """
 
 from .content_coding import (

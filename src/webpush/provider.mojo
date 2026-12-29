@@ -47,6 +47,12 @@
 # provider is given (`HttpClient.with_request_timeout_us`); its 600-second
 # default is the caller's to shorten.
 #
+# THE RUNTIME is the caller's (docs/design/work_stealing_runtime.md, "A
+# library never picks or starts a runtime"): `send_one` sends on the reactor
+# its caller passes, of the runtime `RT` the program picked, and the provider
+# starts no runtime of its own. A synchronous caller passes the reactor of
+# the `BlockingRuntime` its program built.
+#
 # THE ENDPOINT is chosen by whoever registered the subscription, so it is
 # held to what a push service's URL is: `WebPushEndpoints.https()` takes an
 # https URL of visible ASCII with no user information and no fragment, whose
@@ -63,8 +69,8 @@
 # text of the push service's answer, and no endpoint, is kept or raised.
 # =============================================================================
 
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from crypto import p256_ecdh
 from encoding import base64_url_decode_nopad
 from http_client.body import BytesBody
@@ -335,7 +341,6 @@ struct WebPushProvider[C: Connector, K: VapidClock](
     - `K`: the clock `exp` is read from; `SystemVapidClock` in production."""
 
     var _http: HttpClient[Self.C]
-    var _rt: BlockingRuntime[NoopSink]
     var _key: VapidKey
     var _subject: String
     var _clock: Self.K
@@ -353,7 +358,6 @@ struct WebPushProvider[C: Connector, K: VapidClock](
         `check_vapid_subject` does."""
         check_vapid_subject(subject)
         self._http = http^
-        self._rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
         self._key = key^
         self._subject = subject^
         self._clock = clock^
@@ -363,11 +367,18 @@ struct WebPushProvider[C: Connector, K: VapidClock](
         """Only `webpush`."""
         return transport == DeviceTransport.webpush()
 
-    def send_one(
-        mut self, credential: DeviceCredential, id: String, kind: String
+    def send_one[
+        RT: Runtime
+    ](
+        mut self,
+        credential: DeviceCredential,
+        id: String,
+        kind: String,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> DeliveryOutcome:
         """Send the wake (`id`, `kind`) to the subscription `credential`
-        holds (module header for the order and what raises)."""
+        holds, on the caller's `reactor` (module header for the order and
+        what raises)."""
         var wake = wake_data(id, kind).serialize()
         if wake.byte_length() > MAX_PLAINTEXT_SIZE:
             raise Error(
@@ -408,11 +419,8 @@ struct WebPushProvider[C: Connector, K: VapidClock](
             headers^,
             BytesBody.from_bytes(body^),
         )
-        ref reactor = self._rt.reactor()
         try:
-            var resp = self._http.send_buffered[
-                BlockingRuntime[NoopSink], BytesBody
-            ](req^, reactor)
+            var resp = self._http.send_buffered[RT, BytesBody](req^, reactor)
             return webpush_outcome(Int(resp.status))
         except e:
             if String(e).find(_URL_INVALID) >= 0:

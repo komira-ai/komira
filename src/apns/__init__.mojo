@@ -1,13 +1,13 @@
 """apns: push_provider's provider for the `apns` transport, over the Apple
 Push Notification service's HTTP/2 API with token-based authentication.
 
-- `ApnsProvider[C, K]` (`serves` only `apns`; `send_one(credential, id,
-  kind)`) sends one alert push per credential: `apns-push-type: alert`,
-  priority 10, the fixed alert `APNS_ALERT_BODY` with `mutable-content: 1`,
-  and the wake data `id` and `kind` (message.mojo says why an alert push
-  and not a background one). Its answer is ACCEPTED (2xx), DEAD (410, or
-  400 `BadDeviceToken`, or a token that is not hex) or TRANSIENT
-  (outcome.mojo).
+- `ApnsProvider[C, K]` (`serves` only `apns`; `send_one[RT](credential,
+  id, kind, reactor)`) sends one alert push per credential:
+  `apns-push-type: alert`, priority 10, the fixed alert `APNS_ALERT_BODY`
+  with `mutable-content: 1`, and the wake data `id` and `kind`
+  (message.mojo says why an alert push and not a background one). Its
+  answer is ACCEPTED (2xx), DEAD (410, or 400 `BadDeviceToken`, or a token
+  that is not hex) or TRANSIENT (outcome.mojo).
 - `ApnsSigningKey.from_p8(p8, key_id, team_id)` reads a team's `.p8` auth
   key and signs the ES256 provider tokens; a key that cannot sign raises
   when it is read, before any send.

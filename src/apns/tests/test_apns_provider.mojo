@@ -54,7 +54,9 @@
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
 from clock import now_unix_ms
 from crypto.ecdsa_p256 import ecdsa_p256_verify
@@ -283,6 +285,7 @@ struct _FakeApns(RequestDispatcher):
 
 
 comptime _Provider = ApnsProvider[KernelTcpConnector, _MovableClock]
+comptime _RT = BlockingRuntime[NoopSink]
 
 
 def _http() raises -> HttpClient[KernelTcpConnector]:
@@ -328,6 +331,8 @@ struct _ApnsLeg(ClientLeg):
         self.closed = List[DeliveryOutcome]()
 
     def run(mut self) raises:
+        var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+        ref reactor = rt.reactor()
         var clock = _MovableClock(_T)
         var hand = clock.share()
         var provider = _Provider(
@@ -339,19 +344,36 @@ struct _ApnsLeg(ClientLeg):
         )
         for t in _tokens():
             self.outcomes.append(
-                provider.send_one(_apns(t), String("evt-0001"), String("job.failed"))
+                provider.send_one[_RT](
+                    _apns(t), String("evt-0001"), String("job.failed"), reactor
+                )
             )
         self.not_hex.append(
-            provider.send_one(_apns(String("not-hex")), String("evt-0001"), String("job.failed"))
+            provider.send_one[_RT](
+                _apns(String("not-hex")),
+                String("evt-0001"),
+                String("job.failed"),
+                reactor,
+            )
         )
         self.not_hex.append(
-            provider.send_one(_apns(String("")), String("evt-0001"), String("job.failed"))
+            provider.send_one[_RT](
+                _apns(String("")),
+                String("evt-0001"),
+                String("job.failed"),
+                reactor,
+            )
         )
 
         for at in [_T + 2999, _T + 3000, _T + 10]:
             hand.set(at)
             self.reuse.append(
-                provider.send_one(_apns(String("aa01")), String("evt-0002"), String("job.failed"))
+                provider.send_one[_RT](
+                    _apns(String("aa01")),
+                    String("evt-0002"),
+                    String("job.failed"),
+                    reactor,
+                )
             )
 
         var registry = ProviderRegistry[_Provider](provider^)
@@ -359,7 +381,9 @@ struct _ApnsLeg(ClientLeg):
         devices.append(_apns(String("aa01")))
         devices.append(DeviceCredential.fcm(String("aa01")))
         devices.append(_apns(String("aa02")))
-        var response = registry.notify(devices, String("evt-0003"), String("job.failed"))
+        var response = registry.notify[_RT](
+            devices, String("evt-0003"), String("job.failed"), reactor
+        )
         self.fanned.append(response.sent())
         self.fanned.append(response.accepted())
         self.fanned.append(response.dead())
@@ -375,7 +399,12 @@ struct _ApnsLeg(ClientLeg):
             _MovableClock(_T),
         )
         self.closed.append(
-            nowhere.send_one(_apns(String("aa01")), String("evt-0001"), String("job.failed"))
+            nowhere.send_one[_RT](
+                _apns(String("aa01")),
+                String("evt-0001"),
+                String("job.failed"),
+                reactor,
+            )
         )
 
 
@@ -475,8 +504,15 @@ def test_send_over_loopback() raises:
 
 
 def _send_refusal(var provider: _Provider) -> String:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     try:
-        var o = provider.send_one(_apns(String("aa01")), String("evt-0001"), String("job.failed"))
+        var o = provider.send_one[_RT](
+            _apns(String("aa01")),
+            String("evt-0001"),
+            String("job.failed"),
+            reactor,
+        )
         return String("<an outcome: ") + o.name() + ">"
     except e:
         return String(e)

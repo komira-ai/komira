@@ -48,7 +48,9 @@
 # =============================================================================
 
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from http_client.body import BytesBody
 from http_client.client import HttpClient, build_request_with_body
 from http_client.header_map import HeaderMap
@@ -196,11 +198,18 @@ struct ApnsProvider[C: Connector, K: ApnsClock](PushDeliveryProvider):
         self._has_token = True
         return self._token.copy()
 
-    def send_one(
-        mut self, credential: DeviceCredential, id: String, kind: String
+    def send_one[
+        RT: Runtime
+    ](
+        mut self,
+        credential: DeviceCredential,
+        id: String,
+        kind: String,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> DeliveryOutcome:
         """Wake the device of `credential` with notification `id` of kind
-        `kind` (module header for what is an outcome and what raises)."""
+        `kind` (module header for what is an outcome and what raises). The
+        provider still sends on its own runtime; `reactor` is not used yet."""
         if not is_apns_device_token(credential.token):
             return DeliveryOutcome.dead()
         var url = self._endpoint.url(apns_device_path(credential.token))

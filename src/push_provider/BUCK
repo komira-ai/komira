@@ -18,7 +18,10 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #                           from one transient send; only id and kind
 #                           reaching a provider, the wake's keys exactly
 #                           `id` and `kind`; a raising provider stopping the
-#                           fan-out with its own error.
+#                           fan-out with its own error; each provider of a
+#                           fan-out running on the caller's reactor (the
+#                           op ids they take and the caller's next one are
+#                           consecutive).
 #   test_delivery_provider  the transport names and the known set (byte for
 #                           byte), the FCM credential, each outcome exactly
 #                           one kind, and the wake data: exact bytes,
@@ -27,6 +30,7 @@ mojo_library(
     name = "push_provider",
     srcs = glob(["*.mojo"]),
     deps = [
+        "//src/async_rt:async_rt",
         "//src/json:json",
     ],
     test_srcs = [

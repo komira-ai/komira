@@ -6,8 +6,8 @@ transport, and the fan-out of one wake to many device credentials.
                           `DeviceCredential`, `DeliveryOutcome` (ACCEPTED,
                           DEAD or TRANSIENT), the `PushDeliveryProvider`
                           trait (`serves`, `send_one(credential, id,
-                          kind)`) and `wake_data`, a wake's whole data:
-                          exactly `{id, kind}`.
+                          kind, reactor)`) and `wake_data`, a wake's whole
+                          data: exactly `{id, kind}`.
   registry.mojo           `ProviderRegistry[*Providers]`: `send_via` routes
                           a credential to the first provider serving its
                           transport (DEAD when none does), and `notify`

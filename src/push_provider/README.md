@@ -8,7 +8,7 @@ devices.
 - A push is a wake, never a message. It tells one device that notification
   `id`, of kind `kind`, exists; the device fetches the notification itself,
   with its person's token. The provider seam, `send_one(credential, id,
-  kind)`, has no parameter for a title, a body or anything else a
+  kind, reactor)`, has no parameter for a title, a body or anything else a
   notification says, and `wake_data(id, kind)`, the data a wake carries, is
   exactly the two members `id` and `kind`.
 - One provider per transport (FCM, APNs, Web Push, WNS). Each maps its
@@ -45,14 +45,16 @@ Everything is exported from `push_provider`:
 - `DeliveryOutcome.accepted()`, `.dead()` and `.transient()`;
   `is_accepted()`, `is_dead()`, `is_transient()` and `name()`.
 - `trait PushDeliveryProvider`: `serves(transport) -> Bool` and
-  `send_one(mut self, credential, id, kind) raises -> DeliveryOutcome`.
+  `send_one[RT: Runtime](mut self, credential, id, kind, mut reactor:
+  Reactor[RT.Sink]) raises -> DeliveryOutcome`. The reactor is the caller's:
+  a provider sends on it and starts no runtime of its own.
 - `wake_data(id, kind)`: the `json` object `{"id": id, "kind": kind}`.
-- `ProviderRegistry[*Providers](provider, ...)`: `send_via(credential, id,
-  kind)` for one credential, and `notify(credentials, id, kind)`, which
-  sends to each in order and answers a `NotifyResponse` (`sent()`,
-  `accepted()`, `dead()`, `transient()`, `dead_positions()`). When a
-  provider raises, `notify` raises the same error and tries no later
-  credential.
+- `ProviderRegistry[*Providers](provider, ...)`: `send_via[RT](credential,
+  id, kind, reactor)` for one credential, and `notify[RT](credentials, id,
+  kind, reactor)`, which sends to each in order on the caller's reactor and
+  answers a `NotifyResponse` (`sent()`, `accepted()`, `dead()`,
+  `transient()`, `dead_positions()`). When a provider raises, `notify`
+  raises the same error and tries no later credential.
 
 ## Examples
 
@@ -64,6 +66,10 @@ that provider. The `apns` credential is DEAD because nothing serves it:
 
 ```mojo module
 from std.testing import assert_equal
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from push_provider import (
     DeliveryOutcome,
     DeviceCredential,
@@ -85,14 +91,22 @@ struct LoggingFcm(Movable, PushDeliveryProvider):
     def serves(self, transport: DeviceTransport) -> Bool:
         return transport == DeviceTransport.fcm()
 
-    def send_one(
-        mut self, credential: DeviceCredential, id: String, kind: String
+    def send_one[
+        RT: Runtime
+    ](
+        mut self,
+        credential: DeviceCredential,
+        id: String,
+        kind: String,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> DeliveryOutcome:
         self.sent.append(wake_data(id, kind).serialize())
         return DeliveryOutcome.accepted()
 
 
 def main() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var registry = ProviderRegistry[LoggingFcm](LoggingFcm())
     var devices = List[DeviceCredential]()
     devices.append(DeviceCredential.fcm(String("registration-token-1")))
@@ -101,14 +115,18 @@ def main() raises:
             DeviceTransport.apns(), String("device-token-2"), String(""), String("")
         )
     )
-    var response = registry.notify(devices, String("evt-0001"), String("job.failed"))
+    var response = registry.notify[BlockingRuntime[NoopSink]](
+        devices, String("evt-0001"), String("job.failed"), reactor
+    )
     assert_equal(response.sent(), 2)
     assert_equal(response.accepted(), 1)
     assert_equal(response.dead(), 1)
     assert_equal(response.transient(), 0)
     assert_equal(response.dead_positions()[0], 1)
 
-    var nothing = registry.notify(List[DeviceCredential](), String("evt-0002"), String("job.failed"))
+    var nothing = registry.notify[BlockingRuntime[NoopSink]](
+        List[DeviceCredential](), String("evt-0002"), String("job.failed"), reactor
+    )
     assert_equal(nothing.sent(), 0)
 ```
 

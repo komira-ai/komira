@@ -28,6 +28,8 @@
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from http_client.client import HttpClient
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from oauth import ClientSecretSource
@@ -42,6 +44,8 @@ from wns import (
     WnsProvider,
     WnsRequest,
 )
+
+comptime _RT = BlockingRuntime[NoopSink]
 
 
 comptime _ECONNREFUSED: Int64 = 111
@@ -192,7 +196,11 @@ def test_the_production_composition() raises:
         _scripted_tls(token_answer^, token_wire),
         _scripted_tls(_response("200 OK", ""), wake_wire),
     )
-    var o = p.send_one(_credential(), String("evt-0001"), String("job.failed"))
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var o = p.send_one[_RT](
+        _credential(), String("evt-0001"), String("job.failed"), reactor
+    )
     assert_equal(o.name(), "accepted")
     var tw = _wire(token_wire)
     assert_true(tw.startswith("POST /accesstoken.srf HTTP/1.1\r\n"), tw)
@@ -218,7 +226,9 @@ def test_the_production_composition() raises:
     var tokenless = _production(down^, _scripted_tls(List[UInt8](), unused))
     var msg = String("<no raise>")
     try:
-        _ = tokenless.send_one(_credential(), String("evt-0001"), String("job.failed"))
+        _ = tokenless.send_one[_RT](
+            _credential(), String("evt-0001"), String("job.failed"), reactor
+        )
     except e:
         msg = String(e)
     assert_equal(msg, "wns: no access token: OAuthError: the token request failed")

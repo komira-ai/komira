@@ -15,7 +15,8 @@
 # authentication secret, so the test decrypts each body as the browser would.
 #
 # The client leg runs on its own thread (komira_http_tls_e2e's
-# `serve_while`) with a real `KernelTcpConnector`, in order:
+# `serve_while`) with a real `KernelTcpConnector`, and every send runs on the
+# reactor of the `BlockingRuntime` the leg builds there, in order:
 #   1. one `send_one` per answer above, through one provider: each outcome;
 #   2. a `ProviderRegistry` fan-out over ok, gone, a credential whose p256dh
 #      key is not a point, throttled and an FCM credential: the counts
@@ -41,7 +42,9 @@
 
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
 from crypto.ecdsa_p256 import ecdsa_p256_verify
 from encoding import base64_url_decode_nopad, base64_url_encode_nopad
@@ -83,6 +86,11 @@ comptime _REQUEST_TIMEOUT_US = 10_000_000
 comptime _HEADER_SEGMENT = "eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiJ9"
 
 comptime _Provider = WebPushProvider[KernelTcpConnector, _FixedClock]
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _runtime() raises -> _RT:
+    return _RT.new(NoopSink(_placeholder=UInt8(0)))
 
 
 @fieldwise_init
@@ -267,11 +275,15 @@ struct _PushLeg(ClientLeg):
         self.closed = String("<not run>")
 
     def run(mut self) raises:
+        # The program's runtime: every send below runs on its reactor.
+        var rt = _runtime()
+        ref reactor = rt.reactor()
+
         # 1. One send per answer.
         var provider = _provider(_NOW)
         for answer in _answers():
-            var o = provider.send_one(
-                _credential(self.port, answer), String(_ID), String(_KIND)
+            var o = provider.send_one[_RT](
+                _credential(self.port, answer), String(_ID), String(_KIND), reactor
             )
             self.outcomes.append(o.name())
 
@@ -292,7 +304,9 @@ struct _PushLeg(ClientLeg):
         credentials.append(_credential(self.port, String("throttled")))
         credentials.append(DeviceCredential.fcm(String("fcm-token")))
         var registry = ProviderRegistry(_provider(_NOW))
-        var response = registry.notify(credentials, String(_ID), String(_KIND))
+        var response = registry.notify[_RT](
+            credentials, String(_ID), String(_KIND), reactor
+        )
         self.sent = response.sent()
         self.accepted = response.accepted()
         self.dead = response.dead()
@@ -302,8 +316,11 @@ struct _PushLeg(ClientLeg):
         # 3. A clock that cannot be read.
         var stopped = _provider(0)
         try:
-            _ = stopped.send_one(
-                _credential(self.port, String("ok")), String(_ID), String(_KIND)
+            _ = stopped.send_one[_RT](
+                _credential(self.port, String("ok")),
+                String(_ID),
+                String(_KIND),
+                reactor,
             )
             self.clock_error = String("<no error>")
         except e:
@@ -311,18 +328,22 @@ struct _PushLeg(ClientLeg):
 
         # 4. A wake longer than a push message holds.
         try:
-            _ = provider.send_one(
+            _ = provider.send_one[_RT](
                 _credential(self.port, String("ok")),
                 _long_id(3990),
                 String(_KIND),
+                reactor,
             )
             self.size_error = String("<no error>")
         except e:
             self.size_error = String(e)
 
         # 5. Nothing listening.
-        self.closed = provider.send_one(
-            _credential(self.closed_port, String("ok")), String(_ID), String(_KIND)
+        self.closed = provider.send_one[_RT](
+            _credential(self.closed_port, String("ok")),
+            String(_ID),
+            String(_KIND),
+            reactor,
         ).name()
 
 
@@ -481,9 +502,12 @@ def test_https_endpoint_over_plaintext_raises() raises:
         _p256dh(),
         String(_AUTH),
     )
+    var rt = _runtime()
     var msg = String("<not refused>")
     try:
-        var o = provider.send_one(credential, String(_ID), String(_KIND))
+        var o = provider.send_one[_RT](
+            credential, String(_ID), String(_KIND), rt.reactor()
+        )
         msg = String("<an outcome: ") + o.name() + ">"
     except e:
         msg = String(e)

@@ -7,8 +7,8 @@
 # A push is a wake, never a message: it tells one device that the
 # notification `id`, of kind `kind`, exists, and the device fetches the
 # notification itself with its person's token. So the seam a provider
-# implements, `send_one(credential, id, kind)`, has no parameter that could
-# carry a title, a body or anything else a notification says, and
+# implements, `send_one(credential, id, kind, reactor)`, has no parameter
+# that could carry a title, a body or anything else a notification says, and
 # `wake_data(id, kind)` is the whole data a wake carries: exactly the two
 # members `id` and `kind`.
 #
@@ -19,12 +19,20 @@
 # A per-credential failure is an outcome and never raises; a failure that
 # stops every send (the provider cannot get its own access token) raises.
 #
+# A provider does not pick the runtime its sends run on
+# (docs/design/work_stealing_runtime.md, "A library never picks or starts a
+# runtime"): `send_one` takes the caller's reactor, of the runtime `RT` the
+# program picked, and a synchronous caller passes the reactor of the
+# `BlockingRuntime` its program built.
+#
 # `DeviceTransport` is a text tag, not a closed enum: a device row stores it
 # as text, so a transport no provider serves yet is still a value the
 # registry can be handed, and it reports that credential DEAD
 # (registry.mojo).
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from json import JsonValue
 
 
@@ -179,8 +187,14 @@ trait PushDeliveryProvider(Movable, Deinitable):
         transport."""
         ...
 
-    def send_one(
-        mut self, credential: DeviceCredential, id: String, kind: String
+    def send_one[
+        RT: Runtime
+    ](
+        mut self,
+        credential: DeviceCredential,
+        id: String,
+        kind: String,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> DeliveryOutcome:
         """Wake the device of `credential`: notification `id`, of kind
         `kind`, and nothing else (`wake_data`). The transport's answer is
@@ -188,7 +202,12 @@ trait PushDeliveryProvider(Movable, Deinitable):
         (refused, unreachable, past its deadline) is an outcome and does not
         raise. Raises only when no send could succeed, such as when the
         provider cannot get its own access token, and then the whole fan-out
-        stops with that error."""
+        stops with that error.
+
+        `reactor` is the caller's, of the runtime `RT` its program picked: a
+        provider sends on it and starts no runtime of its own. The providers
+        that are rows of `tools/build/lint/runtime_choice_known.tsv` still
+        start one, until they move."""
         ...
 
 

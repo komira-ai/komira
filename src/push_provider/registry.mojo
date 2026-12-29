@@ -25,7 +25,13 @@
 #
 # A provider that raises (no access token) stops the fan-out: `notify`
 # raises that error unchanged, and the credentials after it are not tried.
+#
+# Both take the caller's reactor, of the runtime `RT` the program picked, and
+# hand it to the provider that sends (`PushDeliveryProvider.send_one`).
 # =============================================================================
+
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 
 from .delivery_provider import (
     DeliveryOutcome,
@@ -100,29 +106,43 @@ struct ProviderRegistry[*Providers: PushDeliveryProvider](
         """A registry of `providers`, consulted in this order."""
         self._providers = Tuple(*providers^)
 
-    def send_via(
-        mut self, credential: DeviceCredential, id: String, kind: String
+    def send_via[
+        RT: Runtime
+    ](
+        mut self,
+        credential: DeviceCredential,
+        id: String,
+        kind: String,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> DeliveryOutcome:
         """Send the wake (`id`, `kind`) to `credential` through the first
-        provider that serves its transport, and answer that provider's
-        outcome. DEAD, with no provider called, when none serves it. Raises
-        what the provider raises."""
+        provider that serves its transport, on the caller's `reactor`, and
+        answer that provider's outcome. DEAD, with no provider called, when
+        none serves it. Raises what the provider raises."""
         comptime for p in range(Self.Providers.__len__()):
             if self._providers[p].serves(credential.transport):
-                return self._providers[p].send_one(credential, id, kind)
+                return self._providers[p].send_one[RT](
+                    credential, id, kind, reactor
+                )
         return DeliveryOutcome.dead()
 
-    def notify(
+    def notify[
+        RT: Runtime
+    ](
         mut self,
         credentials: List[DeviceCredential],
         id: String,
         kind: String,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> NotifyResponse:
         """Send the wake (`id`, `kind`) to each of `credentials` in order
-        (`send_via`), and answer every outcome. An empty list calls no
-        provider and answers `sent() == 0`. When a provider raises, this
-        raises the same error and tries no later credential."""
+        (`send_via`, on the caller's `reactor`), and answer every outcome.
+        An empty list calls no provider and answers `sent() == 0`. When a
+        provider raises, this raises the same error and tries no later
+        credential."""
         var outcomes = List[DeliveryOutcome](capacity=len(credentials))
         for i in range(len(credentials)):
-            outcomes.append(self.send_via(credentials[i], id, kind))
+            outcomes.append(
+                self.send_via[RT](credentials[i], id, kind, reactor)
+            )
         return NotifyResponse(outcomes^)

@@ -11,6 +11,12 @@
 # service on 127.0.0.1 (stepped on the test's thread by komira_http_tls_e2e's
 # `serve_while`; the runtime runs on the client leg's thread).
 #
+# The task passes the provider a reactor it opens for its one step:
+# http_client sends on a per-core `Reactor` until it takes the shared reactor
+# of `WorkStealingRuntime` (its own step of the design's order of work).
+# Opening a `Reactor` is not starting a runtime, so the mark does not refuse
+# it; the send still holds the worker for its one request.
+#
 # The fake answers by the last segment of the path: `ok` 201, `gone` 410.
 #
 #   test_send_one_from_a_work_stealing_task_finishes_without_nested_runtime_error
@@ -23,7 +29,10 @@
 
 from std.testing import assert_equal
 
-from async_rt.reactor.reactor import Reactor
+from std.sys.info import CompilationTarget
+
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.nested_runtime import thread_drives_runtime
 from async_rt.runtime.runtime_trait import Runtime
 from async_rt.work_stealing.runtime import (
@@ -134,12 +143,21 @@ def _provider() raises -> _Provider:
     )
 
 
+def _reactor() raises -> Reactor[NoopSink]:
+    """A per-core reactor for one task's step, on the host's backend."""
+    comptime if CompilationTarget.is_macos():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+    else:
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+
+
 def _send(port: UInt16, answer: String) raises -> String:
     """Build a provider on this thread and send one wake to `answer` at
-    `port`: the outcome's name."""
+    `port`, on a reactor opened here: the outcome's name."""
     var provider = _provider()
-    return provider.send_one(
-        _credential(port, answer), String(_ID), String(_KIND)
+    var reactor = _reactor()
+    return provider.send_one[WorkStealingRuntime[_SendTask]](
+        _credential(port, answer), String(_ID), String(_KIND), reactor
     ).name()
 
 

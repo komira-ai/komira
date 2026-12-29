@@ -50,8 +50,8 @@ Everything is exported from `apns`:
 
 - `ApnsProvider[C: Connector, K: ApnsClock](http, key, topic, endpoint,
   clock)`: a `PushDeliveryProvider`. `serves(transport)` is true for `apns`
-  only; `send_one(credential, id, kind)` sends one wake and answers its
-  outcome. It raises only for its configuration, the same for every
+  only; `send_one[RT](credential, id, kind, reactor)` sends one wake and
+  answers its outcome. It raises only for its configuration, the same for every
   credential: an endpoint whose scheme the connector does not speak
   (`HttpError[URL_INVALID]`), or a plaintext endpoint for any host but
   127.0.0.1 (otherwise only a failure of crypto's signing or of `json`,
