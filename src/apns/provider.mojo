@@ -1,7 +1,8 @@
 # =============================================================================
-# apns/provider.mojo -- `ApnsProvider`: push_provider's
-#   `PushDeliveryProvider` for the `apns` transport, over APNs's HTTP/2 API
-#   with token-based authentication.
+# apns/provider.mojo -- `ApnsProvider`: push_provider's provider for the
+#   `apns` transport, over APNs's HTTP/2 API with token-based
+#   authentication, and `ApnsOnReactor`, which binds it to the reactor its
+#   sends run on as a `PushDeliveryProvider`.
 # =============================================================================
 #
 #   POST https://api.push.apple.com/3/device/<device token>
@@ -18,6 +19,15 @@
 # connector is a TLS one that offers `h2` by ALPN
 # (`build_public_ca_tls_connector(host, alpn_h2=True)`), and the client sends
 # over HTTP/2 when the server picks it.
+#
+# THE REACTOR. The provider starts no runtime (docs/design/
+# work_stealing_runtime.md, "A library never picks or starts a runtime"):
+# `send_one[RT]` drives the send on the reactor its caller passes, the one
+# `HttpClient.send_buffered[RT]` takes, of the runtime `RT` the program
+# built. A synchronous caller passes the reactor of its `BlockingRuntime`.
+# `ApnsOnReactor` holds a provider and a borrow of one such reactor, and is
+# the `PushDeliveryProvider` a `ProviderRegistry` routes through, whose
+# `send_one` takes no reactor.
 #
 # THE PROVIDER TOKEN. The signing key is read when the provider is built
 # (signing_key.mojo), so a key that cannot sign raises there, before any
@@ -47,9 +57,7 @@
 # so the host is fixed and cannot be set.
 # =============================================================================
 
-from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
-from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
 from http_client.body import BytesBody
 from http_client.client import HttpClient, build_request_with_body
@@ -142,15 +150,16 @@ def _send_failure(text: String) raises -> DeliveryOutcome:
     return DeliveryOutcome.transient()
 
 
-struct ApnsProvider[C: Connector, K: ApnsClock](PushDeliveryProvider):
+struct ApnsProvider[C: Connector, K: ApnsClock](Movable, Deinitable):
     """The provider of the `apns` transport for one app (one topic) under
-    one signing key.
+    one signing key. Each send runs on the reactor its caller passes
+    (module header); `on_reactor` binds the provider to one as a
+    `PushDeliveryProvider`.
 
     - `C`: the connector `HttpClient` dials (module header).
     - `K`: the wall clock (`SystemApnsClock` in production)."""
 
     var _http: HttpClient[Self.C]
-    var _rt: BlockingRuntime[NoopSink]
     var _key: ApnsSigningKey
     var _topic: String
     var _endpoint: ApnsEndpoint
@@ -171,7 +180,6 @@ struct ApnsProvider[C: Connector, K: ApnsClock](PushDeliveryProvider):
         `topic`. Raises for a topic `check_apns_topic` refuses."""
         check_apns_topic(topic)
         self._http = http^
-        self._rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
         self._key = key^
         self._topic = topic^
         self._endpoint = endpoint^
@@ -198,6 +206,18 @@ struct ApnsProvider[C: Connector, K: ApnsClock](PushDeliveryProvider):
         self._has_token = True
         return self._token.copy()
 
+    def on_reactor[
+        RT: Runtime
+    ](var self, mut reactor: Reactor[RT.Sink]) -> ApnsOnReactor[
+        Self.C, Self.K, RT, origin_of(reactor)
+    ]:
+        """This provider, its sends run on `reactor`, the reactor of the
+        caller's runtime `RT`, as a `PushDeliveryProvider` (`ApnsOnReactor`).
+        The borrow of `reactor` lasts as long as the result."""
+        return ApnsOnReactor[Self.C, Self.K, RT, origin_of(reactor)](
+            self^, reactor
+        )
+
     def send_one[
         RT: Runtime
     ](
@@ -208,8 +228,9 @@ struct ApnsProvider[C: Connector, K: ApnsClock](PushDeliveryProvider):
         mut reactor: Reactor[RT.Sink],
     ) raises -> DeliveryOutcome:
         """Wake the device of `credential` with notification `id` of kind
-        `kind` (module header for what is an outcome and what raises). The
-        provider still sends on its own runtime; `reactor` is not used yet."""
+        `kind`, the request driven on `reactor`, the reactor of the caller's
+        runtime `RT` (module header for what is an outcome and what
+        raises)."""
         if not is_apns_device_token(credential.token):
             return DeliveryOutcome.dead()
         var url = self._endpoint.url(apns_device_path(credential.token))
@@ -231,11 +252,43 @@ struct ApnsProvider[C: Connector, K: ApnsClock](PushDeliveryProvider):
             headers^,
             BytesBody.from_str(body),
         )
-        ref own_reactor = self._rt.reactor()
         try:
-            var resp = self._http.send_buffered[
-                BlockingRuntime[NoopSink], BytesBody
-            ](req^, own_reactor)
+            var resp = self._http.send_buffered[RT, BytesBody](req^, reactor)
             return apns_outcome(Int(resp.status), resp.body.take_bytes())
         except e:
             return _send_failure(String(e))
+
+
+struct ApnsOnReactor[
+    C: Connector,
+    K: ApnsClock,
+    RT: Runtime,
+    origin: Origin[mut=True],
+](PushDeliveryProvider):
+    """An `ApnsProvider` and a borrow of the reactor its sends run on, the
+    reactor of the caller's runtime `RT`: push_provider's
+    `PushDeliveryProvider` for the `apns` transport, for a
+    `ProviderRegistry`. Built by `ApnsProvider.on_reactor`."""
+
+    var _provider: ApnsProvider[Self.C, Self.K]
+    var _reactor: Pointer[Reactor[Self.RT.Sink], Self.origin]
+
+    def __init__(
+        out self,
+        var provider: ApnsProvider[Self.C, Self.K],
+        ref [Self.origin] reactor: Reactor[Self.RT.Sink],
+    ):
+        self._provider = provider^
+        self._reactor = Pointer(to=reactor)
+
+    def serves(self, transport: DeviceTransport) -> Bool:
+        """Only the `apns` transport (`ApnsProvider.serves`)."""
+        return self._provider.serves(transport)
+
+    def send_one(
+        mut self, credential: DeviceCredential, id: String, kind: String
+    ) raises -> DeliveryOutcome:
+        """`ApnsProvider.send_one` on the borrowed reactor."""
+        return self._provider.send_one[Self.RT](
+            credential, id, kind, self._reactor[]
+        )

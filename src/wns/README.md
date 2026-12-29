@@ -36,9 +36,8 @@ Everything is exported from `wns`:
 - `WnsProvider[S, W, K](tokens, transport, clock)`: `S` is the token
   source's transport (`TokenEndpointTransport`), `W` the wake's
   (`WnsTransport`), `K` the clock (`WnsClock`). `serves(transport)` is true
-  for `wns` alone; `send_one[RT](credential, id, kind, reactor)`, where
-  `reactor` is the caller's (the wake's transport still sends on its own
-  runtime, so it is not used yet); `tokens()` and `transport()`.
+  for `wns` alone; `send_one(credential, id, kind)`; `tokens()` and
+  `transport()`.
 - `wns_channel_refusal(uri)`, "" or the reason, and `wns_outcome(status)`;
   `WNS_CHANNEL_HOST_SUFFIX`, `WNS_STATUS_GONE` and
   `WNS_STATUS_UNAUTHORIZED`.
@@ -63,14 +62,10 @@ another host is DEAD without the token being sent anywhere:
 
 ```mojo module
 from std.testing import assert_equal
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
 from oauth import ClientSecretSource, TokenEndpointReply, TokenEndpointTransport, render_token_response
 from push_provider import DeviceCredential, DeviceTransport
 from secret_store import SecretValue
 from wns import WNS_LIVE_SCOPE, WNS_LIVE_TOKEN_ENDPOINT, WnsClock, WnsProvider, WnsRequest, WnsTransport
-
-comptime RT = BlockingRuntime[NoopSink]
 
 
 struct OneToken(Movable, TokenEndpointTransport):
@@ -119,18 +114,15 @@ def main() raises:
     )
     var wns = WnsProvider[OneToken, ScriptedWns, At](tokens^, ScriptedWns(), At())
 
-    var rt = RT.new(NoopSink(_placeholder=UInt8(0)))
-    ref reactor = rt.reactor()
-
-    var ok = wns.send_one[RT](channel("https://db5.notify.windows.com/?token=a1"), "evt-0001", "job.failed", reactor)
+    var ok = wns.send_one(channel("https://db5.notify.windows.com/?token=a1"), "evt-0001", "job.failed")
     assert_equal(ok.name(), "accepted")
     assert_equal(wns.transport().sent[0].body, '{"id":"evt-0001","kind":"job.failed"}')
     assert_equal(wns.transport().sent[0].access_token, "tok-1")
 
-    var gone = wns.send_one[RT](channel("https://db5.notify.windows.com/?token=gone"), "evt-0001", "job.failed", reactor)
+    var gone = wns.send_one(channel("https://db5.notify.windows.com/?token=gone"), "evt-0001", "job.failed")
     assert_equal(gone.name(), "dead")
 
-    var elsewhere = wns.send_one[RT](channel("https://collector.example/?token=a1"), "evt-0001", "job.failed", reactor)
+    var elsewhere = wns.send_one(channel("https://collector.example/?token=a1"), "evt-0001", "job.failed")
     assert_equal(elsewhere.name(), "dead")
     assert_equal(len(wns.transport().sent), 2)
 ```

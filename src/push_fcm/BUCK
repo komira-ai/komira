@@ -31,7 +31,6 @@ mojo_library(
     name = "push_fcm",
     srcs = glob(["*.mojo"]),
     deps = [
-        "//src/async_rt:async_rt",
         "//src/gcp_core:gcp_core",
         "//src/gcp_fcm:gcp_fcm",
         "//src/http_client:http_client",

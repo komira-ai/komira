@@ -1,6 +1,7 @@
 # =============================================================================
 # webpush/provider.mojo: `WebPushProvider`, the Web Push transport of the
-#   push delivery seam (RFC 8030 with VAPID, RFC 8292)
+#   push delivery seam (RFC 8030 with VAPID, RFC 8292), and
+#   `WebPushOnReactor`, which binds it to the reactor its sends run on
 # =============================================================================
 #
 # A Web Push credential is a browser's subscription: the endpoint URL of its
@@ -48,10 +49,13 @@
 # default is the caller's to shorten.
 #
 # THE RUNTIME is the caller's (docs/design/work_stealing_runtime.md, "A
-# library never picks or starts a runtime"): `send_one` sends on the reactor
-# its caller passes, of the runtime `RT` the program picked, and the provider
-# starts no runtime of its own. A synchronous caller passes the reactor of
-# the `BlockingRuntime` its program built.
+# library never picks or starts a runtime"): `send_one[RT]` sends on the
+# reactor its caller passes, the one `HttpClient.send_buffered[RT]` takes, of
+# the runtime `RT` the program built, and the provider starts no runtime of
+# its own. A synchronous caller passes the reactor of its `BlockingRuntime`.
+# `WebPushOnReactor` holds a provider and a borrow of one such reactor, and
+# is the `PushDeliveryProvider` a `ProviderRegistry` routes through, whose
+# `send_one` takes no reactor.
 #
 # THE ENDPOINT is chosen by whoever registered the subscription, so it is
 # held to what a push service's URL is: `WebPushEndpoints.https()` takes an
@@ -329,11 +333,10 @@ struct WebPushSubscription(Movable, Deinitable):
         return WebPushSubscription(credential.token.copy(), p256dh^, auth^)
 
 
-struct WebPushProvider[C: Connector, K: VapidClock](
-    PushDeliveryProvider, Movable, Deinitable
-):
+struct WebPushProvider[C: Connector, K: VapidClock](Movable, Deinitable):
     """The Web Push provider: serves `webpush` credentials and sends each one
-    wake signed with one VAPID key (module header).
+    wake signed with one VAPID key, on the reactor its caller passes (module
+    header); `on_reactor` binds it to one as a `PushDeliveryProvider`.
 
     - `C`: the connector `HttpClient` dials: a TLS one for
       `WebPushEndpoints.https()` (http_client's `kernel_tls_scheme_connector`),
@@ -367,6 +370,19 @@ struct WebPushProvider[C: Connector, K: VapidClock](
         """Only `webpush`."""
         return transport == DeviceTransport.webpush()
 
+    def on_reactor[
+        RT: Runtime
+    ](var self, mut reactor: Reactor[RT.Sink]) -> WebPushOnReactor[
+        Self.C, Self.K, RT, origin_of(reactor)
+    ]:
+        """This provider, its sends run on `reactor`, the reactor of the
+        caller's runtime `RT`, as a `PushDeliveryProvider`
+        (`WebPushOnReactor`). The borrow of `reactor` lasts as long as the
+        result."""
+        return WebPushOnReactor[Self.C, Self.K, RT, origin_of(reactor)](
+            self^, reactor
+        )
+
     def send_one[
         RT: Runtime
     ](
@@ -377,8 +393,8 @@ struct WebPushProvider[C: Connector, K: VapidClock](
         mut reactor: Reactor[RT.Sink],
     ) raises -> DeliveryOutcome:
         """Send the wake (`id`, `kind`) to the subscription `credential`
-        holds, on the caller's `reactor` (module header for the order and
-        what raises)."""
+        holds, the request driven on `reactor`, the reactor of the caller's
+        runtime `RT` (module header for the order and what raises)."""
         var wake = wake_data(id, kind).serialize()
         if wake.byte_length() > MAX_PLAINTEXT_SIZE:
             raise Error(
@@ -430,3 +446,38 @@ struct WebPushProvider[C: Connector, K: VapidClock](
                     " connector disagree); nothing was sent"
                 )
             return DeliveryOutcome.transient()
+
+
+struct WebPushOnReactor[
+    C: Connector,
+    K: VapidClock,
+    RT: Runtime,
+    origin: Origin[mut=True],
+](PushDeliveryProvider):
+    """A `WebPushProvider` and a borrow of the reactor its sends run on, the
+    reactor of the caller's runtime `RT`: push_provider's
+    `PushDeliveryProvider` for the `webpush` transport, for a
+    `ProviderRegistry`. Built by `WebPushProvider.on_reactor`."""
+
+    var _provider: WebPushProvider[Self.C, Self.K]
+    var _reactor: Pointer[Reactor[Self.RT.Sink], Self.origin]
+
+    def __init__(
+        out self,
+        var provider: WebPushProvider[Self.C, Self.K],
+        ref [Self.origin] reactor: Reactor[Self.RT.Sink],
+    ):
+        self._provider = provider^
+        self._reactor = Pointer(to=reactor)
+
+    def serves(self, transport: DeviceTransport) -> Bool:
+        """Only `webpush` (`WebPushProvider.serves`)."""
+        return self._provider.serves(transport)
+
+    def send_one(
+        mut self, credential: DeviceCredential, id: String, kind: String
+    ) raises -> DeliveryOutcome:
+        """`WebPushProvider.send_one` on the borrowed reactor."""
+        return self._provider.send_one[Self.RT](
+            credential, id, kind, self._reactor[]
+        )

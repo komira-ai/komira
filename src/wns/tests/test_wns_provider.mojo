@@ -44,8 +44,6 @@
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_false, assert_true
 
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
 from oauth import (
     OAUTH_REFRESH_SKEW_S,
     ClientSecretSource,
@@ -71,7 +69,6 @@ from wns import (
 )
 
 
-comptime _RT = BlockingRuntime[NoopSink]
 comptime _DOWN = -1
 comptime _CLIENT = "ms-app://s-1-15-2-1111"
 comptime _SECRET = "s3cr+t"
@@ -179,11 +176,7 @@ def _wns_credential(channel: String) -> DeviceCredential:
 def _send(mut p: _Provider, channel: String = _CHANNEL) -> String:
     """The outcome's name, or `raised: <error>`."""
     try:
-        var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
-        ref reactor = rt.reactor()
-        return p.send_one[_RT](
-            _wns_credential(channel), _ID, _KIND, reactor
-        ).name()
+        return p.send_one(_wns_credential(channel), _ID, _KIND).name()
     except e:
         return String("raised: ") + String(e)
 
@@ -343,9 +336,7 @@ def test_wns_in_the_registry() raises:
     devices.append(_wns_credential("https://evil.example/?token=x"))
     devices.append(DeviceCredential.fcm(String("fcm-token")))
     devices.append(_wns_credential("https://db7.notify.windows.com/?token=busy"))
-    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
-    ref reactor = rt.reactor()
-    var r = registry.notify[_RT](devices, _ID, _KIND, reactor)
+    var r = registry.notify(devices, _ID, _KIND)
     assert_equal(r.sent(), 5)
     assert_equal(r.accepted(), 1)
     assert_equal(r.dead(), 3)
@@ -362,7 +353,7 @@ def test_wns_in_the_registry() raises:
     var stopped = ProviderRegistry[_Provider](_provider(refusing^, _Wns(), _cell()))
     var msg = String("<no raise>")
     try:
-        _ = stopped.notify[_RT](devices, _ID, _KIND, reactor)
+        _ = stopped.notify(devices, _ID, _KIND)
     except e:
         msg = String(e)
     assert_equal(

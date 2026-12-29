@@ -1,19 +1,24 @@
 # =============================================================================
-# run_sql over a table of several Parquet files: a directory, a glob, a Hive tree
+# libkomira over a table of several Parquet files: a directory, a glob, a Hive tree
 # =============================================================================
 #
-# Covers: run_sql over a table of several Parquet files: a directory (files at
+# Covers: the published libkomira (the query bound in this process by
+# komira_sql_door's `SqlDoor`, its plan run by `komira_plan_stream`) over a
+# table of several Parquet files: a directory (files at
 # any depth; a dot-name and a non-Parquet file skipped), a glob, a brace glob,
 # read_parquet('<glob>') and FROM '<glob>' in SQL text; a Hive tree whose int,
 # string and date keys are columns after the data columns in key order, filters
 # on a key (files pruned) and on a data column, a key alone, GROUP BY a key,
 # count(*), ORDER BY and LIMIT; hive_partitioning = false; a glob with no file,
 # a directory in SQL text and files of different schemas are named refusals at
-# their step; a replaced file is read again.
+# their step. The case that a file replaced under a registered table is read
+# again, with its refusal at step lower, is in test_run_sql_engine_internals:
+# that refusal comes from the engine's registered table, which libkomira does
+# not hold.
 #
 # Each test writes small INT64 / STRING Parquet files under `test_tmpdir()` (a
-# directory of its own per test), registers them or names them in SQL text, runs
-# SQL through `run_sql`, and compares the answer with an oracle computed HERE
+# directory of its own per test), registers them on a `SqlDoor` or names them
+# in SQL text, runs SQL through it, and compares the answer with an oracle computed HERE
 # from the rows it wrote, never from the engine. Row order across files is not
 # promised, so every query that returns rows sorts them.
 #
@@ -44,10 +49,6 @@
 #   * test_files_with_different_schemas_are_refused_by_name:
 #     PARQUET_FILES_SCHEMA_MISMATCH from register_parquet and at step `bind`
 #     for read_parquet, naming the file that differs.
-#   * test_a_file_replaced_between_queries_is_read_again: one file of a
-#     registered directory is replaced by one of the same schema (the next
-#     query answers the new rows), then by one of another schema (a refusal at
-#     step `lower` naming that file).
 
 from std.os import makedirs
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -70,15 +71,12 @@ from parquet_footers.parquet_files import (
 from parquet_writer.record_batch_writer import (
     write_record_batch_to_parquet_bytes,
 )
+from komira_sql_door import SqlAnswer, SqlDoor, STEP_BIND
 from runtime_paths import test_tmpdir
-from sdk_exec.engine_catalog import register_parquet
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import SqlOutcome, STEP_BIND, STEP_LOWER, run_sql
 
 
-def _new_context() raises -> EngineContext:
-    return EngineContext(EngineOptions(worker_count=2))
+def _new_door() raises -> SqlDoor:
+    return SqlDoor.open(workers=2)
 
 
 def _s_of(id: Int) -> String:
@@ -127,45 +125,40 @@ def _write_text(dir: String, name: String, text: String) raises:
     fh.close()
 
 
-def _run(mut ctx: EngineContext, sql: String) raises -> SqlOutcome:
-    var out = run_sql(ctx, sql)
-    if out.refusal:
+def _run(mut door: SqlDoor, sql: String) raises -> SqlAnswer:
+    var out = door.ask(sql)
+    if out.refused():
         assert_true(
             False,
-            "refused at "
-            + out.refusal.value().step
-            + ": "
-            + out.refusal.value().reason
-            + " -- "
-            + sql,
+            "refused at " + out.step + ": " + out.reason + " -- " + sql,
         )
     return out^
 
 
-def _ints(ref out: SqlOutcome, col: Int) raises -> List[Int]:
+def _ints(ref out: SqlAnswer, col: Int) raises -> List[Int]:
     var r = List[Int]()
-    for b in range(len(out.batches)):
-        ref batch = out.batches[b]
+    for b in range(out.table.value().num_chunks()):
+        ref batch = out.table.value().chunk(b)
         var a = batch.column_at(col).as_primitive[DType.int64]()
         for i in range(batch.num_rows()):
             r.append(Int(a.get(i)))
     return r^
 
 
-def _days(ref out: SqlOutcome, col: Int) raises -> List[Int]:
+def _days(ref out: SqlAnswer, col: Int) raises -> List[Int]:
     var r = List[Int]()
-    for b in range(len(out.batches)):
-        ref batch = out.batches[b]
+    for b in range(out.table.value().num_chunks()):
+        ref batch = out.table.value().chunk(b)
         var a = batch.column_at(col).as_primitive[DType.int32]()
         for i in range(batch.num_rows()):
             r.append(Int(a.get(i)))
     return r^
 
 
-def _strs(ref out: SqlOutcome, col: Int) raises -> List[String]:
+def _strs(ref out: SqlAnswer, col: Int) raises -> List[String]:
     var r = List[String]()
-    for b in range(len(out.batches)):
-        ref batch = out.batches[b]
+    for b in range(out.table.value().num_chunks()):
+        ref batch = out.table.value().chunk(b)
         var a = batch.column_at(col).as_string()
         for i in range(batch.num_rows()):
             r.append(a.get(i))
@@ -186,31 +179,31 @@ def _range(first: Int, last: Int) -> List[Int]:
     return r^
 
 
-def _count(mut ctx: EngineContext, sql: String) raises -> Int:
-    var out = _run(ctx, sql)
+def _count(mut door: SqlDoor, sql: String) raises -> Int:
+    var out = _run(door, sql)
     var c = _ints(out, 0)
     assert_equal(len(c), 1, sql)
     return c[0]
 
 
 def _expect_refusal(
-    ref out: SqlOutcome, step: String, token: String
+    ref out: SqlAnswer, step: String, token: String
 ) raises:
-    assert_false(out.ok(), "expected a refusal")
-    assert_equal(out.refusal.value().step, step)
-    var reason = out.refusal.value().reason
+    assert_true(out.refused(), "expected a refusal")
+    assert_equal(out.step, step)
+    var reason = out.reason
     assert_true(
         reason.find(token) >= 0,
         "reason '" + reason + "' does not hold '" + token + "'",
     )
-    assert_equal(len(out.batches), 0)
+    assert_false(Bool(out.table))
 
 
 def _register_error(path: String) raises -> String:
     """The message register_parquet raises for `path`; fails when it does not."""
-    var ctx = _new_context()
+    var door = _new_door()
     try:
-        register_parquet(ctx, "t", path)
+        door.register_parquet("t", path)
     except e:
         return String(e)
     assert_true(False, "register_parquet accepted " + path)
@@ -225,17 +218,17 @@ def test_a_directory_is_every_parquet_file_under_it() raises:
     _write(dir + "/sub", "part-3.parquet", 13, 2)
     _write(dir, ".hidden.parquet", 100, 2)
     _write_text(dir, "notes.txt", "not parquet")
-    var ctx = _new_context()
-    register_parquet(ctx, "t", dir)
-    assert_equal(_count(ctx, "select count(*) from t"), 14)
-    var out = _run(ctx, "select id, s from t order by id")
+    var door = _new_door()
+    door.register_parquet("t", dir)
+    assert_equal(_count(door, "select count(*) from t"), 14)
+    var out = _run(door, "select id, s from t order by id")
     var want = _range(1, 14)
     _expect_ints(_ints(out, 0), want, "ids")
     var s = _strs(out, 1)
     for i in range(len(want)):
         assert_equal(s[i], _s_of(want[i]))
-    assert_equal(out.batches[0].schema.field_name(0), String("id"))
-    assert_equal(out.batches[0].schema.field_name(1), String("s"))
+    assert_equal(out.table.value().schema().field_name(0), String("id"))
+    assert_equal(out.table.value().schema().field_name(1), String("s"))
 
 
 def test_a_glob_and_a_brace_glob_register_the_files_they_match() raises:
@@ -244,18 +237,18 @@ def test_a_glob_and_a_brace_glob_register_the_files_they_match() raises:
     _write(dir, "part-1.parquet", 5, 4)
     _write(dir, "part-2.parquet", 9, 4)
     _write(dir, "other.parquet", 50, 2)
-    var ctx = _new_context()
-    register_parquet(ctx, "star", dir + "/part-*.parquet")
-    register_parquet(ctx, "brace", dir + "/part-{0,2}.parquet")
+    var door = _new_door()
+    door.register_parquet("star", dir + "/part-*.parquet")
+    door.register_parquet("brace", dir + "/part-{0,2}.parquet")
     _expect_ints(
-        _ints(_run(ctx, "select id from star order by id"), 0),
+        _ints(_run(door, "select id from star order by id"), 0),
         _range(1, 12),
         "star",
     )
     var want = _range(1, 4)
     want.extend(_range(9, 12))
     _expect_ints(
-        _ints(_run(ctx, "select id from brace order by id"), 0), want, "brace"
+        _ints(_run(door, "select id from brace order by id"), 0), want, "brace"
     )
 
 
@@ -264,13 +257,13 @@ def test_read_parquet_and_from_take_a_glob_in_sql_text() raises:
     _write(dir, "part-0.parquet", 1, 4)
     _write(dir, "part-1.parquet", 5, 4)
     _write(dir, "other.parquet", 50, 2)
-    var ctx = _new_context()
+    var door = _new_door()
     # A registered table of other files does not take over a scan of these.
-    register_parquet(ctx, "o", dir + "/other.parquet")
+    door.register_parquet("o", dir + "/other.parquet")
     _expect_ints(
         _ints(
             _run(
-                ctx,
+                door,
                 "select id from read_parquet('"
                 + dir
                 + "/part-*.parquet') order by id",
@@ -281,11 +274,11 @@ def test_read_parquet_and_from_take_a_glob_in_sql_text() raises:
         "read_parquet",
     )
     assert_equal(
-        _count(ctx, "select count(*) from '" + dir + "/part-*.parquet'"), 8
+        _count(door, "select count(*) from '" + dir + "/part-*.parquet'"), 8
     )
     assert_equal(
         _count(
-            ctx,
+            door,
             "select count(*) from read_parquet('" + dir + "/*.parquet')",
         ),
         10,
@@ -322,10 +315,10 @@ def _dt_of(id: Int) -> Int:
 
 def test_hive_keys_become_columns_after_the_data_columns() raises:
     var root = _hive_tree("mf_hive_columns")
-    var ctx = _new_context()
-    register_parquet(ctx, "hv", root)
-    var out = _run(ctx, "select * from hv order by id")
-    ref schema = out.batches[0].schema
+    var door = _new_door()
+    door.register_parquet("hv", root)
+    var out = _run(door, "select * from hv order by id")
+    ref schema = out.table.value().schema()
     assert_equal(schema.num_columns(), 5)
     assert_equal(schema.field_name(0), String("id"))
     assert_equal(schema.field_name(1), String("s"))
@@ -347,29 +340,29 @@ def test_hive_keys_become_columns_after_the_data_columns() raises:
         assert_equal(dt[i], _dt_of(id), "dt of " + String(id))
         assert_equal(tag[i], _tag_of(id), "tag of " + String(id))
         assert_equal(yr[i], _yr_of(id), "yr of " + String(id))
-    assert_equal(_count(ctx, "select count(*) from hv"), 9)
+    assert_equal(_count(door, "select count(*) from hv"), 9)
 
 
 def test_a_filter_on_a_partition_column_keeps_that_partitions_rows() raises:
     var root = _hive_tree("mf_hive_filter")
-    var ctx = _new_context()
-    register_parquet(ctx, "hv", root + "/**/*.parquet")
+    var door = _new_door()
+    door.register_parquet("hv", root + "/**/*.parquet")
     _expect_ints(
-        _ints(_run(ctx, "select id, yr from hv where yr = 2029 order by id"), 0),
+        _ints(_run(door, "select id, yr from hv where yr = 2029 order by id"), 0),
         _range(7, 9),
         "yr = 2029",
     )
     var want_a = _range(1, 3)
     want_a.extend(_range(7, 9))
     _expect_ints(
-        _ints(_run(ctx, "select id, tag from hv where tag = 'a' order by id"), 0),
+        _ints(_run(door, "select id, tag from hv where tag = 'a' order by id"), 0),
         want_a,
         "tag = 'a'",
     )
     _expect_ints(
         _ints(
             _run(
-                ctx,
+                door,
                 "select id, dt from hv where dt = date '2028-02-02' order by id",
             ),
             0,
@@ -378,7 +371,7 @@ def test_a_filter_on_a_partition_column_keeps_that_partitions_rows() raises:
         "dt = date",
     )
     _expect_ints(
-        _ints(_run(ctx, "select id from hv where id >= 5 order by id"), 0),
+        _ints(_run(door, "select id from hv where id >= 5 order by id"), 0),
         _range(5, 9),
         "id >= 5",
     )
@@ -386,7 +379,7 @@ def test_a_filter_on_a_partition_column_keeps_that_partitions_rows() raises:
     _expect_ints(
         _ints(
             _run(
-                ctx,
+                door,
                 "select id from hv where yr = 2028 and tag = 'a' and id > 1 order by id",
             ),
             0,
@@ -395,14 +388,14 @@ def test_a_filter_on_a_partition_column_keeps_that_partitions_rows() raises:
         "partition and data columns",
     )
     # A filter no partition meets keeps no file and no row.
-    assert_equal(_count(ctx, "select count(*) from hv where yr = 1999"), 0)
+    assert_equal(_count(door, "select count(*) from hv where yr = 1999"), 0)
 
 
 def test_a_partition_column_can_be_the_only_column_and_a_group_key() raises:
     var root = _hive_tree("mf_hive_group")
-    var ctx = _new_context()
-    register_parquet(ctx, "hv", root)
-    var only = _ints(_run(ctx, "select yr from hv order by yr"), 0)
+    var door = _new_door()
+    door.register_parquet("hv", root)
+    var only = _ints(_run(door, "select yr from hv order by yr"), 0)
     var want = List[Int]()
     for _ in range(6):
         want.append(2028)
@@ -410,12 +403,12 @@ def test_a_partition_column_can_be_the_only_column_and_a_group_key() raises:
         want.append(2029)
     _expect_ints(only, want, "yr alone")
     var grouped = _run(
-        ctx, "select yr, count(*) as n from hv group by yr order by yr"
+        door, "select yr, count(*) as n from hv group by yr order by yr"
     )
     _expect_ints(_ints(grouped, 0), [2028, 2029], "group keys")
     _expect_ints(_ints(grouped, 1), [6, 3], "group counts")
     var by_tag = _run(
-        ctx, "select tag, count(*) as n from hv group by tag order by tag"
+        door, "select tag, count(*) as n from hv group by tag order by tag"
     )
     var tags = _strs(by_tag, 0)
     assert_equal(len(tags), 2)
@@ -426,27 +419,27 @@ def test_a_partition_column_can_be_the_only_column_and_a_group_key() raises:
 
 def test_hive_partitioning_false_reads_the_data_columns_only() raises:
     var root = _hive_tree("mf_hive_off")
-    var ctx = _new_context()
+    var door = _new_door()
     var off = _run(
-        ctx,
+        door,
         "select * from read_parquet('"
         + root
         + "/**/*.parquet', hive_partitioning = false) order by id",
     )
-    assert_equal(off.batches[0].schema.num_columns(), 2)
+    assert_equal(off.table.value().schema().num_columns(), 2)
     _expect_ints(_ints(off, 0), _range(1, 9), "ids")
     var on = _run(
-        ctx,
+        door,
         "select * from read_parquet('"
         + root
         + "/**/*.parquet', hive_partitioning = true) order by id",
     )
-    assert_equal(on.batches[0].schema.num_columns(), 5)
+    assert_equal(on.table.value().schema().num_columns(), 5)
     var auto = _run(
-        ctx,
+        door,
         "select * from read_parquet('" + root + "/**/*.parquet') order by id",
     )
-    assert_equal(auto.batches[0].schema.num_columns(), 5)
+    assert_equal(auto.table.value().schema().num_columns(), 5)
 
 
 def test_a_glob_with_no_file_is_refused_by_name() raises:
@@ -457,12 +450,12 @@ def test_a_glob_with_no_file_is_refused_by_name() raises:
         _register_error(missing).find(PARQUET_GLOB_NO_MATCH) >= 0,
         "register_parquet of a glob that matches no file",
     )
-    var ctx = _new_context()
-    var out = run_sql(ctx, "select * from read_parquet('" + missing + "')")
+    var door = _new_door()
+    var out = door.ask("select * from read_parquet('" + missing + "')")
     _expect_refusal(out, String(STEP_BIND), PARQUET_GLOB_NO_MATCH)
-    # The context runs the next query.
+    # The door runs the next query.
     assert_equal(
-        _count(ctx, "select count(*) from read_parquet('" + dir + "/part-*.parquet')"),
+        _count(door, "select count(*) from read_parquet('" + dir + "/part-*.parquet')"),
         2,
     )
 
@@ -470,12 +463,12 @@ def test_a_glob_with_no_file_is_refused_by_name() raises:
 def test_a_directory_in_sql_text_is_refused_by_name() raises:
     var dir = test_tmpdir() + "/mf_sql_directory"
     _write(dir, "part-0.parquet", 1, 2)
-    var ctx = _new_context()
-    var out = run_sql(ctx, "select * from read_parquet('" + dir + "')")
+    var door = _new_door()
+    var out = door.ask("select * from read_parquet('" + dir + "')")
     _expect_refusal(out, String(STEP_BIND), PARQUET_PATH_IS_DIRECTORY)
     # The same directory registered is served.
-    register_parquet(ctx, "t", dir)
-    assert_equal(_count(ctx, "select count(*) from t"), 2)
+    door.register_parquet("t", dir)
+    assert_equal(_count(door, "select count(*) from t"), 2)
 
 
 def test_files_with_different_schemas_are_refused_by_name() raises:
@@ -485,36 +478,12 @@ def test_files_with_different_schemas_are_refused_by_name() raises:
     var message = _register_error(dir)
     assert_true(message.find(PARQUET_FILES_SCHEMA_MISMATCH) >= 0, message)
     assert_true(message.find("part-1.parquet") >= 0, message)
-    var ctx = _new_context()
-    var out = run_sql(
-        ctx, "select * from read_parquet('" + dir + "/part-*.parquet')"
+    var door = _new_door()
+    var out = door.ask(
+        "select * from read_parquet('" + dir + "/part-*.parquet')"
     )
     _expect_refusal(out, String(STEP_BIND), PARQUET_FILES_SCHEMA_MISMATCH)
-    assert_true(out.refusal.value().reason.find("part-1.parquet") >= 0)
-
-
-def test_a_file_replaced_between_queries_is_read_again() raises:
-    var dir = test_tmpdir() + "/mf_replaced"
-    _write(dir, "part-0.parquet", 1, 3)
-    _write(dir, "part-1.parquet", 4, 3)
-    var ctx = _new_context()
-    register_parquet(ctx, "t", dir)
-    _expect_ints(
-        _ints(_run(ctx, "select id from t order by id"), 0),
-        _range(1, 6),
-        "before",
-    )
-    # Same schema, other rows: the next query reads the new file.
-    _write(dir, "part-1.parquet", 20, 2)
-    var after = _range(1, 3)
-    after.extend(_range(20, 21))
-    _expect_ints(
-        _ints(_run(ctx, "select id from t order by id"), 0), after, "after"
-    )
-    # Another schema: refused at lowering, naming the file.
-    _write(dir, "part-1.parquet", 20, 2, extra=True)
-    var out = run_sql(ctx, "select id from t order by id")
-    _expect_refusal(out, String(STEP_LOWER), "part-1.parquet")
+    assert_true(out.reason.find("part-1.parquet") >= 0)
 
 
 def main() raises:

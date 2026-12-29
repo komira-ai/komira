@@ -38,9 +38,7 @@ Everything is exported from `push_fcm`:
 
 - `FcmProvider[C: Connector, T: GcpTokenSource](client)`, owning the
   gcp_fcm `FcmClient[C, T]` it is given; `serves(transport)` and
-  `send_one[RT](credential, id, kind, reactor)`, the `PushDeliveryProvider`
-  methods; `reactor` is the caller's, and the client still sends on its own
-  runtime, so it is not used yet. In
+  `send_one(credential, id, kind)`, the `PushDeliveryProvider` methods. In
   production `T` is the type gcp_fcm's
   `fcm_application_default_token_source` returns (the `firebase.messaging`
   scope) and the client's endpoint is
@@ -69,8 +67,6 @@ def answer(status_line: String, body: String) -> List[UInt8]:
 -->
 ```mojo
 from std.memory import ArcPointer
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
 from gcp_core import StaticTokenSource
 from gcp_fcm import FcmClient
 from http_client import HttpClient
@@ -96,11 +92,7 @@ var registry = ProviderRegistry[FcmProvider[ScriptedConnector, StaticTokenSource
 var devices = List[DeviceCredential]()
 devices.append(DeviceCredential.fcm(String("device-token-1")))
 devices.append(DeviceCredential(DeviceTransport.apns(), String("device-token-2"), String(""), String("")))
-var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
-ref reactor = rt.reactor()
-var response = registry.notify[BlockingRuntime[NoopSink]](
-    devices, String("evt-0001"), String("job.failed"), reactor
-)
+var response = registry.notify(devices, String("evt-0001"), String("job.failed"))
 assert_equal(response.accepted(), 1)
 assert_equal(response.dead(), 1)
 assert_equal(response.dead_positions()[0], 1)
@@ -117,8 +109,6 @@ TRANSIENT, and only a 404 or `UNREGISTERED` is DEAD:
 <!-- mojo-hidden
 from std.testing import assert_equal
 from std.memory import ArcPointer
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
 from gcp_core import StaticTokenSource
 from gcp_fcm import FcmClient
 from http_client import HttpClient
@@ -145,24 +135,16 @@ def provider_answering(status_line: String, body: String) raises -> FcmProvider[
 -->
 ```mojo
 var device = DeviceCredential.fcm(String("device-token-1"))
-var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
-ref reactor = rt.reactor()
 
 var unauthenticated = provider_answering(
     "401 Unauthorized", '{"error":{"code":401,"message":"bad credentials","status":"UNAUTHENTICATED"}}'
 )
-assert_equal(
-    unauthenticated.send_one[BlockingRuntime[NoopSink]](device, String("evt-0002"), String("job.failed"), reactor),
-    DeliveryOutcome.transient(),
-)
+assert_equal(unauthenticated.send_one(device, String("evt-0002"), String("job.failed")), DeliveryOutcome.transient())
 
 var gone = provider_answering(
     "404 Not Found",
     '{"error":{"code":404,"message":"not found","status":"NOT_FOUND","details":[{'
     + '"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"UNREGISTERED"}]}}',
 )
-assert_equal(
-    gone.send_one[BlockingRuntime[NoopSink]](device, String("evt-0002"), String("job.failed"), reactor),
-    DeliveryOutcome.dead(),
-)
+assert_equal(gone.send_one(device, String("evt-0002"), String("job.failed")), DeliveryOutcome.dead())
 ```

@@ -19,7 +19,8 @@
 #      above the aggregate; a bare integer literal there, or one naming an
 #      elided constant key, is INT32 for a result list. An item reading a
 #      non-key column or a computed key, an aggregate or a window inside
-#      GROUP BY, and an unknown key are refused by name.
+#      GROUP BY, and an unknown key are refused by name. A bare NULL operand
+#      of `||` over an aggregate binds as the STRING-typed NULL.
 #   5. ORDER BY a group key that is not selected is carried and pruned; an
 #      ORDER BY on a non-key column is refused.
 
@@ -601,6 +602,23 @@ comptime _EXPR_KEY_REFUSAL = (
     " above the aggregate; group by the item itself, or select the key and"
     " compute the item in an outer query"
 )
+
+
+def test_a_bare_null_operand_of_concat_over_an_aggregate() raises:
+    # `||` over an aggregate binds after the Aggregate; a bare NULL operand on
+    # either side binds as the STRING-typed NULL, so the CASE answers NULL.
+    _check(
+        "SELECT k, max(s) || NULL AS c FROM t GROUP BY k",
+        "Project(exprs=[ColRef(k), Alias(When(WHEN BinaryOp(OR, UnaryOp(IS_NULL, ColRef(_agg_x0)), UnaryOp(IS_NULL, Literal(ScalarValue(null, utf8)))) THEN Literal(ScalarValue(null, utf8)), ELSE StringFnN(op=0, n=2, ColRef(_agg_x0), Literal(ScalarValue(null, utf8)))), \"c\")])\n"
+        "  Aggregate(group_by=[ColRef(k)], aggs=[MAX(ColRef(s)).alias(\"_agg_x0\")])\n"
+        "    Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
+    )
+    _check(
+        "SELECT k, NULL || max(s) AS c FROM t GROUP BY k",
+        "Project(exprs=[ColRef(k), Alias(When(WHEN BinaryOp(OR, UnaryOp(IS_NULL, Literal(ScalarValue(null, utf8))), UnaryOp(IS_NULL, ColRef(_agg_x0))) THEN Literal(ScalarValue(null, utf8)), ELSE StringFnN(op=0, n=2, Literal(ScalarValue(null, utf8)), ColRef(_agg_x0))), \"c\")])\n"
+        "  Aggregate(group_by=[ColRef(k)], aggs=[MAX(ColRef(s)).alias(\"_agg_x0\")])\n"
+        "    Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
+    )
 
 
 def test_an_item_reading_a_column_that_is_not_a_key_is_refused() raises:

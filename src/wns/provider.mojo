@@ -46,8 +46,6 @@
 # a caller that inspects them. No pointer crosses this file's API.
 # =============================================================================
 
-from async_rt.reactor.reactor import Reactor
-from async_rt.runtime.runtime_trait import Runtime
 from oauth import ClientSecretSource, TokenEndpointTransport
 from push_provider import (
     DeliveryOutcome,
@@ -103,19 +101,12 @@ struct WnsProvider[
         """Whether `transport` is `wns`."""
         return transport == DeviceTransport.wns()
 
-    def send_one[
-        RT: Runtime
-    ](
-        mut self,
-        credential: DeviceCredential,
-        id: String,
-        kind: String,
-        mut reactor: Reactor[RT.Sink],
+    def send_one(
+        mut self, credential: DeviceCredential, id: String, kind: String
     ) raises -> DeliveryOutcome:
         """Wake the device of the channel URI `credential.token` with
-        notification `id` of kind `kind`. `reactor` is the caller's; the
-        wake's transport still sends on its own runtime, so it is not used
-        yet (see the file header for the order and for what raises)."""
+        notification `id` of kind `kind` (see the file header for the order
+        and for what raises)."""
         if wns_channel_refusal(credential.token) != "":
             return DeliveryOutcome.dead()
         var token: String

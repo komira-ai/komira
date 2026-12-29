@@ -49,15 +49,23 @@ caller's, as `push_provider` says.
 Everything is exported from `apns`:
 
 - `ApnsProvider[C: Connector, K: ApnsClock](http, key, topic, endpoint,
-  clock)`: a `PushDeliveryProvider`. `serves(transport)` is true for `apns`
-  only; `send_one[RT](credential, id, kind, reactor)` sends one wake and
-  answers its outcome. It raises only for its configuration, the same for every
+  clock)`: the provider. `serves(transport)` is true for `apns` only;
+  `send_one[RT](credential, id, kind, reactor)` sends one wake on
+  `reactor`, the reactor of the caller's runtime `RT`, and answers its
+  outcome. The provider starts no runtime of its own: a synchronous
+  program builds a `BlockingRuntime` and passes its reactor. `send_one`
+  raises only for its configuration, the same for every
   credential: an endpoint whose scheme the connector does not speak
   (`HttpError[URL_INVALID]`), or a plaintext endpoint for any host but
   127.0.0.1 (otherwise only a failure of crypto's signing or of `json`,
   neither depending on the credential). The topic is the app's bundle id,
   refused when the provider is built unless it is a non-empty run of
   `[A-Za-z0-9.-]`.
+- `ApnsOnReactor[C, K, RT, origin]`, built by
+  `provider^.on_reactor[RT](reactor)`: the provider and a borrow of the
+  reactor its sends run on, as a `PushDeliveryProvider` for a
+  `ProviderRegistry`, whose `send_one(credential, id, kind)` takes no
+  reactor.
 - `ApnsSigningKey.from_p8(p8, key_id, team_id)`: the `.p8` file's bytes as a
   `SecretValue` (one PEM `PRIVATE KEY` block, a PKCS#8 P-256 key), the key
   id and the team id (each `APNS_ID_LEN`, ten, capital letters and digits;
@@ -84,7 +92,8 @@ byte of the key file, the key, a device token or an identifier.
 
 In production the connector is a TLS one that offers HTTP/2, which APNs
 requires: `build_public_ca_tls_connector(endpoint.host, alpn_h2=True)` from
-`http_client`, in an `HttpClient`, with `SystemApnsClock()`.
+`http_client`, in an `HttpClient`, with `SystemApnsClock()`. The reactor is
+the one of the runtime the program built.
 
 ## Examples
 
@@ -184,4 +193,50 @@ def main() raises:
 
     var clock = SystemApnsClock()
     assert_true(clock.now_unix_seconds() > Int64(0))
+```
+
+A provider for the production endpoint, bound to the reactor of the
+`BlockingRuntime` a synchronous program built, in a `ProviderRegistry`.
+Nothing is sent:
+
+```mojo module
+from std.testing import assert_false, assert_true
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from encoding import hex_decode, pem_encode
+from http_client.client import HttpClient
+from http_core.transport.kernel_tcp import KernelTcpConnector
+from push_provider import DeviceCredential, DeviceTransport, ProviderRegistry
+from secret_store import SecretValue
+from apns import ApnsEndpoint, ApnsProvider, ApnsSigningKey, SystemApnsClock
+
+
+def main() raises:
+    var der = hex_decode(String(
+        "308193020100301306072A8648CE3D020106082A8648CE3D0301070479307702010104"
+        "20C9AFA9D845BA75166B5C215767B1D6934E50C3DB36E89B127B8A622B120F6721A00A"
+        "06082A8648CE3D030107A1440342000460FED4BA255A9D31C961EB74C6356D68C049B8"
+        "923B61FA6CE669622E60F29FB67903FE1008B8BC99A41AE9E95628BC64F2F1B20C2D7E"
+        "9F5177A3C294D4462299"
+    ).as_bytes())
+    var p8 = SecretValue.from_string(pem_encode("PRIVATE KEY", Span(der)))
+    var key = ApnsSigningKey.from_p8(p8, String("ABC123DEFG"), String("DEF123GHIJ"))
+
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    var provider = ApnsProvider[KernelTcpConnector, SystemApnsClock](
+        HttpClient[KernelTcpConnector].with_request_timeout_us(KernelTcpConnector.new(), 10_000_000),
+        key^,
+        String("com.example.app"),
+        ApnsEndpoint.production(),
+        SystemApnsClock(),
+    )
+    assert_true(provider.serves(DeviceTransport.apns()))
+    var registry = ProviderRegistry(
+        provider^.on_reactor[BlockingRuntime[NoopSink]](rt.reactor())
+    )
+    # No provider of the registry serves an fcm credential: DEAD, and nothing
+    # is sent.
+    var outcome = registry.send_via(DeviceCredential.fcm(String("f00d")), String("evt-0001"), String("job.failed"))
+    assert_true(outcome.is_dead())
+    assert_false(outcome.is_accepted())
 ```

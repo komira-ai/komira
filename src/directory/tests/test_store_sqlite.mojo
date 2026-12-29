@@ -57,7 +57,6 @@ from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue, MigrationRunner, Uuid, from_hyphenated
-from db.blocking import db_blocking_execute, db_blocking_query
 from db_sqlite import SqliteDatabase
 
 from directory import (
@@ -149,8 +148,8 @@ def test_migration_chain_applies_once() raises:
     assert_equal(runner.run[Rt](reactor, steps), len(steps), "every step applies on an empty database")
     assert_equal(runner.run[Rt](reactor, steps), 0, "a second run applies nothing")
     assert_equal(runner.current_version[Rt](reactor), len(steps))
-    var rows = db_blocking_query(
-        runner.db(),
+    var rows = runner.db().query[Rt](
+        reactor,
         String(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
             " AND name != '_komira_directory_migrations' ORDER BY name"
@@ -283,8 +282,8 @@ def test_organization_create_and_read_back() raises:
 
     var params = List[DbValue]()
     params.append(DbValue.uuid(_id(6).bytes()))
-    _ = db_blocking_execute(
-        store.database(),
+    _ = store.database().execute[Rt](
+        reactor,
         String(
             "INSERT INTO organization (id, name, slug, tier, owner_user_id, created_at, updated_at, version)"
             " VALUES (?1, 'Bad', 'bad', 9, NULL, 0, 0, 1)"
@@ -458,8 +457,8 @@ def test_unknown_stored_role_is_an_error() raises:
     var params = List[DbValue]()
     params.append(DbValue.uuid(_id(1).bytes()))
     params.append(DbValue.uuid(_id(11).bytes()))
-    _ = db_blocking_execute(
-        store.database(),
+    _ = store.database().execute[Rt](
+        reactor,
         String(
             "INSERT INTO org_membership (org, user_id, role_int, created_at, updated_at) VALUES (?1, ?2, 7, 0, 0)"
         ),

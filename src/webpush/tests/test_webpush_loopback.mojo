@@ -18,7 +18,8 @@
 # `serve_while`) with a real `KernelTcpConnector`, and every send runs on the
 # reactor of the `BlockingRuntime` the leg builds there, in order:
 #   1. one `send_one` per answer above, through one provider: each outcome;
-#   2. a `ProviderRegistry` fan-out over ok, gone, a credential whose p256dh
+#   2. a `ProviderRegistry` fan-out, through the provider bound to the leg's
+#      reactor (`on_reactor`), over ok, gone, a credential whose p256dh
 #      key is not a point, throttled and an FCM credential: the counts
 #      balance, and the dead ones are named by position;
 #   3. a provider whose clock reads 0 sends to ok and raises;
@@ -303,10 +304,10 @@ struct _PushLeg(ClientLeg):
         )
         credentials.append(_credential(self.port, String("throttled")))
         credentials.append(DeviceCredential.fcm(String("fcm-token")))
-        var registry = ProviderRegistry(_provider(_NOW))
-        var response = registry.notify[_RT](
-            credentials, String(_ID), String(_KIND), reactor
+        var registry = ProviderRegistry(
+            _provider(_NOW).on_reactor[_RT](reactor)
         )
+        var response = registry.notify(credentials, String(_ID), String(_KIND))
         self.sent = response.sent()
         self.accepted = response.accepted()
         self.dead = response.dead()

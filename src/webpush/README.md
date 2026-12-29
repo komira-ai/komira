@@ -61,7 +61,10 @@ Sending:
 - `send_one[RT](credential, id, kind, reactor)`: the send runs on the
   caller's `reactor`, of the runtime `RT` the program picked; the provider
   starts no runtime of its own. A synchronous program passes the reactor of
-  the `BlockingRuntime` it built.
+  the `BlockingRuntime` it built. `on_reactor[RT](reactor)` binds the
+  provider to that reactor as a `WebPushOnReactor`, the
+  `PushDeliveryProvider` a `ProviderRegistry` takes; the borrow of the
+  reactor lasts as long as it does.
 - `VapidKey`: the application server's P-256 key pair
   (`VapidKey.from_base64url`, or the scalar as an `Array[UInt8, 32]`); a key
   that is not base64url, not 32 bytes or not in [1, n-1] raises.

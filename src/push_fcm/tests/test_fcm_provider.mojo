@@ -29,8 +29,6 @@
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_false, assert_true
 
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
 from gcp_core import GcpTokenSource
 from gcp_fcm import FcmClient, FcmWake, fcm_message_json
 from http_client import HttpClient
@@ -46,7 +44,6 @@ from push_provider import (
 )
 
 
-comptime _RT = BlockingRuntime[NoopSink]
 comptime _PROJECT = "demo-project"
 comptime _BEARER = "example-bearer-token"
 comptime _DEVICE = "device-token-1"
@@ -151,11 +148,7 @@ def _outcome_for(status_line: String, body: String) raises -> DeliveryOutcome:
     var written = ArcPointer[List[UInt8]](List[UInt8]())
     var asks = ArcPointer[Int](0)
     var provider = _answering(_answer(status_line, body), written, asks)
-    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
-    ref reactor = rt.reactor()
-    return provider.send_one[_RT](
-        DeviceCredential.fcm(String(_DEVICE)), _ID, _KIND, reactor
-    )
+    return provider.send_one(DeviceCredential.fcm(String(_DEVICE)), _ID, _KIND)
 
 
 def _written_text(written: ArcPointer[List[UInt8]]) -> String:
@@ -165,9 +158,7 @@ def _written_text(written: ArcPointer[List[UInt8]]) -> String:
 
 def _raised(mut provider: _Provider, credential: DeviceCredential, id: String, kind: String) -> String:
     try:
-        var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
-        ref reactor = rt.reactor()
-        var outcome = provider.send_one[_RT](credential, id, kind, reactor)
+        var outcome = provider.send_one(credential, id, kind)
         return String("<no raise: ") + outcome.name() + ">"
     except e:
         return String(e)
@@ -194,10 +185,8 @@ def test_fcm_send_ok_is_accepted() raises:
     var provider = _answering(
         _answer(String("200 OK"), String(_OK_BODY)), written, asks
     )
-    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
-    ref reactor = rt.reactor()
-    var outcome = provider.send_one[_RT](
-        DeviceCredential.fcm(String(_DEVICE)), _ID, _KIND, reactor
+    var outcome = provider.send_one(
+        DeviceCredential.fcm(String(_DEVICE)), _ID, _KIND
     )
     assert_equal(outcome, DeliveryOutcome.accepted(), "a 200 is accepted")
     assert_equal(asks[], 1, "one token ask for one send")
@@ -240,13 +229,12 @@ def test_fcm_send_ok_is_accepted() raises:
         _answer(String("200 OK"), String(_OK_BODY)), written_apns, asks_apns
     )
     assert_equal(
-        direct.send_one[_RT](
+        direct.send_one(
             DeviceCredential(
                 DeviceTransport.apns(), String("apns-token"), String(), String()
             ),
             _ID,
             _KIND,
-            reactor,
         ),
         DeliveryOutcome.accepted(),
         "send_one does not read the transport again: routing is serves'",
@@ -363,10 +351,8 @@ def test_fcm_no_answer_is_transient_not_dead() raises:
     var provider = _provider(
         connector^, _Source(String(_BEARER), String(), asks)
     )
-    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
-    ref reactor = rt.reactor()
-    var outcome = provider.send_one[_RT](
-        DeviceCredential.fcm(String(_DEVICE)), _ID, _KIND, reactor
+    var outcome = provider.send_one(
+        DeviceCredential.fcm(String(_DEVICE)), _ID, _KIND
     )
     assert_equal(
         outcome,
@@ -421,18 +407,12 @@ def test_fcm_empty_credential_is_transient_and_sends_nothing() raises:
     var provider = _answering(
         _answer(String("200 OK"), String(_OK_BODY)), written, asks
     )
-    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
-    ref reactor = rt.reactor()
-    var outcome = provider.send_one[_RT](
-        DeviceCredential.fcm(String()), _ID, _KIND, reactor
-    )
+    var outcome = provider.send_one(DeviceCredential.fcm(String()), _ID, _KIND)
     assert_equal(outcome, DeliveryOutcome.transient(), "an empty token is transient")
     # The credential is read first: an empty token with an empty id is that
     # credential's outcome, not the wake's refusal.
     assert_equal(
-        provider.send_one[_RT](
-            DeviceCredential.fcm(String()), String(), _KIND, reactor
-        ),
+        provider.send_one(DeviceCredential.fcm(String()), String(), _KIND),
         DeliveryOutcome.transient(),
         "an empty token is transient before the wake is checked",
     )
@@ -514,9 +494,7 @@ def test_fcm_provider_in_a_registry_counts_balance() raises:
         )
     )
     creds.append(DeviceCredential.fcm(String()))
-    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
-    ref reactor = rt.reactor()
-    var response = registry.notify[_RT](creds, _ID, _KIND, reactor)
+    var response = registry.notify(creds, _ID, _KIND)
     assert_equal(response.sent(), 5, "one outcome per credential")
     assert_equal(response.accepted(), 1, "the answered fcm token accepted")
     assert_equal(response.dead(), 2, "the 404 token and the unserved apns one")
@@ -558,7 +536,7 @@ def test_fcm_provider_in_a_registry_counts_balance() raises:
     two.append(DeviceCredential.fcm(String("device-token-b")))
     var message = String()
     try:
-        _ = failing.notify[_RT](two, _ID, _KIND, reactor)
+        _ = failing.notify(two, _ID, _KIND)
     except e:
         message = String(e)
     assert_equal(

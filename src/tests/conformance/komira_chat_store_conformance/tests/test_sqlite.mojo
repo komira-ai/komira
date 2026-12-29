@@ -16,7 +16,6 @@ from std.os import getenv
 from std.testing import assert_equal
 
 from db import DbValue, MigrationRunner
-from db.blocking import db_blocking_query
 from db_sqlite import SqliteDatabase
 
 from chat_store import (
@@ -71,8 +70,10 @@ struct SqliteChat(ChatTarget):
 
     def second(mut self) raises -> SqliteDatabase:
         var db = _open(self._path)
-        var rows = db_blocking_query(
-            db, String("PRAGMA secure_delete"), List[DbValue]()
+        var rt = new_rt()
+        ref reactor = rt.reactor()
+        var rows = db.query[Rt](
+            reactor, String("PRAGMA secure_delete"), List[DbValue]()
         )
         assert_equal(rows.row(0).get_int8(0), Int64(1), "secure_delete is on")
         return db^
