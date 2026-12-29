@@ -465,9 +465,12 @@ fn holds(r: anytype, want: []const u8) bool {
 
 fn farmOnly(c: *lib.Ctx, what: []const u8) !void {
     var why: []const u8 = "";
-    const n = c.r.checkWhatRan(null, &why) catch {
-        c.fail("{s}: {s}", .{ what, why });
-        return;
+    const n = c.r.checkWhatRan(null, &why) catch |e| switch (e) {
+        error.WhatRan => {
+            c.fail("{s}: {s}", .{ what, why });
+            return;
+        },
+        else => return e,
     };
     c.pass("{s}: what-ran lists {d} actions, all on the farm", .{ what, n });
 }

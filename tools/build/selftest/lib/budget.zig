@@ -54,8 +54,10 @@ pub const Unit = struct {
     /// Its own time at `now`: from its start to its end, or to `now` while it
     /// is in flight, less its time in the farm's queue.
     pub fn own(u: Unit, now: u64) u64 {
-        // The rule the runner's timeout applies: the farm's queue counts.
-        return sub(u.end orelse now, u.start);
+        const end = u.end orelse now;
+        var queued = u.queued;
+        if (u.queue_open > 0) queued += sub(now, u.queue_since);
+        return sub(sub(end, u.start), queued);
     }
 
     /// Its time in the farm's queue at `now`.
@@ -204,8 +206,7 @@ pub const Watch = struct {
 
     /// The command's own time at `now`.
     pub fn own(w: *const Watch, now: u64) u64 {
-        // The rule the runner's timeout applies: the farm's queue counts.
-        return sub(now, w.start);
+        return sub(sub(now, w.start), w.waitedAt(now));
     }
 };
 

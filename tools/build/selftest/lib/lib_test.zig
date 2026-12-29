@@ -10,17 +10,18 @@ const lib = @import("lib.zig");
 const t = std.testing;
 
 test "the command line: a scenario name, the buck2, the expected executor" {
-    const p = try lib.args.parse(&.{ "--scenario", "exec_platforms", "--buck2", "/b/buck2", "--buck2-zst", "/b/buck2.zst", "--expect", "remote" });
+    const p = try lib.args.parse(&.{ "--scenario", "exec_platforms", "--buck2", "/b/buck2", "--buck2-zst", "/b/buck2.zst", "--expect", "remote", "--budget-s", "540" });
     try t.expectEqualStrings("/b/buck2.zst", p.buck2_zst);
     try t.expectEqualStrings("exec_platforms", p.scenario);
     try t.expectEqualStrings("/b/buck2", p.buck2);
     try t.expectEqual(lib.args.Expect.remote, p.expect);
+    try t.expectEqual(@as(u64, 540), p.budget_s);
     try t.expect(!p.nested);
     try t.expect(!p.keep_scratch);
 }
 
 test "the command line: --nested is read, never ignored" {
-    const p = try lib.args.parse(&.{ "--scenario", "x", "--buck2", "b", "--buck2-zst", "z", "--expect", "local", "--nested" });
+    const p = try lib.args.parse(&.{ "--scenario", "x", "--buck2", "b", "--buck2-zst", "z", "--expect", "local", "--budget-s", "1", "--nested" });
     try t.expect(p.nested);
     try t.expectEqual(lib.args.Expect.local, p.expect);
 }
@@ -35,6 +36,11 @@ test "the command line: refusals" {
     try t.expectError(error.BadExpect, lib.args.parse(&.{ "--scenario", "x", "--buck2", "b", "--buck2-zst", "z", "--expect", "hybrid" }));
     try t.expectError(error.BadScenarioName, lib.args.parse(&.{ "--scenario", "../x", "--buck2", "b", "--buck2-zst", "z", "--expect", "remote" }));
     try t.expectError(error.BadScenarioName, lib.args.parse(&.{ "--scenario", "X", "--buck2", "b", "--buck2-zst", "z", "--expect", "remote" }));
+    // The budget is required, a whole number of seconds over 0.
+    try t.expectError(error.MissingBudget, lib.args.parse(&.{ "--scenario", "x", "--buck2", "b", "--buck2-zst", "z", "--expect", "remote" }));
+    for ([_][]const u8{ "0", "-1", "540s", "" }) |v| {
+        try t.expectError(error.BadBudget, lib.args.parse(&.{ "--scenario", "x", "--buck2", "b", "--buck2-zst", "z", "--expect", "remote", "--budget-s", v }));
+    }
 }
 
 test "the guard refuses --nested and any client but Linux x86_64" {
@@ -416,7 +422,7 @@ const SQL_TEST = "test komira//src/sql_shell:test_sql_join_right";
 /// One line of the event log: a span's start or end at `ms`.
 fn ev(a: std.mem.Allocator, ms: u64, comptime kind: []const u8, span: u64, parent: u64, data: []const u8) ![]const u8 {
     const t_ns = at(ms);
-    return std.fmt.allocPrint(a, "{{\"Event\":{{\"timestamp\":[{d},{d}],\"trace_id\":\"319d0473-9701-413d-b861-b06a5123cca4\",\"span_id\":{d},\"parent_id\":{d},\"data\":{{\"" ++ kind ++ "\":{{\"data\":{s}}}}}}}}}\n", .{ t_ns / std.time.ns_per_s, t_ns % std.time.ns_per_s, span, parent, data });
+    return std.fmt.allocPrint(a, "{{\"Event\":{{\"timestamp\":[{d},{d}],\"trace_id\":\"00000000-0000-0000-0000-000000000000\",\"span_id\":{d},\"parent_id\":{d},\"data\":{{\"" ++ kind ++ "\":{{\"data\":{s}}}}}}}}}\n", .{ t_ns / std.time.ns_per_s, t_ns % std.time.ns_per_s, span, parent, data });
 }
 
 fn feedAll(w: *lib.budget.Watch, a: std.mem.Allocator, lines: []const []const u8) !void {
@@ -576,6 +582,62 @@ test "the budget: the log is read in whatever pieces it is written, and a line i
     }
 }
 
+test "the budget: queue stages that overlap, outlive their unit or follow its end, and stages that are no queue" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var w = lib.budget.Watch.init(a, at(0));
+    try feedAll(&w, a, &.{
+        // Two queue stages of one action that overlap: queued from the
+        // first's start to the second's end.
+        try ev(a, 0, "SpanStart", 10, 0, ACTION),
+        try ev(a, 1_000, "SpanStart", 11, 10, QUEUE),
+        try ev(a, 2_000, "SpanStart", 12, 10, OVER_QUOTA),
+        try ev(a, 3_000, "SpanEnd", 11, 10, STAGE_END),
+    });
+    try t.expectEqual(@as(usize, 1), w.queued);
+    try feedAll(&w, a, &.{
+        try ev(a, 5_000, "SpanEnd", 12, 10, STAGE_END),
+        // A queue stage still open when its action ends: closed with it.
+        try ev(a, 6_000, "SpanStart", 13, 10, QUEUE),
+        try ev(a, 9_000, "SpanEnd", 10, 0, ACTION_END),
+    });
+    try t.expectEqual(@as(usize, 0), w.queued);
+    try t.expectEqual(@as(usize, 0), w.in_flight);
+    const u = w.units.values()[0];
+    try t.expectEqual(@as(u64, 7) * std.time.ns_per_s, u.queued);
+    try t.expectEqual(@as(u64, 2) * std.time.ns_per_s, u.own(at(100_000)));
+    try feedAll(&w, a, &.{
+        // After its end: a second end, a queue stage and that stage's end
+        // change nothing.
+        try ev(a, 10_000, "SpanEnd", 10, 0, ACTION_END),
+        try ev(a, 11_000, "SpanStart", 14, 10, QUEUE),
+        try ev(a, 12_000, "SpanEnd", 13, 10, STAGE_END),
+        // Stages of an action in flight that are no queue: an execution, a
+        // stage of no known kind, a stage of two kinds, a stage that is no object.
+        try ev(a, 20_000, "SpanStart", 20, 0, ACTION),
+        try ev(a, 20_000, "SpanStart", 21, 20, EXECUTE),
+        try ev(a, 20_000, "SpanStart", 22, 20, "{\"ExecutorStage\":{\"stage\":{\"Re\":{\"stage\":{\"Queue\":{},\"Execute\":{}}}}}}"),
+        try ev(a, 20_000, "SpanStart", 23, 20, "{\"ExecutorStage\":{\"stage\":{\"Re\":{\"stage\":\"Queue\"}}}}"),
+        try ev(a, 20_000, "SpanStart", 24, 20, "{\"ExecutorStage\":{\"stage\":{\"Re\":{\"stage\":{\"Download\":{}}}}}}"),
+    });
+    try t.expectEqual(@as(u64, 7) * std.time.ns_per_s, w.units.values()[0].queued);
+    try t.expectEqual(@as(usize, 0), w.queued);
+    try t.expectEqual(@as(usize, 1), w.in_flight);
+    // The command waited the 1 s to 5 s and 6 s to 9 s its one action in flight was queued.
+    try t.expectEqual(@as(u64, 7) * std.time.ns_per_s, w.waitedAt(at(30_000)));
+
+    // A timestamp that is no pair of whole numbers places no line.
+    var why: []const u8 = "";
+    for ([_][]const u8{ "\"x\"", "[1,-2]", "[-1,2]", "[1,2,3]" }) |ts| {
+        var v = lib.budget.Watch.init(a, at(0));
+        why = "";
+        const line = try std.fmt.allocPrint(a, "{{\"Event\":{{\"timestamp\":{s},\"span_id\":1,\"data\":{{\"SpanStart\":{{\"data\":{s}}}}}}}}}\n", .{ ts, ACTION });
+        try t.expectError(error.EventLog, v.feed(line, &why));
+        try t.expectEqualStrings("line 1 of the event log has no timestamp", why);
+    }
+}
+
 test "the budget: a test with no target is named by its suite, an action with no target by its kind" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
@@ -612,12 +674,34 @@ test "the runner's argv: isolation dir in the checkout, the inner key before `--
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    const got = try lib.runner.argv(a, "/b/buck2", "selftest_x", &.{ "bxl", "//f.bxl:check", "--", "--check", "//g:h" }, .{ .cfg = &.{"komira.coverage=yes"}, .target_platforms = "//p:q" });
+    const got = try lib.runner.argv(a, "/b/buck2", "selftest_x", &.{ "bxl", "//f.bxl:check", "--", "--check", "//g:h" }, .{ .cfg = &.{"komira.coverage=yes"}, .target_platforms = "//p:q" }, null);
     try t.expect(lib.text.eqlLists(&.{ "/b/buck2", "--isolation-dir", "selftest_x", "bxl", "//f.bxl:check", "-c", "komira_selftest.inner=true", "-c", "komira.coverage=yes", "--target-platforms", "//p:q", "--", "--check", "//g:h" }, got));
-    const kill = try lib.runner.argv(a, "/b/buck2", null, &.{"kill"}, .{ .configured = false });
+    const kill = try lib.runner.argv(a, "/b/buck2", null, &.{"kill"}, .{ .configured = false }, null);
     try t.expect(lib.text.eqlLists(&.{ "/b/buck2", "kill" }, kill));
-    const plain = try lib.runner.argv(a, "/b/buck2", "selftest_x", &.{ "audit", "providers", "//a:b" }, .{});
+    const plain = try lib.runner.argv(a, "/b/buck2", "selftest_x", &.{ "audit", "providers", "//a:b" }, .{}, null);
     try t.expect(lib.text.eqlLists(&.{ "/b/buck2", "--isolation-dir", "selftest_x", "audit", "providers", "//a:b", "-c", "komira_selftest.inner=true" }, plain));
+    // A command that sends work to the farm writes its event log, before `--`.
+    const test_cmd = try lib.runner.argv(a, "/b/buck2", "selftest_x", &.{ "test", "//a:b", "--", "--env", "X=1" }, .{}, "/l/002_test.events.json-lines");
+    try t.expect(lib.text.eqlLists(&.{ "/b/buck2", "--isolation-dir", "selftest_x", "test", "//a:b", "--event-log", "/l/002_test.events.json-lines", "-c", "komira_selftest.inner=true", "--", "--env", "X=1" }, test_cmd));
+}
+
+test "the runner's line for a command it stops names the command, its log and why" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try t.expectEqualStrings(
+        "over its budget: command 3 (`buck2 build --keep-going tests//functional/lib_dirs:consumer`, see /l/003_build.log) stopped: " ++ OBJECTSTORE ++ " ran 541 s of its own time",
+        try lib.runner.stopLine(a, .over, 3, &.{ "build", "--keep-going", "tests//functional/lib_dirs:consumer" }, "/l/003_build.log", OBJECTSTORE ++ " ran 541 s of its own time"),
+    );
+    try t.expectEqualStrings(
+        "command 4 (`buck2 test //a:b`, see /l/004_test.log) stopped: its event log cannot be read, so its time cannot be held to the budget: line 2 of the event log is not JSON (/l/004_test.events.json-lines)",
+        try lib.runner.stopLine(a, .unreadable, 4, &.{ "test", "//a:b" }, "/l/004_test.log", "line 2 of the event log is not JSON (/l/004_test.events.json-lines)"),
+    );
+}
+
+test "the runner watches the commands that send work to the farm, and only them" {
+    for ([_][]const u8{ "build", "bxl", "test" }) |w| try t.expect(lib.runner.watched(w));
+    for ([_][]const u8{ "audit", "cquery", "kill", "log", "root", "targets", "uquery", "builds" }) |w| try t.expect(!lib.runner.watched(w));
 }
 
 const CONSUMER =

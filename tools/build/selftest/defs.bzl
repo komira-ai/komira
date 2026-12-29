@@ -10,6 +10,16 @@ command it issues runs under the scenario's own `--isolation-dir` (or in a
 scratch tree) and with `-c komira_selftest.inner=true`, and every action an
 inner build runs executes on the farm (the helper library checks that).
 
+A scenario's time limit is its budget (`--budget-s`): `[komira]
+test_timeout_s` less the margin a mojo_test keeps (tools/build/mojo/test_limit.bzl),
+counted in the scenario's own time, so the time its inner commands wait in the
+farm's queue is not counted (lib/budget.zig). Every scenario carries the test
+label `selftest_scenario` (SCENARIO_LABEL): the pull request check runs the
+scenarios in a `buck2 test` of their own, `--include selftest_scenario`, whose
+runner timeout is over the step's bound, so the budget, not the runner's
+timeout, is what stops a scenario; its other `buck2 test` passes
+`--exclude selftest_scenario` (.github/workflows/pr.yml).
+
 The recursion guard: `//tools/build/selftest:inner` is the config_setting of
 `komira_selftest.inner=true`. Under it every scenario is incompatible (a
 constraint no platform has), so an inner `//...` skips the scenarios instead
@@ -28,6 +38,7 @@ allowlist (`allow`).
 """
 
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
+load("@komira//tools/build/mojo:test_limit.bzl", "TEST_LIMIT_MARGIN_S", "test_timeout_s")
 load("@komira//tools/build/mojo:toolchain.bzl", "zig_exe")
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
 load("@komira//tools/build/selftest/graph:graph_check_info.bzl", "GraphCheckInfo")
@@ -38,6 +49,9 @@ _ZIG = "komira//tools/build/toolchains:zig_next"
 _ZIG_VERSION = "komira//tools/build/toolchains:zig_next_version"
 
 _SELFTEST = "komira//tools/build/selftest"
+
+# The test label of every scenario (see the docstring).
+SCENARIO_LABEL = "selftest_scenario"
 
 # The helper library's sources: every scenario's binary imports them, and
 # `:lib` (their welded unit tests) gates every scenario's binary.
@@ -87,6 +101,8 @@ def _scenario_impl(ctx):
         ctx.attrs.buck2_zst,
         "--expect",
         ctx.attrs.expect,
+        "--budget-s",
+        str(ctx.attrs.budget_s),
         ctx.attrs.guard_args,
     )
     return [
@@ -94,7 +110,7 @@ def _scenario_impl(ctx):
         ExternalRunnerTestInfo(
             type = "custom",
             command = [command],
-            labels = ctx.attrs.labels,
+            labels = ctx.attrs.labels + [SCENARIO_LABEL],
             # A scenario reads the checkout (what it tests) and starts its
             # own daemons: it runs on the client, from the project root.
             # Every action of its inner builds runs on the farm.
@@ -112,6 +128,9 @@ _SCENARIO_ATTRS = {
     # The release asset `buck2` is unpacked from: the guard holds its
     # sha256 to tools/buck2's pin.
     "buck2_zst": attrs.source(default = _SELFTEST + ":buck2.zst"),
+    # The scenario's budget, in seconds of its own time: set by
+    # `selftest_scenario` from the root config, never by hand.
+    "budget_s": attrs.int(),
     "expect": attrs.enum(["remote", "local"], default = "remote"),
     # `--nested` under the recursion guard's config_setting, else
     # nothing: set by `selftest_scenario`, never by hand.
@@ -152,6 +171,7 @@ def selftest_scenario(name, src = None, expect = "remote", labels = [], visibili
         scenario = ":" + name + "_bin",
         expect = expect,
         labels = labels,
+        budget_s = test_timeout_s() - TEST_LIMIT_MARGIN_S,
         guard_args = select({
             _SELFTEST + ":inner": ["--nested"],
             "DEFAULT": [],
