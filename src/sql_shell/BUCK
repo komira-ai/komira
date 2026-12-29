@@ -1385,6 +1385,7 @@ _E2E_REGRESSION_TABLES = [
     "in_part",
     "floats",
     "cast_text",
+    "concat_pairs",
 ]
 
 sql_oracle(
@@ -1731,6 +1732,8 @@ _E2E_CAPABILITY_CASES = {
         "sort_strings",
     ],
     "string_functions": [
+        "string_concat_operator",
+        "string_concat_operator_pairs",
         "string_functions",
         "string_like",
         "string_unicode_length",

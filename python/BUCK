@@ -476,6 +476,21 @@ wheel_install_test(
     files = {"--udf-host": "komira//python/tests:udf_host.py"},
 )
 
+# komira.pl's Expr.map_elements and Expr.map_batches from the installed wheel
+# on CPython 3.13 (tests/test_pl_udf_installed.py): plain functions of a
+# module of the user's own, and a komira.udf, over a frame scan_parquet made,
+# run by the komira/python runtime the wheel carries when the frame is
+# collected; each answer equals polars' answer for the same program over the
+# same rows, which the test holds as data (no polars runs), with skip_nulls
+# both ways, map_batches over a whole column of many row groups, and the
+# engine's refusal of a call under + and in a filter.
+wheel_install_test(
+    name = "pl_udf_installed_test",
+    python = "komira//third_party/python:cpython",
+    wheels = [":komira_wheel", _PYARROW_WHL[""], _PROTOBUF_WHL],
+    script = "komira//python/tests:test_pl_udf_installed.py",
+)
+
 # Object-store sources from the installed wheel on CPython 3.13
 # (tests/test_objectstore_installed.py): a Python caller reads Parquet objects
 # on the loopback stand-ins of S3 and Azure Blob (tests/objectstore_fakes.py:
