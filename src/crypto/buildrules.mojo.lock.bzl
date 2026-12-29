@@ -923,7 +923,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/crypto/tests/test_name_matcher.mojo", "sha256": "b7decd1ce72ba04cf125754721870f1a373b5d68bd3ba059977cd1b90441fef2"}
+        {"path": "src/crypto/tests/test_name_matcher.mojo", "sha256": "e1d8e77d58103780eec8caa6d314fb73aebf6c410b26512aca7b5f49fca6ad5e"}
       ],
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -2565,7 +2565,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/crypto/tests/test_name_matcher.mojo", "sha256": "b7decd1ce72ba04cf125754721870f1a373b5d68bd3ba059977cd1b90441fef2"}
+        {"path": "src/crypto/tests/test_name_matcher.mojo", "sha256": "e1d8e77d58103780eec8caa6d314fb73aebf6c410b26512aca7b5f49fca6ad5e"}
       ],
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -4204,7 +4204,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/crypto/tests/test_name_matcher.mojo", "sha256": "b7decd1ce72ba04cf125754721870f1a373b5d68bd3ba059977cd1b90441fef2"}
+        {"path": "src/crypto/tests/test_name_matcher.mojo", "sha256": "e1d8e77d58103780eec8caa6d314fb73aebf6c410b26512aca7b5f49fca6ad5e"}
       ],
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
