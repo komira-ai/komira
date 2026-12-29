@@ -271,7 +271,7 @@ test('bindSource seals a credential, binds a source and answers the files a scan
       assert.deepEqual([err.status, err.code, err.message.includes(SECRET)], [-3, 'KOMIRA_ERR_ENGINE', false], err.message);
       return err.message;
     };
-    assert.match(await failed(new Uint8Array(), null), /^komira_add_sql_binding failed \(status -3\): BIND_SOURCE_MALFORMED: /);
+    assert.match(await failed(new Uint8Array(), null), /^komira_bind_source failed \(status -3\): BIND_SOURCE_MALFORMED: /);
     assert.equal(
       await failed(local, { kind: 99, name: 'x', fields: [] }),
       'komira_credential_add failed (status -3): CREDENTIALS_INVALID: add credential: kind 99 is not a KOMIRA_CRED_* kind',

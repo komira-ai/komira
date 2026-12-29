@@ -9,7 +9,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # call is written here over http_client, with its bearer token from a
 # gcp_core `GcpTokenSource` (Application Default Credentials with the
 # firebase.messaging scope in production) and its error envelope read by
-# gcp_core's `parse_gcp_status`, which never echoes a body.
+# gcp_core's `parse_gcp_status`, which never echoes a body. Each send
+# drives the reactor its caller passes; the package starts no runtime.
 #
 # Welded tests:
 #   test_fcm_message   the request body byte for byte (data-only, the data
@@ -37,6 +38,11 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #                      down (the first FcmError decides), the 65536-byte
 #                      parse cap, the accepted `name`, the status range ends
 #                      and the Retry-After and RetryInfo bounds.
+#   test_fcm_work_stealing  `send_one` from a task of WorkStealingRuntime,
+#                      on a worker that carries the "drives a runtime"
+#                      mark, against the fake FCM on 127.0.0.1: the task
+#                      ends DONE (no NestedRuntimeError) with the wake
+#                      ACCEPTED and the request as sent.
 #   test_fcm_client_checks  client.mojo's checks before sending: the https
 #                      host bytes and ports, the URL by scheme, the status
 #                      a token error keeps, the transport tag bounds, and
@@ -58,6 +64,7 @@ mojo_library(
         "tests/test_fcm_outcome.mojo",
         "tests/test_fcm_loopback.mojo",
         "tests/test_fcm_reading.mojo",
+        "tests/test_fcm_work_stealing.mojo",
         "tests/test_fcm_client_checks.mojo",
     ],
     test_deps = [

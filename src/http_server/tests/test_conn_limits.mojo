@@ -245,6 +245,40 @@ def _assert_kept(mut server: _Server, mut d: _Echo, fd: Int32, live: Int) raises
     assert_equal(server.live_conn_count(), live)
 
 
+def _settle(mut server: _Server, mut d: _Echo) raises:
+    """Serve, with the clock held, until the parked answer of connection 0
+    has stopped moving for 25 iterations in a row. A kernel may go on moving
+    bytes, and raising writable events, for a while after a write first
+    meets a full buffer (the client's receive and acknowledgement path is
+    asynchronous to the writer). The server counts each such event as
+    progress and restarts the write limit, so a test that then moves the
+    clock must first let the answer come to rest. No time is asserted: the
+    wait is a count of iterations that moved no byte."""
+    var last = server._conns[0]._pending_off
+    var calm = 0
+    for _ in range(1000):
+        _step(server, d)
+        var off = server._conns[0]._pending_off
+        if off == last:
+            calm += 1
+            if calm >= 25:
+                return
+        else:
+            last = off
+            calm = 0
+    raise Error("the parked answer never came to rest")
+
+
+def _park(mut server: _Server, mut d: _Echo) raises:
+    """Serve until connection 0 holds a parked answer, then let it settle."""
+    for _ in range(50):
+        _step(server, d)
+        if server._conns[0]._state == CONN_STATE_WAITING_FOR_WRITABLE:
+            break
+    assert_equal(server._conns[0]._state, CONN_STATE_WAITING_FOR_WRITABLE)
+    _settle(server, d)
+
+
 def _limits() -> ConnectionLimits:
     return ConnectionLimits.none()
 
@@ -261,8 +295,16 @@ def test_the_257th_connection_waits_at_a_cap_of_256() raises:
     var server = _server(limits, clock)
     var d = _Echo()
     var clients = List[Int32]()
+    # The server takes the clients in batches, so the kernel's listen queue
+    # never holds more than one batch: macOS clamps the backlog to
+    # kern.ipc.somaxconn (128 by default) where Linux gives the 4096 asked
+    # for, and a client past the queue's size would be dropped, not queued.
     for _ in range(257):
         clients.append(_connect(server.local_port()))
+        if len(clients) % 64 == 0 and len(clients) <= 256:
+            _accept(server, d, len(clients))
+    # The 257th was connected with 256 already held: it is the one client
+    # in the kernel's queue, not in the server's table.
     _accept(server, d, 256)
     # The 257th is in the kernel's queue, not the server's table: its request
     # is not read, and stepping on accepts nothing more.
@@ -382,11 +424,7 @@ def test_a_client_that_never_reads_is_cut_at_the_write_limit() raises:
     _accept(server, d, 1)
     set_so_sndbuf(server._conns[0].fd(), Int32(4096))
     _send(fd, "GET /big HTTP/1.1\r\nHost: x\r\n\r\n")
-    for _ in range(50):
-        _step(server, d)
-        if server._conns[0]._state == CONN_STATE_WAITING_FOR_WRITABLE:
-            break
-    assert_equal(server._conns[0]._state, CONN_STATE_WAITING_FOR_WRITABLE)
+    _park(server, d)
     # Past the header limit since the accept: a parked answer is not
     # waiting for a head, so only the write limit counts.
     clock.advance_ns(5 * _S - 1)
@@ -408,16 +446,12 @@ def test_a_slow_reader_that_makes_progress_restarts_the_write_limit() raises:
     _accept(server, d, 1)
     set_so_sndbuf(server._conns[0].fd(), Int32(4096))
     _send(fd, "GET /big HTTP/1.1\r\nHost: x\r\n\r\n")
-    for _ in range(50):
-        _step(server, d)
-        if server._conns[0]._state == CONN_STATE_WAITING_FOR_WRITABLE:
-            break
-    assert_equal(server._conns[0]._state, CONN_STATE_WAITING_FOR_WRITABLE)
+    _park(server, d)
     clock.advance_ns(4 * _S)
     var r = _Reader()
     r.drain(fd)  # the client reads some: the server can write again
     assert_true(len(r.got) > 0, "the client read nothing")
-    _step(server, d, 5)
+    _settle(server, d)
     assert_equal(server.live_conn_count(), 1)
     assert_equal(server._conns[0]._state, CONN_STATE_WAITING_FOR_WRITABLE)
     # 8 s since the answer parked, 4 s since the client last read.
