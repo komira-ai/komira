@@ -15,7 +15,12 @@ WHAT THE EMBEDDING BINARY SUPPLIES:
     scheme is the embedding binary's own `HeartbeatAuth` conformer;
   * optionally, the binary store and the log store: any objectstore
     `ConditionalWriteStore`. `s3_store` builds S3 / S3-compatible ones from
-    flags (`S3StoreFlags`, `run_job_supervisor_on_s3`).
+    flags (`S3StoreFlags`, `run_job_supervisor_on_s3`);
+  * the runtime: every call that sends a heartbeat (`run_job_supervisor`,
+    `JobSupervisor.do_heartbeat`, `HeartbeatReporter.report`, ...) is
+    generic over `[RT: Runtime]` and takes the reactor of the caller's
+    runtime. The package never builds a runtime; a synchronous program
+    passes the reactor of the `BlockingRuntime` it built.
 
 THE ENTRYPOINT: `run_entrypoint` (entrypoint.mojo) is the whole of the
 `job_supervisor_main` binary: exactly the flags its header lists, a bearer

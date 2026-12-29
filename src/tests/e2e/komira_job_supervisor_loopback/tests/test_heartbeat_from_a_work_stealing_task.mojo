@@ -14,6 +14,10 @@
 # The case: one task on a `WorkStealingRuntime` sends a RUNNING beat and then
 # a COMPLETED beat through `HttpHeartbeatReporter[NoHeartbeatAuth]` to a
 # `HeartbeatReceiver` served on 127.0.0.1 on another thread (`serve_while`).
+# The task is the caller, so it hands `report` a reactor: one of its own,
+# built in the step and dropped when the step ends (the HTTP client drives a
+# per-core `Reactor`; a task holds none between steps). Building a reactor is
+# not starting a runtime, so the marked worker allows it.
 # The task fails with the beat's status when a beat is not delivered, and
 # finishes with whether its thread was marked. Asserted:
 #
@@ -28,8 +32,11 @@
 # Catches: a reporter that starts a runtime of its own inside a call.
 # =============================================================================
 
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.nested_runtime import thread_drives_runtime
 from async_rt.work_stealing.runtime import (
     WorkStealingConfig,
@@ -69,6 +76,14 @@ comptime _JOB_ID = "job-work-stealing"
 comptime _INSTANCE = "instance-work-stealing"
 
 
+def _reactor() raises -> Reactor[NoopSink]:
+    """A reactor on the host's backend (kqueue on macOS, epoll on Linux)."""
+    comptime if CompilationTarget.is_macos():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+    else:
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+
+
 def _beat(phase: JobSupervisorPhase) -> SupervisorHeartbeat:
     return SupervisorHeartbeat(
         String(_JOB_ID), phase, String(_INSTANCE), None, None, None
@@ -90,17 +105,20 @@ struct _BeatTask(StealableTask):
     def step(mut self, mut io: StepIo) -> TaskStep[Int]:
         var marked = 1 if thread_drives_runtime() else 0
         try:
+            var reactor = _reactor()
             var reporter = HttpHeartbeatReporter[NoHeartbeatAuth](
                 self.url, NoHeartbeatAuth()
             )
-            var running = reporter.report(_beat(JobSupervisorPhase.running()))
+            var running = reporter.report[WorkStealingRuntime[_BeatTask]](
+                _beat(JobSupervisorPhase.running()), reactor
+            )
             if not running.ok:
                 return TaskStep[Int].error(
                     String("the RUNNING beat was not delivered: status ")
                     + String(running.status)
                 )
-            var completed = reporter.report(
-                _beat(JobSupervisorPhase.completed())
+            var completed = reporter.report[WorkStealingRuntime[_BeatTask]](
+                _beat(JobSupervisorPhase.completed()), reactor
             )
             if not completed.ok:
                 return TaskStep[Int].error(

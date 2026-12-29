@@ -20,6 +20,12 @@ The embedding binary supplies:
   `ConditionalWriteStore`. `make_s3_store` and `run_job_supervisor_on_s3`
   build S3 or S3-compatible ones from flags.
 
+Every call that sends a heartbeat (`run_job_supervisor` and its variants,
+`JobSupervisor.do_heartbeat`, `HeartbeatReporter.report`) is generic over
+`[RT: Runtime]` and takes the reactor of the caller's runtime; pass `RT`
+explicitly. The package never builds a runtime. A synchronous program builds a
+`BlockingRuntime` and passes its reactor, as the examples below do.
+
 `run_job_supervisor` reads the monotonic clock and waits a second between
 its checks on the system clock. `run_job_supervisor_with_clock` takes any
 `LoopClock` instead: `ManualLoopClock` moves only when the loop waits, by the
@@ -109,6 +115,10 @@ phase and an in-memory log store:
 <!-- mojo-hidden from std.testing import assert_equal, assert_true -->
 ```mojo module
 from std.memory import ArcPointer
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from job_supervisor import HeartbeatOutcome, HeartbeatReporter, JobSupervisorConfig
 from job_supervisor import JobSupervisorPhase, SupervisorHeartbeat, run_job_supervisor
 from objectstore import Path, SharedInMemoryConditionalStore
@@ -120,7 +130,11 @@ struct RecordingReporter(HeartbeatReporter):
     def __init__(out self, phases: ArcPointer[List[String]]):
         self.phases = phases
 
-    def report(mut self, hb: SupervisorHeartbeat) -> HeartbeatOutcome:
+    def report[
+        RT: Runtime
+    ](
+        mut self, hb: SupervisorHeartbeat, mut reactor: Reactor[RT.Sink]
+    ) -> HeartbeatOutcome:
         self.phases[].append(String(hb.phase.wire_str()))
         return HeartbeatOutcome(True, False, 200)  # delivered, no cancel
 
@@ -138,9 +152,11 @@ def main() raises:
     var phases = ArcPointer[List[String]](List[String]())
     var logs = SharedInMemoryConditionalStore()
     var reader = logs.clone()  # a clone shares the objects
-    var phase = run_job_supervisor[RecordingReporter, SharedInMemoryConditionalStore](
-        config^, RecordingReporter(phases), None, Optional(logs^)
-    )
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var phase = run_job_supervisor[
+        BlockingRuntime[NoopSink], RecordingReporter, SharedInMemoryConditionalStore
+    ](config^, RecordingReporter(phases), None, Optional(logs^), reactor)
     assert_true(phase == JobSupervisorPhase.completed())
     assert_equal(phases[][0], "RUNNING")
     assert_equal(phases[][len(phases[]) - 1], "COMPLETED")
@@ -153,6 +169,8 @@ its logs (`RecordingReporter` and `text_of` are the ones declared above):
 <!-- mojo-hidden
 from std.testing import assert_true
 from std.memory import ArcPointer
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from job_supervisor import HeartbeatOutcome, HeartbeatReporter, SupervisorHeartbeat
 from objectstore import Path, SharedInMemoryConditionalStore
 
@@ -162,7 +180,11 @@ struct RecordingReporter(HeartbeatReporter):
     def __init__(out self, phases: ArcPointer[List[String]]):
         self.phases = phases
 
-    def report(mut self, hb: SupervisorHeartbeat) -> HeartbeatOutcome:
+    def report[
+        RT: Runtime
+    ](
+        mut self, hb: SupervisorHeartbeat, mut reactor: Reactor[RT.Sink]
+    ) -> HeartbeatOutcome:
         self.phases[].append(String(hb.phase.wire_str()))
         return HeartbeatOutcome(True, False, 200)  # delivered, no cancel
 
@@ -171,6 +193,8 @@ def text_of(store: SharedInMemoryConditionalStore, key: String) raises -> String
 -->
 ```mojo module
 from std.memory import ArcPointer
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from job_supervisor import JobSupervisorConfig, JobSupervisorPhase, run_job_supervisor
 from objectstore import SharedInMemoryConditionalStore
 
@@ -183,8 +207,16 @@ def main() raises:
     )
     var logs = SharedInMemoryConditionalStore()
     var reader = logs.clone()
-    var phase = run_job_supervisor[RecordingReporter, SharedInMemoryConditionalStore](
-        config^, RecordingReporter(ArcPointer[List[String]](List[String]())), None, Optional(logs^)
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var phase = run_job_supervisor[
+        BlockingRuntime[NoopSink], RecordingReporter, SharedInMemoryConditionalStore
+    ](
+        config^,
+        RecordingReporter(ArcPointer[List[String]](List[String]())),
+        None,
+        Optional(logs^),
+        reactor,
     )
     assert_true(phase == JobSupervisorPhase.failed())
     var report = text_of(reader, "logs/failing-job/crash_report.json")

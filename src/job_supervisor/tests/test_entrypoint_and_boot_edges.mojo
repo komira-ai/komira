@@ -36,6 +36,8 @@ from std.os import setenv
 from std.os.path import exists
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from libc.posix import _read_env
 from objectstore import InMemoryConditionalStore
 from secret_env import ProcessEnv
@@ -49,6 +51,8 @@ from job_supervisor import (
 )
 from job_supervisor.boot import _chmod
 from job_supervisor.clock_helper import utc_stamp_from_unix_ms
+
+comptime _RT = BlockingRuntime[NoopSink]
 
 
 def _args(*xs: String) -> List[String]:
@@ -65,6 +69,8 @@ def _tmp(name: String) raises -> String:
 
 
 def test_no_storage_credential_refuses_the_start_after_the_credential_is_taken() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var var_name = String("KOMIRA_JOB_SUPERVISOR_EDGE_START_TOKEN")
     _ = setenv(var_name, String("tok-start-0123456789"), True)
     _ = setenv(
@@ -84,7 +90,7 @@ def test_no_storage_credential_refuses_the_start_after_the_credential_is_taken()
     args.append(String("touch ") + marker)
     var r = String("")
     try:
-        _ = start_and_run(args)
+        _ = start_and_run[_RT](args, reactor)
     except e:
         r = String(e)
     assert_true(
@@ -103,7 +109,11 @@ def test_no_storage_credential_refuses_the_start_after_the_credential_is_taken()
     )
 
 
-def _run_refusal(var name: String, job: String, token_file: String) -> String:
+def _run_refusal(
+    var name: String, job: String, token_file: String
+) raises -> String:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var args = _args(
         "--heartbeat-url=https://127.0.0.1:1/v1/beat",
         "--max-runtime-secs=60",
@@ -113,7 +123,7 @@ def _run_refusal(var name: String, job: String, token_file: String) -> String:
     args.append(String("--heartbeat-credential-file=") + token_file)
     args.append(String("--job-binary=") + job)
     try:
-        _ = start_and_run(args)
+        _ = start_and_run[_RT](args, reactor)
     except e:
         return String(e)
     return String("<ran>")

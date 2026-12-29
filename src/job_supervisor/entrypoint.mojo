@@ -51,12 +51,20 @@
 # to start); then `run_job_supervisor`. Each refusal raises naming the flag,
 # never a credential, and nothing has been beaten or spawned.
 #
+# THE RUNTIME IS THE PROGRAM'S (docs/design/work_stealing_runtime.md, "A
+# library never picks or starts a runtime"): `run_entrypoint[RT]` and
+# `start_and_run[RT]` take the reactor of the caller's runtime `RT`, on which
+# every beat runs. The `job_supervisor_main` program builds a `BlockingRuntime`
+# and passes its reactor.
+#
 # EXIT STATUS (`run_entrypoint`): 0 when the job COMPLETED, 1 when it FAILED
 # or was CANCELLED, 2 when the start was refused.
 #
 # No pointer type crosses this file's surface.
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from gcp_core import (
     AdcFetcher,
     AdcOptions,
@@ -356,10 +364,12 @@ def gcs_log_store[
 # =============================================================================
 # §5: the run.
 # =============================================================================
-def start_and_run(args: List[String]) raises -> JobSupervisorPhase:
+def start_and_run[
+    RT: Runtime
+](args: List[String], mut reactor: Reactor[RT.Sink]) raises -> JobSupervisorPhase:
     """Parse, check and build everything in the order the module header
-    states, then run the job to its end. Raises only before the job is
-    spawned."""
+    states, then run the job to its end, every beat on the caller's
+    `reactor` of its runtime `RT`. Raises only before the job is spawned."""
     var cfg = EntrypointConfig.from_args(args)
     # PATH is on libc.posix's allow-list for exactly this: exec-path
     # lookup of a bare --job-binary.
@@ -375,6 +385,7 @@ def start_and_run(args: List[String]) raises -> JobSupervisorPhase:
         cfg.log, _make_gcs_backend(), _make_gcs_backend
     )
     return run_job_supervisor[
+        RT,
         HttpHeartbeatReporter[BearerHeartbeatAuth],
         GcsConditionalStore[EntrypointGcsBackend],
     ](
@@ -382,6 +393,7 @@ def start_and_run(args: List[String]) raises -> JobSupervisorPhase:
         reporter^,
         None,
         Optional[GcsConditionalStore[EntrypointGcsBackend]](store^),
+        reactor,
     )
 
 
@@ -392,11 +404,14 @@ def exit_status_of(phase: JobSupervisorPhase) -> Int:
     return EXIT_JOB_FAILED
 
 
-def run_entrypoint(args: List[String]) -> Int:
-    """The binary's whole life: the exit status (module header). A refusal
-    is printed on stderr."""
+def run_entrypoint[
+    RT: Runtime
+](args: List[String], mut reactor: Reactor[RT.Sink]) -> Int:
+    """The binary's whole life: the exit status (module header), every beat
+    on the caller's `reactor` of its runtime `RT`. A refusal is printed on
+    stderr."""
     try:
-        return exit_status_of(start_and_run(args))
+        return exit_status_of(start_and_run[RT](args, reactor))
     except e:
         print(String(e), file=FileDescriptor(2))
         return EXIT_REFUSED

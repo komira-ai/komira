@@ -114,7 +114,10 @@ mojo_binary(
     name = "job_supervisor_main",
     srcs = ["main/job_supervisor_main.mojo"],
     main = "main/job_supervisor_main.mojo",
-    deps = [":job_supervisor"],
+    deps = [
+        ":job_supervisor",
+        "//src/async_rt:async_rt",
+    ],
     visibility = ["PUBLIC"],
 )
 
@@ -142,6 +145,7 @@ mojo_binary(
 # test: Linux only (komira_test_s3_adapter's SpawnedProcessRunner).
 _E2E_DEPS = [
     ":job_supervisor",
+    "//src/async_rt:async_rt",
     "//src/crypto:crypto",
     "//src/http_core:http_core",
     "//src/libc:libc",
