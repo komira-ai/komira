@@ -30,10 +30,7 @@
 # Resolution is case-insensitive (DuckDB-ish dialect).
 # =============================================================================
 
-from arrow.schema import Schema, SchemaBuilder, Field, RecordBatchBuilder
-from arrow.arrow_types import ArrowType
-from arrow.column import Column
-from arrow.primitive_array import PrimitiveArray
+from arrow.schema import Schema, SchemaBuilder
 from arrow.record_batch import RecordBatch
 from arrow.table import Table
 from containers.slab import Slab
@@ -41,6 +38,7 @@ from std.memory import OwnedPointer
 from scan_source.source_variant import SourceVariant
 from scan_source.in_memory_source import InMemorySource
 from scan_source.parquet_source import ParquetSource
+from scan_source.series_scan import SeriesSpec, series_scan_binding
 from plan_ir.logical_plan import LogicalPlan
 from plan_expr.declared_scalar_udf import DeclaredScalarUdf
 
@@ -316,25 +314,41 @@ struct SqlCatalog(Copyable, Movable):
 # DuckDB v1.5.3 answers `SELECT 7/2` (no FROM) as ONE row: `(7 / 2)` = 3.5,
 # `SELECT count(*)` = 1, `SELECT 1 WHERE 1 = 0` = no rows, and `SELECT *`
 # refuses ("* expression without FROM clause"). The binder reads the parser's
-# `FROM_LESS_RELATION` as this: an in-memory relation of exactly one row and
-# one INT64 column the query never names. ⭐ An in-memory one-row leaf serves
-# literal `+`, `/`, `//`, `abs`, `upper`, `sqrt`, a CAST and a string literal.
+# `FROM_LESS_RELATION` as this: a relation of exactly one row and one INT64
+# column (never NULL, holding 0) the query never names.
+#
+# The row is the `komira.generate_series` binding of `range(0, 1)` under that
+# column's name (`scan_source.series_scan`): a description of the row, not the
+# row itself, so the plan of a FROM-less SELECT encodes like any binding scan
+# and runs wherever a plan runs (libkomira's plan door included). An in-memory
+# batch would hold the row as live data the plan codec refuses to carry.
 
 comptime FROM_LESS_COLUMN: String = "__komira_from_less_row"
 
+comptime _FROM_LESS_BINDING_NAME: String = "range"
+"""The name the FROM-less relation's binding carries: the function whose
+call, `range(0, 1)`, it is."""
+
+
+def _from_less_spec() -> SeriesSpec:
+    """`range(0, 1)` as the column `FROM_LESS_COLUMN`: the one row 0."""
+    return SeriesSpec(String(FROM_LESS_COLUMN), False, 0, 1, 1, 0, False)
+
 
 def from_less_relation_schema() -> Schema:
-    var sb = SchemaBuilder()
-    sb.add_field(Field(String(FROM_LESS_COLUMN), ArrowType.INT64, False))
-    return sb.build()
+    """The one column of the FROM-less relation: `FROM_LESS_COLUMN`, INT64,
+    never NULL."""
+    return _from_less_spec().schema()
 
 
 def from_less_relation_scan() raises -> LogicalPlan:
-    """The scan node of a FROM-less SELECT: ONE row, one INT64 column (0)."""
-    var arr = PrimitiveArray[DType.int64].allocate(1)
-    arr.set(0, Scalar[DType.int64](0))
-    var rbb = RecordBatchBuilder.with_capacity(1)
-    rbb.add_column(Column.from_primitive(arr^))
-    var batch = rbb.build(from_less_relation_schema())
-    var src = SourceVariant(InMemorySource.from_record_batch(batch^))
-    return LogicalPlan.scan_from_source(src^, from_less_relation_schema())
+    """The scan node of a FROM-less SELECT: ONE row, one INT64 column (0), the
+    `komira.generate_series` binding of `range(0, 1)` with its row count."""
+    var spec = _from_less_spec()
+    var schema = spec.schema()
+    var src = SourceVariant.from_binding(
+        series_scan_binding(spec, String(_FROM_LESS_BINDING_NAME))
+    )
+    return LogicalPlan.scan_from_source(
+        src^, schema^, row_count=Optional[Int](1)
+    )
