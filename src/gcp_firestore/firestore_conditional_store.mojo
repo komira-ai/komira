@@ -472,25 +472,6 @@ def _collection_scan(collection: String) -> StructuredQuery:
 # =============================================================================
 
 
-struct _ClientOnReactor[RT: Runtime, C: Connector, S: GcpTokenSource](
-    Movable
-):
-    """The store's client and the caller's reactor it sends on, held together
-    behind one `ArcPointer`, so a verb borrows both mutably through one
-    reference (two fields of one value)."""
-
-    var client: FirestoreClient[Self.C, Self.S]
-    var reactor: Reactor[Self.RT.Sink]
-
-    def __init__(
-        out self,
-        var client: FirestoreClient[Self.C, Self.S],
-        var reactor: Reactor[Self.RT.Sink],
-    ):
-        self.client = client^
-        self.reactor = reactor^
-
-
 struct FirestoreConditionalStore[
     RT: Runtime, C: Connector, S: GcpTokenSource = FixedBearer
 ](
@@ -516,15 +497,16 @@ struct FirestoreConditionalStore[
             database,
         )
 
-    Encapsulation: the client and the reactor are held behind `ArcPointer`
-    and reached
+    Encapsulation: the client and the reactor are each held behind an
+    `ArcPointer` and reached
     MUTABLY from immutable `self` via `ArcPointer.__getitem__` (a CONCRETE
     tracked origin — the Arc's own allocation), never a byte-slab + wildcard.
     The `mut self` on the client's verbs is real and load-bearing: it is what
     lets a long-lived handle's refreshing token source refetch a token before it
     expires, so a store that outlives one hour keeps working."""
 
-    var _io: ArcPointer[_ClientOnReactor[Self.RT, Self.C, Self.S]]
+    var _client: ArcPointer[FirestoreClient[Self.C, Self.S]]
+    var _reactor: ArcPointer[Reactor[Self.RT.Sink]]
     var _database: String
 
     def __init__(
@@ -538,9 +520,8 @@ struct FirestoreConditionalStore[
         name the resource in a raised error (`firestore://<db>/<coll>/<doc>`)
         — the client already holds the one it dials, and this must be the
         same string."""
-        self._io = ArcPointer[_ClientOnReactor[Self.RT, Self.C, Self.S]](
-            _ClientOnReactor[Self.RT, Self.C, Self.S](client^, reactor^)
-        )
+        self._client = ArcPointer[FirestoreClient[Self.C, Self.S]](client^)
+        self._reactor = ArcPointer[Reactor[Self.RT.Sink]](reactor^)
         self._database = database^
 
     @always_inline
@@ -548,10 +529,10 @@ struct FirestoreConditionalStore[
         """The Firestore database this store is bound to."""
         return String(self._database)
 
-    def client_ref(ref self) -> ref [self._io] FirestoreClient[Self.C, Self.S]:
+    def client_ref(ref self) -> ref [self._client] FirestoreClient[Self.C, Self.S]:
         """Borrow the underlying client. Returns a reference rooted at the Arc —
         never a raw pointer."""
-        return self._io[].client
+        return self._client[]
 
     # -------------------------------------------------------------------------
     # ObjectStore base-trait conformance.
@@ -570,9 +551,9 @@ struct FirestoreConditionalStore[
         var parts = split_document_path(key)
         var uri = firestore_resource_uri(self._database, parts[0], parts[1])
         try:
-            ref io = self._io[]
-            var doc = io.client.get_document[Self.RT](
-                io.reactor, parts[0], parts[1]
+            ref client = self._client[]
+            var doc = client.get_document[Self.RT](
+                self._reactor[], parts[0], parts[1]
             )
             var text = document_body_text(doc, key)
             return ObjectMeta(
@@ -604,9 +585,9 @@ struct FirestoreConditionalStore[
         )
         var docs: List[FirestoreDocument]
         try:
-            ref io = self._io[]
-            docs = io.client.run_structured_query[Self.RT](
-                io.reactor, _collection_scan(collection)
+            ref client = self._client[]
+            docs = client.run_structured_query[Self.RT](
+                self._reactor[], _collection_scan(collection)
             )
         except e:
             raise map_firestore_error_to_store_error(
@@ -681,9 +662,9 @@ struct FirestoreConditionalStore[
 
         if precond.is_create():
             try:
-                ref io = self._io[]
-                var res = io.client.create_if_absent[Self.RT](
-                    io.reactor, parts[0], parts[1], fields
+                ref client = self._client[]
+                var res = client.create_if_absent[Self.RT](
+                    self._reactor[], parts[0], parts[1], fields
                 )
                 return _committed_meta(key, text, res.update_time)
             except e:
@@ -706,9 +687,9 @@ struct FirestoreConditionalStore[
                     ),
                 )
             try:
-                ref io = self._io[]
-                var res2 = io.client.update_if_unchanged[Self.RT](
-                    io.reactor, parts[0], parts[1], fields, precond.etag
+                ref client = self._client[]
+                var res2 = client.update_if_unchanged[Self.RT](
+                    self._reactor[], parts[0], parts[1], fields, precond.etag
                 )
                 return _committed_meta(key, text, res2.update_time)
             except e:
@@ -717,9 +698,9 @@ struct FirestoreConditionalStore[
                 )
 
         try:
-            ref io = self._io[]
-            var doc = io.client.patch_document[Self.RT](
-                io.reactor, parts[0], parts[1], fields
+            ref client = self._client[]
+            var doc = client.patch_document[Self.RT](
+                self._reactor[], parts[0], parts[1], fields
             )
             return _committed_meta(key, text, doc.update_time)
         except e:
@@ -750,9 +731,9 @@ struct FirestoreConditionalStore[
         var parts = split_document_path(key)
         var uri = firestore_resource_uri(self._database, parts[0], parts[1])
         try:
-            ref io = self._io[]
-            var doc = io.client.get_document[Self.RT](
-                io.reactor, parts[0], parts[1]
+            ref client = self._client[]
+            var doc = client.get_document[Self.RT](
+                self._reactor[], parts[0], parts[1]
             )
             return document_text_to_bytes(document_body_text(doc, key))
         except e:
@@ -802,8 +783,8 @@ struct FirestoreConditionalStore[
         var parts = split_document_path(key)
         var uri = firestore_resource_uri(self._database, parts[0], parts[1])
         try:
-            ref io = self._io[]
-            io.client.delete_document[Self.RT](io.reactor, parts[0], parts[1])
+            ref client = self._client[]
+            client.delete_document[Self.RT](self._reactor[], parts[0], parts[1])
         except e:
             if is_not_found_error(String(e)):
                 return

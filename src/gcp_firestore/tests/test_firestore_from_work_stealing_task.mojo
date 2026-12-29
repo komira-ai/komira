@@ -159,15 +159,17 @@ def _document_store_calls[RT: Runtime](mut reactor: Reactor[RT.Sink]) raises -> 
     return out^
 
 
-def _conditional_store_calls[RT: Runtime]() raises -> String:
-    """FirestoreConditionalStore's create-if-absent put, get and head; the
-    answers joined by `|`."""
+def _conditional_store_calls[
+    RT: Runtime
+](var reactor: Reactor[RT.Sink]) raises -> String:
+    """FirestoreConditionalStore's create-if-absent put, get and head, on a
+    store that holds `reactor`; the answers joined by `|`."""
     var script = ScriptedFirestore()
     script.queue_response(200, _commit_ok(String("2026-10-01T02:00:00Z")))
     script.queue_response(200, _found(String("items"), String("a"), String("value"), String("hello")))
     script.queue_response(200, _found(String("items"), String("a"), String("value"), String("hello")))
     var store = FirestoreConditionalStore[RT, ScriptedConnector](
-        _client(script), _make_reactor(), String(_DATABASE)
+        _client(script), reactor^, String(_DATABASE)
     )
     var body = document_text_to_bytes(String("hello"))
     var out = String()
@@ -202,7 +204,8 @@ struct _FirestoreTask(StealableTask):
                 var reactor = _make_reactor()
                 answers = _document_store_calls[_OnWorker](reactor)
             else:
-                answers = _conditional_store_calls[_OnWorker]()
+                var reactor = _make_reactor()
+                answers = _conditional_store_calls[_OnWorker](reactor^)
             return TaskStep[String].done(answers + String("|on a worker: ") + marked)
         except e:
             return TaskStep[String].error(String(e))
@@ -248,7 +251,7 @@ def test_every_client_call_finishes_on_a_work_stealing_worker() raises:
 
 
 def test_document_store_finishes_on_a_work_stealing_worker() raises:
-    """put, get, an absent get, delete and query of the document store, made
+    """The put, get, an absent get, delete and query of the document store, made
     from a task on a worker, each give their answer."""
     assert_equal(
         _run_on_a_worker(_DOCUMENT_STORE),
