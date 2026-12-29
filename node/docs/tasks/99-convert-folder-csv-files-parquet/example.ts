@@ -1,6 +1,6 @@
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { scanCsv, scanParquet, type Result } from "@komira-ai/komira";
 
 // A folder of CSV files with the same columns.
 mkdirSync("sales");
@@ -19,22 +19,14 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
-
-// One Parquet file per CSV file: COPY writes the rows read_csv reads, and
-// answers how many it wrote.
+// One Parquet file per CSV file: sinkParquet writes the rows scanCsv reads,
+// and resolves with how many it wrote.
 mkdirSync("parquet");
 for (const name of readdirSync("sales").filter((n) => n.endsWith(".csv")).sort()) {
   const dest = name.replace(/\.csv$/, ".parquet");
-  const copied = await (await s.sql(
-    `COPY (SELECT * FROM read_csv('sales/${name}')) TO 'parquet/${dest}' (FORMAT parquet)`,
-  )).toArrow();
-  const count: unknown = copied.getChild("Count")?.get(0);
-  console.log(`${name} -> ${dest} ${String(count)} rows`);
+  const count = await scanCsv(`sales/${name}`).sinkParquet(`parquet/${dest}`);
+  console.log(`${name} -> ${dest} ${count} rows`);
 }
 
 // Read one of the new files back.
-await s.registerParquet("feb", "parquet/feb.parquet");
-await print(await s.sql("SELECT * FROM feb ORDER BY order_id"));
-
-s.close();
+await print(await scanParquet("parquet/feb.parquet").sort("order_id").collect());

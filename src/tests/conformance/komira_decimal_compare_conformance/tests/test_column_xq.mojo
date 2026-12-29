@@ -1,5 +1,5 @@
 # =============================================================================
-# DECIMAL column `xq` vs literal comparisons through run_sql, against DuckDB
+# DECIMAL column `xq` vs literal comparisons through libkomira, against DuckDB
 # =============================================================================
 #
 # Column xq is DECIMAL(38, 2) and holds +-10^20, which is 10^22 hundredths. DuckDB widens it to DECIMAL(38, scale of the literal) to compare it with an over-scale literal, which overflows from scale 18 on (`0.000000000000000001`): that query raises, and so must this one. At scale 17 and below, and for any literal of scale 2 or less, it answers.
@@ -22,7 +22,7 @@
 
 from std.testing import TestSuite
 
-from komira_decimal_compare_conformance.checks import check_compare_column
+from decimal_compare_linked.checks import check_compare_column
 
 
 def test_column_xq_matches_duckdb() raises:

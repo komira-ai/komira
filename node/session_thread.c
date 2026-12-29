@@ -23,7 +23,6 @@ void free_job(Job *j) {
   free(j->plan);
   free(j->last);
   free(j->last_code);
-  free(j->sql);
   wipe_fields(j);
   free(j->cred_name);
   arrow_drain_error_free(&j->drain);
@@ -94,15 +93,13 @@ static void run_two_call(Session *s, Job *j) {
   j->out_len = n;
 }
 
-// komira_sql_stream, komira_plan_stream or komira_plan_stream_run into a
+// komira_plan_stream or komira_plan_stream_run into a
 // zeroed stream, which the library writes only on success, then the drain of
 // that stream.
 static void run_stream(Session *s, Job *j) {
   struct ArrowArrayStream stream;
   memset(&stream, 0, sizeof stream);
-  if (j->op == OP_SQL) {
-    j->status = g_api.sql_stream(s->ctx, j->sql, &stream);
-  } else if (j->op == OP_PLAN) {
+  if (j->op == OP_PLAN) {
     j->status = g_api.plan_stream(s->ctx, j->plan, j->plan_len, &stream);
   } else {
     j->status = g_api.plan_stream_run(s->ctx, j->plan, j->plan_len, j->watch->run, &stream);
@@ -137,15 +134,10 @@ static void run_bind(Session *s, Job *j) {
 // Runs one call on the session thread and records its outcome in `j`.
 static void run_job(Session *s, Job *j) {
   switch (j->op) {
-    case OP_REGISTER:
-      j->status = g_api.register_parquet(s->ctx, j->name, j->path);
-      break;
-    case OP_SQL:
     case OP_PLAN:
     case OP_PLAN_RUN:
       run_stream(s, j);
       break;
-    case OP_BIND:
     case OP_SEAL:
       run_bind(s, j);
       break;
@@ -242,10 +234,9 @@ static void finalize_tsfn(napi_env env, void *data, void *hint) {
 // (`*reject`). NULL if neither can be made.
 static napi_value outcome(napi_env env, Job *j, bool *reject) {
   // By Op; the failure of OP_SEAL and OP_BIND_SOURCE always names its call (`failed`).
-  static const char *const ops[] = {"komira_register_parquet", "komira_parquet_schema", "komira_plan_render",
-                                    "komira_ctx_free",         "komira_sql_stream",     "komira_add_sql_binding",
-                                    "komira_plan_stream",      "komira_plan_stream_run", "komira_parquet_source",
-                                    "komira_csv_binding",      "komira_json_binding",   "komira_credential_add",
+  static const char *const ops[] = {"komira_parquet_schema", "komira_plan_render",     "komira_ctx_free",
+                                    "komira_plan_stream",    "komira_plan_stream_run", "komira_parquet_source",
+                                    "komira_csv_binding",    "komira_json_binding",    "komira_credential_add",
                                     "komira_bound_source"};
   napi_value v = NULL;
   *reject = true;
@@ -266,16 +257,13 @@ static napi_value outcome(napi_env env, Job *j, bool *reject) {
   if (j->drain_failed) return arrow_drain_error_value(env, &j->drain);
   *reject = false;
   switch (j->op) {
-    case OP_SQL:
     case OP_PLAN:
     case OP_PLAN_RUN:
       // The result is JavaScript's now, made or not (arrow_result_value).
       v = arrow_result_value(env, j->result);
       j->result = NULL;
       break;
-    case OP_REGISTER:
     case OP_FREE:
-    case OP_BIND:
     case OP_SEAL:
       if (napi_get_undefined(env, &v) != napi_ok) v = NULL;
       break;

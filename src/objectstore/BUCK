@@ -102,6 +102,7 @@ mojo_library(
         "tests/test_store_error_kinds.mojo",
         "tests/test_sublineage_base_fold.mojo",
         "tests/test_sublineage_read_errors_offline.mojo",
+        "tests/test_user_metadata.mojo",
     ],
     visibility = ["PUBLIC"],
 )

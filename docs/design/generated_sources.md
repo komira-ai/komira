@@ -1,50 +1,129 @@
-# Generated sources are committed and checked for freshness
+# Generated sources are build outputs
 
-Status: decided. The mechanism is built and applies to the libraries that have a committed `generated/<name>/`; the rest are
-listed in [transition.bzl](../../tools/build/gen/transition.bzl) and still build from the generator (see "The transition
-ledger"). The line-limit split is a separate change (see "The line limit").
+Status: decided, and built for `aws_logs`. Generated source is produced by the build and is not committed. This
+reverses the earlier decision of this document, which committed the output beside a freshness check. The libraries that
+still commit theirs are being converted (see "The migration").
 Reference for the mechanism: [tools/build/gen/README.md](../../tools/build/gen/README.md).
 
-## What problem does this solve?
+## What is a generated library built from?
 
 Some libraries are not written by hand. `mojo_aws_client`, `mojo_gcp_client`, `mojo_proto_library` and
 `mojo_db_proto_library` run a generator (`aws-client-gen`, `protoc-gen-mojo` and its siblings, from
 [tools/build/proto-codegen](../../tools/build/proto-codegen)) over a pinned input (a service model or `.proto`
-files) and compile the output. Before this decision the output existed only inside a build action. Then:
+files) and compile the output.
 
-- A reviewer of a change that moved a model pin or the generator saw no change in the code that ships.
-- The sources of the package set were not all files in the tree. A tool that reads a package's committed sources
-  (the package manager's unit graph hashes the `.mojo` files of a library directory, offline and without running a
-  program) could not see them.
-- Nothing proved that the sources a library was built from were the ones the generator writes today, except
-  running the generator.
+The generator runs as a build action, `<name>_gen`, and `<name>` is compiled from what it wrote. The checkout holds the
+BUCK file, the tests and the README. The library's welded tests run over the generated code as they run over a
+written library's, so no `.mojoc` exists unless they pass.
 
-The requirement: generated sources are part of the package set's reviewed, reproducible sources, and a stale one
-cannot produce a library.
+`aws_logs` is the first library of this form: `src/aws_logs` holds no generated file.
 
-## Which options were weighed?
+## Why not commit the output?
 
-| | A: commit the output, plus a freshness gate | B: a generated-source input in the package graph | C: generate at stage time only |
-|---|---|---|---|
-| What a library is built from | the committed files | files the graph lists as generated, each with the generator's pin and the output's sha256, verified at build | the generator's output, produced when the set is staged |
-| Fits the unit graph as specified | yes: sources are committed files, hashed offline | no: needs a new source kind, a manifest section for the generator and a lock entry | no: a source that is not a committed file is invisible to the graph |
-| Review | the output is in the diff | the diff is the changed hash | none: the sources are never seen |
-| Proof of freshness | the gate fails when the generator's output differs from the commit | the build recomputes the hash | none beyond the build being reproducible |
-| Cost | repository size; a generator change comes with a large regeneration diff | a change of the graph format and of every consumer of it; the graph's rule of running no program has to move into the build | the lock of a dependent cannot name a hash that exists only after staging |
+The output was committed so that a reviewer saw it in the diff, and so that a tool that reads a checkout's files could
+see every source. The cost of that is paid by changes that have nothing to do with generated code:
 
-**Choice: A.** It is the only option that works with the sources the package tooling reads today, it needs no
-change of any format, and it keeps what the build already promises: a welded test cannot pass on a stale file,
-because the freshness check fails first. B is the better shape if committed bytes or regeneration diffs become the
-cost (see "When would B be reconsidered?"). C is rejected: it leaves the generated libraries outside the proof of
-the set, and its lock cannot name an output before the output exists.
+- **Conflicts.** Two pull requests that each change one input rewrite the same generated files, so they conflict where
+  their inputs do not. [plan_vocabulary_without_conflicts.md](plan_vocabulary_without_conflicts.md) measures this for
+  `plan_proto`.
+- **Diffs nobody reads.** A generator change carries the regenerated output of every library it touches, and the
+  written change is a small part of it.
+- **A second copy to keep equal.** The committed files needed a check that they are what the generator writes, a
+  command to rewrite them, and an author who runs it after every merge.
 
-A package installed from a registry holds a compiled `.mojoc`, not sources, so the choice changes nothing for an
-installer under any option. It decides how the build side proves what was compiled.
+A build output has none of these. The generation action's inputs are the model or the `.proto` files, the rule's
+attributes and the generator, so a change to any of them regenerates the output, and nothing can be out of date.
 
-## The single-path rule
+## How does a reviewer see what a generator change does?
 
-For a library that has been migrated (not listed in the ledger), `<name>` is built from `generated/<name>/` of its package and from nothing else.
-`<name>_gen` (the generator's output for the current inputs) is read by `<name>_fresh` only. `<name>_fresh`
+- **The generator's golden tests.** `tests//functional/aws_codegen` and `tests//functional/proto_codegen` run the
+  generators over small and pinned inputs and compare the output, byte for byte, with files committed in their
+  `golden/` directories. Those files stay committed: they are expected outputs that a person checked, not sources of a
+  library. A change to what a generator writes changes them in the same pull request, and that is the diff to review.
+  `logs_pure.mojo` is one: the module of `aws_logs`'s operation, without its endpoint section.
+- **The library's own tests**, which hold what the generated code does: the exact requests, the decoded responses, the
+  endpoints.
+- **The output itself**, for one library, before and after a change:
+
+  ```text
+  ./buck2 build komira//src/aws_logs:aws_logs_gen --show-output
+  ```
+
+A change of an input (a model pin, a `.proto`) is reviewed as that input, with the tests of the library it feeds.
+
+## Do the checks still read the generated code?
+
+Yes. The checks that look for libraries or Mojo files in the checkout would not see a library that commits no source.
+Each such library of `src/` has a line in [built.bzl](../../tools/build/gen/built.bzl) and does not load without it.
+`//:pointer_lint_generated` and `//:runtime_choice_lint_generated` run the pointer lint and the runtime lint over the
+generator output of every library listed there, and
+`//release:unpublished_cases` counts each as a library that is published or says why not. The public boundary check
+reads the files of the checkout only: what a generator copies from its inputs is not in the repository.
+
+## What stays committed?
+
+- The inputs: komira's own `.proto` files, and the pins of the third-party ones. The botocore service models and the
+  googleapis `.proto` files are fetched from archives pinned by sha256
+  ([third_party/botocore/BUCK](../../third_party/botocore/BUCK),
+  [tools/vendor/googleapis/BUCK](../../tools/vendor/googleapis/BUCK)), and each model has a sha256 of its own.
+- The golden files of the generators' tests.
+- The tests and the README of each generated library.
+
+## Is the output the same everywhere?
+
+Yes, and it is tested. Every emitter writes its header through one function, and the output has no host path, time or
+user. The generators are Linux tools, so a build for any target platform, macOS included, runs them on a Linux worker.
+`komira//tools/build/gen:aws_logs_built_from_generator` holds the output of the build it runs in equal, byte for byte,
+to the output for `linux-x86_64` and for `linux-arm64`. A pull request builds it for Linux, and the release's macOS build
+builds it for `darwin-arm64` (`DARWIN_SRC_CHECKS` of [darwin_src.bzl](../../release/darwin_src.bzl)), so a macOS output
+that differs is found after the merge. The same test holds that the library is compiled from that output and that the
+output pins the sha256 of the inputs the build has now.
+
+## What does a generated file look like?
+
+The first line is `# @generated by <generator> version <n>`. The lines after it pin each input by name and sha256
+(by name only in a library built with `one_declaration_per_file`, below), and the last says not to edit the file and
+gives the regeneration command, which only a library that still commits its sources needs
+([header.rs](../../tools/build/proto-codegen/src/header.rs)). A tool that must tell a generated file from a written one
+matches the token on line 1 and nowhere else.
+
+Source files stay under 1000 lines (Mojo hangs on very large files). The generator splits a module that would reach
+the limit into a facade module and a `_parts/` directory.
+
+`src/plan_proto`, which still commits its sources, is split another way, because several changes of its `.proto` files
+are open at once: a facade per `.proto` file and two files per message or enum, `_decl` (the declaration) and `_next`
+(the re-export of it and of the declarations after it), with no digest of the input in the header
+(`one_declaration_per_file` of `mojo_proto_library`, [tools/build/mojo/README.md](../../tools/build/mojo/README.md),
+"Generated files under 1000 lines"). A changed declaration then rewrites its `_decl` file and that file's lock line; an
+added or removed one also rewrites the `_next` file before it, or the facade when it is the first.
+
+## Coverage
+
+Generated files are not measured, in either form. A generated source that is a build output is not staged for the
+coverage gate. A committed one is set aside because its line 1 starts with `# @generated`. See "Generated sources" in
+[the coverage README](../../tools/build/coverage/README.md). The tests of a generated library are written by hand; the
+generated code is held by the layout probe (a client's first test) and by the generator's own tests.
+
+## The migration
+
+Two groups of libraries are still built from a committed `generated/<name>/` directory:
+
+1. **The libraries [transition.bzl](../../tools/build/gen/transition.bzl) lists**: the other AWS clients, the Google
+   Cloud clients, `db_sqlite`'s row types and the generators' own fixtures. Nothing but this repository's rules kept
+   them committed. Converting one is a commit that moves its line to [built.bzl](../../tools/build/gen/built.bzl)
+   and deletes its directory. The list only shrinks: a new generated library commits nothing and has its line in
+   built.bzl from the start. A library whose BUCK file hands its committed files to a test
+   (`committed_data`, the Google Cloud clients' environment scans) hands the test its `<name>_gen` instead, in the same
+   commit.
+2. **The libraries of mopm packages** (a `mopm.toml` beside the BUCK file: `plan_proto` and the other `*_proto`
+   packages, and the test fixtures of `proto_codec` and `wkt`). mopm reads a package's sources from its committed files,
+   offline and without running a program, so these stay committed until mopm takes generated sources as an input of its
+   own. They need no line in the list.
+
+A committed directory of any other library is refused when its package loads, so the old form cannot come back by
+accident. When both groups are empty, the committed form is deleted with its check and its command.
+
+Until a library is converted, its committed directory is its only source: `<name>_fresh`, a hidden input of its compile,
 regenerates, compares file by file and byte by byte, and on a difference fails with the command that rewrites the
 directory:
 
@@ -52,87 +131,19 @@ directory:
 ./buck2 run komira//tools/build/gen:regen -- <library target>
 ```
 
-`<name>_fresh` is the library's first gate, a hidden input of its compile, so no `.mojoc` exists and no test of
-the library is built while the commit is not what the generator writes. A migrated library has no second path that
-compiles from `<name>_gen`: a parallel way would rot. The one exception is the transition ledger below, which has an
-end: a listed library still builds from the generator until its commit lands.
-
-Both halves are deterministic, and that is tested: every emitter writes its header through one function, the
-output has no host path, time or user, and files are written sorted with one mode.
-
-## What does a generated file look like?
-
-The first line is `# @generated by <generator> version <n>`. The lines after it pin each input by name and sha256,
-and the last says not to edit the file and gives the regeneration command
-([header.rs](../../tools/build/proto-codegen/src/header.rs)). A tool that must tell a generated file from a written
-one matches the token on line 1 and nowhere else.
-
-## How big is it?
-
-What is committed today: four libraries have a `generated/<name>/` directory (one AWS client, one Google Cloud client
-and two proto libraries); every other generated library is in the ledger.
-
-The figures below are a projection for the full migration, not what is committed. They were measured on the farm, at
-the time of writing, from the generator outputs of every generated library: about 10 MiB and about 207,000 lines
-across 48 generated targets. That is the size the repository reaches when the ledger is empty.
-
-This is the cost of A, and it is accepted because it is paid in repository size and in regeneration diffs, not in
-build time: an unchanged library's check is a cached action.
-
-## The line limit
-
-Source files stay under 1000 lines (Mojo hangs on very large files). A generated module that would be larger is
-split by the generator into a facade module and a `_parts/` directory, so that every committed generated file is
-under the limit. `regen` and `_fresh` carry subdirectories like any file, so `_parts/` is compared and committed
-the same way. The split is a change to the generator, not to the rules. Until it lands, a generated module can
-exceed the limit.
-
-## Coverage
-
-Generated files are not measured. A `.mojo` file whose line 1 starts with `# @generated` is set aside by the
-coverage gate: it is neither measured nor counted as an unmeasured file, and is in no floor. The exclusion is
-visible in the gate's summary, in its result JSON (`generated_paths`) and in each package's committed
-`coverage_census.tsv`, so a hand-written file that gains the header shows up as a diff. See "Generated sources" in
-[the coverage README](../../tools/build/coverage/README.md) and [census.md](../../tools/build/coverage/census.md).
-The tests of a generated library are written by hand and measure the hand-written code around it; the generated
-code is held by the layout probe (its first test) and by the generator's own tests.
-
-## The transition ledger
-
-Libraries that predate this decision are listed in [transition.bzl](../../tools/build/gen/transition.bzl). A listed
-library has no `<name>_fresh` and no committed directory, and is built from the generator as before. The list only
-shrinks: migrating a library is one commit that deletes its line, lowers the count the lint holds, runs `regen` and
-commits the directory. A line for a library that has a committed directory is an error at load, a new generated
-library starts committed and is never listed, and when the list is empty the code that builds from `<name>_gen` is
-deleted. A repository that uses komira as a cell lists its own libraries in `.buckconfig`
-(`[komira] generated_unmigrated`).
+A repository that uses komira as a cell chooses per library: one with a committed directory is built from it, and one
+without is built from the generator.
 
 ## Third-party text
 
-The committed files are derived from third-party inputs: the AWS service models of botocore for the AWS clients,
-and googleapis `.proto` files for the Google Cloud clients. Both are Apache-2.0, and neither input is committed:
-the archives are pinned by sha256 and fetched at build time
-([third_party/botocore/BUCK](../../third_party/botocore/BUCK),
-[tools/vendor/googleapis/BUCK](../../tools/vendor/googleapis/BUCK)). Only the derived text is. The root
-[NOTICE](../../NOTICE) records the attribution.
-
-## When would B be reconsidered?
-
-B is the follow-up if either cost of A turns out to be real:
-
-- regeneration diffs are routinely over about two thousand lines, so that review of a generator change is
-  skimming;
-- the committed size makes clones or the CI checkout a cost that matters. The measurement above is already twice
-  the first figure considered (about 5 MiB); A was kept because the size costs storage and not build time, and
-  this is the number to re-measure;
-- the package tooling gains a source kind for generated output on its own account.
-
-B changes the unit graph format and every consumer of it, so it needs its own design first. Nothing in A blocks it:
-the generator, its header and its pins are what B would hash.
+The outputs are derived from third-party inputs: the AWS service models of botocore for the AWS clients, and googleapis
+`.proto` files for the Google Cloud clients. Both are Apache-2.0. The root [NOTICE](../../NOTICE) records the
+attribution, for the generated text that is still committed and for the text compiled into the packages.
 
 ## Links
 
-- [tools/build/gen/README.md](../../tools/build/gen/README.md): the targets, the regeneration verb, the ledger.
+- [tools/build/gen/README.md](../../tools/build/gen/README.md): the targets, the libraries that still commit, the
+  regeneration verb.
 - [tools/build/coverage/README.md](../../tools/build/coverage/README.md): "Generated sources" and the census.
-- [tools/build/mojo/README.md](../../tools/build/mojo/README.md): "Committed generated sources".
+- [tools/build/mojo/README.md](../../tools/build/mojo/README.md): the proto rules.
 - [protobuf_grpc_and_codegen.md](protobuf_grpc_and_codegen.md): the generator for `.proto` files.

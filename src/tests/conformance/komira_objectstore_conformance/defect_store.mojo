@@ -55,6 +55,7 @@ from objectstore.types import (
     StoreError,
     WritePrecondition,
 )
+from objectstore.user_metadata import PutOptions
 
 from .bodies import Collect, PieceSource, same_bytes
 from .cases_race import RACE_WRITERS
@@ -206,7 +207,12 @@ struct DefectStore[S: RefinedStore](
         return meta^
 
     def _create(
-        self, path: Path, bytes: List[UInt8], precond: WritePrecondition, streamed: Bool
+        self,
+        path: Path,
+        bytes: List[UInt8],
+        precond: WritePrecondition,
+        streamed: Bool,
+        opts: PutOptions = PutOptions(),
     ) raises -> ObjectMeta:
         """A create-form write of `bytes` with the create defects."""
         var key = path.raw()
@@ -220,7 +226,7 @@ struct DefectStore[S: RefinedStore](
         if self._has(DEFECT_STREAM_OVERWRITES if streamed else DEFECT_OVERWRITES):
             return self._inner.put(path, bytes)
         try:
-            return self._write(path, bytes, precond, streamed)
+            return self._write(path, bytes, precond, streamed, opts)
         except e:
             if self._has(DEFECT_STORES_LOSER):
                 _ = self._inner.put(path, bytes)
@@ -233,12 +239,18 @@ struct DefectStore[S: RefinedStore](
             raise e^
 
     def _write(
-        self, path: Path, bytes: List[UInt8], precond: WritePrecondition, streamed: Bool
+        self,
+        path: Path,
+        bytes: List[UInt8],
+        precond: WritePrecondition,
+        streamed: Bool,
+        opts: PutOptions = PutOptions(),
     ) raises -> ObjectMeta:
-        """The wrapped store's own write of `bytes`."""
+        """The wrapped store's own write of `bytes`, a streamed one with the
+        user metadata of `opts`."""
         if streamed:
             var source = PieceSource(bytes.copy(), len(bytes) + 1)
-            return self._inner.put_stream(path, precond, len(bytes) + 1, source)
+            return self._inner.put_stream(path, precond, len(bytes) + 1, source, opts)
         return self._inner.conditional_put(path, bytes, precond)
 
     # ---- ObjectStore ----
@@ -332,7 +344,12 @@ struct DefectStore[S: RefinedStore](
         return meta^
 
     def put_stream[B: ChunkSource](
-        self, path: Path, precond: WritePrecondition, chunk_bytes: Int, mut body: B
+        self,
+        path: Path,
+        precond: WritePrecondition,
+        chunk_bytes: Int,
+        mut body: B,
+        opts: PutOptions = PutOptions(),
     ) raises -> ObjectMeta:
         var verb = String("put_stream")
         check_chunk_bytes(chunk_bytes, verb)
@@ -354,8 +371,8 @@ struct DefectStore[S: RefinedStore](
                 break
             bytes.extend(Span(buf)[:n])
         if precond.is_create():
-            return self._answer(self._create(path, bytes, precond, True))
-        return self._answer(self._write(path, bytes, precond, True))
+            return self._answer(self._create(path, bytes, precond, True, opts))
+        return self._answer(self._write(path, bytes, precond, True, opts))
 
     def list_page(
         self, prefix: Path, start: Optional[ListCursor], max_keys: Int
@@ -400,8 +417,8 @@ struct DefectStore[S: RefinedStore](
     def delete_if_match(self, path: Path, etag: String) raises:
         self._inner.delete_if_match(path, etag)
 
-    def create_upload(self, path: Path) raises -> UploadId:
-        return self._inner.create_upload(path)
+    def create_upload(self, path: Path, opts: PutOptions = PutOptions()) raises -> UploadId:
+        return self._inner.create_upload(path, opts)
 
     def upload_part[B: ChunkSource](
         self, path: Path, upload: UploadId, number: Int, chunk_bytes: Int, mut body: B

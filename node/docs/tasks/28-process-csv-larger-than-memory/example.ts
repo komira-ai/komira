@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { Session, col, scanCsv, type Result } from "@komira-ai/komira";
 
 // A stand-in for a big file: 5000 sales rows, id,city,amount.
 const cities = ["Oslo", "Lima", "Pune"];
@@ -24,15 +24,20 @@ async function print(result: Result): Promise<void> {
 // memoryLimit caps the bytes the operators of one query may hold.
 const s = new Session({ memoryLimit: 256 * 1024 * 1024 });
 
-// Every query reads the file: the filter and the group-by run in the
-// engine, and only the small answer comes back.
-await print(await s.sql(
-  "SELECT city, count(*) AS n, sum(amount) AS total FROM read_csv('sales.csv')" +
-    " WHERE amount >= 10 GROUP BY city ORDER BY city",
-));
+// scanCsv reads nothing yet. Every collect() reads the file: the filter and
+// the group-by run in the engine, and only the small answer comes back.
+const sales = scanCsv("sales.csv", { session: s });
+await print(
+  await sales
+    .filter(col("amount").gtEq(10))
+    .groupBy("city")
+    .agg(col("id").count().alias("n"), col("amount").sum().alias("total"))
+    .sort("city")
+    .collect(),
+);
 
 // The answer's batches are handed over one at a time with for await.
-const big = await s.sql("SELECT id, amount FROM read_csv('sales.csv') WHERE amount >= 40");
+const big = await sales.filter(col("amount").gtEq(40)).select("id", "amount").collect();
 let rowsSeen = 0;
 let amountSum = 0;
 for await (const batch of big) {

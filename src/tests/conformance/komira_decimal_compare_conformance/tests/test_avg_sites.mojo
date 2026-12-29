@@ -1,6 +1,6 @@
 # =============================================================================
-# AVG through SQL: every place the engine finalizes an avg() of an integer or a
-# DECIMAL, bit for bit against the pinned DuckDB's own avg()
+# AVG through libkomira: every place the engine finalizes an avg() of an integer
+# or a DECIMAL, bit for bit against the pinned DuckDB's own avg()
 # =============================================================================
 #
 # avg_sites.tsv holds DuckDB's avg(), per group, over pj (BIGINT rows in 13
@@ -24,23 +24,28 @@
 
 from std.testing import TestSuite
 
-from komira_decimal_compare_conformance.avg_checks import check_avg_query
+from decimal_compare_linked.avg_checks import avg_tables, check_avg_query
+from decimal_compare_linked.session import Session
+from komira_decimal_compare_conformance.answers import rows_of
+
+
+def _check(names: List[String]) raises:
+    var session = Session.libkomira(avg_tables())
+    var rows = rows_of("avg_sites.tsv")
+    for i in range(len(names)):
+        check_avg_query(session, rows, names[i])
 
 
 def test_avg_of_a_decimal_is_duckdbs() raises:
-    check_avg_query("avg_decimal_scale0")
-    check_avg_query("avg_decimal_scale2")
-    check_avg_query("avg_decimal_scale10")
+    _check(["avg_decimal_scale0", "avg_decimal_scale2", "avg_decimal_scale10"])
 
 
 def test_avg_of_a_bigint_is_duckdbs() raises:
-    check_avg_query("avg_bigint_13_groups")
-    check_avg_query("avg_bigint_23_groups")
+    _check(["avg_bigint_13_groups", "avg_bigint_23_groups"])
 
 
 def test_an_ungrouped_avg_is_duckdbs() raises:
-    check_avg_query("avg_bigint_one_row")
-    check_avg_query("avg_bigint_one_row_10")
+    _check(["avg_bigint_one_row", "avg_bigint_one_row_10"])
 
 
 def main() raises:

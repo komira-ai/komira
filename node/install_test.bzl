@@ -3,7 +3,8 @@ its failing cases (tools/build/tests/negative/node) take the same files.
 
     INSTALL_TESTS     the test files node --test runs from the project
     INSTALL_DATA      {path in the project: file}: the tests, the fixtures
-                      and the stand-in stores they read, exported by node/BUCK
+                      and the stand-in stores they read, exported by node/BUCK,
+                      and the npm smoke's program, exported by release/ci/BUCK
     INSTALL_REGISTRY  the pinned tarballs npm resolves apache-arrow (the
                       peer), its dependencies and theirs to
     INSTALL_NODES     the Node.js lines the test runs on
@@ -18,6 +19,7 @@ INSTALL_TESTS = [
     "commonjs.test.cjs",
     "install.test.ts",
     "objectstore.test.ts",
+    "smoke.test.ts",
 ]
 
 INSTALL_FILES = INSTALL_TESTS + [
@@ -27,7 +29,14 @@ INSTALL_FILES = INSTALL_TESTS + [
     "store_fakes.ts",
 ]
 
-INSTALL_DATA = {f: "komira//node:install/" + f for f in INSTALL_FILES}
+# The npm smoke's program (release/ci/npm_smoke/smoke.mjs) beside the tests,
+# where smoke.test.ts runs it.
+def _install_data():
+    data = {f: "komira//node:install/" + f for f in INSTALL_FILES}
+    data["smoke.mjs"] = "komira//release/ci:npm_smoke/smoke.mjs"
+    return data
+
+INSTALL_DATA = _install_data()
 
 # What npm installs for the peer dependency: apache-arrow and its
 # `dependencies`, and @types/node's.

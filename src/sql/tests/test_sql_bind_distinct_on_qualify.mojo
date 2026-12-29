@@ -6,7 +6,7 @@
 # Each query binds against parquet table t(id BIGINT NOT NULL, name VARCHAR,
 # o BIGINT, k BIGINT) and the test compares the plan text or the binder's
 # message. The answers these plans give are held to DuckDB's by the sql_e2e
-# cases distinct_on*, qualify* and window_star.
+# cases (src/sql_shell/sql_e2e) distinct_on*, qualify* and window_star.
 #   1. DISTINCT ON keeps one row per key: a ROW_NUMBER partitioned by the keys
 #      and ordered by the WHOLE ORDER BY (its direction and NULL placement),
 #      a filter on 1 and a Project dropping the row number, all over the SELECT

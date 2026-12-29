@@ -28,7 +28,8 @@
 #      test_weld and graph_check lints, the completeness guard of //ci:pr, the
 #      guard that it reaches no Python, and the cases of the selector and the
 #      guard;
-#   5. `test` of the list's standalone tests.
+#   5. `test` of the list's standalone tests, the build self-test scenarios in a
+#      command of their own (tools/build/selftest/README.md, "Time limits").
 #   6. BXL scripts beside their buildrules-query twins, on the same checkout:
 #      check.bxl, no_gate.bxl and the target-list scripts targets.bxl,
 #      darwin_src.bxl and the two cases.bxl (tools/build/side_by_side/README.md).
@@ -329,11 +330,25 @@ jobs:
       - name: test
         if: steps.tests.outputs.any == 'true'
         # The list's tests were welded into its build, so this runs what the
-        # build already ran: 90 minutes bound it.
+        # build already ran: 90 minutes bound it. The build self-test
+        # scenarios run in the next step.
         timeout-minutes: 90
         uses: ./.github/actions/buck2-farm
         with:
-          args: test @${{ runner.temp }}/test_targets.txt
+          args: test @${{ runner.temp }}/test_targets.txt --exclude selftest_scenario
+          assert-remote: ${{ steps.assert.outputs.path }}
+      # The build self-test scenarios of the list (tools/build/selftest/README.md,
+      # "Time limits"): each runs on the runner and drives builds whose actions
+      # wait in the farm's queue, so each holds itself to its own budget, which
+      # does not count that wait, and the runner's timeout (5700 s, 95 minutes)
+      # is over this step's 90: it cannot stop a scenario whose builds are still
+      # queued. Without a scenario in the list it runs none.
+      - name: test, the build self-test scenarios
+        if: steps.tests.outputs.any == 'true'
+        timeout-minutes: 90
+        uses: ./.github/actions/buck2-farm
+        with:
+          args: test @${{ runner.temp }}/test_targets.txt --include selftest_scenario -- --timeout 5700
           assert-remote: ${{ steps.assert.outputs.path }}
       # BXL scripts and their buildrules-query twins, run on this checkout side by side (the set
       # `pr`: tools/build/rerun/check.bxl, tools/build/coverage/no_gate.bxl, tools/build/ci/targets.bxl,

@@ -1,6 +1,6 @@
 # How do I convert a folder of CSV files to Parquet?
 
-Loop over the folder and run `COPY (SELECT * FROM read_csv('<file>')) TO '<file>.parquet' (FORMAT parquet)` for each CSV file; each COPY writes one Parquet file and reports how many rows it wrote.
+Loop over the folder, read each CSV file with `komira.read_csv` and write it with the frame's `to_parquet("<file>.parquet")`: each call writes one Parquet file.
 
 The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
@@ -8,8 +8,8 @@ The program is [example.py](example.py). komira's tests run it against the built
 
 - The column names and types come from the CSV file (`read_csv` infers them from the start of the file), and the Parquet file keeps them.
 - Each CSV file becomes its own Parquet file. `read_csv` takes one file path, so the loop names each file: to put the files into one Parquet file, see rank 19 below.
-- `COPY ... TO` takes `COMPRESSION` (for example `zstd` or `snappy`) beside `FORMAT parquet`.
-- Use `sorted(folder.glob("*.csv"))` so the files are converted in a fixed order; the rows of a query come back in no promised order unless it sorts them.
+- `to_parquet` takes `compression=` (`"snappy"`, the default, `"gzip"`, `"zstd"`, `"lz4"` or None), writes the file whole or not at all, and returns None; the example counts the rows of each new file by reading it back with `agg(n=(<column>, "size"))`.
+- Use `sorted(folder.glob("*.csv"))` so the files are converted in a fixed order; the rows of a frame come back in no promised order unless it is sorted.
 
 ## Related
 
