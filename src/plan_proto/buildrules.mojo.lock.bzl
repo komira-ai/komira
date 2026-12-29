@@ -409,7 +409,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_enum_numbers_nodes.mojo", "sha256": "0dee3c327e4f7a58c946680a45206c1b08333bb601056ef6fa24295b212b033d"}
+        {"path": "src/plan_proto/tests/test_plan_enum_numbers_nodes.mojo", "sha256": "07aeff794daf7c9757cd217e6c159be44e69a75b15fd7635502db894cce675de"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -437,7 +437,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_field_numbers_expr.mojo", "sha256": "dc8655f5d4fc135bc7b41a3340ade9a0984fbb317f9151ff1891a6b8cc893534"}
+        {"path": "src/plan_proto/tests/test_plan_field_numbers_expr.mojo", "sha256": "7a3341522b7bf51f4ca16ad426b81555a51c188bb2a03a97c1f2f2b3d8bb2ae3"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -924,7 +924,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_enum_numbers_nodes.mojo", "sha256": "0dee3c327e4f7a58c946680a45206c1b08333bb601056ef6fa24295b212b033d"}
+        {"path": "src/plan_proto/tests/test_plan_enum_numbers_nodes.mojo", "sha256": "07aeff794daf7c9757cd217e6c159be44e69a75b15fd7635502db894cce675de"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -952,7 +952,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_field_numbers_expr.mojo", "sha256": "dc8655f5d4fc135bc7b41a3340ade9a0984fbb317f9151ff1891a6b8cc893534"}
+        {"path": "src/plan_proto/tests/test_plan_field_numbers_expr.mojo", "sha256": "7a3341522b7bf51f4ca16ad426b81555a51c188bb2a03a97c1f2f2b3d8bb2ae3"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -1436,7 +1436,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_enum_numbers_nodes.mojo", "sha256": "0dee3c327e4f7a58c946680a45206c1b08333bb601056ef6fa24295b212b033d"}
+        {"path": "src/plan_proto/tests/test_plan_enum_numbers_nodes.mojo", "sha256": "07aeff794daf7c9757cd217e6c159be44e69a75b15fd7635502db894cce675de"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -1464,7 +1464,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_field_numbers_expr.mojo", "sha256": "dc8655f5d4fc135bc7b41a3340ade9a0984fbb317f9151ff1891a6b8cc893534"}
+        {"path": "src/plan_proto/tests/test_plan_field_numbers_expr.mojo", "sha256": "7a3341522b7bf51f4ca16ad426b81555a51c188bb2a03a97c1f2f2b3d8bb2ae3"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
