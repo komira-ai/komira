@@ -245,32 +245,6 @@ def test_the_production_composition() raises:
     print("  test_the_production_composition PASS")
 
 
-def _publish_once[RT: Runtime]() raises -> String:
-    """Build the production composition and publish once, on reactors this
-    caller builds; the outcome's name, the notification id, the failures
-    named, and whether the calling thread drives a runtime."""
-    var token_wire = ArcPointer[List[UInt8]](List[UInt8]())
-    var token_answer = _response(
-        "200 OK", '{"access_token":"tok-app-9","token_type":"Bearer","expires_in":3600}'
-    )
-    var publish_wire = ArcPointer[List[UInt8]](List[UInt8]())
-    var publish_answer = _response(
-        "201 Created", '{"notification":{"id":"env-1.n.1","state":"open"},"created":true}'
-    )
-    var client = _Production[RT](
-        HttpClient[ScriptedConnector].with_defaults(_scripted_tls(publish_answer^, publish_wire)),
-        _tokens[RT](_scripted_tls(token_answer^, token_wire), _reactor()),
-        NotifyEndpoint.https(String("notify.example.com"), 443),
-    )
-    var notice = Notice(String("job_failed"), String("A job failed"), dedupe_key=String("job_failed:j-1"))
-    var reactor = _reactor()
-    var o = client.publish[RT](notice, _NOW_US, reactor)
-    return (
-        notify_outcome_name(o.kind) + " " + o.notification_id + " named="
-        + String(client.failures_named()) + " marked=" + String(thread_drives_runtime())
-    )
-
-
 struct _PublishTask(StealableTask):
     """One step: `_publish_once`, its text the task's value, or its error.
     The task holds no reactor: the reactors are built inside the step and
@@ -283,9 +257,35 @@ struct _PublishTask(StealableTask):
 
     def step(mut self, mut io: StepIo) -> TaskStep[String]:
         try:
-            return TaskStep[String].done(_publish_once[WorkStealingRuntime[_PublishTask]]())
+            return TaskStep[String].done(_publish_once())
         except e:
             return TaskStep[String].error(String(e))
+
+
+def _publish_once() raises -> String:
+    """Build the production composition and publish once, on reactors this
+    caller builds; the outcome's name, the notification id, the failures
+    named, and whether the calling thread drives a runtime."""
+    var token_wire = ArcPointer[List[UInt8]](List[UInt8]())
+    var token_answer = _response(
+        "200 OK", '{"access_token":"tok-app-9","token_type":"Bearer","expires_in":3600}'
+    )
+    var publish_wire = ArcPointer[List[UInt8]](List[UInt8]())
+    var publish_answer = _response(
+        "201 Created", '{"notification":{"id":"env-1.n.1","state":"open"},"created":true}'
+    )
+    var client = _Production[WorkStealingRuntime[_PublishTask]](
+        HttpClient[ScriptedConnector].with_defaults(_scripted_tls(publish_answer^, publish_wire)),
+        _tokens[WorkStealingRuntime[_PublishTask]](_scripted_tls(token_answer^, token_wire), _reactor()),
+        NotifyEndpoint.https(String("notify.example.com"), 443),
+    )
+    var notice = Notice(String("job_failed"), String("A job failed"), dedupe_key=String("job_failed:j-1"))
+    var reactor = _reactor()
+    var o = client.publish[WorkStealingRuntime[_PublishTask]](notice, _NOW_US, reactor)
+    return (
+        notify_outcome_name(o.kind) + " " + o.notification_id + " named="
+        + String(client.failures_named()) + " marked=" + String(thread_drives_runtime())
+    )
 
 
 def test_a_task_on_the_work_stealing_runtime_publishes() raises:
