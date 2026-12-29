@@ -125,7 +125,7 @@ def test_a_union_under_a_join_is_not_validated() raises:
     )
     assert_equal(Int(right.status), Int(PV_STATUS_NOT_VALIDATED))
     assert_equal(right.unmodeled_tag, Int(PLAN_UNION))
-    assert_true(right.message.find("PLAN_UNION") != -1)
+    assert_true("PLAN_UNION" in right.message)
     assert_false(right.ran_at_all())
     assert_false(right.validated())
 
@@ -144,8 +144,8 @@ def test_a_missing_column_fails_and_only_a_failure_raises() raises:
     assert_equal(Int(o.status), Int(PV_STATUS_FAILED))
     assert_true(o.ran_at_all())
     assert_false(o.validated())
-    assert_true(o.detail.find("column 'nope' not found. Available: [a, b]") != -1)
-    assert_true(o.message.find("FAILED") != -1)
+    assert_true("column 'nope' not found. Available: [a, b]" in o.detail)
+    assert_true("FAILED" in o.message)
 
     with assert_raises(contains="column 'nope' not found"):
         validate_plan_at_entry(_filter_on_missing_column(), PV_ENTRY_TEST_HARNESS)

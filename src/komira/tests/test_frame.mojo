@@ -1,12 +1,13 @@
 """komira's LazyFrame against libkomira itself: polars-shaped queries over a
 local Parquet file, run as logical plans.
 
-Each test writes its input with SQL's `COPY (...) TO` under the test's scratch
-directory, through a session, as a user's program can.
+Each test writes its input as CSV text under the test's scratch directory and
+turns it into Parquet with `scan_csv(...).sink_parquet(...)`, as a user's
+program can.
 
 What it holds:
-- the README's first program prints exactly its table, and gives the same text
-  as the same query in SQL; `komira.len()` counts a group's rows;
+- the README's first program prints exactly its table; `komira.len()` counts
+  a group's rows;
 - with_columns replaces a column in place and adds one after, and select picks
   columns by name and by expression;
 - filter joins several predicates, with `~`, `==` on a string, and `|`;
@@ -24,7 +25,7 @@ from std.os import getenv, makedirs
 from std.testing import TestSuite, assert_equal, assert_true
 
 import komira
-from komira import LazyFrame, Session, col, files, scan_parquet
+from komira import LazyFrame, col, scan_csv, scan_parquet
 from komira_error import KomiraError, Stage
 
 
@@ -37,18 +38,22 @@ def _scratch(name: String) raises -> String:
     return dir
 
 
-comptime _TRIPS = (
-    "SELECT 'Paris' AS city, CAST(8.5 AS DOUBLE) AS fare, CAST(1 AS BIGINT) AS n"
-    + " UNION ALL SELECT 'Lyon', CAST(12.0 AS DOUBLE), CAST(2 AS BIGINT)"
-    + " UNION ALL SELECT 'Lyon', CAST(30.25 AS DOUBLE), CAST(3 AS BIGINT)"
-)
+comptime _TRIPS = "city,fare,n\nParis,8.5,1\nLyon,12.0,2\nLyon,30.25,3\n"
+
+
+def _parquet(dir: String, name: String, csv: String) raises -> String:
+    """Writes `csv` to `<dir>/<name>.csv`, then its rows to `<dir>/<name>.parquet`
+    with sink_parquet, and returns the Parquet file's path."""
+    var source = dir + "/" + name + ".csv"
+    with open(source, "w") as f:
+        f.write(csv)
+    var path = dir + "/" + name + ".parquet"
+    scan_csv(source).sink_parquet(path)
+    return path
 
 
 def _trips(name: String) raises -> String:
-    var path = _scratch(name) + "/trips.parquet"
-    var session = Session()
-    _ = session.sql("COPY (" + String(_TRIPS) + ") TO '" + path + "'")
-    return path
+    return _parquet(_scratch(name), "trips", _TRIPS)
 
 
 def test_the_first_program_prints_its_table() raises:
@@ -70,12 +75,6 @@ def test_the_first_program_prints_its_table() raises:
     text += "+-------+-------+-------+\n"
     text += "2 rows"
     assert_equal(String(result), text)
-    var session = Session()
-    session.add_sql_binding("trips", files(path))
-    var sql = session.sql(
-        "SELECT city, sum(fare) AS total, count(fare) AS trips FROM trips WHERE fare > 5.0 GROUP BY city ORDER BY city"
-    )
-    assert_equal(String(sql), text)
 
 
 def test_with_columns_and_select() raises:
@@ -144,13 +143,7 @@ def test_sort_orders_and_places_nulls() raises:
     var trips = scan_parquet(_trips("sort"))
     var top = trips.sort("fare", descending=True).head(2).select("fare").collect()
     assert_equal(String(top), String("+-------+\n| fare  |\n| f64   |\n+-------+\n| 30.25 |\n|  12.0 |\n+-------+\n2 rows"))
-    var path = _scratch("nulls") + "/k.parquet"
-    var session = Session()
-    _ = session.sql(
-        "COPY (SELECT CAST(1 AS BIGINT) AS k UNION ALL SELECT CASE WHEN 1 = 0 THEN CAST(0 AS BIGINT) END"
-        + " UNION ALL SELECT CAST(2 AS BIGINT)) TO '" + path + "'"
-    )
-    var k = scan_parquet(path)
+    var k = scan_parquet(_parquet(_scratch("nulls"), "k", "id,k\n1,1\n2,\n3,2\n")).select("k")
     var head = String("+------+\n| k    |\n| i64  |\n+------+\n")
     assert_equal(String(k.sort("k").collect()), head + "| NULL |\n|    1 |\n|    2 |\n+------+\n3 rows")
     assert_equal(String(k.sort("k", nulls_last=True).collect()), head + "|    1 |\n|    2 |\n| NULL |\n+------+\n3 rows")

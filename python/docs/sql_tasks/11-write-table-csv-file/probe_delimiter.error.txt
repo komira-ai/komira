@@ -1,1 +1,0 @@
-parse: SQL not supported: COPY option 'delimiter' (FORMAT / COMPRESSION / COMPRESSION_LEVEL / HEADER / ARRAY / PARTITION_BY) at line 1, column 91

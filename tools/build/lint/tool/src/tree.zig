@@ -1,5 +1,5 @@
-//! The lint kinds over the repository's tree and package list: retired_names
-//! and src_layout.
+//! The lint kinds over the repository's tree, package list and docs:
+//! design_index, retired_names and src_layout.
 
 const std = @import("std");
 const lint = @import("lint.zig");
@@ -203,4 +203,51 @@ pub fn srcLayout(c: *Ctx, args: []const []const u8) !void {
         if (!row.contains(k.*)) try w.print("{s}{s}: no row in {s}; add one to the section it belongs in\n", .{ pre, k.*, map });
     }
     try c.report.appendSlice(c.alloc, try lint.sortLines(c.alloc, found.items));
+}
+
+/// Whether a table row of `text` (a line starting `|`, outside a ``` fence)
+/// holds a Markdown link whose target is `link`: `](<link>)`, or
+/// `](<link>#` for a link to one of its headings.
+fn rowLinks(c: *Ctx, text: []const u8, link: []const u8) !bool {
+    const whole = try std.mem.concat(c.alloc, u8, &.{ "](", link, ")" });
+    const heading = try std.mem.concat(c.alloc, u8, &.{ "](", link, "#" });
+    var fenced = false;
+    var lines = lint.Lines.init(text);
+    while (lines.next()) |line| {
+        if (std.mem.startsWith(u8, line, "```")) {
+            fenced = !fenced;
+            continue;
+        }
+        if (fenced or !std.mem.startsWith(u8, line, "|")) continue;
+        if (std.mem.indexOf(u8, line, whole) != null or std.mem.indexOf(u8, line, heading) != null) return true;
+    }
+    return false;
+}
+
+/// kind design_index, args <index> <dir> <doc>...: a table row of <index>
+/// (docs/index.md, staged) links every <doc> (a path in the package,
+/// docs/design/<name>.md) by its path relative to <dir> (docs, the index's
+/// directory), as `](<path>)` or `](<path>#<heading>)`. A design doc that no
+/// row links is a finding, named by its path in the cell; a link in prose,
+/// in a ``` fence, or in another form (`./<path>`, `<<path>>`, a title, a
+/// reference) does not count. A <doc> outside <dir> is a finding too.
+/// Checks nothing, so fails, when there is no <doc>.
+pub fn designIndex(c: *Ctx, args: []const []const u8) !void {
+    if (args.len < 2) return error.Usage;
+    const index = args[0];
+    const under = try std.mem.concat(c.alloc, u8, &.{ args[1], "/" });
+    const docs = args[2..];
+    const text = try lint.readFile(c.alloc, index);
+    c.checked = docs.len;
+    for (docs) |doc| {
+        // Named under the stage, a finding reads as the doc's path in the cell.
+        const at = try std.fs.path.join(c.alloc, &.{ c.stage, doc });
+        if (!std.mem.startsWith(u8, doc, under)) {
+            try c.finding("{s}: not under {s}, the directory of {s}", .{ at, under, index });
+            continue;
+        }
+        const link = doc[under.len..];
+        if (!try rowLinks(c, text, link))
+            try c.finding("{s}: no table row of {s} links it as ]({s}); add its row to both tables there, each in its sorted place", .{ at, index, link });
+    }
 }

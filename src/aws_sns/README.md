@@ -28,103 +28,109 @@ environment.
 Build a Subscribe request for an HTTPS endpoint. Nothing is sent; the form
 body is percent-encoded:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from aws_sns.aws_sns import SNSSubscribeInput, build_subscribe_request
 
-var input = SNSSubscribeInput(String("arn:aws:sns:us-east-1:123456789012:bounces"), String("https"))
-input.set_endpoint(String("https://hooks.example.com/sns"))
-input.set_return_subscription_arn(True)
-var req = build_subscribe_request(input)
-assert_equal(req.method, "POST")
-assert_equal(req.uri, "/")
-assert_equal(
-    req.header(String("Content-Type")),
-    "application/x-www-form-urlencoded; charset=utf-8",
-)
-assert_equal(
-    req.body_text(),
-    "Action=Subscribe&Version=2010-03-31"
-    + "&TopicArn=arn%3Aaws%3Asns%3Aus-east-1%3A123456789012%3Abounces"
-    + "&Protocol=https&Endpoint=https%3A%2F%2Fhooks.example.com%2Fsns"
-    + "&ReturnSubscriptionArn=true",
-)
+
+def main() raises:
+    var input = SNSSubscribeInput(String("arn:aws:sns:us-east-1:123456789012:bounces"), String("https"))
+    input.set_endpoint(String("https://hooks.example.com/sns"))
+    input.set_return_subscription_arn(True)
+    var req = build_subscribe_request(input)
+    assert_equal(req.method, "POST")
+    assert_equal(req.uri, "/")
+    assert_equal(
+        req.header(String("Content-Type")),
+        "application/x-www-form-urlencoded; charset=utf-8",
+    )
+    assert_equal(
+        req.body_text(),
+        "Action=Subscribe&Version=2010-03-31"
+        + "&TopicArn=arn%3Aaws%3Asns%3Aus-east-1%3A123456789012%3Abounces"
+        + "&Protocol=https&Endpoint=https%3A%2F%2Fhooks.example.com%2Fsns"
+        + "&ReturnSubscriptionArn=true",
+    )
 ```
 
 A map member is numbered entries, in the caller's insertion order:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from aws_sns.aws_sns import SNSCreateTopicInput, build_create_topic_request
 
-var topic = SNSCreateTopicInput(String("bounces"))
-var attrs = Dict[String, String]()
-attrs["DisplayName"] = String("mail bounces")
-topic.set_attributes(attrs^)
-assert_equal(
-    build_create_topic_request(topic).body_text(),
-    "Action=CreateTopic&Version=2010-03-31&Name=bounces"
-    + "&Attributes.entry.1.key=DisplayName&Attributes.entry.1.value=mail%20bounces",
-)
+
+def main() raises:
+    var topic = SNSCreateTopicInput(String("bounces"))
+    var attrs = Dict[String, String]()
+    attrs["DisplayName"] = String("mail bounces")
+    topic.set_attributes(attrs^)
+    assert_equal(
+        build_create_topic_request(topic).body_text(),
+        "Action=CreateTopic&Version=2010-03-31&Name=bounces"
+        + "&Attributes.entry.1.key=DisplayName&Attributes.entry.1.value=mail%20bounces",
+    )
 ```
 
 Decode a CreateTopic answer, and read an `<ErrorResponse>` with
 aws_core's `aws_query_error`:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from aws_core import AwsResponse, aws_query_error
 from aws_sns.aws_sns import parse_create_topic_response
 
-var out = parse_create_topic_response(
-    AwsResponse.of_text(
-        200,
-        String(
-            '<CreateTopicResponse xmlns="https://sns.amazonaws.com/doc/2010-03-31/">'
-            + "<CreateTopicResult><TopicArn>arn:aws:sns:us-east-1:123456789012:bounces</TopicArn>"
-            + "</CreateTopicResult><ResponseMetadata><RequestId>req-1</RequestId>"
-            + "</ResponseMetadata></CreateTopicResponse>"
-        ),
-    )
-)
-assert_equal(out.topic_arn.value(), "arn:aws:sns:us-east-1:123456789012:bounces")
 
-var e = aws_query_error(
-    AwsResponse.of_text(
-        404,
-        String(
-            '<ErrorResponse xmlns="https://sns.amazonaws.com/doc/2010-03-31/">'
-            + "<Error><Type>Sender</Type><Code>NotFound</Code>"
-            + "<Message>Topic does not exist</Message></Error>"
-            + "<RequestId>req-2</RequestId></ErrorResponse>"
-        ),
+def main() raises:
+    var out = parse_create_topic_response(
+        AwsResponse.of_text(
+            200,
+            String(
+                '<CreateTopicResponse xmlns="https://sns.amazonaws.com/doc/2010-03-31/">'
+                + "<CreateTopicResult><TopicArn>arn:aws:sns:us-east-1:123456789012:bounces</TopicArn>"
+                + "</CreateTopicResult><ResponseMetadata><RequestId>req-1</RequestId>"
+                + "</ResponseMetadata></CreateTopicResponse>"
+            ),
+        )
     )
-)
-assert_equal(e.status, 404)
-assert_equal(e.code, "NotFound")
-assert_equal(e.message, "Topic does not exist")
+    assert_equal(out.topic_arn.value(), "arn:aws:sns:us-east-1:123456789012:bounces")
+
+    var e = aws_query_error(
+        AwsResponse.of_text(
+            404,
+            String(
+                '<ErrorResponse xmlns="https://sns.amazonaws.com/doc/2010-03-31/">'
+                + "<Error><Type>Sender</Type><Code>NotFound</Code>"
+                + "<Message>Topic does not exist</Message></Error>"
+                + "<RequestId>req-2</RequestId></ErrorResponse>"
+            ),
+        )
+    )
+    assert_equal(e.status, 404)
+    assert_equal(e.code, "NotFound")
+    assert_equal(e.message, "Topic does not exist")
 ```
 
 Resolve the endpoint a call goes to:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal
 from aws_sns.aws_sns import SNSCreateTopicInput
--->
-```mojo
 from aws_sns.aws_sns import SNSEndpointConfig, aws_sns_endpoint_rules
 from aws_sns.aws_sns import resolve_create_topic_endpoint
 
-var rules = aws_sns_endpoint_rules()
-var create = SNSCreateTopicInput(String("bounces"))
-assert_equal(
-    resolve_create_topic_endpoint(rules, SNSEndpointConfig(String("us-west-2")), create).url,
-    "https://sns.us-west-2.amazonaws.com",
-)
-var fips = SNSEndpointConfig(String("us-east-1"))
-fips.use_fips = Optional[Bool](True)
-assert_equal(
-    resolve_create_topic_endpoint(rules, fips, create).url,
-    "https://sns-fips.us-east-1.amazonaws.com",
-)
+
+def main() raises:
+    var rules = aws_sns_endpoint_rules()
+    var create = SNSCreateTopicInput(String("bounces"))
+    assert_equal(
+        resolve_create_topic_endpoint(rules, SNSEndpointConfig(String("us-west-2")), create).url,
+        "https://sns.us-west-2.amazonaws.com",
+    )
+    var fips = SNSEndpointConfig(String("us-east-1"))
+    fips.use_fips = Optional[Bool](True)
+    assert_equal(
+        resolve_create_topic_endpoint(rules, fips, create).url,
+        "https://sns-fips.us-east-1.amazonaws.com",
+    )
 ```

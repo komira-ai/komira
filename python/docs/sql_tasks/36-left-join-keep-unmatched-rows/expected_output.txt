@@ -1,0 +1,15 @@
+Count
+3
+Count
+4
+name	order_id	amount
+Ana	10	120
+Ana	11	45
+Bo	NULL	NULL
+Cy	12	200
+name
+Bo
+name	n_orders	n_rows
+Ana	2	2
+Bo	0	1
+Cy	1	1

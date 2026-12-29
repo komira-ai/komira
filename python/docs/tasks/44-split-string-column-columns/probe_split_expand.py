@@ -1,5 +1,6 @@
-# The form komira does not have yet: .str.split(expand=True), one column per
-# piece. It must fail with the line of probe_split_expand.error.txt.
+# The form komira does not have yet: .str.split(expand=True) with no n, as
+# many columns as the longest string has pieces. It must fail with the line of
+# probe_split_expand.error.txt.
 from pathlib import Path
 
 import komira

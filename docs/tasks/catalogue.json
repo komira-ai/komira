@@ -134,15 +134,11 @@
     "slug": "write-table-csv-file",
     "category": "Write",
     "question": "How do I write a table to a CSV file?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2374",
-      "komira-ai/komira#2322"
-    ],
+    "status": "works",
     "forms": {
-      "sql": {"status": "partial", "issues": ["komira-ai/komira#2374"]},
-      "python": {"status": "partial"},
-      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2374"]},
+      "sql": {"status": "works"},
+      "python": {"status": "works"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -179,12 +175,12 @@
     "question": "How do I read a JSON file into a table?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2338"
+      "komira-ai/komira#2515"
     ],
     "forms": {
-      "sql": {"status": "partial", "issues": ["komira-ai/komira#2338"]},
+      "sql": {"status": "partial", "issues": ["komira-ai/komira#2515"]},
       "python": {"status": "partial"},
-      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2338"]},
+      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2515"]},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -266,20 +262,32 @@
     "slug": "load-database-query-result-dataframe",
     "category": "Databases",
     "question": "How do I load a database query result into a DataFrame?",
-    "status": "gap",
+    "status": "partial",
     "issues": [
       "komira-ai/komira#2334"
-    ]
+    ],
+    "forms": {
+      "sql": {"status": "no-tab", "reason": "a SQL statement returns rows to the SDK that runs it; loading a database's query result into a DataFrame is a call of that SDK, which SQL text cannot make"},
+      "python": {"status": "partial"},
+      "typescript": {"status": "not-shown", "reason": "the database readers are Python only until the names of the other SDKs are approved (docs/design/database_source.md)"},
+      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+    }
   },
   {
     "rank": 21,
     "slug": "write-dataframe-database-table",
     "category": "Databases",
     "question": "How do I write a DataFrame to a database table?",
-    "status": "gap",
+    "status": "partial",
     "issues": [
       "komira-ai/komira#2335"
-    ]
+    ],
+    "forms": {
+      "sql": {"status": "no-tab", "reason": "the task stores rows in a database, and komira's SQL writes to no database"},
+      "python": {"status": "partial"},
+      "typescript": {"status": "not-shown", "reason": "the database write is Python only until the names of the other SDKs are approved (docs/design/database_table_write.md)"},
+      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+    }
   },
   {
     "rank": 22,
@@ -288,11 +296,10 @@
     "question": "How do I read a JSON file and write the records to a database?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2335",
-      "komira-ai/komira#2338"
+      "komira-ai/komira#2335"
     ],
     "forms": {
-      "sql": {"status": "no-tab", "reason": "the task stores rows in a database, and komira's SQL writes to no database"},
+      "sql": {"status": "partial", "issues": ["komira-ai/komira#2335"]},
       "python": {"status": "partial"},
       "typescript": {"status": "not-shown", "reason": "Node.js writes SQLite with node:sqlite, which the pinned @types/node 20 does not declare, so an example using it does not type-check"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
@@ -308,9 +315,9 @@
       "komira-ai/komira#2366"
     ],
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "partial"},
       "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "partial"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -319,14 +326,11 @@
     "slug": "compute-summary-statistics-column",
     "category": "Aggregate",
     "question": "How do I compute summary statistics of a column?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2367"
-    ],
+    "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "partial"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -337,9 +341,9 @@
     "question": "How do I compute several aggregates at once with named outputs?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -360,9 +364,9 @@
     "question": "How do I write a table to Parquet?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -376,9 +380,9 @@
       "komira-ai/komira#2369"
     ],
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "partial", "issues": ["komira-ai/komira#2592"]},
       "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2369"]},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -389,9 +393,9 @@
     "question": "How do I filter rows where a value is in a list?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -402,9 +406,9 @@
     "question": "How do I add a column with if/else (case when) logic?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -420,7 +424,7 @@
     "forms": {
       "sql": {"status": "not-shown", "reason": "no SQL example yet"},
       "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "partial"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -441,9 +445,9 @@
     "question": "How do I turn a query result into pandas, polars or Arrow?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "no-tab", "reason": "a SQL statement returns rows to the SDK that runs it; making a pandas, polars or Arrow object of them is a call of that SDK, which SQL text cannot make"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -454,9 +458,9 @@
     "question": "How do I select or drop columns?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -467,9 +471,9 @@
     "question": "How do I count rows per group?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -480,9 +484,9 @@
     "question": "How do I left join and keep unmatched rows?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -493,9 +497,9 @@
     "question": "How do I run SQL on a CSV or Parquet file (or a DataFrame)?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2591"]},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -506,9 +510,9 @@
     "question": "How do I resample a time series to daily, weekly or monthly?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -517,14 +521,11 @@
     "slug": "extract-year-month-weekday-date-column",
     "category": "Time",
     "question": "How do I extract year, month and weekday from a date column?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2393"
-    ],
+    "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
-      "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "sql": {"status": "works"},
+      "python": {"status": "works"},
+      "typescript": {"status": "partial"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -535,9 +536,9 @@
     "question": "How do I extract part of a string with a regex?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -548,9 +549,9 @@
     "question": "How do I filter rows where a text column contains a substring?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -559,14 +560,11 @@
     "slug": "lowercase-trim-replace-text-column",
     "category": "Strings",
     "question": "How do I lowercase, trim and replace text in a column?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2371"
-    ],
+    "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
-      "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "sql": {"status": "works"},
+      "python": {"status": "works"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -580,9 +578,9 @@
       "komira-ai/komira#2373"
     ],
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "partial", "issues": ["komira-ai/komira#2373"]},
       "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2373"]},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -596,9 +594,9 @@
       "komira-ai/komira#2375"
     ],
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "partial", "issues": ["komira-ai/komira#2375"]},
       "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2375"]},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -607,10 +605,16 @@
     "slug": "flatten-nested-json-columns",
     "category": "Nested/JSON",
     "question": "How do I flatten nested JSON into columns?",
-    "status": "gap",
+    "status": "partial",
     "issues": [
-      "komira-ai/komira#2338"
-    ]
+      "komira-ai/komira#2515"
+    ],
+    "forms": {
+      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "python": {"status": "partial", "issues": ["komira-ai/komira#2515"]},
+      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+    }
   },
   {
     "rank": 46,
@@ -630,14 +634,11 @@
     "slug": "get-top-n-rows-per-group",
     "category": "Aggregate",
     "question": "How do I get the top N rows per group?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2377"
-    ],
+    "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
-      "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "sql": {"status": "works"},
+      "python": {"status": "partial", "issues": ["komira-ai/komira#2377"]},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -648,9 +649,9 @@
     "question": "How do I compute a running total per group?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -661,9 +662,9 @@
     "question": "How do I rank rows within a group?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -672,14 +673,11 @@
     "slug": "percent-of-group-total",
     "category": "Aggregate",
     "question": "How do I compute each row's percent of its group total?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2381"
-    ],
+    "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
-      "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "sql": {"status": "works"},
+      "python": {"status": "works"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -688,14 +686,11 @@
     "slug": "make-pivot-table",
     "category": "Aggregate",
     "question": "How do I make a pivot table?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2400"
-    ],
+    "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
-      "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "sql": {"status": "partial", "issues": ["komira-ai/komira#2606"]},
+      "python": {"status": "works"},
+      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2606"]},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -706,9 +701,9 @@
     "question": "How do I melt (unpivot) wide data to long?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -717,14 +712,11 @@
     "slug": "reshape-long-data-wide",
     "category": "Transform",
     "question": "How do I reshape long data to wide?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2400"
-    ],
+    "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
-      "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "sql": {"status": "partial", "issues": ["komira-ai/komira#2606"]},
+      "python": {"status": "works"},
+      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2606"]},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -733,14 +725,11 @@
     "slug": "cross-tabulate-two-columns",
     "category": "Transform",
     "question": "How do I cross-tabulate two columns?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2400"
-    ],
+    "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
-      "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "sql": {"status": "partial", "issues": ["komira-ai/komira#2606"]},
+      "python": {"status": "works"},
+      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2606"]},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -754,9 +743,9 @@
       "komira-ai/komira#2401"
     ],
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "partial", "issues": ["komira-ai/komira#2401"]},
       "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2401"]},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -765,14 +754,11 @@
     "slug": "detect-outliers",
     "category": "Clean",
     "question": "How do I detect outliers?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2367"
-    ],
+    "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
-      "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "sql": {"status": "works"},
+      "python": {"status": "works"},
+      "typescript": {"status": "partial"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -783,9 +769,9 @@
     "question": "How do I find (not drop) duplicate rows?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -796,9 +782,9 @@
     "question": "How do I standardize inconsistent category spellings?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -809,9 +795,9 @@
     "question": "How do I validate data: nulls, uniqueness, ranges?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -825,9 +811,9 @@
       "komira-ai/komira#2402"
     ],
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "partial", "issues": ["komira-ai/komira#2402"]},
       "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2402"]},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -838,9 +824,9 @@
     "question": "How do I bucket numeric values into bins?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -851,9 +837,9 @@
     "question": "How do I count the rows of a table?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -864,9 +850,9 @@
     "question": "How do I get the distinct values of a column?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -887,9 +873,9 @@
     "question": "How do I take the first or last N rows?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -900,9 +886,9 @@
     "question": "How do I reorder columns?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -913,9 +899,9 @@
     "question": "How do I turn a table into a list of dicts?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "no-tab", "reason": "a list of dicts is a value of the language that runs the statement (a Python list, a JavaScript array); a SQL statement returns rows to the SDK that runs it, and SQL text cannot make that SDK's values"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -926,9 +912,9 @@
     "question": "How do I loop over the rows of a table?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "no-tab", "reason": "SQL has no loop over rows: a statement returns its rows to the SDK that runs it, and the loop over them is code of that SDK's language"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -939,9 +925,9 @@
     "question": "How do I find rows in A that are not in B (anti-join)?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -952,9 +938,9 @@
     "question": "How do I compare two datasets and show the differences?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -965,9 +951,9 @@
     "question": "How do I cross join two tables?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -988,9 +974,9 @@
     "question": "How do I join on multiple columns?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -1001,9 +987,9 @@
     "question": "How do I join many tables in one query?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -1027,9 +1013,9 @@
     "question": "How do I compute a rolling average?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -1040,9 +1026,9 @@
     "question": "How do I compare each row with the previous row (lag, lead, change)?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -1061,14 +1047,11 @@
     "slug": "add-days-date-take-difference-dates",
     "category": "Time",
     "question": "How do I add days to a date or take the difference between dates?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2388"
-    ],
+    "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "partial"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -1100,13 +1083,10 @@
     "slug": "convert-unix-timestamp-datetime-back",
     "category": "Time",
     "question": "How do I convert a Unix timestamp to a datetime and back?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2344"
-    ],
+    "status": "works",
     "forms": {
       "sql": {"status": "not-shown", "reason": "no SQL example yet"},
-      "python": {"status": "partial"},
+      "python": {"status": "works"},
       "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
@@ -1152,31 +1132,49 @@
     "slug": "read-whole-table-postgres-mysql-sqlite",
     "category": "Databases",
     "question": "How do I read a whole table from Postgres, MySQL or SQLite?",
-    "status": "gap",
+    "status": "partial",
     "issues": [
       "komira-ai/komira#2334"
-    ]
+    ],
+    "forms": {
+      "sql": {"status": "no-tab", "reason": "komira's SQL has no function that reads a database table; the table is read by a reader of the SDK, which SQL text cannot call"},
+      "python": {"status": "partial"},
+      "typescript": {"status": "not-shown", "reason": "the database readers are Python only until the names of the other SDKs are approved (docs/design/database_source.md)"},
+      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+    }
   },
   {
     "rank": 87,
     "slug": "copy-table-database-another",
     "category": "Databases",
     "question": "How do I copy a table from one database to another?",
-    "status": "gap",
+    "status": "partial",
     "issues": [
       "komira-ai/komira#2334",
       "komira-ai/komira#2335"
-    ]
+    ],
+    "forms": {
+      "sql": {"status": "no-tab", "reason": "the task stores rows in a database, and komira's SQL writes to no database"},
+      "python": {"status": "partial"},
+      "typescript": {"status": "not-shown", "reason": "the database readers are Python only until the names of the other SDKs are approved (docs/design/database_source.md)"},
+      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+    }
   },
   {
     "rank": 88,
     "slug": "append-rows-existing-database-table",
     "category": "Databases",
     "question": "How do I append rows to an existing database table?",
-    "status": "gap",
+    "status": "partial",
     "issues": [
       "komira-ai/komira#2335"
-    ]
+    ],
+    "forms": {
+      "sql": {"status": "no-tab", "reason": "the task stores rows in a database, and komira's SQL writes to no database"},
+      "python": {"status": "partial"},
+      "typescript": {"status": "not-shown", "reason": "the database write is Python only until the names of the other SDKs are approved (docs/design/database_table_write.md)"},
+      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+    }
   },
   {
     "rank": 89,
@@ -1188,7 +1186,7 @@
       "komira-ai/komira#2335"
     ],
     "forms": {
-      "sql": {"status": "no-tab", "reason": "the task stores rows in a database, and komira's SQL writes to no database"},
+      "sql": {"status": "partial", "issues": ["komira-ai/komira#2335"]},
       "python": {"status": "partial"},
       "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
@@ -1216,20 +1214,29 @@
     "slug": "query-sqlite-file-sql",
     "category": "Databases",
     "question": "How do I query a SQLite file with SQL?",
-    "status": "gap",
-    "issues": [
-      "komira-ai/komira#2334"
-    ]
+    "status": "works",
+    "forms": {
+      "sql": {"status": "no-tab", "reason": "komira's SQL has no function that reads a SQLite file; the query is SQLite's own text, sent by read_sql_query, which SQL text cannot call"},
+      "python": {"status": "works"},
+      "typescript": {"status": "not-shown", "reason": "the database readers are Python only until the names of the other SDKs are approved (docs/design/database_source.md)"},
+      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+    }
   },
   {
     "rank": 92,
     "slug": "export-table-sqlite-duckdb-file",
     "category": "Databases",
     "question": "How do I export a table to a SQLite or DuckDB file?",
-    "status": "gap",
+    "status": "partial",
     "issues": [
       "komira-ai/komira#2335"
-    ]
+    ],
+    "forms": {
+      "sql": {"status": "no-tab", "reason": "the task stores rows in a database, and komira's SQL writes to no database"},
+      "python": {"status": "partial"},
+      "typescript": {"status": "not-shown", "reason": "the database write is Python only until the names of the other SDKs are approved (docs/design/database_table_write.md)"},
+      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+    }
   },
   {
     "rank": 93,
@@ -1284,9 +1291,9 @@
     "question": "How do I write a dataset partitioned by a column?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -1297,9 +1304,9 @@
     "question": "How do I read a partitioned dataset and skip partitions you do not need?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -1310,9 +1317,9 @@
     "question": "How do I convert a folder of CSV files to Parquet?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "partial", "issues": ["komira-ai/komira#2385"]},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -1321,14 +1328,11 @@
     "slug": "read-csv-odd-delimiter-no-header",
     "category": "Read",
     "question": "How do I read a CSV with an odd delimiter, no header or extra lines?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2365"
-    ],
+    "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
-      "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "sql": {"status": "works"},
+      "python": {"status": "works"},
+      "typescript": {"status": "partial"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   }

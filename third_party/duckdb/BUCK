@@ -22,16 +22,31 @@ _LICENSE_SIZE = 1072
 # Who may use the pinned DuckDB: the test-only packages of src/tests that
 # declare a sql_oracle, the Q6 phase probe's rule and the `tpch_sf1` rule of
 # src/tpch_answers (both run the benchmark's TPC-H staging, which starts this
-# binary), the `csv_oracle` of src/sdk_exec (DuckDB's answers to the read_csv
+# binary), the `csv_oracle` of src/sql_shell (DuckDB's answers to the read_csv
 # cases test_run_sql_csv holds run_sql to; test data only), and the fixtures of
 # the rule's own
 # tests in the `tests` cell. That cell exists only in komira's own checkout; a label naming it would fail to load in a
 # repository that uses komira as a cell, so it is named only when it exists.
+# `komira//src/db_source_postgres:`'s integration test runs this binary with
+# the postgres extension below against the server it starts, for DuckDB's
+# answers to the tables komira's Postgres reader reads (test data only).
 # `komira//src/iceberg_catalog:` loads the iceberg and avro extensions below
 # into a sql_oracle to read back the Iceberg tables that package writes, with
 # a reader that is not komira's. `komira//node:` writes the table of the SQL
 # conformance runner's fixture corpus as Parquet (node/tests/conformance).
-_USERS = ["komira//src/tests/...", "komira//src/bench_q6_phases:", "komira//src/sdk_exec:", "komira//src/tpch_answers:", "komira//src/iceberg_catalog:", "komira//node:"] + ([
+# `komira//python/tests:` writes DuckDB's answers to the string and window cases the
+# Python frames are held to (`strings_oracle`, `window_answers`; test data only), and
+# the tables and committed answers of its range-join and between frame tests
+# (python/tests/range_join).
+_USERS = [
+    "komira//node:",
+    "komira//python/tests:",
+    "komira//src/db_source_postgres:",
+    "komira//src/iceberg_catalog:",
+    "komira//src/sql_shell:",
+    "komira//src/tests/...",
+    "komira//src/tpch_answers:",
+] + ([
     "tests//functional/sql_oracle:",
     "tests//negative/sql_oracle:",
 ] if read_root_config("cells", "tests") else [])
@@ -67,6 +82,7 @@ conda_libs(
         "lib/libstdc++.so.6": ":" + pinned_kwargs("linux-x86_64", "libstdcxx")["name"],
     },
     unpacker = "komira//tools/build/toolchains:conda_unpack",
+    visibility = _USERS,
 )
 
 # sql_oracle's default `_duckdb`. Every action checks that the binary reports
@@ -99,7 +115,7 @@ pinned_file(
     url = "https://extensions.duckdb.org/v{}/linux_amd64/tpch.duckdb_extension.gz".format(_VERSION),
     sha256 = "51959cc795f6ea8c95cf8cc6cc4065358998ce959bf863e21ff1aa471c06bc41",
     size_bytes = 5649100,
-    visibility = ["komira//src/bench_q6_phases:", "komira//src/tpch_answers:"],
+    visibility = ["komira//src/sql_shell:", "komira//src/tpch_answers:"],
 )
 
 # The iceberg and avro extensions of this DuckDB release for linux amd64,
@@ -139,5 +155,49 @@ archive_files(
     exec_compatible_with = LINUX_X86_64,
     archive = ":avro.duckdb_extension.gz",
     files = ["avro.duckdb_extension"],
+    visibility = _USERS,
+)
+
+# The sqlite extension of this DuckDB release for linux amd64 (MIT licensed,
+# github.com/duckdb/duckdb-sqlite), gzip as the extension repository serves
+# it, test data only: a sql_oracle loads it (`extensions`) to read SQLite files
+# with a reader that is not komira's (`sqlite_scan`). The repository publishes
+# no checksum, so the sha256 is of the file as downloaded twice from its URL
+# (http and https).
+pinned_file(
+    name = "sqlite_scanner.duckdb_extension.gz",
+    url = "https://extensions.duckdb.org/v{}/linux_amd64/sqlite_scanner.duckdb_extension.gz".format(_VERSION),
+    sha256 = "edc79e292b069187f9dc95bfa735fbe578718e0b1df71d4f9ce2ca671b6dd51b",
+    size_bytes = 12289932,
+)
+
+archive_files(
+    name = "sqlite_scanner_extension",
+    exec_compatible_with = LINUX_X86_64,
+    archive = ":sqlite_scanner.duckdb_extension.gz",
+    files = ["sqlite_scanner.duckdb_extension"],
+    visibility = _USERS,
+)
+
+# The postgres extension of this DuckDB release for linux amd64 (MIT licensed,
+# github.com/duckdb/duckdb-postgres), gzip as the extension repository serves
+# it, test data only: //src/db_source_postgres:db_source_postgres_integration
+# loads it into this binary (`LOAD`) and ATTACHes the server that test
+# starts, to read with a reader that is not komira's. It links libpq and
+# OpenSSL in; beyond glibc it needs only :native_libs. The repository
+# publishes no checksum, so the sha256 is of the file as downloaded twice from
+# its URL (http and https); decompressed, it is 41769774 bytes.
+pinned_file(
+    name = "postgres_scanner.duckdb_extension.gz",
+    url = "https://extensions.duckdb.org/v{}/linux_amd64/postgres_scanner.duckdb_extension.gz".format(_VERSION),
+    sha256 = "f3720b2c67f770b1060f39d01c7b0127ef9135bc045e7f1dbb82de472664e544",
+    size_bytes = 14619589,
+)
+
+archive_files(
+    name = "postgres_scanner_extension",
+    exec_compatible_with = LINUX_X86_64,
+    archive = ":postgres_scanner.duckdb_extension.gz",
+    files = ["postgres_scanner.duckdb_extension"],
     visibility = _USERS,
 )

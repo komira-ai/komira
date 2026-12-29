@@ -1,7 +1,7 @@
 # lowering
 
 Lowering: a bound `LogicalPlan`, a `HostProfile` and the resolved inputs go in;
-the physical plan (`physical_plan`, IR version 21) and the `ParamTable`
+the physical plan (`physical_plan`, IR version 25) and the `ParamTable`
 its segments index come out. It is pure. `lower` opens no file, reads no clock
 and no environment variable and touches no global, so equal arguments give a
 `LoweredPlan` that renders byte-equal.
@@ -13,8 +13,8 @@ and no environment variable and touches no global, so equal arguments give a
 - `lowered_plan`: `LoweringInputs` (one `ScanFacts` per scan in scan
   pre-order: the footers' statistics and the columns every row group stores
   dictionary encoded, and for an Iceberg table scan the files the host planned
-  (`add_iceberg_scan`); and the plan's `UdfRef` list), `ParamTable` (`agg`, `sort`, `topn`, `window`, `batches`, and the
-  `UdfRef` list whole, as `udfs`), `LoweredPlan` and the eight refusal
+  (`add_iceberg_scan`); and the plan's `UdfRef` list), `ParamTable` (`agg`, `sort`, `topn`, `window`, `asof`, `batches`, and the
+  `UdfRef` list whole, as `udfs`), `LoweredPlan` and the refusal
   tokens.
 - `cut_walk`: the cutter. A scan opens a pipeline (`SOURCE_PARQUET`, whose
   spec lists the files when there are several; `SOURCE_BATCH` for an in-memory
@@ -28,7 +28,16 @@ and no environment variable and touches no global, so equal arguments give a
   newline-delimited JSON file, whose spec names the file and the schema it is
   read at: the scan's projection, in its order, at the types the plan was
   bound at, and its pushed filter, when it has one, an operator over every
-  key; the pushed filter and projection of the batch, CSV and Iceberg arms
+  key; `SOURCE_ARROW_IPC` for a scan of one local Arrow IPC file (the
+  `komira.arrow.ipc` binding, in each of its three codec spellings: the codec
+  is not in the spec, the file says how each batch is compressed), whose spec
+  names the file and the schema it is read at, cut as the JSON scan is;
+  `SOURCE_ORC` for a scan of one ORC file, cut the same way (a spec of the path
+  and the schema it is read at), and `SOURCE_AVRO` for a scan of one Avro
+  object container file (`read_avro`), cut the same way: the spec names the
+  file and the columns it delivers, the projection at the types the file's
+  header gives, and a pushed filter is an operator over every column; the
+  pushed filter and projection of the batch, CSV and Iceberg arms
   become operators, and so do those of
   a Parquet scan with Hive partition columns, over the files' columns followed
   by the partition columns). A step, a user function run once, opens one too
@@ -52,17 +61,31 @@ and no environment variable and touches no global, so equal arguments give a
   the union fuses onto or closes that pipeline. A join
   (`cut_join`: INNER, LEFT, RIGHT, FULL, SEMI, ANTI and CROSS) ends its build
   child in a `SINK_HASH_BUILD` segment and fuses an `OP_JOIN_PROBE` into the
-  probe child's pipeline, with an `E3` edge to the build segment. A window (`cut_window`, one node
+  probe child's pipeline, with an `E3` edge to the build segment. An as-of
+  join (`cut_asof`, `PLAN_ASOF_JOIN`) ends its right child in a
+  `SINK_COLLECT` segment of its own and its left child in a `SINK_ASOF_JOIN`
+  segment whose `sink_param_id` indexes `ParamTable.asof` (the row names the
+  right segment as `right_seg_id`, the key pairs, the ASOF columns and the
+  storage the walker reads them at, the direction and the tolerance), with an
+  `E3` edge to the right segment, and opens a pipeline that reads the node's
+  rows: the left columns, then the right ones made nullable. A window (`cut_window`, one node
   with every function of one `OVER` clause) ends its child in a
   `SINK_PARTITION_BY` segment whose `sink_param_id` indexes
   `ParamTable.window`, opens a pipeline that reads it, and marks that
-  pipeline as a sorted stream when the node has a key. The root is a `SINK_COLLECT`
+  pipeline as a sorted stream when the node has a key. A partition top-n
+  (`cut_partition_topn`, the optimizer's fusion of `rn <= K` over a
+  ROW_NUMBER or RANK window) ends its child in a `SINK_PARTITION_TOPN`
+  segment whose `sink_param_id` indexes `ParamTable.partition_topn`: per
+  partition, the rows numbered at most `k` (every row tied within `k` for
+  RANK), with the number appended when the node names its column; the
+  pipeline that reads it is a sorted stream when the node has a key, as a
+  window's is. The root is a `SINK_COLLECT`
   segment unless the top node is a breaker, which is then the result.
   `cut_walk` is the dispatch on the node's tag and the resolution of shared
   subplans around it (below); each arm is its own module (`cut_scan` and
-  its JSON arm `cut_scan_jsonl`, `cut_filter`, `cut_project`, `cut_limit`,
+  its JSON arm `cut_scan_jsonl`, Arrow IPC arm `cut_scan_arrow_ipc`, ORC arm `cut_scan_orc` and Avro arm `cut_scan_avro`, `cut_filter`, `cut_project`, `cut_limit`,
   `cut_aggregate`, `cut_distinct`, `cut_sort`, `cut_topn`, `cut_window`,
-  `cut_union`, `cut_join`,
+  `cut_partition_topn`, `cut_union`, `cut_join`, `cut_asof`,
   `cut_shared`), and `cut_state` holds
   what they share: the open pipeline, the cutter's segments and ParamTable,
   the shared subplans cut so far, and the close and reopen of a breaker. A new
@@ -73,10 +96,10 @@ and no environment variable and touches no global, so equal arguments give a
   producer runs: `sdk_exec.engine_plan.optimize_for_run` for `run_sql` and `run_plan`). The
   canonical subtree is the first node of that hash the walk reaches (a node
   before its children, a union's branches in order, and in a plan that holds
-  a reference a join's right child before its left, the producer's order; the
-  scan count is set for each child of the join, so the scans keep their
-  pre-order indices). One that holds an aggregation, a distinct, a sort, a
-  window, a limit or a join is cut once: it ends in a segment of its own, as
+  a reference a join's or an as-of join's right child before its left, the
+  producer's order; the scan count is set for each child, so the scans keep
+  their pre-order indices). One that holds an aggregation, a distinct, a
+  sort, a window, a limit, a join or an as-of join is cut once: it ends in a segment of its own, as
   a union branch does, and the canonical position and every reference read
   that segment over an `E3` edge (a union that holds two references names the
   segment twice in its `SOURCE_CONCAT`); the engine hands each reader the
@@ -101,7 +124,10 @@ and no environment variable and touches no global, so equal arguments give a
   `(SINK_HASH_BUILD, NONE, COLUMNAR)`, a join's build segment; it indexes no
   ParamTable row, so its `sink_param_id` is -1. `(SINK_PARTITION_BY, NONE,
   COLUMNAR)`, after the sort row, is a window's segment; it indexes
-  `ParamTable.window`.
+  `ParamTable.window`. `(SINK_PARTITION_TOPN, NONE, COLUMNAR)`, after it, is a
+  partition top-n's segment; it indexes `ParamTable.partition_topn`.
+  `(SINK_ASOF_JOIN, NONE, COLUMNAR)`, after the hash build row, is an as-of
+  join's segment; it indexes `ParamTable.asof`.
 - `udf_check`: what a user-function call is held to before it is cut (see
   User functions).
 - `render`: the deterministic text of a `LoweredPlan`.
@@ -126,6 +152,11 @@ index. Three shapes are cut, each into the IR's `UdfCallSpec`:
   call's result as column `__udf_apply:<i>` (`i` the column's position) for
   the `OP_PROJECT` to read in the call's place.
 
+Of these, the engine runs the projection column's `OP_UDF_APPLY` for the
+`SCALAR` and `MAP_BATCHES_COLUMN` kinds (`pipeline_exec.op_udf_apply`); a `ROW`
+function is refused when its UDFs are bound (`OPTIMIZED_UDF_KIND_UNSUPPORTED`),
+and no driver runs `OP_UDF_FRAME` or `SOURCE_UDF_STEP` yet.
+
 A shared subplan that holds a frame or a step is cut once, never again at
 each reference, so its calls run once.
 
@@ -144,7 +175,7 @@ outside its set is refused when the code runs, by its runtime
 Lowering refuses by name and never replaces what it cannot lower with another
 shape:
 
-- `LOWERING_UNCUTTABLE_NODE`, naming the node: a partition top-n,
+- `LOWERING_UNCUTTABLE_NODE`, naming the node: a
   view reference, cast to string or exchange node (the cutter has no
   arm for any of them, so an exchange is refused rather than elided on one
   host; a view reference is resolved before lowering, which has no view
@@ -154,7 +185,8 @@ shape:
   scale and timezone); a filter, projection or aggregation that carries a
   UDF of the registered kind (`has_udf`), an aggregate function that is a UDF
   (`AGG_UDF`); a limit with a negative
-  count or a negative offset, or a top-n with a negative count; a limit with
+  count or a negative offset, a top-n or a partition top-n with a negative
+  count; a limit with
   an offset that does not reach a sort (only a sort's output has an order to
   skip rows of); a limit over a sorted stream that is not one range of its
   sort (a filter stands between them, or the sort or a node between is a
@@ -162,8 +194,10 @@ shape:
   window with a partition or order key; see Order); a partial or final
   aggregation; an aggregation with a group top-k; a distinct over an explicit
   column list, over no column or over two columns of one name; a source other
-  than Parquet, in memory, CSV, JSON or an Iceberg table; a JSON scan whose
-  projection names a column its schema does not hold; a union with no branch, or with a branch whose
+  than Parquet, in memory, CSV, JSON, Arrow IPC, ORC, Avro or an Iceberg
+  table; a JSON, Arrow IPC, ORC or Avro scan whose projection names a column
+  its schema does not hold; an ORC scan bound with no column; a union with no
+  branch, or with a branch whose
   schema is not the union's (column count, and per column the name, Arrow
   type, decimal precision and scale and timezone; the concatenation reads
   every branch by position in the union's layout, so the producer casts and
@@ -171,13 +205,14 @@ shape:
 - `LOWERING_WINDOW_UNSERVED`, naming the reason, raised before the child of
   the window is walked: a descending list whose length is not the order keys';
   a partition or order key that is not a column of the child or whose type is
-  not INT64, INT32, FLOAT64, BOOL or STRING; an `NTILE` bucket count or an
+  not INT64, INT32, FLOAT64, DECIMAL128, BOOL or STRING (an order key may
+  also be a TIMESTAMP of any unit); an `NTILE` bucket count or an
   `NTH_VALUE` n that is not above 0; a `LAG`, `LEAD`, `FIRST_VALUE`,
-  `LAST_VALUE` or `NTH_VALUE` argument that is not an INT64, FLOAT64 or STRING
-  column; a `SUM`, `AVG`, `MIN` or `MAX` argument that is not an INT8,
+  `LAST_VALUE` or `NTH_VALUE` argument that is not an INT64, FLOAT64, STRING
+  or TIMESTAMP column; a `SUM`, `AVG`, `MIN` or `MAX` argument that is not an INT8,
   INT16, INT32, INT64 or FLOAT64 column; an argument that is not a column of the child; a `LAG` or
   `LEAD` default the column would change (a float over INT64, a string over a
-  number, anything but a string over STRING); a function the sink does not
+  number, anything but a string over STRING, anything over a TIMESTAMP); a function the sink does not
   compute; and, for a value function or aggregate, a frame SQL refuses (a
   start of `UNBOUNDED FOLLOWING`, an end of `UNBOUNDED PRECEDING`, a
   `FOLLOWING` start ending at `CURRENT ROW` or `PRECEDING`, a `CURRENT ROW`
@@ -188,7 +223,11 @@ shape:
   Every other `ROWS` or `RANGE` frame is served. The sink declares a `SUM`,
   `AVG`, `MIN` or `MAX` column nullable when its argument is, and a `SUM`,
   `AVG`, `MIN`, `MAX`, `FIRST_VALUE` or `LAST_VALUE` column nullable when
-  its frame need not hold the current row (and so can be empty).
+  its frame need not hold the current row (and so can be empty). A
+  partition top-n is refused with the same token, before its child is
+  walked, for a descending list whose length is not the sort keys', a
+  function other than `ROW_NUMBER` or `RANK`, and a partition or sort key the
+  window's check refuses.
 - `LOWERING_JOIN_UNSERVED`, naming the reason, raised before either child of
   the join is walked: a join type the plan IR does not define, a SEMI or ANTI
   join that builds its left side, a CROSS join that names a key, an equi-join
@@ -196,8 +235,18 @@ shape:
   residual predicate, the sort-merge algorithm hint, a build side the plan
   does not define, a key that is not a column of its side, a key pair whose
   types the probe does not compare (INT64 and INT32 in any pairing, FLOAT64
-  with FLOAT64, STRING with STRING), and a join whose output names one column
-  twice.
+  with FLOAT64, STRING with STRING, a DATE32 with a DATE32 or a naive
+  microsecond TIMESTAMP, and each other temporal type with itself, a zoned
+  TIMESTAMP only with the same zoning), and a join whose output names one
+  column twice.
+- `LOWERING_ASOF_UNSERVED`, naming the reason, raised before either child of
+  the as-of join is walked: a strategy the plan IR does not define, key lists
+  of different lengths, a key or ASOF column that is not a column of its
+  side, a key pair the walker does not compare (INT32, INT64 and FLOAT64 with
+  the same type, STRING or DICTIONARY with STRING or DICTIONARY), ASOF
+  columns of two types or of a type other than INT32, INT64, FLOAT64 and the
+  TIMESTAMP units, a tolerance of the other family than the ASOF column, and
+  an output that names one column twice.
 - `LOWERING_SINK_UNSERVED`, naming the triple or the key: a group key with a
   column of a type with no row (an 8- or 16-bit integer, a timestamp, a
   binary, ...), alone or beside served columns, or a segment whose triple has

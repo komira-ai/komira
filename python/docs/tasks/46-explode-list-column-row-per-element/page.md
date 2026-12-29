@@ -6,8 +6,6 @@ Select `unnest(list)` in SQL, or call `.explode(column)` on the pandas-shaped fr
 ```python
 from pathlib import Path
 
-import pyarrow.parquet as pq
-
 import komira
 
 Path("posts.csv").write_text("id,tags\n1,red;blue\n2,green\n3,blue;green;yellow\n")
@@ -22,12 +20,11 @@ with komira.Session() as s:
     )
     for row in s.sql(sql).to_arrow().to_pylist():
         print(row)
-    # The same lists as a column, kept in a Parquet file for the frame below.
-    lists = s.sql("SELECT id, string_split(tags, ';') AS tags FROM posts")
-    pq.write_table(lists.to_arrow(), "posts.parquet")
 
-# pandas-shaped: explode replaces the list column by its elements.
-df = komira.read_parquet("posts.parquet").explode("tags")
+# pandas-shaped: str.split makes the list column, and explode replaces it by
+# its elements.
+df = komira.read_csv("posts.csv")
+df = df.assign(tags=df["tags"].str.split(";")).explode("tags")
 print(df.sort_values(["id", "tags"]).materialize().to_arrow().to_pylist())
 ```
 
@@ -49,7 +46,7 @@ Output:
 - An empty or NULL list is where the two forms differ, and each follows its own model. SQL `unnest` follows DuckDB: such a row gives no row. `explode` follows pandas: such a row gives one row whose element is NULL (pandas shows it as NaN). `LazyFrame.explode` follows polars 1.44.2 and takes its `empty_as_null` and `keep_nulls`: by default both kinds of row give a NULL row, `empty_as_null=False` drops the empty list's row and `keep_nulls=False` the NULL list's. All of them lower to the same plan node, which carries the choice as two flags.
 - `unnest` is served as a whole SELECT item, with or without `AS name`; unaliased, the column is named `unnest(<argument>)` as in DuckDB. Two `unnest` items in one SELECT, `unnest` inside an expression or outside the SELECT list, and `unnest` beside an aggregate, `GROUP BY`, a window function or `*` are refused with a message saying so.
 - `explode` takes one column, by name. A list of columns is refused (explode them one after another), and so is a column that is not a list. The exploded column has the list's element type, where pandas gives an `object` column. `ignore_index` is accepted and changes nothing, since a komira frame has no index.
-- The list column here comes from SQL `string_split`, written to Parquet with pyarrow. List columns cannot be read from JSON yet (rank 45, komira-ai/komira#2338).
+- The list column here comes from SQL `string_split` and from `str.split` on the frame. A list column cannot be read from a file yet: Parquet is read flat, and JSON arrays are not read as lists.
 
 ## Related
 

@@ -1,0 +1,47 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
+
+# `mojo_binary(static = True)` (tools/build/mojo/static.bzl): what a static
+# program refuses. Every target here must fail; //tools/build/selftest:
+# analysis_refusals_static requires each one's message.
+
+# At the link's check (rt_entries): a program that uses the standard
+# library's tasks imports KGEN_CompilerRT_AsyncRT_Execute, which the static
+# runtime does not define. The build fails before the link, naming the entry
+# point and the file of Modular's source that defines it.
+mojo_binary(
+    name = "tasks",
+    srcs = ["tasks.mojo"],
+    static = True,
+)
+
+# At analysis: a closure that declares `dlopen`.
+mojo_library(
+    name = "opens_libz",
+    srcs = ["__init__.mojo"],
+    conda = False,
+    dlopen = ["libz.so.1"],
+    import_name = "static_opens_libz",
+)
+
+mojo_binary(
+    name = "dlopen",
+    srcs = ["hello.mojo"],
+    deps = [":opens_libz"],
+    static = True,
+)
+
+# At analysis: a C library in the closure (built for glibc only so far).
+mojo_binary(
+    name = "c_library",
+    srcs = ["hello.mojo"],
+    deps = ["komira//tools/build/examples/cshim:add"],
+    static = True,
+)
+
+# At analysis: a target configured for macOS.
+mojo_binary(
+    name = "macos",
+    srcs = ["hello.mojo"],
+    default_target_platform = "komira//tools/build/platforms:darwin-arm64",
+    static = True,
+)

@@ -1,0 +1,141 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# tierstore's tree lists and tree manifest as komira-ai/tierstore defines them,
+# read and written as pure bytes: the version 1 list (JSON Lines), the version 2
+# list (`TSTREE`), the L2 list (`TSL2TREE`, with its CRC-32C header check and
+# its pack roots), the version 1 tree manifest with `flatten`, and `ListImage`,
+# a version 2 list read in place. A tree is made of `tstr_codec`'s records. No
+# file, network or clock. See __init__.mojo.
+#
+# The welded tests (tests/fixtures/README.md names each fixture's origin in
+# komira-ai/tierstore and its SHA-256):
+# - test_flatten: the entries of a tree of manifests, depth first, each
+#   manifest fetched once; a fetch error, a manifest under another digest, and
+#   the depth and entry limits at their edge.
+# - test_l2_entry_refusals: every refusal of an L2 list's entries, by name,
+#   number and whole message.
+# - test_l2_fixtures: tierstore's L2 fixtures, byte for byte: written from the
+#   version 2 fixture, read field by field, the newer one read the same.
+# - test_l2_pack_refusals: every refusal of an L2 list's packs, keys, cells,
+#   ranges and extensions.
+# - test_l2_refusals: every refusal of an L2 list's header (CRC-32C included)
+#   and sections, of the tree id and of the projection.
+# - test_l2_write: `CellHasher` at every cell edge, the pack root, the pack
+#   flags, and sidecars of other trees.
+# - test_l2_write_refusals: every refusal of `sidecar_from_v2`.
+# - test_list_image: `ListImage` over the version 2 fixture: entries, modes,
+#   children, lookups, listings, paths and their refusals, spans per file.
+# - test_list_v1_encode: what the version 1 writer writes, escaping, order, and
+#   the entries a list gives `build_tree`.
+# - test_list_v1_fixtures: tierstore's version 1 fixtures read to their entries
+#   and written back byte for byte; keys and digests.
+# - test_list_v1_refusals: every refusal of the version 1 reader by name, line
+#   and whole message, each rule at its edge.
+# - test_list_v2_encode: what the version 2 writer lays out: implied
+#   directories, breadth-first order, names once, keys, merged ranges.
+# - test_list_v2_fixtures: tierstore's version 2 fixtures, byte for byte, and
+#   the tree they build equal to the version 1 list's.
+# - test_list_v2_open_refusals: every refusal of opening a version 2 list.
+# - test_list_v2_walk_leaf_refusals: the walk's refusals of names, files and
+#   links.
+# - test_list_v2_walk_refusals: the walk's refusals of the tree's shape and the
+#   caller's limits.
+# - test_manifest: tierstore's manifest fixture, and every refusal of the
+#   manifest reader by name and whole message.
+# - test_values: the value types are equal exactly when every field is, and
+#   write what their docs say.
+mojo_library(
+    name = "tstree_codec",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    # The full transitive closure of the Mojo libraries this package builds on.
+    deps = [
+        "//src/awslc:awslc",
+        "//src/crypto:crypto",
+        "//src/encoding:encoding",
+        "//src/hashing:hashing",
+        "//src/json:json",
+        "//src/tstr_codec:tstr_codec",
+    ],
+    # The fixture copies, staged at the paths the tests open.
+    test_data = {
+        "tests/test_l2_entry_refusals.mojo": [
+            "tests/fixtures/tree_list_l2.bin",
+            "tests/fixtures/tree_list_v1.jsonl",
+            "tests/fixtures/tree_list_v2.bin",
+        ],
+        "tests/test_l2_fixtures.mojo": [
+            "tests/fixtures/tree_list_l2.bin",
+            "tests/fixtures/tree_list_l2_newer.bin",
+            "tests/fixtures/tree_list_v2.bin",
+        ],
+        "tests/test_l2_pack_refusals.mojo": [
+            "tests/fixtures/tree_list_l2.bin",
+            "tests/fixtures/tree_list_l2_newer.bin",
+            "tests/fixtures/tree_list_v1.jsonl",
+            "tests/fixtures/tree_list_v2.bin",
+        ],
+        "tests/test_l2_refusals.mojo": [
+            "tests/fixtures/tree_list_l2.bin",
+            "tests/fixtures/tree_list_l2_newer.bin",
+            "tests/fixtures/tree_list_v1.jsonl",
+            "tests/fixtures/tree_list_v2.bin",
+        ],
+        "tests/test_l2_write_refusals.mojo": [
+            "tests/fixtures/tree_list_l2.bin",
+            "tests/fixtures/tree_list_v1.jsonl",
+            "tests/fixtures/tree_list_v2.bin",
+        ],
+        "tests/test_list_image.mojo": [
+            "tests/fixtures/tree_list_v1.jsonl",
+            "tests/fixtures/tree_list_v2.bin",
+            "tests/fixtures/tree_list_v2_newer.bin",
+        ],
+        "tests/test_list_v1_fixtures.mojo": [
+            "tests/fixtures/tree_list_v1.jsonl",
+            "tests/fixtures/tree_list_v1_newer.jsonl",
+            "tests/fixtures/tree_manifest_v1.json",
+        ],
+        "tests/test_list_v2_fixtures.mojo": [
+            "tests/fixtures/tree_list_l2.bin",
+            "tests/fixtures/tree_list_v1.jsonl",
+            "tests/fixtures/tree_list_v2.bin",
+            "tests/fixtures/tree_list_v2_newer.bin",
+            "tests/fixtures/tree_manifest_v1.json",
+        ],
+        "tests/test_list_v2_open_refusals.mojo": [
+            "tests/fixtures/tree_list_v1.jsonl",
+            "tests/fixtures/tree_list_v2.bin",
+        ],
+        "tests/test_list_v2_walk_leaf_refusals.mojo": [
+            "tests/fixtures/tree_list_v1.jsonl",
+            "tests/fixtures/tree_list_v2.bin",
+        ],
+        "tests/test_list_v2_walk_refusals.mojo": [
+            "tests/fixtures/tree_list_v2.bin",
+        ],
+        "tests/test_manifest.mojo": [
+            "tests/fixtures/tree_manifest_v1.json",
+        ],
+    },
+    test_srcs = [
+        "tests/test_flatten.mojo",
+        "tests/test_l2_entry_refusals.mojo",
+        "tests/test_l2_fixtures.mojo",
+        "tests/test_l2_pack_refusals.mojo",
+        "tests/test_l2_refusals.mojo",
+        "tests/test_l2_write.mojo",
+        "tests/test_l2_write_refusals.mojo",
+        "tests/test_list_image.mojo",
+        "tests/test_list_v1_encode.mojo",
+        "tests/test_list_v1_fixtures.mojo",
+        "tests/test_list_v1_refusals.mojo",
+        "tests/test_list_v2_encode.mojo",
+        "tests/test_list_v2_fixtures.mojo",
+        "tests/test_list_v2_open_refusals.mojo",
+        "tests/test_list_v2_walk_leaf_refusals.mojo",
+        "tests/test_list_v2_walk_refusals.mojo",
+        "tests/test_manifest.mojo",
+        "tests/test_values.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)

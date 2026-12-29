@@ -12,13 +12,18 @@
 #                                                   ColRef(__unnest), named by
 #                                                   its alias or `unnest(x)`
 #
+# `unnest(s)` over a STRUCT column is the other form, one column per field,
+# which the projection binder expands (`sql_bind_scope`); this module takes
+# every other `unnest(...)` SELECT item (`_has_list_unnest`).
+#
 # The other items bind over the input schema: the Unnest repeats every input
 # column, so they read the same columns above it. Refused by name, each with
 # its sentence below: unnest nested in an expression or used outside the
 # SELECT list (`sql_bind_call.UNNEST_NOT_A_SELECT_ITEM`), two unnest
-# items, an argument count other than one, an argument that is not a list,
-# `*` beside unnest, an ORDER BY expression no item produces, and unnest
-# beside an aggregate, GROUP BY or a window function (`sql_binder._bind_select`).
+# items (a STRUCT unnest beside a LIST one included), an argument count other
+# than one, an argument that is neither a list nor a STRUCT column, `*`
+# beside unnest, an ORDER BY expression no item produces, and unnest beside an
+# aggregate, GROUP BY or a window function (`sql_binder._bind_select`).
 # =============================================================================
 
 from arrow.arrow_types import ArrowType
@@ -28,7 +33,9 @@ from plan_ir.logical_plan import ExprArray, LogicalPlan
 from sql.sql_ast import SX_CALL, SX_COLUMN, SelectStmt, SqlExpr
 from sql.sql_bind_expr import _bind_scalar
 from sql.sql_bind_names import _duckdb_expr_text, _group_has
-from sql.sql_bind_scope import CteScope, _schema_has_col, BindScope
+from sql.sql_bind_scope import (
+    CteScope, _schema_has_col, BindScope, _is_struct_unnest_item,
+)
 from sql.sql_catalog import SqlCatalog
 
 
@@ -60,11 +67,20 @@ def _is_unnest_call(sx: SqlExpr) -> Bool:
     return sx.tag == SX_CALL and sx.text == "unnest"
 
 
-def _has_unnest(stmt: SelectStmt) -> Bool:
-    """True iff a SELECT item is, as a whole, a call of `unnest`."""
+def _has_list_unnest(
+    stmt: SelectStmt, schema: Schema, scope: BindScope
+) raises -> Bool:
+    """True iff a SELECT item is, as a whole, a call of `unnest` that is not
+    `unnest(s)` over a STRUCT column: the LIST form this module binds. The
+    STRUCT form, one column per field, is the projection binder's
+    (`sql_bind_scope._is_struct_unnest_item`)."""
     for i in range(len(stmt.select_items)):
         ref it = stmt.select_items[i]
-        if not it.is_star and _is_unnest_call(it.expr):
+        if (
+            not it.is_star
+            and _is_unnest_call(it.expr)
+            and not _is_struct_unnest_item(it.expr, schema, scope)
+        ):
             return True
     return False
 
@@ -120,7 +136,8 @@ def _bind_unnest_projection(
     var list_type = listed.output_schema.field_arrow_type(schema.num_columns())
     if list_type != ArrowType.LIST:
         raise Error(
-            "SQL bind error: unnest(...) takes a list, and the argument of `"
+            "SQL bind error: unnest(...) takes a list or a STRUCT column, and"
+            " the argument of `"
             + _duckdb_expr_text(call)
             + "` is "
             + String(list_type)

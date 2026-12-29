@@ -489,8 +489,8 @@ test "esbuild-bundle: run from the staged directory with an empty environment, t
 // ---- run-task-example -----------------------------------------------------------
 
 const task_flags = [_][2][]const u8{
-    .{ "--node", "node" },       .{ "--libs", "libs" }, .{ "--npm", "npm" },         .{ "--tsc", "modules" },
-    .{ "--out", "out.pass" },    .{ "--tree", "tree" }, .{ "--display", "node/docs/tasks" }, .{ "--install", "pkg.tgz" },
+    .{ "--node", "node" }, .{ "--libs", "libs" },                .{ "--npm", "npm" },         .{ "--tsc", "modules" },
+    .{ "--tree", "tree" }, .{ "--display", "node/docs/tasks" }, .{ "--install", "pkg.tgz" },
 };
 
 /// The required flags of run-task-example, without the one named `skip`, then `more`.
@@ -522,6 +522,14 @@ test "run-task-example: each missing flag is a usage refusal naming it, exit 2" 
         const want = try std.fmt.allocPrint(c.alloc(), "node_act: run-task-example needs --{s}\n", .{fl[0][2..]});
         try expectUsage(&c, try taskArgs(&c, fl[0][2..], &.{ "--task", "75-x" }), want);
     }
+}
+
+test "run-task-example: --out is optional: a run without it, or with it, goes on to read the task folder" {
+    var c = try newCtx("task_usage_out");
+    defer c.deinit();
+    try c.mkdir("tree/75-x");
+    try expectUsage(&c, try taskArgs(&c, "", &.{ "--task", "75-x" }), "node_act: cannot read tree/75-x/example.ts: FileNotFound\n");
+    try expectUsage(&c, try taskArgs(&c, "", &.{ "--out", "out.pass", "--task", "75-x" }), "node_act: cannot read tree/75-x/example.ts: FileNotFound\n");
 }
 
 test "run-task-example: exactly one of --task, --probe and --sql is given" {
@@ -561,7 +569,7 @@ test "run-task-example: a task folder without its program or its expected file i
     try expectUsage(&c, try taskArgs(&c, "", &.{ "--task", "75-x" }), "node_act: cannot read tree/75-x/expected_output.txt: FileNotFound\n");
     try expectUsage(&c, try taskArgs(&c, "", &.{ "--probe", "75-x/asof" }), "node_act: cannot read tree/75-x/probe_asof.ts: FileNotFound\n");
     try c.write("tree/75-x/probe_asof.ts", "throw new Error('x');\n", 0o644);
-    try expectUsage(&c, try taskArgs(&c, "", &.{ "--probe", "75-x/asof" }), "node_act: cannot read tree/75-x/probe_asof.error.txt: FileNotFound\n");
+    try expectUsage(&c, try taskArgs(&c, "", &.{ "--out", "out.pass", "--probe", "75-x/asof" }), "node_act: cannot read tree/75-x/probe_asof.error.txt: FileNotFound\n");
     try t.expect(!c.exists("out.pass"));
 }
 

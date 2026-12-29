@@ -798,10 +798,14 @@ def test_write_target_and_envelope(mut L: _Ledger) raises:
     _s(L, w, "WireWriteTarget.path", "out.parquet")
     _u(L, w, "WireWriteTarget.format", 2)
     _u(L, w, "WireWriteTarget.codec", 3)
+    _s(L, w, "WireWriteTarget.partition_by", "year")
+    _s(L, w, "WireWriteTarget.partition_by", "month")
     var wt = decode_proto[WireWriteTarget](w.copy())
-    assert_equal(wt.path, "out.parquet", "WireWriteTarget: wt.path")
+    assert_equal(wt._oneof0_case, 1, "WireWriteTarget: the path arm is the first arm")
+    assert_equal(wt.path.value(), "out.parquet", "WireWriteTarget: wt.path")
     assert_equal(wt.format.number(), 2, "WireWriteTarget: wt.format.number()")
     assert_equal(wt.codec.number(), 3, "WireWriteTarget: wt.codec.number()")
+    _strs(wt.partition_by, "year month", "WireWriteTarget.partition_by")
     _same(encode_proto(wt), w, "WireWriteTarget")
 
     var b = List[UInt8]()
@@ -820,7 +824,7 @@ def test_write_target_and_envelope(mut L: _Ledger) raises:
     var e = decode_proto[WirePlanEnvelope](b.copy())
     assert_equal(e.format_version, UInt32(3), "WirePlanEnvelope: e.format_version")
     assert_equal(_hash(e.plan.value()), 26, "WirePlanEnvelope: _hash(e.plan.value())")
-    assert_equal(e.write_target.value().path, "out.parquet", "WirePlanEnvelope: e.write_target.value().path")
+    assert_equal(e.write_target.value().path.value(), "out.parquet", "WirePlanEnvelope: e.write_target.value().path")
     assert_equal(len(e.udfs), 2, "WirePlanEnvelope: len(e.udfs)")
     assert_equal(e.udfs[0].kind.number(), 1, "WirePlanEnvelope: e.udfs[0].kind")
     assert_equal(e.udfs[1].kind.number(), 5, "WirePlanEnvelope: e.udfs[1].kind")
@@ -980,6 +984,7 @@ WirePlan.unnest 23
 WireWriteTarget.path 1
 WireWriteTarget.format 2
 WireWriteTarget.codec 3
+WireWriteTarget.partition_by 5
 WirePlanEnvelope.format_version 1
 WirePlanEnvelope.plan 2
 WirePlanEnvelope.write_target 3

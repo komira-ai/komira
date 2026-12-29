@@ -105,7 +105,7 @@ def _expect_raise_alias(var plan: LogicalPlan, name: String, want: String) raise
         _ = with_alias_impl(plan^, InMemoryRegistry(), 0, name)
     except e:
         raised = True
-        assert_true(String(e).find(want) != -1, String(e))
+        assert_true(want in String(e), String(e))
     assert_true(raised, "with_alias('" + name + "') raises")
 
 
@@ -164,7 +164,7 @@ def test_concat_schema_check() raises:
         concat_schema_check(_ab(), _schema(n1, t1))
     except e:
         raised = True
-        assert_true(String(e).find("1 column(s) and the first 2") != -1, String(e))
+        assert_true("1 column(s) and the first 2" in String(e), String(e))
     assert_true(raised, "a count mismatch raises")
     var n2: List[String] = ["x", "y"]
     var t2: List[ArrowType] = [ArrowType.INT64, ArrowType.INT64]
@@ -173,7 +173,7 @@ def test_concat_schema_check() raises:
         concat_schema_check(_ab(), _schema(n2, t2))
     except e:
         raised = True
-        assert_true(String(e).find("column 2 differs in TYPE") != -1, String(e))
+        assert_true("column 2 differs in TYPE" in String(e), String(e))
     assert_true(raised, "a type mismatch raises")
 
 
@@ -213,7 +213,7 @@ def test_drop_nulls_predicate() raises:
         _ = drop_nulls_predicate(_ab(), bad)
     except e:
         raised = True
-        assert_true(String(e).find("no column named `nope`") != -1, String(e))
+        assert_true("no column named `nope`" in String(e), String(e))
     assert_true(raised)
 
 
@@ -254,7 +254,7 @@ def test_rename_refusals() raises:
         _ = build_rename_plan(_scan_of(_ab()), unknown)
     except e:
         raised = True
-        assert_true(String(e).find("no column named `nope`") != -1, String(e))
+        assert_true("no column named `nope`" in String(e), String(e))
     assert_true(raised, "an unknown key raises")
     var dup = Dict[String, String]()
     dup["b"] = "a"
@@ -263,7 +263,7 @@ def test_rename_refusals() raises:
         _ = build_rename_plan(_scan_of(_ab()), dup)
     except e:
         raised = True
-        assert_true(String(e).find("column `a` would appear twice") != -1, String(e))
+        assert_true("column `a` would appear twice" in String(e), String(e))
     assert_true(raised, "a duplicate output raises")
 
 
@@ -302,7 +302,7 @@ def test_with_columns_refuses_a_duplicate_name() raises:
         _ = build_with_columns_plan(_scan_of(_ab()), d^)
     except e:
         raised = True
-        assert_true(String(e).find("output name 'x'") != -1, String(e))
+        assert_true("output name 'x'" in String(e), String(e))
     assert_true(raised)
 
 
@@ -327,7 +327,7 @@ def _join_raises(lk: List[String], rk: List[String], algo: String, want: String)
         _ = _join(lk, rk, algo)
     except e:
         raised = True
-        assert_true(String(e).find(want) != -1, String(e))
+        assert_true(want in String(e), String(e))
     assert_true(raised, "join raises: " + want)
 
 
@@ -385,8 +385,8 @@ def test_join_arg_shape() raises:
             )
         except e:
             raised = True
-            assert_true(String(e).find(wants[c]) != -1, String(e))
-            assert_true(String(e).find("DataFrame.left_join") != -1, String(e))
+            assert_true(wants[c] in String(e), String(e))
+            assert_true("DataFrame.left_join" in String(e), String(e))
         assert_true(raised, "shape case " + String(c) + " raises")
 
 

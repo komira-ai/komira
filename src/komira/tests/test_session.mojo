@@ -1,24 +1,31 @@
-"""komira's Session against libkomira itself: queries that answer.
+"""komira's frames against libkomira itself: queries that answer, and the
+engine a frame runs in.
 
-Each test writes its input with SQL's `COPY (...) TO` under the test's scratch
-directory, through a session, as a user's program can.
+Each test writes its input as CSV text under the test's scratch directory and
+turns it into Parquet with `scan_csv(...).sink_parquet(...)`, as a user's
+program can.
 
 What it holds:
-- one binding and one query print exactly the table the README shows, and the
-  Result's rows, columns and names are those of the answer;
-- a glob binds every file it matches; a CSV file is read through `read_csv` in
-  the SQL; binding a name again replaces it; two sessions share no table;
+- one frame query prints exactly its table, and the Result's rows, columns and
+  names are those of the answer;
+- a glob reads every file it matches; a CSV file is read by scan_csv; a frame
+  reads its files when it is collected, so a file written again between two
+  collects gives the new rows; two frames collected one after the other each
+  answer their own rows;
 - an answer of no rows prints its columns and `0 rows`, and one of more than
   20 rows prints the first 20 and names the rest;
 - the cells of each type print as their values, a NULL as `NULL`;
-- a session made with options runs queries, and an engine answers queries
-  after one of them was refused.
+- an engine made with options runs a frame's plan, and an engine answers a
+  plan after the library refused one.
 """
 
 from std.os import getenv, makedirs
 from std.testing import TestSuite, assert_equal, assert_true
 
-from komira import Session, files
+import komira
+from komira import LazyFrame, col, lit, scan_csv, scan_parquet
+from komira._run import run_frame
+from komira._session import Session
 from komira_error import KomiraError, Stage
 
 
@@ -31,20 +38,28 @@ def _scratch(name: String) raises -> String:
     return dir
 
 
-comptime _TRIPS = "SELECT 'Paris' AS city, 8.5 AS fare UNION ALL SELECT 'Lyon', 12.0 UNION ALL SELECT 'Lyon', 30.25"
+comptime _TRIPS = "city,fare\nParis,8.5\nLyon,12.0\nLyon,30.25\n"
 
 
-def _write_trips(mut session: Session, path: String) raises:
-    var wrote = session.sql("COPY (" + String(_TRIPS) + ") TO '" + path + "'")
-    assert_equal(wrote.num_rows(), 1)
+def _csv(dir: String, name: String, text: String) raises -> String:
+    var path = dir + "/" + name + ".csv"
+    with open(path, "w") as f:
+        f.write(text)
+    return path
 
 
-def test_one_binding_one_query_prints_the_table() raises:
+def _parquet(dir: String, name: String, text: String) raises -> String:
+    """Writes `text` to `<dir>/<name>.csv`, then its rows to
+    `<dir>/<name>.parquet` with sink_parquet, and returns the Parquet path."""
+    var path = dir + "/" + name + ".parquet"
+    scan_csv(_csv(dir, name, text)).sink_parquet(path)
+    return path
+
+
+def test_one_frame_query_prints_the_table() raises:
     var dir = _scratch("one")
-    var session = Session()
-    _write_trips(session, dir + "/trips.parquet")
-    session.add_sql_binding("trips", files(dir + "/trips.parquet"))
-    var result = session.sql("SELECT city, count(*) AS trips FROM trips GROUP BY city ORDER BY city")
+    var trips = scan_parquet(_parquet(dir, "trips", _TRIPS))
+    var result = trips.group_by("city").agg(komira.len().alias("trips")).sort("city").collect()
     assert_equal(
         String(result),
         String("+-------+-------+\n")
@@ -64,78 +79,74 @@ def test_one_binding_one_query_prints_the_table() raises:
     assert_equal(result.table().num_rows(), 2)
 
 
-def test_a_glob_binds_every_file() raises:
+def test_a_glob_reads_every_file() raises:
     var dir = _scratch("glob")
-    var session = Session()
-    _write_trips(session, dir + "/a.parquet")
-    _write_trips(session, dir + "/b.parquet")
-    session.add_sql_binding("trips", files(dir + "/*.parquet"))
-    var result = session.sql("SELECT count(*) AS n FROM trips")
+    _ = _parquet(dir, "a", _TRIPS)
+    _ = _parquet(dir, "b", _TRIPS)
+    var result = scan_parquet(dir + "/*.parquet").select(komira.len().alias("n")).collect()
     assert_equal(result.table().value_i64(0, 0), 6)
 
 
-def test_a_csv_file_is_read_through_read_csv() raises:
+def test_a_csv_file_is_read_by_scan_csv() raises:
     var dir = _scratch("csv")
-    var session = Session()
-    var wrote = session.sql("COPY (" + String(_TRIPS) + ") TO '" + dir + "/trips.csv'")
-    assert_equal(wrote.num_rows(), 1)
-    var result = session.sql("SELECT count(*) AS n FROM read_csv('" + dir + "/trips.csv') WHERE city = 'Lyon'")
+    var result = scan_csv(_csv(dir, "trips", _TRIPS)).filter(col("city") == "Lyon").select(komira.len().alias("n")).collect()
     assert_equal(result.table().value_i64(0, 0), 2)
 
 
-def test_binding_a_name_again_replaces_it() raises:
+def _rows(frame: LazyFrame) raises -> Int:
+    return Int(frame.select(komira.len().alias("n")).collect().table().value_i64(0, 0))
+
+
+def test_a_frame_reads_its_files_when_collected() raises:
     var dir = _scratch("again")
-    var session = Session()
-    _write_trips(session, dir + "/three.parquet")
-    _ = session.sql("COPY (SELECT 'Nice' AS city, 1.0 AS fare) TO '" + dir + "/one.parquet'")
-    session.add_sql_binding("trips", files(dir + "/three.parquet"))
-    assert_equal(session.sql("SELECT count(*) AS n FROM trips").table().value_i64(0, 0), 3)
-    session.add_sql_binding("trips", files(dir + "/one.parquet"))
-    assert_equal(session.sql("SELECT count(*) AS n FROM trips").table().value_i64(0, 0), 1)
+    var path = _parquet(dir, "trips", _TRIPS)
+    var trips = scan_parquet(path)
+    assert_equal(_rows(trips), 3)
+    scan_csv(_csv(dir, "one", "city,fare\nNice,1.0\n")).sink_parquet(path)
+    assert_equal(_rows(trips), 1)
 
 
-def _sql_refusal(mut session: Session, query: String) -> KomiraError:
-    try:
-        _ = session.sql(query)
-    except e:
-        return e^
-    return KomiraError(Stage.SETUP, "answered: " + query)
-
-
-def test_two_sessions_share_no_table() raises:
+def test_two_frames_collected_one_after_the_other() raises:
     var dir = _scratch("two")
-    var first = Session()
-    var second = Session()
-    _write_trips(first, dir + "/trips.parquet")
-    first.add_sql_binding("trips", files(dir + "/trips.parquet"))
-    assert_equal(first.sql("SELECT count(*) AS n FROM trips").table().value_i64(0, 0), 3)
-    var e = _sql_refusal(second, "SELECT count(*) AS n FROM trips")
-    assert_true(e.stage == Stage.BIND, String(e))
+    var three = scan_parquet(_parquet(dir, "three", _TRIPS))
+    var one = scan_parquet(_parquet(dir, "one", "city,fare\nNice,1.0\n"))
+    assert_equal(_rows(three), 3)
+    assert_equal(_rows(one), 1)
+    assert_equal(_rows(three), 3)
+    assert_equal(one.collect().table().value_str(0, 0), "Nice")
 
 
 def test_an_answer_of_no_rows_prints_its_columns() raises:
-    var session = Session()
+    var dir = _scratch("none")
+    var trips = scan_parquet(_parquet(dir, "trips", _TRIPS))
     assert_equal(
-        String(session.sql("SELECT 'a' AS city WHERE 1 = 0")),
+        String(trips.filter(col("fare") < 0.0).select("city").collect()),
         String("+------+\n| city |\n| str  |\n+------+\n+------+\n0 rows"),
     )
 
 
 def test_more_than_twenty_rows_print_twenty() raises:
-    var session = Session()
-    var query = String("SELECT 0 AS n")
-    for i in range(1, 25):
-        query += " UNION ALL SELECT " + String(i)
-    var text = String(session.sql("SELECT n FROM (" + query + ") ORDER BY n"))
-    assert_true(text.endswith("|  19 |\n+-----+\n25 rows (showing 20, ... 5 more rows)"), text)
+    var dir = _scratch("many")
+    var text = String("n\n")
+    for i in range(25):
+        text += String(24 - i) + "\n"
+    var result = scan_parquet(_parquet(dir, "n", text)).sort("n").collect()
+    var printed = String(result)
+    assert_true(printed.endswith("|  19 |\n+-----+\n25 rows (showing 20, ... 5 more rows)"), printed)
 
 
 def test_each_type_prints_its_values() raises:
-    var session = Session()
-    var result = session.sql(
-        "SELECT CAST(7 AS INTEGER) AS i, CAST(8 AS BIGINT) AS l, CAST(1.5 AS REAL) AS r, CAST(2.25 AS DOUBLE) AS d,"
-        + " true AS b, 'x' AS s, CASE WHEN 1 = 0 THEN CAST(1 AS BIGINT) END AS z"
-    )
+    var dir = _scratch("types")
+    var row = scan_parquet(_parquet(dir, "row", "i,l,r,d,s\n7,8,1.5,2.25,x\n"))
+    var result = row.select(
+        col("i").cast("int32"),
+        col("l"),
+        col("r").cast("float32"),
+        col("d"),
+        lit(True).alias("b"),
+        col("s"),
+        col("s").cast("int64", strict=False).alias("z"),
+    ).collect()
     assert_equal(
         String(result),
         String("+-----+-----+-----+------+------+-----+------+\n")
@@ -147,23 +158,36 @@ def test_each_type_prints_its_values() raises:
         + "1 rows",
     )
     assert_equal(
-        String(session.sql("SELECT false AS b")),
+        String(row.with_columns(lit(False).alias("b")).select("b").collect()),
         String("+-------+\n| b     |\n| bool  |\n+-------+\n| false |\n+-------+\n1 rows"),
     )
 
 
-def test_a_session_with_options_runs_queries() raises:
+def test_a_session_with_options_runs_a_plan() raises:
+    var dir = _scratch("options")
+    var frame = scan_csv(_csv(dir, "n", "n\n41\n")).select(col("n") + 1)
     var session = Session(threads=2, memory_limit=1 << 30)
-    assert_equal(session.sql("SELECT 41 + 1 AS n").table().value_i64(0, 0), 42)
+    assert_equal(run_frame(session._lib, session._ctx, frame._scan, frame._verbs).table().value_i64(0, 0), 42)
     var only_threads = Session(threads=1)
-    assert_equal(only_threads.sql("SELECT 1 AS n").num_rows(), 1)
+    assert_equal(run_frame(only_threads._lib, only_threads._ctx, frame._scan, frame._verbs).num_rows(), 1)
+
+
+def _run_refusal(session: Session, frame: LazyFrame) -> KomiraError:
+    try:
+        _ = run_frame(session._lib, session._ctx, frame._scan, frame._verbs)
+    except e:
+        return e^
+    return KomiraError(Stage.SETUP, "answered")
 
 
 def test_a_session_answers_after_a_refusal() raises:
+    var dir = _scratch("after")
     var session = Session()
-    var e = _sql_refusal(session, "SELEC 1")
-    assert_true(e.stage == Stage.PARSE, String(e))
-    assert_equal(session.sql("SELECT CAST(2 AS BIGINT) AS n").table().value_i64(0, 0), 2)
+    var e = _run_refusal(session, scan_parquet(dir + "/absent.parquet"))
+    assert_true(e.stage == Stage.BIND, String(e))
+    assert_equal(e.status.value(), -3)
+    var frame = scan_csv(_csv(dir, "n", "n\n2\n"))
+    assert_equal(run_frame(session._lib, session._ctx, frame._scan, frame._verbs).table().value_i64(0, 0), 2)
 
 
 def main() raises:

@@ -129,7 +129,7 @@ def test_select_as_aggregate() raises:
     var lit_rooted = ExprArray()
     lit_rooted.append(Expr.agg_fn(AGG_SUM, _lit()))
     assert_false(Bool(select_as_aggregate(lit_rooted, _schema(), why)))
-    assert_true(why.find("LEFTMOST") != -1, "the naming refusal: " + why)
+    assert_true("LEFTMOST" in why, "the naming refusal: " + why)
 
 
 def test_bind_agg_operands_every_slot() raises:
@@ -179,7 +179,7 @@ def test_broadcast_names_each_window() raises:
     unnamed.append(_c("s"))
     unnamed.append(Expr.agg_fn(AGG_SUM, _lit()))
     assert_false(Bool(broadcast_aggregates(unnamed, False, why)))
-    assert_true(why.find("LEFTMOST") != -1, why)
+    assert_true("LEFTMOST" in why, why)
 
 
 # ---- the hidden windows -----------------------------------------------------
@@ -201,7 +201,7 @@ def test_unserved_window_operands() raises:
         _refuse_unserved_window_operands(bad, _schema())
     except e:
         raised = True
-        assert_true(String(e).find("column `s` beside the frame's columns") != -1, String(e))
+        assert_true("column `s` beside the frame's columns" in String(e), String(e))
     assert_true(raised, "a STRING operand is refused")
 
 
@@ -283,7 +283,7 @@ def test_filter_over_aggregates_refuses_int8() raises:
         _ = filter_over_aggregates(pred^, _scan())
     except e:
         raised = True
-        assert_true(String(e).find("a filter comparing the int8 column `i8`") != -1, String(e))
+        assert_true("a filter comparing the int8 column `i8`" in String(e), String(e))
     assert_true(raised)
 
 

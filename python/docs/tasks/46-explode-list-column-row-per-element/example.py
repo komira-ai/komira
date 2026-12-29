@@ -1,7 +1,5 @@
 from pathlib import Path
 
-import pyarrow.parquet as pq
-
 import komira
 
 Path("posts.csv").write_text("id,tags\n1,red;blue\n2,green\n3,blue;green;yellow\n")
@@ -16,10 +14,9 @@ with komira.Session() as s:
     )
     for row in s.sql(sql).to_arrow().to_pylist():
         print(row)
-    # The same lists as a column, kept in a Parquet file for the frame below.
-    lists = s.sql("SELECT id, string_split(tags, ';') AS tags FROM posts")
-    pq.write_table(lists.to_arrow(), "posts.parquet")
 
-# pandas-shaped: explode replaces the list column by its elements.
-df = komira.read_parquet("posts.parquet").explode("tags")
+# pandas-shaped: str.split makes the list column, and explode replaces it by
+# its elements.
+df = komira.read_csv("posts.csv")
+df = df.assign(tags=df["tags"].str.split(";")).explode("tags")
 print(df.sort_values(["id", "tags"]).materialize().to_arrow().to_pylist())

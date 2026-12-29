@@ -7,8 +7,15 @@ written by one program, in any language, and executed by another. A decoded
 plan renders to the same text as the original, so its structural hash is the
 same; `plan_round_trip` does both directions in one call.
 `plan_to_bytes_with_write_target` adds a destination (`COPY <plan> TO
-<target>`) and declares format version 5; a plain plan declares version 4,
-and `plan_wire_supported_versions` is the set this build reads.
+<target>`) and declares format version 5, or 7 when the destination carries
+partition columns; a plan whose scan carries a credential name declares version
+6 (see "A scan's credential"); a plain plan declares version 4, and
+`plan_wire_supported_versions` is the set this build reads, `{4, 5, 6, 7, 8}`.
+`plan_to_bytes_with_database_target` writes the rows into a SQLite table
+instead (`DatabaseTableTarget`: an absolute database file, a table name and one
+of the four `DATABASE_WRITE_*` modes) and declares version 8, whether or not a
+scan carries a credential. A reader that speaks only `{4, 5, 6, 7}` refuses a
+version-8 envelope by version, so it cannot run the query and write no row.
 `schema_to_bytes` and `binding_to_bytes` let a frontend in another language
 write the schema of a Parquet scan or a whole scan binding without computing
 the engine's codes itself; `parquet_source_to_bytes` gives it the whole
@@ -17,13 +24,16 @@ directory (its sorted files, schema and Hive partition columns).
 
 Decoding treats the bytes as untrusted. Before parsing, `plan_wire_admit`
 refuses a message over `PLAN_WIRE_MAX_BYTES` (16 MiB), a version this build
-does not read, a write target under a version that predates it, and a plan
-deeper than `PLAN_WIRE_MAX_DEPTH` (64) or larger than `PLAN_WIRE_MAX_NODES`.
-After parsing, `plan_wire_check_values` refuses values the engine cannot
+does not read, a write target under a version that predates it (a file
+target under 5, and, once decoded, partition columns under 7 and a database
+target under 8), and a plan deeper than `PLAN_WIRE_MAX_DEPTH` (64) or larger
+than `PLAN_WIRE_MAX_NODES`.
+After parsing, a scan's access under a version below 6 is refused
+(`PLAN_WIRE_ACCESS_VERSION_UNDERSTATED`) and `plan_wire_check_values` refuses values the engine cannot
 execute, such as a column name the input schema does not have, a positional
 column reference, a negative count or empty sort keys. Encoding refuses what
 the format cannot carry rather than dropping it: an in-memory source, a
-Hive-partitioned or non-local Parquet scan, an undescribable user-defined
+lazy Hive directory scan, a non-local Parquet scan that names no bound source, an undescribable user-defined
 function and the other shapes the codec's ledger lists. Every refusal is an
 error whose text starts with one of the exported `PLAN_WIRE_*` or
 `OPTIMIZED_UDF_*` or `OPTIMIZED_*` names.
@@ -125,6 +135,139 @@ var truncated: List[UInt8] = [0x0A, 0x7F, 0x00]
 assert_true(decode_error(truncated^) != "decoded")
 ```
 
+A plan can write its rows into a SQLite table. The envelope declares version 8,
+`plan_envelope_from_bytes` returns the table in `database_target` (and leaves
+`write_target` unset), `plan_from_bytes` refuses it by name because a plan
+alone would write nothing, and a target the decoder would refuse (a relative
+database file, an empty table name, a mode that is not one of the four) is
+refused when it is encoded:
+
+<!-- mojo-hidden
+from std.testing import assert_true
+from arrow.schema import Field
+from arrow.arrow_types import ArrowType
+from arrow.schema import Schema, SchemaBuilder
+from plan_ir.logical_plan import LogicalPlan
+from scan_source.parquet_source import ParquetSource
+from scan_source.source_variant import SourceVariant
+
+def orders_schema() raises -> Schema:
+    var sb = SchemaBuilder()
+    sb.add_field(Field("id", ArrowType.INT64, False))
+    return sb.build()
+
+def orders_plan() raises -> LogicalPlan:
+    return LogicalPlan.scan_from_source(
+        SourceVariant(ParquetSource("orders.parquet", orders_schema())), orders_schema()
+    )
+-->
+```mojo
+from plan_wire import (
+    DATABASE_WRITE_APPEND_OR_CREATE,
+    PLAN_WIRE_DATABASE_PATH_RELATIVE,
+    PLAN_WIRE_WRITE_TARGET_DROPPED,
+    DatabaseTableTarget,
+    plan_envelope_from_bytes,
+    plan_from_bytes,
+    plan_to_bytes_with_database_target,
+)
+
+var target = DatabaseTableTarget("/data/app.db", "orders", DATABASE_WRITE_APPEND_OR_CREATE)
+var wire = plan_to_bytes_with_database_target(orders_plan(), target.copy())
+assert_true(wire[1] == 8)  # format_version
+
+var decoded = plan_envelope_from_bytes(wire.copy())
+assert_true(not decoded.write_target)
+assert_true(decoded.database_target.value().describe() == "sqlite:/data/app.db table=orders")
+
+var dropped = String("")
+try:
+    _ = plan_from_bytes(wire^)
+except e:
+    dropped = String(e)
+assert_true(PLAN_WIRE_WRITE_TARGET_DROPPED in dropped)
+
+var relative = String("")
+try:
+    _ = plan_to_bytes_with_database_target(orders_plan(), DatabaseTableTarget("app.db", "orders", 1))
+except e:
+    relative = String(e)
+assert_true(PLAN_WIRE_DATABASE_PATH_RELATIVE in relative)
+```
+
+## Versions and partitioned writes
+
+A format version is the least a reader must understand to run the envelope
+without losing anything it asks for. Adding a field does not change the
+version when a reader that skips the field still does what the producer asked;
+it does when skipping the field changes what is done and nothing says so. A
+write target is the first case of the second kind: a reader that skipped
+`write_target` would return rows and write nothing, so a write envelope
+declares 5.
+
+`WireWriteTarget.partition_by` (field 5) is of the second kind too. A reader
+that skipped it would write one file at the path where the producer asked for a
+Hive-partitioned directory, and report success. Version 6 is taken (a scan with
+a credential name, see "A scan's credential"), and a reader of `{4, 5, 6}` does
+not know field 5, so a write with partition columns takes version 7. So:
+
+- a plain plan declares 4, a write to one file 5, a plan whose scan carries a
+  credential name 6, and a write with partition columns 7, with or without such
+  a scan (the highest floor the envelope needs); the encoder derives the number
+  from the envelope's contents;
+- a write to a SQLite table (the database arm, field 14) declares 8, the next
+  number, and carries no partition columns
+  (`PLAN_WIRE_DATABASE_FORMAT_NOT_ALLOWED` when it does);
+- a reader of `{4, 5, 6}` refuses a version-7 envelope by name
+  (`PLAN_WIRE_VERSION_MISMATCH`) before it parses the plan;
+- this build refuses partition columns declared under 4, 5 or 6
+  (`PLAN_WIRE_WRITE_TARGET_VERSION_UNDERSTATED`), and reads every version-5
+  envelope as before: a write target without field 5 is one file;
+- each partition column must name a column of the plan's output exactly as
+  the output spells it (`PLAN_WIRE_PARTITION_COLUMN_MISSING`); a name given
+  twice, a list that names every output column and partition columns with
+  JSON are `PLAN_WIRE_UNSUPPORTED_WRITE_TARGET`. The encoder runs the same
+  checks, so a producer learns of them before it sends the bytes.
+
+`sdk_exec.engine_plan.run_plan_write` writes such a target as SQL's
+`COPY ... TO '<dir>' (PARTITION_BY (...))` writes it.
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from arrow.arrow_types import ArrowType
+from arrow.schema import Field, SchemaBuilder
+from arrow.write_target import WCOMP_SNAPPY, WFMT_PARQUET, WriteTarget
+from plan_ir.logical_plan import LogicalPlan
+from scan_source.parquet_source import ParquetSource
+from scan_source.source_variant import SourceVariant
+from plan_wire import (
+    PLAN_WIRE_PARTITION_COLUMN_MISSING,
+    plan_envelope_from_bytes,
+    plan_to_bytes_with_write_target,
+    plan_wire_envelope_prescan,
+)
+
+var sb = SchemaBuilder()
+sb.add_field(Field("id", ArrowType.INT64, False))
+sb.add_field(Field("year", ArrowType.INT64, False))
+var schema = sb.build()
+var source = SourceVariant(ParquetSource("sales.parquet", schema.copy()))
+var scan = LogicalPlan.scan_from_source(source^, schema^)
+
+var by_year = WriteTarget("out", WFMT_PARQUET, WCOMP_SNAPPY, [String("year")])
+var wire = plan_to_bytes_with_write_target(scan, by_year)
+assert_equal(Int(plan_wire_envelope_prescan(wire).version), 7)
+var back = plan_envelope_from_bytes(wire^)
+assert_equal(back.write_target.value().partition_by[0], "year")
+
+var refused = String("")
+try:
+    _ = plan_to_bytes_with_write_target(scan, WriteTarget("out", WFMT_PARQUET, WCOMP_SNAPPY, [String("day")]))
+except e:
+    refused = String(e)
+assert_true(refused.startswith(PLAN_WIRE_PARTITION_COLUMN_MISSING + ": "))
+```
+
 `parquet_source_to_bytes` writes a whole source, the way a frontend in
 another language takes the files a glob or a directory resolved to: its paths,
 the files' schema, and the Hive partition columns with one value row per
@@ -159,6 +302,131 @@ assert_equal(source.partition_cols[0].name, "year")
 assert_equal(source.partition_values[1].values[0], "2027")
 ```
 
+## A scan's credential
+
+A database scan names the credential its session sealed: `ScanBinding.credential`
+is that name (empty for a source that needs none), and on the wire it is
+`WireScanBinding.access.credential`, never a value. A reader that skipped the
+field would read the source with no login, so an envelope whose plan holds a
+scan with an access declares version 6 (`PLAN_WIRE_ACCESS_MIN_VERSION`; a write
+over such a plan declares 6 too, the highest floor it needs, or 7 when the write
+has partition columns), and a reader of
+`{4, 5}` refuses it by `PLAN_WIRE_VERSION_MISMATCH` before parsing. A plan with
+no access still declares 4 or 5. Because the field is inside the tree, this
+build checks the floor after parsing: an access under a lower declared version
+is refused (`PLAN_WIRE_ACCESS_VERSION_UNDERSTATED`), and declaring 6 with no
+access is accepted. A decoder also refuses an access with an empty credential, a
+name that is not 1 to 128 bytes of `[A-Za-z0-9_.-]`, and a scan binding that sets
+`endpoint`, `region`, `addressing` or `signing_service`; `scan_params_from_bytes`
+refuses an access as it does the other fields a kind computes. The credential
+name is part of the binding's identity (`identity_hash`, `render`) only when it
+is not empty, so two users of one location never share a cached plan and every
+binding without one keeps its id. An optimized plan carries no credential
+(`OPTIMIZED_FIELD_UNSUPPORTED` on encode and on decode): its header declares no
+credential need.
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from arrow.arrow_types import ArrowType
+from arrow.schema import Field, SchemaBuilder
+from plan_ir.logical_plan import LogicalPlan
+from scan_source.pushdown_gate import PushdownGate
+from scan_source.scan_binding import ScanBinding, scan_kind_id
+from scan_source.scan_params import ScanParams
+from scan_source.source_variant import SOURCE_VARIANT_BINDING, SourceVariant
+from plan_wire import (
+    PLAN_WIRE_ACCESS_MIN_VERSION,
+    PLAN_WIRE_FORMAT_VERSION,
+    plan_from_bytes,
+    plan_to_bytes,
+    plan_wire_envelope_prescan,
+)
+
+def table_scan(credential: String) raises -> LogicalPlan:
+    var sb = SchemaBuilder()
+    sb.add_field(Field("id", ArrowType.INT64, True))
+    var binding = ScanBinding(
+        kind_id=scan_kind_id("komira.postgres.table"),
+        kind_name="komira.postgres.table",
+        name="postgres://db.example.test:5432/app table=public.t",
+        params=ScanParams(),
+        schema=sb.build(),
+        fingerprint=UInt64(1),
+        structural_id=UInt64(1),
+        gate=PushdownGate.reject_all(),
+        credential=credential.copy(),
+    )
+    var schema = SchemaBuilder()
+    schema.add_field(Field("id", ArrowType.INT64, True))
+    return LogicalPlan.scan_from_source(
+        SourceVariant(tag=SOURCE_VARIANT_BINDING, binding=binding^), schema.build()
+    )
+
+var open_scan = plan_to_bytes(table_scan(""))
+var login_scan = plan_to_bytes(table_scan("uri.0123456789abcdef"))
+assert_equal(plan_wire_envelope_prescan(open_scan).version, PLAN_WIRE_FORMAT_VERSION)
+assert_equal(plan_wire_envelope_prescan(login_scan).version, PLAN_WIRE_ACCESS_MIN_VERSION)
+var back = plan_from_bytes(login_scan^)
+assert_equal(back.scan_data_ref().source.binding_ref().credential, "uri.0123456789abcdef")
+assert_equal(back.scan_data_ref().source.binding_ref().render(),
+    "komira.postgres.table(postgres://db.example.test:5432/app table=public.t)"
+    " credential=uri.0123456789abcdef")
+```
+
+## A scan of a bound source
+
+A Parquet scan of a source bound on a session (`ParquetSource.bound_source`,
+what a table of `komira_bind_source` is) is carried by the binding's name, in
+`WireParquetSource.bound_source` (field 12), with its object keys, schema and
+partition columns; the store, bucket, endpoint and credential are not written,
+and `fs_is_local` is false. The reader resolves the name against the table its
+caller gives, `PlanBoundSources`, found without regard to case: the scan reads
+the store and bucket the name is bound to there.
+`plan_envelope_from_bytes(bytes, bound)` and `plan_from_bytes(bytes, bound)`
+take the table; without one, and in the OPTIMIZED context (which a job manager
+reads), no name is bound, so a bound scan is refused by name with
+`BIND_NAME_UNBOUND`, and `optimized_plan_to_bytes` refuses it on the
+producer's machine. Bytes that name a bound source and claim the local file
+system are `PLAN_WIRE_MALFORMED`. A lazy Hive directory scan is still
+`PLAN_WIRE_UNSUPPORTED_HIVE_PARQUET` with or without a name; an eager Hive
+source (the files, partition columns and values `parquet_source_to_bytes`
+writes) is carried as before.
+
+**The version rule.** The field is optional and written only when set, so the
+bytes of every plan without a bound scan are unchanged, and the format version
+stays 4 (5 with a write target). A reader that predates the field skips it,
+sees `fs_is_local` false and refuses the scan with
+`PLAN_WIRE_UNSUPPORTED_REMOTE_FS`, never reading the keys as local files.
+
+```mojo
+from arrow.arrow_types import ArrowType
+from arrow.schema import Field, SchemaBuilder
+from plan_expr.fs_descriptor_pod import FS_SCHEME_S3, FsDescriptorPod
+from plan_ir.logical_plan import LogicalPlan
+from plan_wire import PlanBoundSources, plan_from_bytes, plan_to_bytes
+from scan_source.parquet_source import ParquetSource
+from scan_source.source_variant import SourceVariant
+from std.testing import assert_equal, assert_true
+
+var data = SchemaBuilder()
+data.add_field(Field("id", ArrowType.INT64, False))
+var lake = FsDescriptorPod.cloud(FS_SCHEME_S3, String("lake"), 0)
+var source = ParquetSource(String("t/a.parquet"), data.build()).with_fs_descriptor(lake)
+source.bound_source = String("trips")
+var schema = source.schema_cached.copy()
+var bytes = plan_to_bytes(LogicalPlan.scan_from_source(SourceVariant(source^), schema^))
+var bound = PlanBoundSources()
+bound.add(String("trips"), lake)
+var plan = plan_from_bytes(bytes.copy(), bound)
+assert_equal(plan.scan_data_ref().source._parquet.value().fs_descriptor.bucket, "lake")
+var refused = String()
+try:
+    _ = plan_from_bytes(bytes^)
+except e:
+    refused = String(e)
+assert_true(refused.startswith("BIND_NAME_UNBOUND: no source is bound to 'trips'"))
+```
+
 ## User code: `UdfRef` and the UDF arms
 
 A plan calls user functions by index into a list that travels beside it
@@ -172,7 +440,8 @@ aggregate), `PLAN_MAP_BATCHES` over a child, and `PLAN_STEP` as a source.
 A RAW plan carries the list in its envelope: `plan_to_bytes_with_udfs`
 writes it, and `plan_envelope_from_bytes` returns it beside the plan
 (`plan_from_bytes` refuses such an envelope, `PLAN_WIRE_UDFS_DROPPED`, since
-a `LogicalPlan` cannot carry the list). An optimized plan carries the list in
+a `LogicalPlan` cannot carry the list; libkomira's plan door uses
+`plan_envelope_from_bytes` and runs the list). An optimized plan carries the list in
 its declared needs; `optimized_plan_from_bytes` decodes a bare `WirePlan`
 against it in the OPTIMIZED context, which also refuses the named UDF forms
 (`OPTIMIZED_UDF_LEGACY_FORM`), and `optimized_plan_to_bytes` encodes one and
@@ -266,8 +535,8 @@ assert_true(udf_runtime_id_is_valid("example.org/go"))
 A plan decodes in one of two contexts (docs/design/optimized_plan.md §5.2).
 RAW is the plan a SQL front end built, in an envelope; it holds no recorded
 optimizer decision. OPTIMIZED is the plan of an optimized plan's body, after a
-producer's optimizer ran. They differ in four fields, and each rule is in
-`plan_wire_optimized.mojo`:
+producer's optimizer ran. They differ in the fields below, and each rule is in
+`plan_wire_optimized.mojo` (the credential's is in `plan_wire_access.mojo`):
 
 | Field | RAW | OPTIMIZED |
 |---|---|---|
@@ -275,6 +544,7 @@ producer's optimizer ran. They differ in four fields, and each rule is in
 | `estimated_groups` of an aggregate and a distinct | decode refuses it (`PLAN_WIRE_UNSUPPORTED_ESTIMATED_GROUPS`) | written and restored; a negative value is refused (`PLAN_WIRE_NEGATIVE_COUNT`) |
 | a scan's `row_count` | admitted | refused on decode, and refused on encode when the plan still holds one (`OPTIMIZED_FIELD_UNSUPPORTED`) |
 | a scan's table statistics | refused (`PLAN_WIRE_UNSUPPORTED_TABLE_STATS`) | refused (`OPTIMIZED_FIELD_UNSUPPORTED` on encode, the table-stats token on decode) |
+| a scan binding's `access` (a credential name) | written, read, and the envelope declares version 6 | refused on encode and on decode (`OPTIMIZED_FIELD_UNSUPPORTED`) |
 
 Statistics live only in the header's advice, outside the digest, and no host
 decision reads one from the plan, so a producer strips them before it

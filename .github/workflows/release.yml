@@ -221,7 +221,7 @@ jobs:
           farm-instance: ${{ vars.FARM_INSTANCE }}
           farm-properties: ${{ vars.FARM_LINUX_X86_64_PROPERTIES }}
           tls: ${{ vars.FARM_TLS || 'false' }}
-          # main's release work queues behind the pull-request checks when the farm is full
+          # writes x-kbf-qos: batch, a header the farm does not read today (docs/ci.md, Priority)
           farm-qos: batch
       # A guard on the file farm-connect wrote: without the linux property set
       # a build would run on this runner.
@@ -308,7 +308,7 @@ jobs:
           macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}
           darwin-config-file: ${{ runner.temp }}/darwin.buckconfig
           tls: ${{ vars.FARM_TLS || 'false' }}
-          # main's release work queues behind the pull-request checks when the farm is full
+          # writes x-kbf-qos: batch, a header the farm does not read today (docs/ci.md, Priority)
           farm-qos: batch
       - name: the buckconfig names the farm
         run: |
@@ -489,7 +489,7 @@ jobs:
           farm-instance: ${{ vars.FARM_INSTANCE }}
           farm-properties: ${{ vars.FARM_LINUX_X86_64_PROPERTIES }}
           tls: ${{ vars.FARM_TLS || 'false' }}
-          # main's release work queues behind the pull-request checks when the farm is full
+          # writes x-kbf-qos: batch, a header the farm does not read today (docs/ci.md, Priority)
           farm-qos: batch
       - name: the buckconfig names the farm
         run: |
@@ -617,7 +617,7 @@ jobs:
           farm-instance: ${{ vars.FARM_INSTANCE }}
           farm-properties: ${{ vars.FARM_LINUX_X86_64_PROPERTIES }}
           tls: ${{ vars.FARM_TLS || 'false' }}
-          # main's release work queues behind the pull-request checks when the farm is full
+          # writes x-kbf-qos: batch, a header the farm does not read today (docs/ci.md, Priority)
           farm-qos: batch
       - name: the buckconfig names the farm
         run: |
@@ -715,7 +715,7 @@ jobs:
           farm-instance: ${{ vars.FARM_INSTANCE }}
           farm-properties: ${{ vars.FARM_LINUX_X86_64_PROPERTIES }}
           tls: ${{ vars.FARM_TLS || 'false' }}
-          # main's release work queues behind the pull-request checks when the farm is full
+          # writes x-kbf-qos: batch, a header the farm does not read today (docs/ci.md, Priority)
           farm-qos: batch
       - name: the buckconfig names the farm
         run: |
@@ -918,7 +918,7 @@ jobs:
           farm-instance: ${{ vars.FARM_INSTANCE }}
           farm-properties: ${{ vars.FARM_LINUX_X86_64_PROPERTIES }}
           tls: ${{ vars.FARM_TLS || 'false' }}
-          # main's release work queues behind the pull-request checks when the farm is full
+          # writes x-kbf-qos: batch, a header the farm does not read today (docs/ci.md, Priority)
           farm-qos: batch
       - name: the buckconfig names the farm
         run: |

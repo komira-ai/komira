@@ -1,0 +1,10 @@
+// A file of a directory another build reads too, imported by its path under
+// that directory (agent/v1/host.proto).
+syntax = "proto3";
+
+package example.agent.v1;
+
+message Host {
+  string name = 1;
+  int64 generation = 2;
+}

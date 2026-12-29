@@ -1,0 +1,48 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# The app registration record: its types, the strict JSON parser that checks a
+# record body in the registry's order and raises the first refusal with the
+# registry's code and the JSON Pointer of the member at fault, the canonical
+# renderer, and the same checks for a record built in code. The checks refuse
+# unknown members, values in setting declarations, secret-looking members and
+# values, private keys, and any name of a cloud provider or a cloud account.
+# Pure: no I/O, no state. See __init__.mojo and
+# docs/design/app_integration_framework.md.
+#
+# The welded tests:
+# - test_round_trip: the design's full and pointer-only records render to
+#   their own bytes; any member order renders canonically; a record built in
+#   code is checked like a parsed one.
+# - test_field_limits: every length, count, enum and type limit of the schema,
+#   the largest accepted and the smallest refused value.
+# - test_https_url_grammar: the URL members' grammar, character by character.
+# - test_unknown_and_order: unknown and missing members, and the order that
+#   picks the first refusal.
+# - test_secret_refusals: secret-looking names, setting values, credential-
+#   looking strings, private keys, secret settings that are not references.
+# - test_cloud_refusals: every cloud provider and cloud account word.
+# - test_text_rules: NFC, control characters, one line, white space.
+# - test_rules_beyond_schema: duplicate and reserved names, secret_ref names,
+#   pointer-only records, and their order.
+# - test_invalid_json: bodies that are not one JSON object, duplicate keys, the
+#   size limit, the error's text.
+mojo_library(
+    name = "app_record",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    # The full transitive closure of the Mojo libraries this package builds on.
+    deps = [
+        "//src/json:json",
+    ],
+    test_srcs = [
+        "tests/test_cloud_refusals.mojo",
+        "tests/test_field_limits.mojo",
+        "tests/test_https_url_grammar.mojo",
+        "tests/test_invalid_json.mojo",
+        "tests/test_round_trip.mojo",
+        "tests/test_rules_beyond_schema.mojo",
+        "tests/test_secret_refusals.mojo",
+        "tests/test_text_rules.mojo",
+        "tests/test_unknown_and_order.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)

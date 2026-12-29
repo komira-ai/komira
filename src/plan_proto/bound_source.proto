@@ -13,6 +13,9 @@ package komira.plan.v1;
 //
 // A `WireBoundSource` is never part of a plan. The library reads it when a SQL
 // name is bound, and a plan still carries only the plan's own source messages.
+// One message of this file does reach a plan: `WireSourceAccess` is the type of
+// `WireScanBinding.access` (plan.proto), the credential name a database source
+// reads with. The plan carries that name and nothing else of it.
 //
 // NO SECRET IS EVER IN THESE BYTES. `WireSourceAccess.credential` is the NAME
 // of a credential the session sealed earlier (`komira_credential_add`,
@@ -41,7 +44,9 @@ enum AddressingStyleWire {
   ADDRESSING_STYLE_WIRE_PATH = 2;
 }
 
-// How to reach and authenticate one source. Never a secret.
+// How to reach and authenticate one source. Never a secret. A file source
+// (`WireFileSource.access`) and a scan binding (`WireScanBinding.access`) use it;
+// a database binding sets only `credential`.
 message WireSourceAccess {
   // A credential NAME: `ambient`, `anonymous`, or the name of a credential
   // sealed on the session. Never a value. Empty means the source names none.

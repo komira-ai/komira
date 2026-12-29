@@ -8,14 +8,17 @@ polars; the answer must be the same frame, values and dtypes
 sorts), and the schema komira.pl derives without running must be the
 answer's.
 
-The file has an int64 id and two list columns, `tags` (list<string>) and
-`nums` (list<int64>), whose rows hold a list of two elements, an EMPTY list,
-a NULL list, a list of one element and a list with a NULL element. The
-programs cover each of polars' four `empty_as_null` x `keep_nulls` choices
-on both columns, the defaults (`empty_as_null` omitted, which polars 1.44.2
-reads as True), explode of a sorted frame, a sort of an explode, and explode
-then filter. Omitting `empty_as_null` raises the same DeprecationWarning,
-class and message, in komira.pl as in polars.
+The file has an int64 id and a string column `s` holding "a;b", "" (which
+splits to the one element ""), NULL (which splits to a NULL list), "c" and
+"d;e"; the engine reads flat Parquet only, so each program makes its list
+column with `str.split(";")`, which never makes an EMPTY list. The programs
+cover each of polars' four `empty_as_null` x `keep_nulls` choices (here
+`keep_nulls` decides the NULL list's row; an empty list's row under each flag
+is held by pipeline_exec's test_op_unnest and the skins' tests), the
+defaults (`empty_as_null` omitted, which polars 1.44.2 reads as True),
+explode of a sorted frame, a sort of an explode, and explode then filter.
+Omitting `empty_as_null` raises the same DeprecationWarning, class and
+message, in komira.pl as in polars.
 
     test_pl_oracle_explode.py --lib-dir <dir> --runtime-dir <dir>
 
@@ -44,8 +47,7 @@ assert pl.__version__ == "1.44.2", pl.__version__
 
 ROWS = {
     "id": (pa.int64(), [1, 2, 3, 4, 5]),
-    "tags": (pa.list_(pa.string()), [["a", "b"], [], None, ["c"], ["d", None]]),
-    "nums": (pa.list_(pa.int64()), [[10, 20], [], None, [30], [None, 40]]),
+    "s": (pa.string(), ["a;b", "", None, "c", "d;e"]),
 }
 
 
@@ -81,38 +83,38 @@ def check(name, lf_k, lf_p, ordered):
         raise AssertionError(f"{name}: komira.pl\n{got}\npolars\n{want}\n{e}") from None
 
 
-def _flags(column, empty_as_null, keep_nulls):
-    return lambda P, lf: lf.explode(column, empty_as_null=empty_as_null, keep_nulls=keep_nulls)
+def tags(P, lf):
+    """The frame with `tags`, the list of `s`'s pieces at ";"."""
+    return lf.with_columns(P.col("s").str.split(";").alias("tags"))
+
+
+def _flags(empty_as_null, keep_nulls):
+    return lambda P, lf: tags(P, lf).explode("tags", empty_as_null=empty_as_null, keep_nulls=keep_nulls)
 
 
 # Each case: (name, program, ordered). `program(P, lf)` builds a frame with
 # the module P (komira.pl or polars) over the frame lf of the file.
 CASES = [
-    ("explode_empty_as_null_and_keep_nulls", _flags("tags", True, True), False),
-    ("explode_empty_dropped_null_kept", _flags("tags", False, True), False),
-    ("explode_empty_kept_null_dropped", _flags("tags", True, False), False),
-    ("explode_empty_and_null_dropped", _flags("tags", False, False), False),
-    ("explode_int_empty_as_null_and_keep_nulls", _flags("nums", True, True), False),
-    ("explode_int_empty_dropped_null_kept", _flags("nums", False, True), False),
-    ("explode_int_empty_kept_null_dropped", _flags("nums", True, False), False),
-    ("explode_int_empty_and_null_dropped", _flags("nums", False, False), False),
-    ("explode_keep_nulls_false_alone", lambda P, lf: lf.explode("tags", empty_as_null=True, keep_nulls=False), False),
+    ("explode_empty_as_null_and_keep_nulls", _flags(True, True), False),
+    ("explode_empty_dropped_null_kept", _flags(False, True), False),
+    ("explode_empty_kept_null_dropped", _flags(True, False), False),
+    ("explode_empty_and_null_dropped", _flags(False, False), False),
     # Ids 2 to 4 give one row each at most, so the order is total.
     (
         "explode_of_a_sorted_frame",
-        lambda P, lf: lf.filter(P.col("id").is_between(2, 4))
+        lambda P, lf: tags(P, lf.filter(P.col("id").is_between(2, 4)))
         .sort("id", descending=True)
-        .explode("nums", empty_as_null=False),
+        .explode("tags", empty_as_null=False),
         True,
     ),
     (
         "sort_of_an_explode",
-        lambda P, lf: lf.explode("tags", empty_as_null=True).sort("id", "tags", nulls_last=True),
+        lambda P, lf: tags(P, lf).explode("tags", empty_as_null=True).sort("id", "tags", nulls_last=True),
         True,
     ),
     (
         "explode_then_filter",
-        lambda P, lf: lf.explode("nums", empty_as_null=False, keep_nulls=False).filter(P.col("nums") > 15),
+        lambda P, lf: tags(P, lf).explode("tags", empty_as_null=False, keep_nulls=False).filter(P.col("tags") > "b"),
         False,
     ),
 ]
@@ -137,12 +139,12 @@ def _caught(build):
 def check_the_default(session, path):
     """`empty_as_null` omitted: the same warning in both, and the same answer
     (polars 1.44.2 reads the omission as True)."""
-    lf_k, warned_k = _caught(lambda: kpl.scan_parquet(path, session=session).explode("tags"))
-    lf_p, warned_p = _caught(lambda: pl.scan_parquet(path).explode("tags"))
+    lf_k, warned_k = _caught(lambda: tags(kpl, kpl.scan_parquet(path, session=session)).explode("tags"))
+    lf_p, warned_p = _caught(lambda: tags(pl, pl.scan_parquet(path)).explode("tags"))
     assert warned_p and warned_p[0][0] is DeprecationWarning, warned_p
     assert warned_k == warned_p[:1], (warned_k, warned_p)
     check("explode_with_the_defaults", lf_k, lf_p, False)
-    _, quiet = _caught(lambda: kpl.scan_parquet(path, session=session).explode("tags", empty_as_null=False))
+    _, quiet = _caught(lambda: tags(kpl, kpl.scan_parquet(path, session=session)).explode("tags", empty_as_null=False))
     assert quiet == [], quiet
     print("pl_oracle_explode: the default warns as polars does and answers as polars does")
 
@@ -154,7 +156,7 @@ def main(argv):
     args = parser.parse_args(argv)
     _native.load(os.path.join(args.lib_dir, "libkomira"))
     with tempfile.TemporaryDirectory() as work:
-        path = os.path.join(work, "lists.parquet")
+        path = os.path.join(work, "strings.parquet")
         pq.write_table(table(), path)
         with Session() as session:
             run_cases(session, path)

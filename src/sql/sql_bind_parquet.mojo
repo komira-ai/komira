@@ -4,7 +4,7 @@
 #   before binding starts.
 # =============================================================================
 #
-# The binder opens no parquet file (a `read_csv`, `read_json` or `read_avro`
+# The binder opens no parquet file (a `read_csv`, `read_json`, `read_avro` or `read_orc`
 # relation still reads its file through `sql_tvf_bind` while binding). Two of
 # its answers depend on parquet footers: the schema of a
 # `read_parquet('path')` relation (the files it names and their Hive partition
@@ -26,6 +26,12 @@
 # recorded as unknown, which makes the binder keep the run-time NULL checks.
 # A relation the reader cannot give raises, as the binder would have.
 #
+# The same walk refuses a URL in the SQL text: a `read_parquet`, `read_csv`,
+# `read_json`, `read_avro` or `FROM '<path>'` relation whose path is a URL
+# (`sql_url_path.refuse_url_path`) raises `STORAGE_URL_REFUSED` before any
+# file is opened, wherever the relation sits (a CTE, a derived table, a
+# subquery), since every relation of a statement is reached here first.
+#
 # An `iceberg_scan('path', ...)` relation is asked of the reader the same way
 # (`SqlParquetFooters.iceberg_relation`), once per (path text, `allow_moved_paths`,
 # `snapshot_from_id`), and held as the `SourceVariant` the reader returned: its
@@ -38,10 +44,11 @@ from arrow.schema import Schema
 from scan_source.parquet_source import ParquetSource
 from scan_source.source_variant import SOURCE_VARIANT_PARQUET, SourceVariant
 from sql.sql_ast import (
-    SelectStmt, SqlStatement, TVF_AVRO, TVF_CSV, TVF_ICEBERG, TVF_JSON,
+    SelectStmt, SqlStatement, TVF_AVRO, TVF_CSV, TVF_ICEBERG, TVF_JSON, TVF_ORC,
     SUBQ_NOT_IN,
 )
 from sql.sql_catalog import SqlCatalog, catalog_relation_schema
+from sql.sql_url_path import refuse_url_path
 
 
 trait SqlParquetFooters:
@@ -112,14 +119,30 @@ def path_has_glob(path: String) -> Bool:
     return path.find("*") >= 0 or path.find("?") >= 0 or path.find("[") >= 0
 
 
+def _tvf_format(kind: UInt8) -> String:
+    """The name of the format a TVF of kind `kind` reads, as a refusal names
+    it."""
+    if kind == TVF_CSV:
+        return String("CSV")
+    if kind == TVF_JSON:
+        return String("JSON")
+    if kind == TVF_AVRO:
+        return String("Avro")
+    if kind == TVF_ORC:
+        return String("ORC")
+    return String("Parquet")
+
+
 def is_parquet_tvf_kind(kind: UInt8) -> Bool:
     """A TVF of kind `kind` is read through a parquet footer: every kind but the
-    CSV, JSON and Avro readers (whose schemas `sql_tvf_bind` infers) and
+    CSV, JSON, Avro and ORC readers (whose schemas `sql_tvf_bind` infers or reads
+    from the file) and
     `iceberg_scan` (whose files the table's metadata names)."""
     return (
         kind != TVF_CSV
         and kind != TVF_JSON
         and kind != TVF_AVRO
+        and kind != TVF_ORC
         and kind != TVF_ICEBERG
     )
 
@@ -297,6 +320,11 @@ def _collect_select[P: SqlParquetFooters](
     for i in range(len(stmt.from_tables)):
         ref rel = stmt.from_tables[i]
         if rel.tvf_path:
+            if rel.tvf_kind != TVF_ICEBERG:
+                # A URL is refused by name before any file is opened;
+                # `iceberg_scan` keeps its own refusal of a scheme
+                # (`ICEBERG_PATH_UNSUPPORTED`), since it reads `file:` URIs.
+                refuse_url_path(rel.tvf_path.value(), _tvf_format(rel.tvf_kind))
             if rel.tvf_kind == TVF_ICEBERG:
                 var ice_path = rel.tvf_path.value()
                 var moved = rel.tvf_opts.allow_moved_paths

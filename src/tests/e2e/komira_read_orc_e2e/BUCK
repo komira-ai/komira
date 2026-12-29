@@ -1,0 +1,53 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# Test-only: read_orc run by the published libkomira over local ORC files, read
+# by value. The test binds the SQL text in its own process (the file's columns
+# from its footer) and runs the plan through the library, which it loads when
+# it runs (komira_sql_door), so it compiles none of the engine and runs after
+# libkomira is built and gated. The six files pyarrow's ORC C++
+# writer wrote (komira_formats_e2e's tests/fixtures/orc, with the generator
+# script beside them as provenance) are the input; the expected values are
+# recomputed from the generator's rules, never from a komira read. Files of
+# other column types and the refused shapes are written by the test itself in
+# its scratch directory.
+#
+#   test_read_orc_sql  every row and NULL of each codec's file (none, zlib,
+#                      snappy, zstd, lz4) and of the file of three stripes,
+#                      with DuckDB's column types; a projection in query
+#                      order; a filter on a column the projection leaves out;
+#                      count(*); a grouped aggregate with a NULL group; the
+#                      eight other types the SQL scan reads; and each refusal
+#                      by name: a missing file, a file that is not ORC, an
+#                      option, a glob, a struct, list or timestamp column.
+#                      Every check of rows fails over the wrong-row stand-in.
+#
+# Nothing depends on this package.
+mojo_library(
+    name = "komira_read_orc_e2e",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    conda = False,
+    lib_dirs = ["//src/so:libkomira[mojo_host_dist]"],
+    test_deps = [
+        "//src/arrow:arrow",
+        "//src/async_rt:async_rt",
+        "//src/fs:fs",
+        "//src/orc:orc",
+        "//src/tests/helpers/komira_so_door:komira_sql_door",
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    test_srcs = [
+        "tests/test_read_orc_sql.mojo",
+    ],
+    test_data = {
+        "tests/test_read_orc_sql.mojo": {
+            "pyarrow_multistripe_nullable.orc": "//src/tests/e2e/komira_formats_e2e:tests/fixtures/orc/pyarrow_multistripe_nullable.orc",
+            "pyarrow_nullable_codec_lz4.orc": "//src/tests/e2e/komira_formats_e2e:tests/fixtures/orc/pyarrow_nullable_codec_lz4.orc",
+            "pyarrow_nullable_codec_snappy.orc": "//src/tests/e2e/komira_formats_e2e:tests/fixtures/orc/pyarrow_nullable_codec_snappy.orc",
+            "pyarrow_nullable_codec_zlib.orc": "//src/tests/e2e/komira_formats_e2e:tests/fixtures/orc/pyarrow_nullable_codec_zlib.orc",
+            "pyarrow_nullable_codec_zstd.orc": "//src/tests/e2e/komira_formats_e2e:tests/fixtures/orc/pyarrow_nullable_codec_zstd.orc",
+            "pyarrow_nullable_mixed.orc": "//src/tests/e2e/komira_formats_e2e:tests/fixtures/orc/pyarrow_nullable_mixed.orc",
+            "standin/wrong_row.lib": "//src/tests/helpers/komira_so_door:standin_wrong_row",
+        },
+    },
+    visibility = ["PUBLIC"],
+)

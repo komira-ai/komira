@@ -11,6 +11,10 @@ linux-x86_64, per `test_srcs` entry:
 - one run of it under kcov, through the release gate's runner, whose
   Cobertura report in repository paths is `[coverage][tests][<test>]`
   (category `mojo_cov_run`, `cov_run` in the same directory);
+- for a library whose runs are given a shared library of this build
+  (`lib_dirs`), one more run of it, against that library's coverage build:
+  `[coverage][linked][<test>]` (coverage_linked.bzl), which nothing waits for
+  and no gate reads;
 - its branch coverage: the test as LLVM bitcode, that bitcode instrumented
   with profile counters and linked, the merged profile of its run through
   the release gate's runner, that profile applied to the bitcode, and the
@@ -122,6 +126,7 @@ _COVERAGE_LINK = "komira//tools/build/coverage/kcov:cov_link"
 # The directory every coverage run runs from (cov_run_dir, kcov/defs.bzl):
 # cov_run, kcov and cov_normalize.
 _COVERAGE_RUN = "komira//tools/build/coverage/kcov:cov_run"
+_COVERAGE_LINKED_RUN = "komira//tools/build/coverage/kcov:cov_linked_run"
 
 # The directory every coverage gate runs from (cov_gate_dir,
 # tools/build/coverage/defs.bzl): the cov_gate program and covcheck.
@@ -213,6 +218,13 @@ COVERAGE_ATTRS = {
     # the macro with coverage (their runs and the gate are the target
     # `<name>_cov_gate`, so the library has no coverage_gate); [] otherwise.
     "coverage_tests": attrs.list(attrs.string(), default = []),
+    # The mojo_shared_lib targets whose directory `lib_dirs` names, set by the
+    # macro with coverage: a linked run loads their coverage builds
+    # (coverage_linked.bzl); [] otherwise.
+    "coverage_solibs": attrs.list(attrs.dep(), default = []),
+    # The cov_run_dir of the linked runs, set together with coverage_debug;
+    # None otherwise.
+    "coverage_linked_run": attrs.option(attrs.exec_dep(), default = None),
 }
 
 # mojo_test's: a cov_link_dir, set by the mojo_test macro when coverage is on
@@ -245,6 +257,13 @@ def _held_kwargs(name, kwargs):
             fail("{}: `coverage_held` is the package's coverage_held, which mojo_library finds itself; do not pass it".format(name))
     elif glob(["coverage_held"]):
         kwargs["coverage_held"] = "coverage_held"
+
+# The sub-target of a mojo_shared_lib that `lib_dirs` names (shared_lib.bzl).
+_HOST_DIST = "[mojo_host_dist]"
+
+def _solib_labels(dirs):
+    """The shared libraries whose `[mojo_host_dist]` is one of `dirs` (a `lib_dirs`)."""
+    return [d[:-len(_HOST_DIST)] for d in dirs if d.endswith(_HOST_DIST)]
 
 def coverage_kwargs(kwargs):
     """Sets the coverage attributes in a mojo_library's `kwargs` when
@@ -282,6 +301,8 @@ def coverage_kwargs(kwargs):
     reads = kwargs.get("coverage_branch_gate")
     if reads != None and get_cell_name() != "tests":
         fail("{}: `coverage_branch_gate` is set by mojo_library from COVERAGE_BRANCH_GATE (tools/build/coverage/policy.bzl); do not pass it".format(name))
+    if "coverage_solibs" in kwargs:
+        fail("{}: `coverage_solibs` is set by mojo_library from `lib_dirs`; do not pass it".format(name))
     ledger = None
     if link != None or run != None or gate != None or mode != None or branch != None:
         if get_cell_name() != "tests":
@@ -322,6 +343,9 @@ def coverage_kwargs(kwargs):
     kwargs["coverage_debug"] = _linux(link)
     kwargs["coverage_run"] = _linux(run)
     kwargs["coverage_branch"] = _linux(branch)
+    kwargs["coverage_linked_run"] = _linux(_COVERAGE_LINKED_RUN)
+    if kwargs.get("lib_dirs"):
+        kwargs["coverage_solibs"] = select_map(kwargs["lib_dirs"], _solib_labels)
     if gate != None:
         kwargs["coverage_gate"] = _linux(gate)
         kwargs["coverage_mode"] = mode
@@ -345,7 +369,7 @@ _CELL_REPO_DIR = {"tests": "tools/build/tests"}
 def _dir_prefix(d):
     return d + "/" if d else ""
 
-def _pkg_dir(label):
+def pkg_dir(label):
     """The repository directory of `label`'s package."""
     return "/".join([d for d in [_CELL_REPO_DIR.get(label.cell, ""), label.package] if d])
 
@@ -355,7 +379,7 @@ def coverage_sources(ctx, root):
     repository root) and the paths in [src] of its generated sources, which
     are not measured. `root` is the package directory [src] stages
     (_package_root)."""
-    src_repo = _dir_prefix("/".join([d for d in [_pkg_dir(ctx.label), root] if d]))
+    src_repo = _dir_prefix("/".join([d for d in [pkg_dir(ctx.label), root] if d]))
     gen = []
     for s in ctx.attrs.srcs:
         if not s.is_source:
@@ -376,34 +400,37 @@ def coverage_branch_of(ctx, tc, t, stem, closure_tsets, mojo_cmd, link_tail, dat
     src_repo, gen = coverage_sources(ctx, root)
     return {stem: coverage_branch(ctx, tc, t, stem, closure_tsets, mojo_cmd, link_tail, data, env_args, src_dir, src_repo, gen, defines)}
 
-def _run_facts(ctx, src_dir, import_name, root):
+def run_facts(ctx, src_dir, import_name, root, run = None):
     """What a coverage run of a binary against this library's sources needs
-    (MojoCoverageGateInfo's `run`): the run directory, [src] (`src_dir`, it
+    (MojoCoverageGateInfo's `run`): the run directory (`run`'s, a
+    cov_run_dir, or the library's `coverage_run`), [src] (`src_dir`, it
     ends in `src/<import_name>`), its repository directory and the paths in
     it of its generated sources (coverage_sources over `root`, the package
     directory [src] stages), the import name and the package's directory."""
     src_repo, gen = coverage_sources(ctx, root)
     return struct(
-        dir = ctx.attrs.coverage_run[DefaultInfo].default_outputs[0],
+        dir = (run or ctx.attrs.coverage_run)[DefaultInfo].default_outputs[0],
         gen = gen,
         import_name = import_name,
-        pkg_dir = _pkg_dir(ctx.label),
+        pkg_dir = pkg_dir(ctx.label),
         src_dir = src_dir,
         src_repo = src_repo,
     )
 
-def _cov_run(actions, tc, facts, label, where, t, name, stem, cov_bin, test_repo, data, env_args, solib = None, stage = None):
+def cov_run(actions, tc, facts, label, where, t, name, stem, cov_bin, test_repo, data, env_args, solib = None, stage = None, linked = None):
     """Declares the `mojo_cov_run` action of the coverage binary `cov_bin`
     of test source `t` (staged at `name`, the path its line tables name it
     by, with its `data`), run under kcov by cov_run of `facts.dir`
-    against the library sources of `facts` (_run_facts), through the
+    against the library sources of `facts` (run_facts), through the
     release gate's runner with `env_args`, as `label`. `test_repo` is the
     path the report names `t` by; `solib` as coverage_run's; `stage`, when
     set, is staged in place of `t` ({path: artifact}: a directory holding
-    `name`). Returns
+    `name`); `linked`, for a linked run (coverage_linked.bzl), cov_run's
+    `--linked` arguments. Returns
     (report, marker):
     `cov/tests/<stem>.xml`, the Cobertura report in repository paths, and
-    `cov/tests/<stem>.passed`."""
+    `cov/tests/<stem>.passed` (`cov/linked/` for a linked run)."""
+    out = "cov/tests" if linked == None else "cov/linked"
     for dest in data:
         if dest == name or dest.startswith(name + "/") or name.startswith(dest + "/"):
             fail("{}: the test's data destination {} collides with its source, which a coverage run stages at {}".format(where, repr(dest), repr(name)))
@@ -413,12 +440,12 @@ def _cov_run(actions, tc, facts, label, where, t, name, stem, cov_bin, test_repo
         src_stage = "buck-out" if solib else facts.import_name
         if dest == src_stage or dest.startswith(src_stage + "/"):
             fail("{}: the data destination {} is under {}/, where a coverage run stages the library's sources".format(where, repr(dest), src_stage))
-    share = actions.copied_dir("cov/tests/{}/share".format(stem), dict(data) | (stage or {name: t}))
+    share = actions.copied_dir("{}/{}/share".format(out, stem), dict(data) | (stage or {name: t}))
     gen = []
     for rel in facts.gen:
         gen += ["--gen", rel]
-    xml = actions.declare_output("cov/tests/{}.xml".format(stem))
-    marker = actions.declare_output("cov/tests/{}.passed".format(stem))
+    xml = actions.declare_output("{}/{}.xml".format(out, stem))
+    marker = actions.declare_output("{}/{}.passed".format(out, stem))
     actions.run(
         cmd_args(
             facts.dir.project("cov_run"),
@@ -436,12 +463,13 @@ def _cov_run(actions, tc, facts, label, where, t, name, stem, cov_bin, test_repo
             test_repo,
             facts.import_name,
             ["--solib", solib[0]] + [a for p in solib[1] for a in ("--solib-src", p)] if solib else [],
+            linked or [],
             gen,
             env_args,
             hidden = facts.dir,
         ),
         category = "mojo_cov_run",
-        identifier = stem,
+        identifier = stem if linked == None else "linked/" + stem,
     )
     return xml, marker
 
@@ -460,10 +488,10 @@ def coverage_run(ctx, tc, t, stem, cov_bin, src_dir, import_name, root, data, en
     Returns (report, marker):
     `cov/tests/<stem>.xml`, the test's Cobertura report in repository paths,
     and `cov/tests/<stem>.passed`."""
-    facts = _run_facts(ctx, src_dir, import_name, root)
+    facts = run_facts(ctx, src_dir, import_name, root)
     where = "{}: coverage run of {}".format(ctx.label.raw_target(), t.short_path)
     label = "{}:{} [coverage]".format(ctx.label.raw_target(), t.short_path)
-    return _cov_run(ctx.actions, tc, facts, label, where, t, t.short_path, stem, cov_bin, _dir_prefix(facts.pkg_dir) + t.short_path, data, env_args, solib)
+    return cov_run(ctx.actions, tc, facts, label, where, t, t.short_path, stem, cov_bin, _dir_prefix(facts.pkg_dir) + t.short_path, data, env_args, solib)
 
 def coverage_readme(ctx, tc, build, readme, closure, link_tail, src_dir, import_name, root, env_args, bins, runs):
     """With coverage, the README's examples as a test (`readme`, the struct
@@ -473,7 +501,8 @@ def coverage_readme(ctx, tc, build, readme, closure, link_tail, src_dir, import_
     ran nothing), built at -O0 with line tables against `closure` (the
     ungated package, as the README's gated runs are) through `build`
     (compile.bzl's _build_executable, its link `link_tail` as the gated runs'),
-    and run under kcov with the library's `env_args`. Adds them to `bins`
+    and run under kcov with the library's `env_args` and the README's data
+    (`readme.data`, staged as the gated runs stage it). Adds them to `bins`
     and `runs` as `readme`. Its report names the programs
     `buck-out/readme/<package>/readme_<import>[_<line>].mojo`: no repository
     file, which covcheck counts outside the repository, so only the
@@ -482,11 +511,11 @@ def coverage_readme(ctx, tc, build, readme, closure, link_tail, src_dir, import_
     runner = "readme_{}.mojo".format(import_name)
     main = gen.project(runner)
     bins["readme"] = build(ctx, tc, "cov/tests/readme/readme_" + import_name, [gen], main, [closure], "0", "mojo_build_cov_test", "readme", None, link_extra = link_tail, debug_link = coverage_link_dir(ctx))
-    facts = _run_facts(ctx, src_dir, import_name, root)
+    facts = run_facts(ctx, src_dir, import_name, root)
     where = "{}: coverage run of README.md".format(ctx.label.raw_target())
     label = "{}:README.md [coverage]".format(ctx.label.raw_target())
     name = gen.short_path + "/" + runner
-    runs["readme"] = _cov_run(ctx.actions, tc, facts, label, where, main, name, "readme", bins["readme"], "buck-out/readme/" + _dir_prefix(facts.pkg_dir) + runner, {}, env_args, stage = {gen.short_path: gen})
+    runs["readme"] = cov_run(ctx.actions, tc, facts, label, where, main, name, "readme", bins["readme"], "buck-out/readme/" + _dir_prefix(facts.pkg_dir) + runner, readme.data, env_args, stage = {gen.short_path: gen})
 
 def coverage_test_kwargs(rule):
     """mojo_test's macro around `rule`: sets `coverage_debug` when coverage
@@ -533,16 +562,17 @@ def coverage_test(ctx, tc, build, main, closure, c_link, defines, data, env_args
         env_args = env_args,
         label = str(ctx.label.raw_target()),
         refusal = refusal,
-        repo_path = _dir_prefix(_pkg_dir(ctx.label)) + main.short_path,
+        repo_path = _dir_prefix(pkg_dir(ctx.label)) + main.short_path,
         src = main,
     )]
 
-def coverage_sub_targets(bins, runs, gate, branch):
+def coverage_sub_targets(bins, runs, gate, branch, linked = {}):
     """The `coverage` sub-target of a library: `bins` {stem: binary},
     `runs` {stem: (report, marker)}, `gate` (coverage_gate's, or None) and
     `branch` {stem: coverage_branch's struct} (coverage_branch.bzl: `[bc]`,
     `[pgo_bin]`, `[branch]`, `[branch_ir]` and `[branch_info]`, which are
-    not among `[coverage]`'s outputs)."""
+    not among `[coverage]`'s outputs). `linked`, the `linked` sub-target of
+    coverage_linked.bzl, is not among them either."""
     b = [bins[k] for k in sorted(bins)]
     x = [runs[k][0] for k in sorted(runs)]
     m = [runs[k][1] for k in sorted(runs)]
@@ -561,7 +591,7 @@ def coverage_sub_targets(bins, runs, gate, branch):
     return {"coverage": [DefaultInfo(
         default_outputs = b + x,
         other_outputs = m,
-        sub_targets = g | coverage_branch_sub_targets(branch) | {
+        sub_targets = g | linked | coverage_branch_sub_targets(branch) | {
             "bin": [DefaultInfo(
                 default_outputs = b,
                 sub_targets = {k: [DefaultInfo(default_output = v)] for k, v in bins.items()},
@@ -585,11 +615,11 @@ def _gate_inputs(ctx, runs, branch, markers, run, srcs = None, tests_srcs = None
     package, the list of its test sources, its tests' reports (`runs`
     {stem: (report, marker)}), when it reads them (_branch_gated) their
     branch records (`branch` {stem: coverage_branch's struct}), `markers`
-    and `run` (_run_facts; None for a shared library, whose gate is its
+    and `run` (run_facts; None for a shared library, whose gate is its
     own). `srcs` and `tests_srcs` replace the library's `srcs` and
     `test_srcs` (a shared library's sources and drivers)."""
     where = "{}: coverage gate".format(ctx.label.raw_target())
-    pkg = _pkg_dir(ctx.label)
+    pkg = pkg_dir(ctx.label)
     held = ctx.attrs.coverage_held
     if held != None and held.short_path != "coverage_held" and ctx.label.cell != "tests":
         fail("{}: coverage_held is {}, not the package's coverage_held: only a fixture of the tests cell may name another".format(where, held.short_path))
@@ -731,7 +761,7 @@ def coverage_gate(ctx, tc, runs, branch, src_dir, import_name, root):
     switch off."""
     _check_tools(ctx)
     markers = [runs[k][1] for k in sorted(runs)]
-    run = _run_facts(ctx, src_dir, import_name, root)
+    run = run_facts(ctx, src_dir, import_name, root)
     gate_dir = ctx.attrs.coverage_gate
     if gate_dir == None:
         return None, [_gate_inputs(ctx, runs, branch, markers, run)]
@@ -780,9 +810,9 @@ def _test_runs(ctx, tc, info):
         if name in runs or name == "readme":
             fail("{}: two coverage tests are named {} (or one is named readme)".format(where, name))
         label = "{} [coverage of {}]".format(t.label, info.label)
-        runs[name] = _cov_run(ctx.actions, tc, info.run, label, where, t.src, t.src.short_path, name, t.bin, t.repo_path, t.data, t.env_args)
+        runs[name] = cov_run(ctx.actions, tc, info.run, label, where, t.src, t.src.short_path, name, t.bin, t.repo_path, t.data, t.env_args)
         files[t.repo_path] = t.src
-        tpkg = _pkg_dir(dep.label)
+        tpkg = pkg_dir(dep.label)
         if tpkg == info.run.pkg_dir:
             tests.append(t.repo_path)
         else:
@@ -921,13 +951,15 @@ def _check_shared_tools(ctx):
     if ctx.attrs.coverage_mode != COVERAGE_SHARED_LIB_MODE:
         fail("{}: coverage_mode is {}, but the policy's for a shared library is {} (COVERAGE_SHARED_LIB_MODE, tools/build/coverage/policy.bzl)".format(where, ctx.attrs.coverage_mode, COVERAGE_SHARED_LIB_MODE))
 
-def coverage_shared_lib(ctx, tc, build, srcs, main, closure, c_link, link_extra, so_file):
+def coverage_shared_lib(ctx, tc, build, srcs, main, closure, c_link, link_extra, so_file, defines = [], define_record = None):
     """The `coverage` sub-target of a mojo_shared_lib with coverage builds
-    (`coverage_debug` set), as {"coverage": ...}; {} without. `build` is
+    (`coverage_debug` set), as {"coverage": ...}, and the library's coverage
+    build; ({}, None) without. `build` is
     compile.bzl's _build_executable, and the rest what the release build of
     the library is given: its sources, `main`, the closure of its Mojo
-    dependencies, its C libraries, its extra link arguments and its file
-    name.
+    dependencies, its C libraries, its extra link arguments, its file
+    name and its `-D` arguments (the build setting, runs_on.bzl), and the
+    dict each compile records its `-D` text in (`define_record`, compile.bzl).
 
     - The library built again at -O0 with line tables through the coverage
       link directory (its sources named by their paths in the package, as
@@ -948,26 +980,27 @@ def coverage_shared_lib(ctx, tc, build, srcs, main, closure, c_link, link_extra,
     A driver's report counts the library's own sources (`srcs` and `main`),
     none of its Mojo dependencies compiled into it: a library's gate reads
     its own tests' reports only, so its numbers do not depend on which
-    shared library links it. Nothing waits for any of it: the published
+    shared library links it. (The lines a test that loads the library runs in
+    those dependencies are in that test's linked run, coverage_linked.bzl.) Nothing waits for any of it: the published
     file and the release gate are what they are with coverage off."""
     link = coverage_link_dir(ctx)
     if link == None:
-        return {}
+        return {}, None
     _check_shared_tools(ctx)
     # cov_run's [src] (it names nothing the library's build names: that
     # names its sources by their paths in the package, given as data).
     out_name = so_file[:so_file.rfind(".")]
     src_dir = ctx.actions.copied_dir("cov/src/" + out_name, {s.short_path: s for s in srcs})
-    so = build(ctx, tc, "cov/" + so_file, srcs, main, closure, "0", "mojo_build_cov_shared_lib", None, c_link, abi_lib = True, link_extra = link_extra, debug_link = link)
+    so = build(ctx, tc, "cov/" + so_file, srcs, main, closure, "0", "mojo_build_cov_shared_lib", None, c_link, abi_lib = True, link_extra = link_extra, debug_link = link, defines = defines, define_record = define_record)
     data = {so_file: so} | {s.short_path: s for s in srcs}
     names = [s.short_path for s in [main] + sorted([s for s in srcs if s != main], key = lambda s: s.short_path) if s.is_source]
     bins, runs = {so_file: so}, {}
     for g in ctx.attrs.gate_srcs:
         stem = g.basename.removesuffix(".mojo")
-        bins[stem] = build(ctx, tc, "cov/drivers/{}/{}".format(stem, stem), [g], g, [], "0", "mojo_build_cov_driver", stem, None, debug_link = link)
+        bins[stem] = build(ctx, tc, "cov/drivers/{}/{}".format(stem, stem), [g], g, [], "0", "mojo_build_cov_driver", stem, None, debug_link = link, define_record = define_record)
         runs[stem] = coverage_run(ctx, tc, g, stem, bins[stem], src_dir, out_name, "", data, run_args([], dep_system_libs(ctx.attrs.deps)), solib = (so_file, names))
     gate = None
     if ctx.attrs.coverage_gate != None:
         info = _gate_inputs(ctx, runs, {}, [], None, srcs, ctx.attrs.gate_srcs)
         gate = _gate_action(ctx.actions, tc.busybox, ctx.attrs.coverage_gate, ctx.attrs.coverage_mode, info, "cov/gate/")
-    return coverage_sub_targets(bins, runs, gate, {})
+    return coverage_sub_targets(bins, runs, gate, {}), so

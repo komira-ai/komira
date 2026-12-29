@@ -47,36 +47,40 @@ Every example below runs as a test when the package is built.
 
 A weekly event as a client sends it, read and written back:
 
-```mojo
+```mojo module
 from calendar_proto.calendar import Event, Frequency, Weekday
 from proto_codec import decode_json, encode_json
 from std.testing import assert_equal
 
-var body = String(
-    '{"title":"Weekly sync","start":"2026-10-12T09:00:00","timeZone":"Europe/London",'
-    + '"durationSeconds":1800,"recurrence":{"freq":"WEEKLY","interval":1,'
-    + '"weekdays":["MONDAY","THURSDAY"],"count":10}}'
-)
-var event = decode_json[Event](body)
-assert_equal(event.duration_seconds, UInt32(1800))
-assert_equal(event.recurrence.value().freq.value, Frequency.WEEKLY)
-assert_equal(event.recurrence.value().weekdays[1].value, Weekday.THURSDAY)
-assert_equal(encode_json(event), body)
+
+def main() raises:
+    var body = String(
+        '{"title":"Weekly sync","start":"2026-10-12T09:00:00","timeZone":"Europe/London",'
+        + '"durationSeconds":1800,"recurrence":{"freq":"WEEKLY","interval":1,'
+        + '"weekdays":["MONDAY","THURSDAY"],"count":10}}'
+    )
+    var event = decode_json[Event](body)
+    assert_equal(event.duration_seconds, UInt32(1800))
+    assert_equal(event.recurrence.value().freq.value, Frequency.WEEKLY)
+    assert_equal(event.recurrence.value().weekdays[1].value, Weekday.THURSDAY)
+    assert_equal(encode_json(event), body)
 ```
 
 A one-occurrence edit has presence on its replacements: a field it does not
 name keeps the event's value.
 
-```mojo
+```mojo module
 from calendar_proto.calendar import OccurrenceOverride
 from proto_codec import decode_json
 from std.testing import assert_equal, assert_false
 
-var moved = decode_json[OccurrenceOverride](
-    '{"eventId":"evt-1","originalStart":"2026-10-15T09:00:00","start":"2026-10-15T10:00:00"}'
-)
-assert_equal(moved.start.value(), "2026-10-15T10:00:00")
-assert_false(Bool(moved.title))
+
+def main() raises:
+    var moved = decode_json[OccurrenceOverride](
+        '{"eventId":"evt-1","originalStart":"2026-10-15T09:00:00","start":"2026-10-15T10:00:00"}'
+    )
+    assert_equal(moved.start.value(), "2026-10-15T10:00:00")
+    assert_false(Bool(moved.title))
 ```
 
 ## Build files

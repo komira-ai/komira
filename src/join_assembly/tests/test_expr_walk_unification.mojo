@@ -101,8 +101,11 @@ from plan_expr.expr import (
     EXPR_MAP_GET,
     EXPR_JSON_EXTRACT,
     EXPR_EXTRACT,
+    EXPR_DATE_ADD,
     EXPR_MATH_FN,
     EXPR_MATH_FN2,
+    EXPR_ROUND_DIGITS,
+    RDG_ROUND,
     EXPR_SUBSTRING,
     EXPR_STRING_FN,
     EXPR_STRING_FN_N,
@@ -266,10 +269,14 @@ def _corpus_expr(t: Int) raises -> Expr:
         return Expr.json_extract_string(Expr.col_ref("j"), "$.a")
     elif tag == EXPR_EXTRACT:
         return Expr.extract(EXTRACT_YEAR, Expr.col_ref("d"))
+    elif tag == EXPR_DATE_ADD:
+        return Expr.date_add(1, 2, Expr.col_ref("d"))
     elif tag == EXPR_MATH_FN:
         return Expr.sqrt(Expr.col_ref("a"))
     elif tag == EXPR_MATH_FN2:
         return Expr.atan2(Expr.col_ref("a"), Expr.col_ref("b"))
+    elif tag == EXPR_ROUND_DIGITS:
+        return Expr.round_digits(RDG_ROUND, Expr.col_ref("a"), 2)
     elif tag == EXPR_SUBSTRING:
         return Expr.substring(Expr.col_ref("s"), 1, 2)
     elif tag == EXPR_STRING_FN:
@@ -448,6 +455,28 @@ def test_known_unarmed_shapes_collect_their_column() raises:
         "EXPR_STRING_FN must collect its child's column -- its absence made"
         " the late-mat route decode a ZERO-column batch",
     )
+
+
+def test_round_digits_collects_its_child_column_under_both_sinks() raises:
+    """`round(x, d)` carries its column ONLY in the child: both the set
+    adapter (`_collect_expr_columns`, which scan projection pruning reads) and
+    the ordered adapter must see it, for every digit mode and a nested child."""
+    var e = Expr.round_digits(RDG_ROUND, Expr.col_ref("a"), -2)
+    var unique = _unique_names(e)
+    assert_equal(len(unique), 1)
+    assert_true("a" in unique, "round_digits must collect its child's column")
+    var ordered = _ordered_names(e)
+    assert_equal(len(ordered), 1)
+    assert_equal(ordered[0], "a")
+    var nested = Expr.round_digits(
+        RDG_ROUND, Expr.binary(BIN_ADD, Expr.col_ref("p"), Expr.col_ref("q")), 1
+    )
+    var nested_unique = _unique_names(nested)
+    assert_equal(len(nested_unique), 2)
+    assert_true("p" in nested_unique)
+    assert_true("q" in nested_unique)
+    _ = e^
+    _ = nested^
 
 
 def test_window_fn_collects_all_three_name_channels() raises:
@@ -740,6 +769,26 @@ def test_extract_and_json_extract_are_typed_not_null() raises:
     _ = e_json^
 
 
+def test_date_add_collects_child_column_and_is_typed_date32() raises:
+    """`EXPR_DATE_ADD` reports exactly its child's column (the months / days
+    are plan constants, not columns) and declares DATE32 through both
+    field-inference entry points."""
+    var schema = _schema()
+    var e = Expr.date_add(1, -3, Expr.col_ref("d"))
+    var names = _ordered_names(e)
+    assert_equal(len(names), 1)
+    assert_equal(names[0], String("d"))
+    assert_true(
+        field_for_expr(e, schema).arrow_type == ArrowType.DATE32,
+        "date_add declares DATE32 through the execution-time ladder",
+    )
+    assert_true(
+        _infer_expr_field(e, schema).arrow_type == ArrowType.DATE32,
+        "date_add declares DATE32 through the plan-build-time ladder",
+    )
+    _ = e^
+
+
 def test_date_trunc_preserves_the_child_type() raises:
     """`date_trunc` and the field-extracts share a tag and split on
     `_is_trunc_unit` — the SAME predicate `_eval_column_expr` branches on,
@@ -791,6 +840,7 @@ def main() raises:
     ts.test[test_corpus_refuses_an_unmodelled_tag]()
     ts.test[test_both_name_sinks_agree_on_every_tag]()
     ts.test[test_known_unarmed_shapes_collect_their_column]()
+    ts.test[test_round_digits_collects_its_child_column_under_both_sinks]()
     ts.test[test_window_fn_collects_all_three_name_channels]()
     ts.test[test_late_mat_column_order_is_first_seen_left_to_right]()
     ts.test[test_ordered_sink_keeps_duplicates_and_unique_sink_folds_them]()
@@ -801,5 +851,6 @@ def main() raises:
     ts.test[test_comparison_binary_op_is_bool_everywhere]()
     ts.test[test_arithmetic_binary_op_still_promotes]()
     ts.test[test_extract_and_json_extract_are_typed_not_null]()
+    ts.test[test_date_add_collects_child_column_and_is_typed_date32]()
     ts.test[test_date_trunc_preserves_the_child_type]()
     ts^.run()

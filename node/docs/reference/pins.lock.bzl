@@ -64,13 +64,13 @@ NPM = {
         "sha256": "a9b9ae07cbef416c00a5f1d7149ca03c5e20e7f5addb67203b7849ac80f1f761",
         "size": 7146,
     },
-    "@types/node@20.19.43": {
+    "@types/node@22.20.5": {
         "name": "@types/node",
-        "version": "20.19.43",
-        "url": "https://registry.npmjs.org/@types/node/-/node-20.19.43.tgz",
-        "sri512": "sha512-6oYBAi5ikg4Pl+kGsoYtawUMBT2zZMCvPNF7pVLnHZfd1zf38DRiWn/gT01RYCdUqkv7Fhr+C9ot4/tb+2sVvA==",
-        "sha256": "9963f2cb96d2b26dbf9cf86262c698815cbec9503af73c7ce75209d1d0658f3d",
-        "size": 417691,
+        "version": "22.20.5",
+        "url": "https://registry.npmjs.org/@types/node/-/node-22.20.5.tgz",
+        "sri512": "sha512-U2+DNr+wSjpsTS/wZGYHq7GcwfuSmKiKvoPvK22zwTlRhU91yOniN4qRR5KhIjvif7ysw/dz/hKmfDH0Ris4aA==",
+        "sha256": "1d382e6ea27221dcf02fc1cada5c5d396c4ca499552201323ca43713baa60012",
+        "size": 447028,
     },
     "@types/unist@3.0.3": {
         "name": "@types/unist",

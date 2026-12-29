@@ -73,8 +73,10 @@ def sink_capability() -> List[SinkRow]:
     rows.append(_row(SINK_SORT, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR))
     rows.append(_row(SINK_TOPN, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR))
     rows.append(_row(SINK_PARTITION_BY, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR))
+    rows.append(_row(SINK_PARTITION_TOPN, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR))
     rows.append(_row(SINK_COLLECT, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR))
     rows.append(_row(SINK_HASH_BUILD, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR))
+    rows.append(_row(SINK_ASOF_JOIN, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR))
     return rows^
 
 

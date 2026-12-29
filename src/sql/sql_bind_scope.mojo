@@ -4,6 +4,7 @@
 #   qualifier-aware column scope of one SELECT.
 # =============================================================================
 
+from arrow.arrow_types import ArrowType
 from arrow.schema import (
     Schema, SchemaBuilder,
 )
@@ -14,7 +15,7 @@ from plan_ir.logical_plan import (
 )
 from scan_source.source_variant import SourceVariant
 from sql.sql_ast import (
-    FROM_LESS_RELATION, FromRelation, JK_ANTI, JK_SEMI, JoinClause, SX_COLUMN,
+    FROM_LESS_RELATION, FromRelation, JK_ANTI, JK_SEMI, JoinClause, SX_CALL, SX_COLUMN,
     SelectItem, SelectStmt, SqlExpr, TVF_ICEBERG,
 )
 from sql.sql_bind_names import (
@@ -26,6 +27,7 @@ from sql.sql_bind_parquet import (
 from sql.sql_catalog import (
     SqlCatalog, from_less_relation_scan, from_less_relation_schema,
 )
+from sql.sql_series_bind import series_relation_scan, series_relation_schema
 from sql.sql_tvf_bind import (
     tvf_relation_scan, tvf_relation_schema,
 )
@@ -147,11 +149,15 @@ def _relation_schema(rel: FromRelation, catalog: SqlCatalog, cte_scope: CteScope
     """The schema of one FROM relation: a `read_parquet('path')` TVF's scan
     schema, the files' columns then the Hive partition columns (resolved before
     binding, `cte_scope.parquet`), a `read_csv` /
-    `read_json` / `read_avro` TVF's inferred or header schema (`sql_tvf_bind`),
+    `read_json` / `read_avro` / `read_orc` TVF's inferred, header or footer schema (`sql_tvf_bind`),
     an `iceberg_scan` TVF's table schema (the source the caller's reader
     resolved before binding), the FROM-less relation's one column, a CTE /
     derived-relation schema (the name shadows the catalog), or a catalog
-    lookup for a named table."""
+    lookup for a named table. A `generate_series` / `range` call is its
+    one-column series schema (`sql_series_bind`), checked before any name
+    lookup."""
+    if rel.series:
+        return series_relation_schema(rel)
     if rel.tvf_path:
         if rel.tvf_kind == TVF_ICEBERG:
             return _iceberg_source(rel, cte_scope).schema()
@@ -172,11 +178,14 @@ def _relation_scan(rel: FromRelation, catalog: SqlCatalog, cte_scope: CteScope) 
     """The scan node for one FROM relation. A parquet TVF scans the
     `ParquetSource` resolved before binding (its files and partition columns), the same node
     `SqlCatalog.build_scan` builds for a registered parquet table; a CSV /
-    JSONL / Avro TVF builds the lazy row-oriented leaf of `sql_tvf_bind`; the
+    JSONL / Avro / ORC TVF builds the lazy leaf of `sql_tvf_bind`; the
     FROM-less relation is its one-row scan; an `iceberg_scan` TVF scans the
     source the caller's reader resolved before binding; a CTE reference inlines
     a fresh copy of the bound CTE subplan (the name shadows the catalog);
-    otherwise a catalog scan."""
+    otherwise a catalog scan. A `generate_series` / `range` call scans the
+    `komira.generate_series` source (`sql_series_bind`), checked first."""
+    if rel.series:
+        return series_relation_scan(rel)
     if rel.tvf_path:
         if rel.tvf_kind == TVF_ICEBERG:
             var source = _iceberg_source(rel, cte_scope)
@@ -589,7 +598,7 @@ def _dedupe_join_right(
 #
 # A plain `*` is every column of the FROM scope, in order. Two forms narrow
 # it, as DuckDB does (the messages quoted are DuckDB's; the oracle test
-# sdk_exec/tests/test_run_sql_star_exclude.mojo holds the answers to the
+# sql_shell/tests/test_run_sql_star_exclude.mojo holds the answers to the
 # pinned DuckDB):
 #
 #   `q.*`               the columns of the one relation `q` names, in its
@@ -730,7 +739,15 @@ def _result_display_names(stmt: SelectStmt, scope: BindScope) raises -> List[Str
                 out.append(scope.source_name_of_output(names[j]))
         elif item.out_alias:
             out.append(String(""))
-        elif item.expr.tag == SX_COLUMN and item.expr.qualifier != "":
+        elif _is_struct_unnest_item(item.expr, scope.out_schema, scope):
+            # One result column per struct field, already named by the field.
+            for _ in range(_unnest_width(item.expr, scope)):
+                out.append(String(""))
+        elif (
+            item.expr.tag == SX_COLUMN
+            and item.expr.qualifier != ""
+            and not _is_struct_field_ref(item.expr, scope.out_schema, scope)
+        ):
             out.append(scope.source_name_of(item.expr.qualifier, item.expr.text))
         else:
             out.append(String(""))
@@ -770,3 +787,139 @@ def _resolve_col(sx: SqlExpr, schema: Schema, scope: BindScope) raises -> String
     return _schema_col_spelling(schema, sx.text)
 
 
+# =============================================================================
+# STRUCT field access in the binder: `s.field` and `unnest(s)`
+# =============================================================================
+#
+# A STRUCT column's fields are read three ways, all lowering to
+# `Expr.struct_field(<column>, <field>)` (`EXPR_STRUCT_FIELD`):
+#
+#   * `struct_extract(s, 'f')` (`sql_bind_fn_nested._bind_struct_extract`),
+#   * `s.f`: a qualified reference whose qualifier is not a relation alias that
+#     has a column `f` but is a STRUCT column of the scope. A relation alias
+#     wins when it has the column, as in DuckDB. The result column is named by
+#     the field (`select s.name` -> `name`),
+#   * `unnest(s)` as a SELECT item: one output column per field, in field
+#     order, each named by the field.
+#
+# Only one level of nesting exists: the engine Schema stores a struct's
+# children as flat (name, type) lists. A field named `f` that the struct does
+# not have is refused here, at bind time, naming the struct and its fields.
+
+def _struct_column_index(schema: Schema, name: String) -> Int:
+    """The index of the STRUCT column `name` (case-insensitive) in `schema`,
+    or -1 when there is no such column or it is not a STRUCT."""
+    var target = name.lower()
+    for i in range(schema.num_columns()):
+        if schema.field_name(i).lower() == target:
+            if schema.field_arrow_type(i) == ArrowType.STRUCT:
+                return i
+            return -1
+    return -1
+
+
+def _is_struct_field_ref(sx: SqlExpr, schema: Schema, scope: BindScope) -> Bool:
+    """Whether the column reference `sx` is `s.field` over a STRUCT column `s`:
+    it is qualified, no relation answering to the qualifier has a column
+    `field`, and the qualifier names a STRUCT column."""
+    if sx.tag != SX_COLUMN or sx.qualifier == "":
+        return False
+    if scope.has_qualified(sx.qualifier, sx.text):
+        return False
+    return _struct_column_index(schema, sx.qualifier) >= 0
+
+
+def _struct_field_of_column(schema: Schema, col_index: Int, field: String) raises -> Expr:
+    """`struct_field(col_ref(<column>), <field>)` for the STRUCT column at
+    `col_index`, refusing a field the struct does not have by name."""
+    var col = String(schema.field_name(col_index))
+    var target = field.lower()
+    var n = schema.field_num_children(col_index)
+    var names = String("")
+    for c in range(n):
+        var cn = schema.field_child_name(col_index, c)
+        if cn.lower() == target:
+            return Expr.struct_field(Expr.col_ref(col), cn)
+        if c > 0:
+            names += ", "
+        names += cn
+    raise Error(
+        "SQL bind error: the struct column '" + col + "' has no field '"
+        + field + "'; its fields are: " + names
+    )
+
+
+def _bind_struct_field_ref(sx: SqlExpr, schema: Schema) raises -> Expr:
+    """Bind `s.field` (see `_is_struct_field_ref`)."""
+    return _struct_field_of_column(
+        schema, _struct_column_index(schema, sx.qualifier), sx.text
+    )
+
+
+def _is_unnest_item(sx: SqlExpr) -> Bool:
+    return sx.tag == SX_CALL and sx.text == "unnest"
+
+
+def _unnest_struct_column(sx: SqlExpr, schema: Schema, scope: BindScope) raises -> Int:
+    """The index of the STRUCT column that `unnest(s)`, called with one
+    argument, names; -1 for any other call (another argument count, a column
+    of another type, an expression)."""
+    ref args = sx._call.value().args
+    if len(args) != 1:
+        return -1
+    ref arg = args[0]
+    if arg.tag != SX_COLUMN:
+        return -1
+    if arg.qualifier != "":
+        if scope.has_qualified(arg.qualifier, arg.text):
+            return _struct_column_index(schema, _resolve_col(arg, schema, scope))
+        return -1
+    if _schema_has_col(schema, arg.text):
+        return _struct_column_index(schema, _schema_col_spelling(schema, arg.text))
+    return -1
+
+
+def _is_struct_unnest_item(sx: SqlExpr, schema: Schema, scope: BindScope) raises -> Bool:
+    """Whether `sx` is `unnest(s)` over a STRUCT column `s`: the form that
+    expands to one column per field. Every other `unnest(...)` SELECT item is
+    the LIST form (`sql_bind_unnest`), which refuses what it cannot unnest."""
+    return _is_unnest_item(sx) and _unnest_struct_column(sx, schema, scope) >= 0
+
+
+def _unnest_struct_index(sx: SqlExpr, schema: Schema, scope: BindScope) raises -> Int:
+    """The index of the STRUCT column that the SELECT item `unnest(s)` expands.
+    Its callers take only a struct unnest item (`_is_struct_unnest_item`): the
+    SELECT binder sends every other `unnest(...)` to `sql_bind_unnest`, which
+    refuses an argument count other than one and an argument that is neither a
+    LIST nor a STRUCT column by name. A struct with no fields is refused here."""
+    var idx = _unnest_struct_column(sx, schema, scope)
+    if schema.field_num_children(idx) == 0:
+        raise Error(
+            "SQL not supported: unnest() of the struct column '"
+            + String(schema.field_name(idx)) + "', which has no fields"
+        )
+    return idx
+
+
+def _unnest_width(sx: SqlExpr, scope: BindScope) raises -> Int:
+    """How many result columns the SELECT item `unnest(s)` expands to."""
+    return scope.out_schema.field_num_children(
+        _unnest_struct_index(sx, scope.out_schema, scope)
+    )
+
+
+def _unnest_struct_columns(
+    sx: SqlExpr,
+    schema: Schema,
+    scope: BindScope,
+    mut names: List[String],
+    mut exprs: ExprArray,
+) raises:
+    """Append the output columns of the SELECT item `unnest(s)` to `names` and
+    `exprs`: per field of the STRUCT column `s`, in field order, the field's
+    name and `struct_field(s, field)`."""
+    var idx = _unnest_struct_index(sx, schema, scope)
+    for c in range(schema.field_num_children(idx)):
+        var fname = schema.field_child_name(idx, c)
+        exprs.append(Expr.alias(_struct_field_of_column(schema, idx, fname), fname))
+        names.append(fname^)

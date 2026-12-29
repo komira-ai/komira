@@ -63,14 +63,12 @@ from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_true
 
 from libc.fd_write_all import write_all_fd, FD_WRITE_MAX_CALL_BYTES
+from libc.unix_socket import SocketKind, SocketPair, unix_socketpair
 
 
 # =============================================================================
 # §A — the socketpair rig. One datagram per `write(2)`, read back verbatim.
 # =============================================================================
-
-comptime _AF_UNIX: Int32 = Int32(1)
-comptime _SOCK_DGRAM: Int32 = Int32(2)
 
 # Big enough that nothing in this file can fill the socket buffer and block.
 comptime _SOCK_BUF_BYTES: Int32 = Int32(1024 * 1024)
@@ -135,34 +133,20 @@ def _set_buf(fd: Int32, optname: Int32) raises:
         )
 
 
-def _dgram_pair() raises -> Array[Int32, 2]:
+def _dgram_pair() raises -> SocketPair:
     """A connected AF_UNIX datagram socketpair, both ends non-blocking and
-    generously buffered.
+    generously buffered. Each end closes when the pair is dropped.
 
     Non-blocking is not an optimisation: it is what makes a rig failure show up
     as a RAISE instead of a hang. A blocked `write(2)` inside `write_all_fd`
     would look like a slow test, and this file is a build gate.
-
-    SAFETY: `pair` is a stack local; `socketpair(2)` writes two ints into it and
-    does not retain the pointer. Confined to this helper.
     """
-    var pair = Array[Int32, 2](fill=Int32(-1))
-    # SAFETY: `pair` outlives the call; socketpair(2) writes two ints into it.
-    var rc = external_call["socketpair", Int32](
-        _AF_UNIX, _SOCK_DGRAM, Int32(0), pair.unsafe_ptr()
-    )
-    if rc < 0:
-        raise Error("socketpair(AF_UNIX, SOCK_DGRAM) failed")
-    _set_buf(pair[0], _so_sndbuf())
-    _set_buf(pair[1], _so_rcvbuf())
-    _ = external_call["komira_fcntl_set_nonblock", Int32](pair[0])
-    _ = external_call["komira_fcntl_set_nonblock", Int32](pair[1])
+    var pair = unix_socketpair(SocketKind.DATAGRAM)
+    _set_buf(pair.first.raw(), _so_sndbuf())
+    _set_buf(pair.second.raw(), _so_rcvbuf())
+    _ = external_call["komira_fcntl_set_nonblock", Int32](pair.first.raw())
+    _ = external_call["komira_fcntl_set_nonblock", Int32](pair.second.raw())
     return pair^
-
-
-def _close(fd: Int32):
-    if fd >= 0:
-        _ = external_call["close", Int32](fd)
 
 
 def _drain(fd: Int32, mut lengths: List[Int], mut bytes_out: List[UInt8]):
@@ -224,18 +208,13 @@ def _write_and_observe(
             " payload."
         )
     var pair = _dgram_pair()
-    var claimed = 0
-    try:
-        claimed = write_all_fd(
-            pair[0], Span(payload), String("test"), max_call_bytes
-        )
-        _drain(pair[1], lengths, got)
-    except e:
-        _close(pair[0])
-        _close(pair[1])
-        raise e
-    _close(pair[0])
-    _close(pair[1])
+    var claimed = write_all_fd(
+        pair.first.raw(), Span(payload), String("test"), max_call_bytes
+    )
+    _drain(pair.second.raw(), lengths, got)
+    # Keep both ends open until here: the pair's last use would otherwise be
+    # the `.raw()` above, and Mojo would close it before `_drain` runs.
+    _ = pair^
     return claimed
 
 
@@ -324,10 +303,9 @@ def test_production_default_clamp_is_used_when_omitted() raises:
     var pair = _dgram_pair()
     var lengths = List[Int]()
     var got = List[UInt8]()
-    var claimed = write_all_fd(pair[0], Span(payload), String("test"))
-    _drain(pair[1], lengths, got)
-    _close(pair[0])
-    _close(pair[1])
+    var claimed = write_all_fd(pair.first.raw(), Span(payload), String("test"))
+    _drain(pair.second.raw(), lengths, got)
+    _ = pair^
     assert_equal(claimed, 333)
     assert_equal(len(lengths), 1)
     assert_equal(lengths[0], 333)
@@ -352,15 +330,13 @@ def test_non_positive_clamp_is_refused_not_looped_forever() raises:
     var pair = _dgram_pair()
     var raised = False
     try:
-        _ = write_all_fd(pair[0], Span(payload), String("test"), 0)
+        _ = write_all_fd(pair.first.raw(), Span(payload), String("test"), 0)
     except e:
         raised = True
         assert_true(
             String(e).find("max_call_bytes") >= 0,
             "the refusal must name the argument: " + String(e),
         )
-    _close(pair[0])
-    _close(pair[1])
     assert_true(raised, "a zero clamp must raise")
 
 

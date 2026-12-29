@@ -12,17 +12,21 @@ from arrow.bitmap import Bitmap
 from arrow.record_batch import RecordBatch
 from arrow.schema import Schema
 from byte_buffer.heap_region import HeapRegion
+from arrow.arrow_types import ArrowType
 from column_kernels.cast_null import bitmap_and
+from column_kernels.compiler_helpers import field_for_expr
 from plan_expr.expr import (
     EXPR_ALIAS,
     EXPR_BINARY_OP,
     EXPR_CAST,
     EXPR_COL_IDX,
     EXPR_COL_REF,
+    EXPR_DATE_ADD,
     EXPR_EXTRACT,
     EXPR_IN_LIST,
     EXPR_LITERAL,
     EXPR_REGEXP,
+    EXPR_ROUND_DIGITS,
     EXPR_STRING_FN,
     EXPR_STRING_OP,
     EXPR_SUBSTRING,
@@ -33,6 +37,7 @@ from plan_expr.expr import (
     UN_IS_NULL,
     expr_tag_name,
 )
+from plan_expr.round_digits_type import round_digits_decimal_all_zero
 from plan_ir.expr_udf_sites import udf_call_column_key
 
 from .conjunction import _collapse_nulls_to_false, _predicate_3vl
@@ -53,8 +58,9 @@ from .conjunction import _collapse_nulls_to_false, _predicate_3vl
 #
 # Walker coverage: COL_REF, COL_IDX, LITERAL, BINARY_OP (both sides),
 # UNARY_OP (except `IS NULL` / `IS NOT NULL`, see the arm), CAST, ALIAS,
-# IN_LIST (child), STRING_OP / REGEXP / EXTRACT / SUBSTRING / STRING_FN (one
-# child each), UDF_CALL (its own materialized output column). For every other
+# IN_LIST (child), STRING_OP / REGEXP / EXTRACT / DATE_ADD / SUBSTRING / STRING_FN (one
+# child each), ROUND_DIGITS (its child, or nothing when it is the all-zero
+# DECIMAL constant), UDF_CALL (its own materialized output column). For every other
 # tag (WHEN, AGG_FN, BETWEEN, MATH_FN, STRING_FN_N, WINDOW_FN, ...) the walk
 # reports the tag, and `_compute_predicate_input_validity` falls back to ANDing
 # every batch column's validity.
@@ -177,6 +183,7 @@ def _collect_predicate_col_refs(
         expr.tag == EXPR_STRING_OP
         or expr.tag == EXPR_REGEXP
         or expr.tag == EXPR_EXTRACT
+        or expr.tag == EXPR_DATE_ADD
         or expr.tag == EXPR_SUBSTRING
         or expr.tag == EXPR_STRING_FN
     ):
@@ -192,6 +199,10 @@ def _collect_predicate_col_refs(
             _collect_predicate_col_refs(
                 expr.extract_child_ref(), schema, out, unhandled_tag
             )
+        elif expr.tag == EXPR_DATE_ADD:
+            _collect_predicate_col_refs(
+                expr.date_add_child_ref(), schema, out, unhandled_tag
+            )
         elif expr.tag == EXPR_SUBSTRING:
             _collect_predicate_col_refs(
                 expr.substring_child_ref(), schema, out, unhandled_tag
@@ -200,6 +211,31 @@ def _collect_predicate_col_refs(
             _collect_predicate_col_refs(
                 expr.string_fn_child_ref(), schema, out, unhandled_tag
             )
+        return
+    # ROUND_DIGITS (`round(x, d)`, `trunc(x, d)`, `Series.round`) is NULL
+    # exactly where its child is NULL, the digit count being a plan literal,
+    # so it descends like the string arms. The one exception is a DECIMAL
+    # child whose digit count rounds every value away: that node answers 0 on
+    # every row, NULL rows included, as DuckDB does, so it is a constant and
+    # contributes no input validity, as a literal does. Descending there
+    # would drop the rows of a NULL input that the predicate keeps. The test
+    # is the kernel's own (`round_digits_decimal_all_zero`), over the child's
+    # declared field.
+    if expr.tag == EXPR_ROUND_DIGITS:
+        var child_field = field_for_expr(expr.round_digits_child_ref(), schema)
+        if (
+            child_field.arrow_type == ArrowType.DECIMAL128
+            and round_digits_decimal_all_zero(
+                expr.round_digits_op(),
+                child_field.decimal_precision,
+                child_field.decimal_scale,
+                Int(expr.round_digits_count()),
+            )
+        ):
+            return
+        _collect_predicate_col_refs(
+            expr.round_digits_child_ref(), schema, out, unhandled_tag
+        )
         return
     # No arm: reported, not guessed. Among the tags without one are `WHEN`
     # (nullity depends on the branch taken), `AGG_FN`, `BETWEEN`,

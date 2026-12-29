@@ -10,14 +10,14 @@ from plan_expr.agg_expr import (
     AGG_ANY_VALUE, AGG_BOOL_AND, AGG_BOOL_OR, AGG_CORR, AGG_SUM, AGG_COUNT, AGG_COUNT_DISTINCT,
     AGG_COUNT_IF, AGG_COVAR_POP, AGG_COVAR_SAMP, AGG_FIRST, AGG_KAHAN_AVG,
     AGG_KAHAN_SUM, AGG_KURTOSIS, AGG_KURTOSIS_POP, AGG_LAST, AGG_MEDIAN, AGG_PRODUCT,
-    AGG_REGR_AVGX, AGG_REGR_AVGY, AGG_REGR_COUNT, AGG_REGR_INTERCEPT, AGG_REGR_R2,
+    AGG_QUANTILE_CONT, AGG_REGR_AVGX, AGG_REGR_AVGY, AGG_REGR_COUNT, AGG_REGR_INTERCEPT, AGG_REGR_R2,
     AGG_REGR_SLOPE, AGG_REGR_SXX, AGG_REGR_SXY, AGG_REGR_SYY, AGG_SEM, AGG_SKEWNESS,
     AGG_STDDEV_POP, AGG_STDDEV_SAMP, AGG_VAR_POP, AGG_VAR_SAMP, AggExpr,
 )
 from plan_expr.corr_subquery_data import CORR_KIND_SCALAR
 from plan_expr.expr import (
     EXPR_ALIAS, EXPR_BINARY_OP, EXPR_CAST, EXPR_COL_REF, EXPR_CORRELATED_SUBQUERY,
-    EXPR_LITERAL, EXPR_UNARY_OP, Expr,
+    EXPR_LITERAL, EXPR_UNARY_OP, Expr, RDG_ROUND, RDG_TRUNC, UN_ROUND,
 )
 from plan_expr.scalar_value import ScalarValue
 from plan_ir.logical_plan import AggExprArray, _infer_expr_field
@@ -26,17 +26,17 @@ from sql.sql_bind_interval import (
     INTERVAL_STANDALONE_REFUSAL, interval_date_fold, interval_operand_side,
 )
 from sql.sql_ast import (
-    SXAGG_COUNT, SXLIKE_ILIKE, SXOP_DIV, SXOP_IDIV, SXOP_MOD, SXUN_NEGATE, SX_AGG,
+    SXAGG_COUNT, SXLIKE_ILIKE, SXOP_ADD, SXOP_DIV, SXOP_IDIV, SXOP_MOD, SXOP_SUB, SXUN_NEGATE, SX_AGG,
     SX_BINARY, SX_INTERVAL, SX_BOOL, SX_CALL, SX_COLUMN, SX_DATE, SX_FLOAT, SX_INT, SX_LIKE, SX_NULL,
     SX_STAR, SX_STRING, SX_SUBQUERY, SX_TIMESTAMP, SX_UNARY, SqlExpr, TSLIT_AWARE,
     sql_call_is_aggregate,
 )
 from sql.sql_bind_call import _bind_scalar_call
 from sql.sql_bind_expr import _bind_scalar
-from sql.sql_bind_fn_args import _fn_arity_msg
+from sql.sql_bind_fn_args import _fn_arity_msg, _round_digits_literal
 from sql.sql_bind_names import _group_has
 from sql.sql_bind_ops import (
-    _map_unop, _bind_sql_operator, _bind_like, _post_agg_typing_schema,
+    _bind_sql_unary, _lower_null_safe, _bind_sql_operator, _bind_like, _post_agg_typing_schema,
     _BARE_NULL_REFUSAL, _sx_is_big_int, _big_int_literal_refusal, _is_null_comparison,
     _null_comparison, _map_aggfunc,
 )
@@ -153,6 +153,48 @@ def _bivariate_agg_tag(name: String) -> UInt8:
     return _NO_BIVARIATE_AGG
 
 
+comptime QUANTILE_FRACTION_RANGE_REFUSAL = (
+    "SQL bind error: QUANTILE can only take parameters in the range [0, 1]"
+)
+comptime QUANTILE_FRACTION_LIST_REFUSAL = (
+    "SQL not supported: quantile_cont with a list of fractions"
+    " (quantile_cont(x, [0.25, 0.75])); pass one constant fraction"
+)
+comptime QUANTILE_FRACTION_NOT_CONSTANT_REFUSAL = (
+    "SQL not supported: the fraction of quantile_cont must be a constant"
+    " number (an integer or decimal literal, optionally negated), not a"
+    " column or an expression"
+)
+
+
+def _quantile_fraction_magnitude(sx: SqlExpr) raises -> Float64:
+    """An unsigned number literal as a Float64; a list of fractions is refused
+    by name and anything else that is not a number literal as not constant."""
+    if sx.tag == SX_INT:
+        if _sx_is_big_int(sx):
+            raise Error(QUANTILE_FRACTION_RANGE_REFUSAL)
+        return Float64(Int(sx.int_val))
+    if sx.tag == SX_FLOAT:
+        return sx.float_val
+    if sx.tag == SX_CALL and (sx.text == "list_value" or sx.text == "list_pack"):
+        raise Error(QUANTILE_FRACTION_LIST_REFUSAL)
+    raise Error(QUANTILE_FRACTION_NOT_CONSTANT_REFUSAL)
+
+
+def _quantile_fraction(sx: SqlExpr) raises -> Float64:
+    """The FLOAT64 value of `quantile_cont`'s second argument: an integer or a
+    decimal number literal, optionally negated, and inside [0, 1]; a value
+    outside it raises DuckDB's own words."""
+    var q: Float64
+    if sx.tag == SX_UNARY and sx.op == SXUN_NEGATE:
+        q = -_quantile_fraction_magnitude(sx._agg.value().arg[])
+    else:
+        q = _quantile_fraction_magnitude(sx)
+    if not (q >= 0.0 and q <= 1.0):
+        raise Error(QUANTILE_FRACTION_RANGE_REFUSAL)
+    return q
+
+
 def _bind_agg_from_sx_call(sx: SqlExpr, schema: Schema, scope: BindScope, out_name: String, catalog: SqlCatalog, cte_scope: CteScope, prebound: List[Expr]) raises -> AggExpr:
     """Bind a statistical-aggregate SX_CALL node (median, stddev, var_pop,
     corr, regr_*, ...) -> an `AggExpr`, forcing its output name to `out_name`
@@ -171,6 +213,20 @@ def _bind_agg_from_sx_call(sx: SqlExpr, schema: Schema, scope: BindScope, out_na
             raise Error("SQL bind error: median() expects exactly 1 argument")
         var arg = _bind_scalar(args[0], schema, scope, catalog, cte_scope, prebound)
         return AggExpr(AGG_MEDIAN, Optional(arg^), out_alias^)
+    # `quantile_cont(x, q)`: the fraction is a constant, folded here to a
+    # FLOAT64 literal in slot 1 whatever number spelling the query used, so the
+    # plan never carries an integer or decimal fraction.
+    if sx.text == "quantile_cont":
+        if len(args) != 2:
+            raise Error(
+                "SQL bind error: quantile_cont() expects exactly 2 arguments"
+                " — quantile_cont(x, q) with q a constant in [0, 1]"
+            )
+        var qx = _bind_scalar(args[0], schema, scope, catalog, cte_scope, prebound)
+        var q = _quantile_fraction(args[1])
+        var qxo: Optional[Expr] = qx^
+        var qlit: Optional[Expr] = Expr.literal(ScalarValue.from_float(q))
+        return AggExpr(AGG_QUANTILE_CONT, qxo^, qlit^, out_alias^)
     if sx.text == "stddev" or sx.text == "stddev_samp":
         if len(args) != 1:
             raise Error(
@@ -585,12 +641,17 @@ def _extract_and_bind_post_agg(
         raise Error(_BARE_NULL_REFUSAL)
     if sx.tag == SX_INTERVAL:
         raise Error(INTERVAL_STANDALONE_REFUSAL)
+    var null_safe = _lower_null_safe(sx)
+    if null_safe:
+        return _extract_and_bind_post_agg(
+            null_safe.take(), input_schema, scope, group_names, agg_out_names, agg_exprs, agg_counter, catalog, cte_scope, prebound
+        )
     if sx.tag == SX_BINARY:
         var ivl_side = interval_operand_side(sx)
         if ivl_side == 2:
-            return interval_date_fold(sx, _extract_and_bind_post_agg(sx._binary.value().left[], input_schema, scope, group_names, agg_out_names, agg_exprs, agg_counter, catalog, cte_scope, prebound))
+            return interval_date_fold(sx, _extract_and_bind_post_agg(sx._binary.value().left[], input_schema, scope, group_names, agg_out_names, agg_exprs, agg_counter, catalog, cte_scope, prebound), _post_agg_typing_schema(input_schema, agg_exprs))
         if ivl_side == 1:
-            return interval_date_fold(sx, _extract_and_bind_post_agg(sx._binary.value().right[], input_schema, scope, group_names, agg_out_names, agg_exprs, agg_counter, catalog, cte_scope, prebound))
+            return interval_date_fold(sx, _extract_and_bind_post_agg(sx._binary.value().right[], input_schema, scope, group_names, agg_out_names, agg_exprs, agg_counter, catalog, cte_scope, prebound), _post_agg_typing_schema(input_schema, agg_exprs))
         if _is_null_comparison(sx):
             if sx._binary.value().left[].tag != SX_NULL:
                 return _null_comparison(sx.op, _extract_and_bind_post_agg(
@@ -615,10 +676,11 @@ def _extract_and_bind_post_agg(
         var rhs = _extract_and_bind_post_agg(
             sx._binary.value().right[], input_schema, scope, group_names, agg_out_names, agg_exprs, agg_counter, catalog, cte_scope, prebound
         )
-        if sx.op == SXOP_DIV or sx.op == SXOP_IDIV:
+        if sx.op == SXOP_DIV or sx.op == SXOP_IDIV or sx.op == SXOP_ADD or sx.op == SXOP_SUB:
             # Typed after both operands are bound: binding them appended their
             # aggregates to `agg_exprs`, so `sum(a) / count(*)` finds two
-            # int64 outputs (cast) and `sum(f) / sum(g)` two float64s (no cast).
+            # int64 outputs (cast) and `sum(f) / sum(g)` two float64s (no cast),
+            # and `max(d) + 7` finds a DATE output.
             return _bind_sql_operator(
                 sx.op, lhs^, rhs^, _post_agg_typing_schema(input_schema, agg_exprs)
             )
@@ -634,11 +696,11 @@ def _extract_and_bind_post_agg(
                 String("unary minus"), String("`-sum(v)`, `ORDER BY -count(*)`"),
                 String("`sum(v) * -1` is served"),
             ))
-        return Expr.unary(
-            _map_unop(sx.op),
-            _extract_and_bind_post_agg(
-                sx._agg.value().arg[], input_schema, scope, group_names, agg_out_names, agg_exprs, agg_counter, catalog, cte_scope, prebound
-            ),
+        var post_child = _extract_and_bind_post_agg(
+            sx._agg.value().arg[], input_schema, scope, group_names, agg_out_names, agg_exprs, agg_counter, catalog, cte_scope, prebound
+        )
+        return _bind_sql_unary(
+            sx.op, post_child^, _post_agg_typing_schema(input_schema, agg_exprs)
         )
     if sx.tag == SX_LIKE:
         if sx.op == SXLIKE_ILIKE:
@@ -678,13 +740,22 @@ def _extract_and_bind_post_agg(
         var pa_spec = sql_scalar_fn_spec(sx.text)
         if pa_spec.kind == FNK_MATH_FN or pa_spec.kind == FNK_UNARY_NUM:
             ref uargs = sx._call.value().args
-            if len(uargs) != 1:
+            if len(uargs) < 1 or len(uargs) > pa_spec.max_args:
                 raise Error(_fn_arity_msg(sx.text, pa_spec.kind, len(uargs)))
+            var u_digits = Int32(0)
+            if len(uargs) == 2:
+                u_digits = _round_digits_literal(sx.text, uargs[1])
             var uchild = _extract_and_bind_post_agg(
                 uargs[0], input_schema, scope, group_names, agg_out_names, agg_exprs, agg_counter, catalog, cte_scope, prebound
             )
             if pa_spec.kind == FNK_MATH_FN:
                 return Expr.math_fn(pa_spec.op, uchild^)
+            if len(uargs) == 2:
+                return Expr.round_digits(
+                    RDG_ROUND if pa_spec.op == UN_ROUND else RDG_TRUNC,
+                    uchild^,
+                    u_digits,
+                )
             return Expr.unary(pa_spec.op, uchild^)
         if pa_spec.kind == FNK_MATH_FN2:
             ref pargs = sx._call.value().args

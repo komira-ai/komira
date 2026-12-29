@@ -18,30 +18,32 @@ The rules it enforces:
 
 The statistics of a cell, on timings (every rep of a sweep counts):
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from bench_report import geomean, min_of_sweep_medians, ratio_of
 
-var first = List[Float64]()
-first.append(50.0)
-first.append(10.0)
-first.append(12.0)
-first.append(11.0)
-var second = List[Float64]()
-second.append(50.0)
-second.append(9.0)
-second.append(30.0)
-second.append(10.0)
-var sweeps = List[List[Float64]]()
-sweeps.append(first^)
-sweeps.append(second^)
-assert_equal(min_of_sweep_medians(sweeps), 11.5)
-assert_equal(ratio_of(15.0, 10.0), 1.5)
-var ratios = List[Float64]()
-ratios.append(1.0)
-ratios.append(4.0)
-ratios.append(16.0)
-assert_equal(Int(geomean(ratios) + 0.5), 4)
+
+def main() raises:
+    var first = List[Float64]()
+    first.append(50.0)
+    first.append(10.0)
+    first.append(12.0)
+    first.append(11.0)
+    var second = List[Float64]()
+    second.append(50.0)
+    second.append(9.0)
+    second.append(30.0)
+    second.append(10.0)
+    var sweeps = List[List[Float64]]()
+    sweeps.append(first^)
+    sweeps.append(second^)
+    assert_equal(min_of_sweep_medians(sweeps), 11.5)
+    assert_equal(ratio_of(15.0, 10.0), 1.5)
+    var ratios = List[Float64]()
+    ratios.append(1.0)
+    ratios.append(4.0)
+    ratios.append(16.0)
+    assert_equal(Int(geomean(ratios) + 0.5), 4)
 ```
 
 A cell with its derived ratio and verdict, the median and spread helpers, and the text of its verdicts:
@@ -212,16 +214,18 @@ def main() raises:
 
 Anything the schema does not allow is refused, naming where:
 
-<!-- mojo-hidden from std.testing import assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_true
 from bench_report import parse_result_json
 
-var message = String()
-try:
-    _ = parse_result_json('{"schema":"komira-bench-result/3"}')
-except e:
-    message = String(e)
-assert_true(message.startswith(String("BenchResultError: result: missing member")))
+
+def main() raises:
+    var message = String()
+    try:
+        _ = parse_result_json('{"schema":"komira-bench-result/3"}')
+    except e:
+        message = String(e)
+    assert_true(message.startswith(String("BenchResultError: result: missing member")))
 ```
 
 ## The schema

@@ -1,11 +1,11 @@
-//! The macOS Python harness step of release-macos.yml builds the list pr.yml analyses: part of
+//! The macOS Python harness step of release-macos.yml builds the list that the analysis step of the same file analyses: part of
 //! //:release_macos_cases (release_macos_test.zig imports it). The subjects are the bytes of
 //! release-macos.yml and release/darwin_libs.bzl (the zig_test's `data`).
 //!
-//! pr.yml's last step analyses, for darwin-arm64, the macOS set and DARWIN_PYTHON_HARNESS of
+//! release-macos.yml's last step analyses, for darwin-arm64, the macOS set and DARWIN_PYTHON_HARNESS of
 //! darwin_libs.bzl (release/darwin_analysis.bxl): a target of their closure that fails analysis, or
-//! that runs a Zig tool built for another platform than its action's, fails in its pull request
-//! instead of on a macOS worker after the merge. That holds only while the list is what the step
+//! that runs a Zig tool built for another platform than its action's, fails there, named by the
+//! analysis step, not as a build failure on a macOS worker. That holds only while the list is what the step
 //! `build the macOS Python harness tests` builds. What the cases catch:
 //!  - the step builds, for `--target-platforms komira//tools/build/platforms:darwin-arm64` with
 //!    `--keep-going`, exactly the targets of DARWIN_PYTHON_HARNESS, in its order: a target added to
@@ -44,7 +44,7 @@ fn harnessList(ar: std.mem.Allocator, bzl: []const u8) !?[]const []const u8 {
 /// Null when release-macos.yml's harness step builds exactly DARWIN_PYTHON_HARNESS for darwin-arm64,
 /// else the refusal.
 pub fn harnessRefusal(ar: std.mem.Allocator, workflow: []const u8, bzl: []const u8) !?[]const u8 {
-    const list = (try harnessList(ar, bzl)) orelse return "release/darwin_libs.bzl has no DARWIN_PYTHON_HARNESS list naming a target: pr.yml's analysis would analyse none of the harness tests";
+    const list = (try harnessList(ar, bzl)) orelse return "release/darwin_libs.bzl has no DARWIN_PYTHON_HARNESS list naming a target: release-macos.yml's analysis would analyse none of the harness tests";
     var steps: usize = 0;
     var args: ?[]const u8 = null;
     var arg_lines: usize = 0;
@@ -66,7 +66,7 @@ pub fn harnessRefusal(ar: std.mem.Allocator, workflow: []const u8, bzl: []const 
     if (arg_lines != 1) return "the step `build the macOS Python harness tests` does not have exactly one `args:` line";
     const want = try std.mem.concat(ar, u8, &.{ ARGS, try std.mem.join(ar, " ", list) });
     if (!std.mem.eql(u8, args.?, want))
-        return try std.fmt.allocPrint(ar, "the step `build the macOS Python harness tests` is `{s}`, not a build of DARWIN_PYTHON_HARNESS (release/darwin_libs.bzl) for darwin-arm64, `{s}`: pr.yml's analysis (release/darwin_analysis.bxl) would not analyse what it builds", .{ std.mem.trim(u8, args.?, " "), std.mem.trim(u8, want, " ") });
+        return try std.fmt.allocPrint(ar, "the step `build the macOS Python harness tests` is `{s}`, not a build of DARWIN_PYTHON_HARNESS (release/darwin_libs.bzl) for darwin-arm64, `{s}`: release-macos.yml's analysis (release/darwin_analysis.bxl) would not analyse what it builds", .{ std.mem.trim(u8, args.?, " "), std.mem.trim(u8, want, " ") });
     return null;
 }
 
@@ -124,10 +124,10 @@ test "each edit of the real harness step or list that makes them differ is refus
 
     // a target added to the step but not the list
     const added = try std.mem.concat(ar, u8, &.{ real, " komira//tools/build/examples/python_binding:extra" });
-    try expectRefusal(ar, try replacedOnce(ar, workflow, real, added), bzl, try std.fmt.allocPrint(ar, "the step `build the macOS Python harness tests` is `{s}`, not a build of DARWIN_PYTHON_HARNESS (release/darwin_libs.bzl) for darwin-arm64, `{s}`: pr.yml's analysis (release/darwin_analysis.bxl) would not analyse what it builds", .{ std.mem.trim(u8, added, " "), real_shown }));
+    try expectRefusal(ar, try replacedOnce(ar, workflow, real, added), bzl, try std.fmt.allocPrint(ar, "the step `build the macOS Python harness tests` is `{s}`, not a build of DARWIN_PYTHON_HARNESS (release/darwin_libs.bzl) for darwin-arm64, `{s}`: release-macos.yml's analysis (release/darwin_analysis.bxl) would not analyse what it builds", .{ std.mem.trim(u8, added, " "), real_shown }));
     // a target dropped from the step but not the list
     const dropped = try replacedOnce(ar, real, " " ++ HELLO, "");
-    try expectRefusal(ar, try replacedOnce(ar, workflow, real, dropped), bzl, try std.fmt.allocPrint(ar, "the step `build the macOS Python harness tests` is `{s}`, not a build of DARWIN_PYTHON_HARNESS (release/darwin_libs.bzl) for darwin-arm64, `{s}`: pr.yml's analysis (release/darwin_analysis.bxl) would not analyse what it builds", .{ std.mem.trim(u8, dropped, " "), real_shown }));
+    try expectRefusal(ar, try replacedOnce(ar, workflow, real, dropped), bzl, try std.fmt.allocPrint(ar, "the step `build the macOS Python harness tests` is `{s}`, not a build of DARWIN_PYTHON_HARNESS (release/darwin_libs.bzl) for darwin-arm64, `{s}`: release-macos.yml's analysis (release/darwin_analysis.bxl) would not analyse what it builds", .{ std.mem.trim(u8, dropped, " "), real_shown }));
     // a target added to the list but not the step
     const longer = try replacedOnce(ar, bzl, "    \"" ++ HELLO ++ "\",\n", "    \"" ++ HELLO ++ "\",\n    \"komira//tools/build/examples/python_binding:extra\",\n");
     try t.expect((try harnessRefusal(ar, workflow, longer)) != null);
@@ -144,7 +144,7 @@ test "each edit of the real harness step or list that makes them differ is refus
     try expectRefusal(ar, try replacedOnce(ar, workflow, real_line, try std.mem.concat(ar, u8, &.{ real_line, real_line })), bzl, "the step `build the macOS Python harness tests` does not have exactly one `args:` line");
     try expectRefusal(ar, try replacedOnce(ar, workflow, real_line, ""), bzl, "the step `build the macOS Python harness tests` does not have exactly one `args:` line");
     // the list emptied, renamed, or with a line that is no label
-    const none = "release/darwin_libs.bzl has no DARWIN_PYTHON_HARNESS list naming a target: pr.yml's analysis would analyse none of the harness tests";
+    const none = "release/darwin_libs.bzl has no DARWIN_PYTHON_HARNESS list naming a target: release-macos.yml's analysis would analyse none of the harness tests";
     const list_at = std.mem.indexOf(u8, bzl, LIST).?;
     const list_end = std.mem.indexOfPos(u8, bzl, list_at, "\n]\n").?;
     try expectRefusal(ar, workflow, try std.mem.concat(ar, u8, &.{ bzl[0..list_at], LIST, bzl[list_end..] }), none);

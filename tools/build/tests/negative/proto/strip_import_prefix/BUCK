@@ -1,0 +1,28 @@
+load("@komira//tools/build/mojo:proto.bzl", "mojo_proto_library")
+
+# mojo_proto_library's `strip_import_prefix` refusals (test 23): a source that
+# does not lie under the prefix has no import path, and is refused at
+# analysis naming the file and the prefix. Rows of the self-test scenario
+# //tools/build/selftest:analysis_refusals_proto; no target has committed
+# sources, so `<name>` is refused through `<name>_gen`.
+
+# other/stray.proto is outside proto/.
+mojo_proto_library(
+    name = "outside_prefix",
+    srcs = [
+        "other/stray.proto",
+        "proto/agent/v1/host.proto",
+    ],
+    strip_import_prefix = "proto",
+)
+
+# protos/near.proto starts with the characters of the prefix, but protos/ is
+# not proto/: the prefix is a directory, not a string.
+mojo_proto_library(
+    name = "prefix_not_a_directory",
+    srcs = [
+        "proto/agent/v1/host.proto",
+        "protos/near.proto",
+    ],
+    strip_import_prefix = "proto",
+)

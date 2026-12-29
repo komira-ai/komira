@@ -1,0 +1,86 @@
+{
+ "name": {
+  "first": {
+   "type": "string",
+   "value": "Example"
+  },
+  "last": {
+   "type": "string",
+   "value": "Owner"
+  }
+ },
+ "point": {
+  "x": {
+   "type": "integer",
+   "value": "1"
+  },
+  "y": {
+   "type": "integer",
+   "value": "2"
+  }
+ },
+ "animal": {
+  "type": {
+   "name": {
+    "type": "string",
+    "value": "pug"
+   }
+  }
+ },
+ "empty": {},
+ "empty-space": {},
+ "nested": {
+  "a": {
+   "b": {
+    "c": {
+     "type": "integer",
+     "value": "1"
+    }
+   }
+  },
+  "d": [
+   {
+    "e": {
+     "type": "integer",
+     "value": "2"
+    }
+   }
+  ]
+ },
+ "dotted-siblings": {
+  "a": {
+   "b": {
+    "type": "integer",
+    "value": "1"
+   },
+   "c": {
+    "type": "integer",
+    "value": "2"
+   }
+  },
+  "d": {
+   "type": "integer",
+   "value": "3"
+  }
+ },
+ "no-space": {
+  "x": {
+   "type": "integer",
+   "value": "1"
+  },
+  "y": {
+   "type": "integer",
+   "value": "2"
+  }
+ },
+ "quoted-keys": {
+  "a b": {
+   "type": "integer",
+   "value": "1"
+  },
+  "c.d": {
+   "type": "integer",
+   "value": "2"
+  }
+ }
+}

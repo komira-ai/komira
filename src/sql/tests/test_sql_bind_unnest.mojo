@@ -25,8 +25,16 @@
 #   test_the_refused_shapes_name_their_reason
 #       two unnest items; unnest beside an aggregate, GROUP BY and a window;
 #       `*` beside unnest; an ORDER BY expression no item produces; zero and
-#       two arguments; a non-list argument; an input with a column named
-#       `__unnest`: each refused with its exact sentence.
+#       two arguments; an argument that is neither a list nor a STRUCT column;
+#       an input with a column named `__unnest`: each refused with its exact
+#       sentence.
+#   test_a_struct_unnest_is_left_to_the_projection_binder
+#       over a table with a STRUCT and a LIST column, `unnest(u)` of the STRUCT
+#       still expands to one column per field with no Unnest node, and
+#       `unnest(tags)` beside it is the LIST form.
+#   test_a_struct_unnest_beside_a_list_unnest_is_two_unnest_items
+#       `unnest(u)` and `unnest(tags)` in one SELECT are refused as two unnest
+#       items.
 
 from std.testing import TestSuite, assert_equal, assert_true
 
@@ -52,6 +60,14 @@ def _catalog() -> SqlCatalog:
     u.add_field(Field(String("__unnest"), ArrowType.INT64, True))
     u.add_field(Field.list_of_string(String("tags"), True))
     cat.add_parquet(String("u"), String("u.parquet"), u.build())
+    var st = SchemaBuilder()
+    st.add_field(Field(String("id"), ArrowType.INT64, False))
+    var person = Field(String("p"), ArrowType.STRUCT, True)
+    person.add_child(String("name"), ArrowType.STRING, True)
+    person.add_child(String("age"), ArrowType.INT64, True)
+    st.add_field(person^)
+    st.add_field(Field.list_of_string(String("tags"), True))
+    cat.add_parquet(String("s"), String("s.parquet"), st.build())
     return cat^
 
 
@@ -161,9 +177,10 @@ def test_where_and_order_by_bind_around_the_unnest() raises:
 
 
 comptime _NOT_AN_ITEM = (
-    "SQL not supported: unnest(...) is served only as a whole SELECT item"
-    " (`SELECT unnest(list) [AS name] FROM ...`); it cannot be nested in an"
-    " expression or used outside the SELECT list"
+    "SQL not supported: unnest(...) is served only as a whole SELECT item:"
+    " `SELECT unnest(list) [AS name] FROM ...` gives a row per element and"
+    " `SELECT unnest(s) FROM ...` over a STRUCT column a column per field; it"
+    " cannot be nested in an expression or used outside the SELECT list"
 )
 
 
@@ -210,13 +227,35 @@ def test_the_refused_shapes_name_their_reason() raises:
     )
     assert_equal(
         _err("SELECT unnest(id) FROM t"),
-        "SQL bind error: unnest(...) takes a list, and the argument of"
-        " `unnest(id)` is " + String(ArrowType.INT64),
+        "SQL bind error: unnest(...) takes a list or a STRUCT column, and the"
+        " argument of `unnest(id)` is " + String(ArrowType.INT64),
     )
     assert_equal(
         _err("SELECT unnest(tags) FROM u"),
         "SQL not supported: unnest(...) over an input that has a column named"
         " `__unnest`, the name it binds its list to; rename that column",
+    )
+
+
+def test_a_struct_unnest_is_left_to_the_projection_binder() raises:
+    var structs = _plan("SELECT id, unnest(p) FROM s")
+    assert_true("Unnest(" not in structs, structs)
+    assert_true("StructField(ColRef(p), \"name\")" in structs, structs)
+    var string = String(Int(ArrowType.STRING.type_id))
+    var int64 = String(Int(ArrowType.INT64.type_id))
+    assert_equal(
+        _schema_text("SELECT id, unnest(p) FROM s"),
+        "id:" + int64 + ",name:" + string + ",age:" + int64,
+    )
+    var lists = _plan("SELECT id, unnest(tags) AS tag FROM s")
+    assert_true("Unnest(column=__unnest" in lists, lists)
+
+
+def test_a_struct_unnest_beside_a_list_unnest_is_two_unnest_items() raises:
+    assert_equal(
+        _err("SELECT unnest(p), unnest(tags) FROM s"),
+        "SQL not supported: two unnest(...) items in one SELECT (DuckDB pairs"
+        " their elements row by row); unnest one list per SELECT",
     )
 
 

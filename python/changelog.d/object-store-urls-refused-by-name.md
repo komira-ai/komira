@@ -1,0 +1,5 @@
+- **URLs and text objects on an object store are refused by name.** A URL in the SQL text (`FROM 's3://...'`, `read_parquet('gs://...')`, `read_csv('https://...')`), a URL given to `read_parquet`, `read_csv`, `read_json`, `register_parquet`, `register_csv`, `register_json` or `komira.pl.scan_*`, and a `.csv` or `.json` object in `komira.files(...)` bound by `add_sql_binding` now raise at once with `UnsupportedOperation` (`STORAGE_URL_REFUSED`) or `BindError` (`BIND_SOURCE_UNSUPPORTED`) and a message that says what reads the location: for Parquet objects, a name bound with `add_sql_binding` and `komira.files`; before, the URL was taken as a local path and failed as a missing file, and a CSV object failed in the Parquet footer reader.
+- **`komira.pl.read_avro` and `read_ipc` name no missing function.** They said to use
+  `komira.pl.scan_avro` and `scan_ipc`, which do not exist; they now say komira does not read Avro
+  files, and that it does not read Arrow IPC files (read one with pyarrow and pass its table to
+  `Session.register`).

@@ -24,7 +24,7 @@
 # reads.
 #
 # WHAT IT REFUSES: anything that is not a well-formed XML 1.0 document, and
-# any DTD. The input is a network body, so every refusal is an error raised by
+# any DTD (but see the DOCTYPE-skipping mode below). The input is a network body, so every refusal is an error raised by
 # `next_event`, never a guess:
 #   - input that is not UTF-8, or holds a code point outside [2] Char;
 #   - a DOCTYPE, which could declare entities, external ones included (XXE)
@@ -38,6 +38,18 @@
 #     that names a version other than 1.x or an encoding other than UTF-8;
 #   - nesting deeper than `XML_MAX_DEPTH`, which bounds every recursive walk
 #     over a tree built from the events (and the tree's own destructor).
+#
+# THE DOCTYPE-SKIPPING MODE (`skip_doctype=True`): an Apple property list
+# starts with `<!DOCTYPE plist PUBLIC "..." "...">`, which names an external
+# DTD and declares nothing itself. In this mode a DOCTYPE with no internal
+# subset ([28] without its `[ ... ]`) is checked for its shape and stepped
+# over: it yields no event, and its external DTD is never read or fetched, so
+# it declares nothing. Every entity reference is checked exactly as with no
+# DTD: only the five predefined entities and character references are
+# decoded, and any other `&name;` is refused, so no entity is ever expanded.
+# Still refused in this mode: a DOCTYPE with an internal subset (`[`), one
+# that is malformed, a second one, and one after the root element started.
+# The default mode refuses every DOCTYPE.
 #
 # Text and attribute values are decoded as XML 1.0 specifies: line ends are
 # normalised to LF (§2.11), and in an attribute value each literal TAB, CR or
@@ -157,6 +169,28 @@ def _is_name_char(c: UInt8) -> Bool:
     )
 
 
+# The punctuation [13] PubidChar allows, besides letters, digits, SP, CR, LF.
+comptime _PUBID_PUNCT = "-'()+,./:=?;!*#@$_%"
+
+
+def _is_pubid_char(c: UInt8) -> Bool:
+    """XML 1.0 [13] PubidChar."""
+    if (
+        (c >= 0x61 and c <= 0x7A)
+        or (c >= 0x41 and c <= 0x5A)
+        or (c >= 0x30 and c <= 0x39)
+    ):
+        return True
+    if c == 0x20 or c == 0x0D or c == 0x0A:
+        return True
+    var p = String(_PUBID_PUNCT)
+    var pb = p.as_bytes()
+    for i in range(len(pb)):
+        if pb[i] == c:
+            return True
+    return False
+
+
 struct XmlReader(Movable):
     """A forward-only XML pull parser over an owned byte buffer."""
 
@@ -179,8 +213,14 @@ struct XmlReader(Movable):
     # Where the document starts: 3 after a UTF-8 byte order mark, else 0.
     var _doc_start: Int
     var _checked: Bool
+    # The DOCTYPE-skipping mode (module header), and whether one was skipped.
+    var _skip_doctype: Bool
+    var _seen_doctype: Bool
 
-    def __init__(out self, var src: List[UInt8]):
+    def __init__(out self, var src: List[UInt8], skip_doctype: Bool = False):
+        """A reader over `src`. With `skip_doctype`, a DOCTYPE with no
+        internal subset is stepped over (module header); by default every
+        DOCTYPE is refused."""
         self.src = src^
         self.pos = 0
         self._an_lo = List[Int]()
@@ -195,15 +235,18 @@ struct XmlReader(Movable):
         self._seen_root = False
         self._doc_start = 0
         self._checked = False
+        self._skip_doctype = skip_doctype
+        self._seen_doctype = False
 
     @staticmethod
-    def from_string(s: StringSlice) -> XmlReader:
-        """Build a reader over a copy of `s`'s bytes."""
+    def from_string(s: StringSlice, skip_doctype: Bool = False) -> XmlReader:
+        """Build a reader over a copy of `s`'s bytes; `skip_doctype` as for
+        `__init__`."""
         var b = s.as_bytes()
         var buf = List[UInt8]()
         for i in range(len(b)):
             buf.append(b[i])
-        return XmlReader(buf^)
+        return XmlReader(buf^, skip_doctype)
 
     # -- slice accessors ---------------------------------------------------
 
@@ -572,6 +615,73 @@ struct XmlReader(Movable):
                 return False
         return True
 
+    def _space_end(self, i: Int) -> Int:
+        """The offset of the first byte at-or-after `i` that is not S."""
+        var j = i
+        while j < len(self.src) and _is_space(self.src[j]):
+            j += 1
+        return j
+
+    def _doctype_literal(self, i: Int, pubid: Bool) raises -> Int:
+        """The S then the [11] SystemLiteral (with `pubid`, the [12]
+        PubidLiteral) that start at `src[i]`; return the offset just past its
+        closing quote."""
+        var n = len(self.src)
+        var j = self._space_end(i)
+        if j == i or j >= n or (self.src[j] != 0x22 and self.src[j] != 0x27):
+            raise Error("xml: malformed document type declaration" + self._at(j))
+        var q = self.src[j]
+        var k = j + 1
+        while k < n and self.src[k] != q:
+            if pubid and not _is_pubid_char(self.src[k]):
+                raise Error(
+                    "xml: invalid character in a public identifier" + self._at(k)
+                )
+            k += 1
+        if k >= n:
+            raise Error(
+                "xml: unterminated literal in a document type declaration"
+                + self._at(j)
+            )
+        return k + 1
+
+    def _step_over_doctype(mut self) raises:
+        """In the DOCTYPE-skipping mode, check the declaration at `pos` and
+        move past it: [28] doctypedecl without its internal subset,
+        '<!DOCTYPE' S Name (S ExternalID)? S? '>', where [75] ExternalID is
+        'SYSTEM' S SystemLiteral or 'PUBLIC' S PubidLiteral S SystemLiteral.
+        [22] prolog allows one, before the root element. Nothing it names is
+        read."""
+        if self._seen_doctype or self._seen_root or len(self._open_lo) > 0:
+            raise Error(
+                "xml: a document type declaration is only allowed once, before"
+                + " the root element" + self._at(self.pos)
+            )
+        var n = len(self.src)
+        var nl = self._space_end(self.pos + 9)
+        if nl == self.pos + 9 or nl >= n or not _is_name_start(self.src[nl]):
+            raise Error("xml: malformed document type declaration" + self._at(nl))
+        var nh = nl
+        while nh < n and _is_name_char(self.src[nh]):
+            nh += 1
+        self._check_name(nl, nh)
+        var i = self._space_end(nh)
+        if i > nh and self._starts_with(i, "PUBLIC"):
+            i = self._doctype_literal(i + 6, True)
+            i = self._space_end(self._doctype_literal(i, False))
+        elif i > nh and self._starts_with(i, "SYSTEM"):
+            i = self._space_end(self._doctype_literal(i + 6, False))
+        if i < n and self.src[i] == 0x5B:  # '['
+            raise Error(
+                "xml: DTD refused: a document type declaration with an internal"
+                + " subset can declare entities, and this parser does not"
+                + " process DTDs" + self._at(i)
+            )
+        if i >= n or self.src[i] != 0x3E:  # '>'
+            raise Error("xml: malformed document type declaration" + self._at(i))
+        self._seen_doctype = True
+        self.pos = i + 1
+
     def _same_name(self, alo: Int, ahi: Int, blo: Int, bhi: Int) -> Bool:
         if ahi - alo != bhi - blo:
             return False
@@ -679,6 +789,9 @@ struct XmlReader(Movable):
                 self.pos = e3 + 2
                 continue
             if self._starts_with(self.pos, "<!DOCTYPE"):
+                if self._skip_doctype:
+                    self._step_over_doctype()
+                    continue
                 raise Error(
                     "xml: DTD refused: a document type declaration can declare"
                     + " entities, external ones included, and this parser does"

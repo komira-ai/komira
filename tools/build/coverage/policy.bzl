@@ -48,12 +48,13 @@ COVERAGE_TARGET_BP = 9900
 # mojo_shared_lib, a tests-cell fixture included (in analysis); and nothing
 # waits for a shared library's coverage runs or gate (it ships no conda
 # package), so its published file builds whatever they find. Reported means
-# its `[coverage]` (`[coverage][gate][summary]`) when built by name: the pull
-# request's coverage workflow (.github/ci/coverage_measure.sh) selects
+# its `[coverage]` (`[coverage][gate][summary]`) when built by name: the
+# coverage workflow (.github/ci/coverage_measure.sh) selects
 # mojo_library targets only, so no workflow reports a shared library's gate
-# yet. Its report counts the shared library's own sources (its C ABI), not
+# yet. That gate counts the shared library's own sources (its C ABI), not
 # the code compiled into it from its Mojo dependencies, which their own
-# tests measure.
+# tests measure; what a test that loads the library runs of them is reported
+# by the linked census (README.md, "The linked census").
 COVERAGE_SHARED_LIB_MODE = "census"
 
 # The directories of test-only packages, relative to a cell's root (the
@@ -80,7 +81,7 @@ COVERAGE_INFO_ONLY_DIRS = ["src/tests"]
 # until it has a row (without one, the library would depend on its own
 # gate's directory, which depends on the library: a cycle of configured
 # targets, whatever waits for the gate). It only shrinks: the check also holds it within the
-# frozen list `_CEILING` of no_gate.bxl, so a new row means a reviewed edit
+# frozen list COVERAGE_NO_GATE_CEILING below, so a new row means a reviewed edit
 # of that list too, not only a new dependency of covcheck.
 #
 # Each still has its coverage binaries and runs; its gate is the target
@@ -92,6 +93,13 @@ COVERAGE_NO_GATE = {
     "komira//src/json:json": _CLOSURE + " (covcheck reads and writes JSON with it)",
     "komira//tools/build/coverage:covcheck": _CLOSURE + " (the library covcheck_bin runs)",
 }
+
+# The rows COVERAGE_NO_GATE may hold, frozen: the ledger only shrinks
+# (no_gate.bxl). When a row goes, delete it here as well.
+COVERAGE_NO_GATE_CEILING = [
+    "komira//src/json:json",
+    "komira//tools/build/coverage:covcheck",
+]
 
 # The libraries whose coverage gate reads their tests' branch records
 # (tools/build/coverage/branch/README.md; covcheck's --branch-lcov), by
@@ -136,25 +144,36 @@ COVERAGE_NO_GATE = {
 # work, not done.
 COVERAGE_BRANCH_GATE = {
     "komira//src/agg:agg": "its ten tests' branches all classify (228 arms of 7 files)",
+    "komira//src/app_framework:app_framework": "its tests' branches all classify",
+    "komira//src/app_registry_http:app_registry_http": "its tests' branches all classify",
     "komira//src/async_api:async_api": "its test's branches all classify (2 arms of 1 file)",
     "komira//src/bench:bench": "its two tests' branches all classify (58 arms of 2 files, 2 of them `try` arms)",
     "komira//src/byte_buffer:byte_buffer": "its eighteen tests' branches all classify (314 arms of 8 files)",
+    "komira//src/cli_flags:cli_flags": "its tests' branches all classify",
     "komira//src/clock:clock": "its test's branches all classify (2 arms of 1 file)",
     "komira//src/column_format:column_format": "its two tests' branches all classify (170 arms of 1 file)",
     "komira//src/compression:compression": "its four tests' branches all classify (100 arms of 6 files, 36 of them `try` arms)",
     "komira//src/counters:counters": "its six tests' branches all classify (80 arms of 3 files, 2 of them `try` arms)",
+    "komira//src/db_source:db_source": "its tests' branches all classify",
+    "komira//src/db_source_postgres:db_source_postgres": "its tests' branches all classify",
+    "komira//src/db_source_sqlite:db_source_sqlite": "its tests' branches all classify",
     "komira//src/device_login:device_login": "its tests' branches all classify",
     "komira//src/dynamic_filter:dynamic_filter": "its nine tests' branches all classify (76 arms of 5 files)",
     "komira//src/exec_types:exec_types": "its test's branches all classify (58 arms of 1 file)",
     "komira//src/fork_join:fork_join": "its test's branches all classify (26 arms of 1 file, 2 of them `try` arms)",
-    "komira//src/hashing:hashing": "its test's branches all classify (4 arms of 1 file)",
+    "komira//src/fuse:fuse": "its tests' branches all classify",
+    "komira//src/hashing:hashing": "its tests' branches all classify",
+    "komira//src/hostkeeper_hook:hostkeeper_hook": "its tests' branches all classify",
     "komira//src/json:json": "its six tests' branches all classify (564 arms of 3 files)",
     "komira//src/jwks:jwks": "its test's branches all classify (6 arms of 2 files)",
     "komira//src/komira:komira": "its tests' branches all classify",
     "komira//src/komira_error:komira_error": "its tests' branches all classify",
     "komira//src/libc:libc": "its eight tests' branches all classify (94 arms of 5 files)",
     "komira//src/lz4:lz4": "its three tests' branches all classify (76 arms of 2 files, 16 of them `try` arms)",
+    "komira//src/macos_sys:macos_sys": "its tests' branches all classify",
     "komira//src/name_registry:name_registry": "its test's branches all classify (32 arms of 1 file)",
+    "komira//src/nfs3_server:nfs3_server": "its tests' branches all classify",
+    "komira//src/oci_runtime:oci_runtime": "its tests' branches all classify",
     "komira//src/optimized_plan:optimized_plan": "its six tests' branches all classify (114 arms of 4 files)",
     # parquet left the list: ten of its tests' branches do not all
     # classify at this head, without the `try` rule as with it. An `or` and
@@ -171,21 +190,31 @@ COVERAGE_BRANCH_GATE = {
     "komira//src/physical_plan:physical_plan": "its two tests' branches all classify (148 arms of 2 files)",
     "komira//src/plan_ir:plan_ir": "its 25 tests' branches all classify (1514 arms of 10 files)",
     "komira//src/plan_stats:plan_stats": "its test's branches all classify (116 arms of 2 files)",
+    "komira//src/plist:plist": "its tests' branches all classify",
     "komira//src/protobuf:protobuf": "its two tests' branches all classify (106 arms of 2 files)",
     "komira//src/resources:resources": "its test's branches all classify (2 arms of 1 file)",
     "komira//src/retry:retry": "its six tests' branches all classify (74 arms of 4 files)",
-    "komira//src/row_format:row_format": "its nine tests' branches all classify (682 arms of 5 files)",
+    "komira//src/row_format:row_format": "its tests' branches all classify",
     "komira//src/scalar_arithmetic:scalar_arithmetic": "its test's branches all classify (24 arms of 1 file)",
     "komira//src/secret_registry:secret_registry": "its test's branches all classify (16 arms of 2 files)",
     "komira//src/secret_store:secret_store": "its test's branches all classify (10 arms of 2 files)",
     "komira//src/snapshotter:snapshotter": "its two tests' branches all classify (30 arms of 1 file)",
     "komira//src/spsc_ring:spsc_ring": "its four tests' branches all classify (50 arms of 2 files, 2 of them `try` arms)",
+    "komira//src/ssh_client:ssh_client": "its tests' branches all classify",
+    "komira//src/ssh_keys:ssh_keys": "its tests' branches all classify",
     "komira//src/sync:sync": "its test's branches all classify (4 arms of 1 file)",
+    "komira//src/tar:tar": "its tests' branches all classify",
     "komira//src/test_run_id:test_run_id": "its two tests' branches all classify (16 arms of 2 files, 4 of them `try` arms)",
+    "komira//src/toml:toml": "its tests' branches all classify",
     "komira//src/trace:trace": "its eight tests' branches all classify (102 arms of 2 files)",
+    "komira//src/tstr_codec:tstr_codec": "its tests' branches all classify",
+    "komira//src/tstree_codec:tstree_codec": "its tests' branches all classify",
     "komira//src/udf:udf": "its four tests' branches all classify (36 arms of 1 file)",
+    "komira//src/unicode_norm:unicode_norm": "its tests' branches all classify",
     "komira//src/uuid:uuid": "its test's branches all classify (84 arms of 2 files)",
     "komira//src/wkt:wkt": "its eight tests' branches all classify (556 arms of 6 files, 2 of them `try` arms)",
+    "komira//src/zip:zip": "its tests' branches all classify",
+    "komira//src/zip_testing:zip_testing": "its test's branches all classify",
     "komira//src/zlib:zlib": "its test's branches all classify (76 arms of 1 file, 2 of them `try` arms)",
     "komira//src/tests/e2e/komira_udf_e2e:komira_udf_e2e": "its four tests' branches all classify (16 arms of 1 file)",
     "komira//src/tests/helpers/komira_test_minio:komira_test_minio": "its two tests' branches all classify (110 arms of 4 files, 42 of them `try` arms)",

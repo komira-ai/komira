@@ -7,7 +7,7 @@
 from arrow.schema import Schema
 from plan_expr.expr import (
     BIN_ADD, BIN_DIV, BIN_SUB, EXPR_LITERAL, Expr, REGEXP_EXTRACT, REGEXP_EXTRACT_ALL,
-    REGEXP_REPLACE, UN_NEGATE, string_fn_n_arity, string_fn_n_arity_ok,
+    RDG_ROUND, RDG_TRUNC, REGEXP_REPLACE, UN_NEGATE, UN_ROUND, string_fn_n_arity, string_fn_n_arity_ok,
 )
 from plan_expr.expr_walk import (
     PlanColRefFields, walk_expr_field,
@@ -21,22 +21,27 @@ from sql.sql_bind_expr import _bind_scalar
 from sql.sql_bind_fn_args import (
     _bind_greatest_least, _bind_coalesce, _fn_arity_msg, _bind_date_part,
     _bind_date_trunc, _bind_left_right, _bind_substring, _bind_year_derived,
-    _bind_nanosecond, _bind_float_class, _bind_string_split,
+    _bind_nanosecond, _bind_float_class, _bind_string_split, _round_digits_literal,
 )
 from sql.sql_bind_fn_nested import (
     _bind_json_extract, _bind_struct_extract, _bind_map_get, _bind_date_diff,
-    _bind_date_sub, _bind_even, _bind_fdiv_fmod, _bind_nullif, _bind_days_in_month,
+    _bind_date_add, _bind_date_sub, _bind_even, _bind_fdiv_fmod, _bind_nullif, _bind_days_in_month,
 )
 from sql.sql_bind_ops import _bind_sql_division
 from sql.sql_bind_scope import (
     CteScope, BindScope,
 )
-from sql.sql_bind_civil import _bind_last_day, _bind_make_date
-from sql.sql_bind_timestamp import _bind_make_timestamp_epoch
+from sql.sql_bind_civil import (
+    _bind_last_day,
+    _bind_make_date,
+)
+from sql.sql_bind_timestamp import (
+    _bind_make_timestamp_epoch,
+)
 from sql.sql_catalog import SqlCatalog
 from sql.sql_fn_table import (
     CONST_FALSE, CONST_INT_ZERO, CONST_TRUE, CONST_USER, DSG_CAST, DSG_CENTURY,
-    DSG_COALESCE, DSG_DATE_DIFF, DSG_DATE_PART, DSG_DATE_SUB, DSG_DATE_TRUNC,
+    DSG_COALESCE, DSG_DATE_ADD, DSG_DATE_DIFF, DSG_DATE_PART, DSG_DATE_SUB, DSG_DATE_TRUNC,
     DSG_DAYS_IN_MONTH, DSG_DECADE, DSG_ERA, DSG_EVEN, DSG_FDIV, DSG_FMOD, DSG_GREATEST,
     DSG_IFNULL, DSG_ISFINITE, DSG_ISINF, DSG_ISNAN, DSG_JSON_EXTRACT,
     DSG_JSON_EXTRACT_TEXT, DSG_LAST_DAY, DSG_LEAST, DSG_LEFT, DSG_MAKE_DATE,
@@ -115,12 +120,14 @@ def _bind_udf_call(
 
 
 comptime UNNEST_NOT_A_SELECT_ITEM = (
-    "SQL not supported: unnest(...) is served only as a whole SELECT item"
-    " (`SELECT unnest(list) [AS name] FROM ...`); it cannot be nested in an"
-    " expression or used outside the SELECT list"
+    "SQL not supported: unnest(...) is served only as a whole SELECT item:"
+    " `SELECT unnest(list) [AS name] FROM ...` gives a row per element and"
+    " `SELECT unnest(s) FROM ...` over a STRUCT column a column per field; it"
+    " cannot be nested in an expression or used outside the SELECT list"
 )
 """`unnest` reaches the scalar binder only where it is not a whole SELECT
-item: the SELECT binder takes that form first (`sql_bind_unnest`)."""
+item: the SELECT binder takes both whole-item forms first (the LIST form in
+`sql_bind_unnest`, the STRUCT form in the projection binder)."""
 
 
 def _bind_scalar_call(sx: SqlExpr, schema: Schema, scope: BindScope, catalog: SqlCatalog, cte_scope: CteScope, prebound: List[Expr]) raises -> Expr:
@@ -259,7 +266,16 @@ def _bind_scalar_call(sx: SqlExpr, schema: Schema, scope: BindScope, catalog: Sq
         )
     if spec.kind == FNK_UNARY_NUM:
         # `abs` / `sign` / `trunc` / `round` onto EXPR_UNARY_OP, which keeps
-        # the operand's type.
+        # the operand's type. The 2-argument `round(x, digits)` /
+        # `trunc(x, digits)` is EXPR_ROUND_DIGITS with a literal digit count.
+        if n == 2:
+            var rd_op = RDG_ROUND if spec.op == UN_ROUND else RDG_TRUNC
+            var rd_digits = _round_digits_literal(sx.text, args[1])
+            return Expr.round_digits(
+                rd_op,
+                _bind_scalar(args[0], schema, scope, catalog, cte_scope, prebound),
+                rd_digits,
+            )
         return Expr.unary(
             spec.op,
             _bind_scalar(args[0], schema, scope, catalog, cte_scope, prebound),
@@ -342,6 +358,10 @@ def _bind_scalar_call(sx: SqlExpr, schema: Schema, scope: BindScope, catalog: Sq
         # unit 'day' fold to an INT64 at bind time; anything else is lowered
         # by plan_expr.temporal_delta over two DATEs or two TIMESTAMPs.
         return _bind_date_diff(sx, schema, scope, catalog, cte_scope, prebound)
+    if dsg_op == DSG_DATE_ADD:
+        # `date_add(date, INTERVAL '<n>' <unit>)`: the interval argument is a
+        # literal read by the lowering itself, never bound as a value.
+        return _bind_date_add(sx, schema, scope, catalog, cte_scope, prebound)
     if dsg_op == DSG_COALESCE or dsg_op == DSG_IFNULL:
         return _bind_coalesce(sx, dsg_op, schema, scope, catalog, cte_scope, prebound)
     if dsg_op == DSG_GREATEST or dsg_op == DSG_LEAST:

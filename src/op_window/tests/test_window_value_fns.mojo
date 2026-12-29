@@ -12,6 +12,7 @@
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
+from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
 from arrow.record_batch import RecordBatch, RecordBatchBuilder
@@ -54,10 +55,23 @@ def _batch(names: List[String], var cols: List[Column[HeapRegion]]) raises -> Re
     var sb = SchemaBuilder()
     var bb = RecordBatchBuilder()
     for i in range(len(names)):
-        sb.add_field(Field(names[i], cols[i].arrow_type, True))
+        if cols[i].arrow_type.is_timestamp():
+            sb.add_field(Field.timestamp(names[i], cols[i].arrow_type, "", True))
+        else:
+            sb.add_field(Field(names[i], cols[i].arrow_type, True))
     for i in range(len(cols)):
         bb.add_column(cols[i].share())
     return bb.build(sb.build())
+
+
+def _ts(vals: List[Int64], valid: List[Bool], unit: ArrowType) -> Column[HeapRegion]:
+    """A timestamp column of `unit`; a NULL slot holds the value given for it."""
+    var arr = PrimitiveArray[DType.int64].allocate_nullable(len(vals))
+    for i in range(len(vals)):
+        arr.store[1](i, vals[i])
+        if not valid[i]:
+            arr._set_null(i)
+    return Column.from_primitive_with_arrow_type[DType.int64](arr, unit)
 
 
 def _run(
@@ -298,6 +312,159 @@ def test_last_value_whole_partition() raises:
     var ok: List[String] = ["o"]
     var out = _run(_gov(), pk, ok, exprs^)
     _check(out, 3, [40, 40, 40, 40, 60, 60], [False, False, False, False, False, False])
+
+
+# A fixture with a timestamp column: g = 1 (o 1..3) and g = 2 (o 1..2); t holds
+# a NULL at (g=1, o=2) whose slot holds 77.
+def _got(unit: ArrowType) raises -> RecordBatch:
+    var g: List[Int64] = [1, 1, 1, 2, 2]
+    var o: List[Int64] = [1, 2, 3, 1, 2]
+    var t: List[Int64] = [100, 77, 300, 400, 500]
+    var tvalid: List[Bool] = [True, False, True, True, True]
+    var cols = List[Column[HeapRegion]]()
+    cols.append(_plain_i64(g))
+    cols.append(_plain_i64(o))
+    cols.append(_ts(t, tvalid, unit))
+    var names: List[String] = ["g", "o", "t"]
+    return _batch(names, cols^)
+
+
+def _lag_and_lead_of_a_timestamp_keep_its_unit(unit: ArrowType) raises:
+    var exprs = List[PartitionExpr]()
+    exprs.append(PartitionExpr.lag("t"))
+    exprs.append(PartitionExpr.lead("t"))
+    var pk: List[String] = ["g"]
+    var ok: List[String] = ["o"]
+    var out = _run(_got(unit), pk, ok, exprs^)
+    assert_true(out.column_at(3).arrow_type == unit)
+    assert_true(out.column_at(4).arrow_type == unit)
+    assert_true(out.schema.field_at(3).arrow_type == unit)
+    assert_true(out.schema.field_at(4).arrow_type == unit)
+    # LAG: NULL at each partition's first row, and NULL where the source row
+    # (g=1, o=2) is NULL (so g=1, o=3 lags onto it).
+    _check(out, 3, [0, 100, 0, 0, 400], [True, False, True, True, False])
+    # LEAD: NULL at each partition's last row, and NULL where the source row
+    # is NULL (g=1, o=1 leads onto it); the partition boundary does not leak.
+    _check(out, 4, [0, 300, 0, 500, 0], [True, False, True, False, True])
+
+
+def test_lag_and_lead_of_a_timestamp_us_column_keep_the_type() raises:
+    _lag_and_lead_of_a_timestamp_keep_its_unit(ArrowType.TIMESTAMP_US)
+
+
+def test_lag_and_lead_of_a_timestamp_ms_column_keep_the_type() raises:
+    _lag_and_lead_of_a_timestamp_keep_its_unit(ArrowType.TIMESTAMP_MS)
+
+
+def test_lag_and_lead_of_a_timestamp_s_column_keep_the_type() raises:
+    _lag_and_lead_of_a_timestamp_keep_its_unit(ArrowType.TIMESTAMP_S)
+
+
+def test_lag_and_lead_of_a_timestamp_ns_column_keep_the_type() raises:
+    _lag_and_lead_of_a_timestamp_keep_its_unit(ArrowType.TIMESTAMP_NS)
+
+
+def test_lag_and_lead_of_a_default_unit_timestamp_column_keep_the_type() raises:
+    _lag_and_lead_of_a_timestamp_keep_its_unit(ArrowType.TIMESTAMP)
+
+
+def test_lag_by_two_and_lead_by_two_of_a_timestamp_stop_at_the_partition_edge() raises:
+    # LAG(t, 2): NULL on the first two rows of each partition. LEAD(t, 2):
+    # NULL on the last two rows of each partition (g=2 has only two rows).
+    var exprs = List[PartitionExpr]()
+    exprs.append(PartitionExpr.lag("t", 2))
+    exprs.append(PartitionExpr.lead("t", 2))
+    var pk: List[String] = ["g"]
+    var ok: List[String] = ["o"]
+    var out = _run(_got(ArrowType.TIMESTAMP_US), pk, ok, exprs^)
+    _check(out, 3, [0, 0, 100, 0, 0], [True, True, False, True, True])
+    _check(out, 4, [300, 0, 0, 0, 0], [False, True, True, True, True])
+
+
+def test_first_last_and_nth_value_of_a_timestamp_keep_the_type() raises:
+    # Default frame (RANGE UNBOUNDED PRECEDING .. CURRENT ROW), one row per
+    # peer group: FIRST_VALUE(t) is each partition's first t, LAST_VALUE(t)
+    # the current row's t (NULL on the NULL row), NTH_VALUE(t, 2) is NULL
+    # while the frame holds one row and where the second row is NULL, and
+    # NTH_VALUE(t, 3) is the third row's t once the frame holds three.
+    var exprs = List[PartitionExpr]()
+    exprs.append(PartitionExpr.first_value("t"))
+    exprs.append(PartitionExpr.last_value("t"))
+    exprs.append(PartitionExpr.nth_value("t", 2))
+    exprs.append(PartitionExpr.nth_value("t", 3))
+    var pk: List[String] = ["g"]
+    var ok: List[String] = ["o"]
+    var out = _run(_got(ArrowType.TIMESTAMP_MS), pk, ok, exprs^)
+    for c in range(3, 7):
+        assert_true(out.column_at(c).arrow_type == ArrowType.TIMESTAMP_MS)
+        assert_true(out.schema.field_at(c).arrow_type == ArrowType.TIMESTAMP_MS)
+    _check(out, 3, [100, 100, 100, 400, 400], [False, False, False, False, False])
+    _check(out, 4, [100, 0, 300, 400, 500], [False, True, False, False, False])
+    _check(out, 5, [0, 0, 0, 0, 500], [True, True, True, True, False])
+    _check(out, 6, [0, 0, 300, 0, 0], [True, True, False, True, True])
+
+
+def test_a_timestamp_default_is_refused_by_the_sink() raises:
+    var exprs = List[PartitionExpr]()
+    exprs.append(PartitionExpr.lag_default("t", 1, ScalarValue.from_int64(0)))
+    var pk: List[String] = ["g"]
+    var ok: List[String] = ["o"]
+    var raised = False
+    try:
+        _ = _run(_got(ArrowType.TIMESTAMP_US), pk, ok, exprs^)
+    except:
+        raised = True
+    assert_true(raised)
+
+
+def test_a_timestamp_order_key_sorts_the_partitions_in_time_order() raises:
+    # ORDER BY t over rows given out of order, within two partitions. The
+    # output is in (g, t) order and LAG(v) follows that order, not the input's.
+    var g: List[Int64] = [2, 1, 2, 1, 1]
+    var t: List[Int64] = [20, 40, 10, 30, 50]
+    var v: List[Int64] = [1, 2, 3, 4, 5]
+    var tvalid: List[Bool] = [True, True, True, True, True]
+    var cols = List[Column[HeapRegion]]()
+    cols.append(_plain_i64(g))
+    cols.append(_ts(t, tvalid, ArrowType.TIMESTAMP_US))
+    cols.append(_plain_i64(v))
+    var names: List[String] = ["g", "t", "v"]
+    var exprs = List[PartitionExpr]()
+    exprs.append(PartitionExpr.lag("v"))
+    exprs.append(PartitionExpr.row_number())
+    var pk: List[String] = ["g"]
+    var ok: List[String] = ["t"]
+    var out = _run(_batch(names, cols^), pk, ok, exprs^)
+    # Sorted: (1,30,v4) (1,40,v2) (1,50,v5) (2,10,v3) (2,20,v1).
+    assert_true(out.column_at(1).arrow_type == ArrowType.TIMESTAMP_US)
+    _check(out, 0, [1, 1, 1, 2, 2], [False, False, False, False, False])
+    _check(out, 1, [30, 40, 50, 10, 20], [False, False, False, False, False])
+    _check(out, 2, [4, 2, 5, 3, 1], [False, False, False, False, False])
+    _check(out, 3, [0, 4, 2, 0, 3], [True, False, False, True, False])
+    _check(out, 4, [1, 2, 3, 1, 2], [False, False, False, False, False])
+
+
+def test_a_timestamp_ms_order_key_puts_null_last_and_keeps_peers_together() raises:
+    # ORDER BY t over TIMESTAMP_MS with a tie at 20 and a NULL (slot 5, which
+    # collides with a real key): the NULL sorts last and the tied rows are
+    # peers, so RANK gives them the same rank. FIRST_VALUE(v) is the row with
+    # the smallest t, on every row.
+    var t: List[Int64] = [20, 5, 10, 20]
+    var tvalid: List[Bool] = [True, False, True, True]
+    var v: List[Int64] = [1, 2, 3, 4]
+    var cols = List[Column[HeapRegion]]()
+    cols.append(_ts(t, tvalid, ArrowType.TIMESTAMP_MS))
+    cols.append(_plain_i64(v))
+    var names: List[String] = ["t", "v"]
+    var exprs = List[PartitionExpr]()
+    exprs.append(PartitionExpr.rank())
+    exprs.append(PartitionExpr.first_value("v"))
+    var ok: List[String] = ["t"]
+    var out = _run(_batch(names, cols^), List[String](), ok, exprs^)
+    assert_true(out.column_at(0).arrow_type == ArrowType.TIMESTAMP_MS)
+    _check(out, 0, [10, 20, 20, 0], [False, False, False, True])
+    _check(out, 2, [1, 2, 2, 4], [False, False, False, False])
+    _check(out, 3, [3, 3, 3, 3], [False, False, False, False])
 
 
 def main() raises:

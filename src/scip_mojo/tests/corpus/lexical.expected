@@ -1,0 +1,15 @@
+# The definitions scip_mojo writes for lexical.mojo, written by hand, one per line
+# in file order: the form, the line:column of the name (1-based; the column
+# counts UTF-8 bytes), the kind, the symbol id and the enclosing symbol id.
+var-module	10:5	Variable	scip-mojo . . . corpus/lexical/counter.	scip-mojo . . . corpus/lexical/
+comptime-string-of-quotes	13:10	Constant	scip-mojo . . . corpus/lexical/QUOTES.	scip-mojo . . . corpus/lexical/
+comptime-string-of-hash	14:10	Constant	scip-mojo . . . corpus/lexical/HASH.	scip-mojo . . . corpus/lexical/
+def-plain	17:5	Function	scip-mojo . . . corpus/lexical/after_strings().	scip-mojo . . . corpus/lexical/
+local-var	18:9	Variable	local after_strings$s	scip-mojo . . . corpus/lexical/after_strings().
+comptime-non-ascii-name	26:10	Constant	scip-mojo . . . corpus/lexical/`Ünïcode`.	scip-mojo . . . corpus/lexical/
+comptime-before-semicolon	27:10	Constant	scip-mojo . . . corpus/lexical/TAIL.	scip-mojo . . . corpus/lexical/
+comptime-after-semicolon-and-non-ascii	27:32	Constant	scip-mojo . . . corpus/lexical/AFTER_SEMICOLON.	scip-mojo . . . corpus/lexical/
+def-backtick-name	30:5	Function	scip-mojo . . . corpus/lexical/`with space`().	scip-mojo . . . corpus/lexical/
+def-plain	34:5	Function	scip-mojo . . . corpus/lexical/outer().	scip-mojo . . . corpus/lexical/
+local-var	35:9	Variable	local outer$x	scip-mojo . . . corpus/lexical/outer().
+local-var-after-semicolon	35:20	Variable	local outer$y	scip-mojo . . . corpus/lexical/outer().

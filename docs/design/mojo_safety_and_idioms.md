@@ -105,12 +105,13 @@ The toolchain pins Mojo `1.1.0` (the `mojo-compiler` packages in `tools/build/ce
 
 ## What must always hold?
 
-The build checks the first six: `//:pointer_lint` (the `pointer_lint` lint, `tools/build/lint/defs.bzl`; its action, the Zig tool `tools/build/lint/pointer_lint.zig`, says what each rule matches) reads every `.mojo` file of the repository and fails `./buck2 build //...` on a site no ledger holds. The last is held by review.
+The build checks every rule of the list but the last: `//:pointer_lint` (the `pointer_lint` lint, `tools/build/lint/defs.bzl`; its action, the Zig tool `tools/build/lint/pointer_lint.zig`, says what each rule matches) reads every `.mojo` file of the repository and fails `./buck2 build //...` on a site no ledger holds. The last is held by review.
 
 - **No `unsafe_from_address=`** (rule `from_address`).
 - **No partial move via a pointer** (rule `partial_move`): `UnsafePointer(to=<expr>.<field>).take_pointee()`, or a name bound to a field's address and taken later in the same function.
 - **No new declaration of the reserved libc `read` or `open`** (rule `libc_redeclare`): `external_call["read", ...]` or `external_call["open", ...]`.
 - **No `parallelize[`** (rule `parallelize`). Today the spelling appears in `src/` only in comments.
+- **No call of a Mojo runtime entry point by its C name under `src/`** (rule `runtime_entry`): `external_call["KGEN_CompilerRT_...", ...]`. The compiler and the standard library call them; the names are Modular's internals, and the static runtime of a static program (`third_party/mojo_compiler_rt`) defines only some of them.
 - **No public function takes or returns a pointer** (rule `public_pointer`): a signature naming `UnsafePointer` or `OpaquePointer`, of a module-level function or a method of a public struct or trait, in a library file (under `src/`, not in `tests/`, no path segment starting with `_` but `__init__.mojo`).
 - **No wildcard origin outside a module's FFI internals** (rule `wildcard_origin`: `MutAnyOrigin`, `ImmutAnyOrigin`, `MutExternalOrigin`, `MutUntrackedOrigin`). The FFI modules are the rows of `tests/pointer_lint_ffi.tsv`; each must hold a comment line starting `# FFI-BOUNDARY:` and name a wildcard origin.
 - **Every `UnsafePointer` carries a `# SAFETY:` comment.**

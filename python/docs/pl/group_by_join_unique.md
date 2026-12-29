@@ -3,8 +3,9 @@
 > **Newer than 0.1.1623.** komira 0.1.1623 and older releases do not have what this page describes. [The changelog](../../CHANGELOG.md) lists what each release added.
 
 - **`lf.group_by(keys)`** gives a `LazyGroupBy`: `agg(...)`, `len`, `sum`,
-  `mean`, `median`, `min`, `max` and `n_unique` give one row per group, the
-  null key a group of its own.
+  `mean`, `median`, `quantile(q, "linear")`, `min`, `max` and `n_unique` give
+  one row per group, the null key a group of its own. `quantile` takes only
+  `interpolation="linear"` (see [expressions](expressions.md)).
 - **`lf.group_by_dynamic(index, every=..., group_by=None)`** gives a
   `LazyGroupBy` by the window of the Date or Datetime column `index`: the
   day (`"1d"`), the week from Monday (`"1w"`) or the month (`"1mo"`), each
@@ -17,6 +18,14 @@
 - **`lf.join(other, on=..., how=...)`** takes every `how` polars has (`inner`,
   `left`, `right`, `full`, `semi`, `anti`, `cross`), `left_on`/`right_on`,
   `suffix` and `coalesce`, and gives polars' output columns.
+- **`lf.join_where(other, *predicates, suffix="_right")`** (newer than
+  0.1.1623) is polars' inner join on conditions that need not be equalities,
+  such as `col("reading").is_between(col("lo"), col("hi"))`: every pair of rows
+  for which each predicate is true, a null not being true. The columns are
+  `lf`'s, then `other`'s, a name both have suffixed, as the predicates name it
+  (`col("id_right")`). It is the cross join filtered by the predicates, so it
+  compares every pair of rows. No predicate, and an aggregate in one, are
+  refused.
 - **`lf.unique(subset=None, keep="any"|"none")`** keeps one row per value, or
   only the rows no other row shares.
 

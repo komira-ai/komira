@@ -1,0 +1,64 @@
+# The definitions scip_mojo writes for functions.mojo, written by hand, one per line
+# in file order: the form, the line:column of the name (1-based; the column
+# counts UTF-8 bytes), the kind, the symbol id and the enclosing symbol id.
+def-plain	6:5	Function	scip-mojo . . . corpus/functions/plain().	scip-mojo . . . corpus/functions/
+def-args-defaults	10:5	Function	scip-mojo . . . corpus/functions/with_args().	scip-mojo . . . corpus/functions/
+param-plain	10:15	Parameter	local with_args$a	scip-mojo . . . corpus/functions/with_args().
+param-default-string	10:23	Parameter	local with_args$b	scip-mojo . . . corpus/functions/with_args().
+param-default	10:41	Parameter	local with_args$c	scip-mojo . . . corpus/functions/with_args().
+def-raises-return	14:5	Function	scip-mojo . . . corpus/functions/raising().	scip-mojo . . . corpus/functions/
+param-plain	14:13	Parameter	local raising$path	scip-mojo . . . corpus/functions/raising().
+def-typed-raises	19:5	Function	scip-mojo . . . corpus/functions/typed_raise().	scip-mojo . . . corpus/functions/
+param-plain	19:17	Parameter	local typed_raise$n	scip-mojo . . . corpus/functions/typed_raise().
+def-multi-line-header	23:5	Function	scip-mojo . . . corpus/functions/multi_line().	scip-mojo . . . corpus/functions/
+param-multi-line	24:5	Parameter	local multi_line$first	scip-mojo . . . corpus/functions/multi_line().
+param-bracketed-type	25:5	Parameter	local multi_line$second	scip-mojo . . . corpus/functions/multi_line().
+param-default-comma-string	26:5	Parameter	local multi_line$third	scip-mojo . . . corpus/functions/multi_line().
+def-compile-time-params	31:5	Function	scip-mojo . . . corpus/functions/generic().	scip-mojo . . . corpus/functions/
+param-compile-time	31:13	TypeParameter	local generic$T	scip-mojo . . . corpus/functions/generic().
+param-compile-time-default	31:36	TypeParameter	local generic$n	scip-mojo . . . corpus/functions/generic().
+param-plain	31:48	Parameter	local generic$value	scip-mojo . . . corpus/functions/generic().
+def-infer-only	35:5	Function	scip-mojo . . . corpus/functions/infer_only().	scip-mojo . . . corpus/functions/
+param-infer-only	35:16	TypeParameter	local infer_only$dt	scip-mojo . . . corpus/functions/infer_only().
+param-after-infer-only	35:31	TypeParameter	local infer_only$width	scip-mojo . . . corpus/functions/infer_only().
+param-plain	35:43	Parameter	local infer_only$x	scip-mojo . . . corpus/functions/infer_only().
+def-variadic	39:5	Function	scip-mojo . . . corpus/functions/variadic().	scip-mojo . . . corpus/functions/
+param-variadic-compile-time	39:15	TypeParameter	local variadic$Ts	scip-mojo . . . corpus/functions/variadic().
+param-variadic	39:30	Parameter	local variadic$values	scip-mojo . . . corpus/functions/variadic().
+param-variadic-owned	39:48	Parameter	local variadic$rest	scip-mojo . . . corpus/functions/variadic().
+def-keyword-only	43:5	Function	scip-mojo . . . corpus/functions/keyword_only().	scip-mojo . . . corpus/functions/
+param-plain	43:18	Parameter	local keyword_only$a	scip-mojo . . . corpus/functions/keyword_only().
+param-keyword-only	43:29	Parameter	local keyword_only$flag	scip-mojo . . . corpus/functions/keyword_only().
+def-positional-only	47:5	Function	scip-mojo . . . corpus/functions/positional_only().	scip-mojo . . . corpus/functions/
+param-positional-only	47:21	Parameter	local positional_only$a	scip-mojo . . . corpus/functions/positional_only().
+param-positional-only	47:29	Parameter	local positional_only$b	scip-mojo . . . corpus/functions/positional_only().
+param-plain	47:40	Parameter	local positional_only$c	scip-mojo . . . corpus/functions/positional_only().
+def-conventions	51:5	Function	scip-mojo . . . corpus/functions/conventions().	scip-mojo . . . corpus/functions/
+param-convention-mut	51:21	Parameter	local conventions$acc	scip-mojo . . . corpus/functions/conventions().
+param-convention-var	51:41	Parameter	local conventions$owned_s	scip-mojo . . . corpus/functions/conventions().
+param-convention-ref-origin	51:66	Parameter	local conventions$borrowed	scip-mojo . . . corpus/functions/conventions().
+param-convention-out	51:88	Parameter	local conventions$result	scip-mojo . . . corpus/functions/conventions().
+def-overload	55:5	Function	scip-mojo . . . corpus/functions/overloaded().	scip-mojo . . . corpus/functions/
+param-plain	55:16	Parameter	local overloaded$x	scip-mojo . . . corpus/functions/overloaded().
+def-overload	59:5	Function	scip-mojo . . . corpus/functions/overloaded(+1).	scip-mojo . . . corpus/functions/
+param-of-overload	59:16	Parameter	local overloaded+1$x	scip-mojo . . . corpus/functions/overloaded(+1).
+def-same-line-body	63:5	Function	scip-mojo . . . corpus/functions/one_liner().	scip-mojo . . . corpus/functions/
+def-stub-body	66:5	Function	scip-mojo . . . corpus/functions/stub().	scip-mojo . . . corpus/functions/
+param-plain	66:10	Parameter	local stub$x	scip-mojo . . . corpus/functions/stub().
+def-unnamed-param	69:5	Function	scip-mojo . . . corpus/functions/unnamed().	scip-mojo . . . corpus/functions/
+param-plain	69:21	Parameter	local unnamed$kept	scip-mojo . . . corpus/functions/unnamed().
+def-where-clause	73:5	Function	scip-mojo . . . corpus/functions/with_where().	scip-mojo . . . corpus/functions/
+param-compile-time	73:16	TypeParameter	local with_where$T	scip-mojo . . . corpus/functions/with_where().
+param-plain	73:28	Parameter	local with_where$x	scip-mojo . . . corpus/functions/with_where().
+def-effects	77:5	Function	scip-mojo . . . corpus/functions/effects().	scip-mojo . . . corpus/functions/
+param-plain	77:13	Parameter	local effects$x	scip-mojo . . . corpus/functions/effects().
+def-line-continuation	81:5	Function	scip-mojo . . . corpus/functions/continued().	scip-mojo . . . corpus/functions/
+param-plain	81:15	Parameter	local continued$a	scip-mojo . . . corpus/functions/continued().
+def-decorator-args	87:5	Function	scip-mojo . . . corpus/functions/decorated().	scip-mojo . . . corpus/functions/
+param-plain	87:15	Parameter	local decorated$x	scip-mojo . . . corpus/functions/decorated().
+def-stacked-decorators	93:5	Function	scip-mojo . . . corpus/functions/exported().	scip-mojo . . . corpus/functions/
+comptime-function-type	97:10	Constant	scip-mojo . . . corpus/functions/Callback.	scip-mojo . . . corpus/functions/
+def-function-type-params	100:5	Function	scip-mojo . . . corpus/functions/takes_callback().	scip-mojo . . . corpus/functions/
+param-function-type	100:20	Parameter	local takes_callback$cb	scip-mojo . . . corpus/functions/takes_callback().
+param-function-type	100:48	Parameter	local takes_callback$init_fn	scip-mojo . . . corpus/functions/takes_callback().
+def-main	104:5	Function	scip-mojo . . . corpus/functions/main().	scip-mojo . . . corpus/functions/

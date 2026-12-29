@@ -1,0 +1,25 @@
+<?xml version="1.0" ?>
+<coverage timestamp="0">
+	<sources>
+		<source>.</source>
+	</sources>
+	<packages>
+		<package name="">
+			<classes>
+				<class name="tools/build/tests/functional/coverage_linked/covload/__init__.mojo" filename="tools/build/tests/functional/coverage_linked/covload/__init__.mojo">
+					<lines>
+						<line number="8" hits="1"/>
+						<line number="13" hits="1"/>
+						<line number="14" hits="1"/>
+					</lines>
+				</class>
+				<class name="tools/build/tests/functional/coverage_linked/tests/test_load.mojo" filename="tools/build/tests/functional/coverage_linked/tests/test_load.mojo">
+					<lines>
+						<line number="8" hits="1"/>
+						<line number="9" hits="1"/>
+					</lines>
+				</class>
+			</classes>
+		</package>
+	</packages>
+</coverage>

@@ -1,0 +1,50 @@
+{
+ "hex1": {
+  "type": "integer",
+  "value": "3735928559"
+ },
+ "hex2": {
+  "type": "integer",
+  "value": "3735928559"
+ },
+ "hex3": {
+  "type": "integer",
+  "value": "3735928559"
+ },
+ "hex-zero": {
+  "type": "integer",
+  "value": "0"
+ },
+ "hex-leading-zeros": {
+  "type": "integer",
+  "value": "1"
+ },
+ "hex-max": {
+  "type": "integer",
+  "value": "9223372036854775807"
+ },
+ "oct1": {
+  "type": "integer",
+  "value": "342391"
+ },
+ "oct2": {
+  "type": "integer",
+  "value": "493"
+ },
+ "oct-max": {
+  "type": "integer",
+  "value": "9223372036854775807"
+ },
+ "bin1": {
+  "type": "integer",
+  "value": "214"
+ },
+ "bin-max": {
+  "type": "integer",
+  "value": "9223372036854775807"
+ },
+ "bin-underscore": {
+  "type": "integer",
+  "value": "2"
+ }
+}

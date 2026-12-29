@@ -86,13 +86,31 @@ class CredentialsError(KomiraError):
     """libkomira refused a credential: the message is its named refusal,
     `CREDENTIALS_INVALID: <operation> ...`, which names the credential and the
     setting and never a value (docs/design/credentials_and_writes.md, decision
-    11)."""
+    11). A database that refused the login (`DATABASE_AUTH_FAILED`,
+    `DATABASE_AUTH_METHOD_UNSUPPORTED`) is one too; its message names the
+    credential, never the user or the password."""
+
+
+class DatabaseError(KomiraError, ValueError):
+    """A database refused a write, or a write could not be finished: the table
+    exists and `if_exists` is "fail" (`DATABASE_TABLE_EXISTS`), a column of the
+    frame is not a column of the table (`DATABASE_COLUMN_MISMATCH`), a value
+    does not cast to its column's type (`DATABASE_CAST_FAILED`), a row broke a
+    constraint of the table (`DATABASE_CONSTRAINT_VIOLATED`), the database
+    refused a privilege the write needs (`DATABASE_PRIVILEGE_DENIED`), or the
+    outcome of the commit is not known (`DATABASE_COMMIT_UNKNOWN`). The
+    message names the table, and the column or constraint when there is one,
+    and never a value of a row. A failed write leaves the table as it was.
+    The class is also a `ValueError`."""
 
 
 class StorageError(KomiraError):
     """Storage answered a read or a write with a failure: the object or region
     is not there, access is denied, the request was throttled, the transport
-    failed, the object changed while it was read, or the answer was malformed."""
+    failed, the object changed while it was read, or the answer was malformed.
+    A database connection that failed to connect or lost its stream
+    (`DATABASE_TRANSPORT`), or whose TLS was refused or did not verify
+    (`DATABASE_TLS_REQUIRED`, `DATABASE_TLS_VERIFY_FAILED`), is one too."""
 
 
 # The class of each named code the engine refuses with
@@ -125,12 +143,44 @@ _CODE_CLASSES: dict[str, type[KomiraError]] = {
             "STORAGE_RANGE_NOT_SUPPORTED",
             "STORAGE_WRITE_UNSUPPORTED",
             "PLAN_URL_QUERY_REFUSED",
+            "DATABASE_LOCATION_REFUSED",
+            "DATABASE_PARTITION_UNSUPPORTED",
+            "DATABASE_TYPE_UNSUPPORTED",
         ],
         UnsupportedOperation,
+    ),
+    # Named rows, so that a refusal at the bind step is not turned into a
+    # BindError by its step.
+    **dict.fromkeys(
+        [
+            "DATABASE_BUSY",
+            "DATABASE_FILE_NOT_A_DATABASE",
+            "DATABASE_PROTOCOL_UNSUPPORTED",
+            "DATABASE_QUERY_NOT_ONE_RESULT",
+            "DATABASE_SCHEMA_CHANGED",
+            "DATABASE_SERVER_ERROR",
+            "DATABASE_TABLE_NOT_FOUND",
+            "DATABASE_VALUE_TYPE_MISMATCH",
+            "DATABASE_VALUE_UNREPRESENTABLE",
+        ],
+        KomiraError,
+    ),
+    **dict.fromkeys(
+        [
+            "DATABASE_CAST_FAILED",
+            "DATABASE_COLUMN_MISMATCH",
+            "DATABASE_COMMIT_UNKNOWN",
+            "DATABASE_CONSTRAINT_VIOLATED",
+            "DATABASE_PRIVILEGE_DENIED",
+            "DATABASE_TABLE_EXISTS",
+        ],
+        DatabaseError,
     ),
     **dict.fromkeys(["MEMORY_BUDGET_EXCEEDED"], MemoryLimitError),
     **dict.fromkeys(
         [
+            "DATABASE_AUTH_FAILED",
+            "DATABASE_AUTH_METHOD_UNSUPPORTED",
             "CREDENTIAL_UNBOUND",
             "CREDENTIAL_NAME_CONFLICT",
             "CREDENTIAL_KIND_MISMATCH",
@@ -149,6 +199,9 @@ _CODE_CLASSES: dict[str, type[KomiraError]] = {
             "STORAGE_MALFORMED",
             "STORAGE_OBJECT_CHANGED",
             "STORAGE_IO",
+            "DATABASE_TLS_REQUIRED",
+            "DATABASE_TLS_VERIFY_FAILED",
+            "DATABASE_TRANSPORT",
         ],
         StorageError,
     ),

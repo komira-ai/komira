@@ -27,7 +27,21 @@ from std.builtin.swap import swap
 from containers.slab import Slab
 
 from .sql_copy_format import copy_codec_from_path, copy_format_from_path
-from .sql_interval_parse import interval_literal_starts, parse_interval_literal
+from .sql_copy_options import (
+    COPY_VALUE_INT,
+    COPY_VALUE_NONE,
+    COPY_VALUE_STRING,
+    COPY_VALUE_WORD,
+    CopyOptionValue,
+    CopyOptions,
+    CopyTarget,
+    copy_option_list,
+)
+from csv.csv_write_dialect import CsvWriteDialect
+from .sql_interval_parse import (
+    INTERVAL_COUNT_REFUSAL, interval_count_is_expression, interval_literal_starts,
+    parse_interval_literal,
+)
 from .sql_nesting import enter_sql_nesting, primary_opens_a_level
 from .sql_parse_star import _parse_star_tail
 from .sql_token import (
@@ -36,20 +50,29 @@ from .sql_token import (
     TK_COMMA, TK_SEMI, TK_STAR, TK_DOT, TK_PLUS, TK_MINUS, TK_SLASH,
     TK_EQ, TK_NE, TK_LT, TK_LE, TK_GT, TK_GE, TK_DCOLON, TK_DSLASH, TK_PERCENT,
     TK_CARET, TK_CARET_AT, TK_AT, TK_DPIPE, TK_LIKE_SYM, TK_TILDE, TK_NTILDE,
-    signed_decimal_f64,
+    signed_decimal_f64, _IDENT_QUOTED, _tok_is_kw, _tok_is_bare_word,
 )
 from .sql_fn_table import CAST_DESUGAR_NAME as _CAST_DESUGAR_NAME, TRY_CAST_DESUGAR_NAME as _TRY_CAST_DESUGAR_NAME
 from .sql_fn_table import POSITION_IN_DESUGAR_NAME as _POSITION_IN_DESUGAR_NAME
 from .sql_pivot_spec import PivotSpec
+from .sql_series_ast import (
+    SERIES_ARG_COLUMN, SERIES_ARG_DATE, SERIES_ARG_DECIMAL, SERIES_ARG_INT,
+    SERIES_ARG_INTERVAL, SERIES_ARG_NULL, SERIES_ARG_OTHER, SERIES_ARG_STRING,
+    SERIES_ARG_TIMESTAMP, SERIES_ARG_TIMESTAMPTZ, SeriesArg, SeriesCall,
+)
+from .sql_window_keys import _select_is_grouped, _window_key_name
 from .sql_tvf_options import (
-    TVF_PARQUET, TVF_CSV, TVF_JSON, TVF_AVRO, TVF_ICEBERG,
-    hive_partitioning_value, _replacement_scan_kind, _file_stem,
+    TVF_PARQUET, TVF_CSV, TVF_JSON, TVF_AVRO, TVF_ICEBERG, TVF_ORC,
+    json_format_value, hive_partitioning_value, _replacement_scan_kind, _file_stem,
 )
 from .sql_ast import (
     SqlExpr, SelectItem, OrderKey, SelectStmt, FromRelation, CteDef, SubqueryDef,
     JoinClause, SqlWindowData, SqlStatement, TvfOptions, FROM_LESS_RELATION,
-    SX_COLUMN, SX_STAR, SX_UNARY, SX_BOOL, SX_AGG, SX_CALL, SX_BINARY,
+    SX_COLUMN, SX_STAR, SX_UNARY, SX_NULL, SX_TIMESTAMP, SX_INTERVAL,
+    TSLIT_AWARE, SX_BOOL, SX_AGG, SX_CALL, SX_BINARY,
     SXUN_NOT, SXUN_IS_NULL, SXUN_IS_NOT_NULL, SXUN_NEGATE, SXUN_ABS, SXLIKE_LIKE, SXLIKE_ILIKE,
+    SXUN_IS_TRUE, SXUN_IS_NOT_TRUE, SXUN_IS_FALSE, SXUN_IS_NOT_FALSE,
+    SXOP_DISTINCT, SXOP_NOT_DISTINCT,
     JK_CROSS, JK_LEFT, JK_RIGHT, JK_FULL, JK_SEMI, JK_ANTI,
     SUBQ_SCALAR, SUBQ_EXISTS, SUBQ_NOT_EXISTS, SUBQ_IN, SUBQ_NOT_IN, SUBQ_DERIVED,
     SUBQ_UNION_ALL, SUBQ_INTERSECT, SUBQ_EXCEPT, SUBQ_UNION, _UNION_RESULT_ALIAS,
@@ -75,11 +98,7 @@ from .sql_ast import (
 # crosses `komira.plan.v1.WirePlanEnvelope.write_target`, and a
 # wire vocabulary declared outside the codec's `arrow` import closure is
 # one the plan-wire coverage lint structurally cannot see.
-from arrow.write_target import (
-    WFMT_PARQUET, WFMT_CSV, WFMT_JSONL,
-    WCOMP_SNAPPY, WCOMP_UNCOMPRESSED, WCOMP_ZSTD, WCOMP_GZIP, WCOMP_LZ4,
-    write_format_name, write_codec_name, write_target_supported,
-)
+from arrow.write_target import WFMT_PARQUET, WCOMP_SNAPPY
 from .sql_copy_partition import parse_partition_by
 
 
@@ -113,6 +132,12 @@ struct _Parser(Movable):
     # How many nested constructs the parser is inside right now
     # (`sql_nesting`).
     var nesting: Int
+    # The computed window keys of the CURRENT SELECT level, and the refusal
+    # each gets if that SELECT turns out not to aggregate. Saved / reset /
+    # restored by `_parse_select_stmt`, which hands the keys to its
+    # `SelectStmt.window_keys`; see `_parse_window_col`.
+    var window_keys: Slab[SqlExpr]
+    var window_key_refusals: List[String]
 
     def __init__(out self, var tokens: List[Token]):
         self.tokens = tokens^
@@ -120,6 +145,8 @@ struct _Parser(Movable):
         self.subqueries = Slab[SubqueryDef]()
         self.unnamed_derived = 0
         self.nesting = 0
+        self.window_keys = Slab[SqlExpr]()
+        self.window_key_refusals = List[String]()
 
     @always_inline
     def _kind(self) -> UInt8:
@@ -127,7 +154,15 @@ struct _Parser(Movable):
 
     @always_inline
     def _is_kw(self, word: String) -> Bool:
-        return self.tokens[self.pos].kind == TK_IDENT and self.tokens[self.pos].text == word
+        """The current token is the bare keyword `word`. A double-quoted
+        identifier is a name, never a keyword (`"order"` is not ORDER)."""
+        return _tok_is_kw(self.tokens[self.pos], word)
+
+    @always_inline
+    def _at_bare_word(self) -> Bool:
+        """The current token is an identifier written without quotes, the only
+        kind that can be a keyword."""
+        return _tok_is_bare_word(self.tokens[self.pos])
 
     @always_inline
     def _advance(mut self):
@@ -250,7 +285,7 @@ struct _Parser(Movable):
         ):
             var word = String(self.tokens[self.pos].text).upper()
             var op_name = word
-            if word == "UNION" and self.tokens[self.pos + 1].text == "all":
+            if word == "UNION" and _tok_is_kw(self.tokens[self.pos + 1], "all"):
                 op_name = "UNION ALL"  # the tokens end in TK_EOF
             # ORDER BY / LIMIT / OFFSET apply to the whole set operation, so
             # they may follow only the last branch. DuckDB refuses the same
@@ -377,89 +412,41 @@ struct _Parser(Movable):
         var dest = String(self.tokens[self.pos].text)
         self._advance()
         var partition_by = List[String]()
-        var opts = self._parse_copy_options(dest, partition_by)
+        var target = self._parse_copy_options(dest, partition_by)
         return SqlStatement(
-            STMT_COPY, source^, dest, String(""), opts[0], opts[1], False,
-            partition_by^,
+            STMT_COPY, source^, dest, String(""), target.fmt, target.codec,
+            False, partition_by^, target.csv.copy(),
         )
 
     def _parse_copy_options(
         mut self, dest: String, mut partition_by: List[String]
-    ) raises -> Tuple[UInt8, UInt8]:
-        """Parse the parenthesized COPY option list, if any -> (fmt, codec),
-        with the names of a PARTITION_BY option into `partition_by`.
-        With no FORMAT the format comes from `dest`'s extension, and with no
-        COMPRESSION the codec from the format and `dest`
-        (`sql_copy_format`).
-
-        Grammar (the subset the DuckDB parity corpus writes, and no more):
-
-            FORMAT <parquet|csv|json>       value: quoted OR bareword, lower-folded
-            COMPRESSION <codec-word>
-            COMPRESSION_LEVEL <int>
-            HEADER [true|false]             csv only; bare HEADER is true
-            ARRAY [true|false]              json only; bare ARRAY is true
-            PARTITION_BY <name> | (<name>, ...)   parquet and csv only
-                                            (sql_copy_partition)
-
-        TWO PASSES, deliberately. Every option is COLLECTED first and validated
-        only once the list is closed, because the meaning of HEADER / ARRAY /
-        COMPRESSION_LEVEL depends on the FORMAT and DuckDB does not require
-        FORMAT to come first. Validating in stream order would make
-        `(HEADER true, FORMAT 'csv')` behave differently from
-        `(FORMAT 'csv', HEADER true)`.
-
-        AN OPTION IS NEVER ACCEPTED-AND-IGNORED. An ignored option produces a
-        file that is not what the SQL asked for, and no row-count or
-        wall-clock gate can see that. So an option we cannot honour — `HEADER
-        false` (our CSV sink always emits the header row), `ARRAY true` (the
-        JSONL sink is newline-delimited by construction), a COMPRESSION_LEVEL
-        other than the one the wired sink is parameterized on — is a clean
-        raise naming what we would have done instead."""
+    ) raises -> CopyTarget:
+        """Parse the parenthesized COPY option list, if any, into its
+        `CopyTarget` (format, codec, CSV dialect), with the names of a
+        PARTITION_BY option into `partition_by` (`sql_copy_partition` reads
+        them). Each other `<name> <value>` is handed to
+        `sql_copy_options.CopyOptions`, which validates them together once
+        the list is closed (its header lists the options and why the
+        validation waits for FORMAT). With no list the format comes from
+        `dest`'s extension and the codec from the format and `dest`
+        (`sql_copy_format`)."""
         if self._kind() != TK_LPAREN:
             var inferred = copy_format_from_path(dest)
-            return (inferred, copy_codec_from_path(inferred, dest))
+            return CopyTarget(
+                inferred, copy_codec_from_path(inferred, dest), CsvWriteDialect()
+            )
         self._expect(TK_LPAREN, "'(' to open COPY options")
-        # --- pass 1: collect ---------------------------------------------------
-        var fmt = WFMT_PARQUET
-        var saw_format = False
-        var codec_word = String("")
-        var saw_codec = False
-        var level = 0
-        var saw_level = False
-        var header = True
-        var saw_header = False
-        var array_opt = False
-        var saw_array = False
-        var saw_partition = False
+        var opts = CopyOptions()
         while True:
             if self._kind() != TK_IDENT:
                 raise Error(
-                    "SQL syntax error: expected a COPY option (FORMAT / COMPRESSION /"
-                    " COMPRESSION_LEVEL / HEADER / ARRAY / PARTITION_BY)"
+                    "SQL syntax error: expected a COPY option ("
+                    + copy_option_list() + ")"
                 )
             var opt = String(self.tokens[self.pos].text)
             self._advance()
-            if opt == "format":
-                fmt = _format_word(self._copy_option_word())
-                saw_format = True
-            elif opt == "compression" or opt == "codec":
-                codec_word = self._copy_option_word()
-                saw_codec = True
-            elif opt == "compression_level":
-                level = self._copy_option_int()
-                saw_level = True
-            elif opt == "header":
-                header = self._copy_option_bool(String("HEADER"))
-                saw_header = True
-            elif opt == "array":
-                array_opt = self._copy_option_bool(String("ARRAY"))
-                saw_array = True
-            elif opt == "partition_by":
-                if saw_partition:
-                    raise Error(
-                        "SQL syntax error: the COPY option PARTITION_BY is given twice"
-                    )
+            if opt == "partition_by":
+                opts.add_partition_by(opt)
                 var p = self.pos
                 try:
                     parse_partition_by(self.tokens, p, partition_by)
@@ -467,89 +454,41 @@ struct _Parser(Movable):
                     self.pos = p
                     raise e^
                 self.pos = p
-                saw_partition = True
             else:
-                raise Error(
-                    "SQL not supported: COPY option '" + opt + "' (FORMAT /"
-                    " COMPRESSION / COMPRESSION_LEVEL / HEADER / ARRAY /"
-                    " PARTITION_BY)"
-                )
+                opts.add(opt, self._copy_option_value())
             if self._kind() == TK_COMMA:
                 self._advance()
                 continue
             break
         self._expect(TK_RPAREN, "')' to close COPY options")
-        # --- pass 2: validate, now that FORMAT is known ------------------------
-        if not saw_format:
-            fmt = copy_format_from_path(dest)
-        var codec = copy_codec_from_path(fmt, dest)
-        if saw_codec:
-            codec = _codec_word(codec_word)
-        if not write_target_supported(fmt, codec):
-            raise Error(
-                "SQL not supported: COPY ... (FORMAT '" + write_format_name(fmt)
-                + "', COMPRESSION '" + write_codec_name(codec)
-                + "') — no wired write sink for that pair"
-            )
-        if saw_header:
-            if fmt != WFMT_CSV:
-                raise Error(
-                    "SQL not supported: COPY option HEADER applies to FORMAT 'csv',"
-                    " not '" + write_format_name(fmt) + "'"
-                )
-            if not header:
-                raise Error(
-                    "SQL not supported: COPY ... (HEADER false) — the CSV sink"
-                    " always emits the header row; suppressing it would write a"
-                    " file the SQL did not ask for"
-                )
-        if saw_array:
-            if fmt != WFMT_JSONL:
-                raise Error(
-                    "SQL not supported: COPY option ARRAY applies to FORMAT 'json',"
-                    " not '" + write_format_name(fmt) + "'"
-                )
-            if array_opt:
-                raise Error(
-                    "SQL not supported: COPY ... (ARRAY true) — the JSONL sink"
-                    " writes newline-delimited objects (DuckDB's ARRAY false); it"
-                    " cannot emit a single JSON array"
-                )
-        if saw_partition and fmt == WFMT_JSONL:
-            raise Error(
-                "SQL not supported: COPY option PARTITION_BY applies to FORMAT"
-                " 'parquet' or 'csv', not 'json' (DuckDB refuses it for JSON too)"
-            )
-        if saw_level:
-            var want = _codec_fixed_level(codec)
-            if want < 0:
-                raise Error(
-                    "SQL not supported: COPY ... (COMPRESSION_LEVEL "
-                    + String(level) + ") — codec '" + write_codec_name(codec)
-                    + "' takes no level"
-                )
-            if level != want:
-                raise Error(
-                    "SQL not supported: COPY ... (COMPRESSION '"
-                    + write_codec_name(codec) + "', COMPRESSION_LEVEL "
-                    + String(level) + ") — the wired sink is parameterized on"
-                    " level " + String(want) + "; writing a different level"
-                    " silently would not be the file the SQL asked for"
-                )
-        return (fmt, codec)
+        return opts.finish(dest)
 
-    def _copy_option_word(mut self) raises -> String:
-        """Read a COPY option VALUE — a quoted string ('parquet') or a bareword
-        (parquet) — lower-folded, and advance past it."""
-        if self._kind() == TK_STRING:
-            var s = String(self.tokens[self.pos].text).lower()
-            self._advance()
-            return s
-        if self._kind() == TK_IDENT:
-            var s = String(self.tokens[self.pos].text)  # already lower-folded
-            self._advance()
-            return s
-        raise Error("SQL syntax error: expected a COPY option value")
+    def _copy_option_value(mut self) raises -> CopyOptionValue:
+        """Read a COPY option VALUE -- a quoted string (as written), a bare
+        or double-quoted word (lower-folded: `FORMAT "CSV"` is `FORMAT csv`,
+        as in DuckDB) or an integer -- and advance past it. An option
+        written with no value (followed by `,` or `)`) has the value
+        COPY_VALUE_NONE, which a boolean option reads as true, as in DuckDB;
+        nothing is consumed then."""
+        var k = self._kind()
+        var v: CopyOptionValue
+        if k == TK_COMMA or k == TK_RPAREN:
+            return CopyOptionValue(COPY_VALUE_NONE, String(""), 0)
+        if k == TK_STRING:
+            v = CopyOptionValue(COPY_VALUE_STRING, self.tokens[self.pos].text, 0)
+        elif k == TK_IDENT:
+            v = CopyOptionValue(
+                COPY_VALUE_WORD, String(self.tokens[self.pos].text).lower(), 0
+            )
+        elif k == TK_INT:
+            v = CopyOptionValue(
+                COPY_VALUE_INT, String(""),
+                Int(self._small_int_tok("COPY option value")),
+            )
+        else:
+            raise Error("SQL syntax error: expected a COPY option value")
+        self._advance()
+        return v^
 
     def _small_int_tok(
         self,
@@ -576,31 +515,6 @@ struct _Parser(Movable):
                 " for BIGINT (" + duck + ")"
             )
         return t.int_val
-
-    def _copy_option_int(mut self) raises -> Int:
-        """Read an INTEGER COPY option value (`COMPRESSION_LEVEL 3`)."""
-        if self._kind() != TK_INT:
-            raise Error("SQL syntax error: expected an integer COPY option value")
-        var v = Int(self._small_int_tok("COPY option value"))
-        self._advance()
-        return v
-
-    def _copy_option_bool(mut self, opt: String) raises -> Bool:
-        """Read a BOOLEAN COPY option value (`HEADER true` / `ARRAY false`),
-        accepting the bareword and the quoted spellings DuckDB accepts. An
-        option written with no value (`HEADER` followed by `,` or `)`) is true,
-        as in DuckDB; nothing is consumed then."""
-        if self._kind() == TK_COMMA or self._kind() == TK_RPAREN:
-            return True
-        var w = self._copy_option_word()
-        if w == "true" or w == "1" or w == "on":
-            return True
-        if w == "false" or w == "0" or w == "off":
-            return False
-        raise Error(
-            "SQL syntax error: COPY option " + opt + " expects true/false, got '"
-            + w + "'"
-        )
 
     def _parse_create_table_as(mut self) raises -> SqlStatement:
         """Parse `CREATE [OR REPLACE] TABLE [IF NOT EXISTS] <name> AS <select>`.
@@ -688,6 +602,11 @@ struct _Parser(Movable):
         # SELECT starts its own count and the enclosing one resumes after it.
         var outer_unnamed = self.unnamed_derived
         self.unnamed_derived = 0
+        # Computed window keys belong to the SELECT level they are written in.
+        var outer_keys = Slab[SqlExpr]()
+        swap(outer_keys, self.window_keys)
+        var outer_key_refusals = List[String]()
+        swap(outer_key_refusals, self.window_key_refusals)
         self._expect_kw("select")
         # SELECT DISTINCT ... — a row-level distinct over the SELECT output.
         # `distinct` here is at the top of the SELECT list, DISTINCT from the
@@ -996,6 +915,14 @@ struct _Parser(Movable):
         # missing ')' one level up, in a nested SELECT).
         self._refuse_unsupported_clause()
         self.unnamed_derived = outer_unnamed
+        # A computed window key is served only where the SELECT aggregates
+        # (the window then runs over the groups); elsewhere it is refused here,
+        # once the whole SELECT is known.
+        swap(stmt.window_keys, self.window_keys)
+        if len(stmt.window_keys) > 0 and not _select_is_grouped(stmt):
+            raise Error(self.window_key_refusals[0])
+        swap(self.window_keys, outer_keys)
+        swap(self.window_key_refusals, outer_key_refusals)
         # A nested SELECT body ends at ')' (CTE) or the top-level trailing
         # ';'/EOF — the caller (parse / _parse_with_clause) consumes those.
         return stmt^
@@ -1011,22 +938,22 @@ struct _Parser(Movable):
 
         ⚠ THE TWO REFUSALS ARE NOT THE SAME CLAIM. POSITIONAL has no operator
         anywhere in this engine. ASOF has a NODE — `PLAN_ASOF_JOIN`, a LEFT
-        as-of join with an executor, built by the Mojo
-        `PlanCarrier.asof_join` — and no SQL LOWERING (ON -> equi-keys + one
-        inequality -> strategy; an INNER `ASOF JOIN` -> the LEFT node plus a
-        matched-row filter). ⛔ DO NOT READ THAT AS "only the lowering is
-        missing": `PlanCarrier.asof_join` is MEASURED raising
-        at BOTH terminals over row-streaming (CSV) leaves, and which leaf
-        shapes the node executes over is not established here. The message
-        names the node and the missing lowering and claims nothing more.
+        as-of join (`LogicalPlan.asof_join`) that `run_plan` lowers
+        (`lowering.cut_asof`) and runs over CSV and Parquet leaves, held to
+        DuckDB's ASOF LEFT JOIN by `test_run_plan_asof`
+        (`komira_engine_linked_conformance`) — and
+        no SQL LOWERING (ON -> equi-keys + one inequality -> strategy; an
+        INNER `ASOF JOIN` -> the LEFT node plus a matched-row filter). The
+        message names the node and the missing lowering and claims nothing
+        more.
         """
         if self._is_kw("asof"):
             raise Error(
                 "SQL not supported: ASOF JOIN at the SQL door. An as-of join"
                 " pairs each left row with the NEAREST right row satisfying its"
                 " inequality (e.g. the latest price at or before each trade)."
-                " The engine's as-of node (PLAN_ASOF_JOIN, built by the Mojo"
-                " PlanCarrier.asof_join) has no SQL lowering yet, and binding"
+                " The engine's as-of node (PLAN_ASOF_JOIN, built by"
+                " LogicalPlan.asof_join) has no SQL lowering yet, and binding"
                 " the query as an ordinary join would return EVERY matching"
                 " right row instead of the nearest one, under the same column"
                 " names. It is refused rather than approximated."
@@ -1052,7 +979,7 @@ struct _Parser(Movable):
         the table-alias position (measured: `SELECT * FROM t qualify` is a
         Parser Error there), so the stop-list rows cost no query DuckDB accepts.
         """
-        if self._kind() != TK_IDENT:
+        if not self._at_bare_word():
             return
         ref w = self.tokens[self.pos].text
         if w == "qualify":
@@ -1079,8 +1006,7 @@ struct _Parser(Movable):
         if w == "tablesample" or (
             w == "using"
             and self.pos + 1 < len(self.tokens)
-            and self.tokens[self.pos + 1].kind == TK_IDENT
-            and self.tokens[self.pos + 1].text == "sample"
+            and _tok_is_kw(self.tokens[self.pos + 1], "sample")
         ):
             raise Error(
                 "SQL not supported: TABLESAMPLE / USING SAMPLE (row sampling)."
@@ -1120,6 +1046,7 @@ struct _Parser(Movable):
         # query dies one token later on "unexpected trailing tokens".
         if (
             name == "lateral"
+            and self._at_bare_word()
             and self.pos + 1 < len(self.tokens)
             and self.tokens[self.pos + 1].kind == TK_LPAREN
         ):
@@ -1129,8 +1056,16 @@ struct _Parser(Movable):
                 " as a JOIN on the correlated columns, or as a correlated"
                 " `WHERE [NOT] EXISTS (...)`."
             )
+        # `generate_series(...)` / `range(...)`: a table function that reads no
+        # input. Only in FROM: the scalar spelling stays a refused function.
+        if (
+            (name == "generate_series" or name == "range")
+            and self.pos + 1 < len(self.tokens)
+            and self.tokens[self.pos + 1].kind == TK_LPAREN
+        ):
+            return self._parse_series_call(name)
         # Table-valued function: read_parquet('path') / read_csv / read_json /
-        # read_avro / iceberg_scan. The ident is lower-folded by the tokenizer, so compare
+        # read_avro / read_orc / iceberg_scan. The ident is lower-folded by the tokenizer, so compare
         # directly.
         #
         # ⭐ `read_avro` is the SQL spelling of an Avro file.
@@ -1143,22 +1078,26 @@ struct _Parser(Movable):
             (name == "read_parquet" or name == "read_csv" or name == "read_json"
              or name == "read_ndjson" or name == "read_json_auto"
              or name == "read_csv_auto" or name == "read_avro"
+             or name == "read_orc"
              or name == "iceberg_scan")
             and self.pos + 1 < len(self.tokens)
             and self.tokens[self.pos + 1].kind == TK_LPAREN
         ):
-            # ⚠ THE AVRO AND ICEBERG TESTS MUST PRECEDE THE
+            # ⚠ THE AVRO, ORC AND ICEBERG TESTS MUST PRECEDE THE
             # `!= "read_parquet"` CATCH-ALL.
             # That elif is a DEFAULT-TO-JSON, not a JSON test: adding a spelling
             # to the clause above without a branch here would bind
             # `read_avro('f.avro')` as JSONL and hand the JSON prefix inferrer
-            # an OCF container header (and `iceberg_scan('t')` as JSONL over a
-            # table directory).
+            # an OCF container header (and `read_orc('f.orc')` as JSONL over an
+            # ORC footer, and `iceberg_scan('t')` as JSONL over a table
+            # directory).
             var kind: UInt8 = TVF_PARQUET
             if name == "read_csv" or name == "read_csv_auto":
                 kind = TVF_CSV
             elif name == "read_avro":
                 kind = TVF_AVRO
+            elif name == "read_orc":
+                kind = TVF_ORC
             elif name == "iceberg_scan":
                 kind = TVF_ICEBERG
             elif name != "read_parquet":
@@ -1177,7 +1116,7 @@ struct _Parser(Movable):
             # `_refuse_option_for_kind`.
             #
             # ⛔ AN OPTION THE KIND DOES NOT READ MUST NOT PARSE CLEAN. A key in
-            # `_parse_tvf_options`' allowlist (`header`, `delim`/`sep`,
+            # `_parse_tvf_options`' allowlist (`header`, `delim`/`sep`, `skip`,
             # `quote`, `escape`, `parallel`, `compression`, `auto_detect`)
             # that is accepted for ANY kind is recorded on a `TvfOptions` the
             # avro or parquet binder never reads, so
@@ -1186,14 +1125,16 @@ struct _Parser(Movable):
             # CLEAN and drop the option silently, which is the one outcome the
             # module note at `sql_ast.mojo` says is worse than raising.
             #
-            # The blanket avro refusal below stands beside the per-key guards,
+            # The blanket avro and orc refusal below stands beside the per-key guards,
             # which would also catch it: it names the whole shape in one
             # sentence and fires before the first option is even read.
-            if kind == TVF_AVRO and self._kind() == TK_COMMA:
+            if (kind == TVF_AVRO or kind == TVF_ORC) and self._kind() == TK_COMMA:
+                var carrier = String(" an ORC file carries its schema and its codec in its footer,")
+                if kind == TVF_AVRO:
+                    carrier = String(" an Avro OCF carries its writer schema and its codec in the container header,")
                 raise Error(
-                    "SQL not supported: read_avro('" + path + "', ...) takes NO"
-                    + " options — an Avro OCF carries its writer schema and its"
-                    + " codec in the container header, so there is no dialect to"
+                    "SQL not supported: " + name + "('" + path + "', ...) takes NO"
+                    + " options —" + carrier + " so there is no dialect to"
                     + " steer and nothing an option could mean. It is REJECTED"
                     + " rather than ignored — an ignored option can change the"
                     + " result silently."
@@ -1229,6 +1170,46 @@ struct _Parser(Movable):
         var tbl_alias = self._parse_optional_alias()
         return FromRelation.named(name, tbl_alias)
 
+    def _parse_series_call(mut self, name: String) raises -> FromRelation:
+        """`generate_series(a [, b [, step]])` / `range(...)` in FROM, with an
+        optional alias and, after an explicit alias, a column-name list
+        (`AS t(d)`). Each argument is any expression, kept as the literal
+        facts of a `SeriesArg` (the binder refuses what is not a literal, by
+        name). An unaliased call answers to the function name, as in DuckDB."""
+        var call = SeriesCall(name)
+        self._advance()  # the function name
+        self._expect(TK_LPAREN, "'('")
+        if self._kind() != TK_RPAREN:
+            while True:
+                var e = self._parse_expr()
+                call.args.append(_series_arg_of(e))
+                if self._kind() == TK_COMMA:
+                    self._advance()
+                    continue
+                break
+        self._expect(TK_RPAREN, "')'")
+        var rel_alias = self._parse_optional_alias()
+        if rel_alias == "":
+            rel_alias = name
+        elif self._kind() == TK_LPAREN:
+            self._advance()  # '('
+            while True:
+                if self._kind() != TK_IDENT:
+                    raise Error(
+                        "SQL syntax error: expected column name in a"
+                        " table-function column list"
+                    )
+                call.column_names.append(String(self.tokens[self.pos].text))
+                self._advance()
+                if self._kind() == TK_COMMA:
+                    self._advance()
+                    continue
+                break
+            self._expect(
+                TK_RPAREN, "')' to close the table-function column list"
+            )
+        return FromRelation.series_of(call^, rel_alias)
+
     def _parse_replacement_scan(mut self) raises -> FromRelation:
         """★ `FROM 'path/f.parquet'` — DuckDB's REPLACEMENT SCAN:
         a quoted FILE PATH in FROM reads the
@@ -1256,15 +1237,13 @@ struct _Parser(Movable):
 
     def _tvf_bool_arg(mut self, fname: String, key: String) raises -> Bool:
         """Consume a `true` / `false` option value (the tokenizer lower-folds
-        both to `TK_IDENT`)."""
-        if self._kind() == TK_IDENT:
-            var v = String(self.tokens[self.pos].text)
-            if v == "true":
-                self._advance()
-                return True
-            if v == "false":
-                self._advance()
-                return False
+        both to `TK_IDENT`; a double-quoted `"true"` is a name, not a value)."""
+        if self._is_kw("true"):
+            self._advance()
+            return True
+        if self._is_kw("false"):
+            self._advance()
+            return False
         raise Error(
             "SQL syntax error: " + fname + " option '" + key
             + "' expects TRUE or FALSE"
@@ -1348,7 +1327,7 @@ struct _Parser(Movable):
         one of them:
 
           1. SEMANTIC — it changes what the result IS (`all_varchar`, `header`,
-             `delim`, `hive_partitioning`, and for `iceberg_scan`
+             `delim`, `skip`, `hive_partitioning`, and for `iceberg_scan`
              `allow_moved_paths` and `snapshot_from_id`). Recorded on `TvfOptions`; the binder honors it.
           2. NEUTRAL-BY-VALUE — it changes only HOW the engine gets there
              (`parallel`, `auto_detect=true`), or it restates something our
@@ -1507,17 +1486,38 @@ struct _Parser(Movable):
                     self._small_int_tok("snapshot_from_id")
                 )
                 self._advance()
+            elif key == "skip":
+                if kind != TVF_CSV:
+                    self._refuse_option_for_kind(fname, key, kind, "read_csv")
+                if self._kind() == TK_MINUS:
+                    self._advance()  # '-'
+                    if self._kind() == TK_INT:
+                        var digits = String(self.tokens[self.pos].int_val)
+                        if self.tokens[self.pos].text.byte_length() > 0:
+                            digits = String(self.tokens[self.pos].text)
+                        raise Error(
+                            "SQL not supported: " + fname + " skip=-" + digits
+                            + " — skip is the number of lines to skip at the"
+                            + " start of the file and must be 0 or more"
+                            + " (DuckDB refuses a negative skip too)"
+                        )
+                    raise Error(
+                        "SQL syntax error: " + fname + " option 'skip' expects"
+                        + " a whole number of lines (0 or more)"
+                    )
+                if self._kind() != TK_INT:
+                    raise Error(
+                        "SQL syntax error: " + fname + " option 'skip' expects"
+                        + " a whole number of lines (0 or more)"
+                    )
+                opts.skip = Int(self._small_int_tok("skip"))
+                self._advance()
             elif key == "format":
                 if kind != TVF_JSON:
                     raise Error(
                         "SQL not supported: 'format' is a read_json option"
                     )
-                var f = self._tvf_str_arg(fname, key).lower()
-                if f != "newline_delimited" and f != "nd" and f != "auto":
-                    raise Error(
-                        "SQL not supported: read_json format='" + f
-                        + "' — this reader is newline-delimited (JSONL) only"
-                    )
+                opts.json_format = json_format_value(self._tvf_str_arg(fname, key))
             else:
                 raise Error(
                     "SQL not supported: " + fname + " option '" + key
@@ -1563,7 +1563,8 @@ struct _Parser(Movable):
         # index>`. The scope is ONE per statement while aliases are scoped to
         # their own SELECT level (two nested unaliased tables are BOTH
         # `unnamed_subquery`; a derived `t` inside an IN body is not the `t`
-        # of the top FROM), and `#` cannot occur in a lower-folded identifier,
+        # of the top FROM), and `#` cannot occur in an identifier (the tokenizer refuses it in
+        # a double-quoted one),
         # so the key can neither collide with a twin at another level nor
         # SHADOW a catalog table or CTE outside the FROM entry that declares
         # it. A same-FROM relation that answers to the same qualifier is
@@ -1869,7 +1870,7 @@ struct _Parser(Movable):
         these names elsewhere is untouched. `_refuse_unsupported_clause` asks the
         same question of the word a statement stops on.
         """
-        if self._kind() != TK_IDENT:
+        if not self._at_bare_word():
             return
         # `after` names the aggregate / function the word follows (the SELECT
         # list passes it); "" where the caller cannot know it.
@@ -1880,7 +1881,7 @@ struct _Parser(Movable):
         var nxt = String("")
         if (
             self.pos + 1 < len(self.tokens)
-            and self.tokens[self.pos + 1].kind == TK_IDENT
+            and _tok_is_bare_word(self.tokens[self.pos + 1])
         ):
             nxt = String(self.tokens[self.pos + 1].text)
         var nxt_lparen = (
@@ -1987,7 +1988,7 @@ struct _Parser(Movable):
     every other word dies on its next token here. The SELECT-expression
     position is `_refuse_unserved_operator_word`'s.
         """
-        if self._kind() != TK_IDENT:
+        if not self._at_bare_word():
             return False
         ref w = self.tokens[self.pos].text
         return (
@@ -2099,7 +2100,7 @@ struct _Parser(Movable):
         """
         if self._is_kw("not") and self.pos + 1 < len(self.tokens):
             ref nx = self.tokens[self.pos + 1]
-            if not (nx.kind == TK_IDENT and nx.text == "exists"):
+            if not _tok_is_kw(nx, "exists"):
                 self._advance()  # consume NOT
                 enter_sql_nesting(self.nesting)
                 var operand = self._parse_not()  # right-associative: NOT NOT x
@@ -2110,7 +2111,11 @@ struct _Parser(Movable):
                 return SqlExpr.unary(SXUN_NOT, operand^)
         return self._parse_cmp()
 
-    def _parse_cmp(mut self) raises -> SqlExpr:
+    def _parse_cmp(mut self, suffix: Bool = True) raises -> SqlExpr:
+        """One comparison-level expression. `suffix` False leaves out every
+        trailing `IS ...` / `ISNULL` / `NOTNULL` test: the right operand of
+        `IS [NOT] DISTINCT FROM` is read that way, since DuckDB takes a
+        comparison, IN, LIKE or BETWEEN there but no further test."""
         # Prefix predicate: [NOT] EXISTS (SELECT ...) — no left operand.
         # Parked in the subquery side-table (SUBQ_EXISTS / SUBQ_NOT_EXISTS); the
         # binder lowers it to a correlated subquery Expr (SEMI / ANTI). Checked
@@ -2120,17 +2125,18 @@ struct _Parser(Movable):
             return self._parse_exists_subquery(False)
         if self._is_kw("not") and self.pos + 1 < len(self.tokens):
             ref nx0 = self.tokens[self.pos + 1]
-            if nx0.kind == TK_IDENT and nx0.text == "exists":
+            if _tok_is_kw(nx0, "exists"):
                 self._advance()  # consume NOT
                 return self._parse_exists_subquery(True)
         var left = self._parse_op()
         # ★ A NULL TEST DIRECTLY ON THE OPERAND (`x IS NULL`, `x + 1 ISNULL`).
         # Returned as-is: `x IS NULL = y` is not a shape this
         # grammar serves, and it falls out as a trailing token.
-        var at = self.pos
-        left = self._parse_null_test_suffix(left^)
-        if self.pos != at:
-            return left^
+        if suffix:
+            var at = self.pos
+            left = self._parse_null_test_suffix(left^)
+            if self.pos != at:
+                return left^
         # Postfix keyword predicates: [NOT] IN (...), [NOT] LIKE pat,
         # [NOT] ILIKE pat, [NOT] SIMILAR TO pat, [NOT] BETWEEN a AND b. A
         # leading NOT that prefixes one of those is handled here; a bare prefix
@@ -2140,7 +2146,7 @@ struct _Parser(Movable):
             self._is_kw("in") or self._is_kw("like") or self._is_kw("between")
             or self._is_kw("ilike") or self._is_similar_to_at(self.pos)
         ):
-            return self._parse_null_test_suffix(
+            return self._cmp_suffix(suffix, 
                 self._parse_postfix_pred(left^, False)
             )
         # ★ THE SYMBOL SPELLINGS: `~~` / `!~~` /
@@ -2163,7 +2169,7 @@ struct _Parser(Movable):
             var spat = String(self.tokens[self.pos].text)
             self._advance()
             var sflav = SXLIKE_ILIKE if code >= 2 else SXLIKE_LIKE
-            return self._parse_null_test_suffix(
+            return self._cmp_suffix(suffix, 
                 SqlExpr.like(left^, spat, code == 1 or code == 3, sflav)
             )
         if self._kind() == TK_TILDE or self._kind() == TK_NTILDE:
@@ -2175,16 +2181,16 @@ struct _Parser(Movable):
             targs.append(tpat^)
             var tm = SqlExpr.call(String("regexp_full_match"), targs^)
             if tneg:
-                return self._parse_null_test_suffix(SqlExpr.unary(SXUN_NOT, tm^))
-            return self._parse_null_test_suffix(tm^)
+                return self._cmp_suffix(suffix, SqlExpr.unary(SXUN_NOT, tm^))
+            return self._cmp_suffix(suffix, tm^)
         if self._is_kw("not") and self.pos + 1 < len(self.tokens):
             ref nx = self.tokens[self.pos + 1]
-            if nx.kind == TK_IDENT and (
+            if _tok_is_bare_word(nx) and (
                 nx.text == "in" or nx.text == "like" or nx.text == "between"
                 or nx.text == "ilike" or self._is_similar_to_at(self.pos + 1)
             ):
                 self._advance()  # consume NOT
-                return self._parse_null_test_suffix(
+                return self._cmp_suffix(suffix, 
                     self._parse_postfix_pred(left^, True)
                 )
         var k = self._kind()
@@ -2209,12 +2215,19 @@ struct _Parser(Movable):
         # (PostgreSQL's) precedence, where IS / ISNULL / NOTNULL bind LOOSER
         # than `=`. Measured v1.5.3: `SELECT NULL = 1 IS NULL` and
         # `SELECT NULL = 1 ISNULL` are both TRUE, i.e. `(NULL = 1) IS NULL`.
-        return self._parse_null_test_suffix(SqlExpr.binary(op, left^, right^))
+        return self._cmp_suffix(suffix, SqlExpr.binary(op, left^, right^))
+
+    def _cmp_suffix(mut self, suffix: Bool, var operand: SqlExpr) raises -> SqlExpr:
+        """`_parse_null_test_suffix(operand)` when `suffix`, else `operand`."""
+        if suffix:
+            return self._parse_null_test_suffix(operand^)
+        return operand^
 
     def _parse_null_test_suffix(mut self, var operand: SqlExpr) raises -> SqlExpr:
         """Apply every postfix NULL test that follows `operand`: `IS NULL`,
-        `IS NOT NULL`, `ISNULL`, `NOTNULL`, `NOT NULL`. Returns `operand`
-        unchanged when none follows. Chains (`x ISNULL IS NULL`), as DuckDB's
+        `IS NOT NULL`, `ISNULL`, `NOTNULL`, `NOT NULL`, and the other tests
+        that follow `IS [NOT]`: `TRUE`, `FALSE` and `DISTINCT FROM <operand>`.
+        Returns `operand` unchanged when none follows. Chains (`x ISNULL IS NULL`), as DuckDB's
         grammar does.
 
         ★ `IS [NOT] NULL` is how a user asks for missing data, and the only
@@ -2224,8 +2237,9 @@ struct _Parser(Movable):
         ⚠ `IS` IS NOT MADE A RESERVED WORD. The tokenizer lower-folds every
         identifier and the parser classifies by text, so a column named `is`
         keeps working: this arm fires only on `IS` FOLLOWED BY `NULL` or `NOT
-        NULL`, and anything else after `IS` is a syntax error naming what was
-        expected rather than a silently mis-parsed column.
+        NULL`, `TRUE`, `FALSE` or `DISTINCT FROM`, and anything else after `IS`
+        is a syntax error naming what was expected rather than a silently
+        mis-parsed column.
 
         ⛔ `ISNULL` / `NOTNULL` / `x NOT NULL` — the PostgreSQL /
         SQLite spellings of the same two tests, all three accepted by DuckDB
@@ -2247,17 +2261,54 @@ struct _Parser(Movable):
                 if self._is_kw("not"):
                     self._advance()
                     negate = True
-                if not self._is_kw("null"):
-                    raise Error(
-                        "SQL syntax error: expected NULL after IS"
-                        + (" NOT" if negate else "")
-                        + " (only `IS [NOT] NULL` is supported; `IS TRUE` /"
-                        + " `IS DISTINCT FROM` are not)"
+                if self._is_kw("null"):
+                    self._advance()  # consume NULL
+                    e = SqlExpr.unary(
+                        SXUN_IS_NOT_NULL if negate else SXUN_IS_NULL, e^
                     )
-                self._advance()  # consume NULL
-                e = SqlExpr.unary(
-                    SXUN_IS_NOT_NULL if negate else SXUN_IS_NULL, e^
-                )
+                elif self._is_kw("true"):
+                    self._advance()
+                    e = SqlExpr.unary(
+                        SXUN_IS_NOT_TRUE if negate else SXUN_IS_TRUE, e^
+                    )
+                elif self._is_kw("false"):
+                    self._advance()
+                    e = SqlExpr.unary(
+                        SXUN_IS_NOT_FALSE if negate else SXUN_IS_FALSE, e^
+                    )
+                elif self._is_kw("distinct"):
+                    self._advance()
+                    self._expect_kw("from")
+                    # The right operand is a comparison-level expression
+                    # with no test of its own, as in DuckDB:
+                    # `1 IS DISTINCT FROM 2 = 2` is `1 IS DISTINCT FROM (2 = 2)`.
+                    # DuckDB refuses any test after it (`a IS DISTINCT FROM b
+                    # IS TRUE`), and so does this parser.
+                    var other = self._parse_cmp(False)
+                    e = SqlExpr.binary(
+                        SXOP_NOT_DISTINCT if negate else SXOP_DISTINCT,
+                        e^, other^,
+                    )
+                    if (
+                        self._is_kw("is") or self._is_kw("isnull")
+                        or self._is_kw("notnull")
+                        or (
+                            self._is_kw("not")
+                            and self.pos + 1 < len(self.tokens)
+                            and _tok_is_kw(self.tokens[self.pos + 1], "null")
+                        )
+                    ):
+                        raise Error(
+                            "SQL syntax error: a test after IS [NOT] DISTINCT"
+                            " FROM <operand> needs parentheses around the"
+                            " DISTINCT test"
+                        )
+                    return e^
+                else:
+                    raise Error(
+                        "SQL syntax error: expected NULL, TRUE, FALSE or"
+                        " DISTINCT FROM after IS" + (" NOT" if negate else "")
+                    )
             elif self._is_kw("isnull"):
                 self._advance()
                 e = SqlExpr.unary(SXUN_IS_NULL, e^)
@@ -2267,8 +2318,7 @@ struct _Parser(Movable):
             elif (
                 self._is_kw("not")
                 and self.pos + 1 < len(self.tokens)
-                and self.tokens[self.pos + 1].kind == TK_IDENT
-                and self.tokens[self.pos + 1].text == "null"
+                and _tok_is_kw(self.tokens[self.pos + 1], "null")
             ):
                 self._advance()  # NOT
                 self._advance()  # NULL
@@ -2411,7 +2461,7 @@ struct _Parser(Movable):
                     return False
             elif depth == 1 and t.kind == TK_COMMA:
                 return False
-            elif depth == 1 and t.kind == TK_IDENT and t.text == kw:
+            elif depth == 1 and _tok_is_kw(t, kw):
                 return True
             elif t.kind == TK_EOF:
                 return False
@@ -2424,10 +2474,8 @@ struct _Parser(Movable):
         the pair is the operator."""
         return (
             at + 1 < len(self.tokens)
-            and self.tokens[at].kind == TK_IDENT
-            and self.tokens[at].text == "similar"
-            and self.tokens[at + 1].kind == TK_IDENT
-            and self.tokens[at + 1].text == "to"
+            and _tok_is_kw(self.tokens[at], "similar")
+            and _tok_is_kw(self.tokens[at + 1], "to")
         )
 
     def _parse_exists_subquery(mut self, negate: Bool) raises -> SqlExpr:
@@ -2677,7 +2725,9 @@ struct _Parser(Movable):
         return e^
 
     def _parse_sql_type_name(mut self, ctx: String) raises -> String:
-        """The TARGET TYPE of a cast, as written, lower-folded by the lexer.
+        """The TARGET TYPE of a cast, as written, lower-folded (by the lexer,
+        or here for a double-quoted name: DuckDB resolves `"INTEGER"` as it
+        resolves `integer`).
 
         ⛔ THE PARSER VALIDATES NO TYPE NAME AND THAT IS DELIBERATE — the same
         division of labour the `EXTRACT` arm states one screen up. This knows
@@ -2696,7 +2746,7 @@ struct _Parser(Movable):
                 "SQL syntax error: " + ctx + " expects a type name, as in"
                 + " CAST(<expr> AS BIGINT) or <expr>::BIGINT"
             )
-        var ty = String(self.tokens[self.pos].text)
+        var ty = String(self.tokens[self.pos].text).lower()
         self._advance()
         # `DOUBLE PRECISION` is TWO words in the standard and one type. Taken
         # only when the second word is exactly `precision`, so a select list
@@ -2706,8 +2756,7 @@ struct _Parser(Movable):
         # position, so the reading is unambiguous.
         if (
             ty == "double"
-            and self._kind() == TK_IDENT
-            and self.tokens[self.pos].text == "precision"
+            and self._is_kw("precision")
         ):
             self._advance()
             ty = String("double precision")
@@ -2791,10 +2840,25 @@ struct _Parser(Movable):
             return inner^
         if k == TK_IDENT:
             var name = String(self.tokens[self.pos].text)
+            # ⭐ A DOUBLE-QUOTED WORD IS NEVER A KEYWORD. `kw` is the word the
+            # grammar arms below match on, and it is empty for a quoted token,
+            # so `"case"`, `"true"`, `"date" '...'` and `"extract"(...)` are
+            # names. A quoted word followed by `(` is a FUNCTION call whose
+            # name resolves case-insensitively, as in DuckDB (`"SUM"(x)` is
+            # `sum(x)`), so `name` is lower-folded for that one shape and the
+            # aggregate / window / scalar-call arms see the folded spelling.
+            var quoted = self.tokens[self.pos].int_val == _IDENT_QUOTED
+            var kw = String("") if quoted else name.copy()
+            if (
+                quoted
+                and self.pos + 1 < len(self.tokens)
+                and self.tokens[self.pos + 1].kind == TK_LPAREN
+            ):
+                name = name.lower()
             # CASE expression:  CASE [operand] WHEN c THEN r ... [ELSE d] END.
             # `case` is a reserved word here — the tokenizer lower-folds it, and the
             # corpus never uses `case` as a column name.
-            if name == "case":
+            if kw == "case":
                 self._advance()  # consume 'case'
                 return self._parse_case()
             # ★ boolean literal: TRUE / FALSE.
@@ -2807,7 +2871,7 @@ struct _Parser(Movable):
             # continue — a `.` would make it a qualifier (`true.x`) and a `(`
             # a function call — and everywhere else the identifier reading
             # survives.
-            if name == "true" or name == "false":
+            if kw == "true" or kw == "false":
                 var nk = (
                     self.tokens[self.pos + 1].kind
                     if self.pos + 1 < len(self.tokens)
@@ -2815,11 +2879,11 @@ struct _Parser(Movable):
                 )
                 if nk != TK_DOT and nk != TK_LPAREN:
                     self._advance()
-                    return SqlExpr.bool_lit(name == "true")
+                    return SqlExpr.bool_lit(kw == "true")
             # ★ the NULL literal (SX_NULL) — the same guard as
             # TRUE / FALSE above, for the same reason: `null.x` and `null(...)`
             # keep their column / call readings.
-            if name == "null":
+            if kw == "null":
                 var nk2 = (
                     self.tokens[self.pos + 1].kind
                     if self.pos + 1 < len(self.tokens)
@@ -2829,7 +2893,7 @@ struct _Parser(Movable):
                     self._advance()
                     return SqlExpr.null_lit()
             # date literal:  date 'YYYY-MM-DD'
-            if name == "date" and self.pos + 1 < len(self.tokens) and self.tokens[self.pos + 1].kind == TK_STRING:
+            if kw == "date" and self.pos + 1 < len(self.tokens) and self.tokens[self.pos + 1].kind == TK_STRING:
                 self._advance()  # 'date'
                 var ds = String(self.tokens[self.pos].text)
                 self._advance()  # the quoted date string
@@ -2843,11 +2907,11 @@ struct _Parser(Movable):
             # `SX_TIMESTAMP` for the measurement that makes them two
             # questions rather than two spellings.
             if (
-                (name == "timestamp" or name == "timestamptz")
+                (kw == "timestamp" or kw == "timestamptz")
                 and self.pos + 1 < len(self.tokens)
                 and self.tokens[self.pos + 1].kind == TK_STRING
             ):
-                var aware = name == "timestamptz"
+                var aware = kw == "timestamptz"
                 self._advance()  # 'timestamp' / 'timestamptz'
                 var ts = String(self.tokens[self.pos].text)
                 self._advance()  # the quoted timestamp string
@@ -2856,6 +2920,8 @@ struct _Parser(Movable):
             # `interval` still binds as a column reference. See `SX_INTERVAL`.
             if interval_literal_starts(self.tokens, self.pos):
                 return parse_interval_literal(self.tokens, self.pos)
+            if interval_count_is_expression(self.tokens, self.pos):
+                raise Error(INTERVAL_COUNT_REFUSAL)
             # ★★ `EXTRACT(<field> FROM <expr>)`.
             #
             # A SEPARATE GRAMMAR ARM AND NOT A FUNCTION NAME, because `FROM`
@@ -2877,7 +2943,7 @@ struct _Parser(Movable):
             # binder's name table, and duplicating that list in the parser
             # would give an unsupported field two different error messages.
             if (
-                name == "extract"
+                kw == "extract"
                 and self.pos + 1 < len(self.tokens)
                 and self.tokens[self.pos + 1].kind == TK_LPAREN
             ):
@@ -2927,7 +2993,7 @@ struct _Parser(Movable):
             # this arm takes no name away from the `<name>(<one arg>)` shape
             # `sql_name_claimed_by_grammar` answers for.
             if (
-                name == "position"
+                kw == "position"
                 and self.pos + 1 < len(self.tokens)
                 and self.tokens[self.pos + 1].kind == TK_LPAREN
                 and self._position_in_form(self.pos + 1)
@@ -2946,7 +3012,7 @@ struct _Parser(Movable):
             # reads as `substring(s, start[, length])`. A `FROM` at the top
             # level of the parentheses decides it; `substring(a, b)` is a call.
             if (
-                name == "substring"
+                kw == "substring"
                 and self.pos + 1 < len(self.tokens)
                 and self.tokens[self.pos + 1].kind == TK_LPAREN
                 and self._top_level_keyword(self.pos + 1, "from")
@@ -2981,11 +3047,11 @@ struct _Parser(Movable):
             # DIFFERENT message from `nosuchfn(x)`'s — a parser that refuses
             # everything with one sentence proves nothing about any of them.
             if (
-                (name == "cast" or name == "try_cast")
+                (kw == "cast" or kw == "try_cast")
                 and self.pos + 1 < len(self.tokens)
                 and self.tokens[self.pos + 1].kind == TK_LPAREN
             ):
-                var is_try = name == "try_cast"
+                var is_try = kw == "try_cast"
                 var spelled = String("TRY_CAST") if is_try else String("CAST")
                 self._advance()  # 'cast' / 'try_cast'
                 self._advance()  # '('
@@ -3117,11 +3183,11 @@ struct _Parser(Movable):
                 #
                 # ⚠ AND IT REJECTS NO CALL THAT IS OTHERWISE LEGAL. The guard is
                 # `distinct` FOLLOWED BY SOMETHING THAT IS NOT `,` OR `)`, so a
-                # (bizarre, but legal in this dialect — there is no quoted
-                # identifier syntax) column named `distinct` still parses as
-                # `f(distinct)` / `f(distinct, x)`. Only `DISTINCT <expr>`, the
-                # SQL quantifier form, is intercepted, and that form has no
-                # other parse.
+                # (bizarre, but legal in this dialect) column named `distinct`
+                # still parses as `f(distinct)` / `f(distinct, x)`, and a
+                # quoted `"distinct"` is never the quantifier. Only
+                # `DISTINCT <expr>`, the SQL quantifier form, is intercepted,
+                # and that form has no other parse.
                 if self._is_kw("distinct"):
                     var _dk = self.tokens[self.pos + 1].kind if self.pos + 1 < len(self.tokens) else TK_EOF
                     if _dk != TK_COMMA and _dk != TK_RPAREN:
@@ -3293,8 +3359,7 @@ struct _Parser(Movable):
                 if depth == 0:
                     return (
                         j + 1 < len(self.tokens)
-                        and self.tokens[j + 1].kind == TK_IDENT
-                        and self.tokens[j + 1].text == "over"
+                        and _tok_is_kw(self.tokens[j + 1], "over")
                     )
             j += 1
         return False
@@ -3471,8 +3536,8 @@ struct _Parser(Movable):
         """Parse `OVER ( [PARTITION BY col, ...]
         [ORDER BY col [ASC|DESC] [NULLS FIRST|LAST], ...] [ROWS|RANGE <frame>] )` — the `over` keyword is at the current position.
         Returns the fully-populated `SqlWindowData` (function + arg + keys + frame).
-        Partition / order operands are column names only (the corpus never orders a
-        window by an expression)."""
+        A partition / order operand is a column name, or a computed key that
+        `_parse_window_col` parks in `window_keys`."""
         self._expect_kw("over")
         # ⛔ A NAMED WINDOW IS USED BEFORE IT IS DEFINED, so the `WINDOW`
         # clause refusal in `_refuse_unserved_clause_word` cannot see the
@@ -3501,14 +3566,18 @@ struct _Parser(Movable):
         var pqual = List[String]()
         var oqual = List[String]()
         var nfirst = List[Optional[Bool]]()
+        var pexpr = List[Int]()
+        var oexpr = List[Int]()
         var ascw = List[Bool]()  # parallel to `oby`: an `ASC` was written
         if self._is_kw("partition"):
             self._advance()
             self._expect_kw("by")
             while True:
                 var pq = String("")
-                pby.append(self._parse_window_col(String("PARTITION BY"), pq))
+                var pe = -1
+                pby.append(self._parse_window_col(String("PARTITION BY"), pq, pe))
                 pqual.append(pq^)
+                pexpr.append(pe)
                 if self._kind() == TK_COMMA:
                     self._advance()
                     continue
@@ -3518,8 +3587,10 @@ struct _Parser(Movable):
             self._expect_kw("by")
             while True:
                 var oq = String("")
-                var c = self._parse_window_col(String("ORDER BY"), oq)
+                var oe = -1
+                var c = self._parse_window_col(String("ORDER BY"), oq, oe)
                 oqual.append(oq^)
+                oexpr.append(oe)
                 var d = False
                 var asc = False
                 if self._is_kw("asc"):
@@ -3554,6 +3625,8 @@ struct _Parser(Movable):
         w.partition_qual = pqual^
         w.order_qual = oqual^
         w.nulls_first = nfirst^
+        w.partition_key_expr = pexpr^
+        w.order_key_expr = oexpr^
         w.asc_written = ascw^
         if self._is_kw("rows") or self._is_kw("range"):
             self._parse_frame(w)
@@ -3575,34 +3648,34 @@ struct _Parser(Movable):
             " inline in each OVER (...), e.g. `OVER (PARTITION BY k ORDER BY t)`."
         )
 
-    def _parse_window_col(mut self, clause: String, mut qual: String) raises -> String:
-        """Parse a column reference `ident [. ident]` inside an OVER clause and
-        return its (last-component) name; its qualifier goes to `qual` ("" when
-        none was written). ⛔ Dropping the qualifier here would make
-        `PARTITION BY Q.k`, over a join whose sides share a column name, read
-        the LEFT `k` — a silent wrong answer (see `SqlWindowData.partition_qual`). `clause`
-        is "PARTITION BY" or "ORDER BY", and exists ONLY so the refusal below can
-        name the clause the reader actually wrote.
+    def _parse_window_col(
+        mut self, clause: String, mut qual: String, mut key_expr: Int
+    ) raises -> String:
+        """Parse one key inside an OVER clause: a column reference `ident [.
+        ident]`, whose (last-component) name is returned with its qualifier in
+        `qual` ("" when none was written), or a computed key that starts as a
+        call, `count(*)` or `sum(q) / count(*)`. ⛔ Dropping the qualifier here
+        would make `PARTITION BY Q.k`, over a join whose sides share a column
+        name, read the LEFT `k` — a silent wrong answer (see
+        `SqlWindowData.partition_qual`). `clause` is "PARTITION BY" or "ORDER
+        BY", and exists ONLY so the refusal below can name the clause the
+        reader actually wrote.
 
-        ⛔⛔ THE `(` CHECK IS A SEMANTIC REFUSAL, NOT A TOKEN EXPECTATION, AND
-        THAT IS THE WHOLE POINT. Without it `OVER (PARTITION BY affine(g))` would
-        consume `affine` as the key, find `(` where it wants `,`/ORDER/ROWS/`)`,
-        and die in `_parse_over_clause` with "SQL syntax error: expected ')' to
-        close the OVER clause" — a message about PARENTHESES for a query whose
-        parentheses are perfectly balanced. `OVER (PARTITION BY g)` parses and
-        answers, so the reader would be sent hunting a typo that does not
-        exist.
-
-        ⚠ IT IS RAISED HERE, IN THE PARSER, BECAUSE NOTHING DOWNSTREAM CAN SEE
-        IT. `SqlWindowData` carries partition / order keys as plain `String`
-        column names and holds no `SqlExpr` at all — deliberately, so the AST
-        stays acyclic through SX_WINDOW — so a computed key has no representation
-        to hand the binder. Giving one is a CAPABILITY change; this is only the
-        message. A `(` after an identifier is unambiguous here: the token after a
-        window key is always `,`, ORDER, ROWS, RANGE or `)`.
+        A COMPUTED KEY is recognised by the `(` after its first identifier (the
+        token after a column key is always `,`, ORDER, ROWS, RANGE, ASC, DESC,
+        NULLS or `)`). It is parsed from that identifier as a whole expression
+        and appended to `window_keys`; `key_expr` gets its index there, `qual`
+        is "", and the name returned is its hidden `_window_key_name`. The
+        window holds only that index, so the AST stays acyclic through
+        SX_WINDOW. The key is served where the SELECT aggregates; elsewhere
+        `_parse_select_stmt` raises the refusal recorded here, which names the
+        clause and the call. Without that refusal `OVER (PARTITION BY
+        affine(g))` would die in `_parse_over_clause` with "expected ')' to
+        close the OVER clause", a message about parentheses that are balanced.
         """
         if self._kind() != TK_IDENT:
             raise Error("SQL syntax error: expected a column name in the OVER clause")
+        var start = self.pos
         var nm = String(self.tokens[self.pos].text)
         self._advance()
         if self._kind() == TK_DOT:
@@ -3613,11 +3686,17 @@ struct _Parser(Movable):
             nm = String(self.tokens[self.pos].text)
             self._advance()
         if self._kind() == TK_LPAREN:
-            raise Error(
+            self.window_key_refusals.append(
                 "SQL not supported: a window " + clause + " key must be a plain"
                 + " column reference (e.g. `OVER (" + clause + " g)`) — `" + nm
                 + "(...)` computes the key, which this engine cannot lower yet"
             )
+            self.pos = start
+            var e = self._parse_expr()
+            key_expr = len(self.window_keys)
+            self.window_keys.append(e^)
+            qual = String("")
+            return _window_key_name(key_expr)
         return nm
 
     def _parse_frame(mut self, mut w: SqlWindowData) raises:
@@ -3697,6 +3776,30 @@ struct _Parser(Movable):
         )
 
 
+def _series_arg_of(e: SqlExpr) -> SeriesArg:
+    """The literal facts of one `generate_series` / `range` argument. An
+    integer literal past BIGINT (its digits kept in `text`) is `OTHER`."""
+    if e.tag == SX_INT and e.text.byte_length() == 0:
+        return SeriesArg(SERIES_ARG_INT, e.int_val)
+    if e.tag == SX_NULL:
+        return SeriesArg(SERIES_ARG_NULL)
+    if e.tag == SX_DATE:
+        return SeriesArg(SERIES_ARG_DATE, 0, e.text)
+    if e.tag == SX_TIMESTAMP:
+        if e.op == TSLIT_AWARE:
+            return SeriesArg(SERIES_ARG_TIMESTAMPTZ, 0, e.text)
+        return SeriesArg(SERIES_ARG_TIMESTAMP, 0, e.text)
+    if e.tag == SX_INTERVAL:
+        return SeriesArg(SERIES_ARG_INTERVAL, e.int_val, String(""), e.op)
+    if e.tag == SX_COLUMN:
+        return SeriesArg(SERIES_ARG_COLUMN, 0, e.text)
+    if e.tag == SX_STRING:
+        return SeriesArg(SERIES_ARG_STRING, 0, e.text)
+    if e.tag == SX_FLOAT:
+        return SeriesArg(SERIES_ARG_DECIMAL, 0, e.text)
+    return SeriesArg(SERIES_ARG_OTHER)
+
+
 def _and_into(var acc: Optional[SqlExpr], var p: SqlExpr) -> Optional[SqlExpr]:
     """Conjoin `p` into `acc` (`acc AND p`), or seed `acc` with `p` if empty."""
     if acc:
@@ -3725,58 +3828,6 @@ def _select_star_from(name: String) raises -> SelectStmt:
     stmt.select_items.append(SelectItem(SqlExpr.star(), Optional[String](), True))
     stmt.from_tables.append(FromRelation.named(name, String("")))
     return stmt^
-
-
-def _format_word(w: String) raises -> UInt8:
-    """Map a COPY `FORMAT <word>` to a WFMT_* code (raises on a format with no
-    wired sink — negative-corpus contract). DuckDB spells newline-delimited JSON
-    `FORMAT 'json'` + `ARRAY false`; `jsonl`/`ndjson` are accepted as the same
-    thing because that is what the sink writes."""
-    if w == "parquet":
-        return WFMT_PARQUET
-    if w == "csv":
-        return WFMT_CSV
-    if w == "json" or w == "jsonl" or w == "ndjson":
-        return WFMT_JSONL
-    raise Error(
-        "SQL not supported: COPY ... (FORMAT '" + w + "') — wired write sinks are"
-        " parquet / csv / json"
-    )
-
-
-def _codec_word(w: String) raises -> UInt8:
-    """Map a COPY `COMPRESSION <word>` to a WCOMP_* code (raises on an unknown
-    codec — negative-corpus contract). Whether the codec is legal for the chosen
-    FORMAT is a SEPARATE check (`write_target_supported`): snappy is a Parquet
-    page codec and has no whole-file CSV/JSONL arm."""
-    if w == "uncompressed" or w == "none":
-        return WCOMP_UNCOMPRESSED
-    if w == "snappy":
-        return WCOMP_SNAPPY
-    if w == "zstd":
-        return WCOMP_ZSTD
-    if w == "gzip" or w == "gz":
-        return WCOMP_GZIP
-    # `lz4_raw` is the Parquet codec id 7 spelling; `lz4` is what DuckDB's CSV /
-    # JSONL COPY calls the same whole-file wrapper. One WCOMP code, because the
-    # sink arm each one resolves to is chosen by the FORMAT.
-    if w == "lz4" or w == "lz4_raw":
-        return WCOMP_LZ4
-    raise Error(
-        "SQL not supported: COPY compression '" + w + "' (uncompressed / snappy /"
-        " zstd / gzip / lz4_raw)"
-    )
-
-
-def _codec_fixed_level(codec: UInt8) -> Int:
-    """The compression LEVEL the wired sink for `codec` is parameterized on, or
-    -1 for a codec that takes no level. `COMPRESSION_LEVEL` is honoured only by
-    AGREEING with it — see `_parse_copy_options`."""
-    if codec == WCOMP_ZSTD:
-        return 3      # WholeFileCompressed[..., Zstd[3]] / Parquet[Zstd[3]]
-    if codec == WCOMP_GZIP:
-        return 6      # Gzip[6] — zlib's default level
-    return -1
 
 
 def parse_sql(var tokens: List[Token]) raises -> SqlStatement:

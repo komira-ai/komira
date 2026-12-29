@@ -28,7 +28,9 @@ from scan_source.source_variant import (
     SourceVariant,
     SOURCE_VARIANT_PARQUET,
     SOURCE_VARIANT_IN_MEMORY,
+    SOURCE_VARIANT_JSON,
 )
+from scan_source.json_source import JsonSource
 
 
 # =============================================================================
@@ -300,6 +302,46 @@ def test_source_variant_movable_into_list() raises:
 
 
 # =============================================================================
+# The JSON kind: a file that is one array of records
+# =============================================================================
+
+
+def test_json_array_binding_carries_the_format_param() raises:
+    var arr = SourceVariant(
+        JsonSource(String("/t/a.json"), _make_1col_int64_schema(), is_array=True)
+    )
+    assert_equal(Int(arr.tag), Int(SOURCE_VARIANT_JSON))
+    ref ap = arr.binding_ref().params
+    assert_true(ap.has(String("format")))
+    assert_equal(ap.get_str(String("format")), String("array"))
+    assert_equal(ap.get_str(String("path")), String("/t/a.json"))
+
+
+def test_json_lines_binding_has_no_format_param() raises:
+    var lines = SourceVariant(
+        JsonSource(String("/t/a.json"), _make_1col_int64_schema())
+    )
+    assert_false(lines.binding_ref().params.has(String("format")))
+
+
+def test_json_array_and_lines_sources_of_one_path_are_distinct() raises:
+    var arr = JsonSource(
+        String("/t/a.json"), _make_1col_int64_schema(), is_array=True
+    )
+    var lines = JsonSource(String("/t/a.json"), _make_1col_int64_schema())
+    assert_true(arr.fingerprint() != lines.fingerprint())
+    assert_equal(arr.copy().fingerprint(), arr.fingerprint())
+    assert_true(arr.copy().is_array)
+    assert_false(lines.copy().is_array)
+    var a = SourceVariant(arr^)
+    var l = SourceVariant(lines^)
+    assert_true(a.fingerprint() != l.fingerprint())
+    assert_true(
+        a.binding_ref().identity_hash() != l.binding_ref().identity_hash()
+    )
+
+
+# =============================================================================
 # Suite
 # =============================================================================
 
@@ -326,4 +368,7 @@ def main() raises:
     suite.test[test_source_variant_cross_kind_fingerprints_distinct]()
     # Container interop
     suite.test[test_source_variant_movable_into_list]()
+    suite.test[test_json_array_binding_carries_the_format_param]()
+    suite.test[test_json_lines_binding_has_no_format_param]()
+    suite.test[test_json_array_and_lines_sources_of_one_path_are_distinct]()
     suite^.run()

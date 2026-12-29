@@ -1,8 +1,8 @@
 # =============================================================================
 # test_identity_claim.mojo: the identity claim (`IdentityClaim`,
 #   `SubjectKind`): exactly seven members in a fixed order, the lifetime
-#   fixed at 300 s inside the two constructors, the units guard on `iat`, and
-#   the two `sub_kind` values.
+#   fixed at 300 s inside the three constructors, the units guard on `iat`,
+#   and the three `sub_kind` values.
 # =============================================================================
 #
 # The claim is checked as bytes and as the JSON object those bytes parse to
@@ -16,6 +16,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from identity_token import (
     IDENTITY_TOKEN_IAT_CEILING_S,
     IDENTITY_TOKEN_LIFETIME_S,
+    SUB_KIND_AGENT,
     SUB_KIND_CLAIM,
     SUB_KIND_SERVICE,
     SUB_KIND_USER,
@@ -36,7 +37,9 @@ comptime UNITS_REFUSED = (
     "IdentityTokenError: iat is not a time in seconds (1 to 99999999999): a"
     " time in microseconds would never expire"
 )
-comptime KIND_REFUSED = "IdentityTokenError: claim sub_kind is not user or service"
+comptime KIND_REFUSED = (
+    "IdentityTokenError: claim sub_kind is not user, service or agent"
+)
 
 
 def _id(s: String) raises -> Uuid:
@@ -53,6 +56,20 @@ def _service(iat: Int64 = NOW, iss: String = ISS) raises -> IdentityClaim:
     return IdentityClaim.for_service(
         issuer=iss, subject=_id(SUB), org=_id(ORG), audience=_id(AUD), iat=iat
     )
+
+
+def _agent(iat: Int64 = NOW, iss: String = ISS) raises -> IdentityClaim:
+    return IdentityClaim.for_agent(
+        issuer=iss, subject=_id(SUB), org=_id(ORG), audience=_id(AUD), iat=iat
+    )
+
+
+def _agent_err(iat: Int64, iss: String = ISS) -> String:
+    try:
+        _ = _agent(iat, iss)
+    except e:
+        return String(e)
+    return String("")
 
 
 def _user_err(iat: Int64, iss: String = ISS) -> String:
@@ -189,10 +206,75 @@ def test_an_issuer_with_a_quote_is_escaped_not_broken_out_of() raises:
     assert_equal(obj.children[0].text, iss)
 
 
-def test_sub_kind_is_exactly_user_or_service() raises:
+def test_an_agent_claim_differs_from_a_persons_only_in_sub_kind() raises:
+    # The same seven members in the same order, every one but sub_kind equal
+    # to a person's claim built from the same values: an agent token carries
+    # nothing a person's does not.
+    var a = _agent()
+    var u = _user()
+    assert_true(a.subject_kind() == SubjectKind.agent())
+    assert_equal(
+        a.payload_json(),
+        String('{"iss":"https://login.example.com",')
+        + '"sub":"0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60a1","sub_kind":"agent",'
+        + '"aud":"0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60c3",'
+        + '"org":"0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60b2",'
+        + '"iat":1800000000,"exp":1800000300}',
+    )
+    assert_equal(
+        u.payload_json().replace('"sub_kind":"user"', '"sub_kind":"agent"'),
+        a.payload_json(),
+    )
+    assert_equal(a.issuer(), String(ISS))
+    assert_true(a.subject() == _id(SUB))
+    assert_true(a.org() == _id(ORG))
+    assert_true(a.audience() == _id(AUD))
+    assert_equal(SubjectKind.agent().wire(), String(SUB_KIND_AGENT))
+    assert_equal(String(SUB_KIND_AGENT), String("agent"))
+
+
+def test_an_agent_claim_has_the_same_lifetime_units_and_issuer_rules() raises:
+    # exp = iat + 300 at both ends of the accepted iat range; the units
+    # guard and the issuer checks refuse what they refuse for a person.
+    for iat in [Int64(1), NOW, IDENTITY_TOKEN_IAT_CEILING_S - 1]:
+        assert_equal(_agent(iat).exp(), iat + IDENTITY_TOKEN_LIFETIME_S)
+    for iat in [
+        Int64(0),
+        Int64(-1),
+        IDENTITY_TOKEN_IAT_CEILING_S,
+        NOW * 1_000_000,
+    ]:
+        assert_equal(_agent_err(iat), UNITS_REFUSED)
+    assert_equal(
+        _agent_err(NOW, ""), "IdentityTokenError: the issuer is empty"
+    )
+    assert_equal(
+        _agent_err(NOW, "https://login.example\n.com"),
+        "IdentityTokenError: the issuer holds a control character",
+    )
+
+
+def test_the_three_kinds_are_distinct() raises:
+    # A check for a person (== user()) is false for an app and for an
+    # agent, and the agent is neither of the other two.
+    var kinds = List[SubjectKind]()
+    kinds.append(SubjectKind.user())
+    kinds.append(SubjectKind.service())
+    kinds.append(SubjectKind.agent())
+    for i in range(3):
+        for j in range(3):
+            assert_equal(kinds[i] == kinds[j], i == j)
+            assert_equal(kinds[i] != kinds[j], i != j)
+
+
+def test_sub_kind_is_exactly_user_service_or_agent() raises:
     assert_true(SubjectKind.from_wire("user") == SubjectKind.user())
     assert_true(SubjectKind.from_wire("service") == SubjectKind.service())
+    assert_true(SubjectKind.from_wire("agent") == SubjectKind.agent())
     for bad in ["", "admin", "Service", "USER", "0", "1", " user", "users"]:
+        assert_equal(_kind_err(bad), KIND_REFUSED)
+    # Other spellings of agent, and the word the claim name ends in.
+    for bad in ["Agent", "AGENT", "agents", " agent", "agent ", "kind"]:
         assert_equal(_kind_err(bad), KIND_REFUSED)
 
 

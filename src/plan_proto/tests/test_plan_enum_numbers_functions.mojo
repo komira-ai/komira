@@ -4,9 +4,11 @@
 #
 # THE ENUM-VALUE CENSUS of `komira.plan.v1` (plan_vocabulary.proto),
 # part 2 of 2: the function, type and option enums: StringOp, StringFn, StringFnN, ColSide,
-# MathFn1, MathFn2, ExtractField, RegexpOp, ArrowType, WriteFormat,
+# MathFn1, MathFn2, RoundDigitsOp, ExtractField, RegexpOp, ArrowType, WriteFormat,
 # WriteCompression, ScalarKind, ScalarTimeUnit, ParamTag,
-# PushdownGateMode, SnapshotPolicy, DTypeCode. The other part is test_plan_enum_numbers_nodes.mojo.
+# PushdownGateMode, SnapshotPolicy, DTypeCode, and the three enums plan.proto
+# declares for a database write target: DatabaseKind, DatabaseTlsMode and
+# DatabaseWriteMode. The other part is test_plan_enum_numbers_nodes.mojo.
 #
 # An enum value's number is what is stored, like a field's: renumbering
 # `COL_SIDE_LEFT = 2` in the .proto moves the generated encoder and decoder
@@ -27,6 +29,10 @@ from std.testing import assert_equal, assert_true
 
 from proto_codec import ProtoEnum, decode_proto, encode_proto
 from plan_proto.plan import (
+    DatabaseKind,
+    DatabaseTlsMode,
+    DatabaseWriteMode,
+    WireDatabaseTable,
     WireColRef,
     WireExtract,
     WireField,
@@ -35,6 +41,7 @@ from plan_proto.plan import (
     WireParam,
     WirePushdownGate,
     WireRegexp,
+    WireRoundDigits,
     WireScalar,
     WireScanBinding,
     WireStringFn,
@@ -52,6 +59,7 @@ from plan_proto.plan_vocabulary import (
     ParamTag,
     PushdownGateMode,
     RegexpOp,
+    RoundDigitsOp,
     ScalarKind,
     ScalarTimeUnit,
     SnapshotPolicy,
@@ -347,95 +355,115 @@ def _host(got: String, again: List[UInt8], sent: List[UInt8], v: String, q: Stri
     _same(again, sent, q)
 
 
-def _check(enum: String, v: String, n: Int) raises:
-    """Row `<enum>.<v> <n>`: the generated enum maps the name and the number
+def _check(enum_name: String, v: String, n: Int) raises:
+    """Row `<enum_name>.<v> <n>`: the generated enum maps the name and the number
     to each other, and (where a field of the enum type exists) the literal
     varint `n` under that field decodes as `v` and re-encodes the same."""
-    var q = enum + "." + v
-    if enum == "StringOp":
+    var q = enum_name + "." + v
+    if enum_name == "StringOp":
         _names_agree[StringOp](v, n, q)
         var b = _rec(1, n)  # WireStringOp.op
         var m = decode_proto[WireStringOp](b.copy())
         _host(m.op.json_name(), encode_proto(m), b, v, q)
-    elif enum == "StringFn":
+    elif enum_name == "StringFn":
         _names_agree[StringFn](v, n, q)
         var b = _rec(1, n)  # WireStringFn.op
         var m = decode_proto[WireStringFn](b.copy())
         _host(m.op.json_name(), encode_proto(m), b, v, q)
-    elif enum == "StringFnN":
+    elif enum_name == "StringFnN":
         _names_agree[StringFnN](v, n, q)
         var b = _rec(1, n)  # WireStringFnN.op
         var m = decode_proto[WireStringFnN](b.copy())
         _host(m.op.json_name(), encode_proto(m), b, v, q)
-    elif enum == "ColSide":
+    elif enum_name == "ColSide":
         _names_agree[ColSide](v, n, q)
         var b = _rec(2, n)  # WireColRef.side
         var m = decode_proto[WireColRef](b.copy())
         _host(m.side.json_name(), encode_proto(m), b, v, q)
-    elif enum == "MathFn1":
+    elif enum_name == "MathFn1":
         _names_agree[MathFn1](v, n, q)
         var b = _rec(1, n)  # WireMathFn.op
         var m = decode_proto[WireMathFn](b.copy())
         _host(m.op.json_name(), encode_proto(m), b, v, q)
-    elif enum == "MathFn2":
+    elif enum_name == "MathFn2":
         _names_agree[MathFn2](v, n, q)
         var b = _rec(1, n)  # WireMathFn2.op
         var m = decode_proto[WireMathFn2](b.copy())
         _host(m.op.json_name(), encode_proto(m), b, v, q)
-    elif enum == "ExtractField":
+    elif enum_name == "RoundDigitsOp":
+        _names_agree[RoundDigitsOp](v, n, q)
+        var b = _rec(1, n)  # WireRoundDigits.op
+        var m = decode_proto[WireRoundDigits](b.copy())
+        _host(m.op.json_name(), encode_proto(m), b, v, q)
+    elif enum_name == "ExtractField":
         _names_agree[ExtractField](v, n, q)
         var b = _rec(1, n)  # WireExtract.unit
         var m = decode_proto[WireExtract](b.copy())
         _host(m.unit.json_name(), encode_proto(m), b, v, q)
-    elif enum == "RegexpOp":
+    elif enum_name == "RegexpOp":
         _names_agree[RegexpOp](v, n, q)
         var b = _rec(1, n)  # WireRegexp.op
         var m = decode_proto[WireRegexp](b.copy())
         _host(m.op.json_name(), encode_proto(m), b, v, q)
-    elif enum == "ArrowType":
+    elif enum_name == "ArrowType":
         _names_agree[ArrowType](v, n, q)
-    elif enum == "WriteFormat":
+    elif enum_name == "WriteFormat":
         _names_agree[WriteFormat](v, n, q)
         var b = _rec(2, n)  # WireWriteTarget.format
         var m = decode_proto[WireWriteTarget](b.copy())
         _host(m.format.json_name(), encode_proto(m), b, v, q)
-    elif enum == "WriteCompression":
+    elif enum_name == "WriteCompression":
         _names_agree[WriteCompression](v, n, q)
         var b = _rec(3, n)  # WireWriteTarget.codec
         var m = decode_proto[WireWriteTarget](b.copy())
         _host(m.codec.json_name(), encode_proto(m), b, v, q)
-    elif enum == "ScalarKind":
+    elif enum_name == "DatabaseKind":
+        _names_agree[DatabaseKind](v, n, q)
+        var b = _rec(1, n)  # WireDatabaseTable.kind
+        var m = decode_proto[WireDatabaseTable](b.copy())
+        _host(m.kind.json_name(), encode_proto(m), b, v, q)
+    elif enum_name == "DatabaseTlsMode":
+        _names_agree[DatabaseTlsMode](v, n, q)
+        var b = _rec(6, n)  # WireDatabaseTable.tls
+        var m = decode_proto[WireDatabaseTable](b.copy())
+        _host(m.tls.json_name(), encode_proto(m), b, v, q)
+    elif enum_name == "DatabaseWriteMode":
+        _names_agree[DatabaseWriteMode](v, n, q)
+        var b = _rec(9, n)  # WireDatabaseTable.mode
+        var m = decode_proto[WireDatabaseTable](b.copy())
+        _host(m.mode.json_name(), encode_proto(m), b, v, q)
+    elif enum_name == "ScalarKind":
         _names_agree[ScalarKind](v, n, q)
         var b = _rec(6, n)  # WireScalar.kind
         var m = decode_proto[WireScalar](b.copy())
         _host(m.kind.json_name(), encode_proto(m), b, v, q)
-    elif enum == "ScalarTimeUnit":
+    elif enum_name == "ScalarTimeUnit":
         _names_agree[ScalarTimeUnit](v, n, q)
         var b = _rec(17, n)  # WireScalar.time_unit
         var m = decode_proto[WireScalar](b.copy())
         _host(m.time_unit.json_name(), encode_proto(m), b, v, q)
-    elif enum == "ParamTag":
+    elif enum_name == "ParamTag":
         _names_agree[ParamTag](v, n, q)
         var b = _rec(2, n)  # WireParam.tag
         var m = decode_proto[WireParam](b.copy())
         _host(m.tag.json_name(), encode_proto(m), b, v, q)
-    elif enum == "PushdownGateMode":
+    elif enum_name == "PushdownGateMode":
         _names_agree[PushdownGateMode](v, n, q)
         var b = _rec(1, n)  # WirePushdownGate.mode
         var m = decode_proto[WirePushdownGate](b.copy())
         _host(m.mode.json_name(), encode_proto(m), b, v, q)
-    elif enum == "SnapshotPolicy":
+    elif enum_name == "SnapshotPolicy":
         _names_agree[SnapshotPolicy](v, n, q)
         var b = _rec(10, n)  # WireScanBinding.snapshot_policy
         var m = decode_proto[WireScanBinding](b.copy())
         _host(m.snapshot_policy.json_name(), encode_proto(m), b, v, q)
-    elif enum == "DTypeCode":
+    elif enum_name == "DTypeCode":
         _names_agree[DTypeCode](v, n, q)
         var b = _rec(3, n)  # WireField.dtype_code
         var m = decode_proto[WireField](b.copy())
         _host(m.dtype_code.json_name(), encode_proto(m), b, v, q)
     else:
-        raise Error("no check for enum " + enum + ": add it to `_check`")
+        raise Error("no check for enum " + enum_name + ": add it to `_check`")
 
 
 def main() raises:
@@ -445,12 +473,12 @@ def main() raises:
     for i in range(len(L.names)):
         var row = L.names[i]
         var dot = row.find(".")
-        var enum = String(row[byte=0:dot])
+        var enum_name = String(row[byte=0:dot])
         var value = String(row[byte = dot + 1 : row.byte_length()])
-        if enum != last:
+        if enum_name != last:
             enums += 1
-            last = enum
-        _check(enum, value, L.number(row))
+            last = enum_name
+        _check(enum_name, value, L.number(row))
     L.check_all_hit()
     print("ALL", len(L.names), "VALUES OF", enums, "komira.plan.v1 ENUMS PINNED")
 
@@ -532,6 +560,10 @@ MathFn1.MATH_GAMMA 24
 MathFn2.MATH2_WIRE_UNSPECIFIED 0
 MathFn2.MATH2_ATAN2 1
 MathFn2.MATH2_POW 2
+RoundDigitsOp.RDG_WIRE_UNSPECIFIED 0
+RoundDigitsOp.RDG_ROUND 1
+RoundDigitsOp.RDG_TRUNC 2
+RoundDigitsOp.RDG_ROUND_HALF_EVEN 3
 ExtractField.EXTRACT_WIRE_UNSPECIFIED 0
 ExtractField.EXTRACT_YEAR 1
 ExtractField.EXTRACT_QUARTER 2
@@ -558,6 +590,8 @@ ExtractField.EXTRACT_TRUNC_MINUTE 23
 ExtractField.EXTRACT_TRUNC_SECOND 24
 ExtractField.EXTRACT_TRUNC_MILLISECOND 25
 ExtractField.EXTRACT_TRUNC_MICROSECOND 26
+ExtractField.EXTRACT_DAYNAME 27
+ExtractField.EXTRACT_MONTHNAME 28
 RegexpOp.REGEXP_WIRE_UNSPECIFIED 0
 RegexpOp.REGEXP_LIKE 1
 RegexpOp.REGEXP_MATCH 2
@@ -620,6 +654,18 @@ ArrowType.ARROW_TYPE_BINARY_VIEW 47
 ArrowType.ARROW_TYPE_UTF8_VIEW 48
 ArrowType.ARROW_TYPE_LIST_VIEW 49
 ArrowType.ARROW_TYPE_LARGE_LIST_VIEW 50
+DatabaseKind.DATABASE_KIND_UNSPECIFIED 0
+DatabaseKind.DATABASE_KIND_SQLITE 1
+DatabaseKind.DATABASE_KIND_POSTGRES 2
+DatabaseKind.DATABASE_KIND_MYSQL 3
+DatabaseTlsMode.DATABASE_TLS_MODE_UNSPECIFIED 0
+DatabaseTlsMode.DATABASE_TLS_MODE_VERIFY_FULL 1
+DatabaseTlsMode.DATABASE_TLS_MODE_REQUIRE 2
+DatabaseWriteMode.DATABASE_WRITE_MODE_UNSPECIFIED 0
+DatabaseWriteMode.DATABASE_WRITE_MODE_CREATE 1
+DatabaseWriteMode.DATABASE_WRITE_MODE_REPLACE 2
+DatabaseWriteMode.DATABASE_WRITE_MODE_APPEND_OR_CREATE 3
+DatabaseWriteMode.DATABASE_WRITE_MODE_DELETE_ROWS_OR_CREATE 4
 WriteFormat.WFMT_WIRE_UNSPECIFIED 0
 WriteFormat.WFMT_PARQUET 1
 WriteFormat.WFMT_CSV 2

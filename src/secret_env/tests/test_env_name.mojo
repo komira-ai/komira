@@ -131,8 +131,8 @@ def test_refusal_never_quotes_the_name() raises:
     var pasted = String("ghp_pasted.token/value")
     var msg = _check_message(pasted)
     assert_equal(msg, _bad_byte(22, 10))
-    assert_equal(msg.find("ghp_"), -1)
-    assert_equal(msg.find("token"), -1)
+    assert_true("ghp_" not in msg)
+    assert_true("token" not in msg)
 
 
 def main() raises:

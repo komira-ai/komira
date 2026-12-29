@@ -1,5 +1,5 @@
 # =============================================================================
-# DECIMAL column `g` vs literal comparisons through run_sql, against DuckDB
+# DECIMAL column `g` vs literal comparisons through libkomira, against DuckDB
 # =============================================================================
 #
 # Column g is DECIMAL(15, 0): a scale-0 column, so every fractional literal is over-scale and every integer is a step. Integers run past its precision and past int64, to 10^37; 10^38 raises.
@@ -22,7 +22,7 @@
 
 from std.testing import TestSuite
 
-from komira_decimal_compare_conformance.checks import check_compare_column
+from decimal_compare_linked.checks import check_compare_column
 
 
 def test_column_g_matches_duckdb() raises:

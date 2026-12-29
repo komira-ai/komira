@@ -1,0 +1,21 @@
+Count
+8
+Count
+1
+category	n
+[  books]	1
+[BOOKS ]	1
+[Books]	1
+[Games]	1
+[Toys]	1
+[Tys]	1
+[games]	1
+[toys]	1
+category	total
+books	35
+games	10
+toys	18
+category	n
+books	3
+games	2
+toys	3

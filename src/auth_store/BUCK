@@ -1,24 +1,32 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
-# Sessions, password credentials and API keys for a login service, over the
-# backend-neutral db `Database`: `SessionStore[DB]` (mint a bearer kept only
-# as its SHA-256, resolve it to valid, invalid or expired, touch, revoke one
-# idempotently, revoke all of a user), `CredentialStore[DB]` (a PBKDF2
+# Sessions, password credentials, API keys, second factors, elevations and
+# session policies for a login service, over the backend-neutral db
+# `Database`: `SessionStore[DB]` (mint a bearer kept only as its SHA-256,
+# resolve it to valid, invalid or expired, touch, revoke one idempotently,
+# revoke all of a user), `CredentialStore[DB]` (a PBKDF2
 # credential per user with a unique email matched as stored, a password
 # change, and a sign-in that verifies against a fixed dummy hash when the
 # email is unknown), `ApiKeyStore[DB]` (an `ak_` key kept only as its SHA-256,
 # naming a principal, narrowed by an organization, an optional scope and a
 # capability mask, living at most 90 days, revoked by id, listed without its
 # hash), `key_decision` (the principal's membership, then the key's
-# constraints), and the SQL migration chain. The stores read no clock: ids,
-# times and the tokens' entropy come from the caller.
+# constraints), `SecondFactorStore[DB]` (a TOTP factor per user and
+# organization, pending until confirmed, never replaced while enabled, with
+# recovery codes kept only as hashes and used once), `ElevationStore[DB]` (a
+# session's entry into an organization, live until the organization's ceiling
+# or 365 days, `elevation_lifetime_us`), `SessionPolicyStore[DB]` (an
+# organization's idle and absolute timeouts and whether it requires a second
+# factor, off until set, a field left out kept), and the SQL migration chain.
+# The stores read no clock: ids, times and the tokens' entropy come from the
+# caller.
 #
 # The welded tests (each file's header says what each case holds):
 # - test_migrations: the chain applies on an empty SQLite database, a second
 #   run applies nothing and keeps the rows, it creates exactly
 #   auth_store_tables(), a database from the chain before the API key table
-#   takes the new steps and keeps its rows, and it shares one database with
-#   the directory's.
+#   takes the new steps and keeps its rows, so does one from the chain up to
+#   the API key steps, and it shares one database with the directory's.
 # - test_api_key_store: mint, the 90-day limit, expiry at resolve, unknown
 #   and revoked keys, revoke by id and its idempotence, revoking all of a
 #   user's sessions sparing the API keys, the mask and scope refused at mint,
@@ -29,6 +37,17 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # - test_session_store: mint, resolve, expiry at expires_at, touch, revoke and
 #   its idempotence, revoke all of one user, the stored hash never a usable
 #   bearer, a failed draw or a taken id writing nothing.
+# - test_second_factor_store: pending until confirmed, factors per
+#   organization, a recovery code used once and per organization, no code in
+#   the stored column, re-enrolment over a pending or disabled factor and its
+#   refusal over an enabled one.
+# - test_elevation_store: live until expires_at, per session and
+#   organization, entering again, revoke, and the lifetime at the
+#   organization's ceiling or 365 days.
+# - test_session_policy_store: off by default, a field left out kept, 0 for no
+#   ceiling, timeouts out of range refused, policies per organization.
+# - test_write_races: a write another call overtook raises its conflict error
+#   and changes nothing, so a recovery code is never used twice.
 # - test_credential_store: create and sign in, a wrong password, an unknown
 #   email verified against the full-cost dummy hash, a user with no
 #   credential, a malformed stored hash, the email matched exactly and
@@ -38,12 +57,13 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #
 # db_sqlite is a `test_deps` package: it reaches the tests only, never a
 # consumer. directory is a dependency: `key_decision` reads its `Membership`
-# and `Role`.
+# and `Role`. totp is one: a recovery code is used up with its
+# `recovery_code_consume`.
 mojo_library(
     name = "auth_store",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
-    # The Mojo libraries this package builds on, with directory's, login_tokens'
-    # and password's own (crypto, encoding).
+    # The Mojo libraries this package builds on, with directory's, login_tokens',
+    # password's and totp's own (crypto, encoding).
     deps = [
         "//src/async_rt:async_rt",
         "//src/crypto:crypto",
@@ -52,6 +72,7 @@ mojo_library(
         "//src/encoding:encoding",
         "//src/login_tokens:login_tokens",
         "//src/password:password",
+        "//src/totp:totp",
     ],
     test_deps = [
         "//src/db_sqlite:db_sqlite",
@@ -60,10 +81,14 @@ mojo_library(
     test_srcs = [
         "tests/test_api_key_store.mojo",
         "tests/test_credential_store.mojo",
+        "tests/test_elevation_store.mojo",
         "tests/test_key_authority.mojo",
         "tests/test_migrations.mojo",
         "tests/test_no_product_vocabulary.mojo",
+        "tests/test_second_factor_store.mojo",
+        "tests/test_session_policy_store.mojo",
         "tests/test_session_store.mojo",
+        "tests/test_write_races.mojo",
     ],
     test_data = {
         # The vocabulary test reads the library's own sources, staged at their

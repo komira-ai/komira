@@ -159,12 +159,12 @@ def run_sql_with[
         if bound.kind == STMT_COPY and len(bound.partition_by) > 0:
             var rows = write_partitioned_result(
                 batch^, bound.dest_path, bound.fmt, bound.codec,
-                bound.partition_by,
+                bound.partition_by, bound.csv,
             )
             outcome.batches.append(count_result(rows))
         elif bound.kind == STMT_COPY:
             var rows = write_copy_result(
-                batch^, bound.dest_path, bound.fmt, bound.codec
+                batch^, bound.dest_path, bound.fmt, bound.codec, bound.csv
             )
             outcome.batches.append(count_result(rows))
         else:

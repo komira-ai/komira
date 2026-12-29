@@ -10,10 +10,13 @@ load("@komira//tools/build/platforms:table.bzl", "row")
 load("@komira//tools/build/rerun:rerun.bzl", "RERUN_ATTRS", "rerun_env", "rerun_info")
 load(":compile.bzl", _TOOLCHAIN_ATTR = "toolchain_attr", _build_executable = "build_executable", _c_link = "c_link", _check_deps = "check_deps", _dep_closure = "dep_closure", _link_tail = "link_tail", _main_src = "main_src", _stem = "stem", _toolchain = "toolchain")
 load(":coverage.bzl", "COVERAGE_SHARED_LIB_ATTRS", "coverage_shared_lib")
+load(":coverage_linked.bzl", "coverage_shared_info")
 load(":opt_level.bzl", "SHIPPED_OPT_LEVEL", "TEST_OPT_LEVEL")
 load(":test_limit.bzl", "HANG_LIMIT_ATTRS", "hang_limit_flags")
+load(":providers.bzl", "MojoRunLibsInfo")
 load(":system_libs.bzl", "dep_system_libs", "run_args")
 load(":test_runtime.bzl", _test_root = "test_root", gate_mojo = "gate_mojo")
+load(":runs_on.bzl", "MojoDefinesInfo", "RUNS_ON_ATTRS", "setting_args")
 load("@komira//tools/build/bench_salt:bench_salt.bzl", "salted")
 
 # ---- mojo_shared_lib --------------------------------------------------------
@@ -50,6 +53,9 @@ load("@komira//tools/build/bench_salt:bench_salt.bzl", "salted")
 #                  directories below the lib/ it loads from.
 #   force_load     C/C++ libraries linked whole (--whole-archive): every object
 #                  of their archives is in the library, referenced or not.
+#   runs_on, host  the build setting (runs_on.bzl), as on mojo_binary: its
+#                  defines are on the library's compile (and its coverage
+#                  build), not on the gate's drivers, programs of their own.
 #
 # Sub-targets: `[gate]`, `[ungated]`, `[runnable]` (the library with lib/ beside
 # it: the Mojo runtime, the C++ runtime on Linux and each native owner's
@@ -191,6 +197,8 @@ def _shared_lib_impl(ctx):
                 owner_files["lib/" + soname] = so
 
     so_file = out_name + (".dylib" if darwin else ".so")
+    setting = setting_args(ctx, True)
+    defines_seen = {}
     ungated = _build_executable(
         ctx,
         tc,
@@ -205,6 +213,8 @@ def _shared_lib_impl(ctx):
         abi_lib = True,
         link_extra = link_extra,
         link_head = link_head,
+        defines = setting,
+        define_record = defines_seen,
     )
 
     # The gate: each driver is a Mojo program with no dependencies that
@@ -240,14 +250,15 @@ def _shared_lib_impl(ctx):
         category = "mojo_shared_lib_exports",
     )
     markers.append(exports_ok)
+    run_libs = dep_system_libs(ctx.attrs.deps)
     for stem in sorted(drivers.keys()):
         src = drivers[stem]
-        exe = _build_executable(ctx, tc, "gate/{}/{}".format(stem, stem), [src], src, [], ctx.attrs.driver_optimization_level, "mojo_build_gate_driver", stem, None)
+        exe = _build_executable(ctx, tc, "gate/{}/{}".format(stem, stem), [src], src, [], ctx.attrs.driver_optimization_level, "mojo_build_gate_driver", stem, None, define_record = defines_seen)
         root, staged = _test_root(ctx, "gate/{}/root".format(stem), exe, {so_file: ungated} | owner_files)
         marker = ctx.actions.declare_output("gate/{}.passed".format(stem))
         ctx.actions.run(
             cmd_args(
-                gate_mojo(tc, "{}:{}".format(ctx.label.raw_target(), stem), staged, marker.as_output(), hang_limit_flags(str(ctx.label.raw_target()), ctx.attrs.test_hang_limit_s), run_args([], dep_system_libs(ctx.attrs.deps))),
+                gate_mojo(tc, "{}:{}".format(ctx.label.raw_target(), stem), staged, marker.as_output(), hang_limit_flags(str(ctx.label.raw_target()), ctx.attrs.test_hang_limit_s), run_args([], run_libs)),
                 hidden = root,
             ),
             env = salted(rerun_env(ctx)),
@@ -306,7 +317,8 @@ def _shared_lib_impl(ctx):
         # NEEDED entries to those loaded libraries by soname, so a second copy
         # is never mapped.
         host = {dest: f for dest, f in dist.items() if dest not in ["lib/" + n for n in runtime_libs]}
-        sub_targets["mojo_host_dist"] = [DefaultInfo(default_output = ctx.actions.copied_dir(out_name + ".mojo_host_dist", host))]
+        host_dist = ctx.actions.copied_dir(out_name + ".mojo_host_dist", host)
+        sub_targets["mojo_host_dist"] = [DefaultInfo(default_output = host_dist)]
     else:
         # macOS arm64: the gated .dylib and, in lib/ (its run path,
         # `@loader_path/lib`), the three Mojo runtime libraries of the darwin
@@ -329,11 +341,15 @@ def _shared_lib_impl(ctx):
         # package, as on Linux: dyld binds the library's `@rpath/` runtime
         # entries to the images of the same install names the program loaded.
         host = {so_file: public} | owner_files
-        sub_targets["mojo_host_dist"] = [DefaultInfo(default_output = ctx.actions.copied_dir(out_name + ".mojo_host_dist", host))]
-    return [DefaultInfo(
-        default_output = public,
-        sub_targets = sub_targets | coverage_shared_lib(ctx, tc, _build_executable, srcs, main, _dep_closure(ctx), _c_link(ctx), link_extra, so_file),
-    ), rerun_info(ctx)]
+        host_dist = ctx.actions.copied_dir(out_name + ".mojo_host_dist", host)
+        sub_targets["mojo_host_dist"] = [DefaultInfo(default_output = host_dist)]
+    coverage, cov_so = coverage_shared_lib(ctx, tc, _build_executable, srcs, main, _dep_closure(ctx), _c_link(ctx), link_extra, so_file, defines = setting, define_record = defines_seen)
+    return [
+        DefaultInfo(default_output = public, sub_targets = sub_targets | coverage),
+        MojoRunLibsInfo(dirs = run_libs),
+        MojoDefinesInfo(defines = defines_seen),
+        rerun_info(ctx),
+    ] + coverage_shared_info(ctx, cov_so, so_file, out_name, srcs, main, _dep_closure(ctx), host_dist, owner_files)
 
 mojo_shared_lib_rule = rule(
     impl = _shared_lib_impl,
@@ -353,5 +369,5 @@ mojo_shared_lib_rule = rule(
         "unlisted_exports": attrs.list(attrs.string(), default = []),
         "_so_exports": attrs.exec_dep(default = "komira//tools/build/mojo:so_exports"),
         "srcs": attrs.list(attrs.source()),
-    } | _TOOLCHAIN_ATTR | COVERAGE_SHARED_LIB_ATTRS | HANG_LIMIT_ATTRS | RERUN_ATTRS,
+    } | _TOOLCHAIN_ATTR | COVERAGE_SHARED_LIB_ATTRS | HANG_LIMIT_ATTRS | RERUN_ATTRS | RUNS_ON_ATTRS,
 )

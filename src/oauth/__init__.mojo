@@ -17,6 +17,11 @@
 #     `oauth_error_codes()` and of the device authorization grant,
 #     `oauth_device_error_codes()` (token_wire.mojo); the form encoding
 #     (`FormParams`, `parse_form`, form.mojo).
+#   * `ClientSecretSource[T]` — the same, authenticating with a client
+#     secret in the form (`client_secret_post`, RFC 6749 section 2.3.1), with
+#     `invalidate()` for a token a resource server stopped taking;
+#     `fetch_client_secret_token` is one request and `client_secret_form`
+#     its body (client_secret.mojo).
 #   * RFC 8628 section 3.2: `DeviceAuthorizationResponse` with `render()`
 #     and `parse_device_authorization_response` (device_authorization.mojo).
 #   * RFC 8414: `authorization_server_metadata_url`,
@@ -93,4 +98,9 @@ from oauth.client import (
     TokenEndpointReply,
     TokenEndpointTransport,
     fetch_client_credentials_token,
+)
+from oauth.client_secret import (
+    ClientSecretSource,
+    client_secret_form,
+    fetch_client_secret_token,
 )

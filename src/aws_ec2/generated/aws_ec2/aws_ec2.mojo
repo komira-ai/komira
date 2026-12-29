@@ -15,10 +15,10 @@
 #   protocol     : ec2 (ec2Query)
 #   model key    : ec2/2016-11-15
 #   model sha256 : ce3cdb5d329b380286bf5ffb312cb02ad3728916228d08143971d2f62e10e5df
-#   operations   : AuthorizeSecurityGroupIngress, CancelSpotInstanceRequests, CreateSecurityGroup, DeleteSecurityGroup, DescribeInstances, DescribeSecurityGroups, DescribeSpotInstanceRequests, DescribeSubnets, DescribeVpcs, RevokeSecurityGroupIngress, RunInstances, TerminateInstances
+#   operations   : AuthorizeSecurityGroupIngress, CancelSpotInstanceRequests, CreateSecurityGroup, DeleteSecurityGroup, DescribeCapacityBlockOfferings, DescribeCapacityReservations, DescribeInstanceTypeOfferings, DescribeInstanceTypes, DescribeInstances, DescribeSecurityGroups, DescribeSpotInstanceRequests, DescribeSpotPriceHistory, DescribeSubnets, DescribeVpcs, PurchaseCapacityBlock, RevokeSecurityGroupIngress, RunInstances, TerminateInstances
 #   endpoints    : ruleset sha256 fe80832cf6045660e651ba69112799bda90284c961ba5059c3b53e053fd140b5
 #                  partitions sha256 0caf9dfe139339c47a64e10e61f7ae436e7fb1c94353a4f862b1409d17b3545c
-#   shapes       : 121 messages, 48 enums
+#   shapes       : 174 messages, 81 enums
 #   generator    : aws-client-gen version 15
 #   mode         : client
 #
@@ -61,21 +61,68 @@
 # Every declaration of `aws_ec2` is in a part under `_parts/`; this module
 # re-exports each, so an import from this module names what it always did.
 from ._parts.aws_ec2_p01 import (
-    EC2_SERVICE, EC2_ENDPOINT_PREFIX, EC2_API_VERSION, aws_ec2_host,
+    EC2_SERVICE, EC2_ENDPOINT_PREFIX, EC2_API_VERSION, aws_ec2_host, EC2_ALLOCATION_TYPE_USED,
+    EC2_ALLOCATION_TYPE_FUTURE, EC2_ALLOCATION_TYPE_CANCELLING,
     EC2_AMD_SEV_SNP_SPECIFICATION_ENABLED, EC2_AMD_SEV_SNP_SPECIFICATION_DISABLED,
-    EC2_ARCHITECTURE_VALUES_I386, EC2_ARCHITECTURE_VALUES_X86_64, EC2_ARCHITECTURE_VALUES_ARM64,
+    EC2_ARCHITECTURE_TYPE_I386, EC2_ARCHITECTURE_TYPE_X86_64, EC2_ARCHITECTURE_TYPE_ARM64,
+    EC2_ARCHITECTURE_TYPE_X86_64_MAC, EC2_ARCHITECTURE_TYPE_ARM64_MAC, EC2_ARCHITECTURE_VALUES_I386,
+    EC2_ARCHITECTURE_VALUES_X86_64, EC2_ARCHITECTURE_VALUES_ARM64,
     EC2_ARCHITECTURE_VALUES_X86_64_MAC, EC2_ARCHITECTURE_VALUES_ARM64_MAC,
+    EC2_ATTACHMENT_LIMIT_TYPE_SHARED, EC2_ATTACHMENT_LIMIT_TYPE_DEDICATED,
     EC2_ATTACHMENT_STATUS_ATTACHING, EC2_ATTACHMENT_STATUS_ATTACHED,
     EC2_ATTACHMENT_STATUS_DETACHING, EC2_ATTACHMENT_STATUS_DETACHED,
-    EC2_BLOCK_PUBLIC_ACCESS_MODE_OFF, EC2_BLOCK_PUBLIC_ACCESS_MODE_BLOCK_BIDIRECTIONAL,
-    EC2_BLOCK_PUBLIC_ACCESS_MODE_BLOCK_INGRESS, EC2_BOOT_MODE_VALUES_LEGACY_BIOS,
+    EC2_BANDWIDTH_WEIGHTING_TYPE_DEFAULT, EC2_BANDWIDTH_WEIGHTING_TYPE_VPC_1,
+    EC2_BANDWIDTH_WEIGHTING_TYPE_EBS_1, EC2_BLOCK_PUBLIC_ACCESS_MODE_OFF,
+    EC2_BLOCK_PUBLIC_ACCESS_MODE_BLOCK_BIDIRECTIONAL, EC2_BLOCK_PUBLIC_ACCESS_MODE_BLOCK_INGRESS,
+    EC2_BOOT_MODE_TYPE_LEGACY_BIOS, EC2_BOOT_MODE_TYPE_UEFI, EC2_BOOT_MODE_VALUES_LEGACY_BIOS,
     EC2_BOOT_MODE_VALUES_UEFI, EC2_BOOT_MODE_VALUES_UEFI_PREFERRED,
     EC2_CANCEL_SPOT_INSTANCE_REQUEST_STATE_ACTIVE, EC2_CANCEL_SPOT_INSTANCE_REQUEST_STATE_OPEN,
     EC2_CANCEL_SPOT_INSTANCE_REQUEST_STATE_CLOSED, EC2_CANCEL_SPOT_INSTANCE_REQUEST_STATE_CANCELLED,
-    EC2_CANCEL_SPOT_INSTANCE_REQUEST_STATE_COMPLETED,
+    EC2_CANCEL_SPOT_INSTANCE_REQUEST_STATE_COMPLETED, EC2_CAPACITY_BLOCK_RESOURCE_STATE_ACTIVE,
+    EC2_CAPACITY_BLOCK_RESOURCE_STATE_EXPIRED, EC2_CAPACITY_BLOCK_RESOURCE_STATE_UNAVAILABLE,
+    EC2_CAPACITY_BLOCK_RESOURCE_STATE_CANCELLED, EC2_CAPACITY_BLOCK_RESOURCE_STATE_FAILED,
+    EC2_CAPACITY_BLOCK_RESOURCE_STATE_SCHEDULED, EC2_CAPACITY_BLOCK_RESOURCE_STATE_PAYMENT_PENDING,
+    EC2_CAPACITY_BLOCK_RESOURCE_STATE_PAYMENT_FAILED,
+    EC2_CAPACITY_RESERVATION_DELIVERY_PREFERENCE_FIXED,
+    EC2_CAPACITY_RESERVATION_DELIVERY_PREFERENCE_INCREMENTAL,
+    EC2_CAPACITY_RESERVATION_INSTANCE_PLATFORM_LINUX_UNIX,
+    EC2_CAPACITY_RESERVATION_INSTANCE_PLATFORM_RED_HAT_ENTERPRISE_LINUX,
+    EC2_CAPACITY_RESERVATION_INSTANCE_PLATFORM_SUSE_LINUX,
+    EC2_CAPACITY_RESERVATION_INSTANCE_PLATFORM_WINDOWS,
+    EC2_CAPACITY_RESERVATION_INSTANCE_PLATFORM_WINDOWS_WITH_SQL_SERVER,
+    EC2_CAPACITY_RESERVATION_INSTANCE_PLATFORM_WINDOWS_WITH_SQL_SERVER_ENTERPRISE,
+    EC2_CAPACITY_RESERVATION_INSTANCE_PLATFORM_WINDOWS_WITH_SQL_SERVER_STANDARD,
+    EC2_CAPACITY_RESERVATION_INSTANCE_PLATFORM_WINDOWS_WITH_SQL_SERVER_WEB,
+    EC2_CAPACITY_RESERVATION_INSTANCE_PLATFORM_LINUX_WITH_SQL_SERVER_STANDARD,
+    EC2_CAPACITY_RESERVATION_INSTANCE_PLATFORM_LINUX_WITH_SQL_SERVER_WEB,
+    EC2_CAPACITY_RESERVATION_INSTANCE_PLATFORM_LINUX_WITH_SQL_SERVER_ENTERPRISE,
+    EC2_CAPACITY_RESERVATION_INSTANCE_PLATFORM_RHEL_WITH_SQL_SERVER_STANDARD,
+    EC2_CAPACITY_RESERVATION_INSTANCE_PLATFORM_RHEL_WITH_SQL_SERVER_ENTERPRISE,
+    EC2_CAPACITY_RESERVATION_INSTANCE_PLATFORM_RHEL_WITH_SQL_SERVER_WEB,
+    EC2_CAPACITY_RESERVATION_INSTANCE_PLATFORM_RHEL_WITH_HA,
+    EC2_CAPACITY_RESERVATION_INSTANCE_PLATFORM_RHEL_WITH_HA_AND_SQL_SERVER_STANDARD,
+    EC2_CAPACITY_RESERVATION_INSTANCE_PLATFORM_RHEL_WITH_HA_AND_SQL_SERVER_ENTERPRISE,
+    EC2_CAPACITY_RESERVATION_INSTANCE_PLATFORM_UBUNTU_PRO,
     EC2_CAPACITY_RESERVATION_PREFERENCE_CAPACITY_RESERVATIONS_ONLY,
     EC2_CAPACITY_RESERVATION_PREFERENCE_OPEN, EC2_CAPACITY_RESERVATION_PREFERENCE_NONE,
-    EC2_DEVICE_TYPE_EBS, EC2_DEVICE_TYPE_INSTANCE_STORE, EC2_HOSTNAME_TYPE_IP_NAME,
+    EC2_CAPACITY_RESERVATION_STATE_ACTIVE, EC2_CAPACITY_RESERVATION_STATE_EXPIRED,
+    EC2_CAPACITY_RESERVATION_STATE_CANCELLED, EC2_CAPACITY_RESERVATION_STATE_PENDING,
+    EC2_CAPACITY_RESERVATION_STATE_FAILED, EC2_CAPACITY_RESERVATION_STATE_SCHEDULED,
+    EC2_CAPACITY_RESERVATION_STATE_PAYMENT_PENDING, EC2_CAPACITY_RESERVATION_STATE_PAYMENT_FAILED,
+    EC2_CAPACITY_RESERVATION_STATE_ASSESSING, EC2_CAPACITY_RESERVATION_STATE_DELAYED,
+    EC2_CAPACITY_RESERVATION_STATE_UNSUPPORTED, EC2_CAPACITY_RESERVATION_STATE_CANCELLING,
+    EC2_CAPACITY_RESERVATION_STATE_UNAVAILABLE, EC2_CAPACITY_RESERVATION_TENANCY_DEFAULT,
+    EC2_CAPACITY_RESERVATION_TENANCY_DEDICATED, EC2_CAPACITY_RESERVATION_TYPE_DEFAULT,
+    EC2_CAPACITY_RESERVATION_TYPE_CAPACITY_BLOCK, EC2_DEVICE_TYPE_EBS,
+    EC2_DEVICE_TYPE_INSTANCE_STORE, EC2_DISK_TYPE_HDD, EC2_DISK_TYPE_SSD,
+    EC2_EBS_ENCRYPTION_SUPPORT_UNSUPPORTED, EC2_EBS_ENCRYPTION_SUPPORT_SUPPORTED,
+    EC2_EBS_NVME_SUPPORT_UNSUPPORTED, EC2_EBS_NVME_SUPPORT_SUPPORTED, EC2_EBS_NVME_SUPPORT_REQUIRED,
+    EC2_EBS_OPTIMIZED_SUPPORT_UNSUPPORTED, EC2_EBS_OPTIMIZED_SUPPORT_SUPPORTED,
+    EC2_EBS_OPTIMIZED_SUPPORT_DEFAULT, EC2_ENA_SUPPORT_UNSUPPORTED, EC2_ENA_SUPPORT_SUPPORTED,
+    EC2_ENA_SUPPORT_REQUIRED, EC2_END_DATE_TYPE_UNLIMITED, EC2_END_DATE_TYPE_LIMITED,
+    EC2_EPHEMERAL_NVME_SUPPORT_UNSUPPORTED, EC2_EPHEMERAL_NVME_SUPPORT_SUPPORTED,
+    EC2_EPHEMERAL_NVME_SUPPORT_REQUIRED, EC2_FLEXIBLE_ENA_QUEUES_SUPPORT_UNSUPPORTED,
+    EC2_FLEXIBLE_ENA_QUEUES_SUPPORT_SUPPORTED, EC2_HOSTNAME_TYPE_IP_NAME,
     EC2_HOSTNAME_TYPE_RESOURCE_NAME, EC2_HTTP_TOKENS_STATE_OPTIONAL, EC2_HTTP_TOKENS_STATE_REQUIRED,
     EC2_HYPERVISOR_TYPE_OVM, EC2_HYPERVISOR_TYPE_XEN, EC2_INSTANCE_AUTO_RECOVERY_STATE_DISABLED,
     EC2_INSTANCE_AUTO_RECOVERY_STATE_DEFAULT, EC2_INSTANCE_BANDWIDTH_WEIGHTING_DEFAULT,
@@ -85,6 +132,7 @@ from ._parts.aws_ec2_p01 import (
     EC2_INSTANCE_INTERRUPTION_BEHAVIOR_TERMINATE, EC2_INSTANCE_LIFECYCLE_TYPE_SPOT,
     EC2_INSTANCE_LIFECYCLE_TYPE_SCHEDULED, EC2_INSTANCE_LIFECYCLE_TYPE_CAPACITY_BLOCK,
     EC2_INSTANCE_LIFECYCLE_TYPE_INTERRUPTIBLE_CAPACITY_RESERVATION,
+    EC2_INSTANCE_MATCH_CRITERIA_OPEN, EC2_INSTANCE_MATCH_CRITERIA_TARGETED,
     EC2_INSTANCE_METADATA_ENDPOINT_STATE_DISABLED, EC2_INSTANCE_METADATA_ENDPOINT_STATE_ENABLED,
     EC2_INSTANCE_METADATA_OPTIONS_STATE_PENDING, EC2_INSTANCE_METADATA_OPTIONS_STATE_APPLIED,
     EC2_INSTANCE_METADATA_PROTOCOL_STATE_DISABLED, EC2_INSTANCE_METADATA_PROTOCOL_STATE_ENABLED,
@@ -92,7 +140,9 @@ from ._parts.aws_ec2_p01 import (
     EC2_INSTANCE_REBOOT_MIGRATION_STATE_DISABLED, EC2_INSTANCE_REBOOT_MIGRATION_STATE_DEFAULT,
     EC2_INSTANCE_STATE_NAME_PENDING, EC2_INSTANCE_STATE_NAME_RUNNING,
     EC2_INSTANCE_STATE_NAME_SHUTTING_DOWN, EC2_INSTANCE_STATE_NAME_TERMINATED,
-    EC2_INSTANCE_STATE_NAME_STOPPING, EC2_INSTANCE_STATE_NAME_STOPPED, EC2_INSTANCE_TYPE_A1_MEDIUM,
+    EC2_INSTANCE_STATE_NAME_STOPPING, EC2_INSTANCE_STATE_NAME_STOPPED,
+    EC2_INSTANCE_STORAGE_ENCRYPTION_SUPPORT_UNSUPPORTED,
+    EC2_INSTANCE_STORAGE_ENCRYPTION_SUPPORT_REQUIRED, EC2_INSTANCE_TYPE_A1_MEDIUM,
     EC2_INSTANCE_TYPE_A1_LARGE, EC2_INSTANCE_TYPE_A1_XLARGE, EC2_INSTANCE_TYPE_A1_2XLARGE,
     EC2_INSTANCE_TYPE_A1_4XLARGE, EC2_INSTANCE_TYPE_A1_METAL, EC2_INSTANCE_TYPE_C1_MEDIUM,
     EC2_INSTANCE_TYPE_C1_XLARGE, EC2_INSTANCE_TYPE_C3_LARGE, EC2_INSTANCE_TYPE_C3_XLARGE,
@@ -309,21 +359,24 @@ from ._parts.aws_ec2_p01 import (
     EC2_INSTANCE_TYPE_R6IN_12XLARGE, EC2_INSTANCE_TYPE_R6IN_16XLARGE,
     EC2_INSTANCE_TYPE_R6IN_24XLARGE, EC2_INSTANCE_TYPE_R6IN_32XLARGE, EC2_INSTANCE_TYPE_R6IDN_LARGE,
     EC2_INSTANCE_TYPE_R6IDN_XLARGE, EC2_INSTANCE_TYPE_R6IDN_2XLARGE,
-    EC2_INSTANCE_TYPE_R6IDN_4XLARGE, EC2_INSTANCE_TYPE_R6IDN_8XLARGE,
-    EC2_INSTANCE_TYPE_R6IDN_12XLARGE, EC2_INSTANCE_TYPE_R6IDN_16XLARGE,
-    EC2_INSTANCE_TYPE_R6IDN_24XLARGE, EC2_INSTANCE_TYPE_R6IDN_32XLARGE, EC2_INSTANCE_TYPE_C7G_METAL,
-    EC2_INSTANCE_TYPE_M7G_MEDIUM, EC2_INSTANCE_TYPE_M7G_LARGE, EC2_INSTANCE_TYPE_M7G_XLARGE,
-    EC2_INSTANCE_TYPE_M7G_2XLARGE, EC2_INSTANCE_TYPE_M7G_4XLARGE, EC2_INSTANCE_TYPE_M7G_8XLARGE,
-    EC2_INSTANCE_TYPE_M7G_12XLARGE, EC2_INSTANCE_TYPE_M7G_16XLARGE, EC2_INSTANCE_TYPE_M7G_METAL,
-    EC2_INSTANCE_TYPE_R7G_MEDIUM, EC2_INSTANCE_TYPE_R7G_LARGE, EC2_INSTANCE_TYPE_R7G_XLARGE,
-    EC2_INSTANCE_TYPE_R7G_2XLARGE, EC2_INSTANCE_TYPE_R7G_4XLARGE, EC2_INSTANCE_TYPE_R7G_8XLARGE,
-    EC2_INSTANCE_TYPE_R7G_12XLARGE, EC2_INSTANCE_TYPE_R7G_16XLARGE, EC2_INSTANCE_TYPE_R7G_METAL,
-    EC2_INSTANCE_TYPE_C6IN_METAL, EC2_INSTANCE_TYPE_M6IN_METAL, EC2_INSTANCE_TYPE_M6IDN_METAL,
-    EC2_INSTANCE_TYPE_R6IN_METAL, EC2_INSTANCE_TYPE_R6IDN_METAL, EC2_INSTANCE_TYPE_INF2_XLARGE,
-    EC2_INSTANCE_TYPE_INF2_8XLARGE, EC2_INSTANCE_TYPE_INF2_24XLARGE,
-    EC2_INSTANCE_TYPE_INF2_48XLARGE, EC2_INSTANCE_TYPE_TRN1N_32XLARGE, EC2_INSTANCE_TYPE_I4G_LARGE,
-    EC2_INSTANCE_TYPE_I4G_XLARGE, EC2_INSTANCE_TYPE_I4G_2XLARGE, EC2_INSTANCE_TYPE_I4G_4XLARGE,
-    EC2_INSTANCE_TYPE_I4G_8XLARGE, EC2_INSTANCE_TYPE_I4G_16XLARGE, EC2_INSTANCE_TYPE_HPC7G_4XLARGE,
+    EC2_INSTANCE_TYPE_R6IDN_4XLARGE,
+)
+from ._parts.aws_ec2_p02 import (
+    EC2_INSTANCE_TYPE_R6IDN_8XLARGE, EC2_INSTANCE_TYPE_R6IDN_12XLARGE,
+    EC2_INSTANCE_TYPE_R6IDN_16XLARGE, EC2_INSTANCE_TYPE_R6IDN_24XLARGE,
+    EC2_INSTANCE_TYPE_R6IDN_32XLARGE, EC2_INSTANCE_TYPE_C7G_METAL, EC2_INSTANCE_TYPE_M7G_MEDIUM,
+    EC2_INSTANCE_TYPE_M7G_LARGE, EC2_INSTANCE_TYPE_M7G_XLARGE, EC2_INSTANCE_TYPE_M7G_2XLARGE,
+    EC2_INSTANCE_TYPE_M7G_4XLARGE, EC2_INSTANCE_TYPE_M7G_8XLARGE, EC2_INSTANCE_TYPE_M7G_12XLARGE,
+    EC2_INSTANCE_TYPE_M7G_16XLARGE, EC2_INSTANCE_TYPE_M7G_METAL, EC2_INSTANCE_TYPE_R7G_MEDIUM,
+    EC2_INSTANCE_TYPE_R7G_LARGE, EC2_INSTANCE_TYPE_R7G_XLARGE, EC2_INSTANCE_TYPE_R7G_2XLARGE,
+    EC2_INSTANCE_TYPE_R7G_4XLARGE, EC2_INSTANCE_TYPE_R7G_8XLARGE, EC2_INSTANCE_TYPE_R7G_12XLARGE,
+    EC2_INSTANCE_TYPE_R7G_16XLARGE, EC2_INSTANCE_TYPE_R7G_METAL, EC2_INSTANCE_TYPE_C6IN_METAL,
+    EC2_INSTANCE_TYPE_M6IN_METAL, EC2_INSTANCE_TYPE_M6IDN_METAL, EC2_INSTANCE_TYPE_R6IN_METAL,
+    EC2_INSTANCE_TYPE_R6IDN_METAL, EC2_INSTANCE_TYPE_INF2_XLARGE, EC2_INSTANCE_TYPE_INF2_8XLARGE,
+    EC2_INSTANCE_TYPE_INF2_24XLARGE, EC2_INSTANCE_TYPE_INF2_48XLARGE,
+    EC2_INSTANCE_TYPE_TRN1N_32XLARGE, EC2_INSTANCE_TYPE_I4G_LARGE, EC2_INSTANCE_TYPE_I4G_XLARGE,
+    EC2_INSTANCE_TYPE_I4G_2XLARGE, EC2_INSTANCE_TYPE_I4G_4XLARGE, EC2_INSTANCE_TYPE_I4G_8XLARGE,
+    EC2_INSTANCE_TYPE_I4G_16XLARGE, EC2_INSTANCE_TYPE_HPC7G_4XLARGE,
     EC2_INSTANCE_TYPE_HPC7G_8XLARGE, EC2_INSTANCE_TYPE_HPC7G_16XLARGE,
     EC2_INSTANCE_TYPE_C7GN_MEDIUM, EC2_INSTANCE_TYPE_C7GN_LARGE, EC2_INSTANCE_TYPE_C7GN_XLARGE,
     EC2_INSTANCE_TYPE_C7GN_2XLARGE, EC2_INSTANCE_TYPE_C7GN_4XLARGE, EC2_INSTANCE_TYPE_C7GN_8XLARGE,
@@ -355,8 +408,6 @@ from ._parts.aws_ec2_p01 import (
     EC2_INSTANCE_TYPE_C7I_LARGE, EC2_INSTANCE_TYPE_C7I_XLARGE, EC2_INSTANCE_TYPE_C7I_2XLARGE,
     EC2_INSTANCE_TYPE_C7I_4XLARGE, EC2_INSTANCE_TYPE_C7I_8XLARGE, EC2_INSTANCE_TYPE_C7I_12XLARGE,
     EC2_INSTANCE_TYPE_C7I_16XLARGE, EC2_INSTANCE_TYPE_C7I_24XLARGE, EC2_INSTANCE_TYPE_C7I_48XLARGE,
-)
-from ._parts.aws_ec2_p02 import (
     EC2_INSTANCE_TYPE_MAC2_M2PRO_METAL, EC2_INSTANCE_TYPE_R7IZ_LARGE, EC2_INSTANCE_TYPE_R7IZ_XLARGE,
     EC2_INSTANCE_TYPE_R7IZ_2XLARGE, EC2_INSTANCE_TYPE_R7IZ_4XLARGE, EC2_INSTANCE_TYPE_R7IZ_8XLARGE,
     EC2_INSTANCE_TYPE_R7IZ_12XLARGE, EC2_INSTANCE_TYPE_R7IZ_16XLARGE,
@@ -627,19 +678,35 @@ from ._parts.aws_ec2_p02 import (
     EC2_INSTANCE_TYPE_C9GD_XLARGE, EC2_INSTANCE_TYPE_C9GD_2XLARGE, EC2_INSTANCE_TYPE_C9GD_4XLARGE,
     EC2_INSTANCE_TYPE_C9GD_8XLARGE, EC2_INSTANCE_TYPE_C9GD_12XLARGE,
     EC2_INSTANCE_TYPE_C9GD_16XLARGE, EC2_INSTANCE_TYPE_C9GD_24XLARGE,
-    EC2_INSTANCE_TYPE_C9GD_48XLARGE, EC2_INSTANCE_TYPE_C9GD_METAL_48XL, EC2_IP_SOURCE_AMAZON,
-    EC2_IP_SOURCE_BYOIP, EC2_IP_SOURCE_NONE, EC2_IPV6_ADDRESS_ATTRIBUTE_PUBLIC,
-    EC2_IPV6_ADDRESS_ATTRIBUTE_PRIVATE, EC2_MARKET_TYPE_SPOT, EC2_MARKET_TYPE_CAPACITY_BLOCK,
+    EC2_INSTANCE_TYPE_C9GD_48XLARGE, EC2_INSTANCE_TYPE_C9GD_METAL_48XL,
+    EC2_INSTANCE_TYPE_HYPERVISOR_NITRO, EC2_INSTANCE_TYPE_HYPERVISOR_XEN,
+    EC2_INTERRUPTIBLE_CAPACITY_RESERVATION_ALLOCATION_STATUS_PENDING,
+    EC2_INTERRUPTIBLE_CAPACITY_RESERVATION_ALLOCATION_STATUS_ACTIVE,
+    EC2_INTERRUPTIBLE_CAPACITY_RESERVATION_ALLOCATION_STATUS_UPDATING,
+    EC2_INTERRUPTIBLE_CAPACITY_RESERVATION_ALLOCATION_STATUS_CANCELING,
+    EC2_INTERRUPTIBLE_CAPACITY_RESERVATION_ALLOCATION_STATUS_CANCELED,
+    EC2_INTERRUPTIBLE_CAPACITY_RESERVATION_ALLOCATION_STATUS_FAILED, EC2_INTERRUPTION_TYPE_ADHOC,
+    EC2_IP_SOURCE_AMAZON, EC2_IP_SOURCE_BYOIP, EC2_IP_SOURCE_NONE,
+    EC2_IPV6_ADDRESS_ATTRIBUTE_PUBLIC, EC2_IPV6_ADDRESS_ATTRIBUTE_PRIVATE, EC2_LOCATION_TYPE_REGION,
+    EC2_LOCATION_TYPE_AVAILABILITY_ZONE, EC2_LOCATION_TYPE_AVAILABILITY_ZONE_ID,
+    EC2_LOCATION_TYPE_OUTPOST, EC2_MARKET_TYPE_SPOT, EC2_MARKET_TYPE_CAPACITY_BLOCK,
     EC2_MARKET_TYPE_INTERRUPTIBLE_CAPACITY_RESERVATION, EC2_MONITORING_STATE_DISABLED,
     EC2_MONITORING_STATE_DISABLING, EC2_MONITORING_STATE_ENABLED, EC2_MONITORING_STATE_PENDING,
     EC2_NESTED_VIRTUALIZATION_SPECIFICATION_ENABLED,
     EC2_NESTED_VIRTUALIZATION_SPECIFICATION_DISABLED, EC2_NETWORK_INTERFACE_STATUS_AVAILABLE,
     EC2_NETWORK_INTERFACE_STATUS_ASSOCIATED, EC2_NETWORK_INTERFACE_STATUS_ATTACHING,
     EC2_NETWORK_INTERFACE_STATUS_IN_USE, EC2_NETWORK_INTERFACE_STATUS_DETACHING,
+    EC2_NITRO_ENCLAVES_SUPPORT_UNSUPPORTED, EC2_NITRO_ENCLAVES_SUPPORT_SUPPORTED,
+    EC2_NITRO_TPM_SUPPORT_UNSUPPORTED, EC2_NITRO_TPM_SUPPORT_SUPPORTED, EC2_PHC_SUPPORT_UNSUPPORTED,
+    EC2_PHC_SUPPORT_SUPPORTED, EC2_PLACEMENT_GROUP_STRATEGY_CLUSTER,
+    EC2_PLACEMENT_GROUP_STRATEGY_PARTITION, EC2_PLACEMENT_GROUP_STRATEGY_SPREAD,
     EC2_PLATFORM_VALUES_WINDOWS, EC2_PRODUCT_CODE_VALUES_DEVPAY,
     EC2_PRODUCT_CODE_VALUES_MARKETPLACE, EC2_RIPRODUCT_DESCRIPTION_LINUX_UNIX,
     EC2_RIPRODUCT_DESCRIPTION_LINUX_UNIX_AMAZON_VPC, EC2_RIPRODUCT_DESCRIPTION_WINDOWS,
-    EC2_RIPRODUCT_DESCRIPTION_WINDOWS_AMAZON_VPC, EC2_RESOURCE_TYPE_CAPACITY_RESERVATION,
+    EC2_RIPRODUCT_DESCRIPTION_WINDOWS_AMAZON_VPC, EC2_REBOOT_MIGRATION_SUPPORT_UNSUPPORTED,
+    EC2_REBOOT_MIGRATION_SUPPORT_SUPPORTED, EC2_RESOURCE_TYPE_CAPACITY_RESERVATION,
+)
+from ._parts.aws_ec2_p03 import (
     EC2_RESOURCE_TYPE_CLIENT_VPN_ENDPOINT, EC2_RESOURCE_TYPE_CUSTOMER_GATEWAY,
     EC2_RESOURCE_TYPE_CARRIER_GATEWAY, EC2_RESOURCE_TYPE_COIP_POOL,
     EC2_RESOURCE_TYPE_DECLARATIVE_POLICIES_REPORT, EC2_RESOURCE_TYPE_DEDICATED_HOST,
@@ -698,7 +765,8 @@ from ._parts.aws_ec2_p02 import (
     EC2_RESOURCE_TYPE_CAPACITY_MANAGER_DATA_EXPORT, EC2_RESOURCE_TYPE_VPN_CONCENTRATOR,
     EC2_RESOURCE_TYPE_IPAM_POOL_ALLOCATION,
     EC2_RESOURCE_TYPE_CAPACITY_RESERVATION_CANCELLATION_QUOTE,
-    EC2_RESOURCE_TYPE_APPLICATION_STATUS_CHECK, EC2_SECONDARY_INTERFACE_STATUS_AVAILABLE,
+    EC2_RESOURCE_TYPE_APPLICATION_STATUS_CHECK, EC2_ROOT_DEVICE_TYPE_EBS,
+    EC2_ROOT_DEVICE_TYPE_INSTANCE_STORE, EC2_SECONDARY_INTERFACE_STATUS_AVAILABLE,
     EC2_SECONDARY_INTERFACE_STATUS_IN_USE, EC2_SECONDARY_INTERFACE_TYPE_SECONDARY,
     EC2_SHUTDOWN_BEHAVIOR_STOP, EC2_SHUTDOWN_BEHAVIOR_TERMINATE, EC2_SPOT_INSTANCE_STATE_OPEN,
     EC2_SPOT_INSTANCE_STATE_ACTIVE, EC2_SPOT_INSTANCE_STATE_CLOSED,
@@ -709,16 +777,17 @@ from ._parts.aws_ec2_p02 import (
     EC2_SUBNET_CIDR_BLOCK_STATE_CODE_DISASSOCIATED, EC2_SUBNET_CIDR_BLOCK_STATE_CODE_FAILING,
     EC2_SUBNET_CIDR_BLOCK_STATE_CODE_FAILED, EC2_SUBNET_STATE_PENDING, EC2_SUBNET_STATE_AVAILABLE,
     EC2_SUBNET_STATE_UNAVAILABLE, EC2_SUBNET_STATE_FAILED,
-    EC2_SUBNET_STATE_FAILED_INSUFFICIENT_CAPACITY, EC2_TENANCY_DEFAULT, EC2_TENANCY_DEDICATED,
-    EC2_TENANCY_HOST, EC2_VIRTUALIZATION_TYPE_HVM, EC2_VIRTUALIZATION_TYPE_PARAVIRTUAL,
-    EC2_VOLUME_TYPE_STANDARD, EC2_VOLUME_TYPE_IO1, EC2_VOLUME_TYPE_IO2, EC2_VOLUME_TYPE_GP2,
-    EC2_VOLUME_TYPE_SC1, EC2_VOLUME_TYPE_ST1, EC2_VOLUME_TYPE_GP3,
-)
-from ._parts.aws_ec2_p03 import (
-    EC2_VPC_CIDR_BLOCK_STATE_CODE_ASSOCIATING, EC2_VPC_CIDR_BLOCK_STATE_CODE_ASSOCIATED,
-    EC2_VPC_CIDR_BLOCK_STATE_CODE_DISASSOCIATING, EC2_VPC_CIDR_BLOCK_STATE_CODE_DISASSOCIATED,
-    EC2_VPC_CIDR_BLOCK_STATE_CODE_FAILING, EC2_VPC_CIDR_BLOCK_STATE_CODE_FAILED,
-    EC2_VPC_ENCRYPTION_CONTROL_EXCLUSION_STATE_ENABLING,
+    EC2_SUBNET_STATE_FAILED_INSUFFICIENT_CAPACITY,
+    EC2_SUPPORTED_ADDITIONAL_PROCESSOR_FEATURE_AMD_SEV_SNP,
+    EC2_SUPPORTED_ADDITIONAL_PROCESSOR_FEATURE_NESTED_VIRTUALIZATION, EC2_TENANCY_DEFAULT,
+    EC2_TENANCY_DEDICATED, EC2_TENANCY_HOST, EC2_USAGE_CLASS_TYPE_SPOT,
+    EC2_USAGE_CLASS_TYPE_ON_DEMAND, EC2_USAGE_CLASS_TYPE_CAPACITY_BLOCK,
+    EC2_VIRTUALIZATION_TYPE_HVM, EC2_VIRTUALIZATION_TYPE_PARAVIRTUAL, EC2_VOLUME_TYPE_STANDARD,
+    EC2_VOLUME_TYPE_IO1, EC2_VOLUME_TYPE_IO2, EC2_VOLUME_TYPE_GP2, EC2_VOLUME_TYPE_SC1,
+    EC2_VOLUME_TYPE_ST1, EC2_VOLUME_TYPE_GP3, EC2_VPC_CIDR_BLOCK_STATE_CODE_ASSOCIATING,
+    EC2_VPC_CIDR_BLOCK_STATE_CODE_ASSOCIATED, EC2_VPC_CIDR_BLOCK_STATE_CODE_DISASSOCIATING,
+    EC2_VPC_CIDR_BLOCK_STATE_CODE_DISASSOCIATED, EC2_VPC_CIDR_BLOCK_STATE_CODE_FAILING,
+    EC2_VPC_CIDR_BLOCK_STATE_CODE_FAILED, EC2_VPC_ENCRYPTION_CONTROL_EXCLUSION_STATE_ENABLING,
     EC2_VPC_ENCRYPTION_CONTROL_EXCLUSION_STATE_ENABLED,
     EC2_VPC_ENCRYPTION_CONTROL_EXCLUSION_STATE_DISABLING,
     EC2_VPC_ENCRYPTION_CONTROL_EXCLUSION_STATE_DISABLED, EC2_VPC_ENCRYPTION_CONTROL_MODE_MONITOR,
@@ -731,105 +800,143 @@ from ._parts.aws_ec2_p03 import (
     EC2_VPC_STATE_PENDING, EC2_VPC_STATE_AVAILABLE, EC2AuthorizeSecurityGroupIngressRequest,
     EC2AuthorizeSecurityGroupIngressResult, EC2BlockDeviceMapping, EC2BlockPublicAccessStates,
     EC2CancelSpotInstanceRequestsRequest, EC2CancelSpotInstanceRequestsResult,
-    EC2CancelledSpotInstanceRequest, EC2CapacityReservationSpecification,
-    EC2CapacityReservationSpecificationResponse, EC2CapacityReservationTarget,
-    EC2CapacityReservationTargetResponse,
+    EC2CancelledSpotInstanceRequest, EC2CapacityAllocation,
 )
 from ._parts.aws_ec2_p04 import (
-    EC2ConnectionTrackingSpecificationRequest, EC2ConnectionTrackingSpecificationResponse,
-    EC2CpuOptions, EC2CpuOptionsRequest, EC2CreateSecurityGroupRequest,
-    EC2CreateSecurityGroupResult, EC2CreditSpecificationRequest, EC2DeleteSecurityGroupRequest,
-    EC2DeleteSecurityGroupResult, EC2DescribeInstancesRequest,
+    EC2CapacityAllocationMetadataEntry, EC2CapacityBlock, EC2CapacityBlockOffering,
+    EC2CapacityReservation,
 )
 from ._parts.aws_ec2_p05 import (
-    EC2DescribeInstancesResult, EC2DescribeSecurityGroupsRequest, EC2DescribeSecurityGroupsResult,
-    EC2DescribeSpotInstanceRequestsRequest, EC2DescribeSpotInstanceRequestsResult,
-    EC2DescribeSubnetsRequest, EC2DescribeSubnetsResult, EC2DescribeVpcsRequest,
-    EC2DescribeVpcsResult,
+    EC2CapacityReservationCommitmentInfo, EC2CapacityReservationSpecification,
+    EC2CapacityReservationSpecificationResponse, EC2CapacityReservationTarget,
+    EC2CapacityReservationTargetResponse, EC2ConnectionTrackingSpecificationRequest,
+    EC2ConnectionTrackingSpecificationResponse, EC2CpuOptions, EC2CpuOptionsRequest,
+    EC2CreateSecurityGroupRequest, EC2CreateSecurityGroupResult, EC2CreditSpecificationRequest,
 )
 from ._parts.aws_ec2_p06 import (
-    EC2EbsBlockDevice, EC2EbsInstanceBlockDevice, EC2ElasticGpuAssociation,
-    EC2ElasticGpuSpecification, EC2ElasticInferenceAccelerator,
-    EC2ElasticInferenceAcceleratorAssociation, EC2EnaSrdSpecificationRequest,
-    EC2EnaSrdUdpSpecificationRequest, EC2EnclaveOptions, EC2EnclaveOptionsRequest,
+    EC2DefaultConnectionTrackingConfiguration, EC2DeleteSecurityGroupRequest,
+    EC2DeleteSecurityGroupResult, EC2DescribeCapacityBlockOfferingsRequest,
+    EC2DescribeCapacityBlockOfferingsResult, EC2DescribeCapacityReservationsRequest,
+    EC2DescribeCapacityReservationsResult, EC2DescribeInstanceTypeOfferingsRequest,
+    EC2DescribeInstanceTypeOfferingsResult,
 )
 from ._parts.aws_ec2_p07 import (
-    EC2Filter, EC2GroupIdentifier, EC2HibernationOptions, EC2HibernationOptionsRequest,
-    EC2IamInstanceProfile, EC2IamInstanceProfileSpecification,
+    EC2DescribeInstanceTypesRequest, EC2DescribeInstanceTypesResult, EC2DescribeInstancesRequest,
+    EC2DescribeInstancesResult, EC2DescribeSecurityGroupsRequest, EC2DescribeSecurityGroupsResult,
+    EC2DescribeSpotInstanceRequestsRequest, EC2DescribeSpotInstanceRequestsResult,
 )
-from ._parts.aws_ec2_p08 import EC2Instance
+from ._parts.aws_ec2_p08 import (
+    EC2DescribeSpotPriceHistoryRequest, EC2DescribeSpotPriceHistoryResult,
+    EC2DescribeSubnetsRequest, EC2DescribeSubnetsResult, EC2DescribeVpcsRequest,
+    EC2DescribeVpcsResult, EC2DiskInfo,
+)
 from ._parts.aws_ec2_p09 import (
+    EC2EbsBlockDevice, EC2EbsCardInfo, EC2EbsInfo, EC2EbsInstanceBlockDevice, EC2EbsOptimizedInfo,
+    EC2EfaInfo, EC2ElasticGpuAssociation,
+)
+from ._parts.aws_ec2_p10 import (
+    EC2ElasticGpuSpecification, EC2ElasticInferenceAccelerator,
+    EC2ElasticInferenceAcceleratorAssociation, EC2EnaSrdSpecificationRequest,
+    EC2EnaSrdUdpSpecificationRequest, EC2EnclaveOptions, EC2EnclaveOptionsRequest, EC2Filter,
+    EC2FpgaDeviceInfo, EC2FpgaDeviceMemoryInfo, EC2FpgaInfo, EC2GpuDeviceInfo,
+)
+from ._parts.aws_ec2_p11 import (
+    EC2GpuDeviceMemoryInfo, EC2GpuInfo, EC2GroupIdentifier, EC2HibernationOptions,
+    EC2HibernationOptionsRequest, EC2IamInstanceProfile, EC2IamInstanceProfileSpecification,
+    EC2InferenceAcceleratorInfo, EC2InferenceDeviceInfo, EC2InferenceDeviceMemoryInfo,
+)
+from ._parts.aws_ec2_p12 import EC2Instance
+from ._parts.aws_ec2_p13 import (
     EC2InstanceAttachmentEnaSrdSpecification, EC2InstanceAttachmentEnaSrdUdpSpecification,
     EC2InstanceBlockDeviceMapping, EC2InstanceIpv4Prefix, EC2InstanceIpv6Address,
     EC2InstanceIpv6Prefix, EC2InstanceMaintenanceOptions, EC2InstanceMaintenanceOptionsRequest,
     EC2InstanceMarketOptionsRequest, EC2InstanceMetadataOptionsRequest,
     EC2InstanceMetadataOptionsResponse,
 )
-from ._parts.aws_ec2_p10 import (
+from ._parts.aws_ec2_p14 import (
     EC2InstanceNetworkInterface, EC2InstanceNetworkInterfaceAssociation,
     EC2InstanceNetworkInterfaceAttachment,
 )
-from ._parts.aws_ec2_p11 import (
+from ._parts.aws_ec2_p15 import (
     EC2InstanceNetworkInterfaceSpecification, EC2InstanceNetworkPerformanceOptions,
     EC2InstanceNetworkPerformanceOptionsRequest, EC2InstancePrivateIpAddress,
     EC2InstanceSecondaryInterface, EC2InstanceSecondaryInterfaceAttachment,
     EC2InstanceSecondaryInterfacePrivateIpAddress,
 )
-from ._parts.aws_ec2_p12 import (
+from ._parts.aws_ec2_p16 import (
     EC2InstanceSecondaryInterfacePrivateIpAddressRequest,
     EC2InstanceSecondaryInterfaceSpecificationRequest, EC2InstanceState, EC2InstanceStateChange,
-    EC2IpPermission, EC2IpRange, EC2Ipv4PrefixSpecificationRequest,
-    EC2Ipv6PrefixSpecificationRequest, EC2Ipv6Range,
-)
-from ._parts.aws_ec2_p13 import (
-    EC2LaunchSpecification, EC2LaunchTemplateSpecification, EC2LicenseConfiguration,
-    EC2LicenseConfigurationRequest, EC2Monitoring, EC2OperatorRequest, EC2OperatorResponse,
-    EC2Placement, EC2PrefixListId,
-)
-from ._parts.aws_ec2_p14 import (
-    EC2PrivateDnsNameOptionsOnLaunch, EC2PrivateDnsNameOptionsRequest,
-    EC2PrivateDnsNameOptionsResponse, EC2PrivateIpAddressSpecification, EC2ProductCode,
-    EC2ReferencedSecurityGroup, EC2Reservation, EC2RevokeSecurityGroupIngressRequest,
-    EC2RevokeSecurityGroupIngressResult,
-)
-from ._parts.aws_ec2_p15 import (
-    EC2RevokedSecurityGroupRule, EC2RunInstancesMonitoringEnabled, EC2RunInstancesRequest,
-)
-from ._parts.aws_ec2_p16 import (
-    EC2SecurityGroup, EC2SecurityGroupRule, EC2SpotInstanceRequest, EC2SpotInstanceStateFault,
-    EC2SpotInstanceStatus,
+    EC2InstanceStorageInfo, EC2InstanceTypeInfo,
 )
 from ._parts.aws_ec2_p17 import (
-    EC2SpotMarketOptions, EC2SpotPlacement, EC2StateReason, EC2Subnet, EC2SubnetCidrBlockState,
-    EC2SubnetIpv6CidrBlockAssociation, EC2Tag, EC2TagSpecification,
+    EC2InstanceTypeOffering, EC2InterruptibleCapacityAllocation, EC2InterruptionInfo,
+    EC2IpPermission, EC2IpRange, EC2Ipv4PrefixSpecificationRequest,
+    EC2Ipv6PrefixSpecificationRequest, EC2Ipv6Range, EC2LaunchSpecification,
 )
 from ._parts.aws_ec2_p18 import (
-    EC2TerminateInstancesRequest, EC2TerminateInstancesResult, EC2UserIdGroupPair, EC2Vpc,
-    EC2VpcCidrBlockAssociation, EC2VpcCidrBlockState, EC2VpcEncryptionControl,
-    EC2VpcEncryptionControlExclusion,
+    EC2LaunchTemplateSpecification, EC2LicenseConfiguration, EC2LicenseConfigurationRequest,
+    EC2MediaAcceleratorInfo, EC2MediaDeviceInfo, EC2MediaDeviceMemoryInfo, EC2MemoryInfo,
+    EC2Monitoring, EC2NetworkCardInfo,
 )
 from ._parts.aws_ec2_p19 import (
-    EC2VpcEncryptionControlExclusions, EC2VpcIpv6CidrBlockAssociation,
-    build_authorize_security_group_ingress_request, parse_authorize_security_group_ingress_response,
-    build_cancel_spot_instance_requests_request, parse_cancel_spot_instance_requests_response,
-    build_create_security_group_request, parse_create_security_group_response,
-    build_delete_security_group_request, parse_delete_security_group_response,
-    build_describe_instances_request, parse_describe_instances_response,
-    build_describe_security_groups_request, parse_describe_security_groups_response,
-    build_describe_spot_instance_requests_request, parse_describe_spot_instance_requests_response,
-    build_describe_subnets_request, parse_describe_subnets_response, build_describe_vpcs_request,
-    parse_describe_vpcs_response, build_revoke_security_group_ingress_request,
-    parse_revoke_security_group_ingress_response, build_run_instances_request,
-    parse_run_instances_response, build_terminate_instances_request,
+    EC2NetworkInfo, EC2NeuronDeviceCoreInfo, EC2NeuronDeviceInfo, EC2NeuronDeviceMemoryInfo,
+    EC2NeuronInfo, EC2NitroTpmInfo, EC2OperatorRequest, EC2OperatorResponse,
+)
+from ._parts.aws_ec2_p20 import (
+    EC2Placement, EC2PlacementGroupInfo, EC2PrefixListId, EC2PrivateDnsNameOptionsOnLaunch,
+    EC2PrivateDnsNameOptionsRequest, EC2PrivateDnsNameOptionsResponse,
+    EC2PrivateIpAddressSpecification, EC2ProcessorInfo, EC2ProductCode,
+    EC2PurchaseCapacityBlockRequest,
+)
+from ._parts.aws_ec2_p21 import (
+    EC2PurchaseCapacityBlockResult, EC2ReferencedSecurityGroup, EC2Reservation,
+    EC2RevokeSecurityGroupIngressRequest, EC2RevokeSecurityGroupIngressResult,
+    EC2RevokedSecurityGroupRule, EC2RunInstancesMonitoringEnabled,
+)
+from ._parts.aws_ec2_p22 import EC2RunInstancesRequest, EC2SecurityGroup
+from ._parts.aws_ec2_p23 import (
+    EC2SecurityGroupRule, EC2SpotInstanceRequest, EC2SpotInstanceStateFault, EC2SpotInstanceStatus,
+    EC2SpotMarketOptions, EC2SpotPlacement,
+)
+from ._parts.aws_ec2_p24 import (
+    EC2SpotPrice, EC2StateReason, EC2Subnet, EC2SubnetCidrBlockState,
+    EC2SubnetIpv6CidrBlockAssociation, EC2Tag, EC2TagSpecification,
+)
+from ._parts.aws_ec2_p25 import (
+    EC2TerminateInstancesRequest, EC2TerminateInstancesResult, EC2UserIdGroupPair, EC2VCpuInfo,
+    EC2Vpc, EC2VpcCidrBlockAssociation, EC2VpcCidrBlockState, EC2VpcEncryptionControl,
+)
+from ._parts.aws_ec2_p26 import (
+    EC2VpcEncryptionControlExclusion, EC2VpcEncryptionControlExclusions,
+    EC2VpcIpv6CidrBlockAssociation, build_authorize_security_group_ingress_request,
+    parse_authorize_security_group_ingress_response, build_cancel_spot_instance_requests_request,
+    parse_cancel_spot_instance_requests_response, build_create_security_group_request,
+    parse_create_security_group_response, build_delete_security_group_request,
+    parse_delete_security_group_response, build_describe_capacity_block_offerings_request,
+    parse_describe_capacity_block_offerings_response, build_describe_capacity_reservations_request,
+    parse_describe_capacity_reservations_response, build_describe_instance_type_offerings_request,
+    parse_describe_instance_type_offerings_response, build_describe_instance_types_request,
+    parse_describe_instance_types_response, build_describe_instances_request,
+    parse_describe_instances_response, build_describe_security_groups_request,
+    parse_describe_security_groups_response, build_describe_spot_instance_requests_request,
+    parse_describe_spot_instance_requests_response, build_describe_spot_price_history_request,
+    parse_describe_spot_price_history_response, build_describe_subnets_request,
+    parse_describe_subnets_response, build_describe_vpcs_request, parse_describe_vpcs_response,
+    build_purchase_capacity_block_request, parse_purchase_capacity_block_response,
+    build_revoke_security_group_ingress_request, parse_revoke_security_group_ingress_response,
+    build_run_instances_request, parse_run_instances_response, build_terminate_instances_request,
     parse_terminate_instances_response, EC2_ENDPOINT_RULESET, EC2_PARTITIONS,
     aws_ec2_endpoint_rules, EC2EndpointConfig, resolve_authorize_security_group_ingress_endpoint,
     resolve_cancel_spot_instance_requests_endpoint, resolve_create_security_group_endpoint,
-    resolve_delete_security_group_endpoint, resolve_describe_instances_endpoint,
-    resolve_describe_security_groups_endpoint, resolve_describe_spot_instance_requests_endpoint,
+    resolve_delete_security_group_endpoint, resolve_describe_capacity_block_offerings_endpoint,
+    resolve_describe_capacity_reservations_endpoint,
+    resolve_describe_instance_type_offerings_endpoint, resolve_describe_instance_types_endpoint,
+    resolve_describe_instances_endpoint, resolve_describe_security_groups_endpoint,
+    resolve_describe_spot_instance_requests_endpoint, resolve_describe_spot_price_history_endpoint,
     resolve_describe_subnets_endpoint, resolve_describe_vpcs_endpoint,
-    resolve_revoke_security_group_ingress_endpoint, resolve_run_instances_endpoint,
-    resolve_terminate_instances_endpoint,
+    resolve_purchase_capacity_block_endpoint, resolve_revoke_security_group_ingress_endpoint,
+    resolve_run_instances_endpoint, resolve_terminate_instances_endpoint,
 )
-from ._parts.aws_ec2_p20 import EC2Client, _aws_ec2_error
+from ._parts.aws_ec2_p27 import EC2Client, _aws_ec2_error
 
 # End of aws_ec2, generated by aws-client-gen.

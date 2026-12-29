@@ -8,6 +8,53 @@ HTTP/2 and TLS. The pieces:
   connections, handing each parsed `HttpRequest` to a dispatcher (the
   `RequestDispatcher` trait, or one of its context-carrying, suspendable or
   type-erased variants) and writing its `HttpResponse`.
+- Streamed request bodies (`dispatch_streamed.mojo`): a
+  `StreamedRequestDispatcher` is called with the request head as soon as it
+  is parsed, and pulls the body through a `RequestBodyReader`
+  (`request_body.mojo`) one buffer at a time; the server reads the socket
+  only when the handler pulls. `max_body_bytes` does not apply to these
+  bodies. Drive it with `serve_one_iteration_streamed`.
+- Two answers of a streamed handler that go beyond a buffered body:
+  - A body read from a file (`file_body.mojo`): `FileBody.open(path)`, then
+    `answer(req, etag, content_type)` makes the head from the request's
+    `Range` and `If-Range`: 200 with the whole file, 206 with one range
+    (`bytes=<first>-<last>`, `bytes=<first>-` or `bytes=-<count>`), or 416
+    for a range with no byte in the file. The handler returns that head and
+    hands the body over from `take_file_body`; the server sends the file a
+    piece at a time (at most `FILE_BODY_CHUNK_BYTES`) as the socket takes
+    it, and sends none to a HEAD request.
+  - A connection upgrade (`upgrade.mojo`): a `101` to a request that offers
+    an upgrade (an `Upgrade` header on HTTP/1.1) is sent, and the
+    connection is then the handler's: its `upgraded` gets an
+    `UpgradedConnection`, which reads the client's bytes (those sent behind
+    the request head first) and writes back, and closes when dropped. A
+    `101` to a request that offers none, or before the body was read to its
+    end, is answered 500.
+- `UnixSocketHttpServer` (`unix_listener.mojo`): an `HttpServer` that
+  listens on an AF_UNIX socket path; every serve loop runs on it.
+- Connection limits (`conn_limits.mojo`): `HttpServerConfig.limits`, a
+  `ConnectionLimits`, caps the connections open at once (at the cap the
+  server stops accepting and the kernel queues the rest), the answers one
+  HTTP/1.1 connection may have (it closes after the last, which says
+  `Connection: close` unless it is the fixed canned answer), and the time
+  a request head, a TLS handshake, a stalled read or a stalled write may
+  take; each serve iteration cuts what ran past its limit, without an
+  answer. No time limit runs while a suspended handler holds a request,
+  and a connection handed to a handler after `101` has left the server,
+  its limits and its drain with it.
+  `HttpServer`'s `C: Clock` parameter is where it reads the time: a test
+  hands in a `ManualClock` and moves it. `begin_drain()` stops accepting,
+  closes idle connections, gives busy ones their last answer, tells HTTP/2
+  clients GOAWAY and closes them, and cuts what is left at
+  `drain_timeout_ns`; serve until `is_drained()`.
+- HTTP/1.1 and HTTP/2 on one plaintext port: with
+  `HttpServerConfig.h2_prior_knowledge`, a connection whose first bytes are
+  the HTTP/2 client preface is served as h2 (its requests go to the router
+  and the gRPC service), any other as HTTP/1.1. The `serve_one_iteration`,
+  `serve_one_iteration_dispatch` and `serve_one_iteration_dispatch_chained`
+  loops serve it; the suspendable, erased and streamed loops serve
+  HTTP/1.1 only. The `(config, router, *, grpc, clock, tls_config)`
+  constructor serves a gRPC service on a plaintext port.
 - `http_server.routing`: `Router` maps a method and a path pattern
   (`/users/:id` binds `id`; a trailing `/*` matches any suffix) to a handler
   id, tells a wrong method (405, with the path's methods for its `Allow`
@@ -28,8 +75,9 @@ HTTP/2 and TLS. The pieces:
   driver that runs one router on a platform's runtime (one conformer today,
   `GcpServerlessEntry`, for Google Cloud Run), and `parse_serve_port`.
 
-It does not authenticate requests, serve static files or compress
-responses.
+It does not authenticate requests, map request paths to files (a handler
+opens the `FileBody` it answers with) or compress responses, and it serves
+TLS on TCP only.
 
 ## Examples
 
@@ -92,6 +140,290 @@ assert_false(Bool(cors.before(get, ctx)))  # not a preflight: the handler runs
 var response = HttpResponse(status=Int32(200))
 cors.after(get, response, ctx)
 assert_equal(response.headers["access-control-allow-origin"], "*")
+```
+
+A handler that pulls each request body in pieces, on a server listening on
+a Unix socket path. The body is five times `max_body_bytes`, which caps
+only the buffered rounds:
+
+```mojo module
+from std.os import chdir, remove, rmdir
+from std.tempfile import mkdtemp
+from std.testing import assert_equal, assert_true
+
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.reactor.socket_io import try_io_read, try_io_write
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
+from async_rt.runtime.unix_stream import UnixStream
+from http_core.codec.types import HttpRequest, HttpResponse
+from http_server.dispatch_streamed import (
+    StreamedRequestDispatcher,
+    serve_one_iteration_streamed,
+)
+from http_server.request_body import RequestBodyReader
+from http_server.routing import Router
+from http_server.server import HttpServerConfig
+from http_server.unix_listener import UnixSocketHttpServer
+
+
+struct CountUpload(StreamedRequestDispatcher):
+    """Reads each body through one 1 KiB buffer; answers with its size."""
+
+    var pieces: Int
+
+    def __init__(out self):
+        self.pieces = 0
+
+    def dispatch_streamed[
+        RT: Runtime
+    ](
+        mut self,
+        mut reactor: Reactor[RT.Sink],
+        var req: HttpRequest,
+        mut body: RequestBodyReader,
+    ) raises -> HttpResponse:
+        # The head is here before any body byte: refuse from it, or go on.
+        var buf = List[UInt8](length=1024, fill=0)
+        var total = 0
+        while True:
+            var n = body.read(Span(buf))  # the next piece; 0 at the end
+            if n == 0:
+                break
+            self.pieces += 1
+            total += n
+        return HttpResponse.ok(String(total))
+
+
+def main() raises:
+    # A short relative path: an AF_UNIX address holds at most 107 bytes.
+    var scratch = mkdtemp()
+    chdir(scratch)
+    var config = HttpServerConfig.default_ephemeral()
+    config.max_body_bytes = 1000
+    var unix = UnixSocketHttpServer.bind("upload.sock", config, Router())
+    assert_equal(unix.path(), "upload.sock")
+    var client = UnixStream.connect("upload.sock")
+
+    var request = String(
+        "PUT /blob HTTP/1.1\r\nHost: local\r\nContent-Length: 5000\r\n\r\n"
+    )
+    var wire = List[UInt8](request.as_bytes())
+    wire.extend(List[UInt8](length=5000, fill=UInt8(ord("x"))))
+    var sent = try_io_write(client.fd(), Span(wire))
+    assert_equal(Int(sent.value()), len(wire))
+
+    var handler = CountUpload()
+    var answer = String()
+    var buf = List[UInt8](length=4096, fill=0)
+    for _ in range(200):  # one poll of the server's reactor at a time
+        if answer.endswith("5000"):
+            break
+        _ = serve_one_iteration_streamed[
+            CountUpload, BlockingRuntime[NoopSink]
+        ](
+            unix.server(),
+            handler,
+            timeout_us=Int32(20_000),
+            body_idle_timeout_ms=1000,
+        )
+        var got = try_io_read(client.fd(), Span(buf))
+        if got.is_ready():
+            for i in range(Int(got.value())):
+                answer += chr(Int(buf[i]))
+    assert_true(answer.startswith("HTTP/1.1 200 OK\r\n"))
+    assert_true(answer.endswith("\r\n\r\n5000"))
+    assert_true(handler.pieces >= 5)  # 5,000 bytes through a 1,024-byte buffer
+    _ = client^
+    _ = unix^
+    remove("upload.sock")  # the socket file stays until its owner removes it
+    rmdir(scratch)
+```
+
+Limits on what one client may hold open, HTTP/1.1 and HTTP/2 on one port,
+and a drain, on a server that reads the time from a clock the example moves:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo
+from clock import ManualClock
+from http_core.transport.grpc_emit import NoopGrpcDispatch
+from http_server.conn_limits import ConnectionLimits
+from http_server.routing import Router
+from http_server.server import HttpServer, HttpServerConfig
+
+comptime SECOND: UInt64 = 1_000_000_000
+
+var config = HttpServerConfig.default_ephemeral()
+config.h2_prior_knowledge = True  # an HTTP/2 preface is served as h2
+config.limits.max_connections = 256  # the 257th waits in the kernel's queue
+config.limits.max_requests = 100  # the 100th answer says Connection: close
+config.limits.header_timeout_ns = 10 * SECOND
+config.limits.handshake_timeout_ns = 10 * SECOND
+config.limits.read_timeout_ns = 30 * SECOND
+config.limits.write_timeout_ns = 10 * SECOND
+config.limits.drain_timeout_ns = 10 * SECOND
+assert_equal(ConnectionLimits.none().max_connections, 0)  # 0: no limit
+
+var clock = ManualClock()
+var server = HttpServer[NoopGrpcDispatch, ManualClock](
+    config=config, router=Router(), grpc=NoopGrpcDispatch(), clock=clock.copy()
+)
+assert_false(server.is_drained())  # no drain has begun
+_ = server.serve_one_iteration(Int32(1_000))
+clock.advance_ns(60 * SECOND)  # every limit runs on this clock
+server.begin_drain()  # accept nothing more; end what is open
+_ = server.serve_one_iteration(Int32(1_000))
+assert_true(server.is_drained())  # nothing was open
+```
+
+A handler that answers a range of a file, and takes over a connection
+after `101`, on a server listening on a Unix socket path:
+
+```mojo module
+from std.os import chdir, remove, rmdir
+from std.pathlib import Path
+from std.tempfile import mkdtemp
+from std.testing import assert_equal, assert_true
+
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.reactor.socket_io import try_io_read, try_io_write
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
+from async_rt.runtime.unix_stream import UnixStream
+from http_core.codec.types import HttpRequest, HttpResponse
+from http_server.dispatch_streamed import (
+    StreamedRequestDispatcher,
+    serve_one_iteration_streamed,
+)
+from http_server.file_body import FILE_BODY_CHUNK_BYTES, FileBody
+from http_server.request_body import RequestBodyReader
+from http_server.routing import Router
+from http_server.server import HttpServerConfig
+from http_server.unix_listener import UnixSocketHttpServer
+from http_server.upgrade import UpgradedConnection
+
+
+struct Archive(StreamedRequestDispatcher):
+    """Answers `/archive` from a file, a range of it when asked, and hands
+    `/live` over to its own protocol after `101`."""
+
+    var path: String
+    var body: Optional[FileBody]
+    var live: Optional[UpgradedConnection]
+
+    def __init__(out self, path: String):
+        self.path = path
+        self.body = None
+        self.live = None
+
+    def dispatch_streamed[
+        RT: Runtime
+    ](
+        mut self,
+        mut reactor: Reactor[RT.Sink],
+        var req: HttpRequest,
+        mut body: RequestBodyReader,
+    ) raises -> HttpResponse:
+        if req.path == "/live":
+            var switching = HttpResponse(status=Int32(101))
+            switching.headers["upgrade"] = "demo"
+            switching.headers["connection"] = "Upgrade"
+            return switching^
+        var file = FileBody.open(self.path)
+        var head = file.answer(
+            req, etag='"v1"', content_type="application/octet-stream"
+        )
+        # The head promises `remaining()` of the file's `size()` bytes.
+        assert_true(file.remaining() <= file.size())
+        self.body = file^  # the server takes it next, from take_file_body
+        return head^
+
+    def take_file_body(mut self) -> Optional[FileBody]:
+        var out = Optional[FileBody]()
+        swap(out, self.body)
+        return out^
+
+    def upgraded(mut self, var conn: UpgradedConnection) raises:
+        self.live = conn^  # ours now; dropping it closes it
+
+
+def serve_until(
+    mut unix: UnixSocketHttpServer,
+    mut handler: Archive,
+    client: UnixStream,
+    mut answer: String,
+    end: String,
+) raises:
+    var buf = List[UInt8](length=4096, fill=0)
+    for _ in range(200):  # one poll of the server's reactor at a time
+        if answer.endswith(end):
+            return
+        _ = serve_one_iteration_streamed[
+            Archive, BlockingRuntime[NoopSink]
+        ](
+            unix.server(),
+            handler,
+            timeout_us=Int32(20_000),
+            body_idle_timeout_ms=1000,
+        )
+        var got = try_io_read(client.fd(), Span(buf))
+        if got.is_ready():
+            for i in range(Int(got.value())):
+                answer += chr(Int(buf[i]))
+
+
+def main() raises:
+    var scratch = mkdtemp()
+    chdir(scratch)  # a short socket path: an AF_UNIX address holds 107 bytes
+    Path("archive.bin").write_text("0123456789")
+    var unix = UnixSocketHttpServer.bind(
+        "archive.sock", HttpServerConfig.default_ephemeral(), Router()
+    )
+    var client = UnixStream.connect("archive.sock")
+    var handler = Archive("archive.bin")
+
+    # A range of the file: 206 with exactly the asked bytes.
+    var ask = String(
+        "GET /archive HTTP/1.1\r\nHost: local\r\nRange: bytes=2-5\r\n\r\n"
+    )
+    _ = try_io_write(client.fd(), ask.as_bytes())
+    var answer = String()
+    serve_until(unix, handler, client, answer, "2345")
+    assert_true(answer.startswith("HTTP/1.1 206 Partial Content\r\n"))
+    assert_true(answer.find("content-range: bytes 2-5/10\r\n") > 0)
+    assert_true(FILE_BODY_CHUNK_BYTES >= 4)  # larger files go out in pieces
+
+    # An upgrade: the bytes behind the head are the new protocol's first.
+    var offer = String(
+        "GET /live HTTP/1.1\r\nHost: local\r\nUpgrade: demo\r\n"
+        "Connection: Upgrade\r\n\r\nhello"
+    )
+    _ = try_io_write(client.fd(), offer.as_bytes())
+    var switched = String()
+    serve_until(unix, handler, client, switched, "Upgrade\r\n\r\n")
+    assert_true(switched.startswith("HTTP/1.1 101 Switching Protocols\r\n"))
+    var conn = handler.live.take()  # the server no longer reads it
+    assert_equal(unix.server().live_conn_count(), 0)
+    assert_true(conn.fd() >= 0)  # to register with the handler's own reactor
+    var buf = List[UInt8](length=16, fill=0)
+    var n = conn.read(Span(buf), 1000)  # waits at most 1,000 ms
+    var first = String()
+    for i in range(n):
+        first += chr(Int(buf[i]))
+    assert_equal(first, "hello")
+    var reply = String("bye")
+    assert_equal(conn.write(reply.as_bytes()), 3)
+    var back = List[UInt8](length=16, fill=0)
+    var m = try_io_read(client.fd(), Span(back))
+    assert_equal(Int(m.value()), 3)
+    _ = conn^  # closes the connection
+    _ = client^
+    _ = unix^
+    remove("archive.sock")
+    remove("archive.bin")
+    rmdir(scratch)
 ```
 
 The listen port from a port flag's value:

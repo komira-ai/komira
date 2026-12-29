@@ -1,4 +1,4 @@
--- The Iceberg tables komira's write sink wrote (iceberg_write_runner/main.mojo
+-- The Iceberg tables komira's write sink wrote (iceberg_readback_tables.mojo
 -- says which, and by which ids), read back by the pinned DuckDB's iceberg
 -- extension. Each table is the directory `db/<table>`, scanned at its
 -- `metadata/v3.metadata.json` by `iceberg_scan('db/<table>', version = '3',

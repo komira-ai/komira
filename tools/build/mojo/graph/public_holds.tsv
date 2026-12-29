@@ -1,0 +1,4 @@
+# The holds of the graph snapshot's public boundary check (`public` in BUCK; the format is that of
+# tests/public_boundary_holds.tsv). A row holds what the tree's ledger holds of the same source and
+# reaches the snapshot through a symbol or a line of its .kgfi object; any other finding fails the build.
+date	graph/src/eval/eval/tests/files/src/eval/tests/test_row_projection_math_extract_kerneldirect.mojo.kgfi	2	a calendar day the ISO-week extraction test pins (test data; held for its source in tests/public_boundary_holds.tsv)

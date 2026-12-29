@@ -1,0 +1,14 @@
+[
+ "komira//src/agg:agg",
+ "komira//src/async_rt:komira_async_native",
+ "komira//src/async_rt:komira_async_posix",
+ "komira//src/atomic_alias:lib",
+ "komira//src/awslc:awslc_native",
+ "komira//src/awslc:awslc_native_archive",
+ "komira//src/compression:syslib_bzip2",
+ "komira//src/so:libkomira",
+ "komira//src/so:libkomira_x86_64_v2",
+ "komira//src/so:libkomira_x86_64_v3",
+ "komira//src/tests/conformance/komira_http_conformance:komira_http_conformance",
+ "komira//src/udf_python:komira_udf_python"
+]

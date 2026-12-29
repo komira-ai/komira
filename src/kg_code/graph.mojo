@@ -2,7 +2,7 @@
 record batches.
 
 A node is a build target, a source file, a Markdown document or a declared
-symbol. An edge is a directed, typed relation between two nodes. A
+symbol (of a Mojo library or of a Starlark `.bzl` file). An edge is a directed, typed relation between two nodes. A
 `CodeGraph` holds each node once (by id) and each edge once (by source,
 kind and destination), nodes sorted by id and edges by (source, kind,
 destination), comparing bytes. As the deriver keeps every edge and refuses
@@ -21,17 +21,25 @@ from byte_buffer.heap_region import HeapRegion
 
 # Node kinds.
 comptime NODE_TARGET = "target"
-"""A build target (a library, a binary or a test)."""
+"""A build target (a library, a binary or a test, or any target a BUCK or
+RULES file defines)."""
 comptime NODE_FILE = "file"
-"""A source file a target lists."""
+"""A source file a target lists, a BUCK, RULES or `.bzl` file, or a `.bzl`
+file one of them loads."""
 comptime NODE_DOC = "doc"
 """A Markdown document."""
 comptime NODE_STRUCT = "struct"
 comptime NODE_TRAIT = "trait"
 comptime NODE_FUNCTION = "function"
-"""A module-level function (its overloads are one node)."""
+"""A module-level function (its overloads are one node), or a private
+(`_`-named) `def` of a `.bzl` file."""
+comptime NODE_MACRO = "macro"
+"""A public `def` of a `.bzl` file, which a BUCK or RULES file can load and
+call."""
 comptime NODE_METHOD = "method"
 """A function of a struct or trait (its overloads are one node)."""
+comptime NODE_RULE = "rule"
+"""A rule a `.bzl` file defines (`<name> = rule(...)`)."""
 comptime NODE_ALIAS = "alias"
 """A module-level `comptime` declaration."""
 
@@ -42,11 +50,19 @@ comptime EDGE_SRCS = "srcs"
 """target -> file it lists in `srcs`."""
 comptime EDGE_TESTS = "tests"
 """library -> its welded test file (`test_srcs`), and library -> a test
-target that lists it in `deps`."""
+target that lists it in `deps`. A target of a BUCK or RULES file -> each
+file it lists in `test_srcs`."""
 comptime EDGE_IMPORTS = "imports"
 """file -> library target whose package the file imports."""
+comptime EDGE_LOADS = "loads"
+"""Starlark file -> `.bzl` file it loads, and -> each symbol it loads that
+the graph holds."""
 comptime EDGE_DECLARES = "declares"
-"""file -> symbol declared in it; struct or trait -> its method."""
+"""file -> symbol declared in it (a BUCK or RULES file -> each target it
+defines); struct or trait -> its method."""
+comptime EDGE_CALLS = "calls"
+"""target of a BUCK or RULES file -> the macro or rule it is a call of,
+when the file loads it and the graph holds it."""
 comptime EDGE_CONFORMS = "conforms"
 """struct or trait -> trait it conforms to or refines."""
 comptime EDGE_GOVERNS = "governs"
@@ -58,8 +74,9 @@ struct KgNode(Copyable, Movable):
     """One node.
 
     `id` is unique in a graph: a target's label, a file's label
-    (`cell//path`), a document's path, or a symbol's dotted path from its
-    package (`pkg.module.Name`, `pkg.module.Struct.method`). `path` is the
+    (`cell//path`), a document's path, a symbol's dotted path from its
+    package (`pkg.module.Name`, `pkg.module.Struct.method`), or a `.bzl`
+    symbol's file label and name (`cell//path/defs.bzl%name`). `path` is the
     file the node lives in, relative to its cell (a target's package
     directory). `line` is 1-based, 0 when unknown. `text` is what full-text
     search reads: a symbol's signature and summary, a target's rule kind and

@@ -1,0 +1,2 @@
+rows	n	distinct_n	lo	hi	total	mean
+6	5	4	10	51	131	26.2

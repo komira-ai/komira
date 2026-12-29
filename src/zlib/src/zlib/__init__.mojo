@@ -18,6 +18,10 @@
 # libz is already the reference it would be measured against.
 #
 # Public symbols (stable surface for `parquet`'s compression codec):
+#   * `ZlibInflater(window_bits=ZLIB_WINDOW_BITS_AUTO)`, the streaming
+#     inflate (`zlib_stream.mojo`): `inflate(dst, src) -> ZlibInflateStep`
+#     decodes the next piece of a stream into a destination the caller
+#     chose, and `finish()` refuses a truncated stream
 #   * `zlib_inflate_into(dst, src, window_bits=ZLIB_WINDOW_BITS_AUTO) -> Int`
 #   * `zlib_inflate_once(dst, src, window_bits) -> ZlibInflateOutcome` (one
 #     `inflate` call, its return code and counts handed back unjudged)
@@ -38,7 +42,8 @@
 #     15 + 32 = 47   : zlib + gzip auto-detect (inflate only; load-bearing
 #                      for Parquet interop where writers disagree on framing)
 #
-# See `zlib_ffi.mojo` for the FFI implementation.
+# See `zlib_ffi.mojo` for the FFI implementation and `zlib_stream.mojo` for
+# the streaming inflate.
 # =============================================================================
 
 from .zlib_ffi import (
@@ -55,4 +60,8 @@ from .zlib_ffi import (
     zlib_inflate_once,
     zlib_skip_stream,
     ZlibInflateOutcome,
+)
+from .zlib_stream import (
+    ZlibInflateStep,
+    ZlibInflater,
 )

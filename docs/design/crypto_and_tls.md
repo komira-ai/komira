@@ -2,7 +2,7 @@
 
 ## What is it for, and what is out of scope?
 
-Connectors and servers need hashes, message authentication codes, key derivation, authenticated encryption, signatures and key agreement. `crypto` provides them as Mojo functions and types over AWS-LC's `libcrypto`, which the build compiles from source as the static library `//third_party/aws-lc:crypto`. It is not a Mojo implementation of the algorithms. Twelve `internal/asm/*_ffi.mojo` files and `internal/asm/sha256_compress.mojo` call AWS-LC through `external_call`, and the public modules wrap those calls in APIs that take `Span` and `Array` values. Mojo code in the package covers hex, the PBKDF2 iteration loop, constant-time comparison, RFC 6979 nonce derivation for ECDSA, ASN.1 and X.509 parsing, and certificate chain validation.
+Connectors and servers need hashes, message authentication codes, key derivation, authenticated encryption, signatures and key agreement. `crypto` provides them as Mojo functions and types over AWS-LC's `libcrypto`, which the build compiles from source as the static library `//third_party/aws-lc:crypto`, and Argon2id over libsodium's Argon2 (`:sodium_native` of `src/crypto/BUCK`). It is not a Mojo implementation of the algorithms. The `internal/asm/*_ffi.mojo` files and `internal/asm/sha256_compress.mojo` call AWS-LC, and `internal/asm/argon2id_ffi.mojo` libsodium, through `external_call`, and the public modules wrap those calls in APIs that take `Span` and `Array` values. Mojo code in the package covers hex, the PBKDF2 iteration loop, constant-time comparison, RFC 6979 nonce derivation for ECDSA, ASN.1 and X.509 parsing, and certificate chain validation. Certificates are issued by AWS-LC's own X.509 code, not Mojo's: `crypto.cert` parses and builds PKCS#10 requests, holds P-256 keys in PKCS#8 and SEC1, and signs certificates through `pki_ffi.mojo`, `csr_ffi.mojo` and `cert_sign_ffi.mojo`.
 
 `crypto` (`src/crypto`) holds the primitives, hex encoding, and the certificate code under `cert/`. Besides the standard library it imports `encoding` (base64, base64url and base32), and its `mojo_library` lists two dependencies, `encoding` and AWS-LC.
 
@@ -29,9 +29,10 @@ The table lists each family and the AWS-LC functions behind it.
 
 | Family | Public names | Backend |
 |---|---|---|
-| Hashes | `Sha256`, `Sha384`, `Sha512` (streaming), `sha256`, `sha256_string`, `Sha1`, `sha1`, `blake2b_256` | `EVP_Digest*`, `SHA256`, `SHA1`, `BLAKE2B256` |
+| Hashes | `Sha256`, `Sha384`, `Sha512` (streaming), `sha256`, `sha256_string`, `Sha1`, `sha1`, `Md5`, `blake2b_256` | `EVP_Digest*`, `SHA256`, `SHA1`, `BLAKE2B256` |
 | HMAC | `hmac_sha256`, `hmac_sha256_string`, `Hmac[H]` | `HMAC`, `HMAC_CTX_*` |
 | Key derivation | `Hkdf[H]`, `pbkdf2_hmac_sha256_32`, `pbkdf2_hmac_sha256` | `HKDF_extract`, `HKDF_expand`; PBKDF2 is a Mojo loop over `hmac_sha256` |
+| Password hashing | `argon2id` | libsodium 1.0.20's `argon2_ctx` (Argon2id, version 0x13), through `komira_crypto_argon2id` (`native/komira_crypto_argon2id.c`) |
 | AEAD | `AesGcm128`, `AesGcm256`, `ChaCha20Poly1305` | `EVP_AEAD_CTX_*` |
 | Signatures | `ed25519_*`, `ecdsa_p256_*`, `ecdsa_p384_*`, `rsa_sha256_sign`, `rsa_pkcs1_sha256_verify`, `rsa_pss_verify` | `ED25519_*`, `EC_KEY`, `ECDSA_*`, `EVP_DigestSign`, `RSA_verify`, `RSA_verify_pss_mgf1` |
 | Key agreement | `x25519`, `x25519_base_mult`, `x25519_4way`, `p256_ecdh` | `X25519`; `EC_POINT_oct2point`, `EC_POINT_mul` |
@@ -44,7 +45,7 @@ The package root `__init__.mojo` re-exports most names, but not the ECDSA P-256 
 
 ### How do the wrappers reach AWS-LC?
 
-Every AWS-LC call site in `crypto` is in `internal/asm/`. Outside that directory, the library's only `external_call` sites are the libc calls in `zeroize.mojo`. Each wrapper file binds one AWS-LC area: `sha256_ffi.mojo` the digests, `hmac_ffi.mojo` HMAC, `hkdf_ffi.mojo` HKDF, `aes_gcm_ffi.mojo` and `chacha20_poly1305_ffi.mojo` the AEADs, `ed25519_ffi.mojo`, `p256_ffi.mojo`, `p384_ffi.mojo`, `rsa_ffi.mojo` and `rsa_sign_ffi.mojo` the signatures, `x25519_ffi.mojo` key agreement and `rng_ffi.mojo` randomness. `sha256_compress.mojo` binds AWS-LC's SHA-256 block bodies as `sha256_compress_blocks`, through `komira_crypto_sha256_block_data_order` (`native/komira_crypto_sha256_hw.c`), which runs `sha256_block_data_order_hw` when CPUID reports the x86-64 SHA extensions and the portable `sha256_block_data_order_nohw` otherwise; `sha256_compress_blocks_portable` always runs the portable body. AWS-LC's assembly declares those functions hidden, so the package exports these wrappers instead. `internal/asm/__init__.mojo` re-exports `sha256_compress_blocks` and nothing calls it. Every AWS-LC symbol carries the prefix `komira_awslc_` (`external_call["komira_awslc_SHA256", ...]`), so a process can hold this AWS-LC beside another `libcrypto` (see [the symbol prefixing](../../tools/build/native/README.md)).
+Every AWS-LC call site in `crypto` is in `internal/asm/`. Outside that directory, the library's only `external_call` sites are the libc calls in `zeroize.mojo`. Each wrapper file binds one AWS-LC area: `sha256_ffi.mojo` the digests, `hmac_ffi.mojo` HMAC, `hkdf_ffi.mojo` HKDF, `aes_gcm_ffi.mojo` and `chacha20_poly1305_ffi.mojo` the AEADs, `ed25519_ffi.mojo`, `p256_ffi.mojo`, `p384_ffi.mojo`, `rsa_ffi.mojo` and `rsa_sign_ffi.mojo` the signatures, `x25519_ffi.mojo` key agreement, `rng_ffi.mojo` randomness, and `pki_ffi.mojo` (P-256 keys and the owners of AWS-LC objects), `csr_ffi.mojo` (PKCS#10 requests) and `cert_sign_ffi.mojo` (X.509 certificates) certificate issuing. `argon2id_ffi.mojo` is the one call that is not AWS-LC's: libsodium's `argon2_ctx`, through the entry `komira_crypto_argon2id` of `native/komira_crypto_argon2id.c`, which is compiled into the same archive as libsodium's Argon2 (`libkomira_sodium.a`, every symbol renamed `komira_sodium_`). `sha256_compress.mojo` binds AWS-LC's SHA-256 block bodies as `sha256_compress_blocks`, through `komira_crypto_sha256_block_data_order` (`native/komira_crypto_sha256_hw.c`), which runs `sha256_block_data_order_hw` when CPUID reports the x86-64 SHA extensions and the portable `sha256_block_data_order_nohw` otherwise; `sha256_compress_blocks_portable` always runs the portable body. AWS-LC's assembly declares those functions hidden, so the package exports these wrappers instead. `internal/asm/__init__.mojo` re-exports `sha256_compress_blocks` and nothing calls it. Every AWS-LC symbol carries the prefix `komira_awslc_` (`external_call["komira_awslc_SHA256", ...]`), so a process can hold this AWS-LC beside another `libcrypto` (see [the symbol prefixing](../../tools/build/native/README.md)).
 
 `crypto` lists `//third_party/aws-lc:crypto` in its `deps`. A `mojo_library` passes its C and C++ deps on to its consumers and to its own tests (see [the Mojo rules](../../tools/build/mojo/README.md)), so every binary or test with `crypto` in its closure links AWS-LC statically and names nothing itself.
 
@@ -54,7 +55,7 @@ Every AWS-LC call site in `crypto` is in `internal/asm/`. Outside that directory
 
 `Hmac[H: Hash]` (`hmac_streaming.mojo`) and `Hkdf[H: Hash]` (`hkdf.mojo`) are generic over the hash type, but the AWS-LC digest they use comes from `H.OUTPUT_SIZE`: 32 selects SHA-256, 48 SHA-384 and 64 SHA-512. A `comptime assert` rejects any other size. `Hkdf` has `extract` and `expand` (RFC 5869) and the TLS 1.3 helpers `hkdf_expand_label` and `derive_secret`. `derive_secret` is the one place either type uses `H`'s own implementation: it hashes the transcript with `H`'s `update` and `finalize_into` before the expand step.
 
-`Sha1` and `sha1` produce SHA-1 over AWS-LC, and `Sha1` is deliberately not a `Hash` conformer. `blake2b_256` is a one-shot BLAKE2b-256. The one-shot `sha256` and `hmac_sha256` functions call AWS-LC's one-shot `SHA256` and `HMAC`.
+`Sha1` and `sha1` produce SHA-1 over AWS-LC, and `Sha1` is deliberately not a `Hash` conformer. `Md5` is streaming MD5 over AWS-LC's `EVP_md5`, a checksum S3 demands (Content-MD5 and the single-part ETag), and is not a `Hash` conformer either. `blake2b_256` is a one-shot BLAKE2b-256. The one-shot `sha256` and `hmac_sha256` functions call AWS-LC's one-shot `SHA256` and `HMAC`.
 
 ### How do the AEAD types seal and open?
 
@@ -126,6 +127,8 @@ Between phases 1 and 2 the leaf is checked: a key usage, if present, must allow 
 
 **Revisit if.** A protocol this repository implements requires HMAC-SHA-1.
 
+`Md5` follows the same decision: MD5 is a checksum S3 demands, not a security primitive, and outside `Hash` nothing can build an HMAC, HKDF, signature or transcript over it. The same `comptime assert`s would reject a 16-byte output.
+
 ## What must always hold?
 
 - **In `crypto`, AWS-LC is called only from `internal/asm/`.** Outside that directory, the library's only `external_call` sites are the libc calls in `zeroize.mojo`, and no function signature outside `internal/asm/` names a pointer type; see [the pointer rule](mojo_safety_and_idioms.md#why-must-a-raw-pointer-stay-inside-one-module). Not enforced by any check in this library's build.
@@ -143,7 +146,7 @@ Between phases 1 and 2 the leaf is checked: a key usage, if present, must allow 
 | File | Holds | Key types and functions |
 |---|---|---|
 | `src/crypto/src/crypto/traits.mojo` | the `Hash`, `Aead` and `KeySchedule` traits | `Hash`, `Aead`, `KeySchedule` |
-| `src/crypto/src/crypto/hash.mojo` | streaming SHA-2 and SHA-1, one-shot SHA-1 and BLAKE2b-256 | `Sha256`, `Sha384`, `Sha512`, `Sha1`, `sha1`, `blake2b_256` |
+| `src/crypto/src/crypto/hash.mojo` | streaming SHA-2, SHA-1 and MD5, one-shot SHA-1 and BLAKE2b-256 | `Sha256`, `Sha384`, `Sha512`, `Sha1`, `sha1`, `Md5`, `blake2b_256` |
 | `src/crypto/src/crypto/sha256.mojo`, `hmac.mojo`, `hmac_streaming.mojo`, `hkdf.mojo`, `pbkdf2.mojo` | one-shot SHA-256 and HMAC, generic HMAC and HKDF, PBKDF2 | `sha256`, `hmac_sha256`, `constant_time_eq_32`, `Hmac`, `Hkdf`, `pbkdf2_hmac_sha256_32` |
 | `src/crypto/src/crypto/aes_gcm.mojo`, `chacha20_poly1305.mojo`, `aead.mojo` | the AEAD conformers and a variable-length constant-time compare | `AesGcm128`, `AesGcm256`, `ChaCha20Poly1305`, `constant_time_eq_n` |
 | `src/crypto/src/crypto/ed25519.mojo`, `ecdsa_p256.mojo`, `ecdsa_p384.mojo`, `rsa.mojo`, `rsa_pss.mojo` | signatures | `ed25519_sign`, `ecdsa_p256_sign_deterministic`, `rsa_sha256_sign`, `rsa_pss_verify` |
@@ -154,6 +157,7 @@ Between phases 1 and 2 the leaf is checked: a key usage, if present, must allow 
 | `src/crypto/src/crypto/internal/asm/` | the AWS-LC bindings | `Sha2Hasher`, `HmacFfiCtx`, `rand_bytes_ffi`, `p256_sign_with_nonce`, `x25519_scalarmult` |
 | `src/crypto/src/crypto/cert/` | ASN.1, X.509, host-name matching, roots, chain validation | `x509_parse_certificate`, `match_hostname`, `mozilla_root_store`, `chain_verify` |
 | `src/crypto/BUCK` | the `crypto` library and its gated tests | `mojo_package(path = ".")`, `mojo_adopted_library(name = "crypto")` |
+| `src/crypto/native/komira_crypto_argon2id.c` | the entry to libsodium's Argon2 core, compiled into `libkomira_sodium.a` | `komira_crypto_argon2id` |
 | `src/crypto/native/komira_crypto_sha256_hw.c` | the entries to AWS-LC's SHA-256 block functions | `komira_crypto_sha256_block_data_order` |
 | `src/awslc/BUCK` | AWS-LC as a static archive, every symbol renamed `komira_awslc_X`: the one copy `crypto` and `uuid` link | `native_library(name = "awslc")` |
 
@@ -164,14 +168,16 @@ Entry points:
 
 ## How is it tested?
 
-`crypto` is built with `mojo_package` (`src/crypto/BUCK`): every `tests/test_*.mojo` runs as a build action and the library file exists only once they pass (see [the `mojo_package` rules](../../tools/build/mojo/README.md)), and each test links AWS-LC (`awslc`, the dependency that holds the archive) with the SHA-256 wrapper.
+`crypto` is built with `mojo_package` (`src/crypto/BUCK`): every `tests/test_*.mojo` runs as a build action and the library file exists only once they pass (see [the `mojo_package` rules](../../tools/build/mojo/README.md)), and each test links AWS-LC (`awslc`, the dependency that holds the archive) with the SHA-256 wrapper and libsodium's Argon2 (`libkomira_sodium.a`).
 
 | Test | Covers |
 |---|---|
 | `test_cavp_sha{256,384,512}_{short,long,monte}` | NIST CAVP vectors; the SHA-256 files check both the streaming and one-shot surfaces |
 | `test_sha*_kat`, `test_sha*_smoke`, `test_sha1_kat`, `test_blake2b_256_kat` | digest known answers |
+| `test_md5_kat` | MD5: the RFC 1321 suite, and every way of cutting a message into updates gives the one-update digest |
 | `test_hmac_kat`, `test_hmac_streaming_smoke`, `test_hkdf_*`, `test_wycheproof_hkdf_sha{256,384,512}`, `test_derive_secret` | HMAC and HKDF, including Wycheproof vectors |
 | `test_aes_gcm_kat`, `test_aes_gcm_smoke`, `test_chacha20_poly1305_kat` | AEAD known answers and tamper rejection |
+| `test_argon2id_rfc9106` | Argon2id: the RFC 9106 section 5.3 vector, tags of PHC strings hostkeeper's Rust coordinator wrote (two and four lanes), every input changing the tag, the smallest inputs taken, and each refusal named |
 | `test_ed25519_rfc8032`, `test_ecdsa_p{256,384}_rfc6979`, `test_rsa_pkcs1_verify`, `test_rsa_pss_verify` | signature vectors |
 | `test_x25519_kat`, `test_x25519_iterated`, `test_x25519_small_order`, `test_x25519_4way_oracle` | X25519 |
 | `test_p256_ecdh_kat`, `test_p256_ecdh_refusals` | P-256 ECDH: the 25 NIST CAVP KAS ECC CDH P-256 vectors, RFC 5903 section 8.1 and RFC 8291 appendix A; refused points and keys with their exact messages |

@@ -1,0 +1,15 @@
+a = 1
+b = "two"
+# comment
+c = """
+line one
+line two"""
+d = '''
+x
+'''
+[t]
+e = [
+  1,
+]
+f = """a \
+   b"""

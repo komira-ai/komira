@@ -20,6 +20,13 @@ from sql.sql_ast import (
 from sql.sql_bind_aggregate import (
     _bind_aggregate, _bind_projection,
 )
+from sql.sql_bind_corr_scalar import (
+    bind_correlated_scalar_body, refuse_grouped_correlated_scalar,
+    scalar_body_is_correlated, scalar_outer_of,
+)
+from sql.sql_bind_distinct_on import (
+    _bind_distinct_on, _distinct_on_carry_names,
+)
 from sql.sql_bind_expr import _bind_scalar
 from sql.sql_bind_join import (
     _outer_join_kw, _bind_outer_join, _bind_keyed_join, _bind_semi_anti_join,
@@ -27,33 +34,29 @@ from sql.sql_bind_join import (
 from sql.sql_bind_parquet import (
     collect_parquet_facts, SqlParquetFooters,
 )
+from sql.sql_bind_pivot import bind_pivot
+from sql.sql_bind_qualify import QUALIFY_NEEDS_A_WINDOW
 from sql.sql_bind_scope import (
     CteScope, _relation_scan, _build_bind_scope, _dedupe_join_right,
     _result_display_names, _result_rename_exprs, _visible_qualifiers,
 )
+from sql.sql_bind_set_op import _bind_select_with_union
 from sql.sql_bind_subquery import (
     _bind_scalar_subquery_body, _bind_correlated_subquery_body,
     _corr_outer_of, _not_in_lhs_is_null_free, _in_lhs_output_name,
 )
-from sql.sql_bind_distinct_on import (
-    _bind_distinct_on, _distinct_on_carry_names,
-)
-from sql.sql_bind_qualify import QUALIFY_NEEDS_A_WINDOW
-from sql.sql_bind_corr_scalar import (
-    bind_correlated_scalar_body, refuse_grouped_correlated_scalar,
-    scalar_body_is_correlated, scalar_outer_of,
-)
-from sql.sql_bind_set_op import _bind_select_with_union
-from sql.sql_bind_pivot import bind_pivot
 from sql.sql_bind_unnest import (
     UNNEST_BESIDE_AGGREGATE, UNNEST_ORDER_EXPRESSION, _bind_unnest_projection,
-    _has_unnest,
+    _has_list_unnest,
 )
 from sql.sql_bind_window_order import (
     _has_window, _bind_window_projection, _order_key_name, _OK_COLUMN, _OK_OUTPUT,
     _classify_order_keys, _order_output_column, _bind_order, _refuse_misplaced_windows,
 )
+from sql.sql_bind_window_group import _bind_grouped_windows
 from sql.sql_catalog import SqlCatalog
+from sql.sql_window_keys import _select_is_grouped
+from csv.csv_write_dialect import CsvWriteDialect
 from sql.sql_copy_partition import partition_columns_of
 
 
@@ -80,6 +83,8 @@ struct BoundStatement(Movable):
                       names, in its order and spelled as the result spells
                       them (`partition_columns_of`); empty for a COPY to one
                       file and every other kind.
+        csv         - the CSV options of a STMT_COPY to CSV
+                      (`CsvWriteDialect`; DuckDB's defaults otherwise).
 
     Move-only (it holds a move-only `LogicalPlan`)."""
 
@@ -90,6 +95,7 @@ struct BoundStatement(Movable):
     var codec: UInt8
     var register_as: String
     var partition_by: List[String]
+    var csv: CsvWriteDialect
 
     def __init__(
         out self,
@@ -100,6 +106,7 @@ struct BoundStatement(Movable):
         codec: UInt8,
         register_as: String,
         var partition_by: List[String] = List[String](),
+        var csv: CsvWriteDialect = CsvWriteDialect(),
     ):
         self.kind = kind
         self._plan = Optional[LogicalPlan](plan^)
@@ -108,6 +115,7 @@ struct BoundStatement(Movable):
         self.codec = codec
         self.register_as = register_as
         self.partition_by = partition_by^
+        self.csv = csv^
 
     def take_plan(mut self) -> LogicalPlan:
         """Move the source/query `LogicalPlan` out (leaving `_plan` empty)."""
@@ -120,7 +128,7 @@ def bind_statement[P: SqlParquetFooters](
     """Bind a parsed top-level `SqlStatement` against `catalog` -> a
     `BoundStatement`. The parquet facts the statement needs are read first,
     through `footers` (`collect_parquet_facts`); binding itself opens no
-    parquet file (a `read_csv`, `read_json` or `read_avro` relation reads its
+    parquet file (a `read_csv`, `read_json`, `read_avro` or `read_orc` relation reads its
     file through `sql_tvf_bind` while it binds).
     Every kind binds its query through the same path, so a COPY / CTAS source
     takes the whole SELECT grammar.
@@ -147,6 +155,7 @@ def bind_statement[P: SqlParquetFooters](
         return BoundStatement(
             STMT_COPY, plan^, stmt.dest_path, stmt.fmt, stmt.codec, String(""),
             partition_by^,
+            stmt.csv.copy(),
         )
     if stmt.kind == STMT_CREATE_TABLE_AS:
         if stmt.target_table == "":
@@ -456,7 +465,7 @@ def _bind_select(
             has_agg = True
     var group_present = len(stmt.group_by) > 0
     var has_window = _has_window(stmt)
-    var has_unnest = _has_unnest(stmt)
+    var has_unnest = _has_list_unnest(stmt, schema, scope)
     if stmt.qualify_pred and not has_window:
         raise Error(QUALIFY_NEEDS_A_WINDOW)
 
@@ -507,18 +516,22 @@ def _bind_select(
     elif has_window:
         # Window functions build PARTITION BY node(s) then a Project (which
         # carries ORDER BY keys the list does not produce, as a projection
-        # does). They are refused beside GROUP BY / aggregation in the same
-        # SELECT (a window over an aggregate needs a two-stage plan this
-        # binder does not build).
-        if has_agg or group_present:
-            raise Error(
-                "SQL not supported: a window function combined with GROUP BY /"
-                + " aggregation in the same SELECT"
+        # does). In a SELECT that aggregates they run over the groups: an
+        # aggregate first, then the windows over its output
+        # (`_bind_grouped_windows`).
+        if _select_is_grouped(stmt):
+            plan = _bind_grouped_windows(
+                stmt, schema, scope, plan^, catalog, cte_scope, prebound,
+                order_names, order_carry, order_expr_idx, order_expr_names,
+                result_int_literals=(
+                    (result_names and stmt.union_all_idx < 0) or int32_result_literals
+                ),
             )
-        plan = _bind_window_projection(
-            stmt, schema, scope, plan^, catalog, cte_scope, prebound,
-            order_names, order_carry, order_expr_idx, order_expr_names,
-        )
+        else:
+            plan = _bind_window_projection(
+                stmt, schema, scope, plan^, catalog, cte_scope, prebound,
+                order_names, order_carry, order_expr_idx, order_expr_names,
+            )
     elif has_agg or group_present:
         # A bare integer literal beside an aggregate (`SELECT 1 AS one,
         # count(*) FROM t`) is INT32 on the same terms as in a projection.

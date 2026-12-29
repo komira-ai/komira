@@ -72,18 +72,17 @@ test "only the sql profile has shared files, steps and statement rules, and its 
     }
     const sql = profiles.named("sql").?;
     try t.expectEqualStrings("run_sql.py", sql.shared[0].name);
-    try t.expectEqualStrings(".py", sql.shared[0].ext);
-    try t.expectEqualStrings("python", sql.shared[0].word);
+    try t.expectEqualStrings("../run_sql.py", sql.shared[0].link);
     try t.expectEqualStrings("run_sql.ts", sql.shared[1].name);
-    try t.expectEqualStrings(".ts", sql.shared[1].ext);
-    try t.expectEqualStrings("typescript", sql.shared[1].word);
+    try t.expectEqualStrings("../../../../node/docs/run_sql.ts", sql.shared[1].link);
     const steps = sql.steps.?;
     try t.expectEqual(@as(usize, 5), std.mem.count(u8, steps, "\n"));
     try t.expect(steps[steps.len - 1] == '\n');
     try t.expect(std.mem.indexOf(u8, steps, "\r") == null);
-    // Each shared file's extension is its name's, and no shared name has a `/`.
+    // Each shared file's link ends in its name after a `/`, and no shared name has a `/`.
     for (sql.shared) |sh| {
-        try t.expect(std.mem.endsWith(u8, sh.name, sh.ext));
+        try t.expect(std.mem.endsWith(u8, sh.link, sh.name));
+        try t.expectEqual(@as(u8, '/'), sh.link[sh.link.len - sh.name.len - 1]);
         try t.expect(std.mem.indexOfScalar(u8, sh.name, '/') == null);
     }
 }

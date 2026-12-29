@@ -1,0 +1,9 @@
+order_id	name	product	region	qty
+1	Ana	pen	north	2
+2	Bo	ink	south	1
+3	Ana	ink	north	3
+4	Cy	pen	north	1
+region	product	units
+north	ink	3
+north	pen	3
+south	ink	1

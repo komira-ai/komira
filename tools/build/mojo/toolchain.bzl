@@ -10,7 +10,7 @@ load(":providers.bzl", "MojoToolchainInfo", "ZigExeInfo")
 load(":test_runtime.bzl", "RUNNER_ENV", "data_map")
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
 load("@komira//tools/build/platforms:defs.bzl", "tool_unpack_triple")
-load("@komira//tools/build/platforms:table.bzl", "registered_names", "row", "setting_name")
+load("@komira//tools/build/platforms:table.bzl", "asset", "registered_names", "row", "setting_name")
 load("@komira//tools/build/rerun:rerun.bzl", "RERUN_ATTRS", "rerun_env", "rerun_info")
 
 # The zig target of a tool built to run in an action: the unpack triple of the
@@ -585,6 +585,14 @@ mojo_runtime_rule = rule(
     },
 )
 
+def mojo_compiler_pin(platform):
+    """The Mojo compiler package of the row `platform` of tools/build/platforms/table.bzl: a struct of its
+    `version` (read from the pin's name, `mojo_compiler_<version>_<subdir>.conda`), `sha256` and `url`."""
+    a = asset(platform, "mojo_compiler")
+    return struct(version = a["name"].split("_")[2], sha256 = a["sha256"], url = a["url"])
+
+_LINUX_MOJO = mojo_compiler_pin("linux-x86_64")
+
 def _mojo_toolchain_impl(ctx):
     return [
         DefaultInfo(),
@@ -600,6 +608,9 @@ def _mojo_toolchain_impl(ctx):
             gate = ctx.attrs._gate[DefaultInfo].default_outputs[0],
             act = ctx.attrs._act[DefaultInfo].default_outputs[0],
             runtime = ctx.attrs.runtime[DefaultInfo].default_outputs[0],
+            mojo_sha256 = ctx.attrs.mojo_sha256,
+            mojo_url = ctx.attrs.mojo_url,
+            mojo_version = ctx.attrs.mojo_version,
         ),
     ]
 
@@ -610,6 +621,12 @@ mojo_toolchain_rule = rule(
         "busybox": attrs.exec_dep(),
         "cc_target": attrs.string(),
         "compiler": attrs.exec_dep(),
+        # The pin of the package `compiler` is unpacked from (MojoToolchainInfo's
+        # mojo_version, mojo_sha256, mojo_url): the linux x86_64 row's by
+        # default. A toolchain that overrides `compiler` sets these with it.
+        "mojo_sha256": attrs.string(default = _LINUX_MOJO.sha256),
+        "mojo_url": attrs.string(default = _LINUX_MOJO.url),
+        "mojo_version": attrs.string(default = _LINUX_MOJO.version),
         # A `mojo_runtime` over `compiler`. An exec dep like the compiler it
         # is cut from: every Mojo target builds on an execution platform with
         # its own os and cpu, so the compiler's runtime is the target's.

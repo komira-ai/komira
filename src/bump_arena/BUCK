@@ -48,6 +48,7 @@ mojo_conda(
     lib = ":lib",
     manifest = "mopm.toml",
     members = {
+        "../atomic_alias": "//src/atomic_alias:mopm.toml",
         "../byte_buffer": "//src/byte_buffer:mopm.toml",
         "../host_probe": "//src/host_probe:mopm.toml",
         "../libc": "//src/libc:mopm.toml",

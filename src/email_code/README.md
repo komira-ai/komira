@@ -70,22 +70,24 @@ A code is hashed under the key with its normalized email and its purpose, so
 the same digits for sign-in look up another row than for verify, and a short
 key is refused:
 
-```mojo
+```mojo module
 from email_code import CodeHashKey, ERR_SHORT_KEY, EmailCodePurpose, email_code_hash
 from std.testing import assert_equal, assert_true
 
-var key = CodeHashKey(List[UInt8](length=32, fill=UInt8(9)))
-var verify = email_code_hash(key, "  Ann@Example.com", EmailCodePurpose.verify(), "042317")
-assert_equal(verify, email_code_hash(key, "ann@example.com", EmailCodePurpose.verify(), "042317"))
-assert_true(verify != email_code_hash(key, "ann@example.com", EmailCodePurpose.sign_in(), "042317"))
-assert_equal(verify.byte_length(), 64)
 
-var refusal = String()
-try:
-    _ = CodeHashKey(List[UInt8](length=16, fill=UInt8(9)))
-except e:
-    refusal = String(e)
-assert_equal(refusal, String(ERR_SHORT_KEY))
+def main() raises:
+    var key = CodeHashKey(List[UInt8](length=32, fill=UInt8(9)))
+    var verify = email_code_hash(key, "  Ann@Example.com", EmailCodePurpose.verify(), "042317")
+    assert_equal(verify, email_code_hash(key, "ann@example.com", EmailCodePurpose.verify(), "042317"))
+    assert_true(verify != email_code_hash(key, "ann@example.com", EmailCodePurpose.sign_in(), "042317"))
+    assert_equal(verify.byte_length(), 64)
+
+    var refusal = String()
+    try:
+        _ = CodeHashKey(List[UInt8](length=16, fill=UInt8(9)))
+    except e:
+        refusal = String(e)
+    assert_equal(refusal, String(ERR_SHORT_KEY))
 ```
 
 The store on SQLite (the shape of a call; `db_sqlite` is not a dependency of

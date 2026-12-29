@@ -45,6 +45,9 @@ from plan_expr.expr import (
     STR_LIKE,
     UN_ABS,
     UN_BIT_COUNT,
+    RDG_ROUND,
+    RDG_TRUNC,
+    RDG_ROUND_HALF_EVEN,
     UN_IS_NOT_NULL,
     UN_IS_NULL,
     UN_NEGATE,
@@ -61,6 +64,7 @@ from dispatch_project.compute_project_routes import (
     _expr_has_domain_checked_math,
     _expr_is_strict_null_propagating,
     _is_cast_output,
+    _is_date_add_output,
     _is_extract_output,
     _is_nested_extract_output,
     _is_null_test_output,
@@ -282,6 +286,19 @@ def test_null_test_cast_and_numeric_function_outputs() raises:
     assert_false(_is_num_typepres_output(_c("k")))
 
 
+def test_round_digits_routes_to_the_column_evaluator() raises:
+    """Every rule of `EXPR_ROUND_DIGITS`, at the top and under an alias, is a
+    type-preserving numeric output; a plain column is not."""
+    var ops = List[UInt8]()
+    ops.append(RDG_ROUND)
+    ops.append(RDG_TRUNC)
+    ops.append(RDG_ROUND_HALF_EVEN)
+    for i in range(len(ops)):
+        var e = Expr.round_digits(ops[i], _c("k"), Int32(-2))
+        assert_true(_is_num_typepres_output(e))
+        assert_true(_is_num_typepres_output(_a(_a(e.copy()))))
+
+
 def test_nested_and_temporal_extract_outputs() raises:
     """The four nested extracts at the top and one alias down, EXTRACT at the
     top and one alias down, and neither over a plain column. Mutant:
@@ -299,6 +316,10 @@ def test_nested_and_temporal_extract_outputs() raises:
     assert_true(_is_extract_output(Expr.year(_c("k"))))
     assert_true(_is_extract_output(_a(Expr.year(_c("k")))))
     assert_false(_is_extract_output(_c("k")))
+    assert_true(_is_date_add_output(Expr.date_add(0, 7, _c("k"))))
+    assert_true(_is_date_add_output(_a(Expr.date_add(1, 0, _c("k")))))
+    assert_false(_is_date_add_output(_c("k")))
+    assert_false(_is_date_add_output(_a(_c("k"))))
 
 
 # =============================================================================
@@ -428,6 +449,7 @@ def test_every_output_predicate_matches_under_two_aliases() raises:
     assert_true(_is_num_typepres_output(_a(_a(Expr.unary(UN_ABS, _c("k"))))))
     assert_true(_is_nested_extract_output(_a(_a(Expr.map_get(_c("s"), _li(1))))))
     assert_true(_is_extract_output(_a(_a(Expr.year(_c("k"))))))
+    assert_true(_is_date_add_output(_a(_a(Expr.date_add(0, 7, _c("k"))))))
     # Two aliases over a node outside each family still do not match.
     assert_false(Bool(_when_expr_ref(_a(_a(_c("k"))))))
     assert_false(is_literal_output_expr(_a(_a(_c("k")))))

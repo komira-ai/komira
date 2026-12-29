@@ -8,7 +8,7 @@
                           take them
     DIST_LICENSE_FILES    {file name: file}: komira's LICENSE and NOTICE, the
                           licences of the third-party code in the native
-                          owners, and the Mojo runtime's licence texts
+                          owners' code that libkomira holds, and the Mojo runtime's licence texts
     DIST_MODULAR_LICENSE_FILES, DIST_THIRD_PARTY_LICENSE_FILES
                           the last two groups on their own
     DIST_LICENSE_EXPRESSION
@@ -40,8 +40,8 @@ DIST_MODULAR_LICENSE_FILES = {
     "MODULAR_THIRD_PARTY_NOTICES": "komira//third_party/modular:mojo_compiler_licenses[info/licenses/Third-Party-Notices]",
 }
 
-# The licence texts of the third-party code compiled into the native owner
-# libraries libkomira links (NOTICE, "Third-party code inside the native
+# The licence texts of the third-party code compiled into the native owners'
+# code that libkomira holds (NOTICE, "Third-party code inside the native
 # files"), extracted unmodified from the pinned source archives.
 DIST_THIRD_PARTY_LICENSE_FILES = {
     "AWS_LC_LICENSE": "komira//third_party/aws-lc:src[LICENSE]",

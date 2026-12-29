@@ -1,0 +1,12 @@
+[
+	{"id":1,"band":"low"},
+	{"id":2,"band":"mid"},
+	{"id":3,"band":"mid"},
+	{"id":3,"band":"wide"},
+	{"id":4,"band":"high"},
+	{"id":5,"band":null},
+	{"id":7,"band":"low"},
+	{"id":8,"band":"high"},
+	{"id":9,"band":"mid"},
+	{"id":9,"band":"wide"}
+]

@@ -13,6 +13,7 @@ import math
 import struct
 from dataclasses import dataclass
 
+from komira._duration import duration_ticks
 from komira._errors import UnsupportedOperation
 from komira._ops import _dtype, _vocab
 
@@ -177,6 +178,27 @@ class Unary:
         _need_node(self.child, "child", "Unary")
         if self.op == "not" and not is_predicate(self.child):
             raise TypeError(f"Unary not needs a predicate, not a {type(self.child).__name__}")
+
+
+INT32_MIN, INT32_MAX = -(1 << 31), (1 << 31) - 1
+
+
+@dataclass(frozen=True, slots=True)
+class RoundDigits:
+    """A value rounded to `digits` decimal places by the rule `op` names
+    (`round`, `trunc` or `round_half_even`); a negative count rounds left of
+    the point. `digits` is a plain int of the plan, within int32."""
+
+    op: str
+    child: "Node"
+    digits: int
+
+    def __post_init__(self):
+        _need_op(self.op, _vocab.ROUND_DIGITS_OPS, "RoundDigits")
+        _need_node(self.child, "child", "RoundDigits")
+        _need_int(self.digits, "digits", "RoundDigits", None)
+        if not INT32_MIN <= self.digits <= INT32_MAX:
+            raise ValueError(f"RoundDigits.digits must be within int32, not {self.digits}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -497,6 +519,7 @@ Node = (
     | Arith
     | BoolOp
     | Unary
+    | RoundDigits
     | Cast
     | When
     | StringOp
@@ -519,6 +542,7 @@ EXPR_NODES = (
     Arith,
     BoolOp,
     Unary,
+    RoundDigits,
     Cast,
     When,
     StringOp,
@@ -533,6 +557,16 @@ EXPR_NODES = (
     Alias,
     UdfCall,
 )
+
+
+def duration_ticks_of(dtype: str, value: object, what: str) -> object:
+    """`value`, as an integer of the ticks of the duration type `dtype` when it
+    is a `datetime.timedelta` compared with a column of that type, else as it
+    is. `what` names the operand in the refusal of a timedelta that is not a
+    whole number of ticks (komira/_duration.py)."""
+    if isinstance(value, datetime.timedelta) and dtype.startswith("duration_"):
+        return duration_ticks(dtype, value, what)
+    return value
 
 
 def is_predicate(node) -> bool:
