@@ -85,7 +85,7 @@ comptime OPTIMIZED_PLAN_FORMAT_VERSION_1: UInt32 = 1
 
 comptime OPTIMIZED_PLAN_FORMAT_VERSION_2: UInt32 = 2
 """Version 1 plus the sample expansion in the body (`WireExpr.row_sample`,
-field 30); no header field is added."""
+field 31); no header field is added."""
 
 
 def optimized_plan_format_versions() -> List[UInt32]:

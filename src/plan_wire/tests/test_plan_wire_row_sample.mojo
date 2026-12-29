@@ -339,7 +339,7 @@ def test_samples_nested_in_other_samples_and_expressions_round_trip() raises:
 
 def test_the_message_carries_the_operation_plus_one_the_version_and_the_children() raises:
     var e = _root(_project(_in_range(UInt64(9), UInt64(2), UInt64(4), True)))
-    assert_equal(e._oneof0_case, 29, "arm ordinal")
+    assert_equal(e._oneof0_case, 30, "arm ordinal")
     assert_equal(len(e.row_sample), 1)
     ref rs = e.row_sample[0]
     assert_equal(rs.op.number(), Int(RSM_IN_RANGE) + 1, "op")
@@ -580,7 +580,7 @@ def test_a_reader_without_field_30_refuses_the_expression_by_name() raises:
         if bytes[i] == 0xFA and bytes[i + 1] == 0x01:
             at = i
             hits += 1
-    assert_equal(hits, 1, "the plan holds exactly one field-30 tag")
+    assert_equal(hits, 1, "the plan holds exactly one field-31 tag")
     bytes[at] = 0xC2
     bytes[at + 1] = 0x3E
     var text = _optimized_error(bytes^)

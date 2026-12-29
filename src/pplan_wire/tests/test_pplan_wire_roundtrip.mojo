@@ -187,7 +187,7 @@ def test_a_row_sample_is_refused_by_tag_at_encode() raises:
         _ = pplan_to_bytes(_mk_rich(), ops)
     except e:
         text = String(e)
-    assert_equal(text, PPLAN_WIRE_UNSUPPORTED_EXPR_TAG + ": tag 30")
+    assert_equal(text, PPLAN_WIRE_UNSUPPORTED_EXPR_TAG + ": tag 31")
 
 
 def main() raises:
