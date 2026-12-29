@@ -1241,7 +1241,7 @@ most `max_waiters` waits, a size fixed when they are made:
 
 ```mojo module
 from std.testing import assert_equal
-from async_rt.channel.spsc import TRY_SEND_OK
+from async_rt.channel.spsc import TRY_SEND_CLOSED, TRY_SEND_OK
 from async_rt.work_stealing.runtime import (
     WorkStealingConfig,
     WorkStealingRuntime,
@@ -1258,7 +1258,7 @@ from async_rt.work_stealing.task_channel import (
 from async_rt.work_stealing.task_join import TaskJoin
 from async_rt.work_stealing.task_mutex import TaskLock, TaskMutex
 from async_rt.work_stealing.task_notify import TaskNotified, TaskNotify
-from async_rt.work_stealing.waits import WAIT_PENDING, WAIT_YIELD
+from async_rt.work_stealing.waits import WAIT_DONE, WAIT_PENDING, WAIT_YIELD
 
 struct Job(StealableTask):
     comptime Output = Int
@@ -1358,6 +1358,7 @@ def main() raises:
     var ch = task_channel[Int](rt.reactor(), UInt(8))
     var tx = ch.take_sender()  # any thread may send; `clone` for more
     var child = rt.spawn_with_task_join(Job.summer(ch.take_receiver(), total))
+    assert_equal(child.is_finished(), False)  # it waits for the channel
     var parent = rt.spawn(Job.parent(child^))  # no handle for the child
     for i in range(1, 5):
         assert_equal(tx.try_send(i), TRY_SEND_OK)
@@ -1370,10 +1371,29 @@ def main() raises:
     notify.notify_one()  # stored as a permit if the waiter has not come yet
     var woke = waiter^.join()
     assert_equal(woke.take_value(), 1)
-
-    # The test's thread takes the lock by hand: its `StepIo` names no task.
-    var lock = total.lock()
+    # Waits made and polled by hand: the test's `StepIo` names no task.
     var io = StepIo()
+    var first = notify.notified()
+    var second = notify.notified()
+    notify.notify_waiters()  # wakes the waits queued now; stores no permit
+    assert_equal(first.poll(io), WAIT_DONE)
+    assert_equal(second.poll(io), WAIT_DONE)
+    var later = notify.notified()
+    assert_equal(later.poll(io), WAIT_PENDING)
+    _ = first^
+    _ = second^
+    _ = later^
+
+    var spare = task_channel[Int](rt.reactor(), UInt(2))
+    var rx = spare.take_receiver()
+    var to_rx = spare.take_sender()
+    rx.close()  # a send after the receiver closed is refused
+    assert_equal(to_rx.try_send(1), TRY_SEND_CLOSED)
+    _ = rx^
+    _ = to_rx^
+
+    # The test's thread takes the lock by hand too.
+    var lock = total.lock()
     var held = lock.poll(io)
     var guard = held.take_value()
     assert_equal(guard.data(), 10)

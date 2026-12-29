@@ -34,6 +34,12 @@
 #           its bits before it reads the waiter field, so either the park sees
 #           the bits or the signal sees the token.
 #
+# An entry stays on the list, flagged, if it is freed before a drain, and it
+# may be taken again meanwhile: the drain then takes the token of whatever
+# task waits in it now. That task runs a step with nothing new, looks again
+# and parks again, as after any wake that comes while nothing is ready
+# (`StealableTask.step`).
+#
 # A post that finds the list empty is the one that writes the wake channel:
 # a later post finds an index there, which a drain still to come takes with
 # its own. A drain takes the indices after the poll that read the wake
