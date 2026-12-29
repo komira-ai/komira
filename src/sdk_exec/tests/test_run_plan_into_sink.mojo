@@ -6,8 +6,8 @@
 # a recording sink: every call the sink takes (`init_sink` with its first
 # column's name, `accept_batch` with the values of its rows, `finish`) and its
 # drop are appended to a log the test keeps, so the order of the calls and the
-# drop is asserted whole. The plan is built from SQL on one context
-# (`plan_from_sql`) over a three-row Parquet file and run on a second, fresh
+# drop is asserted whole. The plan is built from SQL against a catalog the test
+# owns (`plan_from_sql`) over a three-row Parquet file and run on a fresh
 # context.
 #
 # What each test proves:
@@ -50,6 +50,10 @@ from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
 from arrow.record_batch import RecordBatch
 from arrow.schema import Field, RecordBatchBuilder, Schema, SchemaBuilder
+from parquet_footers.parquet_footers import (
+    ParquetFooters,
+    register_parquet_table,
+)
 from parquet_writer.record_batch_writer import (
     write_record_batch_to_parquet_bytes,
 )
@@ -57,12 +61,12 @@ from pipeline_exec.source_parquet import LocalOnlyScanFs
 from plan_ir.logical_plan import LogicalPlan
 from runtime_paths import test_tmpdir
 from scan_source.sink import Sink
-from sdk_exec.engine_catalog import register_parquet
 from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
 from sdk_exec.engine_plan import STEP_EXECUTE, SqlOutcome
 from sdk_exec.engine_plan_sink import run_plan_into_sink
 from sdk_exec.run_control import RunControl
+from sql.sql_catalog import SqlCatalog
 from sql.sql_frontend import plan_from_sql
 
 comptime _CANCELLED = (
@@ -157,9 +161,15 @@ def _three_row_parquet(path: String) raises -> String:
 def _plan(name: String, sql: String) raises -> LogicalPlan:
     """`sql` over the three-row file registered as `three`, bound on a context
     of its own."""
-    var ctx = EngineContext(_options())
-    register_parquet(ctx, "three", _three_row_parquet(test_tmpdir() + "/" + name))
-    return plan_from_sql(sql, ctx.catalog, ctx.footers)
+    var catalog = SqlCatalog()
+    var footers = ParquetFooters()
+    register_parquet_table(
+        catalog,
+        "three",
+        _three_row_parquet(test_tmpdir() + "/" + name),
+        footers,
+    )
+    return plan_from_sql(sql, catalog, footers)
 
 
 def _all_rows(name: String) raises -> LogicalPlan:

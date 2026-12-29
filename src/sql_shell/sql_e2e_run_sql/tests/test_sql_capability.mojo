@@ -1,5 +1,5 @@
 # One capability of the SQL surface end to end through run_sql: the cases BUCK
-# names for it (`--cases`), each through so.sql_result over komira_test_oracle's
+# names for it (`--cases`), each through sql_result (sql_run's binder, sdk_exec's run_plan_with) over komira_test_oracle's
 # datasets and the regression tables, held to the pinned DuckDB's answer by
 # value and in row order. BUCK declares it as test_sql_scan_in_memory, with only
 # that capability's cases staged: the test its cell of the surface capability
