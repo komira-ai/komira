@@ -292,9 +292,10 @@ where it is served. A deploy workflow in a private repository of the project, ke
 source, builds the site and publishes it on every merge that changes it. komira holds only the
 pages and examples the build reads; nothing in this repository builds, deploys or hosts the site.
 
-- **What the build reads.** komira at the commit whose wheel PyPI last promoted, so the site shows
-  the examples `pip install komira` can run. An example that uses a feature on main that PyPI does
-  not have yet waits for the next promotion.
+- **What the build reads.** komira at the commit the site's repository pins. Nothing ties that pin
+  to a PyPI release, so the pinned commit can be ahead of PyPI's newest release, and an example page
+  can show a feature that `pip install komira` does not give yet. Only the install and landing pages
+  are held to the release: they say only what PyPI publishes.
 - **What it does.** It builds the site on the farm, which builds every example's Linux and macOS run
   of that commit, and publishes the built directory.
 - **The first publish** is the first deploy whose build passed, so it comes once every example
@@ -331,7 +332,8 @@ without moving them.
 1. The site's build, with its source: the generator, the reference and its docstring check, the
    two "See it work" programs, the performance benchmark and its first recorded run, the browser
    script and the deploy workflow.
-2. Every example of `python/docs/tasks/` passing on Linux and macOS at a commit PyPI promoted.
+2. Every example of `python/docs/tasks/` passing on Linux and macOS at the commit the site's
+   repository pins.
 
 **What it does not wait for**: TypeScript, Mojo and Mojo direct; a site per release; analytics.
 
@@ -376,8 +378,9 @@ the examples design, as a tab on the same example pages:
 2. **The site builds only when every example passed on Linux and macOS**, because the runs are
    inputs of its build. So the launch rule's condition is the build's, and the first publish is the
    first deploy that builds.
-3. **The build reads komira at the commit PyPI last promoted**, so a page never shows an example
-   that the wheel `pip install komira` gives cannot run.
+3. **The build reads komira at the commit the site's repository pins**, not at a PyPI release, so
+   an example page can be ahead of the wheel `pip install komira` gives; nothing holds the examples
+   to the release today. The install and landing pages say only what PyPI publishes.
 4. **The site's source, build and deploy live outside this repository**, checked in to a private
    repository of the project, whose deploy workflow publishes the site on every merge that changes
    it. This repository keeps what the site reads from komira, and the rule for the launch and the
