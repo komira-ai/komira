@@ -35,7 +35,6 @@ from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbColVal, DbValue, Filter, Order, Pred
-from db.blocking import db_blocking_execute
 from db_sqlite import SqliteDatabase
 from proto_codec import decode_json, encode_json
 from wkt import Timestamp
@@ -64,7 +63,7 @@ def _store(mut reactor: Reactor[Rt.Sink]) raises -> Store:
     var db = SqliteDatabase(String(":memory:"))
     var ddl = sqlite_schema()
     for i in range(len(ddl)):
-        _ = db_blocking_execute(db, ddl[i], List[DbValue]())
+        _ = db.execute[Rt](reactor, ddl[i], List[DbValue]())
     var s = Store(db^)
     _ = s.init_dataset[Rt](reactor)
     return s^

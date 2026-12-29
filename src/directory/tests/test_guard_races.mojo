@@ -64,7 +64,6 @@ from db import (
     Uuid,
     from_hyphenated,
 )
-from db.blocking import db_blocking_query
 from db_sqlite import SqliteDatabase
 from login_tokens import TokenEntropy
 
@@ -517,12 +516,12 @@ struct Counting(TokenEntropy):
         return out^
 
 
-def _invite_state(mut store: Store) raises -> String:
+def _invite_state(mut store: Store, mut reactor: Reactor[Rt.Sink]) raises -> String:
     """`<status>@<version>` of the invite D."""
     var p = List[DbValue]()
     p.append(_uuid(D))
-    var rows = db_blocking_query(
-        store.database().inner, String("SELECT status, version FROM org_invite WHERE id = ?1"), p^
+    var rows = store.database().inner.query[Rt](
+        reactor, String("SELECT status, version FROM org_invite WHERE id = ?1"), p^
     )
     return String(rows.row(0).get_int8(0)) + "@" + String(rows.row(0).get_int8(1))
 
@@ -546,7 +545,7 @@ def _race_redeem(status: Int) raises -> String:
     store.database().arm(INVITES, 1, other^)
     var got = store.redeem_invite[Rt](reactor, token, "a@example.com", T1)
     var answer = String("won") if got else String("none")
-    return answer + " " + _invite_state(store)
+    return answer + " " + _invite_state(store, reactor)
 
 
 def test_two_redeems_of_one_invite_at_once() raises:
