@@ -6,13 +6,14 @@ load(":iceberg_write_cases.bzl", "iceberg_write_files")
 # IcebergCatalog seam (a storage-based resolver with no network, and a REST
 # client over the standard Iceberg REST protocol), and creates and commits
 # tables over REST, with the append committer. The HTTP transport is
-# komira_http's, responses are parsed with json's DOM parser, and the
-# synchronous per-call request runs on async_rt's BlockingRuntime; the
-# committer's production clock and ids come from clock and uuid. The tests
-# drive the client over a scripted transport and an in-process catalog: no
-# network and no sockets. fs is for iceberg_readback_tables, the body of the
-# iceberg_write_runner program below, which writes plain files; runtime_paths
-# is for the scratch directory of its test.
+# komira_http's, responses are parsed with json's DOM parser, and each request
+# is driven on the async_rt reactor its caller passes in (the library starts
+# no runtime of its own); the committer's production clock and ids come from
+# clock and uuid. The tests drive the client over a scripted transport and an
+# in-process catalog: no network and no sockets. fs is for
+# iceberg_readback_tables, the body of the iceberg_write_runner program below,
+# which writes plain files; runtime_paths is for the scratch directory of its
+# test.
 mojo_library(
     name = "iceberg_catalog",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo", "iceberg_write_runner/**/*.mojo"]),
@@ -127,7 +128,10 @@ mojo_binary(
     name = "iceberg_write_runner",
     srcs = ["iceberg_write_runner/main.mojo"],
     main = "iceberg_write_runner/main.mojo",
-    deps = [":iceberg_catalog"],
+    deps = [
+        ":iceberg_catalog",
+        "//src/async_rt:async_rt",
+    ],
 )
 
 # The program as it is run: exit status 0 and no output for a run, status 1

@@ -235,9 +235,13 @@ def _backend() -> UInt8:
         return BACKEND_EPOLL
 
 
-def _resolve[C: IcebergCatalog](mut catalog: C, table: String) raises -> ResolvedTable:
+def _resolve[
+    C: IcebergCatalog, //, RT: Runtime
+](
+    mut catalog: C, mut reactor: Reactor[RT.Sink], table: String
+) raises -> ResolvedTable:
     """`table` of namespace `db`, through the seam the read path uses."""
-    return catalog.load_table(String("db"), table)
+    return catalog.load_table[RT](reactor, String("db"), table)
 
 
 struct _LoadOnWorker(StealableTask):
@@ -259,6 +263,9 @@ struct _LoadOnWorker(StealableTask):
         if thread_drives_runtime():
             where = String(_ON_WORKER)
         try:
+            var reactor = Reactor[NoopSink](
+                NoopSink(_placeholder=UInt8(0)), _backend()
+            )
             var transport = _Transport(_route)
             if self.refuse:
                 transport = _Transport(_refusing)
@@ -268,7 +275,9 @@ struct _LoadOnWorker(StealableTask):
                 StaticBearerToken(String("t0k")),
                 port=_PORT,
             )
-            var t = _resolve(catalog, self.table)
+            var t = _resolve[WorkStealingRuntime[_LoadOnWorker]](
+                catalog, reactor, self.table
+            )
             return TaskStep[String].done(where + t.metadata_location)
         except e:
             return TaskStep[String].error(where + String(e))
