@@ -9,7 +9,7 @@
 # refusal's whole message, or the bound plan's text. Most bound checks hold a
 # star to the plan of the same query with the columns it keeps written out by
 # name, which is what DuckDB answers for it; the values themselves are held
-# to the pinned DuckDB in sdk_exec's test_run_sql_star_exclude.
+# to the pinned DuckDB in sql_shell's test_run_sql_star_exclude.
 #
 #   test_a_star_carries_its_exclude_list_and_qualifier
 #       `* EXCLUDE (a, b)`, `* EXCLUDE a` and `q.* EXCLUDE (...)` give the

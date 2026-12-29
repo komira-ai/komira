@@ -6,6 +6,11 @@
 # `TcpStream.connect_v6` dials it, the listener accepts, and bytes cross both
 # ways. A dial to a port no listener holds and a bind to a port in use are
 # refused. All on loopback, port 0, no clock.
+#
+# The refused dial targets a port an accepted connection holds after its
+# listener is closed, which Linux and macOS both answer with a reset; a
+# socket bound but not listening is answered with a reset on Linux only
+# (macOS drops the SYN), so it is not used.
 # =============================================================================
 
 from std.sys.info import CompilationTarget
@@ -14,11 +19,9 @@ from std.testing import TestSuite, assert_equal, assert_true
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.socket_setup import (
     bind_inet6,
-    close_fd,
     getsockname_port,
     inet6_loopback,
     sockaddr_in6_bytes,
-    socket_tcp6_nonblocking,
 )
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.tcp_stream import TcpListener, TcpStream
@@ -101,14 +104,31 @@ def test_bind_v6_to_a_port_in_use_is_refused() raises:
 
 
 def test_connect_v6_to_a_port_without_listener_is_refused() raises:
-    """A socket bound to a loopback port but not listening holds the port, so
-    a dial to it meets a reset and raises."""
-    var holder = socket_tcp6_nonblocking()
-    bind_inet6(holder, inet6_loopback(), UInt16(0))
-    var port = getsockname_port(holder)
-    assert_true(port > UInt16(0))
+    """A dial to a loopback port that a connection holds but no listener
+    does meets a reset and raises one of the two refusal messages, never a
+    timeout; the connection holding the port still carries a byte after.
+
+    The port is a listener's: a dial to it is accepted, then the listener is
+    closed. The accepted end keeps the port bound for the whole test, so no
+    other socket is handed it as an ephemeral port in between, and neither
+    is this dial's own socket (a self-connect would succeed). With no
+    listener and no connection with the dial's source and destination
+    address and port, Linux and macOS both answer the SYN with a reset. A
+    socket bound but not listening does not serve on both: Linux resets a
+    SYN to it, but macOS drops the SYN and the dial waits out its whole
+    timeout."""
     var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
     ref reactor = rt.reactor()
+    var listener = TcpListener.bind_v6(
+        inet6_loopback(), port=UInt16(0), backlog=Int32(1)
+    )
+    var port = listener.local_port()
+    assert_true(port > UInt16(0))
+    var client = TcpStream.connect_v6[NoopSink](reactor, inet6_loopback(), port)
+    var server = listener.accept[NoopSink](reactor)
+    _ = listener^
+    assert_equal(Int(getsockname_port(server.fd())), Int(port))
+
     var message = String()
     try:
         _ = TcpStream.connect_v6[NoopSink](reactor, inet6_loopback(), port)
@@ -121,8 +141,15 @@ def test_connect_v6_to_a_port_without_listener_is_refused() raises:
         or message.startswith("TcpStream.connect: connect failed (errno="),
         "dial message: '" + message + "'",
     )
+
+    var ping = List[UInt8](length=1, fill=UInt8(0x63))
+    assert_equal(Int(client.write[NoopSink](reactor, Span(ping))), 1)
+    var got = List[UInt8](length=4, fill=UInt8(0))
+    assert_equal(Int(server.read[NoopSink](reactor, Span(got))), 1)
+    assert_equal(Int(got[0]), 0x63)
+    _ = server^
+    _ = client^
     _ = rt^
-    close_fd(holder)
 
 
 def test_socket_setup_refuses_a_bad_descriptor() raises:
