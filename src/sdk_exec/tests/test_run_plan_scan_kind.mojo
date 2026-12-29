@@ -22,8 +22,8 @@
 #     or opened.
 #   * test_a_from_less_select_beside_a_served_kind_runs: run_sql over a table
 #     of the stub kind joined with a FROM-less derived table, and filtered by
-#     a comparison with a FROM-less scalar subquery, answers the stub's rows
-#     with the literal values: the one-row relation (a series binding) is left
+#     a comparison with a scalar subquery (a global max over a FROM-less
+#     derived table), answers the stub's rows with the literal values: the one-row relation (a series binding) is left
 #     to lowering, not refused as a kind no resolver serves.
 from std.memory import ArcPointer
 from std.testing import TestSuite, assert_equal, assert_true
@@ -257,7 +257,11 @@ def test_a_from_less_select_beside_a_served_kind_runs() raises:
     for r in range(3):
         assert_equal(a[r], Int64(r))
         assert_equal(n[r], Int64(7))
-    var kept = run_sql(ctx, "SELECT a FROM orders WHERE a = (SELECT 1) ORDER BY a")
+    var kept = run_sql(
+        ctx,
+        "SELECT a FROM orders"
+        " WHERE a = (SELECT max(n) FROM (SELECT 1 AS n) AS s) ORDER BY a",
+    )
     assert_true(kept.ok(), _why(kept))
     var k = _ints(kept, 0)
     assert_equal(len(k), 1)
