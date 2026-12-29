@@ -2,12 +2,11 @@
 
 Reads a project's Cloud Monitoring metrics as metrics_reader's queries and
 pages. `CloudMonitoringMetricsReader` is a reader for one project with
-`MetricsReader`'s contract: it
-maps a `MetricsQuery` to Cloud Monitoring `timeSeries.list` calls (a filter,
-an interval, an optional alignment and reduction, a page size), sends each
-through the generated gcp_monitoring_client
-`MetricServiceClient.list_time_series` with a bearer token from a
-gcp_core token source, follows `nextPageToken` up to a page limit, and
+`MetricsReader`'s contract: it maps a `MetricsQuery` to Cloud Monitoring
+`timeSeries.list` calls (a filter, an interval, an optional alignment and
+reduction, a page size), sends each through the generated
+gcp_monitoring_client `MetricServiceClient.list_time_series` with a bearer
+token from a gcp_core token source, follows `nextPageToken` up to a page limit, and
 merges a series continued on a later page into one. A non-2xx answer raises
 through gcp_core's `gcp_status_error`, which never quotes the body.
 
@@ -28,9 +27,9 @@ the pinned protos do not declare, a page size outside 1 to 100000), and
 points are oldest first.
 
 It reads no environment: the project, the host, the connector, the token
-source and the runtime are the caller's. It does not write metrics, and it reads only
-numeric values (a distribution or string value is refused: ask for an
-aggregation that reduces it).
+source and the runtime are the caller's. It does not write metrics, and it
+reads only numeric values (a distribution or string value is refused: ask for
+an aggregation that reduces it).
 
 ## Examples
 
