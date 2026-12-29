@@ -11,6 +11,10 @@
 #     across batches, and the log holds CopyFail and ROLLBACK, and only the
 #     tuples of the batch before it.
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
@@ -58,6 +62,17 @@ comptime _CATALOG = (
 comptime _DROP = 'DROP TABLE IF EXISTS "public"."t"'
 comptime _DELETE = 'DELETE FROM "public"."t"'
 comptime _COPY = 'COPY "public"."t" ("id", "name") FROM STDIN (FORMAT binary)'
+
+
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    """A reactor for the calling thread: epoll on Linux, kqueue on macOS."""
+    comptime backend = (
+        BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    )
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
 
 
 struct StaticPgLogins(PgLoginSource):
@@ -215,8 +230,12 @@ struct _Body(FakePgClient):
         )
         try:
             var first = _batch(self.first, self.rows, self.marker)
-            var writer = PostgresTableWriter[StaticPgLogins].begin(
-                logins, target, self.mode, first.schema.copy()
+            var writer = PostgresTableWriter[StaticPgLogins, _RT].begin(
+                logins,
+                target,
+                self.mode,
+                first.schema.copy(),
+                _reactor(),
             )
             writer.append(first)
             for i in range(1, self.batches):

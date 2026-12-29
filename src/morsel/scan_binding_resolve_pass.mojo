@@ -18,7 +18,8 @@
 #   3. calls `open_scan` with the leaf's projection and the conjuncts its
 #      pushdown gate accepts (HINTS — see `ScanRequest`), and with the row
 #      count of a `PLAN_LIMIT` (offset 0) directly above a leaf with no filter
-#      (the LIMIT node stays);
+#      (the LIMIT node stays), on the reactor the caller passes, which a kind
+#      that reaches a server drives its I/O on;
 #   4. checks the payload (every needed column, with its declared type; every
 #      batch carrying batch 0's schema — "type" meaning the FULL field type,
 #      decimal (precision, scale) and timestamp zone included, never the bare
@@ -91,6 +92,8 @@ from std.memory import ArcPointer
 from arrow.arrow_types import ArrowType
 from arrow.record_batch import RecordBatch
 from arrow.schema import Schema, SchemaBuilder
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
 from containers.slab import Slab
 from plan_ir.corr_subquery import corr_data_inner_plan_ref
 from plan_expr.expr import (
@@ -710,6 +713,7 @@ def _rerooted_subtree(
 def _resolve_one_leaf(
     mut plan: LogicalPlan,
     resolvers: ScanMorselResolvers,
+    mut reactor: Reactor[NoopSink],
     scan_registry: ScanRegistry,
     mut snapshots: List[ResolvedScanSnapshot],
     limit: Int64 = SCAN_REQUEST_NO_LIMIT,
@@ -756,7 +760,7 @@ def _resolve_one_leaf(
     if sd.projection:
         proj = Optional(required.copy())
     var opened = r.open_scan(
-        ScanRequest(exec_binding.copy(), proj^, pred^, limit)
+        ScanRequest(exec_binding.copy(), proj^, pred^, limit), reactor
     )
 
     # (4) re-root over the returned Arc. An empty drain becomes ONE 0-row batch
@@ -812,6 +816,7 @@ def _resolve_one_leaf(
 def resolve_plan_binding_leaves(
     mut plan: LogicalPlan,
     resolvers: ScanMorselResolvers,
+    mut reactor: Reactor[NoopSink],
     scan_registry: ScanRegistry,
     mut snapshots: List[ResolvedScanSnapshot],
 ) raises -> Int:
@@ -875,10 +880,10 @@ def resolve_plan_binding_leaves(
         ref sd = plan._scan.value()[]
         if sd.filter:
             n += resolve_expr_binding_leaves(
-                sd.filter.value(), resolvers, scan_registry, snapshots
+                sd.filter.value(), resolvers, reactor, scan_registry, snapshots
             )
         if _is_open_binding_leaf(plan):
-            _resolve_one_leaf(plan, resolvers, scan_registry, snapshots)
+            _resolve_one_leaf(plan, resolvers, reactor, scan_registry, snapshots)
             n += 1
         return n
 
@@ -894,10 +899,10 @@ def resolve_plan_binding_leaves(
             return 0
         ref f = plan._filter.value()[]
         var n = resolve_expr_binding_leaves(
-            f.predicate, resolvers, scan_registry, snapshots
+            f.predicate, resolvers, reactor, scan_registry, snapshots
         )
         return n + resolve_plan_binding_leaves(
-            f.child[], resolvers, scan_registry, snapshots
+            f.child[], resolvers, reactor, scan_registry, snapshots
         )
     if tag == PLAN_PROJECT:
         if not plan._project:
@@ -906,10 +911,10 @@ def resolve_plan_binding_leaves(
         var n = 0
         for i in range(len(p.exprs)):
             n += resolve_expr_binding_leaves(
-                p.exprs[i], resolvers, scan_registry, snapshots
+                p.exprs[i], resolvers, reactor, scan_registry, snapshots
             )
         return n + resolve_plan_binding_leaves(
-            p.child[], resolvers, scan_registry, snapshots
+            p.child[], resolvers, reactor, scan_registry, snapshots
         )
     if tag == PLAN_AGGREGATE:
         if not plan._aggregate:
@@ -918,28 +923,28 @@ def resolve_plan_binding_leaves(
         var n = 0
         for i in range(len(a.group_by)):
             n += resolve_expr_binding_leaves(
-                a.group_by[i], resolvers, scan_registry, snapshots
+                a.group_by[i], resolvers, reactor, scan_registry, snapshots
             )
         for i in range(len(a.agg_exprs)):
             ref ae = a.agg_exprs[i]
             if ae.child:
                 n += resolve_expr_binding_leaves(
-                    ae.child.value(), resolvers, scan_registry, snapshots
+                    ae.child.value(), resolvers, reactor, scan_registry, snapshots
                 )
             if ae.child1:
                 n += resolve_expr_binding_leaves(
-                    ae.child1.value(), resolvers, scan_registry, snapshots
+                    ae.child1.value(), resolvers, reactor, scan_registry, snapshots
                 )
             if ae.child2:
                 n += resolve_expr_binding_leaves(
-                    ae.child2.value(), resolvers, scan_registry, snapshots
+                    ae.child2.value(), resolvers, reactor, scan_registry, snapshots
                 )
             if ae.child3:
                 n += resolve_expr_binding_leaves(
-                    ae.child3.value(), resolvers, scan_registry, snapshots
+                    ae.child3.value(), resolvers, reactor, scan_registry, snapshots
                 )
         return n + resolve_plan_binding_leaves(
-            a.child[], resolvers, scan_registry, snapshots
+            a.child[], resolvers, reactor, scan_registry, snapshots
         )
 
     # ---- SINGLE CHILD, NO EXPRESSIONS ------------------------------------------
@@ -949,7 +954,7 @@ def resolve_plan_binding_leaves(
         if not plan._sort:
             return 0
         return resolve_plan_binding_leaves(
-            plan._sort.value()[].child[], resolvers, scan_registry, snapshots
+            plan._sort.value()[].child[], resolvers, reactor, scan_registry, snapshots
         )
     if tag == PLAN_LIMIT:
         if not plan._limit:
@@ -965,23 +970,23 @@ def resolve_plan_binding_leaves(
             and _is_open_binding_leaf(lim.child[])
         ):
             _resolve_one_leaf(
-                lim.child[], resolvers, scan_registry, snapshots, Int64(lim.n)
+                lim.child[], resolvers, reactor, scan_registry, snapshots, Int64(lim.n)
             )
             return 1
         return resolve_plan_binding_leaves(
-            lim.child[], resolvers, scan_registry, snapshots
+            lim.child[], resolvers, reactor, scan_registry, snapshots
         )
     if tag == PLAN_DISTINCT:
         if not plan._distinct:
             return 0
         return resolve_plan_binding_leaves(
-            plan._distinct.value()[].child[], resolvers, scan_registry, snapshots
+            plan._distinct.value()[].child[], resolvers, reactor, scan_registry, snapshots
         )
     if tag == PLAN_TOPN:
         if not plan._topn:
             return 0
         return resolve_plan_binding_leaves(
-            plan._topn.value()[].child[], resolvers, scan_registry, snapshots
+            plan._topn.value()[].child[], resolvers, reactor, scan_registry, snapshots
         )
     if tag == PLAN_PARTITION_BY:
         if not plan._partition_by:
@@ -989,6 +994,7 @@ def resolve_plan_binding_leaves(
         return resolve_plan_binding_leaves(
             plan._partition_by.value()[].child[],
             resolvers,
+            reactor,
             scan_registry,
             snapshots,
         )
@@ -998,6 +1004,7 @@ def resolve_plan_binding_leaves(
         return resolve_plan_binding_leaves(
             plan._partition_topn.value()[].child[],
             resolvers,
+            reactor,
             scan_registry,
             snapshots,
         )
@@ -1007,6 +1014,7 @@ def resolve_plan_binding_leaves(
         return resolve_plan_binding_leaves(
             plan._cast_to_varchar.value()[].child[],
             resolvers,
+            reactor,
             scan_registry,
             snapshots,
         )
@@ -1017,6 +1025,7 @@ def resolve_plan_binding_leaves(
         return resolve_plan_binding_leaves(
             plan._exchange.value()[].child[],
             resolvers,
+            reactor,
             scan_registry,
             snapshots,
         )
@@ -1028,10 +1037,10 @@ def resolve_plan_binding_leaves(
         var n = 0
         for i in range(len(mb.group_by)):
             n += resolve_expr_binding_leaves(
-                mb.group_by[i], resolvers, scan_registry, snapshots
+                mb.group_by[i], resolvers, reactor, scan_registry, snapshots
             )
         return n + resolve_plan_binding_leaves(
-            mb.child[], resolvers, scan_registry, snapshots
+            mb.child[], resolvers, reactor, scan_registry, snapshots
         )
     if tag == PLAN_STEP:
         # A source with no child and literal arguments: nothing to resolve.
@@ -1043,14 +1052,14 @@ def resolve_plan_binding_leaves(
             return 0
         ref j = plan._join.value()[]
         var n = resolve_plan_binding_leaves(
-            j.left[], resolvers, scan_registry, snapshots
+            j.left[], resolvers, reactor, scan_registry, snapshots
         )
         n += resolve_plan_binding_leaves(
-            j.right[], resolvers, scan_registry, snapshots
+            j.right[], resolvers, reactor, scan_registry, snapshots
         )
         if j.residual:
             n += resolve_expr_binding_leaves(
-                j.residual.value()[], resolvers, scan_registry, snapshots
+                j.residual.value()[], resolvers, reactor, scan_registry, snapshots
             )
         return n
     if tag == PLAN_ASOF_JOIN:
@@ -1058,10 +1067,10 @@ def resolve_plan_binding_leaves(
             return 0
         ref aj = plan._asof_join.value()[]
         var n = resolve_plan_binding_leaves(
-            aj.left[], resolvers, scan_registry, snapshots
+            aj.left[], resolvers, reactor, scan_registry, snapshots
         )
         return n + resolve_plan_binding_leaves(
-            aj.right[], resolvers, scan_registry, snapshots
+            aj.right[], resolvers, reactor, scan_registry, snapshots
         )
     if tag == PLAN_UNION:
         if not plan._union:
@@ -1070,7 +1079,7 @@ def resolve_plan_binding_leaves(
         var n = 0
         for i in range(u.num_children()):
             n += resolve_plan_binding_leaves(
-                u.children[i][], resolvers, scan_registry, snapshots
+                u.children[i][], resolvers, reactor, scan_registry, snapshots
             )
         return n
 
@@ -1097,6 +1106,7 @@ def resolve_plan_binding_leaves(
 def resolve_expr_binding_leaves(
     mut expr: Expr,
     resolvers: ScanMorselResolvers,
+    mut reactor: Reactor[NoopSink],
     scan_registry: ScanRegistry,
     mut snapshots: List[ResolvedScanSnapshot],
 ) raises -> Int:
@@ -1110,7 +1120,7 @@ def resolve_expr_binding_leaves(
             return 0
         ref cs = expr._corr_subq.value()[]
         return resolve_plan_binding_leaves(
-            corr_data_inner_plan_ref(cs), resolvers, scan_registry, snapshots
+            corr_data_inner_plan_ref(cs), resolvers, reactor, scan_registry, snapshots
         )
 
     # ---- GENUINE LEAVES ------------------------------------------------------
@@ -1129,43 +1139,43 @@ def resolve_expr_binding_leaves(
         if not expr._unary:
             return 0
         return resolve_expr_binding_leaves(
-            expr._unary.value().child[], resolvers, scan_registry, snapshots
+            expr._unary.value().child[], resolvers, reactor, scan_registry, snapshots
         )
     if tag == EXPR_CAST:
         if not expr._cast:
             return 0
         return resolve_expr_binding_leaves(
-            expr._cast.value().child[], resolvers, scan_registry, snapshots
+            expr._cast.value().child[], resolvers, reactor, scan_registry, snapshots
         )
     if tag == EXPR_ALIAS:
         if not expr._alias:
             return 0
         return resolve_expr_binding_leaves(
-            expr._alias.value().child[], resolvers, scan_registry, snapshots
+            expr._alias.value().child[], resolvers, reactor, scan_registry, snapshots
         )
     if tag == EXPR_STRING_OP:
         if not expr._string_op:
             return 0
         return resolve_expr_binding_leaves(
-            expr._string_op.value().child[], resolvers, scan_registry, snapshots
+            expr._string_op.value().child[], resolvers, reactor, scan_registry, snapshots
         )
     if tag == EXPR_IN_LIST:
         if not expr._in_list:
             return 0
         return resolve_expr_binding_leaves(
-            expr._in_list.value().child[], resolvers, scan_registry, snapshots
+            expr._in_list.value().child[], resolvers, reactor, scan_registry, snapshots
         )
     if tag == EXPR_AGG_FN:
         if not expr._agg_fn:
             return 0
         return resolve_expr_binding_leaves(
-            expr._agg_fn.value().child[], resolvers, scan_registry, snapshots
+            expr._agg_fn.value().child[], resolvers, reactor, scan_registry, snapshots
         )
     if tag == EXPR_REGEXP:
         if not expr._regexp:
             return 0
         return resolve_expr_binding_leaves(
-            expr._regexp.value().child[], resolvers, scan_registry, snapshots
+            expr._regexp.value().child[], resolvers, reactor, scan_registry, snapshots
         )
     if tag == EXPR_STRUCT_FIELD:
         if not expr._struct_field:
@@ -1173,6 +1183,7 @@ def resolve_expr_binding_leaves(
         return resolve_expr_binding_leaves(
             expr._struct_field.value().parent[],
             resolvers,
+            reactor,
             scan_registry,
             snapshots,
         )
@@ -1182,6 +1193,7 @@ def resolve_expr_binding_leaves(
         return resolve_expr_binding_leaves(
             expr._struct_field_idx.value().parent[],
             resolvers,
+            reactor,
             scan_registry,
             snapshots,
         )
@@ -1191,6 +1203,7 @@ def resolve_expr_binding_leaves(
         return resolve_expr_binding_leaves(
             expr._json_extract.value().parent[],
             resolvers,
+            reactor,
             scan_registry,
             snapshots,
         )
@@ -1198,19 +1211,19 @@ def resolve_expr_binding_leaves(
         if not expr._extract:
             return 0
         return resolve_expr_binding_leaves(
-            expr._extract.value().child[], resolvers, scan_registry, snapshots
+            expr._extract.value().child[], resolvers, reactor, scan_registry, snapshots
         )
     if tag == EXPR_DATE_ADD:
         if not expr._date_add:
             return 0
         return resolve_expr_binding_leaves(
-            expr._date_add.value().child[], resolvers, scan_registry, snapshots
+            expr._date_add.value().child[], resolvers, reactor, scan_registry, snapshots
         )
     if tag == EXPR_MATH_FN:
         if not expr._math_fn:
             return 0
         return resolve_expr_binding_leaves(
-            expr._math_fn.value().child[], resolvers, scan_registry, snapshots
+            expr._math_fn.value().child[], resolvers, reactor, scan_registry, snapshots
         )
     if tag == EXPR_ROUND_DIGITS:
         if not expr._round_digits:
@@ -1218,6 +1231,7 @@ def resolve_expr_binding_leaves(
         return resolve_expr_binding_leaves(
             expr._round_digits.value().child[],
             resolvers,
+            reactor,
             scan_registry,
             snapshots,
         )
@@ -1225,19 +1239,19 @@ def resolve_expr_binding_leaves(
         if not expr._substring:
             return 0
         return resolve_expr_binding_leaves(
-            expr._substring.value().child[], resolvers, scan_registry, snapshots
+            expr._substring.value().child[], resolvers, reactor, scan_registry, snapshots
         )
     if tag == EXPR_STRING_FN:
         if not expr._string_fn:
             return 0
         return resolve_expr_binding_leaves(
-            expr._string_fn.value().child[], resolvers, scan_registry, snapshots
+            expr._string_fn.value().child[], resolvers, reactor, scan_registry, snapshots
         )
     if tag == EXPR_UDF_CALL:
         if not expr._udf_call:
             return 0
         return resolve_expr_binding_leaves(
-            expr._udf_call.value().child[], resolvers, scan_registry, snapshots
+            expr._udf_call.value().child[], resolvers, reactor, scan_registry, snapshots
         )
 
     # ---- N CHILDREN -------------------------------------------------------------
@@ -1248,7 +1262,7 @@ def resolve_expr_binding_leaves(
         var na = 0
         for i in range(len(expr._udf_apply.value().args)):
             na += resolve_expr_binding_leaves(
-                expr._udf_apply.value().args[i], resolvers, scan_registry,
+                expr._udf_apply.value().args[i], resolvers, reactor, scan_registry,
                 snapshots,
             )
         return na
@@ -1260,6 +1274,7 @@ def resolve_expr_binding_leaves(
             n += resolve_expr_binding_leaves(
                 expr._string_fn_n.value().args[i],
                 resolvers,
+                reactor,
                 scan_registry,
                 snapshots,
             )
@@ -1269,30 +1284,30 @@ def resolve_expr_binding_leaves(
             return 0
         ref b = expr._binary.value()
         var n = resolve_expr_binding_leaves(
-            b.left[], resolvers, scan_registry, snapshots
+            b.left[], resolvers, reactor, scan_registry, snapshots
         )
         return n + resolve_expr_binding_leaves(
-            b.right[], resolvers, scan_registry, snapshots
+            b.right[], resolvers, reactor, scan_registry, snapshots
         )
     if tag == EXPR_MATH_FN2:
         if not expr._math_fn2:
             return 0
         ref m = expr._math_fn2.value()
         var n = resolve_expr_binding_leaves(
-            m.left[], resolvers, scan_registry, snapshots
+            m.left[], resolvers, reactor, scan_registry, snapshots
         )
         return n + resolve_expr_binding_leaves(
-            m.right[], resolvers, scan_registry, snapshots
+            m.right[], resolvers, reactor, scan_registry, snapshots
         )
     if tag == EXPR_MAP_GET:
         if not expr._map_get:
             return 0
         ref g = expr._map_get.value()
         var n = resolve_expr_binding_leaves(
-            g.parent[], resolvers, scan_registry, snapshots
+            g.parent[], resolvers, reactor, scan_registry, snapshots
         )
         return n + resolve_expr_binding_leaves(
-            g.key[], resolvers, scan_registry, snapshots
+            g.key[], resolvers, reactor, scan_registry, snapshots
         )
     if tag == EXPR_WHEN:
         if not expr._when:
@@ -1301,13 +1316,13 @@ def resolve_expr_binding_leaves(
         var n = 0
         for i in range(len(w.cases)):
             n += resolve_expr_binding_leaves(
-                w.cases[i].condition[], resolvers, scan_registry, snapshots
+                w.cases[i].condition[], resolvers, reactor, scan_registry, snapshots
             )
             n += resolve_expr_binding_leaves(
-                w.cases[i].result[], resolvers, scan_registry, snapshots
+                w.cases[i].result[], resolvers, reactor, scan_registry, snapshots
             )
         return n + resolve_expr_binding_leaves(
-            w.default[], resolvers, scan_registry, snapshots
+            w.default[], resolvers, reactor, scan_registry, snapshots
         )
 
     raise Error(

@@ -3,10 +3,11 @@
 # picks or starts a runtime", and step 15 of "Order of work"). A worker of that
 # runtime marks its thread as one that drives a runtime, so a library that
 # starts a runtime of its own inside the call fails there with
-# `NestedRuntimeError`. Each test runs the real wire client against the fake
-# server (loopback, port 0, TLS in `require` mode): the fake's client thread
-# starts a runtime of two workers, spawns one task and joins it. The task
-# checks that its thread is marked, then reads or writes.
+# `NestedRuntimeError`; the kinds and the sink start none, and read and write
+# on a reactor the task makes for its own thread. Each test runs the real wire
+# client against the fake server (loopback, port 0, TLS in `require` mode): the
+# fake's client thread starts a runtime of two workers, spawns one task and
+# joins it. The task checks that its thread is marked, then reads or writes.
 #
 # What each test proves:
 #   * test_a_table_read_from_a_worker_task_ends_without_nested_runtime_error:
@@ -22,6 +23,7 @@
 #     `PostgresTableSink` driven through `init_sink`, two batches and `finish`
 #     from a task ends with four rows sent in one transaction that COMMITs.
 
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_true
 
 from arrow.arrow_types import ArrowType
@@ -29,6 +31,9 @@ from arrow.column_builder import ColumnBuilder
 from arrow.record_batch import RecordBatch, RecordBatchBuilder
 from arrow.schema import Field, Schema, SchemaBuilder
 from arrow.string_builder import ArrowStringBuilder
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.nested_runtime import thread_drives_runtime
 from async_rt.work_stealing.runtime import (
     WorkStealingConfig,
@@ -104,6 +109,14 @@ struct _Logins(PgLoginSource):
         return PgLogin(String(_USER), SecretValue.from_string(String(_PASSWORD)))
 
 
+def _reactor() raises -> Reactor[NoopSink]:
+    """A reactor for the calling thread: epoll on Linux, kqueue on macOS."""
+    comptime backend = (
+        BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    )
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
+
+
 def _params(port: UInt16) -> ScanParams:
     var p = ScanParams()
     p.put_str("host", "127.0.0.1")
@@ -118,9 +131,14 @@ def _params(port: UInt16) -> ScanParams:
 def _read(port: UInt16) raises -> List[Int64]:
     """Probe and open `public.t` with a resolver of two split connections;
     the ids it read, in order."""
-    var resolver = PostgresScanResolver[_Logins](False, _Logins(), 2)
-    var b = resolver.learn_binding(_params(port), String(_CRED))
-    var opened = resolver.open_scan(ScanRequest(b^, None, None, Int64(-1)))
+    var resolver = PostgresScanResolver[_Logins, BlockingRuntime[NoopSink]](
+        False, _Logins(), 2
+    )
+    var reactor = _reactor()
+    var b = resolver.learn_binding(_params(port), String(_CRED), reactor)
+    var opened = resolver.open_scan(
+        ScanRequest(b^, None, None, Int64(-1)), reactor
+    )
     var ids = List[Int64]()
     for i in range(opened.num_batches()):
         ref batch = opened.batches[][i]
@@ -163,8 +181,8 @@ def _write(port: UInt16) raises -> List[Int64]:
         String("t"),
         String(_CRED),
     )
-    var sink = PostgresTableSink[_Logins](
-        _Logins(), target, DATABASE_WRITE_CREATE
+    var sink = PostgresTableSink[_Logins, BlockingRuntime[NoopSink]](
+        _Logins(), target, DATABASE_WRITE_CREATE, _reactor()
     )
     sink.init_sink(_schema())
     sink.accept_batch(_batch(1, 2))

@@ -42,14 +42,19 @@ credential, and the password sealed later is the session's value for both.
   The engine's session implements it; a resolver asks for the login when it
   connects and for nothing else. A source that has no value under the name
   refuses with its own message, before any connection is made.
-- `postgres_table_resolver(logins, connections)` and
-  `postgres_query_resolver(logins, connections)` are the erased resolvers an
-  engine registers. `connections` (the engine's worker count) bounds the
+- `postgres_table_resolver[L, RT](logins, connections)` and
+  `postgres_query_resolver[L, RT](logins, connections)` are the erased
+  resolvers an engine registers. A resolver starts no runtime and no thread:
+  `RT` is the runtime its caller drives, and the caller passes that runtime's
+  reactor to `learn_binding` and `open_scan`, on whose thread every
+  connection is driven. `connections` (the engine's worker count) bounds the
   connections a scan reads its splits on, with
   `POSTGRES_SCAN_MAX_CONNECTIONS` (8) as the cap; it defaults to the cap.
-  - The probe (`PostgresScanResolver.learn_binding(params, credential)`;
-    `build_binding(params)` is the same with no credential, because the trait
-    passes the params alone) connects, logs in with SCRAM-SHA-256 over TLS and
+  - The probe (`PostgresScanResolver.learn_binding(params, credential,
+    reactor)`; `build_binding(params)` has no credential and no reactor, so it
+    connects to nothing: it checks the params, asks the login source for the
+    login of no name, which the source refuses with its own message, and
+    raises `CREDENTIAL_UNBOUND` if the source gave one) connects, logs in with SCRAM-SHA-256 over TLS and
     sends Parse and Describe of `SELECT * FROM "<schema>"."<table>"` (or the
     query as written). It sends no BEGIN and no COPY, and reads no row. It
     returns the binding with the columns the server has. A partitioned
@@ -57,7 +62,7 @@ credential, and the password sealed later is the session's value for both.
     integer or bigint column of the result, and describes
     `SELECT MIN("c"), MAX("c") FROM (<query>) AS p`, which Postgres prepares
     only for one SELECT (`DATABASE_PARTITION_UNSUPPORTED` otherwise).
-  - `open_scan(request)` connects, opens `BEGIN ISOLATION LEVEL REPEATABLE READ
+  - `open_scan(request, reactor)` connects, opens `BEGIN ISOLATION LEVEL REPEATABLE READ
     READ ONLY`, describes again and compares the columns with the binding's
     (`DATABASE_SCHEMA_CHANGED` otherwise), runs one binary
     `COPY (...) TO STDOUT (FORMAT binary)`, converts the rows to Arrow batches
@@ -109,12 +114,13 @@ credential, and the password sealed later is the session's value for both.
   with p over 38, is float64 (DOUBLE).
 - The write. `PostgresWriteTarget(host, port, database, tls, schema, table,
   credential)` names where a write goes (`schema` may be empty: the server's
-  search path then decides). `PostgresTableWriter[L].begin(logins, target,
-  mode, schema)` checks everything that needs no row, connects as a scan does
-  and opens `BEGIN`; `append(batch)` sends rows; `commit()` ends the COPY,
-  sends `COMMIT` and returns the rows sent. `PostgresTableSink[L](logins,
-  target, mode)` is the writer as a `Sink` (`init_sink`, `accept_batch`,
-  `finish`, `rows()`). `mode` is one of plan_wire's `DATABASE_WRITE_CREATE`,
+  search path then decides). `PostgresTableWriter[L, RT].begin(logins,
+  target, mode, schema, reactor)` checks everything that needs no row,
+  connects as a scan does, on the `reactor` of the runtime `RT` the caller
+  drives and moves in, and opens `BEGIN`; `append(batch)` sends rows; `commit()` ends the COPY,
+  sends `COMMIT` and returns the rows sent. `PostgresTableSink[L, RT](logins,
+  target, mode, reactor)` is the writer as a `Sink` (`init_sink`,
+  `accept_batch`, `finish`, `rows()`); a second `init_sink` is refused. `mode` is one of plan_wire's `DATABASE_WRITE_CREATE`,
   `_REPLACE`, `_APPEND_OR_CREATE` and `_DELETE_ROWS_OR_CREATE`.
   - Before any connection: a frame with no column, an empty table name, a
     name (schema, table or column) with a NUL byte or over 63 bytes (where
@@ -234,6 +240,8 @@ is made:
 ```mojo module
 from std.testing import assert_equal
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db_source_postgres import (
     PgLogin,
     PgLoginSource,
@@ -270,17 +278,17 @@ struct SessionLogins(PgLoginSource):
 
 
 def main() raises:
-    var resolver = postgres_table_resolver(
+    var resolver = postgres_table_resolver[SessionLogins, BlockingRuntime[NoopSink]](
         SessionLogins("uri.3f9a0c1d2b7e4a51", "app", "secret")
     )
     assert_equal(resolver.kind_id(), postgres_table_kind_id())
     assert_equal(resolver.kind_name(), "komira.postgres.table")
-    var query = postgres_query_resolver(
+    var query = postgres_query_resolver[SessionLogins, BlockingRuntime[NoopSink]](
         SessionLogins("uri.3f9a0c1d2b7e4a51", "app", "secret")
     )
     assert_equal(query.kind_id(), postgres_query_kind_id())
     # The unerased resolver, for a caller that keeps the login source's type.
-    var direct = PostgresScanResolver[SessionLogins](
+    var direct = PostgresScanResolver[SessionLogins, BlockingRuntime[NoopSink]](
         True, SessionLogins("uri.3f9a0c1d2b7e4a51", "app", "secret")
     )
     assert_equal(direct.descriptor().kind_name, "komira.postgres.query")
@@ -432,10 +440,14 @@ written, and its login is asked for only after that. The type a CREATE gives a
 column, and the tuples of a batch, come from the type plan:
 
 ```mojo module
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal
 
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, SchemaBuilder
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db_postgres.wire.pg_config import PgTlsMode
 from db_source_postgres import (
     PgLogin,
@@ -461,6 +473,14 @@ struct NoLogins(PgLoginSource):
 
     def login(self, credential: String, location: String) raises -> PgLogin:
         raise Error("CREDENTIAL_UNBOUND: credential=" + credential)
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    """A reactor for the calling thread: epoll on Linux, kqueue on macOS."""
+    comptime backend = (
+        BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    )
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
 
 
 def main() raises:
@@ -493,8 +513,12 @@ def main() raises:
     frame.add_field(Field("id", ArrowType.STRING, True))
     var message = String("")
     try:
-        _ = PostgresTableWriter[NoLogins].begin(
-            NoLogins(), target, DATABASE_WRITE_CREATE, frame.build()
+        _ = PostgresTableWriter[NoLogins, BlockingRuntime[NoopSink]].begin(
+            NoLogins(),
+            target,
+            DATABASE_WRITE_CREATE,
+            frame.build(),
+            _reactor(),
         )
     except e:
         message = String(e)

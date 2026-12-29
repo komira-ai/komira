@@ -8,11 +8,13 @@
 
 from std.os import remove
 from std.os.path import exists
+from std.sys.info import CompilationTarget
 from std.tempfile import mkdtemp
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue
 from db_source_sqlite import (
@@ -30,6 +32,14 @@ from scan_source.scan_params import ParamValue, ScanParams
 from arrow.schema import Schema
 
 comptime RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    """A reactor for the calling thread: epoll on Linux, kqueue on macOS."""
+    comptime backend = (
+        BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    )
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
 
 
 def _exec_all(path: String, stmts: List[String]) raises:
@@ -69,8 +79,9 @@ def _build_error(r: ErasedScanMorselResolver, params: ScanParams) -> String:
 
 
 def _open_error(r: ErasedScanMorselResolver, var req: ScanRequest) -> String:
+    var reactor = _reactor()
     try:
-        _ = r.open_scan(req)
+        _ = r.open_scan(req, reactor)
     except e:
         return String(e)
     return String("<no error>")
@@ -133,10 +144,11 @@ def test_build_binding_learns_the_schema_without_stepping() raises:
 
 
 def test_open_scan_reads_every_row_in_the_binding_schema() raises:
+    var reactor = _reactor()
     var path = _shop()
     var r = sqlite_table_resolver(0)
     var b = r.build_binding(_params(path, "orders"))
-    var opened = r.open_scan(ScanRequest(b.copy()))
+    var opened = r.open_scan(ScanRequest(b.copy()), reactor)
     assert_equal(opened.num_rows(), 4)
     assert_equal(opened.num_batches(), 1)
     assert_equal(opened.resolved.num_params(), 0)
@@ -155,11 +167,12 @@ def test_open_scan_reads_every_row_in_the_binding_schema() raises:
 
 
 def test_a_projection_reads_only_the_projected_columns_in_its_order() raises:
+    var reactor = _reactor()
     var path = _shop()
     var r = sqlite_table_resolver(0)
     var b = r.build_binding(_params(path, "orders"))
     var proj: List[String] = ["cents", "id"]
-    var opened = r.open_scan(ScanRequest(b.copy(), Optional(proj^)))
+    var opened = r.open_scan(ScanRequest(b.copy(), Optional(proj^)), reactor)
     assert_equal(opened.num_rows(), 4)
     ref batch = opened.batches[][0]
     assert_equal(batch.num_columns(), 2)
@@ -169,10 +182,11 @@ def test_a_projection_reads_only_the_projected_columns_in_its_order() raises:
 
 
 def test_an_empty_projection_reads_every_column() raises:
+    var reactor = _reactor()
     var path = _shop()
     var r = sqlite_table_resolver(0)
     var b = r.build_binding(_params(path, "orders"))
-    var opened = r.open_scan(ScanRequest(b.copy(), Optional(List[String]())))
+    var opened = r.open_scan(ScanRequest(b.copy(), Optional(List[String]())), reactor)
     assert_equal(opened.batches[][0].num_columns(), 3)
 
 
@@ -190,40 +204,43 @@ def test_a_projected_column_the_table_lacks_is_refused() raises:
 
 
 def test_the_row_limit_stops_the_read() raises:
+    var reactor = _reactor()
     var path = _shop()
     var r = sqlite_table_resolver(0)
     var b = r.build_binding(_params(path, "orders"))
-    var two = r.open_scan(ScanRequest(b.copy(), None, None, Int64(2)))
+    var two = r.open_scan(ScanRequest(b.copy(), None, None, Int64(2)), reactor)
     assert_equal(two.num_rows(), 2)
     assert_equal(
         two.batches[][0].column_at(0).as_primitive[DType.int64]().get(1),
         Int64(2),
     )
-    var none = r.open_scan(ScanRequest(b.copy(), None, None, Int64(0)))
+    var none = r.open_scan(ScanRequest(b.copy(), None, None, Int64(0)), reactor)
     assert_equal(none.num_rows(), 0)
     assert_equal(none.num_batches(), 0)
-    var more = r.open_scan(ScanRequest(b.copy(), None, None, Int64(100)))
+    var more = r.open_scan(ScanRequest(b.copy(), None, None, Int64(100)), reactor)
     assert_equal(more.num_rows(), 4)
 
 
 def test_an_empty_table_has_a_schema_and_no_batch() raises:
+    var reactor = _reactor()
     var path = mkdtemp() + "/empty.db"
     var ddl: List[String] = [String("CREATE TABLE t (a INTEGER)")]
     _exec_all(path, ddl)
     var r = sqlite_table_resolver(0)
     var b = r.build_binding(_params(path, "t"))
     assert_equal(b.schema.num_columns(), 1)
-    var opened = r.open_scan(ScanRequest(b.copy()))
+    var opened = r.open_scan(ScanRequest(b.copy()), reactor)
     assert_equal(opened.num_rows(), 0)
     assert_equal(opened.num_batches(), 0)
 
 
 def test_the_table_name_is_matched_without_case() raises:
+    var reactor = _reactor()
     var path = _shop()
     var r = sqlite_table_resolver(0)
     var b = r.build_binding(_params(path, "ORDERS"))
     assert_equal(b.name, String("sqlite:") + path + " table=ORDERS")
-    assert_equal(r.open_scan(ScanRequest(b.copy())).num_rows(), 4)
+    assert_equal(r.open_scan(ScanRequest(b.copy()), reactor).num_rows(), 4)
 
 
 def test_a_missing_file_is_not_found_at_build_and_at_open_and_is_not_created() raises:
@@ -310,6 +327,7 @@ def test_open_scan_refuses_a_binding_that_names_a_free_form_param() raises:
 
 
 def test_a_foreign_binding_is_refused_by_the_facade_and_by_the_resolver() raises:
+    var reactor = _reactor()
     var path = _shop()
     var t = sqlite_table_resolver(0)
     var query = sqlite_query_binding(path, "SELECT 1", List[ParamValue](), Schema())
@@ -324,7 +342,7 @@ def test_a_foreign_binding_is_refused_by_the_facade_and_by_the_resolver() raises
     var bare = SqliteScanResolver(False, 0)
     var direct = String("<no error>")
     try:
-        _ = bare.open_scan(ScanRequest(query.copy()))
+        _ = bare.open_scan(ScanRequest(query.copy()), reactor)
     except e:
         direct = String(e)
     assert_equal(direct, through_facade)

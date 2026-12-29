@@ -5,11 +5,12 @@
 # fails the open with DATABASE_BUSY at once (the busy timeout is 0, so nothing
 # waits on a clock).
 
+from std.sys.info import CompilationTarget
 from std.tempfile import mkdtemp
 from std.testing import TestSuite, assert_equal
 
 from async_rt.ops.waker_sink import NoopSink
-from async_rt.reactor.reactor import Reactor
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue
 from db_source_sqlite import sqlite_query_resolver, sqlite_table_resolver
@@ -19,6 +20,14 @@ from scan_source.scan_binding import ScanBinding
 from scan_source.scan_params import ScanParams
 
 comptime RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    """A reactor for the calling thread: epoll on Linux, kqueue on macOS."""
+    comptime backend = (
+        BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    )
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
 
 
 def _fill(
@@ -48,7 +57,8 @@ def _query_params(path: String) -> ScanParams:
 
 
 def _values(opened_rows: Int, r: ErasedScanMorselResolver, b: ScanBinding) raises -> String:
-    var opened = r.open_scan(ScanRequest(b.copy()))
+    var reactor = _reactor()
+    var opened = r.open_scan(ScanRequest(b.copy()), reactor)
     assert_equal(opened.num_rows(), opened_rows)
     var out = String()
     for k in range(opened.num_batches()):
@@ -62,8 +72,9 @@ def _values(opened_rows: Int, r: ErasedScanMorselResolver, b: ScanBinding) raise
 
 
 def _open_error(r: ErasedScanMorselResolver, b: ScanBinding) -> String:
+    var reactor = _reactor()
     try:
-        _ = r.open_scan(ScanRequest(b.copy()))
+        _ = r.open_scan(ScanRequest(b.copy()), reactor)
     except e:
         return String(e)
     return String("<no error>")
@@ -106,7 +117,7 @@ def test_an_open_holds_no_lock_once_it_has_returned() raises:
     _fill(w, reactor, 3)
     var r = sqlite_table_resolver(0)
     var b = r.build_binding(_table_params(path))
-    var opened = r.open_scan(ScanRequest(b.copy()))
+    var opened = r.open_scan(ScanRequest(b.copy()), reactor)
     assert_equal(
         w.execute[RT](reactor, "INSERT INTO t VALUES (100)", List[DbValue]()),
         UInt64(1),

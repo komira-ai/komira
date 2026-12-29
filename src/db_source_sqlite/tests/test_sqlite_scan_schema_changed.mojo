@@ -5,11 +5,13 @@
 # an unlearned leaf never reads. An unaltered file still opens, and a
 # projection does not hide a change in a column it leaves out.
 
+from std.sys.info import CompilationTarget
 from std.tempfile import mkdtemp
 from std.testing import TestSuite, assert_equal
 
 from arrow.schema import Schema
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue
 from db_source_sqlite import (
@@ -22,6 +24,14 @@ from morsel.scan_morsel_resolver import ErasedScanMorselResolver, ScanRequest
 from scan_source.scan_params import ScanParams
 
 comptime RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    """A reactor for the calling thread: epoll on Linux, kqueue on macOS."""
+    comptime backend = (
+        BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    )
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
 
 
 def _exec_all(path: String, stmts: List[String]) raises:
@@ -50,8 +60,9 @@ def _table_params(path: String) -> ScanParams:
 
 
 def _open_error(r: ErasedScanMorselResolver, var req: ScanRequest) -> String:
+    var reactor = _reactor()
     try:
-        _ = r.open_scan(req)
+        _ = r.open_scan(req, reactor)
     except e:
         return String(e)
     return String("<no error>")

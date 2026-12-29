@@ -103,6 +103,10 @@ from sdk_exec.arrow_result import ArrowResult, arrow_result
 from sdk_exec.engine_plan import SqlOutcome, run_plan_with, run_plan_write
 from sdk_exec.engine_plan_sink import run_plan_into_sink
 from sdk_exec.engine_context import RegisteredTable
+from sdk_exec.engine_database import (
+    EngineDatabaseRuntime,
+    engine_database_reactor,
+)
 from sdk_exec.engine_sql import STEP_BIND, STEP_EXECUTE, run_sql_with
 from sdk_exec.run_control import RunControl
 from sql.sql_ast import (
@@ -900,7 +904,7 @@ def plan_result_with[
         outcome = run_plan_into_sink(
             session.engine,
             plan^,
-            PostgresTableSink(
+            PostgresTableSink[SessionLogins, EngineDatabaseRuntime](
                 SessionLogins(session.credentials),
                 PostgresWriteTarget(
                     pg.host,
@@ -914,6 +918,7 @@ def plan_result_with[
                     pg.credential,
                 ),
                 pg.mode,
+                engine_database_reactor(),
             ),
             opener^,
             control,

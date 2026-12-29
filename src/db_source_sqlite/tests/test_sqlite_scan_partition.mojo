@@ -7,11 +7,13 @@
 # the unpartitioned read (NULLs and values outside the range included) within
 # the row limit. Database files are built in this run's scratch directory.
 
+from std.sys.info import CompilationTarget
 from std.tempfile import mkdtemp
 from std.testing import TestSuite, assert_equal, assert_false
 
 from arrow.schema import Schema
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue
 from db_source_sqlite import (
@@ -26,6 +28,15 @@ from morsel.scan_morsel_resolver import ErasedScanMorselResolver, ScanRequest
 from scan_source.scan_params import ParamValue, ScanParams
 
 comptime RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    """A reactor for the calling thread: epoll on Linux, kqueue on macOS."""
+    comptime backend = (
+        BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    )
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
+
 
 comptime _QUERY = "SELECT id FROM orders"
 
@@ -236,8 +247,9 @@ def _ids(
 ) raises -> String:
     """The first column of the read's rows, comma-separated, `null` for a
     NULL, in the order read."""
+    var reactor = _reactor()
     var b = r.build_binding(params)
-    var opened = r.open_scan(ScanRequest(b^, None, None, limit))
+    var opened = r.open_scan(ScanRequest(b^, None, None, limit), reactor)
     var out = String()
     for k in range(opened.num_batches()):
         ref batch = opened.batches[][k]
