@@ -1,13 +1,15 @@
 # =============================================================================
 # tests/test_user_metadata.mojo
-#   UserMetadata's rules, PutOptions on put_stream and create_upload, and
-#   head answering the metadata, on every in-process store.
+#   UserMetadata's rules, ContentType's rules, PutOptions on put_stream and
+#   create_upload, and head answering the metadata, on every in-process
+#   store.
 # =============================================================================
 #
 # The store cases are generic over `S: RefinedStore` and run on a
 # `SharedInMemoryConditionalStore` and on the FaultStore and GateStore
 # wrappers over one, which keep the metadata. `LocalFsConditionalStore`
-# cannot keep it, and refuses it (NOT_IMPLEMENTED) before it writes.
+# cannot keep it, and refuses it (NOT_IMPLEMENTED) before it writes. Neither
+# has a content type: both take one and write the object.
 # =============================================================================
 
 from std.testing import assert_equal, assert_false, assert_true
@@ -28,7 +30,7 @@ from objectstore.types import (
     StoreError,
     WritePrecondition,
 )
-from objectstore.user_metadata import PutOptions, USER_METADATA_MAX_BYTES, UserMetadata
+from objectstore.user_metadata import ContentType, PutOptions, USER_METADATA_MAX_BYTES, UserMetadata
 from runtime_paths import test_tmpdir
 
 
@@ -225,6 +227,94 @@ def test_not_implemented_is_a_kind_of_its_own() raises:
     assert_equal(Int(StoreError.kind_of(String(e.to_error()))), Int(STORE_ERR_NOT_IMPLEMENTED))
 
 
+# ---- ContentType -------------------------------------------------------------
+
+
+def type_refusal(text: String) raises -> String:
+    """The text `ContentType(text)` raises, or "" when it takes it."""
+    try:
+        _ = ContentType(text)
+    except e:
+        return String(e)
+    return String("")
+
+
+def test_a_content_type_is_kept_as_its_text() raises:
+    var octets = ContentType("application/octet-stream")
+    assert_equal(octets.text(), String("application/octet-stream"))
+    # Not parsed as a media type: parameters, an inner space and tab, and any
+    # printable mark are taken as they are.
+    assert_equal(ContentType("text/plain; charset=utf-8").text(), String("text/plain; charset=utf-8"))
+    assert_equal(type_refusal("a b\tc"), String(""))
+    assert_equal(type_refusal("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"), String(""))
+    assert_equal(type_refusal("x"), String(""))
+    assert_true(octets == ContentType("application/octet-stream"))
+    assert_true(octets != ContentType("application/Octet-Stream"))
+    assert_false(octets != ContentType("application/octet-stream"))
+
+
+def test_a_content_type_a_header_cannot_carry_is_refused() raises:
+    assert_equal(type_refusal(""), String("StoreError[MALFORMED] content type: it is empty"))
+    assert_equal(
+        type_refusal("text/plain\r\nX-Amz-Meta-A: b"),
+        String("StoreError[MALFORMED] content type: the value has the byte 0x0d at 10; a value is printable US-ASCII and tab"),
+    )
+    assert_equal(
+        type_refusal("text/été"),
+        String("StoreError[MALFORMED] content type: the value has the byte 0xc3 at 6; a value is printable US-ASCII and tab"),
+    )
+    assert_equal(kind(Error(type_refusal(with_byte("a/b", 0x7F)))), Int(STORE_ERR_MALFORMED))
+    assert_equal(kind(Error(type_refusal(with_byte("a/b", 0x00)))), Int(STORE_ERR_MALFORMED))
+    assert_equal(
+        type_refusal(" text/plain"),
+        String("StoreError[MALFORMED] content type: the value begins or ends with a space or a tab, which HTTP drops"),
+    )
+    assert_equal(kind(Error(type_refusal("text/plain\t"))), Int(STORE_ERR_MALFORMED))
+    assert_equal(kind(Error(type_refusal("\ttext/plain"))), Int(STORE_ERR_MALFORMED))
+    assert_equal(kind(Error(type_refusal("text/plain "))), Int(STORE_ERR_MALFORMED))
+    assert_equal(kind(Error(type_refusal(" "))), Int(STORE_ERR_MALFORMED))
+
+
+def test_the_options_name_a_content_type_only_when_given() raises:
+    assert_false(Bool(PutOptions().content_type))
+    assert_false(Bool(PutOptions(user_metadata=token("w")).content_type))
+    var typed = PutOptions(content_type=ContentType("application/octet-stream"))
+    assert_equal(typed.content_type.value().text(), String("application/octet-stream"))
+    assert_true(typed.user_metadata.is_empty())
+    var both = PutOptions(user_metadata=token("w"), content_type=ContentType("text/csv"))
+    assert_equal(both.content_type.value().text(), String("text/csv"))
+    assert_true(both.user_metadata == token("w"))
+
+
+def a_store_takes_a_content_type_and_writes[S: RefinedStore](store: S, key: String) raises:
+    """A write that names a content type on a store that has none: the
+    object is written (its metadata kept or refused as it would be without
+    one), and an upload created with one completes."""
+    var body = Body(bytes_of("typed"))
+    var opts = PutOptions(content_type=ContentType("application/octet-stream"))
+    _ = store.put_stream(Path.parse(key), WritePrecondition.none(), 4, body, opts)
+    assert_equal(store.head(Path.parse(key)).size, Int64(5))
+    var path = Path.parse(key + "-parts")
+    var upload = store.create_upload(path, PutOptions(content_type=ContentType("text/plain")))
+    var part = Body(bytes_of("abc"))
+    var etag = store.upload_part(path, upload, 1, 4, part)
+    var parts = List[CompletedPart]()
+    parts.append(CompletedPart(1, etag))
+    _ = store.complete_upload(path, upload, parts, WritePrecondition.none())
+    assert_equal(store.head(path).size, Int64(3))
+
+
+def test_the_in_process_stores_take_a_content_type_and_write() raises:
+    a_store_takes_a_content_type_and_writes(SharedInMemoryConditionalStore(), "ct/mem")
+    var with_meta = SharedInMemoryConditionalStore()
+    var body = Body(bytes_of("both"))
+    var opts = PutOptions(user_metadata=token("w-ct"), content_type=ContentType("text/plain"))
+    _ = with_meta.put_stream(Path.parse("ct/both"), WritePrecondition.none(), 4, body, opts)
+    assert_true(with_meta.head(Path.parse("ct/both")).user_metadata == token("w-ct"))
+    var root = test_tmpdir() + "/content_type_local"
+    a_store_takes_a_content_type_and_writes(LocalFsConditionalStore(root^), "ct/local")
+
+
 # ---- the stores that keep it -------------------------------------------------
 
 
@@ -370,6 +460,10 @@ def main() raises:
     test_the_keys_and_values_are_held_to_s3s_limit()
     test_no_option_names_no_metadata()
     test_not_implemented_is_a_kind_of_its_own()
+    test_a_content_type_is_kept_as_its_text()
+    test_a_content_type_a_header_cannot_carry_is_refused()
+    test_the_options_name_a_content_type_only_when_given()
+    test_the_in_process_stores_take_a_content_type_and_write()
     test_the_in_memory_store_and_its_wrappers_keep_the_metadata()
     test_the_local_store_refuses_metadata_by_name_and_writes_nothing()
     print("[test_user_metadata] PASS")
