@@ -23,9 +23,9 @@
 # test fails.
 #
 # DETERMINISTIC (no object store, no network beyond same-host loopback): the
-# serve loop is driven by `service.run_for[_Rt](...)`; the libc client REUSES one
-# connection per health check and closes it, so no TIME_WAIT storm builds up
-# within the test. Every read waits at most 10 s for a reply (`_wait_readable`),
+# serve loop is driven by `service.run_for[_Rt](...)`; the libc client REUSES
+# one connection per health check and closes it, so no TIME_WAIT storm builds
+# up within the test. Every read waits at most 10 s for a reply (`_wait_readable`),
 # so a reply that never comes fails the test instead of hanging it.
 # =============================================================================
 
