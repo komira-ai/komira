@@ -13,8 +13,8 @@
 # generate_series in FROM; a DATE shifted by an INTERVAL and by an integer;
 # make_date over columns, refused at execute on a row out of range; a UNION ALL,
 # a star with EXCLUDE and an expression beside an aggregate. What a plan's bytes
-# cannot carry (an in-memory table, the one-row relation of a query with no
-# FROM, a NULL literal in arithmetic, as make_date(NULL, 13, 1) binds to) and
+# cannot carry (an in-memory table, a NULL literal in arithmetic, as
+# make_date(NULL, 13, 1) binds to) and
 # the registration of an Iceberg table are sdk_exec's test_run_plan. So is a
 # file replaced by one of another schema, which the engine refuses from its own
 # registered table and a plan's bytes do not name.

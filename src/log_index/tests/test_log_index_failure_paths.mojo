@@ -49,7 +49,7 @@ from log_index import (
     L0SegmentBuilder,
     drop_installed_hook,
     flush_all_pending_via_hook,
-    install_native_index_idle_hook,
+    make_native_index_idle_hook,
     log_index_schema,
     log_views_to_record_batch,
     search_l0_split,
@@ -567,8 +567,7 @@ def test_failed_final_flush_raises_and_leaves_the_home_intact() raises:
     store._st[].fail_put = True
     var rt = PerCoreAsyncRuntime[NoopSink](placement=PLACEMENT_FIXED)
     rt.attach_worker(NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK)
-    var hook = install_native_index_idle_hook(
-        rt,
+    var hook = make_native_index_idle_hook(
         IdleIndexContext[RecordingStore, origin_of(eng[])](
             store.clone(),
             String("nodeF"),
@@ -578,6 +577,7 @@ def test_failed_final_flush_raises_and_leaves_the_home_intact() raises:
             RetryPolicy.fast_test(),
         ),
     )
+    rt.install_idle_hook(hook.hook)
     _emit_logins(eng[], 5)
     rt.shutdown()
     var raised = False
@@ -597,8 +597,7 @@ def _install_flush_drop(
 ) raises:
     var rt = PerCoreAsyncRuntime[NoopSink](placement=PLACEMENT_FIXED)
     rt.attach_worker(NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK)
-    var hook = install_native_index_idle_hook(
-        rt,
+    var hook = make_native_index_idle_hook(
         IdleIndexContext[RecordingStore, origin_of(eng[])](
             store.clone(),
             String("nodeR"),
@@ -608,6 +607,7 @@ def _install_flush_drop(
             RetryPolicy.fast_test(),
         ),
     )
+    rt.install_idle_hook(hook.hook)
     _emit_logins(eng[], n)
     rt.shutdown()
     _ = flush_all_pending_via_hook[RecordingStore, origin_of(eng[])](hook, 1)

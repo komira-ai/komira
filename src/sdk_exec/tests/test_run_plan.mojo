@@ -8,8 +8,8 @@
 # test_run_plan* files of komira_engine_linked_conformance, which compile no
 # engine. Here are: run_plan beside run_sql and the statements_parsed count;
 # what optimize_for_run and lower_for_context make of a plan; a registered
-# directory whose file changes schema; the registration of an Iceberg table; the
-# plans whose bytes plan_wire refuses (the one-row relation of a query with no FROM, an in-memory source, a NULL literal of
+# directory whose file changes schema; the registration of an Iceberg table; a
+# query with no FROM beside them; the plans whose bytes plan_wire refuses (an in-memory source, a NULL literal of
 # make_date, and the scalar_fn conformance cases of codec_refused.tsv); a plan's partition tree beside SQL COPY's; a TIME column, which
 # only an in-memory table holds; and a full disk, injected through the file
 # system's test seam of this binary.
@@ -42,7 +42,7 @@
 #   * test_iceberg_registration_refusals_register_nothing: an unknown table, an
 #     s3 location and a file URI with a host are refused by exact message and
 #     add no name to the catalog; allow_moved_paths reaches the binding.
-#   * test_a_from_less_plan_runs_on_its_resident_batch: SELECT 1 AS n is one
+#   * test_a_from_less_plan_runs_on_its_one_row: SELECT 1 AS n is one
 #     INT32 row, 7 / 2 is the DOUBLE 3.5, count(*) is the BIGINT 1 and a false
 #     WHERE is no row with the column kept.
 #   * test_an_in_memory_scan_of_two_batches_is_read_whole: a scan of a source of
@@ -541,7 +541,7 @@ def test_iceberg_registration_refusals_register_nothing() raises:
 # ---------------------------------------------------------------------------
 
 
-def test_a_from_less_plan_runs_on_its_resident_batch() raises:
+def test_a_from_less_plan_runs_on_its_one_row() raises:
     var one = _fresh_answer("select 1 as n")
     assert_equal(one.num_rows(), 1)
     assert_equal(one.schema.field_name(0), "n")
