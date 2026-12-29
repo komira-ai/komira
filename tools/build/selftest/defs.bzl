@@ -58,6 +58,7 @@ SCENARIO_LABEL = "selftest_scenario"
 LIB_SRCS = [
     "lib/args.zig",
     "lib/budget.zig",
+    "lib/budget_test.zig",
     "lib/consumer.zig",
     "lib/eventlog.zig",
     "lib/expect.zig",

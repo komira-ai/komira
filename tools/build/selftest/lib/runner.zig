@@ -151,36 +151,19 @@ pub const Runner = struct {
         child.stdout_behavior = .Pipe;
         child.stderr_behavior = .Pipe;
         try writeHeader(cmd, child.cwd.?, log);
-        var w = budget.Watch.init(self.a, now());
-        defer w.deinit();
         try child.spawn();
-        var tail = Tail{ .path = events };
-        defer tail.close();
-
-        var poller = std.Io.poll(self.a, enum { stdout, stderr }, .{ .stdout = child.stdout.?, .stderr = child.stderr.? });
+        var w = budget.Watch.init(self.a, wallClock());
+        defer w.deinit();
+        var poller = std.Io.poll(self.a, Streams, .{ .stdout = child.stdout.?, .stderr = child.stderr.? });
         defer poller.deinit();
-        var stop: ?[]const u8 = null;
-        var too_long = false;
-        var checked = w.start;
-        while (try poller.pollTimeout(std.time.ns_per_s)) {
-            if (poller.reader(.stdout).bufferedLen() > MAX_OUTPUT or poller.reader(.stderr).bufferedLen() > MAX_OUTPUT) {
-                too_long = true;
-                break;
-            }
-            // Output wakes the loop too: the budget is read once a second.
-            const at = now();
-            if (!opts.budgeted or at < checked + std.time.ns_per_s) continue;
-            checked = at;
-            stop = try self.check(&w, &tail, words, log, at);
-            if (stop != null) break;
-        }
-        const t = if (stop == null and !too_long) try child.wait() else try child.kill();
-        if (too_long) return error.StreamTooLong;
-        const end = now();
-        if (stop == null and opts.budgeted) stop = try self.check(&w, &tail, words, log, end);
-        if (opts.budgeted) self.spent += w.own(end);
+        var io = ChildIo{ .child = &child, .poller = &poller, .tail = .{ .path = events } };
+        defer io.tail.close();
+
+        const step = Step{ .n = self.n, .words = words, .log = log, .events = events orelse "" };
+        const s = try supervise(self.a, &io, &w, step, if (opts.budgeted) Budget{ .limit = self.limit, .spent = self.spent } else null);
+        if (opts.budgeted) self.spent += w.own(s.end);
         const res = Result{
-            .exit = switch (t) {
+            .exit = switch (s.term) {
                 .Exited => |c| c,
                 else => null,
             },
@@ -188,24 +171,12 @@ pub const Runner = struct {
             .stderr = try poller.toOwnedSlice(.stderr),
             .log = log,
         };
-        try writeLog(cmd, child.cwd.?, res, stop);
-        if (stop) |why| {
+        try writeLog(cmd, child.cwd.?, res, s.stop);
+        if (s.stop) |why| {
             self.stopped = why;
             return error.Stopped;
         }
         return res;
-    }
-
-    /// Reads what the command's event log has gained and holds the scenario
-    /// to its budget at `at`: why it is past it (naming the command), or null.
-    fn check(self: *Runner, w: *budget.Watch, tail: *Tail, words: []const []const u8, log: []const u8, at: u64) !?[]const u8 {
-        var why: []const u8 = "";
-        tail.read(w, &why) catch |e| switch (e) {
-            error.EventLog => return try stopLine(self.a, .unreadable, self.n, words, log, try std.fmt.allocPrint(self.a, "{s} ({s})", .{ why, tail.path.? })),
-            else => |other| return other,
-        };
-        const o = budget.over(w, self.spent, self.limit, at) orelse return null;
-        return try stopLine(self.a, .over, self.n, words, log, try budget.message(self.a, o, self.limit, at));
     }
 
     /// What the log says while the command runs.
@@ -264,6 +235,106 @@ pub const Runner = struct {
     }
 };
 
+/// One inner command, as the scenario's failure names it.
+pub const Step = struct {
+    n: usize,
+    words: []const []const u8,
+    log: []const u8,
+    /// Its event log ("" when it has none).
+    events: []const u8,
+};
+
+/// The scenario's budget and the own time its earlier commands spent.
+pub const Budget = struct { limit: u64, spent: u64 };
+
+pub const Supervised = struct {
+    term: std.process.Child.Term,
+    /// When the command ended or was stopped.
+    end: u64,
+    /// Why the runner stopped it, or null.
+    stop: ?[]const u8,
+};
+
+/// Runs one command to its end through `io`, held to `held` (null: not
+/// held, as the `kill`s that end a scenario). `io` is the command and its
+/// clock (ChildIo for a real one):
+///
+///   poll() !bool    waits for the command's output, at most a second;
+///                   false once its output has ended
+///   tooLong() bool  whether it wrote more than MAX_OUTPUT
+///   now() u64       the clock, nanoseconds since the epoch
+///   read(w, why)    feeds `w` what its event log has gained
+///   kill(), wait()  stop it, or wait for its end: its Term
+///
+/// While the command runs the budget is read at most once a second; it is
+/// read again when the command ends. A command past it, or whose event log
+/// cannot be read, is killed and `stop` says why, naming the command.
+pub fn supervise(a: std.mem.Allocator, io: anytype, w: *budget.Watch, step: Step, held: ?Budget) !Supervised {
+    var checked = w.start;
+    while (try io.poll()) {
+        if (io.tooLong()) {
+            _ = try io.kill();
+            return error.StreamTooLong;
+        }
+        const b = held orelse continue;
+        // Output wakes the loop too: the budget is read once a second.
+        const at = io.now();
+        if (at < checked + std.time.ns_per_s) continue;
+        checked = at;
+        if (try check(a, io, w, step, b, at)) |why| return .{ .term = try io.kill(), .end = io.now(), .stop = why };
+    }
+    const term = try io.wait();
+    const end = io.now();
+    const stop = if (held) |b| try check(a, io, w, step, b, end) else null;
+    return .{ .term = term, .end = end, .stop = stop };
+}
+
+/// Reads what the command's event log has gained and holds the scenario to
+/// its budget at `at`: why it is past it (naming the command), or null.
+fn check(a: std.mem.Allocator, io: anytype, w: *budget.Watch, step: Step, b: Budget, at: u64) !?[]const u8 {
+    var why: []const u8 = "";
+    io.read(w, &why) catch |e| switch (e) {
+        error.EventLog => return try stopLine(a, .unreadable, step.n, step.words, step.log, try std.fmt.allocPrint(a, "{s} ({s})", .{ why, step.events })),
+        else => |other| return other,
+    };
+    const o = budget.over(w, b.spent, b.limit, at) orelse return null;
+    return try stopLine(a, .over, step.n, step.words, step.log, try budget.message(a, o, b.limit, at));
+}
+
+const Streams = enum { stdout, stderr };
+
+/// A real command for `supervise`: its child, the poller of its stdout and
+/// stderr, and its event log.
+const ChildIo = struct {
+    child: *std.process.Child,
+    poller: *std.Io.Poller(Streams),
+    tail: Tail,
+
+    fn poll(self: *ChildIo) !bool {
+        return self.poller.pollTimeout(std.time.ns_per_s);
+    }
+
+    fn tooLong(self: *ChildIo) bool {
+        return self.poller.reader(.stdout).bufferedLen() > MAX_OUTPUT or self.poller.reader(.stderr).bufferedLen() > MAX_OUTPUT;
+    }
+
+    fn now(_: *ChildIo) u64 {
+        return wallClock();
+    }
+
+    fn read(self: *ChildIo, w: *budget.Watch, why: *[]const u8) !void {
+        return self.tail.read(w, why);
+    }
+
+    fn kill(self: *ChildIo) !std.process.Child.Term {
+        return self.child.kill();
+    }
+
+    fn wait(self: *ChildIo) !std.process.Child.Term {
+        return self.child.wait();
+    }
+};
+
 pub const Stop = enum { over, unreadable };
 
 /// The scenario's failure when the runner stops its command `n` (`buck2
@@ -281,7 +352,7 @@ pub fn stopLine(a: std.mem.Allocator, stop: Stop, n: usize, words: []const []con
 const MAX_OUTPUT = 1 << 28;
 
 /// The client's clock: nanoseconds since the epoch, as buck2 stamps events.
-fn now() u64 {
+fn wallClock() u64 {
     const t = std.time.nanoTimestamp();
     return if (t > 0) @intCast(t) else 0;
 }
