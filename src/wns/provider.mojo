@@ -113,8 +113,9 @@ struct WnsProvider[
         mut reactor: Reactor[RT.Sink],
     ) raises -> DeliveryOutcome:
         """Wake the device of the channel URI `credential.token` with
-        notification `id` of kind `kind` (see the file header for the order
-        and for what raises)."""
+        notification `id` of kind `kind`. `reactor` is the caller's; the
+        wake's transport still sends on its own runtime, so it is not used
+        yet (see the file header for the order and for what raises)."""
         if wns_channel_refusal(credential.token) != "":
             return DeliveryOutcome.dead()
         var token: String

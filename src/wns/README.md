@@ -36,9 +36,9 @@ Everything is exported from `wns`:
 - `WnsProvider[S, W, K](tokens, transport, clock)`: `S` is the token
   source's transport (`TokenEndpointTransport`), `W` the wake's
   (`WnsTransport`), `K` the clock (`WnsClock`). `serves(transport)` is true
-  for `wns` alone; `send_one[RT](credential, id, kind, reactor)`, which sends on the
-  caller's reactor; `tokens()` and
-  `transport()`.
+  for `wns` alone; `send_one[RT](credential, id, kind, reactor)`, where
+  `reactor` is the caller's (the wake's transport still sends on its own
+  runtime, so it is not used yet); `tokens()` and `transport()`.
 - `wns_channel_refusal(uri)`, "" or the reason, and `wns_outcome(status)`;
   `WNS_CHANNEL_HOST_SUFFIX`, `WNS_STATUS_GONE` and
   `WNS_STATUS_UNAUTHORIZED`.
@@ -69,6 +69,8 @@ from oauth import ClientSecretSource, TokenEndpointReply, TokenEndpointTransport
 from push_provider import DeviceCredential, DeviceTransport
 from secret_store import SecretValue
 from wns import WNS_LIVE_SCOPE, WNS_LIVE_TOKEN_ENDPOINT, WnsClock, WnsProvider, WnsRequest, WnsTransport
+
+comptime RT = BlockingRuntime[NoopSink]
 
 
 struct OneToken(Movable, TokenEndpointTransport):
@@ -117,9 +119,8 @@ def main() raises:
     )
     var wns = WnsProvider[OneToken, ScriptedWns, At](tokens^, ScriptedWns(), At())
 
-    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    var rt = RT.new(NoopSink(_placeholder=UInt8(0)))
     ref reactor = rt.reactor()
-    comptime RT = BlockingRuntime[NoopSink]
 
     var ok = wns.send_one[RT](channel("https://db5.notify.windows.com/?token=a1"), "evt-0001", "job.failed", reactor)
     assert_equal(ok.name(), "accepted")
