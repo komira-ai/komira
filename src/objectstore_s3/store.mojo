@@ -128,7 +128,7 @@ from byte_buffer.byte_view import ByteView
 from http_client.client import HttpClientConfig
 from http_core.transport.io_stream import Connector
 from objectstore.coalesce import CoalescePlan, CoalescedRange, plan_coalesce
-from objectstore.user_metadata import UserMetadata
+from objectstore.user_metadata import ContentType, UserMetadata
 from objectstore.types import (
     CoalescePolicy,
     ListResult,
@@ -148,7 +148,7 @@ from .ranges import (
     s3_suffix_range_header,
 )
 from .request_headers import s3_request_headers
-from .s3_metadata import s3_metadata_field, s3_user_metadata
+from .s3_metadata import s3_content_type_field, s3_metadata_field, s3_user_metadata
 from .s3express import (
     S3EXPRESS_CREATE_SESSION_URI,
     S3ExpressSession,
@@ -885,12 +885,15 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
     # ---- multipart -----------------------------------------------------------
 
     def create_multipart_upload(
-        mut self, bucket: String, key: String, metadata: UserMetadata = UserMetadata()
+        mut self, bucket: String, key: String, metadata: UserMetadata = UserMetadata(),
+        content_type: Optional[ContentType] = None,
     ) raises -> String:
-        """CreateMultipartUpload of an object with the user `metadata`: the UploadId every later
-        part, the completion and the abort name. It costs storage until completed or aborted."""
+        """CreateMultipartUpload of an object with the user `metadata` and the `content_type` (if set,
+        as its `Content-Type`): the UploadId every later part, the completion and the abort name. It
+        costs storage until completed or aborted."""
         var input = S3CreateMultipartUploadRequest(bucket, key)
         input.metadata = s3_metadata_field(metadata)
+        input.content_type = s3_content_type_field(content_type)
         var res = self._send(
             bucket,
             build_create_multipart_upload_request(input),

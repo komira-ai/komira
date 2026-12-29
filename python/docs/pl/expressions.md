@@ -40,10 +40,9 @@ not a computed string.
 `map_batches(f, return_dtype=None, is_elementwise=True)` the column of `f`
 called on the values in batches, each a `pyarrow.Array` with its nulls,
 returning an array of the same length. The engine calls `f` in worker
-processes when the frame runs, on the Linux wheels; the macOS wheel does not
-carry the workers yet, so a frame with a Python function is refused there.
-`f` is a plain function or a `komira.udf`, defined at the top level of a `.py`
-module, which the workers import from a copy of it:
+processes when the frame runs. `f` is a plain function or a `komira.udf`,
+defined at the top level of a `.py` module, which the workers import from a
+copy of it:
 
 ```python
 # pricing.py

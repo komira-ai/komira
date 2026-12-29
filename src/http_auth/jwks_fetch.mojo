@@ -32,9 +32,10 @@
 #     that fetch() dials through connector_for/client_config is checked by
 #     review.
 #
-# WORST CASE, stated honestly. A fetch runs on the serving worker's
-# event-loop thread and stalls that worker for its whole duration. It is the
-# sum of: DNS resolution, which is UNBOUNDED (`getaddrinfo` takes no timeout
+# WORST CASE, stated honestly. A fetch runs on the reactor its caller passes
+# in (the server passes its own reactor) and holds the calling thread until it
+# ends, so the worker that called it is stalled for its whole duration. It is
+# the sum of: DNS resolution, which is UNBOUNDED (`getaddrinfo` takes no timeout
 # and cannot be cancelled); the TCP connect, up to http_core's fixed
 # 5 s; the TLS handshake, up to the fetch timeout; and the request, up to the
 # fetch timeout again. So a fetch takes the DNS time plus at most 5 s + 2 x
@@ -55,8 +56,8 @@
 
 from std.memory import ArcPointer
 
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from jwks import JWKS_MAX_DOCUMENT_BYTES
 from http_client.body import EmptyBody
 from http_client.client import (
@@ -93,7 +94,12 @@ trait JwksFetcher(Movable, Deinitable):
     """GET a JWK Set. Raises only on a transport failure (DNS, TLS, timeout,
     an oversized body); an HTTP error status is returned."""
 
-    def fetch(mut self, url: String) raises -> JwksFetchResult:
+    def fetch[
+        RT: Runtime
+    ](
+        mut self, url: String, mut reactor: Reactor[RT.Sink]
+    ) raises -> JwksFetchResult:
+        """The fetch runs on `reactor`, the caller's."""
         ...
 
     def set_timeout_us(mut self, timeout_us: Int):
@@ -150,7 +156,11 @@ struct HttpsJwksFetcher(JwksFetcher, Movable, Deinitable):
         connector.set_handshake_deadline_us(Int64(self._timeout_us))
         return connector^
 
-    def fetch(mut self, url: String) raises -> JwksFetchResult:
+    def fetch[
+        RT: Runtime
+    ](
+        mut self, url: String, mut reactor: Reactor[RT.Sink]
+    ) raises -> JwksFetchResult:
         # Refused before the factory is called, so nothing is dialed.
         validate_jwks_url(url)
         var parsed = Url.parse(url)
@@ -163,11 +173,7 @@ struct HttpsJwksFetcher(JwksFetcher, Movable, Deinitable):
         var client = HttpClient[TlsConnector[KernelTcpConnector]](
             config=cfg, connector=connector^
         )
-        var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
-        ref reactor = rt.reactor()
-        var cr = client.send_buffered[BlockingRuntime[NoopSink], EmptyBody](
-            req^, reactor
-        )
+        var cr = client.send_buffered[RT, EmptyBody](req^, reactor)
         var status = Int(cr.status)
         var cc = cr.headers.get(String("cache-control"))
         var body = cr.body.take_bytes()
@@ -266,7 +272,12 @@ struct ScriptedJwksFetcher(JwksFetcher, Movable, Deinitable):
         """Replies queued and not yet consumed."""
         return len(self._p[].replies)
 
-    def fetch(mut self, url: String) raises -> JwksFetchResult:
+    def fetch[
+        RT: Runtime
+    ](
+        mut self, url: String, mut reactor: Reactor[RT.Sink]
+    ) raises -> JwksFetchResult:
+        # A scripted fetch never does I/O, so the reactor is not used.
         self._p[].urls.append(url)
         if len(self._p[].replies) == 0:
             raise Error(String("ScriptedJwksFetcher: no reply scripted"))
