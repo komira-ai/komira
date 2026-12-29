@@ -6,6 +6,8 @@
 # connector, which answers from a script and records the bytes written, so
 # nothing leaves the process. The bearer comes from `_Source`, which answers
 # a fixed token or raises a fixed error and counts how often it was asked.
+# Each provider is given a per-core `Reactor[NoopSink]` the test builds, with
+# `RT = BlockingRuntime[NoopSink]`, whose `Sink` it is.
 #
 # What the tests hold:
 #   * routing: only `fcm` is served, byte for byte;
@@ -27,8 +29,12 @@
 # =============================================================================
 
 from std.memory import ArcPointer
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from gcp_core import GcpTokenSource
 from gcp_fcm import FcmClient, FcmWake, fcm_message_json
 from http_client import HttpClient
@@ -73,7 +79,17 @@ struct _Source(GcpTokenSource, Movable, Deinitable):
         return self.token.copy()
 
 
-comptime _Provider = FcmProvider[ScriptedConnector, _Source]
+comptime _Provider = FcmProvider[
+    ScriptedConnector, _Source, BlockingRuntime[NoopSink]
+]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    """A per-core reactor on the host's backend, for one provider."""
+    comptime if CompilationTarget.is_macos():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+    else:
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
 
 
 def _bytes(text: String) -> List[UInt8]:
@@ -126,7 +142,8 @@ def _provider(
             HttpClient[ScriptedConnector].with_defaults(connector^),
             source^,
             String(_PROJECT),
-        )
+        ),
+        _reactor(),
     )
 
 
