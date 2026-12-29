@@ -109,6 +109,7 @@ mojo_library(
         "tests/test_postgres_scan_binding.mojo",
         "tests/test_postgres_scan_errors.mojo",
         "tests/test_postgres_scan_identity.mojo",
+        "tests/test_postgres_scan_on_work_stealing.mojo",
         "tests/test_postgres_scan_read.mojo",
         "tests/test_postgres_scan_split.mojo",
         "tests/test_postgres_scan_split_failures.mojo",
@@ -121,6 +122,7 @@ mojo_library(
     ],
     test_data = {
         "tests/test_postgres_scan_errors.mojo": _TLS_FIXTURES,
+        "tests/test_postgres_scan_on_work_stealing.mojo": _TLS_FIXTURES,
         "tests/test_postgres_scan_read.mojo": _TLS_FIXTURES,
         "tests/test_postgres_scan_split.mojo": _TLS_FIXTURES,
         "tests/test_postgres_scan_split_failures.mojo": _TLS_FIXTURES,
