@@ -34,10 +34,9 @@ rows are compared with the rows worked out by hand:
   bytes that are not a plan envelope reach the engine, which refuses them
   with status -3 and its `decode: ` last error (not a protobuf DecodeError
   raised before the call);
-- an ABI 1.7 stand-in (in a new interpreter) refuses the plan door, and
-  `Session.register` of Arrow data (ABI 1.9), with the message that names the
-  call, the version it needs and the library; the refused registration has
-  not read the reader it was given;
+- an ABI 1.7 stand-in (in a new interpreter) refuses the plan door with the
+  message that names the call, the version it needs and the library, and the
+  call that renders a plan still answers;
 - importing komira imports no protobuf; the first reader does.
 
 The test is of the `run/` family (python/tests/BUCK): `frame_run_test` runs
@@ -53,6 +52,7 @@ with the generated plan modules, protobuf 7.36.2 and pyarrow.
 
 import collections
 import contextlib
+import ctypes
 import json
 import os
 import subprocess
@@ -227,19 +227,13 @@ def stand_in(args):
     native.ctx_free(ctx)
     with komira.Session() as s:
         check(lambda: s._plan_stream(b"plan"))
-        # Registering Arrow data needs 1.9, and is refused before the data is read.
-        table = pa.table({"x": [1, 2]})
-        reader = pa.RecordBatchReader.from_batches(table.schema, table.to_batches())
-        refused(
-            lambda: s.register("t", reader),
-            KomiraError,
-            "komira_register_arrow_stream needs libkomira ABI version 1.9; the library at {} is 1.7".format(
-                os.path.join(directory, _native._LIB_NAME)
-            ),
-        )
-        assert reader.read_all().num_rows == 2
-        # Only the plan door is refused: the 1.7 call that renders a plan still answers.
-        s.register_parquet("ok", "f.parquet")
+        # Only the plan door is refused: the 1.7 call that renders a plan still answers. The
+        # stand-in answers in the mode the last registered name sets, so its "ok" is set first,
+        # on the library directly.
+        register = ctypes.CDLL(native.path, mode=ctypes.RTLD_LOCAL).komira_register_parquet
+        register.restype = ctypes.c_int32
+        register.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p]
+        assert register(s._ctx, b"ok", b"f.parquet") == 0
         assert s._plan_render(b"abc") == "plan:3:616263"
     print("stand-in: done")
 
@@ -715,7 +709,7 @@ def test_materialize_twice(lib_dir):
 
 
 def test_result_reads_once(lib_dir):
-    """A Result of a frame is read once, as a Result of `sql` is."""
+    """A Result of a frame is read once."""
     with workspace() as (s, p):
         df = komira.read_parquet(p.parquet, session=s)
         for first in ("to_arrow", "to_reader", "__arrow_c_stream__"):
@@ -783,8 +777,8 @@ def test_explain(lib_dir):
 def text_rows(df):
     """The rows of a text-file frame in the order of `id`, or None when the
     engine refused its scan at step "lower": the plan door's CSV scan is
-    listed as refused there (docs/design/dataframe_surface_verbs.md), and the
-    SQL door reads the same file, so either answer is the engine's own."""
+    listed as refused there (docs/design/dataframe_surface_verbs.md), so
+    either answer is the engine's own."""
     try:
         return by_id(rows_of(df))
     except KomiraError as e:
@@ -861,9 +855,6 @@ def test_read_csv_without_header_names_columns_column0_column1(lib_dir):
         assert t.schema.field("column2").type == pa.float64(), t.schema
         filtered = rows_of(df[df["column0"] >= 2][["column1"]])
         assert sorted(filtered, key=lambda r: r["column1"] or "") == [{"column1": None}, {"column1": "cy"}], filtered
-        # The SQL door reads the same file to the same rows.
-        sql = s.sql("SELECT * FROM read_csv('{}', header = false)".format(path)).to_arrow().to_pylist()
-        assert sorted(sql, key=lambda r: r["column0"]) == want, sql
         # people.csv read with header=None: its header line is the first row.
         headed = komira.read_csv(p.csv, header=None, session=s)
         assert headed.columns == ["column0", "column1", "column2"], headed.columns
@@ -997,31 +988,20 @@ def test_read_json_array_of_arrays_and_malformed_array_refused_by_name(lib_dir):
         assert by_id(rows_of(komira.read_json(p.jsonl, lines=True, session=s))) == PEOPLE
 
 
-def test_sql_over_a_nested_file_flattens_a_struct(lib_dir):
-    """register_json of an array file and of a lines file: s.field and unnest(s) give one column per field."""
+def test_frame_over_a_nested_file_selects_and_filters_on_a_struct_field(lib_dir):
+    """read_json of an array file and of a lines file: a struct field is a column, selected and, once assigned, filtered on."""
     with workspace() as (s, p):
         j = write_json_files(p.work)
-        s.register_json("arr", j.nested_array)
-        s.register_json("lns", j.nested_lines)
-        for name in ("arr", "lns"):
-            got = s.sql("SELECT id, user.name AS n, user.age AS a FROM {} ORDER BY id".format(name)).to_arrow()
+        for path, lines in ((j.nested_array, False), (j.nested_lines, True)):
+            df = komira.read_json(path, lines=lines, session=s)
+            picked = df.assign(n=df["user"].struct.field("name"), a=df["user"].struct.field("age"))
+            got = picked[["id", "n", "a"]].sort_values("id").materialize().to_arrow()
             want = [{"id": r["id"], "n": (r["user"] or {}).get("name"), "a": (r["user"] or {}).get("age")}
                     for r in NESTED_WANT]
-            assert got.to_pylist() == want, (name, got.to_pylist())
-            got = s.sql("SELECT id, user.name FROM {} ORDER BY id".format(name)).to_arrow()
-            assert got.column_names == ["id", "name"], got.column_names
-            got = s.sql("SELECT id, unnest(user) FROM {} ORDER BY id".format(name)).to_arrow()
-            assert got.column_names == ["id", "name", "age"], got.column_names
-            assert got.to_pylist() == [
-                {"id": 1, "name": "ana", "age": 30},
-                {"id": 2, "name": "bo", "age": None},
-                {"id": 3, "name": None, "age": None},
-                {"id": 4, "name": None, "age": None},
-            ], got.to_pylist()
-            got = s.sql(
-                "SELECT id FROM (SELECT id, user.age AS age FROM {}) WHERE age > 25 ORDER BY id".format(name)
-            ).to_arrow()
-            assert got.to_pylist() == [{"id": 1}], got.to_pylist()
+            assert got.column_names == ["id", "n", "a"], got.column_names
+            assert got.to_pylist() == want, (path, got.to_pylist())
+            kept = picked[picked["a"] > 25][["id"]].materialize().to_arrow()
+            assert kept.to_pylist() == [{"id": 1}], (path, kept.to_pylist())
 
 
 FLAT_WANT = [
@@ -1082,7 +1062,7 @@ def test_reader_failures(lib_dir):
         ]
         for name, read in readers:
             e = raised(lambda: read(missing))
-            assert type(e) is komira.BindError, (name, repr(e))
+            assert isinstance(e, komira.KomiraError), (name, repr(e))
             assert e.status == -3 and e.step == "bind", (name, e.status, e.step)
             assert str(e) == native.last_error(s._ctx) and missing in str(e), (name, str(e))
             # The session still answers.
@@ -1180,7 +1160,7 @@ def test_malformed_plan_refused_by_the_engine(lib_dir):
 
 
 def test_stand_in_refuses_plan_stream(lib_dir):
-    """On an ABI 1.7 library the plan door and register refuse with the version message, and nothing else is refused."""
+    """On an ABI 1.7 library the plan door refuses with the version message, and nothing else is refused."""
     assert child("stand_in", lib_dir) == "stand-in: done\n"
 
 
@@ -1215,7 +1195,7 @@ TESTS = [
     test_read_json_refuses_the_other_layout_by_name,
     test_read_json_nested_object_is_a_struct_column,
     test_read_json_array_of_arrays_and_malformed_array_refused_by_name,
-    test_sql_over_a_nested_file_flattens_a_struct,
+    test_frame_over_a_nested_file_selects_and_filters_on_a_struct_field,
     test_struct_field_and_unnest_flatten_a_struct_through_the_frames,
     test_scan_ndjson_collects_a_nested_file,
     test_reader_failures,

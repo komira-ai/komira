@@ -24,9 +24,10 @@
 from std.ffi import external_call
 from std.testing import TestSuite, assert_equal, assert_true
 
-from async_rt.ops.waker_sink import NoopSink, WakerSink
+from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.completion_queue import RegistrationHandle
 from async_rt.reactor.reactor import Reactor
+from async_rt.reactor.reactor_handle import ReactorHandle
 from async_rt.reactor.socket_io import try_io_write
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
@@ -104,9 +105,9 @@ struct _OkSM(SuspendableHandler):
     def __init__(out self):
         pass
 
-    def step[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> HandlerStepResult[Self.Resp]:
+    def step[RH: ReactorHandle](
+        mut self, mut reactor: RH
+    ) raises -> HandlerStepResult[Self.Resp]:
         return HandlerStepResult[Self.Resp].done(
             HttpResponse.ok(String("ok"))
         )

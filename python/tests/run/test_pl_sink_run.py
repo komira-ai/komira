@@ -19,8 +19,7 @@ hand, or with the bytes another writer of komira writes for the same rows:
   `.csv.gz` name written as plain text unless compression says otherwise;
 - test_every_writer_of_komira_writes_the_same_csv_bytes: an ordered frame's
   `sink_csv` equals the pandas-shaped frame's `to_csv` of the same rows, with
-  and without `sep=","`, `header=True` and `index=False`, and the file
-  `COPY (<the same query>) TO` writes through `Session.sql`; `sink_ndjson`
+  and without `sep=","`, `header=True` and `index=False`; `sink_ndjson`
   equals `to_json(orient="records", lines=True)`;
 - test_an_existing_file_is_replaced_whole_or_not_at_all: a second write
   replaces the file; a frame writes over the very file it reads; a write the
@@ -252,11 +251,7 @@ def test_every_writer_of_komira_writes_the_same_csv_bytes(lib_dir):
         df = komira.read_parquet(p.parquet, session=s).sort_values("id")
         df.to_csv(p.join("to.csv"))
         df.to_csv(p.join("to_args.csv"), sep=",", header=True, index=False)
-        s.register_parquet("rows", p.parquet)
-        copied = p.join("copy.csv")
-        count = s.sql(f"COPY (SELECT * FROM rows ORDER BY id) TO '{copied}' (FORMAT csv, HEADER true)").to_arrow()
-        assert count.column("Count").to_pylist() == [6], count
-        for other in ("to.csv", "to_args.csv", "copy.csv"):
+        for other in ("to.csv", "to_args.csv"):
             assert all_bytes(p.join(other)) == sunk, (other, all_bytes(p.join(other)), sunk)
         assert by_id(read_csv_file(p.join("sink.csv")).to_pylist()) == ROWS
         lazy(s, p).sort("id").sink_ndjson(p.join("sink.jsonl"))

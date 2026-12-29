@@ -5,10 +5,10 @@ stand-in's counted Arrow stream (fake_libkomira.c):
   width at its lowest and highest value, nullable integers, a float, strings
   (empty, non-ASCII, null), a bool, two decimals, timestamps in ms, us and ns
   and one in UTC, and a date, each column with nulls but the non-null
-  integers, is answered by `SELECT *` with the file's own Arrow types, and
-  to_pandas and to_polars equal pyarrow's `Table.to_pandas()` and polars'
-  `from_arrow` of that table, values and dtypes, with the dtypes also named
-  one by one;
+  integers, is answered by the frame `komira.read_parquet` makes of it
+  (`materialize()`) with the file's own Arrow types, and to_pandas and
+  to_polars equal pyarrow's `Table.to_pandas()` and polars' `from_arrow` of
+  that table, values and dtypes, with the dtypes also named one by one;
 - a large answer: two million rows over sixteen row groups read by
   to_pandas and to_polars equal the file's table;
 - an answer of no rows is an empty frame with the same dtypes;
@@ -20,7 +20,9 @@ stand-in's counted Arrow stream (fake_libkomira.c):
   engine string column with to_pandas (and to_polars), exits 0 with the
   values; so does a pure pyarrow string conversion after the library is
   loaded. A crash is reported with its signal;
-- on the stand-in, in a new interpreter: a frame terminal reads the two
+- on the stand-in, in a new interpreter, over an Arrow stream the stand-in's
+  SQL entry fills and the test wraps in a `Result` as a frame terminal does
+  (the stand-in has no plan entry that makes one): a frame terminal reads the two
   batches and every stream, schema and batch is released once; a batch that
   fails raises KomiraError from to_pandas and to_polars with the stream's
   error and releases all; pandas or polars that cannot be imported raises
@@ -36,7 +38,7 @@ polars is installed for this interpreter; without it, to_polars must raise the
 ImportError that names it, and the polars cases are that check. The target
 runs on CPython 3.13 and 3.14, the minors with a pinned pandas, and passes
 `--polars` on 3.13 alone, the one minor with a pinned polars; 3.11 and 3.12,
-which pin neither, are held by test_sql.py's `to_arrow`.
+which pin neither, are held by test_frame_result_terminals.py's `to_arrow`.
 """
 
 import ctypes
@@ -51,7 +53,7 @@ import tempfile
 
 import komira
 from komira import KomiraError, Result
-from komira import _native
+from komira import _arrow, _native
 
 assert "pyarrow" not in sys.modules, "importing komira imported pyarrow"
 
@@ -194,11 +196,10 @@ def cold_frames(args):
         assert name not in sys.modules, name
     _native.load(os.path.join(lib_dir, "libkomira"))
     with komira.Session() as s:
-        s.register_parquet("t", path)
-        query = "SELECT s FROM t ORDER BY id"
-        out = {"pandas": strings(s.sql(query).to_pandas()["s"])}
+        frame_of = lambda: komira.read_parquet(path, session=s).sort_values("id")[["s"]].materialize()
+        out = {"pandas": strings(frame_of().to_pandas()["s"])}
         if with_polars:
-            frame = s.sql(query).to_polars()
+            frame = frame_of().to_polars()
             out["polars"] = frame["s"].to_list()
             out["polars_to_pandas"] = strings(frame.to_pandas()["s"])
     print(json.dumps(out, sort_keys=True))
@@ -248,13 +249,23 @@ def zero(**changes):
     return out
 
 
+def fake_result(lib, ctx, query):
+    """The `Result` over the stream the stand-in's komira_sql_stream fills for
+    `query`, built as a frame terminal builds one from the library's stream."""
+    stream = _arrow.ArrowArrayStream()
+    status = lib.komira_sql_stream(ctypes.c_void_p(ctx), query.encode(), ctypes.byref(stream))
+    assert status == 0, status
+    return Result(_arrow.import_stream(stream))
+
+
 def fake(args):
     """The frame terminals on the stand-in's stream: `rows` is int32 `n`
     [1, 2] then [3], and `next_fails` [1, 2] then EIO."""
     lib_dir, with_polars = args[0], args[1] == "polars"
     directory = os.path.join(lib_dir, "fake_v1_3")
     assert _native.load(directory).abi_version == 1003
-    counts = Counts(ctypes.CDLL(os.path.join(directory, _native._LIB_NAME)))
+    lib = ctypes.CDLL(os.path.join(directory, _native._LIB_NAME))
+    counts = Counts(lib)
     read = zero(streams=1, streams_released=1, schemas=1, schemas_released=1, batches=2, batches_released=2)
     failed = zero(streams=1, streams_released=1, schemas=1, schemas_released=1, batches=1, batches_released=1)
     opened = zero(streams=1, schemas=1, schemas_released=1)
@@ -271,7 +282,7 @@ def fake(args):
         for terminal, values, dtype in frames():
             # The whole answer, then everything released once the frame is gone.
             before = counts()
-            frame = getattr(s.sql("rows"), terminal)()
+            frame = getattr(fake_result(lib, s._ctx, "rows"), terminal)()
             assert values(frame) == [1, 2, 3] and dtype(frame), (terminal, frame)
             del frame
             gc.collect()
@@ -280,7 +291,7 @@ def fake(args):
             # A batch that fails: KomiraError with the stream's error, and
             # the stream and the batch it made released.
             before = counts()
-            r = s.sql("next_fails")
+            r = fake_result(lib, s._ctx, "next_fails")
             e = raised(getattr(r, terminal))
             assert type(e) is KomiraError and e.status is None, (terminal, repr(e))
             assert "execute: the stand-in fails at batch 2" in str(e), (terminal, str(e))
@@ -300,7 +311,7 @@ def fake(args):
             sys.modules[module] = None  # makes `import <module>` raise ImportError
             try:
                 before = counts()
-                r = s.sql("rows")
+                r = fake_result(lib, s._ctx, "rows")
                 e = raised(getattr(r, terminal))
                 assert type(e) is ImportError and str(e) == message and e.name == module, (terminal, repr(e))
                 assert isinstance(e.__cause__, ImportError), (terminal, repr(e.__cause__))
@@ -323,21 +334,27 @@ CHILDREN = {"cold_frames": cold_frames, "cold_pyarrow": cold_pyarrow, "fake": fa
 # ---- the test ----------------------------------------------------------------
 
 
-def check_typed(s, source, with_polars):
+def frame_of(s, path):
+    """The frame of the Parquet file `path` on `s`, in the order of `id`."""
+    return komira.read_parquet(path, session=s).sort_values("id")
+
+
+def check_typed(s, source, typed, with_polars):
     import pandas as pd
     import pandas.testing as pdt
 
-    query = "SELECT * FROM typed ORDER BY id"
+    def answer():
+        return frame_of(s, typed).materialize()
 
     # The Arrow answer has the file's own types and values.
-    t = s.sql(query).to_arrow()
+    t = answer().to_arrow()
     assert t.schema.names == source.schema.names, t.schema
     assert [f.type for f in t.schema] == [f.type for f in source.schema], (t.schema, source.schema)
     assert t.to_pylist() == source.to_pylist(), t.to_pylist()
 
     # pandas: equal to pyarrow's own conversion of the same table, values and
     # dtypes, and the dtypes named.
-    df = s.sql(query).to_pandas()
+    df = answer().to_pandas()
     assert type(df) is pd.DataFrame
     pdt.assert_frame_equal(df, source.to_pandas(), check_dtype=True, check_exact=True)
     dtypes = {c: str(df[c].dtype) for c in df.columns}
@@ -365,7 +382,8 @@ def check_typed(s, source, with_polars):
     assert df["day"][3] == datetime.date(1, 1, 1)
 
     # No rows: an empty frame with the same dtypes.
-    empty = s.sql("SELECT * FROM typed WHERE id < 0").to_pandas()
+    nothing = komira.read_parquet(typed, session=s)
+    empty = nothing[nothing["id"] < 0].materialize().to_pandas()
     assert len(empty) == 0
     pdt.assert_frame_equal(empty, source.slice(0, 0).to_pandas(), check_dtype=True)
 
@@ -374,7 +392,7 @@ def check_typed(s, source, with_polars):
     import polars as pl
     import polars.testing as plt
 
-    frame = s.sql(query).to_polars()
+    frame = answer().to_polars()
     assert type(frame) is pl.DataFrame
     plt.assert_frame_equal(frame, pl.from_arrow(source), check_dtypes=True, check_exact=True)
     assert dict(frame.schema) == {
@@ -391,16 +409,16 @@ def check_typed(s, source, with_polars):
     assert frame["u64"].to_list() == [0, 2**64 - 1, 0, 1, 1]
     assert frame.null_count().row(0, named=True) == {c: source.column(c).null_count for c in source.schema.names}
 
-    empty = s.sql("SELECT * FROM typed WHERE id < 0").to_polars()
+    empty = nothing[nothing["id"] < 0].materialize().to_polars()
     assert empty.height == 0 and empty.schema == frame.schema, empty.schema
 
 
-def check_big(s, big, with_polars):
+def check_big(s, big, big_path, with_polars):
     import pandas.testing as pdt
 
     # No ORDER BY: the frame is put in id order here, so the engine's row
     # order is not what is checked.
-    df = s.sql("SELECT * FROM big").to_pandas()
+    df = komira.read_parquet(big_path, session=s).materialize().to_pandas()
     assert len(df) == BIG_ROWS, len(df)
     df = df.sort_values("id", ignore_index=True)
     pdt.assert_frame_equal(df, big.to_pandas(), check_dtype=True, check_exact=True)
@@ -409,19 +427,19 @@ def check_big(s, big, with_polars):
         import polars as pl
         import polars.testing as plt
 
-        frame = s.sql("SELECT * FROM big").to_polars().sort("id")
+        frame = komira.read_parquet(big_path, session=s).materialize().to_polars().sort("id")
         assert frame.height == BIG_ROWS
         plt.assert_frame_equal(frame, pl.from_arrow(big), check_dtypes=True, check_exact=True)
 
 
-def check_read_once(s, with_polars):
+def check_read_once(s, typed, with_polars):
     terminals = ["to_arrow", "to_reader", "to_pandas", "__arrow_c_stream__"] + (["to_polars"] if with_polars else [])
     frames = ["to_pandas"] + (["to_polars"] if with_polars else [])
     for first in terminals:
         for second in terminals:
             if first not in frames and second not in frames:
                 continue  # test_sql_fake.py holds those pairs
-            r = s.sql("SELECT s FROM typed")
+            r = komira.read_parquet(typed, session=s)[["s"]].materialize()
             getattr(r, first)()
             e = raised(getattr(r, second))
             assert type(e) is KomiraError and str(e) == ALREADY_READ, (first, second, repr(e))
@@ -458,20 +476,18 @@ def run(lib_dir, with_polars, work):
 
     _native.load(os.path.join(lib_dir, "libkomira"))
     with komira.Session() as s:
-        s.register_parquet("typed", typed)
-        s.register_parquet("big", big_path)
-        check_typed(s, source, with_polars)
-        check_big(s, big, with_polars)
-        check_read_once(s, with_polars)
+        check_typed(s, source, typed, with_polars)
+        check_big(s, big, big_path, with_polars)
+        check_read_once(s, typed, with_polars)
         if not with_polars:
             # polars is not installed for this interpreter: to_polars says so.
-            r = s.sql("SELECT 1 AS n")
+            r = frame_of(s, typed).head(1)[["id"]].materialize()
             e = raised(r.to_polars)
             assert type(e) is ImportError and str(e) == POLARS_MISSING, repr(e)
-            assert r.to_arrow().to_pylist() == [{"n": 1}]
+            assert r.to_arrow().to_pylist() == [{"id": 0}]
 
         # A result read after its session was closed.
-        late = s.sql("SELECT s FROM typed ORDER BY id")
+        late = frame_of(s, typed)[["s"]].materialize()
     assert type(late) is Result
     assert strings(late.to_pandas()["s"]) == STRINGS
     print("result frames: to_pandas{} over libkomira {}".format(

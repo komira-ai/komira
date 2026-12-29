@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import komira
+import komira.pl as pl
 
 Path("sales.csv").write_text(
     "id,category,amount\n"
@@ -16,32 +17,20 @@ Path("sales.csv").write_text(
 # A table of known misspellings and what each should become.
 Path("fixes.csv").write_text("raw,clean\ntys,toys\n")
 
-# SQL: trim and lower-case, then map the known misspellings through a lookup table.
-with komira.Session() as s:
-    s.register_csv("sales", "sales.csv")
-    s.register_csv("fixes", "fixes.csv")
-    print(
-        s.sql(
-            "SELECT coalesce(f.clean, c.category) AS category, sum(c.amount) AS total"
-            " FROM (SELECT lower(trim(category)) AS category, amount FROM sales) c"
-            " LEFT JOIN fixes f ON c.category = f.raw"
-            " GROUP BY 1 ORDER BY 1"
-        )
-        .to_arrow()
-        .to_pylist()
-    )
+# polars-shaped: trim and lower-case, then map the known misspellings through a
+# lookup table with a left join; a value the table does not name keeps its cleaned spelling.
+cleaned = pl.scan_csv("sales.csv").with_columns(pl.col("category").str.strip_chars().str.to_lowercase())
+fixes = pl.scan_csv("fixes.csv")
+fixed = cleaned.join(fixes, left_on="category", right_on="raw", how="left").with_columns(
+    pl.col("clean").fill_null(pl.col("category")).alias("category")
+)
+print(fixed.group_by("category").agg(pl.col("amount").sum().alias("total")).sort("category").collect().to_arrow().to_pylist())
 
-    # For a few fixes, a CASE does it without a table.
-    print(
-        s.sql(
-            "SELECT category, count(*) AS rows FROM ("
-            " SELECT CASE WHEN lower(trim(category)) = 'tys' THEN 'toys'"
-            "  ELSE lower(trim(category)) END AS category FROM sales)"
-            " GROUP BY category ORDER BY category"
-        )
-        .to_arrow()
-        .to_pylist()
-    )
+# For a few fixes, when/then does it without a table.
+by_case = cleaned.with_columns(
+    pl.when(pl.col("category") == "tys").then(pl.lit("toys")).otherwise(pl.col("category")).alias("category")
+)
+print(by_case.group_by("category").agg(pl.len().alias("rows")).sort("category").collect().to_arrow().to_pylist())
 
 # pandas-shaped: .str.strip() removes the whitespace, .str.lower() fixes the case.
 df = komira.read_csv("sales.csv")
