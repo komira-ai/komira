@@ -6,8 +6,10 @@
 # A worker thread of WorkStealingRuntime drives a runtime, so a
 # BlockingRuntime built on it raises NestedRuntimeError
 # (async_rt/runtime/nested_runtime.mojo). Each task here makes Firestore
-# calls on a worker, over a ScriptedFirestore (no socket), and must finish
-# with the calls' answers:
+# calls on a worker, over a ScriptedFirestore (no socket), on a reactor its
+# step passes in as the caller, with the runtime type
+# `WorkStealingRuntime[_FirestoreTask]`, and must finish with the calls'
+# answers:
 #
 #   (1) every FirestoreClient call: create_document, get_document,
 #       patch_document, run_query, delete_document, create_if_absent and
@@ -17,12 +19,18 @@
 #   (3) FirestoreConditionalStore's conditional_put (create), get and head.
 #
 # Each task also reports whether its thread carried the "drives a runtime"
-# mark, so a pass cannot come from a call that ran off the workers.
+# mark, so a pass cannot come from a call that ran off the workers. The
+# step's reactor is its own local value, built and dropped within the step:
+# a task holds no `Reactor` between steps (StealableTask).
 # =============================================================================
 
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.nested_runtime import thread_drives_runtime
+from async_rt.runtime.runtime_trait import Runtime
 from async_rt.work_stealing.runtime import (
     WorkStealingConfig,
     WorkStealingJoinHandle,
@@ -83,13 +91,19 @@ def _one_field(var field: String, var value: String) -> FsValue:
     return FsValue.map_of(keys^, values^)
 
 
+def _make_reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+
+
 def _client(mut script: ScriptedFirestore) raises -> FirestoreClient[ScriptedConnector]:
     return FirestoreClient[ScriptedConnector](
         script.take_connector(), String(_PROJECT), String(_DATABASE), String(_BEARER)
     )
 
 
-def _client_calls() raises -> String:
+def _client_calls[RT: Runtime](mut reactor: Reactor[RT.Sink]) raises -> String:
     """Every FirestoreClient call, in order; the answers joined by `|`."""
     var script = ScriptedFirestore()
     script.queue_response(200, _commit_ok(String("2026-10-01T02:00:00Z")))
@@ -105,21 +119,21 @@ def _client_calls() raises -> String:
     var client = _client(script)
     var fields = _one_field(String("email"), String("ada@example.com"))
     var out = String()
-    out += client.create_document(String("users"), String("ada"), fields).update_time + String("|")
-    out += client.get_document(String("users"), String("ada")).get_field(String("email")).as_string() + String("|")
-    out += client.patch_document(String("users"), String("ada"), fields).update_time + String("|")
-    out += String(len(client.run_query(String('{"from":[{"collectionId":"users"}]}')))) + String("|")
-    client.delete_document(String("users"), String("ada"))
+    out += client.create_document[RT](reactor, String("users"), String("ada"), fields).update_time + String("|")
+    out += client.get_document[RT](reactor, String("users"), String("ada")).get_field(String("email")).as_string() + String("|")
+    out += client.patch_document[RT](reactor, String("users"), String("ada"), fields).update_time + String("|")
+    out += String(len(client.run_query[RT](reactor, String('{"from":[{"collectionId":"users"}]}')))) + String("|")
+    client.delete_document[RT](reactor, String("users"), String("ada"))
     out += String("deleted|")
-    out += client.create_if_absent(String("users"), String("bob"), fields).update_time + String("|")
-    out += client.update_if_unchanged(
-        String("users"), String("bob"), fields, String("2026-10-01T05:00:00Z")
+    out += client.create_if_absent[RT](reactor, String("users"), String("bob"), fields).update_time + String("|")
+    out += client.update_if_unchanged[RT](
+        reactor, String("users"), String("bob"), fields, String("2026-10-01T05:00:00Z")
     ).update_time + String("|")
     out += String(script.call_count())
     return out^
 
 
-def _document_store_calls() raises -> String:
+def _document_store_calls[RT: Runtime](mut reactor: Reactor[RT.Sink]) raises -> String:
     """FirestoreDocumentStore's put, get (found, then absent), delete and
     query; the answers joined by `|`."""
     var script = ScriptedFirestore()
@@ -135,24 +149,26 @@ def _document_store_calls() raises -> String:
         script.take_connector(), String(_PROJECT), String(_DATABASE), String(_BEARER)
     )
     var out = String()
-    store.put(String("profiles"), String("ada"), _one_field(String("email"), String("ada@example.com")))
-    out += store.get(String("profiles"), String("ada")).value().map_get(String("email")).as_string() + String("|")
-    out += String(Bool(store.get(String("profiles"), String("bob")))) + String("|")
-    store.delete(String("profiles"), String("ada"))
-    var entries = store.query(String("profiles"), String('{"from":[{"collectionId":"profiles"}]}'))
+    store.put[RT](reactor, String("profiles"), String("ada"), _one_field(String("email"), String("ada@example.com")))
+    out += store.get[RT](reactor, String("profiles"), String("ada")).value().map_get(String("email")).as_string() + String("|")
+    out += String(Bool(store.get[RT](reactor, String("profiles"), String("bob")))) + String("|")
+    store.delete[RT](reactor, String("profiles"), String("ada"))
+    var entries = store.query[RT](reactor, String("profiles"), String('{"from":[{"collectionId":"profiles"}]}'))
     out += entries[0].key + String("|")
     out += String(script.call_count())
     return out^
 
 
-def _conditional_store_calls() raises -> String:
+def _conditional_store_calls[RT: Runtime]() raises -> String:
     """FirestoreConditionalStore's create-if-absent put, get and head; the
     answers joined by `|`."""
     var script = ScriptedFirestore()
     script.queue_response(200, _commit_ok(String("2026-10-01T02:00:00Z")))
     script.queue_response(200, _found(String("items"), String("a"), String("value"), String("hello")))
     script.queue_response(200, _found(String("items"), String("a"), String("value"), String("hello")))
-    var store = FirestoreConditionalStore[ScriptedConnector](_client(script), String(_DATABASE))
+    var store = FirestoreConditionalStore[RT, ScriptedConnector](
+        _client(script), _make_reactor(), String(_DATABASE)
+    )
     var body = document_text_to_bytes(String("hello"))
     var out = String()
     out += store.conditional_put(
@@ -180,14 +196,20 @@ struct _FirestoreTask(StealableTask):
         try:
             var answers: String
             if self.kind == _CLIENT:
-                answers = _client_calls()
+                var reactor = _make_reactor()
+                answers = _client_calls[_OnWorker](reactor)
             elif self.kind == _DOCUMENT_STORE:
-                answers = _document_store_calls()
+                var reactor = _make_reactor()
+                answers = _document_store_calls[_OnWorker](reactor)
             else:
-                answers = _conditional_store_calls()
+                answers = _conditional_store_calls[_OnWorker]()
             return TaskStep[String].done(answers + String("|on a worker: ") + marked)
         except e:
             return TaskStep[String].error(String(e))
+
+
+comptime _OnWorker = WorkStealingRuntime[_FirestoreTask]
+"""The runtime the tasks run on, which they name as the calls' `RT`."""
 
 
 def _runtime() raises -> WorkStealingRuntime[_FirestoreTask]:

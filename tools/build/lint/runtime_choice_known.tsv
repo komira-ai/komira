@@ -17,7 +17,6 @@ db_postgres	starts a private BlockingRuntime inside a call; takes the reactor fr
 db_source_postgres	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 gcp_core	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 gcp_fcm	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
-gcp_firestore	names PerCoreAsyncRuntime (step 14) and starts a private BlockingRuntime inside a call (step 15)
 gcp_monitoring	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 gcp_secret_store	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 gcp_wif	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
