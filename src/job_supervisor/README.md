@@ -81,39 +81,41 @@ supervisor is built to be a container's PID 1:
 
 Flags in, a checked configuration out:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true, assert_false
 from job_supervisor import JobSupervisorConfig
 
-var args: List[String] = [
-    "--job-name=nightly-report",
-    "--job-binary=/opt/job/run",
-    "--heartbeat-url=https://heartbeat.example.com/beat",
-    "--job-arg=--date",
-    "--job-arg=2026-10-04",
-    "--heartbeat-interval-secs=15",
-]
-var c = JobSupervisorConfig.from_args(args)
-assert_equal(c.job_name, "nightly-report")
-assert_equal(len(c.job_argv), 2)
-assert_equal(c.heartbeat_interval_secs, 15)
-assert_false(c.uses_binary_store())        # no --binary-key: run the local binary
-assert_equal(c.log_prefix, "nightly-report")  # the default prefix is the job name
 
-var missing: List[String] = ["--job-binary=/opt/job/run", "--heartbeat-url=https://heartbeat.example.com/beat"]
-var message = String()
-try:
-    _ = JobSupervisorConfig.from_args(missing)
-except e:
-    message = String(e)
-assert_true("--job-name" in message)
+def main() raises:
+    var args: List[String] = [
+        "--job-name=nightly-report",
+        "--job-binary=/opt/job/run",
+        "--heartbeat-url=https://heartbeat.example.com/beat",
+        "--job-arg=--date",
+        "--job-arg=2026-10-04",
+        "--heartbeat-interval-secs=15",
+    ]
+    var c = JobSupervisorConfig.from_args(args)
+    assert_equal(c.job_name, "nightly-report")
+    assert_equal(len(c.job_argv), 2)
+    assert_equal(c.heartbeat_interval_secs, 15)
+    assert_false(c.uses_binary_store())        # no --binary-key: run the local binary
+    assert_equal(c.log_prefix, "nightly-report")  # the default prefix is the job name
+
+    var missing: List[String] = ["--job-binary=/opt/job/run", "--heartbeat-url=https://heartbeat.example.com/beat"]
+    var message = String()
+    try:
+        _ = JobSupervisorConfig.from_args(missing)
+    except e:
+        message = String(e)
+    assert_true("--job-name" in message)
 ```
 
 Run a short job to its end, with a reporter that records each heartbeat's
 phase and an in-memory log store:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
 ```mojo module
+from std.testing import assert_equal, assert_true
 from std.memory import ArcPointer
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
@@ -164,15 +166,20 @@ def main() raises:
 ```
 
 A job that exits non-zero is FAILED, and its crash report is written next to
-its logs (`RecordingReporter` and `text_of` are the ones declared above):
+its logs (the program declares the `RecordingReporter` and `text_of` of the
+example above again, so it runs on its own):
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_true
 from std.memory import ArcPointer
+from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
-from job_supervisor import HeartbeatOutcome, HeartbeatReporter, SupervisorHeartbeat
+from job_supervisor import HeartbeatOutcome, HeartbeatReporter, JobSupervisorConfig
+from job_supervisor import JobSupervisorPhase, SupervisorHeartbeat, run_job_supervisor
 from objectstore import Path, SharedInMemoryConditionalStore
+
 
 struct RecordingReporter(HeartbeatReporter):
     var phases: ArcPointer[List[String]]
@@ -188,15 +195,9 @@ struct RecordingReporter(HeartbeatReporter):
         self.phases[].append(String(hb.phase.wire_str()))
         return HeartbeatOutcome(True, False, 200)  # delivered, no cancel
 
+
 def text_of(store: SharedInMemoryConditionalStore, key: String) raises -> String:
     return String(unsafe_from_utf8=Span(store.get(Path.parse(key))))
--->
-```mojo module
-from std.memory import ArcPointer
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
-from job_supervisor import JobSupervisorConfig, JobSupervisorPhase, run_job_supervisor
-from objectstore import SharedInMemoryConditionalStore
 
 
 def main() raises:
@@ -230,12 +231,20 @@ one RUNNING beat, `finalize_heartbeat` the terminal one, and
 `run_job_supervisor_with_clock` runs the whole loop with any `LoopClock`, here
 a `ManualLoopClock`:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_true
 from std.memory import ArcPointer
+from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
-from job_supervisor import HeartbeatOutcome, HeartbeatReporter, SupervisorHeartbeat
+from job_supervisor import HeartbeatOutcome, HeartbeatReporter, JobSupervisor
+from job_supervisor import JobSupervisorConfig, JobSupervisorPhase, SupervisorHeartbeat
+from job_supervisor import ManualLoopClock, run_job_supervisor_with_clock
+from objectstore import InMemoryConditionalStore
+
+comptime BlockingRT = BlockingRuntime[NoopSink]
+
 
 struct RecordingReporter(HeartbeatReporter):
     var phases: ArcPointer[List[String]]
@@ -250,16 +259,6 @@ struct RecordingReporter(HeartbeatReporter):
     ) -> HeartbeatOutcome:
         self.phases[].append(String(hb.phase.wire_str()))
         return HeartbeatOutcome(True, False, 200)  # delivered, no cancel
--->
-```mojo module
-from std.memory import ArcPointer
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
-from job_supervisor import JobSupervisor, JobSupervisorConfig, JobSupervisorPhase
-from job_supervisor import ManualLoopClock, run_job_supervisor_with_clock
-from objectstore import InMemoryConditionalStore
-
-comptime RT = BlockingRuntime[NoopSink]
 
 
 def config(script: String) -> JobSupervisorConfig:
@@ -271,21 +270,21 @@ def config(script: String) -> JobSupervisorConfig:
 
 
 def main() raises:
-    var rt = RT.new(NoopSink(_placeholder=UInt8(0)))
+    var rt = BlockingRT.new(NoopSink(_placeholder=UInt8(0)))
     ref reactor = rt.reactor()
 
     var phases = ArcPointer[List[String]](List[String]())
     var steps = JobSupervisor[RecordingReporter, InMemoryConditionalStore](
         config("exit 0"), RecordingReporter(phases), None
     )
-    assert_true(steps.do_heartbeat[RT](reactor).ok)
-    assert_true(steps.finalize_heartbeat[RT](reactor).ok)
+    assert_true(steps.do_heartbeat[BlockingRT](reactor).ok)
+    assert_true(steps.finalize_heartbeat[BlockingRT](reactor).ok)
     assert_equal(len(phases[]), 2)  # one beat per call
 
     var clock = ManualLoopClock(ArcPointer[Int](0))
     var run_phases = ArcPointer[List[String]](List[String]())
     var phase = run_job_supervisor_with_clock[
-        RT, RecordingReporter, InMemoryConditionalStore, ManualLoopClock
+        BlockingRT, RecordingReporter, InMemoryConditionalStore, ManualLoopClock
     ](config("exit 0"), RecordingReporter(run_phases), None, None, clock, reactor)
     assert_true(phase == JobSupervisorPhase.completed())
     assert_equal(run_phases[][len(run_phases[]) - 1], "COMPLETED")
@@ -295,8 +294,8 @@ def main() raises:
 that cannot be delivered is an outcome, never a raise: here nothing listens on
 the port, so the beat fails with status 0 ("never connected"):
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false -->
 ```mojo module
+from std.testing import assert_equal, assert_false
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from job_supervisor import HttpHeartbeatReporter, JobSupervisorPhase
@@ -321,8 +320,8 @@ def main() raises:
 has built its runtime: it takes the arguments and the reactor, and returns the
 exit status. A start it refuses is 2, with the refusal on stderr:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
 ```mojo module
+from std.testing import assert_equal
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from job_supervisor import run_entrypoint
@@ -339,23 +338,25 @@ The entrypoint's flags: the log prefix names the bucket and the key prefix,
 and every word after `--` belongs to the job, one that looks like a flag
 included:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from job_supervisor import EntrypointConfig
 
-var flags: List[String] = [
-    "--job-name=run-1",
-    "--heartbeat-url=https://heartbeat.example.com/beat",
-    "--heartbeat-credential-file=/var/run/creds/token",
-    "--max-runtime-secs=3600",
-    "--log-prefix=gs://job-logs/runs/run-1",
-    "--job-binary=/opt/job/run",
-    "--",
-    "--verbose",
-]
-var entry = EntrypointConfig.from_args(flags)
-assert_equal(entry.log.bucket, "job-logs")
-assert_equal(entry.job.log_prefix, "runs/run-1")
-assert_equal(entry.job.max_runtime_secs, 3600)
-assert_equal(entry.job.job_argv[0], "--verbose")
+
+def main() raises:
+    var flags: List[String] = [
+        "--job-name=run-1",
+        "--heartbeat-url=https://heartbeat.example.com/beat",
+        "--heartbeat-credential-file=/var/run/creds/token",
+        "--max-runtime-secs=3600",
+        "--log-prefix=gs://job-logs/runs/run-1",
+        "--job-binary=/opt/job/run",
+        "--",
+        "--verbose",
+    ]
+    var entry = EntrypointConfig.from_args(flags)
+    assert_equal(entry.log.bucket, "job-logs")
+    assert_equal(entry.job.log_prefix, "runs/run-1")
+    assert_equal(entry.job.max_runtime_secs, 3600)
+    assert_equal(entry.job.job_argv[0], "--verbose")
 ```

@@ -35,6 +35,43 @@ named after its first expression. `.str.strip_chars()`,
 verbs that run a regular expression (`strip_chars` and `split`) take a column,
 not a computed string.
 
+**Python functions.** `map_elements(f, return_dtype=None)` (newer than
+0.1.1623) is the column of the Python function `f` called on each value, and
+`map_batches(f, return_dtype=None, is_elementwise=True)` the column of `f`
+called on the values in batches, each a `pyarrow.Array` with its nulls,
+returning an array of the same length. The engine calls `f` in worker
+processes when the frame runs, on the Linux wheels; the macOS wheel does not
+carry the workers yet, so a frame with a Python function is refused there.
+`f` is a plain function or a `komira.udf`, defined at the top level of a `.py`
+module, which the workers import from a copy of it:
+
+```python
+# pricing.py
+def with_tax(price: float) -> float:
+    return round(price * 1.2, 2)
+```
+
+```python
+from pricing import with_tax
+
+lf.with_columns(kpl.col("price").map_elements(with_tax, return_dtype="float64").alias("taxed"))
+```
+
+- The type is `return_dtype`, a dtype name or a `pyarrow.DataType` (komira.pl
+  has no `pl.Float64`), else the function's return hint. The column keeps
+  the expression's name, as in polars.
+- `skip_nulls=True`, the default, gives a null for a null without a call, and
+  `skip_nulls=False` calls `f` with None, as polars does. A `komira.udf` says
+  this with its `null_mode`, which `skip_nulls` must agree with.
+- polars calls a `map_batches` function once with the whole column unless
+  `is_elementwise=True`; komira calls it with batches, so it takes only
+  `is_elementwise=True`, and gives `f` pyarrow arrays, not polars Series.
+- Refused by name: a lambda or a function of `__main__`
+  (`UDF_CAPTURE_UNSUPPORTED`), `strategy="threading"`, `pass_name=True`,
+  `returns_scalar=True`, `agg_list=True`, the function of an aggregate, and a
+  call inside a larger expression or a filter (`LOWERING_UDF_UNSERVED`, when
+  the frame runs).
+
 ## Dates and datetimes
 
 Newer than 0.1.1623, as polars 1.44.2:

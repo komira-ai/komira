@@ -9,9 +9,10 @@
 #   It drives the real path end to end:
 #     1. construct a real SharedEngine and install it as the process-global
 #        engine;
-#     2. construct a real PerCoreAsyncRuntime and worker;
-#     3. install the idle hook through the production setup path
-#        (`install_native_index_idle_hook` -> `runtime.install_idle_hook` ->
+#     2. construct a real PerCoreAsyncRuntime and worker: the test is the
+#        caller that picks the runtime, and the library takes none;
+#     3. build the idle hook (`make_native_index_idle_hook`) and install it on
+#        the runtime the test built (`runtime.install_idle_hook` ->
 #        `worker.set_idle_hook`);
 #     4. emit real log records onto the real per-worker ring (`engine.ring(wid)`,
 #        the same ring the ambient `log.info` facade lands records in);
@@ -44,8 +45,8 @@
 # (which is worker 0's owning thread for SPSC purposes) with a hard iteration
 # cap, so a regression that breaks the wiring fails rather than hangs.
 #
-# The test drives only the safe public surface (install_native_index_idle_hook
-# and the read fan-out). No UnsafePointer here.
+# The test drives only the safe public surface (make_native_index_idle_hook,
+# the runtime's install_idle_hook and the read fan-out). No UnsafePointer here.
 # =============================================================================
 
 from std.testing import (
@@ -77,7 +78,7 @@ from std.memory import OwnedPointer, UnsafePointer
 from log_index import (
     LOG_INDEX_TEXT_FIELD,
     IdleIndexContext,
-    install_native_index_idle_hook,
+    make_native_index_idle_hook,
     drop_installed_hook,
     flush_all_pending_via_hook,
     DRAIN_CAP,
@@ -285,18 +286,18 @@ def test_searchable_on_land_via_live_idle_hook() raises:
     var rt = PerCoreAsyncRuntime[NoopSink](placement=PLACEMENT_FIXED)
     rt.attach_worker(NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK)
 
-    # ---- Production install path: the install consumes the context into a
+    # ---- Production install path: the factory consumes the context into a
     #      long-lived raw home and returns the pointer-free
     #      `InstalledIndexHook` the owner (here: the test) holds and frees after
-    #      the join. The context carries the baked engine handle; the hook is
-    #      pushed onto every worker. ----
-    var hook = install_native_index_idle_hook(
-        rt,
+    #      the join. The context carries the baked engine handle; the owner
+    #      pushes the hook onto every worker of the runtime it built. ----
+    var hook = make_native_index_idle_hook(
         IdleIndexContext[SharedInMemoryConditionalStore, origin_of(eng[])](
             store.clone(), _NODE_ID, _META_ROOT, _INDEX, eng[],
             RetryPolicy.fast_test(),
         ),
     )
+    rt.install_idle_hook(hook.hook)
     assert_true(
         rt.worker_at(0).has_idle_hook(),
         "hook installed on worker 0 via the production path",
@@ -370,13 +371,13 @@ def test_no_starve_bounded_across_multiple_idle_windows() raises:
     var store = SharedInMemoryConditionalStore()
     var rt = PerCoreAsyncRuntime[NoopSink](placement=PLACEMENT_FIXED)
     rt.attach_worker(NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK)
-    var hook = install_native_index_idle_hook(
-        rt,
+    var hook = make_native_index_idle_hook(
         IdleIndexContext[SharedInMemoryConditionalStore, origin_of(eng[])](
             store.clone(), _NODE_ID, _META_ROOT, _INDEX, eng[],
             RetryPolicy.fast_test(),
         ),
     )
+    rt.install_idle_hook(hook.hook)
     _emit_corpus(eng[], 0, n)
 
     # BOUNDED proof: fire the installed idle hook REPEATEDLY (each fire is one
@@ -429,13 +430,13 @@ def test_at_most_once_graceful_final_flush_zero_loss() raises:
     var store = SharedInMemoryConditionalStore()
     var rt = PerCoreAsyncRuntime[NoopSink](placement=PLACEMENT_FIXED)
     rt.attach_worker(NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK)
-    var hook = install_native_index_idle_hook(
-        rt,
+    var hook = make_native_index_idle_hook(
         IdleIndexContext[SharedInMemoryConditionalStore, origin_of(eng[])](
             store.clone(), _NODE_ID, _META_ROOT, _INDEX, eng[],
             RetryPolicy.fast_test(),
         ),
     )
+    rt.install_idle_hook(hook.hook)
     _emit_corpus(eng[], 0, n)
 
     # Fire ONE idle window (drains at most DRAIN_CAP < n records) — the rest is

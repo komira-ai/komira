@@ -35,7 +35,6 @@ from calendar_ics import ZoneTable
 from calendar_proto.calendar import Calendar, Event
 from datetime import posix_zone, seconds_from_fields
 from db import DbValue, MigrationRunner
-from db.blocking import db_blocking_query
 from db_sqlite import SqliteDatabase
 from proto_codec import decode_json
 
@@ -375,8 +374,8 @@ def check_migrations() raises:
     var steps = calendar_migrations()
     assert_equal(runner.run[Rt](reactor, steps), len(steps))
     assert_equal(runner.run[Rt](reactor, steps), 0, "a re-run applies nothing")
-    var rows = db_blocking_query(
-        runner.db(),
+    var rows = runner.db().query[Rt](
+        reactor,
         String(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
             " AND name != '_komira_calendar_migrations' ORDER BY name"
