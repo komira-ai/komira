@@ -5,7 +5,7 @@ Status: partly built; the rest is proposed. Built: the schema (`src/plan_proto/o
 (`src/optimized_plan_header`); the OPTIMIZED decode context in `plan_wire` for `build_side`, `estimated_groups` and
 the scan statistics refusal; and, in `src/optimized_plan` (the package §12 calls `komira_optimized_plan`), the
 canonical encoder, the plan digest, the producer and the host's admission steps 5-7 plus the
-`OPTIMIZED_NEEDS_UNBOUNDED_MISMATCH` check of step 8, for format version 1 with a body of `plan` only. Not built: the
+`OPTIMIZED_NEEDS_UNBOUNDED_MISMATCH` check of step 8, for format versions 1 and 2 with a body of `plan` only. Version 2 adds the `EXPR_ROW_SAMPLE` arm. Not built: the
 other §5.2 decisions (aggregate `mode`, `adaptive_allowed`, `exchange`, `boundedness`), shared subplans, snapshot
 pins, advice, UDFs, segments and the cutter, steps 8-12 beyond the above, and an engine door that runs an admitted
 plan. The text below is the design and does not mark which parts exist. Scope: komira's plan wire, optimizer, plan cutter, executor admission, user code in
@@ -243,6 +243,7 @@ Field numbers are the next free numbers at the pinned commit.
 | `WireScanNode` | `Boundedness boundedness = 13` (`BOUNDED`, `UNBOUNDED`) | Required in OPTIMIZED; admitted in RAW too (below). Marks a source with no end, which makes the plan a streaming plan. |
 | `WireScanNode` | `WireAccessPath access_path = 14` | Required in OPTIMIZED; admitted in RAW. The scan's access path (full, text index, vector index), with its index generation and consistency mode (§15.5). |
 | `WirePlan` | new arms `index_lookup = 23`, `expand = 24` | A query per input row against an index, and graph traversal (§15.6, §15.7). Admitted in both contexts. |
+| `WireExpr` | new arm `WireRowSample row_sample = 31` (engine tag `EXPR_ROW_SAMPLE` 31, `ExprTag` 32) | OPTIMIZED only, under `format_version` 2. The seeded hash of a row identity: the sample key, the in-range test and the mix of two ids ([row_sampling.md](row_sampling.md) decisions 1 and 3). RAW refuses it by name. |
 | `WirePlan` | new arm `WireExchangeNode exchange = 20` | `{child = 1, kind = 2 (GATHER, BROADCAST, HASH, RANGE), keys = 3, key_encoding = 4, ordering = 5, partitions = 6, adaptive_allowed = 7, key_groups = 8}`. `partitions = 0` means "filled in at the cut" (§8); `key_groups` is set only below keyed state (§8.4). |
 
 The UDF arms of §10.4 (`WireUdfApply`, `WireMapBatchesNode`, `WireStepNode`, the `AGG_UDF` aggregate function),
@@ -722,7 +723,8 @@ environment image: the plan executes forever with the image it was recorded with
 set membership and never by `>=`, and an understated version is refused. Because a host refuses unknown fields in
 the body (§7.1), **every new body field bumps it**; there is no "harmless field" exception for this type. Each
 version is defined by the set of fields it may carry, and a producer writes the lowest version whose field set the
-plan actually uses.
+plan actually uses. Version 1 is the field set of the first release. Version 2 adds the `WireExpr` arm `row_sample`
+and nothing else; a producer writes it only for a plan that holds one.
 
 Every reader's accepted set holds **every released version**; a version is never retired. The evolution rules, for
 every message reachable from `OptimizedPlan` and for the enums they use:

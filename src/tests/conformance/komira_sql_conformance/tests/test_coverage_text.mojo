@@ -325,7 +325,7 @@ def test_every_break_of_the_list_is_named() raises:
         "CODEC_REFUSED_LIST: codec_refused.tsv is not what the plan codec does:"
         "\n  `deep` is refused by the plan codec and not listed, so nothing runs it: PLAN_WIRE_TOO_DEEP: nests"
         "\n    add the line `deep<TAB>PLAN_WIRE_TOO_DEEP<TAB><its outcome through run_sql>`,"
-        " which src/sdk_exec/tests/test_run_plan.mojo runs"
+        " which src/sql_shell/sql_run/tests/test_sql_run_beside_run_plan.mojo runs"
         "\n  `plain` is listed (PLAN_WIRE_TOO_DEEP) and the plan codec carries it, measured differs:"
         " delete its line"
         "\n  `literal` is listed as PLAN_WIRE_TOO_DEEP and the plan codec refuses it as"
@@ -344,7 +344,7 @@ def test_every_break_of_the_list_is_named() raises:
         caught_tokenless,
         "CODEC_REFUSED_LIST: codec_refused.tsv is not what the plan codec does:"
         "\n  `plain` is refused by the plan codec and not listed, so nothing runs it: a refusal that names no token"
-        "\n    add the line `plain<TAB><TAB><its outcome through run_sql>`, which src/sdk_exec/tests/test_run_plan.mojo runs",
+        "\n    add the line `plain<TAB><TAB><its outcome through run_sql>`, which src/sql_shell/sql_run/tests/test_sql_run_beside_run_plan.mojo runs",
     )
     var short: List[String] = ["deep"]
     var caught = String("")
