@@ -97,6 +97,7 @@ from flight_server import (
     FlightBrokerData,
     FlightBrokerService,
 )
+from http_core.transport.grpc_metadata import GrpcMetadata
 
 
 def main() raises:
@@ -109,6 +110,7 @@ def main() raises:
     var response = svc.dispatch_grpc(
         String(FLIGHT_GET_INFO_PATH),
         String("application/grpc+proto"),
+        GrpcMetadata(),
         grpc_encode_unary(Span(request)),
     )
     assert_equal(Int(response.grpc_status), 0)

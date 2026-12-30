@@ -16,10 +16,17 @@
 
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+
 from iceberg_catalog.iceberg_catalog import StorageBasedCatalog
+
+comptime _RT = BlockingRuntime[NoopSink]
 
 
 def test_reregister_latest_location_wins() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var c = StorageBasedCatalog()
     c.register(
         String("db"),
@@ -32,12 +39,14 @@ def test_reregister_latest_location_wins() raises:
         String("s3://wh/db/orders/metadata/v2.metadata.json"),
     )
     assert_equal(
-        c.load_table(String("db"), String("orders")).metadata_location,
+        c.load_table[_RT](reactor, String("db"), String("orders")).metadata_location,
         String("s3://wh/db/orders/metadata/v2.metadata.json"),
     )
 
 
 def test_dotted_namespace_and_table_do_not_collide() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var c = StorageBasedCatalog()
     c.register(
         String("a.b"),
@@ -46,7 +55,7 @@ def test_dotted_namespace_and_table_do_not_collide() raises:
     )
     var raised = False
     try:
-        var _r = c.load_table(String("a"), String("b.c"))
+        var _r = c.load_table[_RT](reactor, String("a"), String("b.c"))
     except e:
         raised = True
         assert_true(String(e).find("no table registered") >= 0)
@@ -59,16 +68,18 @@ def test_dotted_namespace_and_table_do_not_collide() raises:
         String("s3://wh/two/metadata/v1.metadata.json"),
     )
     assert_equal(
-        c.load_table(String("a.b"), String("c")).metadata_location,
+        c.load_table[_RT](reactor, String("a.b"), String("c")).metadata_location,
         String("s3://wh/one/metadata/v1.metadata.json"),
     )
     assert_equal(
-        c.load_table(String("a"), String("b.c")).metadata_location,
+        c.load_table[_RT](reactor, String("a"), String("b.c")).metadata_location,
         String("s3://wh/two/metadata/v1.metadata.json"),
     )
 
 
 def test_reregister_leaves_other_tables_alone() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var c = StorageBasedCatalog()
     c.register(
         String("db"),
@@ -86,11 +97,11 @@ def test_reregister_leaves_other_tables_alone() raises:
         String("s3://wh/db/items/metadata/v2.metadata.json"),
     )
     assert_equal(
-        c.load_table(String("db"), String("orders")).metadata_location,
+        c.load_table[_RT](reactor, String("db"), String("orders")).metadata_location,
         String("s3://wh/db/orders/metadata/v1.metadata.json"),
     )
     assert_equal(
-        c.load_table(String("db"), String("items")).metadata_location,
+        c.load_table[_RT](reactor, String("db"), String("items")).metadata_location,
         String("s3://wh/db/items/metadata/v2.metadata.json"),
     )
 

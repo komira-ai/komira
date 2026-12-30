@@ -36,6 +36,7 @@ from http_core.transport.grpc_emit import (
     GrpcStreamResponse,
     emit_grpc_stream_response,
 )
+from http_core.transport.grpc_metadata import GrpcMetadata
 
 from connect.codec_grpc import (
     GRPC_CONTENT_TYPE_PROTO,
@@ -354,6 +355,7 @@ def test_dispatch_server_stream() raises:
         String("/flight.v1.FlightService/DoGet"),
         String("application/grpc+proto"),
         GRPC_KIND_SERVER_STREAM,
+        GrpcMetadata(),
         req_body^,
     )
     assert_equal(Int(resp.http_status), 200)
@@ -397,6 +399,7 @@ def test_dispatch_client_stream() raises:
         String("/flight.v1.FlightService/DoPut"),
         String("application/grpc+proto"),
         GRPC_KIND_CLIENT_STREAM,
+        GrpcMetadata(),
         body^,
     )
     assert_equal(Int(resp.http_status), 200)
@@ -425,6 +428,7 @@ def test_dispatch_stream_error() raises:
         String("/flight.v1.FlightService/DoGet"),
         String("application/grpc+proto"),
         GRPC_KIND_SERVER_STREAM,
+        GrpcMetadata(),
         req_body^,
     )
     assert_equal(Int(resp.http_status), 200)
@@ -448,6 +452,7 @@ def test_dispatch_stream_unregistered() raises:
         String("/flight.v1.FlightService/Missing"),
         String("application/grpc+proto"),
         GRPC_KIND_SERVER_STREAM,
+        GrpcMetadata(),
         req_body^,
     )
     assert_equal(Int(resp.http_status), 200)

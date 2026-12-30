@@ -16,6 +16,11 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #   test_webpush_round_trip  two encryptions over the system CSPRNG differ in
 #                            salt, sender key and ciphertext and both decrypt;
 #                            header shape; 3993 and 0 bytes of plaintext.
+#   test_webpush_work_stealing  WebPushProvider built and sending from tasks
+#                            on WorkStealingRuntime, whose workers drive a
+#                            runtime: each task ends DONE with its outcome
+#                            (accepted, dead, transient), none with
+#                            NestedRuntimeError.
 #   test_refusals            the malformed inputs it lists refused with their
 #                            exact messages (header, record, delimiter, key
 #                            sizes, off-curve points, scalar range, record
@@ -39,7 +44,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #                            of a subscription's keys, and the forms
 #                            accepted.
 #   test_webpush_loopback    WebPushProvider over a real socket against a
-#                            fake push service on 127.0.0.1: the request as
+#                            fake push service on 127.0.0.1, on the reactor
+#                            of the test's BlockingRuntime: the request as
 #                            it arrived (headers, a token that verifies for
 #                            the endpoint's origin, a body that decrypts to
 #                            exactly {id, kind}), each status's outcome
@@ -65,6 +71,7 @@ mojo_library(
         "tests/test_rfc8291_vector.mojo",
         "tests/test_rfc8188_vectors.mojo",
         "tests/test_webpush_round_trip.mojo",
+        "tests/test_webpush_work_stealing.mojo",
         "tests/test_refusals.mojo",
         "tests/test_key_seams.mojo",
         "tests/test_vapid.mojo",

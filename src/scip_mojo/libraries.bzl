@@ -331,6 +331,7 @@ LIBRARIES = [
     "//src/sql_shell:sql_e2e",
     "//src/sql_shell:sql_e2e_run_sql",
     "//src/sql_shell:sql_e2e_shell",
+    "//src/sql_shell:sql_run",
     "//src/sql_shell:sql_shell",
     "//src/supervisor:supervisor",
     "//src/supervisor_proto:komira_supervisor_proto_generated",

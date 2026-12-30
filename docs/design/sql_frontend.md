@@ -199,7 +199,8 @@ Other SQL-driven suites move with their subject:
   says of each test file which of the two it can be.
 - The end-to-end SQL suite (`src/sql_shell/sql_e2e`) runs through two doors, a library each: the
   shell door (`sql_e2e_shell`) calls the SQL library and the plan door, and the run_sql door
-  (`sql_e2e_run_sql`) calls `so.sql_result`; the cases the shell does not answer yet are listed in
+  (`sql_e2e_run_sql`) calls `sql_run`'s `run_sql` (bound in process, the plan run by sdk_exec's
+  plan door); the cases the shell does not answer yet are listed in
   its `shell_gaps.tsv`, which the shell door holds to the shell's refusal, and only those run through
   the run_sql door. Both doors read the same DuckDB answer files, so no target holds libkomira's directory and the engine. Its case
   list and DuckDB answers are unchanged.

@@ -43,6 +43,13 @@
 # flag missing, is raised as an error naming it, and nothing is written under
 # `<dir>/db`; the program lets the error out of its `main`, so it exits 1 and
 # the build action fails.
+#
+# The program builds the runtime and passes its reactor in: every function
+# here is generic over `[RT: Runtime]` and takes `mut reactor:
+# Reactor[RT.Sink]`, which the catalog client's calls are handed (the
+# in-process catalog answers without I/O). A library never starts a runtime
+# of its own (docs/design/work_stealing_runtime.md, "A library never picks or
+# starts a runtime").
 
 from std.os import makedirs
 
@@ -53,6 +60,8 @@ from arrow.primitive_array import PrimitiveArray
 from arrow.record_batch import RecordBatch, RecordBatchBuilder
 from arrow.schema import Field, Schema, SchemaBuilder
 from arrow.string_array import StringArray
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from containers.slab import Slab
 from fs.atomic_write import write_file_atomic
 from json import JsonValue, parse_json_value
@@ -110,9 +119,12 @@ def _schema_value() raises -> JsonValue:
     )
 
 
-def _create_table(mut client: _Client, name: String) raises:
+def _create_table[RT: Runtime](
+    mut client: _Client, mut reactor: Reactor[RT.Sink], name: String
+) raises:
     """A staged create, then the commit that makes the table appear."""
-    var staged = client.create_table(
+    var staged = client.create_table[RT](
+        reactor,
         String("db"),
         CreateTableRequest(
             String(name), _schema_value(), stage_create=True
@@ -138,8 +150,8 @@ def _create_table(mut client: _Client, name: String) raises:
     )
     ups.append(TableUpdate.set_default_sort_order(-1))
     ups.append(TableUpdate.set_location(String(staged.metadata.location)))
-    var resp = client.commit_table(
-        String("db"), name, commit_table_body(reqs, ups), String("")
+    var resp = client.commit_table[RT](
+        reactor, String("db"), name, commit_table_body(reqs, ups), String("")
     )
     if resp.kind != COMMIT_APPLIED:
         raise Error(
@@ -198,8 +210,9 @@ def _batch(n: Int, base: Int, null_at: Int) raises -> RecordBatch:
     return rb.build(_six_schema())
 
 
-def _write(
+def _write[RT: Runtime](
     mut client: _Client,
+    mut reactor: Reactor[RT.Sink],
     files: _Files,
     mut clock: ManualCommitClock,
     mut ids: SequenceCommitIds,
@@ -209,8 +222,9 @@ def _write(
 ) raises:
     var batches = Slab[RecordBatch]()
     batches.append(batch^)
-    var outcome = write_table(
+    var outcome = write_table[RT](
         client,
+        reactor,
         files,
         clock,
         ids,
@@ -227,11 +241,14 @@ def _write(
         )
 
 
-def _put_metadata(
-    mut client: _Client, files: _Files, table: String
+def _put_metadata[RT: Runtime](
+    mut client: _Client,
+    mut reactor: Reactor[RT.Sink],
+    files: _Files,
+    table: String,
 ) raises:
     """Put the table's current metadata JSON at its metadata location."""
-    var loaded = client.load_table(String("db"), table)
+    var loaded = client.load_table[RT](reactor, String("db"), table)
     files.put(loaded.metadata_location, List[UInt8](loaded.metadata.as_bytes()))
 
 
@@ -247,8 +264,10 @@ def _publish(store: LocalFsConditionalStore, out_dir: String) raises:
         write_file_atomic(out_dir + "/" + key, Span(bytes))
 
 
-def _write_readback_tables(
-    out_dir: String, var catalog: InMemoryIcebergRestCatalog
+def _write_readback_tables[RT: Runtime](
+    mut reactor: Reactor[RT.Sink],
+    out_dir: String,
+    var catalog: InMemoryIcebergRestCatalog,
 ) raises:
     """Everything the module header describes, through `catalog`, which has the
     namespace `db` and none of the three tables."""
@@ -264,19 +283,20 @@ def _write_readback_tables(
         snapshot_ids.append(Int64(100 + k))
     var ids = SequenceCommitIds(snapshot_ids^)
 
-    _create_table(client, String("appended"))
-    _create_table(client, String("overwritten"))
-    _create_table(client, String("emptied"))
+    _create_table[RT](client, reactor, String("appended"))
+    _create_table[RT](client, reactor, String("overwritten"))
+    _create_table[RT](client, reactor, String("emptied"))
 
-    _write(client, files, clock, ids, String("appended"), _batch(3, 1, 1), False)
-    _write(client, files, clock, ids, String("appended"), _batch(2, 10, -1), False)
+    _write[RT](client, reactor, files, clock, ids, String("appended"), _batch(3, 1, 1), False)
+    _write[RT](client, reactor, files, clock, ids, String("appended"), _batch(2, 10, -1), False)
 
-    _write(client, files, clock, ids, String("overwritten"), _batch(3, 1, 1), False)
-    _write(client, files, clock, ids, String("overwritten"), _batch(2, 100, 0), True)
+    _write[RT](client, reactor, files, clock, ids, String("overwritten"), _batch(3, 1, 1), False)
+    _write[RT](client, reactor, files, clock, ids, String("overwritten"), _batch(2, 100, 0), True)
 
-    _write(client, files, clock, ids, String("emptied"), _batch(2, 1, -1), False)
-    _write(
+    _write[RT](client, reactor, files, clock, ids, String("emptied"), _batch(2, 1, -1), False)
+    _write[RT](
         client,
+        reactor,
         files,
         clock,
         ids,
@@ -285,18 +305,20 @@ def _write_readback_tables(
         True,
     )
 
-    _put_metadata(client, files, String("appended"))
-    _put_metadata(client, files, String("overwritten"))
-    _put_metadata(client, files, String("emptied"))
+    _put_metadata[RT](client, reactor, files, String("appended"))
+    _put_metadata[RT](client, reactor, files, String("overwritten"))
+    _put_metadata[RT](client, reactor, files, String("emptied"))
     _publish(store, out_dir)
 
 
-def run_iceberg_write_runner(args: List[String]) raises:
+def run_iceberg_write_runner[RT: Runtime](
+    mut reactor: Reactor[RT.Sink], args: List[String]
+) raises:
     """The iceberg_write_runner program over its arguments (without the
     program's name): writes the module header's tables under the directory
-    after `--out-dir`. Raises an error naming the missing flag, or the table
+    after `--out-dir`, every catalog call handed `reactor`, the program's. Raises an error naming the missing flag, or the table
     whose create or write was refused."""
     var out_dir = _flag(args, "--out-dir")
     var catalog = InMemoryIcebergRestCatalog(String(""), String("s3://wh"))
     catalog.create_namespace(String("db"))
-    _write_readback_tables(out_dir, catalog^)
+    _write_readback_tables[RT](reactor, out_dir, catalog^)
