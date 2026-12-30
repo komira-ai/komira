@@ -317,7 +317,7 @@ when the library's bytes change, with no compile, and does not run when the libr
 the test in the pull request's check ([`lib_dirs_cases.bxl`](../ci/lib_dirs_cases.bxl)). Linking a `.so` from `deps` is not supported (the end of
 [C-ABI shared libraries](#c-abi-shared-libraries)).
 
-Two graph checks hold a package that loads libkomira to that shape ([`libkomira_loads.zig`](../selftest/graph/libkomira_loads.zig)):
+Graph checks hold a package that loads libkomira to that shape, and the library to what it is built from ([`libkomira_loads.zig`](../selftest/graph/libkomira_loads.zig)):
 
 - `//tools/build/selftest/graph:libkomira_engine_free`: a target whose runs are given a directory of libkomira (its own `lib_dirs`, or one its
   `deps` or `test_deps` carry) links none of `//src/pipeline_exec`, `//src/sdk_exec` and `//src/so`; otherwise its tests compile the whole engine
@@ -326,6 +326,9 @@ Two graph checks hold a package that loads libkomira to that shape ([`libkomira_
 - `//tools/build/selftest/graph:libkomira_no_cycle`: no target libkomira is built from depends on it, `test_deps` and every branch of a `select`
   included. A test helper that a library of the engine names in `test_deps` therefore takes no `lib_dirs` on libkomira: that library's tests would
   wait for the libkomira built from it.
+- `//tools/build/selftest/graph:libkomira_no_sql`: the build closure of libkomira, `//src/so:so` and `//src/sdk_exec:sdk_exec` (their `deps` and
+  inputs, never `test_deps`) holds neither `//src/sql` nor `//src/sql_parquet_catalog`; a finding names the way from the library to the package.
+  A test of those libraries that authors its plans from SQL text names the package in `test_deps`.
 
 A release of libkomira runs those tests. They depend on the library, so building the wheel or an npm package does not run them:
 `pypi.yml` and `npm.yml` list them from the build graph and run the list, and a failing test stops the release. A package that names libkomira in

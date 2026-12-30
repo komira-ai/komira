@@ -62,7 +62,7 @@ graph_check(
     targets = ["//tools/build/selftest/..."],
 )
 
-# The two checks over what loads libkomira when it runs (`lib_dirs`,
+# The three checks over what loads libkomira and what it is built from when it runs (`lib_dirs`,
 # tools/build/mojo/README.md; the checker is libkomira_loads.zig). They are
 # declared here and not at the library, whose package every loader depends on.
 _LIBKOMIRA = [
@@ -96,4 +96,23 @@ graph_check(
     check = "libkomira_no_cycle",
     checker = ":graph_checks",
     library = _LIBKOMIRA,
+)
+
+# The build closure of libkomira, of `//src/so:so` and of `//src/sdk_exec:sdk_exec`
+# holds no SQL: neither `//src/sql` nor `//src/sql_parquet_catalog`. The closure
+# follows `deps` and the inputs of a library, never `test_deps`, so a test that
+# authors its plans from SQL text names them there
+# (tools/build/selftest/graph/libkomira_loads.zig).
+graph_check(
+    name = "libkomira_no_sql",
+    check = "libkomira_forbidden_dep",
+    checker = ":graph_checks",
+    forbid = [
+        "komira//src/sql:sql",
+        "komira//src/sql_parquet_catalog:sql_parquet_catalog",
+    ],
+    library = _LIBKOMIRA + [
+        "komira//src/sdk_exec:sdk_exec",
+        "komira//src/so:so",
+    ],
 )
