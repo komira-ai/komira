@@ -68,6 +68,7 @@ from async_rt.work_stealing.shared_reactor import (
     _take_entry,
 )
 from async_rt.work_stealing.step_io import StepIo
+from async_rt.work_stealing.waits import _drain_posted
 
 
 comptime NO_TIMER: Int64 = Int64.MAX
@@ -234,16 +235,20 @@ def _driver_turn(
     """One turn of the driver, for its holder only: fire the timers that are
     due, then poll the set, waiting up to `wait_ms` (-1: no limit) and no
     longer than the next deadline, or not at all when a fired timer gave a
-    waiter. The tokens of the waiters woken go to `tokens`, which comes in
-    empty. Returns the events of registrations the poll read. Raises when
-    the poll fails; the tokens of the timers that fired are in `tokens`
-    then, and the caller still wakes them."""
+    waiter; then take the entries posted by signals from outside the
+    workers (waits.mojo), after the poll read the wake channel they wrote.
+    The tokens of the waiters woken go to `tokens`, which comes in empty.
+    Returns the events of registrations the poll read. Raises when the poll
+    fails; the tokens of the timers that fired are in `tokens` then, and the
+    caller still wakes them."""
     var now = Int64(now_ns())
     var next_wake = _fire_due(reactor._state, now, False, tokens)
     var timeout = Int32(0)
     if len(tokens) == 0:
         timeout = _shorter_wait(wait_ms, _driver_timeout_ms(next_wake, now))
-    return reactor._poll(timeout, tokens)
+    var events = reactor._poll(timeout, tokens)
+    _ = _drain_posted(reactor._state, tokens)
+    return events
 
 
 def _advance_timers(

@@ -27,7 +27,7 @@ The kind ids are 238064540 (table) and 1131527260 (query).
   registers (`SQLITE_BUSY_TIMEOUT_MS` is the product value, 5000).
   `build_binding(params)` opens the file read-only, prepares the statement
   without stepping it, and returns the binding with the columns the file has.
-  `open_scan(request)` reads: a table scan reads only the projected columns,
+  `open_scan(request, reactor)` reads: a table scan reads only the projected columns,
   a query scan reads every column (in the ranges of its partition, through
   `db_sqlite.SqlitePartition`, when it has one), the request's row limit stops
   the read when it has no predicate (Pushdown), and the database's columns now
@@ -48,7 +48,7 @@ The kind ids are 238064540 (table) and 1131527260 (query).
   predicate reads past it, since the rows the database would stop at may be
   ones the filter drops. Nothing is pushed into a query scan's text. `SqliteScanResolver(query, busy_timeout_ms,
   pushdown=False)` pushes neither, and `remote_sql(request)` is the text of
-  the statement `open_scan(request)` runs.
+  the statement `open_scan(request, reactor)` runs.
 - `sqlite_scan_identity_corpus()` lists what makes two scans of a kind
   different, for core's identity audit.
 - `SqliteTableSink(path, table, mode, busy_timeout_ms)` is the write side: a
@@ -155,7 +155,7 @@ assert_true(binding.schema.field_arrow_type(2) == ArrowType.FLOAT64)
 
 var projection: List[String] = ["cents", "id"]
 var opened = resolver.open_scan(
-    ScanRequest(binding^, Optional(projection^), None, Int64(2))
+    ScanRequest(binding^, Optional(projection^), None, Int64(2)), reactor
 )
 assert_equal(opened.num_rows(), 2)
 ref batch = opened.batches[][0]
@@ -198,7 +198,9 @@ params.put_str("query", "SELECT id FROM orders WHERE cents > ? AND region = ?")
 params.put_i64(db_arg_key(0), Int64(1000))
 params.put_str(db_arg_key(1), "eu")
 var resolver = sqlite_query_resolver(5000)
-var opened = resolver.open_scan(ScanRequest(resolver.build_binding(params)))
+var opened = resolver.open_scan(
+    ScanRequest(resolver.build_binding(params)), reactor
+)
 assert_equal(opened.num_rows(), 1)
 assert_equal(opened.batches[][0].column_at(0).as_primitive[DType.int64]().get(0), Int64(3))
 ```
@@ -249,5 +251,5 @@ assert_equal(
     resolver.remote_sql(request),
     'SELECT * FROM "orders" WHERE "region" COLLATE BINARY = ?1',
 )
-assert_equal(resolver.open_scan(request).num_rows(), 2)
+assert_equal(resolver.open_scan(request, reactor).num_rows(), 2)
 ```

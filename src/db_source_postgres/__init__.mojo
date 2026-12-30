@@ -23,9 +23,10 @@
 #     — the user and password a credential holds, and what hands them out
 #       (postgres_login.mojo)
 #   PostgresScanResolver
-#     — the tier-2 resolver of one kind (postgres_scan_kind.mojo)
+#     — the tier-2 resolver of one kind, over a login source and the runtime
+#       whose reactor its caller passes to each call (postgres_scan_kind.mojo)
 #   postgres_table_resolver, postgres_query_resolver
-#     — the erased resolvers an engine registers
+#     — the erased resolvers an engine registers, per login source and runtime
 #   POSTGRES_SCAN_BATCH_ROWS
 #     — the rows of a batch (postgres_connect.mojo)
 #   PgPartition, POSTGRES_SCAN_MAX_CONNECTIONS

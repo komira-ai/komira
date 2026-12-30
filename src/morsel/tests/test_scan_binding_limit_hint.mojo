@@ -11,10 +11,13 @@ it is opened with, hand-built plans, a real `ScanRegistry`. What it pins:
 """
 
 from std.memory import ArcPointer
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal
 
 from arrow.record_batch import RecordBatch
 from arrow.schema import Field, Schema
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from containers.slab import Slab
 from plan_expr.expr import Expr
 from plan_expr.scalar_value import ScalarValue
@@ -98,7 +101,9 @@ struct _Stub(ScanMorselResolver, Movable, Deinitable):
             snapshot_policy=SNAPSHOT_LIVE,
         )
 
-    def open_scan(self, req: ScanRequest) raises -> ScanOpened:
+    def open_scan(
+        self, req: ScanRequest, mut reactor: Reactor[NoopSink]
+    ) raises -> ScanOpened:
         self._tally[].opens += 1
         self._tally[].last_limit = req.limit
         var batches = Slab[RecordBatch]()
@@ -132,11 +137,18 @@ def _filter() -> Expr:
     )
 
 
+def _reactor() raises -> Reactor[NoopSink]:
+    """A reactor for the calling thread: epoll on Linux, kqueue on macOS."""
+    comptime backend = BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
+
+
 def _resolve(mut plan: LogicalPlan, set: ScanMorselResolvers) raises -> Int:
     var registry = ScanRegistry()
     var scope = registry.open_scan_bind_scope()
     var snaps = List[ResolvedScanSnapshot]()
-    var n = resolve_plan_binding_leaves(plan, set, registry, snaps)
+    var reactor = _reactor()
+    var n = resolve_plan_binding_leaves(plan, set, reactor, registry, snaps)
     _ = scope^
     return n
 
