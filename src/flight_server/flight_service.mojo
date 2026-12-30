@@ -56,6 +56,7 @@ from http_core.transport.grpc_emit import (
     GrpcStreamDispatch,
     GrpcStreamResponse,
 )
+from http_core.transport.grpc_metadata import GrpcMetadata
 
 from connect.codec_grpc import (
     GRPC_CONTENT_TYPE_PROTO,
@@ -145,6 +146,7 @@ struct FlightBrokerService(
         mut self,
         path: String,
         content_type: String,
+        metadata: GrpcMetadata,
         request_body: List[UInt8],
     ) -> GrpcResponse:
         if path != FLIGHT_GET_INFO_PATH:
@@ -236,6 +238,7 @@ struct FlightBrokerService(
         path: String,
         content_type: String,
         kind: UInt8,
+        metadata: GrpcMetadata,
         request_body: List[UInt8],
     ) -> GrpcStreamResponse:
         # `_grpc_ct()` mints a fresh content-type String per use (String is

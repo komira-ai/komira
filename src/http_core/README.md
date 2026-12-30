@@ -22,7 +22,9 @@ other). The package root exports nothing; import the submodules:
   client presented.
 - `http_core.transport`: the `IoStream` and `Connector` traits, plain
   TCP on `async_rt`'s reactor, a scripted in-memory stream for tests,
-  stream parking, and gRPC trailer and `grpc-timeout` handling.
+  stream parking, gRPC trailer (with optional `grpc-status-details-bin`)
+  and `grpc-timeout` handling, and `GrpcMetadata`, the request header
+  fields a gRPC handler is given.
 
 It is not a client or a server: connection pools, routing, redirects and
 retries are in the packages above it.
@@ -748,7 +750,7 @@ def main() raises:
 
 ## Build files
 
-This package is built with buildrules' `mojo_package` and packaged for mopm as `komira-ai/http_core`, version 0.1.0 (`mopm.toml`). The library is `src/http_core/`, its tests are `tests/`. It depends on async_rt, clock and containers, sibling directories (`[dependencies]` of `mopm.toml`), so the `.conda` of this package records `mojo-komira-ai.async_rt >=0.1,<0.2`, `mojo-komira-ai.clock >=0.1,<0.2` and `mojo-komira-ai.containers >=0.1,<0.2` as dependencies and holds none of those packages' files: installing `http_core` installs them with it. The files that are not sources:
+This package is built with buildrules' `mojo_package` and packaged for mopm as `komira-ai/http_core`, version 0.1.0 (`mopm.toml`). The library is `src/http_core/`, its tests are `tests/`. It depends on async_rt, awslc, clock, containers, crypto and encoding, sibling directories (`[dependencies]` of `mopm.toml`), so the `.conda` of this package records `mojo-komira-ai.<name> >=0.1,<0.2` for each of them as a dependency and holds none of those packages' files: installing `http_core` installs them with it. The files that are not sources:
 
 | file | what |
 |---|---|

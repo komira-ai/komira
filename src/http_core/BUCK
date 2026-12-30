@@ -7,13 +7,14 @@ load(":buildrules.mojo.bzl", "mojo_package")
 
 # The part of the HTTP layer a client and a server share: the h1 and h2 codecs
 # (HPACK included), TLS over s2n-tls, and the transport seam: the IO stream
-# traits, plain TCP, a scripted fake, stream parking and gRPC trailer emission.
+# traits, plain TCP, a scripted fake, stream parking and gRPC trailer emission
+# (encoding supplies the base64 of the grpc-status-details-bin trailer).
 # http_client and http_server depend on it and on nothing of each other.
 #
 # Built with buildrules' `mojo_package` from mopm.toml (README.md, "Build files"): `:lib` is the
 # library file and exists only once every test of tests/ has passed. The package depends on
-# async_rt, awslc, clock, containers and crypto, sibling packages (`[dependencies]` of mopm.toml):
-# its `:lib` is built from those packages' `:lib`. The TLS layer declares s2n-tls's functions
+# async_rt, awslc, clock, containers, crypto and encoding, sibling packages (`[dependencies]` of
+# mopm.toml): its `:lib` is built from those packages' `:lib`. The TLS layer declares s2n-tls's functions
 # itself; s2n-tls is `[native.komira_s2n]` of mopm.toml, the archive
 # //third_party/s2n-tls:s2n_native builds (`libkomira_s2n.a`), which calls the aws-lc of awslc's
 # `libawslc.a`: `mojo_package` links it into every test of the package and of the packages that
@@ -130,6 +131,7 @@ mojo_adopted_library(
         "//src/clock:clock",
         "//src/containers:containers",
         "//src/crypto:crypto",
+        "//src/encoding:encoding",
     ],
     # `c_deps` and `native` carry the older packaging below as the facts `mojo_library` gave it: its C
     # ships in `http_core_conda` as komira_http_core_native (lib/libkomira_http_core_native.so.1).
@@ -158,6 +160,7 @@ mojo_conda_holds(
         "mojo-komira-ai.clock >=0.1,<0.2",
         "mojo-komira-ai.containers >=0.1,<0.2",
         "mojo-komira-ai.crypto >=0.1,<0.2",
+        "mojo-komira-ai.encoding >=0.1,<0.2",
     ],
     natives = {"libkomira_s2n.a": "//third_party/s2n-tls:s2n_native"},
     package = "http_core",
