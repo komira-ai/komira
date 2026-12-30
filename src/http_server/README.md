@@ -192,6 +192,7 @@ def main() raises:
         "HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length: 12\r\n\r\nhello /world",
     )
     assert_equal(conn^.join().take_value().requests(), 1)
+    _ = rt^  # keep the runtime alive until the joins have returned
 ```
 
 Routing, with path parameters, a wildcard, and the 404 / 405 distinction:

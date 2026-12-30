@@ -150,7 +150,8 @@ struct _Echo(TaskDispatcher):
     """Answers by path: "/e<s>" records the thread in value s; "/h<w1><w2><s>"
     raises word w1, waits until word w2 holds 1, then records the thread in
     value s; "/big" answers `_BIG` bytes; "/body" answers the request's body;
-    "/fail" raises. Every answer but these two has the path as its body."""
+    "/none" answers 204 with no body; "/fail" raises. Every other answer has
+    the path as its body."""
 
     var board: ArcPointer[_Board]
 
@@ -166,6 +167,8 @@ struct _Echo(TaskDispatcher):
         var resp = HttpResponse(Int32(200))
         if path == "/fail":
             raise Error("the dispatcher failed")
+        if path == "/none":
+            return HttpResponse(Int32(204))
         if path == "/big":
             for i in range(_BIG):
                 resp.body.append(UInt8(i % 251))
@@ -556,6 +559,18 @@ def test_pipelined_requests_are_answered_in_order() raises:
     assert_equal(_run_by_hand(task), TASK_STEP_DONE)
 
 
+def test_no_content_answer_gets_no_content_length() raises:
+    """A 204 answer goes out with no `content-length` (RFC 9110 §8.6), and
+    the request pipelined after it is still answered in order."""
+    var reactor = SharedReactor(max_registrations=2)
+    var pair = unix_socketpair()
+    var task = _by_hand(reactor, pair.first, _config())
+    _send(pair.second.raw(), _get("/none") + _get("/a"))
+    assert_equal(_run_by_hand(task), TASK_STEP_PARKED)
+    var want = String("HTTP/1.1 204 No Content\r\n\r\n") + _ok("/a")
+    assert_equal(_recv(pair.second.raw(), len(want)), want)
+
+
 def test_connection_close_and_max_requests_end_the_connection_after_the_answer() raises:
     """A `Connection: close` request's answer says so, and the task closes the
     socket after it. With `max_requests` 1, the first answer says
@@ -581,7 +596,8 @@ def test_refused_requests_are_answered_with_their_status_and_closed() raises:
     (which says `Connection: close`), and the socket is closed after it: a
     head the parser refuses (400: a header line with no colon), a head past `max_total_header_bytes`
     (431), a `Content-Length` past `max_body_bytes` (413), a chunked body
-    (501), and a dispatcher that raises (500)."""
+    (501), a dispatcher that raises (500), and `Expect: 100-continue` with
+    `enable_expect_continue` off (417)."""
     var config = _config()
     config.max_total_header_bytes = 64
     config.max_body_bytes = 16
@@ -604,6 +620,14 @@ def test_refused_requests_are_answered_with_their_status_and_closed() raises:
         _send(pair.second.raw(), cases[i])
         assert_equal(_run_by_hand(task), TASK_STEP_DONE)
         assert_equal(_recv_to_end(pair.second.raw()), _refused(statuses[i]))
+
+    var no_continue = _config()
+    no_continue.enable_expect_continue = False
+    var pair = unix_socketpair()
+    var task = _by_hand(reactor, pair.first, no_continue)
+    _send(pair.second.raw(), _get("/body", "content-length: 4\r\nexpect: 100-continue\r\n"))
+    assert_equal(_run_by_hand(task), TASK_STEP_DONE)
+    assert_equal(_recv_to_end(pair.second.raw()), _refused(UInt16(417)))
 
 
 def test_expect_continue_gets_100_continue_before_the_body() raises:
@@ -692,6 +716,7 @@ def main() raises:
     test_failed_accept_ends_the_acceptor_with_its_errno_and_listener()
     test_cancelled_acceptor_frees_its_listener()
     test_pipelined_requests_are_answered_in_order()
+    test_no_content_answer_gets_no_content_length()
     test_connection_close_and_max_requests_end_the_connection_after_the_answer()
     test_refused_requests_are_answered_with_their_status_and_closed()
     test_expect_continue_gets_100_continue_before_the_body()

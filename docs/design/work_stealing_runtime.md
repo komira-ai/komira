@@ -181,8 +181,9 @@ What generic code uses today:
 So the new runtime conforms to the trait without a change to any generic signature. These changes
 are still necessary:
 
-1. **The trait's docstrings.** They claim that the HTTP client branches on `RUNTIME_MODEL` and
-   sizes pools by `worker_count()`. It does not. They also write `poll_completions[worker_idx]` as
+1. **The trait's docstrings.** They claimed that the HTTP client branches on `RUNTIME_MODEL` and
+   sizes pools by `worker_count()`. It did not; since step 12 it branches on `RUNTIME_MODEL` to
+   pick its h1 pool, and it still does not size pools by `worker_count()`. They also write `poll_completions[worker_idx]` as
    a compile-time parameter; it is a run-time argument. The conformer PR corrects them.
 2. **`poll_completions` on the new runtime.** The workers drive the one reactor. A call from
    outside takes the driver only if it is free, takes one turn of it (the timers that are due
@@ -922,11 +923,10 @@ Each step is one pull request in this repository. Each lists its first tests fro
     and `src/async_rt/tests/test_work_stealing_task_notify_and_mutex.mojo`.
 12. **`http_client`: `SharedPool` and the model branch.** Then an HTTP server shape with one task
     per connection on the shared reactor.
-    Tests: `src/http_client/tests/test_shared_pool.mojo`,
-    `src/http_client/tests/test_http_client_model_branch.mojo`,
-    `src/http_server/tests/test_task_server.mojo`, and
-    `src/async_rt/tests/test_work_stealing_accept.mojo` for `Registration.try_accept`, which the
-    acceptor uses.
+    Tests: `src/async_rt/tests/test_work_stealing_accept.mojo` (for `Registration.try_accept`,
+    which the acceptor uses), `src/http_client/tests/test_http_client_model_branch.mojo`,
+    `src/http_client/tests/test_shared_pool.mojo`, and
+    `src/http_server/tests/test_task_server.mojo`.
 
 13. **`//:runtime_choice_lint`, its known-uses file, and the run-time `NestedRuntimeError`
     check.** The file lists every package of the two lists in [A library never picks or starts a

@@ -315,6 +315,7 @@ def main() raises:
     except e:
         refused = String(e)
     assert_equal(refused, "http_client: SharedPool max_hosts must be at least 1 (max_hosts=0)")
+    _ = rt^  # keep the runtime alive until the joins have returned
 ```
 
 The connectors that pick where a request goes. `AddressGuard` refuses a

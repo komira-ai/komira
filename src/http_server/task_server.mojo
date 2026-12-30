@@ -37,7 +37,8 @@
 #   write   what it has to send, until all of it is written.
 #   answer  a whole request in its buffer: the dispatcher's response goes
 #           out with a `content-length` (the body is whole; one is added
-#           when the response has none), and only the head for a HEAD
+#           when the response has none, except to a 1xx, 204 or 304
+#           answer), and only the head for a HEAD
 #           request. Pipelined requests are answered in
 #           order, each after the one before is written.
 #   read    more bytes, up to the buffer's limit.
@@ -55,8 +56,10 @@
 #
 #   the parser's status   a request head the parser refuses (400, 414; 431
 #                         for a head past `max_total_header_bytes`; 413
-#                         for a `Content-Length` past `max_body_bytes`; 417
-#                         when `enable_expect_continue` is off; ...);
+#                         for a `Content-Length` past `max_body_bytes`;
+#                         ...);
+#   417                   an `Expect: 100-continue` request when
+#                         `enable_expect_continue` is off;
 #   501                   a chunked request body, which this shape does not
 #                         read;
 #   500                   the dispatcher raised.
@@ -394,6 +397,9 @@ struct HttpTask[D: TaskDispatcher](StealableTask):
         if head.is_chunked:
             self._refuse(UInt16(501))
             return _ANSWERED
+        if head.expects_continue and not self._expect_continue:
+            self._refuse(UInt16(417))
+            return _ANSWERED
         var body_len = max(head.content_length, 0)
         var end = head.headers_end_off + body_len
         if len(self._in) < end:
@@ -425,7 +431,10 @@ struct HttpTask[D: TaskDispatcher](StealableTask):
         )
         if self._closing:
             resp.headers[String("connection")] = String("close")
-        if not resp.wants_chunked() and not (
+        # RFC 9110 §8.6: no Content-Length on a 1xx, 204 or 304 answer.
+        var status = Int(resp.status)
+        var has_no_length = status < 200 or status == 204 or status == 304
+        if not has_no_length and not resp.wants_chunked() and not (
             String("content-length") in resp.headers
         ):
             resp.headers[String("content-length")] = String(len(resp.body))

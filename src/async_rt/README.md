@@ -940,6 +940,54 @@ def main() raises:
     _ = quiet^
 ```
 
+An accept, tried by hand with a `StepIo` of the caller's: an idle listener
+would block and spends no budget; once a client connects, `try_accept`
+gives the new descriptor, which the caller owns:
+
+```mojo module
+from std.testing import assert_equal, assert_true
+from async_rt.reactor.socket_io import try_io_connect
+from async_rt.reactor.socket_setup import (
+    inet_loopback_be,
+    sockaddr_in_bytes,
+    socket_tcp_nonblocking,
+)
+from async_rt.runtime.tcp_stream import TcpListener
+from async_rt.runtime.wake_primitives import cpu_pause
+from async_rt.work_stealing.shared_reactor import (
+    IO_READY,
+    IO_WOULD_BLOCK,
+    SharedReactor,
+)
+from async_rt.work_stealing.step_io import COOP_BUDGET, StepIo
+from libc.owned_fd import OwnedFd
+
+
+def main() raises:
+    var reactor = SharedReactor(max_registrations=2)
+    var listener = TcpListener.bind_loopback(UInt16(0), Int32(8))
+    var reg = reactor.register(listener.fd())
+    var io = StepIo()
+    var idle = reg.try_accept(io)
+    assert_equal(idle.kind(), IO_WOULD_BLOCK)  # a task would park_read here
+    assert_equal(idle.accepted_fd(), Int32(-1))
+    assert_equal(io.budget(), COOP_BUDGET)
+
+    var client = OwnedFd(socket_tcp_nonblocking())
+    var addr = sockaddr_in_bytes(inet_loopback_be(), listener.local_port())
+    _ = try_io_connect(client.raw(), Span[UInt8](addr))
+    while True:
+        var got = reg.try_accept(io)
+        if got.kind() == IO_READY:
+            var conn = OwnedFd(got.accepted_fd())  # the caller owns it
+            assert_true(conn.raw() >= 0)
+            break
+        io = StepIo()
+        cpu_pause()  # the connection is not queued yet
+    _ = reg^  # drop a registration before its descriptor closes
+    _ = listener^
+```
+
 A task waits for a deadline on a `Timer` of the shared reactor: it takes an
 entry of the registration table, so timers and registrations share
 `max_registrations`. The task parks on the timer, and whichever worker holds
