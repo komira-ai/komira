@@ -228,6 +228,62 @@ with TemporaryDirectory() as dir:
 assert_equal(failure, "")
 ```
 
+The transport seam itself: `send` and `fetch_into` take the caller's runtime
+as `[RT]` and its reactor, like every registry call. `ScriptedOciTransport`
+replays queued answers and records each request; its `fetch_into` is the
+seam's default, which hands a 2xx body to the receiver in pieces:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from std.pathlib import Path
+from std.tempfile import TemporaryDirectory
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from http_core.codec.types import HTTP_METHOD_GET
+from oci import MEDIA_TYPE_OCI_LAYER_TAR_GZIP, OciBlobDescriptor, OciBlobReceiver
+from oci import OciRequest, OciResponse, ScriptedOciTransport, digest_of_bytes
+
+comptime Rt = BlockingRuntime[NoopSink]
+var rt = Rt.new(NoopSink(_placeholder=UInt8(0)))
+var layer: List[UInt8] = [1, 2, 3, 4]
+var digest = digest_of_bytes(Span(layer))
+var path = String("/v2/team/app/blobs/") + digest
+
+var transport = ScriptedOciTransport()
+var found = OciResponse(200)
+found.with_body(layer.copy())
+transport.queue(found^)
+var again = OciResponse(200)
+again.with_body(layer.copy())
+transport.queue(again^)
+
+var got = transport.send[Rt](OciRequest(HTTP_METHOD_GET, "registry.example.com", path.copy()), rt.reactor())
+assert_equal(got.status, 200)
+assert_true(got.body == layer)
+assert_equal(transport.call_path(0), path)
+
+# TemporaryDirectory.__exit__ swallows an error raised in its block, so the
+# checks run inside a try and any failure is re-asserted after the block.
+var failure = String()
+with TemporaryDirectory() as dir:
+    try:
+        var file = dir + "/layer"
+        var receiver = OciBlobReceiver(
+            OciBlobDescriptor(String(MEDIA_TYPE_OCI_LAYER_TAR_GZIP), digest.copy(), len(layer)), file.copy()
+        )
+        var streamed = transport.fetch_into[Rt](
+            OciRequest(HTTP_METHOD_GET, "registry.example.com", path.copy()), receiver, rt.reactor()
+        )
+        assert_equal(streamed.status, 200)
+        assert_equal(len(streamed.body), 0)  # the body went to the receiver
+        receiver.finish()
+        assert_true(Path(file).read_bytes() == layer)
+    except e:
+        failure = String(e)
+assert_equal(failure, "")
+assert_equal(transport.call_count(), 2)
+```
+
 The bearer sign-in's pieces, as the puller uses them: read a registry's
 `WWW-Authenticate` challenge, escape the scope for the token request, and read
 the token out of the realm's answer:
