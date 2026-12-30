@@ -640,8 +640,10 @@ directories (`COVERAGE_INFO_ONLY_DIRS`, The build gate).
 
 With `-c komira.coverage=true`, every `mojo_library` on linux-x86_64 has a
 coverage build (`tools/build/mojo/README.md`, "Coverage builds"):
-each test's -O0 binary is run under kcov and gives a Cobertura report in
-repository paths (`kcov/README.md`, "cov_run"). The gate is one more
+each test's coverage binary (at -O0, or at the tests' own level for a library
+with `coverage_at_test_level`, whose tests run a shared library of this build)
+is run under kcov and gives a Cobertura report in repository paths
+(`kcov/README.md`, "cov_run"). The gate is one more
 action per library, `mojo_cov_gate` (`cov_gate`, run from
 `:cov_gate`):
 

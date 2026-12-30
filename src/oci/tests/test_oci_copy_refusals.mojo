@@ -26,6 +26,10 @@
 # =============================================================================
 
 from std.testing import assert_equal, assert_true
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 
 from http_core.codec.types import (
     HTTP_METHOD_GET,
@@ -48,6 +52,9 @@ from oci.oci_transport import (
     ScriptedOciTransport,
 )
 
+
+# The runtime the test passes to every registry call: the program's own.
+comptime _RT = BlockingRuntime[NoopSink]
 
 comptime _HOST: String = "europe-docker.pkg.dev"
 comptime _OTHER: String = "us-docker.pkg.dev"
@@ -149,10 +156,12 @@ struct _HeaderLog(OciTransport, Movable, Deinitable):
         self.accepts = List[String]()
         self.content_types = List[String]()
 
-    def send(mut self, var request: OciRequest) raises -> OciResponse:
+    def send[RT: Runtime](
+        mut self, var request: OciRequest, mut reactor: Reactor[RT.Sink]
+    ) raises -> OciResponse:
         self.accepts.append(request.header_value(String("accept")))
         self.content_types.append(request.header_value(String("content-type")))
-        return self.inner.send(request^)
+        return self.inner.send[RT](request^, reactor)
 
 
 def _copier(var t: ScriptedOciTransport) -> OciCopier[ScriptedOciTransport]:
@@ -168,9 +177,10 @@ def _copy_refused(
     needle: String,
     why: String,
 ) raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var raised = False
     try:
-        _ = copier.copy_by_digest(src, dst)
+        _ = copier.copy_by_digest[_RT](src, dst, rt.reactor())
     except e:
         raised = True
         assert_true(
@@ -206,6 +216,7 @@ def test_destination_pinning_another_digest_is_refused_before_any_call() raises:
 
 
 def test_manifest_get_non_200_raises_with_status_and_body_excerpt() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var img = _Image()
     var t = ScriptedOciTransport()
     t.queue(_with_body(404, String('{"errors":[{"code":"MANIFEST_UNKNOWN"}]}')))
@@ -230,7 +241,7 @@ def test_manifest_get_non_200_raises_with_status_and_body_excerpt() raises:
     var copier2 = _copier(t2^)
     var raised = False
     try:
-        _ = copier2.copy_by_digest(img.src(), img.dst())
+        _ = copier2.copy_by_digest[_RT](img.src(), img.dst(), rt.reactor())
     except e:
         raised = True
         var msg = String(e)
@@ -253,6 +264,7 @@ def test_manifest_get_non_200_raises_with_status_and_body_excerpt() raises:
 
 
 def test_index_naming_a_child_twice_fetches_it_once() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var img = _Image()
     var index = _bytes(
         String('{"schemaVersion":2,"mediaType":"')
@@ -274,7 +286,7 @@ def test_index_naming_a_child_twice_fetches_it_once() raises:
     var copier = _copier(t^)
     var src = _HOST + String("/") + _SRC_REPO + String("@") + index_digest
     var dst = _HOST + String("/") + _DST_REPO + String("@") + index_digest
-    assert_equal(copier.copy_by_digest(src, dst), index_digest)
+    assert_equal(copier.copy_by_digest[_RT](src, dst, rt.reactor()), index_digest)
     ref log = copier.transport()
     assert_equal(log.call_count(), 6, "GET index, GET child ONCE, 2 HEAD, 2 PUT")
     var child_gets = 0
@@ -291,6 +303,7 @@ def test_index_naming_a_child_twice_fetches_it_once() raises:
 
 
 def test_manifest_without_content_type_is_put_as_an_oci_manifest() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var img = _Image()
     var t = ScriptedOciTransport()
     t.queue(_served(img.manifest.copy(), String("")))  # no content-type
@@ -300,7 +313,7 @@ def test_manifest_without_content_type_is_put_as_an_oci_manifest() raises:
     var copier = OciCopier[_HeaderLog](
         _HeaderLog(t^), String("src-tok"), String("dst-tok")
     )
-    assert_equal(copier.copy_by_digest(img.src(), img.dst()), img.digest)
+    assert_equal(copier.copy_by_digest[_RT](img.src(), img.dst(), rt.reactor()), img.digest)
     ref log = copier.transport()
     assert_equal(len(log.content_types), 4)
     assert_equal(log.inner.call_method(3), HTTP_METHOD_PUT)
@@ -318,6 +331,7 @@ def test_manifest_without_content_type_is_put_as_an_oci_manifest() raises:
 
 
 def test_index_without_manifests_key_has_no_children() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var index = _bytes(String('{"schemaVersion":2}'))
     var index_digest = digest_of_bytes(Span(index))
     var t = ScriptedOciTransport()
@@ -326,7 +340,7 @@ def test_index_without_manifests_key_has_no_children() raises:
     var copier = _copier(t^)
     var src = _HOST + String("/") + _SRC_REPO + String("@") + index_digest
     var dst = _HOST + String("/") + _DST_REPO + String("@") + index_digest
-    assert_equal(copier.copy_by_digest(src, dst), index_digest)
+    assert_equal(copier.copy_by_digest[_RT](src, dst, rt.reactor()), index_digest)
     assert_equal(copier.transport().call_count(), 2, "GET the index, PUT it")
     assert_equal(copier.transport().call_method(1), HTTP_METHOD_PUT)
     print("  test_index_without_manifests_key_has_no_children: PASS")
@@ -338,6 +352,7 @@ def test_index_without_manifests_key_has_no_children() raises:
 
 
 def test_redirected_manifest_get_carries_accept_and_drops_bearer_off_host() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var img = _Image()
     var t = ScriptedOciTransport()
     t.queue(_located(307, String("https://") + _CDN + String("/m/") + img.digest))
@@ -348,7 +363,7 @@ def test_redirected_manifest_get_carries_accept_and_drops_bearer_off_host() rais
     var copier = OciCopier[_HeaderLog](
         _HeaderLog(t^), String("src-tok"), String("dst-tok")
     )
-    assert_equal(copier.copy_by_digest(img.src(), img.dst()), img.digest)
+    assert_equal(copier.copy_by_digest[_RT](img.src(), img.dst(), rt.reactor()), img.digest)
     ref log = copier.transport()
     assert_equal(log.inner.call_registry(1), String(_CDN), "the hop went to the CDN")
     assert_equal(
@@ -407,6 +422,7 @@ def test_each_redirect_refusal_raises_with_its_own_words() raises:
 
 
 def test_mount_created_transfers_nothing() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var img = _Image()
     var t = ScriptedOciTransport()
     t.queue(_served(img.manifest.copy(), MEDIA_TYPE_OCI_MANIFEST))
@@ -416,7 +432,7 @@ def test_mount_created_transfers_nothing() raises:
     t.queue(_status(201))  # mount layer: linked
     t.queue(_created(img.digest.copy()))
     var copier = _copier(t^)
-    assert_equal(copier.copy_by_digest(img.src(), img.dst()), img.digest)
+    assert_equal(copier.copy_by_digest[_RT](img.src(), img.dst(), rt.reactor()), img.digest)
     ref log = copier.transport()
     assert_equal(log.call_count(), 6, "GET, (HEAD, mount) x2, PUT manifest")
     assert_equal(log.call_method(2), HTTP_METHOD_POST)
@@ -431,6 +447,7 @@ def test_mount_created_transfers_nothing() raises:
 
 
 def test_mount_404_and_405_open_an_upload_session() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var img = _Image()
     var session = String("/v2/") + _DST_REPO + String("/blobs/uploads/s1")
     var t = ScriptedOciTransport()
@@ -447,7 +464,7 @@ def test_mount_404_and_405_open_an_upload_session() raises:
     t.queue(_status(201))  # 10 PUT layer
     t.queue(_created(img.digest.copy()))  # 11 PUT manifest
     var copier = _copier(t^)
-    assert_equal(copier.copy_by_digest(img.src(), img.dst()), img.digest)
+    assert_equal(copier.copy_by_digest[_RT](img.src(), img.dst(), rt.reactor()), img.digest)
     ref log = copier.transport()
     assert_equal(log.call_count(), 12)
     var opens = List[Int]()
@@ -495,6 +512,7 @@ def test_mount_answering_another_status_raises() raises:
 
 
 def test_cross_registry_copy_skips_the_mount() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var img = _Image()
     var session = String("/v2/") + _DST_REPO + String("/blobs/uploads/s9")
     var t = ScriptedOciTransport()
@@ -506,7 +524,7 @@ def test_cross_registry_copy_skips_the_mount() raises:
     t.queue(_status(200))  # 5 HEAD layer: present
     t.queue(_created(img.digest.copy()))  # 6 PUT manifest
     var copier = _copier(t^)
-    assert_equal(copier.copy_by_digest(img.src(), img.dst(_OTHER)), img.digest)
+    assert_equal(copier.copy_by_digest[_RT](img.src(), img.dst(_OTHER), rt.reactor()), img.digest)
     ref log = copier.transport()
     assert_equal(log.call_count(), 7)
     for i in range(log.call_count()):
@@ -592,6 +610,7 @@ def test_manifest_put_other_than_200_or_201_raises() raises:
 
 
 def test_manifest_put_200_without_digest_header_confirms_the_put_digest() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var img = _Image()
     var t = ScriptedOciTransport()
     t.queue(_served(img.manifest.copy(), MEDIA_TYPE_OCI_MANIFEST))
@@ -600,7 +619,7 @@ def test_manifest_put_200_without_digest_header_confirms_the_put_digest() raises
     t.queue(_status(200))  # PUT manifest: 200, no Docker-Content-Digest
     var copier = _copier(t^)
     assert_equal(
-        copier.copy_by_digest(img.src(), img.dst()),
+        copier.copy_by_digest[_RT](img.src(), img.dst(), rt.reactor()),
         img.digest,
         "with no registry assertion the confirmed digest is the one PUT",
     )
