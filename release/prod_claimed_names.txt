@@ -75,6 +75,7 @@ kci_workflow_check
 kg_code
 kg_mode
 kg_spec
+komira_error
 libc
 log
 lz4
