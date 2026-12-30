@@ -81,7 +81,8 @@ def answer_config(changed):
     file it matches (that file's path, the row's reason). The library takes a widen row as it
     finds it and has no row that leaves a file out, so this is how a mapped file reaches the
     graph while every other file under the same row still widens, and the widening names that
-    other file."""
+    other file. Such a row prints as `matches widen rule <that file's path>: <the row's reason>`,
+    since the library prints a row's pattern; a change with no mapped file keeps the row's own."""
     mapped = [c for c in changed if is_mapped(c)]
     if not mapped:
         return CONFIG

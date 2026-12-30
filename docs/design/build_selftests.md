@@ -708,9 +708,8 @@ scenarios use them.
 
 All three buckets run in `pr / check`. Bucket 1 and bucket 2 run in whichever unit holds their target.
 The graph checks run in the BXL step of `build_targets.sh` for the unit `build_selftests`.
-Bucket 3 runs in the declared check `build_selftests`, which every change to `tools/build/**` reaches
-(but for its Markdown and the data lists of `MAPPED`)
-(see "Scenarios run in pr / check"). Slice 3 declares that check. No workflow gains a step.
+Bucket 3 runs in the declared check `build_selftests`, which every change to `tools/build/**` reaches,
+but for its Markdown and the data lists of `MAPPED` (see "Scenarios run in pr / check"). Slice 3 declares that check. No workflow gains a step.
 
 The scheduled build-system self-test workflow keeps calling `run_tests.sh` for the rows that are not
 converted yet. Slice 10 removes its pixi step, because the conda install scenario takes

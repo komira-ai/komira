@@ -46,6 +46,8 @@ _STILL_WIDEN = [
     "tools/build/mojo/defs.bzl",
     "tools/build/one_definition/libraries.bzl",
     "tools/build/platforms/BUCK",
+    # A data list no MAPPED row names: only a pr.yml step reads it, so it still widens.
+    "tools/build/side_by_side/exclusions.tsv",
 ]
 
 # A README's waivers and its `:docs_readmes`, and another package's, which a change to the
@@ -117,6 +119,13 @@ def mapped_cases(ctx):
     # reads tools/build/mojo's `:doc_tree`) is selected with them.
     for path in _MARKDOWN:
         affected("a change of {} alone".format(path), [path], owners(path))
+
+    # A path named twice is answered as once.
+    path = _DATA[0][0]
+    once = selector_answer([path], g, drop, [], "HEAD", CONFIG.aggregate)
+    twice = selector_answer([path, path], g, drop, [], "HEAD", CONFIG.aggregate)
+    if (twice.kind, sorted(twice.labels)) != (once.kind, sorted(once.labels)):
+        out.append("mapped: {} named twice must answer as once: got {} {}, wanted {} {}".format(path, twice.kind, twice.labels, once.kind, once.labels))
 
     # Markdown beside a data list: the answer of each, once each.
     md, data = _MARKDOWN[2], _DATA[2][0]

@@ -16,7 +16,8 @@ example passed.
   its library depends on) or to docs.toml, and for nothing else. A change to one package's README never reruns another
   package's comparison. `tools/build/ci/docs_readmes_cases.bzl` holds this, in `cases.bxl:run`
   (`unrelated_change_does_not_rerun_docs_readmes`). A change under `tools/build/` widens to every check, as any change to
-  the build does.
+  the build does, but for its Markdown and the data lists of `MAPPED` in `tools/build/ci/rules.bzl`. A change to a
+  package's waivers (`docs_readmes_allow.tsv`, below) selects that package's comparison alone.
 
 ## What is compared
 

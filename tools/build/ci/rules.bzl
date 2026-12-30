@@ -46,7 +46,9 @@ WIDEN = [
 
 # Each is read only as a declared input of the targets that own it (a source of a check, a
 # file of a package's `:doc_tree`), so the graph names what a change to it reaches.
-# Markdown is never loaded by a rule. One row per line, in sorted order.
+# Markdown is never loaded by a rule. A Markdown file no target owns (under tools/build/cells/,
+# outside UNIVERSE, say) falls to INERT: alone it is VACUOUS, never dropped from a widening.
+# One row per line, in sorted order.
 MAPPED = [
     (["third_party/**", "*.md"], "documentation: the package's `:doc_tree` and any target that reads the page own it"),
     (["tools/build/**", "*.md"], "documentation: the package's `:doc_tree` and any target that reads the page own it"),

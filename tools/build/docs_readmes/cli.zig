@@ -132,8 +132,12 @@ fn waivers(alloc: Allocator, text: []const u8) Allocator.Error!union(enum) { all
         if (std.mem.indexOfScalar(u8, row, '\r') != null) return .{ .refused = .{ .line = k, .why = "a carriage return: each line ends in a newline alone" } };
         const tab = std.mem.indexOfScalar(u8, row, '\t') orelse return .{ .refused = .{ .line = k, .why = "not LINE<TAB>REASON" } };
         const digits = row[0..tab];
-        const line = std.fmt.parseInt(usize, digits, 10) catch 0;
-        if (line == 0 or digits[0] == '+') return .{ .refused = .{ .line = k, .why = try fmt(alloc, "`{s}` is not a README line (a decimal number from 1)", .{digits}) } };
+        // Digits alone: parseInt would also take a sign, `_` separators and leading zeros.
+        const decimal = digits.len > 0 and digits[0] != '0' and for (digits) |c| {
+            if (!std.ascii.isDigit(c)) break false;
+        } else true;
+        const line = if (decimal) std.fmt.parseInt(usize, digits, 10) catch 0 else 0;
+        if (line == 0) return .{ .refused = .{ .line = k, .why = try fmt(alloc, "`{s}` is not a README line (a decimal number from 1)", .{digits}) } };
         if (tab + 1 == row.len) return .{ .refused = .{ .line = k, .why = try fmt(alloc, "the waiver of line {d} has no reason", .{line}) } };
         if (out.items.len > 0) {
             const before = out.items[out.items.len - 1].line;
