@@ -7,6 +7,11 @@
 # lives, on Linux and on macOS, over a Unix stream socket and over a TCP
 # connection, through the buffered round and the streamed one.
 #
+# A TCP case runs each round when the server's end is readable, as the serve
+# loop does: macOS delivers loopback TCP bytes after the send that queued
+# them returns, so a round run at once may find nothing to read yet. Unix
+# stream sockets deliver within the send on both systems.
+#
 # Each connection's server end comes from a plain `socketpair` or `accept`
 # call and is handed to `TcpStream`, as a test rig or a caller with its own
 # descriptor does: nothing but the wrap sets SO_NOSIGPIPE on it, which macOS
@@ -23,6 +28,7 @@ from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.completion_queue import RegistrationHandle
 from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
 from async_rt.reactor.socket_io import try_io_write
+from async_rt.reactor.socket_setup import wait_readable
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
 from async_rt.runtime.tcp_stream import TcpStream
@@ -294,13 +300,16 @@ def test_a_100_continue_to_a_departed_unix_peer_drops_the_connection() raises:
 
 
 # -----------------------------------------------------------------------------
-# TCP: the client closes with pipelined requests unanswered. They arrive in
-# one read, so the round answers them back to back with no read between the
+# TCP: the client closes with pipelined requests unanswered. Each round runs
+# when the server's end is readable (`wait_readable` without a time limit:
+# the client has closed, so its end always arrives). The requests arrive
+# together, so the round answers them back to back with no read between the
 # writes: an early answer may be taken before the client's reset arrives, a
-# later one meets the closed peer. (A reset that only arrived after every
-# answer would end the connection at the next read instead; the write to a
-# departed TCP peer as such is held by async_rt's
-# test_wrapped_socket_departed_peer, which writes until EPIPE.)
+# later one meets the closed peer. (A reset or end that only arrived after
+# every answer ends the connection at the next round's read instead: on
+# macOS every answer may be taken first. The write to a departed TCP peer as
+# such is held by async_rt's test_wrapped_socket_departed_peer, which writes
+# until EPIPE.)
 # -----------------------------------------------------------------------------
 
 
@@ -313,6 +322,7 @@ def test_buffered_answers_to_a_departed_tcp_peer_drop_the_connection() raises:
     _close(pair[1])
     var open = True
     for _ in range(_PIPELINED):
+        _ = wait_readable(pair[0], Int32(-1), -1)
         open = conn.buffered(handler)
         if not open:
             break
@@ -329,6 +339,7 @@ def test_streamed_answers_to_a_departed_tcp_peer_drop_the_connection() raises:
     _close(pair[1])
     var open = True
     for _ in range(_PIPELINED):
+        _ = wait_readable(pair[0], Int32(-1), -1)
         open = conn.streamed(handler)
         if not open:
             break

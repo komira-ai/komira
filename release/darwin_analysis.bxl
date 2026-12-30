@@ -25,7 +25,10 @@
 # the one the action runs on (exec_tools.bzl): every exec dep of every target of the closure that
 # states its triple (ZigExeInfo) is compared with the execution platform it is configured for. A
 # Linux tool configured for the macOS execution platform analyses fine and fails only on the
-# worker, with "cannot execute binary file".
+# worker, with "cannot execute binary file". The os and cpu of an execution platform are read from
+# the platform itself (the constraint values of its PlatformInfo), so a tool configured for
+# darwin-arm64-loopback (darwin-arm64 with mac_loopback, which a Mojo library's `access = ["loopback"]`
+# runs its macOS actions on) is held to the darwin-arm64 row of the platform table.
 #
 # The macOS build of every //src library (//release:darwin_src_libs, darwin_src.bzl), which
 # release-macos.yml builds after the merge, is held here in two ways. First its committed files: the
@@ -38,8 +41,9 @@
 
 load(":darwin_libs.bzl", "DARWIN_NPM", "DARWIN_NPM_SET", "DARWIN_PYTHON_HARNESS")
 load(":darwin_src.bxl", darwin_src_stale = "stale")
-load(":exec_tools.bzl", "exec_tool_refusal")
+load(":exec_tools.bzl", "configured_platform", "exec_tool_refusal")
 load("@komira//tools/build/mojo:providers.bzl", "ZigExeInfo")
+load("@komira//tools/build/platforms:table.bzl", "registered_names", platform_label = "label")
 
 DARWIN_ARM64 = "komira//tools/build/platforms:darwin-arm64"
 DARWIN_SET = "komira//release:mopm_darwin_libs"
@@ -69,6 +73,12 @@ def _layout_of(ctx, target, label):
     layout = ctx.analysis(target).providers()[DefaultInfo].sub_targets["layout"][DefaultInfo].default_outputs
     if len(layout) != 1:
         fail("darwin_analysis: {} has no `[layout]` output: its rule changed shape".format(label))
+
+def _platform_constraints(ctx, platform):
+    """The constraint values of the platform target `platform`, as label strings: its PlatformInfo's."""
+    target = ctx.configured_targets([platform])
+    configuration = ctx.analysis(list(target)[0]).providers()[PlatformInfo].configuration
+    return [str(v.label) for v in configuration.constraints.values()]
 
 def _check(ctx):
     target = _configured(ctx, DARWIN_SET)
@@ -114,12 +124,19 @@ def _check(ctx):
     checked = 0
     if not [n for n in tools if n.startswith(MUST_CHECK + " (")]:
         fail("darwin_analysis: the exec deps of the closure do not include {}: the tool check did not reach the tools the actions run".format(MUST_CHECK))
+    # The constraint values of each registered row's platform, and of each platform a tool is
+    # configured for, read once from the platform.
+    rows = {name: _platform_constraints(ctx, platform_label(name)) for name in registered_names()}
+    constraints = {}
     for name in sorted(tools):
         info = ctx.analysis(tools[name]).providers().get(ZigExeInfo)
         if info == None:
             continue
         checked += 1
-        refusal = exec_tool_refusal(name, info.target)
+        platform = configured_platform(name)
+        if platform != None and platform not in constraints:
+            constraints[platform] = _platform_constraints(ctx, platform)
+        refusal = exec_tool_refusal(name, info.target, constraints.get(platform) if platform != None else None, rows)
         if refusal:
             refusals.append(refusal)
     if refusals:

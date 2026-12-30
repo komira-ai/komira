@@ -24,13 +24,12 @@ load("@komira//tools/build/mojo:proto_fixture.bzl", "proto_encode")
 # staged), and pin every enum value's number and name. README.md's examples
 # run as one more welded test.
 
-# The generator's half: `komira_managed_mail_proto_generated_gen` writes the Mojo of the `.proto` files, `komira_managed_mail_proto_generated_fresh` holds the
-# committed directory `generated/managed_mail_proto/` to it, byte for byte, and fails with the command that regenerates
-# (tools/build/gen/README.md). That directory is the library of mopm.toml (`[targets] lib`), compiled as the module
+# The generator's half: `komira_managed_mail_proto_generated_gen` writes the Mojo of the `.proto` files. Its output is the
+# library of mopm.toml (`[targets] lib`, generated from `[generated.managed_mail_proto]`), compiled as the module
 # `managed_mail_proto`: `import_name` is that module's name, and `dir_is_import_name` names the directory after it, as mopm
-# requires of a library (the target cannot have that name: `:managed_mail_proto` below has it). The library this call declares itself (`:komira_managed_mail_proto_generated`, the same files without the
-# tests) is not what dependents use. Regenerate with
-#   ./buck2 run komira//tools/build/gen:regen -- komira//src/managed_mail_proto:komira_managed_mail_proto_generated
+# requires of a library (the target cannot have that name: `:managed_mail_proto` below has it). Nothing generated is
+# committed. The library this call declares itself (`:komira_managed_mail_proto_generated`, the same files without the
+# tests) is not what dependents use.
 mojo_proto_library(
     name = "komira_managed_mail_proto_generated",
     srcs = ["mail.proto"],
@@ -42,11 +41,12 @@ mojo_proto_library(
 )
 
 # Built with buildrules' `mojo_package` from mopm.toml (README.md, "Build files"): `:lib` is the
-# library file, compiled from the committed directory, and exists only once the tests of tests/
-# have passed.
+# library file, compiled from the output of `komira_managed_mail_proto_generated_gen` (`generated`), and exists only once
+# the tests of tests/ have passed.
 # `test_data` stages what the tests read, under the paths they open.
 mojo_package(
     path = ".",
+    generated = {"generate:komira-ai/managed_mail_proto/managed_mail_proto": ":komira_managed_mail_proto_generated_gen"},
     test_data = {
         "tests/test_mail_goldens.mojo": {
             "src/managed_mail_proto/mail.proto": "mail.proto",
@@ -67,7 +67,11 @@ mojo_adopted_library(
     deps = ["//src/proto_codec:proto_codec"],
     lib = ":lib",
     readme = "README.md",
-    srcs = glob(["generated/managed_mail_proto/**/*.mojo"]),
+    srcs = [
+        ":komira_managed_mail_proto_generated_gen[__init__.mojo]",
+        ":komira_managed_mail_proto_generated_gen[_parts]",
+        ":komira_managed_mail_proto_generated_gen[mail.mojo]",
+    ],
     test_srcs = glob(["tests/test_*.mojo"]),
     test_runs = ":test",
     visibility = ["PUBLIC"],
@@ -78,7 +82,12 @@ mojo_adopted_library(
 # `mopm pack` reads the manifest of each beside the one it is given.
 mojo_conda(
     name = "conda",
-    dir = "generated/managed_mail_proto",
+    dir = "src/managed_mail_proto",
+    # The inputs of `[generated.managed_mail_proto]`, staged at their paths: `mopm pack` puts each into the
+    # package's source digest and refuses one that matches no file.
+    generated_inputs = {
+        "mail.proto": "mail.proto",
+    },
     lib = ":lib",
     manifest = "mopm.toml",
     members = {
@@ -88,7 +97,7 @@ mojo_conda(
         "../protobuf": "//src/protobuf:mopm.toml",
     },
     mojo = "1.1.0",
-    mopm = "toolchains//:mopm_0_0_138",
+    mopm = "toolchains//:mopm_0_0_173",
     package = "komira-ai/managed_mail_proto",
     version = "0.1.0",
     visibility = ["PUBLIC"],
