@@ -54,11 +54,24 @@
 # EXIT STATUS (`run_entrypoint`): 0 when the job COMPLETED, 1 when it FAILED
 # or was CANCELLED, 2 when the start was refused.
 #
+# THE RUNTIME. `run_entrypoint[RT]` and `start_and_run[RT]` take the runtime
+# from their caller (docs/design/work_stealing_runtime.md, "A library never
+# picks or starts a runtime"): the program picks it (the
+# `job_supervisor_main` binary, a synchronous caller, picks the blocking
+# runtime), and the log store's GCS backend runs on it, driving a reactor of
+# its sink that this file builds. The reactor is a `Reactor[NoopSink]`, so
+# `RT.Sink` must be `NoopSink`, as it is for every runtime async_rt defines;
+# another sink fails to compile, by name.
+#
 # No pointer type crosses this file's surface.
 # =============================================================================
 
+from std.builtin.rebind import rebind_var
+from std.sys.info import CompilationTarget
+
 from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from gcp_core import (
     AdcFetcher,
     AdcOptions,
@@ -317,10 +330,11 @@ comptime EntrypointAdcTokenSource = CachingTokenSource[
 ]
 """The storage credential: Application Default Credentials."""
 
-comptime EntrypointGcsBackend = StorageGrpcBackend[
-    GcsTlsConnector, EntrypointAdcTokenSource, SystemClock
+comptime EntrypointGcsBackend[RT: Runtime] = StorageGrpcBackend[
+    RT, GcsTlsConnector, EntrypointAdcTokenSource, SystemClock
 ]
-"""The production log-store backend: google.storage.v2 over gRPC."""
+"""The production log-store backend: google.storage.v2 over gRPC, on the
+caller's runtime `RT`."""
 
 
 def _mk_plain() raises -> KernelTcpConnector:
@@ -331,25 +345,32 @@ def _mk_token_tls() raises -> TlsConnector[KernelTcpConnector]:
     return build_public_ca_tls_connector(String("oauth2.googleapis.com"))
 
 
-comptime _AdcProbeRuntime = BlockingRuntime[NoopSink]
-"""The runtime of the one ADC probe at start."""
+def _gcs_reactor[RT: Runtime]() raises -> Reactor[RT.Sink]:
+    """A reactor of `RT`'s sink, on the host's own backend, for the log
+    store's backend to drive."""
+    comptime assert RT.Sink == NoopSink, (
+        "job_supervisor: the runtime's sink must be NoopSink (the log store's"
+        " reactor is a Reactor[NoopSink])"
+    )
+    var backend = BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    return rebind_var[Reactor[RT.Sink]](
+        Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
+    )
 
 
-def _make_gcs_backend() raises -> EntrypointGcsBackend:
+def _make_gcs_backend[RT: Runtime]() raises -> EntrypointGcsBackend[RT]:
     """A backend over public-CA TLS whose token comes from Application
-    Default Credentials, searched now. This factory has no caller reactor,
-    so the search runs on a local `BlockingRuntime`: it happens once at
-    start, before the job runs. The backend later fetches tokens through
-    its own reactor."""
+    Default Credentials, searched now, on the reactor the backend then
+    drives (of the caller's runtime `RT`)."""
     var scopes = List[String]()
     scopes.append(String(GCS_READ_WRITE_SCOPE))
     var http = HttpClientConfig.defaults()
-    var rt = _AdcProbeRuntime.new(NoopSink(_placeholder=UInt8(0)))
-    var tokens = application_default_token_source[_AdcProbeRuntime](
-        http, _mk_plain, _mk_token_tls, AdcOptions(scopes^), rt.reactor()
+    var reactor = _gcs_reactor[RT]()
+    var tokens = application_default_token_source[RT](
+        http, _mk_plain, _mk_token_tls, AdcOptions(scopes^), reactor
     )
-    return EntrypointGcsBackend(
-        build_gcs_tls_connector(), tokens^, SystemClock(), http
+    return EntrypointGcsBackend[RT](
+        build_gcs_tls_connector(), tokens^, SystemClock(), reactor^, http
     )
 
 
@@ -366,10 +387,10 @@ def gcs_log_store[
 # =============================================================================
 # §5: the run.
 # =============================================================================
-def start_and_run(args: List[String]) raises -> JobSupervisorPhase:
+def start_and_run[RT: Runtime](args: List[String]) raises -> JobSupervisorPhase:
     """Parse, check and build everything in the order the module header
-    states, then run the job to its end. Raises only before the job is
-    spawned."""
+    states, then run the job to its end, the log store on the caller's
+    runtime `RT`. Raises only before the job is spawned."""
     var cfg = EntrypointConfig.from_args(args)
     # PATH is on libc.posix's allow-list for exactly this: exec-path
     # lookup of a bare --job-binary.
@@ -381,17 +402,17 @@ def start_and_run(args: List[String]) raises -> JobSupervisorPhase:
     var reporter = HttpHeartbeatReporter[BearerHeartbeatAuth](
         cfg.job.heartbeat_url, auth^
     )
-    var store = gcs_log_store[EntrypointGcsBackend](
-        cfg.log, _make_gcs_backend(), _make_gcs_backend
+    var store = gcs_log_store[EntrypointGcsBackend[RT]](
+        cfg.log, _make_gcs_backend[RT](), _make_gcs_backend[RT]
     )
     return run_job_supervisor[
         HttpHeartbeatReporter[BearerHeartbeatAuth],
-        GcsConditionalStore[EntrypointGcsBackend],
+        GcsConditionalStore[EntrypointGcsBackend[RT]],
     ](
         cfg^.into_job(),
         reporter^,
         None,
-        Optional[GcsConditionalStore[EntrypointGcsBackend]](store^),
+        Optional[GcsConditionalStore[EntrypointGcsBackend[RT]]](store^),
     )
 
 
@@ -402,11 +423,11 @@ def exit_status_of(phase: JobSupervisorPhase) -> Int:
     return EXIT_JOB_FAILED
 
 
-def run_entrypoint(args: List[String]) -> Int:
-    """The binary's whole life: the exit status (module header). A refusal
-    is printed on stderr."""
+def run_entrypoint[RT: Runtime](args: List[String]) -> Int:
+    """The binary's whole life on the runtime `RT` its program picked: the
+    exit status (module header). A refusal is printed on stderr."""
     try:
-        return exit_status_of(start_and_run(args))
+        return exit_status_of(start_and_run[RT](args))
     except e:
         print(String(e), file=FileDescriptor(2))
         return EXIT_REFUSED
