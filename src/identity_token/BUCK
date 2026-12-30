@@ -90,7 +90,7 @@ mojo_conda(
         "../uuid": "//src/uuid:mopm.toml",
     },
     mojo = "1.1.0",
-    mopm = "toolchains//:mopm_0_0_138",
+    mopm = "toolchains//:mopm_0_0_173",
     package = "komira-ai/identity_token",
     version = "0.1.0",
     visibility = ["PUBLIC"],
