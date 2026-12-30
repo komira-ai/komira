@@ -2,9 +2,10 @@
 # azure_blob/azure_scan_fs.mojo -- the Azure containers a plan's scans read
 # =============================================================================
 #
-# `AzureScanFs[C]` is fs's `ScanFsOpener` for Azure Blob: it holds the
-# `AzureClientSpec[C]` (the account's endpoint, the credential and the
-# connector factory) and opens one `AzureFs` per container a scan names. A
+# `AzureScanFs[RT, C]` is fs's `ScanFsOpener` for Azure Blob: it holds the
+# `AzureClientSpec[RT, C]` (the account's endpoint, the credential, the
+# connector factory and the reactor factory of the caller's runtime `RT`)
+# and opens one `AzureFs` per container a scan names. A
 # plan names the container (`FsDescriptorPod`, whose bucket is the container
 # for Azure) and never the account or the credential, so the engine that
 # runs it is handed this value with the plan. Every container an opener opens
@@ -17,6 +18,7 @@
 # `azure_fs_for` refuses it. Nothing here reads the environment.
 # =============================================================================
 
+from async_rt.runtime.runtime_trait import Runtime
 from fs.scan_fs import SCAN_FS_UNSERVED, ScanFsOpener, scan_fs_unserved
 from http_core.transport.io_stream import Connector
 from plan_expr.fs_descriptor_pod import FS_SCHEME_AZURE, FsDescriptorPod
@@ -26,15 +28,15 @@ from .azure_fs import AzureFs
 from .azure_url import _check_container
 
 
-struct AzureScanFs[C: Connector](ScanFsOpener, Movable):
+struct AzureScanFs[RT: Runtime, C: Connector](ScanFsOpener, Movable):
     """Opens an `AzureFs` on each container a scan names, all with one
     client spec (module header)."""
 
-    comptime FS = AzureFs[Self.C]
+    comptime FS = AzureFs[Self.RT, Self.C]
 
-    var _spec: AzureClientSpec[Self.C]
+    var _spec: AzureClientSpec[Self.RT, Self.C]
 
-    def __init__(out self, var spec: AzureClientSpec[Self.C]):
+    def __init__(out self, var spec: AzureClientSpec[Self.RT, Self.C]):
         """An opener whose file systems build their clients from `spec`."""
         self._spec = spec^
 
