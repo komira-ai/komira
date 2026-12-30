@@ -77,12 +77,13 @@ repository that uses komira as a cell, the directory decides: a library that has
 one is built from it, and one that has none from the generator.
 
 `:no_committed_generated` ([`no_committed_generated_test.zig`](no_committed_generated_test.zig))
-reads every path of the cell `komira` (the root `doc_tree`, through
-[`generated_paths.bzl`](generated_paths.bzl)) and fails, naming each file, when a
-committed file is under a directory named `generated`: a library built from its
-generator, the `[generated.<id>]` `out` of a mopm package, or a package with no
-generated library at all. The directories of the libraries `transition.bzl`
-lists are the one exception.
+reads every path of the cell `komira` and of the cell `tests` (their root
+`doc_tree`s, through [`generated_paths.bzl`](generated_paths.bzl)) and fails,
+naming each file, when a committed file is under a directory named `generated`:
+a library built from its generator, a library `transition.bzl` lists, a fixture
+of the `tests` cell, the `[generated.<id>]` `out` of a mopm package, or a package
+with no generated library at all. The one exception is a directory of
+`FORM_FIXTURES` in `transition.bzl`, a fixture that tests the committed form itself.
 
 [`mopm_generated.bzl`](mopm_generated.bzl) runs when this package loads too. It
 refuses a mopm package whose library sits in a directory named `generated`

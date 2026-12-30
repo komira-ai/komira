@@ -108,10 +108,12 @@ generated code is held by the layout probe (a client's first test) and by the ge
 
 ## What keeps a generated directory from being committed again?
 
-`komira//tools/build/gen:no_committed_generated` reads every path of the cell `komira` and fails, naming each file, when
-a committed file is under a directory named `generated`: the directory of a library built from its generator, the
-`[generated.<id>]` `out` of a mopm package, or a `generated/` directory of a package with no generated library. The
-directories of the fixtures below are its one exception. Each generated library is also refused when its package loads
+`komira//tools/build/gen:no_committed_generated` reads every path of the cells `komira` and `tests` and fails, naming
+each file, when a committed file is under a directory named `generated`: the directory of a library built from its
+generator, of a library [transition.bzl](../../tools/build/gen/transition.bzl) lists, or of a fixture of the `tests`
+cell, the `[generated.<id>]` `out` of a mopm package, or a `generated/` directory of a package with no generated
+library. Its one exception is a directory of `FORM_FIXTURES` in transition.bzl, a fixture that tests the committed form
+itself. Each generated library is also refused when its package loads
 if its own directory `generated/<name>/` holds a file (`library_form`, [defs.bzl](../../tools/build/gen/defs.bzl)).
 
 ## Mopm packages

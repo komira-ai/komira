@@ -20,7 +20,22 @@ Not listed: the libraries of the `tests` cell, whose
 fixtures cover both forms: the form of one is whether it has a directory.
 
 One label per line, sorted (`:transition_lint`).
+
+`:no_committed_generated` accepts no directory of this list: a library that
+commits its sources fails there until it is converted. The one committed
+directory it accepts is one of FORM_FIXTURES.
 """
+
+# The committed directories (`<package path in the checkout>/generated/<name>/`)
+# of the fixtures that test the committed form itself, the only ones that
+# `:no_committed_generated` accepts. They go with the form. One per line, sorted.
+#
+# - nested_fixture: plain files, not a generated library, that
+#   tests//functional/gen_tools:committed_data stages through `committed_data`
+#   (defs.bzl).
+FORM_FIXTURES = [
+    "tools/build/tests/functional/gen_tools/generated/nested_fixture/",
+]
 
 COMMITTED = [
     "komira//tools/build/proto-codegen/aws_endpoint_rules:endpoint_bindings",
