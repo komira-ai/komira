@@ -55,9 +55,8 @@ from byte_buffer.heap_region import HeapRegion
 from db_postgres.wire.connection import PgConnection
 from db_postgres.wire.pg_config import PgSite, PgTlsMode
 from db_postgres.wire.pg_tls import pg_reactor_connect
+from db_source import DbLogin, DbLoginSource
 from db_source_postgres import (
-    PgLogin,
-    PgLoginSource,
     PostgresScanResolver,
     PostgresTableWriter,
     PostgresWriteTarget,
@@ -117,7 +116,7 @@ def _flag_or(name: String, fallback: String) -> String:
     return fallback.copy()
 
 
-struct _Logins(PgLoginSource):
+struct _Logins(DbLoginSource):
     """The login source of the run: one credential name, the user and the
     password the flags gave."""
 
@@ -128,12 +127,12 @@ struct _Logins(PgLoginSource):
         self.user = user^
         self.password = password^
 
-    def login(self, credential: String, location: String) raises -> PgLogin:
+    def login(self, credential: String, location: String) raises -> DbLogin:
         if credential != String(_CREDENTIAL):
             raise Error(
                 "pg_write_integration: no login for credential=" + credential
             )
-        return PgLogin(self.user.copy(), SecretValue.from_string(self.password))
+        return DbLogin(self.user.copy(), SecretValue.from_string(self.password))
 
 
 struct _Config(Copyable, Movable):

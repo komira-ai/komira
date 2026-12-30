@@ -81,7 +81,11 @@ from std.sys.info import CompilationTarget
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.graceful_shutdown import ignore_sigpipe
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from objectstore import InMemoryConditionalStore
 from supervisor import (
     ChildSpec,
@@ -111,6 +115,9 @@ from job_supervisor import (
 from job_supervisor.job_supervisor_state import JobSupervisorPhase
 
 
+comptime _RT = BlockingRuntime[NoopSink]
+
+
 struct Recorder(HeartbeatReporter):
     """Records each beat as `PHASE|message`; answers with the next scripted
     status (200 once the script runs out)."""
@@ -129,7 +136,9 @@ struct Recorder(HeartbeatReporter):
         self.script = script^
         self.sent = 0
 
-    def report(mut self, hb: SupervisorHeartbeat) -> HeartbeatOutcome:
+    def report[RT: Runtime](
+        mut self, hb: SupervisorHeartbeat, mut reactor: Reactor[RT.Sink]
+    ) -> HeartbeatOutcome:
         var line = String(hb.phase.wire_str()) + String("|")
         if hb.message:
             line += hb.message.value()
@@ -150,7 +159,9 @@ struct StopOnFirstBeat(HeartbeatReporter):
     def __init__(out self, beats: ArcPointer[List[String]]):
         self.beats = beats
 
-    def report(mut self, hb: SupervisorHeartbeat) -> HeartbeatOutcome:
+    def report[RT: Runtime](
+        mut self, hb: SupervisorHeartbeat, mut reactor: Reactor[RT.Sink]
+    ) -> HeartbeatOutcome:
         var line = String(hb.phase.wire_str()) + String("|")
         if hb.message:
             line += hb.message.value()
@@ -195,14 +206,17 @@ def _await_stop(mut js: TestJob, grace_ms: Int) raises:
 def test_the_run_loop_turns_a_platform_sigterm_into_cancelled() raises:
     var beats = ArcPointer[List[String]](List[String]())
     var clock = ManualLoopClock(ArcPointer[Int](_CLOCK_START_NS))
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var phase = run_job_supervisor_with_clock[
-        Recorder, InMemoryConditionalStore, ManualLoopClock
+        _RT, Recorder, InMemoryConditionalStore, ManualLoopClock
     ](
         _shell_job(String("kill -TERM $PPID; exec sleep 30")),
         Recorder(beats),
         None,
         None,
         clock,
+        reactor,
     )
     assert_true(phase == JobSupervisorPhase.cancelled(), "a platform SIGTERM cancels")
     var last = beats[][len(beats[]) - 1]
@@ -217,14 +231,17 @@ def test_the_run_loop_turns_a_platform_sigterm_into_cancelled() raises:
 def test_a_stop_before_the_spawn_starts_no_job() raises:
     var beats = ArcPointer[List[String]](List[String]())
     var clock = ManualLoopClock(ArcPointer[Int](_CLOCK_START_NS))
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var phase = run_job_supervisor_with_clock[
-        StopOnFirstBeat, InMemoryConditionalStore, ManualLoopClock
+        _RT, StopOnFirstBeat, InMemoryConditionalStore, ManualLoopClock
     ](
         _shell_job(String("exec sleep 30")),
         StopOnFirstBeat(beats),
         None,
         None,
         clock,
+        reactor,
     )
     assert_true(phase == JobSupervisorPhase.cancelled(), "a stop before the spawn cancels")
     assert_equal(len(beats[]), 2, "RUNNING, then the terminal beat")
@@ -252,6 +269,8 @@ def test_a_stop_before_the_spawn_starts_no_job() raises:
 
 
 def test_a_stop_signal_reaches_the_grandchild() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     install_stop_signal_handler()
     assert_true(adopt_orphans(), "this process receives orphans (Linux)")
     var beats = ArcPointer[List[String]](List[String]())
@@ -276,7 +295,7 @@ def test_a_stop_signal_reaches_the_grandchild() raises:
     assert_equal(js.exit_info.signal, SIGTERM, "the job died of the SIGTERM")
     js.analyze_exit()
     assert_true(js.terminal_phase() == JobSupervisorPhase.cancelled(), "CANCELLED")
-    _ = js.finalize_heartbeat()
+    _ = js.finalize_heartbeat[_RT](reactor)
     var last = beats[][len(beats[]) - 1]
     assert_true(
         last.startswith(String("CANCELLED|the supervisor received SIGTERM")), last
@@ -296,6 +315,8 @@ closed. The job itself waits with SIGTERM at its default."""
 
 
 def test_sigkill_reaches_a_grandchild_that_ignores_sigterm() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     install_stop_signal_handler()
     assert_true(adopt_orphans(), "this process receives orphans (Linux)")
     var beats = ArcPointer[List[String]](List[String]())
@@ -322,7 +343,7 @@ def test_sigkill_reaches_a_grandchild_that_ignores_sigterm() raises:
     assert_false(group_left, "the group was empty when the stop returned")
     assert_equal(js.exit_info.signal, SIGTERM, "the job died of the SIGTERM")
     js.analyze_exit()
-    _ = js.finalize_heartbeat()
+    _ = js.finalize_heartbeat[_RT](reactor)
     var last = beats[][len(beats[]) - 1]
     assert_true(
         last.startswith(String("CANCELLED|the supervisor received SIGTERM")), last
@@ -332,6 +353,8 @@ def test_sigkill_reaches_a_grandchild_that_ignores_sigterm() raises:
 
 
 def test_a_forwarded_sigint_stays_sigint() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     install_stop_signal_handler()
     var beats = ArcPointer[List[String]](List[String]())
     var js = TestJob(_shell_job(String("unused")), Recorder(beats), None)
@@ -339,7 +362,7 @@ def test_a_forwarded_sigint_stays_sigint() raises:
     _ = _await_stop(js, 5000)
     assert_equal(js.exit_info.signal, SIGINT, "the job got the SIGINT itself")
     js.analyze_exit()
-    _ = js.finalize_heartbeat()
+    _ = js.finalize_heartbeat[_RT](reactor)
     var last = beats[][len(beats[]) - 1]
     assert_true(
         last.startswith(String("CANCELLED|the supervisor received SIGINT")), last
@@ -445,9 +468,11 @@ def _finished_job(var script: List[Int], beats: ArcPointer[List[String]]) -> Tes
 
 
 def test_the_terminal_beat_is_retried_after_one_503() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var beats = ArcPointer[List[String]](List[String]())
     var js = _finished_job([503, 200], beats)
-    var out = js.finalize_heartbeat()
+    var out = js.finalize_heartbeat[_RT](reactor)
     assert_equal(len(beats[]), 2, "sent again after the 503")
     assert_true(out.ok, "the retry was delivered")
     assert_true(beats[][1].startswith(String("COMPLETED|")), beats[][1])
@@ -455,21 +480,21 @@ def test_the_terminal_beat_is_retried_after_one_503() raises:
 
     var refused = ArcPointer[List[String]](List[String]())
     var js2 = _finished_job([403, 200], refused)
-    var out2 = js2.finalize_heartbeat()
+    var out2 = js2.finalize_heartbeat[_RT](reactor)
     assert_equal(len(refused[]), 1, "CONTROL: a 403 is not sent again")
     assert_false(out2.ok, "CONTROL: the 403 is the outcome")
     _ = js2^
 
     var down = ArcPointer[List[String]](List[String]())
     var js3 = _finished_job([503, 503, 503, 503, 503, 503], down)
-    var out3 = js3.finalize_heartbeat_within(60_000, 1, 3)
+    var out3 = js3.finalize_heartbeat_within[_RT](reactor, 60_000, 1, 3)
     assert_equal(len(down[]), 3, "CONTROL: at most max_attempts sends")
     assert_equal(out3.status, 503, "CONTROL: the last failure is the outcome")
     _ = js3^
 
     var slow = ArcPointer[List[String]](List[String]())
     var js4 = _finished_job([503, 503, 503, 503, 503, 503], slow)
-    _ = js4.finalize_heartbeat_within(150, 100, 8)
+    _ = js4.finalize_heartbeat_within[_RT](reactor, 150, 100, 8)
     assert_equal(len(slow[]), 2, "CONTROL: the budget ends the retries")
     _ = js4^
 
