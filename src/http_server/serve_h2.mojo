@@ -117,6 +117,7 @@ from http_core.transport.grpc_emit import (
     emit_grpc_stream_response,
     is_grpc_content_type,
 )
+from http_core.transport.grpc_metadata import GrpcMetadata
 from http_core.transport.grpc_timeout import (
     GRPC_TIMEOUT_MALFORMED,
     GrpcDeadline,
@@ -961,6 +962,7 @@ def _handle_headers_or_continuation[
             sid_being_assembled,
             vres.path_str,
             vres.content_type,
+            GrpcMetadata.from_request_headers(headers_decoded),
             empty_body^,
             grpc_deadline_at_arrival(
                 headers_decoded, vres.content_type, arrival_ns
@@ -1022,6 +1024,7 @@ def _dispatch_deferred_request[
             stream_id,
             local_path,
             local_ct,
+            GrpcMetadata.from_request_headers(pending.headers),
             local_body^,
             deadline,
             grpc,
@@ -1048,6 +1051,7 @@ def _dispatch_grpc_request[
     stream_id: UInt32,
     path: String,
     content_type: String,
+    metadata: GrpcMetadata,
     var request_body: List[UInt8],
     deadline: GrpcDeadline,
     mut grpc: G,
@@ -1057,10 +1061,14 @@ def _dispatch_grpc_request[
     """Route one gRPC request to the GrpcDispatch seam and
     emit the gRPC response (HEADERS + DATA + grpc-status trailer).
 
-    `grpc.dispatch_grpc(path, content_type, body)` returns a plain-data
-    `GrpcResponse`; `emit_grpc_response` serializes it on the wire with the
-    trailing `grpc-status` HEADERS frame. An erroring handler still yields
-    HTTP :status 200 + a non-zero grpc-status trailer (never an h2 error).
+    `grpc.dispatch_grpc(path, content_type, metadata, body)` returns a
+    plain-data `GrpcResponse`; `emit_grpc_response` serializes it on the
+    wire with the trailing `grpc-status` HEADERS frame. `metadata` is the
+    request's header block without its pseudo headers, built by the caller
+    from the block it decoded (eager) or held (deferred). No middleware
+    chain runs on this path: a service checks credentials from `metadata`.
+    An erroring handler still yields HTTP :status 200 + a non-zero
+    grpc-status trailer (never an h2 error).
     This is the live ConnectService-routing path the in-process bridge
     (`connect.server_integration.dispatch_connect_request`) models —
     here it runs against a real socket through the production serve loop.
@@ -1095,7 +1103,9 @@ def _dispatch_grpc_request[
         )
     var kind = grpc.grpc_stream_kind(path)
     if kind == GRPC_KIND_UNARY:
-        var resp = grpc.dispatch_grpc(path, content_type, request_body^)
+        var resp = grpc.dispatch_grpc(
+            path, content_type, metadata, request_body^
+        )
         if deadline.expired(grpc.grpc_now_ns()):
             return emit_grpc_deadline_exceeded(
                 h2, stream_id, content_type, reqs_handled,
@@ -1104,7 +1114,7 @@ def _dispatch_grpc_request[
             h2, stream_id, resp^, reqs_handled, bytes_sent,
         )
     var sresp = grpc.dispatch_grpc_stream(
-        path, content_type, kind, request_body^,
+        path, content_type, kind, metadata, request_body^,
     )
     if deadline.expired(grpc.grpc_now_ns()):
         return emit_grpc_deadline_exceeded(

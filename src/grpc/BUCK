@@ -13,12 +13,13 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # Every test is hermetic. Most use a scripted connector in place of the
 # network; tests/test_e2e_live_socket.mojo runs a real http_server
 # HttpServer with a ConnectService over TLS + h2 on 127.0.0.1 against a real
-# GrpcClient, server and client on two fork_join threads, reading
-# http_core's exported TLS fixtures. Welded tests get no test-only deps,
-# so the packages that test imports are listed here. fork_join and
-# atomic_alias are TEST-ONLY deps: no source outside tests/ imports
-# them, only tests/test_e2e_live_socket.mojo does. http_server is
-# already in the closure through connect.
+# GrpcClient, and tests/test_e2e_grpc_metadata_details.mojo does the same
+# with a service that conforms to the gRPC dispatch seam directly; in both,
+# server and client run on two fork_join threads, reading http_core's
+# exported TLS fixtures. Welded tests get no test-only deps, so the packages
+# those tests import are listed here. fork_join and atomic_alias are
+# TEST-ONLY deps: no source outside tests/ imports them, only those two
+# tests do. http_server is already in the closure through connect.
 
 _TLS_FIXTURES = {
     "src/http_core/tests/fixtures/tls/leaf_cert.pem": "//src/http_core:tests/fixtures/tls/leaf_cert.pem",
@@ -50,6 +51,7 @@ mojo_library(
         "tests/test_client_stream_goaway_reissue.mojo",
         "tests/test_e2e_full_loop.mojo",
         "tests/test_e2e_grpc_client.mojo",
+        "tests/test_e2e_grpc_metadata_details.mojo",
         "tests/test_e2e_live_socket.mojo",
         "tests/test_goaway_unprocessed_retry.mojo",
         "tests/test_grpc_client_trailers_only_and_streams.mojo",
@@ -63,6 +65,7 @@ mojo_library(
         "tests/test_unary_status_retry.mojo",
     ],
     test_data = {
+        "tests/test_e2e_grpc_metadata_details.mojo": _TLS_FIXTURES,
         "tests/test_e2e_live_socket.mojo": _TLS_FIXTURES,
     },
     visibility = ["PUBLIC"],

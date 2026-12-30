@@ -4,18 +4,23 @@
 #
 # The live gRPC server tier:
 #   1. `GrpcDispatch` — a PLAIN-TYPES trait seam the h2 serve loop calls to
-#      route a gRPC request to an application handler. The conformer
+#      route a gRPC request to an application handler, with the request's
+#      path, content-type, metadata (`GrpcMetadata`, grpc_metadata.mojo: the
+#      header fields without the pseudo headers) and body. The conformer
 #      (`ConnectService` lives in `connect`) does the per-method
 #      lookup + codec decode/encode and returns a `GrpcResponse`.
 #   2. `GrpcResponse` — the plain-data result a `GrpcDispatch` returns. Body
 #      is the wire-framed response (one 5-byte gRPC envelope for unary);
-#      grpc_status / grpc_message close the call as h2 TRAILERS.
+#      grpc_status / grpc_message / grpc_status_details close the call as h2
+#      TRAILERS.
 #   3. `emit_grpc_response` — THE trailer-emission mechanism. A gRPC call
 #      closes with a trailing HEADERS frame carrying `grpc-status` (+ optional
-#      `grpc-message`). The full response shape on the wire is:
+#      `grpc-message`, + optional `grpc-status-details-bin`). The full
+#      response shape on the wire is:
 #         HEADERS  (:status 200, content-type application/grpc+proto)  [no END_STREAM]
 #         DATA     (the framed response message bytes)                 [no END_STREAM]
-#         HEADERS  (grpc-status: <code> [, grpc-message: <text>])      [END_STREAM]
+#         HEADERS  (grpc-status: <code> [, grpc-message: <text>]
+#                   [, grpc-status-details-bin: <base64>])             [END_STREAM]
 #      An erroring handler still returns HTTP :status 200 + a non-zero
 #      grpc-status trailer — never an h2 stream error (per the gRPC spec).
 #
@@ -41,10 +46,12 @@
 #
 # Encapsulation: NO Pointer in any public sig; ZERO wildcard origins;
 # ZERO `unsafe_from_address`; ZERO ArcPointer. GrpcResponse is plain data
-# (List[UInt8] + String + scalars).
+# (List[UInt8] + String + scalars + an optional List[UInt8]); GrpcMetadata
+# is a plain list of name/value pairs, passed borrowed.
 # =============================================================================
 
 from clock import now_ns
+from encoding import base64_encode
 
 from http_core.codec.h2.connection_state import H2ConnectionState
 from http_core.codec.h2.frame import (
@@ -53,6 +60,7 @@ from http_core.codec.h2.frame import (
 )
 from http_core.codec.h2.hpack import HpackHeader
 from http_core.codec.h2.stream import STREAM_STATE_CLOSED
+from http_core.transport.grpc_metadata import GrpcMetadata
 
 
 # =============================================================================
@@ -138,6 +146,13 @@ struct GrpcResponse(Movable, Deinitable):
               (`grpc-status`). gRPC/gRPC-Web → True; a non-gRPC fallback
               (Connect-JSON error body) sets False and uses an ordinary
               HEADERS+DATA(END_STREAM) close.
+        grpc_status_details: The serialized `google.rpc.Status` bytes, or
+              None (the default). When present they are sent as the
+              `grpc-status-details-bin` trailer field, base64 (standard
+              alphabet, unpadded, as the gRPC HTTP/2 spec says a sender
+              should); an empty list is sent as an empty value. Sent only
+              in the gRPC trailer: a response with `emit_trailer` False
+              has none, and its details are not written.
     """
 
     var body: List[UInt8]
@@ -146,6 +161,7 @@ struct GrpcResponse(Movable, Deinitable):
     var grpc_message: String
     var content_type: String
     var emit_trailer: Bool
+    var grpc_status_details: Optional[List[UInt8]]
 
     def __init__(
         out self,
@@ -155,6 +171,8 @@ struct GrpcResponse(Movable, Deinitable):
         var grpc_message: String,
         var content_type: String,
         emit_trailer: Bool,
+        *,
+        var grpc_status_details: Optional[List[UInt8]] = None,
     ):
         self.body = body^
         self.http_status = http_status
@@ -162,6 +180,7 @@ struct GrpcResponse(Movable, Deinitable):
         self.grpc_message = grpc_message^
         self.content_type = content_type^
         self.emit_trailer = emit_trailer
+        self.grpc_status_details = grpc_status_details^
 
     @staticmethod
     def unimplemented() -> GrpcResponse:
@@ -188,9 +207,15 @@ trait GrpcDispatch(Movable, Deinitable):
 
     A conformer (canonically `connect.ConnectService`) inspects
     `path` + `content_type`, looks up the registered method, decodes the
-    request `body`, invokes the handler, and returns a `GrpcResponse`. The
-    trait operates on PLAIN TYPES (String + List[UInt8]) so `komira_http`
-    can name it without importing `connect` (which would cycle).
+    request `body`, invokes the handler, and returns a `GrpcResponse`.
+    `metadata` is the request's header fields without the pseudo headers
+    (`GrpcMetadata`): where a service reads the caller's credentials
+    (`authorization`) and any other metadata. The h2 serve loop runs no
+    middleware chain, so a gRPC service checks credentials here and answers
+    a refusal as a gRPC status (UNAUTHENTICATED, 16). The trait operates on
+    PLAIN TYPES (String + List[UInt8] + the plain-data GrpcMetadata) so
+    `komira_http` can name it without importing `connect` (which would
+    cycle).
 
     `mut self` so a stateful service (a registry that mutates, a backend
     handle) can drive its state per request.
@@ -200,6 +225,7 @@ trait GrpcDispatch(Movable, Deinitable):
         mut self,
         path: String,
         content_type: String,
+        metadata: GrpcMetadata,
         request_body: List[UInt8],
     ) -> GrpcResponse:
         ...
@@ -233,6 +259,7 @@ struct NoopGrpcDispatch(GrpcDispatch, GrpcStreamDispatch):
         mut self,
         path: String,
         content_type: String,
+        metadata: GrpcMetadata,
         request_body: List[UInt8],
     ) -> GrpcResponse:
         return GrpcResponse.unimplemented()
@@ -242,6 +269,7 @@ struct NoopGrpcDispatch(GrpcDispatch, GrpcStreamDispatch):
         path: String,
         content_type: String,
         kind: UInt8,
+        metadata: GrpcMetadata,
         request_body: List[UInt8],
     ) -> GrpcStreamResponse:
         return GrpcStreamResponse.unimplemented()
@@ -269,7 +297,8 @@ def emit_grpc_response(
     On-wire shape (the piece that was missing before):
         HEADERS  (:status 200, content-type <grpc>)        [END_HEADERS, no END_STREAM]
         DATA     (resp.body — the framed response message) [no END_STREAM]
-        HEADERS  (grpc-status: <code> [, grpc-message])    [END_HEADERS, END_STREAM]
+        HEADERS  (grpc-status: <code> [, grpc-message]
+                  [, grpc-status-details-bin])             [END_HEADERS, END_STREAM]
 
     The trailing HEADERS frame is a normal HPACK block (it continues the
     connection's outbound dynamic table) carrying ONLY the trailer fields.
@@ -343,6 +372,8 @@ def emit_grpc_response(
     var grpc_message = resp.grpc_message
     var resp_body = List[UInt8]()
     swap(resp.body, resp_body)
+    var details = Optional[List[UInt8]](None)
+    swap(resp.grpc_status_details, details)
 
     # ---- 2) DATA frame: the framed response body (no END_STREAM). ----
     # On a pure error (empty body) we skip DATA and go straight to the
@@ -353,9 +384,10 @@ def emit_grpc_response(
         h2.append_out_bytes(data_buf^)
         bytes_sent = bytes_sent + Int64(body_len)
 
-    # ---- 3) Trailing HEADERS: grpc-status [+ grpc-message], END_STREAM. ----
+    # ---- 3) Trailing HEADERS: grpc-status [+ grpc-message]
+    #         [+ grpc-status-details-bin], END_STREAM. ----
     _emit_grpc_trailer(
-        h2, stream_id, grpc_status, grpc_message, reqs_handled,
+        h2, stream_id, grpc_status, grpc_message, reqs_handled, details^,
     )
     return True
 
@@ -458,8 +490,10 @@ trait GrpcStreamDispatch(Movable, Deinitable):
     request `body` (one envelope for server-streaming; N envelopes for
     client-streaming), runs the streaming handler, and returns a
     `GrpcStreamResponse` carrying the per-message response bodies + close
-    status. Plain types only (String + List[UInt8]) so `komira_http` names it
-    without importing `connect`.
+    status. `metadata` is the request's header fields without the pseudo
+    headers, as `GrpcDispatch.dispatch_grpc` is given them. Plain types only
+    (String + List[UInt8] + the plain-data GrpcMetadata) so `komira_http`
+    names it without importing `connect`.
 
     `kind` tells the conformer which streaming shape applies (the serve loop
     resolves it from the method registry before calling). `mut self` so a
@@ -471,6 +505,7 @@ trait GrpcStreamDispatch(Movable, Deinitable):
         path: String,
         content_type: String,
         kind: UInt8,
+        metadata: GrpcMetadata,
         request_body: List[UInt8],
     ) -> GrpcStreamResponse:
         ...
@@ -650,14 +685,17 @@ def _emit_grpc_trailer(
     grpc_status: UInt8,
     grpc_message: String,
     mut reqs_handled: Int64,
+    var grpc_status_details: Optional[List[UInt8]] = None,
 ):
     """Emit the trailing HEADERS frame that closes a gRPC stream.
 
     REUSABLE CLOSE: the unary path (`emit_grpc_response`) calls this after one
     DATA frame; the streaming path calls this after N DATA frames.
-    Either way the trailer is identical: a HEADERS block carrying `grpc-status`
-    (always) + `grpc-message` (only when non-empty / non-OK), with both
-    END_HEADERS and END_STREAM set.
+    Either way the trailer is a HEADERS block carrying `grpc-status`
+    (always) + `grpc-message` (only when non-empty / non-OK) +
+    `grpc-status-details-bin` (only when `grpc_status_details` is present;
+    only the unary path passes any), with both END_HEADERS and END_STREAM
+    set.
 
     `grpc_message` is emitted VERBATIM — the conformer percent-encodes it (per
     the gRPC HTTP/2 spec) before it reaches here.
@@ -670,6 +708,13 @@ def _emit_grpc_trailer(
         trailer_headers.append(
             HpackHeader(String("grpc-message"), grpc_message)
         )
+    if grpc_status_details:
+        trailer_headers.append(
+            HpackHeader(
+                String("grpc-status-details-bin"),
+                _base64_unpadded(Span(grpc_status_details.value())),
+            )
+        )
     var tblock = h2.hpack_encoder.encode_block(trailer_headers^)
     var tbuf = List[UInt8]()
     # END_STREAM + END_HEADERS on the trailing block: this is the stream close.
@@ -680,3 +725,16 @@ def _emit_grpc_trailer(
     if idx >= 0:
         h2.streams[idx].advance_on_send_end_stream()
     reqs_handled = reqs_handled + Int64(1)
+
+
+def _base64_unpadded(data: Span[UInt8, _]) -> String:
+    """Standard base64 (alphabet `A-Z a-z 0-9 + /`) without the trailing `=`
+    padding: a gRPC binary header value as the HTTP/2 spec says a sender
+    should write it (a receiver must accept both forms)."""
+    var padded = base64_encode(data)
+    var b = padded.as_bytes()
+    var end = len(b)
+    while end > 0 and b[end - 1] == UInt8(ord("=")):
+        end -= 1
+    # The base64 alphabet is ASCII, so every prefix is valid UTF-8.
+    return String(StringSlice(unsafe_from_utf8=b[:end]))
