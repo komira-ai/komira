@@ -23,7 +23,7 @@
 from arrow.record_batch import RecordBatch
 from arrow.table import Table
 from komira_so_door import LIBKOMIRA, SoDoor, SoRefusal, open_door
-from parquet_footers.parquet_footers import ParquetFooters, register_parquet_table
+from parquet_footers.parquet_footers import ParquetFooters
 from plan_ir.logical_plan import LogicalPlan
 from plan_wire import plan_to_bytes
 from sql.sql_binder import bind_statement
@@ -31,6 +31,7 @@ from sql.sql_catalog import SqlCatalog
 from sql.sql_frontend import plan_from_sql, query_plan
 from sql.sql_parser import parse_sql
 from sql.sql_token import tokenize
+from sql_parquet_catalog.catalog_tables import register_parquet_table
 
 comptime STEP_PARSE = "parse"
 comptime STEP_BIND = "bind"

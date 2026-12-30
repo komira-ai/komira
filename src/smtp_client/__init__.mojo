@@ -1,5 +1,6 @@
 """An SMTP client for submitting mail: connect, secure the connection, AUTH,
-send one message or several. See README.md.
+send one message or several. It starts no runtime: every call that talks to
+the server takes the caller's reactor (`Reactor[RT.Sink]`). See README.md.
 
 | name | what it is |
 |---|---|
@@ -9,7 +10,7 @@ send one message or several. See README.md.
 | `send_message_with_hook`, `send_built_message_with_hook`, `WaitHook` | test seams: run a peer in the same thread while the client waits; production code uses `NoWaitHook` |
 | `SmtpClientConfig`, `SmtpSecurity`, `SmtpCredentials`, `SmtpClock` | the settings: host, security, trust, budgets, clock |
 | `SendResult`, `RecipientResult` | the server's answer; `error_is_retryable` classifies a raised error |
-| `SmtpSession` | one connection for several messages: `read_greeting`, `ehlo`, `starttls_command`, `upgrade_tls`, `authenticate`, `send`, `quit` |
+| `SmtpSession[S, H, RT]` | one connection for several messages: `read_greeting`, `ehlo`, `starttls_command`, `upgrade_tls`, `authenticate`, `send`, `quit` |
 """
 
 from .clock import SmtpClock

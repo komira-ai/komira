@@ -35,6 +35,13 @@ from plan_expr.expr import (
     RDG_ROUND_HALF_EVEN,
 )
 
+from arrow.primitive_array import PrimitiveArray
+from hashing import row_sample_in_range, row_sample_key, row_sample_mix
+from kernels.row_sample import (
+    row_sample_in_range_array,
+    row_sample_key_array,
+    row_sample_mix_array,
+)
 from kernels.expr_interpreter import (
     interpret_expr,
     EvalScalar,
@@ -323,6 +330,137 @@ def test_round_digits_unknown_rule_is_null() raises:
     var ctx = RowContext.empty()
     var r = interpret_expr(_rdg(UInt8(9), _lit_f64(1.5), 0), ctx)
     assert_equal(r.kind, EVAL_KIND_NULL)
+
+# -----------------------------------------------------------------------------
+# EXPR_ROW_SAMPLE
+# -----------------------------------------------------------------------------
+
+
+def _ids(values: List[Int64]) raises -> PrimitiveArray[DType.int64]:
+    var arr = PrimitiveArray[DType.int64].allocate(len(values))
+    for i in range(len(values)):
+        arr.set(i, values[i])
+    return arr^
+
+
+def test_row_sample_key_equals_the_kernel_for_the_same_row() raises:
+    var ids: List[Int64] = [0, 1, -1, 7, Int64.MIN]
+    var want = row_sample_key_array(7, _ids(ids))
+    for i in range(len(ids)):
+        var ctx = RowContext.empty()
+        ctx.set_int("id", ids[i])
+        var r = interpret_expr(Expr.row_sample_key(7, _col("id")), ctx)
+        assert_equal(r.kind, EVAL_KIND_INT)
+        assert_equal(r.int_val, want.get(i))
+    var zero = RowContext.empty()
+    zero.set_int("id", 0)
+    assert_equal(
+        interpret_expr(Expr.row_sample_key(0, _col("id")), zero).int_val,
+        Int64(5150775175532752089),
+    )
+
+
+def test_row_sample_in_range_equals_the_kernel_for_the_same_row() raises:
+    var ids: List[Int64] = [0, 1, -1, 7, 1000]
+    var lo: UInt64 = 0x2000000000000000
+    var hi: UInt64 = 0xA000000000000000
+    var want = row_sample_in_range_array(0, lo, hi, True, _ids(ids))
+    for i in range(len(ids)):
+        var ctx = RowContext.empty()
+        ctx.set_int("id", ids[i])
+        var r = interpret_expr(
+            Expr.row_sample_in_range(0, lo, hi, True, _col("id")), ctx
+        )
+        assert_equal(r.kind, EVAL_KIND_BOOL)
+        assert_equal(r.bool_val, want.get(i))
+        assert_equal(r.bool_val, row_sample_in_range(0, lo, hi, True, ids[i]))
+
+
+def test_row_sample_in_range_without_an_upper_bound_ignores_hi() raises:
+    var ctx = RowContext.empty()
+    ctx.set_int("id", 0)
+    var r = interpret_expr(
+        Expr.row_sample_in_range(0, 0xC000000000000000, 0, False, _col("id")),
+        ctx,
+    )
+    assert_equal(r.kind, EVAL_KIND_BOOL)
+    assert_true(r.bool_val)
+
+
+def test_row_sample_mix_equals_the_kernel_for_the_same_row() raises:
+    var a: List[Int64] = [0, 1, -1, 2]
+    var b: List[Int64] = [1, 2, -1, 1]
+    var want = row_sample_mix_array(_ids(a), _ids(b))
+    for i in range(len(a)):
+        var ctx = RowContext.empty()
+        ctx.set_int("a", a[i])
+        ctx.set_int("b", b[i])
+        var r = interpret_expr(
+            Expr.row_sample_mix(_col("a"), _col("b")), ctx
+        )
+        assert_equal(r.kind, EVAL_KIND_INT)
+        assert_equal(r.int_val, want.get(i))
+        assert_equal(r.int_val, row_sample_mix(a[i], b[i]))
+
+
+def test_row_sample_over_a_null_id_is_null() raises:
+    var ctx = RowContext.empty()
+    assert_equal(
+        interpret_expr(Expr.row_sample_key(0, _col("absent")), ctx).kind,
+        EVAL_KIND_NULL,
+    )
+    assert_equal(
+        interpret_expr(
+            Expr.row_sample_in_range(0, 0, 0, False, _col("absent")), ctx
+        ).kind,
+        EVAL_KIND_NULL,
+    )
+
+
+def test_row_sample_mix_is_null_when_either_side_is_null() raises:
+    var ctx = RowContext.empty()
+    ctx.set_int("a", 1)
+    var right_null = interpret_expr(
+        Expr.row_sample_mix(_col("a"), _col("absent")), ctx
+    )
+    assert_equal(right_null.kind, EVAL_KIND_NULL)
+    var left_null = interpret_expr(
+        Expr.row_sample_mix(_col("absent"), _col("a")), ctx
+    )
+    assert_equal(left_null.kind, EVAL_KIND_NULL)
+
+
+def test_row_sample_over_a_non_int_child_is_null() raises:
+    var ctx = RowContext.empty()
+    ctx.set_float("x", 1.5)
+    assert_equal(
+        interpret_expr(Expr.row_sample_key(0, _col("x")), ctx).kind,
+        EVAL_KIND_NULL,
+    )
+    ctx.set_int("a", 1)
+    assert_equal(
+        interpret_expr(Expr.row_sample_mix(_col("a"), _col("x")), ctx).kind,
+        EVAL_KIND_NULL,
+    )
+
+
+def test_row_sample_unknown_op_is_null() raises:
+    var ctx = RowContext.empty()
+    ctx.set_int("id", 1)
+    var children = List[Expr]()
+    children.append(_col("id"))
+    var e = Expr.row_sample(UInt8(9), 0, 0, 0, False, 1, children^)
+    assert_equal(interpret_expr(e, ctx).kind, EVAL_KIND_NULL)
+
+
+def test_row_sample_under_an_alias_is_evaluated() raises:
+    var ctx = RowContext.empty()
+    ctx.set_int("id", 1)
+    var r = interpret_expr(
+        Expr.alias(Expr.row_sample_key(0, _col("id")), "k"), ctx
+    )
+    assert_equal(r.int_val, Int64(-5783649735590315730))
+
 
 # -----------------------------------------------------------------------------
 # Test driver

@@ -28,6 +28,9 @@
 
 from std.testing import assert_equal, assert_true, assert_false
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+
 from http_client.client import HttpClient
 from http_core.transport.scripted import ScriptedConnector
 
@@ -59,6 +62,8 @@ from gcp_firestore.firestore_client import (
     is_not_found_error,
 )
 from gcp_firestore.firestore_scripted import ScriptedFirestore
+
+comptime _RT = BlockingRuntime[NoopSink]
 
 
 comptime _PROJECT: String = "example-project"
@@ -114,8 +119,10 @@ def test_get_document_names_the_document_and_converts_it() raises:
         String('[{"found":') + _sample_document_json()
         + ',"readTime":"2026-10-01T03:00:00Z"}]',
     )
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _client(script)
-    var doc = client.get_document(String("users"), String("alice"))
+    var doc = client.get_document[_RT](reactor, String("users"), String("alice"))
     assert_equal(doc.name, String(_NAME))
     assert_true(doc.has_field(String("email")))
     assert_equal(doc.get_field(String("email")).type_tag, FS_T_STRING)
@@ -141,10 +148,12 @@ def test_missing_document_is_typed_not_found() raises:
         200,
         String('[{"missing":"') + _NAME + '","readTime":"2026-10-01T03:00:00Z"}]',
     )
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _client(script)
     var raised = False
     try:
-        _ = client.get_document(String("users"), String("alice"))
+        _ = client.get_document[_RT](reactor, String("users"), String("alice"))
     except e:
         raised = True
         assert_true(is_not_found_error(String(e)), String(e))
@@ -161,10 +170,12 @@ def test_not_found_status_is_the_absent_database() raises:
             + ' exist for project example-project","status":"NOT_FOUND"}}'
         ),
     )
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _client(script)
     var raised = False
     try:
-        _ = client.get_document(String("users"), String("alice"))
+        _ = client.get_document[_RT](reactor, String("users"), String("alice"))
     except e:
         raised = True
         var text = String(e)
@@ -182,8 +193,11 @@ def test_not_found_status_is_the_absent_database() raises:
 def test_create_document_is_a_conditional_commit() raises:
     var script = ScriptedFirestore()
     script.queue_response(200, _commit_ok())
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _client(script)
-    var doc = client.create_document(
+    var doc = client.create_document[_RT](
+        reactor,
         String("users"), String("alice"),
         _fields(String("alice@example.com"), String("12")),
     )
@@ -204,8 +218,11 @@ def test_create_document_is_a_conditional_commit() raises:
 def test_patch_document_is_an_unconditional_commit() raises:
     var script = ScriptedFirestore()
     script.queue_response(200, _commit_ok())
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _client(script)
-    var doc = client.patch_document(
+    var doc = client.patch_document[_RT](
+        reactor,
         String("users"), String("alice"),
         _fields(String("alice@example.com"), String("13")),
     )
@@ -224,8 +241,10 @@ def test_delete_document_reads_then_deletes_conditionally() raises:
     var script = ScriptedFirestore()
     script.queue_response(200, String('[{"found":') + _sample_document_json() + "}]")
     script.queue_response(200, String('{"writeResults":[{}],"commitTime":"2026-10-01T02:00:00Z"}'))
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _client(script)
-    client.delete_document(String("users"), String("alice"))
+    client.delete_document[_RT](reactor, String("users"), String("alice"))
     assert_equal(script.call_count(), 2)
     assert_equal(script.call_path(0), String(_DB_PATH) + "/documents:batchGet")
     assert_equal(script.call_path(1), String(_DB_PATH) + "/documents:commit")
@@ -239,10 +258,12 @@ def test_delete_of_a_missing_document_is_typed_not_found() raises:
     # The read says `missing`: nothing is written, and the caller is told.
     var script = ScriptedFirestore()
     script.queue_response(200, String('[{"missing":"') + _NAME + '"}]')
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _client(script)
     var raised = False
     try:
-        client.delete_document(String("users"), String("alice"))
+        client.delete_document[_RT](reactor, String("users"), String("alice"))
     except e:
         raised = True
         assert_true(is_not_found_error(String(e)), String(e))
@@ -255,7 +276,7 @@ def test_delete_of_a_missing_document_is_typed_not_found() raises:
     var client2 = _client(raced)
     raised = False
     try:
-        client2.delete_document(String("users"), String("alice"))
+        client2.delete_document[_RT](reactor, String("users"), String("alice"))
     except e:
         raised = True
         assert_true(is_not_found_error(String(e)), String(e))
@@ -279,8 +300,10 @@ def test_run_query_decodes_streamed_documents() raises:
     )
     var script = ScriptedFirestore()
     script.queue_response(200, stream)
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _client(script)
-    var docs = client.run_query(String('{"from":[{"collectionId":"users"}]}'))
+    var docs = client.run_query[_RT](reactor, String('{"from":[{"collectionId":"users"}]}'))
     assert_equal(len(docs), 2)
     assert_equal(docs[0].get_field(String("email")).as_string(), String("a@x.com"))
     assert_equal(docs[1].get_field(String("email")).as_string(), String("b@x.com"))
@@ -299,10 +322,12 @@ def test_run_query_decodes_streamed_documents() raises:
 
 def test_a_query_that_is_not_a_structured_query_is_refused() raises:
     var script = ScriptedFirestore()
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _client(script)
     var raised = False
     try:
-        _ = client.run_query(String('{"form":[{"collectionId":"users"}]}'))
+        _ = client.run_query[_RT](reactor, String('{"form":[{"collectionId":"users"}]}'))
     except e:
         raised = True
         assert_true(String("not a google.firestore.v1.StructuredQuery") in String(e))
@@ -356,6 +381,8 @@ def test_a_quota_project_goes_out_on_every_request() raises:
     var script = ScriptedFirestore()
     script.queue_response(200, String("[{\"found\":") + _sample_document_json() + "}]")
     script.queue_response(200, _commit_ok())
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = FirestoreClient[ScriptedConnector](
         HttpClient[ScriptedConnector].with_defaults(script.take_connector()),
         String(_PROJECT),
@@ -363,8 +390,8 @@ def test_a_quota_project_goes_out_on_every_request() raises:
         String(_BEARER),
         firestore_quota_project_headers(String("billing-project")),
     )
-    _ = client.get_document(String("users"), String("alice"))
-    _ = client.patch_document(String("users"), String("alice"), _fields(String("a@x.com"), String("1")))
+    _ = client.get_document[_RT](reactor, String("users"), String("alice"))
+    _ = client.patch_document[_RT](reactor, String("users"), String("alice"), _fields(String("a@x.com"), String("1")))
     for i in range(2):
         assert_true(
             String("x-goog-user-project: billing-project\r\n")

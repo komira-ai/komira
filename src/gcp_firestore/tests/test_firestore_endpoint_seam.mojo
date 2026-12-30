@@ -35,6 +35,9 @@ construction alone never dials).
 
 from std.testing import assert_equal, assert_true, assert_false
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+
 from http_client.pool import VERIFY_PEER, VERIFY_SKIP
 from http_core.transport.kernel_tcp import KernelTcpConnector
 
@@ -54,6 +57,8 @@ from gcp_firestore.firestore_endpoint import (
     build_firestore_tls_connector,
 )
 from gcp_firestore.firestore_scripted import ScriptedFirestore
+
+comptime _RT = BlockingRuntime[NoopSink]
 
 
 # =============================================================================
@@ -149,10 +154,12 @@ def test_client_default_is_the_cloud_endpoint() raises:
     print("  test_client_default_is_the_cloud_endpoint...")
     var script = ScriptedFirestore()
     script.queue_response(200, String(_DOC))
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = FirestoreClient[ScriptedConnector](
         script.take_connector(), String("p"), String("(default)"), String("t")
     )
-    _ = client.get_document(String("c"), String("id"))
+    _ = client.get_document[_RT](reactor, String("c"), String("id"))
     assert_equal(script.call_host(0), String("firestore.googleapis.com"))
     # An explicit cloud endpoint on 443 is the same request.
     var script2 = ScriptedFirestore()
@@ -161,7 +168,7 @@ def test_client_default_is_the_cloud_endpoint() raises:
         script2.take_connector(), String("p"), String("(default)"), String("t")
     )
     client2.set_endpoint(parse_firestore_endpoint(String(""), False))
-    _ = client2.get_document(String("c"), String("id"))
+    _ = client2.get_document[_RT](reactor, String("c"), String("id"))
     assert_equal(script2.call_text(0), script.call_text(0))
     print("    OK")
 
@@ -171,12 +178,14 @@ def test_client_emulator_is_plaintext_host_port() raises:
     print("  test_client_emulator_is_plaintext_host_port...")
     var script = ScriptedFirestore.plaintext()
     script.queue_response(200, String(_DOC))
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = FirestoreClient[ScriptedConnector](
         script.take_connector(), String("p"), String("(default)"), String("")
     )
     # An IP literal, the host:port of a local emulator.
     client.set_endpoint(parse_firestore_endpoint(String("127.0.0.1:8080"), True))
-    _ = client.get_document(String("c"), String("id"))
+    _ = client.get_document[_RT](reactor, String("c"), String("id"))
     assert_equal(script.call_host(0), String("127.0.0.1:8080"))
     assert_equal(
         script.call_path(0), String("/v1/projects/p/databases/%28default%29/documents:batchGet")
@@ -190,6 +199,8 @@ def test_client_emulator_gets_the_owner_bearer() raises:
     print("  test_client_emulator_gets_the_owner_bearer...")
     var script = ScriptedFirestore.plaintext()
     script.queue_response(200, String(_DOC))
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = FirestoreClient[ScriptedConnector](
         script.take_connector(),
         String("p"),
@@ -197,7 +208,7 @@ def test_client_emulator_gets_the_owner_bearer() raises:
         String(FIRESTORE_EMULATOR_BEARER),
     )
     client.set_endpoint(parse_firestore_endpoint(String("127.0.0.1:8080"), True))
-    _ = client.get_document(String("c"), String("id"))
+    _ = client.get_document[_RT](reactor, String("c"), String("id"))
     assert_equal(script.call_bearer(0), String("owner"))
     print("    OK")
 
@@ -234,13 +245,15 @@ def test_client_emulator_over_a_tls_connector_is_refused() raises:
     print("  test_client_emulator_over_a_tls_connector_is_refused...")
     var script = ScriptedFirestore()
     script.queue_response(200, String(_DOC))
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = FirestoreClient[ScriptedConnector](
         script.take_connector(), String("p"), String("(default)"), String("")
     )
     client.set_endpoint(parse_firestore_endpoint(String("localhost:8080"), True))
     var raised = False
     try:
-        _ = client.get_document(String("c"), String("id"))
+        _ = client.get_document[_RT](reactor, String("c"), String("id"))
     except:
         raised = True
     assert_true(raised, "an http URL over a TLS connector must be refused")
