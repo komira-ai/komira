@@ -114,6 +114,7 @@ enum ExprTag {
   EXPR_DATE_ADD = 30;
   EXPR_LIST_GET = 31;
   EXPR_ROW_SAMPLE = 32;
+  EXPR_ZONE_CONVERT = 33;
   reserved 11;  // EXPR_BETWEEN
   reserved 12;  // EXPR_SORT_KEY
 }

@@ -997,8 +997,7 @@ an `__init__.mojo`, into `<name>.mojoc`.
 `mojo_db_proto_library`, `mojo_gcp_client` or `mojo_aws_client` is built from
 what its generator writes in the build, the form this section describes. A
 library that still commits its sources (one listed in
-[`../gen/transition.bzl`](../gen/transition.bzl), or of a mopm package that
-[`../gen/built.bzl`](../gen/built.bzl) does not list) is built
+[`../gen/transition.bzl`](../gen/transition.bzl)) is built
 from `generated/<name>/` of its package and from nothing else: `<name>_gen` is
 then only the input of `<name>_fresh`, which regenerates, compares with the
 committed directory and fails with
@@ -1604,7 +1603,9 @@ them all.
 `-c komira.coverage=true` (default `false`) gives every `mojo_library` on
 linux-x86_64 a coverage build: each test (its `test_srcs`, its README's
 examples and the `mojo_test` targets it names in `coverage_tests`) built at
--O0 with line tables and run under kcov, its branch coverage, and the gate
+-O0 with line tables, or at the tests' own level for a library with
+`coverage_at_test_level`, whose tests run a shared library of this build, and
+run under kcov, its branch coverage, and the gate
 that its conda package waits for; and every `mojo_shared_lib` its drivers'
 runs and a reported (never enforced) gate. Every release action stays as it is. The
 rules, sub-targets, scope and fixtures are in [coverage.md](coverage.md).

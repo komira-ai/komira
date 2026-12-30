@@ -20,6 +20,9 @@ from std.testing import assert_equal, assert_true
 
 from http_core.codec.types import HTTP_METHOD_PUT
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+
 from oci.oci_auth import OciAuth
 from oci.oci_fake_registry import FakeOciRegistry
 from oci.oci_layout_fixture import write_test_layout
@@ -33,6 +36,9 @@ from oci.oci_push import (
     PushResult,
     push_outcome_name,
 )
+
+# The runtime the test passes to every registry call: the program's own.
+comptime _RT = BlockingRuntime[NoopSink]
 
 comptime _HOST: String = "us-central1-docker.pkg.dev"
 comptime _REPO: String = "acme-prod/kci-images/orders_image"
@@ -87,9 +93,10 @@ def _expect(r: PushResult, outcome: Int) raises:
 
 
 def test_digest_only_push_uploads_and_writes_no_tag() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("bydigest_ok"))
     var pusher = _pusher(FakeOciRegistry(_HOST))
-    var r = pusher.push_by_digest(layout, _HOST, _REPO, layout.manifest_digest)
+    var r = pusher.push_by_digest[_RT](layout, _HOST, _REPO, layout.manifest_digest, rt.reactor())
     _expect(r, PUSH_UPLOADED)
     assert_equal(r.digest, layout.manifest_digest)
     assert_equal(r.tag, String(""))
@@ -101,22 +108,23 @@ def test_digest_only_push_uploads_and_writes_no_tag() raises:
         pusher.transport().count_calls(HTTP_METHOD_PUT, String("/manifests/sha256:")), 1
     )
     # A second push finds the manifest and does nothing further.
-    var again = pusher.push_by_digest(layout, _HOST, _REPO, layout.manifest_digest)
+    var again = pusher.push_by_digest[_RT](layout, _HOST, _REPO, layout.manifest_digest, rt.reactor())
     _expect(again, PUSH_NOOP)
     print("  test_digest_only_push_uploads_and_writes_no_tag: PASS")
 
 
 def test_pinned_digest_mismatch_is_refused_before_any_request() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("bydigest_bad"))
     var pusher = _pusher(FakeOciRegistry(_HOST))
     var wrong = String("sha256:") + String("0") * 64
-    var r = pusher.push_by_digest(layout, _HOST, _REPO, wrong)
+    var r = pusher.push_by_digest[_RT](layout, _HOST, _REPO, wrong, rt.reactor())
     _expect(r, PUSH_REFUSED)
     assert_true(r.detail.find(wrong) >= 0, "names the pinned digest: " + r.detail)
     assert_true(r.detail.find(layout.manifest_digest) >= 0, "names the layout's: " + r.detail)
     assert_equal(pusher.transport().call_count(), 0)
     # A pin that is not even a digest is refused the same way.
-    var junk = pusher.push_by_digest(layout, _HOST, _REPO, String("latest"))
+    var junk = pusher.push_by_digest[_RT](layout, _HOST, _REPO, String("latest"), rt.reactor())
     _expect(junk, PUSH_REFUSED)
     assert_equal(pusher.transport().call_count(), 0)
     print("  test_pinned_digest_mismatch_is_refused_before_any_request: PASS")
@@ -126,12 +134,13 @@ def test_pinned_digest_mismatch_is_refused_before_any_request() raises:
 
 
 def test_blob_put_with_wrong_digest_header_is_refused() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("blobhdr_wrong"))
     var reg = FakeOciRegistry(_HOST)
     var other = String("sha256:") + String("f") * 64
     reg.blob_put_digest_header = other.copy()
     var pusher = _pusher(reg^)
-    var r = pusher.push(layout, _HOST, _REPO, _TAG)
+    var r = pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r, PUSH_FAILED)
     assert_true(r.detail.find(other) >= 0, "names the digest the registry claimed: " + r.detail)
     # The manifest and the tag were never written over a blob it mis-stored.
@@ -140,11 +149,12 @@ def test_blob_put_with_wrong_digest_header_is_refused() raises:
 
 
 def test_blob_put_with_absent_digest_header_is_accepted() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("blobhdr_absent"))
     var reg = FakeOciRegistry(_HOST)
     reg.blob_put_digest_header = String("omit")
     var pusher = _pusher(reg^)
-    _expect(pusher.push(layout, _HOST, _REPO, _TAG), PUSH_UPLOADED)
+    _expect(pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor()), PUSH_UPLOADED)
     print("  test_blob_put_with_absent_digest_header_is_accepted: PASS")
 
 
@@ -202,6 +212,7 @@ def test_one_stated_media_type_is_enough() raises:
 
 
 def test_unauthorized_names_the_scope_and_the_challenge_without_secrets() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("auth401"))
     var reg = FakeOciRegistry(_HOST)
     # Anything but what the pusher sends is a 401.
@@ -212,7 +223,7 @@ def test_unauthorized_names_the_scope_and_the_challenge_without_secrets() raises
     )
     reg.www_authenticate = challenge.copy()
     var pusher = _pusher(reg^)
-    var r = pusher.push(layout, _HOST, _REPO, _TAG)
+    var r = pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     assert_true(not r.is_success(), "a 401 is not a success")
     assert_true(r.detail.find(String("HTTP 401")) >= 0, "names the status: " + r.detail)
     assert_true(
