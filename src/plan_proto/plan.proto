@@ -746,6 +746,30 @@ message WireDateAdd {
   int32 days = 3;
 }
 
+// `RowSampleData` — `EXPR_ROW_SAMPLE` (engine tag 31): the expansion of a row
+// sample over an INT64 id. `op` names the operation: the sample key of an id,
+// whether the hash of an id lies in `[lo, hi)`, or the mix of two ids. OPTIMIZED
+// plan only: the RAW plan refuses it by name.
+message WireRowSample {
+  // RSM_KEY is engine value 0; the wire is engine + 1, as for every enum
+  // here. UNSPECIFIED is refused at decode.
+  RowSampleOp op = 1;
+  // The sampling seed. Zero is a real seed, and proto3 omits it from the bytes.
+  uint64 seed = 2;
+  // Inclusive lower bound of the hash range. Zero is a real bound.
+  uint64 lo = 3;
+  // Exclusive upper bound of the hash range; meaningful only when `has_hi`.
+  // Zero is a real bound, so presence is `has_hi`, not a zero value.
+  uint64 hi = 4;
+  // False means no upper bound (the last split).
+  bool has_hi = 5;
+  // The sample version, 1. Any other value is refused, and zero (which proto3
+  // omits) is therefore an absent version and refused too.
+  uint32 sample_version = 6;
+  // KEY and IN_RANGE: [id]. MIX: [a, b].
+  repeated WireExpr args = 7;
+}
+
 // `MathFnData` — `EXPR_MATH_FN`, UNARY scalar math (sin / cos / sqrt / asin /
 // radians). Always FLOAT64 out, null in -> null out.
 message WireMathFn {
@@ -1238,6 +1262,10 @@ message WireExpr {
     // Field 30, ARM 29. APPENDED after date_add, so the field number and
     // the arm ordinal stay one apart as every arm above does.
     WireListGet list_get = 30;
+    // Field 31, ARM 30. APPENDED: a reader that predates it skips the unknown
+    // field and refuses the node as having no arm set. OPTIMIZED-plan only: the
+    // RAW plan refuses it by name.
+    WireRowSample row_sample = 31;
   }
 }
 

@@ -36,6 +36,7 @@ mojo_library(
         "tests/test_list_get_expr.mojo",
         "tests/test_null_string_scalar.mojo",
         "tests/test_round_digits_expr.mojo",
+        "tests/test_row_sample_expr.mojo",
         "tests/test_sdk_expr.mojo",
         "tests/test_temporal_delta.mojo",
         "tests/test_typed_schema_builders.mojo",

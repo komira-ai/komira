@@ -568,6 +568,7 @@ producer's optimizer ran. They differ in the fields below, and each rule is in
 | a scan's `row_count` | admitted | refused on decode, and refused on encode when the plan still holds one (`OPTIMIZED_FIELD_UNSUPPORTED`) |
 | a scan's table statistics | refused (`PLAN_WIRE_UNSUPPORTED_TABLE_STATS`) | refused (`OPTIMIZED_FIELD_UNSUPPORTED` on encode, the table-stats token on decode) |
 | a scan binding's `access` (a credential name) | written, read, and the envelope declares version 6 | refused on encode and on decode (`OPTIMIZED_FIELD_UNSUPPORTED`) |
+| `WireExpr.row_sample` (field 31, `EXPR_ROW_SAMPLE`) | refused on encode and on decode, before the payload is read (`PLAN_WIRE_UNSUPPORTED_OPTIMIZER_DECISION`) | written and restored; the operation, the `sample_version` (only 1; `PLAN_WIRE_SAMPLE_VERSION_UNSUPPORTED`) and the fields each operation holds are checked (`PLAN_WIRE_MALFORMED`) |
 
 Statistics live only in the header's advice, outside the digest, and no host
 decision reads one from the plan, so a producer strips them before it
@@ -578,6 +579,10 @@ no wire field yet and are refused in both contexts.
 `optimized_plan_to_wire` and `optimized_plan_from_wire` are the struct forms of
 `optimized_plan_to_bytes` and `optimized_plan_from_bytes`, with the same checks,
 for a codec that embeds the `WirePlan` in a larger message.
+`optimized_plan_read` is `optimized_plan_from_bytes` with a report: its
+`OptimizedPlanRead.sample_expansion` is True when the body holds an
+`EXPR_ROW_SAMPLE` anywhere, which the header that wraps the body must declare a
+format version for.
 
 <!-- mojo-hidden from std.testing import assert_equal, assert_true -->
 ```mojo
@@ -629,4 +634,43 @@ try:
 except e:
     recorded = String(e)
 assert_true(recorded.startswith(PLAN_WIRE_UNSUPPORTED_OPTIMIZER_DECISION))
+```
+
+A row sample's expression crosses the wire only in an optimized plan, and the
+read says whether the body holds one:
+
+<!-- mojo-hidden from std.testing import assert_false, assert_true -->
+```mojo
+from arrow.arrow_types import ArrowType
+from arrow.schema import Field, SchemaBuilder
+from plan_expr.expr import Expr
+from plan_ir.logical_plan import ExprArray, LogicalPlan, SOURCE_PARQUET
+from plan_ir.udf_ref import UdfRef
+from plan_wire import optimized_plan_read, optimized_plan_to_bytes, plan_to_bytes
+from plan_wire import PLAN_WIRE_UNSUPPORTED_OPTIMIZER_DECISION
+
+def project(var e: Expr) raises -> LogicalPlan:
+    var sb = SchemaBuilder()
+    sb.add_field(Field("id", ArrowType.INT64, True))
+    var xs = ExprArray()
+    xs.append(e^)
+    return LogicalPlan.project(
+        xs^, LogicalPlan.scan(String("t.parquet"), SOURCE_PARQUET, sb.build())
+    )
+
+var udfs = List[UdfRef]()
+var sampled = project(Expr.row_sample_key(UInt64(7), Expr.col_ref(String("id"))))
+
+var read = optimized_plan_read(optimized_plan_to_bytes(sampled, udfs), udfs)
+assert_true(read.sample_expansion)
+var plain = project(Expr.col_ref(String("id")))
+assert_false(optimized_plan_read(optimized_plan_to_bytes(plain, udfs), udfs).sample_expansion)
+
+# A RAW plan never holds it.
+var refused = String("")
+try:
+    _ = plan_to_bytes(sampled)
+except e:
+    refused = String(e)
+assert_true(refused.startswith(PLAN_WIRE_UNSUPPORTED_OPTIMIZER_DECISION))
 ```
