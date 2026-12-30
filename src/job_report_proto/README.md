@@ -120,8 +120,8 @@ def main() raises:
 ## Build files
 
 This package is built with buildrules' `mojo_package` and packaged for mopm as `job_report_proto`, version 0.1.0
-(`mopm.toml`). Its library is the generator's output, committed at `generated/job_report_proto/` and
-compiled as the module `job_report_proto` (`[targets] lib` of `mopm.toml`); its tests are `tests/`. It depends on one sibling package, `proto_codec` (`{ path = "../proto_codec", version = "0.1" }`), so the `.conda` of this package records `mojo-komira-ai.proto_codec >=0.1,<0.2` as its dependency
+(`mopm.toml`). Its library is the generator's output, which the build writes into `generated/job_report_proto/` (nothing in it is
+committed) and compiles as the module `job_report_proto` (`[targets] lib` of `mopm.toml`); its tests are `tests/`. It depends on one sibling package, `proto_codec` (`{ path = "../proto_codec", version = "0.1" }`), so the `.conda` of this package records `mojo-komira-ai.proto_codec >=0.1,<0.2` as its dependency
 and holds none of their files. The files that are not sources:
 
 | file | what |
@@ -131,15 +131,14 @@ and holds none of their files. The files that are not sources:
 | `mopm-toolchain.toml` | the exact mopm and Mojo versions the build uses (written by hand) |
 | `buildrules.mojo.lock.bzl`, `buildrules.mojo.bzl` | written by `buildrules mojo sync` from the files above and from the manifests of the siblings; `buildrules mojo check` fails when they are stale |
 
-The `.proto` files are the inputs of the generator. `komira_job_report_proto_generated_gen` writes the Mojo for them,
-`komira_job_report_proto_generated_fresh` compares it with the committed directory and fails when they differ, and
-`:lib` is built only after that check has passed. Regenerate with
-`./buck2 run komira//tools/build/gen:regen -- komira//src/job_report_proto:komira_job_report_proto_generated`.
-`mojo_package` does not run that check itself, so the gate is a target beside it (`BUCK`).
+The `.proto` files are the inputs of the generator, and `[generated.job_report_proto]` of `mopm.toml` names them, the
+generator and the output directory, which is the whole library directory. `komira_job_report_proto_generated_gen`
+writes the Mojo for them, and `:lib` compiles that output (`generated` in `BUCK`). The package's
+`buildrules.mojo.lock.bzl` holds the sha256 of each input and the key of the generate unit.
 
-After any change to a `.proto` file, a test, or a manifest of this package or of a sibling, regenerate, run
+After any change to a `.proto` file, a test, or a manifest of this package or of a sibling, run
 `buildrules mojo sync` with the packages staged, commit what it writes, and build `komira//src/job_report_proto:lib`
-on the farm.
+on the farm. There is nothing to regenerate by hand.
 
 `:conda` is buildrules' `mojo_conda` over `:lib`, packed with the manifests of the path dependencies beside its own
 (`members`); `:conda_holds` reads it back and fails when the dependencies are not exactly the ones above.

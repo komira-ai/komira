@@ -1,8 +1,8 @@
 # Generated sources are build outputs
 
-Status: decided, and built for every generated library of `src/` that is not a mopm package. Generated source is
+Status: decided, and built for every generated library of `src/`. Generated source is
 produced by the build and is not committed. This reverses the earlier decision of this document, which committed the
-output beside a freshness check. "The migration" says which libraries still commit theirs.
+output beside a freshness check. "The migration" says which libraries still commit theirs, the generators' own fixtures.
 Reference for the mechanism: [tools/build/gen/README.md](../../tools/build/gen/README.md).
 
 ## What is a generated library built from?
@@ -94,12 +94,10 @@ matches the token on line 1 and nowhere else.
 Source files stay under 1000 lines (Mojo hangs on very large files). The generator splits a module that would reach
 the limit into a facade module and a `_parts/` directory.
 
-`src/plan_proto`, which still commits its sources, is split another way, because several changes of its `.proto` files
-are open at once: a facade per `.proto` file and two files per message or enum, `_decl` (the declaration) and `_next`
+`src/plan_proto` is split another way, because Mojo needs each generated file small: a facade per `.proto` file and two files per message or enum, `_decl` (the declaration) and `_next`
 (the re-export of it and of the declarations after it), with no digest of the input in the header
 (`one_declaration_per_file` of `mojo_proto_library`, [tools/build/mojo/README.md](../../tools/build/mojo/README.md),
-"Generated files under 1000 lines"). A changed declaration then rewrites its `_decl` file and that file's lock line; an
-added or removed one also rewrites the `_next` file before it, or the facade when it is the first.
+"Generated files under 1000 lines").
 
 ## Coverage
 
@@ -110,20 +108,22 @@ generated code is held by the layout probe (a client's first test) and by the ge
 
 ## The migration
 
-Two groups of libraries are still built from a committed `generated/<name>/` directory:
+One group of libraries is still built from a committed `generated/<name>/` directory:
 
 1. **The libraries [transition.bzl](../../tools/build/gen/transition.bzl) lists**: the generators' own fixtures, under
    `tools/build/proto-codegen`. No library of `src/` is on the list, and one put there is refused when
    `//tools/build/gen` loads. Converting a fixture is a commit that deletes its line and its directory. The list only
    shrinks: a new generated library commits nothing, and one of `src/` has its line in
    [built.bzl](../../tools/build/gen/built.bzl) from the start.
-2. **The libraries of mopm packages** (a `mopm.toml` beside the BUCK file: `plan_proto` and the other `*_proto`
-   packages, and the test fixtures of `proto_codec` and `wkt`). mopm reads a package's sources from its committed files,
-   offline and without running a program, so these stay committed until mopm takes generated sources as an input of its
-   own. They need no line in the list.
+
+The libraries of mopm packages (a `mopm.toml` beside the BUCK file: `plan_proto` and the other `*_proto` packages) are
+built from the generator too. Each `mopm.toml` has a `[generated.<id>]` table whose `out` is the whole library
+directory, and `mojo_package(generated = ...)` gives buildrules' `:lib` compile the output of the generator half of the
+package's `mojo_proto_library`. The test fixtures of `proto_codec` and `wkt` are built from their generator and have no
+such table: they are test inputs, not the package's library. Each is a line of built.bzl.
 
 A committed directory of any other library is refused when its package loads, so the old form cannot come back by
-accident. When both groups are empty, the committed form is deleted with its check and its command.
+accident. When the list is empty, the committed form is deleted with its check and its command.
 
 Until a library is converted, its committed directory is its only source: `<name>_fresh`, a hidden input of its compile,
 regenerates, compares file by file and byte by byte, and on a difference fails with the command that rewrites the

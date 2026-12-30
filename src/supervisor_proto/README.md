@@ -104,8 +104,8 @@ assert_equal(JobPhase(JobPhase.JOB_PHASE_FAILED).json_name(), "JOB_PHASE_FAILED"
 ## Build files
 
 This package is built with buildrules' `mojo_package` and packaged for mopm as `supervisor_proto`, version 0.1.0
-(`mopm.toml`). Its library is the generator's output, committed at `generated/supervisor_proto/` and
-compiled as the module `supervisor_proto` (`[targets] lib` of `mopm.toml`); its tests are `tests/`. It depends on 2 sibling packages, `broker_proto`, `proto_codec` (each `{ path = "../<name>", version = "0.1" }`), so the `.conda` of this package records `mojo-komira-ai.<name> >=0.1,<0.2` for each as its dependencies
+(`mopm.toml`). Its library is the generator's output, written by the build into `generated/supervisor_proto/` (nothing generated is
+committed) and compiled as the module `supervisor_proto` (`[targets] lib` of `mopm.toml`); its tests are `tests/`. It depends on 2 sibling packages, `broker_proto`, `proto_codec` (each `{ path = "../<name>", version = "0.1" }`), so the `.conda` of this package records `mojo-komira-ai.<name> >=0.1,<0.2` for each as its dependencies
 and holds none of their files. The files that are not sources:
 
 | file | what |
@@ -115,13 +115,13 @@ and holds none of their files. The files that are not sources:
 | `mopm-toolchain.toml` | the exact mopm and Mojo versions the build uses (written by hand) |
 | `buildrules.mojo.lock.bzl`, `buildrules.mojo.bzl` | written by `buildrules mojo sync` from the files above and from the manifests of the siblings; `buildrules mojo check` fails when they are stale |
 
-The `.proto` files are the inputs of the generator. `komira_supervisor_proto_generated_gen` writes the Mojo for them,
-`komira_supervisor_proto_generated_fresh` compares it with the committed directory and fails when they differ, and
-`:lib` is built only after that check has passed. Regenerate with
-`./buck2 run komira//tools/build/gen:regen -- komira//src/supervisor_proto:komira_supervisor_proto_generated`.
-`mojo_package` does not run that check itself, so the gate is a target beside it (`BUCK`).
+The `.proto` files are the inputs of the generator, declared in the `[generated.supervisor_proto]` table of `mopm.toml`
+(`out` is the whole library directory). `komira_supervisor_proto_generated_gen` writes the Mojo for them and `:lib` is
+compiled from its output (`generated` in `BUCK`); `buildrules.mojo.lock.bzl` holds each input's sha256 and the generate
+unit's key. The `broker_proto` generate unit is held by identity only, so a change to its `.proto` files does not touch
+this package's table.
 
-After any change to a `.proto` file, a test, or a manifest of this package or of a sibling, regenerate, run
+After any change to a `.proto` file, a test, or a manifest of this package or of a sibling, run
 `buildrules mojo sync` with the packages staged, commit what it writes, and build `komira//src/supervisor_proto:lib`
 on the farm.
 
