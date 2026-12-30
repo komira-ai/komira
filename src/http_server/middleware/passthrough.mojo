@@ -38,6 +38,8 @@
 # nothing heap-allocated.
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from http_core.codec.types import HttpRequest, HttpResponse
 from http_server.middleware.middleware import Middleware, RequestContext
 
@@ -58,10 +60,13 @@ struct PassthroughMiddleware(Movable, Deinitable, Middleware):
     def __init__(out self):
         pass
 
-    def before(
+    def before[
+        RT: Runtime
+    ](
         mut self,
         mut req: HttpRequest,
         mut ctx: RequestContext,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> Optional[HttpResponse]:
         """Never short-circuits: `None` always, so the request proceeds to the
         dispatcher — which is where this app's authorization lives.
@@ -71,6 +76,7 @@ struct PassthroughMiddleware(Movable, Deinitable, Middleware):
         would be an identity nothing verified."""
         _ = req
         _ = ctx
+        _ = reactor
         return Optional[HttpResponse]()
 
     def after(

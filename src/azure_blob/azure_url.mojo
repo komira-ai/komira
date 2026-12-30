@@ -21,6 +21,10 @@
 # URL cannot send the caller's credential to a host the configuration does
 # not name.
 #
+# THE RUNTIME. `azure_fs_for` and `azure_prod_fs` are generic over the
+# caller's runtime `RT` and take the factory of its reactor: the AzureFs
+# drives its requests on that reactor and picks no runtime of its own.
+#
 # THE URLS `parse_azure_url` accepts (each scheme compared ASCII
 # case-insensitively, RFC 3986 section 3.1):
 #
@@ -61,6 +65,8 @@
 # No Pointer, no wildcard origin.
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from http_client.scheme_connector import (
     KernelSchemeConnector,
     kernel_plain_scheme_connector,
@@ -554,39 +560,47 @@ def azure_connector_factory[
 
 
 def azure_fs_for[
-    C: Connector
+    RT: Runtime, C: Connector
 ](
     var container: String,
     config: AzureFsConfig,
     credential: AzureCredential,
     mk_plain: def () raises thin -> C,
     mk_tls: def () raises thin -> C,
-) raises -> AzureFs[C]:
-    """The AzureFs on `container` over connector `C`: `mk_plain` makes its
-    connectors when `config.endpoint` is `http://`, `mk_tls` otherwise.
-    Builds no client and dials nothing here (AzureFs builds its client on
-    the first verb)."""
+    mk_reactor: def () raises thin -> Reactor[RT.Sink],
+) raises -> AzureFs[RT, C]:
+    """The AzureFs on `container` over connector `C`, on the caller's
+    runtime `RT`: `mk_plain` makes its connectors when `config.endpoint` is
+    `http://`, `mk_tls` otherwise, and `mk_reactor` the reactor of each
+    client it builds. Builds no client and dials nothing here (AzureFs
+    builds its client on the first verb)."""
     _check_container(container)
-    var spec = AzureClientSpec[C](
+    var spec = AzureClientSpec[RT, C](
         azure_config_for(config),
         credential,
         azure_connector_factory[C](config.endpoint, mk_plain, mk_tls),
+        mk_reactor,
     )
-    return AzureFs[C](container^, spec^)
+    return AzureFs[RT, C](container^, spec^)
 
 
-def azure_prod_fs(
+def azure_prod_fs[
+    RT: Runtime
+](
     var container: String,
     config: AzureFsConfig,
     credential: AzureCredential,
-) raises -> AzureFs[KernelSchemeConnector]:
+    mk_reactor: def () raises thin -> Reactor[RT.Sink],
+) raises -> AzureFs[RT, KernelSchemeConnector]:
     """The production AzureFs on `container`, over http_client's
     `KernelSchemeConnector`: plaintext for an `http://` endpoint, TLS with
-    public CA roots otherwise. Dials nothing here."""
-    return azure_fs_for[KernelSchemeConnector](
+    public CA roots otherwise, on the caller's runtime `RT` (`mk_reactor`
+    makes each client's reactor). Dials nothing here."""
+    return azure_fs_for[RT, KernelSchemeConnector](
         container^,
         config,
         credential,
         kernel_plain_scheme_connector,
         kernel_tls_scheme_connector,
+        mk_reactor,
     )

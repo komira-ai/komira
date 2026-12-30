@@ -100,8 +100,9 @@ service-account ID tokens. It checks each token in this order:
     0 s to 24 h). Past that, every token is refused with `503` until a
     refresh succeeds, so blocking the fetch cannot keep a withdrawn key
     trusted for longer. A key set that was never fetched also gives `503`;
-  - a fetch runs on the serving worker's thread and stalls that worker while it
-    runs, at most once per refetch window. The fetch timeout (5 s by default,
+  - a fetch runs on the reactor its caller passes in (the server passes its
+    own) and holds the calling thread, so it stalls that worker while it runs,
+    at most once per refetch window. The fetch timeout (5 s by default,
     100 ms to 60 s, set with `BearerJwtConfig.with_jwks_fetch_timeout_us`)
     bounds the TLS handshake and the request separately. The TCP connect adds
     up to 5 s, and DNS resolution has no bound, so a fetch takes the DNS time
@@ -187,6 +188,8 @@ This example uses the test doubles, so it does no network I/O:
 ```mojo module
 from std.testing import assert_equal, assert_false
 from http_auth import BearerJwtConfig, BearerJwtMiddleware, Rs256JwksVerifier, parse_bearer_jwt_flags
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from http_auth import FixedAuthClock, ScriptedJwksFetcher, WWW_AUTHENTICATE_BEARER
 from http_core.codec.types import HttpRequest
 from http_server.middleware import RequestContext
@@ -220,7 +223,11 @@ def main() raises:
     # section 3) before any key work.
     var req = HttpRequest()
     var ctx = RequestContext.new()
-    var refused = auth.before(req, ctx)
+    # A synchronous caller passes the reactor of a BlockingRuntime; the server
+    # passes its own.
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var refused = auth.before[BlockingRuntime[NoopSink]](req, ctx, reactor)
     assert_equal(Int(refused.value().status), 401)
     assert_equal(refused.value().headers["www-authenticate"], WWW_AUTHENTICATE_BEARER)
     assert_false(Bool(ctx.principal))

@@ -1,11 +1,11 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
-# A SecretStore over CyberArk Conjur's REST API (an authn POST for the access
-# token, a GET for the variable). It depends on secret_store (the port),
+# A secret store over CyberArk Conjur's REST API (an authn POST for the access
+# token, a GET for the variable). It depends on secret_store (SecretValue),
 # http_client and http_core (the REST client, the Connector seam
-# and the scripted connector the tests use) and async_rt (the blocking
-# runtime that drives one request per call). The welded test runs over
-# ScriptedConnector: no socket, no DNS.
+# and the scripted connector the tests use) and async_rt (the Runtime trait
+# and the Reactor each call is driven on, which the caller passes in). The
+# welded tests run over ScriptedConnector: no socket, no DNS.
 mojo_library(
     name = "secrets_conjur",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
@@ -16,6 +16,9 @@ mojo_library(
         "//src/http_core:http_core",
         "//src/secret_store:secret_store",
     ],
-    test_srcs = ["tests/test_conjur_secret_store.mojo"],
+    test_srcs = [
+        "tests/test_conjur_on_work_stealing.mojo",
+        "tests/test_conjur_secret_store.mojo",
+    ],
     visibility = ["PUBLIC"],
 )

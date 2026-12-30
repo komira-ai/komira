@@ -31,6 +31,10 @@ A frame of pieces:
   fixed before it runs. `split(pat)` without `expand` is a list per row.
   `pat=None` (runs of whitespace) and a regular expression are refused by
   name.
+- `get(i)` of the lists `split(pat)` gives: item `i` of each list, counted
+  from 0, or from the end when `i` is negative; missing past either end. On
+  a Series of lists `get` is the one `.str` method; on a string Series it is
+  refused by name (pandas gives the `i`-th character there).
 - `partition(sep)`: the frame of the text before the first `sep`, `sep` and
   the text after it, or the string and two empty strings when it has none.
 - `extract(pat)` (`expand=True`): a frame with a column per capture group,

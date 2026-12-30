@@ -137,7 +137,8 @@ def copy_object(
         return _error(400, "Bad Request", "InvalidRequest", False)
     var body = st.bodies[at].copy()
     var meta = st.metas[at]
-    var etag = st.put(name, body^, meta)
+    var content_type = st.types[at]
+    var etag = st.put(name, body^, meta, content_type)
     st.puts += 1
     st.note_writes()
     return _response(

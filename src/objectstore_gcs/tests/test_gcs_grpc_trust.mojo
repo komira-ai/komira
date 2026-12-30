@@ -65,8 +65,12 @@
 
 from std.memory import Pointer
 from std.pathlib import Path
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from atomic_alias import AtomicI64
 from fork_join import ForkJoinBody, fork_join
 
@@ -88,7 +92,16 @@ from objectstore_gcs import (
     build_gcs_tls_connector_trusting,
 )
 
-comptime _Backend = StorageGrpcBackend[GcsTlsConnector, StaticTokenSource, SystemClock]
+comptime _RT = BlockingRuntime[NoopSink]
+"""The test's runtime, a synchronous caller's: it hands each backend a reactor."""
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    var backend = BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
+
+
+comptime _Backend = StorageGrpcBackend[_RT, GcsTlsConnector, StaticTokenSource, SystemClock]
 
 comptime _GET_OBJECT = "/google.storage.v2.Storage/GetObject"
 comptime _BUCKET = "trust-probe"
@@ -201,6 +214,7 @@ def _backend(var connector: GcsTlsConnector, port: UInt16) raises -> _Backend:
         connector^,
         StaticTokenSource(String("probe-token")),
         SystemClock(),
+        _reactor(),
         cfg,
         host=String("127.0.0.1"),
         port=port,

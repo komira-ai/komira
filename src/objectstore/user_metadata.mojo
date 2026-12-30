@@ -1,10 +1,11 @@
 # =============================================================================
-# objectstore/user_metadata.mojo — UserMetadata and PutOptions
+# objectstore/user_metadata.mojo — UserMetadata, ContentType and PutOptions
 # =============================================================================
 #
 # The user metadata a write names (`PutOptions`, taken by `put_stream` and
 # `create_upload`, refined_store.mojo) and `head` answers
-# (`ObjectMeta.user_metadata`, types.mojo).
+# (`ObjectMeta.user_metadata`, types.mojo), and the content type a write
+# names.
 #
 # Encapsulation discipline:
 #   * ZERO Pointer in any public surface.
@@ -85,12 +86,18 @@ def _check_metadata_key(key: String) raises:
 
 def _check_metadata_value(key: String, value: String) raises:
     """Refuse a value S3 would refuse or hand back changed (MALFORMED)."""
+    _check_header_value(String("user metadata key '") + key + "'", value)
+
+
+def _check_header_value(what: String, value: String) raises:
+    """Refuse a header value S3 would refuse or hand back changed
+    (MALFORMED, naming `what`)."""
     var b = value.as_bytes()
     for i in range(len(b)):
         var c = b[i]
         if c != 0x09 and (c < 0x20 or c > 0x7E):
             raise StoreError.malformed(
-                String("user metadata key '") + key + "': the value has the byte "
+                what + ": the value has the byte "
                 + _hex_byte(c) + " at " + String(i)
                 + "; a value is printable US-ASCII and tab"
             ).to_error()
@@ -100,8 +107,7 @@ def _check_metadata_value(key: String, value: String) raises:
         var last = b[n - 1]
         if first == 0x20 or first == 0x09 or last == 0x20 or last == 0x09:
             raise StoreError.malformed(
-                String("user metadata key '") + key
-                + "': the value begins or ends with a space or a tab, which HTTP drops"
+                what + ": the value begins or ends with a space or a tab, which HTTP drops"
             ).to_error()
 
 
@@ -209,6 +215,47 @@ struct UserMetadata(Copyable, Movable, Deinitable, Sized):
 
 
 # -----------------------------------------------------------------------------
+# ContentType — the media type a write names (S3's Content-Type)
+# -----------------------------------------------------------------------------
+#
+# S3 sends it as the request's `Content-Type` header, so it is held to what a
+# user metadata value is held to (`_check_metadata_value`), and it is not
+# empty: none is no `ContentType` at all (`PutOptions.content_type` of none).
+# Its text is not parsed as a media type: S3 keeps whatever a write names.
+# -----------------------------------------------------------------------------
+
+
+struct ContentType(Copyable, Movable, Deinitable, Equatable):
+    """The content type a write names, as its `Content-Type` header carries
+    it: printable US-ASCII and tab, not empty, neither beginning nor ending
+    with a space or a tab."""
+
+    var _text: String
+
+    def __init__(out self, text: String) raises:
+        """The content type `text`.
+
+        Raises: `MALFORMED` for an empty text, a byte that is not printable
+        US-ASCII or tab, or a space or tab at either end.
+        """
+        if text.byte_length() == 0:
+            raise StoreError.malformed(String("content type: it is empty")).to_error()
+        _check_header_value(String("content type"), text)
+        self._text = text
+
+    def text(self) -> String:
+        """The content type as the header carries it."""
+        return self._text
+
+    def __eq__(self, other: Self) -> Bool:
+        """True iff both are the same text."""
+        return self._text == other._text
+
+    def __ne__(self, other: Self) -> Bool:
+        return not self == other
+
+
+# -----------------------------------------------------------------------------
 # PutOptions — what a write names beyond its key, body and precondition
 # -----------------------------------------------------------------------------
 #
@@ -216,25 +263,40 @@ struct UserMetadata(Copyable, Movable, Deinitable, Sized):
 # write takes its options as one value, defaulted, so a call that names none
 # is the write it was. The put mode of the Rust struct is the
 # `WritePrecondition` argument the write verbs already take, and of its
-# `attributes` this carries the user metadata (`Attribute::Metadata`).
+# `attributes` this carries the user metadata (`Attribute::Metadata`) and the
+# content type (`Attribute::ContentType`).
 # -----------------------------------------------------------------------------
 
 
 struct PutOptions(Copyable, Movable, Deinitable):
     """The options of `put_stream` and `create_upload`: the user metadata the
-    object is written with (none by default).
+    object is written with and the content type its write names (none of
+    either by default).
 
     A store that cannot keep user metadata refuses a non-empty one with
     `StoreError.not_implemented(...)` before it writes anything; none drops
-    it.
+    it. The content type is sent by a store that sends one (S3's
+    `Content-Type`, on the PutObject or the CreateMultipartUpload); a store
+    that has no content type (the in-memory and local stores) takes it and
+    keeps nothing, and no meta answers it.
     """
 
     var user_metadata: UserMetadata
+    var content_type: Optional[ContentType]
 
     def __init__(out self):
-        """No option: no user metadata."""
+        """No option: no user metadata, no content type."""
         self.user_metadata = UserMetadata()
+        self.content_type = None
 
-    def __init__(out self, *, var user_metadata: UserMetadata):
-        """Write the object with `user_metadata`."""
+    def __init__(
+        out self, *, var user_metadata: UserMetadata, var content_type: Optional[ContentType] = None
+    ):
+        """Write the object with `user_metadata`, naming `content_type`."""
         self.user_metadata = user_metadata^
+        self.content_type = content_type^
+
+    def __init__(out self, *, var content_type: ContentType):
+        """Write the object with no user metadata, naming `content_type`."""
+        self.user_metadata = UserMetadata()
+        self.content_type = Optional[ContentType](content_type^)
