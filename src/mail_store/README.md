@@ -15,7 +15,7 @@ rewritten. The leaf is the FNV-1a-64 hash of the bytes (16 hex digits,
 no-op. The library reads no environment and names no backend: the caller picks
 the store, and every signature takes and returns values.
 
-```mojo
+```mojo module
 from objectstore import SharedInMemoryConditionalStore
 from mail_store import (
     content_hash_hex,
@@ -27,41 +27,43 @@ from mail_store import (
 )
 from std.testing import assert_equal, assert_false, assert_true
 
-var raw = List[UInt8]()
-for b in "Subject: hello\r\n\r\nhi\r\n".as_bytes():
-    raw.append(b)
 
-var store = SharedInMemoryConditionalStore()
-var stored = store_message(store, "Alice@Example.com", "INBOX", raw)
-assert_true(stored.created)
-assert_equal(stored.leaf, content_hash_hex(raw))
-assert_equal(
-    stored.key, "mailboxes/alice_40example.com/" + stored.leaf + ".eml"
-)
+def main() raises:
+    var raw = List[UInt8]()
+    for b in "Subject: hello\r\n\r\nhi\r\n".as_bytes():
+        raw.append(b)
 
-# The same bytes again: the same key, nothing created.
-var again = store_message(store, "alice@example.com", "INBOX", raw)
-assert_false(again.created)
-assert_equal(again.key, stored.key)
+    var store = SharedInMemoryConditionalStore()
+    var stored = store_message(store, "Alice@Example.com", "INBOX", raw)
+    assert_true(stored.created)
+    assert_equal(stored.leaf, content_hash_hex(raw))
+    assert_equal(
+        stored.key, "mailboxes/alice_40example.com/" + stored.leaf + ".eml"
+    )
 
-# Fetch returns the bytes verbatim; an absent leaf is `found = False`.
-var got = fetch_message(store, "alice@example.com", "INBOX", stored.leaf)
-assert_true(got.found)
-assert_true(got.bytes == raw)
-assert_false(
-    fetch_message(store, "alice@example.com", "Sent", stored.leaf).found
-)
-assert_true(message_exists(store, "alice@example.com", "INBOX", stored.leaf))
+    # The same bytes again: the same key, nothing created.
+    var again = store_message(store, "alice@example.com", "INBOX", raw)
+    assert_false(again.created)
+    assert_equal(again.key, stored.key)
 
-# A named folder is a path segment; listings are in leaf order.
-_ = store_message(store, "alice@example.com", "Archive/2026", raw)
-var inbox = list_folder(store, "alice@example.com", "INBOX")
-assert_equal(len(inbox), 1)
-assert_equal(inbox[0].leaf, stored.leaf)
-assert_equal(inbox[0].size, len(raw))
-var names = list_folders(store, "alice@example.com")
-assert_equal(names[0], "INBOX")
-assert_equal(names[1], "archive/2026")
+    # Fetch returns the bytes verbatim; an absent leaf is `found = False`.
+    var got = fetch_message(store, "alice@example.com", "INBOX", stored.leaf)
+    assert_true(got.found)
+    assert_true(got.bytes == raw)
+    assert_false(
+        fetch_message(store, "alice@example.com", "Sent", stored.leaf).found
+    )
+    assert_true(message_exists(store, "alice@example.com", "INBOX", stored.leaf))
+
+    # A named folder is a path segment; listings are in leaf order.
+    _ = store_message(store, "alice@example.com", "Archive/2026", raw)
+    var inbox = list_folder(store, "alice@example.com", "INBOX")
+    assert_equal(len(inbox), 1)
+    assert_equal(inbox[0].leaf, stored.leaf)
+    assert_equal(inbox[0].size, len(raw))
+    var names = list_folders(store, "alice@example.com")
+    assert_equal(names[0], "INBOX")
+    assert_equal(names[1], "archive/2026")
 ```
 
 ## Names
