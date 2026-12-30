@@ -119,9 +119,9 @@ Fixed before this design, and not reopened here:
 - **EXISTS** [node/BUCK](../../node/BUCK) has these `node_binding_test` targets, among others.
   - `:load_test` runs [load.test.mjs](../../node/load.test.mjs) and
     [capacity.test.mjs](../../node/capacity.test.mjs). They cover the load refusals, using
-    stand-ins built from [tests/fake_libkomira.c](../../node/tests/fake_libkomira.c): ABI 2.0,
-    ABI 0.999, a missing `komira_plan_render`, ABI 1.7
-    without `komira_last_error_code`, and a library that records the capacity it was given.
+    stand-ins built from [tests/fake_libkomira.c](../../node/tests/fake_libkomira.c): ABI 3.0,
+    1.18 and 0.999, a 2.0 library without `komira_plan_render` and one without
+    `komira_last_error_code`, and a library that records the capacity it was given.
   - `:session_test` runs [session.test.mjs](../../node/session.test.mjs). It covers errors with
     their last error, the frozen schema bytes of `two_columns.parquet`, plan text, wrong-kind
     arguments, a foreign external, double free, and finalizers counted with `gc()` with no clock.
@@ -139,10 +139,11 @@ Fixed before this design, and not reopened here:
   - `:package_test` runs the package's tests, the lazy frame and `Result` among them, over the
     real library (a Parquet file of three rows).
   - `:plan_test` runs [plan.test.mjs](../../node/plan.test.mjs) and
-    [plan_abi.test.mjs](../../node/plan_abi.test.mjs) over the same stand-in at ABI 1.12 and 1.9:
-    plans run to Arrow results, a run cancelled by an `AbortSignal` and its progress given to a
-    callback, the run handle freed once per call, the source bindings, a credential sealed, and the
-    calls a library of 1.9 lacks refused naming both versions.
+    [bind.test.mjs](../../node/bind.test.mjs) over the plan stand-in: plans run to Arrow results,
+    a run cancelled by an `AbortSignal` and its progress given to a callback, the run handle freed
+    once per call, the source bindings, a credential sealed, and `bindSource`'s calls in order with
+    each refusal. A library of another major is refused when it loads, so no call is refused by
+    minor version.
 - **EXISTS** The tests are in the pull request's check set (`ci/roots/komira/node:*`).
   - `node_binding_test` runs `node --test` as a build action, under `env -i`, with no network.
   - It passes only if TAP reports tests, all passed, and none skipped
