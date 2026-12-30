@@ -1,5 +1,5 @@
 """`copy_readback`: the checks of the pinned DuckDB reading back the Parquet,
-CSV and JSON files `run_sql`'s COPY writes (`:copy_komira`, `:copy_readback_oracle` in
+CSV and JSON files a COPY run through `sql_run` writes (`:copy_komira`, `:copy_readback_oracle` in
 src/sql_shell/BUCK).
 
 Test-only; nothing depends on it. It is a library of its own, not part of

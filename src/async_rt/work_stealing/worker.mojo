@@ -41,6 +41,12 @@
 # Each step gets this worker's `StepIo` (step_io.mojo), refilled with the
 # cooperative budget; a step that ran out of it counts one `budget_yields`.
 #
+# After each step the worker drains the shared reactor's posted list
+# (waits.mojo): a step that signalled a wait on a completion entry (a send,
+# a notify, an unlock, the completion of a task a join waits for) wakes the
+# waiting task onto this worker's ring, and a parked worker is woken to
+# steal it.
+#
 # A step that yields, or parks with a wake that came while it ran, puts its
 # task at the back of this worker's ring and calls `notify_one`, so a parked
 # worker can come and steal it. A searcher that finds a task stops searching;
@@ -104,6 +110,7 @@ from async_rt.work_stealing.task_cell import (
 )
 from async_rt.work_stealing.task_slots import _TaskSlots
 from async_rt.work_stealing.timers import _driver_turn
+from async_rt.work_stealing.waits import _drain_posted
 
 
 # -----------------------------------------------------------------------------
@@ -224,9 +231,12 @@ def _task_completed[T: StealableTask](
     before `live` drops, so a spawn the drop lets in finds one. `live` drops
     before COMPLETE, so a join that returns, and a spawn after it, never
     count the task alive. A join that reads `completions` before the raise
-    here and then misses COMPLETE is woken by it."""
+    here and then misses COMPLETE is woken by it. A task spawned with a
+    `TaskJoin` hands its outcome to the join after `live` drops, for the
+    same reason."""
     shared[].slots.release(task._waiter())
     _ = shared[].live[].fetch_sub(Int64(1))
+    task._deliver_join()
     task^._publish_complete()
     _ = shared[].completions[].fetch_add(Int32(1))
     if shared[].joiners[].load() > Int32(0):
@@ -409,6 +419,9 @@ struct _WorkerCore[T: StealableTask](Movable, Deinitable):
             requeued._mark_queued(end)
             self.local.push_back(requeued^, self.global_q)
             _notify_one(self.idle)
+        if _drain_posted(self.reactor._state, self.tokens) > 0:
+            if self._wake_tokens() > 0:
+                _notify_one(self.idle)
 
     def _park(mut self):
         """Park until a wake, after the one round of stealing that found

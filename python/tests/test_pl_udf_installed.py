@@ -31,6 +31,13 @@ caught before the engine is. In order:
   value (each row's value is different), and so does `map_elements`;
 - over a column of nulls only, `skip_nulls=True` gives every row a null and
   `skip_nulls=False` every row the function's answer for None;
+- over a frame of no rows (a file of one empty row group, and a file of no
+  row group), `map_elements` with `skip_nulls` both ways and `map_batches`
+  answer no rows in polars' dtypes (the declared one, or the return hint's)
+  without calling the function; over row groups of 2, 0 and 1 rows, and after
+  a filter that keeps no row of one row group, each answers polars' rows and
+  is never called with no values; after a filter that keeps no row, no rows
+  and no call. The functions append each call to a log the test reads;
 - a function that raises on a row fails the collect as `UDF_RAISED`, naming
   the function and its row in the batch;
 - a call inside a larger expression (`map_elements(f) + 1`) and a call in a
@@ -78,6 +85,28 @@ def boom(a: int) -> int:
     if a == 7:
         raise ValueError("seven is refused")
     return a
+
+
+def _called(name, value):
+    # CALLS, the absolute path of the test's log of calls, is the module's
+    # last line; each call appends one line, from whichever worker runs it.
+    with open(CALLS, "a", encoding="utf-8") as f:
+        f.write("{} {!r}\\n".format(name, value))
+
+
+def tripled_logged(a: int) -> int:
+    _called("tripled_logged", a)
+    return -1000 if a is None else a * 3 - 1
+
+
+def shout_logged(s: str) -> str:
+    _called("shout_logged", s)
+    return "(none)" if s is None else s.upper()
+
+
+def minus_seven_logged(values):
+    _called("minus_seven_logged", len(values))
+    return pc.subtract(values, 7)
 '''
 
 # The rows of the Parquet file, by id: nulls in each column, zero, negatives,
@@ -106,6 +135,31 @@ POLARS = {
 # so a value the engine gave another row's call does not match.
 BIG_ROWS = 200_000
 BIG_GROUP = 20_000
+
+# polars 1.44.2 on zero rows. `map_elements` makes the column without a call:
+# `Expr.map_elements` maps each batch with `Series.map_elements`
+# (polars/expr/expr.py:5473-5490), which answers a batch whose values are all
+# null, as no values are, with `Series::full_null(len, return_dtype)` and no
+# call under `skip_nulls=True` (crates/polars-python/src/series/map.rs:25-30)
+# and, under `skip_nulls=False`, dispatches to the per-dtype loop over the
+# values (map.rs:53-63), which has none to call on. The column
+# is the declared dtype, and polars' `Int64` and `String` are pyarrow's
+# `int64` and `large_string` (`DataFrame.to_arrow`), as komira's `int64` and
+# `-> str` are. Without `return_dtype`, polars infers the dtype by calling the
+# function on two dummy values (crates/polars-plan/src/dsl/python_dsl/
+# python_udf.rs:173-178, crates/polars-plan/src/dsl/udf.rs:61-78), where
+# komira reads the return hint and calls nothing. `map_batches` calls the
+# function once with a Series of no values (polars 1.44.2 run on a frame of no
+# rows) and holds its answer to the declared dtype (python_udf.rs:107-130), where komira's engine calls nothing
+# for a batch of no rows; the column is the same, the empty one of the
+# declared dtype. Over rows of row groups [2, 0, 1], polars calls neither
+# function for the group of no rows.
+ZERO_TYPES = {"id": "int64", "a": "int64", "s": "large_string", "t": "int64", "u": "large_string", "m": "int64"}
+
+# The rows of a file of three row groups, as (ids, values of `a`):
+# `filter(pl.col("a") < 100)` keeps no row of the middle one (and drops the
+# null of the first, as polars does).
+GROUPS = [([0, 1, 2], [1, 2, None]), ([3, 4, 5], [500, 600, 700]), ([6, 7, 8], [4, -5, 6])]
 
 
 def parse(argv):
@@ -159,6 +213,167 @@ def refused(what, lf, code):
         raise AssertionError("{} ran".format(what))
 
 
+def keyed(table, column):
+    """The column's values as (id, value) pairs in the order of `id`, for a
+    frame whose ids a filter thinned."""
+    return sorted(zip(table.column("id").to_pylist(), table.column(column).to_pylist()))
+
+
+def calls_made(path):
+    """The calls the logged functions made since the last look, as sorted
+    (function, value) pairs (the value's repr; the length of the array for
+    minus_seven_logged), and the log emptied."""
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8") as f:
+        lines = f.read().splitlines()
+    os.remove(path)
+    return sorted(tuple(line.split(" ", 1)) for line in lines)
+
+
+def no_rows(what, got, names):
+    """Raises unless the engine's answer `got` has no rows and the columns
+    `names`, each of its type in ZERO_TYPES, as polars' answer has."""
+    assert got.num_rows == 0, "{}: the engine answered {} rows, polars 0".format(what, got.num_rows)
+    have = [(f.name, str(f.type)) for f in got.schema]
+    want = [(n, ZERO_TYPES[n]) for n in names]
+    assert have == want, "{}: the engine answered the columns {}, polars {}".format(what, have, want)
+
+
+def batch_lengths(what, calls):
+    """The lengths of the arrays minus_seven_logged was called with, raising
+    if another function was called or an array had no values."""
+    names = sorted({name for name, _ in calls})
+    assert names in ([], ["minus_seven_logged"]), "{}: called {}".format(what, names)
+    lengths = [int(n) for _, n in calls]
+    assert 0 not in lengths, "{}: the function was called with an array of no values ({})".format(what, lengths)
+    return lengths
+
+
+def zero_rows(kpl, pa, pq, work, user, calls):
+    """map_elements and map_batches over frames of no rows and over a batch of
+    no rows among batches with rows, each held to polars' answer (rows and
+    dtypes) and to which calls of the function polars makes (see ZERO_TYPES):
+    none for a frame of no rows and none for a batch of no rows."""
+    col = kpl.col
+    schema = pa.schema([("id", pa.int64()), ("a", pa.int64()), ("s", pa.string())])
+
+    # A frame of no rows, from a file of one row group of no rows (what
+    # pq.write_table writes for an empty table) and from a file of no row
+    # group at all (a writer closed before any write).
+    one_empty_group = os.path.join(work, "one_empty_group.parquet")
+    pq.write_table(schema.empty_table(), one_empty_group)
+    meta = pq.ParquetFile(one_empty_group).metadata
+    assert [meta.row_group(i).num_rows for i in range(meta.num_row_groups)] == [0]
+    no_group = os.path.join(work, "no_group.parquet")
+    pq.ParquetWriter(no_group, schema).close()
+    assert pq.ParquetFile(no_group).metadata.num_row_groups == 0
+    for path in (one_empty_group, no_group):
+        lf = kpl.scan_parquet(path)
+        file = os.path.basename(path)
+        programs = [
+            # lf.with_columns(pl.col("a").map_elements(tripled, return_dtype=pl.Int64), pl.col("s").map_elements(shout))
+            (
+                "map_elements, skip_nulls=True, in place",
+                lf.with_columns(
+                    col("a").map_elements(user.tripled_logged, return_dtype="int64"),
+                    col("s").map_elements(user.shout_logged),
+                ),
+                ["id", "a", "s"],
+            ),
+            # lf.select("id", pl.col("a").map_elements(tripled, skip_nulls=False).alias("t"), ...("s")...alias("u"))
+            (
+                "map_elements, skip_nulls=False, typed by the return hint",
+                lf.select(
+                    col("id"),
+                    col("a").map_elements(user.tripled_logged, skip_nulls=False).alias("t"),
+                    col("s").map_elements(user.shout_logged, skip_nulls=False).alias("u"),
+                ),
+                ["id", "t", "u"],
+            ),
+            # lf.select("id", pl.col("a").map_batches(minus_seven, return_dtype=pl.Int64, is_elementwise=True).alias("m"))
+            (
+                "map_batches",
+                lf.select(
+                    col("id"),
+                    col("a").map_batches(user.minus_seven_logged, return_dtype=pa.int64(), is_elementwise=True).alias("m"),
+                ),
+                ["id", "m"],
+            ),
+        ]
+        for what, program, names in programs:
+            what = "{} over {}".format(what, file)
+            no_rows(what, program.collect().to_arrow(), names)
+            made = calls_made(calls)
+            assert made == [], "{}: a frame of no rows called {}".format(what, made)
+
+    # Row groups of 2, 0 and 1 rows: the engine reads the middle one as a
+    # batch of no rows between two batches with rows.
+    middle = os.path.join(work, "middle_empty_group.parquet")
+    two = pa.schema([("id", pa.int64()), ("a", pa.int64())])
+    with pq.ParquetWriter(middle, two) as w:
+        for ids, a in (([0, 1], [4, None]), ([], []), ([2], [-3])):
+            w.write_table(pa.table({"id": pa.array(ids, pa.int64()), "a": pa.array(a, pa.int64())}, schema=two))
+    meta = pq.ParquetFile(middle).metadata
+    assert [meta.row_group(i).num_rows for i in range(meta.num_row_groups)] == [2, 0, 1]
+    middle_a = [4, None, -3]
+    lf = kpl.scan_parquet(middle)
+
+    # lf.with_columns(pl.col("a").map_elements(tripled, return_dtype=pl.Int64).alias("t")): called with 4 and -3
+    got = lf.with_columns(col("a").map_elements(user.tripled_logged, return_dtype="int64").alias("t")).collect().to_arrow()
+    same("map_elements over an empty row group", by_id(got, "t"), [None if a is None else user.tripled(a) for a in middle_a])
+    made = calls_made(calls)
+    assert made == [("tripled_logged", "-3"), ("tripled_logged", "4")], "map_elements over an empty row group called {}".format(made)
+
+    # lf.with_columns(pl.col("a").map_batches(minus_seven, return_dtype=pl.Int64, is_elementwise=True).alias("m"))
+    batches = col("a").map_batches(user.minus_seven_logged, return_dtype="int64", is_elementwise=True).alias("m")
+    got = lf.with_columns(batches).collect().to_arrow()
+    same("map_batches over an empty row group", by_id(got, "m"), user.minus_seven(pa.array(middle_a, pa.int64())).to_pylist())
+    lengths = batch_lengths("map_batches over an empty row group", calls_made(calls))
+    assert sum(lengths) == 3, "map_batches over an empty row group was called with {} rows in all, not 3".format(lengths)
+
+    # A filter that keeps no row of the middle group of GROUPS, and one that
+    # keeps no row at all.
+    groups = os.path.join(work, "groups.parquet")
+    with pq.ParquetWriter(groups, two) as w:
+        for ids, a in GROUPS:
+            w.write_table(pa.table({"id": pa.array(ids, pa.int64()), "a": pa.array(a, pa.int64())}, schema=two))
+    assert pq.ParquetFile(groups).metadata.num_row_groups == len(GROUPS)
+    kept = [(i, a) for ids, values in GROUPS for i, a in zip(ids, values) if a is not None and a < 100]
+    lf = kpl.scan_parquet(groups).filter(col("a") < 100)
+
+    # lf.filter(pl.col("a") < 100).with_columns(pl.col("a").map_elements(tripled, return_dtype=pl.Int64, skip_nulls=False).alias("t"))
+    elements = col("a").map_elements(user.tripled_logged, return_dtype="int64", skip_nulls=False).alias("t")
+    got = lf.with_columns(elements).collect().to_arrow()
+    same("map_elements after a filter that empties a group", keyed(got, "t"), [(i, user.tripled(a)) for i, a in kept])
+    made = calls_made(calls)
+    want = sorted(("tripled_logged", repr(a)) for _, a in kept)
+    assert made == want, "map_elements after a filter that empties a group called {}, not {}".format(made, want)
+
+    # lf.filter(pl.col("a") < 100).with_columns(pl.col("a").map_batches(minus_seven, return_dtype=pl.Int64, is_elementwise=True).alias("m"))
+    got = lf.with_columns(batches).collect().to_arrow()
+    same("map_batches after a filter that empties a group", keyed(got, "m"), [(i, a - 7) for i, a in kept])
+    lengths = batch_lengths("map_batches after a filter that empties a group", calls_made(calls))
+    assert sum(lengths) == len(kept), "map_batches after a filter that empties a group was called with {} rows in all, not {}".format(
+        lengths, len(kept)
+    )
+
+    # lf.filter(pl.col("a") > 10_000).with_columns(...("t"), ...("m")): no rows, and no call
+    got = (
+        kpl.scan_parquet(groups)
+        .filter(col("a") > 10_000)
+        .with_columns(
+            col("a").map_elements(user.tripled_logged, return_dtype="int64", skip_nulls=False).alias("t"),
+            col("a").map_batches(user.minus_seven_logged, return_dtype="int64", is_elementwise=True).alias("m"),
+        )
+        .collect()
+        .to_arrow()
+    )
+    no_rows("map_elements and map_batches after a filter that keeps no row", got, ["id", "a", "t", "m"])
+    made = calls_made(calls)
+    assert made == [], "a filter that keeps no row called {}".format(made)
+
+
 def main(argv):
     opts = parse(argv)
     for lib in opts["host_lib"]:
@@ -179,8 +394,9 @@ def main(argv):
     with tempfile.TemporaryDirectory(dir=os.getcwd()) as work:
         user_dir = os.path.join(work, "user")
         os.mkdir(user_dir)
+        calls = os.path.join(work, "calls.txt")
         with open(os.path.join(user_dir, USER_MODULE + ".py"), "w", encoding="utf-8") as f:
-            f.write(USER_SOURCE)
+            f.write(USER_SOURCE + "\n\nCALLS = {!r}\n".format(calls))
         sys.path.insert(0, user_dir)
         user = importlib.import_module(USER_MODULE)
 
@@ -266,6 +482,9 @@ def main(argv):
         )
         same("map_elements of nulls, skip_nulls=True", by_id(got, "skip"), [None, None, None])
         same("map_elements of nulls, skip_nulls=False", by_id(got, "call"), [-1000, -1000, -1000])
+
+        # Frames and batches of no rows.
+        zero_rows(kpl, pa, pq, work, user, calls)
 
         # A function that raises fails the run, naming itself and its row.
         try:

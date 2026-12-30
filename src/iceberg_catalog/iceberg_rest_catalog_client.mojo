@@ -47,6 +47,8 @@
 # Mojo 1.0.0.
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from json import (
     JsonValue,
     parse_json_value,
@@ -305,14 +307,17 @@ struct IcebergRestCatalog[T: IcebergRestTransport, P: CatalogCredentialProvider]
             String(self.host), self.port, path^, names^, values^, body^
         )
 
-    def _send(
-        mut self, request: IcebergRestRequest, what: String
+    def _send[RT: Runtime](
+        mut self,
+        mut reactor: Reactor[RT.Sink],
+        request: IcebergRestRequest,
+        what: String,
     ) raises -> IcebergRestResponse:
         """Send `request`; a transport error raises
         `ICEBERG_CATALOG_UNAVAILABLE` naming `what` (config, load and create
         change nothing in the catalog, so the caller may retry them)."""
         try:
-            return self._transport.send(request)
+            return self._transport.send[RT](reactor, request)
         except e:
             raise Error(
                 ICEBERG_CATALOG_UNAVAILABLE
@@ -326,7 +331,9 @@ struct IcebergRestCatalog[T: IcebergRestTransport, P: CatalogCredentialProvider]
     # GET /v1/config — fetch (once, cached) the catalog prefix + merged config.
     # -------------------------------------------------------------------------
 
-    def _ensure_config(mut self) raises:
+    def _ensure_config[RT: Runtime](
+        mut self, mut reactor: Reactor[RT.Sink]
+    ) raises:
         """Fetch GET /v1/config ONCE and cache it (module header). A no-op
         after the first success; a failure is not cached."""
         if self._config_fetched:
@@ -335,7 +342,7 @@ struct IcebergRestCatalog[T: IcebergRestTransport, P: CatalogCredentialProvider]
         if self._warehouse.byte_length() > 0:
             path += String("?warehouse=") + _percent_encode(self._warehouse)
         var req = self._build_request(path^)
-        var resp = self._send(req, String("GET /v1/config"))
+        var resp = self._send[RT](reactor, req, String("GET /v1/config"))
         if resp.status != 200:
             raise Error(
                 rest_error_message(
@@ -385,16 +392,20 @@ struct IcebergRestCatalog[T: IcebergRestTransport, P: CatalogCredentialProvider]
         after the first request."""
         return String(self._prefix)
 
-    def supports_idempotency(mut self) raises -> Bool:
+    def supports_idempotency[RT: Runtime](
+        mut self, mut reactor: Reactor[RT.Sink]
+    ) raises -> Bool:
         """True iff the config advertised `idempotency-key-lifetime`: the
         server honours `Idempotency-Key`. Fetches the config if needed."""
-        self._ensure_config()
+        self._ensure_config[RT](reactor)
         return self._idempotency
 
-    def require_endpoint(mut self, endpoint: String) raises:
+    def require_endpoint[RT: Runtime](
+        mut self, mut reactor: Reactor[RT.Sink], endpoint: String
+    ) raises:
         """Raise `ICEBERG_CATALOG_ENDPOINT_UNSUPPORTED` when the config listed
         `endpoints` without `endpoint`. Fetches the config if needed."""
-        self._ensure_config()
+        self._ensure_config[RT](reactor)
         if not self._endpoints_listed:
             return
         for i in range(len(self._endpoints)):
@@ -411,35 +422,46 @@ struct IcebergRestCatalog[T: IcebergRestTransport, P: CatalogCredentialProvider]
     # GET .../tables/{table} — loadTable.
     # -------------------------------------------------------------------------
 
-    def load_table(
-        mut self, namespace: String, table: String
+    def load_table[RT: Runtime](
+        mut self,
+        mut reactor: Reactor[RT.Sink],
+        namespace: String,
+        table: String,
     ) raises -> ResolvedTable:
         """Resolve `namespace.table` -> its ResolvedTable (metadata-location +
         the metadata as JSON text + per-table config). RAISES with a token on
         any non-200 status, a malformed body, or a MISSING/empty
         metadata-location (never a silent empty string)."""
-        var body = self._load_body(namespace, table)
+        var body = self._load_body[RT](reactor, namespace, table)
         return _parse_load_table_response(body, namespace, table)
 
-    def load_table_metadata(
-        mut self, namespace: String, table: String
+    def load_table_metadata[RT: Runtime](
+        mut self,
+        mut reactor: Reactor[RT.Sink],
+        namespace: String,
+        table: String,
     ) raises -> LoadedTable:
         """The loadTable result, with the metadata parsed into a `TableMetadata`.
 
         Raises
         as `load_table` does, and `ICEBERG_CATALOG_RESPONSE_INVALID` when the
         response has no `metadata` object."""
-        var body = self._load_body(namespace, table)
+        var body = self._load_body[RT](reactor, namespace, table)
         var what = String("loadTable '") + _table_key(namespace, table) + "'"
         var t = _parse_loaded_table(body, what, True)
         return t^
 
-    def _load_body(mut self, namespace: String, table: String) raises -> String:
-        self.require_endpoint(ENDPOINT_LOAD_TABLE)
-        var path = self._table_path(namespace, table)
+    def _load_body[RT: Runtime](
+        mut self,
+        mut reactor: Reactor[RT.Sink],
+        namespace: String,
+        table: String,
+    ) raises -> String:
+        self.require_endpoint[RT](reactor, ENDPOINT_LOAD_TABLE)
+        var path = self._table_path[RT](reactor, namespace, table)
         var req = self._build_request(path^)
         var what = String("loadTable '") + _table_key(namespace, table) + "'"
-        var resp = self._send(req, what)
+        var resp = self._send[RT](reactor, req, what)
         if resp.status != 200:
             raise Error(
                 rest_error_message(
@@ -455,21 +477,26 @@ struct IcebergRestCatalog[T: IcebergRestTransport, P: CatalogCredentialProvider]
     # POST .../tables — createTable.
     # -------------------------------------------------------------------------
 
-    def create_table(
-        mut self, namespace: String, request: CreateTableRequest
+    def create_table[RT: Runtime](
+        mut self,
+        mut reactor: Reactor[RT.Sink],
+        namespace: String,
+        request: CreateTableRequest,
     ) raises -> LoadedTable:
         """POST a createTable. A staged create (`request.stage_create`)
         returns the table's initial metadata with an empty
         `metadata_location` and creates nothing; a direct create returns the
         created table. A 409 raises `ICEBERG_TABLE_ALREADY_EXISTS`; any other
         non-200 raises with its status's token."""
-        self.require_endpoint(ENDPOINT_CREATE_TABLE)
-        var path = self._namespace_path(namespace) + String("/tables")
+        self.require_endpoint[RT](reactor, ENDPOINT_CREATE_TABLE)
+        var path = self._namespace_path[RT](reactor, namespace) + String(
+            "/tables"
+        )
         var req = self._build_post(path^, request.body(), String(""))
         var what = (
             String("createTable '") + _table_key(namespace, request.name) + "'"
         )
-        var resp = self._send(req, what)
+        var resp = self._send[RT](reactor, req, what)
         if resp.status == 409:
             raise Error(
                 with_error_model(
@@ -488,8 +515,9 @@ struct IcebergRestCatalog[T: IcebergRestTransport, P: CatalogCredentialProvider]
     # POST .../tables/{table} — commitTable.
     # -------------------------------------------------------------------------
 
-    def commit_table(
+    def commit_table[RT: Runtime](
         mut self,
+        mut reactor: Reactor[RT.Sink],
         namespace: String,
         table: String,
         body: String,
@@ -503,13 +531,13 @@ struct IcebergRestCatalog[T: IcebergRestTransport, P: CatalogCredentialProvider]
         whose body cannot be read is `COMMIT_UNKNOWN`: the commit may have
         applied. Raises only before sending: an endpoint the catalog does not
         list, or a credential provider that fails."""
-        self.require_endpoint(ENDPOINT_COMMIT_TABLE)
-        var path = self._table_path(namespace, table)
+        self.require_endpoint[RT](reactor, ENDPOINT_COMMIT_TABLE)
+        var path = self._table_path[RT](reactor, namespace, table)
         var req = self._build_post(path^, String(body), idempotency_key)
         var what = String("commitTable '") + _table_key(namespace, table) + "'"
         var resp: IcebergRestResponse
         try:
-            resp = self._transport.send(req)
+            resp = self._transport.send[RT](reactor, req)
         except e:
             return CommitResponse(
                 COMMIT_UNKNOWN,
@@ -545,23 +573,30 @@ struct IcebergRestCatalog[T: IcebergRestTransport, P: CatalogCredentialProvider]
     # paths.
     # -------------------------------------------------------------------------
 
-    def _namespace_path(mut self, namespace: String) raises -> String:
+    def _namespace_path[RT: Runtime](
+        mut self, mut reactor: Reactor[RT.Sink], namespace: String
+    ) raises -> String:
         """`/v1/{prefix}/namespaces/{ns}` (the `{prefix}` segment omitted for
         an empty prefix). The prefix keeps its `/` as a path separator, as the
         Iceberg Java client's ResourcePaths does; each `/`-separated piece of
         it, and the namespace, are percent-encoded."""
-        self._ensure_config()
+        self._ensure_config[RT](reactor)
         var p = String(ICEBERG_REST_API_ROOT)
         if self._prefix.byte_length() > 0:
             p += String("/") + _percent_encode_prefix(self._prefix)
         p += String("/namespaces/") + _percent_encode(namespace)
         return p^
 
-    def _table_path(mut self, namespace: String, table: String) raises -> String:
+    def _table_path[RT: Runtime](
+        mut self,
+        mut reactor: Reactor[RT.Sink],
+        namespace: String,
+        table: String,
+    ) raises -> String:
         """`/v1/{prefix}/namespaces/{ns}/tables/{tbl}`, each part
         percent-encoded as one segment."""
         return (
-            self._namespace_path(namespace)
+            self._namespace_path[RT](reactor, namespace)
             + String("/tables/")
             + _percent_encode(table)
         )

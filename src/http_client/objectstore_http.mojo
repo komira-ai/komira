@@ -290,7 +290,7 @@ struct HttpClientObjectStoreHttp[C: Connector](
         """Issue a HEAD request, return ObjectMetadata extracted from
         response headers."""
         var headers = HeaderMap()
-        var req = build_head_request(url^, headers^)
+        var req = build_head_request(url^, headers^, self._client.config())
         var resp = self._client.send_buffered[RT, EmptyBody](req^, reactor)
         return ObjectMetadata.from_response(Int(resp.status), resp.headers)
 
@@ -312,7 +312,7 @@ struct HttpClientObjectStoreHttp[C: Connector](
             range_value = range_value + String(Int(end))
         var hdrs = HeaderMap()
         hdrs.append(String("Range"), range_value^)
-        var req = build_get_request(url^, hdrs^)
+        var req = build_get_request(url^, hdrs^, self._client.config())
         var resp = self._client.send_buffered[RT, EmptyBody](req^, reactor)
         return resp^
 

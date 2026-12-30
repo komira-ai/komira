@@ -3,8 +3,9 @@
 # internals can run
 # =============================================================================
 #
-# Covers: cases of other test_run_sql_* files run through the engine's run_sql
-# (sdk_exec, compiled here). Most are here because libkomira's plan decoder
+# Covers: cases of other test_run_sql_* files run through `run_sql` of sql_run
+# (which binds the SQL against its own catalog and runs the plan with sdk_exec's
+# run_plan_with, compiled here). Most are here because libkomira's plan decoder
 # (plan_wire) refuses their plans: an in-memory scan is refused, a NULL literal
 # in arithmetic is refused (PLAN_WIRE_INCOMPARABLE_LITERAL), and last_day over
 # make_date nests deeper than the decoder allows (PLAN_WIRE_TOO_DEEP). The
@@ -95,11 +96,9 @@ from plan_ir.logical_plan import LogicalPlan
 from runtime_paths import data_path, read_data, test_tmpdir
 from scan_source.in_memory_source import InMemorySource
 from scan_source.source_variant import SourceVariant
-from sdk_exec.engine_catalog import register_parquet
-from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_execute import run_lowered_plan
 from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import STEP_EXECUTE, run_sql
+from sql_run.sql_run import SqlEngine, STEP_EXECUTE, register_parquet, run_sql
 
 
 # =============================================================================
@@ -107,11 +106,11 @@ from sdk_exec.engine_sql import STEP_EXECUTE, run_sql
 # =============================================================================
 
 
-def _new_context() raises -> EngineContext:
-    return EngineContext(EngineOptions(worker_count=2))
+def _new_context() raises -> SqlEngine:
+    return SqlEngine(EngineOptions(worker_count=2))
 
 
-def _run(mut ctx: EngineContext, sql: String) raises -> RecordBatch:
+def _run(mut ctx: SqlEngine, sql: String) raises -> RecordBatch:
     var out = run_sql(ctx, sql)
     if out.refusal:
         assert_true(
@@ -242,14 +241,14 @@ def test_the_context_runs_on_after_from_less_queries() raises:
     _expect_int32(_run(ctx, "select 2 as n"), 0, "n", 2)
 
 
-def _run_scan(mut ctx: EngineContext, var src: InMemorySource) raises -> RecordBatch:
+def _run_scan(mut ctx: SqlEngine, var src: InMemorySource) raises -> RecordBatch:
     var schema = src.schema()
     var plan = LogicalPlan.scan_from_source(SourceVariant(src^), schema^)
     var inputs = LoweringInputs()
     inputs.add_scan()
-    var lowered = lower(plan, ctx.host_profile, inputs)
+    var lowered = lower(plan, ctx.engine.host_profile, inputs)
     assert_equal(len(lowered.params.batches), 1)
-    return run_lowered_plan(ctx, lowered^)
+    return run_lowered_plan(ctx.engine, lowered^)
 
 
 def test_a_multi_batch_in_memory_scan_is_read_whole() raises:
@@ -284,8 +283,8 @@ def test_an_empty_in_memory_scan_gives_no_rows() raises:
 # =============================================================================
 
 
-def _make_date_context(workers: Int) raises -> EngineContext:
-    var ctx = EngineContext(EngineOptions(worker_count=workers))
+def _make_date_context(workers: Int) raises -> SqlEngine:
+    var ctx = SqlEngine(EngineOptions(worker_count=workers))
     register_parquet(ctx, "t", data_path("make_date/scalar_fn_t.parquet"))
     return ctx^
 
@@ -391,7 +390,7 @@ def test_make_date_staged_cases_that_stay_equal_duckdb_on_three_workers() raises
     _run_staying_make_date_cases(3)
 
 
-def _refusal(mut ctx: EngineContext, sql: String, step: String) raises -> String:
+def _refusal(mut ctx: SqlEngine, sql: String, step: String) raises -> String:
     """The reason `sql` is refused at `step`; fails when it is answered or
     refused at another step."""
     var out = run_sql(ctx, sql)
@@ -401,7 +400,7 @@ def _refusal(mut ctx: EngineContext, sql: String, step: String) raises -> String
     return out.refusal.value().reason
 
 
-def _execute_refusal(mut ctx: EngineContext, call: String, guard: String) raises:
+def _execute_refusal(mut ctx: SqlEngine, call: String, guard: String) raises:
     var reason = _refusal(ctx, "SELECT " + call + " FROM t", String(STEP_EXECUTE))
     assert_true(guard in reason, call + ": " + reason)
 
@@ -538,7 +537,7 @@ def _check(
         query = _set_ops_with_paths(query)
     else:
         query = _subquery_with_paths(query)
-    var ctx = EngineContext(EngineOptions(worker_count=workers))
+    var ctx = SqlEngine(EngineOptions(worker_count=workers))
     var out = run_sql(ctx, query)
     if out.refusal:
         problems.append(

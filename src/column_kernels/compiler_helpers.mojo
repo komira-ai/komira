@@ -1184,6 +1184,26 @@ def project_batch_by_names_arm(
     return builder.build(schema^)
 
 
+def _empty_offsets(at: ArrowType) -> Optional[OwnedAlignedBuffer]:
+    """The offsets buffer of a column of no rows of type `at`: the single 0
+    offset of a STRING or BINARY column (Int32) and of a LARGE_STRING or
+    LARGE_BINARY column (Int64), which every reader of the column needs; None
+    for any other type."""
+    if at == ArrowType.STRING or at == ArrowType.BINARY:
+        comptime int32_size = size_of[Int32]()
+        var offsets_buf = OwnedAlignedBuffer(int32_size)
+        offsets_buf.set_typed[Int32](0, Int32(0))
+        offsets_buf.set_length(Int64(int32_size))
+        return Optional(offsets_buf^)
+    if at == ArrowType.LARGE_STRING or at == ArrowType.LARGE_BINARY:
+        comptime int64_size = size_of[Int64]()
+        var offsets_buf = OwnedAlignedBuffer(int64_size)
+        offsets_buf.set_typed[Int64](0, Int64(0))
+        offsets_buf.set_length(Int64(int64_size))
+        return Optional(offsets_buf^)
+    return None
+
+
 def empty_batch_like(batch: RecordBatch) raises -> RecordBatch:
     """Create an empty RecordBatch with the same schema as the input."""
     var builder = RecordBatchBuilder()
@@ -1196,21 +1216,10 @@ def empty_batch_like(batch: RecordBatch) raises -> RecordBatch:
         data_buf.set_length(0)
 
 
-        var offsets = Optional[OwnedAlignedBuffer](None)
-        if at == ArrowType.STRING or at == ArrowType.BINARY:
-            # Empty string / binary column needs a valid offsets buffer
-            # with a single 0 entry. STRING and BINARY share layout.
-            comptime int32_size = size_of[Int32]()
-            var offsets_buf = OwnedAlignedBuffer(int32_size)
-            offsets_buf.set_typed[Int32](0, Int32(0))
-            offsets_buf.set_length(Int64(int32_size))
-
-            offsets = offsets_buf^
-
         var col2 = Column[HeapRegion](
             arrow_type=at,
             data=data_buf^,
-            offsets=offsets^,
+            offsets=_empty_offsets(at),
             validity=Optional[Bitmap[HeapRegion]](None),
             length=0,
             null_count=0,
@@ -1231,7 +1240,8 @@ def empty_batch_like_schema(schema: Schema) raises -> RecordBatch:
     """Create an empty RecordBatch from a schema (0 rows).
 
     Creates properly typed 0-length columns for each field in the schema.
-    String / binary columns get a valid single-element offsets buffer.
+    String / binary columns, large or not, get a valid single-element offsets
+    buffer (`_empty_offsets`).
     """
     var builder = RecordBatchBuilder()
     var sb = SchemaBuilder()
@@ -1244,19 +1254,10 @@ def empty_batch_like_schema(schema: Schema) raises -> RecordBatch:
         data_buf.set_length(0)
 
 
-        var offsets = Optional[OwnedAlignedBuffer](None)
-        if at == ArrowType.STRING or at == ArrowType.BINARY:
-            comptime int32_size = size_of[Int32]()
-            var offsets_buf = OwnedAlignedBuffer(int32_size)
-            offsets_buf.set_typed[Int32](0, Int32(0))
-            offsets_buf.set_length(Int64(int32_size))
-
-            offsets = offsets_buf^
-
         var col2 = Column[HeapRegion](
             arrow_type=at,
             data=data_buf^,
-            offsets=offsets^,
+            offsets=_empty_offsets(at),
             validity=Optional[Bitmap[HeapRegion]](None),
             length=0,
             null_count=0,
