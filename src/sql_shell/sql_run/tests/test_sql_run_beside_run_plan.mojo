@@ -45,6 +45,8 @@ from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
 from arrow.schema import Field, RecordBatch, RecordBatchBuilder, SchemaBuilder
 from arrow.write_target import WCOMP_GZIP, WFMT_CSV, WriteTarget
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from iceberg_catalog import StorageBasedCatalog
 from komira_sql_conformance.function_coverage import (
     answer_outcome,
@@ -270,8 +272,8 @@ def test_an_iceberg_table_has_its_schema_and_no_rows() raises:
     catalog.register("db", "bare", dir + "/metadata/v1.metadata.json")
     catalog.register("db", "uri", "file://" + dir + "/metadata/v1.metadata.json")
     var authoring = SqlEngine(_options())
-    register_iceberg_table(authoring, "Orders", catalog, "db", "bare")
-    register_iceberg_table(authoring, "orders_uri", catalog, "db", "uri")
+    _register_iceberg(authoring, "Orders", catalog, "db", "bare")
+    _register_iceberg(authoring, "orders_uri", catalog, "db", "uri")
     assert_true(authoring.catalog.has("orders"))
     assert_equal(len(authoring.engine.tables), 0)
     var fresh = EngineContext(_options())
@@ -302,11 +304,30 @@ def test_an_iceberg_table_has_its_schema_and_no_rows() raises:
     _expect_orders_schema(scanned)
 
 
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _register_iceberg(
+    mut sql: SqlEngine,
+    name: String,
+    mut catalog: StorageBasedCatalog,
+    namespace: String,
+    table: String,
+    allow_moved_paths: Bool = False,
+) raises:
+    """`register_iceberg_table` on the reactor of a runtime of the call."""
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    register_iceberg_table[_RT, StorageBasedCatalog](
+        sql, name, catalog, reactor, namespace, table, allow_moved_paths
+    )
+
+
 def _registration_error(
     mut ctx: SqlEngine, mut catalog: StorageBasedCatalog, table: String
 ) raises -> String:
     try:
-        register_iceberg_table(ctx, table, catalog, "db", table)
+        _register_iceberg(ctx, table, catalog, "db", table)
     except e:
         return String(e)
     assert_true(False, "registration of " + table + " was accepted")
@@ -322,8 +343,8 @@ def test_iceberg_registration_refusals_register_nothing() raises:
     )
     catalog.register("db", "host", "file://example/db/host/v1.metadata.json")
     var ctx = SqlEngine(_options())
-    register_iceberg_table(ctx, "plain", catalog, "db", "t")
-    register_iceberg_table(ctx, "moved", catalog, "db", "t", True)
+    _register_iceberg(ctx, "plain", catalog, "db", "t")
+    _register_iceberg(ctx, "moved", catalog, "db", "t", True)
     assert_false(
         ctx.catalog.table_of("plain").source.binding_ref().params.get_bool(
             String("allow_moved_paths")
