@@ -3,9 +3,10 @@
 //! message: a coverage run's data clashing with a source or under the library's import name;
 //! coverage_tests naming a test that does not depend on the library, has
 //! args, a generated main or no coverage build; a test with a source's path;
-//! an enforced shared-library gate; and a branch run's test_env setting
-//! LLVM_PROFILE_FILE. Catches the import-name check, the no-args check and the
-//! LLVM_PROFILE_FILE `fail()` deleted.
+//! an enforced shared-library gate; a branch run's test_env setting
+//! LLVM_PROFILE_FILE; and coverage_at_test_level on a library whose tests load
+//! no shared library. Catches the import-name check, the no-args check, the
+//! LLVM_PROFILE_FILE `fail()` and the coverage_at_test_level `fail()` deleted.
 const std = @import("std");
 const lib = @import("lib/lib.zig");
 
@@ -49,6 +50,11 @@ const ROWS = [_]lib.Row{
         .name = "coverage_shared_lib_enforce",
         .target = "tests//negative/coverage:covso_enforce",
         .text = "tests//negative/coverage:covso_enforce: a mojo_shared_lib's coverage gate is reported, never enforced (COVERAGE_SHARED_LIB_MODE, tools/build/coverage/policy.bzl): mode `enforce` is refused",
+    },
+    .{
+        .name = "coverage_test_level_no_load",
+        .target = "tests//negative/coverage:levelnoload",
+        .text = "tests//negative/coverage:levelnoload: `coverage_at_test_level` is for a library whose tests load a shared library of this build (`lib_dirs`, its own or one its `deps` or `test_deps` carry), which measures what they run in it; this one loads none, so its coverage binaries measure its own sources and are built at -O0",
     },
     .{
         .name = "coverage_branch_test_env",
