@@ -9,7 +9,7 @@ const std = @import("std");
 const rc = @import("runtime_choice_lint.zig");
 const testing = std.testing;
 
-const known_name = "tools/build/lint/runtime_choice_known.tsv";
+const known_name = "tests/runtime_choice_known.tsv";
 
 /// The packages not read in every scenario, as the root BUCK passes them.
 const not_read = [_][]const u8{ "async_rt", "engine_runtime" };
