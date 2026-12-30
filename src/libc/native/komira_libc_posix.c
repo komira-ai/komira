@@ -90,6 +90,37 @@ long long komira_pwrite(int fd, const void *buf, unsigned long count,
     return (long long)pwrite(fd, buf, (size_t)count, (off_t)offset);
 }
 
+// write(2), pwrite(2) and writev(2) for the calls of libc that raise a
+// SysError (fd_write_all.mojo, posix_io.mojo): the count written, or -errno
+// read right after the call. A call a signal interrupted before it wrote
+// anything (EINTR) is made again, as the other calls of those modules are.
+// The three above stay as they are for the callers that read errno
+// themselves (log_write.mojo).
+long long komira_libc_write(int fd, const void *buf, unsigned long count) {
+    for (;;) {
+        ssize_t n = write(fd, buf, (size_t)count);
+        if (n >= 0) return (long long)n;
+        if (errno != EINTR) return -(long long)errno;
+    }
+}
+
+long long komira_libc_pwrite(int fd, const void *buf, unsigned long count,
+                             long long offset) {
+    for (;;) {
+        ssize_t n = pwrite(fd, buf, (size_t)count, (off_t)offset);
+        if (n >= 0) return (long long)n;
+        if (errno != EINTR) return -(long long)errno;
+    }
+}
+
+long long komira_libc_writev(int fd, const struct iovec *iov, int iovcnt) {
+    for (;;) {
+        ssize_t n = writev(fd, iov, iovcnt);
+        if (n >= 0) return (long long)n;
+        if (errno != EINTR) return -(long long)errno;
+    }
+}
+
 int komira_ftruncate(int fd, long long length) {
     return ftruncate(fd, (off_t)length);
 }

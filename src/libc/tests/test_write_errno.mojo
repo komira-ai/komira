@@ -123,6 +123,9 @@ def test_errno_maps_enospc_and_edquot_from_the_platform_number() raises:
 def test_write_all_fd_to_a_full_device_raises_enospc() raises:
     var full = openat(at_cwd(), _FULL, OpenFlags.WRITE_ONLY)
     var e = _write_all_error(full.raw(), "data", "full")
+    # Keeps `full` open until the write has been made: it closes its
+    # descriptor when dropped, which is right after its last use.
+    _ = full^
     assert_true(e.errno == Errno.ENOSPC)
     assert_equal(Int(e.code), 28)
     assert_equal(
@@ -236,7 +239,9 @@ def test_pwrite_at_refuses_a_negative_offset_with_einval() raises:
     )
 
 
-comptime _FULL_SKIP = "macOS has no /dev/full, the device whose writes fail with ENOSPC"
+comptime _FULL_SKIP = (
+    "macOS has no /dev/full, the device whose writes fail with ENOSPC"
+)
 
 
 def main() raises:
@@ -255,12 +260,24 @@ def main() raises:
         suite.test[test_write_bytes_to_a_full_device_raises_enospc]()
         suite.test[test_writev_addr_len_to_a_full_device_raises_enospc]()
     else:
-        print("SKIP test_pwrite_at_to_a_full_device_raises_enospc: " + _FULL_SKIP)
+        print(
+            "SKIP test_pwrite_at_to_a_full_device_raises_enospc: "
+            + _FULL_SKIP
+        )
         suite.skip[test_pwrite_at_to_a_full_device_raises_enospc]()
-        print("SKIP test_write_all_fd_to_a_full_device_raises_enospc: " + _FULL_SKIP)
+        print(
+            "SKIP test_write_all_fd_to_a_full_device_raises_enospc: "
+            + _FULL_SKIP
+        )
         suite.skip[test_write_all_fd_to_a_full_device_raises_enospc]()
-        print("SKIP test_write_bytes_to_a_full_device_raises_enospc: " + _FULL_SKIP)
+        print(
+            "SKIP test_write_bytes_to_a_full_device_raises_enospc: "
+            + _FULL_SKIP
+        )
         suite.skip[test_write_bytes_to_a_full_device_raises_enospc]()
-        print("SKIP test_writev_addr_len_to_a_full_device_raises_enospc: " + _FULL_SKIP)
+        print(
+            "SKIP test_writev_addr_len_to_a_full_device_raises_enospc: "
+            + _FULL_SKIP
+        )
         suite.skip[test_writev_addr_len_to_a_full_device_raises_enospc]()
     suite^.run()

@@ -21,10 +21,20 @@
 #   * `open_truncate(path)` — opens `path` with `O_WRONLY|O_CREAT|O_TRUNC`,
 #     mode 0644 (matches `FileHandle(path, "w")` semantics).
 #   * `write_bytes(span)` — single `write(2)` call. Loops on short writes.
+#   * `pwrite_at(offset, span)` — `pwrite(2)` at a file offset. Loops on short
+#     writes.
 #   * `writev_spans(views)` — single `writev(2)` syscall to gather N
 #     disjoint borrowed views. Caller MUST keep `views` alive across
 #     the call.
 #   * `close()` — explicit close (idempotent). Also called from `__deinit__`.
+#
+# The three writes raise a `SysError` (`libc.sys_error`) carrying the errno of
+# the failed call, so a caller tells a full disk (ENOSPC) or quota (EDQUOT)
+# from any other failure. A closed handle is EBADF and a bad argument EINVAL,
+# both refused before any call; a write that makes no progress and sets no
+# errno (a return of 0, a short writev) is EIO. They call `komira_libc_write`,
+# `komira_libc_pwrite` and `komira_libc_writev`, C shims that return the count
+# written or -errno.
 #
 # # Encapsulation
 #
@@ -54,6 +64,8 @@
 from std.ffi import external_call
 from std.memory import UnsafePointer
 from std.sys.info import CompilationTarget
+
+from libc.sys_error import SysError, _ebadf, _eio, _einval
 
 
 # =============================================================================
@@ -309,7 +321,7 @@ struct RawWriteFd(Movable):
         `komira_lseek_end` C shim (NOT a raw `external_call["lseek"]`):
         a raw lseek binding collides with the stdlib's own reserved
         `lseek` FFI declaration under archive lowering (the same reason as
-        komira_pwrite / komira_fsync). The shim is
+        komira_libc_pwrite / komira_fsync). The shim is
         `long long komira_lseek_end(int fd)` wrapping `lseek(fd, 0, SEEK_END)`.
         """
         if Int(self._fd) < 0:
@@ -364,7 +376,7 @@ struct RawWriteFd(Movable):
                 "RawWriteFd.fsync: fsync(2) failed (rc=" + String(Int(rc)) + ")"
             )
 
-    def write_bytes(mut self, bytes: Span[UInt8, _]) raises:
+    def write_bytes(mut self, bytes: Span[UInt8, _]) raises SysError:
         """Write `bytes` to the fd via `write(2)`. Loops on short writes
         until all bytes land.
 
@@ -372,39 +384,43 @@ struct RawWriteFd(Movable):
         occur on signal-interrupted FDs, pipes, sockets) are retried;
         for a regular file this should always complete in one call.
 
-        Raises if `write(2)` returns negative (errno not surfaced).
+        Raises a `SysError`: EBADF if the fd is closed, the errno of
+        `write(2)` when it fails, and EIO when it returns 0.
         """
         if Int(self._fd) < 0:
-            raise Error("RawWriteFd.write_bytes: fd is closed")
+            raise SysError("RawWriteFd.write_bytes: fd is closed", _ebadf())
         var n = len(bytes)
         if n == 0:
             return
         var off = 0
-        # `komira_write_bytes` is a fixed-arity shim around write(2)
-        # to sidestep the stdlib's "write" name collision.
+        # `komira_libc_write` is a fixed-arity shim around write(2)
+        # to sidestep the stdlib's "write" name collision; it returns the
+        # count written or -errno.
         # SAFETY: `bytes.unsafe_ptr()` is borrowed from the caller's span, whose
         # origin pins it alive across each synchronous syscall; it does not escape.
         var base = bytes.unsafe_ptr()
         while off < n:
             var remaining = n - off
-            var rc = external_call["komira_write_bytes", Int](
+            var rc = external_call["komira_libc_write", Int](
                 self._fd, base + off, UInt64(remaining)
             )
             if rc < 0:
-                raise Error(
+                raise SysError(
                     "RawWriteFd.write_bytes: write(2) failed at off="
-                    + String(off) + " (rc=" + String(rc) + ")"
+                    + String(off) + " (rc=-1)",
+                    Int32(-rc),
                 )
             if rc == 0:
-                raise Error(
+                raise SysError(
                     "RawWriteFd.write_bytes: write(2) returned 0 with "
-                    + String(remaining) + " bytes remaining"
+                    + String(remaining) + " bytes remaining",
+                    _eio(),
                 )
             off += Int(rc)
 
     def pwrite_at(
         self, offset: Int, bytes: Span[UInt8, _]
-    ) raises:
+    ) raises SysError:
         """Positional write — write `bytes` at file offset `offset` via
         `pwrite(2)`. Does NOT advance the kernel file-offset pointer
         (per POSIX), which is what makes pwrite safe to issue from
@@ -420,11 +436,13 @@ struct RawWriteFd(Movable):
             offset: Starting byte offset in the file. Must be >= 0.
             bytes:  Bytes to write.
 
-        Raises:
-          * Error if fd is closed.
-          * Error if `pwrite(2)` returns negative.
-          * Error if `pwrite(2)` returns 0 with bytes remaining
-            (unexpected, indicates EOF / disk full / signal).
+        Raises a `SysError`:
+          * EBADF if fd is closed.
+          * EINVAL if `offset` is negative.
+          * The errno of `pwrite(2)` when it fails (ENOSPC for a full
+            disk, EDQUOT for a full quota).
+          * EIO if `pwrite(2)` returns 0 with bytes remaining
+            (unexpected; it sets no errno).
 
         Concurrency contract:
             Multiple threads MAY call `pwrite_at` concurrently on the
@@ -445,39 +463,43 @@ struct RawWriteFd(Movable):
         function body (see SAFETY note below).
         """
         if Int(self._fd) < 0:
-            raise Error("RawWriteFd.pwrite_at: fd is closed")
+            raise SysError("RawWriteFd.pwrite_at: fd is closed", _ebadf())
         if offset < 0:
-            raise Error(
-                "RawWriteFd.pwrite_at: negative offset (" + String(offset) + ")"
+            raise SysError(
+                "RawWriteFd.pwrite_at: negative offset (" + String(offset) + ")",
+                _einval(),
             )
         var n = len(bytes)
         if n == 0:
             return
-        # `komira_pwrite` is a fixed-arity shim around pwrite(2) to
-        # sidestep the stdlib's "pwrite" name collision.
+        # `komira_libc_pwrite` is a fixed-arity shim around pwrite(2) to
+        # sidestep the stdlib's "pwrite" name collision; it returns the count
+        # written or -errno.
         # SAFETY: `bytes.unsafe_ptr()` is borrowed from the caller's span, whose
         # origin pins it alive across each synchronous syscall; it does not escape.
         var base = bytes.unsafe_ptr()
         var written = 0
         while written < n:
             var remaining = n - written
-            var rc = external_call["komira_pwrite", Int](
+            var rc = external_call["komira_libc_pwrite", Int](
                 self._fd,
                 base + written,
                 UInt64(remaining),
                 Int64(offset + written),
             )
             if rc < 0:
-                raise Error(
+                raise SysError(
                     "RawWriteFd.pwrite_at: pwrite(2) failed at offset="
                     + String(offset + written)
-                    + " (rc=" + String(rc) + ")"
+                    + " (rc=-1)",
+                    Int32(-rc),
                 )
             if rc == 0:
-                raise Error(
+                raise SysError(
                     "RawWriteFd.pwrite_at: pwrite(2) returned 0 with "
                     + String(remaining) + " bytes remaining at offset="
-                    + String(offset + written)
+                    + String(offset + written),
+                    _eio(),
                 )
             written += Int(rc)
 
@@ -525,7 +547,7 @@ struct RawWriteFd(Movable):
 
     def writev_addr_len(
         mut self, addrs: Span[Int, _], lens: Span[Int, _]
-    ) raises -> Int:
+    ) raises SysError -> Int:
         """Gather-write up to IOV_MAX parallel (addr, len) pairs via
         ONE `writev(2)` syscall.
 
@@ -555,31 +577,36 @@ struct RawWriteFd(Movable):
         call (its own stack frame guarantees that for the streaming
         sink use case).
 
-        Raises:
-          * Error if `_fd` is closed.
-          * Error if `len(addrs) != len(lens)`.
-          * Error if `len(addrs) > IOV_MAX` (caller MUST batch).
-          * Error if `writev(2)` returns negative.
-          * Error on short-write (writev may return short on partial
+        Raises a `SysError`:
+          * EBADF if `_fd` is closed.
+          * EINVAL if `len(addrs) != len(lens)`.
+          * EINVAL if `len(addrs) > IOV_MAX` (caller MUST batch).
+          * The errno of `writev(2)` when it fails (ENOSPC for a full
+            disk, EDQUOT for a full quota).
+          * EIO on short-write (writev may return short on partial
             iovec drain; for regular files this should never happen,
             but we surface it as an error rather than silently dropping
             bytes).
         """
         if Int(self._fd) < 0:
-            raise Error("RawWriteFd.writev_addr_len: fd is closed")
+            raise SysError(
+                "RawWriteFd.writev_addr_len: fd is closed", _ebadf()
+            )
         var n_iovs = len(addrs)
         if n_iovs != len(lens):
-            raise Error(
+            raise SysError(
                 "RawWriteFd.writev_addr_len: addrs.len="
                 + String(n_iovs) + " != lens.len="
-                + String(len(lens))
+                + String(len(lens)),
+                _einval(),
             )
         if n_iovs == 0:
             return 0
         if n_iovs > IOV_MAX:
-            raise Error(
+            raise SysError(
                 "RawWriteFd.writev_addr_len: " + String(n_iovs)
-                + " iovecs exceeds IOV_MAX=" + String(IOV_MAX)
+                + " iovecs exceeds IOV_MAX=" + String(IOV_MAX),
+                _einval(),
             )
         # Build the iovec array on the stack. Each iovec = 16 bytes
         # (8-byte pointer + 8-byte length on 64-bit POSIX).
@@ -610,27 +637,31 @@ struct RawWriteFd(Movable):
         # frame, source buffers are pinned alive by the caller's
         # contract (it holds whatever owns the addresses in `addrs`
         # alive in its enclosing scope across the call).
-        # `komira_writev_iov` is a fixed-arity shim around writev(2)
+        # `komira_libc_writev` is a fixed-arity shim around writev(2)
         # to sidestep any stdlib "writev" name collision and to give
-        # uniform `long long` return on both platforms.
-        var rc = external_call["komira_writev_iov", Int](
+        # uniform `long long` return on both platforms: the count written
+        # or -errno.
+        var rc = external_call["komira_libc_writev", Int](
             self._fd, iov_base, Int32(n_iovs)
         )
         if rc < 0:
-            raise Error(
-                "RawWriteFd.writev_addr_len: writev(2) failed (rc="
-                + String(rc) + ", n_iovs=" + String(n_iovs)
-                + ", total_bytes=" + String(total_bytes) + ")"
+            raise SysError(
+                "RawWriteFd.writev_addr_len: writev(2) failed (rc=-1"
+                + ", n_iovs=" + String(n_iovs)
+                + ", total_bytes=" + String(total_bytes) + ")",
+                Int32(-rc),
             )
         if Int(rc) != total_bytes:
             # Short writev. For a regular file this should never
             # happen; the kernel's writev never short-writes on a
             # local file unless the disk is full. Surface as error
-            # rather than silently dropping bytes.
-            raise Error(
+            # (EIO: a short count sets no errno; a next write to the full
+            # disk would answer ENOSPC) rather than silently dropping bytes.
+            raise SysError(
                 "RawWriteFd.writev_addr_len: writev(2) short-wrote rc="
                 + String(rc) + " of " + String(total_bytes)
-                + " bytes (n_iovs=" + String(n_iovs) + ")"
+                + " bytes (n_iovs=" + String(n_iovs) + ")",
+                _eio(),
             )
         return total_bytes
 
