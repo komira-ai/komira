@@ -117,6 +117,7 @@ from plan_expr.expr import (
     EXPR_UNARY_OP,
     EXPR_WHEN,
     EXPR_WINDOW_FN,
+    EXPR_ZONE_CONVERT,
 )
 from physical_plan.physical_plan import SegmentDescPod
 
@@ -267,6 +268,10 @@ def expr_carries_correlated_subquery(expr: Expr) raises -> Bool:
             if expr_carries_correlated_subquery(expr.row_sample_child_ref(i)):
                 return True
         return False
+    if tag == EXPR_ZONE_CONVERT:
+        if not expr._zone_convert:
+            return False
+        return expr_carries_correlated_subquery(expr.zone_convert_child_ref())
     if tag == EXPR_MATH_FN:
         if not expr._math_fn:
             return False

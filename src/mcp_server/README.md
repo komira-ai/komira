@@ -24,8 +24,8 @@ raised, is a result with `isError: true`; an unknown resource is
 
 A server with one tool:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
 ```mojo module
+from std.testing import assert_equal, assert_true, assert_false
 from json import JsonValue, parse_json_value
 from mcp_server import McpServer, NoResources, ServerInfo, Tool, ToolProvider, ToolResult
 from mcp_server import MCP_LATEST_PROTOCOL_VERSION
@@ -84,11 +84,12 @@ def main() raises:
     )
 ```
 
-The negotiated revision, and the protocol errors:
+The negotiated revision, and the protocol errors, with the same `Greeter`:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal
 from json import JsonValue, parse_json_value
+from mcp_server import MCP_LATEST_PROTOCOL_VERSION, McpServer, NoResources, ServerInfo
 from mcp_server import Tool, ToolProvider, ToolResult
 
 
@@ -119,9 +120,6 @@ struct Greeter(ToolProvider):
         if not arguments.has("who"):
             return ToolResult.error("greet needs who")
         return ToolResult.text("hello, " + arguments.get("who").as_string())
--->
-```mojo module
-from mcp_server import MCP_LATEST_PROTOCOL_VERSION, McpServer, NoResources, ServerInfo
 
 
 def main() raises:
@@ -152,13 +150,15 @@ def main() raises:
 
 Classifying a message without a server:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from mcp_server import JSONRPC_NOTIFICATION, parse_jsonrpc_message
 
-var m = parse_jsonrpc_message('{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":3}}')
-assert_equal(m.kind, JSONRPC_NOTIFICATION)
-assert_equal(m.method, "notifications/cancelled")
+
+def main() raises:
+    var m = parse_jsonrpc_message('{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":3}}')
+    assert_equal(m.kind, JSONRPC_NOTIFICATION)
+    assert_equal(m.method, "notifications/cancelled")
 ```
 
 ## Not here

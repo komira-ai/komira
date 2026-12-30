@@ -1,5 +1,5 @@
 """`read_database` and `read_database_uri`, polars' two database readers, over a
-SQLite file or a Postgres database (docs/design/database_source.md, "The
+SQLite file, a Postgres database or a MySQL database (docs/design/database_source.md, "The
 polars-shaped skin").
 
 Both return a `LazyFrame`. polars' readers are eager, and komira.pl refuses
@@ -146,6 +146,11 @@ def _read(
     reader: str,
     arg: str,
 ) -> LazyFrame:
+    if _db.names_mysql(connection):
+        mysql = _db.parse_mysql_connection(connection, reader, arg)
+        if partition is not None:
+            raise _partition_on_mysql(reader)
+        return _read_mysql(session, mysql, query, overrides)
     if _db.names_postgres(connection):
         conn = _db.parse_postgres_connection(connection, reader, arg)
         _db._seal_login(session, conn)
@@ -155,10 +160,30 @@ def _read(
         path = _db.parse_sqlite_connection(connection, reader, arg)
         fields = _db._probe(session, _db.query_binding(path, query, partition=partition))
         frame = _lazy_frame(session, _db.query_binding(path, query, (), fields, partition))
+    return _finish(frame, overrides)
+
+
+def _finish(frame: LazyFrame, overrides: dict) -> LazyFrame:
     if not overrides:
         return frame
     require_columns(list(overrides), tuple(frame.columns))
     return frame.with_columns(*[col(name).cast(dtype) for name, dtype in overrides.items()])
+
+
+def _read_mysql(session: Session, conn: _db.MysqlConnection, query: str, overrides: dict) -> LazyFrame:
+    _db._seal_login(session, conn)
+    fields = _db._probe(session, _db.mysql_query_binding(conn, query))
+    return _finish(_lazy_frame(session, _db.mysql_query_binding(conn, query, fields)), overrides)
+
+
+def _partition_on_mysql(reader: str) -> UnsupportedOperation:
+    code = _db.PARTITION_UNSUPPORTED
+    return UnsupportedOperation(
+        f"{code}: {reader}(partition_on=...) is not read on MySQL, which cannot share one snapshot between "
+        "connections: read the query without partition_on",
+        code=code,
+        step="bind",
+    )
 
 
 def read_database(
@@ -178,11 +203,14 @@ def read_database(
     `sqlite://<path>`; or over the Postgres database a `postgres://`,
     `postgresql://` or `postgresql+<driver>://` string names, with
     `?sslmode=verify-full` (the default) or `?sslmode=require`, as
-    `komira.read_sql_query` reads it. Another library's connection object, and
-    a string that is not a URL of one of those komira reads, are
+    `komira.read_sql_query` reads it; or over the MySQL database of
+    `mysql://<user>:<password>@<host>[:<port>]/<database>` (also
+    `mysql+<driver>://`; the password is sealed in the session, never in the
+    plan; a DECIMAL column stays a decimal). Another library's connection
+    object, and a string that is not a URL of one of those komira reads, are
     `UnsupportedOperation`. The text is sent as written. The columns are
     learned now, so a missing file, a text the database cannot prepare, a file
-    that is not a database and a Postgres login or TLS failure raise here; the
+    that is not a database and a Postgres or MySQL login or TLS failure raise here; the
     rows are read when the frame runs. `schema_overrides` casts the named
     columns after the read. `iter_batches`, `batch_size`, `execute_options`
     and an `infer_schema_length` other than 100 raise `UnsupportedOperation`.
@@ -222,7 +250,9 @@ def read_database_uri(
     the column's minimum and maximum do. The first range also reads NULLs and
     the first and last are open-ended, so the frame's rows are exactly those
     of one read, range by range (on Postgres, read on several connections
-    that share one snapshot): sort the frame for an order. A column that is not an integer column of the result, and a
+    that share one snapshot): sort the frame for an order. On a `mysql://`
+    `uri`, `partition_on` raises `UnsupportedOperation`
+    (`DATABASE_PARTITION_UNSUPPORTED`) before any connection. A column that is not an integer column of the result, and a
     query that cannot be read as a subquery (on SQLite, a `;` at its end;
     on Postgres, one final `;` is left out and a text that is not one
     SELECT is refused), raise

@@ -119,3 +119,35 @@ def main() raises:
         refused = String(e).find("node_id absent") >= 0
     assert_true(refused)
 ```
+
+The service takes its runtime from the program that calls it and starts none
+of its own: each serve call names it as a parameter. A synchronous program
+passes the `BlockingRuntime` it built; a task on `WorkStealingRuntime` passes
+that. Here one serve step runs on a listener the kernel gave a port, before
+any client has connected:
+
+```mojo module
+from std.testing import assert_equal, assert_true
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from broker import ClusterAssignmentStore
+from broker_coordinator import BrokerCoordinatorService, BrokerHeartbeatCoordinator
+from http_server.server import HttpServerConfig
+from objectstore import SharedInMemorySlowCasStore
+
+comptime Store = SharedInMemorySlowCasStore
+comptime ProgramRuntime = BlockingRuntime[NoopSink]
+
+
+def main() raises:
+    var coord = BrokerHeartbeatCoordinator[Store](
+        ClusterAssignmentStore[Store](Store(), "cluster-1"), "cluster-1", "events", 6
+    )
+    var service = BrokerCoordinatorService[Store](
+        coord^, HttpServerConfig.default_ephemeral()
+    )
+    assert_true(Int(service.local_port()) > 0)
+    _ = service.serve_step[ProgramRuntime]()  # one poll of the listener
+    assert_equal(service.live_conn_count(), 0)  # no client has connected
+    assert_equal(service.dispatcher().coordinator().store_recompute_count(), 0)
+```

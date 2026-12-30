@@ -32,6 +32,8 @@ from std.memory import OwnedPointer, UnsafePointer, alloc
 from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from http_client.header_map import HeaderEntry
 
 from job_supervisor.job_supervisor_state import JobSupervisorPhase, FailureReport
@@ -308,6 +310,8 @@ def _beat_through_loopback[
     """Build a REAL `HttpHeartbeatReporter[A]` for a 127.0.0.1 listener, send
     ONE beat through it, and report both ends. The reporter is handed back
     through `reporter_out` so the caller can read its auth's call count."""
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var listen_fd = _server_listen()
     var port = _bound_port(listen_fd)
 
@@ -343,7 +347,7 @@ def _beat_through_loopback[
     var scheme = String("https") if use_tls else String("http")
     var url = scheme + String("://127.0.0.1:") + String(port) + _PATH
     var reporter = HttpHeartbeatReporter[A](url, auth^)
-    var outcome = reporter.report(hb)
+    var outcome = reporter.report[BlockingRuntime[NoopSink]](hb, reactor)
     reporter_out = Optional[HttpHeartbeatReporter[A]](reporter^)
 
     var retval: UInt64 = UInt64(0)
