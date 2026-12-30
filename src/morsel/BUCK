@@ -11,6 +11,7 @@ mojo_library(
     deps = [
         "//src/arrow:arrow",
         "//src/arrow_ipc:arrow_ipc",
+        "//src/async_rt:async_rt",
         "//src/atomic_alias:atomic_alias",
         "//src/byte_buffer:byte_buffer",
         "//src/containers:containers",

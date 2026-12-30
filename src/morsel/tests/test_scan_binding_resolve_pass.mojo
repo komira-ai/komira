@@ -39,6 +39,7 @@ PLAN-LEVEL ONLY and EXECUTOR-FREE: a stub kind, hand-built plans, a real
 """
 
 from std.memory import ArcPointer, OwnedPointer
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
@@ -47,6 +48,8 @@ from arrow.decimal_array import Decimal128Array
 from arrow.primitive_array import PrimitiveArray
 from arrow.record_batch import RecordBatch
 from arrow.schema import Field, Schema
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from containers.slab import Slab
 from plan_ir.corr_subquery import corr_data_inner_plan_ref
 from plan_expr.agg_expr import AggExpr, AGG_SUM
@@ -206,6 +209,12 @@ struct _Tally(Movable):
         self.opens = 0
         self.last_predicate = String("")
         self.last_projection = String("")
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    """A reactor for the calling thread: epoll on Linux, kqueue on macOS."""
+    comptime backend = BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
 
 
 def _schema_ab() -> Schema:
@@ -495,7 +504,9 @@ struct _StubTopic(ScanMorselResolver, Movable, Deinitable):
             snapshot_policy=SNAPSHOT_LIVE,
         )
 
-    def open_scan(self, req: ScanRequest) raises -> ScanOpened:
+    def open_scan(
+        self, req: ScanRequest, mut reactor: Reactor[NoopSink]
+    ) raises -> ScanOpened:
         self._tally[].opens += 1
         if req.predicate:
             self._tally[].last_predicate = String(req.predicate.value())
@@ -620,13 +631,14 @@ def _is_bound_inmem(plan: LogicalPlan, registry: ScanRegistry) -> Bool:
 
 
 def test_an_open_leaf_is_rerooted_as_a_bound_inmem_scan() raises:
+    var reactor = _reactor()
     var tally = ArcPointer(_Tally())
     var set = _set_of(_StubTopic(tally, String(_KIND_A)))
     var plan = _leaf(set, String("orders"))
     assert_equal(plan._scan.value()[].source.tag, SOURCE_VARIANT_BINDING)
     var registry = ScanRegistry()
     var snaps = List[ResolvedScanSnapshot]()
-    var n = resolve_plan_binding_leaves(plan, set, registry, snaps)
+    var n = resolve_plan_binding_leaves(plan, set, reactor, registry, snaps)
     assert_equal(n, 1)
     assert_true(_is_bound_inmem(plan, registry), "a BOUND in-memory leaf")
     assert_equal(registry.resident_payload_rows(), 5, "the kind's 3 + 2 rows")
@@ -648,15 +660,16 @@ def test_an_open_leaf_is_rerooted_as_a_bound_inmem_scan() raises:
 
 
 def test_the_cached_token_stays_zero_and_each_execution_resolves_its_own() raises:
+    var reactor = _reactor()
     var tally = ArcPointer(_Tally())
     var set = _set_of(_StubTopic(tally, String(_KIND_A)))
     var cached = _leaf(set, String("orders"))
     var registry = ScanRegistry()
     var snaps = List[ResolvedScanSnapshot]()
     var exec1 = cached.copy()
-    _ = resolve_plan_binding_leaves(exec1, set, registry, snaps)
+    _ = resolve_plan_binding_leaves(exec1, set, reactor, registry, snaps)
     var exec2 = cached.copy()
-    _ = resolve_plan_binding_leaves(exec2, set, registry, snaps)
+    _ = resolve_plan_binding_leaves(exec2, set, reactor, registry, snaps)
     assert_equal(len(snaps), 2)
     assert_equal(snaps[0].snapshot_token, UInt64(101))
     assert_equal(snaps[1].snapshot_token, UInt64(102), "a fresh token per run")
@@ -675,6 +688,7 @@ def test_the_cached_token_stays_zero_and_each_execution_resolves_its_own() raise
 
 
 def test_a_join_of_two_open_leaves_and_a_subquery_leaf_are_all_resolved() raises:
+    var reactor = _reactor()
     var tally = ArcPointer(_Tally())
     var set = _set_of(_StubTopic(tally, String(_KIND_A)))
     var refs = List[String]()
@@ -692,7 +706,7 @@ def test_a_join_of_two_open_leaves_and_a_subquery_leaf_are_all_resolved() raises
     )
     var registry = ScanRegistry()
     var snaps = List[ResolvedScanSnapshot]()
-    var n = resolve_plan_binding_leaves(plan, set, registry, snaps)
+    var n = resolve_plan_binding_leaves(plan, set, reactor, registry, snaps)
     assert_equal(n, 3, "both join sides AND the subquery's leaf")
     assert_equal(len(snaps), 3)
     assert_equal(snaps[0].name, String("orders"))
@@ -712,6 +726,7 @@ def test_a_join_of_two_open_leaves_and_a_subquery_leaf_are_all_resolved() raises
 
 
 def test_an_unregistered_kind_raises_naming_it_and_the_registered_kinds() raises:
+    var reactor = _reactor()
     var tally = ArcPointer(_Tally())
     var set = _set_of(_StubTopic(tally, String(_KIND_A)))
     var b = ErasedScanMorselResolver.erase(_StubTopic(tally, String(_KIND_B)))
@@ -720,7 +735,7 @@ def test_an_unregistered_kind_raises_naming_it_and_the_registered_kinds() raises
     var snaps = List[ResolvedScanSnapshot]()
     var raised = False
     try:
-        _ = resolve_plan_binding_leaves(plan, set, registry, snaps)
+        _ = resolve_plan_binding_leaves(plan, set, reactor, registry, snaps)
     except e:
         raised = True
         var msg = String(e)
@@ -733,7 +748,7 @@ def test_an_unregistered_kind_raises_naming_it_and_the_registered_kinds() raises
     var plan2 = _leaf_of(b, String("clicks"))
     var raised2 = False
     try:
-        _ = resolve_plan_binding_leaves(plan2, empty, registry, snaps)
+        _ = resolve_plan_binding_leaves(plan2, empty, reactor, registry, snaps)
     except e:
         raised2 = True
         assert_true("none registered" in String(e), String(e))
@@ -741,6 +756,7 @@ def test_an_unregistered_kind_raises_naming_it_and_the_registered_kinds() raises
 
 
 def test_legacy_binding_arms_and_inmem_leaves_are_untouched() raises:
+    var reactor = _reactor()
     var csv_binding = ScanBinding(
         kind_id=scan_kind_id(String("komira.csv")),
         kind_name=String("komira.csv"),
@@ -769,7 +785,7 @@ def test_legacy_binding_arms_and_inmem_leaves_are_untouched() raises:
     var registry = ScanRegistry()
     var snaps = List[ResolvedScanSnapshot]()
     # With NO resolver registered: touching either leaf would raise.
-    var n = resolve_plan_binding_leaves(plan, empty, registry, snaps)
+    var n = resolve_plan_binding_leaves(plan, empty, reactor, registry, snaps)
     assert_equal(n, 0)
     assert_equal(len(snaps), 0)
     ref j = plan._join.value()[]
@@ -796,6 +812,7 @@ def test_the_kept_filter_is_a_filter_node_above_an_unfiltered_scan() raises:
     fold the UNFILTERED rows. Only the conjunct the gate accepts reaches the
     kind, and the scan projects what the filter reads, then a Project drops
     it again."""
+    var reactor = _reactor()
     var tally = ArcPointer(_Tally())
     var set = _set_of(
         _StubTopic(tally, String(_KIND_A), gate_accepts_comparisons=True)
@@ -810,7 +827,7 @@ def test_the_kept_filter_is_a_filter_node_above_an_unfiltered_scan() raises:
     )
     var registry = ScanRegistry()
     var snaps = List[ResolvedScanSnapshot]()
-    _ = resolve_plan_binding_leaves(plan, set, registry, snaps)
+    _ = resolve_plan_binding_leaves(plan, set, reactor, registry, snaps)
     var only_lhs = Expr.col_ref(String("a")) > Expr.literal(
         ScalarValue.from_int64(Int64(5))
     )
@@ -861,7 +878,7 @@ def test_the_kept_filter_is_a_filter_node_above_an_unfiltered_scan() raises:
             Optional(_filter_a_gt_5_and_a_gt_b()),
         ),
     )
-    assert_equal(resolve_plan_binding_leaves(agg, set, registry, snaps), 1)
+    assert_equal(resolve_plan_binding_leaves(agg, set, reactor, registry, snaps), 1)
     assert_equal(agg.tag, PLAN_AGGREGATE)
     assert_equal(
         agg._aggregate.value()[].child[].tag,
@@ -871,6 +888,7 @@ def test_the_kept_filter_is_a_filter_node_above_an_unfiltered_scan() raises:
 
 
 def test_a_gate_that_rejects_pushes_nothing_and_keeps_the_filter() raises:
+    var reactor = _reactor()
     var tally = ArcPointer(_Tally())
     var set = _set_of(_StubTopic(tally, String(_KIND_A)))
     var plan = _leaf_of(
@@ -881,7 +899,7 @@ def test_a_gate_that_rejects_pushes_nothing_and_keeps_the_filter() raises:
     )
     var registry = ScanRegistry()
     var snaps = List[ResolvedScanSnapshot]()
-    _ = resolve_plan_binding_leaves(plan, set, registry, snaps)
+    _ = resolve_plan_binding_leaves(plan, set, reactor, registry, snaps)
     assert_equal(tally[].last_predicate, String("<none>"))
     assert_equal(tally[].last_projection, String("<none>"))
     # The filter reads only (a, b), the leaf's own columns: a Filter directly
@@ -896,6 +914,7 @@ def test_a_gate_that_rejects_pushes_nothing_and_keeps_the_filter() raises:
 
 
 def test_a_payload_missing_a_needed_column_is_refused() raises:
+    var reactor = _reactor()
     var tally = ArcPointer(_Tally())
     var set = _set_of(_StubTopic(tally, String(_KIND_A), mode=_MODE_ONLY_A))
     var proj = List[String]()
@@ -907,7 +926,7 @@ def test_a_payload_missing_a_needed_column_is_refused() raises:
     var snaps = List[ResolvedScanSnapshot]()
     var raised = False
     try:
-        _ = resolve_plan_binding_leaves(plan, set, registry, snaps)
+        _ = resolve_plan_binding_leaves(plan, set, reactor, registry, snaps)
     except e:
         raised = True
         var msg = String(e)
@@ -918,12 +937,13 @@ def test_a_payload_missing_a_needed_column_is_refused() raises:
 
 
 def test_an_empty_drain_is_an_empty_relation() raises:
+    var reactor = _reactor()
     var tally = ArcPointer(_Tally())
     var set = _set_of(_StubTopic(tally, String(_KIND_A), mode=_MODE_EMPTY))
     var plan = _leaf(set, String("quiet"))
     var registry = ScanRegistry()
     var snaps = List[ResolvedScanSnapshot]()
-    var n = resolve_plan_binding_leaves(plan, set, registry, snaps)
+    var n = resolve_plan_binding_leaves(plan, set, reactor, registry, snaps)
     assert_equal(n, 1)
     assert_true(_is_bound_inmem(plan, registry))
     assert_equal(registry.resident_payload_rows(), 0)
@@ -932,6 +952,7 @@ def test_an_empty_drain_is_an_empty_relation() raises:
 
 
 def test_every_plan_tag_has_an_arm_and_one_past_the_last_raises() raises:
+    var reactor = _reactor()
     var tally = ArcPointer(_Tally())
     var set = _set_of(_StubTopic(tally, String(_KIND_A)))
     var registry = ScanRegistry()
@@ -945,7 +966,7 @@ def test_every_plan_tag_has_an_arm_and_one_past_the_last_raises() raises:
         p._scan = None
         p.tag = UInt8(t)
         assert_equal(
-            resolve_plan_binding_leaves(p, set, registry, snaps),
+            resolve_plan_binding_leaves(p, set, reactor, registry, snaps),
             0,
             "plan tag " + String(t) + " has an arm",
         )
@@ -954,7 +975,7 @@ def test_every_plan_tag_has_an_arm_and_one_past_the_last_raises() raises:
     q.tag = UInt8(PLAN_TAG_COUNT)
     var raised = False
     try:
-        _ = resolve_plan_binding_leaves(q, set, registry, snaps)
+        _ = resolve_plan_binding_leaves(q, set, reactor, registry, snaps)
     except e:
         raised = True
         assert_true(String(SCAN_RESOLVE_PASS_UNMODELLED_TAG) in String(e))
@@ -965,7 +986,7 @@ def test_every_plan_tag_has_an_arm_and_one_past_the_last_raises() raises:
     r.tag = UInt8(16)
     var retired_raised = False
     try:
-        _ = resolve_plan_binding_leaves(r, set, registry, snaps)
+        _ = resolve_plan_binding_leaves(r, set, reactor, registry, snaps)
     except e:
         retired_raised = True
         assert_true(String(SCAN_RESOLVE_PASS_UNMODELLED_TAG) in String(e))
@@ -973,6 +994,7 @@ def test_every_plan_tag_has_an_arm_and_one_past_the_last_raises() raises:
 
 
 def test_every_expr_tag_has_an_arm_and_one_past_the_last_raises() raises:
+    var reactor = _reactor()
     var tally = ArcPointer(_Tally())
     var set = _set_of(_StubTopic(tally, String(_KIND_A)))
     var registry = ScanRegistry()
@@ -981,7 +1003,7 @@ def test_every_expr_tag_has_an_arm_and_one_past_the_last_raises() raises:
         var e = Expr.col_ref(String("a"))
         e.tag = UInt8(t)
         assert_equal(
-            resolve_expr_binding_leaves(e, set, registry, snaps),
+            resolve_expr_binding_leaves(e, set, reactor, registry, snaps),
             0,
             "expr tag " + String(t) + " has an arm",
         )
@@ -989,7 +1011,7 @@ def test_every_expr_tag_has_an_arm_and_one_past_the_last_raises() raises:
     x.tag = UInt8(EXPR_TAG_COUNT)
     var raised = False
     try:
-        _ = resolve_expr_binding_leaves(x, set, registry, snaps)
+        _ = resolve_expr_binding_leaves(x, set, reactor, registry, snaps)
     except e:
         raised = True
         assert_true(String(SCAN_RESOLVE_PASS_UNMODELLED_EXPR_TAG) in String(e))
@@ -1009,6 +1031,7 @@ def _names(*names: String) -> List[String]:
 
 
 def test_the_pass_is_an_acquire_and_a_scope_opened_before_it_releases_it() raises:
+    var reactor = _reactor()
     var tally = ArcPointer(_Tally())
     var set = _set_of(_StubTopic(tally, String(_KIND_A)))
     var snaps = List[ResolvedScanSnapshot]()
@@ -1018,7 +1041,7 @@ def test_the_pass_is_an_acquire_and_a_scope_opened_before_it_releases_it() raise
     # If this ever reads 0 the assertions below measure nothing.
     var bare_registry = ScanRegistry()
     var bare = _leaf(set, String("orders"))
-    _ = resolve_plan_binding_leaves(bare, set, bare_registry, snaps)
+    _ = resolve_plan_binding_leaves(bare, set, reactor, bare_registry, snaps)
     _ = bare^
     assert_equal(
         bare_registry.resident_payload_rows(),
@@ -1035,7 +1058,7 @@ def test_the_pass_is_an_acquire_and_a_scope_opened_before_it_releases_it() raise
         _names("a"),
         JOIN_INNER,
     )
-    assert_equal(resolve_plan_binding_leaves(plan, set, registry, snaps), 2)
+    assert_equal(resolve_plan_binding_leaves(plan, set, reactor, registry, snaps), 2)
     assert_equal(
         registry.resident_payload_rows(),
         10,
@@ -1051,6 +1074,7 @@ def test_the_pass_is_an_acquire_and_a_scope_opened_before_it_releases_it() raise
 
 
 def test_a_scope_opened_before_the_pass_releases_on_the_unwind_path() raises:
+    var reactor = _reactor()
     var tally = ArcPointer(_Tally())
     var set = _set_of(_StubTopic(tally, String(_KIND_A)))
     var b = ErasedScanMorselResolver.erase(_StubTopic(tally, String(_KIND_B)))
@@ -1067,7 +1091,7 @@ def test_a_scope_opened_before_the_pass_releases_on_the_unwind_path() raises:
     )
     var raised = False
     try:
-        _ = resolve_plan_binding_leaves(plan, set, registry, snaps)
+        _ = resolve_plan_binding_leaves(plan, set, reactor, registry, snaps)
     except e:
         raised = True
         assert_true(String(SCAN_KIND_NOT_EXECUTABLE) in String(e), String(e))
@@ -1092,6 +1116,7 @@ def test_a_scope_opened_before_the_pass_releases_on_the_unwind_path() raises:
 
 
 def test_a_superset_or_reordered_payload_is_the_declared_relation() raises:
+    var reactor = _reactor()
     var tally = ArcPointer(_Tally())
     var set = _set_of(
         _StubTopic(tally, String(_KIND_A), mode=_MODE_SUPERSET_REORDERED)
@@ -1103,7 +1128,7 @@ def test_a_superset_or_reordered_payload_is_the_declared_relation() raises:
     # NO projection (the SELECT * shape): the request asks for everything, the
     # kind returns (c, b, a), and the leaf still produces exactly (a, b).
     var plan = _leaf(set, String("orders"))
-    assert_equal(resolve_plan_binding_leaves(plan, set, registry, snaps), 1)
+    assert_equal(resolve_plan_binding_leaves(plan, set, reactor, registry, snaps), 1)
     assert_equal(tally[].last_projection, String("<none>"))
     assert_true(_is_bound_inmem(plan, registry))
     assert_equal(plan.output_schema.num_columns(), 2, "not the payload's 3")
@@ -1123,7 +1148,7 @@ def test_a_superset_or_reordered_payload_is_the_declared_relation() raises:
     var plan2 = _leaf_of(
         set.get(scan_kind_id(String(_KIND_A))), String("orders"), Optional(proj^)
     )
-    assert_equal(resolve_plan_binding_leaves(plan2, set, registry, snaps), 1)
+    assert_equal(resolve_plan_binding_leaves(plan2, set, reactor, registry, snaps), 1)
     assert_equal(plan2.output_schema.num_columns(), 1)
     assert_equal(plan2.output_schema.field_name(0), String("b"))
 
@@ -1164,6 +1189,7 @@ def _assert_refused(
     what: String,
     also: String = "",
 ) raises:
+    var reactor = _reactor()
     var tally = ArcPointer(_Tally())
     var set = _set_of(_StubTopic(tally, String(_KIND_A), mode=mode))
     var plan = _leaf_schema(
@@ -1175,7 +1201,7 @@ def _assert_refused(
     var snaps = List[ResolvedScanSnapshot]()
     var raised = False
     try:
-        _ = resolve_plan_binding_leaves(plan, set, registry, snaps)
+        _ = resolve_plan_binding_leaves(plan, set, reactor, registry, snaps)
     except e:
         raised = True
         var msg = String(e)
@@ -1426,6 +1452,7 @@ def test_a_decimal_keeps_its_parameters_through_the_filter_and_project() raises:
     agree with the binding, is ACCEPTED — through the widest re-root (scan,
     Filter, Project), whose output must still be DECIMAL128(18,2), or
     `_check_same_output` refuses it."""
+    var reactor = _reactor()
     var tally = ArcPointer(_Tally())
     var set = _set_of(_StubTopic(tally, String(_KIND_A), mode=_MODE_DEC))
     var pred = Expr.col_ref(String("a")) > Expr.literal(
@@ -1437,7 +1464,7 @@ def test_a_decimal_keeps_its_parameters_through_the_filter_and_project() raises:
     )
     var registry = ScanRegistry()
     var snaps = List[ResolvedScanSnapshot]()
-    assert_equal(resolve_plan_binding_leaves(plan, set, registry, snaps), 1)
+    assert_equal(resolve_plan_binding_leaves(plan, set, reactor, registry, snaps), 1)
     assert_equal(plan.tag, PLAN_PROJECT, "a is read by the filter only")
     assert_equal(plan.output_schema.num_columns(), 1)
     assert_equal(plan.output_schema.field_name(0), String("d"))
@@ -1452,6 +1479,7 @@ def test_a_dictionary_keeps_its_index_type_through_the_project() raises:
     not narrow a type: `LogicalPlan.project`'s own inference drops a
     dictionary's index type (INT8 would become the INT32 default), and the
     full-type `_check_same_output` would then refuse a CORRECT plan."""
+    var reactor = _reactor()
     var tally = ArcPointer(_Tally())
     var set = _set_of(_StubTopic(tally, String(_KIND_A), mode=_MODE_DICT8))
     var pred = Expr.col_ref(String("a")) > Expr.literal(
@@ -1463,7 +1491,7 @@ def test_a_dictionary_keeps_its_index_type_through_the_project() raises:
     )
     var registry = ScanRegistry()
     var snaps = List[ResolvedScanSnapshot]()
-    assert_equal(resolve_plan_binding_leaves(plan, set, registry, snaps), 1)
+    assert_equal(resolve_plan_binding_leaves(plan, set, reactor, registry, snaps), 1)
     assert_equal(plan.tag, PLAN_PROJECT)
     assert_true(plan.output_schema.field_arrow_type(0) == ArrowType.DICTIONARY)
     assert_true(
@@ -1510,6 +1538,7 @@ def test_an_output_shape_change_is_refused_before_anything_is_bound() raises:
 def test_a_raise_after_the_resolve_leaves_the_plans_own_leaf_and_token() raises:
     """The falsifiable form of "the cached plan's LIVE token stays 0": hand the
     pass the plan ITSELF (not a copy) and make it raise AFTER it resolved."""
+    var reactor = _reactor()
     var tally = ArcPointer(_Tally())
     var set = _set_of(_StubTopic(tally, String(_KIND_A), mode=_MODE_ONLY_A))
     var plan = _leaf_of(
@@ -1521,7 +1550,7 @@ def test_a_raise_after_the_resolve_leaves_the_plans_own_leaf_and_token() raises:
     var snaps = List[ResolvedScanSnapshot]()
     var raised = False
     try:
-        _ = resolve_plan_binding_leaves(plan, set, registry, snaps)
+        _ = resolve_plan_binding_leaves(plan, set, reactor, registry, snaps)
     except e:
         raised = True
         assert_true(String(SCAN_OPENED_SCHEMA_MISMATCH) in String(e))
@@ -1570,11 +1599,12 @@ def _assert_plan_descends(
     mut seen: List[Bool],
     want: Int = 1,
 ) raises:
+    var reactor = _reactor()
     seen[Int(plan.tag)] = True
     var registry = ScanRegistry()
     var snaps = List[ResolvedScanSnapshot]()
     assert_equal(
-        resolve_plan_binding_leaves(plan, set, registry, snaps),
+        resolve_plan_binding_leaves(plan, set, reactor, registry, snaps),
         want,
         what + ": the open leaf under it is found",
     )
@@ -1583,7 +1613,7 @@ def _assert_plan_descends(
         registry.resident_payload_rows(), 5 * want, what + ": and bound"
     )
     assert_equal(
-        resolve_plan_binding_leaves(plan, set, registry, snaps),
+        resolve_plan_binding_leaves(plan, set, reactor, registry, snaps),
         0,
         what + ": and re-rooted IN the plan (a second pass finds nothing)",
     )
@@ -1595,17 +1625,18 @@ def _assert_expr_descends(
     what: String,
     mut seen: List[Bool],
 ) raises:
+    var reactor = _reactor()
     seen[Int(expr.tag)] = True
     var registry = ScanRegistry()
     var snaps = List[ResolvedScanSnapshot]()
     assert_equal(
-        resolve_expr_binding_leaves(expr, set, registry, snaps),
+        resolve_expr_binding_leaves(expr, set, reactor, registry, snaps),
         1,
         what + ": the subquery's open leaf is found",
     )
     assert_equal(registry.resident_payload_rows(), 5, what + ": and bound")
     assert_equal(
-        resolve_expr_binding_leaves(expr, set, registry, snaps),
+        resolve_expr_binding_leaves(expr, set, reactor, registry, snaps),
         0,
         what + ": and re-rooted IN the expression (a second pass finds nothing)",
     )
@@ -1975,6 +2006,12 @@ def test_every_expr_slot_descends_to_an_open_leaf() raises:
     )
     _assert_expr_descends(
         Expr.map_get(_c(), _exists(set)), set, "MAP_GET.key", seen
+    )
+    _assert_expr_descends(
+        Expr.list_get(_exists(set), _c()), set, "LIST_GET.parent", seen
+    )
+    _assert_expr_descends(
+        Expr.list_get(_c(), _exists(set)), set, "LIST_GET.index", seen
     )
     _assert_expr_descends(
         Expr.json_extract_from_parts(

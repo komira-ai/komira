@@ -19,6 +19,8 @@
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from app_framework import AppFlags, SettingDeclaration, token_verifier
 from http_auth import Es256JwksVerifier, FixedAuthClock, ScriptedJwksFetcher
 from http_auth.reasons import (
@@ -39,6 +41,7 @@ comptime USER = "0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60a1"
 comptime ORG = "0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60b2"
 comptime KID = "login-1"
 comptime NOW: Int64 = 1800000000
+comptime _RT = BlockingRuntime[NoopSink]
 comptime Verifier = Es256JwksVerifier[ScriptedJwksFetcher, FixedAuthClock]
 
 
@@ -86,6 +89,7 @@ struct _Rig(Movable):
     var fetcher: ScriptedJwksFetcher
     var clock: FixedAuthClock
     var verifier: Verifier
+    var runtime: _RT
 
     def __init__(out self) raises:
         var f = ScriptedJwksFetcher()
@@ -95,15 +99,18 @@ struct _Rig(Movable):
         self.fetcher = f^
         self.clock = c^
         self.verifier = v^
+        self.runtime = _RT.new(NoopSink(_placeholder=UInt8(0)))
 
     def reason(mut self, token: String, now: Int64) -> String:
         self.clock.set(now)
-        return self.verifier.verify(token).reason
+        return self.verifier.verify[_RT](token, self.runtime.reactor()).reason
 
 
 def test_a_token_for_this_app_verifies_with_the_callers_claims() raises:
     var rig = _Rig()
-    var out = rig.verifier.verify(_token(ISSUER, APP, NOW, NOW + 300))
+    var out = rig.verifier.verify[_RT](
+        _token(ISSUER, APP, NOW, NOW + 300), rig.runtime.reactor()
+    )
     assert_equal(out.reason, REASON_OK)
     assert_true(out.ok())
     var p = out.principal.value().copy()
@@ -157,7 +164,9 @@ def test_a_token_signed_by_another_key_is_refused() raises:
         rig.reason(_token(ISSUER, APP, NOW, NOW + 300, key=0x42), NOW),
         REASON_SIGNATURE,
     )
-    assert_false(rig.verifier.verify(_token(ISSUER, APP, NOW, NOW + 300, key=0x42)).ok())
+    assert_false(rig.verifier.verify[_RT](
+            _token(ISSUER, APP, NOW, NOW + 300, key=0x42), rig.runtime.reactor()
+        ).ok())
 
 
 def test_a_verifier_needs_the_app_id() raises:

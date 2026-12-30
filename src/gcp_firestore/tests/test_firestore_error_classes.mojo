@@ -29,6 +29,9 @@
 
 from std.testing import assert_equal, assert_true, assert_false
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+
 from http_core.transport.scripted import ScriptedConnector
 
 from gcp_firestore.firestore_value import FsValue
@@ -41,6 +44,8 @@ from gcp_firestore.firestore_client import (
     is_precondition_failed_error,
 )
 from gcp_firestore.firestore_scripted import ScriptedFirestore
+
+comptime _RT = BlockingRuntime[NoopSink]
 
 
 comptime _SECRET: String = "secret-project-7"
@@ -80,9 +85,11 @@ comptime _QUERY = '{"from":[{"collectionId":"jobs"}],"where":{"fieldFilter":{"fi
 def _query_error(status: Int, body: String) raises -> String:
     var script = ScriptedFirestore()
     script.queue_response(status, body)
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _client(script)
     try:
-        _ = client.run_query(String(_QUERY))
+        _ = client.run_query[_RT](reactor, String(_QUERY))
     except e:
         return String(e)
     raise Error("the query did not raise")
@@ -91,9 +98,11 @@ def _query_error(status: Int, body: String) raises -> String:
 def _get_error(status: Int, body: String) raises -> String:
     var script = ScriptedFirestore()
     script.queue_response(status, body)
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _client(script)
     try:
-        _ = client.get_document(String("jobs"), String("a"))
+        _ = client.get_document[_RT](reactor, String("jobs"), String("a"))
     except e:
         return String(e)
     raise Error("the read did not raise")
@@ -102,9 +111,11 @@ def _get_error(status: Int, body: String) raises -> String:
 def _create_error(status: Int, body: String) raises -> String:
     var script = ScriptedFirestore()
     script.queue_response(status, body)
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _client(script)
     try:
-        _ = client.create_if_absent(String("jobs"), String("a"), _fields())
+        _ = client.create_if_absent[_RT](reactor, String("jobs"), String("a"), _fields())
     except e:
         return String(e)
     raise Error("the create did not raise")
@@ -124,9 +135,12 @@ def _cas_error_then(
     script.queue_response(status, body)
     for i in range(len(more_status)):
         script.queue_response(more_status[i], more_body[i])
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _client(script)
     try:
-        _ = client.update_if_unchanged(
+        _ = client.update_if_unchanged[_RT](
+            reactor,
             String("jobs"), String("a"), _fields(), String("2026-10-01T00:00:01Z")
         )
     except e:
@@ -310,12 +324,14 @@ def test_a_request_that_got_no_answer_keeps_its_cause() raises:
     var script = ScriptedFirestore()
     var connector = script.take_connector()
     connector.arm_connect_error(Int64(111))
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = FirestoreClient[ScriptedConnector](
         connector^, String("example-project"), String("orders"), String("t")
     )
     var err = String("")
     try:
-        _ = client.get_document(String("jobs"), String("a"))
+        _ = client.get_document[_RT](reactor, String("jobs"), String("a"))
     except e:
         err = String(e)
     assert_true(err.startswith("FirestoreClient.get_document: jobs/a: "), err)

@@ -949,12 +949,12 @@ polars-shaped (`kpl`):
 
 Plan: a `UdfRef` called by `WireUdfApply`.
 
-Engine today: cut for `s.map(f)`, whose call `df.assign(name=s.map(f))` makes a whole column (python/komira/_series_map.py), and for `expr.map_elements(f)` and `expr.map_batches(f, is_elementwise=True)` as a whole column of `with_columns` or `select` (python/komira/pl/_map.py; `map_batches` without `is_elementwise=True`, which polars calls with the whole column, is refused by name, since the engine calls the function per batch); the other spellings are not built. libkomira's plan entry runs an envelope that carries `UdfRef` entries (`SCALAR` or `MAP_BATCHES_COLUMN`) when the session holds a UDF runtime (`komira_udf_runtime_set`) and refuses it with `OPTIMIZED_ENV_RUNTIME_MISSING` at step `bind` when it holds none. Lowering cuts a call that is a whole projection column (`OP_UDF_APPLY`, which the pipeline serves) and refuses one inside a larger expression (`LOWERING_UDF_UNSERVED`).
+Engine today: cut for `s.map(f)` and `s.apply(f)`, whose call `df.assign(name=s.map(f))` makes a whole column (python/komira/_series_map.py; `s.apply(f)` is pandas' apply of a function, `s.map(f)` with `na_action=None`), and for `expr.map_elements(f)` and `expr.map_batches(f, is_elementwise=True)` as a whole column of `with_columns` or `select` (python/komira/pl/_map.py; `map_batches` without `is_elementwise=True`, which polars calls with the whole column, is refused by name, since the engine calls the function per batch); the other spellings are not built. libkomira's plan entry runs an envelope that carries `UdfRef` entries (`SCALAR` or `MAP_BATCHES_COLUMN`) when the session holds a UDF runtime (`komira_udf_runtime_set`) and refuses it with `OPTIMIZED_ENV_RUNTIME_MISSING` at step `bind` when it holds none. Lowering cuts a call that is a whole projection column (`OP_UDF_APPLY`, which the pipeline serves) and refuses one inside a larger expression (`LOWERING_UDF_UNSERVED`).
 
 pandas-shaped (`km`):
 
 - `df.apply(f, axis=1)` (not built)
-- `s.apply(f)` (not built)
+- `s.apply(f)`
 - `s.map(f)`
 
 polars-shaped (`kpl`):

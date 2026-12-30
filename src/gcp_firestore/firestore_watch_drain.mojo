@@ -25,9 +25,8 @@
 
 from clock import now_ns as _mono_now_ns
 
-from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
-from async_rt.runtime.runtime import PerCoreAsyncRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from http_core.transport.io_stream import IoStream
 
 from grpc import GRPC_STATUS_UNKNOWN
@@ -206,15 +205,13 @@ def drain_listen[
     return List[ListenEvent]()
 
 
-comptime _SlotRuntime = PerCoreAsyncRuntime[NoopSink]
-
-
 struct ListenClientSlot[St: IoStream](Movable):
     """The session half of a `ListenSessions` that holds no dial: the open
     `FirestoreListenClient` (if any) and the last end. The live source dials
     a TLS stream and hands the client here (`adopt_and_open`); a test hands
     in a client over a `ScriptedStream`, so everything after the dial runs
-    offline.
+    offline. The open and each poll drive the reactor of the caller's
+    runtime `RT`, which the caller passes in.
 
     Fields: `_client` (None between sessions), `_last_end_code` (-1: none
     yet), `_last_end_text` (`[grpc:N] ...`)."""
@@ -228,10 +225,12 @@ struct ListenClientSlot[St: IoStream](Movable):
         self._last_end_code = -1
         self._last_end_text = String("")
 
-    def adopt_and_open(
+    def adopt_and_open[
+        RT: Runtime
+    ](
         mut self,
         var client: FirestoreListenClient[Self.St],
-        mut reactor: Reactor[NoopSink],
+        mut reactor: Reactor[RT.Sink],
         database: String,
         var document_names: List[String],
         target_id: Int,
@@ -243,11 +242,11 @@ struct ListenClientSlot[St: IoStream](Movable):
         (`listen_end_code_after_failed_open`) and keep no client."""
         try:
             if resume_secs == Int64(0) and resume_nanos == Int64(0):
-                client.open[_SlotRuntime](
+                client.open[RT](
                     reactor, database, document_names^, target_id
                 )
             else:
-                client.open_after[_SlotRuntime](
+                client.open_after[RT](
                     reactor, database, document_names^, target_id,
                     resume_secs, resume_nanos,
                 )
@@ -262,13 +261,15 @@ struct ListenClientSlot[St: IoStream](Movable):
     def is_open(self) -> Bool:
         return self._client.__bool__()
 
-    def poll(
-        mut self, mut reactor: Reactor[NoopSink], max_wall_us: Int64
+    def poll[
+        RT: Runtime
+    ](
+        mut self, mut reactor: Reactor[RT.Sink], max_wall_us: Int64
     ) raises -> List[ListenEvent]:
         """One low-level poll of the open client (the caller checks
         `is_open` first)."""
         ref client = self._client.value()
-        return client.poll_progress[_SlotRuntime](
+        return client.poll_progress[RT](
             reactor, max_wall_us=max_wall_us
         )
 

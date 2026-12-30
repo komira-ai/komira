@@ -101,6 +101,8 @@ carries `sub` as its subject and `sub_kind` and `org` as claims. An app passes
 ```mojo module
 from std.testing import assert_equal
 from app_framework import AppFlags, SettingDeclaration, token_verifier
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from http_auth import FixedAuthClock, ScriptedJwksFetcher
 from http_auth.testing import ec_jwks_json, sign_es256_compact
 
@@ -131,17 +133,22 @@ def main() raises:
     keys.add(200, String("max-age=300"), ec_jwks_json(login_key, String("k1")))
     var verifier = token_verifier(flags, keys^, FixedAuthClock(Int64(1800000000)))
 
-    var ours = verifier.verify(
-        token("https://login.demo.example", "8c2d7e41-6a95-4f0b-b3d8-1e9a5c7f2b06", login_key)
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var ours = verifier.verify[BlockingRuntime[NoopSink]](
+        token("https://login.demo.example", "8c2d7e41-6a95-4f0b-b3d8-1e9a5c7f2b06", login_key),
+        reactor,
     )
     assert_equal(ours.reason, "ok")
     assert_equal(ours.principal.value().claims.get(String("sub_kind")).value(), "user")
-    var other_env = verifier.verify(
-        token("https://login.staging.example", "8c2d7e41-6a95-4f0b-b3d8-1e9a5c7f2b06", login_key)
+    var other_env = verifier.verify[BlockingRuntime[NoopSink]](
+        token("https://login.staging.example", "8c2d7e41-6a95-4f0b-b3d8-1e9a5c7f2b06", login_key),
+        reactor,
     )
     assert_equal(other_env.reason, "iss_mismatch")
-    var other_app = verifier.verify(
-        token("https://login.demo.example", "0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60d4", login_key)
+    var other_app = verifier.verify[BlockingRuntime[NoopSink]](
+        token("https://login.demo.example", "0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60d4", login_key),
+        reactor,
     )
     assert_equal(other_app.reason, "aud_mismatch")
 ```

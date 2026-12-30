@@ -18,8 +18,12 @@
 # =============================================================================
 
 from std.memory import ArcPointer
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from gcp_core import (
     DEFAULT_REFRESH_BEFORE_MS,
     AccessToken,
@@ -231,11 +235,20 @@ def _bearers(capture: ArcPointer[List[UInt8]]) raises -> List[String]:
     return out^
 
 
-comptime CachingBackend = StorageGrpcBackend[ScriptedConnector, Caching, ManualClock]
+comptime _RT = BlockingRuntime[NoopSink]
+"""The test's runtime, a synchronous caller's: it hands each backend a reactor."""
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    var backend = BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
+
+
+comptime CachingBackend = StorageGrpcBackend[_RT, ScriptedConnector, Caching, ManualClock]
 
 
 def _caching_backend(var script: List[UInt8], capture: ArcPointer[List[UInt8]]) raises -> CachingBackend:
-    return CachingBackend(_connector(script^, capture), _caching(), ManualClock(0), HttpClientConfig.defaults())
+    return CachingBackend(_connector(script^, capture), _caching(), ManualClock(0), _reactor(), HttpClientConfig.defaults())
 
 
 def test_backend_refetches_a_token_near_expiry() raises:
@@ -288,10 +301,11 @@ def test_backend_refetches_after_invalidate() raises:
 
 def test_backend_with_a_static_source_sends_the_same_token() raises:
     var capture = ArcPointer[List[UInt8]](List[UInt8]())
-    var backend = StorageGrpcBackend[ScriptedConnector, StaticTokenSource, ManualClock](
+    var backend = StorageGrpcBackend[_RT, ScriptedConnector, StaticTokenSource, ManualClock](
         _connector(_two_calls(0), capture),
         StaticTokenSource(String("fixed-token")),
         ManualClock(0),
+        _reactor(),
         HttpClientConfig.defaults(),
     )
     _ = backend.get_object("acme", "k")
