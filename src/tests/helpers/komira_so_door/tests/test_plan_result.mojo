@@ -60,7 +60,7 @@ from arrow.write_target import (
     WriteTarget,
 )
 from komira_so_door import LIBKOMIRA, Check, SoDoor, SoRefusal, open_door, require_each_fails
-from parquet_footers.parquet_footers import ParquetFooters, register_parquet_table
+from parquet_footers.parquet_footers import ParquetFooters
 from parquet_writer.record_batch_writer import (
     write_record_batch_to_parquet_bytes,
 )
@@ -68,6 +68,7 @@ from plan_wire import plan_to_bytes, plan_to_bytes_with_write_target
 from runtime_paths import test_tmpdir
 from sql.sql_catalog import SqlCatalog
 from sql.sql_frontend import plan_from_sql
+from sql_parquet_catalog.catalog_tables import register_parquet_table
 
 comptime PARQUET = "two_columns.parquet"
 comptime COPY_COMPRESSION_UNSUPPORTED = "COPY_COMPRESSION_UNSUPPORTED"

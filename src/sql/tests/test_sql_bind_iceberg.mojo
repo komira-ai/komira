@@ -35,6 +35,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, Schema, SchemaBuilder
 
+from file_binding.parquet_footer_reader import ParquetFooterReader
 from scan_source.parquet_source import ParquetSource
 from scan_source.pushdown_gate import PushdownGate
 from scan_source.scan_binding import (
@@ -48,7 +49,6 @@ from scan_source.source_variant import SourceVariant
 from sql.sql_bind_parquet import (
     NoParquetFooters,
     ParquetFacts,
-    SqlParquetFooters,
     collect_parquet_facts,
 )
 from sql.sql_bind_scope import CteScope, _relation_scan, _relation_schema
@@ -97,7 +97,7 @@ def _binding(path: String, moved: Bool, snapshot: Optional[Int64]) -> ScanBindin
     )
 
 
-struct _Footers(SqlParquetFooters):
+struct _Footers(ParquetFooterReader):
     def __init__(out self):
         pass
 

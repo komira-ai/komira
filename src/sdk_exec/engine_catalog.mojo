@@ -3,7 +3,7 @@
 # =============================================================================
 
 from .engine_context import EngineContext, RegisteredTable
-from parquet_footers.parquet_footers import register_parquet_table
+from sql_parquet_catalog.catalog_tables import register_parquet_table
 
 
 def register_parquet(

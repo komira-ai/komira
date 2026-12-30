@@ -1,5 +1,5 @@
 # =============================================================================
-# sql_url_path: telling a URL from a local path, and refusing a URL by name
+# url_path: telling a URL from a local path, and refusing a URL by name
 # =============================================================================
 #
 # What each test proves:
@@ -20,7 +20,7 @@
 
 from std.testing import TestSuite, assert_equal
 
-from sql.sql_url_path import refuse_url_path, url_scheme
+from file_binding.url_path import refuse_url_path, url_scheme
 
 
 def _refusal(path: String, format: String) raises -> String:

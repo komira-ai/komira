@@ -5,8 +5,8 @@
 # A fake footer reader stands in for the caller: it answers from the path and
 # column names alone, so each test reads exactly what `collect_parquet_facts`
 # asked of it.
-#   1. path_has_glob / is_parquet_tvf_kind: `*`, `?` and `[` mark a glob; only
-#      the CSV, JSON and Avro readers are not parquet.
+#   1. is_parquet_tvf_kind: only the CSV, JSON and Avro readers are not
+#      parquet.
 #   2. ParquetFacts keeps the first source recorded for a path and mode and
 #      the first null count recorded for a file and column; an unrecorded
 #      relation raises, an unrecorded count reads as unknown.
@@ -29,16 +29,15 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, Schema, SchemaBuilder
 
+from file_binding.parquet_footer_reader import ParquetFooterReader
 from scan_source.parquet_source import ParquetSource
 
 from sql.sql_ast import HIVE_PARTITIONING_AUTO, TVF_AVRO, TVF_CSV, TVF_JSON
 from sql.sql_bind_parquet import (
     NoParquetFooters,
     ParquetFacts,
-    SqlParquetFooters,
     collect_parquet_facts,
     is_parquet_tvf_kind,
-    path_has_glob,
 )
 from sql.sql_catalog import SqlCatalog
 from sql.sql_parser import parse_sql
@@ -54,7 +53,7 @@ def _schema() -> Schema:
     return sb.build()
 
 
-struct _Footers(SqlParquetFooters):
+struct _Footers(ParquetFooterReader):
     """`a` has no NULL, `b` has seven, `boom` raises, `unk` is unknown; a path
     named `x.csv` has no footer."""
 
@@ -85,11 +84,7 @@ def _facts(sql: String, catalog: SqlCatalog) raises -> ParquetFacts:
     return collect_parquet_facts(parse_sql(tokenize(sql)), catalog, _Footers())
 
 
-def test_glob_and_kind_predicates() raises:
-    assert_true(path_has_glob("data/*.parquet"))
-    assert_true(path_has_glob("data/f?.parquet"))
-    assert_true(path_has_glob("data/f[0-9].parquet"))
-    assert_false(path_has_glob("data/f.parquet"))
+def test_kind_predicates() raises:
     assert_false(is_parquet_tvf_kind(TVF_CSV))
     assert_false(is_parquet_tvf_kind(TVF_JSON))
     assert_false(is_parquet_tvf_kind(TVF_AVRO))

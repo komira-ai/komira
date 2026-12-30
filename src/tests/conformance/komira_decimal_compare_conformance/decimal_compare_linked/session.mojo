@@ -9,12 +9,13 @@ from komira_decimal_compare_conformance.answers import (
     where_query,
 )
 from komira_so_door import SoDoor
-from parquet_footers.parquet_footers import ParquetFooters, register_parquet_table
+from parquet_footers.parquet_footers import ParquetFooters
 from plan_ir.logical_plan import LogicalPlan
 from plan_wire import plan_to_bytes
 from runtime_paths import data_path
 from sql.sql_catalog import SqlCatalog
 from sql.sql_frontend import plan_from_sql
+from sql_parquet_catalog.catalog_tables import register_parquet_table
 
 comptime WORKERS = 2
 

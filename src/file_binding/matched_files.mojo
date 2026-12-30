@@ -1,12 +1,13 @@
 # =============================================================================
-# sql/sql_tvf_files.mojo
+# file_binding/matched_files.mojo
 #   The files a CSV or JSON name reads, and the one schema they share.
 # =============================================================================
 #
 # `read_csv('p')`, `read_json('p')`, `FROM 'p'` and `register_csv` /
 # `register_json` take a name that is one file or a glob pattern, in the
 # pattern syntax `read_parquet` takes (`fs.glob`: `*`, `?`, `[...]`, `{a,b}`
-# and one `**`, which also matches no folder at all). `tvf_files` lists them:
+# and one `**`, which also matches no folder at all). `matched_files` lists
+# them:
 #
 #   * a name with no pattern character is that one file, not looked up here, so
 #     a missing file keeps the reader's own refusal;
@@ -58,7 +59,7 @@ no type holds."""
 comptime _Fs = LocalFs[NoopSink]
 
 
-def tvf_files(path: String, no_match: String) raises -> List[String]:
+def matched_files(path: String, no_match: String) raises -> List[String]:
     """The files `path` names: `[path]` for a name with no pattern character,
     else every file the pattern matches, sorted byte-wise.
 

@@ -8,29 +8,27 @@ the binder saw and the plan the host lowers are built from that one read
 | module | does |
 |---|---|
 | `footer_cache` | `FooterCache`: a locked cache of parsed footers over `parquet.ParquetMetadataCache`. A copy is another handle on the same cache. Its errors name the file. It stamps each file's identity (size, modification time, inode, device) before reading it, so `changed_since_read` says whether the file at a path is still the one whose footer was cached |
-| `parquet_footers` | `ParquetFooters`: `sql.SqlParquetFooters` over a `FooterCache`, so `bind_statement(stmt, catalog, footers)` binds off real footers; `parquet_relation(path, hive_partitioning)` is the source a `read_parquet(path)` scans; `iceberg_relation(path, allow_moved_paths, snapshot_id)` is the source an `iceberg_scan(path, ...)` scans: the table's metadata read through `iceberg_scan.table_ref` (no footer is read or cached). `register_parquet_table` registers a file, a glob or a directory; `check_registered_schema` and `check_catalog_table` refuse, by table, file and column, a registered schema that disagrees with any file of the table |
+| `parquet_footers` | `ParquetFooters`: `file_binding.ParquetFooterReader` over a `FooterCache`, so `bind_statement(stmt, catalog, footers)` binds off real footers; `parquet_relation(path, hive_partitioning)` is the source a `read_parquet(path)` scans; `iceberg_relation(path, allow_moved_paths, snapshot_id)` is the source an `iceberg_scan(path, ...)` scans: the table's metadata read through `iceberg_scan.table_ref` (no footer is read or cached) |
 | `parquet_files` | `resolve_parquet_source`: the files a path names (a file, a glob, or with `allow_directory` every `.parquet` file below a directory), each checked against the first file's schema, with Hive partition columns |
-| `lowering_facts` | `add_parquet_scan`, `add_read_parquet_scan`, `add_parquet_files_scan`, `add_catalog_scan`: append one scan's facts to `lowering.LoweringInputs` from the same cache; over several files the facts are folded |
+| `lowering_facts` | `add_parquet_scan`, `add_read_parquet_scan`, `add_parquet_files_scan`: append one scan's facts to `lowering.LoweringInputs` from the same cache; over several files the facts are folded |
+
+Registering a file, a glob or a directory as a table of a SQL catalog, the
+check of a registered schema against every file of the table, and the facts of
+a scan of a catalog table are
+`sql_parquet_catalog`'s, so this package
+depends on no SQL front end: `closure_excludes` refuses `sql` in its closure.
 
 ```text
-from parquet_footers.parquet_footers import ParquetFooters, register_parquet_table
-from parquet_footers.lowering_facts import add_catalog_scan
+from parquet_footers.lowering_facts import add_read_parquet_scan
+from parquet_footers.parquet_footers import ParquetFooters
 from lowering.lowered_plan import LoweringInputs
-from sql.sql_binder import bind_statement
-from sql.sql_catalog import SqlCatalog
-from sql.sql_parser import parse_sql
-from sql.sql_token import tokenize
 
 def run(path: String) raises:
     var footers = ParquetFooters()
-    var catalog = SqlCatalog()
-    register_parquet_table(catalog, "t", path, footers)
-    var bound = bind_statement(
-        parse_sql(tokenize("SELECT sum(x) FROM t WHERE y < 5")), catalog, footers
-    )
-    var plan = bound.take_plan()
+    # The binder reads the footer through `footers` (a `ParquetFooterReader`)...
+    var schema = footers.footer_schema(path)
     var inputs = LoweringInputs()
-    add_catalog_scan(inputs, catalog, "t", footers)
+    add_read_parquet_scan(inputs, footers, path)
     # lower(plan, host_profile, inputs): the footer was read once.
 ```
 
@@ -75,8 +73,8 @@ SQL does not allow one, in an empty temporary directory the example creates:
 ```mojo
 from std.tempfile import mkdtemp
 from parquet_footers.parquet_files import resolve_parquet_source
+from file_binding.read_options import HIVE_PARTITIONING_OFF
 from parquet_footers.parquet_footers import ParquetFooters
-from sql.sql_ast import HIVE_PARTITIONING_OFF
 
 var footers = ParquetFooters()
 var root = mkdtemp(prefix="komira_footers_readme_")
@@ -106,8 +104,7 @@ assert_equal(empty_dir, "PARQUET_GLOB_NO_MATCH: the directory '" + root + "' hol
 ```
 
 The facts of a scan are appended only when every footer reads. A source naming
-a file that does not exist is refused naming the file and adds no scan, and a
-table the catalog does not hold is refused by name:
+a file that does not exist is refused naming the file and adds no scan:
 
 <!-- mojo-hidden from std.testing import assert_equal, assert_true -->
 ```mojo
@@ -115,10 +112,9 @@ from std.tempfile import mkdtemp
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, Schema
 from lowering.lowered_plan import LoweringInputs
-from parquet_footers.lowering_facts import add_catalog_table_scan, add_parquet_files_scan
+from parquet_footers.lowering_facts import add_parquet_files_scan
 from parquet_footers.parquet_footers import ParquetFooters
 from scan_source.parquet_source import ParquetSource
-from sql.sql_catalog import SqlCatalog
 
 var footers = ParquetFooters()
 var inputs = LoweringInputs()
@@ -132,14 +128,6 @@ except e:
     no_file = String(e)
 assert_true(no_file.find(absent).or_else(-1) >= 0)  # the error names the file
 assert_equal(len(inputs.scans), 0)  # and no scan was added
-
-var no_table = String()
-try:
-    add_catalog_table_scan(inputs, SqlCatalog(), "nope", footers, source)
-except e:
-    no_table = String(e)
-assert_equal(no_table, "SQL bind error: unknown table 'nope'")
-assert_equal(len(inputs.scans), 0)
 ```
 
 ## Why a package of its own
@@ -147,8 +135,8 @@ assert_equal(len(inputs.scans), 0)
 The design puts `ParquetFooters` and the footer cache in `sdk_exec`
 beside `EngineContext`. The context is not written yet, and a cache that the
 context will hold must exist before it. So the cache lives here, in a package
-that depends on `sql` and `lowering` and on neither the context
-nor the executor. When `EngineContext` lands it holds a `FooterCache` (or a
+that depends on `lowering` and on neither the context, the executor nor the
+SQL front end. When `EngineContext` lands it holds a `FooterCache` (or a
 `ParquetFooters`, whose `cache()` returns a handle on the same cache) and
 passes `ctx.footers` to `bind_statement` and the same cache to
 `lowering_facts`.
@@ -196,8 +184,6 @@ passes `ctx.footers` to `bind_statement` and the same cache to
   would give one footer cache per process; it is a change to `parquet`
   and is left for the engine context slice.
 - Flat files only: a nested or repeated column is refused by name.
-- A registered schema must equal the file's: names and order, Arrow type,
-  decimal precision and scale, time zone and nullability in both directions.
 
 ## Tests
 
@@ -207,16 +193,19 @@ The tests run when the package is built.
   groups), one read for many lookups and handles, two files cached apart,
   named errors for a missing, text and short file, no cached failure, change
   detection, invalidation, null counts summed over every row group (unknown
-  when one records none), a glob refused.
+  when one records none), a glob refused, and a file replaced after its
+  footer was read refused by `footer_schema` until the path is invalidated.
 - `test_footer_refusals`: footers built byte by byte (no schema, negative
   `num_rows`, a nested column, a repeated leaf) refused naming the file.
-- `test_bind_and_lower`: `bind_statement` and `lower` over a real footer for a
-  registered table and for `read_parquet(...)`, one read for both, the
-  statistics in the inputs, a registered schema that disagrees refused by
-  name (count, name, type, nullability), a two-file table checked file by
-  file, a missing or text file named at bind.
+- `test_lowering_facts`: the scan facts of a written file (row count, x's
+  minimum and maximum over every row group, y's null count),
+  `add_read_parquet_scan` from one footer read, and a file replaced after its
+  footer was read refused naming it by `add_parquet_scan`,
+  `add_read_parquet_scan` and `column_null_count`, with no scan added.
 - `test_multifile_scan`: globs, directories and their hidden and non-Parquet
   files, the named refusals above, Hive partitions (modes, key order, value
-  types, refused values), a table registered over a directory and over a Hive
-  tree, a disagreeing or replaced second file refused by name, and the facts
-  folded over three files.
+  types, refused values), and the facts folded over three files.
+- `test_iceberg_relation`: `iceberg_relation` over a table written in the
+  test, found through a table directory and its version hint and through a
+  metadata file; an unknown table, a missing version hint and a snapshot id
+  the table lacks refused by name.
