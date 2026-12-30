@@ -276,8 +276,8 @@ def test_an_unknown_ca_is_refused_before_a_request_is_sent() raises:
         # The store raises NOT_SENT (no request left), carrying the TLS
         # handshake's refusal of the server's certificate.
         assert_equal(StoreError.kind_of(String(e)), STORE_ERR_NOT_SENT, String(e))
-        assert_true(String(e).find("handshake failed") >= 0, String(e))
-        assert_true(String(e).find("Certificate is untrusted") >= 0, String(e))
+        assert_true(String(e).find("handshake failed").or_else(-1) >= 0, String(e))
+        assert_true(String(e).find("Certificate is untrusted").or_else(-1) >= 0, String(e))
     var served = server^.wait()
     # The lane runs the server: it lives until the server is done.
     lane.shutdown()

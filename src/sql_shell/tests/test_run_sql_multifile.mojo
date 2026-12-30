@@ -476,8 +476,8 @@ def test_files_with_different_schemas_are_refused_by_name() raises:
     _write(dir, "part-0.parquet", 1, 2)
     _write(dir, "part-1.parquet", 3, 2, extra=True)
     var message = _register_error(dir)
-    assert_true(message.find(PARQUET_FILES_SCHEMA_MISMATCH) >= 0, message)
-    assert_true(message.find("part-1.parquet") >= 0, message)
+    assert_true(message.find(PARQUET_FILES_SCHEMA_MISMATCH).or_else(-1) >= 0, message)
+    assert_true(message.find("part-1.parquet").or_else(-1) >= 0, message)
     var door = _new_door()
     var out = door.ask(
         "select * from read_parquet('" + dir + "/part-*.parquet')"
