@@ -70,11 +70,13 @@ def _row(id: String, owner: String, dedupe: String) -> List[DbValue]:
     return out^
 
 
-def _exists(mut db: _FsDb, doc_id: String) raises -> Bool:
+def _exists(
+    mut db: _FsDb, mut reactor: Reactor[_Rt.Sink], doc_id: String
+) raises -> Bool:
     """Whether the document named `doc_id` exists, read by NAME through the
     client (not through a driver lookup that might route around the name)."""
     try:
-        _ = db.client_ref().get_document(_TABLE, doc_id)
+        _ = db.client_ref().get_document[_Rt](reactor, _TABLE, doc_id)
         return True
     except e:
         if String(e).find(String("FirestoreNotFound")).or_else(-1) >= 0:
@@ -120,16 +122,16 @@ def test_rollback_compensates_every_create_since_begin() raises:
             _row("t-armb", "o", "k4"),
         )
     )
-    assert_true(_exists(db, "t-put"))
-    assert_true(_exists(db, "o~k3"))
-    assert_true(_exists(db, "t-armb"))
+    assert_true(_exists(db, reactor, "t-put"))
+    assert_true(_exists(db, reactor, "o~k3"))
+    assert_true(_exists(db, reactor, "t-armb"))
     db.rollback[_Rt](reactor)
 
-    assert_false(_exists(db, "t-put"), "rollback deletes the put since begin")
-    assert_false(_exists(db, "t-cia"), "rollback deletes the create_if_absent")
-    assert_false(_exists(db, "o~k3"), "rollback deletes the composite create")
-    assert_false(_exists(db, "t-armb"), "rollback deletes the arm (b) create")
-    assert_true(_exists(db, "t-outside"), "a write before begin is not journaled")
+    assert_false(_exists(db, reactor, "t-put"), "rollback deletes the put since begin")
+    assert_false(_exists(db, reactor, "t-cia"), "rollback deletes the create_if_absent")
+    assert_false(_exists(db, reactor, "o~k3"), "rollback deletes the composite create")
+    assert_false(_exists(db, reactor, "t-armb"), "rollback deletes the arm (b) create")
+    assert_true(_exists(db, reactor, "t-outside"), "a write before begin is not journaled")
 
     # commit keeps the writes and closes the journal: a rollback after it has
     # nothing to compensate.
@@ -137,7 +139,7 @@ def test_rollback_compensates_every_create_since_begin() raises:
     _ = db.put[_Rt](reactor, _TABLE, _cols(), _row("t-kept", "o", "k5"))
     db.commit[_Rt](reactor)
     db.rollback[_Rt](reactor)
-    assert_true(_exists(db, "t-kept"), "a committed write survives a later rollback")
+    assert_true(_exists(db, reactor, "t-kept"), "a committed write survives a later rollback")
 
     # A rollback whose journaled doc is already gone is best effort (404 is
     # swallowed), and the transaction closes: the next put is not journaled.
@@ -147,7 +149,7 @@ def test_rollback_compensates_every_create_since_begin() raises:
     db.rollback[_Rt](reactor)
     _ = db.put[_Rt](reactor, _TABLE, _cols(), _row("t-after", "o", "k7"))
     db.rollback[_Rt](reactor)
-    assert_true(_exists(db, "t-after"), "rollback closed the transaction")
+    assert_true(_exists(db, reactor, "t-after"), "rollback closed the transaction")
     _ = db^
     print("    [PASS] rollback compensates creates since begin; commit keeps them")
 
@@ -182,8 +184,8 @@ def test_non_key_lookup_finds_the_document_by_field() raises:
         reactor, _TABLE, String("owner"), DbValue.text("alice")
     )
     assert_equal(n, UInt64(1), "a delete by a non-key column deletes the row")
-    assert_false(_exists(db, "t-1"), "the document named by its KEY is gone")
-    assert_true(_exists(db, "t-2"), "the other row is untouched")
+    assert_false(_exists(db, reactor, "t-1"), "the document named by its KEY is gone")
+    assert_true(_exists(db, reactor, "t-2"), "the other row is untouched")
     assert_equal(
         db.delete_by_key[_Rt](reactor, _TABLE, String("owner"), DbValue.text("alice")),
         UInt64(0),
@@ -210,8 +212,8 @@ def test_create_if_absent_on_a_non_key_dedup_column() raises:
         ),
         "the first row with a dedup value wins",
     )
-    assert_true(_exists(db, "t-1"), "the document is named after the KEY, not the dedup value")
-    assert_false(_exists(db, "dk"))
+    assert_true(_exists(db, reactor, "t-1"), "the document is named after the KEY, not the dedup value")
+    assert_false(_exists(db, reactor, "dk"))
     assert_false(
         db.create_if_absent[_Rt](
             reactor, _TABLE, String("dedupe_key"), DbValue.text("dk"), _cols(),
@@ -219,7 +221,7 @@ def test_create_if_absent_on_a_non_key_dedup_column() raises:
         ),
         "a second row with the same dedup value loses",
     )
-    assert_false(_exists(db, "t-2"), "and the loser wrote nothing")
+    assert_false(_exists(db, reactor, "t-2"), "and the loser wrote nothing")
     assert_true(
         db.create_if_absent[_Rt](
             reactor, _TABLE, String("dedupe_key"), DbValue.text("dk2"), _cols(),
@@ -256,8 +258,8 @@ def test_composite_create_is_keyed_on_the_encoded_tuple() raises:
         ),
         "(ab, c) does not collide with (a, bc)",
     )
-    assert_true(_exists(db, "a~bc"))
-    assert_true(_exists(db, "ab~c"))
+    assert_true(_exists(db, reactor, "a~bc"))
+    assert_true(_exists(db, reactor, "ab~c"))
     assert_false(
         db.create_if_absent_composite[_Rt](
             reactor, _TABLE, conflict.copy(), _cols(), _row("t-9", "a", "bc")
@@ -271,7 +273,7 @@ def test_composite_create_is_keyed_on_the_encoded_tuple() raises:
             reactor, _TABLE, conflict.copy(), _cols(), _row("t-3", "x/y", "p~q%")
         )
     )
-    assert_true(_exists(db, "x%2Fy~p%7Eq%25"), "parts are percent-encoded")
+    assert_true(_exists(db, reactor, "x%2Fy~p%7Eq%25"), "parts are percent-encoded")
 
     # The conflict columns are matched by NAME, in the conflict list's order.
     var reversed = List[String]()
@@ -282,7 +284,7 @@ def test_composite_create_is_keyed_on_the_encoded_tuple() raises:
             reactor, _TABLE, reversed^, _cols(), _row("t-4", "m", "n")
         )
     )
-    assert_true(_exists(db, "n~m"))
+    assert_true(_exists(db, reactor, "n~m"))
 
     with assert_raises(contains="empty conflict_cols"):
         _ = db.create_if_absent_composite[_Rt](
@@ -351,7 +353,7 @@ def test_backend_failures_propagate() raises:
     assert_true(got.__bool__())
     var row = got.take()
     assert_equal(row.get_text(row.column_index("owner")), String("o"))
-    assert_false(_exists(db, "t-2"))
+    assert_false(_exists(db, reactor, "t-2"))
     _ = db^
     print("    [PASS] backend failures propagate from every op")
 

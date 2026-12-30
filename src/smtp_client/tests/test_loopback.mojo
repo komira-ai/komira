@@ -30,7 +30,9 @@
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.socket_setup import inet_loopback_be
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from mail_address import AddrSpec
 from mail_auth import TestAuthVerifier
 from mail_message import MessageBuilder
@@ -163,10 +165,13 @@ def _inbox_count(rig: ArcPointer[_Rig], who: String) raises -> Int:
 
 
 def test_starttls_auth_and_message() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var rig = _submission_rig()
     var builder = _builder()
     var built = builder.build()
-    var res = send_built_message_with_hook(
+    var res = send_built_message_with_hook[BlockingRuntime[NoopSink], _StepServer](
+        reactor,
         _StepServer(rig),
         _config(rig),
         _creds(String("s3cret")),
@@ -200,8 +205,11 @@ def test_starttls_auth_and_message() raises:
 
 
 def test_wrong_password() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var rig = _submission_rig()
-    var res = send_built_message_with_hook(
+    var res = send_built_message_with_hook[BlockingRuntime[NoopSink], _StepServer](
+        reactor,
         _StepServer(rig),
         _config(rig),
         _creds(String("not-the-password")),
@@ -219,13 +227,16 @@ def test_wrong_password() raises:
 
 
 def test_untrusted_certificate() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var rig = _submission_rig()
     var cfg = _config(rig)
     # The system roots only: the test CA is not among them.
     cfg.tls_trust_pem = String("")
     var msg = String("")
     try:
-        _ = send_built_message_with_hook(
+        _ = send_built_message_with_hook[BlockingRuntime[NoopSink], _StepServer](
+            reactor,
             _StepServer(rig),
             cfg,
             _creds(String("s3cret")),
@@ -242,12 +253,15 @@ def test_untrusted_certificate() raises:
 
 
 def test_wrong_certificate_name() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var rig = _submission_rig()
     var cfg = _config(rig)
     cfg.tls_server_name = String("evil.example")
     var msg = String("")
     try:
-        _ = send_built_message_with_hook(
+        _ = send_built_message_with_hook[BlockingRuntime[NoopSink], _StepServer](
+            reactor,
             _StepServer(rig),
             cfg,
             _creds(String("s3cret")),
@@ -263,6 +277,8 @@ def test_wrong_certificate_name() raises:
 
 
 def test_starttls_not_offered_by_server() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var rig = ArcPointer[_Rig](
         _Rig(
             SmtpServerConfig(
@@ -272,7 +288,8 @@ def test_starttls_not_offered_by_server() raises:
     )
     var msg = String("")
     try:
-        _ = send_built_message_with_hook(
+        _ = send_built_message_with_hook[BlockingRuntime[NoopSink], _StepServer](
+            reactor,
             _StepServer(rig),
             _config(rig),
             _creds(String("s3cret")),
@@ -289,33 +306,42 @@ def test_starttls_not_offered_by_server() raises:
 
 
 def test_ehlo_again_after_tls() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var rig = _submission_rig()
     var cfg = _config(rig)
-    var s = connect_session[_StepServer](_StepServer(rig), cfg)
-    assert_equal(s.read_greeting().code, 220)
-    assert_equal(s.ehlo().code, 250)
+    var s = connect_session[BlockingRuntime[NoopSink], _StepServer](
+        reactor, _StepServer(rig), cfg
+    )
+    assert_equal(s.read_greeting(reactor).code, 220)
+    assert_equal(s.ehlo(reactor).code, 250)
     assert_true(s.capabilities().starttls)
     assert_false(s.capabilities().offers_auth(String("PLAIN")))
-    assert_equal(s.starttls_command().code, 220)
-    var t = s.upgrade_tls(cfg.tls_trust_pem, cfg.effective_tls_server_name())
+    assert_equal(s.starttls_command(reactor).code, 220)
+    var t = s.upgrade_tls(
+        reactor, cfg.tls_trust_pem, cfg.effective_tls_server_name()
+    )
     assert_true(t.is_secure())
     assert_false(t.capabilities().starttls)
     assert_false(t.capabilities().offers_auth(String("PLAIN")))
     var msg = String("")
     try:
         _ = t.authenticate(
+            reactor,
             SmtpCredentials(String("alice"), String("s3cret")), False
         )
     except e:
         msg = String(e)
     assert_true(msg.startswith("SmtpProtocol: AUTH before a successful EHLO"), msg)
-    assert_equal(t.ehlo().code, 250)
+    assert_equal(t.ehlo(reactor).code, 250)
     assert_true(t.capabilities().offers_auth(String("PLAIN")))
     assert_false(t.capabilities().starttls)
-    assert_equal(t.quit().code, 221)
+    assert_equal(t.quit(reactor).code, 221)
 
 
 def test_connection_refused() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var listener = bind_smtp_listener(inet_loopback_be(), UInt16(0))
     var port = listener.local_port()
     _ = listener^
@@ -324,7 +350,8 @@ def test_connection_refused() raises:
     )
     var msg = String("")
     try:
-        _ = send_message(
+        _ = send_message[BlockingRuntime[NoopSink]](
+            reactor,
             cfg,
             None,
             String("sender@sender.test"),

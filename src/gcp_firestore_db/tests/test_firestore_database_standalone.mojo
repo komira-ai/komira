@@ -351,7 +351,9 @@ def test_declared_table_keys() raises:
     # (`get_by_key` / `delete_by_key` below would also pass with the key
     # ignored, because a non-key lookup falls back to a query; this GET would
     # 404 and raise.)
-    var direct = db.client_ref().get_document(_GADGET, String("g-1"))
+    var direct = db.client_ref().get_document[_Rt](
+        reactor, _GADGET, String("g-1")
+    )
     assert_true(
         direct.name.endswith(String("/g-1")),
         "the document id is the declared key's value: " + direct.name,
@@ -415,42 +417,45 @@ def _ids(docs: List[FirestoreDocument]) -> String:
 
 
 def test_a_document_lacking_the_field_matches_no_filter_on_it() raises:
+    var rt = _rt()
+    ref reactor = rt.reactor()
     var mock = MockFirestore()
     var client = FirestoreClient[_MockT](
         mock.connector(), String("test-project"), String("(default)"), String("t")
     )
-    _ = client.patch_document(
+    _ = client.patch_document[_Rt](
+        reactor,
         String(_TABLE), String("a"), _sparse(FsValue.string(String("P")))
     )
-    _ = client.patch_document(String(_TABLE), String("b"), _sparse(None))
-    _ = client.patch_document(String(_TABLE), String("c"), _sparse(FsValue.null()))
+    _ = client.patch_document[_Rt](reactor, String(_TABLE), String("b"), _sparse(None))
+    _ = client.patch_document[_Rt](reactor, String(_TABLE), String("c"), _sparse(FsValue.null()))
 
     var from_ = String('{"from":[{"collectionId":"') + _TABLE + '"}],'
     var field = String('{"field":{"fieldPath":"phase"},')
     assert_equal(
-        _ids(client.run_query(from_ + '"where":{"fieldFilter":' + field
+        _ids(client.run_query[_Rt](reactor, from_ + '"where":{"fieldFilter":' + field
             + '"op":"NOT_EQUAL","value":{"stringValue":"Q"}}}}')),
         String("a"),
         "NOT_EQUAL skips a missing field and an explicit null",
     )
     assert_equal(
-        _ids(client.run_query(from_ + '"where":{"unaryFilter":' + field
+        _ids(client.run_query[_Rt](reactor, from_ + '"where":{"unaryFilter":' + field
             + '"op":"IS_NULL"}}}')),
         String("c"),
         "IS_NULL is an explicit null only",
     )
     assert_equal(
-        _ids(client.run_query(from_ + '"where":{"unaryFilter":' + field
+        _ids(client.run_query[_Rt](reactor, from_ + '"where":{"unaryFilter":' + field
             + '"op":"IS_NOT_NULL"}}}')),
         String("a"),
     )
     assert_equal(
-        _ids(client.run_query(from_ + '"orderBy":[{"field":{"fieldPath":"phase"}}]}')),
+        _ids(client.run_query[_Rt](reactor, from_ + '"orderBy":[{"field":{"fieldPath":"phase"}}]}')),
         String("ca"),
         "an orderBy drops the document that lacks the field; null sorts first",
     )
     assert_equal(
-        _ids(client.run_query(from_ + '"where":{"fieldFilter":{"field":'
+        _ids(client.run_query[_Rt](reactor, from_ + '"where":{"fieldFilter":{"field":'
             + '{"fieldPath":"owner"},"op":"EQUAL","value":{"stringValue":"'
             + _OWNER + '"}}}}')),
         String("abc"),

@@ -13,6 +13,9 @@
 
 from std.testing import assert_equal, assert_raises, assert_true, assert_false
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+
 from gcp_firestore.firestore_client import (
     FirestoreClient,
     FirestoreDocument,
@@ -22,6 +25,7 @@ from gcp_firestore.firestore_value import FsValue
 from gcp_firestore_db import MockFirestore, MockFirestoreConnector
 
 
+comptime _Rt = BlockingRuntime[NoopSink]
 comptime _MockT = MockFirestoreConnector
 comptime _DB: String = "projects/p/databases/(default)"
 comptime _DOCS: String = "projects/p/databases/(default)/documents"
@@ -217,6 +221,8 @@ def _ord(field: String, dir: String) -> String:
 
 
 def test_run_query_arms() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var mock = MockFirestore()
     var client = _client(mock)
     var k1 = List[String]()
@@ -234,26 +240,27 @@ def test_run_query_arms() raises:
     v1.append(FsValue.array_of(arr1^))
     k1.append(String("m"))
     v1.append(FsValue.null())
-    _ = client.patch_document(String("q"), String("d1"), _fields(3, "b", k1^, v1^))
+    _ = client.patch_document[_Rt](reactor, String("q"), String("d1"), _fields(3, "b", k1^, v1^))
     var k2 = List[String]()
     var v2 = List[FsValue]()
     k2.append(String("b"))
     v2.append(FsValue.boolean(False))
     k2.append(String("m"))
     v2.append(FsValue.null())
-    _ = client.patch_document(String("q"), String("d2"), _fields(1, "c", k2^, v2^))
+    _ = client.patch_document[_Rt](reactor, String("q"), String("d2"), _fields(1, "c", k2^, v2^))
     var k3 = List[String]()
     var v3 = List[FsValue]()
     k3.append(String("m"))
     v3.append(FsValue.string(String("k")))
-    _ = client.patch_document(String("q"), String("d3"), _fields(2, "a", k3^, v3^))
-    _ = client.patch_document(
+    _ = client.patch_document[_Rt](reactor, String("q"), String("d3"), _fields(2, "a", k3^, v3^))
+    _ = client.patch_document[_Rt](
+        reactor,
         String("p"), String("e1"), _fields(0, "a", List[String](), List[FsValue]())
     )
 
     var before = mock.run_query_count()
     assert_equal(
-        _ids(client.run_query(String('{"from":[{"collectionId":"q"}]}'))),
+        _ids(client.run_query[_Rt](reactor, String('{"from":[{"collectionId":"q"}]}'))),
         String("d1d2d3"),
         "only the `from` collection",
     )
@@ -265,39 +272,39 @@ def test_run_query_arms() raises:
 
     # Integers compare numerically, strings by text; each operator.
     var two = String('{"integerValue":"2"}')
-    assert_equal(_ids(client.run_query(_q(_ff("n", "LESS_THAN_OR_EQUAL", two)))), String("d2d3"))
-    assert_equal(_ids(client.run_query(_q(_ff("n", "GREATER_THAN", two)))), String("d1"))
-    assert_equal(_ids(client.run_query(_q(_ff("n", "GREATER_THAN_OR_EQUAL", two)))), String("d1d3"))
+    assert_equal(_ids(client.run_query[_Rt](reactor, _q(_ff("n", "LESS_THAN_OR_EQUAL", two)))), String("d2d3"))
+    assert_equal(_ids(client.run_query[_Rt](reactor, _q(_ff("n", "GREATER_THAN", two)))), String("d1"))
+    assert_equal(_ids(client.run_query[_Rt](reactor, _q(_ff("n", "GREATER_THAN_OR_EQUAL", two)))), String("d1d3"))
     assert_equal(
-        _ids(client.run_query(_q(_ff("n", "LESS_THAN", String('{"integerValue":"10"}'))))),
+        _ids(client.run_query[_Rt](reactor, _q(_ff("n", "LESS_THAN", String('{"integerValue":"10"}'))))),
         String("d1d2d3"),
         "numeric, not text (10 > 3)",
     )
     var b = String('{"stringValue":"b"}')
-    assert_equal(_ids(client.run_query(_q(_ff("s", "LESS_THAN", b)))), String("d3"))
-    assert_equal(_ids(client.run_query(_q(_ff("s", "GREATER_THAN", b)))), String("d2"))
-    assert_equal(_ids(client.run_query(_q(_ff("s", "GREATER_THAN_OR_EQUAL", b)))), String("d1d2"))
-    assert_equal(_ids(client.run_query(_q(_ff("s", "LESS_THAN_OR_EQUAL", b)))), String("d1d3"))
+    assert_equal(_ids(client.run_query[_Rt](reactor, _q(_ff("s", "LESS_THAN", b)))), String("d3"))
+    assert_equal(_ids(client.run_query[_Rt](reactor, _q(_ff("s", "GREATER_THAN", b)))), String("d2"))
+    assert_equal(_ids(client.run_query[_Rt](reactor, _q(_ff("s", "GREATER_THAN_OR_EQUAL", b)))), String("d1d2"))
+    assert_equal(_ids(client.run_query[_Rt](reactor, _q(_ff("s", "LESS_THAN_OR_EQUAL", b)))), String("d1d3"))
     # A range never matches a null or absent field, nor a null bound.
     assert_equal(
-        _ids(client.run_query(_q(_ff("m", "GREATER_THAN", String('{"stringValue":""}'))))),
+        _ids(client.run_query[_Rt](reactor, _q(_ff("m", "GREATER_THAN", String('{"stringValue":""}'))))),
         String("d3"),
     )
     assert_equal(
-        _ids(client.run_query(_q(_ff("n", "LESS_THAN", String('{"nullValue":null}'))))),
+        _ids(client.run_query[_Rt](reactor, _q(_ff("n", "LESS_THAN", String('{"nullValue":null}'))))),
         String(""),
     )
     # A timestamp range against a timestamp bound (the service compares only
     # values of one type): only the document carrying the field, and only
     # when its value is below the bound.
     assert_equal(
-        _ids(client.run_query(_q(_ff("t", "LESS_THAN",
+        _ids(client.run_query[_Rt](reactor, _q(_ff("t", "LESS_THAN",
             String('{"timestampValue":"2026-10-03T00:00:00Z"}'))))),
         String("d1"),
         "only the document carrying the field",
     )
     assert_equal(
-        _ids(client.run_query(_q(_ff("t", "LESS_THAN",
+        _ids(client.run_query[_Rt](reactor, _q(_ff("t", "LESS_THAN",
             String('{"timestampValue":"2026-10-01T00:00:00Z"}'))))),
         String(""),
         "a timestamp above the bound",
@@ -305,83 +312,83 @@ def test_run_query_arms() raises:
 
     # The value types the filter reads as text.
     assert_equal(
-        _ids(client.run_query(_q(_ff("b", "EQUAL", String('{"booleanValue":true}'))))),
+        _ids(client.run_query[_Rt](reactor, _q(_ff("b", "EQUAL", String('{"booleanValue":true}'))))),
         String("d1"),
     )
     assert_equal(
-        _ids(client.run_query(_q(_ff("b", "EQUAL", String('{"booleanValue":false}'))))),
+        _ids(client.run_query[_Rt](reactor, _q(_ff("b", "EQUAL", String('{"booleanValue":false}'))))),
         String("d2"),
     )
     assert_equal(
-        _ids(client.run_query(_q(_ff("t", "EQUAL",
+        _ids(client.run_query[_Rt](reactor, _q(_ff("t", "EQUAL",
             String('{"timestampValue":"2026-10-02T00:00:00Z"}'))))),
         String("d1"),
     )
     assert_equal(
-        _ids(client.run_query(_q(_ff("f", "EQUAL", String('{"doubleValue":1.5}'))))),
+        _ids(client.run_query[_Rt](reactor, _q(_ff("f", "EQUAL", String('{"doubleValue":1.5}'))))),
         String("d1"),
     )
     assert_equal(
-        _ids(client.run_query(_q(_ff("f", "EQUAL", String('{"doubleValue":2.5}'))))),
+        _ids(client.run_query[_Rt](reactor, _q(_ff("f", "EQUAL", String('{"doubleValue":2.5}'))))),
         String(""),
     )
 
     # ARRAY_CONTAINS: an element of an array field; never a scalar field.
     var y = String('{"stringValue":"y"}')
-    assert_equal(_ids(client.run_query(_q(_ff("arr", "ARRAY_CONTAINS", y)))), String("d1"))
+    assert_equal(_ids(client.run_query[_Rt](reactor, _q(_ff("arr", "ARRAY_CONTAINS", y)))), String("d1"))
     assert_equal(
-        _ids(client.run_query(_q(_ff("arr", "ARRAY_CONTAINS", String('{"stringValue":"q"}'))))),
+        _ids(client.run_query[_Rt](reactor, _q(_ff("arr", "ARRAY_CONTAINS", String('{"stringValue":"q"}'))))),
         String(""),
     )
     assert_equal(
-        _ids(client.run_query(_q(_ff("s", "ARRAY_CONTAINS", String('{"stringValue":"a"}'))))),
+        _ids(client.run_query[_Rt](reactor, _q(_ff("s", "ARRAY_CONTAINS", String('{"stringValue":"a"}'))))),
         String(""),
         "a scalar field is not an array",
     )
     assert_equal(
-        _ids(client.run_query(_q(_ff("missing", "ARRAY_CONTAINS", y)))), String("")
+        _ids(client.run_query[_Rt](reactor, _q(_ff("missing", "ARRAY_CONTAINS", y)))), String("")
     )
 
     # An operator the double does not model fails closed (matches nothing).
     # Driven with NOT_IN over every value present, so empty is also what the
     # service answers.
     assert_equal(
-        _ids(client.run_query(_q(_ff("n", "NOT_IN", String('{"arrayValue":{"values":['
+        _ids(client.run_query[_Rt](reactor, _q(_ff("n", "NOT_IN", String('{"arrayValue":{"values":['
             '{"integerValue":"1"},{"integerValue":"2"},{"integerValue":"3"}]}}'))))),
         String(""),
     )
     assert_equal(
-        _ids(client.run_query(_q(String('{"unaryFilter":{"field":{"fieldPath":"n"},"op":"IS_NAN"}}')))),
+        _ids(client.run_query[_Rt](reactor, _q(String('{"unaryFilter":{"field":{"fieldPath":"n"},"op":"IS_NAN"}}')))),
         String(""),
     )
     assert_equal(
-        _ids(client.run_query(_q(String("{}")))), String("d1d2d3"), "an empty filter is no filter"
+        _ids(client.run_query[_Rt](reactor, _q(String("{}")))), String("d1d2d3"), "an empty filter is no filter"
     )
 
     # Ordering: integers numerically, strings by text, nulls first.
-    assert_equal(_ids(client.run_query(_ord("n", "ASCENDING"))), String("d2d3d1"))
-    assert_equal(_ids(client.run_query(_ord("n", "DESCENDING"))), String("d1d3d2"))
-    assert_equal(_ids(client.run_query(_ord("s", "ASCENDING"))), String("d3d1d2"))
-    assert_equal(_ids(client.run_query(_ord("s", "DESCENDING"))), String("d2d1d3"))
-    assert_equal(_ids(client.run_query(_ord("m", "ASCENDING"))), String("d1d2d3"), "nulls first")
+    assert_equal(_ids(client.run_query[_Rt](reactor, _ord("n", "ASCENDING"))), String("d2d3d1"))
+    assert_equal(_ids(client.run_query[_Rt](reactor, _ord("n", "DESCENDING"))), String("d1d3d2"))
+    assert_equal(_ids(client.run_query[_Rt](reactor, _ord("s", "ASCENDING"))), String("d3d1d2"))
+    assert_equal(_ids(client.run_query[_Rt](reactor, _ord("s", "DESCENDING"))), String("d2d1d3"))
+    assert_equal(_ids(client.run_query[_Rt](reactor, _ord("m", "ASCENDING"))), String("d1d2d3"), "nulls first")
     # Descending puts the nulls last. d1 and d2 tie (both null); the service
     # breaks a tie by document name, the double by insertion order, so the
     # order within the tie is not pinned.
-    var m_desc = _ids(client.run_query(_ord("m", "DESCENDING")))
+    var m_desc = _ids(client.run_query[_Rt](reactor, _ord("m", "DESCENDING")))
     assert_true(
         m_desc == String("d3d1d2") or m_desc == String("d3d2d1"),
         String("nulls last: ") + m_desc,
     )
-    assert_equal(_ids(client.run_query(_ord("t", "ASCENDING"))), String("d1"))
+    assert_equal(_ids(client.run_query[_Rt](reactor, _ord("t", "ASCENDING"))), String("d1"))
 
     # The limit cuts the ordered result.
     assert_equal(
-        _ids(client.run_query(String('{"from":[{"collectionId":"q"}],"orderBy":[{"field":'
+        _ids(client.run_query[_Rt](reactor, String('{"from":[{"collectionId":"q"}],"orderBy":[{"field":'
             '{"fieldPath":"n"}}],"limit":2}'))),
         String("d2d3"),
     )
     assert_equal(
-        _ids(client.run_query(String('{"from":[{"collectionId":"q"}],"limit":5}'))),
+        _ids(client.run_query[_Rt](reactor, String('{"from":[{"collectionId":"q"}],"limit":5}'))),
         String("d1d2d3"),
         "a limit above the count cuts nothing",
     )

@@ -23,6 +23,10 @@
 
 from std.testing import assert_equal, assert_true, assert_false
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+
 from gcp_firestore.firestore_value import (
     FsValue,
     FS_T_STRING,
@@ -40,6 +44,7 @@ from gcp_firestore.document_store import (
 comptime _PROJECT: String = "example-project"
 comptime _DATABASE: String = "(default)"
 comptime _BEARER: String = "ya29.test-access-token"
+comptime _RT = BlockingRuntime[NoopSink]
 
 
 def _store(
@@ -85,9 +90,11 @@ def test_put_then_get_roundtrip() raises:
     t.queue_response(200, _commit_ok())  # put
     t.queue_response(200, _document_echo(String("u1"), String("u1@x.com"), String("3")))  # get
     var store = _store(t)
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
 
-    store.put(String("profiles"), String("u1"), _profile_fields(String("u1@x.com"), String("3")))
-    var got = store.get(String("profiles"), String("u1"))
+    store.put[_RT](reactor, String("profiles"), String("u1"), _profile_fields(String("u1@x.com"), String("3")))
+    var got = store.get[_RT](reactor, String("profiles"), String("u1"))
     assert_true(Bool(got), msg="get after put must return the document")
     var fields = got.take()
     assert_equal(fields.map_get(String("email")).type_tag, FS_T_STRING)
@@ -121,7 +128,9 @@ def test_get_missing_returns_none() raises:
         ),
     )
     var store = _store(t)
-    var got = store.get(String("profiles"), String("ghost"))
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var got = store.get[_RT](reactor, String("profiles"), String("ghost"))
     assert_false(
         Bool(got),
         msg="get on a missing document must return None, not raise",
@@ -142,12 +151,14 @@ def test_delete_is_idempotent() raises:
         String('[{"missing":"projects/example-project/databases/(default)/documents/profiles/u1"}]'),
     )  # delete #2 reads it: absent
     var store = _store(t)
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
 
-    store.delete(String("profiles"), String("u1"))  # ok
+    store.delete[_RT](reactor, String("profiles"), String("u1"))  # ok
     # Re-deleting (now absent) is a no-op — must NOT raise.
     var raised = False
     try:
-        store.delete(String("profiles"), String("u1"))
+        store.delete[_RT](reactor, String("profiles"), String("u1"))
     except e:
         raised = True
     assert_false(
@@ -178,7 +189,10 @@ def test_query_returns_key_and_fields() raises:
     var t = ScriptedFirestore()
     t.queue_response(200, stream)
     var store = _store(t)
-    var entries = store.query(
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var entries = store.query[_RT](
+        reactor,
         String("profiles"),
         String('{"from":[{"collectionId":"profiles"}]}'),
     )
@@ -202,16 +216,20 @@ def test_query_returns_key_and_fields() raises:
 # usable through the abstraction (a caller codes against DocumentStore).
 # =============================================================================
 def _put_through_seam[S: DocumentStore](
-    mut store: S, collection: String, key: String, fields: FsValue
+    mut store: S,
+    mut reactor: Reactor[_RT.Sink],
+    collection: String, key: String, fields: FsValue
 ) raises:
-    store.put(collection, key, fields)
+    store.put[_RT](reactor, collection, key, fields)
 
 
 def test_seam_is_generic_over_backend() raises:
     var t = ScriptedFirestore()
     t.queue_response(200, _commit_ok())
     var store = _store(t)
-    _put_through_seam(store, String("profiles"), String("g1"), _profile_fields(String("g1@x.com"), String("1")))
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    _put_through_seam(store, reactor, String("profiles"), String("g1"), _profile_fields(String("g1@x.com"), String("1")))
     assert_equal(
         t.call_path(0),
         String("/v1/projects/example-project/databases/%28default%29/documents:commit"),
