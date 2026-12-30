@@ -40,6 +40,7 @@ from http_core.transport.grpc_emit import (
     emit_grpc_trailers_only,
     is_grpc_content_type,
 )
+from http_core.transport.grpc_metadata import GrpcMetadata
 from http_core.transport.grpc_timeout import (
     emit_grpc_deadline_exceeded,
     emit_grpc_malformed_timeout,
@@ -138,7 +139,10 @@ def test_content_types_of_grpc_and_connect_are_recognised() raises:
 def test_default_dispatch_answers_unimplemented() raises:
     var d = NoopGrpcDispatch()
     var unary = d.dispatch_grpc(
-        String("/p/M"), String("application/grpc"), List[UInt8]()
+        String("/p/M"),
+        String("application/grpc"),
+        GrpcMetadata(),
+        List[UInt8](),
     )
     assert_equal(Int(unary.http_status), 200)
     assert_equal(Int(unary.grpc_status), 12)
@@ -148,7 +152,11 @@ def test_default_dispatch_answers_unimplemented() raises:
     assert_true(unary.emit_trailer)
 
     var stream = d.dispatch_grpc_stream(
-        String("/p/M"), String("application/grpc"), UInt8(1), List[UInt8]()
+        String("/p/M"),
+        String("application/grpc"),
+        UInt8(1),
+        GrpcMetadata(),
+        List[UInt8](),
     )
     assert_equal(Int(stream.http_status), 200)
     assert_equal(Int(stream.grpc_status), 12)

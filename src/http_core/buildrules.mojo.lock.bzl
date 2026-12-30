@@ -1399,7 +1399,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/http_core/tests/test_cov_grpc_emit.mojo", "sha256": "2520d4e9d84f3c8de7e46ac88ce12f619639fa7373fd8f026f5b5cd3a0c0be5c"}
+        {"path": "src/http_core/tests/test_cov_grpc_emit.mojo", "sha256": "57bcfb91487c7af0ebac21ea1e3a3c56146506782d996ba195ea49b422d390b6"}
       ],
       "deps": ["komira-ai/http_core@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -3390,7 +3390,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/http_core/tests/test_cov_grpc_emit.mojo", "sha256": "2520d4e9d84f3c8de7e46ac88ce12f619639fa7373fd8f026f5b5cd3a0c0be5c"}
+        {"path": "src/http_core/tests/test_cov_grpc_emit.mojo", "sha256": "57bcfb91487c7af0ebac21ea1e3a3c56146506782d996ba195ea49b422d390b6"}
       ],
       "deps": ["komira-ai/http_core@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -5378,7 +5378,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/http_core/tests/test_cov_grpc_emit.mojo", "sha256": "2520d4e9d84f3c8de7e46ac88ce12f619639fa7373fd8f026f5b5cd3a0c0be5c"}
+        {"path": "src/http_core/tests/test_cov_grpc_emit.mojo", "sha256": "57bcfb91487c7af0ebac21ea1e3a3c56146506782d996ba195ea49b422d390b6"}
       ],
       "deps": ["komira-ai/http_core@0.1.0#mojo1.1.0/lib"],
       "natives": [
