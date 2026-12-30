@@ -1284,7 +1284,7 @@ def resolve_expr_binding_leaves(
         for i in range(expr.row_sample_num_children()):
             ns += resolve_expr_binding_leaves(
                 expr._row_sample.value().children[i], resolvers,
-                scan_registry, snapshots,
+                reactor, scan_registry, snapshots,
             )
         return ns
     if tag == EXPR_UDF_APPLY:
