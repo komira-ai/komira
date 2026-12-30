@@ -12,13 +12,14 @@
 # loopback TCP port the kernel picks, and step it one poll at a time; the
 # others drive the round against the server end of an AF_UNIX socketpair in
 # this process (no network, no clock): a byte the peer writes is readable
-# when the write returns. No case asserts on a clock: every read finds its
-# bytes queued or is asked to wait 0 ms, but for the reset case's read,
-# which waits without a limit for the reset to arrive. The reset is made by
-# closing the loopback client with SO_LINGER {1, 0}, a reset on Linux and
-# macOS alike (an AF_UNIX peer that closes with bytes unread is a reset on
-# Linux only). The closed-client case relies on a send to a closed AF_UNIX
-# peer failing (EPIPE).
+# when the write returns. On loopback TCP it need not be: macOS delivers it
+# after the send returns, so a read of the loopback client or of the
+# upgraded connection waits, without a limit, for its bytes to arrive. No
+# case asserts on a clock: every other read finds its bytes queued or is
+# asked to wait 0 ms. The reset is made by closing the loopback client with
+# SO_LINGER {1, 0}, a reset on Linux and macOS alike (an AF_UNIX peer that
+# closes with bytes unread is a reset on Linux only). The closed-client case
+# relies on a send to a closed AF_UNIX peer failing (EPIPE).
 #
 # The behaviour each test holds:
 #   * on loopback, after the upgrade the handler reads the client's first
@@ -248,11 +249,26 @@ def _read_all(fd: Int32) raises -> _Got:
             got.data.append(buf[i])
 
 
+def _wait_readable(fd: Int32) raises:
+    """Wait, without a time limit, until `fd` has bytes, its end, or an error
+    to read."""
+    var pfd = Array[Int32, 2](fill=Int32(0))
+    pfd[0] = fd
+    pfd[1] = Int32(1)  # events = POLLIN, revents = 0
+    # SAFETY: `pfd` is a stack local holding one struct pollfd {int; short;
+    # short} that outlives the call; poll(2) writes only its revents.
+    if external_call["poll", Int32](
+        pfd.unsafe_ptr(), UInt64(1), Int32(-1)
+    ) < Int32(0):
+        raise Error("poll() failed")
+
+
 def _read_until(fd: Int32, want: Int) raises -> List[UInt8]:
     """Read `fd` until it has given `want` bytes or ended; at most 100
-    tries, each taking what is queued."""
+    tries, each waiting for bytes to arrive and taking what is queued."""
     var out = List[UInt8]()
     for _ in range(100):
+        _wait_readable(fd)
         var got = _read_all(fd)
         for i in range(len(got.data)):
             out.append(got.data[i])
@@ -421,7 +437,7 @@ def test_after_an_upgrade_on_loopback_the_handler_reads_the_clients_first_frame(
         _step(server, handler)  # the server must leave the frame alone
     var conn = handler.conn.take()
     var buf = List[UInt8](length=64, fill=UInt8(0))
-    var n = conn.read(Span(buf), 1000)
+    var n = conn.read(Span(buf), -1)  # waits for the frame, however long
     assert_equal(n, len(frame))
     for i in range(n):
         assert_equal(buf[i], frame[i])

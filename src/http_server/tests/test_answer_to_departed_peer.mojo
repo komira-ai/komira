@@ -7,6 +7,11 @@
 # lives, on Linux and on macOS, over a Unix stream socket and over a TCP
 # connection, through the buffered round and the streamed one.
 #
+# A TCP case runs each round when the server's end is readable, as the serve
+# loop does: macOS delivers loopback TCP bytes after the send that queued
+# them returns, so a round run at once may find nothing to read yet. Unix
+# stream sockets deliver within the send on both systems.
+#
 # Each connection's server end comes from a plain `socketpair` or `accept`
 # call and is handed to `TcpStream`, as a test rig or a caller with its own
 # descriptor does: nothing but the wrap sets SO_NOSIGPIPE on it, which macOS
@@ -92,6 +97,21 @@ def _close(fd: Int32):
 def _nonblocking(fd: Int32) raises:
     if external_call["komira_fcntl_set_nonblock", Int32](fd) < Int32(0):
         raise Error("set_nonblock failed")
+
+
+def _wait_readable(fd: Int32) raises:
+    """Wait, without a time limit, until `fd` has bytes, its end, or an error
+    to read: what the serve loop waits for before it runs a round. The
+    client of every TCP case has closed, so its end always arrives."""
+    var pfd = Array[Int32, 2](fill=Int32(0))
+    pfd[0] = fd
+    pfd[1] = Int32(1)  # events = POLLIN, revents = 0
+    # SAFETY: `pfd` is a stack local holding one struct pollfd {int; short;
+    # short} that outlives the call; poll(2) writes only its revents.
+    if external_call["poll", Int32](
+        pfd.unsafe_ptr(), UInt64(1), Int32(-1)
+    ) < Int32(0):
+        raise Error("poll() failed")
 
 
 def _send(fd: Int32, s: String) raises:
@@ -294,13 +314,14 @@ def test_a_100_continue_to_a_departed_unix_peer_drops_the_connection() raises:
 
 
 # -----------------------------------------------------------------------------
-# TCP: the client closes with pipelined requests unanswered. They arrive in
-# one read, so the round answers them back to back with no read between the
-# writes: an early answer may be taken before the client's reset arrives, a
-# later one meets the closed peer. (A reset that only arrived after every
-# answer would end the connection at the next read instead; the write to a
-# departed TCP peer as such is held by async_rt's
-# test_wrapped_socket_departed_peer, which writes until EPIPE.)
+# TCP: the client closes with pipelined requests unanswered. Each round runs
+# when the server's end is readable. The requests arrive together, so the
+# round answers them back to back with no read between the writes: an early
+# answer may be taken before the client's reset arrives, a later one meets
+# the closed peer. (A reset or end that only arrived after every answer ends
+# the connection at the next round's read instead: on macOS every answer may
+# be taken first. The write to a departed TCP peer as such is held by
+# async_rt's test_wrapped_socket_departed_peer, which writes until EPIPE.)
 # -----------------------------------------------------------------------------
 
 
@@ -313,6 +334,7 @@ def test_buffered_answers_to_a_departed_tcp_peer_drop_the_connection() raises:
     _close(pair[1])
     var open = True
     for _ in range(_PIPELINED):
+        _wait_readable(pair[0])
         open = conn.buffered(handler)
         if not open:
             break
@@ -329,6 +351,7 @@ def test_streamed_answers_to_a_departed_tcp_peer_drop_the_connection() raises:
     _close(pair[1])
     var open = True
     for _ in range(_PIPELINED):
+        _wait_readable(pair[0])
         open = conn.streamed(handler)
         if not open:
             break
