@@ -5,7 +5,7 @@ load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
 # Postgres table, or one statement's result, read as a scan, and the write of
 # a Postgres table. Their
 # descriptors, typed and validating binding builders, identity corpora, the
-# login seam (`PgLoginSource`, which hands the resolver the user and password
+# login seam (`DbLoginSource`, which hands the resolver the user and password
 # sealed under a credential's name), the conversion of a binary COPY to Arrow
 # batches, and the tier-2 resolvers an engine registers. The build learns the
 # columns with Parse and Describe only; an open checks the columns have not
@@ -200,6 +200,7 @@ mojo_test(
         "//src/async_rt:async_rt",
         "//src/crypto:crypto",
         "//src/db_postgres:db_postgres",
+        "//src/db_source:db_source",
         "//src/libc:libc",
         "//src/morsel:morsel",
         "//src/scan_source:scan_source",
@@ -230,6 +231,7 @@ mojo_binary(
         "//src/async_rt:async_rt",
         "//src/byte_buffer:byte_buffer",
         "//src/db_postgres:db_postgres",
+        "//src/db_source:db_source",
         "//src/morsel:morsel",
         "//src/plan_wire:plan_wire",
         "//src/scan_source:scan_source",

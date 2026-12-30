@@ -14,7 +14,7 @@
 #     and the message holds no value.
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
-from db_source_postgres import PgLoginSource
+from db_source import DbLoginSource
 from so import (
     KOMIRA_BIND_SESSION,
     KOMIRA_CRED_BEARER,
@@ -38,7 +38,7 @@ def _seal_password(
     c.seal(id, KOMIRA_BIND_SESSION)
 
 
-def _password_text[L: PgLoginSource](logins: L, name: String) raises -> String:
+def _password_text[L: DbLoginSource](logins: L, name: String) raises -> String:
     var login = logins.login(name, String(_LOC))
     return String(StringSlice(from_utf8=login.password.revealed_bytes()))
 

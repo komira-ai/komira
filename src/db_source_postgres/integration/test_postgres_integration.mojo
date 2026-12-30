@@ -47,7 +47,8 @@ from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db_postgres.wire.connection import PgConfig, PgConnection
 from db_postgres.wire.pg_config import PgTlsMode
 from db_postgres.wire.pg_copy_types import I128
-from db_source_postgres import PgLogin, PgLoginSource, PostgresScanResolver
+from db_source import DbLogin, DbLoginSource
+from db_source_postgres import PostgresScanResolver
 from morsel.scan_morsel_resolver import ScanOpened, ScanRequest
 from runtime_paths import data_path
 from scan_source.scan_params import ScanParams
@@ -90,7 +91,7 @@ comptime _QUERY = (
 )
 
 
-struct RunLogins(PgLoginSource):
+struct RunLogins(DbLoginSource):
     """The one login of the run: the superuser and this run's password."""
 
     var password: String
@@ -98,10 +99,10 @@ struct RunLogins(PgLoginSource):
     def __init__(out self, var password: String):
         self.password = password^
 
-    def login(self, credential: String, location: String) raises -> PgLogin:
+    def login(self, credential: String, location: String) raises -> DbLogin:
         if credential != String(_CRED):
             raise Error("CREDENTIAL_UNBOUND: credential=" + credential)
-        return PgLogin(String(PG_SUPERUSER), SecretValue.from_string(self.password))
+        return DbLogin(String(PG_SUPERUSER), SecretValue.from_string(self.password))
 
 
 # =============================================================================
