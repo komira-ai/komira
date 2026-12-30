@@ -4,7 +4,7 @@
 # =============================================================================
 #
 # Fixtures (Arrow IPC stream format, written by pyarrow 24.0.0 with
-# `fixtures/arrow_ipc/gen_fixtures.py`):
+# `tools/fixture_gen/arrow_ipc/gen_fixtures.py`):
 #
 #   primitives_int_float.arrow     int32/int64/uint32/uint64/float32/float64,
 #                                  8 rows at the signed and unsigned limits
