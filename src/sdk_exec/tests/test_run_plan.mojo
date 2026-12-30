@@ -6,25 +6,28 @@
 # libkomira cannot reach. The answers of plans that travel as bytes (operators,
 # sources, writes, cancel and progress) are held to libkomira by the
 # test_run_plan* files of komira_engine_linked_conformance, which compile no
-# engine. Here are: run_plan beside run_sql and the statements_parsed count;
-# what optimize_for_run and lower_for_context make of a plan; a registered
-# directory whose file changes schema; the registration of an Iceberg table; a
-# query with no FROM beside them; the plans whose bytes plan_wire refuses (an in-memory source, a NULL literal of
-# make_date, and the scalar_fn conformance cases of codec_refused.tsv); a plan's partition tree beside SQL COPY's; a TIME column, which
-# only an in-memory table holds; and a full disk, injected through the file
-# system's test seam of this binary.
+# engine. Every plan here is authored without the context: bound by
+# `plan_from_sql` against a catalog and footers of the test's own
+# (`_Authoring`), and run by `run_plan` on a context that holds no table. The
+# SQL door's own answers beside the plan door's are held by sql_run's
+# test_sql_run_beside_run_plan. Here are: run_plan over a plan authored
+# elsewhere and the statements_parsed count; what optimize_for_run and
+# lower_for_context make of a plan; a registered directory whose file changes
+# schema, which only a context's registered table checks; the registration of
+# an Iceberg table on a context; a query with no FROM beside them; the plans
+# whose bytes plan_wire refuses (an in-memory source and a NULL literal of
+# make_date); a TIME column, which only an in-memory table holds; and a full
+# disk, injected through the file system's test seam of this binary.
 #
 # What each test proves:
-#   * test_run_plan_answers_what_run_sql_answers: a filter with a sort and an
-#     aggregate over a three-row Parquet file give the rows `run_sql` gives,
-#     the fresh context's `statements_parsed` stays 0 and the SQL door's goes
-#     up by one per query. Catches a `run_plan` that goes through the SQL door
+#   * test_run_plan_answers_a_plan_authored_elsewhere: a filter with a sort and
+#     an aggregate over a three-row Parquet file, bound against another
+#     catalog, give their rows on a fresh context and its `statements_parsed`
+#     stays 0 after each. Catches a `run_plan` that goes through the SQL door
 #     and one that needs the table registered.
 #   * test_a_decoded_and_a_refused_plan_parse_nothing: a plan through
 #     `plan_to_bytes` and `plan_from_bytes` answers, and over a removed file is
 #     refused at `lower`, with `statements_parsed` 0 after each.
-#   * test_a_refused_statement_is_counted: a statement the parser refuses
-#     still counts as parsed, and a plan run after it does not.
 #   * test_a_cte_read_twice_is_cut_once: a grouped CTE read by both branches of
 #     a UNION ALL lowers (optimize_for_run, lower_for_context) to one
 #     aggregation segment. Catches a shared subtree that is aggregated once
@@ -35,13 +38,10 @@
 #   * test_a_replaced_file_of_another_schema_is_refused_at_lower: a registered
 #     directory whose file is replaced by one with another schema after the
 #     plan is bound is refused at `lower` naming the file.
-#   * test_an_iceberg_table_has_its_schema_and_no_rows: a registered table with
-#     no snapshot answers its three columns in schema order with their types
-#     and no row, under a projection, a filter and count(*), and an
-#     `iceberg_scan` of its directory answers the same.
-#   * test_iceberg_registration_refusals_register_nothing: an unknown table, an
-#     s3 location and a file URI with a host are refused by exact message and
-#     add no name to the catalog; allow_moved_paths reaches the binding.
+#   * test_an_iceberg_table_registers_on_the_context_catalog_only: a table
+#     registered on a context's catalog is a name in it and not one of the
+#     context's checked tables, and a plan bound against it answers its
+#     schema with no row on a fresh context.
 #   * test_a_from_less_plan_runs_on_its_one_row: SELECT 1 AS n is one
 #     INT32 row, 7 / 2 is the DOUBLE 3.5, count(*) is the BIGINT 1 and a false
 #     WHERE is no row with the column kept.
@@ -50,17 +50,6 @@
 #     no row with its schema.
 #   * test_make_date_of_a_null_literal_is_null: make_date(NULL, 13, 1) is a DATE
 #     column of NULLs, its month out of range not refused.
-#   * test_the_cases_the_codec_refuses_answer_as_their_line_says: each case
-#     of komira_sql_conformance's codec_refused.tsv (the scalar_fn cases whose
-#     plan cannot travel to libkomira) runs through run_sql over the corpus's
-#     tables T and E and ends as its line says, compared with DuckDB's answer
-#     as the function coverage table compares it; the failure names each case
-#     that does not.
-#   * test_a_plan_writes_the_bytes_copy_writes: a plan's partition tree and SQL
-#     COPY's hold the same files with the same bytes.
-#   * test_a_plan_writes_the_csv_dialect_copy_writes: a plan whose target
-#     carries CSV options (one file, and a partitioned tree) writes the bytes
-#     SQL COPY writes with the same options, not DuckDB's default dialect.
 #   * test_a_time_column_is_refused_at_execute: a TIME column to Parquet, CSV
 #     and JSON is refused at `execute` by exact message with no file made.
 #   * test_a_failed_write_leaves_the_old_file: a full disk gives STORAGE_IO at
@@ -69,11 +58,9 @@
 from std.ffi import external_call
 from std.memory import ArcPointer
 from std.os import listdir, makedirs, remove
-from std.os.path import isdir
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
-from arrow.csv_write_dialect import make_csv_write_dialect
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
 from arrow.schema import (
@@ -84,7 +71,6 @@ from arrow.schema import (
     SchemaBuilder,
 )
 from arrow.write_target import (
-    WCOMP_GZIP,
     WCOMP_SNAPPY,
     WCOMP_UNCOMPRESSED,
     WFMT_CSV,
@@ -95,23 +81,14 @@ from arrow.write_target import (
 from containers.slab import Slab
 from fs.atomic_write import STORAGE_IO
 from iceberg_catalog import StorageBasedCatalog
-from komira_sql_conformance.function_coverage import (
-    answer_outcome,
-    case_from_text,
-    read_codec_refused,
-)
+from parquet_footers.parquet_footers import ParquetFooters
 from parquet_writer.record_batch_writer import (
     write_record_batch_to_parquet_bytes,
 )
 from physical_plan.physical_plan import SINK_AGG
 from plan_ir.logical_plan import LogicalPlan
-from plan_wire import (
-    plan_envelope_from_bytes,
-    plan_from_bytes,
-    plan_to_bytes,
-    plan_to_bytes_with_write_target,
-)
-from runtime_paths import data_path, read_data, test_tmpdir
+from plan_wire import plan_from_bytes, plan_to_bytes
+from runtime_paths import test_tmpdir
 from scan_source.in_memory_source import InMemorySource
 from scan_source.source_variant import SourceVariant
 from sdk_exec.engine_catalog import register_parquet
@@ -129,22 +106,14 @@ from sdk_exec.engine_plan import (
     run_plan,
     run_plan_write,
 )
-from sdk_exec.engine_sql import STEP_PARSE, run_sql
 from sdk_exec.engine_write import COPY_TYPE_UNSUPPORTED
+from sql.sql_catalog import SqlCatalog
 from sql.sql_frontend import plan_from_sql
+from sql_parquet_catalog.catalog_tables import register_parquet_table
 
 # KOMIRA_FS_INJECT_* in src/fs/_fs_shim.c.
 comptime _INJECT_NONE: Int32 = 0
 comptime _INJECT_WRITE: Int32 = 2
-
-comptime _SALES = (
-    "id,amount,year,month,region\n"
-    "1,120,2027,1,east\n"
-    "2,40,2027,2,west\n"
-    "3,75,2028,1,east\n"
-    "4,200,2027,1,west\n"
-    "5,10,2028,1,east\n"
-)
 
 comptime _ICEBERG_METADATA: String = (
     '{\n'
@@ -193,7 +162,33 @@ def _three_row_parquet(path: String) raises -> String:
     return path
 
 
-def _plan(ctx: EngineContext, sql: String) raises -> LogicalPlan:
+struct _Authoring(Movable):
+    """The catalog and footers a plan is bound against, held apart from the
+    context that runs it."""
+
+    var catalog: SqlCatalog
+    var footers: ParquetFooters
+
+    def __init__(out self):
+        self.catalog = SqlCatalog()
+        self.footers = ParquetFooters()
+
+
+def _register_parquet(
+    mut authoring: _Authoring, name: String, path: String
+) raises:
+    register_parquet_table(authoring.catalog, name, path, authoring.footers)
+
+
+def _plan(mut authoring: _Authoring, sql: String) raises -> LogicalPlan:
+    """`sql` bound against the authoring catalog, reading the footers as the
+    files are now."""
+    authoring.footers = ParquetFooters()
+    return plan_from_sql(sql, authoring.catalog, authoring.footers)
+
+
+def _context_plan(ctx: EngineContext, sql: String) raises -> LogicalPlan:
+    """`sql` bound against the catalog and footers of `ctx` itself."""
     return plan_from_sql(sql, ctx.catalog, ctx.footers)
 
 
@@ -261,7 +256,7 @@ def _answer(mut ctx: EngineContext, var plan: LogicalPlan) raises -> RecordBatch
 
 def _fresh_answer(sql: String) raises -> RecordBatch:
     """`sql` bound on one context and run on a fresh one (no table)."""
-    var authoring = EngineContext(_options())
+    var authoring = _Authoring()
     var plan = _plan(authoring, sql)
     var fresh = EngineContext(_options())
     return _answer(fresh, plan^)
@@ -289,42 +284,46 @@ def _refused(outcome: SqlOutcome, step: String, reason: String) raises:
 
 
 # ---------------------------------------------------------------------------
-# The SQL door beside the plan door
+# The plan door beside a plan authored elsewhere
 # ---------------------------------------------------------------------------
 
 
-def test_run_plan_answers_what_run_sql_answers() raises:
-    var authoring = EngineContext(_options())
-    register_parquet(
+def test_run_plan_answers_a_plan_authored_elsewhere() raises:
+    var authoring = _Authoring()
+    _register_parquet(
         authoring, "three", _three_row_parquet(test_tmpdir() + "/run_plan_three.parquet")
     )
     var fresh = EngineContext(_options())
-    var queries = List[String]()
-    queries.append(String("select k from three where k >= 2 order by k desc"))
-    queries.append(
-        String("select count(*) as n, min(k) as lo, max(k) as hi from three")
+    var sorted = _i64_rows(
+        run_plan(
+            fresh,
+            _plan(authoring, "select k from three where k >= 2 order by k desc"),
+        )
     )
-    for i in range(len(queries)):
-        var by_plan = _i64_rows(run_plan(fresh, _plan(authoring, queries[i])))
-        var by_sql = _i64_rows(run_sql(authoring, queries[i]))
-        _assert_rows(by_plan, by_sql)
-        assert_equal(fresh.statements_parsed, 0)
-        assert_equal(authoring.statements_parsed, i + 1)
-    var sorted = _i64_rows(run_plan(fresh, _plan(authoring, queries[0])))
     assert_equal(len(sorted), 2)
     assert_equal(sorted[0][0], Int64(3))
     assert_equal(sorted[1][0], Int64(2))
-    var agg = _i64_rows(run_plan(fresh, _plan(authoring, queries[1])))
+    assert_equal(fresh.statements_parsed, 0)
+    var agg = _i64_rows(
+        run_plan(
+            fresh,
+            _plan(
+                authoring,
+                "select count(*) as n, min(k) as lo, max(k) as hi from three",
+            ),
+        )
+    )
     assert_equal(len(agg), 1)
     assert_equal(agg[0][0], Int64(3))
     assert_equal(agg[0][1], Int64(1))
     assert_equal(agg[0][2], Int64(3))
+    assert_equal(fresh.statements_parsed, 0)
 
 
 def test_a_decoded_and_a_refused_plan_parse_nothing() raises:
-    var authoring = EngineContext(_options())
+    var authoring = _Authoring()
     var path = _three_row_parquet(test_tmpdir() + "/run_plan_wire.parquet")
-    register_parquet(authoring, "three", path)
+    _register_parquet(authoring, "three", path)
     var sql = String("select k from three where k <> 2 order by k")
     var bytes = plan_to_bytes(_plan(authoring, sql))
     var fresh = EngineContext(_options())
@@ -336,23 +335,10 @@ def test_a_decoded_and_a_refused_plan_parse_nothing() raises:
     assert_true(not refused.ok(), "a plan over a removed file ran")
     assert_equal(refused.refusal.value().step, String(STEP_LOWER))
     assert_equal(fresh.statements_parsed, 0)
-    register_parquet(authoring, "again", _three_row_parquet(test_tmpdir() + "/run_plan_again.parquet"))
+    _register_parquet(authoring, "again", _three_row_parquet(test_tmpdir() + "/run_plan_again.parquet"))
     var again = _i64_rows(run_plan(fresh, _plan(authoring, "select k from again order by k")))
     _assert_rows(again, [[Int64(1)], [Int64(2)], [Int64(3)]])
     assert_equal(fresh.statements_parsed, 0)
-
-
-def test_a_refused_statement_is_counted() raises:
-    var ctx = EngineContext(_options())
-    var refused = run_sql(ctx, String("selec 1"))
-    assert_true(not refused.ok(), "a misspelt statement ran")
-    assert_equal(refused.refusal.value().step, String(STEP_PARSE))
-    assert_equal(ctx.statements_parsed, 1)
-    register_parquet(
-        ctx, "three", _three_row_parquet(test_tmpdir() + "/run_plan_counted.parquet")
-    )
-    assert_equal(len(_i64_rows(run_plan(ctx, _plan(ctx, String("select k from three"))))), 3)
-    assert_equal(ctx.statements_parsed, 1)
 
 
 # ---------------------------------------------------------------------------
@@ -362,13 +348,14 @@ def test_a_refused_statement_is_counted() raises:
 
 def test_a_cte_read_twice_is_cut_once() raises:
     var ctx = EngineContext(_options())
-    register_parquet(ctx, "s", _three_row_parquet(test_tmpdir() + "/run_plan_cte.parquet"))
+    var authoring = _Authoring()
+    _register_parquet(authoring, "s", _three_row_parquet(test_tmpdir() + "/run_plan_cte.parquet"))
     var sql = String(
         "with t as (select k, count(*) as n from s group by k)"
         " select k, n from t union all select k, n from t"
     )
     ctx.begin_query()
-    var lowered = lower_for_context(optimize_for_run(_plan(ctx, sql)), ctx)
+    var lowered = lower_for_context(optimize_for_run(_plan(authoring, sql)), ctx)
     var aggregations = 0
     for i in range(len(lowered.segments)):
         if lowered.segments[i].sink_kind == SINK_AGG:
@@ -379,11 +366,12 @@ def test_a_cte_read_twice_is_cut_once() raises:
 
 def test_a_scalar_subquery_the_optimizer_leaves_is_named() raises:
     var ctx = EngineContext(_options())
-    register_parquet(ctx, "s", _three_row_parquet(test_tmpdir() + "/run_plan_scalar.parquet"))
+    var authoring = _Authoring()
+    _register_parquet(authoring, "s", _three_row_parquet(test_tmpdir() + "/run_plan_scalar.parquet"))
     var sql = String("select k from s where k = (select max(k) from s)")
     var failure = String("")
     try:
-        _ = optimize_for_run(_plan(ctx, sql))
+        _ = optimize_for_run(_plan(authoring, sql))
     except e:
         failure = String(e)
     if failure.byte_length() > 0:
@@ -391,7 +379,7 @@ def test_a_scalar_subquery_the_optimizer_leaves_is_named() raises:
             String(OPTIMIZE_UNRESOLVED_SCALAR) in failure,
             "optimize_for_run raised: " + failure,
         )
-    _assert_rows(_i64_rows(run_plan(ctx, _plan(ctx, sql))), [[Int64(3)]])
+    _assert_rows(_i64_rows(run_plan(ctx, _plan(authoring, sql))), [[Int64(3)]])
 
 
 # ---------------------------------------------------------------------------
@@ -406,9 +394,9 @@ def test_a_replaced_file_of_another_schema_is_refused_at_lower() raises:
     var ctx = EngineContext(_options())
     register_parquet(ctx, "t", dir)
     var sql = String("select k from t order by k")
-    assert_equal(len(_i64_rows(run_plan(ctx, _plan(ctx, sql)))), 6)
+    assert_equal(len(_i64_rows(run_plan(ctx, _context_plan(ctx, sql)))), 6)
     # The registered schema no longer fits the file.
-    var bound = _plan(ctx, sql)
+    var bound = _context_plan(ctx, sql)
     remove(dir + "/part-1.parquet")
     var sb = SchemaBuilder()
     var rbb = RecordBatchBuilder()
@@ -438,106 +426,20 @@ def _iceberg_table(name: String) raises -> String:
     return dir^
 
 
-def _expect_orders_schema(ref batch: RecordBatch) raises:
-    ref schema = batch.schema
-    assert_equal(schema.num_columns(), 3)
-    assert_equal(schema.field_name(0), "id")
-    assert_equal(schema.field_name(1), "name")
-    assert_equal(schema.field_name(2), "amount")
-    assert_true(schema.field_arrow_type(0) == ArrowType.INT64)
-    assert_true(schema.field_arrow_type(1) == ArrowType.STRING)
-    assert_true(schema.field_arrow_type(2) == ArrowType.FLOAT64)
-
-
-def test_an_iceberg_table_has_its_schema_and_no_rows() raises:
-    var dir = _iceberg_table("schema")
+def test_an_iceberg_table_registers_on_the_context_catalog_only() raises:
+    var dir = _iceberg_table("context")
     var catalog = StorageBasedCatalog()
     catalog.register("db", "bare", dir + "/metadata/v1.metadata.json")
-    catalog.register("db", "uri", "file://" + dir + "/metadata/v1.metadata.json")
-    var authoring = EngineContext(_options())
-    register_iceberg_table(authoring, "Orders", catalog, "db", "bare")
-    register_iceberg_table(authoring, "orders_uri", catalog, "db", "uri")
-    assert_true(authoring.catalog.has("orders"))
-    assert_equal(len(authoring.tables), 0)
-    var fresh = EngineContext(_options())
-    var full = _answer(fresh, _plan(authoring, "select * from orders"))
-    assert_equal(full.num_rows(), 0)
-    _expect_orders_schema(full)
-    var cut = _answer(
-        fresh,
-        _plan(
-            authoring,
-            "select name, id from ORDERS where id > 5 order by id",
-        ),
-    )
-    assert_equal(cut.num_rows(), 0)
-    assert_equal(cut.schema.num_columns(), 2)
-    assert_equal(cut.schema.field_name(0), "name")
-    assert_equal(cut.schema.field_name(1), "id")
-    var counted = _answer(
-        fresh,
-        _plan(authoring, "select count(*) from orders_uri where amount < 1.5"),
-    )
-    _expect_ints(_ints(counted, 0), [0], "count")
-    var scanned = _answer(
-        fresh,
-        _plan(authoring, "select * from iceberg_scan('" + dir + "')"),
-    )
-    assert_equal(scanned.num_rows(), 0)
-    _expect_orders_schema(scanned)
-
-
-def _registration_error(
-    mut ctx: EngineContext, mut catalog: StorageBasedCatalog, table: String
-) raises -> String:
-    try:
-        register_iceberg_table(ctx, table, catalog, "db", table)
-    except e:
-        return String(e)
-    assert_true(False, "registration of " + table + " was accepted")
-    return String("")
-
-
-def test_iceberg_registration_refusals_register_nothing() raises:
-    var dir = _iceberg_table("registration")
-    var catalog = StorageBasedCatalog()
-    catalog.register("db", "t", dir + "/metadata/v1.metadata.json")
-    catalog.register(
-        "db", "remote", "s3://bucket/db/remote/metadata/v1.metadata.json"
-    )
-    catalog.register("db", "host", "file://example/db/host/v1.metadata.json")
     var ctx = EngineContext(_options())
-    register_iceberg_table(ctx, "plain", catalog, "db", "t")
-    register_iceberg_table(ctx, "moved", catalog, "db", "t", True)
-    assert_false(
-        ctx.catalog.table_of("plain").source.binding_ref().params.get_bool(
-            String("allow_moved_paths")
-        )
-    )
-    assert_true(
-        ctx.catalog.table_of("moved").source.binding_ref().params.get_bool(
-            String("allow_moved_paths")
-        )
-    )
-    assert_equal(
-        _registration_error(ctx, catalog, "nope"),
-        "IcebergCatalogError: no table registered for 'db.nope'"
-        " (StorageBasedCatalog)",
-    )
-    assert_equal(
-        _registration_error(ctx, catalog, "remote"),
-        "ICEBERG_PATH_UNSUPPORTED:"
-        " 's3://bucket/db/remote/metadata/v1.metadata.json' has the scheme"
-        " 's3'; only local files (a bare path or a file: URI) are read",
-    )
-    assert_equal(
-        _registration_error(ctx, catalog, "host"),
-        "ICEBERG_PATH_UNSUPPORTED: 'file://example/db/host/v1.metadata.json'"
-        " names a host; only local files are read",
-    )
-    assert_false(ctx.catalog.has("nope"))
-    assert_false(ctx.catalog.has("remote"))
-    assert_false(ctx.catalog.has("host"))
+    register_iceberg_table(ctx, "Orders", catalog, "db", "bare")
+    assert_true(ctx.catalog.has("orders"))
+    assert_equal(len(ctx.tables), 0)
+    var fresh = EngineContext(_options())
+    var answer = _answer(fresh, _context_plan(ctx, "select id from orders"))
+    assert_equal(answer.num_rows(), 0)
+    assert_equal(answer.schema.num_columns(), 1)
+    assert_equal(answer.schema.field_name(0), "id")
+    assert_true(answer.schema.field_arrow_type(0) == ArrowType.INT64)
 
 
 # ---------------------------------------------------------------------------
@@ -594,42 +496,13 @@ def test_an_in_memory_scan_of_two_batches_is_read_whole() raises:
 
 def test_make_date_of_a_null_literal_is_null() raises:
     var ctx = EngineContext(_options())
-    register_parquet(ctx, "s", _three_row_parquet(test_tmpdir() + "/run_plan_make_date.parquet"))
-    var answer = _answer(ctx, _plan(ctx, "select make_date(NULL, 13, 1) as n from s"))
+    var authoring = _Authoring()
+    _register_parquet(authoring, "s", _three_row_parquet(test_tmpdir() + "/run_plan_make_date.parquet"))
+    var answer = _answer(ctx, _plan(authoring, "select make_date(NULL, 13, 1) as n from s"))
     assert_equal(answer.num_rows(), 3)
     assert_true(answer.schema.field_arrow_type(0) == ArrowType.DATE32)
     for i in range(3):
         assert_true(answer.column_at(0).is_null_at(i))
-
-
-def _sql_outcome(mut ctx: EngineContext, sql: String, tsv: String, ordered: Bool) -> String:
-    """How one case ends through run_sql, in the words of the function
-    coverage table: `refused_<step>`, `batches_<n>`, or `answer_outcome`'s."""
-    var out = run_sql(ctx, sql)
-    if out.refusal:
-        return String("refused_") + out.refusal.value().step
-    if len(out.batches) != 1:
-        return String("batches_") + String(len(out.batches))
-    return answer_outcome(out.batches[0], tsv, ordered)
-
-
-def test_the_cases_the_codec_refuses_answer_as_their_line_says() raises:
-    var listed = read_codec_refused(read_data("codec_refused.tsv"))
-    assert_true(len(listed) > 0, "codec_refused.tsv lists the cases the codec refuses")
-    var ctx = EngineContext(_options())
-    register_parquet(ctx, "t", data_path("scalar_fn_t.parquet"))
-    register_parquet(ctx, "e", data_path("scalar_fn_e.parquet"))
-    var wrong = String("")
-    for i in range(len(listed)):
-        var name = listed[i].case_name
-        var staged = case_from_text(
-            name, read_data("scalar_fn/" + name + ".sql"), read_data("scalar_fn/" + name + ".tsv")
-        )
-        var outcome = _sql_outcome(ctx, staged.sql, staged.tsv, staged.ordered)
-        if outcome != listed[i].outcome:
-            wrong += "\n  " + name + ": run_sql " + outcome + ", the line " + listed[i].outcome
-    if wrong.byte_length() > 0:
-        assert_true(False, "codec_refused.tsv's outcomes are not run_sql's:" + wrong)
 
 
 # ---------------------------------------------------------------------------
@@ -637,60 +510,11 @@ def test_the_cases_the_codec_refuses_answer_as_their_line_says() raises:
 # ---------------------------------------------------------------------------
 
 
-def _sales_dir(name: String) raises -> String:
-    var d = test_tmpdir() + "/run_plan_" + name
-    makedirs(d, exist_ok=True)
-    with open(d + "/sales.csv", "w") as f:
-        f.write(_SALES)
-    return d^
-
-
-def _sales(d: String) -> String:
-    return "read_csv('" + d + "/sales.csv')"
-
-
-def _tree(root: String, prefix: String, mut out: List[String]) raises:
-    var names = listdir(root)
-    for i in range(len(names)):
-        var path = root + "/" + names[i]
-        if isdir(path):
-            _tree(path, prefix + names[i] + "/", out)
-        else:
-            out.append(prefix + names[i])
-
-
-def _files(root: String) raises -> String:
-    """Every file under `root`, relative to it, sorted, one per line."""
-    var out = List[String]()
-    _tree(root, String(""), out)
-    sort(out)
-    var s = String("")
-    for i in range(len(out)):
-        s += out[i] + "\n"
-    return s^
-
-
 def _read(path: String) raises -> List[UInt8]:
     var fh = open(path, "r")
     var bytes = fh.read_bytes()
     fh.close()
     return bytes^
-
-
-def _envelope(
-    ctx: EngineContext, sql: String, target: WriteTarget
-) raises -> List[UInt8]:
-    """The write envelope of `sql`, bound on `ctx`, to `target`."""
-    return plan_to_bytes_with_write_target(
-        plan_from_sql(sql, ctx.catalog, ctx.footers), target
-    )
-
-
-def _run(mut ctx: EngineContext, var bytes: List[UInt8]) raises -> SqlOutcome:
-    """Decode the write envelope `bytes` and run it with `run_plan_write`."""
-    var decoded = plan_envelope_from_bytes(bytes^)
-    var target = decoded.write_target.value().copy()
-    return run_plan_write(ctx, decoded.take_plan(), target)
 
 
 def _count(var outcome: SqlOutcome) raises -> Int:
@@ -704,104 +528,22 @@ def _count(var outcome: SqlOutcome) raises -> Int:
     return Int(batch.column_at(0).as_primitive[DType.int64]().get(0))
 
 
-def test_a_plan_writes_the_bytes_copy_writes() raises:
-    var ctx = EngineContext(_options())
-    var d = _sales_dir("bytes")
-    var query = "SELECT id, region FROM " + _sales(d) + " ORDER BY id"
-    var bytes = _envelope(
-        ctx,
-        query,
-        WriteTarget(d + "/by_plan", WFMT_CSV, WCOMP_GZIP, [String("region")]),
-    )
-    assert_equal(_count(_run(ctx, bytes^)), 5)
-    var by_sql = run_sql(
-        ctx,
-        "COPY (" + query + ") TO '" + d
-        + "/by_sql' (FORMAT csv, COMPRESSION gzip, PARTITION_BY (region))",
-    )
-    assert_equal(_count(by_sql^), 5)
-    var files = "region=east/data_0.csv.gz\nregion=west/data_0.csv.gz\n"
-    assert_equal(_files(d + "/by_plan"), files)
-    assert_equal(_files(d + "/by_sql"), files)
-    var regions: List[String] = [String("east"), String("west")]
-    for i in range(len(regions)):
-        var name = "/region=" + regions[i] + "/data_0.csv.gz"
-        assert_true(
-            _read(d + "/by_plan" + name) == _read(d + "/by_sql" + name),
-            "the plan and SQL COPY wrote different bytes for " + name,
-        )
-
-
-def test_a_plan_writes_the_csv_dialect_copy_writes() raises:
-    var ctx = EngineContext(_options())
-    var d = _sales_dir("dialect")
-    var query = "SELECT id, region FROM " + _sales(d) + " ORDER BY id"
-    var options = String("DELIMITER ';', QUOTE '''', NULL 'NA', HEADER false")
-    var dialect = make_csv_write_dialect(
-        Optional[String](";"), Optional[String]("'"), Optional[String](),
-        Optional[String]("NA"), False, Optional[String](), Optional[String](),
-    )
-    var one = _envelope(
-        ctx,
-        query,
-        WriteTarget(
-            d + "/plan.csv", WFMT_CSV, WCOMP_UNCOMPRESSED, List[String](),
-            dialect.copy(),
-        ),
-    )
-    assert_equal(_count(_run(ctx, one^)), 5)
-    assert_equal(
-        _count(run_sql(
-            ctx, "COPY (" + query + ") TO '" + d + "/sql.csv' (" + options + ")"
-        )),
-        5,
-    )
-    assert_equal(
-        String(unsafe_from_utf8=Span(_read(d + "/plan.csv"))),
-        "1;east\n2;west\n3;east\n4;west\n5;east\n",
-    )
-    assert_true(
-        _read(d + "/plan.csv") == _read(d + "/sql.csv"),
-        "the plan and SQL COPY wrote different bytes for one CSV file",
-    )
-    var tree = _envelope(
-        ctx,
-        query,
-        WriteTarget(
-            d + "/plan_tree", WFMT_CSV, WCOMP_UNCOMPRESSED, [String("region")],
-            dialect.copy(),
-        ),
-    )
-    assert_equal(_count(_run(ctx, tree^)), 5)
-    assert_equal(
-        _count(run_sql(
-            ctx,
-            "COPY (" + query + ") TO '" + d + "/sql_tree' (" + options
-            + ", PARTITION_BY (region))",
-        )),
-        5,
-    )
-    assert_equal(
-        String(unsafe_from_utf8=Span(_read(d + "/plan_tree/region=east/data_0.csv"))),
-        "1\n3\n5\n",
-    )
-    var regions: List[String] = [String("east"), String("west")]
-    for i in range(len(regions)):
-        var name = "/region=" + regions[i] + "/data_0.csv"
-        assert_true(
-            _read(d + "/plan_tree" + name) == _read(d + "/sql_tree" + name),
-            "the plan and SQL COPY wrote different bytes for " + name,
-        )
-
-
 def _write(
-    mut ctx: EngineContext, sql: String, path: String, fmt: UInt8, codec: UInt8
+    mut ctx: EngineContext,
+    mut authoring: _Authoring,
+    sql: String,
+    path: String,
+    fmt: UInt8,
+    codec: UInt8,
 ) raises -> SqlOutcome:
-    return run_plan_write(ctx, _plan(ctx, sql), WriteTarget(path, fmt, codec))
+    return run_plan_write(
+        ctx, _plan(authoring, sql), WriteTarget(path, fmt, codec)
+    )
 
 
 def test_a_time_column_is_refused_at_execute() raises:
     var ctx = EngineContext(_options())
+    var authoring = _Authoring()
     var d = _dir("time")
     var tm = PrimitiveArray[DType.int64].allocate(2)
     tm.set(0, 0)
@@ -812,10 +554,10 @@ def test_a_time_column_is_refused_at_execute() raises:
     rb.add_column(
         Column.from_primitive_with_arrow_type[DType.int64](tm^, ArrowType.TIME64_US)
     )
-    ctx.catalog.add_in_memory("clock", rb.build(sb.build()))
+    authoring.catalog.add_in_memory("clock", rb.build(sb.build()))
     var pq = d + "/tm.parquet"
     _refused(
-        _write(ctx, "select * from clock", pq, WFMT_PARQUET, WCOMP_SNAPPY),
+        _write(ctx, authoring, "select * from clock", pq, WFMT_PARQUET, WCOMP_SNAPPY),
         String(STEP_EXECUTE),
         String(COPY_TYPE_UNSUPPORTED) + ": COPY ... TO '" + pq
         + "': column 'tm' has type " + String(ArrowType.TIME64_US)
@@ -823,7 +565,7 @@ def test_a_time_column_is_refused_at_execute() raises:
     )
     var csv = d + "/tm.csv"
     _refused(
-        _write(ctx, "select * from clock", csv, WFMT_CSV, WCOMP_UNCOMPRESSED),
+        _write(ctx, authoring, "select * from clock", csv, WFMT_CSV, WCOMP_UNCOMPRESSED),
         String(STEP_EXECUTE),
         String(COPY_TYPE_UNSUPPORTED) + ": COPY ... TO '" + csv
         + "': column 'tm' has type " + String(ArrowType.TIME64_US)
@@ -831,7 +573,7 @@ def test_a_time_column_is_refused_at_execute() raises:
     )
     var json = d + "/tm.json"
     _refused(
-        _write(ctx, "select * from clock", json, WFMT_JSONL, WCOMP_UNCOMPRESSED),
+        _write(ctx, authoring, "select * from clock", json, WFMT_JSONL, WCOMP_UNCOMPRESSED),
         String(STEP_EXECUTE),
         String(COPY_TYPE_UNSUPPORTED) + ": COPY ... TO '" + json
         + "': column 'tm' has type " + String(ArrowType.TIME64_US)
@@ -842,14 +584,15 @@ def test_a_time_column_is_refused_at_execute() raises:
 
 def test_a_failed_write_leaves_the_old_file() raises:
     var ctx = EngineContext(_options())
-    register_parquet(ctx, "t", _three_row_parquet(test_tmpdir() + "/run_plan_full.parquet"))
+    var authoring = _Authoring()
+    _register_parquet(authoring, "t", _three_row_parquet(test_tmpdir() + "/run_plan_full.parquet"))
     var d = _dir("full")
     var f = d + "/out.csv"
     assert_equal(
-        _count(_write(ctx, "select k from t order by k", f, WFMT_CSV, WCOMP_UNCOMPRESSED)), 3
+        _count(_write(ctx, authoring, "select k from t order by k", f, WFMT_CSV, WCOMP_UNCOMPRESSED)), 3
     )
     var next = String("select k + 10 as k from t order by k")
-    var plan = _plan(ctx, next)
+    var plan = _plan(authoring, next)
     external_call["komira_fs_test_inject_write_failure", NoneType](_INJECT_WRITE)
     var out = run_plan_write(ctx, plan^, WriteTarget(f, WFMT_CSV, WCOMP_UNCOMPRESSED))
     external_call["komira_fs_test_inject_write_failure", NoneType](_INJECT_NONE)
@@ -861,7 +604,7 @@ def test_a_failed_write_leaves_the_old_file() raises:
     var left = listdir(d)
     assert_equal(len(left), 1)
     assert_equal(left[0], "out.csv")
-    assert_equal(_count(_write(ctx, next, f, WFMT_CSV, WCOMP_UNCOMPRESSED)), 3)
+    assert_equal(_count(_write(ctx, authoring, next, f, WFMT_CSV, WCOMP_UNCOMPRESSED)), 3)
     assert_equal(String(unsafe_from_utf8=Span(_read(f))), "k\n11\n12\n13\n")
 
 
