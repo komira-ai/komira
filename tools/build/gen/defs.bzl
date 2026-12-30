@@ -15,8 +15,7 @@ of the generation action, so a change to one regenerates the output and rebuilds
 the library; there is no copy that can be out of date.
 
 Some libraries still commit the output (`library_form` says which: those listed in
-transition.bzl, and those of a mopm package, whose sources mopm reads from the
-checkout). Such a library is built from the directory `generated/<name>/` of its
+transition.bzl, and those of a mopm package that built.bzl does not list). Such a library is built from the directory `generated/<name>/` of its
 package (for a `mojo_proto_library` with `dir_is_import_name`,
 `generated/<import name>/`), and from nothing else:
 
@@ -137,14 +136,16 @@ def library_form(target, has_files, mopm_package, listed = COMMITTED, built = BU
 
     `has_files` is whether its directory `generated/<name>/` holds a file, and
     `mopm_package` whether its package has a `mopm.toml`. In the cell `komira` a
-    library commits its sources only when `listed` (transition.bzl) names it or
-    its package is a mopm package, and a committed directory of any other is
-    refused. A library with a line in `built` commits nothing even in a mopm
-    package's directory: there it is a fixture of tests outside the package
-    (db_sqlite's `records_db`), and the package ships none of it. A library of
-    `komira//src/` that commits nothing has a line in `built` (built.bzl), which
-    the checks over every library read, and one that commits its sources has none. In every other cell (`tests`, and a repository that uses komira as
-    a cell) the directory decides: a library that has one is built from it.
+    library commits its sources only when `listed` (transition.bzl) names it, or
+    its package is a mopm package and `built` does not name it, and a committed
+    directory of any other is refused. A library of `komira//src/` that commits
+    nothing has a line in `built` (built.bzl), which the checks over every library
+    read, and one that commits its sources has none. A line in `built` is how a
+    library of a mopm package says it is built from its generator: the package's
+    library (its `[targets] lib`, from the `[generated.<id>]` of its mopm.toml)
+    or a fixture of its tests. In every other cell (`tests`, and a repository
+    that uses komira as a cell) the directory decides: a library that has one is
+    built from it.
     """
     if target.split("//")[0] != "komira":
         return has_files, None

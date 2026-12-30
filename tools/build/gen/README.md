@@ -57,27 +57,32 @@ library.
 
 ## Libraries that still commit
 
-Two groups of libraries are built from a directory of the checkout instead,
-`generated/<name>/` of their package:
+The libraries that [`transition.bzl`](transition.bzl) lists, the generators' own
+fixtures, are built from the directory `generated/<name>/` of their package.
+The list only shrinks: never add a line, and one of a library of `src/` is
+refused when this package loads. Converting a library is one commit that
+deletes its line and its directory. Either half alone is refused: a committed directory of a library that is not listed fails at load,
+and a listed library with no directory fails when it is built. `:transition_lint` holds the list sorted and free of
+duplicates, and `:transition` is the list as a file.
 
-- those [`transition.bzl`](transition.bzl) lists, the generators' own fixtures.
-  The list only shrinks: never add a line, and one of a library of `src/` is
-  refused when this package loads. Converting a library is one commit that
-  deletes its line and its directory. Either half alone is refused: a committed directory of a library that is not listed fails at load,
-  and a listed library with no directory fails when it is built. `:transition_lint` holds the list sorted and free of
-  duplicates, and `:transition` is the list as a file.
-- those of a package with a `mopm.toml`. mopm reads a package's sources from its
-  committed files, so these commit theirs, and need no line in the list. A
-  library of such a package's directory with a line in `built.bzl` is no source
-  of the package but a fixture of tests outside it (db_sqlite's `records_db`):
-  it is built from the generator, and a committed directory of it is refused.
+A library of a package with a `mopm.toml` is built from the generator like any
+other: [`built.bzl`](built.bzl) lists it, and `library_form` lets that line
+override the exemption of a mopm package. None of komira's mopm packages commits
+its library; the nine `*_proto` packages and the test fixtures of `proto_codec`
+and `wkt` are listed.
 
 `library_form` in [`defs.bzl`](defs.bzl) is the rule, and
 [`form_cases.bzl`](form_cases.bzl) its cases, run when this package loads. It
-holds for the cell `komira`. In every other cell, the fixtures of `tests` and a
+holds for the cell `komira`, where a committed directory of a library that
+built.bzl lists is refused at load. In every other cell, the fixtures of `tests` and a
 repository that uses komira as a cell, the directory decides: a library that has
 one is built from it, and one that has none from the generator. The setting
 `[komira] generated_unmigrated` of such a repository is not read: delete it.
+
+[`mopm_generated.bzl`](mopm_generated.bzl) runs when this package loads too. It
+refuses a mopm package whose library sits in a directory named `generated`
+unless the package's unit graph names a generate unit whose `out` is the library
+root and lists no committed source of that library.
 
 A `mojo_proto_library` built from the generator does not take `test_srcs`
 together with `bundle_proto_deps` or `bundle_only`, and refuses the call.
@@ -90,12 +95,14 @@ For a library that commits its sources the rule declares three targets:
 | `<name>_fresh` | regenerates, compares with `generated/<name>/`, file by file and byte by byte, and fails with the command that regenerates. |
 | `<name>` | a `mojo_library` over `generated/<name>/`. `<name>_fresh` is its first gate: a hidden input of the compile, so no `.mojoc` exists and no test of the library is built while the committed files are not what the generator writes now. |
 
-A `mojo_proto_library` with `dir_is_import_name = True` keeps its committed
-sources in `generated/<import name>/` instead of `generated/<name>/`: that
-directory is the `[targets] lib` of a mopm package, and mopm requires a
-library directory to be named like the module Mojo imports. The targets keep
-their names (`src/plan_proto`: `komira_plan_proto_generated` over
-`generated/plan_proto/`), and regen reads the directory from `<name>_fresh`.
+A `mojo_proto_library` with `dir_is_import_name = True` names its committed
+directory `generated/<import name>/` instead of `generated/<name>/`: that
+directory is the `[targets] lib` of a mopm package, and mopm requires a library
+directory to be named like the module Mojo imports. For a library that built.bzl
+lists it is the directory that must not be committed (its `[generated.<id>]`
+`out`); the generator's output is `gen/<import name>/` either way. The targets
+keep their names (`src/plan_proto`: `komira_plan_proto_generated`), and regen
+reads the directory of a committing library from `<name>_fresh`.
 
 `<name>_fresh` is the only reader of `<name>_gen`. A test of the library that reads
 the generated files (an environment scan) reads the committed ones; a test of a
@@ -116,7 +123,7 @@ The check fails for each of these, and its message says which:
 The message ends with the command:
 
 ```text
-./buck2 run komira//tools/build/gen:regen -- komira//src/crm_proto:komira_crm_proto_generated
+./buck2 run komira//tools/build/gen:regen -- komira//tools/build/proto-codegen/aws_query:komira_aws_tiny_query
 ```
 
 ### Regenerating
@@ -144,9 +151,9 @@ The header of an uncommitted output carries the same command, since one text
 serves both; `regen` answers for such a library that there is nothing to
 regenerate.
 
-A library of a mopm package with no committed directory yet is a target that
-fails at analysis with that command: this is the state a new one starts in, and
-the one `regen` takes it out of.
+A library of a mopm package that built.bzl does not list and that has no
+committed directory yet is a target that fails at analysis with that command:
+this is the state a new one starts in, and the one `regen` takes it out of.
 
 ### Links
 

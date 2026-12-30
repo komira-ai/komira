@@ -195,3 +195,7 @@ _GRAPHS = {
 }
 
 NATIVE_IDS = {package: declared_natives(graph) for package, graph in _GRAPHS.items()}
+
+# `{package: unit graph}` of the same packages, for the other checks that read what mopm planned of each
+# (tools/build/gen/mopm_generated.bzl: the libraries that are their generator's output).
+PACKAGE_GRAPHS = _GRAPHS

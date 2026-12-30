@@ -203,32 +203,30 @@ review. No check can refuse it, because a build cannot read main's history.
 
 ## Generated files
 
-Generated code is not committed ([generated_sources.md](generated_sources.md)); a mopm package's still
-is, until mopm takes a generated-source input. That input is its own design in the mopm repository. That
-design covers mopm's unit graph and buildrules, and removes every committed generated Mojo tree
-from this repository, `plan_proto`'s included. Once it lands, no generated file is part of any
-pull request, so no generated file can conflict: that is all 105 generated files measured above,
-and their lines in the lock.
+Generated code is not committed ([generated_sources.md](generated_sources.md)), a mopm package's
+included: `src/plan_proto/mopm.toml` has a `[generated.plan_proto]` table whose `out` is the
+library's directory, and the build writes it. No generated file is part of any pull request, so no
+generated file can conflict: that is all 105 generated files measured above. A vocabulary change
+edits the `.proto` and runs `buildrules mojo sync`. The lock's input sha256 and key lines are the
+only lines of the lock that two such changes share.
 
-Until then the files stay committed, and the generator writes `plan_proto` as a facade per `.proto`
-file and two files per message or enum, `_decl` and `_next`, with no digest of the input in the
-header (`one_declaration_per_file`, [tools/build/mojo/README.md](../../tools/build/mojo/README.md),
-"Generated files under 1000 lines"). Two pull requests on different enums or messages then no longer
-conflict in the generated files or in those files' lines in the lock, but for the cases below;
-`tests//functional/plan_proto_merge:merge` holds that. The conflicts measured above are of the split
-by size that came before it.
+The generator writes `plan_proto` as a facade per `.proto` file and two files per message or enum,
+`_decl` and `_next`, with no digest of the input in the header (`one_declaration_per_file`,
+[tools/build/mojo/README.md](../../tools/build/mojo/README.md), "Generated files under 1000
+lines"), because Mojo needs each generated file small. `tests//functional/plan_proto_merge:merge`
+holds that changes of different declarations merge in the `.proto` files alone.
 
 What still conflicts:
 
-- Two pull requests that edit the same message or enum: in its `_decl` file and that file's lock
-  line, and in the `.proto` when they edit the same lines.
-- Two pull requests that add declarations next to each other in the order of the files, or one that
-  adds a declaration next to one the other edits: in the `_next` file before the added one, or in
-  the lock, where the lines are neighbours.
+- Two pull requests that edit the same message or enum, in the `.proto` when they edit the same
+  lines.
+- Two pull requests that add declarations next to each other, or one that adds a declaration next
+  to one the other edits, in the `.proto`.
 - Two pull requests that edit the same ledger test: in that test's lock line. Slice 2 removes this.
+- Two pull requests that change a `.proto`: in the lock's input sha256 and key lines.
 
 The fix is the same for each: merge the `.proto` files and the tests by hand, take main's
-`generated/plan_proto/` and `buildrules.mojo.lock.bzl`, regenerate, and run `buildrules mojo sync`.
+`buildrules.mojo.lock.bzl`, and run `buildrules mojo sync`.
 
 ## What a pull request that adds one member looks like
 
@@ -295,8 +293,6 @@ Its claim gave it a different number, so nothing has to be renumbered.
 
    It removes the ledger test's line in the lock from member pull requests.
 3. **Outside this document:**
-   - the mopm design that stops committing generated code (the conflicts of the generated files are
-     already gone, see "Generated files");
    - the change that makes the `plan_wire` total no longer hand-written.
 
 Member pull requests on different enums merge cleanly in `src/plan_proto` once slice 2 and the
