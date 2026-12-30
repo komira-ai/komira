@@ -12,6 +12,11 @@
 # test_signature_check's.
 # =============================================================================
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from http_auth.verifier import BearerVerifier, VerifyOutcome
+from http_auth.jwks_cache import JwksCache
+from http_auth.jwks_fetch import JwksFetcher
 from std.testing import TestSuite, assert_equal, assert_true
 
 from http_auth import (
@@ -28,6 +33,27 @@ from http_auth.jwks_cache import (
 )
 from http_auth.reasons import REASON_KEYS_UNAVAILABLE, REASON_OK, REASON_UNKNOWN_KID
 from http_auth.testing import ec_jwk_json, ec_public_jwk_parts, sign_es256_compact
+
+
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _rt_verify[V: BearerVerifier](
+    mut verifier: V, token: String
+) raises -> VerifyOutcome:
+    """`verifier.verify` on the reactor of a BlockingRuntime built for the call."""
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    return verifier.verify[_RT](token, reactor)
+
+
+def _rt_ensure[F: JwksFetcher](
+    mut cache: JwksCache[F], kid: String, now_s: Int64
+) raises:
+    """`cache.ensure` on the reactor of a BlockingRuntime built for the call."""
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    cache.ensure[_RT](kid, now_s, reactor)
 
 
 comptime ISSUER = "https://login.example.com"
@@ -237,10 +263,10 @@ def test_through_the_verifier_another_key_type_under_the_kid_is_unknown() raises
             String('{"kty":"OKP","crv":"Ed25519","kid":"okp","x":"') + _OKP_X + '"}',
         ),
     )
-    assert_equal(rig.verifier.verify(_tok(String(KID))).reason, String(REASON_OK))
+    assert_equal(_rt_verify(rig.verifier, _tok(String(KID))).reason, String(REASON_OK))
     assert_equal(rig.verifier.key_count(), 1)
     assert_equal(
-        rig.verifier.verify(_tok(String("okp"))).reason, String(REASON_UNKNOWN_KID)
+        _rt_verify(rig.verifier, _tok(String("okp"))).reason, String(REASON_UNKNOWN_KID)
     )
 
 
@@ -257,9 +283,9 @@ def test_a_set_with_no_usable_es256_key_never_replaces_a_working_one() raises:
         String("max-age=3600"),
         _doc(_ec('"crv":"P-256","kid":"ec-1","key_ops":["encrypt"],')),
     )
-    assert_equal(rig.verifier.verify(_tok(String(KID))).reason, String(REASON_OK))
+    assert_equal(_rt_verify(rig.verifier, _tok(String(KID))).reason, String(REASON_OK))
     rig.clock.set(NOW + 61)
-    assert_equal(rig.verifier.verify(_tok(String(KID))).reason, String(REASON_OK))
+    assert_equal(_rt_verify(rig.verifier, _tok(String(KID))).reason, String(REASON_OK))
     assert_equal(rig.fetcher.fetch_count(), 2, "the bad set was fetched")
 
     var empty = _Rig()
@@ -268,7 +294,7 @@ def test_a_set_with_no_usable_es256_key_never_replaces_a_working_one() raises:
         String("max-age=3600"),
         _doc(_ec('"crv":"P-256","kid":"ec-1","key_ops":["encrypt"],')),
     )
-    var out = empty.verifier.verify(_tok(String(KID)))
+    var out = _rt_verify(empty.verifier, _tok(String(KID)))
     assert_equal(out.reason, String(REASON_KEYS_UNAVAILABLE))
     assert_true(out.keys_unavailable())
     assert_equal(empty.verifier.key_count(), 0)
@@ -282,7 +308,7 @@ def test_the_cache_alone_verifies_es256_with_typ_pinned() raises:
     var c = JwksCache[ScriptedJwksFetcher](
         f^, String(JWKS_URL), Int64(60), Int64(300), Int64(3600), String("ES256")
     )
-    c.ensure(String(KID), NOW)
+    _rt_ensure(c, String(KID), NOW)
     assert_equal(c.key_count(), 1)
     var v = c.verify_signature(_tok(String(KID)))
     assert_equal(v.alg(), String("ES256"))

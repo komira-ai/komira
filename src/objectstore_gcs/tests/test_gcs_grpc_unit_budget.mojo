@@ -18,8 +18,12 @@
 # Hermetic: the backends are built and never called, so nothing is dialed.
 # =============================================================================
 
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from gcp_core import StaticTokenSource
 from http_client.client import HttpClientConfig
 from http_core.transport.kernel_tcp import KernelTcpConnector
@@ -34,7 +38,16 @@ comptime _UNIT_BUDGET_US: Int = 20_000_000
 comptime _SERVING_CEILING_US: Int = 30_000_000
 """The deadline of a request a serving process runs inside: 30 s."""
 
-comptime Backend = StorageGrpcBackend[KernelTcpConnector, StaticTokenSource, ManualClock]
+comptime _RT = BlockingRuntime[NoopSink]
+"""The test's runtime, a synchronous caller's: it hands each backend a reactor."""
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    var backend = BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
+
+
+comptime Backend = StorageGrpcBackend[_RT, KernelTcpConnector, StaticTokenSource, ManualClock]
 
 
 def _backend(config: HttpClientConfig) raises -> Backend:
@@ -42,6 +55,7 @@ def _backend(config: HttpClientConfig) raises -> Backend:
         KernelTcpConnector.new(),
         StaticTokenSource(String("t")),
         ManualClock(0),
+        _reactor(),
         config,
     )
 

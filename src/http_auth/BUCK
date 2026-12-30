@@ -10,10 +10,18 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # The tests that sign tokens read jose's RSA test key
 # (tests/fixtures/rsa_test_key.pem there); the vocabulary test reads the
 # library's own sources. The ES256 tests (test_es256_anchor, test_es256_jwks)
-# sign with P-256 scalars built in the test and need no data.
+# sign with P-256 scalars built in the test and need no data. The test that
+# fetches from a task on WorkStealingRuntime serves the JWK Set over TLS on
+# 127.0.0.1 with http_core's test certificates.
 
 _KEY = {
     "src/jose/tests/fixtures/rsa_test_key.pem": "//src/jose:tests/fixtures/rsa_test_key.pem",
+}
+
+_TLS = {
+    "src/http_core/tests/fixtures/tls/leaf_cert.pem": "//src/http_core:tests/fixtures/tls/leaf_cert.pem",
+    "src/http_core/tests/fixtures/tls/leaf_key.pem": "//src/http_core:tests/fixtures/tls/leaf_key.pem",
+    "src/http_core/tests/fixtures/tls/root_ca.pem": "//src/http_core:tests/fixtures/tls/root_ca.pem",
 }
 
 mojo_library(
@@ -40,6 +48,7 @@ mojo_library(
         "tests/test_header_gate.mojo",
         "tests/test_https_fetcher.mojo",
         "tests/test_jwks_cache.mojo",
+        "tests/test_jwks_fetch_on_work_stealing_runtime.mojo",
         "tests/test_middleware.mojo",
         "tests/test_no_product_vocabulary.mojo",
         "tests/test_signature_check.mojo",
@@ -50,6 +59,7 @@ mojo_library(
         "tests/test_flags.mojo": _KEY,
         "tests/test_header_gate.mojo": _KEY,
         "tests/test_jwks_cache.mojo": _KEY,
+        "tests/test_jwks_fetch_on_work_stealing_runtime.mojo": _TLS,
         "tests/test_middleware.mojo": _KEY,
         "tests/test_signature_check.mojo": _KEY,
         "tests/test_no_product_vocabulary.mojo": glob(

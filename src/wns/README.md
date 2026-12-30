@@ -45,9 +45,16 @@ Everything is exported from `wns`:
   `trait WnsTransport`: `post_wake(request) raises -> Int`, the status,
   raising only when no answer came; `WNS_TYPE_RAW`, `WNS_CONTENT_TYPE`,
   `WNS_CACHE_POLICY` and `WNS_TTL_S`.
-- `WnsHttpTransport[C](http)`: both transports over an http_client
-  `HttpClient[C]`; make one for the token source and one for the wakes. The
-  deadline of a call is the client's.
+- `WnsHttpTransport[C, RT, origin](http, reactor)`: both transports over an
+  http_client `HttpClient[C]`; make one for the token source and one for the
+  wakes. The runtime is the caller's: `reactor` is the `Reactor[RT.Sink]` of
+  the caller's `RT: Runtime`, and the transport borrows it (`origin` is its
+  origin). The token transport and the wake transport of one provider take
+  two reactors, since a call cannot take two values that borrow one reactor
+  mutably. A synchronous caller passes the reactor of a `BlockingRuntime` it
+  built; a task on `WorkStealingRuntime` passes a reactor it built in its
+  step. The library starts no runtime. The deadline of a call is the
+  client's.
 - `trait WnsClock` (`now_unix_seconds`) and `SystemWnsClock`.
 - `WNS_LIVE_TOKEN_ENDPOINT`, `WNS_LIVE_SCOPE` and `WNS_ENTRA_SCOPE`.
 
@@ -153,11 +160,15 @@ assert_equal(wns_channel_refusal("https://db5.notify.windows.com@collector.examp
 
 The production transport over http_client, here over http_core's scripted
 connector, which answers from a script and keeps what was written, so no
-socket is opened; production passes a TLS connector of its own:
+socket is opened; production passes a TLS connector of its own. The example
+is a synchronous caller: it builds the `BlockingRuntime` and passes its
+reactor in:
 
 <!-- mojo-hidden from std.testing import assert_equal, assert_true -->
 ```mojo
 from std.memory import ArcPointer
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from http_client.client import HttpClient
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from wns import SystemWnsClock, WnsClock, WnsHttpTransport, WnsRequest
@@ -166,7 +177,11 @@ var answer = List[UInt8]()
 answer.extend(Span(String("HTTP/1.1 410 Gone\r\nContent-Length: 0\r\n\r\n").as_bytes()))
 var written = ArcPointer[List[UInt8]](List[UInt8]())
 var connector = ScriptedConnector.with_stream_tls(ScriptedStream.from_read_script_with_capture(answer^, written))
-var transport = WnsHttpTransport[ScriptedConnector](HttpClient[ScriptedConnector].with_defaults(connector^))
+var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+ref reactor = rt.reactor()
+var transport = WnsHttpTransport[ScriptedConnector, BlockingRuntime[NoopSink], origin_of(reactor)](
+    HttpClient[ScriptedConnector].with_defaults(connector^), reactor
+)
 var status = transport.post_wake(WnsRequest(String("https://db5.notify.windows.com/?token=a1"), String("tok-1"), String("{}")))
 assert_equal(status, 410)
 assert_true(String(from_utf8_lossy=Span(written[].copy())).startswith("POST /?token=a1 HTTP/1.1\r\n"))

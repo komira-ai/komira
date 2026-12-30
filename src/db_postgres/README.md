@@ -13,7 +13,11 @@ The Postgres driver for `db`, over its own pgwire v3 client.
   binary-format `PgRows` result into `db`'s `DbRows`. These two are the
   bridge for callers that drive a query with the poll-shaped `PgQueryOp`
   instead of the blocking `PgDatabase.query`.
-- `PgPool` is `db`'s `Pool` over `PgDatabase`.
+- `PgPool` is `db`'s `Pool` over `PgDatabase`. `PgPool.connect[RT](reactor,
+  config, size)` opens its `size` connections, one after another, on the
+  reactor its caller passes. `PgDatabase.pooled_connect`, the factory of `db`'s
+  `PooledResource`, has no reactor, so it raises
+  `POOLED_CONNECT_NEEDS_REACTOR` and dials nothing.
 - `db_postgres.wire` is the client: `PgConfig`, `PgConnection`
   (TCP, the SSLRequest preamble and TLS, SCRAM-SHA-256 authentication,
   simple and extended-protocol queries), `PgRow` / `PgRows` / `PgValue` over
@@ -96,6 +100,21 @@ while True:
         ...  # heard.notice.value().channel, .payload
     elif heard.kind == PG_HEARD_LISTENING:
         ...  # look again at what the notices would have said
+```
+
+The driver never starts a runtime: every call that talks to a server
+runs on the reactor its caller passes. A synchronous caller passes the
+reactor of the `BlockingRuntime` its program built:
+
+```text
+var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+ref reactor = rt.reactor()
+var pool = PgPool.connect[BlockingRuntime[NoopSink]](reactor, config^, 4)
+var lease = pool.checkout()
+var db = pool.take(lease)
+db.begin[BlockingRuntime[NoopSink]](reactor)
+...
+pool.give_back(lease, db^)
 ```
 
 Talking to a server needs one, so the examples below run only the parts that

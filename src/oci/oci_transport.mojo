@@ -259,8 +259,9 @@ trait OciTransport(Movable, Deinitable):
     """The seam an OCI registry client sends every call through.
 
     Two methods, `send` and `fetch_into`. Production sends over HTTPS; the
-    test doubles replay a scripted queue or answer in process. RAISES only on a transport fault — a non-2xx status is returned as an
-    `OciResponse` because the distribution protocol uses status as control
+    test doubles replay a scripted queue or answer in process. RAISES only on
+    a transport fault — a non-2xx status is returned as an `OciResponse`
+    because the distribution protocol uses status as control
     flow (see `OciResponse`).
 
     Each call runs on `reactor`, the caller's, of the runtime `RT` the caller

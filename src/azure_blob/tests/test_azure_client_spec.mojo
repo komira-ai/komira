@@ -58,6 +58,7 @@ from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 comptime ACCOUNT = "devstoreaccount1"
 comptime FAKE_KEY = "VGhpcyBpcyBhIGZha2Uga2V5IGZvciB0ZXN0aW5nIDEyMzQ1Njc4OTAxMjMK"
 comptime TOKEN = "sv=2021-08-06&sp=r&sig=abc%2Bdef%3D"
+comptime _RT = PerCoreAsyncRuntime[NoopSink]
 
 
 def _text(bytes: List[UInt8]) -> String:
@@ -227,14 +228,15 @@ def _answer_206() -> List[UInt8]:
 
 def _captured_client(
     var answer: List[UInt8], capture: ArcPointer[List[UInt8]], key_b64: String, sas: String
-) raises -> AzureClient[ScriptedConnector]:
-    return AzureClient[ScriptedConnector](
+) raises -> AzureClient[_RT, ScriptedConnector]:
+    return AzureClient[_RT, ScriptedConnector](
         account=String(ACCOUNT),
         key_b64=key_b64,
         connector=ScriptedConnector.with_stream(ScriptedStream.empty()),
         call_connector=ScriptedConnector.with_stream(
             ScriptedStream.from_read_script_with_capture(answer^, capture)
         ),
+        reactor=_reactor(),
         config=AzureConfig.azurite(String(ACCOUNT)),
         sas_query=sas,
     )
@@ -266,7 +268,7 @@ def test_a_sas_listing_keeps_its_own_query_first() raises:
     )
     var capture = ArcPointer[List[UInt8]](List[UInt8]())
     var client = _captured_client(answer^, capture, String(""), TOKEN)
-    var fs = AzureFs[ScriptedConnector](
+    var fs = AzureFs[_RT, ScriptedConnector](
         container=String("c"), client=client^, spec=_spec_sas()
     )
     var names = fs.list("p/")
@@ -311,9 +313,12 @@ def _mk_one_206() raises -> ScriptedConnector:
     return ScriptedConnector.with_stream(ScriptedStream.from_read_script(_answer_206()))
 
 
-def _spec_sas() raises -> AzureClientSpec[ScriptedConnector]:
-    return AzureClientSpec[ScriptedConnector](
-        AzureConfig.azurite(String(ACCOUNT)), AzureCredential.sas(AzureSas(TOKEN)), _mk_one_206
+def _spec_sas() raises -> AzureClientSpec[_RT, ScriptedConnector]:
+    return AzureClientSpec[_RT, ScriptedConnector](
+        AzureConfig.azurite(String(ACCOUNT)),
+        AzureCredential.sas(AzureSas(TOKEN)),
+        _mk_one_206,
+        _reactor,
     )
 
 
@@ -321,10 +326,11 @@ def test_a_spec_for_another_account_is_refused() raises:
     with assert_raises(
         contains="azure_client_spec: the shared key is for account 'otheraccount' and the endpoint is account 'devstoreaccount1'"
     ):
-        _ = AzureClientSpec[ScriptedConnector](
+        _ = AzureClientSpec[_RT, ScriptedConnector](
             AzureConfig.azurite(String(ACCOUNT)),
             AzureCredential.shared_key(AzureSharedKey(String("otheraccount"), String(FAKE_KEY))),
             _mk_one_206,
+            _reactor,
         )
 
 
@@ -365,7 +371,7 @@ def _mk_wire() raises -> WireConnector:
     return WireConnector()
 
 
-def _read_and_wire(fs: AzureFs[WireConnector]) raises -> String:
+def _read_and_wire(fs: AzureFs[_RT, WireConnector]) raises -> String:
     var f = fs.open("data/k.bin")
     var buf = fs.read_at(f, 0, 4)
     var view = buf.view_range_ro(0, buf.len())
@@ -374,10 +380,13 @@ def _read_and_wire(fs: AzureFs[WireConnector]) raises -> String:
 
 
 def test_a_spec_built_fs_dials_nothing_until_its_first_verb() raises:
-    var fs = AzureFs[WireConnector](
+    var fs = AzureFs[_RT, WireConnector](
         container=String("c"),
-        spec=AzureClientSpec[WireConnector](
-            AzureConfig.azurite(String(ACCOUNT)), AzureCredential.sas(AzureSas(TOKEN)), _mk_wire
+        spec=AzureClientSpec[_RT, WireConnector](
+            AzureConfig.azurite(String(ACCOUNT)),
+            AzureCredential.sas(AzureSas(TOKEN)),
+            _mk_wire,
+            _reactor,
         ),
     )
     assert_false(fs.client_built())
@@ -392,12 +401,13 @@ def test_a_spec_built_fs_dials_nothing_until_its_first_verb() raises:
 
 
 def test_a_clone_builds_its_client_from_the_same_spec() raises:
-    var fs = AzureFs[WireConnector](
+    var fs = AzureFs[_RT, WireConnector](
         container=String("c"),
-        spec=AzureClientSpec[WireConnector](
+        spec=AzureClientSpec[_RT, WireConnector](
             AzureConfig.azurite(String(ACCOUNT)),
             AzureCredential.shared_key(AzureSharedKey(String(ACCOUNT), String(FAKE_KEY))),
             _mk_wire,
+            _reactor,
         ),
     )
     var wire = _read_and_wire(fs)

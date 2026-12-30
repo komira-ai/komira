@@ -191,9 +191,9 @@ def test_a_401_from_another_host_is_not_a_challenge() raises:
 
 
 def _refused_with(var reg: FakeOciRegistry, needle: String) raises -> Int:
-    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     """Pull an image `reg` holds; it must be refused naming `needle`. The
     number of calls sent."""
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var digest = _seed_image(reg)
     var puller = OciPuller[FakeOciRegistry](reg^, String(_HOST), String(_REPO), OciAuth.none())
     var said = String("")
