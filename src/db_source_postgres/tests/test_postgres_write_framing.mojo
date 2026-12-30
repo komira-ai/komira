@@ -34,6 +34,10 @@
 #   * test_pg_write_framing_commit_outcomes: what each answer to COMMIT means
 #     (a lost connection, an ErrorResponse, a ROLLBACK tag, a COMMIT tag).
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
@@ -82,6 +86,17 @@ comptime _CATALOG = (
 comptime _DROP = 'DROP TABLE IF EXISTS "public"."t"'
 comptime _DELETE = 'DELETE FROM "public"."t"'
 comptime _COPY = 'COPY "public"."t" ("id", "name") FROM STDIN (FORMAT binary)'
+
+
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    """A reactor for the calling thread: epoll on Linux, kqueue on macOS."""
+    comptime backend = (
+        BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    )
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
 
 
 struct StaticPgLogins(PgLoginSource):
@@ -239,8 +254,12 @@ struct _Body(FakePgClient):
         )
         try:
             var first = _batch(self.first, self.rows, self.marker)
-            var writer = PostgresTableWriter[StaticPgLogins].begin(
-                logins, target, self.mode, first.schema.copy()
+            var writer = PostgresTableWriter[StaticPgLogins, _RT].begin(
+                logins,
+                target,
+                self.mode,
+                first.schema.copy(),
+                _reactor(),
             )
             writer.append(first)
             for i in range(1, self.batches):
@@ -281,8 +300,12 @@ struct _Mismatch(FakePgClient):
             String(_CRED), String(_USER), String(_PASSWORD)
         )
         var first = _batch(1, 1)
-        var writer = PostgresTableWriter[StaticPgLogins].begin(
-            logins, target, DATABASE_WRITE_CREATE, first.schema.copy()
+        var writer = PostgresTableWriter[StaticPgLogins, _RT].begin(
+            logins,
+            target,
+            DATABASE_WRITE_CREATE,
+            first.schema.copy(),
+            _reactor(),
         )
         var ib = ColumnBuilder[DType.int64].with_capacity(1)
         ib.append(Int64(1))
@@ -450,8 +473,12 @@ def test_pg_write_framing_unbound_credential_passes_through() raises:
     )
     var message = String("")
     try:
-        _ = PostgresTableWriter[StaticPgLogins].begin(
-            logins, target, DATABASE_WRITE_CREATE, _schema()
+        _ = PostgresTableWriter[StaticPgLogins, _RT].begin(
+            logins,
+            target,
+            DATABASE_WRITE_CREATE,
+            _schema(),
+            _reactor(),
         )
     except e:
         message = String(e)

@@ -33,6 +33,10 @@
 #     refused type is DATABASE_TYPE_UNSUPPORTED by whole message, and no
 #     login is asked.
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
@@ -74,6 +78,17 @@ from secret_store import SecretValue
 comptime _CRED = "uri.3f9a0c1d2b7e4a51"
 comptime _USER = "komira"
 comptime _PASSWORD = "pw-marker-7c1e"
+
+
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    """A reactor for the calling thread: epoll on Linux, kqueue on macOS."""
+    comptime backend = (
+        BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    )
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
 
 
 struct StaticPgLogins(PgLoginSource):
@@ -744,8 +759,12 @@ def test_pg_write_types_unsupported_column_is_refused_before_connecting() raises
         sb.add_field(Field(String("c"), refused[i], True))
         var message = String("")
         try:
-            _ = PostgresTableWriter[StaticPgLogins].begin(
-                logins, target, DATABASE_WRITE_CREATE, sb.build()
+            _ = PostgresTableWriter[StaticPgLogins, _RT].begin(
+                logins,
+                target,
+                DATABASE_WRITE_CREATE,
+                sb.build(),
+                _reactor(),
             )
         except e:
             message = String(e)
@@ -760,8 +779,12 @@ def test_pg_write_types_unsupported_column_is_refused_before_connecting() raises
     zoned.add_field(Field.timestamp(String("ts"), ArrowType.TIMESTAMP_NS, String("UTC"), True))
     var text = String("")
     try:
-        _ = PostgresTableWriter[StaticPgLogins].begin(
-            logins, target, DATABASE_WRITE_CREATE, zoned.build()
+        _ = PostgresTableWriter[StaticPgLogins, _RT].begin(
+            logins,
+            target,
+            DATABASE_WRITE_CREATE,
+            zoned.build(),
+            _reactor(),
         )
     except e:
         text = String(e)
