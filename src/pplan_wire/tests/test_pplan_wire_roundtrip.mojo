@@ -177,6 +177,19 @@ def test_a_round_to_digits_is_refused_by_tag_at_encode() raises:
     assert_equal(text, PPLAN_WIRE_UNSUPPORTED_EXPR_TAG + ": tag 28")
 
 
+def test_a_row_sample_is_refused_by_tag_at_encode() raises:
+    var ops = Slab[MorselOp]()
+    ops.append(
+        MorselOp.filter(
+            Expr.row_sample_in_range(7, 0, 9, True, Expr.col_ref(String("a")))
+        )
+    )
+    var text = String("")
+    try:
+        _ = pplan_to_bytes(_mk_rich(), ops)
+    except e:
+        text = String(e)
+    assert_equal(text, PPLAN_WIRE_UNSUPPORTED_EXPR_TAG + ": tag 31")
 def _zoned_filter(zone: String) -> Slab[MorselOp]:
     var ops = Slab[MorselOp]()
     ops.append(
@@ -249,6 +262,7 @@ def main() raises:
     test_trailing_byte_is_refused_by_name()
     test_truncation_is_refused_by_name()
     test_a_round_to_digits_is_refused_by_tag_at_encode()
+    test_a_row_sample_is_refused_by_tag_at_encode()
     test_zoned_literal_in_utc_round_trips()
     test_zoned_literal_in_a_named_zone_round_trips()
     test_naive_literal_round_trips_with_an_empty_zone()

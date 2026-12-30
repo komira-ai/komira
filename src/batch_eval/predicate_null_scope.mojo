@@ -27,6 +27,7 @@ from plan_expr.expr import (
     EXPR_LITERAL,
     EXPR_REGEXP,
     EXPR_ROUND_DIGITS,
+    EXPR_ROW_SAMPLE,
     EXPR_STRING_FN,
     EXPR_STRING_OP,
     EXPR_SUBSTRING,
@@ -61,7 +62,8 @@ from .conjunction import _collapse_nulls_to_false, _predicate_3vl
 # UNARY_OP (except `IS NULL` / `IS NOT NULL`, see the arm), CAST, ALIAS,
 # IN_LIST (child), STRING_OP / REGEXP / EXTRACT / DATE_ADD / SUBSTRING / STRING_FN (one
 # child each), ROUND_DIGITS (its child, or nothing when it is the all-zero
-# DECIMAL constant), UDF_CALL (its own materialized output column). For every other
+# DECIMAL constant), ROW_SAMPLE (its id child, or both children for the mix),
+# UDF_CALL (its own materialized output column). For every other
 # tag (WHEN, AGG_FN, BETWEEN, MATH_FN, STRING_FN_N, WINDOW_FN, ...) the walk
 # reports the tag, and `_compute_predicate_input_validity` falls back to ANDing
 # every batch column's validity.
@@ -238,6 +240,15 @@ def _collect_predicate_col_refs(
             expr.round_digits_child_ref(), schema, out, unhandled_tag
         )
         return
+    # ROW_SAMPLE (the key, the in-range test and the mix of a row sample) is
+    # NULL exactly where an id child is NULL, the seed and the range being plan
+    # literals, so it descends into its children, the one id or the mix's two.
+    # A row with a NULL in an unrelated column is therefore not dropped.
+    if expr.tag == EXPR_ROW_SAMPLE:
+        for i in range(expr.row_sample_num_children()):
+            _collect_predicate_col_refs(
+                expr.row_sample_child_ref(i), schema, out, unhandled_tag
+            )
     # ZONE_CONVERT is NULL exactly where its child is NULL for every gap and
     # fold policy except the `*_NULL` ones, and those fire only in a zone with
     # a gap or a fold. Only "UTC" is served, and UTC has neither, so the

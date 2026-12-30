@@ -597,6 +597,20 @@ def test_n_child_string_fn_walks_every_argument() raises:
     _walk_expr(e, 2, 5)
 
 
+def test_row_sample_binds_every_child() raises:
+    """KEY and IN_RANGE hold one child; MIX holds two. A subquery behind the
+    child, and behind each MIX slot, is bound. Catches an arm that reads only
+    the first child."""
+    var key = Expr.row_sample_key(7, _subq(1))
+    _walk_expr(key, 1, 1)
+    var rng = Expr.row_sample_in_range(7, 0, 9, True, _subq(2))
+    _walk_expr(rng, 1, 2)
+    var mix = Expr.row_sample_mix(_subq(4), _subq(8))
+    _walk_expr(mix, 2, 12)
+    var right_only = Expr.row_sample_mix(_col(), _subq(16))
+    _walk_expr(right_only, 1, 16)
+
+
 def test_udf_apply_binds_every_argument() raises:
     """A call of a `UdfRef`: subqueries behind its first and last argument.
     Catches an arm that walks only some arguments, or none."""

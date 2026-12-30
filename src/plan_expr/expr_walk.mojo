@@ -94,6 +94,7 @@ from plan_expr.expr import (
     EXPR_UDF_CALL,
     EXPR_UDF_APPLY,
     EXPR_DATE_ADD,
+    EXPR_ROW_SAMPLE,
     EXPR_EXTRACT,
     EXPR_JSON_EXTRACT,
     EXPR_ZONE_CONVERT,
@@ -134,6 +135,9 @@ from plan_expr.expr import (
     UN_TRUNC,
     UN_ROUND,
     RDG_TRUNC,
+    RSM_IN_RANGE,
+    RSM_KEY,
+    RSM_MIX,
 )
 from plan_expr.round_digits_type import (
     round_digits_decimal_all_zero,
@@ -333,7 +337,7 @@ def walk_expr_column_refs[S: ExprNameSink](expr: Expr, mut sink: S):
         ONLY under the un-armed tag, so the scan never reads it.
 
     # DERIVED FACTS — re-derive with the gate, never hand-count.
-    # arms: 25
+    # arms: every tag except the unwalked ones
     # unwalked: EXPR_BETWEEN EXPR_COL_IDX EXPR_LITERAL EXPR_SORT_KEY
 
     `EXPR_COL_IDX` (a column by INDEX — no name to add) and `EXPR_LITERAL`
@@ -509,6 +513,12 @@ def walk_expr_column_refs[S: ExprNameSink](expr: Expr, mut sink: S):
         # `d + INTERVAL '1' MONTH` / `d + 7`: the date carries every column
         # ref; the months and days are plan-literals.
         walk_expr_column_refs(expr.date_add_child_ref(), sink)
+    elif expr.tag == EXPR_ROW_SAMPLE:
+        # The id (or the two mixed values) are ordinary expressions and carry
+        # every column ref; the seed and the bounds are plan-literals. Without
+        # this arm a scan prunes the id column the sample reads.
+        for i in range(expr.row_sample_num_children()):
+            walk_expr_column_refs(expr.row_sample_child_ref(i), sink)
     elif expr.tag == EXPR_ZONE_CONVERT:
         # One child, as `EXPR_EXTRACT`; the zone names are plan literals.
         walk_expr_column_refs(expr.zone_convert_child_ref(), sink)
@@ -740,7 +750,7 @@ def walk_expr_field[P: ColRefFieldPolicy](
     everything else, it is this function.
 
     # DERIVED FACTS — re-derive with the gate, never hand-count.
-    # arms: 24
+    # arms: every tag except the unwalked ones
     # unwalked: EXPR_AGG_FN EXPR_COL_IDX EXPR_CORRELATED_SUBQUERY EXPR_SORT_KEY EXPR_WINDOW_FN
 
     Every member of the unwalked set still lands on the `null` fallback and
@@ -1403,6 +1413,25 @@ def walk_expr_field[P: ColRefFieldPolicy](
         # stamps its output DATE32 (the INTERVAL forms add a cast to
         # TIMESTAMP above this node, which the EXPR_CAST arm types).
         return Field("date_add", ArrowType.DATE32, True)
+
+    elif expr.tag == EXPR_ROW_SAMPLE:
+        # KEY and MIX answer INT64, IN_RANGE answers BOOLEAN. A NULL operand
+        # answers NULL, so the node is nullable when any operand is.
+        var rs_nullable = False
+        for i in range(expr.row_sample_num_children()):
+            var rs_child = walk_expr_field[P](
+                expr.row_sample_child_ref(i), schema, missing
+            )
+            if rs_child.nullable:
+                rs_nullable = True
+        var rs_op = expr.row_sample_op()
+        if rs_op == RSM_KEY:
+            return Field("row_sample_key", ArrowType.INT64, rs_nullable)
+        if rs_op == RSM_IN_RANGE:
+            return Field("row_sample_in_range", ArrowType.BOOL, rs_nullable)
+        if rs_op == RSM_MIX:
+            return Field("row_sample_mix", ArrowType.INT64, rs_nullable)
+        return Field("expr", ArrowType.NULL, True)
 
     elif expr.tag == EXPR_STRUCT_FIELD:
         var sf_parent = walk_expr_field[P](

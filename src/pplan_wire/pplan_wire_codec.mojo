@@ -46,7 +46,7 @@
 #   The collect shape emits only these three; a plan carrying OP_JOIN_PROBE
 #   is a DIFFERENT shape and must not be silently flattened into this one.
 #
-# --- Expr: 5 of the tags modelled ---------------------------------------------
+# --- Expr: 5 tags modelled, the rest of the tag space refused ------------------
 #   ENCODED    COL_REF, LITERAL, BINARY_OP, UNARY_OP, ALIAS
 #   REFUSED    every other tag -> PPLAN_WIRE_UNSUPPORTED_EXPR_TAG
 #              (a ZONE_CONVERT included: this shape has not been shown to need it)

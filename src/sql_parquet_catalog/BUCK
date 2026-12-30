@@ -1,0 +1,87 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# Parquet tables of a SQL catalog over the one footer cache: registering a
+# file, a glob or a directory as a table of sql's SqlCatalog
+# (register_parquet_table), refusing a registered schema that disagrees with a
+# file of the table (check_registered_schema, check_catalog_table), and the
+# lowering facts of a scan of a catalog table (add_catalog_scan,
+# add_catalog_table_scan), all read through parquet_footers' ParquetFooters.
+# It is the SQL side of parquet_footers, a package of its own so that
+# parquet_footers, which libkomira's plan calls use, depends on no SQL front
+# end (README.md).
+#
+# The welded tests write their Parquet files under the test's scratch
+# directory; each file's header says what each of its tests holds.
+#
+# deps is the full transitive closure of what the sources import;
+# parquet_writer is for the welded tests only.
+# A new entry of `test_srcs` goes on its own line in sorted position.
+mojo_library(
+    name = "sql_parquet_catalog",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    deps = [
+        "//src/arrow:arrow",
+        "//src/arrow_ipc:arrow_ipc",
+        "//src/async_api:async_api",
+        "//src/async_rt:async_rt",
+        "//src/atomic_alias:atomic_alias",
+        "//src/avro:avro",
+        "//src/byte_buffer:byte_buffer",
+        "//src/clock:clock",
+        "//src/column_kernels:column_kernels",
+        "//src/compression:compression",
+        "//src/containers:containers",
+        "//src/counters:counters",
+        "//src/csv:csv",
+        "//src/decimal_literal:decimal_literal",
+        "//src/dynamic_filter:dynamic_filter",
+        "//src/file_binding:file_binding",
+        "//src/fork_join:fork_join",
+        "//src/fs:fs",
+        "//src/hashing:hashing",
+        "//src/host_probe:host_probe",
+        "//src/host_profile:host_profile",
+        "//src/iceberg_scan:iceberg_scan",
+        "//src/join_assembly:join_assembly",
+        "//src/json:json",
+        "//src/json_index:json_index",
+        "//src/jsonl:jsonl",
+        "//src/libc:libc",
+        "//src/log:log",
+        "//src/lowering:lowering",
+        "//src/lz4:lz4",
+        "//src/metrics:metrics",
+        "//src/name_registry:name_registry",
+        "//src/orc:orc",
+        "//src/parquet:parquet",
+        "//src/parquet_api:parquet_api",
+        "//src/parquet_codec:parquet_codec",
+        "//src/parquet_footers:parquet_footers",
+        "//src/physical_plan:physical_plan",
+        "//src/plan_expr:plan_expr",
+        "//src/plan_ir:plan_ir",
+        "//src/plan_stats:plan_stats",
+        "//src/protobuf:protobuf",
+        "//src/retry:retry",
+        "//src/row_format:row_format",
+        "//src/scalar_arithmetic:scalar_arithmetic",
+        "//src/scan_source:scan_source",
+        "//src/simd_ops:simd_ops",
+        "//src/spsc_ring:spsc_ring",
+        "//src/sql:sql",
+        "//src/sync:sync",
+        "//src/trace:trace",
+        "//src/udf:udf",
+        "//src/zlib:zlib",
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    test_deps = [
+        "//src/parquet_writer:parquet_writer",
+    ],
+    test_srcs = [
+        "tests/test_bind_and_lower.mojo",
+        "tests/test_catalog_tables.mojo",
+        "tests/test_iceberg_bind.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)

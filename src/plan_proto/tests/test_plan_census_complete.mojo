@@ -137,6 +137,7 @@ from plan_proto.plan import (
     WireStructFieldIdx,
     WireSubstring,
     WireRoundDigits,
+    WireRowSample,
     WireTopNNode,
     WireUdf,
     WireUdfApply,
@@ -176,6 +177,7 @@ from plan_proto.plan_vocabulary import (
     PushdownGateMode,
     RegexpOp,
     RoundDigitsOp,
+    RowSampleOp,
     ScalarKind,
     ScalarTimeUnit,
     SnapshotPolicy,
@@ -510,6 +512,8 @@ def _fields_of(message: String) raises -> _Shape:
         return _vocabulary[WireUdfApply]()
     elif message == "WireRoundDigits":
         return _vocabulary[WireRoundDigits]()
+    elif message == "WireRowSample":
+        return _vocabulary[WireRowSample]()
     elif message == "WireMapBatchesNode":
         return _vocabulary[WireMapBatchesNode]()
     elif message == "WireStepNode":
@@ -628,6 +632,8 @@ def _values_of(enum_name: String) raises -> String:
         return RegexpOp.known_json_names()
     elif enum_name == "RoundDigitsOp":
         return RoundDigitsOp.known_json_names()
+    elif enum_name == "RowSampleOp":
+        return RowSampleOp.known_json_names()
     elif enum_name == "ArrowType":
         return ArrowType.known_json_names()
     elif enum_name == "WriteFormat":

@@ -40,10 +40,7 @@ from iceberg_scan.scan_planner import plan_iceberg_scan
 from iceberg_scan.table_ref import is_iceberg_binding
 from lowering.lower import lower
 from lowering.lowered_plan import LoweredPlan, LoweringInputs
-from parquet_footers.lowering_facts import (
-    add_catalog_table_scan,
-    add_parquet_files_scan,
-)
+from parquet_footers.lowering_facts import add_parquet_files_scan
 from plan_ir.logical_plan import (
     LogicalPlan,
     PLAN_AGGREGATE,
@@ -65,6 +62,7 @@ from scan_source.source_variant import (
     SOURCE_VARIANT_PARQUET,
 )
 
+from sql_parquet_catalog.catalog_tables import add_catalog_table_scan
 from udf_host.runtime import UdfBinding
 
 from .engine_context import EngineContext

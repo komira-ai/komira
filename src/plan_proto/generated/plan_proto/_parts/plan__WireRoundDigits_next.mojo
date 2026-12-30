@@ -4,4 +4,4 @@
 # Re-exports `WireRoundDigits` of `plan` and every declaration after it in name order.
 
 from .plan__WireRoundDigits_decl import WireRoundDigits
-from .plan__WireScalar_next import *
+from .plan__WireRowSample_next import *

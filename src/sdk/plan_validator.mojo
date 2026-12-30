@@ -45,6 +45,7 @@ from plan_expr.expr import (
     EXPR_MATH_FN,
     EXPR_MATH_FN2,
     EXPR_ROUND_DIGITS,
+    EXPR_ROW_SAMPLE,
     EXPR_SUBSTRING,
     EXPR_STRING_FN,
     EXPR_STRING_FN_N,
@@ -918,6 +919,14 @@ def _validate_expr_columns(
         _validate_expr_columns(
             expr.zone_convert_child_ref(), schema, context, report
         )
+
+    elif expr.tag == EXPR_ROW_SAMPLE:
+        # seed / bounds / version are plan constants; every child carries
+        # references (MIX has two).
+        for i in range(expr.row_sample_num_children()):
+            _validate_expr_columns(
+                expr.row_sample_child_ref(i), schema, context, report
+            )
 
     elif expr.tag == EXPR_MATH_FN:
         _validate_expr_columns(expr.math_fn_child_ref(), schema, context, report)

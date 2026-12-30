@@ -37,6 +37,8 @@
 # applied commit is counted.
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from json import JsonValue, parse_json_value, JSON_OBJECT
 
 from .iceberg_metadata_apply import (
@@ -217,9 +219,10 @@ struct InMemoryIcebergRestCatalog(IcebergRestTransport, Movable):
     # the transport.
     # -------------------------------------------------------------------------
 
-    def send(
-        mut self, request: IcebergRestRequest
+    def send[RT: Runtime](
+        mut self, mut reactor: Reactor[RT.Sink], request: IcebergRestRequest
     ) raises -> IcebergRestResponse:
+        """Answer `request` in memory; `reactor` is not used."""
         self.request_methods.append(request.method.name())
         self.request_paths.append(String(request.path))
         self.request_bodies.append(String(request.body))

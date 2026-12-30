@@ -39,6 +39,8 @@
 
 from std.testing import assert_equal, assert_true
 
+from http_core.transport.grpc_metadata import GrpcMetadata
+
 from connect import (
     CODEC_ID_CONNECT_JSON,
     CODEC_ID_GRPC,
@@ -128,6 +130,7 @@ def test_t4_dispatch_survives() raises:
     var resp = svc.dispatch_grpc(
         String("/test.Svc/Echo"),
         String("application/grpc+proto; charset=café"),
+        GrpcMetadata(),
         grpc_encode_unary(Span(msg)),
     )
     assert_equal(Int(resp.http_status), 200)
@@ -140,6 +143,7 @@ def test_t4_dispatch_survives() raises:
     var refused = svc.dispatch_grpc(
         String("/test.Svc/Echo"),
         String("application/grpcé"),
+        GrpcMetadata(),
         grpc_encode_unary(Span(msg)),
     )
     assert_equal(refused.grpc_status, GRPC_STATUS_UNIMPLEMENTED)
@@ -147,6 +151,7 @@ def test_t4_dispatch_survives() raises:
     var resp2 = svc.dispatch_grpc(
         String("/test.Svc/Echo"),
         String("application/grpc+proto"),
+        GrpcMetadata(),
         grpc_encode_unary(Span(msg)),
     )
     assert_equal(Int(resp2.grpc_status), 0)

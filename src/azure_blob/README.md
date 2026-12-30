@@ -15,10 +15,14 @@ Azure Blob Storage, hand-written:
   `parse_azure_error` read the XML bodies.
 - **The client**: `AzureClient` bundles an HTTP client, the signing layer,
   a `SasQueryLayer` (a SAS token appended to every request), the store, a
-  connector and a reactor; `AzureClientSpec` holds the endpoint, the
-  `AzureCredential` (a Shared Key, a SAS token, or anonymous; a key and a
-  token together are refused) and the connector factory a client is built
-  from.
+  connector and the caller's reactor; `AzureClientSpec` holds the endpoint,
+  the `AzureCredential` (a Shared Key, a SAS token, or anonymous; a key and
+  a token together are refused), the connector factory and the reactor
+  factory a client is built from.
+- **The caller's runtime**: the client, the spec, `AzureFs` and
+  `AzureScanFs` are generic over `[RT: Runtime]`. The package names no
+  runtime and builds no reactor: the program that uses it passes its
+  runtime as `RT` and a factory of that runtime's reactor.
 - **`AzureFs`**: fs's `FileSystem` over one container, read-only;
   its `list` follows `NextMarker` for at most `AZURE_LIST_MAX_PAGES` pages.
 - **`AzureScanFs`**: fs's `ScanFsOpener` for Azure, the value an engine is
@@ -170,19 +174,33 @@ The file system a scan of a container reads, opened from the plan's scheme
 code and container; nothing is built or dialed until its first verb:
 
 ```mojo module
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_false, assert_raises
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from azure_blob import AzureClientSpec, AzureConfig, AzureCredential, AzureScanFs
 from http_client import KernelSchemeConnector, kernel_plain_scheme_connector
 from plan_expr.fs_descriptor_pod import FS_SCHEME_AZURE, FS_SCHEME_GCS
 
+# The program's runtime: a synchronous caller's.
+comptime RT = BlockingRuntime[NoopSink]
+
+
+def mk_reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+
 
 def main() raises:
-    var opener = AzureScanFs[KernelSchemeConnector](
-        AzureClientSpec[KernelSchemeConnector](
+    var opener = AzureScanFs[RT, KernelSchemeConnector](
+        AzureClientSpec[RT, KernelSchemeConnector](
             AzureConfig.azurite(String("devstoreaccount1")),
             AzureCredential.anonymous(),
             kernel_plain_scheme_connector,
+            mk_reactor,
         )
     )
     var fs = opener.open_scan_fs(FS_SCHEME_AZURE, "box")

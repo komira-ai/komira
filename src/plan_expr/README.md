@@ -49,6 +49,26 @@ assert_equal(total.alias_name(), "total")
 assert_equal(String(total), 'Alias(BinaryOp(MUL, ColRef(price), ColRef(quantity)), "total")')
 ```
 
+A row sample's expansion: the key of a row id's hash, a range test on it, and
+a mix of two values. Its text carries the seed and both bounds:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from plan_expr.expr import Expr
+
+var key = Expr.row_sample_key(UInt64(7), Expr.col_ref("id"))
+assert_equal(String(key), "RowSample(op=0, seed=7, lo=0, hi=none, v=1, n=1, ColRef(id))")
+
+var in_range = Expr.row_sample_in_range(UInt64(7), UInt64(2), UInt64(9), True, Expr.col_ref("id"))
+assert_equal(String(in_range), "RowSample(op=1, seed=7, lo=2, hi=9, v=1, n=1, ColRef(id))")
+
+var mixed = Expr.row_sample_mix(Expr.col_ref("a"), Expr.col_ref("b"))
+assert_equal(
+    String(mixed),
+    "RowSample(op=2, seed=0, lo=0, hi=none, v=1, n=2, ColRef(a), ColRef(b))",
+)
+```
+
 Aggregations, named and unnamed:
 
 <!-- mojo-hidden from std.testing import assert_equal, assert_false -->

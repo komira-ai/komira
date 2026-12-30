@@ -3,6 +3,8 @@
 An SMTP client for sending mail from Mojo: connect to a submission server, secure the connection, authenticate, and send a message built with `mail_message.MessageBuilder` (or any bytes). It is a client only. It does not receive mail and does not run a server (that is `smtp_server`). It speaks RFC 5321, STARTTLS (RFC 3207), AUTH (RFC 4954), the submission rules of RFC 6409, and the size, 8-bit and UTF-8 extensions (RFC 1870, 6152, 6531).
 
 ```text
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from mail_address import AddrSpec
 from mail_message import MessageBuilder
 from smtp_client import (
@@ -12,6 +14,8 @@ from smtp_client import (
 )
 
 def main() raises:
+    # The program picks the runtime; the client runs on its reactor.
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
     var b = MessageBuilder()
     b.set_from("Ann", AddrSpec("ann", "example.com"))
     b.add_to("Bob", AddrSpec("bob", "example.org"))
@@ -26,8 +30,8 @@ def main() raises:
     var creds = Optional[SmtpCredentials](
         SmtpCredentials(String("ann"), String("her password"))
     )
-    var result = send_built_message(
-        config, creds, String("ann@example.com"), recipients, b
+    var result = send_built_message[BlockingRuntime[NoopSink]](
+        rt.reactor(), config, creds, String("ann@example.com"), recipients, b
     )
     if result.is_accepted():
         print("queued:", result.text)   # usually the server's queue id
@@ -40,6 +44,8 @@ def main() raises:
 The same send against a scripted server, which runs with no network (this is the program the README gate runs):
 
 ```mojo
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from http_core.transport.scripted import ScriptedStream
 from mail_address import AddrSpec
 from mail_message import MessageBuilder
@@ -53,6 +59,7 @@ from smtp_client import (
 
 
 def main() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
     var b = MessageBuilder()
     b.set_from("Ann", AddrSpec("ann", "example.com"))
     b.add_to("Bob", AddrSpec("bob", "example.org"))
@@ -73,13 +80,14 @@ def main() raises:
         SmtpSecurity.plaintext(),
         String("client.example.com"),
     )
-    var session = SmtpSession[ScriptedStream, NoWaitHook].new(
-        ScriptedStream.from_read_script(server^), NoWaitHook(), config
-    )
+    var session = SmtpSession[
+        ScriptedStream, NoWaitHook, BlockingRuntime[NoopSink]
+    ].new(ScriptedStream.from_read_script(server^), NoWaitHook(), config)
     var recipients = List[String]()
     recipients.append(String("bob@example.org"))
     var result = send_via_session(
         session^,
+        rt.reactor(),
         config,
         None,
         String("ann@example.com"),
@@ -91,9 +99,13 @@ def main() raises:
     print("queued:", result.text)
 ```
 
+## Which runtime does it run on?
+
+The caller's. The client starts no runtime and keeps none: `send_message`, `send_built_message`, `connect_session` and every `SmtpSession` call that talks to the server take the caller's reactor (`Reactor[RT.Sink]`) as their first argument, with the caller's runtime type as `RT`, and wait on it. `send_via_session(session^, reactor, ...)` takes it after the session, from which `RT` is known. A synchronous program builds one `BlockingRuntime` and passes its `reactor()`, as the examples do. The reactor is the per-core `Reactor` the `http_core` streams are driven with. A task of `WorkStealingRuntime` that calls the client passes a reactor it made for that step, and the call holds its worker thread until it returns.
+
 ## What does a send do?
 
-`send_message(config, creds, mail_from, recipients, message)` connects, reads the greeting, says EHLO, secures the connection as `config.security` says, authenticates when `creds` is given, sends MAIL FROM, one RCPT TO per recipient and DATA, and QUITs. `send_built_message` is the same for a `MessageBuilder`. A caller that sends several messages on one connection opens a session with `connect_session(NoWaitHook(), config)` and drives `SmtpSession` directly (`read_greeting`, `ehlo`, `starttls_command`, `upgrade_tls`, `authenticate`, `send`, `quit`); an RSET goes before every message after the first. `send_via_session` runs the same steps over a session you opened on any `IoStream`.
+`send_message[RT](reactor, config, creds, mail_from, recipients, message)` connects, reads the greeting, says EHLO, secures the connection as `config.security` says, authenticates when `creds` is given, sends MAIL FROM, one RCPT TO per recipient and DATA, and QUITs. `send_built_message` is the same for a `MessageBuilder`. A caller that sends several messages on one connection opens a session with `connect_session[RT, NoWaitHook](reactor, NoWaitHook(), config)` and drives `SmtpSession` directly (`read_greeting`, `ehlo`, `starttls_command`, `upgrade_tls`, `authenticate`, `send`, `quit`); an RSET goes before every message after the first. `send_via_session` runs the same steps over a session you opened on any `IoStream`.
 
 - Addresses are `local@domain`, without angle brackets; an empty sender is the null path of a bounce. All of them are checked before any command is sent, with `mail_address.parse_path`. The message must be non-empty.
 - The message is sent with every line break written CRLF (a bare LF becomes CRLF, and so does a bare CR, which changes the content of a line that held one; a final CRLF is added), lines that start with `.` stuffed, and `.` CRLF at the end.
@@ -126,8 +138,10 @@ Everything that is not a reply is raised as an error whose text starts with a ki
 - No OAUTH2, XOAUTH2, CRAM-MD5 or SCRAM; no DSN, no CHUNKING or BINARYMIME, no `BDAT`.
 - No MX lookup, no queue, no retry: it submits to the one host in the config and tells the caller whether to retry.
 - No re-encoding of an 8-bit message to 7-bit, and no IPv6 connect.
-- It blocks the calling thread for the length of one send. `WaitHook` lets a test run the server in the same thread.
+- It blocks the calling thread for the length of one send, waiting on the caller's reactor. `WaitHook` lets a test run the server in the same thread.
 
 ## Tests
 
 `tests/test_reply_wire.mojo` (parsing, DATA bytes, the envelope), `tests/test_session.mojo` (every command and reply path over `ScriptedStream`, the budgets on a manual clock), `tests/test_edges.mojo` (DATA answered 2xx, a 421 mid-recipients, the duplicate warning, QUIT after a refused SIZE, the settings of the first example), `tests/test_policy.mojo` (STARTTLS and implicit-TLS policy: what is never written), and `tests/test_loopback.mojo` (a message over STARTTLS with AUTH PLAIN to `smtp_server` on 127.0.0.1 with the real handshake, a bad password, an untrusted certificate, a wrong certificate name, a server without STARTTLS, a refused connection, the second EHLO after TLS). The server has no implicit-TLS listener, so that path is tested on `ScriptedStream` only.
+
+`tests/test_work_stealing_caller.mojo` sends a message from a task on `WorkStealingRuntime`, on a reactor the task made for the step, and the send finishes without `NestedRuntimeError`: the client starts no runtime of its own.

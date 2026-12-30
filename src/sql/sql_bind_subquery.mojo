@@ -4,6 +4,7 @@
 # =============================================================================
 
 from arrow.schema import Schema, SchemaBuilder
+from file_binding.parquet_footer_reader import path_has_glob
 from plan_expr.agg_expr import (
     AGG_COUNT, AggExpr,
 )
@@ -37,9 +38,7 @@ from sql.sql_bind_ops import (
     _big_int_literal_refusal, _big_int_cmp_serves, _bind_big_int_uint64,
     _is_null_comparison, _null_comparison,
 )
-from sql.sql_bind_parquet import (
-    path_has_glob, is_parquet_tvf_kind,
-)
+from sql.sql_bind_parquet import is_parquet_tvf_kind
 from sql.sql_bind_scope import (
     BindScope, CteScope, _RelCols, _build_bind_scope, _date_to_days, _relation_schema,
     _relation_scan,

@@ -121,6 +121,22 @@ def test_one_child_kinds() raises:
     _ok(Expr.alias(Expr.sqrt(_c("a")), "r"), "nested one-child kinds")
 
 
+def test_row_sample_checks_every_child() raises:
+    _bad(Expr.row_sample_key(1, _c("nope")), "row_sample_key")
+    _bad(
+        Expr.row_sample_in_range(1, 0, 9, True, _c("nope")),
+        "row_sample_in_range",
+    )
+    _bad(Expr.row_sample_mix(_c("nope"), _c("a")), "row_sample_mix left")
+    _bad(Expr.row_sample_mix(_c("a"), _c("nope")), "row_sample_mix right")
+    _ok(Expr.row_sample_key(1, _c("a")), "row_sample_key over a known column")
+    _ok(
+        Expr.row_sample_in_range(1, 0, 9, True, _c("a")),
+        "row_sample_in_range over a known column",
+    )
+    _ok(Expr.row_sample_mix(_c("a"), _c("b")), "row_sample_mix over known columns")
+
+
 def test_n_argument_string_fn_checks_every_argument() raises:
     var ok = List[Expr]()
     ok.append(_c("s"))

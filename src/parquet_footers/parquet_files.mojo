@@ -58,13 +58,13 @@
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, Schema
 from async_rt.ops.waker_sink import NoopSink
+from file_binding.parquet_footer_reader import ParquetFooterReader
+from file_binding.read_options import HIVE_PARTITIONING_OFF, HIVE_PARTITIONING_ON
 from fs.file_discovery import EagerGlobDiscovery, GlobDiscoveryOptions
 from fs.glob import has_glob
 from fs.local_fs import LocalFs
 from fs.partition_codec import HIVE_DEFAULT_PARTITION, parse_partition_value
 from scan_source.parquet_source import ParquetSource
-from sql.sql_ast import HIVE_PARTITIONING_OFF, HIVE_PARTITIONING_ON
-from sql.sql_bind_parquet import SqlParquetFooters
 
 comptime PARQUET_GLOB_NO_MATCH = "PARQUET_GLOB_NO_MATCH"
 comptime PARQUET_PATH_IS_DIRECTORY = "PARQUET_PATH_IS_DIRECTORY"
@@ -595,7 +595,7 @@ def _hive_columns(
 
 
 def resolve_parquet_source[
-    F: SqlParquetFooters
+    F: ParquetFooterReader
 ](
     footers: F, path: String, hive_partitioning: UInt8, allow_directory: Bool
 ) raises -> ParquetSource:

@@ -54,6 +54,11 @@ from sql.sql_catalog import SqlCatalog
 
 from .engine_options import EngineOptions
 
+comptime EngineRuntime = PerCoreAsyncRuntime[NoopSink]
+"""The engine's runtime: the type of `EngineContext.runtime`. A library the
+engine calls is generic over its caller's `RT: Runtime`; code that runs on
+the engine names this as that `RT` instead of naming a runtime type itself."""
+
 comptime ENGINE_BUILD = "komira-sdk-exec"
 """The engine build the context's host profile names."""
 
@@ -80,7 +85,7 @@ struct EngineContext(Movable):
     var tables: List[RegisteredTable]
     var footers: ParquetFooters
     var host_profile: HostProfile
-    var runtime: PerCoreAsyncRuntime[NoopSink]
+    var runtime: EngineRuntime
     var spill_directory: Optional[String]
     var scan_kinds: ScanMorselResolvers
     var statements_parsed: Int

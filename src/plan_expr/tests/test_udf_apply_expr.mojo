@@ -15,7 +15,13 @@ from std.testing import TestSuite, assert_equal, assert_true, assert_false
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, Schema, SchemaBuilder
 from plan_expr.agg_expr import AggExpr, AGG_UDF
-from plan_expr.expr import Expr, EXPR_UDF_APPLY, EXPR_TAG_COUNT, expr_tag_name
+from plan_expr.expr import (
+    EXPR_TAG_COUNT,
+    EXPR_ZONE_CONVERT,
+    EXPR_UDF_APPLY,
+    Expr,
+    expr_tag_name,
+)
 from plan_expr.expr_walk import (
     PlanColRefFields,
     ordered_name_sink,
@@ -221,7 +227,8 @@ def test_udf_apply_is_named_and_counted() raises:
     """Defect: a tag added without its name or without growing the count, so
     every walker that sizes itself from `EXPR_TAG_COUNT` skips it."""
     assert_equal(Int(EXPR_UDF_APPLY), 27, "the design's engine tag")
-    assert_equal(EXPR_TAG_COUNT, 32, "the count covers the UDF tag and the tags appended after it")
+    assert_true(Int(EXPR_UDF_APPLY) < EXPR_TAG_COUNT, "the count covers the UDF tag")
+    assert_equal(Int(EXPR_ZONE_CONVERT), EXPR_TAG_COUNT - 1, "the count ends at the last tag")
     assert_equal(expr_tag_name(EXPR_UDF_APPLY), "EXPR_UDF_APPLY", "its name")
 
 

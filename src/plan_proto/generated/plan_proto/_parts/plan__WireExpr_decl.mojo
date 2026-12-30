@@ -21,6 +21,7 @@ from .plan__WireMathFn2_decl import WireMathFn2
 from .plan__WireMathFn_decl import WireMathFn
 from .plan__WireRegexp_decl import WireRegexp
 from .plan__WireRoundDigits_decl import WireRoundDigits
+from .plan__WireRowSample_decl import WireRowSample
 from .plan__WireScalar_decl import WireScalar
 from .plan__WireStringFnN_decl import WireStringFnN
 from .plan__WireStringFn_decl import WireStringFn
@@ -72,6 +73,7 @@ struct WireExpr(Serializable, Copyable, Movable):
     var round_digits: List[WireRoundDigits]
     var date_add: List[WireDateAdd]
     var list_get: List[WireListGet]
+    var row_sample: List[WireRowSample]
     var zone_convert: List[WireZoneConvert]
 
     # PORT(1.0.0): explicit destructor — 1.0.0's `Deinitable`
@@ -115,6 +117,7 @@ struct WireExpr(Serializable, Copyable, Movable):
         self.round_digits = copy.round_digits.copy()
         self.date_add = copy.date_add.copy()
         self.list_get = copy.list_get.copy()
+        self.row_sample = copy.row_sample.copy()
         self.zone_convert = copy.zone_convert.copy()
 
     def encode[E: WireEncoder](self, mut enc: E) raises:
@@ -178,12 +181,14 @@ struct WireExpr(Serializable, Copyable, Movable):
         elif self._oneof0_case == 29:
             enc.write_message_field[WireListGet](30, "listGet", self.list_get[0])
         elif self._oneof0_case == 30:
-            enc.write_message_field[WireZoneConvert](31, "zoneConvert", self.zone_convert[0])
+            enc.write_message_field[WireRowSample](31, "rowSample", self.row_sample[0])
+        elif self._oneof0_case == 31:
+            enc.write_message_field[WireZoneConvert](32, "zoneConvert", self.zone_convert[0])
 
     @staticmethod
     def decode[D: WireDecoder](mut dec: D) raises -> Self:
         """Decode a fresh Self from `dec`."""
-        dec.expect_fields("komira.plan.v1.WireExpr", "colRef|col_ref,colIdx|col_idx,literal,binaryOp|binary_op,unaryOp|unary_op,alias|alias_,inList|in_list,cast,correlatedSubquery|correlated_subquery,when,aggFn|agg_fn,extract,mathFn|math_fn,mathFn2|math_fn2,substring,stringOp|string_op,regexp,structField|struct_field,structFieldIdx|struct_field_idx,mapGet|map_get,jsonExtract|json_extract,windowFn|window_fn,stringFn|string_fn,stringFnN|string_fn_n,udfCall|udf_call,udfApply|udf_apply,roundDigits|round_digits,dateAdd|date_add,listGet|list_get,zoneConvert|zone_convert")
+        dec.expect_fields("komira.plan.v1.WireExpr", "colRef|col_ref,colIdx|col_idx,literal,binaryOp|binary_op,unaryOp|unary_op,alias|alias_,inList|in_list,cast,correlatedSubquery|correlated_subquery,when,aggFn|agg_fn,extract,mathFn|math_fn,mathFn2|math_fn2,substring,stringOp|string_op,regexp,structField|struct_field,structFieldIdx|struct_field_idx,mapGet|map_get,jsonExtract|json_extract,windowFn|window_fn,stringFn|string_fn,stringFnN|string_fn_n,udfCall|udf_call,udfApply|udf_apply,roundDigits|round_digits,dateAdd|date_add,listGet|list_get,rowSample|row_sample,zoneConvert|zone_convert")
         var _oneof0_case: Int = 0
         var col_ref: Optional[WireColRef] = None
         var col_idx: Optional[WireColIdx] = None
@@ -214,6 +219,7 @@ struct WireExpr(Serializable, Copyable, Movable):
         var round_digits: List[WireRoundDigits] = List[WireRoundDigits]()
         var date_add: List[WireDateAdd] = List[WireDateAdd]()
         var list_get: List[WireListGet] = List[WireListGet]()
+        var row_sample: List[WireRowSample] = List[WireRowSample]()
         var zone_convert: List[WireZoneConvert] = List[WireZoneConvert]()
         while True:
             var _pb_field = dec.next_field()
@@ -381,12 +387,18 @@ struct WireExpr(Serializable, Copyable, Movable):
                         + " once on the wire; the message is malformed")
                 list_get.append(dec.read_message[WireListGet]())
                 _oneof0_case = 29
-            elif _pb_field.field_no == 31 or _pb_field.json_name == "zoneConvert" or _pb_field.json_name == "zone_convert":
+            elif _pb_field.field_no == 31 or _pb_field.json_name == "rowSample" or _pb_field.json_name == "row_sample":
+                if len(row_sample) != 0:
+                    raise Error("WireExpr.row_sample: a singular recursive field appeared more than"
+                        + " once on the wire; the message is malformed")
+                row_sample.append(dec.read_message[WireRowSample]())
+                _oneof0_case = 30
+            elif _pb_field.field_no == 32 or _pb_field.json_name == "zoneConvert" or _pb_field.json_name == "zone_convert":
                 if len(zone_convert) != 0:
                     raise Error("WireExpr.zone_convert: a singular recursive field appeared more than"
                         + " once on the wire; the message is malformed")
                 zone_convert.append(dec.read_message[WireZoneConvert]())
-                _oneof0_case = 30
+                _oneof0_case = 31
             else:
                 dec.skip()
-        return Self(_oneof0_case, col_ref^, col_idx^, literal^, binary_op^, unary_op^, alias_^, in_list^, cast^, correlated_subquery^, when^, agg_fn^, extract^, math_fn^, math_fn2^, substring^, string_op^, regexp^, struct_field^, struct_field_idx^, map_get^, json_extract^, window_fn^, string_fn^, string_fn_n^, udf_call^, udf_apply^, round_digits^, date_add^, list_get^, zone_convert^)
+        return Self(_oneof0_case, col_ref^, col_idx^, literal^, binary_op^, unary_op^, alias_^, in_list^, cast^, correlated_subquery^, when^, agg_fn^, extract^, math_fn^, math_fn2^, substring^, string_op^, regexp^, struct_field^, struct_field_idx^, map_get^, json_extract^, window_fn^, string_fn^, string_fn_n^, udf_call^, udf_apply^, round_digits^, date_add^, list_get^, row_sample^, zone_convert^)

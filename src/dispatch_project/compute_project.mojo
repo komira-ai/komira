@@ -83,6 +83,7 @@ from .compute_project_routes import (
     _is_null_test_output,
     _is_num_typepres_output,
     _is_regexp_output,
+    _is_row_sample_output,
     _is_string_fn_output,
     _is_substring_output,
     _is_zone_convert_output,
@@ -507,6 +508,19 @@ def _eval_project_exprs_impl[
             var da_nullable = Bool(da_col._validity)
             rbb.add_column(da_col^)
             sb.add_field(Field(out_name, declared_at, da_nullable))
+            continue
+
+        # A seeded row-sample hash (`row_sample_key`, `row_sample_in_range`,
+        # `row_sample_mix`). The output is INT64 or BOOLEAN, which no walker
+        # family produces; the field is read off the produced column, which
+        # carries a validity bitmap only when an id column does.
+        if _is_row_sample_output(e):
+            var rs_col = _eval_column_expr(e, batch)
+            if not _column_conforms(rs_col, declared_at, n_rows):
+                return None
+            var rs_nullable = Bool(rs_col._validity)
+            rbb.add_column(rs_col^)
+            sb.add_field(Field(out_name, declared_at, rs_nullable))
             continue
 
         # IS [NOT] NULL over any operand type. The produced column carries a

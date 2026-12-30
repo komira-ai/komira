@@ -203,6 +203,7 @@ from plan_expr.expr import (
     EXPR_MATH_FN,
     EXPR_MATH_FN2,
     EXPR_ROUND_DIGITS,
+    EXPR_ROW_SAMPLE,
     EXPR_SUBSTRING,
     EXPR_STRING_FN,
     EXPR_STRING_FN_N,
@@ -647,6 +648,16 @@ def bind_expr_inmem_payloads(
         return bind_expr_inmem_payloads(
             registry, expr._udf_call.value().child[]
         )
+    if tag == EXPR_ROW_SAMPLE:
+        # One child (KEY, IN_RANGE) or two (MIX); every one is walked.
+        if not expr._row_sample:
+            return 0
+        var sample_bound = 0
+        for i in range(expr.row_sample_num_children()):
+            sample_bound += bind_expr_inmem_payloads(
+                registry, expr._row_sample.value().children[i]
+            )
+        return sample_bound
     if tag == EXPR_UDF_APPLY:
         # N children, the call's arguments, all ordinary expressions.
         if not expr._udf_apply:
