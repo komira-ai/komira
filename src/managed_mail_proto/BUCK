@@ -83,6 +83,11 @@ mojo_adopted_library(
 mojo_conda(
     name = "conda",
     dir = "src/managed_mail_proto",
+    # The inputs of `[generated.managed_mail_proto]`, staged at their paths: `mopm pack` puts each into the
+    # package's source digest and refuses one that matches no file.
+    generated_inputs = {
+        "mail.proto": "mail.proto",
+    },
     lib = ":lib",
     manifest = "mopm.toml",
     members = {

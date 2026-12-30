@@ -41,7 +41,8 @@
   # have full names (`komira-ai/json`) that the rules map to import names, and a `.conda` named
   # `mojo-<namespace>.<name>`; format 8 is a package with generated sources (`[generated.<id>]` of its mopm.toml), whose
   # library `mojo_package(generated = {...})` compiles from a build target's output, an `out` that may be the library's
-  # whole directory, and whose generate unit a dependent's table holds by identity only. It pins mopm 0.0.173 (the first
+  # whole directory, whose generate unit a dependent's table holds by identity only, and whose `.conda` `mojo_conda`
+  # packs with the inputs of each table staged, which mopm's source digest reads. It pins mopm 0.0.173 (the first
   # that reads `[generated.<id>]`) for every host, beside 0.0.135 (the first with the Mojo 1.1.0 toolchain), and its
   # mojo unit rules read both the Mojo 1.0 and the Mojo 1.1 standard-library layouts for branch coverage. A bump is
   # one change: this line, then `buildrules mojo sync` (the pins in the directory `[cells] toolchains` names, and
@@ -51,7 +52,7 @@
   # compile a fixed CPU: on a platform with no ISA level, `--target-cpu x86-64-v3` on linux x86_64 and `apple-m1` on
   # macOS arm64, never the CPU of the worker that runs the compile, so a test binary built on one worker runs on any other
   # (rules/mojo/target_cpu.bzl).
-  commit_hash = 7e8e242106b3fc7d443a38a32f11af035ab42e45
+  commit_hash = 3547cd3dfe2eaa786b2076fe8563e00c27c05b28
 
 # buildrules reads every `[buildrules_re]` key from the root cell's configuration, whichever cell evaluates its
 # rules. Komira is the root cell when it is built standalone, so this section is the one read; a repository that

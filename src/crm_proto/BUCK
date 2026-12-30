@@ -73,6 +73,11 @@ mojo_adopted_library(
 mojo_conda(
     name = "conda",
     dir = "src/crm_proto",
+    # The inputs of `[generated.crm_proto]`, staged at their paths: `mopm pack` puts each into the
+    # package's source digest and refuses one that matches no file.
+    generated_inputs = {
+        "komira/crm/v1/crm.proto": "komira/crm/v1/crm.proto",
+    },
     lib = ":lib",
     manifest = "mopm.toml",
     members = {
