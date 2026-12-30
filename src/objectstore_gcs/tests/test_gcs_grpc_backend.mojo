@@ -19,8 +19,12 @@
 # =============================================================================
 
 from std.memory import ArcPointer
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from gcp_core import GcpTokenSource, gcp_grpc_status_error
 from gcp_storage.storage import (
     WriteObjectResponse,
@@ -116,7 +120,16 @@ struct EmptyTokenSource(GcpTokenSource, Movable, Deinitable):
         return String("")
 
 
-comptime Backend = StorageGrpcBackend[ScriptedConnector, CountingTokenSource, ManualClock]
+comptime _RT = BlockingRuntime[NoopSink]
+"""The test's runtime, a synchronous caller's: it hands each backend a reactor."""
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    var backend = BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
+
+
+comptime Backend = StorageGrpcBackend[_RT, ScriptedConnector, CountingTokenSource, ManualClock]
 
 
 # =============================================================================
@@ -385,6 +398,7 @@ def _backend(var script: List[UInt8], capture: ArcPointer[List[UInt8]]) raises -
         _connector(script^, capture),
         CountingTokenSource(),
         ManualClock(5_000_000),
+        _reactor(),
         HttpClientConfig.defaults(),
     )
 
@@ -673,10 +687,11 @@ def test_empty_token_is_refused_before_sending() raises:
     """The generated client refuses an empty token; the backend reports it as
     a TRANSPORT error, and nothing is written."""
     var capture = _new_capture()
-    var backend = StorageGrpcBackend[ScriptedConnector, EmptyTokenSource, ManualClock](
+    var backend = StorageGrpcBackend[_RT, ScriptedConnector, EmptyTokenSource, ManualClock](
         _connector(_ok_script(List[UInt8]()), capture),
         EmptyTokenSource(),
         ManualClock(0),
+        _reactor(),
         HttpClientConfig.defaults(),
     )
     var msg = String()
@@ -1027,6 +1042,7 @@ def test_call_deadline_reaches_the_wire() raises:
         _connector(_ok_script(_object("logs/a.parquet", 7, 1, "e")), capture),
         CountingTokenSource(),
         ManualClock(5_000_000),
+        _reactor(),
         HttpClientConfig.defaults(),
         call_deadline_ms=1500,
     )
@@ -1042,6 +1058,7 @@ def test_call_deadline_must_be_positive() raises:
             _connector(List[UInt8](), capture),
             CountingTokenSource(),
             ManualClock(0),
+            _reactor(),
             HttpClientConfig.defaults(),
             call_deadline_ms=0,
         )

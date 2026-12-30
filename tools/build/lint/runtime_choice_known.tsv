@@ -19,7 +19,6 @@ http_server	its Cloud Run entry (serving/serverless_entry.mojo) builds GcpCloudR
 iceberg_catalog	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 job_supervisor	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 notify_client	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
-objectstore_gcs	names PerCoreAsyncRuntime; becomes generic over [RT: Runtime] in step 14
 oci	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 relay_sdk	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 secrets_azure	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
