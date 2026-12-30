@@ -159,12 +159,9 @@ def main() raises:
     # (a server would also spawn the next acceptor with `take_listener()`).
     var accepted = acceptor^.join().take_value()
     var fds = accepted.take_accepted()
-    var conns = List[OwnedFd]()
-    while len(fds) > 0:
-        conns.append(fds.pop())
     var conn = rt.spawn(
         HttpTask[Hello].connection(
-            conns.pop(), reactor, Hello(), HttpServerConfig.default_ephemeral()
+            fds.take_at(0), reactor, Hello(), HttpServerConfig.default_ephemeral()
         )
     )
 

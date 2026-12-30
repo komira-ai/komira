@@ -96,6 +96,7 @@ from async_rt.work_stealing.task_cell import (
     StealableTask,
     TaskStep,
 )
+from containers.slab import Slab
 from http_core.codec.h1.limits import ParseLimits
 from http_core.codec.h1.parser import (
     build_100_continue_bytes,
@@ -178,14 +179,14 @@ struct HttpTaskEnd(Movable):
     answered."""
 
     var _listener: Optional[TaskListener]
-    var _accepted: List[OwnedFd]
+    var _accepted: Slab[OwnedFd]
     var _accept_errno: Int32
     var _requests: Int
 
     def __init__(
         out self,
         var listener: Optional[TaskListener],
-        var accepted: List[OwnedFd],
+        var accepted: Slab[OwnedFd],
         accept_errno: Int32,
         requests: Int,
     ):
@@ -206,10 +207,10 @@ struct HttpTaskEnd(Movable):
     def accepted_count(self) -> Int:
         return len(self._accepted)
 
-    def take_accepted(mut self) -> List[OwnedFd]:
+    def take_accepted(mut self) -> Slab[OwnedFd]:
         """The sockets an acceptor accepted, oldest first, for the program
         to make connections of."""
-        var out = List[OwnedFd]()
+        var out = Slab[OwnedFd]()
         swap(out, self._accepted)
         return out^
 
@@ -320,7 +321,7 @@ struct HttpTask[D: TaskDispatcher](StealableTask):
     # -- the acceptor ---------------------------------------------------------
 
     def _accept(mut self, mut io: StepIo) -> TaskStep[HttpTaskEnd]:
-        var accepted = List[OwnedFd]()
+        var accepted = Slab[OwnedFd].with_capacity(ACCEPT_BATCH_MAX)
         var errno = Int32(0)
         ref reg = self._listener.value()._reg.value()
         while len(accepted) < ACCEPT_BATCH_MAX:
@@ -458,7 +459,7 @@ struct HttpTask[D: TaskDispatcher](StealableTask):
         self._reg = Optional[Registration]()
         self._fd = Optional[OwnedFd]()
         return TaskStep[HttpTaskEnd].done(
-            HttpTaskEnd(Optional[TaskListener](), List[OwnedFd](), Int32(0), self._served)
+            HttpTaskEnd(Optional[TaskListener](), Slab[OwnedFd](), Int32(0), self._served)
         )
 
     def __deinit__(deinit self):

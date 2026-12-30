@@ -19,7 +19,6 @@
 # =============================================================================
 
 from std.builtin.swap import swap
-from std.ffi import external_call
 from std.memory import (
     ArcPointer,
     OwnedPointer,
@@ -33,7 +32,9 @@ from std.testing import (
 )
 
 from atomic_alias import AtomicI32, AtomicI64
+from containers.slab import Slab
 from libc.owned_fd import OwnedFd
+from libc.posix import _thread_self
 from libc.unix_socket import unix_connect, unix_listen, unix_socketpair
 from runtime_paths import test_tmpdir
 
@@ -139,7 +140,7 @@ def _value(board: ArcPointer[_Board], v: Int) -> Int64:
 
 def _thread_id() -> Int64:
     """The calling thread's `pthread_self()`, as an identity only."""
-    return Int64(external_call["pthread_self", UInt64]())
+    return Int64(_thread_self())
 
 
 def _digit(path: String, i: Int) -> Int:
@@ -358,7 +359,7 @@ def test_each_accepted_connection_is_served_by_its_own_task() raises:
 
     var c0 = _connect(port)
     var c1 = _connect(port)
-    var conns = List[WorkStealingJoinHandle[_Task]]()
+    var conns = Slab[WorkStealingJoinHandle[_Task]].with_capacity(2)
     var end = _join(acceptor^)
     while True:
         assert_equal(end.accept_errno(), Int32(0))
@@ -378,8 +379,8 @@ def test_each_accepted_connection_is_served_by_its_own_task() raises:
     assert_equal(_recv(c1.raw(), len(_ok("/e1"))), _ok("/e1"))
     _ = c0^
     _ = c1^
-    var second = _join(conns.pop())
-    var first = _join(conns.pop())
+    var second = _join(conns.take_at(1))
+    var first = _join(conns.take_at(0))
     assert_equal(first.requests(), 1)
     assert_equal(second.requests(), 1)
     var message = String()
@@ -481,7 +482,7 @@ def test_acceptor_takes_at_most_a_batch_and_leaves_the_rest_queued() raises:
     var listener = TaskListener(
         TcpListener.from_listening_fd(fd.raw(), owns_fd=False), reactor
     )
-    var clients = List[OwnedFd]()
+    var clients = Slab[OwnedFd].with_capacity(ACCEPT_BATCH_MAX + 1)
     for _ in range(ACCEPT_BATCH_MAX + 1):
         clients.append(unix_connect(path))
     var first = _join(rt.spawn(_Task.acceptor(listener^)))

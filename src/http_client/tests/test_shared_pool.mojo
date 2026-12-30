@@ -13,7 +13,6 @@
 # wait on. A step that waits on a word holds its worker.
 # =============================================================================
 
-from std.ffi import external_call
 from std.memory import (
     ArcPointer,
     OwnedPointer,
@@ -27,6 +26,8 @@ from std.testing import (
 )
 
 from atomic_alias import AtomicI32, AtomicI64
+from containers.slab import Slab
+from libc.posix import _thread_self
 
 from async_rt.runtime.wake_primitives import (
     wait_on_address,
@@ -159,7 +160,7 @@ def _wait_until(mut board: ArcPointer[_Board], w: Int, value: Int32):
 
 def _thread_id() -> Int64:
     """The calling thread's `pthread_self()`, as an identity only."""
-    return Int64(external_call["pthread_self", UInt64]())
+    return Int64(_thread_self())
 
 
 # -----------------------------------------------------------------------------
@@ -323,11 +324,11 @@ def test_concurrent_tasks_never_hold_one_conn_at_once() raises:
     var board = ArcPointer[_Board](_Board(TASKS * ROUNDS))
     var pool = _pool(4, 4, 1)
     var rt = _runtime(4)
-    var handles = List[WorkStealingJoinHandle[_PoolTask]]()
+    var handles = Slab[WorkStealingJoinHandle[_PoolTask]].with_capacity(TASKS)
     for _ in range(TASKS):
         handles.append(rt.spawn(_PoolTask(_CHURN, board, pool, rounds=ROUNDS)))
-    while len(handles) > 0:
-        _ = _join(handles.pop())
+    for _ in range(TASKS):
+        _ = _join(handles.take_at(0))
 
     assert_equal(board[].overlaps[].load(), Int64(0))
     assert_equal(board[].rounds[].load(), Int64(TASKS * ROUNDS))

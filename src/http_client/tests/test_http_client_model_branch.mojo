@@ -14,7 +14,6 @@
 # the steps raise and wait on; no test reads a clock or sleeps.
 # =============================================================================
 
-from std.ffi import external_call
 from std.memory import (
     ArcPointer,
     OwnedPointer,
@@ -29,6 +28,7 @@ from std.testing import (
 )
 
 from atomic_alias import AtomicI32
+from libc.posix import _thread_self
 
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import (
@@ -145,7 +145,7 @@ def _wait_until(mut board: ArcPointer[_Board], w: Int, value: Int32):
 
 def _thread_id() -> Int64:
     """The calling thread's `pthread_self()`, as an identity only."""
-    return Int64(external_call["pthread_self", UInt64]())
+    return Int64(_thread_self())
 
 
 struct _ClientTask(StealableTask):

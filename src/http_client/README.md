@@ -316,6 +316,49 @@ def main() raises:
         refused = String(e)
     assert_equal(refused, "http_client: SharedPool max_hosts must be at least 1 (max_hosts=0)")
     _ = rt^  # keep the runtime alive until the joins have returned
+
+    # A client holds a shared pool once it is given one.
+    var client = HttpClient[ScriptedConnector].with_defaults(ScriptedConnector())
+    assert_true(not client.h1_shared_pool_is_init())
+    client.share_h1_pool(pool.clone())
+    assert_true(client.h1_shared_pool_is_init())
+```
+
+A connection's way through a `SharedPool`, by hand: a dial the caller made
+is counted in use, the connection is checked in idle, checked out again,
+and dropped once it has been idle longer than the eviction threshold. Time
+is a number the caller passes, in microseconds:
+
+```mojo module
+from std.memory import OwnedPointer
+from std.testing import assert_equal, assert_true
+from http_client import PoolKey, PoolSizingKnobs, SharedPool
+from http_client.pool import ClientConn
+from http_core.transport.scripted import ScriptedStream
+
+
+def main() raises:
+    var sizing = PoolSizingKnobs.defaults()
+    sizing.max_conns_per_host = 1
+    var pool = SharedPool[ScriptedStream](sizing, max_hosts=4)
+    var key = PoolKey.http(String("api.example.com"), UInt16(80))
+
+    assert_true(pool.try_checkout(key, 0).is_needs_dial())
+    pool.insert_dialed(key)  # the caller dialed one; it is in use
+    assert_equal(pool.in_use_for(key), 1)
+    assert_true(pool.try_checkout(key, 0).is_at_capacity())  # one per host
+
+    var stream = ScriptedStream.from_read_script(List[UInt8]())
+    pool.checkin(OwnedPointer(ClientConn[ScriptedStream].new(stream^, key, 0)), 100)
+    assert_equal(pool.idle_count_for(key), 1)
+    var again = pool.try_checkout(key, 200)
+    assert_true(again.is_ready())  # the idle connection, not a dial
+    pool.checkin(again.take_conn(), 200)
+
+    assert_equal(pool.evict_idle(1_000, 1_000), 0)  # idle 800 us: kept
+    assert_equal(pool.evict_idle(1_201, 1_000), 1)  # idle 1001 us: dropped
+    assert_equal(pool.total_for(key), 0)
+    assert_equal(pool.hosts_held(), 0)  # its place is free for another host
 ```
 
 The connectors that pick where a request goes. `AddressGuard` refuses a

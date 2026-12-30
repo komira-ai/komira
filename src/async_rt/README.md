@@ -986,6 +986,7 @@ def main() raises:
         cpu_pause()  # the connection is not queued yet
     _ = reg^  # drop a registration before its descriptor closes
     _ = listener^
+    _ = client^  # the client's end stays open until the accept is done
 ```
 
 A task waits for a deadline on a `Timer` of the shared reactor: it takes an
