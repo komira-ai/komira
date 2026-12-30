@@ -35,6 +35,7 @@ from std.testing import assert_equal, assert_true, assert_false
 from http_core.codec.h2.connection_state import H2ConnectionState
 from http_core.codec.h2.frame import FRAME_DATA, decode_frame
 from http_core.transport.grpc_emit import emit_grpc_response
+from http_core.transport.grpc_metadata import GrpcMetadata
 
 from connect import (
     ConnectService,
@@ -115,7 +116,10 @@ def test_t1_handler_error() raises:
     print("  T1 handler error, dispatch_grpc...")
     var svc = _service()
     var resp = svc.dispatch_grpc(
-        String(FAIL_PATH), String(GRPC_WEB_CONTENT_TYPE_PROTO), _request()
+        String(FAIL_PATH),
+        String(GRPC_WEB_CONTENT_TYPE_PROTO),
+        GrpcMetadata(),
+        _request(),
     )
     assert_equal(Int(resp.http_status), 200)
     assert_equal(resp.grpc_status, GRPC_STATUS_FAILED_PRECONDITION)
@@ -131,7 +135,10 @@ def test_t2_through_h2_emitter() raises:
     print("  T2 the same answer through emit_grpc_response...")
     var svc = _service()
     var resp = svc.dispatch_grpc(
-        String(FAIL_PATH), String(GRPC_WEB_CONTENT_TYPE_PROTO), _request()
+        String(FAIL_PATH),
+        String(GRPC_WEB_CONTENT_TYPE_PROTO),
+        GrpcMetadata(),
+        _request(),
     )
     var h2 = H2ConnectionState()
     _ = h2.get_or_create_stream(UInt32(1))
@@ -160,7 +167,10 @@ def test_t3_not_found() raises:
     print("  T3 unregistered method...")
     var svc = _service()
     var resp = svc.dispatch_grpc(
-        String("/test.Svc/Nope"), String(GRPC_WEB_CONTENT_TYPE_PROTO), _request()
+        String("/test.Svc/Nope"),
+        String(GRPC_WEB_CONTENT_TYPE_PROTO),
+        GrpcMetadata(),
+        _request(),
     )
     assert_equal(Int(resp.http_status), 200)
     var want = String("method /test.Svc/Nope not registered")
@@ -185,7 +195,10 @@ def test_t5_success_control() raises:
     print("  T5 success: data frame + grpc-status 0...")
     var svc = _service()
     var resp = svc.dispatch_grpc(
-        String(ECHO_PATH), String(GRPC_WEB_CONTENT_TYPE_PROTO), _request()
+        String(ECHO_PATH),
+        String(GRPC_WEB_CONTENT_TYPE_PROTO),
+        GrpcMetadata(),
+        _request(),
     )
     var decoded = grpc_web_decode_response(Span(resp.body))
     assert_true(decoded.saw_trailers)

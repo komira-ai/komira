@@ -68,6 +68,7 @@ from http_core.transport.grpc_emit import (
     GrpcStreamDispatch,
     GrpcStreamResponse,
 )
+from http_core.transport.grpc_metadata import GrpcMetadata
 from http_server.routing import Router
 from http_server.serve_h2 import (
     _build_and_dispatch_request,
@@ -119,7 +120,11 @@ struct _Rpc(GrpcDispatch, GrpcStreamDispatch):
         return self.now
 
     def dispatch_grpc(
-        mut self, path: String, content_type: String, request_body: List[UInt8]
+        mut self,
+        path: String,
+        content_type: String,
+        metadata: GrpcMetadata,
+        request_body: List[UInt8],
     ) -> GrpcResponse:
         self.unary_calls += 1
         self.now += self.cost_ns
@@ -139,6 +144,7 @@ struct _Rpc(GrpcDispatch, GrpcStreamDispatch):
         path: String,
         content_type: String,
         kind: UInt8,
+        metadata: GrpcMetadata,
         request_body: List[UInt8],
     ) -> GrpcStreamResponse:
         self.stream_calls += 1

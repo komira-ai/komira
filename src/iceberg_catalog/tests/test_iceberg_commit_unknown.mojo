@@ -32,6 +32,10 @@
 
 from std.testing import assert_equal, assert_true, assert_false
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from json import parse_json_value
 
 from iceberg_catalog.iceberg_commit import (
@@ -64,6 +68,7 @@ from iceberg_catalog.iceberg_table_changes import CreateTableRequest
 from iceberg_catalog.iceberg_table_metadata import SchemaField, TableMetadata
 
 
+comptime _RT = BlockingRuntime[NoopSink]
 comptime _TBL: String = "/v1/namespaces/db/tables/t"
 comptime _SCHEMA: String = (
     '{"type":"struct","fields":[{"id":1,"name":"a","required":false,'
@@ -118,8 +123,8 @@ struct LoadFaultCatalog(IcebergRestTransport, Movable):
         self.fail_status = 503
         self.stale_commit_body = String("")
 
-    def send(
-        mut self, request: IcebergRestRequest
+    def send[RT: Runtime](
+        mut self, mut reactor: Reactor[RT.Sink], request: IcebergRestRequest
     ) raises -> IcebergRestResponse:
         if request.path == String(_TBL):
             if not request.method.is_post():
@@ -129,7 +134,7 @@ struct LoadFaultCatalog(IcebergRestTransport, Movable):
                     return IcebergRestResponse(self.fail_status, String(""))
             elif self.stale_commit_body.byte_length() > 0:
                 return IcebergRestResponse(200, String(self.stale_commit_body))
-        return self.inner.send(request)
+        return self.inner.send[RT](reactor, request)
 
 
 struct RecordingWriter(AppendSnapshotWriter, Movable):
@@ -211,13 +216,16 @@ struct Harness(Movable):
     var table_uuid: String
     var start: Int
     var applied0: Int
+    var rt: _RT
 
     def __init__(
         out self,
         var cat: Cat,
         var ids: SequenceCommitIds,
         var table_uuid: String,
+        var rt: _RT,
     ):
+        self.rt = rt^
         self.cat = cat^
         self.ids = ids^
         self.writer = RecordingWriter()
@@ -230,8 +238,10 @@ struct Harness(Movable):
         return self.run_pinned(List[Int64]())
 
     def run_pinned(mut self, var pins: List[Int64]) -> AppendCommitOutcome:
-        return commit_append(
+        ref reactor = self.rt.reactor()
+        return commit_append[_RT](
             self.cat,
+            reactor,
             self.writer,
             self.clock,
             self.ids,
@@ -318,6 +328,8 @@ def _harness(
         eps.append(String(ENDPOINT_CREATE_TABLE))
         eps.append(String(ENDPOINT_LOAD_TABLE))
         mem.list_endpoints(eps^)
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var cat = Cat(
         String("catalog.example.com"),
         LoadFaultCatalog(mem^),
@@ -328,16 +340,18 @@ def _harness(
     )
     if retries.byte_length() > 0:
         req.set_property(String("commit.retry.num-retries"), retries)
-    _ = cat.create_table(String("db"), req)
+    _ = cat.create_table[_RT](reactor, String("db"), req)
     var uuid = cat.transport_ref().inner.metadata(
         String("db"), String("t")
     ).table_uuid
     if seed:
         var w = RecordingWriter()
         var c = ManualCommitClock(1000000)
-        var o = commit_append(cat, w, c, ids, _commit_for(uuid, List[Int64]()))
+        var o = commit_append[_RT](
+            cat, reactor, w, c, ids, _commit_for(uuid, List[Int64]())
+        )
         assert_true(o.committed)
-    var h = Harness(cat^, ids^, uuid^)
+    var h = Harness(cat^, ids^, uuid^, rt^)
     h.start = len(h.cat.transport_ref().inner.request_paths)
     h.applied0 = h.cat.transport_ref().inner.applied_commits
     h.cat.transport_ref().loads = 0

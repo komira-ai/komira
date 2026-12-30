@@ -26,6 +26,8 @@
 
 from std.testing import assert_equal, assert_true, assert_false
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from json import JsonValue
 
 from iceberg_catalog.iceberg_rest_errors import (
@@ -48,6 +50,7 @@ from iceberg_catalog.iceberg_rest_catalog_client import (
     COMMIT_CONFLICT,
     COMMIT_REFUSED,
     COMMIT_UNKNOWN,
+    CommitResponse,
     IcebergRestCatalog,
     StaticBearerToken,
 )
@@ -67,6 +70,20 @@ def _client(
     ](String("catalog.example.com"), t^, StaticBearerToken(String("k")))
 
 
+comptime _RT = BlockingRuntime[NoopSink]
+comptime _Client = IcebergRestCatalog[
+    ScriptedIcebergRestTransport, StaticBearerToken
+]
+
+
+def _commit(mut c: _Client) raises -> CommitResponse:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    return c.commit_table[_RT](
+        reactor, String("db"), String("t"), String("{}"), String("")
+    )
+
+
 def _load_error(
     mut c: IcebergRestCatalog[ScriptedIcebergRestTransport, StaticBearerToken],
     ns: String,
@@ -74,7 +91,9 @@ def _load_error(
 ) -> String:
     """The message load_table raised, or "" when it returned."""
     try:
-        var _r = c.load_table(ns, tbl)
+        var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+        ref reactor = rt.reactor()
+        var _r = c.load_table[_RT](reactor, ns, tbl)
     except e:
         return String(e)
     return String("")
@@ -86,7 +105,9 @@ def _create_error(
 ) -> String:
     """The message create_table raised, or "" when it returned."""
     try:
-        var _r = c.create_table(String("db"), request)
+        var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+        ref reactor = rt.reactor()
+        var _r = c.create_table[_RT](reactor, String("db"), request)
     except e:
         return String(e)
     return String("")
@@ -141,9 +162,7 @@ def test_commit_table_status_sweep() raises:
         t.queue_response(200, String(_CFG_OK))
         t.queue_response(status, String(_LOAD_OK))
         var c = _client(t^)
-        var r = c.commit_table(
-            String("db"), String("t"), String("{}"), String("")
-        )
+        var r = _commit(c)
         assert_equal(r.status, status)
         assert_false(Bool(r.table))
         if status == 409:
@@ -198,9 +217,7 @@ def test_commit_table_200_with_unreadable_body_is_unknown() raises:
         t.queue_response(200, String(_CFG_OK))
         t.queue_response(200, bodies[i])
         var c = _client(t^)
-        var r = c.commit_table(
-            String("db"), String("t"), String("{}"), String("")
-        )
+        var r = _commit(c)
         assert_equal(r.kind, COMMIT_UNKNOWN)
         assert_equal(r.status, 200)
         assert_equal(r.message, wants[i])
@@ -445,23 +462,17 @@ def test_client_errors_never_hold_the_raw_body_on_any_path() raises:
         t3.queue_response(500, bodies[i])
         t3.queue_response(400, bodies[i])
         var c3 = _client(t3^)
-        var r1 = c3.commit_table(
-            String("db"), String("t"), String("{}"), String("")
-        )
+        var r1 = _commit(c3)
         assert_equal(r1.kind, COMMIT_CONFLICT)
         assert_equal(r1.message, String("commitTable 'db.t': HTTP 409") + tail)
-        var r2 = c3.commit_table(
-            String("db"), String("t"), String("{}"), String("")
-        )
+        var r2 = _commit(c3)
         assert_equal(r2.kind, COMMIT_UNKNOWN)
         assert_equal(
             r2.message,
             String("ICEBERG_CATALOG_UNAVAILABLE: commitTable 'db.t': HTTP 500")
             + tail,
         )
-        var r3 = c3.commit_table(
-            String("db"), String("t"), String("{}"), String("")
-        )
+        var r3 = _commit(c3)
         assert_equal(r3.kind, COMMIT_REFUSED)
         assert_equal(
             r3.message,
