@@ -17,4 +17,3 @@ http_server	its Cloud Run entry (serving/serverless_entry.mojo) builds GcpCloudR
 job_supervisor	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 oci	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 relay_sdk	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
-secrets_azure	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
