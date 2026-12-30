@@ -434,5 +434,64 @@ def test_every_column_arm_serves_its_output_under_two_aliases() raises:
     _declined(_a2(Expr.literal(ScalarValue.null(DType.int64))), ArrowType.INT64)
 
 
+def test_a_row_sample_key_output_is_an_int64_column_from_the_column_evaluator() raises:
+    """`row_sample_key(0, k)` is an INT64 output no walker family produces.
+    Under seed 0 the key of id 1 is -5783649735590315730; `k` has no NULL, so
+    the field states no NULL; a column with a NULL id (`v`) states it."""
+    var out = _served(Expr.row_sample_key(0, _c("k")), ArrowType.INT64)
+    var col = out.column_as_primitive_int64(0)
+    assert_equal(col.get(0), Int64(-5783649735590315730))
+    assert_false(out.schema.field_nullable(0), "no NULL id, no NULL key")
+    out = _served(_a(Expr.row_sample_key(0, _c("k"))), ArrowType.INT64)
+    assert_equal(
+        out.column_as_primitive_int64(0).get(0), Int64(-5783649735590315730)
+    )
+    out = _served(_a2(Expr.row_sample_key(0, _c("v"))), ArrowType.INT64)
+    assert_true(out.column_as_primitive_int64(0).is_null(2), "row 2 has a NULL id")
+    assert_true(out.schema.field_nullable(0), "the field states the NULL")
+    _declined(Expr.row_sample_key(0, _c("k")), ArrowType.INT32)
+    _declined(Expr.row_sample_key(0, _c("k")), ArrowType.BOOL)
+
+
+def test_a_row_sample_in_range_output_is_a_boolean_column_from_the_column_evaluator() raises:
+    """The hash of id 1 under seed 0 is 0x2fbc..., inside [0x2000..., 0x3000...)
+    and outside [0, 0x2000...); a NULL id is NULL; a declared INT64 declines."""
+    var inside = _served(
+        Expr.row_sample_in_range(
+            0, 0x2000000000000000, 0x3000000000000000, True, _c("k")
+        ),
+        ArrowType.BOOL,
+    )
+    assert_true(inside.column_as_boolean(0).get(0))
+    var outside = _served(
+        _a(Expr.row_sample_in_range(0, 0, 0x2000000000000000, True, _c("k"))),
+        ArrowType.BOOL,
+    )
+    assert_false(outside.column_as_boolean(0).get(0))
+    var with_null = _served(
+        _a2(Expr.row_sample_in_range(0, 0, 0, False, _c("v"))), ArrowType.BOOL
+    )
+    assert_true(with_null.column_as_boolean(0).is_null(2))
+    assert_false(with_null.column_as_boolean(0).is_null(0))
+    assert_true(with_null.schema.field_nullable(0))
+    _declined(Expr.row_sample_in_range(0, 0, 0, False, _c("k")), ArrowType.INT64)
+
+
+def test_a_row_sample_mix_output_is_an_int64_column_from_the_column_evaluator() raises:
+    """`row_sample_mix(k, 0)` over id 1 is 2806482627441532945; the mix of
+    `k` and `v` is NULL on row 2, where `v` is NULL; a declared type other
+    than INT64 declines."""
+    var zero = Expr.literal(ScalarValue.from_int64(0))
+    var out = _served(Expr.row_sample_mix(_c("k"), zero.copy()), ArrowType.INT64)
+    assert_equal(
+        out.column_as_primitive_int64(0).get(0), Int64(2806482627441532945)
+    )
+    out = _served(Expr.row_sample_mix(_c("k"), _c("v")), ArrowType.INT64)
+    assert_true(out.column_as_primitive_int64(0).is_null(2))
+    assert_false(out.column_as_primitive_int64(0).is_null(3))
+    assert_true(out.schema.field_nullable(0))
+    _declined(Expr.row_sample_mix(_c("k"), zero.copy()), ArrowType.DATE32)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

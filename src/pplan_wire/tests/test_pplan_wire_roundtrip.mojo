@@ -175,6 +175,21 @@ def test_a_round_to_digits_is_refused_by_tag_at_encode() raises:
     assert_equal(text, PPLAN_WIRE_UNSUPPORTED_EXPR_TAG + ": tag 28")
 
 
+def test_a_row_sample_is_refused_by_tag_at_encode() raises:
+    var ops = Slab[MorselOp]()
+    ops.append(
+        MorselOp.filter(
+            Expr.row_sample_in_range(7, 0, 9, True, Expr.col_ref(String("a")))
+        )
+    )
+    var text = String("")
+    try:
+        _ = pplan_to_bytes(_mk_rich(), ops)
+    except e:
+        text = String(e)
+    assert_equal(text, PPLAN_WIRE_UNSUPPORTED_EXPR_TAG + ": tag 31")
+
+
 def main() raises:
     test_rich_plan_round_trips_field_for_field()
     test_encoding_is_deterministic()
@@ -184,4 +199,5 @@ def main() raises:
     test_trailing_byte_is_refused_by_name()
     test_truncation_is_refused_by_name()
     test_a_round_to_digits_is_refused_by_tag_at_encode()
+    test_a_row_sample_is_refused_by_tag_at_encode()
     print("ok")

@@ -1,12 +1,16 @@
 # hashing
 
-FNV-1a, 32 and 64 bit, the xxh3-64 scalar reference, and CRC-32C, with no
-dependencies. `fnv1a_32` and `fnv1a_64` hash a byte span with the published
-FNV parameters (the four constants are exported too). `xxh3_64_scalar_span`
-and `xxh3_64_scalar_bytes` hash up to `XXH3_MAX_KEY_LEN` (240) bytes with
-xxh3-64, seed 0, and refuse longer input; the row format hashes its row keys
-with it. The same bytes hash to the same value in every program and on every
-machine. These are cheap, stable hashes for identifiers, table keys and
+FNV-1a, 32 and 64 bit, the xxh3-64 scalar reference, the hash of the row
+sample, and CRC-32C, with no dependencies. `fnv1a_32` and `fnv1a_64` hash a
+byte span with the published FNV parameters (the four constants are exported
+too). `xxh3_64_scalar_span` and `xxh3_64_scalar_bytes` hash up to
+`XXH3_MAX_KEY_LEN` (240) bytes with xxh3-64, seed 0, and refuse longer input;
+`xxh3_64_seeded_span` does the same with a 64-bit seed you give it. The row
+format hashes its row keys with the xxh3 here, and the row sample
+(`row_sample_hash`, `row_sample_key`, `row_sample_in_range`,
+`row_sample_mix`) hashes an `Int64` id with it: those four are sample version
+1, whose bits are a format. The same bytes hash to the same value in every
+program and on every machine. These are cheap, stable hashes for identifiers, table keys and
 sharding over names you trust. `crc32c` is the Castagnoli CRC that
 checksummed formats store (iSCSI, ext4 and Btrfs metadata, Kafka record
 batches, the header of tierstore's L2 tree lists), and `crc32c_append` carries
@@ -88,13 +92,63 @@ def main() raises:
     assert_true(refused)
 ```
 
+The seeded entry against upstream's published vector for the empty input at
+the seed `0x9E3779B185EBCA8D`; at seed 0 it is the unseeded entry:
+
+```mojo module
+from std.testing import assert_equal
+from hashing import xxh3_64_scalar_span, xxh3_64_seeded_span
+
+
+def main() raises:
+    assert_equal(xxh3_64_seeded_span("".as_bytes(), 0x9E3779B185EBCA8D), 0xA8A6B918B2F0364A)
+    assert_equal(xxh3_64_seeded_span("".as_bytes(), 0), xxh3_64_scalar_span("".as_bytes()))
+```
+
+The row sample keeps a row when the hash `H` of its id, xxh3-64 under a seed
+over the id's 8 little-endian bytes, is in `lo <= H < hi`, compared unsigned;
+without an upper bound (`has_hi` False) only `lo` counts. A negative id hashes
+its two's-complement bytes. `row_sample_key` is `H` with the top bit flipped,
+so the signed order of keys is the unsigned order of `H`, and `row_sample_mix`
+hashes two ids, in order, with seed 0:
+
+```mojo module
+from std.testing import assert_equal, assert_true, assert_false
+from hashing import (
+    ROW_SAMPLE_KEY_FLIP,
+    ROW_SAMPLE_VERSION,
+    row_sample_hash,
+    row_sample_in_range,
+    row_sample_key,
+    row_sample_mix,
+)
+
+
+def main() raises:
+    assert_equal(ROW_SAMPLE_VERSION, 1)
+    assert_equal(row_sample_hash(0, 0), 0xC77B3ABB6F87ACD9)
+    assert_equal(row_sample_hash(7, 1), 0xA6B5AA3EEF10ACC4)
+    assert_equal(row_sample_hash(0, -1), 0x5111C7E47D784413)
+    assert_equal(row_sample_key(0, 1), -5783649735590315730)
+    assert_equal(row_sample_hash(0, 0) ^ ROW_SAMPLE_KEY_FLIP, 0x477B3ABB6F87ACD9)  # the key's bits
+    assert_equal(row_sample_mix(1, 2), 571542372673154031)
+    assert_true(row_sample_mix(1, 2) != row_sample_mix(2, 1))  # order matters
+
+    var h = row_sample_hash(0, 1000)  # 0x8B128E30F237258D
+    assert_true(row_sample_in_range(0, h, h + 1, True, 1000))  # lo is kept, hi is not
+    assert_false(row_sample_in_range(0, h + 1, 0, False, 1000))  # below lo
+    assert_false(row_sample_in_range(0, 0, h, True, 1000))  # hi is not kept
+    assert_true(row_sample_in_range(0, 0, 0, False, 1000))  # no upper bound
+```
+
 ## Files
 
 | file | what it holds |
 |---|---|
 | `crc32c.mojo` | `crc32c` and `crc32c_append`: CRC-32C (Castagnoli), one byte at a time through a compile-time table |
 | `fnv1a.mojo` | `fnv1a_32`, `fnv1a_64` and the four FNV constants |
-| `xxh3.mojo` | `xxh3_64_scalar_span`, `xxh3_64_scalar_bytes` and `XXH3_MAX_KEY_LEN`: the xxh3-64 scalar reference, ported from upstream xxHash (BSD-2-Clause; the notice is in the file) |
+| `row_sample.mojo` | `row_sample_hash`, `row_sample_key`, `row_sample_in_range`, `row_sample_mix`, `ROW_SAMPLE_VERSION` and `ROW_SAMPLE_KEY_FLIP`: the hash of the row sample, sample version 1 (its bits are a format) |
+| `xxh3.mojo` | `xxh3_64_scalar_span`, `xxh3_64_scalar_bytes`, `xxh3_64_seeded_span` and `XXH3_MAX_KEY_LEN`: the xxh3-64 scalar reference, ported from upstream xxHash (BSD-2-Clause; the notice is in the file) |
 
 ## Build files
 

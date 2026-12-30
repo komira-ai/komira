@@ -198,6 +198,27 @@ def test_round_digits_is_refused_by_name() raises:
 
 
 # =============================================================================
+# The seeded row-sample hash
+# =============================================================================
+
+
+def test_row_sample_is_refused_by_name() raises:
+    """`EXPR_ROW_SAMPLE` has no walker node: the translator refuses each op
+    with its own name, at the top and under an alias."""
+    var want = String(
+        "UnsupportedByLowerUntypedExpr: EXPR_ROW_SAMPLE (seeded row-sample"
+        " hash) has no walker node; the column evaluator serves it."
+    )
+    var key = Expr.row_sample_key(0, _c("x"))
+    assert_equal(_raise_text(key), want)
+    assert_equal(
+        _raise_text(Expr.row_sample_in_range(0, 0, 0, False, _c("x"))), want
+    )
+    assert_equal(_raise_text(Expr.row_sample_mix(_c("x"), _c("y"))), want)
+    assert_equal(_raise_text(Expr.alias(key.copy(), String("r"))), want)
+
+
+# =============================================================================
 # Column references
 # =============================================================================
 

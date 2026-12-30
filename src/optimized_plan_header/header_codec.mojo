@@ -14,9 +14,13 @@
 #      `OPTIMIZED_PLAN_HEADER_ALLOWANCE_BYTES`) is refused before any byte is
 #      read: `OPTIMIZED_PLAN_LIMIT_EXCEEDED`.
 #   2. FORMAT. `format_version` must be a member of
-#      `OPTIMIZED_PLAN_FORMAT_VERSIONS` (set membership, never `>=`, §9.2),
-#      and the header must not carry a field or an enum value its version does
-#      not include (an understated version): `OPTIMIZED_PLAN_VERSION_UNSUPPORTED`.
+#      `optimized_plan_format_versions()` (set membership, never `>=`, §9.2;
+#      `check_optimized_plan_format_version` is that test against a set the
+#      caller names), and the header must not carry a field or an enum value
+#      its version does not include (an understated version):
+#      `OPTIMIZED_PLAN_VERSION_UNSUPPORTED`. A body that holds a node its
+#      version does not include is refused by `admit_optimized_plan`
+#      (optimized_plan), which decodes the body; this package never reads it.
 #
 # The structure walk that finds an understated version also refuses what no
 # version can mean, as `OPTIMIZED_PLAN_HEADER_MALFORMED`: bytes that do not
@@ -27,7 +31,7 @@
 # non-zero is true), so a scheduler and a host could read one header as two;
 # refusing them leaves one reading.
 #
-# Version 1 is every header field optimized_plan.proto numbers except
+# Versions 1 and 2 have one header field set. Version 1 is every header field optimized_plan.proto numbers except
 # `DeclaredNeeds.udfs`, `WriteFormat` values 0-3 and `WriteCompression`
 # values 0-5. `DeclaredNeeds.udfs` is declared (a list of plan.proto's
 # `UdfRef`), but this walk has no rules for a `UdfRef`, so version 1 leaves
@@ -35,8 +39,10 @@
 # `resources`, `scopes`; `PlanAdvice.estimates`, `udf_origins`,
 # `index_coverage`; `ScanStats.source`, `columns`) and a reserved one are
 # fields version 1 does not include, so a version-1 header that carries one
-# is understated. No version has been released yet; the first release fixes
-# version 1 for good (§9.2).
+# is understated. Version 2 adds no header field: it adds the sample expansion
+# (`WireExpr.row_sample`, field 31) to the body, so a header walk reads a
+# version-2 header exactly as it reads a version-1 one. No version has been
+# released yet; the first release fixes version 1 for good (§9.2).
 # =============================================================================
 
 from proto_codec import decode_proto, encode_proto
@@ -55,8 +61,8 @@ comptime OPTIMIZED_PLAN_LIMIT_EXCEEDED: String = "OPTIMIZED_PLAN_LIMIT_EXCEEDED"
 
 comptime OPTIMIZED_PLAN_VERSION_UNSUPPORTED: String = "OPTIMIZED_PLAN_VERSION_UNSUPPORTED"
 """`format_version` is not in this reader's accepted set, or the header
-carries a field or an enum value its version does not include (§7.2 step 2,
-§9.2)."""
+carries a field or an enum value its version does not include, or the body
+carries a node its version does not include (§7.2 step 2, §9.2)."""
 
 comptime OPTIMIZED_PLAN_HEADER_MALFORMED: String = "OPTIMIZED_PLAN_HEADER_MALFORMED"
 """The bytes are not an `OptimizedPlan` header any version can mean: they do
@@ -77,12 +83,16 @@ comptime OPTIMIZED_PLAN_MAX_BYTES: Int = OPTIMIZED_PLAN_MAX_BODY_BYTES + OPTIMIZ
 comptime OPTIMIZED_PLAN_FORMAT_VERSION_1: UInt32 = 1
 """The field set optimized_plan.proto declares today (see the file header)."""
 
+comptime OPTIMIZED_PLAN_FORMAT_VERSION_2: UInt32 = 2
+"""Version 1 plus the sample expansion in the body (`WireExpr.row_sample`,
+field 31); no header field is added."""
+
 
 def optimized_plan_format_versions() -> List[UInt32]:
     """This reader's accepted `format_version` set: every released version,
     none ever removed (§9.2). A scheduler that routes by version reads it
     (§9.5)."""
-    return [OPTIMIZED_PLAN_FORMAT_VERSION_1]
+    return [OPTIMIZED_PLAN_FORMAT_VERSION_1, OPTIMIZED_PLAN_FORMAT_VERSION_2]
 
 
 def version_set_text(v: List[UInt32]) -> String:
@@ -394,6 +404,25 @@ def _format_version(b: Span[UInt8, _]) raises -> UInt32:
 # ---- the codec -----------------------------------------------------------------
 
 
+def check_optimized_plan_format_version(version: UInt32, accepted: List[UInt32]) raises:
+    """Refuse `OPTIMIZED_PLAN_VERSION_UNSUPPORTED` when `version` is not a
+    member of `accepted` (set membership, never `>=`, §9.2). The decoder calls
+    it with this reader's set; a caller holding another release's set asks
+    what that release would do."""
+    var member = False
+    for i in range(len(accepted)):
+        if accepted[i] == version:
+            member = True
+    if not member:
+        raise Error(
+            OPTIMIZED_PLAN_VERSION_UNSUPPORTED
+            + ": format_version "
+            + String(Int(version))
+            + " is not in this reader's accepted set "
+            + version_set_text(accepted)
+        )
+
+
 def decode_optimized_plan_header(var bytes: List[UInt8]) raises -> OptimizedPlan:
     """Decode an `OptimizedPlan` with its body left as bytes, after steps 1
     and 2 of §7.2: refuses `OPTIMIZED_PLAN_LIMIT_EXCEEDED`,
@@ -409,19 +438,7 @@ def decode_optimized_plan_header(var bytes: List[UInt8]) raises -> OptimizedPlan
             + " (the 16 MiB plan budget and a 1 MiB header allowance)"
         )
     var version = _format_version(Span(bytes))
-    var accepted = optimized_plan_format_versions()
-    var member = False
-    for i in range(len(accepted)):
-        if accepted[i] == version:
-            member = True
-    if not member:
-        raise Error(
-            OPTIMIZED_PLAN_VERSION_UNSUPPORTED
-            + ": format_version "
-            + String(Int(version))
-            + " is not in this reader's accepted set "
-            + version_set_text(accepted)
-        )
+    check_optimized_plan_format_version(version, optimized_plan_format_versions())
     _walk(Span(bytes), 0, len(bytes), _M_PLAN, version)
     try:
         return decode_proto[OptimizedPlan](bytes^)

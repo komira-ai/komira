@@ -7,8 +7,9 @@
 # C reference; BSD-2-Clause licensed (see attribution block below).
 #
 # The hash behind `_hash_row_bytes` in `row_format`'s `row_block.mojo`
-# (consumers: RowHashAggTable / RowJoinBuildTable / RowJoinProbeState). It
-# lives in `hashing`, which has no dependencies, so a package that hashes
+# (consumers: RowHashAggTable / RowJoinBuildTable / RowJoinProbeState), and
+# behind the row sample's hash (`row_sample.mojo`, through the seeded entry).
+# It lives in `hashing`, which has no dependencies, so a package that hashes
 # bytes does not depend on the row format.
 #
 # Cross-version stability constraint:
@@ -29,17 +30,23 @@
 #     inside this module and those two callers (all private `_`-prefixed
 #     names; raw pointers never cross a PUBLIC API).
 #   * `xxh3_64_scalar_bytes(bytes: List[UInt8])` and
-#     `xxh3_64_scalar_span(bytes: Span[UInt8, _])` — the public entries;
-#     each takes a safe type and derives the byte pointer internally.
-#     Used by `test_xxh3.mojo`.
+#     `xxh3_64_scalar_span(bytes: Span[UInt8, _])` — the public seed-0
+#     entries; each takes a safe type and derives the byte pointer
+#     internally. Used by `test_xxh3.mojo`.
+#   * `xxh3_64_seeded_span(bytes: Span[UInt8, _], seed: UInt64)` — the public
+#     seeded entry, used by `row_sample.mojo` and `test_xxh3_seeded.mojo`.
 #   * Length cap: 240 bytes. Row-format keys are bounded by composite-key
 #     arity × column width; composite-30-I64 = 240 bytes is the practical
 #     upper bound. The dispatcher itself does NOT raise on overrun (it
 #     would silently route into the 129..240 path); the public entries
 #     gate. The streaming long-key path (XXH3_hashLong_64b) would be
 #     needed if STRING/BINARY row-keys exceed 240B.
-#   * Seed: 0 (matches FNV-1a's constant-offset semantics; no per-session
-#     seed reseeding).
+#   * Seed: the unseeded entries (`xxh3_64_scalar_bytes`,
+#     `xxh3_64_scalar_span`) use seed 0 (matches FNV-1a's constant-offset
+#     semantics; no per-session seed reseeding). `xxh3_64_seeded_span` takes
+#     the seed as an argument, with the same 240-byte cap; its value at seed 0
+#     equals `xxh3_64_scalar_span`, and at the seed PRIME64 it equals upstream's
+#     published seeded vectors.
 #
 # Algorithmic correspondence with upstream `xxhash.h`:
 #
@@ -779,3 +786,33 @@ def xxh3_64_scalar_span(
     # wildcard).
     var base = bytes.unsafe_ptr()
     return _xxh3_64_dispatch(base, len_, UInt64(0))
+
+
+@always_inline
+def xxh3_64_seeded_span(
+    bytes: Span[UInt8, _], seed: UInt64,
+) raises -> UInt64:
+    """Public SEEDED entry: xxh3-64 over a byte `Span` with a 64-bit `seed`.
+
+    Same algorithm and the same 240-byte cap as `xxh3_64_scalar_span`, which
+    equals this entry at seed 0. At the seed PRIME64 (0x9E3779B185EBCA8D) it
+    equals upstream's published seeded vectors (`XSUM_XXH3_testdata`).
+
+    Length cap: 240 bytes; raises on overrun.
+
+    SAFETY: pointer derivation is bounded by `len(bytes)`; all per-bucket
+    dispatch arms read at most `len_` bytes from offset 0. The span's origin
+    keeps the backing buffer alive for the borrow.
+    """
+    var len_: Int = len(bytes)
+    if len_ > XXH3_MAX_KEY_LEN:
+        raise Error(
+            "xxh3_64_seeded_span: len " + String(len_)
+            + " exceeds " + String(XXH3_MAX_KEY_LEN)
+        )
+    # SAFETY: `bytes.unsafe_ptr()` is valid for the life of the borrow on
+    # `bytes`; we read exactly `len_` bytes starting at offset 0 via the
+    # dispatcher. The pointer carries the span's concrete origin (not
+    # wildcard).
+    var base = bytes.unsafe_ptr()
+    return _xxh3_64_dispatch(base, len_, seed)

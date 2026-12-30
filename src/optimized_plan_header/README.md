@@ -20,6 +20,13 @@ analysis fails if a dependency, direct or transitive, brings it in
   and bytes no version can mean (`OPTIMIZED_PLAN_HEADER_MALFORMED`: bad
   framing, a wrong wire type, a singular field twice, an out-of-range scalar,
   ill-formed UTF-8). `encode_optimized_plan_header` is the generated encoder.
+  Version 1 is every header field; version 2 adds no header field and adds the
+  sample expansion (`WireExpr.row_sample`) to the body, which this package
+  never reads, so `admit_optimized_plan` (`src/optimized_plan`) refuses a
+  version-1 header over a body that holds it.
+  `check_optimized_plan_format_version(version, accepted)` is the membership
+  test against a set the caller names, which `decode_optimized_plan_header`
+  runs with `optimized_plan_format_versions()`.
 - `header_admit`: `check_optimized_plan_header` (step 3) refuses a missing
   producer or an empty `engine_build`, a build on the caller's revocation
   set, a `plan_digest` that is not 32 bytes, missing needs and an empty write
@@ -47,6 +54,7 @@ specified.
 ```mojo module
 from optimized_plan_header import (
     admit_optimized_plan_header,
+    check_optimized_plan_format_version,
     encode_optimized_plan_header,
 )
 from plan_proto.optimized_plan import DeclaredNeeds, OptimizedPlan, ProducerStamp, RuntimeNeed
@@ -65,6 +73,12 @@ def main() raises:
 
     var header = admit_optimized_plan_header(bytes.copy(), List[List[UInt8]]())
     print("admitted format_version", header.format_version)
+
+    # A set the caller names: a reader that accepts only version 2 refuses 1.
+    try:
+        check_optimized_plan_format_version(1, [UInt32(2)])
+    except e:
+        print(String(e).split(":")[0])
 
     # The same plan, from a build on the revocation set, is refused by name.
     try:
