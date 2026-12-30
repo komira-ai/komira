@@ -28,6 +28,11 @@ package root exports nothing; import from the modules. The main ones:
   target month) and then by a constant number of days, raising when a result
   does not fit `DATE32`; `date32_to_timestamp_us` widens it to microsecond
   timestamps at midnight. NULL rows stay NULL.
+- `row_sample`: the column kernels of a row sample over `INT64` ids,
+  `row_sample_key_array` (the sort key), `row_sample_in_range_array` (whether
+  the hash lies in `[lo, hi)`, with no upper bound when `has_hi` is false) and
+  `row_sample_mix_array` (the hash of a pair), over the hash of
+  `hashing.row_sample`. A NULL id, or for the mix either side NULL, gives NULL.
 - `sel_kernels`, `match_fn`, `binary_fn`, `hash_fn` and their `builtin_*`
   conformers: compile-time specialised comparison, arithmetic and hash loops
   over columns and selection vectors; `kleene` and `comparison_kleene`:
@@ -142,4 +147,35 @@ def main() raises:
     assert_equal(back.get(0), "42")
     assert_equal(back.get(1), "-7")
     assert_true(back.is_null(2))
+```
+
+A row sample over `INT64` ids, as the kernels of `EXPR_ROW_SAMPLE` run it; each
+row equals the scalar function of `hashing`, and a NULL id stays NULL:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo
+from arrow.primitive_array import PrimitiveArray
+from hashing import row_sample_key, row_sample_mix
+from kernels.row_sample import row_sample_in_range_array, row_sample_key_array, row_sample_mix_array
+
+var ids = PrimitiveArray[DType.int64].allocate_nullable(3)
+ids.set(0, 0)
+ids.set(1, 1)
+ids.set(2, -1)
+ids._set_null(1)
+
+var keys = row_sample_key_array(0, ids)
+assert_equal(keys.get(0), 5150775175532752089)  # the key of id 0 under seed 0
+assert_equal(keys.get(2), row_sample_key(0, -1))
+assert_true(keys.is_null(1))
+
+# The window [0xc000000000000000, no upper bound) holds the hash of id 0 (0xc77b...).
+var kept = row_sample_in_range_array(0, 0xC000000000000000, 0, False, ids)
+assert_true(kept.get(0))
+assert_false(kept.get(2))
+assert_true(kept.is_null(1))
+
+var mixed = row_sample_mix_array(ids, ids)
+assert_equal(mixed.get(0), row_sample_mix(0, 0))
+assert_true(mixed.is_null(1))
 ```
