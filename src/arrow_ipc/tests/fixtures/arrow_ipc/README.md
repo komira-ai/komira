@@ -1,7 +1,7 @@
 # Arrow IPC fixtures
 
-Every `.arrow` and `.tensor` file here was written by pyarrow 24.0.0 with the
-script next to it, and is committed byte for byte as that script wrote it. Do
+Every `.arrow` and `.tensor` file here was written by pyarrow 24.0.0 with a
+script of `tools/fixture_gen/arrow_ipc/`, and is committed byte for byte as that script wrote it. Do
 not edit or regenerate one in place: a test that compares against a third-party
 producer is only worth something while the bytes are the producer's.
 
@@ -12,8 +12,11 @@ producer is only worth something while the bytes are the producer's.
 | `arrow_file.arrow` | `gen_fixtures.py` | Arrow IPC File |
 | `tensor_1d_int64.tensor` | `gen_fixtures.py` | one Tensor message (needs numpy) |
 
-To regenerate, run the script from this directory with pyarrow 24.0.0 installed
-(`python3 gen_fixtures.py [name ...]`, `python3 gen_pyarrow_interop_fixtures.py`).
+To regenerate, run the script from `tools/fixture_gen/arrow_ipc/` with pyarrow
+24.0.0 installed (`python3 gen_fixtures.py [name ...]`,
+`python3 gen_pyarrow_interop_fixtures.py`); it writes into this directory. The
+scripts live outside the `arrow_ipc` mopm package so that the package holds no
+Python file.
 Both scripts refuse to start under any other pyarrow version: regenerating every
 file here with 24.0.0 reproduces the committed bytes exactly, and another version
 may not. Both are deterministic. Moving to a new pyarrow is a deliberate change:

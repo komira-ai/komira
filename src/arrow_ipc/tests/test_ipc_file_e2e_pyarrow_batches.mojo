@@ -4,7 +4,7 @@
 # =============================================================================
 #
 # Fixtures (Arrow IPC File format, written by pyarrow 24.0.0 with
-# `fixtures/arrow_ipc/gen_pyarrow_interop_fixtures.py`):
+# `tools/fixture_gen/arrow_ipc/gen_pyarrow_interop_fixtures.py`):
 #
 #   interop_multi_batch.arrow        3 batches of 40, 55, 30 rows; nulls span
 #                                    batch boundaries; id == global row index

@@ -206,9 +206,11 @@ struct FlatbufWriter(Movable):
         # SAB[HeapRegion] replaces MmapAlignedBuffer[8] as
         # the IPC carrier substrate. OAB hardcodes _OWNED_ALIGN=64 which
         # over-aligns the 8-byte promise (8 | 64) — safe.
+        # The writer fills the buffer back to front anywhere in [0, cap),
+        # so the logical length stays `cap` (heap_owned's length): every
+        # write_*_at is then inside the bounds the buffer checks.
         self._buf = SharedAlignedBuffer[HeapRegion].heap_owned(cap)
         self._buf.zero()
-        self._buf.set_length(0)
 
         self._capacity = cap
         self._bytes_written = 0
