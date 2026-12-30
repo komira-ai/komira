@@ -997,8 +997,7 @@ an `__init__.mojo`, into `<name>.mojoc`.
 `mojo_db_proto_library`, `mojo_gcp_client` or `mojo_aws_client` is built from
 what its generator writes in the build, the form this section describes. A
 library that still commits its sources (one listed in
-[`../gen/transition.bzl`](../gen/transition.bzl), or of a mopm package that
-[`../gen/built.bzl`](../gen/built.bzl) does not list) is built
+[`../gen/transition.bzl`](../gen/transition.bzl)) is built
 from `generated/<name>/` of its package and from nothing else: `<name>_gen` is
 then only the input of `<name>_fresh`, which regenerates, compares with the
 committed directory and fails with
