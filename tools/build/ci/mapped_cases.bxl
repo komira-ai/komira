@@ -1,0 +1,152 @@
+# The cases of a change to a file under a rules.bzl WIDEN row that cannot change how every
+# target builds, run by cases.bxl:run.
+#
+# Markdown and the data lists of one check under tools/build/ and third_party/ are mapped
+# through the graph like any other file (rules.bzl MAPPED): a change to one selects its owners
+# and what depends on them, not the whole check set. The rules, toolchains, platforms,
+# third-party pins and the CI tools beside them still widen, alone and beside a mapped file.
+# The waivers of a README's `:docs_readmes` sit beside the README (src/<package>/
+# docs_readmes_allow.tsv), so a change to one selects that package's comparison and not every
+# package's. Held over the real graph, through affected.bxl's own configuration and graph.
+# Each data list's case first holds that its check reads the file at that path, so a case
+# cannot pass over a path no check reads.
+
+load("@buildrules//rules/affected:defs.bzl", "AFFECTED", "WIDENED", "make_graph", "without_left_out")
+load(":affected.bxl", "CONFIG", "selector_answer")
+load(":rules.bzl", "UNIVERSE")
+
+# Each data list and the check that reads it: (file, the check, the attribute naming the file).
+_DATA = [
+    ("tools/build/lint/interpreter_allowlist.tsv", "komira//tools/build/lint:interpreter_budget", "allowlist"),
+    ("tools/build/package/release_set.txt", "komira//tools/build/package:release_set_check", "release_set"),
+    ("tools/build/platforms/limits.tsv", "komira//:limits", "limits"),
+    ("tools/build/selftest/graph/libkomira_engine_allowed.tsv", "komira//tools/build/selftest/graph:libkomira_engine_free", "allow"),
+]
+
+# Markdown under the WIDEN rows: READMEs a package's `:doc_tree` holds, and a page a target
+# exports (tools/build/mojo/BUCK, `build-settings.md`).
+_MARKDOWN = [
+    "third_party/duckdb/README.md",
+    "tools/build/ci/README.md",
+    "tools/build/mojo/README.md",
+    "tools/build/mojo/spec/build-settings.md",
+    "tools/build/selftest/README.md",
+]
+
+# Files that can change how every target builds: each still widens to the whole check set.
+_STILL_WIDEN = [
+    "third_party/duckdb/BUCK",
+    "tools/build/cells/toolchains/BUCK",
+    "tools/build/ci/affected.bxl",
+    "tools/build/ci/change/change.zig",
+    "tools/build/ci/rules.bzl",
+    "tools/build/coverage/policy.bzl",
+    "tools/build/docs_readmes/cli.zig",
+    "tools/build/docs_readmes/defs.bzl",
+    "tools/build/mojo/defs.bzl",
+    "tools/build/one_definition/libraries.bzl",
+    "tools/build/platforms/BUCK",
+]
+
+# A README's waivers and its `:docs_readmes`, and another package's, which a change to the
+# first must not select.
+_WAIVERS = "src/net/docs_readmes_allow.tsv"
+_WAIVERS_CHECK = "komira//src/net:docs_readmes"
+_WAIVERS_LIBRARY = "komira//src/net:net"
+_OTHER_CHECK = "komira//src/async_rt:docs_readmes"
+
+def _path(value):
+    """The repository path an attribute names: a source prints as `<source artifact <path>>`, a string is the path."""
+    if value == None:
+        return None
+    s = str(value)
+    if s.startswith("<source artifact ") and s.endswith(">"):
+        return s.removeprefix("<source artifact ").removesuffix(">")
+    return s
+
+def _reads(ctx, label, attr, path):
+    nodes = [t for t in ctx.uquery().eval(label)]
+    if not nodes:
+        return ["mapped: {} is not a target: name the check that reads {}".format(label, path)]
+    got = _path(nodes[0].get_attr(attr))
+    if got != path:
+        return ["mapped: {} reads `{}` {}, wanted {}".format(label, attr, got, path)]
+    return []
+
+def mapped_cases(ctx):
+    out = []
+    for path, check, attr in _DATA:
+        out += _reads(ctx, check, attr, path)
+    if out:
+        return out
+    waivers_read = _reads(ctx, _WAIVERS_CHECK, "allow_file", _WAIVERS)
+    out += waivers_read
+    g = make_graph(ctx, UNIVERSE, "komira//ci:")
+    left_out = [p for p, _ in CONFIG.excluded]
+    drop = lambda targets: without_left_out(ctx, targets, left_out)
+
+    def affected(name, changed, want):
+        r = selector_answer(changed, g, drop, [], "HEAD", CONFIG.aggregate)
+        if r.kind != AFFECTED:
+            out.append("mapped: {} ({}): {} ({}), wanted AFFECTED, not a widened answer".format(name, changed, r.kind, r.reason))
+            return None
+        aggregates = [t for t in r.labels if t in (CONFIG.aggregate, CONFIG.default)]
+        if aggregates:
+            out.append("mapped: {} must not select the aggregate, selected {}".format(name, aggregates))
+        missing = [t for t in want if t not in r.labels]
+        if missing:
+            out.append("mapped: {} must select {}, missing {}".format(name, want, missing))
+        return r.labels
+
+    def owners(path):
+        found = [str(t) for t in g.owners(path)]
+        if not found:
+            out.append("mapped: no target owns {}: name another file".format(path))
+        return found
+
+    # A data list alone selects its check and no library.
+    for path, check, _ in _DATA:
+        labels = affected("a change of {} alone".format(path), [path], [check] + owners(path))
+        if labels != None:
+            libraries = [t for t in labels if t.startswith("komira//src/")]
+            if libraries:
+                out.append("mapped: a change of {} alone must select no library under src/, selected {}".format(path, libraries))
+
+    # Markdown alone selects its owners (the package's `:doc_tree`, and a target that reads the
+    # page) and what depends on them, and no library.
+    for path in _MARKDOWN:
+        labels = affected("a change of {} alone".format(path), [path], owners(path))
+        if labels != None:
+            libraries = [t for t in labels if t.startswith("komira//src/")]
+            if libraries:
+                out.append("mapped: a change of {} alone must select no library under src/, selected {}".format(path, libraries))
+
+    # Markdown beside a data list: the answer of each, once each.
+    md, data = _MARKDOWN[2], _DATA[2][0]
+    both = affected("{} beside {}".format(md, data), [md, data], [])
+    one = selector_answer([md], g, drop, [], "HEAD", CONFIG.aggregate)
+    other = selector_answer([data], g, drop, [], "HEAD", CONFIG.aggregate)
+    if both != None and one.kind == AFFECTED and other.kind == AFFECTED:
+        union = sorted({t: True for t in one.labels + other.labels}.keys())
+        if sorted(both) != union:
+            out.append("mapped: {} beside {} must select each one's answer, once each: got {}, wanted {}".format(md, data, sorted(both), union))
+
+    # A file that can change how every target builds widens, alone and beside a mapped file,
+    # and the answer names it.
+    for path in _STILL_WIDEN:
+        for changed in ([path], [_MARKDOWN[2], _DATA[0][0], path]):
+            r = selector_answer(changed, g, drop, [], "HEAD", CONFIG.aggregate)
+            if r.kind != WIDENED or r.labels != [CONFIG.aggregate]:
+                out.append("mapped: {} must widen to {}, got {} {} ({})".format(changed, CONFIG.aggregate, r.kind, r.labels, r.reason))
+            elif not r.reason.startswith("'{}' matches widen rule ".format(path)):
+                out.append("mapped: {} must widen naming {}, the reason is: {}".format(changed, path, r.reason))
+
+    # A README's waivers select its own comparison, not another package's, and not its library.
+    if waivers_read:
+        return out
+    labels = affected("a change of {} alone".format(_WAIVERS), [_WAIVERS], [_WAIVERS_CHECK])
+    if labels != None:
+        for t in (_OTHER_CHECK, _WAIVERS_LIBRARY):
+            if t in labels:
+                out.append("mapped: a change of {} alone must not select {}".format(_WAIVERS, t))
+    return out
