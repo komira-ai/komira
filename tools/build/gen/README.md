@@ -57,14 +57,12 @@ library.
 
 ## Libraries that still commit
 
-None does. The libraries that [`transition.bzl`](transition.bzl) lists would be
-built from the directory `generated/<name>/` of their package; the list is
-empty, every fixture of the generators and of the `tests` cell being built from
-its generator, and `:no_committed_generated` refuses a directory the list would
-name. The list only shrinks: never add a line, and one of a library of `src/` is
-refused when this package loads. Converting a library is one commit that
-deletes its line and its directory. Either half alone is refused: a committed directory of a library that is not listed fails at load,
-and a listed library with no directory fails when it is built. `:transition_lint` holds the list sorted and free of
+None does. A library that [`transition.bzl`](transition.bzl) lists would be
+built from the directory `generated/<name>/` of its package. The list is empty:
+every fixture of the generators and of the `tests` cell is built from its
+generator, and `:no_committed_generated` refuses a directory of a library the
+list would name. Never add a line; one of a library of `src/` is also refused
+when this package loads. `:transition_lint` holds the list sorted and free of
 duplicates, and `:transition` is the list as a file.
 
 A library of a package with a `mopm.toml` is built from the generator like any
