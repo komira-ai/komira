@@ -518,7 +518,7 @@ def coverage_run(ctx, tc, t, stem, cov_bin, src_dir, import_name, root, data, en
     label = "{}:{} [coverage]".format(ctx.label.raw_target(), t.short_path)
     return cov_run(ctx.actions, tc, facts, label, where, t, t.short_path, stem, cov_bin, _dir_prefix(facts.pkg_dir) + t.short_path, data, env_args, solib)
 
-def coverage_readme(ctx, tc, build, readme, closure, link_tail, src_dir, import_name, root, env_args, bins, runs):
+def coverage_readme(ctx, tc, build, readme, closure, link_tail, src_dir, import_name, root, env_args, bins, runs, levels = None):
     """With coverage, the README's examples as a test (`readme`, the struct
     readme.bzl's readme_gate returns; its `generated` directory): the
     directory's runner, `readme_<import>.mojo`, which imports each example's
@@ -529,14 +529,15 @@ def coverage_readme(ctx, tc, build, readme, closure, link_tail, src_dir, import_
     (compile.bzl's _build_executable, its link `link_tail` as the gated runs'),
     and run under kcov with the library's `env_args` and the README's data
     (`readme.data`, staged as the gated runs stage it). Adds them to `bins`
-    and `runs` as `readme`. Its report names the programs
+    and `runs` as `readme`, and records the compile's level in `levels`
+    (opt_level.bzl, under `mojo_build_cov_test`) when given. Its report names the programs
     `buck-out/readme/<package>/readme_<import>[_<line>].mojo`: no repository
     file, which covcheck counts outside the repository, so only the
     library's lines they reached count."""
     gen = readme.generated
     runner = "readme_{}.mojo".format(import_name)
     main = gen.project(runner)
-    bins["readme"] = build(ctx, tc, "cov/tests/readme/readme_" + import_name, [gen], main, [closure], coverage_level(ctx), "mojo_build_cov_test", "readme", None, link_extra = link_tail, debug_link = coverage_link_dir(ctx))
+    bins["readme"] = build(ctx, tc, "cov/tests/readme/readme_" + import_name, [gen], main, [closure], coverage_level(ctx), "mojo_build_cov_test", "readme", None, link_extra = link_tail, debug_link = coverage_link_dir(ctx), levels = levels)
     facts = run_facts(ctx, src_dir, import_name, root)
     where = "{}: coverage run of README.md".format(ctx.label.raw_target())
     label = "{}:README.md [coverage]".format(ctx.label.raw_target())

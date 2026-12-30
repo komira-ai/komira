@@ -275,7 +275,7 @@ def _library_impl(ctx):
         test_subtargets["readme"] = [DefaultInfo(default_output = readme.marker, other_outputs = [readme.generated], sub_targets = readme.sub_targets)]
         markers.append(readme.marker)
         if cov_link:
-            coverage_readme(ctx, tc, _build_executable, readme, ungated_tset, _link_tail(c_link), src_dir, import_name, root, env_args, cov_bins, cov_runs)
+            coverage_readme(ctx, tc, _build_executable, readme, ungated_tset, _link_tail(c_link), src_dir, import_name, root, env_args, cov_bins, cov_runs, levels = levels)
 
     # The graph of the sources and of the test files (graph.bzl). No action of the build waits for either.
     lib_graph = library_graph(ctx, ctx.attrs.srcs, ctx.attrs.deps)

@@ -35,6 +35,11 @@ mojo_shared_lib(
         "duo_unrun",
     ],
     gate_srcs = ["tests/covduo_driver.mojo"],
+    # The aggregate (this cell's default) and leanreadme, whose README loads it.
+    visibility = [
+        "//functional/coverage_linked/leanreadme:",
+        "komira//ci:",
+    ],
 )
 
 mojo_library(
@@ -102,12 +107,14 @@ linked_runs_cases(name = "linked_runs_cases")
 
 # The level of each coverage binary, as its `mojo build` command line gives it
 # (MojoOptLevelInfo, tools/build/mojo/opt_level.bzl): covlean's test at the
-# level its plain build has, -O1, and covload's, which measures its own code,
-# at -O0. Fails analysis when a linked test's coverage compile is at another
-# level than its plain one.
+# level its plain build has, -O1, leanreadme's README (leanreadme/BUCK) at the
+# same level, and covload's, which measures its own code, at -O0. Fails
+# analysis when a linked test's coverage compile is at another level than its
+# plain one.
 mojo_opt_level_check(
     name = "cov_levels",
     rows = [
+        ("//functional/coverage_linked/leanreadme:leanreadme", "mojo_build_cov_test", "1"),
         (":covlean", "mojo_build_cov_test", "1"),
         (":covlean", "mojo_build_test", "1"),
         (":covload", "mojo_build_cov_test", "0"),
