@@ -19,7 +19,37 @@ A vendor-neutral object-storage layer, with no network code of its own:
   upload a part, complete, abort) and `CopyStore`. `StoreError` tells a
   create that lost (`ALREADY_EXISTS`) from a stale If-Match (`PRECONDITION`)
   and from a concurrent change (`CONFLICT`), and names `BAD_DIGEST`,
-  `TOO_LARGE`, `INVALID_PART` and `INVALID_KEY`.
+  `TOO_LARGE`, `INVALID_PART`, `INVALID_KEY` and `NOT_IMPLEMENTED`.
+- User metadata (S3's `x-amz-meta-*`): `put_stream` and `create_upload` take
+  a `PutOptions` (after Rust object_store's put options), defaulted to none,
+  whose `UserMetadata` the object is written with; `head` answers it in
+  `ObjectMeta.user_metadata` (empty for none; the meta a write, a read or a
+  listing returns leaves it empty). `UserMetadata.set` keeps a key
+  lower-case (keys are case-insensitive) and refuses, as `MALFORMED` naming
+  the key, what S3 would refuse or hand back changed: a key that is not a
+  header name, a value that is not printable US-ASCII or begins or ends with
+  a space or tab, and keys and values past `USER_METADATA_MAX_BYTES` (2048)
+  together. The shared in-memory store keeps the metadata, and a copy has
+  the source's; `FaultStore` and `GateStore` pass it on; the local store has
+  nowhere to keep it and refuses a non-empty one as `NOT_IMPLEMENTED`
+  before it writes anything.
+- Content type (S3's `Content-Type`): the same `PutOptions` names a
+  `ContentType`, none by default. `ContentType(text)` refuses, as
+  `MALFORMED`, a text a header could not carry as it is: empty, a byte that
+  is not printable US-ASCII or tab, or a space or tab at either end; the
+  text is not parsed as a media type. A store that sends one (objectstore_s3)
+  puts it on the request that begins the object; the in-memory and local
+  stores have no content type, take it and keep nothing, and no meta
+  answers it.
+- A request that got no answer is one of three `StoreError` kinds, by how
+  far it got: `NOT_SENT` (it never reached a store: the name lookup, the
+  connect or the TLS handshake failed, the URL was refused, or no
+  credential could be had; sending it again, or elsewhere, cannot apply it
+  twice), `STALLED` (it was sent and no byte of an answer came within the
+  request timeout) and `TRANSPORT` (an answer that started and was cut
+  short, or any other failure on the way). A stalled or transport failure
+  may have been applied. All three are `is_retryable`, as are `THROTTLED`
+  and `CONFLICT`.
 - Test wrappers over a `RefinedStore`: `FaultStore` fails the calls it is
   told to and counts every call; `GateStore` holds one call before or after
   the wrapped store answers until the test releases it.
@@ -62,6 +92,22 @@ try:
 except:
     refused = True
 assert_true(refused)
+```
+
+A request that got no answer, by how far it got:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
+```mojo
+from objectstore import STORE_ERR_NOT_SENT, STORE_ERR_STALLED, StoreError
+
+var unsent = StoreError.not_sent(String("GetObject s3://lake/k: connect refused"))
+assert_equal(String(unsent.to_error()), "StoreError[NOT_SENT] GetObject s3://lake/k: connect refused")
+assert_equal(StoreError.kind_of(String(unsent.to_error())), STORE_ERR_NOT_SENT)
+assert_true(unsent.is_not_sent() and unsent.is_retryable())
+var stalled = StoreError.stalled(String("GetObject s3://lake/k: no answer"))
+assert_equal(StoreError.kind_of(String(stalled.to_error())), STORE_ERR_STALLED)
+assert_true(stalled.is_stalled() and stalled.is_retryable())
+assert_false(stalled.is_transport())
 ```
 
 Conditional writes against the in-memory store, the same contract the cloud
@@ -268,4 +314,68 @@ def main() raises:
     assert_false(gate.release())  # nothing to release
     assert_false(gate.release_with(StoreError.conflict(String("x"))))
     assert_false(gate.fail_post())
+```
+
+User metadata: a write names it in its `PutOptions`, the key in any case, and
+`head` answers it with the key lower-case; a key S3 could not send is refused
+before any store sees it. The options name a content type the same way:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo module
+from objectstore import (
+    ChunkSource,
+    ContentType,
+    Path,
+    PutOptions,
+    STORE_ERR_MALFORMED,
+    SharedInMemoryConditionalStore,
+    StoreError,
+    UserMetadata,
+    WritePrecondition,
+)
+
+
+struct Bytes(ChunkSource, Movable):
+    var data: List[UInt8]
+    var at: Int
+
+    def __init__(out self, var data: List[UInt8]):
+        self.data = data^
+        self.at = 0
+
+    def read_chunk[o: Origin[mut=True]](mut self, dst: Span[UInt8, o]) raises -> Int:
+        var n = min(len(dst), len(self.data) - self.at)
+        for i in range(n):
+            dst[i] = self.data[self.at + i]
+        self.at += n
+        return n
+
+
+def main() raises:
+    var store = SharedInMemoryConditionalStore()
+    var meta = UserMetadata()
+    meta.set("Write-Token", "w-17")
+    var body = Bytes([1, 2, 3])
+    var key = Path.parse("tables/a")
+    _ = store.put_stream(key, WritePrecondition.none(), 2, body, PutOptions(user_metadata=meta^))
+    var head = store.head(key)
+    assert_equal(head.user_metadata.key_at(0), "write-token")
+    assert_equal(head.user_metadata.get("WRITE-TOKEN").value(), "w-17")
+
+    var upload = store.create_upload(Path.parse("tables/b"), PutOptions())  # no metadata
+    store.abort_upload(Path.parse("tables/b"), upload)
+
+    var typed = PutOptions(content_type=ContentType("application/octet-stream"))
+    assert_equal(typed.content_type.value().text(), "application/octet-stream")
+    var body2 = Bytes([4, 5])
+    _ = store.put_stream(Path.parse("tables/c"), WritePrecondition.none(), 2, body2, typed^)
+
+    var kind = UInt8(0)
+    var refused = UserMetadata()
+    try:
+        refused.set("write token", "w")  # a space cannot be in a header name
+    except e:
+        kind = StoreError.kind_of(String(e))
+    assert_equal(kind, STORE_ERR_MALFORMED)
+    assert_true(refused.is_empty())
 ```

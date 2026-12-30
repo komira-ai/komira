@@ -948,8 +948,9 @@ catalog, with `write_table`. There is no
     directory, the tree DuckDB writes (`sdk_exec/engine_write_partitioned.mojo` says what it holds).
     The target must not exist or must be an empty directory; anything else is `COPY_TARGET_EXISTS`.
     A plan writes the same tree when its `WireWriteTarget` carries `partition_by` (field 5, format
-    version 7), which is what the write terminals (pandas' `partition_cols=`, polars'
-    `sink_parquet(partition_by=)`) will set.
+    version 7), which is what the Parquet write terminals set (pandas' `to_parquet(partition_cols=)`,
+    polars' `sink_parquet(PartitionBy(path, key=...))` and the Mojo SDK's
+    `sink_parquet(partition_by=)`).
   - SQL `COPY` to CSV also takes DuckDB's CSV options: `DELIMITER` (`DELIM`, `SEP`), `QUOTE`,
     `ESCAPE`, `NULL` (`NULLSTR`), `HEADER false`, `DATEFORMAT` and `TIMESTAMPFORMAT`
     (`sql_copy_options`, `csv.csv_write_dialect`). They are not fields of `WireWriteTarget`: the plan
@@ -1080,12 +1081,10 @@ is a `KomiraError` too and is **PROPOSED**.
 
 ### 12. Every SDK builds the same plan
 
-Python and TypeScript have the same session method, in each language's own casing:
-`s.add_sql_binding(name, source)` in Python and `s.addSqlBinding(name, source)` in TypeScript. The
-Mojo SDK runs frames only and has no SQL call. Each also binds for one call: Python with keywords of
-`sql` and one unnamed source; TypeScript with `s.sql(query, { orders_table })`, an object whose keys
-are reserved for sources. They call the same library functions, so
-one statement over the same bindings gives the same plan bytes in each. Each has the same source and
+Python has the session method `s.add_sql_binding(name, source)`, and binds for one call with keywords
+of `sql` and one unnamed source. The TypeScript package and the Mojo SDK run frames only and have no
+SQL call: the TypeScript package binds a source with `scanParquet(files(...))`. They call the same
+library functions, so one source over the same bindings gives the same plan bytes in each. Each has the same source and
 credential objects: `km.files`, `km.iceberg` and `catalog.table` in TypeScript, with
 `new km.AwsKeys("raw-etl", {...})` for a credential. Each encodes a source as `WireBoundSource` and a
 credential through the field calls, the library's one binder does the rest, and the DataFrame plan
@@ -1094,10 +1093,9 @@ builders put the same `WireSourceAccess` on their scans. The cross-SDK plan corp
 byte equality.
 
 ```ts
-await s.addSqlBinding("raw_orders", km.files("s3://raw-events/orders/*.parquet",
-  { credential: new km.AwsKeys("raw-etl", { keyId, secret }), region: "eu-west-1" }));   // Promise<void>, as registerParquet
-await s.sql("SELECT region, sum(amount) FROM raw_orders GROUP BY region");
-await s.sql("SELECT count(*) FROM returns", { returns: km.files("s3://raw-events/returns/*.parquet") });
+const orders = km.scanParquet(km.files("s3://raw-events/orders/*.parquet",
+  { credential: new km.AwsKeys("raw-etl", { keyId, secret }), region: "eu-west-1" }));
+const byRegion = await orders.groupBy("region").agg(km.col("amount").sum()).collect();
 ```
 
 ```mojo
@@ -1431,7 +1429,7 @@ GCS, Hive partitioning, a signing service and a CSV or JSON object (`BIND_SOURCE
 (`BIND_STORE_CONFLICT`). `register_parquet` replaces a taken name.
 A URL given to `register_parquet`, `register_csv`, `register_json`, `komira_parquet_schema`, `komira_parquet_source`,
 `komira_csv_binding` or `komira_json_binding`, or written in SQL text (`FROM`, `read_parquet`, `read_csv`, `read_json`,
-`read_avro` and their variants), is refused by name with `STORAGE_URL_REFUSED` (`src/sql/sql_url_path.mojo`).
+`read_avro` and their variants), is refused by name with `STORAGE_URL_REFUSED` (`src/file_binding/url_path.mojo`).
 No other surface, wire field or error code of this design is built. The parts it builds on are:
 - [src/sql](../../src/sql/sql_binder.mojo) (`sql_binder.mojo`, `sql_catalog.mojo`, `sql_parser.mojo`);
 - [src/so](../../src/so/README.md);

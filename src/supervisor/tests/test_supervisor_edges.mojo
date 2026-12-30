@@ -94,14 +94,14 @@ def _spawned(pid: Int32) raises:
 
 
 def _setenv(name: String, value: String):
-    # SAFETY: both locals are rebound to `var` so as_c_string_slice() can be
+    # SAFETY: both locals are rebound to `var` so as_c_string_span() can be
     # called; setenv copies both strings before returning; both are anchored
     # past the call.
     var n = name
     var v = value
     _ = external_call["setenv", Int32](
-        n.as_c_string_slice().unsafe_ptr(),
-        v.as_c_string_slice().unsafe_ptr(),
+        n.as_c_string_span().ptr(),
+        v.as_c_string_span().ptr(),
         Int32(1),
     )
     _ = n

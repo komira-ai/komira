@@ -5,28 +5,22 @@
 # connection sent in the order it received them. A refused snapshot import, a
 # refused split COPY, a malformed export and a refused coordinator COMMIT each
 # end the read with its full message and no batches; a failed split stops its
-# connection before the next split; the coordinator COMMITs only when every
-# split did. A pages answer that is no row or not a number reads the table as
-# one split, and a connection lost at the partition bounds' describe is a
-# transport failure, not a partition refusal.
+# connection before the next split, and a split that fails to begin stops
+# every later connection before its begin; the coordinator COMMITs only when
+# every split did. A pages answer that is no row or not a number reads the
+# table as one split, and a connection lost at the partition bounds' describe
+# is a transport failure, not a partition refusal.
 
-from std.memory import Pointer
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_true
 
-from atomic_alias import AtomicI64
-from containers.slab import Slab
-from db_postgres.wire.pg_copy_types import PgCopyColumn
-
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db_source import DbLogin, DbLoginSource
 from db_source_postgres import (
     POSTGRES_SCAN_MAX_CONNECTIONS,
     PostgresScanResolver,
-)
-from db_source_postgres.postgres_connect import _Target
-from db_source_postgres.postgres_split_read import (
-    _SplitOut,
-    _SplitReads,
-    _WorkerLogin,
 )
 from db_source_postgres.postgres_sql import (
     PG_EXPORT_SNAPSHOT,
@@ -140,15 +134,24 @@ struct _Read(FakePgClient):
 
     def run(mut self, port: UInt16) raises:
         self.port = port
-        var resolver = PostgresScanResolver[_Logins](
+        var resolver = PostgresScanResolver[_Logins, BlockingRuntime[NoopSink]](
             self.query, _Logins(String(_CRED)), self.connections
         )
         try:
-            var b = resolver.learn_binding(self.params(), String(_CRED))
+            var reactor = _reactor()
+            var b = resolver.learn_binding(self.params(), String(_CRED), reactor)
             var req = ScanRequest(b^, None, None, self.limit)
-            self.opened = resolver.open_scan(req)
+            self.opened = resolver.open_scan(req, reactor)
         except e:
             self.error = String(e)
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    """A reactor for the calling thread: epoll on Linux, kqueue on macOS."""
+    comptime backend = (
+        BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    )
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
 
 
 def _columns() -> List[FakePgColumn]:
@@ -496,78 +499,38 @@ def test_a_split_connection_whose_login_is_refused_fails_the_read() raises:
     assert_equal(len(log.statements(1)), 4)
 
 
-struct _Stopped(FakePgClient):
-    """Runs one split thread directly, with `stop` set before it starts, as
-    another thread's failure sets it."""
-
-    var port: UInt16
-    var error: String
-    var out_error: String
-    var out_batches: Int
-
-    def __init__(out self):
-        self.port = UInt16(0)
-        self.error = String("")
-        self.out_error = String("unset")
-        self.out_batches = -1
-
-    def run(mut self, port: UInt16) raises:
-        self.port = port
-        var params = ScanParams()
-        params.put_str("host", "127.0.0.1")
-        params.put_i64("port", Int64(port))
-        params.put_str("database", "crm")
-        params.put_str("tls", "require")
-        params.put_str("schema", "public")
-        params.put_str("table", "t")
-        try:
-            var target = _Target(False, params)
-            var logins = Slab[_WorkerLogin]()
-            logins.append(
-                _WorkerLogin(
-                    DbLogin(
-                        String(_USER), SecretValue.from_string(String(_PASSWORD))
-                    )
-                )
-            )
-            var outs = Slab[_SplitOut]()
-            outs.append(_SplitOut())
-            outs.append(_SplitOut())
-            var stop = AtomicI64(Int64(1))
-            var copies: List[String] = [
-                _split_copy(0, 1000),
-                _split_copy(1000, -1),
-            ]
-            var body = _SplitReads(
-                Pointer(to=logins),
-                Pointer(to=outs),
-                Pointer(to=stop),
-                target,
-                String(_CRED),
-                String(_SNAPSHOT),
-                copies,
-                List[PgCopyColumn](),
-                1,
-            )
-            body.run(0)
-            _ = body^
-            self.out_error = outs[0].error.copy()
-            self.out_batches = len(outs[0].batches)
-        except e:
-            self.error = String(e)
-
-
-def test_a_split_thread_begins_no_split_once_stop_is_set() raises:
-    var script = FakePgScript(String(_USER), String(_PASSWORD), String("crm"))
-    var body = _Stopped()
-    var log = run_fake_postgres(script^, body)
-    assert_equal(body.error, "")
-    # It connected and logged in, then sent nothing: no BEGIN, no import.
-    assert_equal(log.connections(), 1)
-    assert_true(log.ready(0))
-    assert_equal(len(log.statements(0)), 0)
-    assert_equal(body.out_error, "")
-    assert_equal(body.out_batches, 0)
+def test_a_split_that_fails_to_begin_stops_every_later_connection_before_its_begin() raises:
+    # Two splits on two split connections (2 and 3, after the probe and the
+    # coordinator), all connected before any begins. Split 0's connection
+    # sends BEGIN and the refused import and fails; split 1's connection is
+    # connected and logged in and sends nothing.
+    var script = _table_script(4)
+    script.add_query(_pages("r", "2000"))
+    script.add_query(_export())
+    script.add_query(
+        FakePgQuery.error(pg_set_snapshot_sql(String(_SNAPSHOT)), String("22023"))
+    )
+    var read = _Read()
+    var log = run_fake_postgres(script^, read)
+    assert_equal(
+        read.error,
+        "DATABASE_SERVER_ERROR: snapshot "
+        + read.location()
+        + " sqlstate=22023 tls=require",
+    )
+    assert_equal(log.connections(), 4)
+    _expect(
+        log.statements(2),
+        [String(_BEGIN), pg_set_snapshot_sql(String(_SNAPSHOT))],
+    )
+    assert_true(log.ready(3))
+    assert_equal(len(log.statements(3)), 0)
+    assert_equal(log.connection_of(_split_copy(0, 1000)), -1)
+    assert_equal(log.connection_of(_split_copy(1000, -1)), -1)
+    # The coordinator exported and ended with no COMMIT.
+    assert_equal(len(log.statements(1)), 4)
+    assert_equal(log.position(1, String(_COMMIT)), -1)
+    assert_true(not read.opened)
 
 
 def main() raises:

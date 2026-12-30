@@ -1,5 +1,4 @@
 load("@komira//tools/build/cloud:gcp.bzl", "mojo_gcp_client")
-load("@komira//tools/build/gen:defs.bzl", "committed_data")
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
 # Cloud Firestore: two clients generated at build time (mojo_gcp_client) from
@@ -56,7 +55,7 @@ mojo_gcp_client(
     # A README.md here is gcp_firestore's (below), not this client's.
     readme = False,
     test_data = {
-        "tests/v1/test_firestore_v1_no_env_reads.mojo": committed_data("komira_gcp_firestore_v1"),
+        "tests/v1/test_firestore_v1_no_env_reads.mojo": {"gen": ":komira_gcp_firestore_v1_gen"},
     },
     test_srcs = [
         "tests/v1/test_firestore_v1_errors.mojo",
@@ -106,7 +105,7 @@ mojo_gcp_client(
     # A README.md here is gcp_firestore's (below), not this client's.
     readme = False,
     test_data = {
-        "tests/listen/test_firestore_listen_no_env_reads.mojo": committed_data("komira_gcp_firestore_listen"),
+        "tests/listen/test_firestore_listen_no_env_reads.mojo": {"gen": ":komira_gcp_firestore_listen_gen"},
     },
     test_srcs = [
         "tests/listen/test_firestore_listen_client.mojo",
@@ -180,6 +179,7 @@ mojo_library(
         "tests/test_firestore_conditional_store.mojo",
         "tests/test_firestore_endpoint_seam.mojo",
         "tests/test_firestore_error_classes.mojo",
+        "tests/test_firestore_from_work_stealing_task.mojo",
         "tests/test_firestore_kv_store.mojo",
         "tests/test_firestore_listen.mojo",
         "tests/test_firestore_listen_resume_token.mojo",

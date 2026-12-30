@@ -51,11 +51,13 @@ from std.memory import ArcPointer
 from std.testing import assert_equal, assert_true, assert_false
 
 from async_rt.ops.waker_sink import NoopSink, WakerSink
+from async_rt.reactor.per_core_reactor import per_core_reactor
 from async_rt.reactor.reactor import (
     BACKEND_MOCK,
     OP_ID_ALLOC_BASE,
     Reactor,
 )
+from async_rt.reactor.reactor_handle import ReactorHandle
 from async_rt.runtime.shared_erasure import (
     ErasedHandlerFrame,
     make_erased_handler_frame,
@@ -189,8 +191,9 @@ struct H1KeepAliveConn(PooledResource):
         counter (the out-of-pool no-reconnect probe). The cheap-vacate cycle NEVER
         calls this (it MOVES the conn, never re-dials).
 
-        In production `PgDatabase.pooled_connect` stands up a `BlockingRuntime` and
-        runs the full TCP->TLS->SCRAM handshake; the real `H1KeepAliveConn` factory
+        In production a Postgres pool opens its connections on its caller's
+        reactor (`PgPool.connect[RT]`, the full TCP->TLS->SCRAM handshake, while
+        `PgDatabase.pooled_connect` refuses); the real `H1KeepAliveConn` factory
         would stand up the same blocking runtime and call
         `connector.connect[BlockingRuntime](reactor, ip_be, port)` to dial the
         socket. Here we dial deterministically + socket-free (a fresh
@@ -310,13 +313,13 @@ struct _H1StreamHandlerSM(Movable, Deinitable, SuspendableHandler):
         self._bursts_remaining = n_bursts
         self._conn_in_pool = False
 
-    def step[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> HandlerStepResult[Int]:
+    def step[RH: ReactorHandle](
+        mut self, mut reactor: RH
+    ) raises -> HandlerStepResult[Int]:
         if self._step == H1_STEP_BURST:
-            return self._do_burst[S](reactor)
+            return self._do_burst[RH.Sink](per_core_reactor(reactor))
         elif self._step == H1_STEP_IDLE:
-            return self._resume_idle[S](reactor)
+            return self._resume_idle[RH.Sink](per_core_reactor(reactor))
         else:
             return HandlerStepResult[Int].error(
                 String("h1-stream-poc: step() at unexpected step")

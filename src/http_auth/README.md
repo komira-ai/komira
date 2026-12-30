@@ -100,8 +100,9 @@ service-account ID tokens. It checks each token in this order:
     0 s to 24 h). Past that, every token is refused with `503` until a
     refresh succeeds, so blocking the fetch cannot keep a withdrawn key
     trusted for longer. A key set that was never fetched also gives `503`;
-  - a fetch runs on the serving worker's thread and stalls that worker while it
-    runs, at most once per refetch window. The fetch timeout (5 s by default,
+  - a fetch runs on the reactor its caller passes in (the server passes its
+    own) and holds the calling thread, so it stalls that worker while it runs,
+    at most once per refetch window. The fetch timeout (5 s by default,
     100 ms to 60 s, set with `BearerJwtConfig.with_jwks_fetch_timeout_us`)
     bounds the TLS handshake and the request separately. The TCP connect adds
     up to 5 s, and DNS resolution has no bound, so a fetch takes the DNS time
@@ -184,75 +185,85 @@ In production the verifier is
 `Rs256JwksVerifier[HttpsJwksFetcher, SystemAuthClock](config, HttpsJwksFetcher(), SystemAuthClock())`.
 This example uses the test doubles, so it does no network I/O:
 
-```mojo
+```mojo module
 from std.testing import assert_equal, assert_false
 from http_auth import BearerJwtConfig, BearerJwtMiddleware, Rs256JwksVerifier, parse_bearer_jwt_flags
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from http_auth import FixedAuthClock, ScriptedJwksFetcher, WWW_AUTHENTICATE_BEARER
 from http_core.codec.types import HttpRequest
 from http_server.middleware import RequestContext
 
 comptime ExampleVerifier = Rs256JwksVerifier[ScriptedJwksFetcher, FixedAuthClock]
 
-var args = List[String]()
-args.append("--issuer=https://accounts.google.com")
-args.append("--audience=https://api.example.com/")
-args.append("--jwks-url=https://www.googleapis.com/oauth2/v3/certs")
-args.append("--jwks-alg=RS256")
-args.append("--accept-typ=JWT")
-args.append("--max-ttl=3600")
-args.append("--copy-claim=email")
-args.append("--copy-claim=email_verified")
-args.append("--leeway-s=10")
-args.append("--jwks-max-stale=30m")
-var config = parse_bearer_jwt_flags(args)
-assert_equal(config.jwks_max_stale_s, Int64(1800))
-# The same two settings in code, through BearerJwtConfig's with_* setters.
-var in_code = BearerJwtConfig(config.anchor.copy()).with_leeway_s(10).with_jwks_max_stale_s(1800)
-assert_equal(in_code.leeway_s, config.leeway_s)
-assert_equal(in_code.jwks_max_stale_s, config.jwks_max_stale_s)
 
-var verifier = ExampleVerifier(config, ScriptedJwksFetcher(), FixedAuthClock(1800000000))
-var auth = BearerJwtMiddleware[ExampleVerifier](verifier^)
+def main() raises:
+    var args = List[String]()
+    args.append("--issuer=https://accounts.google.com")
+    args.append("--audience=https://api.example.com/")
+    args.append("--jwks-url=https://www.googleapis.com/oauth2/v3/certs")
+    args.append("--jwks-alg=RS256")
+    args.append("--accept-typ=JWT")
+    args.append("--max-ttl=3600")
+    args.append("--copy-claim=email")
+    args.append("--copy-claim=email_verified")
+    args.append("--leeway-s=10")
+    args.append("--jwks-max-stale=30m")
+    var config = parse_bearer_jwt_flags(args)
+    assert_equal(config.jwks_max_stale_s, Int64(1800))
+    # The same two settings in code, through BearerJwtConfig's with_* setters.
+    var in_code = BearerJwtConfig(config.anchor.copy()).with_leeway_s(10).with_jwks_max_stale_s(1800)
+    assert_equal(in_code.leeway_s, config.leeway_s)
+    assert_equal(in_code.jwks_max_stale_s, config.jwks_max_stale_s)
 
-# A request with no Authorization header gets a bare challenge (RFC 6750
-# section 3) before any key work.
-var req = HttpRequest()
-var ctx = RequestContext.new()
-var refused = auth.before(req, ctx)
-assert_equal(Int(refused.value().status), 401)
-assert_equal(refused.value().headers["www-authenticate"], WWW_AUTHENTICATE_BEARER)
-assert_false(Bool(ctx.principal))
+    var verifier = ExampleVerifier(config, ScriptedJwksFetcher(), FixedAuthClock(1800000000))
+    var auth = BearerJwtMiddleware[ExampleVerifier](verifier^)
+
+    # A request with no Authorization header gets a bare challenge (RFC 6750
+    # section 3) before any key work.
+    var req = HttpRequest()
+    var ctx = RequestContext.new()
+    # A synchronous caller passes the reactor of a BlockingRuntime; the server
+    # passes its own.
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var refused = auth.before[BlockingRuntime[NoopSink]](req, ctx, reactor)
+    assert_equal(Int(refused.value().status), 401)
+    assert_equal(refused.value().headers["www-authenticate"], WWW_AUTHENTICATE_BEARER)
+    assert_false(Bool(ctx.principal))
 ```
 
 An ES256 anchor for identity tokens: leeway 0, a 300 s lifetime, and only an
 ES256 verifier takes it.
 
-```mojo
+```mojo module
 from std.testing import assert_equal
 from http_auth import BearerJwtConfig, Es256JwksVerifier, TrustAnchor
 from http_auth import FixedAuthClock, ScriptedJwksFetcher
 
-var anchor = TrustAnchor.es256(
-    "login", "https://login.example.com", "service-a",
-    "https://login.example.com/.well-known/identity-jwks.json",
-)
-var config = BearerJwtConfig(anchor^)
-assert_equal(config.leeway_s, Int64(0))
-assert_equal(config.anchor.max_ttl_s, Int64(300))
-var es256 = Es256JwksVerifier[ScriptedJwksFetcher, FixedAuthClock](
-    config, ScriptedJwksFetcher(), FixedAuthClock(1800000000)
-)
-assert_equal(es256.key_count(), 0)
 
-var refused = String("")
-try:
-    _ = Es256JwksVerifier[ScriptedJwksFetcher, FixedAuthClock](
-        config.copy().with_leeway_s(30), ScriptedJwksFetcher(), FixedAuthClock(1800000000)
+def main() raises:
+    var anchor = TrustAnchor.es256(
+        "login", "https://login.example.com", "service-a",
+        "https://login.example.com/.well-known/identity-jwks.json",
     )
-except e:
-    refused = String(e)
-assert_equal(
-    refused,
-    "http_auth: trust anchor login: an ES256 anchor verifies with leeway 0 (a token is refused at exp)",
-)
+    var config = BearerJwtConfig(anchor^)
+    assert_equal(config.leeway_s, Int64(0))
+    assert_equal(config.anchor.max_ttl_s, Int64(300))
+    var es256 = Es256JwksVerifier[ScriptedJwksFetcher, FixedAuthClock](
+        config, ScriptedJwksFetcher(), FixedAuthClock(1800000000)
+    )
+    assert_equal(es256.key_count(), 0)
+
+    var refused = String("")
+    try:
+        _ = Es256JwksVerifier[ScriptedJwksFetcher, FixedAuthClock](
+            config.copy().with_leeway_s(30), ScriptedJwksFetcher(), FixedAuthClock(1800000000)
+        )
+    except e:
+        refused = String(e)
+    assert_equal(
+        refused,
+        "http_auth: trust anchor login: an ES256 anchor verifies with leeway 0 (a token is refused at exp)",
+    )
 ```

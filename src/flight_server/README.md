@@ -51,8 +51,8 @@ at the default lease epochs.
 The data plane on its own: a two-partition topic, one batch produced to
 partition 1, and the batch read back from it:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
@@ -60,34 +60,36 @@ from arrow.record_batch import RecordBatch
 from arrow.schema import Schema
 from flight_server import FlightBrokerData
 
-var data = FlightBrokerData(String("example"))
-data.add_topic(String("events"), 2)
 
-var schema = Schema(
-    names=[String("v")],
-    arrow_types=[ArrowType.INT64.type_id],
-    dtypes=[DType.int64],
-    nullables=[False],
-)
-var arr = PrimitiveArray[DType.int64].from_list([Int64(7), Int64(8)])
-var batch = RecordBatch.from_typed_columns_1(
-    schema^, Column.from_primitive[DType.int64](arr^)
-)
-var base = data.produce(String("events"), 1, batch^, Int64(0))
-assert_equal(base, Int64(0))
-assert_equal(data.high_watermark(String("events"), 1), Int64(2))
-assert_equal(data.high_watermark(String("events"), 0), Int64(0))
+def main() raises:
+    var data = FlightBrokerData(String("example"))
+    data.add_topic(String("events"), 2)
 
-var batches = data.read_batches(String("events"), 1, Int64(0))
-assert_equal(len(batches), 1)
-assert_equal(batches[0].column_as_primitive_int64(0).get(1), Int64(8))
+    var schema = Schema(
+        names=[String("v")],
+        arrow_types=[ArrowType.INT64.type_id],
+        dtypes=[DType.int64],
+        nullables=[False],
+    )
+    var arr = PrimitiveArray[DType.int64].from_list([Int64(7), Int64(8)])
+    var batch = RecordBatch.from_typed_columns_1(
+        schema^, Column.from_primitive[DType.int64](arr^)
+    )
+    var base = data.produce(String("events"), 1, batch^, Int64(0))
+    assert_equal(base, Int64(0))
+    assert_equal(data.high_watermark(String("events"), 1), Int64(2))
+    assert_equal(data.high_watermark(String("events"), 0), Int64(0))
+
+    var batches = data.read_batches(String("events"), 1, Int64(0))
+    assert_equal(len(batches), 1)
+    assert_equal(batches[0].column_as_primitive_int64(0).get(1), Int64(8))
 ```
 
 The service answering GetFlightInfo for a registered topic: one endpoint per
 partition, each ticket naming its partition:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from connect.codec_grpc import grpc_decode_unary, grpc_encode_unary
 from flight import BrokerTicket, FlightDescriptor, FlightInfo
 from flight_server import (
@@ -96,21 +98,23 @@ from flight_server import (
     FlightBrokerService,
 )
 
-var svc = FlightBrokerService(
-    FlightBrokerData(String("example")), String("grpc+tls://broker.example:8815")
-)
-svc.add_topic(String("events"), 3)
 
-var request = FlightDescriptor.for_path(String("events")).encode()
-var response = svc.dispatch_grpc(
-    String(FLIGHT_GET_INFO_PATH),
-    String("application/grpc+proto"),
-    grpc_encode_unary(Span(request)),
-)
-assert_equal(Int(response.grpc_status), 0)
-var info = FlightInfo.decode(grpc_decode_unary(Span(response.body)))
-assert_equal(len(info.endpoint), 3)
-var ticket = BrokerTicket.decode(Span(info.endpoint[2].ticket.ticket))
-assert_equal(ticket.partition, Int64(2))
-assert_equal(info.endpoint[0].location[0].uri, String("grpc+tls://broker.example:8815"))
+def main() raises:
+    var svc = FlightBrokerService(
+        FlightBrokerData(String("example")), String("grpc+tls://broker.example:8815")
+    )
+    svc.add_topic(String("events"), 3)
+
+    var request = FlightDescriptor.for_path(String("events")).encode()
+    var response = svc.dispatch_grpc(
+        String(FLIGHT_GET_INFO_PATH),
+        String("application/grpc+proto"),
+        grpc_encode_unary(Span(request)),
+    )
+    assert_equal(Int(response.grpc_status), 0)
+    var info = FlightInfo.decode(grpc_decode_unary(Span(response.body)))
+    assert_equal(len(info.endpoint), 3)
+    var ticket = BrokerTicket.decode(Span(info.endpoint[2].ticket.ticket))
+    assert_equal(ticket.partition, Int64(2))
+    assert_equal(info.endpoint[0].location[0].uri, String("grpc+tls://broker.example:8815"))
 ```

@@ -22,18 +22,20 @@
 #   `test`     on the farm: holds the set the build job kept to its npm_set.json and to the set built again
 #              here from the same stamp (`npm_smoke verify --built`), then runs the install test of those
 #              tarballs on each pinned Node.js line (//node:install_test: 22, 24 and 26), stamped the same,
-#              so it installs the same bytes, and the catalogue's TypeScript examples against them installed
-#              by name from a loopback registry (//node/docs/tasks:install_from_registry). No npm identity.
+#              so it installs the same bytes, the tests that load libkomira
+#              (//release/libkomira_tests.bxl:labels lists them), and the catalogue's TypeScript examples
+#              against those tarballs installed by name from a loopback registry
+#              (//node/docs/tasks:install_from_registry). No npm identity.
 #   `build-macos-arm64`
 #              on the farm, beside `test`, with the build job's stamp: builds the macOS package
 #              (//node:package_macos_arm64) for darwin-arm64 on the farm's macOS workers and runs its install
 #              test there on each pinned Node.js line (//node:install_test_macos_arm64: npm installs the main
 #              package that names it, and the tests load the ad-hoc-signed addon and libkomira from what npm
 #              wrote) and the catalogue's TypeScript examples against it installed by name from a loopback
-#              registry (//node/docs/tasks:install_from_registry_macos_arm64), then builds
-#              //release:npm_packages_macos_arm64 from the same stamp (its macOS package is the bytes the tests
-#              installed), holds the directory to its set and keeps it as an artifact. Nothing is kept unless
-#              both passed. No npm identity.
+#              registry (//node/docs/tasks:install_from_registry_macos_arm64), and the tests that load
+#              libkomira, then builds //release:npm_packages_macos_arm64 from the same stamp (its macOS package
+#              is the bytes the install test installed), holds the directory to its set and keeps it as an artifact. Nothing is kept unless
+#              all passed. No npm identity.
 #   `publish`  only when the gate says `publish: on`, after `build` and `test` passed and the macOS job
 #              ended: takes the set with the macOS package when the macOS job succeeded and the set without
 #              it otherwise (a failed or timed-out macOS job, whose set was never kept), so the published main
@@ -47,8 +49,9 @@
 #              job alone cannot change which set the smoke reads): waits until the registry serves every
 #              package of the set and its tarball, then installs @komira-ai/komira at exactly the
 #              set's version from the registry into an empty project, holds the integrity npm recorded for
-#              each package to npm_set.json and runs SELECT 1 through it (`npm_smoke smoke`). The one place a
-#              job reaches the network for a test, and it reaches only the npm registry.
+#              each package to npm_set.json, writes a one-row CSV, scans it with scanCsv and checks it
+#              answers 1 (`npm_smoke smoke`). The one place a job reaches the network for a test, and it
+#              reaches only the npm registry.
 #   `staged-test`
 #              after the publish, with the set the publish took: the runner downloads every package of it at
 #              its version from the registry by name and holds each tarball to npm_set.json (`npm_smoke fetch`,
@@ -218,9 +221,9 @@ jobs:
 
   # The install test of the tarballs the build job kept, on the farm, before anything is published: the kept
   # set is held to its npm_set.json and to the set built here from the same stamp (so the install test, built
-  # from that stamp too, installs those bytes), then //node:install_test runs on each pinned Node.js line. The
-  # job holds `contents: read` and the `id-token: write` that the farm connection exchanges, in the environment
-  # `build`. No npm identity.
+  # from that stamp too, installs those bytes), then //node:install_test runs on each pinned Node.js line, and
+  # the tests that load libkomira run. The job holds `contents: read` and the `id-token: write` that the farm
+  # connection exchanges, in the environment `build`. No npm identity.
   test:
     needs: build
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
@@ -272,6 +275,17 @@ jobs:
           assert-remote: ${{ steps.assert.outputs.path }}
       - name: the kept tarballs are the set and the set is the one this stamp builds
         run: '"$RUNNER_TEMP/npm/tools/npm_smoke" verify --set "$RUNNER_TEMP/npm/set/npm_set.json" --dir "$RUNNER_TEMP/npm/set" --built "$RUNNER_TEMP/npm/built/npm_set.json" --github-output "$GITHUB_OUTPUT"'
+      # The tests that open libkomira when they run: they depend on the library, so building the package
+      # does not run them. The list is a query of the build graph (release/libkomira_tests.bxl), and a
+      # failing test fails this job, which the publish needs. Not stamped: no action of libkomira reads
+      # the stamp, so these tests load the library the packages carry.
+      - name: list the tests that load libkomira
+        run: ./buck2 bxl //release/libkomira_tests.bxl:labels > "$RUNNER_TEMP/libkomira_tests.txt"
+      - name: the tests that load libkomira
+        uses: ./.github/actions/buck2-farm
+        with:
+          args: test --build-default-info @${{ runner.temp }}/libkomira_tests.txt
+          assert-remote: ${{ steps.assert.outputs.path }}
       # npm installs the tarballs into an empty project, offline, with no install script, and the package's
       # tests import it by its name, once per pinned Node.js line (22, 24 and 26).
       - name: the install test on each pinned Node.js
@@ -294,7 +308,7 @@ jobs:
 
   # The macOS package, on the farm's macOS workers, with the build job's stamp, beside the test job (docs/ci.md,
   # "The macOS package in npm.yml"): its install test and the TypeScript examples against it installed from a
-  # registry, then the set with it, kept only when both passed.
+  # registry, the tests that load libkomira, then the set with it, kept only when all passed.
   # The job holds `contents: read` and the `id-token: write` that the farm connection exchanges, in the
   # environment `build`. No npm identity. Without the macOS worker set or hosts the first darwin build fails
   # analysis, naming the `[komira_re]` key that is not set, and the publish takes the set without it.
@@ -355,6 +369,15 @@ jobs:
         uses: ./.github/actions/buck2-farm
         with:
           args: build --target-platforms komira//tools/build/platforms:darwin-arm64 -c komira_release.mac_tree=true -c komira.package_stamp=${{ needs.build.outputs.build_number }} -c komira.package_commit=${{ needs.build.outputs.source_commit }} -c komira.package_timestamp_ms=${{ needs.build.outputs.timestamp_ms }} //node/docs/tasks:install_from_registry_macos_arm64
+          assert-remote: ${{ steps.assert.outputs.path }}
+      # The tests that open libkomira when they run, on the macOS workers over the macOS library, as the job
+      # `test` runs them over the Linux one: the set is kept only when they pass on a Mac too.
+      - name: list the tests that load libkomira
+        run: ./buck2 bxl --target-platforms komira//tools/build/platforms:darwin-arm64 //release/libkomira_tests.bxl:labels > "$RUNNER_TEMP/libkomira_tests.txt"
+      - name: the tests that load libkomira, on the farm's macOS workers
+        uses: ./.github/actions/buck2-farm
+        with:
+          args: test --target-platforms komira//tools/build/platforms:darwin-arm64 --build-default-info @${{ runner.temp }}/libkomira_tests.txt
           assert-remote: ${{ steps.assert.outputs.path }}
       # The set with the macOS package, from the same stamp: its transition configures that package as the
       # step above did, so its tarball is the one the install test installed. It is of release/BUCK, so it
@@ -432,7 +455,7 @@ jobs:
           path: ${{ runner.temp }}/npm/tools
       - name: the tools are executable
         run: chmod +x "$RUNNER_TEMP/npm/tools/npm_smoke" "$RUNNER_TEMP/npm/tools/node/bin/node"
-      - name: npm installs the published version from the registry, with the set's integrity, and SELECT 1 answers
+      - name: npm installs the published version from the registry, with the set's integrity, and the CSV scan answers 1
         run: '"$RUNNER_TEMP/npm/tools/npm_smoke" smoke --set "$RUNNER_TEMP/npm/set/npm_set.json" --node "$RUNNER_TEMP/npm/tools/node/bin/node" --npm "$RUNNER_TEMP/npm/tools/npm" --work "$RUNNER_TEMP/npm/smoke" --attempts 5 --delay 30'
 
   # The TypeScript examples against the staged version as npmjs.com serves it, on the farm (docs/ci.md,

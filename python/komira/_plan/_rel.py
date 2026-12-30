@@ -31,7 +31,8 @@ inputs differ in a column's type or nullability.
 
 A `Write` is the root of a plan only. It is not a node: `encode_plan` encodes its
 child as the envelope's plan and its target as `WirePlanEnvelope.write_target`,
-and gives the envelope the format version that carries a write target. A
+and gives the envelope the format version that carries a write target (the
+version that carries partition columns when the target names them). A
 `DatabaseTable` target is the `database` case of the target, built from typed
 fields (the kind, the absolute path of the file, the table, the mode) and
 nothing of the connection string it was parsed from; its envelope declares the
@@ -97,6 +98,14 @@ DATABASE_WRITE_FORMAT_VERSION = 8
 # tests/test_plan_rel.py holds the number to that enum value.
 _FILE_DATABASE_KIND = 1
 
+# The `DatabaseKind` number of a database on a Postgres server, and the wire
+# name of each TLS mode a write to it takes (`DatabaseTlsMode`).
+_SERVER_DATABASE_KIND = 2
+_DATABASE_TLS_MODES = {
+    "verify-full": "DATABASE_TLS_MODE_VERIFY_FULL",
+    "require": "DATABASE_TLS_MODE_REQUIRE",
+}
+
 # Each database write mode's wire name (`DatabaseWriteMode`).
 _DATABASE_MODES = {
     "create": "DATABASE_WRITE_MODE_CREATE",
@@ -111,6 +120,11 @@ _DATABASE_MODES = {
 # access declares this one, the highest floor it needs; a plan with a database
 # target declares `DATABASE_WRITE_FORMAT_VERSION`, which is higher.
 ACCESS_FORMAT_VERSION = 6
+
+# The format version of a plan whose write target carries partition columns
+# (`PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION`, in src/plan_wire/plan_wire_admit.mojo),
+# higher than a file target's and an access's, lower than a database target's.
+PARTITIONED_FORMAT_VERSION = 7
 
 # Each write format's wire name and its default codec: the codec a target that
 # names none gets (komira/_ops/_rel.py, `WriteTarget`).
@@ -279,8 +293,9 @@ def _carries_access(message) -> bool:
 
 def encode_plan(plan, sources: Mapping[str, pb.WireScanSource]) -> pb.WirePlanEnvelope:
     """The plan `plan` as the `WirePlanEnvelope` the plan door takes; a `Write`
-    root adds its target to the envelope. `sources` maps the path of each scan
-    to what it reads (`parquet_source`, `binding_source`). Raises `UnsupportedOperation` for a node the engine
+    root adds its target to the envelope, with its partition columns.
+    `sources` maps the path of each scan to what it reads (`parquet_source`,
+    `binding_source`). Raises `UnsupportedOperation` for a node the engine
     cannot run as written, and the errors of `encode_expr` for an expression."""
     if not isinstance(plan, PLAN_NODES):
         raise TypeError(f"plan must be a plan node, not {type(plan).__name__}")
@@ -298,9 +313,18 @@ def encode_plan(plan, sources: Mapping[str, pb.WireScanSource]) -> pb.WirePlanEn
     if isinstance(target, DatabaseTable):
         out.format_version = max(out.format_version, DATABASE_WRITE_FORMAT_VERSION)
         table = out.write_target.database
-        table.kind = _FILE_DATABASE_KIND
-        table.path = target.path
         table.table = target.table
+        if target.is_server:
+            table.kind = _SERVER_DATABASE_KIND
+            table.host = target.host
+            table.port = target.port
+            table.database = target.database
+            table.tls = getattr(pb, _DATABASE_TLS_MODES[target.tls])
+            table.schema = target.schema
+            table.access.credential = target.credential
+        else:
+            table.kind = _FILE_DATABASE_KIND
+            table.path = target.path
         table.mode = getattr(pb, _DATABASE_MODES[target.mode])
     elif target is not None:
         wire_format, default_codec = _WRITE_FORMATS[target.format]
@@ -308,4 +332,7 @@ def encode_plan(plan, sources: Mapping[str, pb.WireScanSource]) -> pb.WirePlanEn
         out.write_target.path = target.path
         out.write_target.format = getattr(vocab, wire_format)
         out.write_target.codec = getattr(vocab, "WCOMP_" + (target.codec or default_codec).upper())
+        if target.partition_by:
+            out.format_version = PARTITIONED_FORMAT_VERSION
+            out.write_target.partition_by.extend(target.partition_by)
     return out

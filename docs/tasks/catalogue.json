@@ -215,15 +215,10 @@
     "slug": "apply-function-value-column",
     "category": "Transform",
     "question": "How do I apply a function to every value in a column?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2332",
-      "komira-ai/komira#2384",
-      "komira-ai/komira#2330"
-    ],
+    "status": "works",
     "forms": {
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2330"]},
-      "python": {"status": "partial"},
+      "python": {"status": "works"},
       "typescript": {"status": "partial", "issues": ["komira-ai/komira#2330"]},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
@@ -296,11 +291,12 @@
     "question": "How do I read a JSON file and write the records to a database?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2335"
+      "komira-ai/komira#2335",
+      "komira-ai/komira#2338"
     ],
     "forms": {
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2335"]},
-      "python": {"status": "partial"},
+      "python": {"status": "partial", "issues": ["komira-ai/komira#2338"]},
       "typescript": {"status": "not-shown", "reason": "Node.js writes SQLite with node:sqlite, which the pinned @types/node 20 does not declare, so an example using it does not type-check"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
@@ -499,7 +495,7 @@
     "forms": {
       "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2591"]},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -521,13 +517,10 @@
     "slug": "extract-year-month-weekday-date-column",
     "category": "Time",
     "question": "How do I extract year, month and weekday from a date column?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2393"
-    ],
+    "status": "works",
     "forms": {
-      "sql": {"status": "partial"},
-      "python": {"status": "partial"},
+      "sql": {"status": "works"},
+      "python": {"status": "works"},
       "typescript": {"status": "partial"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
@@ -576,14 +569,11 @@
     "slug": "concatenate-string-columns",
     "category": "Strings",
     "question": "How do I concatenate string columns?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2373"
-    ],
+    "status": "works",
     "forms": {
-      "sql": {"status": "partial", "issues": ["komira-ai/komira#2373"]},
-      "python": {"status": "partial"},
-      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2373"]},
+      "sql": {"status": "works"},
+      "python": {"status": "works"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -690,7 +680,7 @@
     "forms": {
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2606"]},
       "python": {"status": "works"},
-      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2606"]},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -729,7 +719,7 @@
     "forms": {
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2606"]},
       "python": {"status": "works"},
-      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2606"]},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },

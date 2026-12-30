@@ -32,21 +32,23 @@ reserved driver CPU means something only when workers are pinned, which
 `driver_reserved()` encodes. The program that embeds the engine sets the
 policy (for example from its flags); nothing reads it from the environment.
 
-```mojo
+```mojo module
 from host_probe.cpu_topology import engine_driver_cpu, engine_numa_node_id, engine_worker_count
 from host_probe.engine_placement import EnginePlacement
 from std.testing import assert_equal, assert_false, assert_true
 
-var off = EnginePlacement()
-assert_false(off.pin_workers or off.io_lane or off.numa_local)
-assert_false(EnginePlacement(reserve_driver_cpu=True).driver_reserved())
-assert_true(EnginePlacement(pin_workers=True, reserve_driver_cpu=True).driver_reserved())
 
-# With the default policy no CPU is reserved and no NUMA node is chosen,
-# and the worker count is at least 1 on any host.
-assert_equal(engine_driver_cpu(off), -1)
-assert_equal(engine_numa_node_id(off), -1)
-assert_true(engine_worker_count(off) >= 1)
+def main() raises:
+    var off = EnginePlacement()
+    assert_false(off.pin_workers or off.io_lane or off.numa_local)
+    assert_false(EnginePlacement(reserve_driver_cpu=True).driver_reserved())
+    assert_true(EnginePlacement(pin_workers=True, reserve_driver_cpu=True).driver_reserved())
+
+    # With the default policy no CPU is reserved and no NUMA node is chosen,
+    # and the worker count is at least 1 on any host.
+    assert_equal(engine_driver_cpu(off), -1)
+    assert_equal(engine_numa_node_id(off), -1)
+    assert_true(engine_worker_count(off) >= 1)
 ```
 
 ## Where a pin lands
@@ -57,22 +59,24 @@ function of the worker count, not of the lane. These functions answer that
 from a lane and the per-node CPU lists, with no system call. Node lists are
 indexed by ordinal: the i-th online node, in ascending id order.
 
-```mojo
+```mojo module
 from host_probe.cpu_topology import numa_nodes_spanned, numa_nodes_spanned_by_pin, numa_pin_node_histogram, pinned_lane_prefix
 from std.testing import assert_equal
 
-# Two nodes of four CPUs each; the compute lane is all eight.
-var nodes: List[List[Int]] = [[0, 1, 2, 3], [4, 5, 6, 7]]
-var lane: List[Int] = [0, 1, 2, 3, 4, 5, 6, 7]
 
-assert_equal(numa_nodes_spanned(lane, nodes), 2)
-var first_three: List[Int] = [0, 1, 2]
-assert_equal(pinned_lane_prefix(lane, 3), first_three)
-assert_equal(len(pinned_lane_prefix(lane, 20)), 8)  # capped at the lane
-assert_equal(numa_nodes_spanned_by_pin(lane, 3, nodes), 1)
-assert_equal(numa_nodes_spanned_by_pin(lane, 6, nodes), 2)
-var four_and_two: List[Int] = [4, 2]
-assert_equal(numa_pin_node_histogram(lane, 6, nodes), four_and_two)
+def main() raises:
+    # Two nodes of four CPUs each; the compute lane is all eight.
+    var nodes: List[List[Int]] = [[0, 1, 2, 3], [4, 5, 6, 7]]
+    var lane: List[Int] = [0, 1, 2, 3, 4, 5, 6, 7]
+
+    assert_equal(numa_nodes_spanned(lane, nodes), 2)
+    var first_three: List[Int] = [0, 1, 2]
+    assert_equal(pinned_lane_prefix(lane, 3), first_three)
+    assert_equal(len(pinned_lane_prefix(lane, 20)), 8)  # capped at the lane
+    assert_equal(numa_nodes_spanned_by_pin(lane, 3, nodes), 1)
+    assert_equal(numa_nodes_spanned_by_pin(lane, 6, nodes), 2)
+    var four_and_two: List[Int] = [4, 2]
+    assert_equal(numa_pin_node_histogram(lane, 6, nodes), four_and_two)
 ```
 
 ## The worker count of a service that shares its host
@@ -85,31 +89,33 @@ wins. `derive_service_worker_count` is that rule over plain counts;
 per process so a thread that pins itself cannot shrink it, and to its quota.
 A configured count below 1 is refused with `WorkerThreadsError`.
 
-```mojo
+```mojo module
 from host_probe.cpu_max import cpu_max_quota_cores
 from host_probe.service_workers import derive_service_worker_count, service_worker_count
 from std.testing import assert_equal, assert_true
 
-assert_equal(cpu_max_quota_cores("max 100000\n"), 0)  # no quota
-assert_equal(cpu_max_quota_cores("150000 100000\n"), 2)  # 1.5 CPUs rounds up
 
-# Eight logical CPUs: no quota, a quota of 1.5 CPUs, a configured count.
-var counts = List[Int]()
-var refused = String("accepted")
-try:
-    counts.append(derive_service_worker_count(8, 0, None))
-    counts.append(derive_service_worker_count(8, 2, None))
-    counts.append(derive_service_worker_count(8, 2, 12))
-    counts.append(derive_service_worker_count(0, 0, None))  # never 0
-    counts.append(service_worker_count())
-    _ = derive_service_worker_count(8, 0, 0)
-except e:
-    refused = String(e)
-var want: List[Int] = [8, 2, 12, 1]
-for i in range(len(want)):
-    assert_equal(counts[i], want[i])
-assert_true(counts[4] >= 1)
-assert_equal(refused, "host_probe: worker_threads must be at least 1 (worker_threads=0)")
+def main() raises:
+    assert_equal(cpu_max_quota_cores("max 100000\n"), 0)  # no quota
+    assert_equal(cpu_max_quota_cores("150000 100000\n"), 2)  # 1.5 CPUs rounds up
+
+    # Eight logical CPUs: no quota, a quota of 1.5 CPUs, a configured count.
+    var counts = List[Int]()
+    var refused = String("accepted")
+    try:
+        counts.append(derive_service_worker_count(8, 0, None))
+        counts.append(derive_service_worker_count(8, 2, None))
+        counts.append(derive_service_worker_count(8, 2, 12))
+        counts.append(derive_service_worker_count(0, 0, None))  # never 0
+        counts.append(service_worker_count())
+        _ = derive_service_worker_count(8, 0, 0)
+    except e:
+        refused = String(e)
+    var want: List[Int] = [8, 2, 12, 1]
+    for i in range(len(want)):
+        assert_equal(counts[i], want[i])
+    assert_true(counts[4] >= 1)
+    assert_equal(refused, "host_probe: worker_threads must be at least 1 (worker_threads=0)")
 ```
 
 ## Transparent hugepages
@@ -125,22 +131,24 @@ On a kernel before Linux 5.0 `/proc/self/status` has no `THP_enabled:` field,
 so a process that set `PR_SET_THP_DISABLE` reads as available. The package's
 tests observe that row on the real kernel and so require Linux 5.0 or later.
 
-```mojo
+```mojo module
 from host_probe.thp_policy import ADVICE_HUGEPAGE, ADVICE_OFF, THP_DEFRAG_DEFER, THP_DEFRAG_DEFER_MADVISE, THP_ENABLED_ALWAYS, THP_ENABLED_MADVISE, THP_ENABLED_UNKNOWN, THP_PROCESS_AVAILABLE, THP_PROCESS_DISABLED, parse_thp_defrag, parse_thp_enabled, parse_thp_process_enabled, resolve_auto_mode
 from std.testing import assert_equal
 
-assert_equal(parse_thp_enabled("always [madvise] never\n"), THP_ENABLED_MADVISE)
-assert_equal(parse_thp_enabled("[always] madvise never\n"), THP_ENABLED_ALWAYS)
-assert_equal(parse_thp_enabled(""), THP_ENABLED_UNKNOWN)  # a missing file
-assert_equal(parse_thp_defrag("always defer [defer+madvise] madvise never\n"), THP_DEFRAG_DEFER_MADVISE)
 
-assert_equal(parse_thp_process_enabled("Name:\tprog\nTHP_enabled:\t0\n"), THP_PROCESS_DISABLED)
-assert_equal(parse_thp_process_enabled("Name:\tprog\n"), THP_PROCESS_AVAILABLE)  # older kernels
+def main() raises:
+    assert_equal(parse_thp_enabled("always [madvise] never\n"), THP_ENABLED_MADVISE)
+    assert_equal(parse_thp_enabled("[always] madvise never\n"), THP_ENABLED_ALWAYS)
+    assert_equal(parse_thp_enabled(""), THP_ENABLED_UNKNOWN)  # a missing file
+    assert_equal(parse_thp_defrag("always defer [defer+madvise] madvise never\n"), THP_DEFRAG_DEFER_MADVISE)
 
-assert_equal(resolve_auto_mode(THP_ENABLED_MADVISE, THP_DEFRAG_DEFER, THP_PROCESS_AVAILABLE), ADVICE_HUGEPAGE)
-assert_equal(resolve_auto_mode(THP_ENABLED_MADVISE, THP_DEFRAG_DEFER, THP_PROCESS_DISABLED), ADVICE_OFF)
-assert_equal(resolve_auto_mode(THP_ENABLED_ALWAYS, THP_DEFRAG_DEFER, THP_PROCESS_AVAILABLE), ADVICE_OFF)
-assert_equal(resolve_auto_mode(THP_ENABLED_UNKNOWN, THP_DEFRAG_DEFER, THP_PROCESS_AVAILABLE), ADVICE_OFF)
+    assert_equal(parse_thp_process_enabled("Name:\tprog\nTHP_enabled:\t0\n"), THP_PROCESS_DISABLED)
+    assert_equal(parse_thp_process_enabled("Name:\tprog\n"), THP_PROCESS_AVAILABLE)  # older kernels
+
+    assert_equal(resolve_auto_mode(THP_ENABLED_MADVISE, THP_DEFRAG_DEFER, THP_PROCESS_AVAILABLE), ADVICE_HUGEPAGE)
+    assert_equal(resolve_auto_mode(THP_ENABLED_MADVISE, THP_DEFRAG_DEFER, THP_PROCESS_DISABLED), ADVICE_OFF)
+    assert_equal(resolve_auto_mode(THP_ENABLED_ALWAYS, THP_DEFRAG_DEFER, THP_PROCESS_AVAILABLE), ADVICE_OFF)
+    assert_equal(resolve_auto_mode(THP_ENABLED_UNKNOWN, THP_DEFRAG_DEFER, THP_PROCESS_AVAILABLE), ADVICE_OFF)
 ```
 
 ## Build files

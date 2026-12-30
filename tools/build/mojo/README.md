@@ -44,7 +44,7 @@ mojo_library(
 - **`gen`** (optional) names the target that generated `srcs`; its
   DefaultInfo, sub-targets included, is re-exported as the `[gen]`
   sub-target, so a reader or an IDE finds the generated code (see [mojo_gcp_client](#generated-google-cloud-clients-mojo_gcp_client)).
-  Only a library still in the generated-source transition has it.
+  A library that still commits its generated sources has none.
 - **`fresh_gate`** (optional) names the freshness check of a library built from
   committed generated sources (`<name>_fresh`, see
   [`../gen/README.md`](../gen/README.md)). Its marker is the library's first
@@ -282,7 +282,7 @@ coverage is the package's own: `:coverage` (line and branch counts per file), `:
 repository paths), `:coverage[branches]` (one lcov file per test, the branch records from the compiler's IR) and, when
 `coverage_floor.txt` (`lines NN.NN`, and `branches NN.NN` when the package has branches) sits beside the BUCK file,
 `:coverage_floor`, which is a minimum: the build fails when the line or the branch coverage falls below its figure; above it, it passes and prints a hint to raise
-the floor (the pull request check builds it). `coverage.yml` selects these packages as well as `mojo_library` targets, and feeds their reports and branch records to `covcheck`, which
+the floor (the pull request check builds it). `coverage.yml`, which runs after each merge, selects these packages as well as `mojo_library` targets, and feeds their reports and branch records to `covcheck`, which
 counts the library's sources only, for lines and for branches (the tests' own sources are in the reports and left out); a `branch` line of the
 package's `coverage_held` is checked against those branch records. `conda_package` takes the adopted library as it takes a
 `mojo_library`, so the conda packages of the libraries that depend on it still name it. The mopm package's `.conda` is
@@ -326,6 +326,17 @@ Two graph checks hold a package that loads libkomira to that shape ([`libkomira_
 - `//tools/build/selftest/graph:libkomira_no_cycle`: no target libkomira is built from depends on it, `test_deps` and every branch of a `select`
   included. A test helper that a library of the engine names in `test_deps` therefore takes no `lib_dirs` on libkomira: that library's tests would
   wait for the libkomira built from it.
+
+A release of libkomira runs those tests. They depend on the library, so building the wheel or an npm package does not run them:
+`pypi.yml` and `npm.yml` list them from the build graph and run the list, and a failing test stops the release. A package that names libkomira in
+`lib_dirs`, or depends on one that does, is on the list with nothing to edit
+([`libkomira_tests.bxl`](../../../release/libkomira_tests.bxl), held by the scenario
+[`libkomira_release_tests`](../selftest/libkomira_release_tests.zig)):
+
+```sh
+./buck2 bxl //release/libkomira_tests.bxl:labels > <file>
+./buck2 test --build-default-info @<file>
+```
 
 **The CPU level a test loads.** Plain `//src/so:libkomira` is the build for the platform row's own `target_cpu`
 ([`table.bzl`](../platforms/table.bzl)): x86-64-v3 on linux x86_64, `apple-m1` on macOS arm64. A test that loads it exercises the Mojo code of that level and no other (the C archives in
@@ -864,6 +875,23 @@ mojo_test(
   `mojo_bundle` ships `data` files mode 0644, so a shipped script is run
   through its interpreter (`bash <path>`), not executed directly.
 
+### Unix sockets on a Mac: `access = ["loopback"]`
+
+A macOS job of the farm has TCP and UDP on the Mac's loopback and no Unix
+socket: its sandbox refuses `bind(2)` of a socket path with EPERM. A library
+whose welded tests or README examples bind Unix sockets below their
+directory says `access = ["loopback"]` (`//src/http_server:http_server`,
+`//src/http_client:http_client`), the wording of buildrules'
+`blackbox_test`. Built for macOS, every action of that library then runs on
+the execution platform `komira//tools/build/platforms:darwin-arm64-loopback`:
+the macOS workers' set with the pairs of `[komira_re]
+darwin_arm64_loopback_properties` added, which ask the farm for Unix sockets
+below the job's directory ([access.bzl](access.bzl), and
+[the platforms README](../platforms/README.md#macos)). Built for Linux
+nothing changes. An unknown name is refused when the BUCK file loads; with
+remote execution and the key unset, the library fails analysis for macOS,
+naming the key.
+
 ## Compile refusals: mojo_compile_refusals
 
 ```python
@@ -932,7 +960,7 @@ built by the scenario
 load("@komira//tools/build/mojo:proto.bzl", "mojo_proto_library")
 ```
 
-`mojo_proto_library(name, srcs, deps, proto_deps, import_prefix, strip_import_prefix, bundle_proto_deps, module_names, messages_only, test_srcs)`
+`mojo_proto_library(name, srcs, deps, proto_deps, import_prefix, strip_import_prefix, bundle_proto_deps, module_names, messages_only, one_declaration_per_file, test_srcs)`
 runs protoc with the `protoc-gen-mojo` plugin over `srcs` (`.proto` files)
 and precompiles the generated directory, one `<stem>.mojo` per `.proto` plus
 an `__init__.mojo`, into `<name>.mojoc`.
@@ -947,6 +975,9 @@ an `__init__.mojo`, into `<name>.mojoc`.
   `strip_import_prefix = "proto"` the file above is imported as
   `agent/v1/host.proto`. A source that does not lie under the prefix is
   refused at analysis, naming the file and the prefix.
+- **`one_declaration_per_file`**: each module is written as a facade and two
+  files per declaration, so that changes of different declarations merge ("Generated
+  files under 1000 lines" below). Only for a library with that need.
 - **`module_names`** (import path -> module): the module a generated file is
   written as, in place of its basename's stem. The generated package is flat,
   so two files with one basename (`agent/v1/maintenance.proto` and
@@ -962,24 +993,26 @@ an `__init__.mojo`, into `<name>.mojoc`.
   with `messages_only = True` the package needs only the message runtime,
   `proto_codec`, in `deps`.
 
-**Committed generated sources.** A library of `mojo_proto_library`,
-`mojo_db_proto_library`, `mojo_gcp_client` or `mojo_aws_client` that has a
-committed directory `generated/<name>/` in its package is built from those files
-and from nothing else (the paragraphs below describe the form still built from
-the generator, which a library of the transition ledger
-[`../gen/transition.bzl`](../gen/transition.bzl) keeps until it is migrated).
-`<name>_gen` is then only the input of `<name>_fresh`, which regenerates,
-compares with the committed directory and fails with
+**Generated sources are not committed.** A library of `mojo_proto_library`,
+`mojo_db_proto_library`, `mojo_gcp_client` or `mojo_aws_client` is built from
+what its generator writes in the build, the form this section describes. A
+library that still commits its sources (one listed in
+[`../gen/transition.bzl`](../gen/transition.bzl), or of a mopm package) is built
+from `generated/<name>/` of its package and from nothing else: `<name>_gen` is
+then only the input of `<name>_fresh`, which regenerates, compares with the
+committed directory and fails with
 `./buck2 run komira//tools/build/gen:regen -- <target>`, the command that
 rewrites it; `<name>_fresh` is the library's first gate, whatever `test_srcs`
-say. The welded form then also takes `bundle_proto_deps` and `bundle_only`.
-A `mojo_proto_library` of committed sources also takes
-`dir_is_import_name = True`, which moves its committed directory to
-`generated/<import_name>/`: the `[targets] lib` of a mopm package must be a
-directory named like the module Mojo imports, and the target cannot always
-have that name. A library of the transition ledger refuses the keyword.
-Reference: [`../gen/README.md`](../gen/README.md). Other Mojo targets name it in `deps`
-like a `mojo_library`. `deps` are the Mojo libraries the generated code
+say. There the welded form also takes `bundle_proto_deps` and `bundle_only`, and
+a `mojo_proto_library` takes `dir_is_import_name = True`, which moves its
+committed directory to `generated/<import_name>/`: the `[targets] lib` of a mopm
+package must be a directory named like the module Mojo imports, and the target
+cannot always have that name. A library built from the generator refuses the
+keyword.
+Reference: [`../gen/README.md`](../gen/README.md).
+
+Other Mojo targets name a `mojo_proto_library` in `deps`
+like a `mojo_library`. Its `deps` are the Mojo libraries the generated code
 imports (its runtime). A `.proto` is imported by other `.proto` files at
 `import_prefix` joined with its path (in its package, after
 `strip_import_prefix` is removed); `proto_deps` names the
@@ -1008,7 +1041,8 @@ load("@komira//tools/build/mojo:proto.bzl", "mojo_db_proto_library", "proto_srcs
 
 `mojo_db_proto_library(name, srcs, outs, deps, proto_deps, import_prefix)`
 runs protoc with `protoc-gen-mojo-db` instead, and precompiles its output the
-same way. For each message of `srcs` annotated `(komira.db.table)` the plugin
+same way. It is two targets, as the welded form is: `<name>_gen`, the generation,
+and `<name>`, a `mojo_library` over its files with no tests of its own. For each message of `srcs` annotated `(komira.db.table)` the plugin
 writes a struct implementing `db.DbStorable` (column names and
 logical types, `to_row`/`from_row`, `insert_sql`, CREATE TABLE statements)
 into `<stem>_db.mojo`; a `.proto` with no table gets no file, so `outs` states
@@ -1148,7 +1182,7 @@ methods, messages_only, proto_deps, import_prefix, protocol, test_srcs,
 **kwargs)`
 (`kwargs`: `test_data`, `test_env`, passed to the
 `mojo_library`) generates a Google Cloud client at build
-time (a library migrated to committed generated sources is built from
+time (one that still commits its generated sources is built from
 `generated/<name>/`, see above). It is the generation half of the rules
 above (`<name>_gen`: protoc-gen-mojo writes the package and its layout probe,
 nothing is compiled) plus an ordinary `mojo_library` over the generated
@@ -1208,6 +1242,34 @@ itself, a top-level statement that is neither an import nor a declaration,
 a name declared twice, and a module whose facade would reach the limit (about
 four thousand names).
 
+**One file per declaration.** The split by size moves declarations between
+files, and every header holds the sha256 of its input, so any two changes of
+one `.proto` conflict in the committed files, and in a mopm package's lock,
+which holds a line with the sha256 of each. A library whose `.proto` files
+several changes edit at once sets `one_declaration_per_file = True`
+(`src/plan_proto`). Every module of it, whatever its size, is then written by
+`split_by_declaration`
+([`proto-codegen/src/split/by_declaration.rs`](../proto-codegen/src/split/by_declaration.rs)):
+
+| file | holds | changes when |
+|---|---|---|
+| `<stem>.mojo` | the documentation, and a star import of the first `_next` file | the first declaration, in the order of the `_decl` paths, does |
+| `_parts/<stem>__<Name>_decl.mojo` | the declaration `<Name>` and the imports it uses | that declaration does |
+| `_parts/<stem>__<Name>_next.mojo` | a re-export of `<Name>` and a star import of the next `_next` file | the declaration after it is added or removed |
+
+The headers name the inputs without a digest: `<name>_fresh` compares the bytes
+of the files and never read it. The `_next` files also stand between the lock
+lines of two declarations' `_decl` files, since git treats neighbouring lines as
+one place (not for a lowercase nested name such as `X_e`, whose files sort
+between the two of `X`). What still conflicts is two changes of one declaration,
+and a declaration added directly before or after one that the other change adds
+or edits.
+`tests//functional/plan_proto_merge:merge` holds this with git over the files of
+`src/plan_proto`. The rule refuses a declaration whose name starts with `_`,
+which a star import leaves out, and two names that differ only in case, whose
+files are one file where file names ignore case. Every import from `<stem>` names what it
+named before.
+
 `_parts/` is in every generated package, split or not, because the rules
 name a library's sources before the generator has run: its `__init__.mojo`
 is written by the generation action (`proto_gen`, `aws_act`), which also
@@ -1224,7 +1286,7 @@ load("@komira//tools/build/cloud:aws.bzl", "mojo_aws_client")
 `mojo_aws_client(name, model, model_sha256, operations, deps, mode, service,
 endpoint_rules, partitions, overrides, hand_srcs, test_srcs, **kwargs)` (`kwargs`: `test_data`,
 `test_env`, passed to the `mojo_library`) generates an AWS client from one
-botocore service model (a library migrated to committed generated sources is
+botocore service model (one that still commits its generated sources is
 built from `generated/<name>/`: see [Protobuf](#protobuf-mojo_proto_library)).
 `<name>_gen` runs `komira//tools/build/proto-codegen:aws-client-gen`, which
 writes the package `<name>`: `__init__.mojo`, the module `<name>.mojo`

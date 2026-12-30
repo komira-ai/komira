@@ -1,5 +1,6 @@
 """Loopback stand-ins for S3 and Azure Blob, for tests that bind object-store
-sources with `Session.add_sql_binding` and query them through libkomira.
+sources with a frame reader (`komira.read_parquet(komira.files(...))`) and
+read them through libkomira.
 
 `FakeS3` and `FakeAzure` are HTTP/1.1 servers on 127.0.0.1, on a port the
 kernel picks (port 0), each serving on a thread of its own; a test gives a

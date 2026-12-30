@@ -18,6 +18,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #   paths, to smtp_server on 127.0.0.1 with the real s2n handshake. The
 #   server has no implicit-TLS listener: that path is in test_policy, on
 #   ScriptedStream.
+# - test_work_stealing_caller: a send from a task of WorkStealingRuntime
+#   finishes without NestedRuntimeError: the client starts no runtime.
 mojo_library(
     name = "smtp_client",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
@@ -38,8 +40,10 @@ mojo_library(
         "tests/test_policy.mojo",
         "tests/test_reply_wire.mojo",
         "tests/test_session.mojo",
+        "tests/test_work_stealing_caller.mojo",
     ],
     test_deps = [
+        "//src/containers:containers",
         "//src/mail_auth:mail_auth",
         "//src/mail_store:mail_store",
         "//src/mail_tls:mail_tls",

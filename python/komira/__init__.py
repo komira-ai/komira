@@ -1,19 +1,21 @@
-"""komira: SQL over local files, with libkomira, the komira query engine, in process.
+"""komira: frames over local and object-store files, with libkomira, the komira query engine, in process.
 
-This is an early release: a `Session` registers Parquet, CSV and
-JSON files (one object per line, or one array of records), and frames and Arrow data in memory
-(`Session.register`), and runs SQL over them, and each `Result` reads
-as Arrow (pyarrow). `Session.add_sql_binding` binds a SQL name to a
-`files` source: Parquet objects of `s3://` or Azure, read with a named
-credential (`AwsKeys`, `AzureKey`, `AzureSas`, ...). The pandas-shaped `DataFrame` reads the same files
-(`read_parquet`, `read_csv`, `read_json`, `read_feather`), reads a SQLite file by
-`sqlite:` connection string and a Postgres table or query by `postgresql:`
-connection string (`read_sql`, `read_sql_query`, `read_sql_table`; the
-password is sealed as a session credential and never enters the plan), groups and reduces them
-(`groupby`, `agg`), stacks frames (`concat`), melts wide columns into long
-rows (`melt`), reads integers and text as timestamps (`to_datetime`), and builds a plan that runs, with no SQL, at
-`materialize()` (docs/design/dataframe_surface.md). `read_orc` reads
-an ORC file into a frame as well. The public names
+This is an early release. The pandas-shaped `DataFrame` reads Parquet, CSV,
+JSON (one object per line, or one array of records), Arrow IPC and ORC files
+(`read_parquet`, `read_csv`, `read_json`, `read_feather`, `read_orc`), reads
+the Parquet objects of `s3://`, `gs://` or Azure through a `files` source and
+a named credential (`AwsKeys`, `AzureKey`, `AzureSas`, ...), reads a SQLite
+file by `sqlite:` connection string and a Postgres table or query by
+`postgresql:` connection string (`read_sql`, `read_sql_query`,
+`read_sql_table`; the password is sealed as a session credential and never
+enters the plan), groups and reduces them (`groupby`, `agg`), stacks frames
+(`concat`), melts wide columns into long rows (`melt`), reads integers and
+text as timestamps (`to_datetime`), adds the column of a Python function
+declared with `@udf` (`Series.map`, `Series.apply`, run in worker processes),
+and builds a plan that runs on a `Session` at `materialize()`, whose `Result` reads as
+Arrow (pyarrow) (docs/design/dataframe_surface.md). `komira.pl` is the
+polars-shaped form of the same frames. The package takes no SQL text: SQL runs
+in the SQL shell, `komira-sql` (src/sql_shell). The public names
 are exactly `__all__`; every other module is private
 (docs/design/python_package.md). Importing the package does not load the
 library: the first `Session()`, reader or `abi_version()` does. A name the
@@ -21,8 +23,8 @@ package does not define raises `AttributeError`, with a replacement when the
 name is a pandas one komira refuses (komira/_refusals.py).
 
 The package logs to the standard `logging` logger "komira": at DEBUG the
-library it loaded and each query's plan segments, at INFO a query stopped by
-an exception (a Ctrl-C's `KeyboardInterrupt`). It writes no query text. The
+library it loaded and each plan's segments, at INFO a plan stopped by an
+exception (a Ctrl-C's `KeyboardInterrupt`). It writes no plan or data. The
 logger has a `NullHandler`, so nothing is printed unless the application
 configures logging.
 """
@@ -31,17 +33,16 @@ import logging as _logging
 from importlib import metadata as _metadata
 
 from . import _credentials, _native
+from ._capture import udf
 from ._credentials import AwsKeys, AwsProfile, AzureKey, AzureSas, GcpServiceAccount, GcpToken
 from ._cut import cut
 from ._db import read_sql, read_sql_query, read_sql_table
 from ._errors import (
-    BindError,
     CredentialsError,
     DatabaseError,
     KomiraError,
     LibraryLoadError,
     MemoryLimitError,
-    ParseError,
     StorageError,
     UnsupportedCpuError,
     UnsupportedOperation,
@@ -96,7 +97,6 @@ __all__ = [
     "AwsProfile",
     "AzureKey",
     "AzureSas",
-    "BindError",
     "CredentialsError",
     "DataFrame",
     "DatabaseError",
@@ -106,7 +106,6 @@ __all__ = [
     "KomiraError",
     "LibraryLoadError",
     "MemoryLimitError",
-    "ParseError",
     "Result",
     "Series",
     "Session",
@@ -130,4 +129,5 @@ __all__ = [
     "read_sql_query",
     "read_sql_table",
     "to_datetime",
+    "udf",
 ]

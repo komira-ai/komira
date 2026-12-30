@@ -1,10 +1,10 @@
 """`SessionLogins`: the database login source of one session.
 
 The session registers the `komira.postgres.table`, `komira.postgres.query`,
-`komira.mysql.table` and `komira.mysql.query` scan kinds when it starts, before any credential is defined, so the handle it
-gives them reads the session's credentials as they are when a scan connects:
-a name sealed later, or sealed again with a new value, is what the next scan
-uses. It shares the session's secret store and its table of sealed kinds and
+`komira.mysql.table` and `komira.mysql.query` scan kinds when it starts,
+before any credential is defined, so the handle it gives them reads the
+session's credentials as they are when a scan connects: a name sealed later,
+or sealed again with a new value, is what the next scan uses. It shares the session's secret store and its table of sealed kinds and
 holds no value of its own.
 
 `login(credential, location)` resolves the user (`KOMIRA_FIELD_USER`) and the

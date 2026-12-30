@@ -41,11 +41,11 @@
 //!    never ran or stalled is not green or merely cancelled; only a run cancelled as a whole (by hand)
 //!    skips the job;
 //!  - it is not triggered on a pull request: neither macOS-naming workflow's `on:` names one, and no
-//!    workflow that runs on a pull request or a merge group (pr.yml, coverage.yml, any workflow whose `on:`
+//!    workflow that runs on a pull request or a merge group (pr.yml, any workflow whose `on:`
 //!    names pull_request or merge_group) has a non-comment line naming darwin, macOS, osx or
 //!    `--target-platforms`, with no line excepted: the lines pr.yml once held for its macOS part (the farm's
 //!    macOS keys, `darwin-config-file`, the selection and the build of the macOS targets) and for its
-//!    analysis of the macOS set are each refused, in pr.yml and in coverage.yml;
+//!    analysis of the macOS set are each refused, in pr.yml and in any other such workflow;
 //!  - release-macos.yml does analyse the macOS set: the analysis line (a `bxl` of release/darwin_analysis.bxl,
 //!    which configures and analyses and runs no action) is there once, in a buck2-farm step with its remote
 //!    assertion, the id `analysis` and a bound of 15 minutes, so a change that makes the set unanalysable is
@@ -69,7 +69,9 @@
 //!    build-macos-arm64 runs on ubuntu, joins the farm
 //!    with the macOS worker set and hosts, `farm-qos: batch` and the tls literal, builds on a push to main,
 //!    asks TestPyPI only (one `present` step) after building the file name, and every Mac build and later
-//!    step but Stop buck2 carries exactly that gate; the list of the supported Pythons is built into the
+//!    step but Stop buck2 carries exactly that gate; it lists the tests that load libkomira from the build
+//!    graph (release/libkomira_tests.bxl) and runs them on the macOS workers before it makes the dist
+//!    directory; the list of the supported Pythons is built into the
 //!    smoke directory and the matrix written from it before TestPyPI is asked; the macOS smoke jobs run
 //!    the macOS driver, read the quickstart from the smoke artifact (no checkout) and are one job per entry
 //!    of their chain's matrix (promote-macos-arm64's for the PyPI one); promote-macos-arm64 and
@@ -401,7 +403,7 @@ const PR_MACOS_REFUSAL = "a workflow that runs on a pull request or a merge grou
 
 /// Null if a workflow that runs on a pull request or a merge group names macOS nowhere, else the refusal.
 /// A workflow that runs on neither is not read here (null). Any non-comment line naming darwin, macOS, osx
-/// or `--target-platforms` is refused, in pr.yml, coverage.yml or any other such workflow, with no line
+/// or `--target-platforms` is refused, in pr.yml or any other such workflow, with no line
 /// excepted: the macOS build, its farm keys and the analysis of the macOS set are release-macos.yml's.
 fn checkPullRequestWorkflow(text: []const u8) ?[]const u8 {
     if (!runsOnPullRequest(text)) return null;
@@ -660,6 +662,10 @@ fn checkStamp(ar: std.mem.Allocator, text: []const u8, name: []const u8) !?[]con
     return null;
 }
 
+/// The tests that load libkomira, on the macOS workers: the list of the build graph, then the run of that list.
+const LOADERS_LIST = "        run: ./buck2 bxl --target-platforms komira//tools/build/platforms:darwin-arm64 //release/libkomira_tests.bxl:labels > \"$RUNNER_TEMP/libkomira_tests.txt\"";
+const LOADERS_RUN = "          args: test --target-platforms komira//tools/build/platforms:darwin-arm64 --build-default-info @${{ runner.temp }}/libkomira_tests.txt";
+
 /// Null if pypi.yml (`text`) holds the contract of the macOS wheel's nine jobs beside the Linux wheel's ten,
 /// two independent chains in one file, else the refusal. The exact job list is pypi_workflow_test.zig's.
 fn checkPypiMacos(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
@@ -802,6 +808,12 @@ fn checkPypiMacos(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
         if (has(step, "      - name: Stop buck2")) continue;
         if (!has(step, PRESENT_GATE)) return "a step of build-macos-arm64 after the present steps does not carry the present gate";
     }
+    // the tests that load libkomira, before the dist directory is made
+    const listed = lineAt(job, LOADERS_LIST) orelse return "build-macos-arm64 does not list the tests that load libkomira for macOS from the build graph (//release/libkomira_tests.bxl:labels)";
+    const ran = lineAt(job, LOADERS_RUN) orelse return "build-macos-arm64 does not run the listed tests that load libkomira on the macOS workers (test --build-default-info)";
+    const dist_at = lineAt(job, "        id: dist") orelse return "build-macos-arm64 has no dist step";
+    if (listed > ran) return "build-macos-arm64 runs the tests that load libkomira before it listed them";
+    if (ran > dist_at) return "build-macos-arm64 makes the dist directory before the tests that load libkomira passed";
     if (!has(job, "      version: ${{ steps.dist.outputs.version }}")) return "build-macos-arm64 does not publish the version of its dist step as its output";
     // the list of the Pythons the smoke jobs install: built into the smoke directory on every run, before TestPyPI is asked
     var list_at: ?usize = null;
@@ -1024,8 +1036,8 @@ test "each edit of the real release-macos.yml that breaks the macOS build's cont
     try expectRefused(ar, try replaced(ar, text, DARWIN_PROPS ++ "\n", ""), "darwin-properties");
     try expectRefused(ar, try replaced(ar, text, DARWIN_HOSTS ++ "\n", ""), "darwin-macos-hosts");
     try expectRefused(ar, try replaced(ar, text, DARWIN_PROPS ++ "\n" ++ DARWIN_HOSTS ++ "\n", ""), "darwin-properties");
-    try expectRefused(ar, try replaced(ar, text, "          macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}\n          tls: ${{ vars.FARM_TLS || 'false' }}\n          # writes x-kbf-qos: batch, a header the farm does not read today (docs/ci.md, Priority)\n          farm-qos: batch\n      # Without", "          macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}\n          tls: ${{ vars.FARM_TLS || 'false' }}\n      # Without"), "farm-qos: batch");
-    try expectRefused(ar, try replaced(ar, text, "          darwin-macos-hosts: ${{ vars.FARM_DARWIN_MACOS_HOSTS }}\n          macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}\n          tls: ${{ vars.FARM_TLS || 'false' }}\n", "          darwin-macos-hosts: ${{ vars.FARM_DARWIN_MACOS_HOSTS }}\n          macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}\n"), "tls from FARM_TLS");
+    try expectRefused(ar, try replaced(ar, text, "          macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}\n          darwin-loopback-properties: ${{ vars.FARM_DARWIN_ARM64_LOOPBACK_PROPERTIES }}\n          tls: ${{ vars.FARM_TLS || 'false' }}\n          # writes x-kbf-qos: batch, a header the farm does not read today (docs/ci.md, Priority)\n          farm-qos: batch\n      # Without", "          macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}\n          darwin-loopback-properties: ${{ vars.FARM_DARWIN_ARM64_LOOPBACK_PROPERTIES }}\n          tls: ${{ vars.FARM_TLS || 'false' }}\n      # Without"), "farm-qos: batch");
+    try expectRefused(ar, try replaced(ar, text, "          darwin-macos-hosts: ${{ vars.FARM_DARWIN_MACOS_HOSTS }}\n          macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}\n          darwin-loopback-properties: ${{ vars.FARM_DARWIN_ARM64_LOOPBACK_PROPERTIES }}\n          tls: ${{ vars.FARM_TLS || 'false' }}\n", "          darwin-macos-hosts: ${{ vars.FARM_DARWIN_MACOS_HOSTS }}\n          macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}\n          darwin-loopback-properties: ${{ vars.FARM_DARWIN_ARM64_LOOPBACK_PROPERTIES }}\n"), "tls from FARM_TLS");
     try expectRefused(ar, try replaced(ar, text, "linux_x86_64_properties darwin_arm64_properties darwin_macos_hosts", "linux_x86_64_properties"), "macOS set and the macOS hosts");
     // the report of a failed build: what buck2 said, the failed step, and no guess
     try expectRefused(ar, try replaced(ar, text, SAID_RUN ++ "\n", ""), "does not read the build's log with buck2_failure");
@@ -1090,8 +1102,8 @@ test "a workflow that runs on a pull request holds no macOS build, and the real 
         // and so is pypi.yml, which builds both wheels
         if (std.mem.eql(u8, name, "pypi.yml")) try t.expect(!runsOnPullRequest(text));
     }
-    // the check reads pr.yml and coverage.yml: were the trigger reader broken, nothing would be read
-    try t.expect(on_pr >= 2);
+    // the check reads pr.yml: were the trigger reader broken, nothing would be read
+    try t.expect(on_pr >= 1);
 }
 
 test "the reader of pull request workflows sees each macOS line added to the real pr.yml, with no exception" {
@@ -1121,8 +1133,11 @@ test "the reader of pull request workflows sees each macOS line added to the rea
         const bad = try std.fmt.allocPrint(ar, "{s}\n{s}\n", .{ pr, line });
         try expectMsg(checkPullRequestWorkflow(bad), PR_MACOS_REFUSAL);
     }
-    // each line pr.yml once held for its macOS part and its analysis is refused, in pr.yml and in coverage.yml
-    const coverage = try readData(ar, &.{ "workflows", "coverage.yml" });
+    // each line pr.yml once held for its macOS part and its analysis is refused, in pr.yml and in another
+    // workflow: coverage.yml, which runs after the merge, put back on pull requests
+    const merged = try readData(ar, &.{ "workflows", "coverage.yml" });
+    try t.expect(!runsOnPullRequest(merged));
+    const coverage = try std.mem.replaceOwned(u8, ar, merged, "\n  push:\n", "\n  pull_request:\n");
     try t.expect(runsOnPullRequest(coverage));
     try t.expect(checkPullRequestWorkflow(coverage) == null);
     for (PR_REFUSED_LINES) |line| {
@@ -1350,6 +1365,26 @@ test "an edit of the real pypi.yml that lets a Mac build start before the indexe
     try expectRefusedPypi(ar, try inJob(ar, text, "build-macos-arm64", "      - name: the macOS wheel read back\n" ++ PRESENT_GATE ++ "\n", "      - name: the macOS wheel read back\n"), "a Mac build of build-macos-arm64 does not carry the present gate");
     try expectRefusedPypi(ar, try replaced(ar, text, "//python/smoke:pypi_smoke_macos_arm64 --out", "//python:komira_wheel_macos_arm64[release] --out"), "exactly once");
     try expectRefusedPypi(ar, try inJob(ar, text, "build-macos-arm64", "      version: ${{ steps.dist.outputs.version }}\n", "      version: 0.1.0\n"), "does not publish the version");
+}
+
+test "pypi.yml's macOS build runs the tests that load libkomira on the macOS workers before it makes the dist directory" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const text = (try readPypi(ar)).text;
+    const job = "build-macos-arm64";
+    const list = LOADERS_LIST ++ "\n";
+    const run = LOADERS_RUN ++ "\n";
+    // a list written by hand; the list only built, which runs no mojo_test; the Linux library's tests
+    try expectRefusedPypi(ar, try inJob(ar, text, job, list, "        run: echo //src/komira:komira > \"$RUNNER_TEMP/libkomira_tests.txt\"\n"), "does not list the tests that load libkomira for macOS");
+    try expectRefusedPypi(ar, try inJob(ar, text, job, run, "          args: build @${{ runner.temp }}/libkomira_tests.txt\n"), "does not run the listed tests that load libkomira on the macOS workers");
+    try expectRefusedPypi(ar, try inJob(ar, text, job, run, "          args: test --build-default-info @${{ runner.temp }}/libkomira_tests.txt\n"), "does not run the listed tests that load libkomira on the macOS workers");
+    // each step whole: run before it is listed, and both after the dist directory is made
+    const list_step = "      - name: list the tests that load libkomira\n" ++ PRESENT_GATE ++ "\n" ++ list;
+    const run_step = "      - name: the tests that load libkomira on the macOS workers\n" ++ PRESENT_GATE ++ "\n" ++ BUCK2_FARM ++ "\n        with:\n" ++ run ++ ASSERT ++ "\n";
+    try expectRefusedPypi(ar, try inJob(ar, text, job, list_step ++ run_step, run_step ++ list_step), "runs the tests that load libkomira before it listed them");
+    const keep = "      - name: keep the dist directory\n";
+    try expectRefusedPypi(ar, try inJob(ar, try inJob(ar, text, job, list_step ++ run_step, ""), job, keep, list_step ++ run_step ++ keep), "makes the dist directory before the tests that load libkomira passed");
 }
 
 /// Fails unless the lines of the job release-macos in `text` are refused by checkAnalysisStep with `want`.

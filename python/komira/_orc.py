@@ -29,7 +29,7 @@ def read_orc(
 ) -> DataFrame:
     """A frame of the local ORC file at `path`. Its columns and their types
     are read from the footer now, so a missing, empty or non-ORC file raises
-    `BindError` here, and a glob, a Hive ACID file, a file of no column or of
+    `KomiraError` (step "bind") here, and a glob, a Hive ACID file, a file of no column or of
     two columns alike and a file with a column komira does not read (a
     timestamp, decimal, binary or nested column) raise `UnsupportedOperation`,
     each with the engine's message naming the file; the rows are read when

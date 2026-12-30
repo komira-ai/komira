@@ -44,9 +44,9 @@ _WRITE = read_config("komira_sql_conformance", "write", "false") == "true"
     ),
     outputs = ["answer.tsv"],
     # pipeline_exec's test_sink_float_agg_duckdb reads the answers of the
-    # agg_float_ungrouped corpus; sdk_exec's test_run_sql_topn those of the
+    # agg_float_ungrouped corpus; sql_shell's test_run_sql_topn those of the
     # order_by_limit corpus.
-    visibility = ["//src/tests/...", "//src/pipeline_exec/...", "//src/sdk_exec/..."],
+    visibility = ["//src/tests/...", "//src/pipeline_exec/...", "//src/sql_shell/..."],
 ) for case in _CASES]
 
 # Each corpus's answers as one directory, <case>.tsv each: what
@@ -62,20 +62,20 @@ _WRITE = read_config("komira_sql_conformance", "write", "false") == "true"
 ) for corpus in _CORPORA]
 
 # The SELECT of each order_by_limit case as `:order_by_limit_sql/<case>`, for
-# sdk_exec's test_run_sql_topn (which runs the text through komira beside the
+# sql_shell's test_run_sql_topn (which runs the text through komira beside the
 # answer).
 [export_file(
     name = "order_by_limit_sql/" + c[len("order_by_limit/"):],
     src = "cases/" + c + ".sql",
-    visibility = ["//src/sdk_exec/..."],
+    visibility = ["//src/sql_shell/..."],
 ) for c in _CASES if c.split("/")[0] == "order_by_limit"]
 
 # The SELECT of each make_date, last_day and make_timestamp scalar_fn case as
-# `:scalar_fn_sql/<case>`, for sdk_exec's test_run_sql_make_date.
+# `:scalar_fn_sql/<case>`, for sql_shell's test_run_sql_make_date.
 [export_file(
     name = "scalar_fn_sql/" + c[len("scalar_fn/"):],
     src = "cases/" + c + ".sql",
-    visibility = ["//src/sdk_exec/..."],
+    visibility = ["//src/sql_shell/..."],
 ) for c in _CASES if c.split("/")[0] == "scalar_fn" and c.split("/")[1].startswith(("make_date", "last_day", "make_timestamp"))]
 
 # `:<corpus>` builds every case of a corpus, `:corpus` every case. A
@@ -153,11 +153,9 @@ filegroup(
     "sql/compare.sql",
 ]]
 
-# Which scalar functions run, and which only bind (README.md, "Function coverage"). The
-# test runs every scalar_fn case through run_sql over the corpus's tables T
-# and E (scalar_fn_t, written as Parquet by the pinned DuckDB from
-# tables.sql) and holds the result of each function row of
-# src/sql/sql_fn_table.mojo to the committed function_coverage.tsv.
+# The corpus's tables T and E of scalar_fn as Parquet, written by the pinned
+# DuckDB from tables.sql: what the function coverage tests below run the
+# scalar_fn cases over.
 sql_oracle(
     name = "scalar_fn_t",
     srcs = [
@@ -168,83 +166,176 @@ sql_oracle(
         "scalar_fn_t.parquet",
         "scalar_fn_e.parquet",
     ],
-    visibility = ["//src/tests/...", "//src/sdk_exec/..."],
+    visibility = [
+        "//src/sdk_exec/...",
+        "//src/sql_shell/...",
+        "//src/tests/...",
+    ],
 )
 
-_COVERAGE_DATA = {
+# Which scalar functions run, and which only bind (README.md, "Function
+# coverage"). Two libraries, neither of which compiles the engine:
+#
+#   :komira_sql_conformance      neither the engine nor libkomira: the table's
+#                                text from the outcomes it is given
+#                                (function_coverage.mojo), and its tests.
+#   :function_coverage_linked    the published libkomira, loaded when the test
+#                                runs: every scalar_fn case and every probe is
+#                                bound in the test's process and its plan bytes
+#                                run through the library (komira_sql_door).
+#                                The test links no executor
+#                                (//tools/build/selftest/graph:libkomira_engine_free).
+#
+# The cases the plan codec refuses cannot reach libkomira, and are chosen by
+# the codec, not by hand. :function_coverage_linked binds, encodes and decodes
+# every case in its own process (plan_wire, the codec, not the engine) and
+# holds the cases the codec refuses, each with its token, to
+# codec_refused.tsv; it credits each line's outcome to the table, and fails,
+# naming the case, on a case the codec refuses that the file does not list and
+# on a listed case the codec carries. src/sdk_exec/tests/test_run_plan.mojo,
+# which compiles the engine already, runs each listed case through run_sql and
+# holds its outcome to the line (:codec_refused.tsv, :cases_tree,
+# :scalar_fn_t). The cases codec_refused.tsv lists, by its token, with why
+# each cannot travel on the wire (a change to the file changes this list in
+# the same commit):
+#
+#   last_day_of_make_date      PLAN_WIRE_TOO_DEEP: last_day(make_date(yr, mo, 1))
+#                              is a tree of desugared expressions whose
+#                              records nest deeper than the decoder's bound
+#                              of 64 levels, past which its recursion would
+#                              exhaust the stack (plan_wire_admit.mojo).
+#   make_date_null_argument    PLAN_WIRE_INCOMPARABLE_LITERAL: make_date with
+#                              a NULL argument is arithmetic over the literal
+#                              NULL, which the engine's scalar-arithmetic
+#                              kernel would read as 0, so the decoder refuses
+#                              that literal by design
+#                              (src/batch_eval/literal_arm_domain.mojo).
+#
+# The welded tests (each file's header says what each case holds):
+#   :komira_sql_conformance
+#     test_coverage_text         the libm fold, the changed lines, the row
+#                                reader, the called names, the codec list and
+#                                its checks, and the table from given outcomes
+#   :function_coverage_linked
+#     test_function_coverage     the measured table is the committed
+#                                function_coverage.tsv; the cases the codec
+#                                refuses are the listed ones; a codec refusal
+#                                the list lacks and a listed case the codec
+#                                carries each fail by name; every case the
+#                                codec carries ends as a difference over the
+#                                wrong-row stand-in
+# What src/sdk_exec/tests/test_run_plan.mojo reads to run the cases of
+# codec_refused.tsv through run_sql: the list, and every scalar_fn case as
+# `<case>.sql` and its answer as `<case>.tsv`, so a line added to the list
+# needs no change there. The corpus's tables are :scalar_fn_t.
+export_file(
+    name = "codec_refused.tsv",
+    visibility = ["//src/sdk_exec/..."],
+)
+
+filegroup(
+    name = "scalar_fn_cases",
+    srcs = {
+        c[len("scalar_fn/"):] + ext: "cases/" + c + ext
+        for c in _CASES
+        if c.split("/")[0] == "scalar_fn"
+        for ext in [".sql", ".tsv"]
+    },
+    visibility = ["//src/sdk_exec/..."],
+)
+
+_CASE_DATA = {
     "scalar_fn_t.parquet": ":scalar_fn_t[scalar_fn_t.parquet]",
     "scalar_fn_e.parquet": ":scalar_fn_t[scalar_fn_e.parquet]",
-    "sql_fn_table.mojo": "//src/sql:sql_fn_table_source",
-    "function_coverage.tsv": "function_coverage.tsv",
 }
 
-_COVERAGE_DATA.update({
+_CASE_DATA.update({
     "sql/" + c[len("scalar_fn/"):] + ".sql": "cases/" + c + ".sql"
     for c in _CASES
     if c.split("/")[0] == "scalar_fn"
 })
 
-_COVERAGE_DATA.update({
+_CASE_DATA.update({
     "duckdb/" + c[len("scalar_fn/"):] + ".tsv": "cases/" + c + ".tsv"
     for c in _CASES
     if c.split("/")[0] == "scalar_fn"
+})
+
+_COVERAGE_DATA = dict(_CASE_DATA)
+
+_COVERAGE_DATA.update({
+    "codec_refused.tsv": "codec_refused.tsv",
+    "function_coverage.tsv": "function_coverage.tsv",
+    "sql_fn_table.mojo": "//src/sql:sql_fn_table_source",
+    "standin/wrong_row.lib": "//src/tests/helpers/komira_so_door:standin_wrong_row",
 })
 
 mojo_library(
     name = "komira_sql_conformance",
     srcs = glob(["*.mojo"]),
     deps = [
-        "//src/agg:agg",
-        "//src/agg_api:agg_api",
+        "//src/arrow:arrow",
+        "//src/arrow_ipc:arrow_ipc",
+        "//src/byte_buffer:byte_buffer",
+        "//src/containers:containers",
+        "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    conda = False,
+    test_srcs = ["tests/test_coverage_text.mojo"],
+    test_data = {
+        "tests/test_coverage_text.mojo": dict(_CASE_DATA.items() + [
+            ("codec_refused.tsv", "codec_refused.tsv"),
+            ("function_coverage.tsv", "function_coverage.tsv"),
+        ]),
+    },
+    visibility = ["PUBLIC"],
+)
+
+mojo_library(
+    name = "function_coverage_linked",
+    srcs = glob(["function_coverage_linked/*.mojo"]),
+    deps = [
+        ":komira_sql_conformance",
         "//src/arrow:arrow",
         "//src/arrow_ipc:arrow_ipc",
         "//src/async_api:async_api",
         "//src/async_rt:async_rt",
         "//src/atomic_alias:atomic_alias",
         "//src/avro:avro",
-        "//src/batch_eval:batch_eval",
         "//src/byte_buffer:byte_buffer",
         "//src/clock:clock",
         "//src/column_kernels:column_kernels",
         "//src/compression:compression",
         "//src/containers:containers",
         "//src/counters:counters",
-        "//src/crypto:crypto",
         "//src/csv:csv",
+        "//src/decimal_literal:decimal_literal",
         "//src/dynamic_filter:dynamic_filter",
         "//src/encoding:encoding",
-        "//src/engine_runtime:engine_runtime",
-        "//src/exec_types:exec_types",
-        "//src/expr:expr",
+        "//src/file_binding:file_binding",
         "//src/fork_join:fork_join",
         "//src/fs:fs",
         "//src/hashing:hashing",
         "//src/host_probe:host_probe",
         "//src/host_profile:host_profile",
+        "//src/iceberg_scan:iceberg_scan",
         "//src/join_assembly:join_assembly",
         "//src/json:json",
         "//src/json_index:json_index",
         "//src/jsonl:jsonl",
-        "//src/kernels:kernels",
         "//src/libc:libc",
         "//src/log:log",
         "//src/lowering:lowering",
         "//src/lz4:lz4",
         "//src/metrics:metrics",
-        "//src/morsel:morsel",
         "//src/name_registry:name_registry",
-        "//src/objectstore:objectstore",
-        "//src/op_agg_state:op_agg_state",
-        "//src/op_sources:op_sources",
-        "//src/operator_api:operator_api",
-        "//src/optimizer:optimizer",
+        "//src/orc:orc",
         "//src/parquet:parquet",
         "//src/parquet_api:parquet_api",
         "//src/parquet_codec:parquet_codec",
         "//src/parquet_footers:parquet_footers",
-        "//src/parquet_scan:parquet_scan",
         "//src/physical_plan:physical_plan",
-        "//src/pipeline_exec:pipeline_exec",
         "//src/plan_expr:plan_expr",
         "//src/plan_ir:plan_ir",
         "//src/plan_proto:plan_proto",
@@ -252,26 +343,24 @@ mojo_library(
         "//src/plan_wire:plan_wire",
         "//src/proto_codec:proto_codec",
         "//src/protobuf:protobuf",
+        "//src/retry:retry",
         "//src/row_format:row_format",
         "//src/scalar_arithmetic:scalar_arithmetic",
-        "//src/scan_planning:scan_planning",
         "//src/scan_source:scan_source",
-        "//src/sdk:sdk",
-        "//src/sdk_exec:sdk_exec",
-        "//src/secret_registry:secret_registry",
-        "//src/secret_store:secret_store",
-        "//src/shuffle:shuffle",
         "//src/simd_ops:simd_ops",
         "//src/spsc_ring:spsc_ring",
         "//src/sql:sql",
         "//src/sync:sync",
         "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
+        "//src/tests/helpers/komira_so_door:komira_so_door",
+        "//src/tests/helpers/komira_so_door:komira_sql_door",
         "//src/trace:trace",
         "//src/udf:udf",
         "//src/zlib:zlib",
         "//tools/build/mojo/runtime_paths:runtime_paths",
     ],
     conda = False,
+    lib_dirs = ["//src/so:libkomira[mojo_host_dist]"],
     test_srcs = ["tests/test_function_coverage.mojo"],
     test_data = {"tests/test_function_coverage.mojo": _COVERAGE_DATA},
     visibility = ["PUBLIC"],

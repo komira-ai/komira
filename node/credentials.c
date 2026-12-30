@@ -1,5 +1,5 @@
 // The credential calls of the Node addon (komira_addon.c): sealCredential,
-// addSqlBinding and bindSource. A credential's values are copied out of JavaScript when
+// and bindSource. A credential's values are copied out of JavaScript when
 // the call is made and zeroed through g_wipe once the library has its own
 // copy, or when the call never runs; no message quotes one.
 #include "komira_addon.h"
@@ -93,7 +93,7 @@ static int get_credential(napi_env env, napi_value cred, Job *j) {
   return 1;
 }
 
-// Queues the call `op`, OP_BIND or OP_BIND_SOURCE, of the arguments (session,
+// Queues the call `op`, OP_BIND_SOURCE, of the arguments (session,
 // name, source, credential) on the session `s`.
 static napi_value enqueue_bind(napi_env env, napi_value *argv, Session *s, Op op) {
   bool is_ta = false;
@@ -124,23 +124,12 @@ static napi_value enqueue_bind(napi_env env, napi_value *argv, Session *s, Op op
   return enqueue(env, argv[0], s, j);
 }
 
-napi_value js_add_sql_binding(napi_env env, napi_callback_info info) {
-  napi_value argv[4];
-  if (!get_args(env, info, 4, argv) || !require_loaded(env)) return NULL;
-  Session *s = get_session(env, argv[0]);
-  if (s == NULL) return NULL;
-  if (g_api.add_sql_binding == NULL) {
-    char msg[4096 + 160];  // the library's path and the versions
-    snprintf(msg, sizeof msg, "komira_add_sql_binding needs libkomira ABI version %d.10; the library at %s is %d.%d",
-             ABI_MAJOR, g_api.path, (int)(g_api.version / 1000), (int)(g_api.version % 1000));
-    return fail(env, "KOMIRA_ABI_TOO_OLD", msg);
-  }
-  return enqueue_bind(env, argv, s, OP_BIND);
-}
-
-// bindSource(session, name, source, credential): addSqlBinding, then
-// komira_bound_source of the name, as one queued call, so no other call of
-// the session comes between them.
+// bindSource(session, name, source, credential): seals the credential and
+// binds the source (komira_bind_source), then reads komira_bound_source of
+// the name, as one queued call, so no other call of the session comes between
+// them. A library that has komira_bound_source (1.15) has komira_bind_source
+// (1.14) and the credential calls (1.10), or load refused it, so one check
+// refuses an older library before anything is sealed or bound.
 napi_value js_bind_source(napi_env env, napi_callback_info info) {
   napi_value argv[4];
   if (!get_args(env, info, 4, argv) || !require_loaded(env)) return NULL;
@@ -151,7 +140,7 @@ napi_value js_bind_source(napi_env env, napi_callback_info info) {
 }
 
 // sealCredential(session, credential): komira_credential_add, _set for each
-// field and _seal in the session scope, as addSqlBinding seals one, with no
+// field and _seal in the session scope, as bindSource seals one, with no
 // source bound after it.
 napi_value js_seal_credential(napi_env env, napi_callback_info info) {
   napi_value argv[2];

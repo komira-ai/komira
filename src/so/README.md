@@ -27,6 +27,8 @@ does, and a plan that `komira_plan_stream` runs reads such a table through a
 scan that names it. `komira_bound_source` answers the `WireParquetSource` of
 such a table, the scan source a plan names it by, so a frontend builds the plan
 from the keys and schema the session read and no credential is in its bytes.
+`komira_udf_runtime_set` gives the session the UDF runtime library that the
+UDFs of a plan run on.
 
 - `abi/komira.tsv`: the golden of the C ABI; `komira.h` is made from it.
 - `status.mojo`: the seven status codes, `KOMIRA_MAX_INPUT_BYTES`, the Hive modes of `komira_parquet_source`, the credential
@@ -56,6 +58,12 @@ from the keys and schema the session read and no credential is in its bytes.
 - `gcs_access.mojo`: `GcsAccess`, how a GCS bucket is reached (the endpoint's
   host and port and the access token), and the GCS backend a `StoreFs` builds
   on its first read (`LazyGcsBackend`; `kernel_gcs_backend` in production).
+- `udf_runtime.mojo`: what `komira_udf_runtime_set` does on values
+  (`set_udf_runtime`: a library, a code root, a deadline and the options text
+  in; the runtime opened and held by the `Session`, or a raise with the named
+  refusal), `bind_udfs`, the admission of a plan's UDF list on it, and
+  `udf_failure_reason`, which drops the worker runtime's `[Processor] `
+  wrapper from a UDF failure so the door's reason starts with its code.
 - `_c_abi.mojo`: the exports. It is the only file here that holds pointers, it
   is not part of the Mojo package (it is the source of the `libkomira`
   target), and its header says who owns and frees each pointer.
@@ -134,6 +142,10 @@ int32_t  komira_sql_stream(void *ctx, const char *sql,
                            struct ArrowArrayStream *out);
 int32_t  komira_sql_stream_run(void *ctx, const char *sql, void *run,
                                struct ArrowArrayStream *out);
+int32_t  komira_udf_runtime_set(void *ctx, const char *library,
+                                const char *code_root,
+                                int64_t batch_deadline_ms,
+                                const uint8_t *options, uint64_t options_len);
 ```
 
 **Status codes.** Every fallible call returns one: `KOMIRA_OK` (0),
@@ -183,12 +195,15 @@ assert_true(KOMIRA_ERR_ENGINE < KOMIRA_OK)
 Adding a symbol raises the minor version; changing or removing one raises the
 major version and resets the minor to 0. The minor version stays below 1000.
 
+A test that loads the library holds it to the exact version: a change that raises it also raises
+`KOMIRA_ABI` in `src/tests/helpers/komira_so_door/so_door.mojo`.
+
 ```mojo
 from so import ABI_MAJOR, ABI_MINOR, abi_version
 from std.testing import assert_equal
 
 assert_equal(abi_version(), ABI_MAJOR * 1000 + ABI_MINOR)
-assert_equal(abi_version(), Int32(1017))
+assert_equal(abi_version(), Int32(1018))
 ```
 
 **The handle.** `komira_ctx_new` returns a context the caller owns until it
@@ -316,9 +331,9 @@ supported: ` is `SQL_NOT_SUPPORTED`; any other reason that starts with an
 upper-case word of two or more underscore-joined parts and `: `
 (`LOWERING_WINDOW_UNSERVED: ...`) has that word; every other reason has no code.
 For a `komira_sql_stream` or `komira_plan_stream` refusal the reason is the
-text after `<step>: `, so an envelope with UDFs has the code
-`PLAN_WIRE_UDFS_DROPPED` and a write to an `s3://` destination has
-`STORAGE_URL_REFUSED` (step `bind`).
+text after `<step>: `, so an envelope whose UDFs the session has no runtime for
+has the code `OPTIMIZED_ENV_RUNTIME_MISSING` (step `bind`) and a write to an
+`s3://` destination has `STORAGE_URL_REFUSED` (step `bind`).
 A `KOMIRA_ERR_ENGINE` of `komira_orc_binding` has `KOMIRA_STEP_BIND` too.
 
 **Sources and render.** Each call below takes the context first and returns a
@@ -352,7 +367,7 @@ a URL of those schemes is refused saying that ORC objects are not read from an o
 | `komira_csv_binding(ctx, path, delimiter, has_header, all_varchar, out_buf, out_cap, out_len)` | the whole `WireScanBinding` of a CSV file, schema inferred from a bounded prefix of an uncompressed file (a compressed file is read whole). `has_header` and `all_varchar` are `int32_t`; any non-zero value is true | as `komira_parquet_schema` (a URL: `STORAGE_URL_REFUSED`) |
 | `komira_json_binding(ctx, path, out_buf, out_cap, out_len)` | the same for a JSON file, JSON Lines or one array of records (then the binding's `format` param is `"array"`); the schema comes from the leading records | as `komira_parquet_schema` |
 | `komira_arrow_binding(ctx, path, out_buf, out_cap, out_len)` | the same for an Arrow IPC file (the File format, `ARROW1` at both ends, as `pyarrow.feather` and `polars.write_ipc` write it); the schema is the footer's, at exact types (unit, width, timezone), and the binding's codec spelling is the body codec of the first record batch (uncompressed, `lz4_frame` or `zstd`; uncompressed for a file of no record batch). Only the head, the footer and that batch's metadata are read | as `komira_parquet_schema` (a URL: `STORAGE_URL_REFUSED`); a file that is not an Arrow IPC File (an Arrow IPC stream, a Parquet file, a truncated file) is -3, `arrow ipc: '<path>' is not an Arrow IPC file (it does not start and end with ARROW1); an Arrow IPC stream is not read`, a missing file `arrow ipc: '<path>' cannot be opened: <reason>`, and a column a scan does not read (decimal, nested, view, union, duration, interval, null, float16, a dictionary of anything but utf8 or with 8- or 16-bit indices) `arrow ipc: '<path>' has column '<name>' of type <type>, which komira does not read` |
-| `komira_orc_binding(ctx, path, out_buf, out_cap, out_len)` | the same for an ORC file: the binding of the source SQL's `read_orc('path')` scans (`sql.sql_tvf_bind.orc_file_source`), its schema the footer's (the file's columns in file order, each nullable), of any codec (none, zlib, snappy, lzo, lz4, zstd). Only the tail is read: no stripe, no row | as `komira_parquet_schema` (a URL: `STORAGE_URL_REFUSED`); every refusal names the path: a missing, empty or non-ORC file is -3, `SQL bind error: read_orc('<path>') cannot read the file's footer: <reason>` (code `SQL_BIND_ERROR`), and a glob, a Hive ACID file, a file of no column or of two columns alike up to case, and a column of a type the scan does not read (anything but BOOLEAN, TINYINT, SMALLINT, INTEGER, BIGINT, FLOAT, DOUBLE, VARCHAR and DATE) are -3, `SQL not supported: read_orc('<path>') ...` (code `SQL_NOT_SUPPORTED`) |
+| `komira_orc_binding(ctx, path, out_buf, out_cap, out_len)` | the same for an ORC file: the binding of the source SQL's `read_orc('path')` scans (`file_binding.file_sources.orc_file_source`), its schema the footer's (the file's columns in file order, each nullable), of any codec (none, zlib, snappy, lzo, lz4, zstd). Only the tail is read: no stripe, no row | as `komira_parquet_schema` (a URL: `STORAGE_URL_REFUSED`); every refusal names the path: a missing, empty or non-ORC file is -3, `SQL bind error: read_orc('<path>') cannot read the file's footer: <reason>` (code `SQL_BIND_ERROR`), and a glob, a Hive ACID file, a file of no column or of two columns alike up to case, and a column of a type the scan does not read (anything but BOOLEAN, TINYINT, SMALLINT, INTEGER, BIGINT, FLOAT, DOUBLE, VARCHAR and DATE) are -3, `SQL not supported: read_orc('<path>') ...` (code `SQL_NOT_SUPPORTED`) |
 | `komira_register_csv(ctx, name, path, delimiter, has_header, all_varchar)` | infers the schema of the CSV file at `path` now (a bounded prefix of an uncompressed file; a compressed file is read whole) and binds the file into the engine's catalog as the table `name` (found without regard to case). The table is the scan `read_csv` builds for the same file and dialect: `delimiter` and `has_header` are what the file is read with, `all_varchar` makes every column a string; `has_header` and `all_varchar` are `int32_t`, any non-zero value is true. Every later query reads the file at the schema inferred here. With `has_header` 0 every line is a row and the columns are named `column0`, `column1`, ... as DuckDB names them (padded to the digits of the last index: `column00` .. `column10` for eleven columns) | NULL `name` or `path`: -2. A URL: -3, `STORAGE_URL_REFUSED`, before the name is checked. A file that cannot be read or has no column: -3. An empty name: -3, `TABLE_NAME_EMPTY: a table name must not be empty`. A name the session already holds, of any kind and in any case: -3, `TABLE_ALREADY_REGISTERED: the session already has a table named '<name>'`. Nothing is registered on a refusal |
 | `komira_register_json(ctx, name, path)` | the same for a JSON file (JSON Lines or an array of records), or every file the glob pattern `path` matches, each file JSON Lines or an array on its own; the table is the scan `read_json` builds, its schema from the leading records of each file, the keys of all of them (and a STRUCT key's fields) united | as `komira_register_csv`; a pattern that matches no file: -3, `JSON_GLOB_NO_MATCH`; a key or `key.field` two files type apart: -3, `JSON_FILES_SCHEMA_MISMATCH` |
 | `komira_csv_binding_with_skip(ctx, path, delimiter, has_header, all_varchar, skip, out_buf, out_cap, out_len)` (1.17) | `komira_csv_binding` for a file whose first `skip` lines are not data: they are skipped before the header (or before the first record with `has_header` 0), as SQL's `read_csv(..., skip = n)` does, and a non-zero `skip` is a param of the binding and part of its identity. `skip` is an `int64_t`; 0 answers the bytes of `komira_csv_binding` | as `komira_csv_binding`. A negative `skip`: -3, `CSV_SKIP_NEGATIVE: skip=<n> is negative; skip is the number of lines to skip at the start of the file and must be 0 or more`, step `bind`. A `skip` that leaves no line of the file: -3, `CSV_SKIP_PAST_END: skip=<n> skips every line of the file, which has <m> lines; no header or record is left to read` |
@@ -532,14 +547,27 @@ the plan needs no table registered on the session.
   cancelled rolls back and leaves the file as it was, or absent when the write
   created it. The engine's whole answer is in memory before the first row is
   written, as for a file write.
+  A target of kind Postgres (host, port, database, schema, table, the TLS mode
+  `verify-full` or `require`, and `access.credential`, the name of a `Password`
+  credential sealed on the session) is written the same way over one
+  connection: `BEGIN`, the table created or checked, the rows sent as a binary
+  `COPY`, `COMMIT`. The plan holds the credential's name, never the user or the
+  password. A refused write (`DATABASE_CONSTRAINT_VIOLATED`,
+  `DATABASE_CAST_FAILED`, `DATABASE_COLUMN_MISMATCH`, `DATABASE_TABLE_EXISTS`,
+  `DATABASE_PRIVILEGE_DENIED`, ...) or a cancelled one is rolled back; a
+  connection lost after `COMMIT` was sent is `DATABASE_COMMIT_UNKNOWN`, and the
+  write is not retried.
 - Refusals: NULL `ctx` is -1; a NULL `plan` or `out` is -2; a `plan_len` above
   `KOMIRA_MAX_INPUT_BYTES` is -5 before any byte of `plan` is read (exactly
   64 MiB is read, and the decoder then refuses what is above its own 16 MiB
   bound); every other refusal is -3, with the last error `<step>: <reason>`:
   `decode` for bytes that are not a plan this build runs (SQL text among them,
-  a version it does not speak, an envelope that carries UDFs,
-  `PLAN_WIRE_UDFS_DROPPED`, and a scan naming a source the session does not
-  bind, `BIND_NAME_UNBOUND`), then `bind` (a credential a bound table names
+  a version it does not speak, and a scan naming a source the session does
+  not bind, `BIND_NAME_UNBOUND`), then `bind` (the envelope's UDFs admitted on
+  the session's UDF runtime, see `komira_udf_runtime_set`:
+  `OPTIMIZED_ENV_RUNTIME_MISSING` when the session has none,
+  `OPTIMIZED_ENV_CODE_MISSING` for a code object the code root lacks, and the
+  other admission refusals of `udf_host`; a credential a bound table names
   that cannot be read, as for `komira_sql_stream`; a write's destination
   refused before the plan runs: a path with `://`, `STORAGE_URL_REFUSED`; CSV
   or JSON with `lz4`, `COPY_COMPRESSION_UNSUPPORTED`), then `optimize`, `lower` or
@@ -964,6 +992,37 @@ assert_equal(
     " gRPC on TLS, with no plaintext route",
 )
 ```
+**A UDF runtime.** `komira_udf_runtime_set(ctx, library, code_root,
+batch_deadline_ms, options, options_len)` (ABI 1.18) gives the session the UDF
+runtime library `library` (a path; komira's Python runtime is
+`libkomira_udf_python.so`), opens it now and keeps it for the session's later
+runs, replacing the one it held. `code_root` is the directory of the code
+objects a plan's UDFs name, one file per hex sha256 digest. `batch_deadline_ms`
+bounds each batch of a UDF call (0 is the engine's default, 600000); a
+negative value is refused. `options` is `options_len` bytes of UTF-8 text,
+one `key=value` option of the runtime per line, passed on unread; empty lines
+are skipped, and `options` may be NULL when `options_len` is 0. The bytes are
+copied before they are read. A run already holding the old runtime keeps it
+until it ends.
+
+`komira_plan_stream` then runs an envelope that carries UDFs: it admits each
+UDF on the runtime at step `bind`, before any row is read, and calls them in
+workers the runtime forks, a batch at a time. A UDF failure in a batch is a -3
+at step `execute` whose reason starts with its code (`UDF_RAISED`, ...; the
+table is in `udf_host`).
+
+Refusals are -1 for a NULL `ctx`, -2 for a NULL `library` or `code_root`, or
+NULL `options` with a non-zero `options_len` (the last error
+`komira_udf_runtime_set: library, code_root or options is NULL`), -5 for an
+`options_len` above `KOMIRA_MAX_INPUT_BYTES` (the last error
+`komira_udf_runtime_set: options_len is above 67108864 bytes`; no byte of
+`options` is read), and -3 at step `bind` for an empty library or code root or a
+negative deadline (`UDF_RUNTIME_CONFIG_INVALID`), options that are not UTF-8,
+and what opening the runtime refuses (`UDF_RUNTIME_OPEN_FAILED`,
+`UDF_RUNTIME_MISSING_SYMBOL`, `UDF_RUNTIME_ABI_MISMATCH`,
+`UDF_RUNTIME_OPTION_INVALID`, `UDF_RUNTIME_INIT_REFUSED`). The session keeps
+the runtime it held on a refusal. On values, the call is `set_udf_runtime` and
+the plan door's admission is `bind_udfs` (`so.udf_runtime`).
 
 ## Building and testing
 
@@ -1032,6 +1091,12 @@ more, one per line in name order:
   case, and taken by the other call) and an empty one word for word, the NULL
   cases, a missing and an empty file and a path that is not UTF-8, and that a
   refused name stays free.
+- `gate_udf_runtime_set` holds the C surface of `komira_udf_runtime_set`: a
+  NULL context is -1, a NULL library or code root (or NULL options with a
+  length) -2, an `options_len` of 64 MiB plus one -5 with the options unread,
+  and a library that is not there, a negative deadline and options that are
+  not UTF-8 are -3 at step `bind`, each with its named last error. That a set
+  runtime runs a plan's UDFs is the welded test `test_plan_result_udfs`.
 
 `exports_exact` makes the names above the whole dynamic symbol table.
 The C owners in the library's closure (async, async_api, compression, crypto,
@@ -1143,7 +1208,7 @@ the extra `$ORIGIN/../../lib` finds the one `lib/` of the variants directory fro
 
 ## The header and the golden
 
-`abi/komira.tsv` is the golden of the ABI: the version (1.17), one row per export
+`abi/komira.tsv` is the golden of the ABI: the version (1.18), one row per export
 with its return type, argument types and the version that added it, and one row
 per status code, limit and credential kind, field and scope (`constant`). `komira_abi_golden` checks it on every
 build against the `@export abi("C")` functions of `_c_abi.mojo` (names, return and
@@ -1335,8 +1400,9 @@ No release-over-release version check and no packaged header yet; the session
 holds an engine, and `komira_sql_stream` runs SQL on it (cancelled and
 watched through a run handle with `komira_sql_stream_run`) and
 `komira_plan_stream` a plan (and `komira_plan_stream_run` under a run handle), and writes it to a file when its envelope carries a
-write target, but no call runs a UDF yet (the plan door refuses an envelope
-with UDFs); no session
+write target; an envelope with UDFs runs when the session holds a UDF runtime
+(`komira_udf_runtime_set`), for the scalar and `map_batches_column` UDFs in a
+projection, and is refused by name when it holds none; no session
 options beyond the worker count and the memory budget (no spill directory); the one language binding is the Node addon ([`node/`](https://github.com/komira-ai/komira/blob/main/node/README.md)).
 The calls that run a query, ported from the earlier SDK, their result as an Arrow
 C stream, and the abort-prone paths the library does not refuse yet are described in

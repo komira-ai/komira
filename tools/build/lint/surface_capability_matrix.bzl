@@ -27,12 +27,13 @@ runs as a build action, or the PythonTestInfo of a `py_test` or
 tool //tools/build/lint/surface_grounding over the grounding files, which
 only an action can read. Between them they find:
 
-- (analysis) a row naming an unknown surface or capability, a pair with two
+- (analysis) a `packages` key that is no surface, a row naming an unknown
+  surface or capability, a pair with two
   rows, a pair with none, a row with an empty field;
 - (analysis) a target outside its surface's own package,
-  `<root>/tests/e2e/<surface>_e2e` of this cell exactly (not a subpackage,
-  not a longer name), or one whose default outputs a target of another
-  package made (an `alias` forwards its actual target's providers, so an
+  `<root>/tests/e2e/<surface>_e2e` of this cell, or the package `packages`
+  gives that surface, exactly (not a subpackage, not a longer name), or one
+  whose default outputs a target of another package made (an `alias` forwards its actual target's providers, so an
   alias in the surface's package standing for a test elsewhere is refused),
   a target that is no test, or a target that already fills another cell of
   the same surface (each filled cell names a test of its own);
@@ -194,6 +195,11 @@ def _surface_capability_matrix_impl(ctx):
     bad = []
     named = []
     surfaces = []
+    for s in sorted(ctx.attrs.packages.keys()):
+        if s not in ctx.attrs.surfaces:
+            bad.append("packages: `{}` is not a surface".format(s))
+        elif not ctx.attrs.packages[s] or ctx.attrs.packages[s].startswith("/") or ctx.attrs.packages[s].endswith("/"):
+            bad.append("packages: the package of {} is `{}`, not a path of this cell".format(s, ctx.attrs.packages[s]))
     for s in ctx.attrs.surfaces:
         if not _isname(s):
             bad.append("surfaces: `{}` is not a name ([a-z][a-z0-9_]*)".format(s))
@@ -254,7 +260,7 @@ def _surface_capability_matrix_impl(ctx):
         if t != "-":
             dep = ctx.attrs.targets[t]
             package = "{}//{}".format(dep.label.cell, dep.label.package)
-            want = root + "/tests/e2e/" + s + "_e2e"
+            want = "{}//{}".format(ctx.label.cell, ctx.attrs.packages[s]) if s in ctx.attrs.packages else root + "/tests/e2e/" + s + "_e2e"
             made, makers = _made_by(dep)
             if package != want:
                 bad.append("{}: {} is in {}, not {}, the surface's own package".format(where, t, package, want))
@@ -355,7 +361,12 @@ _surface_capability_matrix_rule = rule(
         "grounding": attrs.dict(attrs.string(), attrs.list(attrs.string())),
         # (comma-separated identifiers, reason): plan constants that are no capability.
         "not_capabilities": attrs.list(attrs.tuple(attrs.string(), attrs.string()), default = []),
-        # A surface's tests live in <root>/tests/e2e/<surface>_e2e of this cell.
+        # {surface: package path in this cell}: the package whose targets fill
+        # that surface's cells, in place of <root>/tests/e2e/<surface>_e2e.
+        # Every other surface keeps the default.
+        "packages": attrs.dict(attrs.string(), attrs.string(), default = {}),
+        # A surface's tests live in <root>/tests/e2e/<surface>_e2e of this cell,
+        # unless `packages` gives the surface another package.
         "root": attrs.string(default = "src"),
         # (surface, capability, test target or `-`, note).
         "rows": attrs.list(attrs.tuple(attrs.string(), attrs.string(), attrs.string(), attrs.string())),

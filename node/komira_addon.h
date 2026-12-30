@@ -53,10 +53,8 @@ typedef struct {
   int32_t (*last_error)(void *, uint8_t *, uint64_t, uint64_t *);
   int32_t (*last_error_code)(void *, uint8_t *, uint64_t, uint64_t *);  // ABI 1.7; NULL from an older library
   int32_t (*last_error_step)(void *);  // ABI 1.7; NULL from an older library
-  int32_t (*register_parquet)(void *, const char *, const char *);
   int32_t (*parquet_schema)(void *, const char *, uint8_t *, uint64_t, uint64_t *);
   int32_t (*plan_render)(void *, const uint8_t *, uint64_t, uint8_t *, uint64_t, uint64_t *);
-  int32_t (*sql_stream)(void *, const char *, struct ArrowArrayStream *);  // ABI 1.3; NULL from an older library
   int32_t (*csv_binding)(void *, const char *, uint8_t, int32_t, int32_t, uint8_t *, uint64_t, uint64_t *);
   int32_t (*json_binding)(void *, const char *, uint8_t *, uint64_t, uint64_t *);
   int32_t (*plan_stream)(void *, const uint8_t *, uint64_t, struct ArrowArrayStream *);  // ABI 1.8; NULL from an older library
@@ -68,22 +66,18 @@ typedef struct {
   int32_t (*run_cancel)(void *);
   int32_t (*run_progress)(void *, uint64_t *, uint64_t *);
   int32_t (*plan_stream_run)(void *, const uint8_t *, uint64_t, void *, struct ArrowArrayStream *);  // ABI 1.12; NULL from an older library
-  // ABI 1.2, resolved with komira_add_sql_binding, the one call they serve:
-  // required from 1.10, and NULL from an older library.
+  // ABI 1.2: required from 1.10, and NULL from an older library.
   int32_t (*credential_add)(void *, int32_t, const char *, int32_t *);
   int32_t (*credential_set)(void *, int32_t, int32_t, const uint8_t *, uint64_t);
   int32_t (*credential_seal)(void *, int32_t, int32_t);
-  int32_t (*add_sql_binding)(void *, const char *, const uint8_t *, uint64_t, int32_t);  // ABI 1.10; NULL from an older library
+  int32_t (*bind_source)(void *, const char *, const uint8_t *, uint64_t, int32_t);  // ABI 1.14; NULL from an older library
   int32_t (*bound_source)(void *, const char *, uint8_t *, uint64_t, uint64_t *);  // ABI 1.15; NULL from an older library
 } Api;
 
 typedef enum {
-  OP_REGISTER,
   OP_SCHEMA,
   OP_RENDER,
   OP_FREE,
-  OP_SQL,
-  OP_BIND,
   OP_PLAN,
   OP_PLAN_RUN,
   OP_SOURCE,
@@ -131,23 +125,22 @@ typedef struct Waiter {
 typedef struct Job {
   struct Job *next;
   Op op;
-  char *name;  // OP_REGISTER, OP_BIND, OP_BIND_SOURCE
-  char *path;  // OP_REGISTER, OP_SCHEMA, OP_SOURCE, OP_CSV, OP_JSON
-  // OP_RENDER, OP_PLAN, OP_PLAN_RUN, OP_BIND and OP_BIND_SOURCE (the
+  char *name;  // OP_BIND_SOURCE
+  char *path;  // OP_SCHEMA, OP_SOURCE, OP_CSV, OP_JSON
+  // OP_RENDER, OP_PLAN, OP_PLAN_RUN and OP_BIND_SOURCE (the
   // source): a copy of the caller's bytes, never NULL.
   uint8_t *plan;
   uint64_t plan_len;
-  char *sql;  // OP_SQL
   int32_t hive;  // OP_SOURCE: the KOMIRA_HIVE_* mode
   uint8_t delimiter;  // OP_CSV
   int32_t has_header, all_varchar;  // OP_CSV
   RunWatch *watch;  // OP_PLAN_RUN
-  // OP_BIND, OP_BIND_SOURCE, OP_SEAL: the credential to seal (first), when `cred_name` is not NULL.
+  // OP_BIND_SOURCE, OP_SEAL: the credential to seal (first), when `cred_name` is not NULL.
   char *cred_name;
   int32_t cred_kind;
   CredField *fields;
   uint32_t nfields;
-  const char *failed;  // OP_BIND, OP_BIND_SOURCE, OP_SEAL: the call that failed, when `status` is not zero
+  const char *failed;  // OP_BIND_SOURCE, OP_SEAL: the call that failed, when `status` is not zero
   // The outcome. `code` set: the addon failed (no status), with `message`.
   // Otherwise `status` is the library's; when it is not zero, `last` is the
   // last error's text, `last_code` its named code and `last_step` its step.
@@ -157,7 +150,7 @@ typedef struct Job {
   char *last;
   char *last_code;
   int32_t last_step;
-  // OP_SQL, OP_PLAN, OP_PLAN_RUN: the drained stream until it is handed to JavaScript, or, when
+  // OP_PLAN, OP_PLAN_RUN: the drained stream until it is handed to JavaScript, or, when
   // `drain_failed`, why it could not be drained.
   ArrowResult *result;
   bool drain_failed;
@@ -229,10 +222,8 @@ napi_value js_plan_stream_run(napi_env env, napi_callback_info info);
 // ---- sources.c --------------------------------------------------------------
 
 int get_int32(napi_env env, napi_value v, const char *what, int32_t *out);
-napi_value js_register_parquet(napi_env env, napi_callback_info info);
 napi_value js_parquet_schema(napi_env env, napi_callback_info info);
 napi_value js_plan_render(napi_env env, napi_callback_info info);
-napi_value js_sql(napi_env env, napi_callback_info info);
 napi_value js_parquet_source(napi_env env, napi_callback_info info);
 napi_value js_csv_binding(napi_env env, napi_callback_info info);
 napi_value js_json_binding(napi_env env, napi_callback_info info);
@@ -240,7 +231,6 @@ napi_value js_json_binding(napi_env env, napi_callback_info info);
 // ---- credentials.c ----------------------------------------------------------
 
 void wipe_fields(Job *j);
-napi_value js_add_sql_binding(napi_env env, napi_callback_info info);
 napi_value js_bind_source(napi_env env, napi_callback_info info);
 napi_value js_seal_credential(napi_env env, napi_callback_info info);
 

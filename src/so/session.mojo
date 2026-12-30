@@ -8,6 +8,7 @@ from db_source_sqlite.sqlite_scan_kind import (
     sqlite_table_resolver,
 )
 from sdk_exec.engine_context import EngineContext
+from sdk_exec.engine_database import EngineDatabaseRuntime
 from sdk_exec.engine_options import EngineOptions
 from sdk_exec.engine_sql import (
     STEP_BIND,
@@ -16,6 +17,10 @@ from sdk_exec.engine_sql import (
     STEP_OPTIMIZE,
     STEP_PARSE,
 )
+
+from std.memory import ArcPointer
+
+from udf_host.runtime import UdfRuntime
 
 from .bound_store import BoundStores
 from .credentials import SessionCredentials
@@ -128,6 +133,10 @@ struct Session(Movable):
     """The credentials defined on this session (`komira_credential_add`,
     `_set`, `_seal`), by name; their values are wiped when the session is
     dropped."""
+    var udf_runtime: Optional[ArcPointer[UdfRuntime]]
+    """The UDF runtime a plan's UDFs run on (`komira_udf_runtime_set`); none
+    until one is set. Shut down when the last run holding it ends after the
+    session is dropped."""
     var bound_stores: BoundStores
     """The object store each table bound to an `s3://`, `az://` or `gs://`
     location reads (`add_sql_binding`): the bucket, the credential's name and
@@ -150,15 +159,23 @@ struct Session(Movable):
         var logins = SessionLogins(credentials)
         self.engine = EngineContext(options)
         # A Postgres scan reads its splits on at most as many connections as
-        # the engine has workers (and never more than the kind's cap of 8).
-        # A MySQL scan is one split on one connection.
+        # the engine has workers (and never more than the kind's cap of 8),
+        # on the reactor of the engine's database runtime, which the engine
+        # passes to each call.
+        # A MySQL scan is one split on one connection, on the same reactor.
         var workers = self.engine.host_profile.thread_count
         self.engine.register_scan_kind(mysql_query_resolver(logins.copy()))
         self.engine.register_scan_kind(mysql_table_resolver(logins.copy()))
         self.engine.register_scan_kind(
-            postgres_query_resolver(logins.copy(), workers)
+            postgres_query_resolver[SessionLogins, EngineDatabaseRuntime](
+                logins.copy(), workers
+            )
         )
-        self.engine.register_scan_kind(postgres_table_resolver(logins^, workers))
+        self.engine.register_scan_kind(
+            postgres_table_resolver[SessionLogins, EngineDatabaseRuntime](
+                logins^, workers
+            )
+        )
         self.engine.register_scan_kind(
             sqlite_table_resolver(SQLITE_BUSY_TIMEOUT_MS)
         )
@@ -167,6 +184,7 @@ struct Session(Movable):
         )
         self.credentials = credentials^
         self.bound_stores = BoundStores()
+        self.udf_runtime = None
 
     def set_error(mut self, var message: String, step: Int32 = KOMIRA_STEP_NONE):
         """Replace the last error with `message`, at `step`; its code is

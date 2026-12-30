@@ -30,6 +30,7 @@ where pandas gives NaN).
   characters of `to_strip` (komira/_text.py);
 - `cat(others, sep, na_rep)` of Series of the same frame, missing where an
   operand is unless `na_rep` stands in for it;
+- `get(i)` of a Series of lists, as `split` returns, counted from 0;
 - `split(pat)` of a text separator: a list per row, or with
   `expand=True` and `n` the frame of the first `n` pieces and the rest,
   columns "0" to `n` (always `n + 1` of them, missing past a row's last
@@ -44,9 +45,11 @@ the frame is refused at the terminal; assign the computed column first.
 
 `.dt` builds `year`, `quarter`, `month`, `day`, `dayofweek` (Monday is 0),
 `dayofyear` of a timestamp or a date, `hour`, `minute`, `second` and
-`microsecond` (the part of the second, as pandas) of a timestamp only, each int64,
-`floor(freq)` of a timestamp to one fixed unit, and `date`, the day of a
-timestamp as a date32 (a date32 Series is its own `date`).
+`microsecond` (the part of the second, as pandas) of a timestamp only, each int64;
+`day_name()` and `month_name()` of a timestamp or a date, the English name
+('Monday', 'October') as a string; `floor(freq)` of a timestamp to one fixed
+unit; and `date`, the day of a timestamp as a date32 (a date32 Series is its
+own `date`).
 
 `s.dt` of a duration column (`b - a` of two dates or two timestamps) is a
 `TimedeltaMethods`: `days`, the whole days rounded toward minus infinity as
@@ -99,6 +102,13 @@ def is_string(dtype: str) -> bool:
 def is_datetimelike(dtype: str) -> bool:
     """Whether a column of the Arrow type `dtype` has the `.dt` accessor."""
     return dtype == "date32" or dtype.startswith("timestamp")
+
+
+def is_string_list(dtype: str, item: str | None) -> bool:
+    """Whether a column of the Arrow type `dtype` whose list items are of the
+    Arrow type `item` (None when it is no list) has the `.str` accessor: a
+    list of strings, as `str.split` returns."""
+    return dtype == "list" and item is not None and is_string(item)
 
 
 def is_struct(dtype: str) -> bool:
@@ -211,10 +221,20 @@ class _Accessor:
 
 
 class StringMethods(_Accessor):
-    """`s.str` of a string Series."""
+    """`s.str` of a string Series, or of a Series of lists of strings, which
+    only `get` reads."""
 
     __slots__ = ()
     _TABLE = _refusals.STRING
+
+    def _child(self) -> _ops.Node:
+        node = super()._child()
+        if self._series._type == "list":
+            raise UnsupportedOperation(
+                "this Series holds lists of strings, and of the .str methods only str.get(i) reads a list: "
+                "take one piece with str.get(i), or work on the strings before str.split"
+            )
+        return node
 
     def lower(self) -> Series:
         """Each string in lower case (Unicode-aware)."""
@@ -526,6 +546,24 @@ class StringMethods(_Accessor):
             )
         return self._frame(tuple((str(i), node) for i, node in enumerate(_text.split_pieces(child, pat, n))))
 
+    def get(self, i: int) -> Series:
+        """The item `i` of each list of a Series of lists, counted from 0, or
+        from the end when `i` is negative; a list with no item `i` gives a
+        missing value. A bool for `i` is refused (pandas takes it as 0 or 1). A
+        Series of strings is refused, since pandas gives the `i`-th character
+        there."""
+        verb = "str.get"
+        _check_int(i, "i", f"{verb}()")
+        series = self._series
+        series._check_current()
+        if series._type != "list":
+            raise UnsupportedOperation(
+                f"{verb}() of a string Series is not supported: pandas gives the i-th character and a missing "
+                f"value past the end, and str.slice(i, i + 1) gives '' past the end; {verb}(i) reads the lists "
+                "str.split returns"
+            )
+        return self._derive(_ops.ListGet(series._node, _ops.Lit(i + 1 if i >= 0 else i)))
+
     def partition(self, sep: str = " ", expand: bool = True) -> DataFrame:
         """The frame of the text before the first `sep` in each string, `sep`
         and the text after it (columns "0", "1" and "2"); the string and two
@@ -595,6 +633,14 @@ def _dayofweek(child: _ops.Node) -> _ops.Node:
     return _ops.Arith("sub", _ops.Extract("isodow", child), _ops.Lit(1))
 
 
+def _check_locale(locale: object, verb: str) -> None:
+    if locale is not None:
+        raise UnsupportedOperation(
+            f"{verb}(locale={locale!r}) is not supported: the engine names days and months in English "
+            "only; leave locale out"
+        )
+
+
 class DatetimeMethods(_Accessor):
     """`s.dt` of a timestamp or date32 Series."""
 
@@ -614,6 +660,20 @@ class DatetimeMethods(_Accessor):
     weekday = _part("weekday", _dayofweek)
     dayofyear = _part("dayofyear", _extract("dayofyear"))
     day_of_year = _part("day_of_year", _extract("dayofyear"))
+
+    def day_name(self, locale: str | None = None) -> Series:
+        """The English name of each value's weekday ('Monday' .. 'Sunday'),
+        a string Series; a missing value gives a missing name."""
+        child = self._child()
+        _check_locale(locale, ".dt.day_name")
+        return self._derive(_ops.Extract("dayname", child))
+
+    def month_name(self, locale: str | None = None) -> Series:
+        """The English name of each value's month ('January' .. 'December'),
+        a string Series; a missing value gives a missing name."""
+        child = self._child()
+        _check_locale(locale, ".dt.month_name")
+        return self._derive(_ops.Extract("monthname", child))
 
     @property
     def date(self) -> Series:

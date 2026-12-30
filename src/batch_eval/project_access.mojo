@@ -2,8 +2,9 @@
 # project_access: projection arms that read inside a value
 # =============================================================================
 #
-# Struct fields (by name and by index), map lookups, `json_extract`, and
-# temporal `extract`. Each is one arm of `eval_column._eval_column_expr`.
+# Struct fields (by name and by index), map lookups, list subscripts,
+# `json_extract`, and temporal `extract`. Each is one arm of
+# `eval_column._eval_column_expr`.
 # =============================================================================
 
 from arrow.arrow_types import ArrowType
@@ -13,6 +14,7 @@ from arrow.primitive_array import PrimitiveArray
 from arrow.schema import RecordBatch
 from arrow.string_array import StringArray
 from byte_buffer.heap_region import HeapRegion
+from column_kernels.list_get import list_get_column
 from json_index.json_extract_kernel import extract_column as json_extract_column
 from kernels.temporal_extract import (
     TRUNC_DAY,
@@ -45,9 +47,20 @@ from kernels.temporal_extract import (
     extract_year_date32,
     extract_year_ts,
 )
+from kernels.temporal_epoch import (
+    epoch_ms_date32,
+    epoch_ms_ts,
+    epoch_seconds_date32,
+    epoch_seconds_ts,
+    epoch_us_date32,
+    epoch_us_ts,
+)
 from plan_expr.expr import (
     EXTRACT_DAY,
     EXTRACT_DAYOFWEEK,
+    EXTRACT_EPOCH,
+    EXTRACT_EPOCH_MS,
+    EXTRACT_EPOCH_US,
     EXTRACT_DAYOFYEAR,
     EXTRACT_HOUR,
     EXTRACT_ISODOW,
@@ -72,11 +85,13 @@ from plan_expr.expr import (
     EXTRACT_YEAR,
     EXTRACT_YEARWEEK,
     Expr,
+    _is_name_unit,
     _is_trunc_unit,
 )
 
 from .column_decimal import _expr_name_hint, _resolve_temporal_arrow_type
 from .eval_column import _eval_column_expr
+from .temporal_names import calendar_name_column
 
 
 def _project_struct_field(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegion]:
@@ -130,6 +145,15 @@ def _project_struct_field_idx(expr: Expr, batch: RecordBatch) raises -> Column[H
             + String(n_children) + " children)"
         )
     return parent_col.child_at(field_idx).deep_copy()
+
+
+def _project_list_get(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegion]:
+    """The `EXPR_LIST_GET` arm of `_eval_column_expr`: the 1-based element of
+    each row's list, NULL where the list, the position or the element is NULL
+    or the position is outside the list."""
+    var parent_col = _eval_column_expr(expr.list_get_parent_ref(), batch)
+    var index_col = _eval_column_expr(expr.list_get_index_ref(), batch)
+    return list_get_column(parent_col, index_col)
 
 
 def _project_map_get(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegion]:
@@ -312,7 +336,8 @@ def _project_extract(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegion
     """The `EXPR_EXTRACT` arm of `_eval_column_expr`."""
     # temporal field
     # extraction (year / month / day / hour / minute / second /
-    # quarter) and date_trunc(unit).  Dispatch on (unit, child_arrow_type).
+    # quarter), the calendar names (dayname / monthname) and
+    # date_trunc(unit).  Dispatch on (unit, child_arrow_type).
     var child_col = _eval_column_expr(expr.extract_child_ref(), batch)
     var unit = expr.extract_unit()
     # ⚠ THE TYPE COMES FROM `_resolve_temporal_arrow_type`, NOT FROM
@@ -339,6 +364,12 @@ def _project_extract(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegion
             + String(Int(child_col.arrow_type.type_id))
             + " and the batch schema does not declare it temporal either"
         )
+    # --- epoch counts (kernels/temporal_epoch.mojo) ---
+    if unit == EXTRACT_EPOCH or unit == EXTRACT_EPOCH_MS or unit == EXTRACT_EPOCH_US:
+        return _project_epoch(unit, child_col, src_at)
+    # --- calendar names (STRING out) ---
+    if _is_name_unit(unit):
+        return calendar_name_column(child_col, src_at, unit)
     # --- date_trunc family ---
     if _is_trunc_unit(unit):
         # Map the IR EXTRACT_TRUNC_* tag onto the kernel TRUNC_* tag.
@@ -506,3 +537,24 @@ def _project_extract(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegion
         "PipelineCompiler: EXPR_EXTRACT — unsupported unit on TIMESTAMP_*: "
         + String(Int(unit))
     )
+
+
+def _project_epoch(
+    unit: UInt8, child_col: Column[HeapRegion], src_at: ArrowType
+) raises -> Column[HeapRegion]:
+    """`epoch` (FLOAT64 seconds), `epoch_ms` and `epoch_us` (INT64) of a
+    DATE32 or TIMESTAMP_* column; `src_at` is its resolved temporal type,
+    which tells the kernel the tick unit."""
+    if src_at == ArrowType.DATE32:
+        var days = child_col.as_primitive[DType.int32]()
+        if unit == EXTRACT_EPOCH:
+            return Column.from_primitive[DType.float64](epoch_seconds_date32(days))
+        if unit == EXTRACT_EPOCH_MS:
+            return Column.from_primitive[DType.int64](epoch_ms_date32(days))
+        return Column.from_primitive[DType.int64](epoch_us_date32(days))
+    var ticks = child_col.as_primitive[DType.int64]()
+    if unit == EXTRACT_EPOCH:
+        return Column.from_primitive[DType.float64](epoch_seconds_ts(ticks, src_at))
+    if unit == EXTRACT_EPOCH_MS:
+        return Column.from_primitive[DType.int64](epoch_ms_ts(ticks, src_at))
+    return Column.from_primitive[DType.int64](epoch_us_ts(ticks, src_at))

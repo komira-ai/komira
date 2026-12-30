@@ -13,10 +13,13 @@
 # COMMIT; each connection ends with COM_QUIT.
 
 from std.pathlib import Path
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, Schema
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from db_source import DbLogin, DbLoginSource
 from db_source_mysql import (
     MYSQL_SCAN_BATCH_ROWS,
@@ -159,7 +162,10 @@ struct _Body(FakeMyClient):
             self.pushdown,
         )
         try:
-            var b = resolver.learn_binding(self.params(), String(_CRED))
+            var reactor = _reactor()
+            var b = resolver.learn_binding(
+                self.params(), String(_CRED), reactor
+            )
             self.learned = b.schema.copy()
             self.name = b.name.copy()
             self.credential = b.credential.copy()
@@ -173,9 +179,17 @@ struct _Body(FakeMyClient):
                     predicate^,
                     self.limit,
                 )
-                self.opened = resolver.open_scan(req)
+                self.opened = resolver.open_scan(req, reactor)
         except e:
             self.error = String(e)
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    """A reactor for the calling thread: epoll on Linux, kqueue on macOS."""
+    comptime backend = (
+        BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    )
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
 
 
 def _ok() -> FakeMyAnswer:

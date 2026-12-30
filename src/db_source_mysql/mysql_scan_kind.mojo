@@ -9,15 +9,17 @@
 # holds no connection and no password.
 #
 # Every connection is one `mysql_wire.MysqlConnection` over a TCP stream the
-# resolver connects and drives on a blocking runtime's reactor, parking the
-# calling thread on it at each would-block. The login is asked for first, so a
+# resolver connects and drives on the reactor its caller passes, parking the
+# calling thread on it at each would-block; it starts no runtime of its own
+# (docs/design/work_stealing_runtime.md, "A library never picks or starts a
+# runtime"). The login is asked for first, so a
 # credential with no sealed value is refused before any connection is made;
 # the password is revealed only to `poll_connect`. Right after the login the
 # connection runs `MY_SET_SESSION` (mysql_sql.mojo). A refusal of the wire
 # client is raised as its own message, which holds no password, user name,
 # server text or row.
 #
-#   learn_binding(params, credential)
+#   learn_binding(params, credential, reactor)
 #                          the PROBE (the build step). Validates the params,
 #                          connects with the credential's login and learns the
 #                          columns: a table's from `information_schema` (the
@@ -29,9 +31,9 @@
 #                          that carries the columns and the credential's name.
 #                          The engine's learn pass calls it with the plan
 #                          binding's credential name; `build_binding(params)`
-#                          is the same with no name, which the login source
-#                          refuses.
-#   open_scan(request)     validates the binding's params, connects, and reads
+#                          has neither a name nor a reactor and refuses.
+#   open_scan(request, reactor)
+#                          validates the binding's params, connects, and reads
 #                          inside one transaction: `SET TRANSACTION ISOLATION
 #                          LEVEL REPEATABLE READ`, `START TRANSACTION WITH
 #                          CONSISTENT SNAPSHOT, READ ONLY`, then a table's
@@ -55,7 +57,6 @@ from arrow.record_batch import RecordBatch
 from arrow.schema import Schema
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
-from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.tcp_stream import TcpStream
 from containers.slab import Slab
 from db_source import (
@@ -130,7 +131,6 @@ from db_source_mysql.mysql_values import MysqlRowReader
 comptime MYSQL_SCAN_BATCH_ROWS = 16384
 """The rows of one batch a scan reads."""
 
-comptime _RT = BlockingRuntime[NoopSink]
 comptime _RX = Reactor[NoopSink]
 
 comptime _INNODB = "innodb"
@@ -532,16 +532,40 @@ struct MysqlScanResolver[L: DbLoginSource](ScanMorselResolver, Movable, Deinitab
         return mysql_table_descriptor()
 
     def build_binding(self, params: ScanParams) raises -> ScanBinding:
-        """`learn_binding` with no credential name, which the login source
-        refuses: a MySQL binding is always learned with a login."""
-        return self.learn_binding(params, String(""))
+        """Refuses: a MySQL binding is learned with a credential's login, on
+        the caller's reactor (`learn_binding`), and this call has neither.
+        The params are checked first, then the login source is asked for the
+        login of no name, which it refuses with its own message; nothing
+        connects.
+
+        Raises:
+            DATABASE_LOCATION_REFUSED, DATABASE_PARTITION_UNSUPPORTED: the
+                params (`mysql_binding_from_params`).
+            The login source's refusal of the name "".
+            CREDENTIAL_UNBOUND: a login source that gave a login for no
+                name.
+        """
+        var checked = mysql_binding_from_params(
+            self._kind_id(), params, Schema(), String("")
+        )
+        var target = _Target(self._query, checked.params)
+        _ = self._logins.login(String(""), target.location())
+        raise Error(
+            String("CREDENTIAL_UNBOUND: build ")
+            + target.location()
+            + String(": a MySQL binding is learned with a credential's")
+            + String(" login on the caller's reactor (learn_binding)")
+        )
 
     def learn_binding(
-        self, params: ScanParams, credential: String
+        self,
+        params: ScanParams,
+        credential: String,
+        mut reactor: Reactor[NoopSink],
     ) raises -> ScanBinding:
         """The binding for `params` carrying the columns the server has now
-        and the name `credential`: connect, learn the columns, quit. No
-        transaction is opened and no row is read.
+        and the name `credential`: connect, learn the columns, quit, on the
+        caller's `reactor`. No transaction is opened and no row is read.
 
         Raises:
             DATABASE_LOCATION_REFUSED, DATABASE_PARTITION_UNSUPPORTED: the
@@ -561,8 +585,6 @@ struct MysqlScanResolver[L: DbLoginSource](ScanMorselResolver, Movable, Deinitab
             self._kind_id(), params, Schema(), credential
         )
         var target = _Target(self._query, checked.params)
-        var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
-        ref reactor = rt.reactor()
         var conn = _connect(
             self._logins, reactor, target, credential, self._trust_pem
         )
@@ -575,10 +597,12 @@ struct MysqlScanResolver[L: DbLoginSource](ScanMorselResolver, Movable, Deinitab
             credential,
         )
 
-    def open_scan(self, req: ScanRequest) raises -> ScanOpened:
-        """Read the scan `req.binding` names, in one transaction. A limit of
-        0, the reader's probe of the columns, reads nothing and opens no
-        connection: the binding already holds the columns `learn_binding`
+    def open_scan(
+        self, req: ScanRequest, mut reactor: Reactor[NoopSink]
+    ) raises -> ScanOpened:
+        """Read the scan `req.binding` names, in one transaction, on the
+        caller's `reactor`. A limit of 0, the reader's probe of the columns,
+        reads nothing and opens no connection: the binding already holds the columns `learn_binding`
         learned, and a query is never run for rows it would not return.
 
         Raises:
@@ -604,8 +628,6 @@ struct MysqlScanResolver[L: DbLoginSource](ScanMorselResolver, Movable, Deinitab
         if req.has_limit() and req.limit == Int64(0):
             return ScanOpened(ArcPointer(batches^), ScanParams())
         var target = _Target(self._query, checked.params)
-        var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
-        ref reactor = rt.reactor()
         var conn = _connect(
             self._logins, reactor, target, credential, self._trust_pem
         )

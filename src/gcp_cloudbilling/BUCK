@@ -1,5 +1,4 @@
 load("@komira//tools/build/cloud:gcp.bzl", "mojo_gcp_client")
-load("@komira//tools/build/gen:defs.bzl", "committed_data")
 
 # Cloud Billing Catalog v1: a REST/JSON client generated at build time from
 # the googleapis protos //tools/vendor/googleapis:cloudbilling_v1 extracts
@@ -54,7 +53,7 @@ mojo_gcp_client(
     test_data = {
         # The whole generated package, so the scan covers every file the
         # generator writes with no second list of them to drift.
-        "tests/test_no_env_reads.mojo": committed_data("gcp_cloudbilling"),
+        "tests/test_no_env_reads.mojo": {"gen": ":gcp_cloudbilling_gen"},
     },
     test_srcs = [
         "tests/test_cloudbilling_endpoint.mojo",

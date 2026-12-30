@@ -26,6 +26,7 @@ Run by a build gate and not by the release e2e: the rows whose `run by` is `buil
 Run by nobody:
 
 - [`udf_abi`](../src/udf_abi/README.md)
+- [`udf_host`](../src/udf_host/README.md)
 - [`udf_python`](../src/udf_python/README.md)
 
 ## The READMEs
@@ -81,9 +82,7 @@ Run by nobody:
 | [`bench_corpus`](../src/bench_corpus/README.md) | no | no | mojo_library | yes | build gate |
 | [`bench_data`](../src/bench_data/README.md) | no | no | mojo_library | yes | build gate |
 | [`bench_duckdb`](../src/bench_duckdb/README.md) | no | no | mojo_library | yes | build gate |
-| [`bench_q6_phases`](../src/bench_q6_phases/README.md) | no | no | mojo_library | yes | build gate |
 | [`bench_report`](../src/bench_report/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
-| [`bench_runner`](../src/bench_runner/README.md) | no | no | mojo_library | yes | build gate |
 | [`broker`](../src/broker/README.md) | no | no | mojo_library | yes | build gate |
 | [`broker_compaction`](../src/broker_compaction/README.md) | no | no | mojo_library | yes | build gate |
 | [`broker_coordinator`](../src/broker_coordinator/README.md) | no | no | mojo_library | yes | build gate |
@@ -139,6 +138,7 @@ Run by nobody:
 | [`eval`](../src/eval/README.md) | no | no | mojo_library | yes | build gate |
 | [`exec_types`](../src/exec_types/README.md) | no | no | mojo_library | yes | build gate |
 | [`expr`](../src/expr/README.md) | no | no | mojo_library | yes | build gate |
+| [`file_binding`](../src/file_binding/README.md) | no | no | mojo_library | yes | build gate |
 | [`flight`](../src/flight/README.md) | no | no | mojo_library | yes | build gate |
 | [`flight_server`](../src/flight_server/README.md) | no | no | mojo_library | yes | build gate |
 | [`fork_join`](../src/fork_join/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
@@ -287,6 +287,7 @@ Run by nobody:
 | [`row_format`](../src/row_format/README.md) | no | no | mojo_library | yes | build gate |
 | [`rowcell`](../src/rowcell/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`runtime_paths`](../src/runtime_paths/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
+| [`s3_server`](../src/s3_server/README.md) | no | no | mojo_library | yes | build gate |
 | [`scalar_arithmetic`](../src/scalar_arithmetic/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`scan_planning`](../src/scan_planning/README.md) | no | no | mojo_library | yes | build gate |
 | [`scan_resolver`](../src/scan_resolver/README.md) | no | no | mojo_library | yes | build gate |
@@ -319,6 +320,7 @@ Run by nobody:
 | [`source_url`](../src/source_url/README.md) | no | no | mojo_library | yes | build gate |
 | [`spsc_ring`](../src/spsc_ring/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`sql`](../src/sql/README.md) | no | no | mojo_library | yes | build gate |
+| [`sql_parquet_catalog`](../src/sql_parquet_catalog/README.md) | no | no | mojo_library | yes | build gate |
 | [`sql_shell`](../src/sql_shell/README.md) | no | no | mojo_library | yes | build gate |
 | [`ssh_client`](../src/ssh_client/README.md) | no | no | mojo_library | yes | build gate |
 | [`ssh_keys`](../src/ssh_keys/README.md) | no | no | mojo_library | yes | build gate |
@@ -340,6 +342,7 @@ Run by nobody:
 | [`tstree_codec`](../src/tstree_codec/README.md) | no | no | mojo_library | yes | build gate |
 | [`udf`](../src/udf/README.md) | no | no | mojo_library | yes | build gate |
 | [`udf_abi`](../src/udf_abi/README.md) | no | no | none | no | nobody |
+| [`udf_host`](../src/udf_host/README.md) | no | no | mojo_library | no | nobody |
 | [`udf_python`](../src/udf_python/README.md) | no | no | none | no | nobody |
 | [`unicode_norm`](../src/unicode_norm/README.md) | no | no | mojo_library | yes | build gate |
 | [`uuid`](../src/uuid/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |

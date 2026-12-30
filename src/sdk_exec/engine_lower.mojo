@@ -40,10 +40,7 @@ from iceberg_scan.scan_planner import plan_iceberg_scan
 from iceberg_scan.table_ref import is_iceberg_binding
 from lowering.lower import lower
 from lowering.lowered_plan import LoweredPlan, LoweringInputs
-from parquet_footers.lowering_facts import (
-    add_catalog_table_scan,
-    add_parquet_files_scan,
-)
+from parquet_footers.lowering_facts import add_parquet_files_scan
 from plan_ir.logical_plan import (
     LogicalPlan,
     PLAN_AGGREGATE,
@@ -64,6 +61,9 @@ from scan_source.source_variant import (
     SOURCE_VARIANT_IN_MEMORY,
     SOURCE_VARIANT_PARQUET,
 )
+
+from sql_parquet_catalog.catalog_tables import add_catalog_table_scan
+from udf_host.runtime import UdfBinding
 
 from .engine_context import EngineContext
 
@@ -174,4 +174,16 @@ def lower_for_context(
     """`lower(plan, ctx.host_profile, inputs)`, with the inputs built from the
     context's footers."""
     var inputs = lowering_inputs(plan, ctx)
+    return lower(plan, ctx.host_profile, inputs)
+
+
+def lower_for_context(
+    plan: LogicalPlan, ctx: EngineContext, ref udfs: UdfBinding
+) raises -> LoweredPlan:
+    """`lower_for_context(plan, ctx)` with the plan's UDFs: the `UdfRef` of
+    each, in the binding's index order, which is the index the plan's calls
+    name (`LoweringInputs.add_udf`)."""
+    var inputs = lowering_inputs(plan, ctx)
+    for i in range(udfs.count()):
+        inputs.add_udf(udfs.ref_at(i).copy())
     return lower(plan, ctx.host_profile, inputs)

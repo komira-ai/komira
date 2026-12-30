@@ -289,11 +289,11 @@ def test_a_date_add_with_no_child_is_refused() raises:
 
 def test_a_reader_without_field_29_refuses_the_expression_by_name() raises:
     """The bytes of a plan with a date_add, with that arm's field number
-    rewritten to 30 (a number no arm declares, as field 29 is to a reader
+    rewritten to 31 (a number no arm declares, as field 29 is to a reader
     built before it), decode with the arm skipped as an unknown field; the
     expression then has no `node` arm and the plan is refused as malformed."""
     var bytes = plan_to_bytes(_date_add_plan(1, 2))
-    # Field 29, wire type 2: tag bytes 0xEA 0x01. Field 30: 0xF2 0x01.
+    # Field 29, wire type 2: tag bytes 0xEA 0x01. Field 31: 0xFA 0x01.
     var at = -1
     var hits = 0
     for i in range(len(bytes) - 1):
@@ -301,7 +301,7 @@ def test_a_reader_without_field_29_refuses_the_expression_by_name() raises:
             at = i
             hits += 1
     assert_equal(hits, 1, "the plan holds exactly one field-29 tag")
-    bytes[at] = 0xF2
+    bytes[at] = 0xFA
     var text = _refusal(bytes^)
     assert_true(text != "", "a plan with an unknown expression arm was accepted")
     assert_true(text.startswith(PLAN_WIRE_MALFORMED), "not refused as malformed: " + text)

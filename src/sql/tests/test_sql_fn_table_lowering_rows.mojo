@@ -23,6 +23,7 @@ from plan_expr.expr import (
     BIN_MUL,
     BIN_SUB,
     EXTRACT_DAY,
+    EXTRACT_DAYNAME,
     EXTRACT_DAYOFWEEK,
     EXTRACT_DAYOFYEAR,
     EXTRACT_HOUR,
@@ -32,6 +33,7 @@ from plan_expr.expr import (
     EXTRACT_MILLISECOND,
     EXTRACT_MINUTE,
     EXTRACT_MONTH,
+    EXTRACT_MONTHNAME,
     EXTRACT_QUARTER,
     EXTRACT_SECOND,
     EXTRACT_WEEK,
@@ -113,6 +115,7 @@ from plan_expr.expr import (
 )
 from sql.sql_fn_table import (
     CAST_DESUGAR_NAME,
+    LIST_GET_DESUGAR_NAME,
     CONST_FALSE,
     CONST_INT_ZERO,
     CONST_TRUE,
@@ -138,9 +141,13 @@ from sql.sql_fn_table import (
     DSG_ISNAN,
     DSG_JSON_EXTRACT,
     DSG_JSON_EXTRACT_TEXT,
+    DSG_EPOCH,
+    DSG_EPOCH_MS,
+    DSG_EPOCH_US,
     DSG_LEAST,
     DSG_LAST_DAY,
     DSG_LEFT,
+    DSG_LIST_GET,
     DSG_MAKE_DATE,
     DSG_MAKE_TS_MS,
     DSG_MAKE_TS_NS,
@@ -151,6 +158,7 @@ from sql.sql_fn_table import (
     DSG_NULLIF,
     DSG_PI,
     DSG_RIGHT,
+    DSG_SPLIT_PART,
     DSG_STRING_SPLIT,
     DSG_STRUCT_EXTRACT,
     DSG_STRUCT_EXTRACT_AT,
@@ -267,6 +275,11 @@ def test_lowering_rows_2() raises:
     _lowers("str_split", FNK_DESUGAR, DSG_STRING_SPLIT, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     _lowers("string_to_array", FNK_DESUGAR, DSG_STRING_SPLIT, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     _lowers("split", FNK_DESUGAR, DSG_STRING_SPLIT, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
+    _lowers("split_part", FNK_DESUGAR, DSG_SPLIT_PART, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
+    _lowers(LIST_GET_DESUGAR_NAME, FNK_DESUGAR, DSG_LIST_GET, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
+    _lowers("list_extract", FNK_DESUGAR, DSG_LIST_GET, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
+    _lowers("list_element", FNK_DESUGAR, DSG_LIST_GET, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
+    _lowers("array_extract", FNK_DESUGAR, DSG_LIST_GET, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     _lowers("json_extract", FNK_DESUGAR, DSG_JSON_EXTRACT, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     _lowers("json_extract_path", FNK_DESUGAR, DSG_JSON_EXTRACT, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     _lowers("json_extract_string", FNK_DESUGAR, DSG_JSON_EXTRACT_TEXT, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
@@ -335,6 +348,8 @@ def test_lowering_rows_3() raises:
     _lowers("yearweek", FNK_EXTRACT_FIELD, EXTRACT_YEARWEEK, 1, 1)
     _lowers("millisecond", FNK_EXTRACT_FIELD, EXTRACT_MILLISECOND, 1, 1)
     _lowers("microsecond", FNK_EXTRACT_FIELD, EXTRACT_MICROSECOND, 1, 1)
+    _lowers("dayname", FNK_EXTRACT_FIELD, EXTRACT_DAYNAME, 1, 1)
+    _lowers("monthname", FNK_EXTRACT_FIELD, EXTRACT_MONTHNAME, 1, 1)
     _lowers("date_add", FNK_DESUGAR, DSG_DATE_ADD, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     _lowers("date_diff", FNK_DESUGAR, DSG_DATE_DIFF, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     _lowers("datediff", FNK_DESUGAR, DSG_DATE_DIFF, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
@@ -389,6 +404,9 @@ def test_lowering_rows_4() raises:
     _lowers("make_timestamp_ns", FNK_DESUGAR, DSG_MAKE_TS_NS, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     _lowers("make_date", FNK_DESUGAR, DSG_MAKE_DATE, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     _lowers("last_day", FNK_DESUGAR, DSG_LAST_DAY, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
+    _lowers("epoch", FNK_DESUGAR, DSG_EPOCH, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
+    _lowers("epoch_ms", FNK_DESUGAR, DSG_EPOCH_MS, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
+    _lowers("epoch_us", FNK_DESUGAR, DSG_EPOCH_US, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
 
 
 def main() raises:

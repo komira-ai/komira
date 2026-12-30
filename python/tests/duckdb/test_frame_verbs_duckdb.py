@@ -61,7 +61,9 @@ below is a copy of its own, since a test file cannot import another.
   is a NULL out;
 - Series.dt: year, quarter, month, day, hour, minute, second, microsecond,
   dayofweek and aliases, dayofyear, floor("D"), floor("h") on the timestamp;
-  year, month, day and dayofweek on the date; a filter on a field;
+  year, month, day and dayofweek on the date; day_name() and month_name() on
+  the timestamp and the date, equal to DuckDB's dayname and monthname (a
+  string column, NULL for a NULL value); a filter on a field and on a name;
 - casts and string functions the engine does not run, and a filter whose
   condition holds a Series.replace, build their plan and are refused at
   materialize() with the engine's step (ENGINE_REFUSED);
@@ -1131,6 +1133,35 @@ STRS = [
 ]
 
 
+# ---- string + and Series.str.cat ----------------------------------------------
+# u is k cast to a string, so it is NULL on other rows than s is: each side has
+# NULLs, and s holds an empty string. A NULL on either side is a NULL in r,
+# as DuckDB's || has it.
+
+
+def cat_case(name, make, expr):
+    def program(d):
+        f = d[["n", "s", "k"]]
+        f = f.assign(u=f["k"].astype("string"))
+        return f.assign(r=make(f["s"], f["u"]))
+
+    return Case(name, program, "SELECT n, s, k, CAST(k AS VARCHAR) AS u, {} AS r FROM t".format(expr))
+
+
+CATS = [
+    cat_case("string + string", lambda s, u: s + u, "s || CAST(k AS VARCHAR)"),
+    cat_case("string + literal + string", lambda s, u: s + " " + u, "s || ' ' || CAST(k AS VARCHAR)"),
+    cat_case("literal + string", lambda s, u: ">" + s, "'>' || s"),
+    cat_case("string + literal", lambda s, u: s + "<", "s || '<'"),
+    cat_case("str.cat with a separator", lambda s, u: s.str.cat(u, sep="-"), "s || '-' || CAST(k AS VARCHAR)"),
+    cat_case(
+        "str.cat with na_rep",
+        lambda s, u: s.str.cat(u, na_rep="?"),
+        "coalesce(s, '?') || coalesce(CAST(k AS VARCHAR), '?')",
+    ),
+]
+
+
 # ---- Series.dt ---------------------------------------------------------------
 
 
@@ -1182,6 +1213,10 @@ DTS = [
     dt_case("dt.month of a date", "d", lambda s: s.dt.month, field("d", "month")),
     dt_case("dt.day of a date", "d", lambda s: s.dt.day, field("d", "day")),
     dt_case("dt.dayofweek of a date", "d", lambda s: s.dt.dayofweek, "CAST(isodow(d) - 1 AS BIGINT)"),
+    dt_case("dt.day_name of a timestamp is dayname", "t", lambda s: s.dt.day_name(), "dayname(t)"),
+    dt_case("dt.month_name of a timestamp is monthname", "t", lambda s: s.dt.month_name(), "monthname(t)"),
+    dt_case("dt.day_name of a date is dayname", "d", lambda s: s.dt.day_name(), "dayname(d)"),
+    dt_case("dt.month_name of a date is monthname", "d", lambda s: s.dt.month_name(), "monthname(d)"),
     Case(
         "a filter on dt.year",
         lambda d: on(d[["n", "t"]], lambda f: f[f["t"].dt.year == 2028]),
@@ -1191,6 +1226,11 @@ DTS = [
         "a filter on dt.dayofweek of a date",
         lambda d: on(d[["n", "d"]], lambda f: f[f["d"].dt.dayofweek >= 5]),
         "SELECT n, d FROM t WHERE isodow(d) - 1 >= 5",
+    ),
+    Case(
+        "a filter on dt.day_name of a date",
+        lambda d: on(d[["n", "d"]], lambda f: f[f["d"].dt.day_name() == "Sunday"]),
+        "SELECT n, d FROM t WHERE dayname(d) = 'Sunday'",
     ),
 ]
 
@@ -1374,6 +1414,10 @@ def test_groupby_size_sorted_descending_equals_duckdb_group_by_count(path):
 
 def test_str_methods_equal_duckdb_string_functions(path):
     run_cases(path, STRS)
+
+
+def test_string_plus_and_str_cat_equal_duckdb_concatenation(path):
+    run_cases(path, CATS)
 
 
 def test_dt_fields_equal_duckdb_date_parts(path):
@@ -1574,6 +1618,7 @@ def main(args):
     assert not FAILED, "{} cases failed:\n".format(len(FAILED)) + "\n".join(FAILED)
     lists = (
         CASTS,
+        CATS,
         CONCATS,
         COUNTS_BY_GROUP,
         DROPS,

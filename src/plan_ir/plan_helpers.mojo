@@ -60,6 +60,7 @@ from plan_expr.expr import (
     EXPR_STRUCT_FIELD,
     EXPR_STRUCT_FIELD_IDX,
     EXPR_MAP_GET,
+    EXPR_LIST_GET,
     COL_SIDE_NONE,
     WhenCaseData,
     BIN_AND,
@@ -1015,6 +1016,12 @@ def _expr_fingerprint(expr: Expr) -> String:
         var parent_fp = _expr_fingerprint(expr.map_get_parent_ref())
         var key_fp = _expr_fingerprint(expr.map_get_key_ref())
         return "MG:(" + parent_fp + ")[" + key_fp + "]"
+    elif expr.tag == EXPR_LIST_GET:
+        # The index is a full Expr. Without this arm `l[1]` and `l[2]` would
+        # both fingerprint `"?:28"` and collapse into one subexpression.
+        var lg_parent_fp = _expr_fingerprint(expr.list_get_parent_ref())
+        var lg_index_fp = _expr_fingerprint(expr.list_get_index_ref())
+        return "LG:(" + lg_parent_fp + ")[" + lg_index_fp + "]"
     elif expr.tag == EXPR_STRUCT_FIELD_IDX:
         # CSE-FINGERPRINT-COMPLETENESS ★R7: the field INDEX is
         # the discriminator (typed-DF `df.field["addr","city"]()` surface).
@@ -1160,6 +1167,9 @@ def _write_scalar_fingerprint[W: Writer](mut writer: W, sv: ScalarValue):
     # a key (they are the same value, and an ELSE-less CASE binds one, so CSE
     # on them matters); `null(int64)` and `null(utf8)` are different output
     # column types and must not.
+    elif sv.is_null_string():
+        writer.write(String("L:n:utf8"))
+        return
     elif sv.is_null():
         writer.write(String("L:n:") + String(sv.null_type()))
         return

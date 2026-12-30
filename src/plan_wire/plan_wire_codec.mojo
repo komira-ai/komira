@@ -161,7 +161,7 @@
 #   MODELLED   COL_REF, COL_IDX, LITERAL, BINARY_OP, UNARY_OP, ALIAS, IN_LIST,
 #              CAST, CORRELATED_SUBQUERY, WHEN, AGG_FN, EXTRACT, MATH_FN,
 #              MATH_FN2, SUBSTRING, STRING_OP, STRING_FN, STRING_FN_N, REGEXP,
-#              STRUCT_FIELD, STRUCT_FIELD_IDX, MAP_GET, JSON_EXTRACT,
+#              STRUCT_FIELD, STRUCT_FIELD_IDX, MAP_GET, LIST_GET, JSON_EXTRACT,
 #              WINDOW_FN, UDF_CALL, UDF_APPLY, ROUND_DIGITS, DATE_ADD
 #   REFUSED    the other 2 — BETWEEN and SORT_KEY. They are tags NO factory
 #              builds a payload for: `Expr` declares no `_between` /
@@ -201,7 +201,8 @@
 #   is to drive it; see the falsification record in the round-trip test.
 #
 #   ⚠ EXTRACT'S UNIT SPACE IS THE SPARSEST IN THE FORMAT: two disjoint runs,
-#   0..6 (fields) and 16..25 (truncations), with 7..15 DECLARED BY NOTHING. So
+#   0..14 (fields) and 16..30 (truncations 16..25, calendar names 26..27,
+#   epoch counts 28..30), with 15 DECLARED BY NOTHING. So
 #   both directions go through `extract_field_{to,from}_wire`, which test
 #   MEMBERSHIP rather than a bound — exactly the distinction the ArrowType
 #   narrowing turns on. A hole value narrows into a `UInt8` losslessly and is
@@ -425,6 +426,7 @@ from plan_proto.plan import (
     WireRegexp,
     WireStructField,
     WireStructFieldIdx,
+    WireListGet,
     WireMapGet,
     WireJsonExtract,
     WireFrame,
@@ -539,6 +541,7 @@ from plan_expr.expr import (
     EXPR_REGEXP,
     EXPR_STRUCT_FIELD,
     EXPR_STRUCT_FIELD_IDX,
+    EXPR_LIST_GET,
     EXPR_MAP_GET,
     EXPR_JSON_EXTRACT,
     EXPR_WINDOW_FN,
@@ -719,7 +722,11 @@ from .plan_wire_udf_check import (
     udf_frame_schema,
 )
 from .plan_wire_union_branch import branch_schema_under_union
-from plan_expr.scalar_value import ScalarValue
+from plan_expr.scalar_value import (
+    ScalarValue,
+    SCALAR_KIND_DTYPE,
+    SCALAR_KIND_STRING,
+)
 from scan_source.pushdown_gate import PushdownGate
 from scan_source.scan_binding import (
     ScanBinding,
@@ -1422,9 +1429,13 @@ def _opt_schema_from_wire(
 
 
 def _scalar_to_wire(v: ScalarValue) raises -> WireScalar:
-    """TOTAL: 19 `var`s, 19 slots. The struct is a flat union whose live arm is
+    """TOTAL: 20 `var`s, 20 slots. The struct is a flat union whose live arm is
     (`_kind`, `dtype`); every other slot is zero, and proto3 omits zeros, so
     totality is free on the wire.
+
+    `null_kind` is written only for `ScalarValue.null_string()`, as the
+    string kind; it is absent for every other scalar, so a plan with no
+    string-typed NULL in it has the bytes it always had.
 
     THE ENUM SLOTS GO THROUGH THE DERIVED VOCABULARY, so encoding a kind or
     unit the engine does not declare RAISES here rather than writing bytes no
@@ -1449,6 +1460,36 @@ def _scalar_to_wire(v: ScalarValue) raises -> WireScalar:
         ScalarTimeUnit(Int(scalar_time_unit_to_wire(v.time_unit))),
         v.dec256_high_lo,
         v.dec256_high_hi,
+        _null_kind_to_wire(v.null_kind),
+    )
+
+
+def _null_kind_to_wire(null_kind: UInt8) raises -> Optional[ScalarKind]:
+    """Absent for a DType-typed NULL; the string kind for a string-typed one.
+    Any other `null_kind` is not a type this wire can name and RAISES."""
+    if null_kind == SCALAR_KIND_DTYPE:
+        return None
+    if null_kind == SCALAR_KIND_STRING:
+        return Optional(ScalarKind(Int(scalar_kind_to_wire(SCALAR_KIND_STRING))))
+    raise _malformed(
+        "WireScalar.null_kind: engine null kind " + String(Int(null_kind))
+        + " has no wire number"
+    )
+
+
+def _null_kind_from_wire(w: Optional[ScalarKind]) raises -> UInt8:
+    """Absent is the legacy NULL typed by `null_dtype_code`; the string kind is
+    the string-typed NULL; every other value, the DTYPE kind and an explicit
+    WIRE_UNSPECIFIED included, is REFUSED by name rather than read as one of
+    the two."""
+    if not w:
+        return SCALAR_KIND_DTYPE
+    var n = Int(w.value().number())
+    if n == Int(scalar_kind_to_wire(SCALAR_KIND_STRING)):
+        return SCALAR_KIND_STRING
+    raise _malformed(
+        "WireScalar.null_kind " + String(n)
+        + " is neither absent nor the string kind"
     )
 
 
@@ -1481,6 +1522,17 @@ def _scalar_from_wire(w: WireScalar) raises -> ScalarValue:
     v.time_unit = scalar_time_unit_from_wire(Int32(w.time_unit.number()))
     v.dec256_high_lo = w.dec256_high_lo
     v.dec256_high_hi = w.dec256_high_hi
+    v.null_kind = _null_kind_from_wire(w.null_kind)
+    if v.null_kind != SCALAR_KIND_DTYPE and not (
+        v.is_null() and v.null_dtype == DTYPE_NONE
+    ):
+        # A string-typed NULL is a NULL and nothing else: a scalar that also
+        # carries a value or a DType for its NULL contradicts itself, and
+        # reading it as either would type it one way and evaluate it another.
+        raise _malformed(
+            "WireScalar.null_kind is the string kind on a scalar that is not"
+            " an untyped NULL"
+        )
     return v^
 
 
@@ -1614,6 +1666,7 @@ def _expr_to_wire(e: Expr, optimized: Bool, mut has_access: Bool) raises -> Wire
     var struct_field = List[WireStructField]()
     var struct_field_idx = List[WireStructFieldIdx]()
     var map_get = List[WireMapGet]()
+    var list_get = List[WireListGet]()
     var json_extract = List[WireJsonExtract]()
     var window_fn: Optional[WireWindowFn] = None
     # Declared, not initialised: every branch below either assigns `arm` or
@@ -1761,8 +1814,8 @@ def _expr_to_wire(e: Expr, optimized: Bool, mut has_access: Bool) raises -> Wire
         # Arm ordinal, not field number — `extract` is field 13 and arm 12.
         arm = 12
         # ⚠ THE UNIT GOES THROUGH `extract_field_to_wire`, WHICH IS A
-        # MEMBERSHIP TEST OVER TWO DISJOINT RUNS (0..6 and 16..25), not a
-        # bound. An `ExtractData` built with unit 12 — reachable, because
+        # MEMBERSHIP TEST OVER TWO DISJOINT RUNS (0..14 and 16..30), not a
+        # bound. An `ExtractData` built with unit 15 — reachable, because
         # `Expr.extract(unit, child)` and `Expr.date_trunc(unit, child)` both
         # take a raw `UInt8` — is REFUSED at encode rather than written as a
         # number the reader would have to invent a meaning for.
@@ -1903,6 +1956,16 @@ def _expr_to_wire(e: Expr, optimized: Bool, mut has_access: Bool) raises -> Wire
         var mkk = List[WireExpr]()
         mkk.append(_expr_to_wire(e.map_get_key_ref(), optimized, has_access))
         map_get.append(WireMapGet(mpk^, mkk^))
+    elif tag == EXPR_LIST_GET:
+        # Arm ordinal, not field number — field 30, arm 29.
+        arm = 29
+        # `parent` and `index` are two recursion boxes of the same type in a
+        # non-interchangeable order, like `WireMapGet`.
+        var lgp = List[WireExpr]()
+        lgp.append(_expr_to_wire(e.list_get_parent_ref(), optimized, has_access))
+        var lgi = List[WireExpr]()
+        lgi.append(_expr_to_wire(e.list_get_index_ref(), optimized, has_access))
+        list_get.append(WireListGet(lgp^, lgi^))
     elif tag == EXPR_JSON_EXTRACT:
         # Arm ordinal, not field number — field 22, arm 21.
         arm = 21
@@ -2081,6 +2144,7 @@ def _expr_to_wire(e: Expr, optimized: Bool, mut has_access: Bool) raises -> Wire
         math_fn^, math_fn2^, substring^, string_op^, regexp^, struct_field^,
         struct_field_idx^, map_get^, json_extract^, window_fn^,
         string_fn^, string_fn_n^, udf_call^, udf_apply^, round_digits^, date_add^,
+        list_get^,
     )
 
 
@@ -2199,6 +2263,8 @@ def _expr_tag_of_arm(arm: Int) raises -> UInt8:
         return EXPR_ROUND_DIGITS
     if arm == 28:
         return EXPR_DATE_ADD
+    if arm == 29:
+        return EXPR_LIST_GET
     if arm == 0:
         raise _malformed(
             "a WireExpr with NO `node` arm set. The arm IS the node kind — the"
@@ -2615,6 +2681,16 @@ def _expr_from_wire(w: WireExpr, ctx: _DecodeCtx) raises -> Expr:
             _one_expr(mg.parent, "WireMapGet.parent", ctx),
             _one_expr(mg.key, "WireMapGet.key", ctx),
         )
+    if tag == EXPR_LIST_GET:
+        if not w.list_get:
+            raise _malformed("EXPR_LIST_GET with no list_get payload")  # cov: unreachable the generated decoder sets the oneof case with its payload
+        var lg = w.list_get[0].copy()
+        # Both boxes, in order, through `_one_expr`: a message with one box
+        # empty is refused.
+        return Expr.list_get(
+            _one_expr(lg.parent, "WireListGet.parent", ctx),
+            _one_expr(lg.index, "WireListGet.index", ctx),
+        )
     if tag == EXPR_JSON_EXTRACT:
         if not w.json_extract:
             raise _malformed("EXPR_JSON_EXTRACT with no json_extract payload")  # cov: unreachable the generated decoder sets the oneof case with its payload
@@ -2701,7 +2777,7 @@ def _expr_from_wire(w: WireExpr, ctx: _DecodeCtx) raises -> Expr:
             da.months, da.days, _one_expr(da.child, "WireDateAdd.child", ctx)
         )
     # UNREACHABLE BY CONSTRUCTION and kept anyway: `_expr_tag_of_arm` returns
-    # only the 22 tags the ladder above handles and raises on everything else,
+    # only the tags the ladder above handles and raises on everything else,
     # so this line fires only if the two fall out of step — which is exactly
     # when a reader must hear about it rather than fall through.
     raise Error(  # cov: unreachable the if-chain above handles every tag its arm map returns
@@ -4558,9 +4634,9 @@ def plan_to_bytes_with_database_target(
     """Encode a plan AND A DATABASE TABLE to write it to, at format_version 8
     (`database_envelope_bytes`, plan_wire_write_database.mojo). 8 is above the
     access floor (6), so whether a scan carries an access does not change the
-    version."""
-    var has_access = False
-    var wire_plan = _plan_to_wire(p, False, has_access)
+    version: `_plan_to_wire` reports whether one does, and it is not read."""
+    var unread_access = False
+    var wire_plan = _plan_to_wire(p, False, unread_access)
     return database_envelope_bytes(wire_plan^, target)
 
 

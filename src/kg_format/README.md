@@ -133,112 +133,110 @@ Everything is exported from `kg_format`:
 An f32 vector packs to `dim * 4` bytes and comes back exactly. An f64 vector is
 narrowed to f32 on the way in, so it comes back to within the f32 rounding:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_raises, assert_true
--->
-```mojo
 from kg_format import (
     pack_embedding,
     pack_embedding_f32,
     unpack_embedding,
 )
 
-var exact: List[Float32] = [1.5, -2.0, 0.0, 0.125]
-var cell = pack_embedding_f32(exact)
-assert_equal(cell.byte_length(), 16)
-var back = unpack_embedding(cell)
-assert_equal(back[0], 1.5)
-assert_equal(back[3], 0.125)
 
-var wide: List[Float64] = [0.1, 0.2, 0.3]
-var rounded = unpack_embedding(pack_embedding(wide))
-assert_equal(len(rounded), 3)
-assert_true(abs(rounded[0] - 0.1) < 1.0e-6)
+def main() raises:
+    var exact: List[Float32] = [1.5, -2.0, 0.0, 0.125]
+    var cell = pack_embedding_f32(exact)
+    assert_equal(cell.byte_length(), 16)
+    var back = unpack_embedding(cell)
+    assert_equal(back[0], 1.5)
+    assert_equal(back[3], 0.125)
+
+    var wide: List[Float64] = [0.1, 0.2, 0.3]
+    var rounded = unpack_embedding(pack_embedding(wide))
+    assert_equal(len(rounded), 3)
+    assert_true(abs(rounded[0] - 0.1) < 1.0e-6)
 ```
 
 A reader that knows the graph's dimension holds each cell to it. A cell of
 another length is an error, not a vector of the wrong size:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_raises
--->
-```mojo
 from kg_format import pack_embedding_f32, unpack_embedding_checked
 
-var v: List[Float32] = [1.0, 2.0, 3.0]
-var cell = pack_embedding_f32(v)
-assert_equal(len(unpack_embedding_checked(cell.as_bytes(), 3)), 3)
-with assert_raises(contains="not a dimension of 4"):
-    _ = unpack_embedding_checked(cell.as_bytes(), 4)
+
+def main() raises:
+    var v: List[Float32] = [1.0, 2.0, 3.0]
+    var cell = pack_embedding_f32(v)
+    assert_equal(len(unpack_embedding_checked(cell.as_bytes(), 3)), 3)
+    with assert_raises(contains="not a dimension of 4"):
+        _ = unpack_embedding_checked(cell.as_bytes(), 4)
 ```
 
 The manifest carries the dimension. A writer checks each vector against it, and
 the body encodes to bytes and decodes back to the same version, dimension and
 tables:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_false, assert_raises, assert_true
--->
-```mojo
 from kg_format import (
     KG_SNAPSHOT_FORMAT_VERSION,
     KgManifestBody,
     KgTableEntry,
 )
 
-var body = KgManifestBody(3, List[KgTableEntry]())
-body.add_table("edges", "objects/1f3a", 1, 40)
-body.check_embedding_dim(3)
-with assert_raises(contains="does not match the graph's 3"):
-    body.check_embedding_dim(5)
 
-var decoded = KgManifestBody.decode(body.encode())
-assert_equal(decoded.format_version, KG_SNAPSHOT_FORMAT_VERSION)
-assert_equal(decoded.embedding_dim, 3)
-assert_true(decoded.has_table("edges"))
-assert_false(decoded.has_table("episodes"))
-assert_equal(decoded.resolve("edges").row_count, 40)
+def main() raises:
+    var body = KgManifestBody(3, List[KgTableEntry]())
+    body.add_table("edges", "objects/1f3a", 1, 40)
+    body.check_embedding_dim(3)
+    with assert_raises(contains="does not match the graph's 3"):
+        body.check_embedding_dim(5)
+
+    var decoded = KgManifestBody.decode(body.encode())
+    assert_equal(decoded.format_version, KG_SNAPSHOT_FORMAT_VERSION)
+    assert_equal(decoded.embedding_dim, 3)
+    assert_true(decoded.has_table("edges"))
+    assert_false(decoded.has_table("episodes"))
+    assert_equal(decoded.resolve("edges").row_count, 40)
 ```
 
 A body that is cut short, has bytes left over or names a version this build does
 not know is refused whole:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_raises
--->
-```mojo
 from kg_format import KgManifestBody
 
-var bytes = KgManifestBody(3).encode()
-bytes.append(0)
-with assert_raises(contains="trailing bytes"):
-    _ = KgManifestBody.decode(bytes)
+
+def main() raises:
+    var bytes = KgManifestBody(3).encode()
+    bytes.append(0)
+    with assert_raises(contains="trailing bytes"):
+        _ = KgManifestBody.decode(bytes)
 ```
 
 The extraction values hold names, not node ids; the ingest step resolves them:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal
--->
-```mojo
 from kg_format import EntityMention, Extraction, TS_OPEN_SENTINEL, Triple
 
-var entities = List[EntityMention]()
-entities.append(EntityMention("Ada", "person", ""))
-var triples = List[Triple]()
-triples.append(Triple("Ada", "wrote", "notes", "Ada wrote notes", 0, TS_OPEN_SENTINEL))
-var extraction = Extraction(entities^, triples^)
-assert_equal(extraction.num_entities(), 1)
-assert_equal(extraction.triples[0].predicate, "wrote")
+
+def main() raises:
+    var entities = List[EntityMention]()
+    entities.append(EntityMention("Ada", "person", ""))
+    var triples = List[Triple]()
+    triples.append(Triple("Ada", "wrote", "notes", "Ada wrote notes", 0, TS_OPEN_SENTINEL))
+    var extraction = Extraction(entities^, triples^)
+    assert_equal(extraction.num_entities(), 1)
+    assert_equal(extraction.triples[0].predicate, "wrote")
 ```
 
 A schema names its columns and types, and none is nullable. The version of a
 table is the constant a manifest entry records:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_true
--->
-```mojo
 from arrow.arrow_types import ArrowType
 from kg_format import (
     SCHEMA_VERSION_EPISODES,
@@ -246,67 +244,69 @@ from kg_format import (
     entities_schema,
 )
 
-var e = entities_schema()
-assert_equal(e.num_columns(), 7)
-assert_equal(e.field_name(4), "name_embedding")
-assert_true(e.field_arrow_type(4) == ArrowType.LARGE_STRING)
-assert_equal(edges_schema().num_columns(), 12)
-assert_equal(SCHEMA_VERSION_EPISODES, Int64(1))
+
+def main() raises:
+    var e = entities_schema()
+    assert_equal(e.num_columns(), 7)
+    assert_equal(e.field_name(4), "name_embedding")
+    assert_true(e.field_arrow_type(4) == ArrowType.LARGE_STRING)
+    assert_equal(edges_schema().num_columns(), 12)
+    assert_equal(SCHEMA_VERSION_EPISODES, Int64(1))
 ```
 
 `cosine` scores two vectors in [-1, 1]; a zero vector, or a result that is not
 finite, scores 0.0 and never NaN. `cosine_topk` ranks a column of packed
 embeddings, best first, and rows with equal scores come back lower row first:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal
--->
-```mojo
 from arrow.string_array import StringArray
 from kg_format import cosine, cosine_topk, pack_embedding
 
-var a: List[Float64] = [1.0, 0.0]
-var b: List[Float64] = [0.0, 1.0]
-assert_equal(cosine(a, a), 1.0)
-assert_equal(cosine(a, b), 0.0)
 
-var cells = List[String]()
-cells.append(pack_embedding(b))
-cells.append(pack_embedding(a))
-cells.append(pack_embedding(a))
-var hits = cosine_topk(StringArray.from_strings(cells), a, 2)
-assert_equal(len(hits), 2)
-assert_equal(hits[0].row, 1)
-assert_equal(hits[1].row, 2)
+def main() raises:
+    var a: List[Float64] = [1.0, 0.0]
+    var b: List[Float64] = [0.0, 1.0]
+    assert_equal(cosine(a, a), 1.0)
+    assert_equal(cosine(a, b), 0.0)
+
+    var cells = List[String]()
+    cells.append(pack_embedding(b))
+    cells.append(pack_embedding(a))
+    cells.append(pack_embedding(a))
+    var hits = cosine_topk(StringArray.from_strings(cells), a, 2)
+    assert_equal(len(hits), 2)
+    assert_equal(hits[0].row, 1)
+    assert_equal(hits[1].row, 2)
 ```
 
 A query result serializes to one JSON object and reads back to the same values;
 a version other than the reader's is refused:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_raises, assert_true
--->
-```mojo
 from kg_format import (
     KgQueryResult,
     ResultNode,
     ScoreEntry,
 )
 
-var r = KgQueryResult("mode-a", "which nodes match?")
-r.add_node(ResultNode(7, "One", "kind-x", 0.5))
-r.add_score(ScoreEntry("cosine", 7, 0.5))
-assert_true(r.is_non_trivial())
 
-var back = KgQueryResult.deserialize(r.serialize())
-assert_equal(back.nodes[0].label, "One")
-assert_equal(back.scores[0].value, 0.5)
-assert_equal(back.serialize(), r.serialize())
+def main() raises:
+    var r = KgQueryResult("mode-a", "which nodes match?")
+    r.add_node(ResultNode(7, "One", "kind-x", 0.5))
+    r.add_score(ScoreEntry("cosine", 7, 0.5))
+    assert_true(r.is_non_trivial())
 
-with assert_raises(contains="> reader-supported 2"):
-    _ = KgQueryResult.deserialize(
-        '{"v":3,"mode":"m","query_label":"l"}'
-    )
+    var back = KgQueryResult.deserialize(r.serialize())
+    assert_equal(back.nodes[0].label, "One")
+    assert_equal(back.scores[0].value, 0.5)
+    assert_equal(back.serialize(), r.serialize())
+
+    with assert_raises(contains="> reader-supported 2"):
+        _ = KgQueryResult.deserialize(
+            '{"v":3,"mode":"m","query_label":"l"}'
+        )
 ```
 
 A delta body names, for each table an ingest changed, the delta object that
@@ -314,10 +314,8 @@ holds the rows it added, and the exact-name index entries it adds. A chain head
 names the base chunk and the delta chunks in apply order, and a chunk's kind is
 read from its version:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_false, assert_raises, assert_true
--->
-```mojo
 from kg_format import (
     KgChainBody,
     KgDeltaBody,
@@ -325,19 +323,21 @@ from kg_format import (
     kg_chunk_is_chain_head,
 )
 
-var delta = KgDeltaBody()
-delta.add_table("edges", "d/9f2c.parquet", 1, 3)
-delta.add_index_entry("ada", 7)
-var back = KgDeltaBody.decode(delta.encode())
-assert_equal(back.resolve("edges").object_key, "d/9f2c.parquet")
-assert_false(back.has_table("episodes"))
-assert_equal(back.name_index.entries[0].nid, 7)
 
-var deltas: List[Int64] = [4, 5]
-var head = KgChainBody(1, deltas^).encode()
-assert_true(kg_chunk_is_chain_head(head))
-assert_false(kg_chunk_is_chain_head(KgManifestBody(3).encode()))
-assert_equal(KgChainBody.decode(head).delta_seqs[1], 5)
+def main() raises:
+    var delta = KgDeltaBody()
+    delta.add_table("edges", "d/9f2c.parquet", 1, 3)
+    delta.add_index_entry("ada", 7)
+    var back = KgDeltaBody.decode(delta.encode())
+    assert_equal(back.resolve("edges").object_key, "d/9f2c.parquet")
+    assert_false(back.has_table("episodes"))
+    assert_equal(back.name_index.entries[0].nid, 7)
+
+    var deltas: List[Int64] = [4, 5]
+    var head = KgChainBody(1, deltas^).encode()
+    assert_true(kg_chunk_is_chain_head(head))
+    assert_false(kg_chunk_is_chain_head(KgManifestBody(3).encode()))
+    assert_equal(KgChainBody.decode(head).delta_seqs[1], 5)
 ```
 
 A delta object is a framed blob for a few rows and a Parquet file for more. The
@@ -345,10 +345,8 @@ first byte says which. A framed object decodes to a batch of int64 and string
 columns; a Parquet object is read with the Parquet reader. A framed object that
 is cut short, or whose header claims more than its bytes hold, is refused:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_false, assert_raises, assert_true
--->
-```mojo
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
@@ -361,80 +359,82 @@ from kg_format import (
     encode_delta_table_object,
 )
 
-var ids: List[Int64] = [10, 20]
-var names: List[String] = ["ada", "grace"]
-var rb = RecordBatchBuilder()
-rb.add_column(
-    Column.from_primitive[DType.int64](PrimitiveArray[DType.int64].from_list(ids^))
-)
-rb.add_column(Column.from_string(StringArray.from_strings(names^)))
-var sb = SchemaBuilder()
-sb.add_field(Field("id", ArrowType.INT64, False))
-sb.add_field(Field("name", ArrowType.STRING, False))
 
-var object = encode_delta_table_object(rb.build(sb.build()))
-assert_true(delta_object_is_framed(object))
-var batch = decode_framed_delta_to_batch(object)
-assert_equal(batch.column_as_primitive_int64(0).get(1), 20)
-assert_equal(batch.column_as_string(1).get(0), "ada")
+def main() raises:
+    var ids: List[Int64] = [10, 20]
+    var names: List[String] = ["ada", "grace"]
+    var rb = RecordBatchBuilder()
+    rb.add_column(
+        Column.from_primitive[DType.int64](PrimitiveArray[DType.int64].from_list(ids^))
+    )
+    rb.add_column(Column.from_string(StringArray.from_strings(names^)))
+    var sb = SchemaBuilder()
+    sb.add_field(Field("id", ArrowType.INT64, False))
+    sb.add_field(Field("name", ArrowType.STRING, False))
 
-var cut = List[UInt8]()
-for i in range(len(object) - 1):
-    cut.append(object[i])
-with assert_raises(contains="truncated"):
-    _ = decode_framed_delta_to_batch(cut)
+    var object = encode_delta_table_object(rb.build(sb.build()))
+    assert_true(delta_object_is_framed(object))
+    var batch = decode_framed_delta_to_batch(object)
+    assert_equal(batch.column_as_primitive_int64(0).get(1), 20)
+    assert_equal(batch.column_as_string(1).get(0), "ada")
+
+    var cut = List[UInt8]()
+    for i in range(len(object) - 1):
+        cut.append(object[i])
+    with assert_raises(contains="truncated"):
+        _ = decode_framed_delta_to_batch(cut)
 ```
 
 The change gate compares the hash of incoming content with the one stored for
 its partition and source. A source never seen has no hash, which counts as
 changed; the same source in another partition is a different key:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_not_equal
--->
-```mojo
 from kg_format import (
     SourceFingerprintSet,
     content_hash_of,
     fnv1a64_hex,
 )
 
-assert_equal(fnv1a64_hex("a".as_bytes()), "af63dc4c8601ec8c")
 
-var seen = SourceFingerprintSet()
-seen.patch("partition-1", "doc-1", content_hash_of("first body"), "")
+def main() raises:
+    assert_equal(fnv1a64_hex("a".as_bytes()), "af63dc4c8601ec8c")
 
-assert_equal(seen.lookup("partition-1", "doc-1"), content_hash_of("first body"))
-assert_not_equal(seen.lookup("partition-1", "doc-1"), content_hash_of("first bodz"))
-assert_equal(seen.lookup("partition-2", "doc-1"), "")  # unknown: changed
-assert_equal(SourceFingerprintSet.decode(seen.encode()).num_entries(), 1)
+    var seen = SourceFingerprintSet()
+    seen.patch("partition-1", "doc-1", content_hash_of("first body"), "")
+
+    assert_equal(seen.lookup("partition-1", "doc-1"), content_hash_of("first body"))
+    assert_not_equal(seen.lookup("partition-1", "doc-1"), content_hash_of("first bodz"))
+    assert_equal(seen.lookup("partition-2", "doc-1"), "")  # unknown: changed
+    assert_equal(SourceFingerprintSet.decode(seen.encode()).num_entries(), 1)
 ```
 
 The set is kept in a lineage of its own on the store that holds the snapshots. A
 change loads the whole set, patches one key and saves the whole set; saving an
 empty set over a stored one is refused:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_raises
--->
-```mojo
 from kg_format import SourceFingerprintSet, SourceFingerprintStore
 from objectstore.shared_in_memory_conditional_store import (
     SharedInMemoryConditionalStore,
 )
 
-var backend = SharedInMemoryConditionalStore()
-var store = SourceFingerprintStore[SharedInMemoryConditionalStore](
-    backend.clone(), "graph-1"
-)
-var fps = store.load()  # empty on a fresh lineage
-fps.patch("partition-1", "doc-1", "0123456789abcdef", "")
-store.save(fps^)
 
-var again = store.load()
-assert_equal(again.lookup("partition-1", "doc-1"), "0123456789abcdef")
-with assert_raises(contains="refusing to replace"):
-    store.save(SourceFingerprintSet())
+def main() raises:
+    var backend = SharedInMemoryConditionalStore()
+    var store = SourceFingerprintStore[SharedInMemoryConditionalStore](
+        backend.clone(), "graph-1"
+    )
+    var fps = store.load()  # empty on a fresh lineage
+    fps.patch("partition-1", "doc-1", "0123456789abcdef", "")
+    store.save(fps^)
+
+    var again = store.load()
+    assert_equal(again.lookup("partition-1", "doc-1"), "0123456789abcdef")
+    with assert_raises(contains="refusing to replace"):
+        store.save(SourceFingerprintSet())
 ```
 
 The lineage store keeps a graph under a key prefix of a conditional-write store.
@@ -648,10 +648,8 @@ counts a term's occurrences in each edge's `fact`, and the out-degree counts the
 edges leaving a node. A table needs only the columns a search reads, found by
 name:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_raises
--->
-```mojo
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
@@ -671,12 +669,14 @@ from objectstore.shared_in_memory_conditional_store import (
     SharedInMemoryConditionalStore,
 )
 
+
 def entities(cells: List[String]) raises -> RecordBatch:
     var sb = SchemaBuilder()
     sb.add_field(Field("name_embedding", ArrowType.LARGE_STRING, False))
     var rb = RecordBatchBuilder()
     rb.add_column(Column.from_string(StringArray.from_strings(cells)))
     return rb.build(sb.build())
+
 
 def edges(src: List[Int64], facts: List[String]) raises -> RecordBatch:
     var sb = SchemaBuilder()
@@ -689,57 +689,59 @@ def edges(src: List[Int64], facts: List[String]) raises -> RecordBatch:
     rb.add_column(Column.from_string(StringArray.from_strings(facts)))
     return rb.build(sb.build())
 
-var cells = List[String]()
-cells.append(pack_embedding([0.0, 1.0]))
-cells.append(pack_embedding([1.0, 0.0]))
-cells.append(pack_embedding([1.0, 1.0]))
-var src: List[Int64] = [4, 4, 9]
-var facts: List[String] = ["go go", "stop", "go"]
 
-var tables = Slab[KgTable]()
-tables.append(KgTable("entities", entities(cells), 1))
-tables.append(KgTable("edges", edges(src, facts), 1))
-var kg = KgSnapshotStore[SharedInMemoryConditionalStore](
-    SharedInMemoryConditionalStore(), "kg"
-)
-_ = kg.write_snapshot(tables^, 2)  # the graph's embedding dimension
-var view = kg.open_latest()
+def main() raises:
+    var cells = List[String]()
+    cells.append(pack_embedding([0.0, 1.0]))
+    cells.append(pack_embedding([1.0, 0.0]))
+    cells.append(pack_embedding([1.0, 1.0]))
+    var src: List[Int64] = [4, 4, 9]
+    var facts: List[String] = ["go go", "stop", "go"]
 
-var query: List[Float64] = [1.0, 0.0]
-var nearest = node_similarity_search(view, query, 2)
-assert_equal(nearest[0].row, 1)
-assert_equal(nearest[1].row, 2)
+    var tables = Slab[KgTable]()
+    tables.append(KgTable("entities", entities(cells), 1))
+    tables.append(KgTable("edges", edges(src, facts), 1))
+    var kg = KgSnapshotStore[SharedInMemoryConditionalStore](
+        SharedInMemoryConditionalStore(), "kg"
+    )
+    _ = kg.write_snapshot(tables^, 2)  # the graph's embedding dimension
+    var view = kg.open_latest()
 
-var hits = edge_fulltext_search(view, "go", 5)
-assert_equal(len(hits), 2)
-assert_equal(hits[0].row, 0)  # two occurrences
-assert_equal(hits[0].score, 2.0)
-assert_equal(edge_out_degree(view, 4), 2)
+    var query: List[Float64] = [1.0, 0.0]
+    var nearest = node_similarity_search(view, query, 2)
+    assert_equal(nearest[0].row, 1)
+    assert_equal(nearest[1].row, 2)
 
-var wrong: List[Float64] = [1.0, 0.0, 0.0]
-with assert_raises(contains="embedding dimension is 2"):
-    _ = node_similarity_search(view, wrong, 2)
+    var hits = edge_fulltext_search(view, "go", 5)
+    assert_equal(len(hits), 2)
+    assert_equal(hits[0].row, 0)  # two occurrences
+    assert_equal(hits[0].score, 2.0)
+    assert_equal(edge_out_degree(view, 4), 2)
+
+    var wrong: List[Float64] = [1.0, 0.0, 0.0]
+    with assert_raises(contains="embedding dimension is 2"):
+        _ = node_similarity_search(view, wrong, 2)
 ```
 
 Two ranked lists in one id space fuse by reciprocal rank, `1 / (k_const + rank)`
 summed over the lists an id is in; equal scores come back lower id first:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal
--->
-```mojo
 from kg_format import Hit, rrf_fuse
 
-var by_text = List[Hit]()
-by_text.append(Hit(10, 0.0))
-by_text.append(Hit(20, 0.0))
-var by_vector = List[Hit]()
-by_vector.append(Hit(20, 0.0))
-by_vector.append(Hit(30, 0.0))
 
-var fused = rrf_fuse(by_text, by_vector, 60.0)
-assert_equal(len(fused), 3)
-assert_equal(fused[0].row, 20)  # in both lists
-assert_equal(fused[1].row, 10)  # ties with 30 on one share: lower id first
-assert_equal(fused[2].row, 30)
+def main() raises:
+    var by_text = List[Hit]()
+    by_text.append(Hit(10, 0.0))
+    by_text.append(Hit(20, 0.0))
+    var by_vector = List[Hit]()
+    by_vector.append(Hit(20, 0.0))
+    by_vector.append(Hit(30, 0.0))
+
+    var fused = rrf_fuse(by_text, by_vector, 60.0)
+    assert_equal(len(fused), 3)
+    assert_equal(fused[0].row, 20)  # in both lists
+    assert_equal(fused[1].row, 10)  # ties with 30 on one share: lower id first
+    assert_equal(fused[2].row, 30)
 ```

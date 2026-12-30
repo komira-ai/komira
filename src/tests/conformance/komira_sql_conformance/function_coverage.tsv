@@ -37,7 +37,7 @@ array_cross_product	FNK_REFUSED	_R_VECDIST	-	0	probe:refused_bind
 array_distance	FNK_REFUSED	_R_VECDIST	-	0	probe:refused_bind
 array_distinct	FNK_REFUSED	_R_LISTSETOP	-	0	probe:refused_bind
 array_dot_product	FNK_REFUSED	_R_VECDIST	-	0	probe:refused_bind
-array_extract	FNK_REFUSED	_R_LISTCELL	-	0	probe:refused_bind
+array_extract	FNK_DESUGAR	-	-	1	equal:1
 array_filter	FNK_REFUSED	_R_LAMBDA	-	0	probe:refused_bind
 array_grade_up	FNK_REFUSED	_R_LISTORDER	-	0	probe:refused_bind
 array_has	FNK_REFUSED	_R_LISTSEARCH	-	0	probe:refused_bind
@@ -128,7 +128,7 @@ currval	FNK_REFUSED	_R_SESSION	-	0	probe:refused_bind
 damerau_levenshtein	FNK_STRING_FN_N	-	-	1	equal:1
 date_add	FNK_DESUGAR	-	yes	6	equal:6
 date_diff	FNK_DESUGAR	-	yes	18	equal:18
-date_part	FNK_DESUGAR	-	yes	56	equal:56
+date_part	FNK_DESUGAR	-	yes	57	equal:57
 date_sub	FNK_DESUGAR	-	-	21	equal:21
 date_trunc	FNK_DESUGAR	-	yes	57	equal:57
 datediff	FNK_DESUGAR	-	-	4	equal:4
@@ -136,7 +136,7 @@ datepart	FNK_DESUGAR	-	-	4	equal:4
 datesub	FNK_DESUGAR	-	-	3	equal:3
 datetrunc	FNK_DESUGAR	-	-	4	equal:4
 day	FNK_EXTRACT_FIELD	-	yes	2	equal:2
-dayname	FNK_REFUSED	_R_DATENAME	yes	0	probe:refused_bind
+dayname	FNK_EXTRACT_FIELD	-	yes	4	equal:4
 dayofmonth	FNK_EXTRACT_FIELD	-	-	1	equal:1
 dayofweek	FNK_EXTRACT_FIELD	-	yes	2	equal:2
 dayofyear	FNK_EXTRACT_FIELD	-	yes	2	equal:2
@@ -155,10 +155,10 @@ enum_first	FNK_REFUSED	_R_ENUMT	-	0	probe:refused_bind
 enum_last	FNK_REFUSED	_R_ENUMT	-	0	probe:refused_bind
 enum_range	FNK_REFUSED	_R_ENUMT	-	0	probe:refused_bind
 enum_range_boundary	FNK_REFUSED	_R_ENUMT	-	0	probe:refused_bind
-epoch	FNK_REFUSED	_R_EPOCHCONV	yes	0	probe:refused_bind
-epoch_ms	FNK_REFUSED	_R_EPOCHCONV	yes	0	probe:refused_bind
+epoch	FNK_DESUGAR	-	yes	4	equal:4
+epoch_ms	FNK_DESUGAR	-	yes	6	equal:6
 epoch_ns	FNK_REFUSED	_R_EPOCHCONV	-	0	probe:refused_bind
-epoch_us	FNK_REFUSED	_R_EPOCHCONV	-	0	probe:refused_bind
+epoch_us	FNK_DESUGAR	-	-	5	equal:5
 equi_width_bins	FNK_REFUSED	_R_LISTCTOR	-	0	probe:refused_bind
 era	FNK_DESUGAR	-	-	1	equal:1
 error	FNK_REFUSED	_R_SIDEEFFECT	-	0	probe:refused_bind
@@ -438,9 +438,9 @@ list_count	FNK_REFUSED	_R_AGGR	-	0	probe:refused_bind
 list_distance	FNK_REFUSED	_R_VECDIST	-	0	probe:refused_bind
 list_distinct	FNK_REFUSED	_R_LISTSETOP	yes	0	probe:refused_bind
 list_dot_product	FNK_REFUSED	_R_VECDIST	-	0	probe:refused_bind
-list_element	FNK_REFUSED	_R_LISTCELL	-	0	probe:refused_bind
+list_element	FNK_DESUGAR	-	-	1	equal:1
 list_entropy	FNK_REFUSED	_R_AGGR	-	0	probe:refused_bind
-list_extract	FNK_REFUSED	_R_LISTCELL	-	0	probe:refused_bind
+list_extract	FNK_DESUGAR	-	-	1	equal:1
 list_filter	FNK_REFUSED	_R_LAMBDA	yes	0	probe:refused_bind
 list_first	FNK_REFUSED	_R_AGGR	-	0	probe:refused_bind
 list_grade_up	FNK_REFUSED	_R_LISTORDER	-	0	probe:refused_bind
@@ -496,8 +496,8 @@ ltrim	FNK_STRING_FN	-	yes	1	equal:1
 mad	FNK_REFUSED	_R_AGGRETAIN	-	0	probe:refused_bind
 make_date	FNK_DESUGAR	-	yes	7	equal:7
 make_time	FNK_REFUSED	_R_TSMINT	-	0	probe:refused_bind
-make_timestamp	FNK_DESUGAR	-	yes	5	equal:5
-make_timestamp_ms	FNK_DESUGAR	-	-	1	equal:1
+make_timestamp	FNK_DESUGAR	-	yes	6	equal:6
+make_timestamp_ms	FNK_DESUGAR	-	-	2	equal:2
 make_timestamp_ns	FNK_DESUGAR	-	-	1	equal:1
 make_timestamptz	FNK_REFUSED	_R_TSMINT	-	0	probe:refused_bind
 make_type	FNK_REFUSED	_R_TYPEVAL	-	0	probe:refused_bind
@@ -527,7 +527,7 @@ mismatches	FNK_STRING_FN_N	-	-	1	equal:1
 mod	FNK_BINARY_OP	-	yes	2	equal:2
 mode	FNK_REFUSED	_R_AGGRETAIN	-	0	probe:refused_bind
 month	FNK_EXTRACT_FIELD	-	yes	2	equal:2
-monthname	FNK_REFUSED	_R_DATENAME	yes	0	probe:refused_bind
+monthname	FNK_EXTRACT_FIELD	-	yes	3	equal:3
 multiply	FNK_BINARY_OP	-	-	1	equal:1
 nanosecond	FNK_DESUGAR	-	-	1	equal:1
 nextafter	FNK_REFUSED	_R_MATH2	-	0	probe:refused_bind
@@ -622,7 +622,7 @@ sin	FNK_MATH_FN	-	yes	1	equal:1
 sinh	FNK_MATH_FN	-	-	1	equal:1
 sleep_ms	FNK_REFUSED	_R_SIDEEFFECT	-	0	probe:refused_bind
 split	FNK_DESUGAR	-	-	1	equal:1
-split_part	FNK_REFUSED	_R_SLICE	yes	0	probe:refused_bind
+split_part	FNK_DESUGAR	-	yes	8	equal:8
 sqrt	FNK_MATH_FN	-	yes	2	equal:2
 st_asbinary	FNK_REFUSED	_R_GEOM	-	0	probe:refused_bind
 st_astext	FNK_REFUSED	_R_GEOM	-	0	probe:refused_bind
@@ -638,7 +638,7 @@ str_split	FNK_DESUGAR	-	-	1	equal:1
 str_split_regex	FNK_REGEXP	-	-	1	equal:1
 strftime	FNK_REFUSED	_R_TSFORMAT	yes	0	probe:refused_bind
 string_agg	FNK_REFUSED	_R_AGGSTRCAT	-	0	probe:refused_bind
-string_split	FNK_DESUGAR	-	yes	1	equal:1
+string_split	FNK_DESUGAR	-	yes	10	equal:10
 string_split_regex	FNK_REGEXP	-	-	1	equal:1
 string_to_array	FNK_DESUGAR	-	-	1	equal:1
 strip_accents	FNK_REFUSED	_R_UNORM	-	0	probe:refused_bind
@@ -687,7 +687,7 @@ to_minutes	FNK_REFUSED	_R_INTERVALCTOR	yes	0	probe:refused_bind
 to_months	FNK_REFUSED	_R_INTERVALCTOR	yes	0	probe:refused_bind
 to_quarters	FNK_REFUSED	_R_INTERVALCTOR	-	0	probe:refused_bind
 to_seconds	FNK_REFUSED	_R_INTERVALCTOR	yes	0	probe:refused_bind
-to_timestamp	FNK_REFUSED	_R_TSMINT	yes	0	probe:refused_bind
+to_timestamp	FNK_REFUSED	_R_TOTIMESTAMP	yes	0	probe:refused_bind
 to_weeks	FNK_REFUSED	_R_INTERVALCTOR	-	0	probe:refused_bind
 to_years	FNK_REFUSED	_R_INTERVALCTOR	yes	0	probe:refused_bind
 today	FNK_REFUSED	_R_WALLCLOCK	-	0	probe:refused_bind

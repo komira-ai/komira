@@ -2,13 +2,7 @@
 
 Keep the rows of A with no match in B: `WHERE NOT EXISTS (SELECT 1 FROM b WHERE b.k = a.k)`, or `a ANTI JOIN b ON b.k = a.k`.
 
-The statements are [example.sql](example.sql). komira's tests run them with `run_sql.py` against the built wheel and with `run_sql.ts` against the built npm package, and hold what each prints to [expected_output.txt](expected_output.txt), byte for byte.
-
-To run the statements:
-
-1. Save [example.sql](example.sql) in an empty folder.
-2. Python: run `pip install komira`, save [run_sql.py](../run_sql.py) in that folder, and run `python run_sql.py` there.
-3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (`run_sql.ts` uses top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save [run_sql.ts](../../../../node/docs/run_sql.ts) in that folder, and run `node run_sql.ts` there.
+The statements are [example.sql](example.sql), and [expected_output.txt](expected_output.txt) is what they printed when the Python package still ran SQL text. The package runs frames only now: SQL text runs in the SQL shell, `komira-sql` ([src/sql_shell](../../../../src/sql_shell/README.md#the-program)), which does not run these pages yet.
 
 ## Notes
 
@@ -19,7 +13,7 @@ To run the statements:
 - A NULL key matches nothing, so a row of A whose key is NULL is kept by `NOT EXISTS`: order 14, which has no customer, is among the orders whose customer is not listed.
 - An anti join has a direction: the customers with no order (Bo and Di) are not the orders with no customer (13 and 14).
 - Rows come back in no promised order unless the query sorts them, so every query ends in `ORDER BY`.
-- Every value the example prints is an integer, a string or NULL, so the Python lines and the TypeScript lines print the same bytes.
+- Every value the example prints is an integer, a string or NULL.
 
 ## Related
 

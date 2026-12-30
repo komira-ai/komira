@@ -40,11 +40,11 @@ the password sealed later is the session's value for both.
   the sealed values). `MysqlScanResolver[L](query, logins, trust_pem,
   pushdown)` is the unerased one; `trust_pem` names the only roots the server's
   certificate may chain to (the system's otherwise), and `pushdown=False`
-  writes no WHERE and no LIMIT.
-  - The probe (`learn_binding(params, credential)`; `build_binding(params)` is
-    the same with no credential, because the trait passes the params alone)
-    connects, logs in over verified TLS with caching_sha2_password, sets the
-    session (`NO_BACKSLASH_ESCAPES` added to `sql_mode`, time zone `+00:00`) and
+  writes no WHERE and no LIMIT. Every connection is driven on the reactor
+  the caller passes; the resolver starts no runtime of its own.
+  - The probe (`learn_binding(params, credential, reactor)`) connects, logs
+    in over verified TLS with caching_sha2_password, sets the session
+    (`NO_BACKSLASH_ESCAPES` added to `sql_mode`, time zone `+00:00`) and
     learns the columns: a table's from `information_schema.TABLES` and
     `information_schema.COLUMNS`, a query's from COM_STMT_PREPARE of the text
     as written, which is closed and never executed. It opens no transaction and
@@ -53,9 +53,13 @@ the password sealed later is the session's value for both.
     matches more than one table is `DATABASE_TABLE_AMBIGUOUS`, a table of an
     engine other than InnoDB is `DATABASE_SNAPSHOT_UNAVAILABLE` (a view is
     read), and a statement with no columns is `DATABASE_QUERY_NOT_ONE_RESULT`.
-  - `open_scan(request)` connects, runs `SET TRANSACTION ISOLATION LEVEL
-    REPEATABLE READ` and `START TRANSACTION WITH CONSISTENT SNAPSHOT, READ
-    ONLY`, learns a table's columns again and compares them with the binding's
+  - `build_binding(params)` has neither a credential nor a reactor: it checks
+    the params, asks the login source for the login of no name (which a
+    session's source refuses with its own message), and otherwise refuses
+    with `CREDENTIAL_UNBOUND`; nothing connects.
+  - `open_scan(request, reactor)` connects, runs `SET TRANSACTION ISOLATION
+    LEVEL REPEATABLE READ` and `START TRANSACTION WITH CONSISTENT SNAPSHOT,
+    READ ONLY`, learns a table's columns again and compares them with the binding's
     (`DATABASE_SCHEMA_CHANGED` otherwise; a query's own column definitions are
     compared the same way), reads, runs `COMMIT` and `COM_QUIT`. Rows come as
     Arrow batches of `MYSQL_SCAN_BATCH_ROWS`. One open is one connection, one

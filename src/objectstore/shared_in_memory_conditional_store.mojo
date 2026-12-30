@@ -67,13 +67,18 @@ from objectstore.types import (
     StoreError,
     WritePrecondition,
 )
+from objectstore.user_metadata import PutOptions, UserMetadata
 
 
 @fieldwise_init
 struct _SharedEntry(Movable, Copyable, Deinitable):
+    """One object: its key, bytes, etag and the user metadata it was
+    written with (none for a whole-body write)."""
+
     var key: String
     var bytes: List[UInt8]
     var etag: String
+    var meta: UserMetadata
 
 
 @fieldwise_init
@@ -87,11 +92,13 @@ struct _SharedPart(Movable, Copyable, Deinitable):
 
 @fieldwise_init
 struct _SharedUpload(Movable, Copyable, Deinitable):
-    """An open multipart upload: its id, its key and the parts it holds.
-    Kept apart from `entries`, so no listing, head or read finds a part."""
+    """An open multipart upload: its id, its key, the user metadata its
+    object is made with and the parts it holds. Kept apart from `entries`,
+    so no listing, head or read finds a part."""
 
     var id: String
     var key: String
+    var meta: UserMetadata
     var parts: List[_SharedPart]
 
 
@@ -367,7 +374,7 @@ struct SharedInMemoryConditionalStore(
             )
         ref e = self._map[].entries[idx]
         var out = ObjectMeta(
-            e.key, Int64(len(e.bytes)), e.etag, Int64(-1), String("")
+            e.key, Int64(len(e.bytes)), e.etag, Int64(-1), String(""), e.meta
         )
         self._release()
         return out^
@@ -438,8 +445,9 @@ struct SharedInMemoryConditionalStore(
         if exists:
             m.entries[idx].bytes = bytes.copy()
             m.entries[idx].etag = new_etag
+            m.entries[idx].meta = UserMetadata()
         else:
-            m.entries.append(_SharedEntry(key, bytes.copy(), new_etag))
+            m.entries.append(_SharedEntry(key, bytes.copy(), new_etag, UserMetadata()))
         var out = ObjectMeta(
             key, Int64(len(bytes)), new_etag^, Int64(-1), String("")
         )
@@ -541,18 +549,20 @@ struct SharedInMemoryConditionalStore(
         return None
 
     def _put_locked(
-        self, idx: Int, key: String, var bytes: List[UInt8]
+        self, idx: Int, key: String, var bytes: List[UInt8], meta: UserMetadata
     ) -> ObjectMeta:
-        """Write `bytes` as the object `key` (entry `idx`, -1 if none) under a
-        fresh etag. The caller holds the lock."""
+        """Write `bytes` as the object `key` (entry `idx`, -1 if none) with
+        the user metadata `meta`, under a fresh etag. The caller holds the
+        lock."""
         var etag = self._next_etag()
         var size = Int64(len(bytes))
         ref m = self._map[]
         if idx >= 0:
             m.entries[idx].bytes = bytes^
             m.entries[idx].etag = etag
+            m.entries[idx].meta = meta.copy()
         else:
-            m.entries.append(_SharedEntry(key, bytes^, etag))
+            m.entries.append(_SharedEntry(key, bytes^, etag, meta.copy()))
         return ObjectMeta(key, size, etag^, Int64(-1), String(""))
 
     def _find_upload(self, key: String, id: String) -> Int:
@@ -595,6 +605,7 @@ struct SharedInMemoryConditionalStore(
         precond: WritePrecondition,
         chunk_bytes: Int,
         mut body: S,
+        opts: PutOptions = PutOptions(),
     ) raises -> ObjectMeta:
         var verb = String("SharedInMemoryConditionalStore.put_stream")
         check_chunk_bytes(chunk_bytes, verb)
@@ -608,7 +619,7 @@ struct SharedInMemoryConditionalStore(
         if refusal:
             self._release()
             raise refusal.value().to_error()
-        var meta = self._put_locked(idx, key, bytes^)
+        var meta = self._put_locked(idx, key, bytes^, opts.user_metadata)
         self._release()
         return meta^
 
@@ -645,12 +656,14 @@ struct SharedInMemoryConditionalStore(
         _ = self._map[].entries.pop(idx)
         self._release()
 
-    def create_upload(self, path: Path) raises -> UploadId:
+    def create_upload(self, path: Path, opts: PutOptions = PutOptions()) raises -> UploadId:
         self._acquire()
         ref m = self._map[]
         m.upload_counter += Int64(1)
         var id = String("upload-") + String(m.upload_counter)
-        m.uploads.append(_SharedUpload(id, path.raw(), List[_SharedPart]()))
+        m.uploads.append(
+            _SharedUpload(id, path.raw(), opts.user_metadata.copy(), List[_SharedPart]())
+        )
         self._release()
         return UploadId(id^)
 
@@ -724,7 +737,8 @@ struct SharedInMemoryConditionalStore(
             self._release()
             raise refusal.value().to_error()
         self._map[].n_put += Int64(1)
-        var meta = self._put_locked(idx, key, body^)
+        var upload_meta = self._map[].uploads[u].meta.copy()
+        var meta = self._put_locked(idx, key, body^, upload_meta)
         _ = self._map[].uploads.pop(u)
         self._release()
         return meta^
@@ -758,9 +772,10 @@ struct SharedInMemoryConditionalStore(
                 verb + ": the source has another etag: " + src
             ).to_error()
         var bytes = self._map[].entries[s].bytes.copy()
+        var source_meta = self._map[].entries[s].meta.copy()
         var d = self._find(dest.raw())
         self._map[].n_put += Int64(1)
-        var meta = self._put_locked(d, dest.raw(), bytes^)
+        var meta = self._put_locked(d, dest.raw(), bytes^, source_meta)
         self._release()
         return meta^
 

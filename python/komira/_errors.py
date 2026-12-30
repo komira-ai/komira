@@ -7,8 +7,6 @@ errors and nothing else. A wrong argument raises Python's own `TypeError` or
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-
 
 class KomiraError(Exception):
     """An error from libkomira or from the package's own state.
@@ -18,12 +16,13 @@ class KomiraError(Exception):
     library could not be loaded, or a call broke the two-call protocol.
     `str(error)` is the engine's message unchanged when the library gave one.
 
-    `code` is the named code of the refusal (`SQL_SYNTAX_ERROR`,
-    `LOWERING_WINDOW_UNSERVED`, ...) and `step` the step of the query that
-    refused: one of "parse", "bind", "optimize", "lower" or "execute". Each is
-    `None` when the library gave none: the refusal has none, the library is
+    `code` is the named code of the refusal (`BIND_SOURCE_UNSUPPORTED`,
+    `LOWERING_WINDOW_UNSERVED`, ...) and `step` the step of the plan that
+    refused: one of "parse", "bind", "optimize", "lower" or "execute". Each
+    is `None` when the library gave none: the refusal has none, the library is
     older than ABI 1.7, or no library call failed. `code` is never the empty
-    string.
+    string. A refusal whose code no subclass below names is a `KomiraError`,
+    at whichever step it came.
     """
 
     status: int | None
@@ -52,19 +51,6 @@ class UnsupportedCpuError(LibraryLoadError):
     use, so the library is not opened: on Linux x86_64 a single library is
     built for x86-64-v3, and a directory of CPU-level variants needs at least
     the features of its lowest one. The message names the missing flags."""
-
-
-class ParseError(KomiraError):
-    """The SQL text is not valid SQL: the engine refused it at the parse step
-    (`SQL_SYNTAX_ERROR`), or any refusal of that step that names no other
-    code."""
-
-
-class BindError(KomiraError):
-    """A name in the statement or a registration does not resolve, or a
-    registration or bind call failed: the engine refused at the bind step
-    (`SQL_BIND_ERROR`, `BIND_*`), or any refusal of that step that names no
-    other code."""
 
 
 class UnsupportedOperation(KomiraError):
@@ -116,11 +102,6 @@ class StorageError(KomiraError):
 # The class of each named code the engine refuses with
 # (docs/design/credentials_and_writes.md, section 11).
 _CODE_CLASSES: dict[str, type[KomiraError]] = {
-    **dict.fromkeys(["SQL_SYNTAX_ERROR"], ParseError),
-    **dict.fromkeys(
-        ["SQL_BIND_ERROR", "BIND_NAME_UNBOUND", "BIND_NOT_A_CATALOG", "BIND_SCOPE_NOT_A_TABLE", "BIND_VIEW_NOT_A_QUERY"],
-        BindError,
-    ),
     **dict.fromkeys(
         [
             "SQL_NOT_SUPPORTED",
@@ -150,8 +131,8 @@ _CODE_CLASSES: dict[str, type[KomiraError]] = {
         ],
         UnsupportedOperation,
     ),
-    # Named rows, so that a refusal at the bind step is not turned into a
-    # BindError by its step.
+    # Named rows, so that a call whose own refusals have another class (a
+    # credential call's are CredentialsError) still answers these as KomiraError.
     **dict.fromkeys(
         [
             "DATABASE_BUSY",
@@ -209,9 +190,6 @@ _CODE_CLASSES: dict[str, type[KomiraError]] = {
     ),
 }
 
-# The class of a refusal that names no code, by the step that refused.
-_STEP_CLASSES: Mapping[str, type[KomiraError]] = {"parse": ParseError, "bind": BindError}
-
 # The status of an engine refusal (KOMIRA_ERR_ENGINE); the table applies to it
 # alone.
 _ENGINE_REFUSAL = -3
@@ -222,13 +200,11 @@ def error_class(
 ) -> type[KomiraError]:
     """The class of the error of a call that returned `status`, with the
     library's `code` and `step` (None for none). Only an engine refusal (-3)
-    is classified: by its code when the table names it, else by its step
-    (parse, bind), else `default`, the subclass the call's own refusals have.
-    Any other status is a plain KomiraError."""
+    is classified: by its code when the table names it, else `default`, the
+    subclass the call's own refusals have; the step names no class. Any other
+    status is a plain KomiraError."""
     if status != _ENGINE_REFUSAL:
         return KomiraError
     if code is not None and code in _CODE_CLASSES:
         return _CODE_CLASSES[code]
-    if step is not None and step in _STEP_CLASSES:
-        return _STEP_CLASSES[step]
     return default

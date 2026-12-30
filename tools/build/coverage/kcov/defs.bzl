@@ -66,10 +66,16 @@ cov_link_dir = declares_docs(_cov_link_dir)
 # default timeout of a test action, so the run fails with its own message.
 COV_RUN_LIMIT_S = 450
 
+# The bound of one linked run (tools/build/mojo/coverage_linked.bzl), whose test
+# runs the whole engine at -O0 under kcov, not one library. The slowest measured
+# (src/sql_shell's test_corpus_whole) took 1683 s of worker time. A run over the
+# bound is one the census names as not built.
+COV_LINKED_RUN_LIMIT_S = 3000
+
 def _run_dir_impl(ctx):
     limit = ctx.attrs.limit_s
-    if limit != COV_RUN_LIMIT_S and ctx.label.cell != "tests":
-        fail("{}: limit_s is {} s for every coverage run; only a fixture of the tests cell may set another".format(ctx.label.raw_target(), COV_RUN_LIMIT_S))
+    if limit not in (COV_RUN_LIMIT_S, COV_LINKED_RUN_LIMIT_S) and ctx.label.cell != "tests":
+        fail("{}: limit_s is {} s for a coverage run and {} s for a linked one; only a fixture of the tests cell may set another".format(ctx.label.raw_target(), COV_RUN_LIMIT_S, COV_LINKED_RUN_LIMIT_S))
     if limit < 1:
         fail("{}: limit_s must be at least 1 s, not {}".format(ctx.label.raw_target(), limit))
     out = ctx.actions.copied_dir("cov_run", {

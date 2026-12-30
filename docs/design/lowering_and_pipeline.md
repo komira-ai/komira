@@ -43,7 +43,7 @@ Parquet files, so they cannot run until the middle exists.
 | Step | State on `main` | This document |
 |---|---|---|
 | Parse | `sql`: `tokenize`, `parse_sql`, `SqlCatalog` | none |
-| Bind | open draft, komira#1216: `bind_statement(stmt, catalog, footers)` returns a `BoundStatement` holding a `LogicalPlan`; footers come from a caller-supplied `SqlParquetFooters` | the caller (§6.2) |
+| Bind | open draft, komira#1216: `bind_statement(stmt, catalog, footers)` returns a `BoundStatement` holding a `LogicalPlan`; footers come from a caller-supplied `ParquetFooterReader` | the caller (§6.2) |
 | Optimize | `optimizer.optimizer_driver.optimize` | called, not changed (§6.1) |
 | **Lower** | `physical_plan` holds the IR (`SegmentDescPod`, version 25); `lowering_rules` holds one rule (`derive_payload_narrow`); `engine_runtime.record_segment_morsel_rows` sizes morsels; **no function produces segments from a plan** | §2, new `lowering` |
 | **Drive** | `morsel` holds the source, operator and sink traits and `PipelineExecution`; `engine_runtime` holds the segment execution context; `async_api.ParallelDispatch` holds the fork-join surface; **no function runs a segment** | §3, new `pipeline_exec` |
@@ -249,8 +249,9 @@ slice 1b has no arm for `EXCHANGE` and refuses it by name, which is safe and is 
 paragraph. A `STEP` is cut as a `SOURCE_UDF_STEP` source, an ungrouped `MAP_BATCHES` as an `OP_UDF_FRAME` operator over its read
 set, and a projection column that is wholly a `UdfRef` call (`EXPR_UDF_APPLY`) as an `OP_UDF_APPLY` before the projection (IR
 version 17); a read outside a `ROW` or frame function's declared read set is refused (`LOWERING_UDF_UNDECLARED_READ`), and a
-grouped frame or a call anywhere else is refused by name (`LOWERING_UDF_UNSERVED`, src/lowering/README.md). No driver runs
-those kinds yet. A top-n, and a limit
+grouped frame or a call anywhere else is refused by name (`LOWERING_UDF_UNSERVED`, src/lowering/README.md). The pipeline serves `OP_UDF_APPLY` (`src/pipeline_exec/op_udf_apply.mojo`, through
+`sdk_exec`'s overloads that take a UDF binding); no driver runs `OP_UDF_FRAME` or
+`SOURCE_UDF_STEP` yet. A top-n, and a limit
 that reads a sort or a top-n through nothing but projections and other limits, is cut as one `SINK_TOPN` segment
 keeping that range of the sort's order (src/lowering/README.md). A limit with a filter between it and the sort, and a
 limit with an offset over rows in no stated order, are refused (`LOWERING_UNCUTTABLE_NODE`): no segment records an
@@ -852,7 +853,7 @@ first rejects.
 ### 6.2 `read_parquet` and the footer reader
 
 `read_parquet('path')` binds off the file's own footer, as `sql_tvf_bind` documents. The binder takes that footer
-through the `SqlParquetFooters` trait, which a caller implements (`footer_schema(path)`, `column_null_count(path,
+through the `ParquetFooterReader` trait (`file_binding`), which a caller implements (`footer_schema(path)`, `column_null_count(path,
 column)`, `parquet_relation(path, hive_partitioning)`). The engine supplies one, `ParquetFooters`. It lives in `parquet_footers`, a package of its own, because `EngineContext` (which would hold it in `sdk_exec`) is not written yet; the context will hold the package's `FooterCache`:
 
 - `footer_schema` reads the footer of one file through the `FooterCache` (a glob is refused by name there). The cache is `parquet_footers`' own, which never

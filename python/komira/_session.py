@@ -1,13 +1,14 @@
-"""`Session`: one engine context of libkomira and the tables registered on it,
-and `Result`, the answer of one `Session.sql` call.
+"""`Session`: one engine context of libkomira, and `Result`, the answer of
+one frame's plan.
 
-A session registers Parquet, CSV and JSON files (one object per line, or one array of records) as tables,
-and the rows of a frame or of an object with the Arrow C stream interface
-(`register`, which copies them into a table the library holds), runs SQL
-over them (`komira_sql_stream`:
-the library turns the text into a logical plan; this package builds no SQL)
-and is closed. A `Result` holds the query's Arrow C stream, already handed to
-pyarrow, and is read once, by `to_arrow`, `to_reader`, `to_pandas`,
+A session runs the plans of the frames built on it (`komira.read_parquet` and
+the other readers, `komira.pl`'s scans) and is closed; it takes no SQL text
+(SQL runs in the SQL shell, src/sql_shell). Its private calls read what a
+frame reader needs from a file now (a Parquet footer, the Hive partitions of
+a glob, the inferred columns of a CSV, JSON, Arrow IPC or ORC file), bind a
+`komira.files` source under a name of the session and seal its credential,
+and run a serialized plan. A `Result` holds the plan's Arrow C stream, already
+handed to pyarrow, and is read once, by `to_arrow`, `to_reader`, `to_pandas`,
 `to_polars` or `__arrow_c_stream__`. The stream needs neither the session nor
 its context, so a result still reads after its session is closed or collected
 (docs/design/python_package.md, decision 3).
@@ -20,14 +21,12 @@ needs neither the session nor its context; a result has a lock of its own,
 held while a notebook display reads its first rows, which a terminal that
 finds the stream taken waits for.
 
-On a library of ABI 1.6 or later, `sql` runs its statement under a run handle
-(`_run.run_sql`): a Ctrl-C while it runs cancels the run, and a `progress`
-callback is given the run's plan segments. On an older library it runs the
-statement with `komira_sql_stream`, which cannot be interrupted. A frame's
-plan (`_plan_stream`, the terminal of `DataFrame.materialize`,
-`LazyFrame.collect` and the frame writes) runs the same way under a run
-handle on a library of ABI 1.12 or later (`_run.run_plan`), and with
-`komira_plan_stream` on an older one.
+A frame's plan (`_plan_stream`, the terminal of `DataFrame.materialize`,
+`LazyFrame.collect` and the frame writes) runs under a run handle on a
+library of ABI 1.12 or later (`_run.run_plan`): a Ctrl-C while it runs
+cancels the run, and a `progress` callback is given the run's plan segments.
+On an older library it runs with `komira_plan_stream`, which cannot be
+interrupted.
 """
 
 from __future__ import annotations
@@ -47,6 +46,7 @@ from ._credentials import _BuiltIn, _Credential
 from ._errors import KomiraError, UnsupportedOperation, error_class
 from ._sources import _FITS as _OBJECT_STORES
 from ._sources import _URL, _FileSource
+from ._udf_runtime import UdfRuntime
 
 if TYPE_CHECKING:
     import pandas
@@ -55,14 +55,14 @@ if TYPE_CHECKING:
 
 
 class Session:
-    """One engine context (`komira_ctx_new`) and its registered tables.
+    """One engine context (`komira_ctx_new`), on which frames run.
 
     `Session()` loads libkomira on first use and raises `LibraryLoadError`
     when it cannot. `threads` is the engine's worker count and `memory_limit`
     the bytes the operators of one query may hold in total, each a positive
     `int` or `None` for the engine's own value. A query that needs more
-    memory than `memory_limit` raises `MemoryLimitError` from `sql`, unless
-    the engine can run it in less (a GROUP BY that spills). A `bool` or other
+    memory than `memory_limit` raises `MemoryLimitError` from the frame's
+    terminal, unless the engine can run it in less (a grouping that spills). A `bool` or other
     non-`int` raises `TypeError`, and a value below 1 or above 2**63 - 1
     `ValueError`, before the library is called; naming either option needs
     libkomira ABI 1.4. The options are fixed for the life of the session.
@@ -97,220 +97,33 @@ class Session:
         self._owner: int | None = None
         # The number of names `_bind_frame_source` has taken on this session.
         self._frame_sources = 0
-        self._free = weakref.finalize(self, native.ctx_free, ctx)
+        self._udf = UdfRuntime()
+        self._free = weakref.finalize(self, self._udf.free, native, ctx)
         # At interpreter exit the operating system reclaims the context with
         # the library, which is never unloaded; calling into it then is not
         # needed.
         self._free.atexit = False
+        # The UDF scratch tree is removed at interpreter exit too, after the
+        # context is left to the operating system: a session never closed
+        # leaves no directory behind.
+        self._scratch = weakref.finalize(self, self._udf.remove)
 
     @property
     def closed(self) -> bool:
         """Whether `close()` was called."""
         return self._ctx is None
 
-    def register_parquet(self, name: str, path: str | os.PathLike[str]) -> None:
-        """Registers the local Parquet file at `path` as the table `name`.
-
-        The file's footer is read now; a missing or unreadable file raises
-        `BindError` (step "bind") with the engine's message. A relative `path` is resolved
-        against the working directory and `~` is expanded. Registering a name
-        again replaces it; a `Result` already returned keeps the answer it has.
-        """
-        _check_name(name)
-        path = _local_path(path)
-        with self._held():
-            self._native.register_parquet(self._live(), name, path)
-
-    def register_csv(
-        self,
-        name: str,
-        path: str | os.PathLike[str],
-        *,
-        delimiter: str = ",",
-        header: bool = True,
-        all_varchar: bool = False,
-    ) -> None:
-        """Registers the local CSV file at `path` as the table `name`, the
-        table SQL's `read_csv` makes of the same file with the same options.
-
-        The engine infers the column names and types now, from the start of
-        the file, and every later query reads the file with them. `delimiter`
-        is the one ASCII character between fields; `header` says whether the
-        first line holds the column names; `all_varchar=True` makes every
-        column a string. With `header=False` every line is a row and the
-        columns are named `column0`, `column1`, ... as DuckDB names them.
-
-        A missing, empty or unreadable file, or a `name` the session already
-        has a table under (of any kind, in any case), raises `KomiraError`
-        with the engine's message, status -3, and registers nothing. A
-        relative `path` is resolved against the working directory now and `~`
-        is expanded. An argument of the wrong type is a `TypeError`, and an
-        empty `name` or a `delimiter` that is not one ASCII character a
-        `ValueError`, both raised before the library is called. Needs
-        libkomira ABI 1.5.
-        """
-        _check_name(name)
-        path = _local_path(path)
-        with self._held():
-            self._native.register_csv(
-                self._live(), name, path, delimiter=delimiter, header=header, all_varchar=all_varchar
-            )
-
-    def register_json(self, name: str, path: str | os.PathLike[str]) -> None:
-        """Registers the local JSON file at `path` (one object per line, or
-        one JSON array of objects) as the table `name`, the table SQL's
-        `read_json` makes of the same file. A record's nested object is a
-        STRUCT column.
-
-        The engine infers the column names and types now, from the leading
-        records, and every later query reads the file with them; a key a
-        record lacks is NULL. Failures, paths and argument checks are those
-        of `register_csv`. Needs libkomira ABI 1.5.
-        """
-        _check_name(name)
-        path = _local_path(path)
-        with self._held():
-            self._native.register_json(self._live(), name, path)
-
-    def register(self, name: str, obj: object) -> None:
-        """Registers the rows of `obj`, a frame or Arrow data in memory, as
-        the table `name`, as DuckDB's `register(view_name, python_object)`
-        does: `sql` then reads `obj`'s rows under `name`.
-
-        `obj` is a komira frame (`komira.DataFrame` or a `komira.pl.LazyFrame`,
-        whose plan is run now, on the frame's own session), or any object with
-        the Arrow PyCapsule stream interface (`__arrow_c_stream__`): a
-        `pyarrow.Table`, `RecordBatch` or `RecordBatchReader`, a `Result`, and
-        a pandas or polars DataFrame of a release that has the interface.
-
-        The rows are copied into the session now and every later query reads
-        the copy: a change made to `obj` afterwards is not seen (register it
-        again to see it), and a query on the name never reads `obj` again. So
-        a `pyarrow.RecordBatchReader` is read to its end here, once, and its
-        table answers every query, where DuckDB scans a registered reader once,
-        at the first query. A `pyarrow.RecordBatchReader` once given to
-        `register`, whether or not that registration succeeded, raises
-        `KomiraError` when it is given again, since it may have no rows left;
-        another producer of a one-shot stream is not recognised. A `Result` is read by this
-        call as by any of its terminals.
-
-        Registering a name again replaces its table, of any kind (a file
-        registered with `register_csv` too) and in any case, as DuckDB's
-        `register` replaces a view of the name; a `Result` already returned
-        keeps the answer it has. A refused registration leaves the table of
-        the name as it was.
-
-        The rows reach the engine through pyarrow (`_arrow.engine_reader`):
-        a large or view string column registers as `string` and a large or
-        view binary column as `binary`, with the same values, as DuckDB reads
-        each family as one type; a sliced batch is copied whole. A column
-        whose type the engine does not hold is refused by name and registers
-        nothing: a list, struct or map column, or a union, is an
-        `UnsupportedOperation` with the code `TABLE_TYPE_UNSUPPORTED` naming
-        the column, and a type outside the engine's import (the null type,
-        large and fixed-size lists, run-end encoding) a `BindError` naming the
-        type's Arrow format, as is a stream that fails while it is read. A frame the engine refuses to run
-        raises its error from this call. A `name` that is not a non-empty `str`,
-        or that holds a NUL byte or a lone surrogate, and an `obj` with neither
-        form, raise `TypeError` or `ValueError` before anything is read; an
-        `__arrow_c_stream__` that returns no stream capsule raises `TypeError`
-        once it has been called. Needs libkomira ABI 1.9; an older one raises
-        `KomiraError` and reads nothing.
-
-        The session's lock is held while the library reads the stream, so the
-        producer's own code (a Python generator behind a reader, a pandas
-        export) runs under it: another thread's call on the session waits for
-        the read, and the producer calling this session raises `KomiraError`.
-        """
-        _check_name(name)
-        _native._c_string("name", name)
-        run = getattr(type(obj), "_komira_rows", None)
-        if run is None and not hasattr(type(obj), "__arrow_c_stream__"):
-            raise TypeError(
-                "register takes a komira frame or an object with the Arrow PyCapsule stream interface "
-                "(__arrow_c_stream__), such as a pyarrow.Table or RecordBatchReader, not {}".format(type(obj).__name__)
-            )
-        with self._held():
-            self._live()
-            # Refuse an older library before anything is read.
-            self._native._fn("komira_register_arrow_stream")
-        # The frame runs on its own session, which may be this one, so before
-        # this session's lock is taken again.
-        source = run(obj) if run is not None else obj
-        _claim_stream(source)
-        capsule = _arrow.engine_reader(source).__arrow_c_stream__()
-        address = _arrow.stream_address(capsule)
-        with self._held():
-            # The library releases the stream on every path; the capsule then
-            # finds it released and releases nothing.
-            self._native.register_arrow_stream(self._live(), name, address)
-
-    def sql(self, query: str, *, progress: Callable[[int, int], object] | None = None) -> Result:
-        """Runs the one SQL statement `query` over the session's tables and
-        returns its answer as a `Result`, unread.
-
-        The statement is parsed, bound, optimized and lowered, and the
-        answer's schema read, before this returns, so a syntax error, an
-        unknown table or column, or a construct the engine refuses raises
-        here, with the engine's `<step>: <reason>` message, `status` -3, and
-        the refusal's `code` and `step`: a syntax error is a `ParseError`, a
-        name that does not resolve a `BindError`, and a construct refused by
-        name an `UnsupportedOperation`; a query that needs more memory than the
-        session's `memory_limit` allows is a `MemoryLimitError` (step
-        "execute"); another refusal is a `KomiraError` (a
-        stream whose schema cannot be read raises one with no `status`). pyarrow is imported the first time the engine accepts a
-        query, when the answer's schema is read. A `query` that is not a
-        `str` is a `TypeError`, and one holding a NUL byte or a lone surrogate
-        a `ValueError`, both raised before the library is called.
-
-        Ctrl-C while the query runs cancels it: the engine stops at its next
-        check (before each segment of the plan, and at each morsel boundary
-        inside one), `sql` raises `KeyboardInterrupt`, nothing the query
-        computed is kept, and the session answers the next call. A second
-        Ctrl-C while the query stops is not raised; the first one is.
-
-        `progress`, when given, is called on the thread that called `sql`, as
-        `progress(done, total)`, with the plan segments the query finished
-        and the segments its plan has, each time that reading changes while
-        the query runs, and once more when it answered with done equal to
-        total, if that reading was not yet given. Readings only grow. A plan
-        is counted once it is checked, so a query refused before that, and a
-        query whose plan has no segment, never calls it. An exception the
-        callback raises cancels the query and is raised from `sql`. Calling
-        the session from the callback raises `KomiraError`. A `progress` that
-        is not callable is a `TypeError`, raised before the library is called.
-
-        The query runs on a helper thread while the calling thread waits for
-        it, so that Python can run a signal's handler on the calling thread.
-        On a library older than ABI 1.6, which has no run handle, the query
-        runs on the calling thread and cannot be interrupted: Ctrl-C raises
-        `KeyboardInterrupt` once it returned, the answer is released, and a
-        `progress` raises `KomiraError`.
-        """
-        if not isinstance(query, str):
-            raise TypeError("query must be a str, not {}".format(type(query).__name__))
-        if progress is not None and not callable(progress):
-            raise TypeError("progress must be callable, not {}".format(type(progress).__name__))
-        with self._held():
-            ctx = self._live()
-            if progress is not None or self._native.has("komira_sql_stream_run"):
-                stream = _run.run_sql(self._native, ctx, query, progress)
-            else:
-                stream = self._native.sql_stream(ctx, query)
-        try:
-            return Result(_arrow.import_stream(stream))
-        except _arrow.stream_errors() as e:
-            raise KomiraError(str(e)) from e
-
     def _plan_stream(self, plan: bytes, progress: Callable[[int, int], object] | None = None) -> Result:
         """Runs the serialized plan `plan` (no SQL front end) and returns its
         answer as a `Result`, unread. This is the terminal of a frame
         (komira/_frame.py, komira/pl/_frame.py); a refusal raises the
-        engine's error, as `sql` does.
+        engine's error, with its `status`, `code` and `step`.
 
         On a library of ABI 1.12 or later the plan runs under a run handle
-        (`komira_plan_stream_run`, `_run.run_plan`), so Ctrl-C and `progress`
-        are as in `sql`. On an older library it runs with
+        (`komira_plan_stream_run`, `_run.run_plan`): a Ctrl-C while it runs
+        cancels it and raises `KeyboardInterrupt`, and `progress(done, total)`
+        is called on the calling thread with the plan segments finished and
+        the segments the plan has. On an older library it runs with
         `komira_plan_stream` on the calling thread, which cannot be
         interrupted, and a `progress` raises `KomiraError` naming ABI 1.12. A
         `progress` that is not callable is a `TypeError`, raised before the
@@ -319,6 +132,7 @@ class Session:
             raise TypeError("progress must be callable, not {}".format(type(progress).__name__))
         with self._held():
             ctx = self._live()
+            self._udf.prepare(self._native, ctx, plan)
             if progress is not None or self._native.has("komira_plan_stream_run"):
                 stream = _run.run_plan(self._native, ctx, plan, progress)
             else:
@@ -333,7 +147,7 @@ class Session:
         through the plan door as `_plan_stream` does and returns the number of
         rows it wrote: the plan door answers one row, the column "Count". This
         is the terminal of a DataFrame write (komira/_write.py); a refusal
-        raises the engine's error, as `sql` does."""
+        raises the engine's error, as `_plan_stream`'s do."""
         table = self._plan_stream(plan).to_arrow()
         if table.schema.names != ["Count"] or table.num_rows != 1:
             raise KomiraError(
@@ -377,51 +191,6 @@ class Session:
         with self._held():
             return self._native.json_binding(self._live(), path)
 
-    def add_sql_binding(self, name: str, source: _FileSource) -> None:
-        """Binds the SQL name `name` to `source`, a `komira.files` source, so
-        that `sql` reads it as a table; binding a name again replaces its
-        table, of any kind, as `register_parquet` does.
-
-        The source's credential is sealed on the session first, as the
-        session's value of its name: every table bound with that name reads
-        with the latest value (docs/design/credentials_and_writes.md,
-        decision 2). Then the source is bound through
-        `komira_add_sql_binding`, which reads the footers now: a local file,
-        or the objects of an `s3://`, `gs://` or Azure location (a glob is
-        listed now), through the store with the sealed value. Queries read the
-        objects through the same store. No secret is in what the library is
-        given to bind, and the package writes none to a log or a message.
-
-        Each refusal raises the library's named error, `status` -3 and step
-        "bind", and binds nothing; the name keeps the table it had. A
-        credential the library refuses is a `CredentialsError`, as is a
-        remote source with `AMBIENT` (`CREDENTIALS_NOT_FOUND`: the library does
-        not resolve the process's identity yet) or a credential of another
-        store (`CREDENTIAL_KIND_MISMATCH`); a location no store of the library
-        reads, `https://` among them, or a plaintext `http://` endpoint for
-        `gs://` is an `UnsupportedOperation` (`STORAGE_URL_REFUSED`); a store that refuses the read, a missing
-        object or an S3 location with no `region` a `StorageError`; any other
-        refusal (`BIND_SOURCE_UNSUPPORTED`, `BIND_SCOPE_NOT_A_TABLE`,
-        `BIND_STORE_CONFLICT`, a missing local file) a `BindError`. A
-        refused binding still leaves its credential sealed as the session's
-        value of its name. A `name` that is not a non-empty `str`, or that
-        holds a NUL byte or a lone surrogate, and a `source` that is not a
-        `komira.files` source, raise `TypeError` or `ValueError` before the
-        library is called. Needs libkomira ABI 1.10; an older one raises
-        `KomiraError` and seals nothing.
-        """
-        _check_name(name)
-        _native._c_string("name", name)
-        if not isinstance(source, _FileSource):
-            raise TypeError("source must be a komira.files source, not {}".format(type(source).__name__))
-        wire = source._wire()
-        with self._held():
-            ctx = self._live()
-            # Refuse an older library before anything is sealed.
-            self._native._fn("komira_add_sql_binding")
-            self._seal(ctx, source._credential)
-            self._native.add_sql_binding(ctx, name, wire)
-
     def _bind_frame_source(self, source: _FileSource) -> tuple[str, bytes]:
         """Binds `source`, a `komira.files` source, under a new name of this
         session, `#frame-source-<n>` (n counts from 1, one per call), and
@@ -433,8 +202,12 @@ class Session:
         one hold of the lock: the source's credential is sealed on the
         session as the session's value of its name (a later seal of the name
         replaces it, for every source bound with it), then `komira_bind_source`
-        reads the footers now. A refusal raises the library's named error as
-        `add_sql_binding`'s do and leaves its credential sealed. A library
+        reads the footers now. A refusal raises the library's named error,
+        `status` -3 and step "bind", and leaves its credential sealed: a
+        credential the library refuses is a `CredentialsError`, a location no
+        store of the library reads an `UnsupportedOperation`
+        (`STORAGE_URL_REFUSED`), a store that refuses the read or a missing
+        object a `StorageError`, and any other refusal a `KomiraError`. A library
         older than ABI 1.15 raises `KomiraError` naming `komira_bound_source`
         before anything is sealed or bound."""
         with self._held():
@@ -467,8 +240,8 @@ class Session:
         `komira_credential_seal` with the session scope. `AMBIENT` and
         `ANONYMOUS` need no definition, so nothing is called for them.
 
-        `add_sql_binding` takes this step, under the same hold of the lock,
-        for the credential of the source it binds. A credential the library
+        `_bind_frame_source` takes this step, under the same hold of the
+        lock, for the credential of the source it binds. A credential the library
         refuses raises `CredentialsError` with the library's message, and
         the library discards the definition, so the session's value of the
         name is unchanged; any other failed call raises `KomiraError`.
@@ -570,41 +343,6 @@ def default_session() -> Session:
         return _default
 
 
-# The pyarrow.RecordBatchReader objects `Session.register` has been given, on
-# any session: one of them exported again would be a stream of the batches
-# left, none once it was read, so registering it again is refused instead of
-# answering fewer rows.
-_read_readers: weakref.WeakSet[object] = weakref.WeakSet()
-_read_readers_lock = threading.Lock()
-
-
-def _claim_stream(source: object) -> None:
-    """Records `source` when it is a `pyarrow.RecordBatchReader`, and refuses
-    one `Session.register` was given before, whether that registration was
-    refused or not. Only pyarrow's reader is known to be read once; another
-    producer of a one-shot stream is not recognised here."""
-    import pyarrow
-
-    if not isinstance(source, pyarrow.RecordBatchReader):
-        return
-    with _read_readers_lock:
-        if source in _read_readers:
-            raise KomiraError(
-                "this pyarrow.RecordBatchReader was given to register before, which reads a reader once: query "
-                "the name it was registered as, or register a pyarrow.Table (reader.read_all()) to register the "
-                "same rows under more than one name"
-            )
-        _read_readers.add(source)
-
-
-def _check_name(name: object) -> None:
-    """Refuses a table name that is not a non-empty `str`."""
-    if not isinstance(name, str):
-        raise TypeError("name must be a str, not {}".format(type(name).__name__))
-    if not name:
-        raise ValueError("name is empty")
-
-
 # The Hive partitioning modes `Session._parquet_source` takes (the
 # KOMIRA_HIVE_* constants of komira_parquet_source).
 _HIVE_AUTO = _native.KOMIRA_HIVE_AUTO
@@ -697,7 +435,7 @@ def _stream_failure(error: BaseException) -> KomiraError:
 
 
 class Result:
-    """The answer of one `Session.sql` call, read once.
+    """The answer of one frame's plan, read once.
 
     It holds the query's Arrow C stream inside a `pyarrow.RecordBatchReader`
     whose schema is already read. The first of `to_arrow()`, `to_reader()`,

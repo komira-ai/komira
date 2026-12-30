@@ -749,9 +749,10 @@ registered outside core with no core edit"). No arm is added to `WireScanSource`
 1. **Reader.** The Python reader parses the connection string, sends any password through the credential
    calls, builds a scan of the database kind, and runs the zero-row probe through `komira_plan_stream`
    to learn the columns and collations, refusing an unmapped type by name. The engine's learn pass
-   calls the kind's `learn_binding(params, credential)`, the `ScanMorselResolver` method that gives a
-   kind the plan binding's credential name; its default is `build_binding` plus the name. On Postgres
-   the probe is Parse and Describe only.
+   calls the kind's `learn_binding(params, credential, reactor)`, the `ScanMorselResolver` method that
+   gives a kind the plan binding's credential name and the reactor the engine drives (a kind starts
+   no runtime of its own); its default is `build_binding` plus the name. On Postgres the probe is
+   Parse and Describe only.
 2. **Frame verbs.** Each verb adds a node to the plan. Nothing is read.
 3. **Optimize.** Projection, filters and the row limit are pushed into the scan as for any kind with a
    `SHAPED` gate. No optimizer rule is specific to a database *(a decision: the gate and the classify
@@ -792,6 +793,11 @@ A scan returns the table as of one moment, never a mix of before and after a con
 - **Connections per scan** are bounded by the session's worker count and by a fixed cap of 8 *(a
   decision: DuckDB's cap is 64; komira starts lower so that one scan cannot take a small server's
   connection slots)*. The cap is a constant, not a setting, until a user asks (rule B20).
+- **One thread, the caller's reactor.** A Postgres read drives every split connection on the
+  reactor its caller passes, on the calling thread: it starts no thread and no runtime
+  ([work_stealing_runtime.md](work_stealing_runtime.md), "A library never picks or starts a
+  runtime"). The splits' COPYs run at once on the server and are read as their data comes; the
+  decoding of their rows into Arrow batches runs on that one thread, one split's batch at a time.
 - **Split order and results.** Splits carry no order the answer depends on: a read without a sort has
   no defined row order, in DuckDB as in komira.
 
@@ -1007,7 +1013,7 @@ The packages this design adds or changes; a row marked **EXISTS** is built:
 | `src/db_postgres/wire` (**EXISTS**, slice 5) | `PgCopyOutOp`, binary decoders, verified TLS by default; a `bpchar` value read without its trailing spaces (slice 8) |
 | `src/mysql_wire` (new, **EXISTS**) | the MySQL client: handshake, verified TLS, `caching_sha2_password`, `COM_QUERY` and the text resultset (slice 9); `COM_STMT_PREPARE` and `COM_STMT_CLOSE` to learn a query's columns, and `COM_QUIT` (slice 10) |
 | `src/db_source` (new, **EXISTS** in part) | params, type-mapping refusals, the pushed-`WHERE` renderer, batch building, error codes; built: the error codes, the table and query parameters, the fingerprint, the schema check and the SQLite path check (slice 2); the login a server kind asks for, `DbLogin` and `DbLoginSource` (slice 10) |
-| `src/db_source_mysql` (new, **EXISTS**) | `komira.mysql.table` and `komira.mysql.query`, one split each (slice 10): the descriptors, the bindings, the type table, the prepare probe of a query, and one `START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY` at `REPEATABLE READ`, one text resultset and `COMMIT` per scan; a table of an engine other than InnoDB refused; filter and `head` pushdown with the collation rule |
+| `src/db_source_mysql` (new, **EXISTS**) | `komira.mysql.table` and `komira.mysql.query`, one split each (slice 10): the descriptors, the bindings, the type table, the prepare probe of a query, and one `START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY` at `REPEATABLE READ`, one text resultset and `COMMIT` per scan, on the reactor the engine passes (no runtime of its own); a table of an engine other than InnoDB refused; filter and `head` pushdown with the collation rule |
 | `src/db_source_postgres` (new, **EXISTS**) | `komira.postgres.table` and `komira.postgres.query` (slice 6): the descriptors, the bindings, the Parse and Describe probe, and a scan in one `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY` transaction; the query kind's partition params, and a scan of several splits (`ctid` page ranges of a table, `partition_on` ranges of a query) read on up to 8 connections that import the coordinator's exported snapshot (slice 7); `db_source_postgres_integration`, both kinds against the pinned server held to DuckDB's answers (slice 8) |
 | `src/db_source_sqlite` (new, **EXISTS**) | `komira.sqlite.table` and `komira.sqlite.query` (slice 2), and the query kind's partition params (slice 3); filter and `head` pushdown into a table read (slice 4) |
 | `src/so` (**EXISTS** in part) | the password credential kind (ABI kind 9) and its field rows (14 and 15) at ABI 1.15, and `SessionLogins`, the login source of the Postgres and MySQL kinds, which registers the Postgres kinds with the engine's worker count as their connection bound; `libkomira.so` links `db_source_postgres` (slices 6 and 7) and `db_source_mysql` (slice 10) |

@@ -1,5 +1,5 @@
 # =============================================================================
-# DECIMAL column `f` vs literal comparisons through run_sql, against DuckDB
+# DECIMAL column `f` vs literal comparisons through libkomira, against DuckDB
 # =============================================================================
 #
 # Column f is DECIMAL(38, 10), in steps of ten-billionths. Its literals sit on, between and just beside the steps (`0.0000000003`, `0.00000000005`, `0.00000000030000000001`), run to scale 28, and include integers up to 10^27, the largest that casts to DECIMAL(38, 10); 10^28 raises.
@@ -22,7 +22,7 @@
 
 from std.testing import TestSuite
 
-from komira_decimal_compare_conformance.checks import check_compare_column
+from decimal_compare_linked.checks import check_compare_column
 
 
 def test_column_f_matches_duckdb() raises:

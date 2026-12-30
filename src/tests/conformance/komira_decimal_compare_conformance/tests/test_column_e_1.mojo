@@ -1,5 +1,5 @@
 # =============================================================================
-# DECIMAL column `e` vs literal comparisons through run_sql, against DuckDB
+# DECIMAL column `e` vs literal comparisons through libkomira, against DuckDB
 # =============================================================================
 #
 # Column e is DECIMAL(38, 0). Every fractional literal is over-scale (`0.5`, `-2.5`, `3.4999`), and the integers run to 10^37, the largest that casts to DECIMAL(38, 0); 10^38 raises.
@@ -24,7 +24,7 @@
 
 from std.testing import TestSuite
 
-from komira_decimal_compare_conformance.checks import check_compare_column
+from decimal_compare_linked.checks import check_compare_column
 
 
 def test_column_e_1_matches_duckdb() raises:

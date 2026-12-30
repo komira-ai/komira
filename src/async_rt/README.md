@@ -26,6 +26,9 @@ async code is built from, in one package:
   token reports the reason of the outermost cancelled token on its chain;
   `ExecutionBudget`.
 - `sync`: `AsyncMutex`, `AsyncRwLock`, `Semaphore`, `Notify`.
+- `runtime.udp_socket`: `UdpSocket`, an IPv4 UDP socket bound as libc's
+  `udp_bind` binds it (a named port shared, broadcast, one interface), whose
+  send and receive park on a reactor while they would block.
 - `reactor`, `ops` (`IoOp`, the `WakerSink` trait), `timer` (a hierarchical
   timer wheel; `SleepWheel`, whose `WheelSleeper` is retry's `Sleeper` on
   it), `spawner` (fork-join spawning, join handles, task scopes), `stream`
@@ -37,7 +40,7 @@ async code is built from, in one package:
 - `work_stealing`: `WorkStealingRuntime`, unpinned workers that steal work,
   for a service that shares its host
   ([design](https://github.com/komira-ai/komira/blob/main/docs/design/work_stealing_runtime.md)); its tasks
-  (`StealableTask`, `TaskRef`, `Notified`) only yield or finish yet. Also its
+  (`StealableTask`, `TaskRef`, `Notified`, `HandlerTask` for a `SuspendableHandler`),
   queues (`LocalQueue`, `Stealer`, `GlobalQueue`) and `WorkStealingMetrics`.
 - `errors`: `IoError`, `AsyncError`, `CancelledError`, `TimeoutError`,
   `ChannelClosed`.
@@ -298,6 +301,33 @@ def main() raises:
     _ = passed^
     _ = a^
     _ = b^
+```
+
+IPv4 UDP sockets on the reactor (`runtime/udp_socket.mojo`, over
+`libc.udp_socket`): a socket is bound to an address and port, with
+`broadcast` and to one `interface` when the caller asks; a receive names the
+datagram's sender, and one that finds nothing parks on the reactor:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from libc.udp_socket import Ipv4Address, UdpEndpoint
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.udp_socket import UdpSocket
+
+var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+ref reactor = rt.reactor()
+var server = UdpSocket.bind(UdpEndpoint(Ipv4Address.LOOPBACK, 0), broadcast=True)
+var client = UdpSocket.bind(UdpEndpoint(Ipv4Address.LOOPBACK, 0))
+
+var request = List[UInt8](length=4, fill=UInt8(1))
+assert_equal(client.send_to(reactor, Span(request), server.local()), 4)
+var buf = List[UInt8](length=16, fill=0)
+var got = server.recv_from(reactor, Span(buf))
+assert_equal(got.byte_count, 4)
+assert_true(got.sender == client.local())  # where the reply goes
+_ = server^
+_ = client^
 ```
 
 Blocking work on the fixed I/O lane (`runtime/io_lane.mojo`):
@@ -720,6 +750,8 @@ struct Job(StealableTask):
 def main() raises:
     var rt = WorkStealingRuntime[Job](
         WorkStealingConfig(
+            blocking_queue=1,
+            blocking_threads=1,
             max_registrations=8, max_tasks=2, worker_threads=Optional[Int](2)
         )
     )
@@ -777,6 +809,8 @@ struct Wait(StealableTask):
 def main() raises:
     var rt = WorkStealingRuntime[Wait](
         WorkStealingConfig(
+            blocking_queue=1,
+            blocking_threads=1,
             max_registrations=8, max_tasks=4, worker_threads=Optional[Int](3)
         )
     )
@@ -871,6 +905,8 @@ def main() raises:
     assert_equal(StepIo().budget(), COOP_BUDGET)
     var rt = WorkStealingRuntime[Reader](
         WorkStealingConfig(
+            blocking_queue=1,
+            blocking_threads=1,
             max_registrations=4, max_tasks=4, worker_threads=Optional[Int](2)
         )
     )
@@ -952,6 +988,8 @@ struct Nap(StealableTask):
 def main() raises:
     var rt = WorkStealingRuntime[Nap](
         WorkStealingConfig(
+            blocking_queue=1,
+            blocking_threads=1,
             max_registrations=4, max_tasks=4, worker_threads=Optional[Int](2)
         )
     )
@@ -974,4 +1012,216 @@ def main() raises:
     var woke = long^.join()
     assert_equal(woke.take_value(), 2)
     _ = rt^  # keep the runtime alive until the joins have returned
+```
+
+A `SuspendableHandler` runs as a work-stealing task through `HandlerTask`.
+Each step is handed a `ReactorHandle`: on the per-core runtime that is the
+worker's `Reactor`; in a `HandlerTask` it is the task's `TaskReactor`, which
+holds the registrations and timers the handler made through it and frees
+them with the task. The handler parks by returning PARKED with the op id of
+one of them, and whichever worker polls the shared reactor wakes the task.
+Code that needs more of the per-core `Reactor` than the handle's calls
+reaches it with `per_core_reactor`, and then compiles for the per-core
+runtime only:
+
+```mojo module
+from std.testing import assert_equal, assert_true
+from libc.unix_socket import unix_socketpair
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.per_core_reactor import per_core_reactor
+from async_rt.reactor.reactor import (
+    BACKEND_MOCK,
+    OP_ID_ALLOC_BASE,
+    Reactor,
+)
+from async_rt.reactor.reactor_handle import ReactorHandle
+from async_rt.reactor.socket_io import try_io_write
+from async_rt.runtime.suspendable_handler import (
+    HandlerStepResult,
+    PollPgRead,
+    SuspendableHandler,
+)
+from async_rt.work_stealing.handler_task import HandlerTask, TaskReactor
+from async_rt.work_stealing.runtime import (
+    WorkStealingConfig,
+    WorkStealingRuntime,
+)
+from async_rt.work_stealing.shared_reactor import (
+    RegistrationLimitError,
+    SharedReactor,
+)
+
+struct ReadThree(SuspendableHandler):
+    comptime Resp = Int
+    var read: PollPgRead
+    var started: Bool
+
+    def __init__(out self, fd: Int32):
+        self.read = PollPgRead(fd, 3)
+        self.started = False
+
+    def step[
+        RH: ReactorHandle
+    ](mut self, mut reactor: RH) raises -> HandlerStepResult[Int]:
+        if self.started:
+            _ = self.read.poll(reactor)
+        else:
+            self.started = True
+            _ = self.read.start(reactor)  # registers through the handle
+        if self.read.is_ready():
+            return HandlerStepResult[Int].done(len(self.read.take_result()))
+        return HandlerStepResult[Int].parked(self.read.op_id())
+
+
+def next_op_id[RH: ReactorHandle](mut reactor: RH) -> Int64:
+    return per_core_reactor(reactor).alloc_op_id()  # the per-core runtime only
+
+
+def main() raises:
+    var rt = WorkStealingRuntime[HandlerTask[ReadThree]](
+        WorkStealingConfig(
+            blocking_queue=1,
+            blocking_threads=1,
+            max_registrations=4, max_tasks=4, worker_threads=Optional[Int](2)
+        )
+    )
+    var pair = unix_socketpair()
+    var task = rt.spawn(
+        HandlerTask[ReadThree](ReadThree(pair.first.raw()), rt.reactor())
+    )
+    var bytes = List[UInt8](length=3, fill=UInt8(1))
+    _ = try_io_write(pair.second.raw(), Span(bytes))
+    var outcome = task^.join()
+    assert_equal(outcome.take_value(), 3)
+    _ = rt^
+
+    # A TaskReactor's waits are entries of the shared reactor's table.
+    var handle = TaskReactor(SharedReactor(max_registrations=1))
+    var timer = handle.register_timer(Int64(1_000_000))
+    var refused = String()
+    try:
+        _ = handle.register_read(pair.first.raw())
+    except e:
+        refused = String(e)
+    assert_equal(refused, String(RegistrationLimitError(1)))
+    handle.deregister(timer)
+
+    var per_core = Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK)
+    var read_id = per_core.register_read(pair.first.raw())
+    assert_true(read_id >= OP_ID_ALLOC_BASE)
+    assert_equal(next_op_id(per_core), read_id + 1)
+    per_core.deregister(read_id)
+    _ = pair^
+```
+
+Blocking work (file I/O, file-system requests, hashing a large buffer) goes
+to the runtime's blocking pool: `blocking_threads` threads, fixed at start,
+and a queue of `blocking_queue` jobs. A job is a value of the runtime's job
+type, a `BlockingJob`. A task hands it to the pool with
+`BlockingPool.spawn_blocking` and polls the `BlockingCall` it gets back. A
+poll with no result yet leaves the task waiting in the call's completion
+entry, and the step parks; the result, written on a pool thread, wakes the
+task. A full queue refuses the job by name at once:
+
+```mojo module
+from std.testing import assert_equal, assert_true
+from async_rt.work_stealing.blocking_pool import (
+    BLOCKING_DONE,
+    BLOCKING_YIELD,
+    BlockingCall,
+    BlockingJob,
+    BlockingPool,
+    BlockingQueueFullError,
+)
+from async_rt.work_stealing.runtime import (
+    WorkStealingConfig,
+    WorkStealingRuntime,
+)
+from async_rt.work_stealing.step_io import StepIo
+from async_rt.work_stealing.task_cell import StealableTask, TaskStep
+
+struct Sum(BlockingJob):
+    comptime Output = Int
+    var upto: Int
+
+    def __init__(out self, upto: Int):
+        self.upto = upto
+
+    def run(mut self) -> Int:  # on a pool thread
+        var total = 0
+        for i in range(self.upto + 1):
+            total += i
+        return total
+
+
+struct Summer(StealableTask):
+    comptime Output = Int
+    var pool: BlockingPool[Sum]
+    var call: Optional[BlockingCall[Sum]]
+    var upto: Int
+
+    def __init__(out self, pool: BlockingPool[Sum], upto: Int):
+        self.pool = pool.clone()
+        self.call = Optional[BlockingCall[Sum]]()
+        self.upto = upto
+
+    def step(mut self, mut io: StepIo) -> TaskStep[Int]:
+        if not self.call:
+            try:
+                self.call = Optional[BlockingCall[Sum]](
+                    self.pool.spawn_blocking(io, Sum(self.upto))
+                )
+            except e:
+                return TaskStep[Int].error(String(e))  # the queue is full
+        var got = self.call.value().poll(io)
+        if got.kind() == BLOCKING_DONE:
+            return TaskStep[Int].done(got.take_value())
+        if got.kind() == BLOCKING_YIELD:
+            return TaskStep[Int].yielded()
+        return TaskStep[Int].parked()  # the result wakes the task
+
+
+def main() raises:
+    var rt = WorkStealingRuntime[Summer, Sum](
+        WorkStealingConfig(
+            blocking_queue=4,
+            blocking_threads=2,
+            max_registrations=8,
+            max_tasks=4,
+            worker_threads=Optional[Int](2),
+        )
+    )
+    var pool = rt.blocking_pool()
+    var task = rt.spawn(Summer(pool, 100))
+    var outcome = task^.join()
+    assert_equal(outcome.take_value(), 5050)
+
+    # A thread outside the runtime may hand jobs over too; its `StepIo`
+    # names no task, so nothing is woken, and it polls until the result is
+    # there. Each call's op id names its own completion entry.
+    var io = StepIo()
+    var first = pool.spawn_blocking(io, Sum(10))
+    var second = pool.spawn_blocking(io, Sum(20))
+    assert_true(first.op_id() != second.op_id())
+    var got = first.poll(io)
+    while got.kind() != BLOCKING_DONE:
+        got = first.poll(io)
+    assert_equal(got.take_value(), 55)
+    var also = second.poll(io)
+    while also.kind() != BLOCKING_DONE:
+        also = second.poll(io)
+    assert_equal(also.take_value(), 210)
+    while rt.metrics().blocking_busy != 0:  # a thread counts its job done
+        pass  # after it wrote the result
+    var m = rt.metrics()
+    assert_equal(m.blocking_queue_depth, 0)
+    assert_equal(m.blocking_refused, 0)
+    assert_equal(
+        String(BlockingQueueFullError(4)),
+        "work-stealing runtime: blocking queue full (blocking_queue=4)",
+    )
+    _ = first^
+    _ = second^
+    _ = pool^
+    _ = rt^
 ```

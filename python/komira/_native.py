@@ -51,27 +51,27 @@ Python type yet and no stability promise; so is `orc_binding`. So are the three 
 (`credential_add`, `credential_set`, `credential_seal`), which
 `Session._seal_credential` makes; the engine refusing one of them
 (`KOMIRA_ERR_ENGINE`, which the library answers only with
-`CREDENTIALS_INVALID`) raises `CredentialsError`. `sql_stream` runs one SQL
-statement and returns its filled `_arrow.ArrowArrayStream`, which
-`Session.sql` hands to pyarrow (`_arrow.import_stream`) and wraps in a
-`Result`; `plan_stream` does the same for a serialized plan, which a
-DataFrame's terminal sends (komira/_frame.py). The run handle calls of ABI 1.6 (`run_new`, `run_free`,
-`run_cancel`, `run_progress`) and `sql_stream_run`, which runs a statement
-under a handle that another thread cancels and reads the progress of, are what
-`_run.run_sql` makes; `plan_stream_run` (ABI 1.12) runs a serialized plan the
-same way, for `_run.run_plan`; `has` says whether the library has a call.
-`register_arrow_stream` (ABI 1.9) drains an Arrow C stream into a table
-held in memory, which `Session.register` hands it from a frame or any object
-with the Arrow PyCapsule stream interface.
-`add_sql_binding` (ABI 1.10) binds a SQL name to the bytes of a
-`WireBoundSource`, which `Session.add_sql_binding` makes of a `komira.files`
-source after it seals the source's credential. `bind_source` (ABI 1.14) is
-the same call under the name of what it does, and `bound_source` (ABI 1.15)
-answers the `WireParquetSource` bytes of a name so bound, which a frame
+`CREDENTIALS_INVALID`) raises `CredentialsError`. `plan_stream` runs a
+serialized plan, which a frame's terminal sends (komira/_frame.py), and
+returns its filled `_arrow.ArrowArrayStream`, which `Session._plan_stream`
+hands to pyarrow (`_arrow.import_stream`) and wraps in a `Result`. The run
+handle calls of ABI 1.6 (`run_new`, `run_free`, `run_cancel`,
+`run_progress`) and `plan_stream_run` (ABI 1.12), which runs a serialized
+plan under a handle that another thread cancels and reads the progress of,
+are what `_run.run_plan` makes; `has` says whether the library has a call.
+The package calls none of the library's SQL calls (`komira_sql_stream`, the
+`komira_register_*` calls, `komira_add_sql_binding`), and a library without
+them loads. `bind_source` (ABI 1.14) binds a name to the bytes of a
+`WireBoundSource`, which `Session._bind_frame_source` makes of a
+`komira.files` source after it seals the source's credential, and
+`bound_source` (ABI 1.15) answers the `WireParquetSource` bytes of a name so bound, which a frame
 reader builds its scan from (`Session._bind_frame_source`). `csv_binding` takes
 a `skip` of lines to skip at the start of the file: 0 calls
 `komira_csv_binding`, which every library has, and a positive one
 `komira_csv_binding_with_skip` of ABI 1.17.
+`udf_runtime_set` (ABI 1.18) opens a UDF runtime library on the context,
+which a plan carrying UDFs (`WirePlanEnvelope.udfs`) runs through
+(komira/_udf_runtime.py).
 """
 
 from __future__ import annotations
@@ -137,7 +137,6 @@ _FUNCTIONS: dict[str, tuple[int, object, list[object]]] = {
     "komira_last_error_code": (7, ctypes.c_int32, [ctypes.c_void_p] + _Out),
     "komira_last_error_step": (7, ctypes.c_int32, [ctypes.c_void_p]),
     "komira_orc_binding": (16, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p] + _Out),
-    "komira_register_parquet": (1, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p]),
     "komira_parquet_schema": (1, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p] + _Out),
     "komira_parquet_source": (11, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int32] + _Out),
     "komira_csv_binding": (
@@ -158,17 +157,6 @@ _FUNCTIONS: dict[str, tuple[int, object, list[object]]] = {
         [ctypes.c_void_p, ctypes.c_int32, ctypes.c_int32, ctypes.c_char_p, ctypes.c_uint64],
     ),
     "komira_credential_seal": (2, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_int32, ctypes.c_int32]),
-    "komira_sql_stream": (
-        3,
-        ctypes.c_int32,
-        [ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(_arrow.ArrowArrayStream)],
-    ),
-    "komira_register_csv": (
-        5,
-        ctypes.c_int32,
-        [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint8, ctypes.c_int32, ctypes.c_int32],
-    ),
-    "komira_register_json": (5, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p]),
     "komira_run_new": (6, ctypes.c_void_p, []),
     "komira_run_free": (6, None, [ctypes.c_void_p]),
     "komira_run_cancel": (6, ctypes.c_int32, [ctypes.c_void_p]),
@@ -176,11 +164,6 @@ _FUNCTIONS: dict[str, tuple[int, object, list[object]]] = {
         6,
         ctypes.c_int32,
         [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint64), ctypes.POINTER(ctypes.c_uint64)],
-    ),
-    "komira_sql_stream_run": (
-        6,
-        ctypes.c_int32,
-        [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_void_p, ctypes.POINTER(_arrow.ArrowArrayStream)],
     ),
     "komira_plan_stream": (
         8,
@@ -198,12 +181,6 @@ _FUNCTIONS: dict[str, tuple[int, object, list[object]]] = {
             ctypes.POINTER(_arrow.ArrowArrayStream),
         ],
     ),
-    "komira_register_arrow_stream": (9, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_void_p]),
-    "komira_add_sql_binding": (
-        10,
-        ctypes.c_int32,
-        [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint64, ctypes.c_int32],
-    ),
     "komira_arrow_binding": (13, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p] + _Out),
     "komira_bind_source": (
         14,
@@ -215,6 +192,11 @@ _FUNCTIONS: dict[str, tuple[int, object, list[object]]] = {
         17,
         ctypes.c_int32,
         [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint8, ctypes.c_int32, ctypes.c_int32, ctypes.c_int64] + _Out,
+    ),
+    "komira_udf_runtime_set": (
+        18,
+        ctypes.c_int32,
+        [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int64, ctypes.c_char_p, ctypes.c_uint64],
     ),
 }
 
@@ -598,40 +580,6 @@ class Native:
             return None
         return _STEPS.get(fn(ctx))
 
-    def register_parquet(self, ctx: int, name: str, path: str | os.PathLike[str]) -> None:
-        """Registers the Parquet file at `path` in the context as the table `name`."""
-        op = "komira_register_parquet"
-        fn = self._fn(op)
-        self._check(op, ctx, fn(ctx, _c_string("name", name), _c_path(path)))
-
-    def register_csv(
-        self,
-        ctx: int,
-        name: str,
-        path: str | os.PathLike[str],
-        *,
-        delimiter: str,
-        header: bool,
-        all_varchar: bool,
-    ) -> None:
-        """Registers the CSV file at `path` in the context as the table
-        `name`, read with `delimiter` and, when `header`, its first line as
-        the column names; `all_varchar` makes every column a string. The
-        library infers the schema now."""
-        op = "komira_register_csv"
-        fn = self._fn(op)
-        c_name, c_path = _c_string("name", name), _c_path(path)
-        d, h, a = _delimiter(delimiter), _flag("header", header), _flag("all_varchar", all_varchar)
-        self._check(op, ctx, fn(ctx, c_name, c_path, d, h, a))
-
-    def register_json(self, ctx: int, name: str, path: str | os.PathLike[str]) -> None:
-        """Registers the JSON file at `path` (one object per line, or one
-        array of records) in the context as the table `name`. The library
-        infers the schema now."""
-        op = "komira_register_json"
-        fn = self._fn(op)
-        self._check(op, ctx, fn(ctx, _c_string("name", name), _c_path(path)))
-
     def parquet_schema(self, ctx: int, path: str | os.PathLike[str]) -> bytes:
         """The `WireSchema` bytes of the Parquet file at `path`."""
         c_path = _c_path(path)
@@ -713,18 +661,6 @@ class Native:
         fn = self._fn(op)
         self._check(op, ctx, fn(ctx, cred_id, scope), CredentialsError)
 
-    def sql_stream(self, ctx: int, query: str) -> _arrow.ArrowArrayStream:
-        """Runs the SQL statement `query` on the context and returns its
-        answer, the Arrow C stream the library filled; the caller releases
-        it. A refusal raises KomiraError before any stream exists: the
-        library leaves the struct as it was given, zeroed, on failure."""
-        op = "komira_sql_stream"
-        fn = self._fn(op)
-        text = _c_string("query", query)
-        stream = _arrow.ArrowArrayStream()
-        self._check(op, ctx, fn(ctx, text, ctypes.byref(stream)))
-        return stream
-
     def run_new(self) -> int:
         """A new run handle (komira_run_new): not cancelled, at 0 of 0
         segments. The caller frees it with run_free once no call given it is
@@ -754,25 +690,13 @@ class Native:
             raise KomiraError("komira_run_progress failed with status {}".format(status), status=status)
         return done.value, total.value
 
-    def sql_stream_run(self, ctx: int, query: str | bytes, run: int) -> _arrow.ArrowArrayStream:
-        """`sql_stream` under the run handle `run`: a cancel of `run` while
-        it runs raises KomiraError with status KOMIRA_ERR_CANCELLED and the
-        library's `QUERY_CANCELLED: ...` message, and makes no stream. `query`
-        may be the bytes `_c_string` made of it."""
-        op = "komira_sql_stream_run"
-        fn = self._fn(op)
-        text = query if isinstance(query, bytes) else _c_string("query", query)
-        stream = _arrow.ArrowArrayStream()
-        self._check(op, ctx, fn(ctx, text, run, ctypes.byref(stream)))
-        return stream
-
     def plan_stream(self, ctx: int, plan: bytes) -> _arrow.ArrowArrayStream:
         """Runs the serialized plan `plan` (a `WirePlanEnvelope`, which may
         hold NUL bytes) on the context and returns its answer, the Arrow C
         stream the library filled; the caller releases it. No SQL front end
         is involved: the library decodes, optimizes, lowers and runs the
-        plan. A refusal raises KomiraError before any stream exists, as
-        `sql_stream`'s does."""
+        plan. A refusal raises KomiraError before any stream exists: the
+        library leaves the struct as it was given, zeroed, on failure."""
         op = "komira_plan_stream"
         fn = self._fn(op)
         if not isinstance(plan, (bytes, bytearray, memoryview)):
@@ -793,31 +717,10 @@ class Native:
         self._check(op, ctx, fn(ctx, plan, len(plan), run, ctypes.byref(stream)))
         return stream
 
-    def register_arrow_stream(self, ctx: int, name: str, stream: int) -> None:
-        """Drains the Arrow C stream at the address `stream` into a table the
-        context holds in memory and registers it as `name`, replacing any
-        table of that name. The library calls the stream's `release` once,
-        whatever the status, unless it was released already; the caller
-        keeps the struct. Needs ABI 1.9."""
-        op = "komira_register_arrow_stream"
-        fn = self._fn(op)
-        self._check(op, ctx, fn(ctx, _c_string("name", name), stream))
-
-    def add_sql_binding(self, ctx: int, name: str, source: bytes, scope: int = KOMIRA_BIND_SESSION) -> None:
-        """Binds the SQL name `name` on the context to the source `source`,
-        the bytes of a `WireBoundSource` (which may hold NUL bytes), in
-        `scope`, replacing any table of that name. Needs ABI 1.10."""
-        op = "komira_add_sql_binding"
-        fn = self._fn(op)
-        if not isinstance(source, bytes):
-            raise TypeError("source must be bytes, not {}".format(type(source).__name__))
-        self._check(op, ctx, fn(ctx, _c_string("name", name), source, len(source), scope))
-
     def bind_source(self, ctx: int, name: str, source: bytes, scope: int = KOMIRA_BIND_SESSION) -> None:
         """Binds the name `name` on the context to the source `source`, the
         bytes of a `WireBoundSource` (which may hold NUL bytes), in `scope`,
-        so that a plan can scan it: `add_sql_binding` under the name of what
-        it does. Needs ABI 1.14."""
+        so that a plan can scan it. Needs ABI 1.14."""
         op = "komira_bind_source"
         fn = self._fn(op)
         if not isinstance(source, bytes):
@@ -831,6 +734,23 @@ class Native:
         local one. Needs ABI 1.15."""
         c_name = _c_string("name", name)
         return self._out("komira_bound_source", ctx, lambda fn, b, c, n: fn(ctx, c_name, b, c, n))
+
+    def udf_runtime_set(
+        self, ctx: int, library: str | os.PathLike[str], code_root: str | os.PathLike[str], batch_deadline_ms: int, options: list[str]
+    ) -> None:
+        """Opens the UDF runtime library `library` on the context (replacing
+        the session's runtime), with the code objects of `code_root` (files
+        named by the hex sha256 of their bytes), a bound of `batch_deadline_ms`
+        for one batch's call (0 is the engine's default) and the runtime's own
+        `options` (`key=value` lines). Needs ABI 1.18; the engine's refusal
+        (`bind: UDF_RUNTIME_OPEN_FAILED: ...`) raises KomiraError."""
+        op = "komira_udf_runtime_set"
+        fn = self._fn(op)
+        for option in options:
+            if "\n" in option or "\0" in option:
+                raise ValueError("a runtime option holds a newline or NUL: {!r}".format(option))
+        blob = "\n".join(options).encode("utf-8")
+        self._check(op, ctx, fn(ctx, _c_path(library), _c_path(code_root), batch_deadline_ms, blob, len(blob)))
 
     def _out(self, op: str, ctx: int, call: Callable[[ctypes._CFuncPtr, object, int, object], int]) -> bytes:
         """The bytes of the two-call `op`, or its KomiraError."""

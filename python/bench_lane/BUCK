@@ -97,6 +97,7 @@ filegroup(
         "lane_harness.py",
         "lane_libraries.py",
         "lane_worker.py",
+        "queries_komira.py",
         "queries_pandas.py",
         "queries_polars.py",
     ],
@@ -140,7 +141,22 @@ wheel_install_test(
     files = {"--lane-dir": ":lane"},
 )
 
-# The protocol of the worker, over pandas, polars and komira.
+# queries_komira.py in this process: the keys the lane has, the scan, the
+# calendar year and the country code its programs compute from operators, and
+# what SQL says about NULL and the empty input (a sum over no rows or of
+# nothing but NULLs is NULL, a correlation of no pairs is NULL and of a
+# constant column NaN, the two largest of a group with ties).
+wheel_install_test(
+    name = "komira_queries_test",
+    python = "komira//third_party/python:cpython",
+    wheels = [_PYARROW] + _KOMIRA,
+    script = "test_lane_komira_queries.py",
+    files = _WITH_REFERENCE,
+    skip_requirements = True,
+)
+
+# The protocol of the worker, over pandas, polars and komira, each answering
+# by its frame program (the request's `sql` is not read by any of them).
 wheel_install_test(
     name = "protocol_test",
     python = "komira//third_party/python:cpython",
@@ -151,7 +167,8 @@ wheel_install_test(
     skip_requirements = True,
 )
 
-# Every corpus key through the worker of one library, held to DuckDB's answer.
+# Every corpus key through the worker of one library, held to DuckDB's answer;
+# komira answers each by its frame program over komira.pl (queries_komira.py).
 [wheel_install_test(
     name = "answers_" + library + "_test",
     python = "komira//third_party/python:cpython",

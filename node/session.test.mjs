@@ -30,25 +30,30 @@ function session() {
   return addon.newSession();
 }
 
-test('abiVersion is 1.17', () => {
-  assert.equal(addon.abiVersion(), 1017);
+// The schema bytes of two_columns.parquet, as hex: a call that reads the file.
+async function schemaOf(s) {
+  return (await addon.parquetSchema(s, PARQUET)).toString('hex');
+}
+
+test('abiVersion is 1.18', () => {
+  assert.equal(addon.abiVersion(), 1018);
 });
 
 test('a missing Parquet file rejects with an Error with status -3 and the last error text', async () => {
   const s = session();
   try {
-    await assert.rejects(addon.registerParquet(s, 'gone', '/no/such/file.parquet'), (err) => {
+    await assert.rejects(addon.parquetSchema(s, '/no/such/file.parquet'), (err) => {
       assert.ok(err instanceof Error);
       assert.equal(err.status, -3);
       assert.equal(err.code, 'KOMIRA_ERR_ENGINE');
-      // A registration's refusal is at the bind step (KOMIRA_STEP_BIND), and
+      // A schema read's refusal is at the bind step (KOMIRA_STEP_BIND), and
       // its named code is a string, empty when the reader's text names none.
       assert.equal(err.lastErrorStep, 2);
       assert.equal(typeof err.lastErrorCode, 'string');
       assert.equal(typeof err.lastError, 'string');
       assert.ok(err.lastError.length > 0, 'the engine gave no message');
       assert.ok(err.message.endsWith(`: ${err.lastError}`), `message ${err.message} lacks the last error`);
-      assert.match(err.message, /komira_register_parquet failed \(status -3\)/);
+      assert.match(err.message, /komira_parquet_schema failed \(status -3\)/);
       return true;
     });
   } finally {
@@ -60,7 +65,7 @@ test('a text file is refused as Parquet, and a good call afterwards works on the
   const s = session();
   try {
     await assert.rejects(addon.parquetSchema(s, new URL(import.meta.url).pathname), { status: -3 });
-    assert.equal(await addon.registerParquet(s, 'two', PARQUET), undefined);
+    assert.equal(await schemaOf(s), SCHEMA_HEX);
   } finally {
     await addon.freeSession(s);
   }
@@ -116,7 +121,7 @@ test('newSession takes the engine options threads and memoryLimit, each 0 or lef
   const before = addon.sessionStats();
   for (const args of [[], [undefined, undefined], [0, 0], [2], [2, 1 << 20], [undefined, 1 << 20], [1, 1]]) {
     const s = addon.newSession(...args);
-    await addon.registerParquet(s, 't', PARQUET);
+    assert.equal(await schemaOf(s), SCHEMA_HEX);
     await addon.freeSession(s);
   }
   const after = addon.sessionStats();
@@ -154,7 +159,7 @@ test('arguments of the wrong kind are TypeErrors with no status, thrown before a
     refuse(() => addon.parquetSchema({}, PARQUET));
     refuse(() => addon.parquetSchema(s, 7));
     refuse(() => addon.parquetSchema(s, `${PARQUET}\0junk`));
-    refuse(() => addon.registerParquet(s, 7, PARQUET));
+    refuse(() => addon.parquetSource(s, 7, 0));
     refuse(() => addon.planRender(s, 'a string'));
     refuse(() => addon.planRender(s, new Uint16Array(2)));
     refuse(() => addon.parquetSchema(s));
@@ -183,7 +188,7 @@ test('two sessions are separate: freeing one leaves the other usable', async () 
   const a = session();
   const b = session();
   await addon.freeSession(a);
-  assert.equal(await addon.registerParquet(b, 'two', PARQUET), undefined);
+  assert.equal(await schemaOf(b), SCHEMA_HEX);
   await addon.freeSession(b);
 });
 
@@ -226,8 +231,8 @@ test('a session whose calls ran on its thread and that is never freed is freed o
   const before = addon.sessionStats();
   await (async function useAndDrop() {
     const s = session();
-    assert.equal(await addon.registerParquet(s, 'two', PARQUET), undefined);
-    assert.equal((await addon.parquetSchema(s, PARQUET)).toString('hex'), SCHEMA_HEX);
+    assert.equal(await schemaOf(s), SCHEMA_HEX);
+    assert.equal(await schemaOf(s), SCHEMA_HEX);
   })();
   await collect(() => addon.sessionStats().freed - before.freed >= 1);
   const after = addon.sessionStats();
@@ -250,22 +255,23 @@ function boundSource(location, credential) {
   return Uint8Array.from(field(1, [...text(1, location), ...field(2, text(1, credential))]));
 }
 
-test('addSqlBinding seals a credential and binds a source on the session thread, naming the call that failed', async () => {
+test('bindSource seals a credential, binds a source and answers the files a scan reads, naming the call that failed', async () => {
   const s = session();
   try {
     // AwsKeys (kind 1): KOMIRA_FIELD_KEY_ID and KOMIRA_FIELD_SECRET, sealed; then the local file, read now.
     const SECRET = 'not-a-real-secret-value';
     const keys = { kind: 1, name: 'lake', fields: [[1, 'AKIDEXAMPLE'], [2, SECRET]] };
-    assert.equal(await addon.addSqlBinding(s, 'two', boundSource(PARQUET, 'ambient'), keys), undefined);
-    assert.equal(await addon.addSqlBinding(s, 'two', boundSource(PARQUET, 'ambient'), null), undefined);
+    const local = boundSource(PARQUET, 'ambient');
+    const want = (await addon.parquetSource(s, PARQUET, 0)).toString('hex');
+    assert.equal((await addon.bindSource(s, '#source-1', local, null)).toString('hex'), want);
+    assert.equal((await addon.bindSource(s, '#source-1', local, keys)).toString('hex'), want);
     // Each refusal names the call that failed, and the library's text, which quotes no value.
     const failed = async (source, credential) => {
-      const err = await addon.addSqlBinding(s, 't', source, credential).then(() => assert.fail('not refused'), (e) => e);
+      const err = await addon.bindSource(s, 't', source, credential).then(() => assert.fail('not refused'), (e) => e);
       assert.deepEqual([err.status, err.code, err.message.includes(SECRET)], [-3, 'KOMIRA_ERR_ENGINE', false], err.message);
       return err.message;
     };
-    const local = boundSource(PARQUET, 'ambient');
-    assert.match(await failed(new Uint8Array(), null), /^komira_add_sql_binding failed \(status -3\): BIND_SOURCE_MALFORMED: /);
+    assert.match(await failed(new Uint8Array(), null), /^komira_bind_source failed \(status -3\): BIND_SOURCE_MALFORMED: /);
     assert.equal(
       await failed(local, { kind: 99, name: 'x', fields: [] }),
       'komira_credential_add failed (status -3): CREDENTIALS_INVALID: add credential: kind 99 is not a KOMIRA_CRED_* kind',
@@ -279,35 +285,13 @@ test('addSqlBinding seals a credential and binds a source on the session thread,
       'komira_credential_seal failed (status -3): CREDENTIALS_INVALID: seal credential=x: AwsKeys needs secret=',
     );
     // The session takes its next call.
-    assert.equal(await addon.registerParquet(s, 'two', PARQUET), undefined);
+    assert.equal(await schemaOf(s), SCHEMA_HEX);
   } finally {
     await addon.freeSession(s);
   }
 });
 
-test('bindSource binds as addSqlBinding does and answers the files a scan reads, naming the call that failed', async () => {
-  const s = session();
-  try {
-    const keys = { kind: 1, name: 'lake', fields: [[1, 'AKIDEXAMPLE'], [2, 'not-a-real-secret-value']] };
-    const local = boundSource(PARQUET, 'ambient');
-    const want = (await addon.parquetSource(s, PARQUET, 0)).toString('hex');
-    assert.equal((await addon.bindSource(s, '#source-1', local, null)).toString('hex'), want);
-    assert.equal((await addon.bindSource(s, '#source-1', local, keys)).toString('hex'), want);
-    const failed = (source, credential) =>
-      addon.bindSource(s, 't', source, credential).then(() => assert.fail('not refused'), (e) => `${e.status} ${e.message}`);
-    assert.match(await failed(new Uint8Array(), null), /^-3 komira_add_sql_binding failed \(status -3\): BIND_SOURCE_MALFORMED: /);
-    assert.equal(
-      await failed(local, { kind: 1, name: 'x', fields: [[1, 'AKIDEXAMPLE']] }),
-      '-3 komira_credential_seal failed (status -3): CREDENTIALS_INVALID: seal credential=x: AwsKeys needs secret=',
-    );
-    // The session takes its next call.
-    assert.equal(await addon.registerParquet(s, 'two', PARQUET), undefined);
-  } finally {
-    await addon.freeSession(s);
-  }
-});
-
-test('addSqlBinding and bindSource refuse arguments of the wrong kind before anything is queued', async () => {
+test('bindSource refuses arguments of the wrong kind before anything is queued', async () => {
   const s = session();
   const source = boundSource(PARQUET, 'ambient');
   const cases = [
@@ -328,12 +312,10 @@ test('addSqlBinding and bindSource refuse arguments of the wrong kind before any
     [[{}, 'two', source, null], 'session must be a value returned by newSession()'],
   ];
   for (const [args, message] of cases) {
-    assert.throws(() => addon.addSqlBinding(...args), { name: 'TypeError', code: 'KOMIRA_ARG', message });
     assert.throws(() => addon.bindSource(...args), { name: 'TypeError', code: 'KOMIRA_ARG', message });
   }
-  assert.throws(() => addon.addSqlBinding(s, 'two', source), { name: 'TypeError', code: 'KOMIRA_ARG', message: 'too few arguments' });
+  assert.throws(() => addon.bindSource(s, 'two', source), { name: 'TypeError', code: 'KOMIRA_ARG', message: 'too few arguments' });
   await addon.freeSession(s);
-  assert.throws(() => addon.addSqlBinding(s, 'two', source, null), { code: 'KOMIRA_SESSION_FREED' });
   assert.throws(() => addon.bindSource(s, 'two', source, null), { code: 'KOMIRA_SESSION_FREED' });
 });
 
@@ -403,7 +385,7 @@ test('planStream and planStreamRun reject bytes that are not a plan at decode, w
     assert.deepEqual(seen, []);
     // A plan refused before it runs keeps its refusal under a cancelled handle.
     await assert.rejects(addon.planStreamRun(s, notAPlan, AbortSignal.abort()), { status: -3, lastError: /^decode: / });
-    assert.equal(await addon.registerParquet(s, 'two', PARQUET), undefined);
+    assert.equal(await schemaOf(s), SCHEMA_HEX);
   } finally {
     await addon.freeSession(s);
   }

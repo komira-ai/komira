@@ -11,7 +11,7 @@ Each aggregate route has a process-wide counter that is bumped once every time
 the route serves a query, so a test can tell which route answered. The two
 counters keep separate slots, and a reset clears only its own.
 
-```mojo
+```mojo module
 from dispatch_agg_exec.computed_project_agg_route_counter import (
     computed_project_agg_route_fire_count,
     computed_project_agg_route_fire_incr,
@@ -24,16 +24,18 @@ from dispatch_agg_exec.semi_count_only_route_counter import (
 )
 from std.testing import assert_equal
 
-reset_computed_project_agg_route_fire_count()
-reset_semi_count_only_fire_count()
-computed_project_agg_route_fire_incr()
-computed_project_agg_route_fire_incr()
-computed_project_agg_route_fire_incr()
-semi_count_only_fire_incr()
-assert_equal(computed_project_agg_route_fire_count(), 3)
-assert_equal(semi_count_only_fire_count(), 1)
 
-reset_computed_project_agg_route_fire_count()
-assert_equal(computed_project_agg_route_fire_count(), 0)
-assert_equal(semi_count_only_fire_count(), 1)
+def main() raises:
+    reset_computed_project_agg_route_fire_count()
+    reset_semi_count_only_fire_count()
+    computed_project_agg_route_fire_incr()
+    computed_project_agg_route_fire_incr()
+    computed_project_agg_route_fire_incr()
+    semi_count_only_fire_incr()
+    assert_equal(computed_project_agg_route_fire_count(), 3)
+    assert_equal(semi_count_only_fire_count(), 1)
+
+    reset_computed_project_agg_route_fire_count()
+    assert_equal(computed_project_agg_route_fire_count(), 0)
+    assert_equal(semi_count_only_fire_count(), 1)
 ```

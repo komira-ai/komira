@@ -40,6 +40,7 @@ from clock import ManualClock
 
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
+from async_rt.reactor.reactor_handle import ReactorHandle
 from async_rt.reactor.socket_io import try_io_connect, try_io_read, try_io_write
 from async_rt.reactor.socket_setup import (
     close_fd,
@@ -50,7 +51,6 @@ from async_rt.reactor.socket_setup import (
 )
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
-from async_rt.ops.waker_sink import WakerSink
 from async_rt.runtime.suspendable_handler import (
     HandlerStepResult,
     SuspendableHandler,
@@ -153,9 +153,9 @@ struct _SM(SuspendableHandler):
         self.text = text^
         self.park_ns = park_ns
 
-    def step[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> HandlerStepResult[Self.Resp]:
+    def step[RH: ReactorHandle](
+        mut self, mut reactor: RH
+    ) raises -> HandlerStepResult[Self.Resp]:
         if self.park_ns >= 0:
             var ns = self.park_ns
             self.park_ns = -1

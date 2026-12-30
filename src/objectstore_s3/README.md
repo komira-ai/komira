@@ -23,10 +23,54 @@ the generated `aws_s3` client:
   precondition of a streamed PUT rides on its PutObject or
   CompleteMultipartUpload: a create over a held key is `ALREADY_EXISTS`, a
   409 `ConditionalRequestConflict` is `CONFLICT`. `list_page` is the
-  `PagedListStore` listing, one page per call.
+  `PagedListStore` listing, one page per call. Every streamed PutObject and
+  part carries `x-amz-checksum-sha256` of its bytes, which S3 checks;
+  `put_stream_sha256` also names the SHA-256 the whole body must have, and a
+  body without it is `BAD_DIGEST` with nothing stored.
+- User metadata: the `PutOptions` of `put_stream`, `put_stream_sha256` and
+  `create_upload` name objectstore's `UserMetadata`, sent as one
+  `x-amz-meta-<key>` header an entry, the key lower-case, on the PutObject or
+  the CreateMultipartUpload that begins the object; a write that names none
+  sends none, as before. `head` reads the `x-amz-meta-*` headers of the
+  HeadObject answer into `ObjectMeta.user_metadata` as they came, keys
+  lower-cased, even an entry objectstore would refuse to write (another
+  writer's, past S3's 2 KiB on a server that takes it). A copy keeps the source's metadata: CopyObject copies
+  it, and a copy in UploadPartCopy parts creates its upload with the
+  metadata the HEAD of the source answered. An entry S3 would refuse never
+  reaches the wire: `UserMetadata.set` refuses it.
+- Content type: the `ContentType` the same `PutOptions` name is sent as the
+  `Content-Type` of the PutObject or the CreateMultipartUpload that begins
+  the object; a write that names none sends no `Content-Type`, as before.
+  CopyObject keeps the source's (S3's default); a copy in UploadPartCopy
+  parts names none, since `head` does not answer one.
+- The rest of objectstore's `RefinedStore` on S3: `delete_if_match`
+  (DeleteObject under If-Match), `copy_object` (CopyObject, or a multipart
+  upload of UploadPartCopy parts for a source larger than
+  `S3Config.copy_part_bytes`, every part pinned to the source's ETag), and
+  the `MultipartStore` steps, whose completion takes If-Match and
+  If-None-Match: *. `get_if_match` reads a whole object only under its
+  ETag. `delete_objects` deletes many keys with DeleteObjects, 1000 a
+  request, and reports each key S3 did not delete as an `S3DeleteFailure`.
+- `S3Config(..., ca_file=...)`: a custom `https://` endpoint whose
+  certificate a private CA signed. The store trusts the CAs of that PEM file
+  and no others, and reads it when the store is built.
 - `classify_http_status` and `s3_store_error`: an S3 answer as a
   `StoreError` kind (a 409 `ConditionalRequestConflict` counts as a lost
-  precondition, like a 412) and the one message shape every verb raises.
+  precondition, like a 412; a 400 `BadDigest` is `BAD_DIGEST`, a 400
+  `InvalidPart` `INVALID_PART`) and the one message shape every verb
+  raises.
+- A request that got no answer, on every verb (buffered or streamed, copy,
+  delete, ranges and multipart included), is named by how far it got, as
+  the HTTP client recorded it by where it failed
+  (`HttpClient.last_send_outcome`), never from the error's text:
+  `NOT_SENT` when the name lookup, the TCP connect or the TLS handshake
+  failed, the endpoint's scheme did not match the connector, or the
+  credential source had no credential (nothing was dialed); `STALLED` when
+  it was sent and no byte of an answer came within the HTTP client's
+  request timeout (`HttpClientConfig.request_timeout_us`), on any attempt
+  of a retried request; `TRANSPORT` for anything else: an answer cut short,
+  a peer that closed before answering, a retried request one attempt of
+  which was answered. A 5xx answer is `TRANSPORT` too.
 - `S3ByteRange` and the Content-Range checks: the one place a half-open byte
   window becomes HTTP's closed `Range` header, and the checks a 206 answer
   must pass.
@@ -114,6 +158,60 @@ assert_false(classify_http_status(412, "PreconditionFailed", "").is_retryable())
 var message = String(s3_store_error("HeadObject", "lake", "k", 404, "404", ""))
 assert_equal(message, "StoreError[NOT_FOUND] HeadObject s3://lake/k status=404 s3_code=404")
 assert_equal(store_error_kind_from_message(message), STORE_ERR_NOT_FOUND)
+```
+
+A request that got no answer: its kind from how far the HTTP client
+recorded it got:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from http_client.error import HTTP_ERROR_CONNECT_FAILED, HTTP_ERROR_NONE, HTTP_ERROR_STALLED
+from objectstore import STORE_ERR_NOT_SENT, STORE_ERR_STALLED, STORE_ERR_TRANSPORT
+from objectstore_s3 import store_error_kind_from_message
+from objectstore_s3.errors import s3_send_error
+
+var unsent = String(s3_send_error(HTTP_ERROR_CONNECT_FAILED, "GetObject", "s3://lake/k", "connect refused"))
+assert_equal(unsent, "StoreError[NOT_SENT] GetObject s3://lake/k: connect refused")
+assert_equal(store_error_kind_from_message(unsent), STORE_ERR_NOT_SENT)
+var stalled = String(s3_send_error(HTTP_ERROR_STALLED, "GetObject", "s3://lake/k", "deadline"))
+assert_equal(store_error_kind_from_message(stalled), STORE_ERR_STALLED)
+var cut = String(s3_send_error(HTTP_ERROR_NONE, "GetObject", "s3://lake/k", "peer closed"))
+assert_equal(store_error_kind_from_message(cut), STORE_ERR_TRANSPORT)
+```
+
+A refused checksum and a refused part are kinds of their own; the size of
+one copy request and a private CA are settings, checked when they are
+built; a key a batch delete did not delete is named with S3's code:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_raises -->
+```mojo
+from objectstore import STORE_ERR_BAD_DIGEST, STORE_ERR_INVALID_PART
+from objectstore_s3 import (
+    S3Config,
+    S3DeleteFailure,
+    S3_DEFAULT_COPY_PART_BYTES,
+    S3_DELETE_OBJECTS_MAX_KEYS,
+    classify_http_status,
+    s3_standard_retry_policy,
+)
+
+assert_equal(classify_http_status(400, "BadDigest", "").kind, STORE_ERR_BAD_DIGEST)
+assert_equal(classify_http_status(400, "InvalidPart", "").kind, STORE_ERR_INVALID_PART)
+
+var c = S3Config("us-east-1", retry=s3_standard_retry_policy())
+assert_equal(c.copy_part_bytes, S3_DEFAULT_COPY_PART_BYTES)
+with assert_raises(contains="copy_part_bytes must be 5242880 to 5368709120"):
+    _ = S3Config("us-east-1", retry=s3_standard_retry_policy(), copy_part_bytes=1024)
+with assert_raises(contains="ca_file is for a custom https:// endpoint"):
+    _ = S3Config("us-east-1", endpoint="http://127.0.0.1:9000", retry=s3_standard_retry_policy(), ca_file="ca.pem")
+var private = S3Config(
+    "us-east-1", endpoint="https://objects.example:9000", retry=s3_standard_retry_policy(), ca_file="ca.pem"
+)
+assert_equal(private.ca_file, "ca.pem")
+
+assert_equal(S3_DELETE_OBJECTS_MAX_KEYS, 1000)
+var failed = S3DeleteFailure("logs/a", "AccessDenied", "Access Denied")
+assert_equal(String(failed), "logs/a: AccessDenied (Access Denied)")
 ```
 
 Byte ranges, and the check a 206 answer must pass:

@@ -745,12 +745,8 @@ class LazyFrame:
 
         Ctrl-C while the plan runs cancels it, and `progress`, when given, is
         called as `progress(done, total)` with the plan segments, as
-        `DataFrame.materialize` and `Session.sql` do (libkomira ABI 1.12)."""
+        `DataFrame.materialize` does (libkomira ABI 1.12)."""
         return self._session._plan_stream(self._encode(), progress)
-
-    def _komira_rows(self) -> Result:
-        """The frame's rows, run now: what `Session.register` registers."""
-        return self.collect()
 
     def explain(self) -> str:
         """The engine's text of the plan, which is not run."""
@@ -796,7 +792,7 @@ class LazyFrame:
 
     def sink_parquet(
         self,
-        path: str | os.PathLike[str],
+        path: str | os.PathLike[str] | _sink.PartitionBy,
         *,
         compression: str = "zstd",
         compression_level: int | None = None,
@@ -807,11 +803,21 @@ class LazyFrame:
         """Writes the frame's rows to the Parquet file `path`, with the frame's
         column names and types. `compression` is "zstd" (polars' default),
         "snappy", "gzip", "lz4" or "uncompressed". The other keywords are as
-        for `sink_csv`."""
+        for `sink_csv`.
+
+        A `komira.pl.PartitionBy(base_path, key=..., include_key=False)` as
+        `path` writes `base_path` as a Hive-partitioned directory instead, the
+        tree SQL `COPY ... (PARTITION_BY (...))` writes: one `column=value`
+        level per name of `key`, in order, one `data_0.parquet` in each
+        directory, the partition columns kept out of the files. `base_path`
+        must not exist or be an empty directory. `key` is checked as the
+        pandas-shaped frame's `to_parquet(partition_cols=...)` checks its
+        columns."""
+        path, by = _sink.partitioned(path, self._plan.columns)
         dest = _sink.destination("sink_parquet", path)
         _sink.write_options("sink_parquet", compression_level, maintain_order, mkdir, lazy)
         codec = _sink.parquet_codec(compression)
-        _write.write(self._session, self._plan, self._sources, dest, "parquet", codec)
+        _write.write(self._session, self._plan, self._sources, dest, "parquet", codec, by)
 
     def sink_ndjson(
         self,
@@ -996,7 +1002,7 @@ def scan_parquet(
     reads the Hive columns of a source's files as it binds them, so a source
     takes `hive_partitioning=None` only (anything else raises
     `UnsupportedOperation`). A source the library refuses raises its named
-    error, as `Session.add_sql_binding`'s do. A library older than ABI 1.15
+    error, as `komira.read_parquet`'s do. A library older than ABI 1.15
     raises `KomiraError` naming `komira_bound_source`, before anything is
     sealed. A string URL is refused (`STORAGE_URL_REFUSED`): pass
     `komira.files(url, ...)`."""

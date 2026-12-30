@@ -17,7 +17,11 @@
 #     var client = FirestoreClient[ScriptedConnector](
 #         script.take_connector(), "demo-project", "(default)", "token"
 #     )
-#     _ = client.create_if_absent("items", "a", fields)
+#     var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+#     ref reactor = rt.reactor()
+#     _ = client.create_if_absent[BlockingRuntime[NoopSink]](
+#         reactor, "items", "a", fields
+#     )
 #     assert_equal(script.call_path(0), "/v1/projects/demo-project/databases/%28default%29/documents:commit")
 #
 # The answers are written as the service writes them: a document read is a

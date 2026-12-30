@@ -86,6 +86,7 @@ The public names of each module:
 | `komira.pl` | `LazyFrame`, `LazyGroupBy`, `Expr`, `col`, `lit`, `when`, `len`, `concat`, `concat_str`, `from_arrow`; the readers `scan_parquet`, `scan_csv`, `scan_ndjson`, `scan_ipc`, `scan_orc`, `scan_avro` |
 | `komira.pl` | the database reader `read_database` |
 | `komira.pl` | the database reader `read_database_uri` |
+| `komira.pl` | `PartitionBy`, the path of a partitioned `sink_parquet` |
 
 The names `files`, `iceberg`, the credential classes, `AMBIENT`, `ANONYMOUS` and `read_table`'s catalog
 argument belong to [credentials_and_writes.md](credentials_and_writes.md), and are reserved here.
@@ -168,8 +169,9 @@ The frames are immutable, except for one pandas idiom:
   (`libkomira` ABI 1.8), which the session's `_plan_stream` and `_plan_write` call.
   - The plan entry decodes the bytes with `plan_wire`, binds the scans, optimizes, lowers, runs, and
     returns an Arrow C stream.
-  - A write terminal sets the envelope's `write_target` (format version 5). The plan entry writes the file
-    and answers the one-row `Count` stream, which the terminal reads and drops, returning `None`
+  - A write terminal sets the envelope's `write_target` (format version 5, or 7 when the target carries
+    partition columns: `to_parquet(partition_cols=)`, `sink_parquet(kpl.PartitionBy(...))`). The plan entry
+    writes the file, or the Hive-partitioned directory, and answers the one-row `Count` stream, which the terminal reads and drops, returning `None`
     ([credentials_and_writes.md §10](credentials_and_writes.md#10-writes)). Built for the pandas-shaped
     skin, and for the polars-shaped `sink_csv`, `sink_parquet` and `sink_ndjson` of `komira.pl`.
   - protobuf becomes a required dependency of the package with this surface, beside pyarrow, as the
@@ -191,12 +193,14 @@ The frames are immutable, except for one pandas idiom:
   - The envelope's `udfs` list holds a `UdfRef`.
   - A scalar UDF is called by `WireUdfApply`, a frame UDF by `WireMapBatchesNode`, and an aggregate UDF
     by `AGG_UDF`.
-  - The verbs are the libraries' own (`map_elements`, `map_batches`, `Series.map`, `DataFrame.apply`)
+  - The verbs are the libraries' own (`map_elements`, `map_batches`, `Series.apply`, `Series.map`, `DataFrame.apply`)
     and are in the verb tables.
-  - The capture of a user function (`komira._capture`), its `UdfRef` in the plan (`komira._plan`) and
-    the worker runtime (`komira._udf`) are built privately, and no query runs a UDF yet. Until the
-    public frames and the plan entry reach them, each of these verbs raises `UnsupportedOperation`
-    naming the verb.
+  - The capture of a user function (`komira._capture`, whose decorator is public as `komira.udf`),
+    its `UdfRef` in the plan (`komira._plan`) and the worker runtime (`komira._udf`) are built, and
+    the plan door runs a `SCALAR` or `MAP_BATCHES_COLUMN` call that is a whole projection column.
+    The pandas skin's `Series.map(f)` and `Series.apply(f)` and the polars skin's `map_elements(f)`
+    and `map_batches(f, is_elementwise=True)` build that call; the verbs not built yet raise
+    `AttributeError`, as every spelling marked not built does.
   - The UDF verbs' `return_dtype` and null mode are the UDF design's.
 
 ### 4. Readers, sessions and in-memory data

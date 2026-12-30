@@ -18,13 +18,14 @@
 #   * ZERO wildcard origins.
 # =============================================================================
 
+from objectstore.user_metadata import UserMetadata
+
 
 # -----------------------------------------------------------------------------
 # ObjectMeta — HEAD response / one entry per list page
 # -----------------------------------------------------------------------------
 
 
-@fieldwise_init
 struct ObjectMeta(Movable, Copyable, Deinitable):
     """Object metadata — returned by `head`, and one per `list` entry.
 
@@ -40,6 +41,11 @@ struct ObjectMeta(Movable, Copyable, Deinitable):
       var version: String        — object version id (S3 versioning / GCS
                                    generation / Azure version); empty if
                                    server did not return one.
+      var user_metadata: UserMetadata
+                                 — the user metadata the object was written
+                                   with (`PutOptions`). `head` fills it; the
+                                   meta a write, a read or a listing returns
+                                   leaves it empty, as S3's listing does.
     """
 
     var location: String
@@ -47,6 +53,25 @@ struct ObjectMeta(Movable, Copyable, Deinitable):
     var etag: String
     var last_modified_unix_ms: Int64
     var version: String
+    var user_metadata: UserMetadata
+
+    def __init__(
+        out self,
+        var location: String,
+        size: Int64,
+        var etag: String,
+        last_modified_unix_ms: Int64,
+        var version: String,
+        user_metadata: UserMetadata = UserMetadata(),
+    ):
+        """The five fields in order, as the fieldwise form took them, and the
+        user metadata (none when not named)."""
+        self.location = location^
+        self.size = size
+        self.etag = etag^
+        self.last_modified_unix_ms = last_modified_unix_ms
+        self.version = version^
+        self.user_metadata = user_metadata.copy()
 
 
 # -----------------------------------------------------------------------------
@@ -505,6 +530,17 @@ struct CoalescePolicy(
 #                       uploaded, under another etag, or out of order
 #   InvalidKey        — a key the store cannot hold an object under (a local
 #                       store's file name past the name limit)
+#   NotImplemented    — an option the store cannot carry out (user metadata
+#                       on a store that cannot keep it); nothing is written
+#   NotSent           — the request never reached a store: the name lookup,
+#                       the connect or the TLS handshake failed, the URL was
+#                       refused, or no credential could be had; sending it
+#                       again (elsewhere) cannot apply it twice
+#   Stalled           — the request was sent and no byte of an answer came
+#                       within the request timeout; it may have been applied
+#
+# Transport is an answer that started and was cut short, or any other
+# failure on the way; a request that failed so may have been applied.
 #
 # On the wire of a raised `Error` a kind is the leading `StoreError[<NAME>]`
 # token (`StoreError.to_error`, read back by `StoreError.kind_of`), the
@@ -523,6 +559,11 @@ comptime STORE_ERR_BAD_DIGEST = UInt8(9)
 comptime STORE_ERR_TOO_LARGE = UInt8(10)
 comptime STORE_ERR_INVALID_PART = UInt8(11)
 comptime STORE_ERR_INVALID_KEY = UInt8(12)
+comptime STORE_ERR_NOT_IMPLEMENTED = UInt8(13)
+comptime STORE_ERR_NOT_SENT = UInt8(14)
+comptime STORE_ERR_STALLED = UInt8(15)
+comptime _STORE_ERR_LAST = STORE_ERR_STALLED
+"""The highest kind; `kind_of` reads every kind up to it."""
 
 
 @fieldwise_init
@@ -589,19 +630,35 @@ struct StoreError(Movable, Copyable, Deinitable):
         return self.kind == STORE_ERR_INVALID_KEY
 
     @always_inline
+    def is_not_implemented(self) -> Bool:
+        return self.kind == STORE_ERR_NOT_IMPLEMENTED
+
+    @always_inline
+    def is_not_sent(self) -> Bool:
+        return self.kind == STORE_ERR_NOT_SENT
+
+    @always_inline
+    def is_stalled(self) -> Bool:
+        return self.kind == STORE_ERR_STALLED
+
+    @always_inline
     def is_retryable(self) -> Bool:
         """True iff this error class is safe to retry.
 
         ONLY transient classes retry — never auth (403), not-found (404),
         precondition (412) or a refusal of the request itself (already
-        exists, bad digest, too large, invalid part or key). A conflict
+        exists, bad digest, too large, invalid part or key, an option the
+        store does not carry out). A conflict
         retries: the store could not decide the write, and a retry gets the
-        answer.
+        answer. A request that was not sent, or stalled, retries as a
+        transport failure does.
         """
         return (
             self.kind == STORE_ERR_THROTTLED
             or self.kind == STORE_ERR_TRANSPORT
             or self.kind == STORE_ERR_CONFLICT
+            or self.kind == STORE_ERR_NOT_SENT
+            or self.kind == STORE_ERR_STALLED
         )
 
     def to_error(self) -> Error:
@@ -642,6 +699,12 @@ struct StoreError(Movable, Copyable, Deinitable):
             return "INVALID_PART"
         if kind == STORE_ERR_INVALID_KEY:
             return "INVALID_KEY"
+        if kind == STORE_ERR_NOT_IMPLEMENTED:
+            return "NOT_IMPLEMENTED"
+        if kind == STORE_ERR_NOT_SENT:
+            return "NOT_SENT"
+        if kind == STORE_ERR_STALLED:
+            return "STALLED"
         return "UNKNOWN"
 
     @staticmethod
@@ -659,7 +722,7 @@ struct StoreError(Movable, Copyable, Deinitable):
             return UInt8(0)
         var name = String(message[byte=start:end])
         var kind = UInt8(1)
-        while kind <= STORE_ERR_INVALID_KEY:
+        while kind <= _STORE_ERR_LAST:
             if StoreError.kind_name(kind) == name:
                 return kind
             kind += 1
@@ -689,6 +752,16 @@ struct StoreError(Movable, Copyable, Deinitable):
     @always_inline
     def transport(var message: String) -> StoreError:
         return StoreError(STORE_ERR_TRANSPORT, message^, 0)
+
+    @staticmethod
+    @always_inline
+    def not_sent(var message: String) -> StoreError:
+        return StoreError(STORE_ERR_NOT_SENT, message^, 0)
+
+    @staticmethod
+    @always_inline
+    def stalled(var message: String) -> StoreError:
+        return StoreError(STORE_ERR_STALLED, message^, 0)
 
     @staticmethod
     @always_inline
@@ -726,3 +799,10 @@ struct StoreError(Movable, Copyable, Deinitable):
     @always_inline
     def invalid_key(var message: String) -> StoreError:
         return StoreError(STORE_ERR_INVALID_KEY, message^, 400)
+
+    @staticmethod
+    @always_inline
+    def not_implemented(var message: String) -> StoreError:
+        """501, as an S3-compatible server answers a header it does not
+        implement."""
+        return StoreError(STORE_ERR_NOT_IMPLEMENTED, message^, 501)

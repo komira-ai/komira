@@ -49,8 +49,8 @@ _ON = {p["suffix"]: ({"python": p["python"]} if p["suffix"] else {}) for p in PY
 # one on macOS, where python_binding_test stages the `libkomira.so` names below
 # as `libkomira.dylib`, the name the loader opens there. The loader must refuse a library
 # of ABI major 2, of major 0 (version 0.999), one reporting -1, one without
-# komira_abi_version and a 1.1 one without komira_register_parquet; it must
-# load a 1.0 one (without the calls 1.1 and 1.2 added), a 1.3 one and a 1.7 one
+# komira_abi_version and a 1.1 one without komira_parquet_schema; it must
+# bind a 1.1 one without komira_register_parquet, a SQL call, and load a 1.0 one (without the calls 1.1 and 1.2 added), a 1.3 one and a 1.7 one
 # (which also answers the last error's code and step). `fake_modes`
 # (version 1.1) answers each call by the mode its register_parquet name set,
 # for the error path, the two-call protocol and the output calls. `fake_store`
@@ -85,6 +85,14 @@ c_shared_lib(
     srcs = ["fake_libkomira.c"],
     copts = ["-DFAKE_OMIT_ABI_VERSION"],
     out = "libkomira_fake_no_abi_version.so",
+)
+
+c_shared_lib(
+    name = "fake_no_parquet_schema",
+    target_os = True,
+    srcs = ["fake_libkomira.c"],
+    copts = ["-DFAKE_OMIT_PARQUET_SCHEMA"],
+    out = "libkomira_fake_no_parquet_schema.so",
 )
 
 c_shared_lib(
@@ -204,14 +212,15 @@ _FAKE_RUNTIME = [
 
 # Importing loads nothing; the hooks run before the library is opened; the
 # refusals of load (no library, another ABI major, a missing symbol, another
-# file once loaded); then the real library: its version and each of its nine
-# calls, with an engine refusal and its last error.
+# file once loaded); a library without a SQL call binds; then the real library: its version and its schema,
+# binding and plan-text calls, with an engine refusal and its last error.
 [python_binding_test(
     name = "load_test" + p["suffix"],
     src = "test_load.py",
     data = {
         "fake_negative/libkomira.so": ":fake_negative",
         "fake_no_abi_version/libkomira.so": ":fake_no_abi_version",
+        "fake_no_parquet_schema/libkomira.so": ":fake_no_parquet_schema",
         "fake_no_register/libkomira.so": ":fake_no_register",
         "fake_v0/libkomira.so": ":fake_v0",
         "fake_v2/libkomira.so": ":fake_v2",
@@ -222,17 +231,29 @@ _FAKE_RUNTIME = [
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
 
-# The exception table (komira/_errors.py) on the stand-ins of ABI 1.7 and 1.3:
-# each class by its code, the code before the step, the step when there is no
-# code, a plain KomiraError for the steps with no class, an unknown code, an
-# unknown step number and any status but -3, and no code or step from a 1.3
+# The package takes no SQL text, with no library (test_no_sql.py): neither SQL
+# error class is a public name, a Session has no method that takes SQL text or
+# registers a table for it, the private modules hold no SQL runner, and a
+# refusal at the parse or bind step is a plain KomiraError.
+[py_test(
+    name = "no_sql_test" + p["suffix"],
+    src = "test_no_sql.py",
+    deps = ["//python:komira"],
+    **_ON[p["suffix"]]
+) for p in PYTHONS]
+
+# The exception table (komira/_errors.py) on the stand-ins of ABI 1.12 and 1.3,
+# whose refusals come from komira_plan_stream (1.12) and the schema call (1.3):
+# each class by its code, the code before the step, the step kept when there
+# is no code, a plain KomiraError for the steps with no class, an unknown code,
+# an unknown step number and any status but -3, and no code or step from a 1.3
 # library.
 [python_binding_test(
     name = "errors_test" + p["suffix"],
     src = "test_errors.py",
     data = {
+        "fake_v1_12/libkomira.so": ":fake_v1_12",
         "fake_v1_3/libkomira.so": ":fake_v1_3",
-        "fake_v1_7/libkomira.so": ":fake_v1_7",
     },
     deps = ["//python:komira"],
     **_ON[p["suffix"]]
@@ -299,8 +320,10 @@ _ISA_FIXTURES = [
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
 
-# The public surface on the real library: abi_version(), Session,
-# register_parquet and a session's close.
+# The public surface on the real library: abi_version(), Session, a Parquet
+# file read as a frame on it by a str, a pathlib.Path, a relative path and a
+# path under `~`, a file the engine cannot read refused at the bind step with
+# the library's message, the path argument checks, and a session's close.
 [python_binding_test(
     name = "session_test" + p["suffix"],
     src = "test_session.py",
@@ -308,13 +331,18 @@ _ISA_FIXTURES = [
         "libkomira": LIBKOMIRA,
         "two_columns.parquet": PARQUET,
     },
-    deps = ["//python:komira"],
+    deps = [
+        "//python:komira_with_plan_modules",
+        (":protobuf-7.36.2" + p["suffix"]) if p["suffix"] else "komira//third_party/python:protobuf",
+    ],
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
 
-# Any minor of ABI 1 loads: 1.0, whose 1.1, 1.2 and 1.3 calls raise when used,
-# and 1.3, which seals a credential and fills a stand-in stream; on both the
-# 1.5 calls register_csv and register_json raise when used.
+# Any minor of ABI 1 loads: 1.0, whose 1.1, 1.2 and 1.3 calls raise when used
+# (read_parquet among them), and 1.3, which seals a credential and whose SQL
+# call the package does not bind; the loader requires none of the library's
+# SQL calls; on both the plan call of 1.8, the 1.13 Arrow IPC binding
+# (read_feather) and the 1.16 ORC binding (read_orc) raise when used.
 [python_binding_test(
     name = "minor0_test" + p["suffix"],
     src = "test_minor.py",
@@ -343,11 +371,12 @@ _ISA_FIXTURES = [
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
 
-# The stand-in's calls: the second call's capacity is the first call's
-# length, a length that grows or shrinks between the calls, a second call
-# that fails, a last error that cannot be read or is empty or not UTF-8, the
-# call's own status, the arguments and answers of the four output calls, the
-# argument checks, and a komira_ctx_new that returns NULL.
+# The stand-in's calls, answered by the mode the test sets: the second call's
+# capacity is the first call's length, a length that grows or shrinks between
+# the calls, a second call that fails, a last error that cannot be read or is
+# empty or not UTF-8, the call's own status, the arguments and answers of the
+# four output calls, the argument checks, and a komira_ctx_new that returns
+# NULL.
 [python_binding_test(
     name = "two_call_test" + p["suffix"],
     src = "test_two_call.py",
@@ -476,64 +505,60 @@ _PYARROW = {
     "_py314": "komira//third_party/python:pyarrow-cp314",
 }
 
-# Session.sql on the stand-in's stream (fake_libkomira.c, ABI 1.3): a Result
-# reads once, by to_arrow, to_reader or __arrow_c_stream__; a result never
-# read, a capsule never consumed and a stream pyarrow consumed are each
-# released exactly once, and every batch too; a requested schema is refused
-# with UnsupportedOperation and leaves the result unread; an engine refusal (-3)
-# and a text too long (-5) raise KomiraError with the library's message and
-# make no stream; a failing get_schema raises KomiraError from sql and a
-# failing get_next from to_arrow (pyarrow's OSError from a reader); the
-# argument checks and a closed session make no call; results left unread at
-# interpreter exit are released without a crash; a notebook display reads the
-# rows, leaves the result unread and releases each struct once, also when the
-# stream fails while it reads.
+# A frame's terminal on the stand-in's stream (fake_libkomira.c, ABI 1.12,
+# whose komira_plan_stream answers the command between `@@` in the plan's
+# bytes, which a frame's scan path carries): a Result reads once, by to_arrow,
+# to_reader or __arrow_c_stream__; a result never read, a capsule never
+# consumed and a stream pyarrow consumed are each released exactly once, and
+# every batch too; a requested schema is refused with UnsupportedOperation and
+# leaves the result unread; an engine refusal (-3) and a text too long (-5)
+# raise KomiraError with the library's message and make no stream; a failing
+# get_schema raises KomiraError from the terminal and a failing get_next from
+# to_arrow (pyarrow's OSError from a reader); a closed session makes no call;
+# results left unread at interpreter exit are released without a crash; a
+# notebook display reads the rows, leaves the result unread and releases each
+# struct once, also when the stream fails while it reads.
 [python_binding_test(
     name = "sql_fake_test" + p["suffix"],
     src = "test_sql_fake.py",
-    data = {"fake_v1_3/libkomira.so": ":fake_v1_3"},
-    deps = ["//python:komira", _PYARROW[p["suffix"]]],
+    data = {"fake_v1_12/libkomira.so": ":fake_v1_12"},
+    deps = [
+        "//python:komira_with_plan_modules",
+        (":protobuf-7.36.2" + p["suffix"]) if p["suffix"] else "komira//third_party/python:protobuf",
+        _PYARROW[p["suffix"]],
+    ],
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
 
-# Ctrl-C during Session.sql, on the stand-in's stream (fake_libkomira.c, whose
-# komira_sql_stream raises SIGINT for a text starting "interrupted:"): sql
-# raises KeyboardInterrupt once the call returns and the stream it filled is
-# released exactly once; the session answers the next query, also after a
-# refusal SIGINT came during; a handler that does not raise runs once and sql
-# returns the answer; an ignored SIGINT changes nothing.
-[python_binding_test(
-    name = "sql_interrupt_test" + p["suffix"],
-    src = "test_sql_interrupt.py",
-    data = {"fake_v1_3/libkomira.so": ":fake_v1_3"},
-    deps = ["//python:komira", _PYARROW[p["suffix"]]],
-    **_ON[p["suffix"]]
-) for p in PYTHONS]
-
-# Session.add_sql_binding and komira.files on the real library, against the
+# komira.files sources read by komira.read_parquet on the real library, against the
 # loopback stand-ins of S3 and Azure Blob (objectstore_fakes.py: HTTP servers
 # on 127.0.0.1, port 0, which verify each request's SigV4 or Shared Key
 # signature, or its SAS): an s3:// key and glob with AwsKeys, an az:// blob
-# with AzureKey and a glob with AzureSas answer SQL, and no request carries a
-# secret; a gs:// object with GcpToken is read from the endpoint it names (a
+# with AzureKey and a glob with AzureSas give their rows, and no request
+# carries a secret; a gs:// object with GcpToken is read from the endpoint it names (a
 # loopback listener that hangs up counts the dial; the refusal names no
 # token), and an http:// endpoint, ANONYMOUS and a region on gs:// are refused
-# before any dial; rebinding replaces a table of any kind; local files bind by path; a
-# wrong secret is refused by the store and binds nothing; each named refusal
-# of the library, word for word, as the class its code picks, leaving the
-# name's table as it was; no secret in a DEBUG log record or a repr; and the
-# argument checks, the copy refusals and the exact WireBoundSource bytes.
+# before any dial; local files are read by path; a wrong secret is refused by
+# the store; each named refusal of the library, word for word, as the class
+# its code picks, leaving an earlier frame as it was; no secret in a DEBUG log
+# record or a repr; and the argument checks, the copy refusals, the exact
+# WireBoundSource bytes and the closed-session refusal.
 [python_binding_test(
     name = "sql_binding_test" + p["suffix"],
     src = "test_sql_binding.py",
     srcs = ["objectstore_fakes.py"],
     data = {"libkomira": LIBKOMIRA},
-    deps = ["//python:komira", _PYARROW[p["suffix"]]],
+    deps = [
+        "//python:komira_with_plan_modules",
+        (":protobuf-7.36.2" + p["suffix"]) if p["suffix"] else "komira//third_party/python:protobuf",
+        _PYARROW[p["suffix"]],
+    ],
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
 
-# Session.add_sql_binding on the stand-in of ABI 1.2: KomiraError naming the
-# call and ABI 1.10, and no credential call reaches the library's fake store.
+# komira.read_parquet and komira.pl.scan_parquet of a komira.files source on the
+# stand-in of ABI 1.2: KomiraError naming komira_bound_source and ABI 1.15, and
+# no credential call reaches the library's fake store.
 [python_binding_test(
     name = "sql_binding_minor_test" + p["suffix"],
     src = "test_sql_binding_minor.py",
@@ -542,109 +567,74 @@ _PYARROW = {
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
 
-# A session used from several threads, on a stand-in (fake_threads.c, ABI 1.3)
-# that journals each call's entry and exit on its context, holds a call at a
-# gate until the test opens it, and counts calls that enter a context another
-# call is inside: a call waits for the call running on its session (each kind
-# of call, a refused one with its own message), a failed call's message is
-# read before another thread's call runs, close waits for the running call and
-# frees once, two sessions run at once, a signal handler calling the session
-# inside a call is refused, a Result reads while a call on its session is
-# held, and of two threads reading one Result one reads it.
-c_shared_lib(
-    name = "fake_threads",
-    target_os = True,
-    srcs = ["fake_threads.c"],
-    out = "libkomira_fake_threads.so",
-)
-
+# A session used from several threads, on the stand-in built for ABI 1.11
+# (fake_plan_v1_11, below; fake_threads.c with FAKE_RUN and FAKE_PLAN=11) that
+# journals each call's entry and exit on its context, holds a call at a gate
+# until the test opens it, and counts calls that enter a context another call
+# is inside; a frame's terminal is the call, its command carried in the scan
+# path: a call waits for the call running on its session (a terminal, a
+# refused one with its own message, a terminal that answers, sealing a
+# credential), a failed call's message is read before another thread's call
+# runs, close waits for the running call and frees once, two sessions run at
+# once, a signal handler calling the session inside a call is refused, a Result
+# reads while a call on its session is held, and of two threads reading one
+# Result one reads it.
 [python_binding_test(
     name = "threads_test" + p["suffix"],
     src = "test_threads.py",
-    data = {"fake_threads/libkomira.so": ":fake_threads"},
-    deps = ["//python:komira", _PYARROW[p["suffix"]]],
+    data = {"fake_plan_v1_11/libkomira.so": ":fake_plan_v1_11"},
+    deps = [
+        "//python:komira_with_plan_modules",
+        (":protobuf-7.36.2" + p["suffix"]) if p["suffix"] else "komira//third_party/python:protobuf",
+        _PYARROW[p["suffix"]],
+    ],
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
 
-# Ctrl-C and progress during Session.sql on the same stand-in built for ABI 1.6
-# (fake_threads.c with FAKE_RUN), whose komira_sql_stream_run holds the run at a
-# gate until the test opens it or the run is cancelled: Ctrl-C cancels the
-# run's handle and sql raises KeyboardInterrupt once the run returned, the
-# handle freed after the call; a second Ctrl-C while it stops is not raised; an
-# answer that stood after the cancel and a refusal during Ctrl-C are dropped; a
-# handler that does not raise leaves the query running; progress gets each
-# reading on the calling thread, never for a plan with no segment; the
-# callback's exception, and its call into the session, cancel the query and are
-# raised; a refusal and an unasked cancel raise their message; arguments are
-# checked first; an abandoned call makes no call; the log lines word for word.
-c_shared_lib(
-    name = "fake_run",
-    target_os = True,
-    srcs = ["fake_threads.c"],
-    copts = ["-DFAKE_RUN"],
-    out = "libkomira_fake_run.so",
-)
-
+# The answers of frames on the real library: a groupby over a checked-in
+# Parquet file (3000 rows, five labels, six row groups), a frame reduction over
+# the checked-in fixtures/readings.parquet, an answer of no rows, each terminal
+# of a result, and a result read after its session was closed or collected (the
+# stream needs neither), or never read at all, without a crash.
 [python_binding_test(
-    name = "sql_cancel_test" + p["suffix"],
-    src = "test_sql_cancel.py",
-    data = {"fake_run/libkomira.so": ":fake_run"},
-    deps = ["//python:komira", _PYARROW[p["suffix"]]],
-    **_ON[p["suffix"]]
-) for p in PYTHONS]
-
-# Session.sql under a run handle on the real library: the progress readings of
-# a GROUP BY grow and end at done equal to total; a Ctrl-C and an exception
-# from the callback are raised from sql and the session answers after; a
-# refusal never calls the callback.
-[python_binding_test(
-    name = "sql_run_test" + p["suffix"],
-    src = "test_sql_run.py",
-    data = {
-        "labels.parquet": "komira//src/parquet_codec:pyarrow_multi_dict_page.parquet",
-        "libkomira": LIBKOMIRA,
-    },
-    deps = ["//python:komira", _PYARROW[p["suffix"]]],
-    **_ON[p["suffix"]]
-) for p in PYTHONS]
-
-# Session.sql on the real library: SELECT 1 AS n, a GROUP BY over a checked-in
-# Parquet file (3000 rows, five labels, six row groups), an aggregate over the
-# checked-in fixtures/readings.parquet, an answer of no rows, each terminal, an engine
-# refusal with its message and the session answering after it, and a result
-# read after its session was closed or collected (the stream needs neither),
-# or never read at all, without a crash.
-[python_binding_test(
-    name = "sql_test" + p["suffix"],
-    src = "test_sql.py",
+    name = "frame_result_terminals_test" + p["suffix"],
+    src = "test_frame_result_terminals.py",
     data = {
         "labels.parquet": "komira//src/parquet_codec:pyarrow_multi_dict_page.parquet",
         "libkomira": LIBKOMIRA,
         "readings.parquet": "fixtures/readings.parquet",
     },
-    deps = ["//python:komira", _PYARROW[p["suffix"]]],
+    deps = [
+        "//python:komira_with_plan_modules",
+        (":protobuf-7.36.2" + p["suffix"]) if p["suffix"] else "komira//third_party/python:protobuf",
+        _PYARROW[p["suffix"]],
+    ],
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
 
-# Session.sql over generate_series and range in FROM on the real library:
-# integer series inclusive and exclusive, a DATE series as timestamp[us], the
-# empty cases with the column's type, the gap-filling LEFT JOIN over a CSV,
-# and a zero step and a column argument refused, the session answering after.
+# Filling gaps in a calendar through frames on the real library: a Parquet
+# calendar of days left-merged with the per-day count of a CSV, 0 where the CSV
+# has none, for a week, a calendar no event falls in and a one-day calendar.
 [python_binding_test(
-    name = "sql_generate_series_test" + p["suffix"],
-    src = "test_sql_generate_series.py",
+    name = "frame_gap_fill_test" + p["suffix"],
+    src = "test_frame_gap_fill.py",
     data = {"libkomira": LIBKOMIRA},
-    deps = ["//python:komira", _PYARROW[p["suffix"]]],
+    deps = [
+        "//python:komira_with_plan_modules",
+        (":protobuf-7.36.2" + p["suffix"]) if p["suffix"] else "komira//third_party/python:protobuf",
+        _PYARROW[p["suffix"]],
+    ],
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
 
-# Session(memory_limit=) on the real library, over labels.parquet: a limit of
-# one byte raises MemoryLimitError (status -3, code MEMORY_BUDGET_EXCEEDED, step
-# execute) from sql for an aggregate, a GROUP BY over an integer key and over a
-# string key, a COUNT(DISTINCT), a sort and a window function; the session
-# answers the next query, a syntax error is still a ParseError, and the same
-# queries on an unlimited session and on one of 1 GiB and two workers give the
-# same answers.
+# Session(memory_limit=) on the real library, over labels.parquet, through the
+# polars-shaped frames (komira.pl.scan_parquet): a limit of one byte raises
+# MemoryLimitError (status -3, code MEMORY_BUDGET_EXCEEDED, step execute) from
+# collect for an aggregate, a group_by over an integer key and over a string
+# key, an n_unique, a sort and a row-number window; the session answers the
+# next frame, a scan of a missing file is still a bind-step KomiraError, and the
+# same frames on an unlimited session and on one of 1 GiB and two workers give
+# the same answers.
 [python_binding_test(
     name = "memory_limit_test" + p["suffix"],
     src = "test_memory_limit.py",
@@ -652,7 +642,11 @@ c_shared_lib(
         "labels.parquet": "komira//src/parquet_codec:pyarrow_multi_dict_page.parquet",
         "libkomira": LIBKOMIRA,
     },
-    deps = ["//python:komira", _PYARROW[p["suffix"]]],
+    deps = [
+        "//python:komira_with_plan_modules",
+        (":protobuf-7.36.2" + p["suffix"]) if p["suffix"] else "komira//third_party/python:protobuf",
+        _PYARROW[p["suffix"]],
+    ],
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
 
@@ -669,13 +663,12 @@ c_shared_lib(
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
 
-# Session.register_csv and register_json on the real library, over the
-# fixtures: the names, types and rows the engine infers, NULL where a file has
-# no value, the same schema and rows as read_csv and read_json; the delimiter,
-# all_varchar and header arguments; a pathlib.Path, a relative path and `~`
-# resolved when the call is made; a missing and an empty file refused with the
-# engine's message naming the absolute path; a taken name refused word for
-# word; the argument checks and a closed session.
+# komira.read_csv and read_json (and komira.pl.scan_csv and scan_ndjson) on the
+# real library, over the fixtures: the names, types and rows the engine infers,
+# NULL where a file has no value; the sep and header arguments; a
+# pathlib.Path, a relative path and `~` resolved when the reader is called; a
+# missing and an empty file refused with the engine's message naming the
+# absolute path; the argument checks and a closed session.
 [python_binding_test(
     name = "register_text_test" + p["suffix"],
     src = "test_register_text.py",
@@ -686,15 +679,18 @@ c_shared_lib(
         "people.csv": "fixtures/people.csv",
         "people_no_header.csv": "fixtures/people_no_header.csv",
         "people_pipe.csv": "fixtures/people_pipe.csv",
-        "two_columns.parquet": PARQUET,
     },
-    deps = ["//python:komira", _PYARROW[p["suffix"]]],
+    deps = [
+        "//python:komira_with_plan_modules",
+        (":protobuf-7.36.2" + p["suffix"]) if p["suffix"] else "komira//third_party/python:protobuf",
+        _PYARROW[p["suffix"]],
+    ],
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
 
 # {suffix: the pandas and polars of that minor}: third_party/python pins
 # pandas for CPython 3.13 and 3.14 and polars for 3.13 only, and neither for
-# 3.11 or 3.12, whose to_arrow is held by sql_test above.
+# 3.11 or 3.12, whose to_arrow is held by frame_result_terminals_test above.
 _FRAMES = {
     "": ["komira//third_party/python:pandas", "komira//third_party/python:polars"],
     "_py314": ["komira//third_party/python:pandas-cp314"],
@@ -703,8 +699,8 @@ _FRAMES = {
 # Result.to_pandas and to_polars (test_result_frames.py): on the real library,
 # a pyarrow-written file of every integer width at its edges, nullable
 # integers, strings, a bool, decimals, timestamps (ms, us, ns, UTC) and a
-# date, equal to pyarrow's and polars' own conversion of the file's table,
-# values and dtypes; two million rows over sixteen row groups; no rows; read
+# date, read by komira.read_parquet, equal to pyarrow's and polars' own
+# conversion of the file's table, values and dtypes; two million rows over sixteen row groups; no rows; read
 # once against every other terminal; read after the session closed. In new
 # interpreters: the library loaded before pyarrow, pandas or polars is
 # imported, then an engine string column converted (the load-order case);
@@ -720,7 +716,11 @@ _FRAMES = {
         "fake_v1_3/libkomira.so": ":fake_v1_3",
         "libkomira": LIBKOMIRA,
     },
-    deps = ["//python:komira", _PYARROW[p["suffix"]]] + _FRAMES[p["suffix"]],
+    deps = [
+        "//python:komira_with_plan_modules",
+        (":protobuf-7.36.2" + p["suffix"]) if p["suffix"] else "komira//third_party/python:protobuf",
+        _PYARROW[p["suffix"]],
+    ] + _FRAMES[p["suffix"]],
     **_ON[p["suffix"]]
 ) for p in PYTHONS if p["suffix"] in _FRAMES]
 
@@ -738,6 +738,68 @@ python_binding_test(
         "komira//third_party/python:protobuf",
         _PYARROW[""],
     ] + _FRAMES[""],
+)
+
+# Series.apply over a frame read_parquet made (test_series_apply.py), on the
+# real library and CPython 3.13: the plan of an apply column is the one of the
+# map column it is, and every refusal by its message. The functions are
+# series_map_test's module; no UDF runs here (python/BUCK's
+# series_apply_installed_test runs them).
+python_binding_test(
+    name = "series_apply_test",
+    src = "test_series_apply.py",
+    srcs = [
+        "fixtures/udfs/__init__.py",
+        "fixtures/udfs/mapped.py",
+    ],
+    data = {"libkomira": LIBKOMIRA},
+    deps = [
+        "//python:komira_with_plan_modules",
+        "komira//third_party/python:protobuf",
+        _PYARROW[""],
+    ],
+)
+
+# Series.map and the public komira.udf over a frame read_parquet made
+# (test_series_map.py), on the real library and CPython 3.13: the plan of a
+# map column (its UdfRef's entry, kind and null mode) and every refusal by its
+# message. The functions are a real module, because capture reads a
+# function's source file; no UDF runs here (python/BUCK's udf_installed_test
+# runs them).
+python_binding_test(
+    name = "series_map_test",
+    src = "test_series_map.py",
+    srcs = [
+        "fixtures/udfs/__init__.py",
+        "fixtures/udfs/mapped.py",
+    ],
+    data = {"libkomira": LIBKOMIRA},
+    deps = [
+        "//python:komira_with_plan_modules",
+        "komira//third_party/python:protobuf",
+        _PYARROW[""],
+    ],
+)
+
+# komira.pl's Expr.map_elements and Expr.map_batches over a frame
+# scan_parquet made (test_pl_map.py), on the real library and CPython 3.13:
+# the plan of each call (its UdfRef's entry, kind and null mode, polars'
+# skip_nulls), its type and output name, and every refusal by its message.
+# The functions are the module Series.map's test reads; no UDF runs here
+# (python/BUCK's pl_udf_installed_test runs them).
+python_binding_test(
+    name = "pl_map_test",
+    src = "test_pl_map.py",
+    srcs = [
+        "fixtures/udfs/__init__.py",
+        "fixtures/udfs/mapped.py",
+    ],
+    data = {"libkomira": LIBKOMIRA},
+    deps = [
+        "//python:komira_with_plan_modules",
+        "komira//third_party/python:protobuf",
+        _PYARROW[""],
+    ],
 )
 
 # The protobuf runtimes the tests below load the generated plan modules under:
@@ -1109,7 +1171,7 @@ _PLAN_EXPR_RUNTIMES = [
     srcs = ["frame_reshape_programs.py"],
     deps = [
         "//python:komira_with_plan_modules",
-        _PROTOBUF[p["suffix"]]["7.36.2"],
+        (":protobuf-7.36.2" + p["suffix"]) if p["suffix"] else "komira//third_party/python:protobuf",
         _PYARROW[p["suffix"]],
     ],
     args = ["--golden", "$(location komira//node:frame_plan_goldens)"],
@@ -1130,15 +1192,14 @@ _PLAN_EXPR_RUNTIMES = [
     },
     deps = [
         "//python:komira_with_plan_modules",
-        _PROTOBUF[p["suffix"]]["7.36.2"],
+        (":protobuf-7.36.2" + p["suffix"]) if p["suffix"] else "komira//third_party/python:protobuf",
         _PYARROW[p["suffix"]],
     ],
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
 
 # Ctrl-C and progress during a frame's terminal (DataFrame.materialize and the
-# polars-shaped LazyFrame.collect), the cases of sql_cancel_test made through a
-# frame, on the stand-in built for ABI 1.12 (fake_threads.c with FAKE_RUN and
+# polars-shaped LazyFrame.collect), on the stand-in built for ABI 1.12 (fake_threads.c with FAKE_RUN and
 # FAKE_PLAN=12), whose komira_plan_stream_run takes its command from the
 # plan's bytes and holds the run at a gate until the test opens it or the run
 # is cancelled: Ctrl-C cancels the run's handle and the terminal raises
@@ -1168,15 +1229,14 @@ c_shared_lib(
     data = {"fake_plan_run/libkomira.so": ":fake_plan_run"},
     deps = [
         "//python:komira_with_plan_modules",
-        _PROTOBUF[p["suffix"]]["7.36.2"],
+        (":protobuf-7.36.2" + p["suffix"]) if p["suffix"] else "komira//third_party/python:protobuf",
         _PYARROW[p["suffix"]],
     ],
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
 
-# Ctrl-C during a frame's terminal on a library older than ABI 1.12, the cases
-# of sql_interrupt_test made through a frame, on the stand-in built for ABI
-# 1.11 (fake_threads.c with FAKE_RUN and FAKE_PLAN=11), which has
+# Ctrl-C during a frame's terminal on a library older than ABI 1.12, on the
+# stand-in built for ABI 1.11 (fake_threads.c with FAKE_RUN and FAKE_PLAN=11), which has
 # komira_plan_stream and no komira_plan_stream_run: the plan runs on the
 # calling thread, an interrupted plan raises KeyboardInterrupt once it
 # returned and its stream is released, the session answers after, a handler
@@ -1199,7 +1259,7 @@ c_shared_lib(
     data = {"fake_plan_v1_11/libkomira.so": ":fake_plan_v1_11"},
     deps = [
         "//python:komira_with_plan_modules",
-        _PROTOBUF[p["suffix"]]["7.36.2"],
+        (":protobuf-7.36.2" + p["suffix"]) if p["suffix"] else "komira//third_party/python:protobuf",
         _PYARROW[p["suffix"]],
     ],
     **_ON[p["suffix"]]
@@ -1221,7 +1281,7 @@ c_shared_lib(
     ),
     deps = [
         "//python:komira_with_plan_modules",
-        _PROTOBUF[p["suffix"]]["7.36.2"],
+        (":protobuf-7.36.2" + p["suffix"]) if p["suffix"] else "komira//third_party/python:protobuf",
         _PYARROW[p["suffix"]],
     ],
     **_ON[p["suffix"]]
@@ -1270,7 +1330,7 @@ _FAMILY_FILES = {d: glob([d + "/test_*.py"]) for d in _FAMILIES}
     },
     deps = [
         "//python:komira_with_plan_modules",
-        _PROTOBUF[p["suffix"]]["7.36.2"],
+        (":protobuf-7.36.2" + p["suffix"]) if p["suffix"] else "komira//third_party/python:protobuf",
         _PYARROW[p["suffix"]],
     ],
     **_ON[p["suffix"]]
@@ -1289,7 +1349,7 @@ _FAMILY_FILES = {d: glob([d + "/test_*.py"]) for d in _FAMILIES}
     data = {"libkomira": LIBKOMIRA},
     deps = [
         "//python:komira_with_plan_modules",
-        _PROTOBUF[p["suffix"]]["7.36.2"],
+        (":protobuf-7.36.2" + p["suffix"]) if p["suffix"] else "komira//third_party/python:protobuf",
         _PYARROW[p["suffix"]],
     ],
     **_ON[p["suffix"]]
@@ -1317,7 +1377,7 @@ _FAMILY_FILES = {d: glob([d + "/test_*.py"]) for d in _FAMILIES}
     src = f,
     deps = [
         "//python:komira_with_plan_modules",
-        _PROTOBUF[p["suffix"]]["7.36.2"],
+        (":protobuf-7.36.2" + p["suffix"]) if p["suffix"] else "komira//third_party/python:protobuf",
         _PYARROW[p["suffix"]],
     ],
     **_ON[p["suffix"]]
@@ -1739,12 +1799,27 @@ python_binding_test(
     ],
 )
 
+# Series.str.get of the pandas-shaped frame (test_str_get_pandas.py): over a
+# Parquet file written in the test, get of the pieces of str.split equals the
+# pinned pandas' own answer.
+python_binding_test(
+    name = "str_get_pandas_test",
+    src = "test_str_get_pandas.py",
+    data = {"libkomira": LIBKOMIRA},
+    deps = [
+        "//python:komira_with_plan_modules",
+        "komira//third_party/python:pandas",
+        "komira//third_party/python:protobuf",
+        "komira//third_party/python:pyarrow",
+    ],
+)
+
 # One pandas session over TPC-H scale factor 1 lineitem and orders
 # (test_pandas_session_tpch.py): a date cut, a two-key group by, the decimal sums,
 # means, least and greatest of TPC-H q1, a computed decimal column, a sorted first
 # ten rows, and a semi and an anti join; each answer of the pandas skin, of the
-# polars skin where it has the spelling, and of Session.sql over the same files
-# equals DuckDB's answer to the SQL that means the same. A pandas decimal sum
+# polars skin where it has the spelling, equals DuckDB's answer, run live, to the SQL
+# that means the same. A pandas decimal sum
 # that fills a sum of nothing with 0 is refused by the engine, whose CASE has no
 # decimal output yet, and arithmetic with a Decimal literal is refused on the plan
 # route in both skins; each test fails when the engine answers its program. The staged
@@ -1806,7 +1881,7 @@ python_binding_test(
     ],
     deps = [
         "//python:komira_with_plan_modules",
-        _PROTOBUF[p["suffix"]]["7.36.2"],
+        (":protobuf-7.36.2" + p["suffix"]) if p["suffix"] else "komira//third_party/python:protobuf",
         _PYARROW[p["suffix"]],
     ],
     **_ON[p["suffix"]]
@@ -1856,7 +1931,7 @@ python_binding_test(
     ],
     deps = [
         "//python:komira_with_plan_modules",
-        _PROTOBUF[p["suffix"]]["7.36.2"],
+        (":protobuf-7.36.2" + p["suffix"]) if p["suffix"] else "komira//third_party/python:protobuf",
         _PYARROW[p["suffix"]],
     ],
     **_ON[p["suffix"]]
@@ -1868,10 +1943,12 @@ python_binding_test(
 # (the wheel alone, the wheel beside Modular's runtime, and the wheel after an
 # upgrade from the previous release), the test of a UDF from the installed
 # wheel with the host of the UDF runtime's C ABI it runs the runtime through
-# (test_udf_installed.py, udf_host.py), the test of object-store sources from
+# (test_udf_installed.py, udf_host.py), the test of komira.pl's map_elements
+# and map_batches run from the installed wheel (test_pl_udf_installed.py), the test of object-store sources from
 # the installed wheel with the loopback stand-ins of S3 and Azure Blob it
-# serves them from (test_objectstore_installed.py, objectstore_fakes.py), and
-# the serialized plan the first renders (the scan plan of
+# serves them from (test_objectstore_installed.py, objectstore_fakes.py), the
+# test of Series.apply from the installed wheel beside pandas
+# (test_series_apply_installed.py), and the serialized plan the first renders (the scan plan of
 # src/so/tests/gate/gate_plan_render.mojo, as hex) and the Parquet file whose
 # aggregate it answers (fixtures/readings.parquet).
 [export_file(
@@ -1883,6 +1960,8 @@ python_binding_test(
     "test_tpch_installed.py",
     "test_udf_installed.py",
     "test_objectstore_installed.py",
+    "test_pl_udf_installed.py",
+    "test_series_apply_installed.py",
     "objectstore_fakes.py",
     "tpch_compare.py",
     "udf_host.py",
@@ -1909,11 +1988,10 @@ export_file(
 )
 
 # The driver of the common-task examples (run_task_example.py), which the
-# Python tree (python/docs/tasks/BUCK) and the SQL tree
-# (python/docs/sql_tasks/BUCK) both run.
+# Python tree (python/docs/tasks/BUCK) runs.
 export_file(
     name = "run_task_example.py",
-    visibility = ["komira//python/docs/sql_tasks:", "komira//python/docs/tasks:"],
+    visibility = ["komira//python/docs/tasks:"],
 )
 
 # The fixtures its refusing cases run (python/docs/tasks/BUCK): the wrong
@@ -1934,20 +2012,6 @@ export_file(
     "fixtures/task_probe_other_error.txt",
 ]]
 
-# The same for the SQL tree (python/docs/sql_tasks/BUCK): the wrong expected
-# output they hold rank 75's example to, an example over a table that does not
-# exist, and probes that run to the end or fail with another message than
-# their recorded one.
-[export_file(
-    name = f,
-    visibility = ["komira//python/docs/sql_tasks:"],
-) for f in [
-    "fixtures/sql_task_example_fails.sql",
-    "fixtures/sql_task_probe_fails.sql",
-    "fixtures/sql_task_probe_other_error.txt",
-    "fixtures/sql_task_probe_runs.sql",
-    "fixtures/sql_task_wrong_expected_output.txt",
-]]
 
 # The komira/python UDF runtime (src/udf_python) behind a ctypes host of its C
 # ABI (udf_host.py), on the two minors that have a pinned pyarrow: CPython 3.13
@@ -1999,7 +2063,7 @@ _UDF_PYARROW = {
     data = _UDF_LIB,
     deps = [
         "//python:komira_with_plan_modules",
-        _PROTOBUF[p["suffix"]]["7.36.2"],
+        (":protobuf-7.36.2" + p["suffix"]) if p["suffix"] else "komira//third_party/python:protobuf",
         _UDF_PYARROW[p["suffix"]],
     ],
     **_ON[p["suffix"]]

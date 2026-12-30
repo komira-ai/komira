@@ -195,16 +195,25 @@ comptime EXPR_JSON_EXTRACT: UInt8 = 19
 # entry points are in `kernels/temporal_extract.mojo`.
 #
 # Unit semantics:
-#   - EXTRACT_YEAR / MONTH / DAY / HOUR / MINUTE / SECOND / QUARTER
-#     -> Int32 column.  HOUR / MINUTE / SECOND raise on DATE32 (no
-#     sub-day field).
+#   - EXTRACT_YEAR / MONTH / DAY / HOUR / MINUTE / SECOND / QUARTER and the
+#     other calendar fields -> Int64 column. HOUR / MINUTE / SECOND are 0 on
+#     a DATE32.
 #   - EXTRACT_TRUNC_* -> same type as input (DATE32 / TIMESTAMP_*),
 #     value rounded down to the period start.
+#   - EXTRACT_DAYNAME / EXTRACT_MONTHNAME -> the English name of the
+#     value's weekday ('Sunday' .. 'Saturday') or month ('January' ..
+#     'December'), DuckDB's `dayname` / `monthname`.
+#   - EXTRACT_EPOCH / EPOCH_MS / EPOCH_US -> the whole instant as a count
+#     since the Unix epoch (seconds as Float64; milliseconds and
+#     microseconds as Int64).
 #
 # Output type:
-#   * Field extracts (year/month/day/hour/...) -> INT32 Column.
+#   * Field extracts (year/month/day/hour/...) -> INT64 Column.
+#   * EXTRACT_EPOCH -> FLOAT64; EXTRACT_EPOCH_MS / EPOCH_US -> INT64.
 #   * date_trunc(DATE32, *) -> DATE32 Column.
 #   * date_trunc(TIMESTAMP_*, *) -> same TIMESTAMP_* unit.
+#   * dayname / monthname -> STRING (Utf8) Column; a NULL value is a NULL
+#     name.
 comptime EXPR_EXTRACT: UInt8 = 20
 
 # Scalar floating-point math
@@ -383,6 +392,20 @@ comptime EXPR_ROUND_DIGITS: UInt8 = 28
 # INTERVAL value.
 comptime EXPR_DATE_ADD: UInt8 = 29
 
+# LIST[index] subscript, as DuckDB's `l[i]` / `list_extract(l, i)`.
+#
+# `EXPR_LIST_GET` (tag 30) — per-row element of a LIST-typed parent.
+# Payload `ListGetData{parent: Expr, index: Expr}`; both are Expr because
+# the index may be a per-row column. The index is 1-based: `l[1]` is the
+# first element and `l[-1]` the last (a negative index counts from the
+# end). An index of 0, an index past either end, a NULL list, a NULL index
+# and a NULL element all give NULL. The output type is the list's element
+# type, always nullable.
+#
+# Not `EXPR_MAP_GET`: that tag looks a key up among a map's entries; this
+# one takes a position in a list.
+comptime EXPR_LIST_GET: UInt8 = 30
+
 
 
 # =============================================================================
@@ -403,7 +426,7 @@ comptime EXPR_DATE_ADD: UInt8 = 29
 # Adding an `EXPR_*` constant above means bumping the count and adding one arm
 # below.
 
-comptime EXPR_TAG_COUNT: Int = 30
+comptime EXPR_TAG_COUNT: Int = 31
 """One past the highest `EXPR_*` tag id.
 
 Every `EXPR_*` constant is declared in this file, so this covers the whole
@@ -509,6 +532,9 @@ def _write_expr_tag_name[W: Writer](mut writer: W, tag: UInt8):
     if tag == EXPR_DATE_ADD:
         writer.write(String("EXPR_DATE_ADD"))
         return
+    if tag == EXPR_LIST_GET:
+        writer.write(String("EXPR_LIST_GET"))
+        return
     writer.write(String("tag#") + String(Int(tag)))
     return
 
@@ -613,33 +639,27 @@ comptime EXTRACT_SECOND: UInt8 = 6
 
 # -- the DAY-INDEX family ------------
 #
-# ⚠ THESE MUST STAY BELOW 16 AND THE REASON IS `_is_trunc_unit`, NOT TIDINESS.
-# The whole engine discriminates "field extract" from "date_trunc" with the
-# single predicate `unit >= EXTRACT_TRUNC_YEAR` below — one function, delegated
-# by `expr_walk` (and by the column evaluator and the row-mode walkers, which
-# are not in this tree) rather than restated (see `expr_walk.mojo`'s EXTRACT
-# arm, which says so). A new FIELD unit numbered above 25 would be typed as a
-# date_trunc by every one of them: DECLARED as the child's temporal type over an
-# INT64 buffer. The 7..15 run was left free for exactly this, and 15 is
-# deliberately still free — `test_an_extract_unit_in_the_sparse_hole_is_refused`
-# needs a value BETWEEN the two declared runs, because a codec that
-# RANGE-CHECKED instead of consulting the vocabulary would accept it.
+# ⚠ THE FAMILIES ARE TOLD APART BY `_is_trunc_unit`, `_is_name_unit` AND
+# `EXTRACT_EPOCH`, NOT BY TIDINESS. The whole engine discriminates "field
+# extract" from "date_trunc" from "calendar name" with those predicates
+# below — delegated by `expr_walk` and by the column evaluator rather than
+# restated (see `expr_walk.mojo`'s EXTRACT arm, which says so).
+# `_is_trunc_unit` is the BOUNDED run 16..25: a unit outside it is never
+# typed as its child's temporal type.
 #
-# ⚠ THE FIELD RUN IS 0..14 AND **15 IS THE ONLY HOLE LEFT**.
-# The next temporal field unit (`era` / `decade` / `century` / `millennium`
-# / `epoch` / `julian` / `nanosecond` / `timezone_hour` / `timezone_minute`
-# are all real DuckDB parts with no unit here) cannot simply take 16+:
-# that is the truncation run and `_is_trunc_unit` is an OPEN-ENDED `>= 16`.
-# Extending the field family past 15 means turning that predicate into a
-# BOUNDED range (`16..25`) first — one edit, in one place, because every
-# consumer delegates to it — and then the hole test has to move above the
-# whole space, where it stops discriminating a range check from a
-# vocabulary lookup. That is a decision, not a mechanical step.
+# ⚠ THE FIELD RUN IS 0..14, THE TRUNCATION RUN 16..25, THE NAME RUN 26..27,
+# THE EPOCH-COUNT RUN 28..30, AND **15 IS A HOLE ON PURPOSE**.
+# `test_an_extract_unit_in_the_sparse_hole_is_refused` needs a value BETWEEN
+# two declared runs, because a codec that RANGE-CHECKED instead of consulting
+# the vocabulary would accept it. A new unit takes the next number above the
+# epoch-count run, with its own predicate if its output type is not INT64.
 #
-# ⚠ EVERY MEMBER RETURNS BIGINT AND NONE OF THEM IS A "SMALL" INT. Measured on
-# DuckDB v1.5.3: `typeof(dayofweek(DATE '2026-09-13'))` = BIGINT. `walk_expr_field`
-# types the whole non-trunc family INT64 in one line, so a new field unit needs
-# no type arm — which is only true while every member IS an INT64.
+# ⚠ EVERY FIELD MEMBER RETURNS BIGINT AND NONE OF THEM IS A "SMALL" INT.
+# Measured on DuckDB v1.5.3: `typeof(dayofweek(DATE '2026-09-13'))` = BIGINT.
+# `walk_expr_field` types the whole field family INT64 in one line, so a new
+# field unit needs no type arm — which is only true while every member IS an
+# INT64. The name run (STRING) and EXTRACT_EPOCH (FLOAT64) are the ones that
+# are not, and each has its own arm.
 #
 # ⛔ `dayofweek` AND `isodow` ARE TWO UNITS, NOT ONE WITH AN OFFSET, AND SUNDAY
 # IS THE ONLY WITNESS. MEASURED v1.5.3: `dayofweek` is Sunday=**0**, Monday=1 …
@@ -685,8 +705,8 @@ comptime EXTRACT_YEARWEEK: UInt8 = 12
 comptime EXTRACT_MILLISECOND: UInt8 = 13
 comptime EXTRACT_MICROSECOND: UInt8 = 14
 
-# date_trunc units.  Encoded in a separate sub-range so the eval-arm
-# can branch on (unit >= EXTRACT_TRUNC_YEAR) for the trunc family.
+# date_trunc units.  Encoded in a separate sub-range (16..25) so the
+# eval-arm can branch on `_is_trunc_unit` for the trunc family.
 comptime EXTRACT_TRUNC_YEAR: UInt8 = 16
 comptime EXTRACT_TRUNC_QUARTER: UInt8 = 17
 comptime EXTRACT_TRUNC_MONTH: UInt8 = 18
@@ -698,10 +718,43 @@ comptime EXTRACT_TRUNC_SECOND: UInt8 = 23
 comptime EXTRACT_TRUNC_MILLISECOND: UInt8 = 24
 comptime EXTRACT_TRUNC_MICROSECOND: UInt8 = 25
 
+# -- the CALENDAR NAME family --------
+#
+# DuckDB's `dayname(x)` and `monthname(x)`
+# (https://duckdb.org/docs/stable/sql/functions/date and
+# https://duckdb.org/docs/stable/sql/functions/timestamp): a DATE or a
+# TIMESTAMP in, a VARCHAR out, the English name whatever the locale. A
+# timestamp names the day and month of its date (`dayname(TIMESTAMP
+# '2028-02-29 23:59:59.999999')` = 'Tuesday'), and NULL in is NULL out.
+comptime EXTRACT_DAYNAME: UInt8 = 26
+comptime EXTRACT_MONTHNAME: UInt8 = 27
+
+# -- the EPOCH-COUNT family ----------
+#
+# The whole instant as a count since the Unix epoch, the counterpart of
+# the `make_timestamp` relabel. DuckDB v1.5.5 (measured):
+#     epoch(TIMESTAMP '2026-09-01 00:00:00.123456')    = 1788220800.123456 :: DOUBLE
+#     epoch_ms(TIMESTAMP '1969-12-31 23:59:59.9995')   = 0       :: BIGINT
+#     epoch_us(TIMESTAMP '1969-12-31 23:59:59.9995')   = -500    :: BIGINT
+#     epoch(DATE '2026-09-01')                         = 1788220800.0
+# A TIMESTAMP is first brought to microseconds (TIMESTAMP_NS truncates toward
+# zero, TIMESTAMP_S / _MS multiply with an overflow check), then EPOCH divides
+# by 1e6 in DOUBLE and EPOCH_MS divides by 1000 truncating toward zero.
+comptime EXTRACT_EPOCH: UInt8 = 28
+comptime EXTRACT_EPOCH_MS: UInt8 = 29
+comptime EXTRACT_EPOCH_US: UInt8 = 30
+
 @always_inline
 def _is_trunc_unit(unit: UInt8) -> Bool:
-    """True if `unit` is an EXTRACT_TRUNC_* (date_trunc family)."""
-    return unit >= EXTRACT_TRUNC_YEAR
+    """True if `unit` is an EXTRACT_TRUNC_* (date_trunc family, 16..25)."""
+    return unit >= EXTRACT_TRUNC_YEAR and unit <= EXTRACT_TRUNC_MICROSECOND
+
+
+@always_inline
+def _is_name_unit(unit: UInt8) -> Bool:
+    """True if `unit` is EXTRACT_DAYNAME or EXTRACT_MONTHNAME: an extract
+    whose output is a STRING column, not an INT64 one."""
+    return unit == EXTRACT_DAYNAME or unit == EXTRACT_MONTHNAME
 
 
 comptime REGEXP_LIKE: UInt8 = 0           # Bool — `regexp_like` / `regexp_matches` / `~`
@@ -1165,10 +1218,10 @@ comptime STRFNN_CONCAT: UInt8 = 0
 MEASURED: `concat('a',NULL,'c')` = `'ac'` and `concat(NULL,NULL)` = `''` — the
 EMPTY STRING, not NULL. This is the opposite of what a reader who knows SQL's
 `||` expects, and DuckDB itself differs on that very pair (`'a'||NULL` IS
-NULL there). ⚠ THIS ENGINE HAS NO `||` AT ALL — no token, no binary op, no
-function — so there is nothing here for the two behaviours to be confused
-between; if `||` is ever added it is a PARSER change and it does NOT get to
-reuse this op.
+NULL there). ⚠ `||` IS NOT THIS OP ALONE: the SQL binder builds
+`concat_null_propagating` (plan_expr/scalar_desugar), a CASE that is the
+STRING-typed NULL (`ScalarValue.null_string`) when an operand is NULL and this
+op otherwise — this op's NULL rule never changes for `||`.
 
 ⚠ DuckDB's `concat` takes ANY and stringifies (`concat(1,'a',2.5)` =
 `'1a2.5'`). This op requires every argument to evaluate to a STRING /
@@ -2146,6 +2199,31 @@ struct MapGetData(Movable):
         pass
 
 
+struct ListGetData(Movable):
+    """Payload for `EXPR_LIST_GET` (tag 30).
+
+    Per-row LIST[index] subscript. `parent` evaluates to a LIST-typed
+    Column; `index` evaluates to an integer literal (broadcast) or a
+    per-row integer column. Constructed via `Expr.list_get(parent, index)`;
+    the 1-based, NULL-on-miss rule is the tag's (see `EXPR_LIST_GET`).
+    """
+    var parent: OwnedPointer[Expr]
+    var index: OwnedPointer[Expr]
+
+    def __init__(out self, var parent: Expr, var index: Expr):
+        self.parent = OwnedPointer(parent^)
+        self.index = OwnedPointer(index^)
+
+    def copy(self) -> Self:
+        return Self(self.parent[].copy(), self.index[].copy())
+
+    # PORT(1.0.0): explicit destructor breaks the non-co-inductive
+    # Deinitable check on this struct's recursive self-reference, as on
+    # `MapGetData`.
+    def __deinit__(deinit self):
+        pass
+
+
 struct JsonExtractData(Movable):
     """Payload for `EXPR_JSON_EXTRACT` (tag 19).
 
@@ -2946,6 +3024,8 @@ struct Expr(Movable, Writable):
     # Populated when tag == EXPR_MAP_GET.  No comptime-idx twin (Map keys
     # are inherently runtime values — see header note).
     var _map_get: Optional[MapGetData]
+    # LIST[index] subscript. Populated when tag == EXPR_LIST_GET.
+    var _list_get: Optional[ListGetData]
     # Json_extract + SQL `->` / `->>` operators.
     # Populated when tag == EXPR_JSON_EXTRACT.
     var _json_extract: Optional[JsonExtractData]
@@ -3000,6 +3080,7 @@ struct Expr(Movable, Writable):
         self._struct_field = None
         self._struct_field_idx = None
         self._map_get = None
+        self._list_get = None
         self._json_extract = None
         self._extract = None
         self._math_fn = None
@@ -3081,6 +3162,8 @@ struct Expr(Movable, Writable):
             e._round_digits = self._round_digits.value().copy()
         elif self.tag == EXPR_DATE_ADD:
             e._date_add = self._date_add.value().copy()
+        elif self.tag == EXPR_LIST_GET:
+            e._list_get = self._list_get.value().copy()
         # else: unknown tag — return placeholder Expr(tag) as-is.
         return e^
 
@@ -3535,6 +3618,33 @@ struct Expr(Movable, Writable):
         """Reference to the key expression.  Requires tag == EXPR_MAP_GET."""
         return self._map_get.value().key[]
 
+    # --- LIST[index] subscript ---
+
+    @staticmethod
+    @always_inline
+    def list_get(var parent: Expr, var index: Expr) -> Expr:
+        """Create an `EXPR_LIST_GET` node: the element of the LIST `parent`
+        at the 1-based `index` (negative counts from the end; 0, out of
+        range or NULL gives NULL). SQL `l[i]` and `list_extract(l, i)`."""
+        var e = Expr(EXPR_LIST_GET)
+        e._list_get = ListGetData(parent^, index^)
+        return e^
+
+    @always_inline
+    def is_list_get(self) -> Bool:
+        """True if tag == EXPR_LIST_GET."""
+        return self.tag == EXPR_LIST_GET
+
+    @always_inline
+    def list_get_parent_ref(self) -> ref [origin_of(self._list_get.value().parent[])] Expr:
+        """Reference to the list expression. Requires tag == EXPR_LIST_GET."""
+        return self._list_get.value().parent[]
+
+    @always_inline
+    def list_get_index_ref(self) -> ref [origin_of(self._list_get.value().index[])] Expr:
+        """Reference to the index expression. Requires tag == EXPR_LIST_GET."""
+        return self._list_get.value().index[]
+
     # --- json_extract + `->` / `->>` ---
 
     @staticmethod
@@ -3657,8 +3767,9 @@ struct Expr(Movable, Writable):
     def extract(unit: UInt8, var child: Expr) -> Expr:
         """Create an `EXPR_EXTRACT` node carrying a temporal field selector.
 
-        `unit` is one of the `EXTRACT_*` (field) or `EXTRACT_TRUNC_*`
-        (date_trunc family) constants.  `child` must evaluate to a
+        `unit` is one of the `EXTRACT_*` (field, calendar name or epoch
+        count) or
+        `EXTRACT_TRUNC_*` (date_trunc family) constants.  `child` must evaluate to a
         DATE32 or TIMESTAMP_* Column at eval time.
         """
         var e = Expr(EXPR_EXTRACT)
@@ -5327,6 +5438,14 @@ struct Expr(Movable, Writable):
             mg.parent[].write_to(writer)
             writer.write(", ")
             mg.key[].write_to(writer)
+            writer.write(")")
+        elif self.tag == EXPR_LIST_GET:
+            # Surface for EXPLAIN.
+            ref lg = self._list_get.value()
+            writer.write("ListGet(")
+            lg.parent[].write_to(writer)
+            writer.write(", ")
+            lg.index[].write_to(writer)
             writer.write(")")
         elif self.tag == EXPR_EXTRACT:
             # Surface

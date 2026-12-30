@@ -40,6 +40,47 @@ incompatible (`:inner` selects `:never` into its `target_compatible_with`),
 so an inner `//...` skips the scenarios; and a scenario that lost that is
 given `--nested`, which the guard refuses.
 
+## Time limits
+
+A scenario's time limit is its budget, counted in its own time: the time its
+inner commands wait in the farm's queue is not counted
+([lib/budget.zig](lib/budget.zig)). The budget is `[komira] test_timeout_s` of
+the root `.buckconfig` less the 60 s a `mojo_test` keeps under it
+(`TEST_LIMIT_MARGIN_S`, [test_limit.bzl](../mojo/test_limit.bzl)), given to
+the binary as `--budget-s`.
+
+The runner ([lib/runner.zig](lib/runner.zig)) gives each inner `build`,
+`test` and `bxl` an event log of its own (`--event-log`, the command's log
+file with `.events.json-lines` in place of `.log`) and reads it while the
+command runs, once a second and when it ends. From the spans of the
+command's actions and tests' runs and their farm stages it counts:
+
+- an action's or a test's own time: from its start to its end, less the
+  time it was in one of buck2's queue stages (`Queue`, `QueueOverQuota`, ...);
+- a command's own time: from its start to its end, less the time in which
+  actions or tests were in flight and every one of them was queued. A
+  command that sends nothing to the farm (`audit`, `log`, ...) has no event
+  log, and all of its time is its own;
+- the scenario's own time: the sum of its commands'.
+
+When an action or a test's run goes past the budget, or the scenario does,
+the runner stops the command and the scenario fails on a line that starts
+`over its budget: command <n>` and gives the command's words and log file,
+the action or test that ran past the budget, or else the one in flight the
+command was waiting for (or that none was). A scenario whose builds wait in a full farm's queue for an
+hour and then run in a minute passes.
+
+buck2's test runner gives every test of a command one timeout, its
+`--timeout` (600 s unless the command line sets another), counted in wall
+time, and a test target cannot set its own. So the pull request check runs
+the scenarios in a `buck2 test` of their own: every scenario carries the test
+label `selftest_scenario`, the check's `test` step passes `--exclude
+selftest_scenario`, and the step after it passes `--include
+selftest_scenario -- --timeout 5700`, over the step's 90 minutes, so the
+runner's timeout never stops a scenario whose builds are still queued. Run by
+hand with the default timeout, a scenario still stops itself 60 s before it
+when the farm is idle; on a busy farm pass `-- --timeout <s>` too.
+
 ## Scenarios
 
 | scenario | what it checks | a planted defect it catches |
@@ -78,7 +119,8 @@ given `--nested`, which the guard refuses.
 | [`bench_salt`](bench_salt.zig) | `-c komira.bench_salt` empty or unset leaves every action digest as it is; a value gives every action of one target of each rule family (mojo_library, mojo_binary, mojo_shared_lib, rust_library, rust_binary, native_shared_library, komira_pack_tar, a conda package) a new digest, executed on the farm, while the Zig and toolchain tool actions keep theirs; the same value again is all cache hits; the environment `salted` gives (`tests//functional/bench_salt:env`) is the one given for an unset, empty or blank value and has `KOMIRA_BENCH_SALT` for a value; a value with a space or a slash is refused | a rule not passing its env through `salted`; the variable set for an empty value (the fixture's dump sees it, and the digests of unset and empty would agree); the salt reaching a tool action |
 | [`graph_check_refusals`](graph_check_refusals.zig) | python_closure over planted graphs (`tests//negative/python_closure`): a Python rule reached only through an exec dependency, and a stale ceiling entry, refused; the same graph with its findings in the ceiling passes | the closure narrowed to target dependencies; the ceiling read as a cap |
 | [`graph_check_refusals_libkomira`](graph_check_refusals_libkomira.zig) | libkomira_engine_free and libkomira_no_cycle over a fixture graph (`tests//negative/libkomira_loads`): a loader that links the engine is refused by target, test and path, whether the directory reaches it through its own `lib_dirs`, `deps` or `test_deps` and the engine through `deps`, `test_deps` or a test's data; an allowlist row takes its finding, and one with no finding is refused; a check with no loader is refused; a library the stand-in is built from that loads it in the macOS branch of a `select` is refused. In the pull request check | the directories of `test_deps` not read; the walk entering the library, or a dependency's tests; the cycle read in one configuration |
-| [`lib_dirs_runs`](lib_dirs_runs.zig) | a welded test that loads a shared library through `lib_dirs` (`tests//functional/lib_dirs`): a library with other bytes runs it again, with no compile, and fails it on the value; a library whose gate fails, or that does not compile, fails the build and the test does not run. In the pull request check | the directory not an input of the run; the ungated library handed to the run; the library an input of a compile |
+| [`lib_dirs_runs`](lib_dirs_runs.zig) | a welded test that loads a shared library through `lib_dirs` (`tests//functional/lib_dirs`): a library with other bytes gives its run a new key (listed in the build's event log, executed or from the farm's cache), with no compile, and fails it on the value; a library whose gate fails, or that does not compile, fails the build and the test does not run. In the pull request check | the directory not an input of the run; the ungated library handed to the run; the library an input of a compile |
+| [`libkomira_release_tests`](libkomira_release_tests.zig) | the two commands a release of libkomira runs over the tests that load it, over a stand-in library (`tests//negative/libkomira_tests`): the list is exactly the targets given the library's directory; a failing welded test, a failing mojo_test and a failing test of a newly added package each fail the release's commands while the library itself builds; a scope with no such target is refused. In the pull request check | the list written by hand; `test` replaced by `build` |
 | [`sql_oracle`](sql_oracle.zig) | `tests//functional/sql_oracle:check` builds; `buck2 aquery` of `write` shows the fixed invocation in order (`SET threads = 1; SET TimeZone = 'UTC'`, the version and environment checks from SELECT to END, the version exactly as `buck2 uquery` reads it (digits and dots), the lib path exactly the output of `komira//third_party/duckdb:native_libs`, `.safe_mode` before the first src); each of sql_oracle's and duckdb_dist's analysis refusals with its message, bad list entries past the first (both input path loops); the planted defects of `tests//negative/sql_oracle` each fail in their `sql_oracle` action with DuckDB's or the rule's message (undeclared output, a missing first, middle or last output, SQL error, a file outside `inputs`, an absolute path, a glob pattern, a changed setting, each refused dot command), 2 planted cases of komira_test_oracle's oracle discipline, and 2 of komira_sql_conformance's case runner (a wrong committed answer, no row order line), each failing with its message, each a fresh farm execution | `.safe_mode` dropped; the output existence check dropped or narrowed to the first or last output; `SET TimeZone` dropped; the version or environment check unable to fire (a condition added in the text between pinned pieces included, or in the dist's `version` attribute); duckdb_dist's version pattern admitting a quote, `v` or `V` (widened to `a-z` or `A-Z`, or any range holding `v` or `V`; a letter range without them, such as `a-f`, admits no quote and is not pinned), a space, a semicolon, `/` or `:`, a newline (the `(?m)` flag), or empty, or narrowed to refuse 0 or 9 (`dist_version_digit_bounds` must build); the lib path wired to another directory; `TZ`, `LC_ALL` or `LD_LIBRARY_PATH` dropped from the environment; any analysis `fail()` of the rule deleted, or an arm of its condition no other arm covers; the oracle case runner no longer calling the discipline; the corpus case runner no longer comparing its answer with the committed one, or running a case that names no row order |
 
 A refusal row passes only when `buck2 audit providers <target>` (analysis,

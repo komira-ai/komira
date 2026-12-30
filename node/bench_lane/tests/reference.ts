@@ -28,7 +28,7 @@ export interface Expected {
   readonly rows: readonly (readonly unknown[])[];
   /** [output column index, descending, nulls first] of the top-level ORDER BY. */
   readonly order_keys: readonly (readonly [number, boolean, boolean])[];
-  /** The query's SQL text, which the komira library runs. */
+  /** The query's SQL text, which the runner gives and neither TypeScript library reads. */
   readonly sql?: string;
 }
 

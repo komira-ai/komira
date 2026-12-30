@@ -1,18 +1,17 @@
 # How do I sort rows by one or more columns?
 
-Name the keys in `ORDER BY`, each with `DESC` where it should run downwards: `ORDER BY team, score DESC` sorts by team, then by score from high to low within each team.
+Name the keys in `sort`, with a `descending` flag for each: `sort(["team", "score"], [false, true], true)` sorts by team, then by score from high to low within each team, with a missing score last.
 
 The whole program is [example.ts](example.ts), and what it prints is [expected_output.txt](expected_output.txt): every change to komira runs the program and compares its output with that file byte for byte.
 
 ## Notes
 
 - It needs Node.js 22.18 or later, which runs a `.ts` file as it is written (`node example.ts`), and the package `@komira-ai/komira` with its peer `apache-arrow`.
-- The CSV file is read in the query, with `read_csv('scores.csv')`, where the Python example registers it with `register_csv`: the package's `registerCsv` checks its arguments and then rejects with `UnsupportedOperation` today.
-- Every key has its own direction: `ORDER BY team, score DESC` sorts team upwards and score downwards, and `ORDER BY team DESC, score, name` mixes the two the other way round.
-- A `NULL` sorts last in both directions. `NULLS FIRST` on a key moves the NULLs of that key to the front, as the second query does for score.
-- Rows that tie on every key come out in no promised order. Add a column that breaks the ties, as `name` is added in the second and third queries.
+- `scanCsv("scores.csv")` reads the file when the frame is collected; the first line names the columns.
+- `sort(by, descending, nullsLast)` takes one key or an array of keys, and `descending` and `nullsLast` are one boolean for every key or an array with one per key. Both default to false, so the keys run upwards and a null comes first.
+- A null sorts where `nullsLast` says, for each key: the first and third frames of the example pass true, so Cy's missing score is last; the second passes false, so it is first, in front of the descending scores.
+- Rows that tie on every key come out in no promised order, and `maintainOrder: true` is refused because no sort is stable. Add a key that breaks the ties, as `name` is added in the second and third frames.
 - `toArrow()` gives an `apache-arrow` `Table`. The score column is a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`, and a missing value is `null`, which `print` writes as `NULL`.
-- The pandas-shaped `sort_values` and polars-shaped `sort` calls of the Python example have no TypeScript counterpart; `ORDER BY` is the way to sort here.
 
 ## Related
 

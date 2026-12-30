@@ -19,6 +19,7 @@ from ._vocab import (
     AGG_K_ARG,
     AGG_TWO_ARG,
     AGG_ZERO_OR_ONE_ARG,
+    DATABASE_TLS_MODES,
     DATABASE_WRITE_MODES,
     FRAME_BOUNDS,
     FRAME_UNITS,
@@ -633,11 +634,15 @@ class Union:
 class WriteTarget:
     """Where a plan's rows are written, in which format and with which
     compression. `codec` None is the format's default: snappy for Parquet,
-    uncompressed for CSV and JSONL."""
+    uncompressed for CSV and JSONL. `partition_by`, when not empty, names the
+    columns `path` is partitioned by: a Hive-partitioned directory with one
+    level per column, in order, as SQL `COPY ... (PARTITION_BY (...))` writes
+    it, for Parquet or CSV."""
 
     path: str
     format: str
     codec: str | None = None
+    partition_by: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         _need_name(self.path, "path", "WriteTarget")
@@ -646,24 +651,60 @@ class WriteTarget:
             _need_op(self.codec, WRITE_CODECS, "WriteTarget codec")
             if self.codec == "snappy" and self.format != "parquet":
                 raise ValueError(f"WriteTarget: no file sink writes {self.format} with snappy")
+        _need_names(self.partition_by, "partition_by", "WriteTarget")
+        for i, name in enumerate(self.partition_by):
+            if name in self.partition_by[:i]:
+                raise ValueError(f"WriteTarget.partition_by names the column '{name}' twice")
+        if self.partition_by and self.format == "jsonl":
+            raise ValueError("WriteTarget: partition columns are written for parquet or csv, not jsonl")
 
 
 @dataclass(frozen=True, slots=True)
 class DatabaseTable:
-    """Where a plan's rows are written when the target is a table of a SQLite
-    database: the absolute `path` of the file, the `table` name as the user
-    wrote it, and the `mode` (one of `DATABASE_WRITE_MODES`): "create" refuses
-    an existing table, "replace" drops it first, "append" adds to it and
-    "delete_rows" empties it first; the last two create a missing table."""
+    """Where a plan's rows are written when the target is a table of a
+    database: the `table` name as the user wrote it, and the `mode` (one of
+    `DATABASE_WRITE_MODES`): "create" refuses an existing table, "replace"
+    drops it first, "append" adds to it and "delete_rows" empties it first;
+    the last two create a missing table.
+
+    A table of a SQLite database names the absolute `path` of the file. A
+    table of a Postgres server (`host` set) names the `host`, `port`,
+    `database`, `tls` ("verify-full" or "require"), `schema` and the
+    `credential`: the NAME the login is sealed under, never a user or a
+    password; `path` is then empty."""
 
     path: str
     table: str
     mode: str
+    host: str = ""
+    port: int = 0
+    database: str = ""
+    tls: str = ""
+    schema: str = ""
+    credential: str = ""
 
     def __post_init__(self) -> None:
-        _need_name(self.path, "path", "DatabaseTable")
+        if self.host == "":
+            _need_name(self.path, "path", "DatabaseTable")
+            _need_name(self.table, "table", "DatabaseTable")
+            _need_op(self.mode, DATABASE_WRITE_MODES, "DatabaseTable mode")
+            return
         _need_name(self.table, "table", "DatabaseTable")
         _need_op(self.mode, DATABASE_WRITE_MODES, "DatabaseTable mode")
+        if self.path != "":
+            raise ValueError("DatabaseTable: a table of a server names no path")
+        _need_name(self.host, "host", "DatabaseTable")
+        _need_name(self.database, "database", "DatabaseTable")
+        _need_name(self.schema, "schema", "DatabaseTable")
+        _need_name(self.credential, "credential", "DatabaseTable")
+        _need_op(self.tls, DATABASE_TLS_MODES, "DatabaseTable tls")
+        if isinstance(self.port, bool) or not isinstance(self.port, int) or not 1 <= self.port <= 65535:
+            raise ValueError("DatabaseTable: port must be an int from 1 to 65535")
+
+    @property
+    def is_server(self) -> bool:
+        """Whether the table is on a server (it names a host) and not in a file."""
+        return self.host != ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -681,7 +722,15 @@ class Write:
             raise TypeError(
                 f"Write.target must be a WriteTarget or a DatabaseTable, not {type(self.target).__name__}"
             )
-        _set_columns(self, self.child.columns)
+        columns = self.child.columns
+        # A database table has no partition columns.
+        by = self.target.partition_by if isinstance(self.target, WriteTarget) else ()
+        require_columns(by, columns)
+        if by and len(by) >= len(columns):
+            raise ValueError(
+                "Write: the partition columns name every column of the plan's output (" + ", ".join(columns) + ")"
+            )
+        _set_columns(self, columns)
 
     @property
     def columns(self) -> tuple[str, ...]:

@@ -41,8 +41,10 @@ holds four lists:
 - `NOT_CAPABILITIES`: `(identifiers, reason)`, the plan constants of the
   grounding families that are no capability, each with why.
 - `MATRIX`: `(surface, capability, test target, note)`, one row per pair. The
-  target is a label (`komira//src/tests/e2e/<surface>_e2e:<name>`) or `-`
-  when no test exercises the capability yet.
+  target is a label (`komira//src/tests/e2e/<surface>_e2e:<name>`, or a
+  target of the package the root BUCK's `packages` gives the surface:
+  `komira//src/sql_shell:<name>` for `sql`) or `-` when no test exercises
+  the capability yet.
 
 The ledger is Starlark, not a TSV, so the build graph resolves every target a
 row names: the macro makes each one a dependency of the lint, so a target that
@@ -96,7 +98,7 @@ a promise every surface makes that no plan node expresses.
 | `temporal_extract` | `EXPR_EXTRACT` | extract a date or time field, or truncate to a period |
 | `date_shift` | `EXPR_DATE_ADD` | shift a date by a constant interval (days, weeks, months, years) or a number of days |
 | `math_functions` | `EXPR_MATH_FN`, `EXPR_MATH_FN2`, `EXPR_ROUND_DIGITS` | math functions of one or two arguments, and round or trunc to a digit count |
-| `nested_access` | `EXPR_STRUCT_FIELD`, `EXPR_STRUCT_FIELD_IDX`, `EXPR_MAP_GET` | a struct field or a map value by key |
+| `nested_access` | `EXPR_STRUCT_FIELD`, `EXPR_STRUCT_FIELD_IDX`, `EXPR_MAP_GET`, `EXPR_LIST_GET` | a struct field, a map value by key or a list element by 1-based index |
 | `json_extract` | `EXPR_JSON_EXTRACT` | a path extracted from a JSON column |
 | `join_inner` | `PLAN_JOIN`, `JOIN_INNER` | inner join |
 | `join_left` | `PLAN_JOIN`, `JOIN_LEFT` | left outer join |
@@ -138,7 +140,7 @@ The constants that are no capability:
 | `PLAN_MAP_BATCHES` | a user function over batches or groups of its child, named by its `UdfRef`; made only by the plan-wire decoder, so no surface builds it; lowering cuts an ungrouped one, and nothing in this tree runs it yet |
 | `PLAN_STEP` | a user function as a childless source run once per run, named by its `UdfRef`; made only by the plan-wire decoder, so no surface builds it; lowering cuts it, and nothing in this tree runs it yet |
 | `EXPR_AGG_FN` | an aggregate inside an expression, made and consumed by the optimizer's scalar-broadcast rewrite; a surface's aggregates are the aggregate and group_by capabilities |
-| `EXPR_UDF_APPLY` | any runtime's user function inside an expression, keyed by content (`UdfRef`), not the registered Mojo function of `udf_map`; made only by the plan-wire decoder, so no surface builds it; lowering cuts a call that is a whole projection column, and nothing in this tree evaluates it yet |
+| `EXPR_UDF_APPLY` | any runtime's user function inside an expression, keyed by content (`UdfRef`), not the registered Mojo function of `udf_map`; made by the plan-wire decoder, and built by the pandas skin's `Series.map` and `Series.apply` and the polars skin's `map_elements` and `map_batches`; lowering cuts a call that is a whole projection column, which `OP_UDF_APPLY` evaluates |
 | `SOURCE_BINDING` | the open arm: a source kind named by its binding, not by this enum; a kind gets a capability when a surface reaches it |
 | `SOURCE_KIND_COLUMNAR`, `SOURCE_KIND_ROW`, `SOURCE_KIND_UNSET` | the layout a source format derives, which picks a reader; not something a query asks for |
 | `JOIN_ALGO_AUTO`, `JOIN_ALGO_HASH`, `JOIN_ALGO_SORT_MERGE` | the join algorithm, a physical choice with the same result |
@@ -152,6 +154,8 @@ build fails on:
 - **A lying row**: a target that does not exist (Buck2 refuses the graph:
   "Unknown target", or a package that does not exist); a target outside its
   surface's own package, `src/tests/e2e/<surface>_e2e` of the komira cell
+  (or the package the lint's `packages` attribute gives that surface:
+  `src/sql_shell` for `sql`, every other surface keeping the default)
   exactly, not a subpackage and not a longer name (the package Buck2 puts the
   target in, however the label is spelt); a target whose default outputs a
   target of another package made (an `alias` forwards its actual target's
@@ -237,7 +241,9 @@ rebuild them for today's numbers:
 **Totals.** The lint's `[report]` counts the cells, the filled ones and the
 floor; this page does not copy the counts, so a change that fills a cell
 changes only its row below. A filled `sql` cell
-is named by its own `test_sql_<capability>` target of `src/tests/e2e/sql_e2e`;
+is named by its own `test_sql_<capability>` target of `src/sql_shell`
+(the cases of its `sql_e2e` corpus held to DuckDB's answer through the SQL
+shell and libkomira, and through run_sql for `scan_in_memory`);
 a filled `pandas` or `polars` cell by its own `test_<capability>_equals_pandas`
 or `test_<capability>_equals_polars` target of `src/tests/e2e/pandas_e2e` or
 `polars_e2e`, a `python_binding_test` that holds komira's skin to the pinned
@@ -324,7 +330,10 @@ elsewhere, a target that is no test (a file; a `mojo_library` with no
 form the lint cannot read, a pair with no row, an empty field, a capability
 re-grounded in a constant no file declares, a family constant no capability
 names, a repeated capability, fewer filled cells than the floor, and no
-surface; five of them must yield exactly one finding. The negative
+surface, and, for a surface given a package, a target of its default package,
+another surface's target outside its own package, and a `packages` key that is
+no surface; five of the others must yield exactly one finding, and so
+must each case of a surface given a package. The negative
 `incompatible`, alone in its package, is built by a package pattern and must
 fail naming the incompatible test. In `tests//negative/surface_capability_matrix/python`, a
 matrix whose filled cells name a `py_test` and a `python_binding_test` must

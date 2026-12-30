@@ -4,16 +4,15 @@ The resolve seam over GCP Secret Manager, on the generated
 `gcp_secretmanager` client, the handle grammar and the payload
 checksum.
 
-- `GcpSecretManagerStore[C, T]` is a `secret_store.SecretStore`.
-  `resolve(secret_ref)` sends one AccessSecretVersion and returns the
+- `GcpSecretManagerStore[C, T]` resolves a handle.
+  `resolve[RT](secret_ref, reactor)` sends one AccessSecretVersion on the
+  reactor of the caller's runtime `RT` and returns the
   payload as a zeroizing `SecretValue`, after checking it against the
   `dataCrc32c` the answer must carry (the service keeps one for every
   version, computing it when the writer sent none, and returns it with
   each access; an answer without one is refused). `dataCrc32c` is
   required: the service stores one for every version, so a version ever
-  returned without one is refused, which is the safe direction. Bound in a
-  `secret_registry.SecretRegistry`, it is what a connector's
-  `CredentialConsumer` receives the bytes through.
+  returned without one is refused, which is the safe direction.
 - `parse_gcp_secret_ref` reads a handle, a resource name as the service
   spells it: `projects/<p>[/locations/<l>]/secrets/<s>` resolves `latest`
   (the most recently created version), and `.../versions/<n>`,
@@ -37,48 +36,62 @@ failure raises, naming the handle and carrying the client's error (the
 method, the status and its code, never the body); no error holds a value,
 and a handle the grammar refuses is not quoted.
 
+The store starts no runtime: each resolve takes the reactor from its caller
+and returns with the answer or at the client's deadline. A synchronous
+program passes the reactor of the `BlockingRuntime` it built. The generated
+client sends on the per-core `Reactor`, so a resolve takes that reactor
+type. Because `resolve` takes a reactor, the store is not a
+`secret_store.SecretStore`, whose `resolve` takes none.
+
 ## Examples
 
 Handles, the version a resolve reads, and what the grammar refuses:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_raises, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_raises, assert_true
 from gcp_secret_store import GCP_VERSION_LATEST, GcpSecretRef, crc32c, parse_gcp_secret_ref
 
-var secret: GcpSecretRef = parse_gcp_secret_ref("projects/demo-project/secrets/smtp")
-assert_true(not secret.names_version())
-assert_equal(secret.secret_name(), "projects/demo-project/secrets/smtp")
-assert_equal(secret.version_name(), "projects/demo-project/secrets/smtp/versions/" + GCP_VERSION_LATEST)
 
-var regional = parse_gcp_secret_ref("projects/demo-project/locations/us-central1/secrets/smtp/versions/3")
-assert_true(regional.is_regional())
-assert_equal(regional.parent(), "projects/demo-project/locations/us-central1")
+def main() raises:
+    var secret: GcpSecretRef = parse_gcp_secret_ref("projects/demo-project/secrets/smtp")
+    assert_true(not secret.names_version())
+    assert_equal(secret.secret_name(), "projects/demo-project/secrets/smtp")
+    assert_equal(secret.version_name(), "projects/demo-project/secrets/smtp/versions/" + GCP_VERSION_LATEST)
 
-var aliased = parse_gcp_secret_ref("projects/demo-project/secrets/smtp/versions/prod")
-assert_equal(aliased.version, "prod")
+    var regional = parse_gcp_secret_ref("projects/demo-project/locations/us-central1/secrets/smtp/versions/3")
+    assert_true(regional.is_regional())
+    assert_equal(regional.parent(), "projects/demo-project/locations/us-central1")
 
-with assert_raises(contains="neither 'latest', a version number nor a version alias"):
-    _ = parse_gcp_secret_ref("projects/demo-project/secrets/smtp/versions/03")
-with assert_raises(contains="secret id is not 1 to 255"):
-    _ = parse_gcp_secret_ref('projects/demo-project/secrets/{"password":"hunter2"}')
+    var aliased = parse_gcp_secret_ref("projects/demo-project/secrets/smtp/versions/prod")
+    assert_equal(aliased.version, "prod")
 
-assert_equal(Int(crc32c("123456789".as_bytes())), 0xE3069283)
+    with assert_raises(contains="neither 'latest', a version number nor a version alias"):
+        _ = parse_gcp_secret_ref("projects/demo-project/secrets/smtp/versions/03")
+    with assert_raises(contains="secret id is not 1 to 255"):
+        _ = parse_gcp_secret_ref('projects/demo-project/secrets/{"password":"hunter2"}')
+
+    assert_equal(Int(crc32c("123456789".as_bytes())), 0xE3069283)
 ```
 
 A store. Its client answers from a scripted connector, one canned answer;
 an application passes a `TlsConnector` and a token source such as
 `gcp_core`'s Application Default Credentials, and the store owns its
-client:
+client. The program is synchronous, so it builds a `BlockingRuntime` and
+passes its reactor to each resolve:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_raises -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_raises
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from gcp_core import StaticTokenSource
 from gcp_secret_store import GcpSecretManagerStore
 from gcp_secretmanager.service import SecretManagerServiceClient
 from http_client.client import HttpClient
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 
+
 comptime Client = SecretManagerServiceClient[ScriptedConnector, StaticTokenSource]
+
 
 def _answering(body: String) raises -> Client:
     var http = (
@@ -96,19 +109,26 @@ def _answering(body: String) raises -> Client:
     client.set_rest_host("localhost")
     return client^
 
-var store = GcpSecretManagerStore(_answering(
-    '{"name":"projects/000000000000/secrets/smtp/versions/3",'
-    + '"payload":{"data":"aHVudGVyMg==","dataCrc32c":"1736498283"}}'
-))
-var value = store.resolve("projects/demo-project/secrets/smtp")
-assert_equal(value.len(), 7)
-assert_equal(String(value), "SecretValue(<redacted:7B>)")
 
-var unchecked = GcpSecretManagerStore(_answering(
-    '{"name":"projects/000000000000/secrets/smtp/versions/3","payload":{"data":"aHVudGVyMg=="}}'
-))
-with assert_raises(contains="the answer carries no dataCrc32c"):
-    _ = unchecked.resolve("projects/demo-project/secrets/smtp")
+def main() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    var store = GcpSecretManagerStore(_answering(
+        '{"name":"projects/000000000000/secrets/smtp/versions/3",'
+        + '"payload":{"data":"aHVudGVyMg==","dataCrc32c":"1736498283"}}'
+    ))
+    var value = store.resolve[BlockingRuntime[NoopSink]](
+        "projects/demo-project/secrets/smtp", rt.reactor()
+    )
+    assert_equal(value.len(), 7)
+    assert_equal(String(value), "SecretValue(<redacted:7B>)")
+
+    var unchecked = GcpSecretManagerStore(_answering(
+        '{"name":"projects/000000000000/secrets/smtp/versions/3","payload":{"data":"aHVudGVyMg=="}}'
+    ))
+    with assert_raises(contains="the answer carries no dataCrc32c"):
+        _ = unchecked.resolve[BlockingRuntime[NoopSink]](
+            "projects/demo-project/secrets/smtp", rt.reactor()
+        )
 ```
 
 ## Tests
@@ -120,7 +140,9 @@ values; a resolve's request line for `latest` and for a version number, the
 payload decoded, and a checksum mismatch, an answer with no checksum and an
 answer with no payload raised, a handle outside the grammar raised from
 `resolve` before anything is sent, and a payload over `MAX_SECRET_LEN` raised
-naming the handle and holding no part of the value; and an error answer raised naming the handle
-without the canary its body carried.
+naming the handle and holding no part of the value; an error answer raised naming the handle
+without the canary its body carried; and a store built and resolving in a task on
+`WorkStealingRuntime`, on a worker thread that drives a runtime, returning the value with no
+`NestedRuntimeError`. The synchronous tests pass the reactor of a `BlockingRuntime` they built.
 
 No test talks to Google Cloud.

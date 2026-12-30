@@ -126,6 +126,8 @@ from plan_expr.expr import (
     EXTRACT_DAYOFWEEK, EXTRACT_ISODOW, EXTRACT_DAYOFYEAR,
     EXTRACT_WEEK, EXTRACT_ISOYEAR, EXTRACT_YEARWEEK,
     EXTRACT_MILLISECOND, EXTRACT_MICROSECOND,
+    EXTRACT_DAYNAME, EXTRACT_MONTHNAME,
+    EXTRACT_EPOCH,
     EXTRACT_TRUNC_YEAR, EXTRACT_TRUNC_QUARTER, EXTRACT_TRUNC_MONTH,
     EXTRACT_TRUNC_WEEK, EXTRACT_TRUNC_DAY, EXTRACT_TRUNC_HOUR,
     EXTRACT_TRUNC_MINUTE, EXTRACT_TRUNC_SECOND, EXTRACT_TRUNC_MILLISECOND,
@@ -430,6 +432,24 @@ arity-6 branch)."""
 comptime DSG_DATE_ADD: UInt8 = 38
 """`date_add(d, INTERVAL ...)`: a DATE shifted by a constant interval, bound
 by `_bind_date_add` (sql_bind_fn_nested) to the same plan as `d + INTERVAL ...`."""
+comptime DSG_EPOCH: UInt8 = 39
+comptime DSG_EPOCH_MS: UInt8 = 40
+comptime DSG_EPOCH_US: UInt8 = 41
+"""The epoch-count conversion selectors, the inverse of the `DSG_MAKE_TS_*`
+selectors:
+`epoch(x)` (DOUBLE seconds), `epoch_ms(x)` and `epoch_us(x)` (BIGINT) of a
+TIMESTAMP or DATE, lowered to `EXPR_EXTRACT` with `EXTRACT_EPOCH` /
+`_EPOCH_MS` / `_EPOCH_US`. They are desugars rather than `FNK_EXTRACT_FIELD`
+rows because the binder must read the argument's TYPE: DuckDB v1.5.5 gives
+`epoch_ms` two overloads that point in opposite directions,
+
+    epoch_ms(TIMESTAMP) -> BIGINT       epoch_ms(BIGINT) -> TIMESTAMP
+
+and the BIGINT one is `make_timestamp_ms`. See `_bind_epoch_count`."""
+
+# The list subscript `x[i]` and its three function names; `split_part`.
+comptime DSG_LIST_GET: UInt8 = 42
+comptime DSG_SPLIT_PART: UInt8 = 43
 
 
 # -----------------------------------------------------------------------------
@@ -469,6 +489,12 @@ DuckDB answers NULL. MEASURED in the committed v1.5.3 oracle:
 `TRY_CAST(i64 AS INTEGER)` over INT64_MIN is `null` there; the truncating
 kernel here would answer `0`. Two selectors is what lets the binder refuse one
 by name while serving the other."""
+
+comptime LIST_GET_DESUGAR_NAME: String = "list subscript"
+"""The `SX_CALL` name the postfix subscript `x[i]` desugars to, over (list,
+index). Unlexable by the same construction as `CAST_DESUGAR_NAME` (the space),
+so its row opens no calling spelling beyond `x[i]` itself; the named functions
+`list_extract`, `list_element` and `array_extract` share the row."""
 
 comptime POSITION_IN_DESUGAR_NAME: String = "position in"
 """The `SX_CALL` name `POSITION(<needle> IN <haystack>)` desugars to,
@@ -654,9 +680,8 @@ comptime _R_NULLC: String = (
     "'\"NULL\"'). THE MISSING PRIMITIVE IS A NULL-TYPED NULL: "
     "`broadcast_scalar`'s null arm carries exactly TWO logical types, "
     "float64 and int64, so the closest this engine can answer is a "
-    "BIGINT NULL. Every VALUE would agree and every TYPE would not — "
-    "the same wall that keeps `dayname`/`monthname` unbound. Bound on "
-    "that approximation this would be a silent type divergence, which "
+    "BIGINT NULL. Every VALUE would agree and every TYPE would not. "
+    "Bound on that approximation this would be a silent type divergence, which "
     "is worth less than the missing name."
 )
 
@@ -672,15 +697,12 @@ comptime _R_BUILD: String = (
 
 comptime _R_SLICE: String = (
     "SQL not supported: this name is a DuckDB v1.5.3 MACRO bodied over "
-    "LIST SLICING or INDEXING (measured bodies: `array_pop_front` is "
-    "`arr[2:]`, `array_pop_back` is `arr[:(len(arr) - 1)]`, "
-    "`list_reverse` is `l[:-:-1]`, `split_part` is "
-    "`COALESCE(string_split(s,d)[pos], '')`). THE MISSING PRIMITIVE IS "
-    "A LIST SUBSCRIPT: this engine has no expression that indexes or "
-    "slices a list cell. ⛔ `split_part` IS NOT ABSENT FROM DuckDB — the "
-    "record that called it a PostgreSQL name was a measurement against "
-    "the scalar tier only; it is blocked here, "
-    "not missing there."
+    "LIST SLICING (measured bodies: `array_pop_front` is `arr[2:]`, "
+    "`array_pop_back` is `arr[:(len(arr) - 1)]`, `list_reverse` is "
+    "`l[:-:-1]`). THE MISSING PRIMITIVES ARE A LIST SLICE (`x[a:b]`) AND "
+    "A LIST LENGTH: the single-element subscript `x[i]` is served, but "
+    "this engine has no expression that slices a list cell or reports its "
+    "length."
 )
 
 comptime _R_CATALOG: String = (
@@ -860,8 +882,8 @@ comptime _R_PGCASE: String = (
     "that ELSE and never NULL. THE TWO HALVES OF THIS PAIR ARE EASY TO "
     "SWAP: it is `map_to_pg_oid` whose ELSE is NULL (19 INTEGER "
     "arms; `map_to_pg_oid('nope')` -> NULL), and INTEGER arms ride the "
-    "int64 null arm — so the string-NULL wall that keeps "
-    "`dayname`/`monthname` unbound applies to NEITHER of these two. "
+    "int64 null arm — so the missing string NULL literal "
+    "applies to NEITHER of these two. "
     "⭐ THE REAL BLOCKER FOR `format_pg_type` IS A STRING-LITERAL CASE "
     "ARM. Its THEN arms are string LITERALS ('float4', 'float8', ...) "
     "and this engine's Utf8 CASE evaluator states its offsets "
@@ -1181,10 +1203,11 @@ comptime _R_TSFORMAT: String = (
     "TEMPORAL FORMAT DIRECTIVE string — `strftime` renders a temporal value "
     "to VARCHAR and the other two PARSE a VARCHAR to TIMESTAMP on DuckDB "
     "v1.5.3. TWO MISSING PRIMITIVES, one per direction. (1) RENDER: no "
-    "expression here converts a temporal column to text — `EXPR_EXTRACT` "
-    "answers INT64 for field units and, for trunc units, carries the CHILD's "
-    "own temporal type through unchanged, so there is no temporal-to-string "
-    "route at all. (2) PARSE: a string-to-timestamp conversion needs a "
+    "expression here renders a temporal column through a format directive — "
+    "`EXPR_EXTRACT` answers INT64 for field units, the CHILD's own temporal "
+    "type for trunc units, and text only for the two calendar names "
+    "(`dayname`, `monthname`), so there is no directive-driven "
+    "temporal-to-string route. (2) PARSE: a string-to-timestamp conversion needs a "
     "CALENDAR-FIELDS-TO-INSTANT step — the parsed year/month/day have to "
     "become a tick count. The civil-calendar-to-days arithmetic that step needs "
     "exists (`sql_bind_civil`, serving `make_date(y, m, d)`), but the parse "
@@ -1197,14 +1220,25 @@ comptime _R_TSFORMAT: String = (
     "twin is."
 )
 
+comptime _R_TOTIMESTAMP: String = (
+    "SQL not supported: `to_timestamp(<seconds>)` returns TIMESTAMP WITH TIME "
+    "ZONE on DuckDB v1.5.5, and this engine has no zone-aware scalar value "
+    "yet: a `TIMESTAMPTZ '...'` literal binds to zone-less UTC microseconds "
+    "and `ScalarValue` has no tz field. It waits on the time-zone design of "
+    "komira-ai/komira#2342. ⛔ A NAIVE TIMESTAMP IS NOT THE SAME ANSWER: its "
+    "type differs and so does the text it renders under a session time "
+    "zone. For a naive TIMESTAMP of a Unix second count, write "
+    "`make_timestamp(CAST(s AS BIGINT) * 1000000)`; `epoch(ts)` goes back."
+)
+
 comptime _R_TSMINT: String = (
     "SQL not supported: this name MINTS A TEMPORAL VALUE this engine has no "
-    "type for — `make_time(h, m, s)` returns TIME, and `make_timestamptz` and "
-    "`to_timestamp(<epoch DOUBLE>)` return TIMESTAMP WITH TIME ZONE on DuckDB "
-    "v1.5.6. TWO MISSING PRIMITIVES. (1) A TIME VALUE: no `sql_bind_*` module "
-    "produces a time-of-day column. (2) A ZONE-AWARE TEMPORAL VALUE: no "
-    "`sql_bind_*` module produces a value that carries a zone: a "
-    "`TIMESTAMPTZ '...'` literal binds to zone-less UTC microseconds "
+    "type for — `make_time(h, m, s)` returns TIME, and `make_timestamptz` "
+    "returns TIMESTAMP WITH TIME ZONE on DuckDB v1.5.6 (`to_timestamp` has "
+    "its own row, `_R_TOTIMESTAMP`). TWO MISSING PRIMITIVES. (1) A TIME VALUE: "
+    "no `sql_bind_*` module produces a time-of-day column. (2) A ZONE-AWARE "
+    "TEMPORAL VALUE: no `sql_bind_*` module produces a value that carries a "
+    "zone: a `TIMESTAMPTZ '...'` literal binds to zone-less UTC microseconds "
     "(`ScalarValue` has no tz field) (the same wall `_R_TZFN` measures). "
     "⭐ THE CALENDAR ARITHMETIC IS NOT THE GAP: `make_date(y, m, d)` and the "
     "six-argument `make_timestamp(y, m, d, h, mi, s)` compute a day count "
@@ -1215,38 +1249,14 @@ comptime _R_TSMINT: String = (
 )
 
 comptime _R_EPOCHCONV: String = (
-    "SQL not supported: this name is an EPOCH-COUNT CONVERSION across the "
-    "temporal boundary — `epoch(ts) -> DOUBLE`, `epoch_us`/`epoch_ns -> "
-    "BIGINT`, and `epoch_ms` with TWO overloads on DuckDB v1.5.3 that point "
-    "in OPPOSITE directions (`BIGINT(TIMESTAMP)` and `TIMESTAMP(BIGINT)`). "
-    "THE MISSING PRIMITIVE IS A TEMPORAL-TO-NUMERIC UNIT CONVERSION: "
-    "`EXPR_EXTRACT` reads CALENDAR FIELDS (year, month, day, hour, minute, "
-    "second) and has no unit that answers 'the whole instant as a count "
-    "since 1970' — which is why `epoch` and `julian` are also refused in the "
-    "`date_part` SPECIFIER namespace by `sql_date_part_unit`, a DIFFERENT "
-    "table and the same measured gap. ⭐ `epoch_ms`'s MINTING DIRECTION "
-    "(`TIMESTAMP(BIGINT)`) IS NOT THE BLOCKER — it is byte-for-byte what "
-    "`make_timestamp_ms` lowers to. "
-    "⛔ THAT DOES NOT MAKE `epoch_ms` SERVABLE, AND THE REASON IS OVERLOAD "
-    "RESOLUTION RATHER THAN A KERNEL: this table dispatches on the NAME and "
-    "this one name means BOTH directions on v1.5.3, so a row would have to "
-    "choose by the ARGUMENT's type, and the reading it would have to get right "
-    "for the other direction — TIMESTAMP in, BIGINT out — is the "
-    "unit-conversion this row measures absent. Serving half an overload set by "
-    "name is how `<ts>` silently takes the `<bigint>` arm. "
-    "⛔ AND THE `TIMESTAMP_* -> INT64` RELABEL ARM IN "
-    "`compiler_eval_column`'s EXPR_CAST LADDER IS NOT A SERVING ROUTE FOR "
-    "ANY OF THE FOUR, stated here because it looks like one: it is a "
-    "RELABEL, so it hands back the column's STORED integer unchanged "
-    "whatever unit the column is in. `CAST(ts AS BIGINT)` over a "
-    "TIMESTAMP_US answers microseconds and over a TIMESTAMP_NS answers "
-    "nanoseconds — the SAME expression, two answers 1000x apart, neither "
-    "labelled — so it cannot even serve `epoch_us`, the one name whose "
-    "output is microseconds. The conversion has to READ THE UNIT, and "
-    "nothing in the ladder does. ⚠ THERE IS ALSO NO VERIFIED ORACLE ROW "
-    "TO SERVE AGAINST: the scalar-function oracle carries "
-    "REFUSEDFN rows for all four and no QUERY row for any of them, so a "
-    "lowering added without one would be graded by nothing."
+    "SQL not supported: `epoch_ns(x)` is the instant as a NANOSECOND count "
+    "(BIGINT) on DuckDB v1.5.5, and `EXPR_EXTRACT` has no nanosecond count "
+    "unit: its epoch-count units stop at microseconds (`EXTRACT_EPOCH`, "
+    "`EXTRACT_EPOCH_MS`, `EXTRACT_EPOCH_US`, which serve `epoch`, `epoch_ms` "
+    "and `epoch_us`). ⛔ `epoch_us(x) * 1000` IS NOT A SERVING ROUTE: over a "
+    "TIMESTAMP_NS column it drops the three sub-microsecond digits DuckDB "
+    "keeps, a wrong answer with a success code. Use `epoch_us(x)` for a "
+    "microsecond count."
 )
 
 comptime _R_TZFN: String = (
@@ -1263,20 +1273,6 @@ comptime _R_TZFN: String = (
     "3-arg `Field` ctor had DROPPED it. ⚠ ALL THREE ARE ALSO REFUSED AS "
     "`date_part` SPECIFIERS by `sql_date_part_unit`, which measured them as "
     "0 on a NAIVE timestamp: the same gap seen from the other namespace."
-)
-
-comptime _R_DATENAME: String = (
-    "SQL not supported: `dayname` and `monthname` are `VARCHAR(DATE)` "
-    "CALENDAR NAME LOOKUPs on DuckDB v1.5.3 — a temporal value in, a "
-    "locale-independent English name out. THE MISSING PRIMITIVE IS A "
-    "STRING-PRODUCING TEMPORAL EXPRESSION: `EXPR_EXTRACT` is the only tag "
-    "that reads a temporal operand and `expr_walk.walk_expr_field` types it "
-    "INT64 for every field unit, so the seven-element and twelve-element "
-    "name tables have nowhere to be returned to. ⚠ THIS IS THE SAME WALL "
-    "`_R_NULLC` NAMES IN PASSING ('the same wall that keeps "
-    "dayname/monthname unbound') and this row is where it is measured rather "
-    "than mentioned; it is NOT the string-LITERAL wall, which is fixed "
-    "and must not be quoted here."
 )
 
 comptime _R_INTERVALCTOR: String = (
@@ -1314,10 +1310,11 @@ comptime _R_INTERVALCTOR: String = (
 comptime _R_DATEMINT: String = (
     "SQL not supported: `julian` returns a CALENDAR ARITHMETIC RESULT that "
     "is not a field of the input — `julian(TIMESTAMP) -> DOUBLE` (a "
-    "fractional Julian day number) on DuckDB v1.5.3. It needs the "
-    "whole-instant-as-a-number route `_R_EPOCHCONV` measures absent. "
-    "(`last_day`, the other calendar-arithmetic result, is served: "
-    "`sql_bind_civil`.) ⚠ `julian` IS ALSO A `date_trunc` "
+    "fractional Julian day number) on DuckDB v1.5.3. It needs a fractional "
+    "Julian-day conversion, which no `EXTRACT_*` unit carries "
+    "(`EXTRACT_EPOCH` counts seconds since the Unix epoch, a different "
+    "origin and unit). (`last_day`, the other calendar-arithmetic result, is "
+    "served: `sql_bind_civil`.) ⚠ `julian` IS ALSO A `date_trunc` "
     "PERIOD IN THIS FILE — `sql_date_trunc_unit` maps it to "
     "EXTRACT_TRUNC_DAY — and that is a DIFFERENT NAMESPACE with a different "
     "meaning; the FUNCTION `julian(x)` has no row until this one."
@@ -1790,13 +1787,12 @@ comptime _R_AGGMONOID: String = (
 #   the `DSG_JSON_EXTRACT*` / `DSG_STRUCT_EXTRACT*` / `DSG_MAP_EXTRACT_VALUE`
 #   rows; `_R_NESTEDDOOR` holds the two whose RETURN SHAPE no tag can produce.
 #
-# ⚠ AND THE LARGEST BLOCK IS NOT CHEAP: 82 of the 193 are the LIST/ARRAY
-#   surface behind EIGHT missing primitives (subscript, constructor, element
-#   search, set op, intra-cell ordering, lambda parameter, named-aggregate
-#   reduction, fixed-width vector distance). The
-#   ordering:
-#   the SUBSCRIPT has an operand today (`regexp_split_to_array` already
-#   produces a List<Utf8> column from SQL), the constructor does not.
+# ⚠ AND THE LARGEST BLOCK IS NOT CHEAP: the LIST/ARRAY surface sits behind
+#   missing primitives (slice and length, constructor, element search, set
+#   op, intra-cell ordering, lambda parameter, named-aggregate reduction,
+#   fixed-width vector distance). The single-element subscript is served by
+#   `EXPR_LIST_GET`; its operand is `regexp_split_to_array`'s List<Utf8>
+#   column, while the constructor has none.
 # =============================================================================
 
 comptime _R_JSONLEAFMODE: String = (
@@ -1892,16 +1888,15 @@ comptime _R_NESTEDDOOR: String = (
 )
 
 comptime _R_LISTCELL: String = (
-    "SQL not supported: this name INDEXES, SLICES OR GATHERS POSITIONS "
-    "out of one LIST cell on DuckDB v1.5.3 "
-    "(`list_extract([10,20,30],2)` = 20, `list_slice([1,2,3,4],2,3)` = "
-    "[2, 3], `list_where([1,2,3],[true,false,true])` = [1, 3], "
-    "`array_length([1,2,3])` = 3). THE MISSING PRIMITIVE IS A LIST CELL "
-    "SUBSCRIPT: there is no `EXPR_*` member in "
-    "`plan_expr/expr.mojo` that takes a List operand and a "
-    "position and returns the element — `EXPR_LIST_EXTRACT` does not "
-    "exist (grep: zero hits in the whole tree) — and nothing reports a "
-    "list cell's length either. ⚠ NOT THE SAME GAP AS `_R_SLICE`, which "
+    "SQL not supported: this name SLICES, GATHERS POSITIONS OUT OF, or "
+    "MEASURES one LIST cell on DuckDB v1.5.3 "
+    "(`list_slice([1,2,3,4],2,3)` = [2, 3], "
+    "`list_where([1,2,3],[true,false,true])` = [1, 3], "
+    "`array_length([1,2,3])` = 3). THE MISSING PRIMITIVES ARE A LIST "
+    "SLICE, A POSITION GATHER AND A LIST LENGTH: the single-element "
+    "subscript (`list_extract`, `list_element`, `array_extract`, `x[i]`) is "
+    "served by `EXPR_LIST_GET`, which returns one element and cannot return "
+    "a sub-list or a count. ⚠ NOT THE SAME GAP AS `_R_SLICE`, which "
     "is about DuckDB MACROS whose published bodies happen to use "
     "`arr[2:]`; these are the NATIVE functions that macro layer is "
     "built on, so they would still refuse after every one of those "
@@ -2754,10 +2749,11 @@ def sql_scalar_fn_spec(name: String) -> SqlFnSpec:
     # field", which would be 123456000. Mapping it onto a fractional field is
     # wrong by the seconds and plausible while doing it.
     #
-    # ⛔ `epoch` / `julian` ARE NOT ROWS AND ARE NOT DERIVABLE THIS WAY. Both
-    # return DOUBLE and both need the raw temporal value, not a field of it
+    # ⛔ `epoch` / `julian` ARE NOT DERIVABLE THIS WAY. Both return DOUBLE and
+    # both need the raw temporal value, not a field of it
     # (`epoch('2026-09-04 12:30:45')` = 1788525045.0, `julian('2026-09-04')` =
-    # 2461288.0). They need new `EXTRACT_*` units, which no desugar supplies.
+    # 2461288.0). `epoch` has its own unit, `EXTRACT_EPOCH` (`DSG_EPOCH`);
+    # `julian` is refused by `_R_DATEMINT`.
     #
     # ⛔ `timezone_hour` / `timezone_minute` ARE NOT ROWS. They read 0 for every
     # naive TIMESTAMP, which is every timestamp this engine has — so a literal
@@ -2846,11 +2842,12 @@ def sql_scalar_fn_spec(name: String) -> SqlFnSpec:
     #
     # ⛔⛔ `split_part` IS NOT "A PostgreSQL NAME THAT DOES NOT EXIST in
     # v1.5.3", which is what a census over `function_type='scalar'` reports —
-    # a tier `split_part` is not in. It IS callable on v1.5.3, as a `macro`, and its
-    # published body is `COALESCE(string_split(s, d)[pos], '')`. So it is
-    # BLOCKED, not absent: the blocker is LIST INDEXING, which this engine has
-    # no expression for. See the MACROS block below for the tier the
-    # scalar census cannot see.
+    # a tier `split_part` is not in. It IS callable on v1.5.3, as a `macro`: its
+    # answer is `COALESCE(string_split(s, d)[pos], '')` when `s` and `pos` are
+    # not NULL, and NULL when either is (the `split_part_column_position` case
+    # holds both). It is served over `EXPR_LIST_GET`, with the same literal
+    # separator.
+    if name == "split_part": return SqlFnSpec(FNK_DESUGAR, DSG_SPLIT_PART, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     if name == "string_split" or name == "str_split" or name == "string_to_array" or name == "split": return SqlFnSpec(FNK_DESUGAR, DSG_STRING_SPLIT, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     #
     # ---- the JSON PATH EXTRACT family.
@@ -2889,6 +2886,7 @@ def sql_scalar_fn_spec(name: String) -> SqlFnSpec:
     # `json_value` is a third leaf mode on the wire (`_R_JSONLEAFMODE`).
     if name == "struct_extract": return SqlFnSpec(FNK_DESUGAR, DSG_STRUCT_EXTRACT, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     if name == "struct_extract_at": return SqlFnSpec(FNK_DESUGAR, DSG_STRUCT_EXTRACT_AT, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
+    if name == LIST_GET_DESUGAR_NAME or name == "list_extract" or name == "list_element" or name == "array_extract": return SqlFnSpec(FNK_DESUGAR, DSG_LIST_GET, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     if name == "map_extract_value": return SqlFnSpec(FNK_DESUGAR, DSG_MAP_EXTRACT_VALUE, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
 
     # -- DATE SUB --------------------------------------------------------
@@ -2950,15 +2948,13 @@ def sql_scalar_fn_spec(name: String) -> SqlFnSpec:
     # ⚠ `nullif`'s NULL IS TYPED, AND THE TYPE IS PICKED FROM THE FIRST
     # OPERAND. `broadcast_scalar`'s null arm has exactly two types — float64
     # and int64 — so a STRING operand has no expressible NULL and is REFUSED BY
-    # NAME rather than raising mid-execution. Same wall that keeps
-    # `dayname`/`monthname` unbound.
+    # NAME rather than raising mid-execution.
     #
     # ⛔ `split_part` IS A MACRO AND IS REACHABLE THERE — a measurement against
     # the scalar tier ONLY reports it as "does not exist in v1.5.3, it is a
-    # PostgreSQL name". Its body is `COALESCE(string_split(s, d)[pos], '')`,
-    # i.e. LIST INDEXING, which this engine has no expression for; it is
-    # BLOCKED, not absent. ⇒ IT IS A ROW — an `FNK_REFUSED` one carrying that
-    # sentence, in the blocked macro tier at the bottom of this table.
+    # PostgreSQL name". It answers through `string_split(s, d)[pos]`, i.e.
+    # LIST INDEXING, which `EXPR_LIST_GET` is; ⇒ IT IS A
+    # `FNK_DESUGAR` ROW, beside `string_split`.
     #
     # ⛔ `round_even` / `roundbankers` are also `FNK_REFUSED` ROWS: they are
     # DuckDB macros with their own body and rounding rule, which widening the
@@ -3294,10 +3290,25 @@ def sql_scalar_fn_spec(name: String) -> SqlFnSpec:
     # a `date_part` specifier there (`date_part('nanosecond', ...)` is a
     # Conversion Error). It is absent because a TIMESTAMP_NS column is the
     # only input for which it carries information this engine does not
-    # already expose, and the unit space below 16 has ONE slot left — see
-    # `expr.mojo`. Its absence is a decision, not an oversight.
+    # already expose. Its absence is a decision, not an oversight.
     if name == "millisecond": return SqlFnSpec(FNK_EXTRACT_FIELD, EXTRACT_MILLISECOND, 1, 1)
     if name == "microsecond": return SqlFnSpec(FNK_EXTRACT_FIELD, EXTRACT_MICROSECOND, 1, 1)
+    #
+    # ---- CALENDAR NAMES — VARCHAR, not BIGINT
+    #
+    # DuckDB's `dayname(x)` / `monthname(x)` over a DATE or a TIMESTAMP
+    # (https://duckdb.org/docs/stable/sql/functions/date): the English name of
+    # the weekday ('Sunday' .. 'Saturday') or the month ('January' ..
+    # 'December'), whatever the locale; a timestamp names its date
+    # (`dayname(TIMESTAMP '2028-02-29 23:59:59.999999')` = 'Tuesday'), and
+    # `dayname(NULL::DATE)` is NULL. The answers are held to the pinned DuckDB
+    # by the `scalar_fn` corpus (`dayname_*` / `monthname_*` cases). The unit is
+    # typed STRING by `walk_expr_field` (`_is_name_unit`), not INT64 as every
+    # other field unit. ⚠ NEITHER IS A `date_part` SPECIFIER: DuckDB refuses
+    # `date_part('dayname', d)` ('extract specifier "dayname" not
+    # recognized'), so `sql_date_part_unit` has no row for them.
+    if name == "dayname": return SqlFnSpec(FNK_EXTRACT_FIELD, EXTRACT_DAYNAME, 1, 1)
+    if name == "monthname": return SqlFnSpec(FNK_EXTRACT_FIELD, EXTRACT_MONTHNAME, 1, 1)
 
     # -- BINDER DESUGARS — no new tag, no kernel, no pinned counter --
     #
@@ -3457,12 +3468,11 @@ def sql_scalar_fn_spec(name: String) -> SqlFnSpec:
     if name == "list_append": return SqlFnSpec(FNK_REFUSED, _R_BUILD)
     if name == "list_prepend": return SqlFnSpec(FNK_REFUSED, _R_BUILD)
     #
-    # ---- LIST SLICING AND INDEXING
+    # ---- LIST SLICING
     if name == "array_pop_back": return SqlFnSpec(FNK_REFUSED, _R_SLICE)
     if name == "array_pop_front": return SqlFnSpec(FNK_REFUSED, _R_SLICE)
     if name == "array_reverse": return SqlFnSpec(FNK_REFUSED, _R_SLICE)
     if name == "list_reverse": return SqlFnSpec(FNK_REFUSED, _R_SLICE)
-    if name == "split_part": return SqlFnSpec(FNK_REFUSED, _R_SLICE)
     #
     # ---- THE CATALOG READERS
     if name == "current_catalog": return SqlFnSpec(FNK_REFUSED, _R_CATALOG)
@@ -3927,22 +3937,20 @@ def sql_scalar_fn_spec(name: String) -> SqlFnSpec:
     if name == "make_date": return SqlFnSpec(FNK_DESUGAR, DSG_MAKE_DATE, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     if name == "make_time": return SqlFnSpec(FNK_REFUSED, _R_TSMINT)
     if name == "make_timestamptz": return SqlFnSpec(FNK_REFUSED, _R_TSMINT)
-    if name == "to_timestamp": return SqlFnSpec(FNK_REFUSED, _R_TSMINT)
+    if name == "to_timestamp": return SqlFnSpec(FNK_REFUSED, _R_TOTIMESTAMP)
     #
-    # ---- EPOCH-COUNT conversions — 4 names
-    if name == "epoch": return SqlFnSpec(FNK_REFUSED, _R_EPOCHCONV)
-    if name == "epoch_ms": return SqlFnSpec(FNK_REFUSED, _R_EPOCHCONV)
+    # ---- EPOCH-COUNT conversions — 4 names, 3 SERVED / 1 REFUSED
+    # `_bind_epoch_count` reads the argument's type: `epoch_ms(BIGINT)` is
+    # `make_timestamp_ms`, the other overloads are `EXTRACT_EPOCH*`.
+    if name == "epoch": return SqlFnSpec(FNK_DESUGAR, DSG_EPOCH, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
+    if name == "epoch_ms": return SqlFnSpec(FNK_DESUGAR, DSG_EPOCH_MS, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     if name == "epoch_ns": return SqlFnSpec(FNK_REFUSED, _R_EPOCHCONV)
-    if name == "epoch_us": return SqlFnSpec(FNK_REFUSED, _R_EPOCHCONV)
+    if name == "epoch_us": return SqlFnSpec(FNK_DESUGAR, DSG_EPOCH_US, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     #
     # ---- TIME-ZONE reads — 3 names
     if name == "timezone": return SqlFnSpec(FNK_REFUSED, _R_TZFN)
     if name == "timezone_hour": return SqlFnSpec(FNK_REFUSED, _R_TZFN)
     if name == "timezone_minute": return SqlFnSpec(FNK_REFUSED, _R_TZFN)
-    #
-    # ---- CALENDAR NAME lookups — 2 names
-    if name == "dayname": return SqlFnSpec(FNK_REFUSED, _R_DATENAME)
-    if name == "monthname": return SqlFnSpec(FNK_REFUSED, _R_DATENAME)
     #
     # ---- INTERVAL producers and consumers — 16 names
     if name == "age": return SqlFnSpec(FNK_REFUSED, _R_INTERVALCTOR)
@@ -3999,10 +4007,7 @@ def sql_scalar_fn_spec(name: String) -> SqlFnSpec:
     if name == "map_extract": return SqlFnSpec(FNK_REFUSED, _R_NESTEDDOOR)
     if name == "json_value": return SqlFnSpec(FNK_REFUSED, _R_JSONLEAFMODE)
     #
-    # ---- LIST CELL SUBSCRIPT — 10 names
-    if name == "array_extract": return SqlFnSpec(FNK_REFUSED, _R_LISTCELL)
-    if name == "list_extract": return SqlFnSpec(FNK_REFUSED, _R_LISTCELL)
-    if name == "list_element": return SqlFnSpec(FNK_REFUSED, _R_LISTCELL)
+    # ---- LIST CELL SLICE, GATHER AND LENGTH — 7 names
     if name == "list_slice": return SqlFnSpec(FNK_REFUSED, _R_LISTCELL)
     if name == "array_slice": return SqlFnSpec(FNK_REFUSED, _R_LISTCELL)
     if name == "list_select": return SqlFnSpec(FNK_REFUSED, _R_LISTCELL)
@@ -4244,7 +4249,7 @@ def sql_date_part_unit(name: String) -> Optional[UInt8]:
     the former — so they land on one table and cannot drift apart.
 
     ⛔ WHAT IS ABSENT HERE, AND WHY IT IS ABSENT RATHER THAN WRONG.
-    `epoch` / `julian` / `timezone` / `timezone_hour` / `timezone_minute` are
+    `julian` / `timezone` / `timezone_hour` / `timezone_minute` are
     REAL DuckDB date parts with no `EXTRACT_*` unit and no kernel in this
     engine. Mapping one onto the nearest unit that DOES exist is exactly the
     silent-wrong-answer shape this table is written to avoid.
@@ -4347,6 +4352,10 @@ def sql_date_part_unit(name: String) -> Optional[UInt8]:
     # spelling, two tables, two meanings — which is the header's point.
     if name == "millisecond" or name == "milliseconds" or name == "msec" or name == "msecs" or name == "ms" or name == "msecond" or name == "mseconds": return Optional[UInt8](EXTRACT_MILLISECOND)
     if name == "microsecond" or name == "microseconds" or name == "usec" or name == "usecs" or name == "us" or name == "usecond" or name == "useconds": return Optional[UInt8](EXTRACT_MICROSECOND)
+    # `date_part('epoch', x)` is DOUBLE seconds on DuckDB v1.5.5, the same as
+    # the function `epoch(x)` (`date_part('epoch', TIMESTAMP '2026-09-01
+    # 00:00:00.5')` = 1788220800.5).
+    if name == "epoch": return Optional[UInt8](EXTRACT_EPOCH)
     return None
 
 
@@ -4409,8 +4418,8 @@ def sql_date_part_desugar(name: String) -> Optional[UInt8]:
     one, which is exactly why it cannot see this.
     """
     # ⚠ NOT DERIVED FROM `sql_scalar_fn_spec`'s rows for the same four names.
-    # A specifier is not a function (`dow` is a specifier and no function;
-    # `date_part('epoch', …)` is served there and refused here), and the file
+    # A specifier is not a function (`dow` is a specifier and no function),
+    # and the file
     # header's rule is that a wrong SHARED fact propagates while a wrong
     # INDEPENDENT row does not.
     if name == "century" or name == "centuries" or name == "cent": return Optional[UInt8](DSG_CENTURY)
@@ -4476,14 +4485,14 @@ def sql_date_part_universe() -> List[String]:
         String("millennium"), String("millennia"), String("mil"),
         String("mils"),
         String("era"),
+        String("epoch"),
         # -- REAL v1.5.3 SPECIFIERS THIS ENGINE REFUSES ----------------------
         # Values on `TIMESTAMP '2026-11-15 13:45:30.123456'` (computed):
-        # epoch 1794750330.123456, julian 2461360.573265318, and 0 for all
-        # three timezone reads on a NAIVE timestamp. Each one's measured
-        # blocker is stated in the refusal message below;
-        # the day one grows a row above it leaves the refused half of the
-        # rendered message BY ITSELF.
-        String("epoch"), String("julian"),
+        # julian 2461360.573265318, and 0 for all three timezone reads on a
+        # NAIVE timestamp. Each one's measured blocker is stated in the
+        # refusal message below; the day one grows a row above it leaves the
+        # refused half of the rendered message BY ITSELF.
+        String("julian"),
         String("timezone"), String("timezone_hour"),
         String("timezone_minute"),
     ]
@@ -4519,8 +4528,8 @@ def sql_date_part_supported_summary() -> String:
         String("this engine serves ") + served
         + ". It does NOT serve " + refused
         + ", each of which IS a real v1.5.3 specifier with a measured blocker"
-        + " (epoch / julian"
-        + " read a RAW value no unit on this wire carries; the timezone reads"
+        + " (julian"
+        + " is a Julian day number no unit on this wire carries; the timezone reads"
         + " answer 0 for every naive timestamp and are refused rather than"
         + " served as a plausible zero). This list is DERIVED from the"
         + " specifier tables, not written beside them"
@@ -4560,11 +4569,12 @@ def sql_date_trunc_unit(name: String) -> Optional[UInt8]:
     it is the one date in the set that cannot discriminate. A fixture of
     Mondays proves nothing here.
 
-    ⚠ `julian` AND `epoch` ARE PERIODS HERE AND ARE REFUSED AS
+    ⚠ `julian` AND `epoch` ARE PERIODS HERE AND MEAN SOMETHING ELSE AS
     `date_part` SPECIFIERS — namespace (2) reads a raw DOUBLE for both
-    (2461360.43…, 1794738030.12…) which no `EXTRACT_*` unit on this wire
-    carries, while the PERIOD meaning is a plain truncation this engine
-    already does. Same spelling, two tables, one served and one not.
+    (2461360.43…, 1794738030.12…): `epoch` is `EXTRACT_EPOCH` there, and
+    `julian` is refused there because no `EXTRACT_*` unit carries a Julian
+    day number. The PERIOD meaning is a plain truncation this engine already
+    does. Same spelling, two tables, two meanings.
 
     ⚠ VERIFIED PRE-EPOCH, because a seconds-resolution truncation is where a
     floor-vs-truncate-toward-zero split would show: `date_trunc('epoch',

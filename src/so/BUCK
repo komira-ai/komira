@@ -28,19 +28,11 @@ load("@komira//tools/build/toolchains:defs.bzl", "variant_toolchain")
 # Mojo with no pointer in it; `_c_abi.mojo`, the one file that holds pointers,
 # is not part of it but the source of the `libkomira` target below.
 #
-# test_arrow_binding holds arrow_binding_bytes: the binding of an Arrow IPC file is
-# the one an ArrowSource over its path, footer schema and mtime makes, at the codec
-# of its first record batch (none, lz4, zstd; none for a file of no batch), an
-# Arrow IPC stream and a text file are refused as not an Arrow IPC file, a
-# missing file is refused naming the path, and a URL is refused by name
-# (STORAGE_URL_REFUSED) before anything is read;
-# test_orc_binding holds orc_binding_bytes: the binding of an ORC file, under
-# every codec the ORC writer writes, is the one an OrcSource over its path,
-# footer schema (file order, nullable) and mtime makes, byte for byte the
-# binding of the scan leaf SQL's read_orc builds over the same file; a missing,
-# a zero-byte and a non-ORC file are refused with the footer message naming the
-# path, a column the scan does not read naming the column, a glob by name, and
-# a URL (STORAGE_URL_REFUSED naming ORC) before anything is read;
+# What the C calls answer for a plan, an Arrow IPC or ORC file and the Parquet
+# files a path names is held on libkomira itself, by the tests of
+# //src/tests/helpers/komira_so_door, which compile no engine. The tests here
+# hold what those calls do not show, or need a fake object store:
+#
 # test_status holds the six codes, the six steps, the input-length bound, the version scheme (major * 1000 + minor)
 # and buffer_status, the two-call protocol's capacity test; test_session holds
 # the last error of a Session (text, step and code: fresh, set, replaced, cleared, moved), `error_code` and `step_number`
@@ -54,33 +46,30 @@ load("@komira//tools/build/toolchains:defs.bzl", "variant_toolchain")
 # (and an unregistered one refused at bind), the CSV and JSON bindings, a
 # plan rendered, sql_result, komira_sql_stream's answer on values (rows,
 # no rows with the schema, a result that outlives its session, and refusals as
-# `<step>: <reason>` with the step and the code recorded on the session);
-# test_parquet_source holds parquet_source_bytes: a glob's files sorted, one
-# file as its own path, a directory's Hive keys as partition columns for
-# KOMIRA_HIVE_AUTO and KOMIRA_HIVE_ON and none for KOMIRA_HIVE_OFF, keys that
-# differ between files (none for AUTO, HIVE_PARTITION_LAYOUT_MISMATCH for ON),
-# the named refusals of a glob matching nothing, files of two schemas and
-# an unknown mode, and files with a string column (the fixture) whose schema
-# is the bytes parquet_schema_bytes gives;
+# `<step>: <reason>` with the step and the code recorded on the session), and
+# what only the library's own values show of plan_result, komira_plan_stream's
+# answer: a plan of a statement answers what sql_result answers for it, a plan's
+# write is byte-equal to the SQL door's COPY, and no plan, refused or run,
+# parses a SQL statement or registers a table;
 # test_register_text holds register_csv and
 # register_json: a CSV or JSON file registered by name and queried through
 # the session's engine, each CSV dialect argument equal to read_csv's (a
 # header-less table named column0, column1 as read_csv's is) and the JSON table
 # equal to read_json's, an unreadable file, an empty name and a
 # taken name refused with nothing registered;
-# test_plan_result holds plan_result, komira_plan_stream's
-# answer on values: a plan built from SQL on one session, serialized and run
-# on a fresh session with no table, equals the SQL answer and parses no SQL
-# statement, an envelope with a write target writes its file (Parquet, CSV
-# and JSON lines, byte-equal to the SQL door's COPY) and answers the rows
-# written as `Count`, and every refusal is `<step>: <reason>` (`decode` for
-# bytes that are not a plan, SQL text among them, and for an envelope with
-# UDFs; `bind` for a destination URL or CSV/JSON with lz4; `lower` and
-# `execute` from run_plan and the write); test_sqlite_plan holds plan_result
-# over a scan of a SQLite file (`komira.sqlite.table`): the zero-row probe (a
-# LIMIT 0 over a binding with no columns answers no rows with the table's
-# columns), the whole table, a projection, a missing table refused at `bind`
-# and a value that fits no Arrow type refused at `execute`;
+# test_plan_result_udfs holds an envelope that carries UDFs, on the
+# reference runtime echo.so: refused at `bind` by name on a session with no
+# UDF runtime, run once komira_udf_runtime_set gave it one (k and 2 * k row
+# for row, again on a second run, and through a write target), a raise and a
+# lost worker refused at `execute` by their codes with the session usable
+# after, a UDF the runtime cannot load refused at `bind`, and each refusal of
+# setting a runtime;
+# test_postgres_write_plan holds plan_result over a plan whose target is a
+# Postgres table, run against the fake Postgres server (a test_dep, TLS
+# fixtures staged): the rows written in one transaction and answered as
+# `Count`, a refused row rolled back with a message that holds no value, no
+# password in the plan's bytes, and an unsealed credential refused before any
+# connection;
 # test_sqlite_pushdown_plan holds a filter or a head over such a scan run by
 # an engine whose kind pushes and by one with pushdown off: the SQL the
 # database is sent (a WHERE with bound values, a LIMIT only with no filter,
@@ -163,6 +152,7 @@ mojo_library(
         "//src/engine_runtime:engine_runtime",
         "//src/exec_types:exec_types",
         "//src/expr:expr",
+        "//src/file_binding:file_binding",
         "//src/fork_join:fork_join",
         "//src/fs:fs",
         "//src/gcp_core:gcp_core",
@@ -232,9 +222,11 @@ mojo_library(
         "//src/simd_ops:simd_ops",
         "//src/spsc_ring:spsc_ring",
         "//src/sql:sql",
+        "//src/sql_parquet_catalog:sql_parquet_catalog",
         "//src/sync:sync",
         "//src/trace:trace",
         "//src/udf:udf",
+        "//src/udf_host:udf_host",
         "//src/uuid:uuid",
         "//src/wkt:wkt",
         "//src/xml:xml",
@@ -243,17 +235,15 @@ mojo_library(
     ],
     test_srcs = [
         "tests/test_add_sql_binding.mojo",
-        "tests/test_arrow_binding.mojo",
         "tests/test_bind_source.mojo",
         "tests/test_bound_source.mojo",
         "tests/test_credentials.mojo",
         "tests/test_credentials_reveal.mojo",
         "tests/test_gcs_binding.mojo",
         "tests/test_gcs_store_fs.mojo",
-        "tests/test_orc_binding.mojo",
-        "tests/test_parquet_source.mojo",
         "tests/test_plan_cancel.mojo",
-        "tests/test_plan_result.mojo",
+        "tests/test_plan_result_udfs.mojo",
+        "tests/test_postgres_write_plan.mojo",
         "tests/test_register_arrow.mojo",
         "tests/test_register_patterns.mojo",
         "tests/test_register_text.mojo",
@@ -261,7 +251,6 @@ mojo_library(
         "tests/test_session_logins.mojo",
         "tests/test_sources.mojo",
         "tests/test_sql_cancel.mojo",
-        "tests/test_sqlite_plan.mojo",
         "tests/test_sqlite_pushdown_plan.mojo",
         "tests/test_sqlite_write_plan.mojo",
         "tests/test_status.mojo",
@@ -270,11 +259,16 @@ mojo_library(
     ],
     test_deps = [
         "//src/tests/helpers/komira_test_fake_azure:komira_test_fake_azure",
+        "//src/tests/helpers/komira_test_fake_postgres:komira_test_fake_postgres",
         "//src/tests/helpers/komira_test_fake_s3:komira_test_fake_s3",
+        "//src/tests/helpers/komira_test_udf_host:komira_test_udf_host",
     ],
     test_data = {
-        "tests/test_parquet_source.mojo": ["tests/fixtures/two_columns.parquet"],
-        "tests/test_plan_result.mojo": ["tests/fixtures/two_columns.parquet"],
+        "tests/test_plan_result_udfs.mojo": {"echo.so": "//src/tests/helpers/komira_udf_spike_abi:echo"},
+        "tests/test_postgres_write_plan.mojo": {
+            "src/http_core/tests/fixtures/tls/leaf_cert.pem": "//src/http_core:tests/fixtures/tls/leaf_cert.pem",
+            "src/http_core/tests/fixtures/tls/leaf_key.pem": "//src/http_core:tests/fixtures/tls/leaf_key.pem",
+        },
         "tests/test_register_arrow.mojo": ["tests/fixtures/two_columns.parquet"],
         "tests/test_register_text.mojo": ["tests/fixtures/two_columns.parquet"],
         "tests/test_sources.mojo": ["tests/fixtures/two_columns.parquet"],
@@ -306,9 +300,11 @@ mojo_library(
 # then reads them through the object store.
 # komira_csv_binding_with_skip is the CSV binding of a file whose first lines
 # are not data: the first `skip` lines are skipped before the header.
+# komira_udf_runtime_set gives the session the UDF runtime library a plan's
+# UDFs run on, opened now with its options.
 # It is published only if every gate driver passes, each of which dlopens it
 # with RTLD_NOW and calls it as a foreign host would:
-#   gate_version       the version is 1017 (1.17);
+#   gate_version       the version is 1018 (1.18);
 #   gate_new_free      handles are non-NULL, distinct and hold separate sessions,
 #                      freeing NULL is a no-op, and a context (with its
 #                      engine's workers) is created and freed again;
@@ -372,6 +368,10 @@ mojo_library(
 #                      and a gs:// location naming no credential -3 with the
 #                      named error, step bind and code; a good call
 #                      afterwards leaves no error.
+#   gate_udf_runtime_set  NULL ctx -1, NULL library, code root or options (length
+#                      non-zero) -2 with the named last error, options_len 64 MiB
+#                      plus one -5, a missing library, a negative deadline and
+#                      options that are not UTF-8 -3 at step bind with the code.
 #   gate_credentials  a credential added, set and sealed is 0 at each step;
 #                      one sealed without its secret, a field of another
 #                      kind, an empty value, a 4097-byte value, an unknown
@@ -417,6 +417,7 @@ _LIBKOMIRA = dict(
         "komira_bound_source",
         "komira_add_sql_binding",
         "komira_arrow_binding",
+        "komira_udf_runtime_set",
     ],
     exports_exact = True,
     gate_srcs = [
@@ -441,6 +442,7 @@ _LIBKOMIRA = dict(
         "tests/gate/gate_register_json.mojo",
         "tests/gate/gate_register_parquet.mojo",
         "tests/gate/gate_two_call.mojo",
+        "tests/gate/gate_udf_runtime_set.mojo",
         "tests/gate/gate_version.mojo",
     ],
     # No `native_owners`: on every platform the C archives of the closure are
@@ -464,9 +466,16 @@ mojo_shared_lib(
         "//python/tests:",
         "//src/komira:",
         "//src/sql_shell:",
+        "//src/tests/conformance/komira_decimal_compare_conformance:",
+        "//src/tests/conformance/komira_engine_linked_conformance:",
+        "//src/tests/conformance/komira_multifile_scan_conformance:",
+        "//src/tests/conformance/komira_read_json_conformance:",
+        "//src/tests/conformance/komira_sql_conformance:",
+        "//src/tests/e2e/komira_read_orc_e2e:",
         "//src/tests/e2e/komira_sql_shell_e2e:",
         "//src/tests/e2e/pandas_e2e:",
         "//src/tests/e2e/polars_e2e:",
+        "//src/tests/helpers/komira_so_door:",
     ],
     **_LIBKOMIRA
 )
@@ -499,7 +508,13 @@ mojo_shared_lib(
 export_file(
     name = "tests/fixtures/two_columns.parquet",
     src = "tests/fixtures/two_columns.parquet",
-    visibility = ["komira//ci:", "//node:", "//python:", "//python/tests:"],
+    visibility = [
+        "komira//ci:",
+        "//node:",
+        "//python:",
+        "//python/tests:",
+        "//src/tests/helpers/komira_so_door:",
+    ],
 )
 
 # The ABI golden, read by the Python package's install test (python/BUCK,

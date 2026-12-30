@@ -10,7 +10,8 @@
 #                          row limit of 0 (the statement is prepared and never
 #                          stepped) to learn the columns, and returns the
 #                          canonical binding that carries them.
-#   open_scan(request)     validates the binding's params, opens the reader (a
+#   open_scan(request, reactor)
+#                          validates the binding's params, opens the reader (a
 #                          table scan reads only the projected columns; a query
 #                          scan reads every column, in the ranges of its
 #                          partition params when it has them; the request's row
@@ -19,7 +20,7 @@
 #                          statement into batches. One open is one statement,
 #                          or one read transaction over the ranges' statements,
 #                          so its batches show the database at one moment.
-#   remote_sql(request)    the text of the statement `open_scan(request)` runs,
+#   remote_sql(request)    the text of the statement `open_scan` runs,
 #                          prepared and never stepped.
 #
 # A build with partition params also checks the column and the query
@@ -45,6 +46,8 @@ from std.memory import ArcPointer
 
 from arrow.record_batch import RecordBatch
 from arrow.schema import Schema
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
 from containers.slab import Slab
 from db_source import (
     DB_PARAM_PATH,
@@ -207,8 +210,11 @@ struct SqliteScanResolver(ScanMorselResolver, Movable, Deinitable):
             self._kind_id(), checked.params, reader.schema()
         )
 
-    def open_scan(self, req: ScanRequest) raises -> ScanOpened:
-        """Read the scan `req.binding` names.
+    def open_scan(
+        self, req: ScanRequest, mut reactor: Reactor[NoopSink]
+    ) raises -> ScanOpened:
+        """Read the scan `req.binding` names. The file is read on the calling
+        thread; `reactor` is not used.
 
         Raises:
             SCAN_RESOLVER_FOREIGN_KIND: the binding is of another kind.
@@ -240,7 +246,7 @@ struct SqliteScanResolver(ScanMorselResolver, Movable, Deinitable):
         return ScanOpened(ArcPointer(batches^), ScanParams())
 
     def remote_sql(self, req: ScanRequest) raises -> String:
-        """The text of the statement `open_scan(req)` runs: a table scan's
+        """The text of the statement `open_scan` runs: a table scan's
         SELECT with the columns, conditions and limit it pushes, or a query
         scan's text as written. The statement is prepared and never stepped.
 

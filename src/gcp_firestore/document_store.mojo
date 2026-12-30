@@ -23,6 +23,9 @@
 #   * delete(collection, key)   -> remove (idempotent — deleting an absent key is
 #                                  a no-op, NOT an error, the KV contract)
 #   * query(collection, structured_query_json) -> List[(key, fields)]
+# Each verb is generic over `[RT: Runtime]` and takes `mut reactor:
+# Reactor[RT.Sink]` from its caller, the reactor the document client sends on
+# (firestore_client, "THE REACTOR"); the table above leaves it out.
 # The value type is `FsValue` (an FS_T_MAP of typed fields) — the SAME type the
 # document client + the CDC value model use, so a stored document is byte-identically
 # the thing the CDC listener later captures (ZERO conversion at any layer).
@@ -38,6 +41,8 @@
 # origins; ZERO unsafe_from_address. `def`-based, Mojo 1.0.0b2.
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from .firestore_value import FsValue
 from http_core.transport.io_stream import Connector
 from gcp_core import GcpTokenSource
@@ -79,28 +84,49 @@ trait DocumentStore(Movable, Deinitable):
     are typed `FsValue` field-maps. Conformed by `FirestoreDocumentStore` today; a
     second backend (Cosmos, etc.) conforms the SAME seam later.
 
+    Every verb takes the caller's reactor, and sends on it.
+
     No UnsafePointer crosses any boundary — String keys + FsValue field-maps in,
     Optional[FsValue] / List[DocumentEntry] out."""
 
-    def get(mut self, collection: String, key: String) raises -> Optional[FsValue]:
+    def get[
+        RT: Runtime
+    ](
+        mut self, mut reactor: Reactor[RT.Sink], collection: String, key: String
+    ) raises -> Optional[FsValue]:
         """Read one document's `fields` by key. Returns `None` iff the document
         does not exist (a not-found is NOT an error at the KV seam — it is the
         absent case). RAISES on a real failure (transport / permission)."""
         ...
 
-    def put(
-        mut self, collection: String, key: String, fields: FsValue
+    def put[
+        RT: Runtime
+    ](
+        mut self,
+        mut reactor: Reactor[RT.Sink],
+        collection: String,
+        key: String,
+        fields: FsValue,
     ) raises:
         """Upsert (create-or-replace) the whole document at `key` with `fields`."""
         ...
 
-    def delete(mut self, collection: String, key: String) raises:
+    def delete[
+        RT: Runtime
+    ](
+        mut self, mut reactor: Reactor[RT.Sink], collection: String, key: String
+    ) raises:
         """Remove the document at `key`. IDEMPOTENT — deleting an absent key is a
         no-op (NOT an error), the KV-delete contract. RAISES on a real failure."""
         ...
 
-    def query(
-        mut self, collection: String, structured_query_json: String
+    def query[
+        RT: Runtime
+    ](
+        mut self,
+        mut reactor: Reactor[RT.Sink],
+        collection: String,
+        structured_query_json: String,
     ) raises -> List[DocumentEntry]:
         """Run a structured query over `collection`; return the matching
         (key, fields) entries."""
@@ -173,37 +199,58 @@ struct FirestoreDocumentStore[
         return self._client
 
     # ----- DocumentStore trait ----------------------------------------------
-    def get(mut self, collection: String, key: String) raises -> Optional[FsValue]:
+    def get[
+        RT: Runtime
+    ](
+        mut self, mut reactor: Reactor[RT.Sink], collection: String, key: String
+    ) raises -> Optional[FsValue]:
         """Read one document's `fields`. A typed not-found (404) -> None (the
         absent case); any OTHER error propagates."""
         try:
-            var doc = self._client.get_document(collection, key)
+            var doc = self._client.get_document[RT](reactor, collection, key)
             return Optional[FsValue](doc.fields.copy())
         except e:
             if is_not_found_error(String(e)):
                 return None
             raise e^
 
-    def put(mut self, collection: String, key: String, fields: FsValue) raises:
+    def put[
+        RT: Runtime
+    ](
+        mut self,
+        mut reactor: Reactor[RT.Sink],
+        collection: String,
+        key: String,
+        fields: FsValue,
+    ) raises:
         """Upsert the whole document (a commit with no precondition: create-or-replace)."""
-        var _doc = self._client.patch_document(collection, key, fields)
+        var _doc = self._client.patch_document[RT](reactor, collection, key, fields)
 
-    def delete(mut self, collection: String, key: String) raises:
+    def delete[
+        RT: Runtime
+    ](
+        mut self, mut reactor: Reactor[RT.Sink], collection: String, key: String
+    ) raises:
         """Remove the document. A typed not-found (404) is SWALLOWED (idempotent
         KV-delete); any OTHER error propagates."""
         try:
-            self._client.delete_document(collection, key)
+            self._client.delete_document[RT](reactor, collection, key)
         except e:
             if is_not_found_error(String(e)):
                 return  # deleting an absent key is a no-op (KV contract)
             raise e^
 
-    def query(
-        mut self, collection: String, structured_query_json: String
+    def query[
+        RT: Runtime
+    ](
+        mut self,
+        mut reactor: Reactor[RT.Sink],
+        collection: String,
+        structured_query_json: String,
     ) raises -> List[DocumentEntry]:
         """Run a structured query; return (key, fields) entries. The key is the
         last `/`-segment of each returned document's resource name."""
-        var docs = self._client.run_query(structured_query_json)
+        var docs = self._client.run_query[RT](reactor, structured_query_json)
         var out = List[DocumentEntry]()
         for i in range(len(docs)):
             var key = _last_path_segment(docs[i].name)

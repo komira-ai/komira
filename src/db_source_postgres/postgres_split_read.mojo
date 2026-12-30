@@ -13,12 +13,18 @@
 #   _export_snapshot    runs `SELECT pg_export_snapshot()` and checks the id
 #
 # `_read_splits` then reads the splits on up to `min(splits, connections)`
-# connections at once, each on a thread of its own (`fork_join`): connection w
-# reads splits w, w + n, ..., each in a transaction of its own (BEGIN ... READ
-# ONLY, SET TRANSACTION SNAPSHOT '<id>', the COPY, COMMIT). Every login is
-# asked of the login source before any thread starts. A failed split is kept
-# with that split and stops every connection before its next split; when
-# every thread has ended, the failure of the earliest split that failed is
+# connections at once, every one driven on the reactor the caller passes, on
+# the calling thread (docs/design/work_stealing_runtime.md, "A library never
+# picks or starts a runtime": no thread and no runtime of its own): connection
+# w reads splits w, w + n, ..., each in a transaction of its own (BEGIN ...
+# READ ONLY, SET TRANSACTION SNAPSHOT '<id>', the COPY, COMMIT). Every login
+# is asked of the login source before any connection is made, and every
+# connection is made before any split begins. The COPYs run at once and are
+# read as their data comes; each is read until it has nothing more before the
+# reactor is waited on, and again after any statement that waited on it, since
+# such a statement can take another COPY's readiness event. A failed split is
+# kept with that split and stops every connection before its next split; when
+# every connection has ended, the failure of the earliest split that failed is
 # raised, else the batches are returned in split order. The coordinator's
 # transaction is the caller's: it COMMITs only after this returns.
 #
@@ -26,30 +32,36 @@
 # a probe (DATABASE_PARTITION_UNSUPPORTED).
 # =============================================================================
 
-from std.memory import Pointer
-
 from arrow.record_batch import RecordBatch
-from async_rt.ops.waker_sink import NoopSink
-from atomic_alias import AtomicI64
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from containers.slab import Slab
 from db_postgres.wire.connection import PgConnection
 from db_postgres.wire.pg_config import PgSite
-from db_postgres.wire.pg_copy_op import pg_describe_columns
+from db_postgres.wire.pg_copy_frame import (
+    PG_COPY_BATCH,
+    PG_COPY_PENDING,
+    PG_COPY_READY,
+)
+from db_postgres.wire.pg_copy_op import PgCopyOutOp, pg_describe_columns
 from db_postgres.wire.pg_copy_types import (
     PG_COL_BIGINT,
     PG_COL_INTEGER,
     PG_COL_SMALLINT,
     PgCopyColumn,
 )
-from db_source import DATABASE_PARTITION_UNSUPPORTED, DbLogin, DbLoginSource
-from fork_join import ForkJoinBody, fork_join
+from db_source import (
+    DATABASE_PARTITION_UNSUPPORTED,
+    DbLogin,
+    DbLoginSource,
+)
 
+from db_source_postgres.postgres_arrow import pg_batch_to_record_batch
 from db_source_postgres.postgres_connect import (
-    _RT,
-    _RX,
+    POSTGRES_SCAN_BATCH_ROWS,
     _Target,
     _connect_as,
-    _copy_into,
+    _keep_last,
 )
 from db_source_postgres.postgres_errors import pg_remap_error, pg_sqlstate_of
 from db_source_postgres.postgres_split import (
@@ -119,9 +131,11 @@ def _check_partition_column(
     )
 
 
-def _describe_bounds(
+def _describe_bounds[
+    RT: Runtime
+](
     mut conn: PgConnection,
-    mut reactor: _RX,
+    mut reactor: Reactor[RT.Sink],
     target: _Target,
     partition: PgPartition,
 ) raises:
@@ -131,7 +145,7 @@ def _describe_bounds(
     text."""
     var site = target.site()
     try:
-        _ = pg_describe_columns[_RT](
+        _ = pg_describe_columns[RT](
             conn,
             reactor,
             pg_partition_bounds_sql(target.sql, partition.column),
@@ -190,12 +204,14 @@ def _parse_i64(text: Optional[String]) -> Optional[Int64]:
 # -----------------------------------------------------------------------------
 
 
-def _first_row(
-    mut conn: PgConnection, mut reactor: _RX, sql: String, width: Int
+def _first_row[
+    RT: Runtime
+](
+    mut conn: PgConnection, mut reactor: Reactor[RT.Sink], sql: String, width: Int
 ) raises -> List[Optional[String]]:
     """The first `width` text values of the first row `sql` answers; every
     value None when it answers no row or fewer columns."""
-    var rows = conn.query[_RT](reactor, sql)
+    var rows = conn.query[RT](reactor, sql)
     var out = List[Optional[String]]()
     for c in range(width):
         if rows.__len__() > 0 and c < rows.row(0).col_count():
@@ -205,15 +221,17 @@ def _first_row(
     return out^
 
 
-def _table_copies(
+def _table_copies[
+    RT: Runtime
+](
     mut conn: PgConnection,
-    mut reactor: _RX,
+    mut reactor: Reactor[RT.Sink],
     target: _Target,
     names: List[String],
 ) raises -> List[String]:
     """The COPY of each ctid split of the table, from its kind and pages in
     `pg_class` (inside the coordinator's transaction)."""
-    var row = _first_row(
+    var row = _first_row[RT](
         conn, reactor, pg_table_pages_sql(target.schema, target.table), 2
     )
     var relkind = String("")
@@ -239,9 +257,11 @@ def _table_copies(
     return out^
 
 
-def _partition_copies(
+def _partition_copies[
+    RT: Runtime
+](
     mut conn: PgConnection,
-    mut reactor: _RX,
+    mut reactor: Reactor[RT.Sink],
     target: _Target,
     partition: PgPartition,
 ) raises -> List[String]:
@@ -252,7 +272,7 @@ def _partition_copies(
     var lo = partition.lo
     var hi = partition.hi
     if not lo:
-        var row = _first_row(
+        var row = _first_row[RT](
             conn,
             reactor,
             pg_partition_bounds_sql(target.sql, partition.column),
@@ -279,12 +299,14 @@ def _partition_copies(
     return out^
 
 
-def _export_snapshot(
-    mut conn: PgConnection, mut reactor: _RX, site: PgSite
+def _export_snapshot[
+    RT: Runtime
+](
+    mut conn: PgConnection, mut reactor: Reactor[RT.Sink], site: PgSite
 ) raises -> String:
     """The id of the snapshot the coordinator's transaction exports. An answer
     that is not a snapshot id is never written into another statement."""
-    var row = _first_row(conn, reactor, String(PG_EXPORT_SNAPSHOT), 1)
+    var row = _first_row[RT](conn, reactor, String(PG_EXPORT_SNAPSHOT), 1)
     if not row[0] or not pg_is_snapshot_id(row[0].value()):
         raise Error(
             site.message(
@@ -299,16 +321,6 @@ def _export_snapshot(
     return row[0].value()
 
 
-struct _WorkerLogin(Movable):
-    """The login one split connection connects with, asked of the login
-    source on the calling thread; the connection's thread takes it."""
-
-    var login: Optional[DbLogin]
-
-    def __init__(out self, var login: DbLogin):
-        self.login = Optional[DbLogin](login^)
-
-
 struct _SplitOut(Movable):
     """What one split read: its batches, or the refusal it failed with ("" for
     none)."""
@@ -321,99 +333,119 @@ struct _SplitOut(Movable):
         self.error = String("")
 
 
-struct _SplitReads[
-    lo: MutOrigin, oo: MutOrigin, so: MutOrigin
-](ForkJoinBody):
-    """The body of the split connections: thread `tid` connects with login
-    `tid` and reads splits tid, tid + n, ... (n the thread count), each in a
-    transaction of its own that imports `snapshot` before its COPY."""
+struct _SplitConn(Movable):
+    """One split connection. Its login, asked for before any connection is
+    made, until it connects; then the connection while no COPY runs on it, or
+    the COPY op that owns it while one does, with the op's last status. It
+    reads split `split` (then `split` plus the connection count, ...);
+    `stage` names the step a failure happened at."""
 
-    # SAFETY: the three fields borrow `_read_splits`' locals with concrete
-    # origins; that frame outlives every thread because `fork_join` joins
-    # inside it. `run` mutates through an immutably borrowed `self`, which is
-    # sound because thread `tid` alone touches `logins[tid]` and the `outs`
-    # of the splits it reads (no two threads read one split, and both slabs
-    # are filled before the threads start, so neither moves), and `stop` is
-    # an atomic.
-    var logins: Pointer[Slab[_WorkerLogin], Self.lo]
-    var outs: Pointer[Slab[_SplitOut], Self.oo]
-    var stop: Pointer[AtomicI64, Self.so]
-    var target: _Target
-    var credential: String
-    var snapshot: String
-    var copies: List[String]
-    var columns: List[PgCopyColumn]
-    var threads: Int
+    var login: Optional[DbLogin]
+    var conn: Optional[PgConnection]
+    var op: Optional[PgCopyOutOp]
+    var status: UInt8
+    var split: Int
+    var stage: String
 
-    def __init__(
-        out self,
-        logins: Pointer[Slab[_WorkerLogin], Self.lo],
-        outs: Pointer[Slab[_SplitOut], Self.oo],
-        stop: Pointer[AtomicI64, Self.so],
-        target: _Target,
-        credential: String,
-        snapshot: String,
-        copies: List[String],
-        columns: List[PgCopyColumn],
-        threads: Int,
-    ):
-        self.logins = logins
-        self.outs = outs
-        self.stop = stop
-        self.target = target.copy()
-        self.credential = credential.copy()
-        self.snapshot = snapshot.copy()
-        self.copies = copies.copy()
-        self.columns = columns.copy()
-        self.threads = threads
+    def __init__(out self, var login: DbLogin, split: Int):
+        self.login = Optional[DbLogin](login^)
+        self.conn = None
+        self.op = None
+        self.status = PG_COPY_PENDING
+        self.split = split
+        self.stage = String("connect")
 
-    def run(self, tid: Int) raises:
-        """Read this thread's splits. Nothing is raised: a failure is kept in
-        the `outs` of the split it happened in, and `stop` keeps every thread
-        from starting another split."""
-        var split = tid
-        var stage = String("connect")
-        try:
-            self._read(tid, split, stage)
-        except e:
-            var text = String(e)
-            if stage != String("connect"):
-                text = String(
-                    pg_remap_error(
-                        text, self.target.site(), stage, self.credential
-                    )
-                )
-            self.outs[][split].error = text^
-            _ = self.stop[].fetch_add(Int64(1))
 
-    def _read(self, tid: Int, mut split: Int, mut stage: String) raises:
-        """Connect with login `tid` and read the splits from `split` on, one
-        in `threads`, until they end or `stop` is set; `split` and `stage`
-        say where a failure happened. A failure to connect is raised as
-        `_connect_as` names it, any other as the client raised it."""
-        var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
-        ref reactor = rt.reactor()
-        var login = self.logins[][tid].login.take()
-        var conn = _connect_as(login, reactor, self.target, self.credential)
-        while split < len(self.copies) and self.stop[].load() == Int64(0):
-            stage = String("begin")
-            _ = conn.execute[_RT](reactor, String(PG_BEGIN_READ_ONLY))
-            stage = String("snapshot")
-            _ = conn.execute[_RT](reactor, pg_set_snapshot_sql(self.snapshot))
-            stage = String("copy")
-            var batches = Slab[RecordBatch]()
-            conn = _copy_into(
-                conn^, reactor, self.copies[split], self.columns, batches
+def _begin_split[
+    RT: Runtime
+](
+    mut c: _SplitConn,
+    mut reactor: Reactor[RT.Sink],
+    snapshot: String,
+    copies: List[String],
+    columns: List[PgCopyColumn],
+) raises:
+    """Begin split `c.split` on `c`'s idle connection: BEGIN ... READ ONLY and
+    SET TRANSACTION SNAPSHOT, then start its COPY, which then owns the
+    connection."""
+    c.stage = String("begin")
+    _ = c.conn.value().execute[RT](reactor, String(PG_BEGIN_READ_ONLY))
+    c.stage = String("snapshot")
+    _ = c.conn.value().execute[RT](reactor, pg_set_snapshot_sql(snapshot))
+    c.stage = String("copy")
+    c.op = PgCopyOutOp(c.conn.take(), columns.copy(), POSTGRES_SCAN_BATCH_ROWS)
+    c.status = c.op.value().start[RT](reactor, copies[c.split])
+
+
+def _advance[
+    RT: Runtime
+](
+    mut c: _SplitConn,
+    mut reactor: Reactor[RT.Sink],
+    mut outs: Slab[_SplitOut],
+    end: Int,
+    snapshot: String,
+    copies: List[String],
+    columns: List[PgCopyColumn],
+    connections: Int,
+) raises -> Bool:
+    """Read on `c`'s COPY until it has nothing more to read now, its batches
+    going to its split's `outs`. When its split ends, COMMIT it and begin the
+    connection's next split while that split is before `end` (else the
+    connection closes). False when the COPY waits for data; true when the
+    split ended, as it then ran statements that wait on the reactor, which
+    can take a readiness event of another connection's COPY. A failed COPY
+    raises the text its frame holds."""
+    var polled = False
+    while True:
+        if c.status == PG_COPY_BATCH:
+            outs[c.split].batches.append(
+                pg_batch_to_record_batch(c.op.value().take_batch(), columns)
             )
-            stage = String("commit")
-            _ = conn.execute[_RT](reactor, String(PG_COMMIT))
-            self.outs[][split].batches = batches^
-            split += self.threads
-        conn.close()
+            c.status = c.op.value().poll[RT](reactor)
+        elif c.status == PG_COPY_PENDING:
+            if polled:
+                return False
+            polled = True
+            c.status = c.op.value().poll[RT](reactor)
+        elif c.status == PG_COPY_READY:
+            break
+        else:
+            raise Error(c.op.value().err_text())
+    _keep_last(c.op.value(), columns, outs[c.split].batches)
+    c.conn = c.op.value().into_connection()
+    c.op = None
+    c.stage = String("commit")
+    _ = c.conn.value().execute[RT](reactor, String(PG_COMMIT))
+    c.split += connections
+    if c.split >= end:
+        c.conn.value().close()
+        c.conn = None
+        return True
+    _begin_split[RT](c, reactor, snapshot, copies, columns)
+    return True
+
+
+def _fail(
+    mut c: _SplitConn,
+    mut outs: Slab[_SplitOut],
+    text: String,
+    target: _Target,
+    credential: String,
+):
+    """Keep `text`, the failure of `c` at `c.stage`, with the split it read
+    (refused as `pg_remap_error` says, or as `_connect_as` named it already),
+    and drop the connection and its COPY."""
+    var kept = text.copy()
+    if c.stage != String("connect"):
+        kept = String(pg_remap_error(text, target.site(), c.stage, credential))
+    outs[c.split].error = kept^
+    c.op = None
+    c.conn = None
 
 
 def _read_splits[
-    L: DbLoginSource
+    L: DbLoginSource, RT: Runtime
 ](
     logins: L,
     connections: Int,
@@ -422,42 +454,76 @@ def _read_splits[
     snapshot: String,
     copies: List[String],
     columns: List[PgCopyColumn],
+    mut reactor: Reactor[RT.Sink],
 ) raises -> Slab[RecordBatch]:
     """Read `copies`, the splits of one scan, on `min(len(copies),
-    connections)` connections at once, each importing `snapshot`; the batches
-    in split order. The logins are asked for here, before any thread starts.
+    connections)` connections at once, each importing `snapshot`, all driven
+    on the caller's `reactor` on the calling thread; the batches in split
+    order. The logins are asked for first, then every connection is made,
+    then each begins its first split, and every COPY is read as its data
+    comes. Every COPY is read until it has nothing more before the reactor is
+    waited on, and again after any statement that waited on it, so a
+    readiness event a statement took is never needed. A failure keeps its
+    split's refusal and stops every connection from beginning another split
+    (`end`, the first split no connection begins, drops to 0); the COPYs
+    that run go on to their COMMIT.
 
     Raises:
-        The refusal of the earliest split that failed, after every thread
-        ended.
+        The refusal of the earliest split that failed, once every connection
+        has ended.
     """
-    var threads = pg_split_worker_count(len(copies), connections)
-    var worker_logins = Slab[_WorkerLogin]()
-    for _ in range(threads):
-        worker_logins.append(
-            _WorkerLogin(logins.login(credential, target.location()))
-        )
+    var n = pg_split_worker_count(len(copies), connections)
+    var conns = Slab[_SplitConn]()
+    for w in range(n):
+        conns.append(_SplitConn(logins.login(credential, target.location()), w))
     var outs = Slab[_SplitOut]()
     for _ in range(len(copies)):
         outs.append(_SplitOut())
-    var stop = AtomicI64(Int64(0))
-    var body = _SplitReads(
-        Pointer(to=worker_logins),
-        Pointer(to=outs),
-        Pointer(to=stop),
-        target,
-        credential,
-        snapshot,
-        copies,
-        columns,
-        threads,
-    )
-    fork_join(body, threads)
-    _ = body^
-    var batches = Slab[RecordBatch]()
+    var end = len(copies)
+    for w in range(n):
+        try:
+            conns[w].conn = _connect_as[RT](
+                conns[w].login.take(), reactor, target, credential
+            )
+        except e:
+            _fail(conns[w], outs, String(e), target, credential)
+            end = 0
+            break
+    for w in range(n):
+        if w >= end:
+            break
+        try:
+            _begin_split[RT](conns[w], reactor, snapshot, copies, columns)
+        except e:
+            _fail(conns[w], outs, String(e), target, credential)
+            end = 0
+    while True:
+        var reading = False
+        var waited = False
+        for w in range(n):
+            if not conns[w].op:
+                continue
+            reading = True
+            try:
+                if _advance[RT](
+                    conns[w], reactor, outs, end, snapshot, copies, columns, n
+                ):
+                    waited = True
+            except e:
+                _fail(conns[w], outs, String(e), target, credential)
+                end = 0
+                waited = True
+        if not reading:
+            break
+        if not waited:
+            _ = reactor.poll_completions(timeout_us=Int32(-1))
+    for w in range(n):
+        if conns[w].conn:
+            conns[w].conn.value().close()
     for i in range(len(outs)):
         if len(outs[i].error.as_bytes()) > 0:
             raise Error(outs[i].error)
+    var batches = Slab[RecordBatch]()
     for i in range(len(outs)):
         batches.extend(outs[i].batches)
     return batches^

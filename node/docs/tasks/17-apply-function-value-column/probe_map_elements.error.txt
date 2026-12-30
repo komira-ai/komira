@@ -1,0 +1,1 @@
+TypeError: Expr has no mapElements: a function of your own cannot run over a column

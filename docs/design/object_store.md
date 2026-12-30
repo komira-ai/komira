@@ -36,9 +36,13 @@ stateful services (a log, a catalog, a table store, a search index)
 
 `WritePrecondition` in `types.mojo` has four forms: none, `if_none_match_star`, `if_match(etag)` and `if_none_match(etag)`; `is_create()` is true for both `If-None-Match` forms. A successful write returns an `ObjectMeta` whose `etag` is the new version handle, so a caller can chain the next compare-and-swap on it without a `head`. The handle is an opaque string. `ObjectMeta.version` is a second field for stores that have a generation or version id; every conformer in this library leaves it empty, so callers chain on `etag`.
 
+`ObjectMeta.user_metadata` is the object's user metadata (S3's `x-amz-meta-*`), a `UserMetadata` of lower-case keys in key order (`user_metadata.mojo`). A write names it in the `PutOptions` that `put_stream` and `create_upload` take, defaulted to none, after the put options of Rust's object_store; `head` answers it, and the meta a write, a read or a listing returns leaves it empty. `UserMetadata.set` refuses, as `MALFORMED` naming the key, what S3 would refuse or hand back changed, so no store sends it. A store that cannot keep user metadata (the local store) refuses a non-empty one as `NOT_IMPLEMENTED` before it writes anything; none drops it.
+
+The same `PutOptions` name a `ContentType` (S3's `Content-Type`, `user_metadata.mojo`), none by default. `ContentType(text)` refuses as `MALFORMED` a text a header could not carry as it is (empty, a byte that is not printable US-ASCII or tab, a space or tab at either end), and does not parse it as a media type. objectstore_s3 sends it on the request that begins the object (the PutObject or the CreateMultipartUpload) and sends none for none; the in-memory and local stores have no content type, take it and keep nothing. No meta answers it.
+
 `Path` (`path.mojo`) strips leading `/`, collapses `//`, keeps a trailing `/`, and rejects `.` and `..` segments. `objectstore_uri.parse` recognizes `s3://`, `gs://`, `az://`, `abfs://` and `file://`.
 
-Stores raise a plain `Error`; the message carries the error class. `StoreError` names six classes (not found, permission denied, throttled, precondition, transport, malformed), and `StoreError.is_retryable` is true only for throttled and transport.
+Stores raise a plain `Error`; the message carries the error class as its leading `StoreError[<KIND>]` token. `StoreError` names the classes (not found, permission denied, throttled, precondition, transport, malformed, already exists, conflict, bad digest, too large, invalid part, invalid key, not implemented, not sent, stalled). A request that got no answer is `NOT_SENT` (it never reached a store: the dial failed, the URL was refused, no credential), `STALLED` (sent, no byte of an answer within the request timeout) or `TRANSPORT` (an answer cut short, or any other failure on the way). `StoreError.is_retryable` is true for throttled, transport, conflict, not sent and stalled.
 
 ### Which object store conformer should a test use?
 
@@ -182,6 +186,7 @@ The object-store shuffle (map, seal, claim, reduce, retire) is the package `shuf
 |---|---|---|
 | `src/objectstore/store.mojo` | the store traits | `ObjectStore`, `ConditionalWriteStore`, `CloneableConditionalWriteStore`, `AsyncCasStore`, `RangeFetchStore` |
 | `src/objectstore/types.mojo` | value types and error classes | `ObjectMeta`, `WritePrecondition`, `StoreError`, `CoalescePolicy` |
+| `src/objectstore/user_metadata.mojo` | user metadata, content type and write options | `UserMetadata`, `ContentType`, `PutOptions` |
 | `src/objectstore/path.mojo`, `objectstore_uri.mojo` | key normalization, URI parsing | `Path`, `parse` |
 | `src/objectstore/cas_manifest.mojo` | the CAS manifest | `MetadataStore`, `CasManifestStore`, `RetryPolicy`, `AsyncManifestAppendOp` |
 | `src/objectstore/*_conditional_store.mojo`, `shared_in_memory_*_store.mojo` | local and in-memory conformers | `LocalFsConditionalStore`, `DelimiterFaithfulConditionalStore` |

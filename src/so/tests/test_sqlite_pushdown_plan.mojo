@@ -26,6 +26,7 @@ from std.testing import TestSuite, assert_equal, assert_true
 
 from arrow.record_batch import RecordBatch
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue
 from db_source_sqlite import SqliteScanResolver, sqlite_table_binding
@@ -84,9 +85,11 @@ struct _Recording(ScanMorselResolver, Movable, Deinitable):
     def build_binding(self, params: ScanParams) raises -> ScanBinding:
         return self._inner.build_binding(params)
 
-    def open_scan(self, req: ScanRequest) raises -> ScanOpened:
+    def open_scan(
+        self, req: ScanRequest, mut reactor: Reactor[NoopSink]
+    ) raises -> ScanOpened:
         self._log[].sql.append(self._inner.remote_sql(req))
-        var opened = self._inner.open_scan(req)
+        var opened = self._inner.open_scan(req, reactor)
         self._log[].rows.append(opened.num_rows())
         return opened^
 

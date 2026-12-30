@@ -158,6 +158,7 @@ from objectstore.types import (
     ObjectMeta,
     WritePrecondition,
 )
+from objectstore.user_metadata import PutOptions
 
 
 # =============================================================================
@@ -315,7 +316,7 @@ def _mkdir_one(path: String) raises:
     # (sidesteps the stdlib's reserved `mkdir` FFI declaration, which conflicts
     # in this binary's large transitive closure — see _posix_shim.c).
     var rc = external_call["komira_mkdir", Int32](
-        p.as_c_string_slice().unsafe_ptr(), Int32(0o755)
+        p.as_c_string_span().ptr(), Int32(0o755)
     )
     if Int(rc) != 0:
         # EEXIST (17) is fine — the dir already exists (re-open of an existing
@@ -394,7 +395,7 @@ def _is_existing_dir(path: String) -> Bool:
     # SAFETY: synchronous `access(2)`; `probe` pins the path bytes across the
     # call; no pointer escapes. F_OK == 0.
     var rc = external_call["access", Int32](
-        probe.as_c_string_slice().unsafe_ptr(), Int32(0)
+        probe.as_c_string_span().ptr(), Int32(0)
     )
     return rc == 0
 
@@ -420,8 +421,8 @@ def _write_atomic(dir: String, final_path: String, bytes: List[UInt8]) raises:
     # synchronous syscall; the kernel copies the NUL-terminated paths. No
     # pointer escapes. `rename` is fixed-arity.
     var rc = external_call["rename", Int32](
-        src.as_c_string_slice().unsafe_ptr(),
-        dst.as_c_string_slice().unsafe_ptr(),
+        src.as_c_string_span().ptr(),
+        dst.as_c_string_span().ptr(),
     )
     if Int(rc) != 0:
         # Best-effort cleanup of the temp file so a failed rename does not leak.
@@ -439,7 +440,7 @@ def _remove_best_effort(path: String):
     var p = path
     # SAFETY: `p` pins the path bytes across the synchronous syscall; no pointer
     # escapes. `remove` is fixed-arity.
-    _ = external_call["remove", Int32](p.as_c_string_slice().unsafe_ptr())
+    _ = external_call["remove", Int32](p.as_c_string_span().ptr())
 
 
 def _hex(v: UInt64, digits: Int) -> String:
@@ -493,7 +494,7 @@ def _list_dir_fnames(dir: String) raises -> List[String]:
     var buf_slot = Array[UInt8, 8](fill=UInt8(0))
     var len_slot = Array[UInt8, 8](fill=UInt8(0))
     var d = dir
-    var c_dir = d.as_c_string_slice().unsafe_ptr()
+    var c_dir = d.as_c_string_span().ptr()
     # SAFETY: `buf_slot`/`len_slot` are stack-local out-param slots the shim
     # writes through; they outlive the synchronous call. `c_dir` is pinned by
     # `d` across the call. The malloc'd record buffer's ownership transfers to
@@ -817,9 +818,16 @@ struct LocalFsConditionalStore(
         return local_get_stream(self._root, path, byte_range, chunk_bytes, sink)
 
     def put_stream[S: ChunkSource](
-        self, path: Path, precond: WritePrecondition, chunk_bytes: Int, mut body: S
+        self,
+        path: Path,
+        precond: WritePrecondition,
+        chunk_bytes: Int,
+        mut body: S,
+        opts: PutOptions = PutOptions(),
     ) raises -> ObjectMeta:
-        return local_put_stream(self._root, path, precond, chunk_bytes, body)
+        """Refuses non-empty user metadata (NOT_IMPLEMENTED,
+        local_fs_refined.mojo)."""
+        return local_put_stream(self._root, path, precond, chunk_bytes, body, opts)
 
     def list_page(self, prefix: Path, start: Optional[ListCursor], max_keys: Int) raises -> ListPage:
         return local_list_page(self._root, prefix, start, max_keys)
@@ -827,8 +835,9 @@ struct LocalFsConditionalStore(
     def delete_if_match(self, path: Path, etag: String) raises:
         local_delete_if_match(self._root, path, etag)
 
-    def create_upload(self, path: Path) raises -> UploadId:
-        return local_create_upload(self._root, path)
+    def create_upload(self, path: Path, opts: PutOptions = PutOptions()) raises -> UploadId:
+        """Refuses non-empty user metadata (NOT_IMPLEMENTED)."""
+        return local_create_upload(self._root, path, opts)
 
     def upload_part[S: ChunkSource](
         self, path: Path, upload: UploadId, number: Int, chunk_bytes: Int, mut body: S
@@ -900,7 +909,7 @@ def _create_exclusive_and_write(
     # unchanged) pins its buffer across the synchronous call; the shim reads at
     # most `len(bytes)` bytes. `stage` is a local out-param.
     var wrc = external_call["komira_objstore_write_new_file", Int32](
-        tmp.as_c_string_slice().unsafe_ptr(),
+        tmp.as_c_string_span().ptr(),
         bytes.unsafe_ptr(),
         Int64(len(bytes)),
         UnsafePointer(to=stage),
@@ -919,8 +928,8 @@ def _create_exclusive_and_write(
         # SAFETY: `tmp` / `dst` pin both NUL-terminated paths across the
         # synchronous call; the kernel copies them and the shim keeps nothing.
         var lrc = external_call["komira_objstore_link", Int32](
-            tmp.as_c_string_slice().unsafe_ptr(),
-            dst.as_c_string_slice().unsafe_ptr(),
+            tmp.as_c_string_span().ptr(),
+            dst.as_c_string_span().ptr(),
         )
         if lrc == _eexist():
             outcome = _CREATE_LOST_EEXIST
@@ -930,7 +939,7 @@ def _create_exclusive_and_write(
     # SAFETY: `tmp` pins the path across the synchronous call; no pointer
     # escapes. The temp is ours (its exclusive create succeeded above).
     var urc = external_call["komira_objstore_remove", Int32](
-        tmp.as_c_string_slice().unsafe_ptr()
+        tmp.as_c_string_span().ptr()
     )
     if urc != 0 and outcome == _CREATE_IO_ERROR:
         detail += "; temp unlink failed with errno " + String(Int(urc)) + " ("

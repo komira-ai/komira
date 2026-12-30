@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { concatString, scanCsv, type Result } from "@komira-ai/komira";
 
 // Bo has no middle initial: an empty field, read as NULL.
 writeFileSync("people.csv", "id,first,middle,last\n1,Ana,Q,Diaz\n2,Bo,,Lee\n3,Cy,R,Ito\n");
@@ -16,16 +16,12 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+const people = scanCsv("people.csv");
 
-// concat joins the values as they are.
-await print(await s.sql(
-  "SELECT id, concat(first, ' ', last) AS name FROM read_csv('people.csv') ORDER BY id",
-));
+// concatString joins the columns with the separator between them: a first and
+// a last name.
+await print(await people.select("id", concatString(["first", "last"], " ").alias("name")).sort("id").collect());
 
-// concat_ws puts a separator between the values and skips a missing one.
-await print(await s.sql(
-  "SELECT id, concat_ws(' ', first, middle, last) AS name FROM read_csv('people.csv') ORDER BY id",
-));
-
-s.close();
+// With three columns, a missing value is left out together with its
+// separator.
+await print(await people.select("id", concatString(["first", "middle", "last"], " ").alias("name")).sort("id").collect());

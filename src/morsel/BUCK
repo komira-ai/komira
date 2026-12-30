@@ -11,6 +11,7 @@ mojo_library(
     deps = [
         "//src/arrow:arrow",
         "//src/arrow_ipc:arrow_ipc",
+        "//src/async_rt:async_rt",
         "//src/atomic_alias:atomic_alias",
         "//src/byte_buffer:byte_buffer",
         "//src/containers:containers",
@@ -40,6 +41,7 @@ mojo_library(
         "tests/test_scan_binding_learn_pass.mojo",
         "tests/test_scan_binding_limit_hint.mojo",
         "tests/test_scan_binding_resolve_pass.mojo",
+        "tests/test_scan_binding_resolve_series.mojo",
         "tests/test_scan_morsel_resolver.mojo",
         "tests/test_scan_resolver_c_box.mojo",
         "tests/test_source_hooks_apply_order.mojo",

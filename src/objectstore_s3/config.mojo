@@ -16,6 +16,11 @@
 # pieces a streamed GET is read in and a streamed PUT is drawn into
 # (stream.mojo). A store that streams takes them once and never more.
 #
+# A PRIVATE CA. A custom `https://` endpoint whose certificate a private CA
+# signed is reached with `ca_file`: the PEM file of the certificates the
+# store trusts for it, and no others (trust.mojo). The file is read when a
+# store is built, never at a request.
+#
 # WHERE A REQUEST GOES is not decided here. The config becomes the generated
 # client's `S3EndpointConfig`, and S3's published endpoint ruleset picks the
 # host, the addressing and the signing scope per call.
@@ -51,6 +56,10 @@ ahead."""
 comptime S3_DEFAULT_STREAM_PART_PIECES = 8
 """The pieces a streamed PUT holds at most: one part of 8 MiB at the
 default piece size."""
+
+comptime S3_DEFAULT_COPY_PART_BYTES = S3_MAX_PART_BYTES
+"""The most bytes one copy request moves: S3's limit for a CopyObject and
+for each UploadPartCopy, 5 GiB."""
 
 comptime _ADDRESSING_RULESET = UInt8(1)
 comptime _ADDRESSING_PATH = UInt8(2)
@@ -177,6 +186,12 @@ struct S3Config(Copyable, Movable, Deinitable):
       bucket is affected.
     - `streams`: the fixed memory of the streamed GET and PUT
       (`S3StreamConfig`; `S3StreamConfig.defaults()` unless set).
+    - `copy_part_bytes`: the most bytes one copy request moves. A copy of a
+      larger object is a multipart upload of UploadPartCopy parts of this
+      size (copy.mojo). S3's limit (`S3_DEFAULT_COPY_PART_BYTES`) unless set,
+      for a service whose limit is lower; `S3_MIN_PART_BYTES` at least.
+    - `ca_file`: for a custom `https://` endpoint, the PEM file of the CAs
+      the store trusts, and no others; "" for the public CAs.
     """
 
     var region: String
@@ -190,6 +205,8 @@ struct S3Config(Copyable, Movable, Deinitable):
     var list_max_pages: Int
     var s3express_session_auth: Bool
     var streams: S3StreamConfig
+    var copy_part_bytes: Int
+    var ca_file: String
 
     def __init__(
         out self,
@@ -205,9 +222,12 @@ struct S3Config(Copyable, Movable, Deinitable):
         list_max_pages: Int = S3_DEFAULT_LIST_MAX_PAGES,
         s3express_session_auth: Bool = True,
         streams: S3StreamConfig = S3StreamConfig.defaults(),
+        copy_part_bytes: Int = S3_DEFAULT_COPY_PART_BYTES,
+        ca_file: String = "",
     ) raises:
-        """Refuses an empty region, a `max_inflight` below 1, and a page size
-        outside S3's 1..1000."""
+        """Refuses an empty region, a `max_inflight` below 1, a page size
+        outside S3's 1..1000, a `copy_part_bytes` outside S3's part sizes,
+        and a `ca_file` for any endpoint but a custom `https://` one."""
         if region.byte_length() == 0:
             raise Error("S3Config: the region is empty")
         if max_inflight < 1:
@@ -225,6 +245,21 @@ struct S3Config(Copyable, Movable, Deinitable):
                 String("S3Config: list_max_pages must be >= 1, got ")
                 + String(list_max_pages)
             )
+        if copy_part_bytes < S3_MIN_PART_BYTES or copy_part_bytes > S3_MAX_PART_BYTES:
+            raise Error(
+                String("S3Config: copy_part_bytes must be ")
+                + String(S3_MIN_PART_BYTES)
+                + " to "
+                + String(S3_MAX_PART_BYTES)
+                + ", got "
+                + String(copy_part_bytes)
+            )
+        if ca_file.byte_length() > 0 and not endpoint.lower().startswith("https://"):
+            raise Error(
+                "S3Config: ca_file is for a custom https:// endpoint, and the endpoint is '"
+                + endpoint
+                + "'"
+            )
         self.region = region
         self.endpoint = endpoint
         self.addressing = addressing
@@ -236,6 +271,8 @@ struct S3Config(Copyable, Movable, Deinitable):
         self.list_max_pages = list_max_pages
         self.s3express_session_auth = s3express_session_auth
         self.streams = streams.copy()
+        self.copy_part_bytes = copy_part_bytes
+        self.ca_file = ca_file
 
     @staticmethod
     def aws(region: String) raises -> S3Config:

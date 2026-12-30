@@ -4,16 +4,21 @@
 # sealed value, a missing, ambiguous, MyISAM or MEMORY table, a type komira
 # does not read, a server error, a statement with no columns or more than one
 # result, a connection that closes mid-read, a refused port, a schema that
-# changed, a projection of a column that is gone, and a binding whose params
-# are refused before any connection. No message holds the password, the user
+# changed, a projection of a column that is gone, a binding whose params are
+# refused before any connection, and a binding built without a credential's
+# login and a reactor (`build_binding`), even from a login source that answers
+# the empty name. No message holds the password, the user
 # or the text of a server error: each assertion is the whole message, and
 # `_clean` checks that the password and the user are absent from it.
 
 from std.pathlib import Path
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, Schema
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.tcp_stream import TcpListener
 from db_source import DbLogin, DbLoginSource
 from db_source_mysql import (
@@ -152,8 +157,11 @@ struct _Body(FakeMyClient):
             pem^,
         )
         try:
+            var reactor = _reactor()
             if self.mode == _PROBE:
-                _ = resolver.learn_binding(self.params(), self.asks_credential)
+                _ = resolver.learn_binding(
+                    self.params(), self.asks_credential, reactor
+                )
             else:
                 var b: ScanBinding
                 if self.query:
@@ -167,9 +175,19 @@ struct _Body(FakeMyClient):
                         "127.0.0.1", Int64(port), self.database,
                         "verify-full", "t", self.asks_credential, self.learned,
                     )
-                _ = resolver.open_scan(ScanRequest(b^, self.projection.copy()))
+                _ = resolver.open_scan(
+                    ScanRequest(b^, self.projection.copy()), reactor
+                )
         except e:
             self.error = String(e)
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    """A reactor for the calling thread: epoll on Linux, kqueue on macOS."""
+    comptime backend = (
+        BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    )
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
 
 
 def _schema() -> Schema:
@@ -689,8 +707,9 @@ def test_a_refused_port_is_transport() raises:
         False, StaticMyLogins(String(_CRED), String(_USER), String(_PASSWORD))
     )
     var refused = String("")
+    var reactor = _reactor()
     try:
-        _ = resolver.learn_binding(params, String(_CRED))
+        _ = resolver.learn_binding(params, String(_CRED), reactor)
     except e:
         refused = String(e)
     assert_equal(
@@ -792,8 +811,9 @@ def test_a_binding_with_a_refused_location_never_connects() raises:
     )
     var binding = _hand_made(String("komira.mysql.table"), params)
     var refused = String("")
+    var reactor = _reactor()
     try:
-        _ = resolver.open_scan(ScanRequest(binding^))
+        _ = resolver.open_scan(ScanRequest(binding^), reactor)
     except e:
         refused = String(e)
     assert_equal(
@@ -814,6 +834,37 @@ def test_a_probe_with_refused_params_never_connects() raises:
     assert_equal(log.connections(), 0)
 
 
+struct _AnyLogins(DbLoginSource):
+    """A login source that gives a login for every name, the empty one too."""
+
+    def __init__(out self):
+        pass
+
+    def login(self, credential: String, location: String) raises -> DbLogin:
+        return DbLogin(String(_USER), SecretValue.from_string(String(_PASSWORD)))
+
+
+def test_build_binding_with_a_login_source_that_answers_the_empty_name_is_refused() raises:
+    var params = ScanParams()
+    params.put_str("host", "127.0.0.1")
+    params.put_i64("port", 3306)
+    params.put_str("database", "shop")
+    params.put_str("tls", "verify-full")
+    params.put_str("table", "t")
+    var resolver = MysqlScanResolver[_AnyLogins](False, _AnyLogins())
+    var refused = String("")
+    try:
+        _ = resolver.build_binding(params)
+    except e:
+        refused = String(e)
+    assert_equal(
+        refused,
+        "CREDENTIAL_UNBOUND: build mysql://127.0.0.1:3306/shop table=t: a"
+        " MySQL binding is learned with a credential's login on the caller's"
+        " reactor (learn_binding)",
+    )
+
+
 def test_a_binding_of_the_other_kind_is_refused_by_name() raises:
     var params = ScanParams()
     params.put_str("host", "127.0.0.1")
@@ -826,8 +877,9 @@ def test_a_binding_of_the_other_kind_is_refused_by_name() raises:
     )
     var binding = _hand_made(String("komira.mysql.table"), params)
     var refused = String("")
+    var reactor = _reactor()
     try:
-        _ = resolver.open_scan(ScanRequest(binding^))
+        _ = resolver.open_scan(ScanRequest(binding^), reactor)
     except e:
         refused = String(e)
     assert_equal(
