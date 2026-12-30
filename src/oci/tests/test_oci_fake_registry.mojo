@@ -28,9 +28,15 @@ from http_core.codec.types import (
     HTTP_METHOD_PUT,
 )
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+
 from oci.oci_digest import digest_of_bytes
 from oci.oci_fake_registry import FakeOciRegistry
 from oci.oci_transport import OciRequest, OciResponse
+
+# The runtime the test passes to every registry call: the program's own.
+comptime _RT = BlockingRuntime[NoopSink]
 
 comptime _HOST: String = "registry.example.com"
 comptime _REPO: String = "team/app"
@@ -51,9 +57,10 @@ def _send(
     var body: List[UInt8] = List[UInt8](),
     host: String = _HOST,
 ) raises -> OciResponse:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var req = OciRequest(method, host.copy(), path.copy())
     req.with_body(body^)
-    return reg.send(req^)
+    return reg.send[_RT](req^, rt.reactor())
 
 
 def test_other_host_and_non_v2_path_are_404() raises:

@@ -41,8 +41,8 @@ A join of two Parquet scans whose payload columns have footer bounds
 `[1, 999]` and `[1, 9999]`: each is carried in two bytes with base 1, and the
 join key is never narrowed.
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, SchemaBuilder
 from plan_expr.scalar_value import ScalarValue
@@ -50,11 +50,13 @@ from plan_ir.logical_plan import LogicalPlan, SOURCE_PARQUET, JOIN_INNER
 from plan_stats.table_stats import ColumnStats, TableStats
 from lowering_rules.payload_narrow import derive_payload_narrow
 
+
 def scan(payload: String) -> LogicalPlan:
     var sb = SchemaBuilder()
     sb.add_field(Field("key", ArrowType.INT64, False))
     sb.add_field(Field(payload, ArrowType.INT64, False))
     return LogicalPlan.scan(payload + ".parquet", SOURCE_PARQUET, sb.build())
+
 
 def footer(payload: String, hi: Int64) -> Optional[TableStats]:
     var names = List[String]()
@@ -65,19 +67,21 @@ def footer(payload: String, hi: Int64) -> Optional[TableStats]:
     stats.append(ColumnStats(None, Optional[ScalarValue](ScalarValue.from_int64(1)), Optional[ScalarValue](ScalarValue.from_int64(hi))))
     return Optional[TableStats](TableStats(1000, names^, stats^))
 
-var keys = List[String]()
-keys.append("key")
-var plan = LogicalPlan.join(scan("probe_val"), scan("build_val"), keys.copy(), keys.copy(), JOIN_INNER)
-var footers = List[Optional[TableStats]]()
-footers.append(footer("probe_val", 999))
-footers.append(footer("build_val", 9999))
 
-var specs = derive_payload_narrow(plan, footers)
-assert_equal(len(specs), 2)  # one list per scan, in scan pre-order
-assert_equal(len(specs[0]), 1)  # the key is not narrowed
-assert_equal(specs[0][0].column_name, String("probe_val"))
-assert_equal(Int(specs[0][0].target_bytes), 2)
-assert_equal(Int(specs[0][0].base), 1)
-assert_equal(specs[1][0].column_name, String("build_val"))
-assert_equal(Int(specs[1][0].target_bytes), 2)
+def main() raises:
+    var keys = List[String]()
+    keys.append("key")
+    var plan = LogicalPlan.join(scan("probe_val"), scan("build_val"), keys.copy(), keys.copy(), JOIN_INNER)
+    var footers = List[Optional[TableStats]]()
+    footers.append(footer("probe_val", 999))
+    footers.append(footer("build_val", 9999))
+
+    var specs = derive_payload_narrow(plan, footers)
+    assert_equal(len(specs), 2)  # one list per scan, in scan pre-order
+    assert_equal(len(specs[0]), 1)  # the key is not narrowed
+    assert_equal(specs[0][0].column_name, String("probe_val"))
+    assert_equal(Int(specs[0][0].target_bytes), 2)
+    assert_equal(Int(specs[0][0].base), 1)
+    assert_equal(specs[1][0].column_name, String("build_val"))
+    assert_equal(Int(specs[1][0].target_bytes), 2)
 ```

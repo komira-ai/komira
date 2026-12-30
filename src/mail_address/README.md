@@ -9,19 +9,21 @@ Every example below runs as a test when the package is built.
 
 ## Parse a header field, write the envelope
 
-```mojo
+```mojo module
 from mail_address import parse_address_list, parse_mailbox
 from std.testing import assert_equal
 
-var to = parse_address_list('Mary Smith <mary@x.test>, "Giant; \\"Big\\" Box" <sysservices@Example.NET>')
-assert_equal(len(to), 2)
-var giant = to[1].mailbox()
-assert_equal(giant.display_name(), 'Giant; "Big" Box')
-assert_equal(giant.addr_spec().domain(), "example.net")  # domains are lower-cased
-assert_equal(giant.addr_spec().format_path(), "<sysservices@example.net>")  # for RCPT TO:
 
-var sender = parse_mailbox("Pete(A nice \\) chap) <pete(his account)@silly.test(his host)>")
-assert_equal(sender.format(), "Pete <pete@silly.test>")  # comments are dropped
+def main() raises:
+    var to = parse_address_list('Mary Smith <mary@x.test>, "Giant; \\"Big\\" Box" <sysservices@Example.NET>')
+    assert_equal(len(to), 2)
+    var giant = to[1].mailbox()
+    assert_equal(giant.display_name(), 'Giant; "Big" Box')
+    assert_equal(giant.addr_spec().domain(), "example.net")  # domains are lower-cased
+    assert_equal(giant.addr_spec().format_path(), "<sysservices@example.net>")  # for RCPT TO:
+
+    var sender = parse_mailbox("Pete(A nice \\) chap) <pete(his account)@silly.test(his host)>")
+    assert_equal(sender.format(), "Pete <pete@silly.test>")  # comments are dropped
 ```
 
 ## Build addresses and format them
@@ -29,14 +31,16 @@ assert_equal(sender.format(), "Pete <pete@silly.test>")  # comments are dropped
 Constructors validate, so every value can be written into a header or an SMTP
 command. Formatting uses the minimum quoting.
 
-```mojo
+```mojo module
 from mail_address import AddrSpec, Mailbox
 from std.testing import assert_equal
 
-var from_ = Mailbox("Acme Support", AddrSpec("support", "Acme.Example"))
-assert_equal(from_.format(), "Acme Support <support@acme.example>")
-assert_equal(Mailbox("Doe, Jane", AddrSpec("jane", "example.com")).format(), '"Doe, Jane" <jane@example.com>')
-assert_equal(AddrSpec("a b", "example.com").format_path(), '<"a b"@example.com>')
+
+def main() raises:
+    var from_ = Mailbox("Acme Support", AddrSpec("support", "Acme.Example"))
+    assert_equal(from_.format(), "Acme Support <support@acme.example>")
+    assert_equal(Mailbox("Doe, Jane", AddrSpec("jane", "example.com")).format(), '"Doe, Jane" <jane@example.com>')
+    assert_equal(AddrSpec("a b", "example.com").format_path(), '<"a b"@example.com>')
 ```
 
 ## What is refused
@@ -48,22 +52,24 @@ domain literals, a domain that is not letters, digits and `-` labels, the RFC
 display name. Every error names its kind and a byte position and holds no
 input byte.
 
-```mojo
+```mojo module
 from mail_address import parse_addr_spec, error_kind
 from std.testing import assert_equal
 
-var msg = String("")
-try:
-    _ = parse_addr_spec("a@b@acme.example")
-except e:
-    msg = String(e)
-    assert_equal(error_kind(e), "Syntax")
-assert_equal(msg, "mail_address.Syntax: parse_addr_spec: unexpected byte after the address at position 3")
 
-# A quoted local part holding `@` and `,` is one address, never two.
-var one = parse_addr_spec('"x@victim.example,y"@acme.example')
-assert_equal(one.local_part(), "x@victim.example,y")
-assert_equal(one.domain(), "acme.example")
+def main() raises:
+    var msg = String("")
+    try:
+        _ = parse_addr_spec("a@b@acme.example")
+    except e:
+        msg = String(e)
+        assert_equal(error_kind(e), "Syntax")
+    assert_equal(msg, "mail_address.Syntax: parse_addr_spec: unexpected byte after the address at position 3")
+
+    # A quoted local part holding `@` and `,` is one address, never two.
+    var one = parse_addr_spec('"x@victim.example,y"@acme.example')
+    assert_equal(one.local_part(), "x@victim.example,y")
+    assert_equal(one.domain(), "acme.example")
 ```
 
 ## Limits

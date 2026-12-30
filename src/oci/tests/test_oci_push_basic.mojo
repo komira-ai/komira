@@ -17,6 +17,8 @@
 
 from std.os import getenv
 from std.testing import assert_equal, assert_true
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 
 from http_core.codec.types import (
     HTTP_METHOD_GET,
@@ -55,6 +57,9 @@ from oci.oci_push import (
     PushResult,
     push_outcome_name,
 )
+
+# The runtime the test passes to every registry call: the program's own.
+comptime _RT = BlockingRuntime[NoopSink]
 
 comptime _HOST: String = "us-central1-docker.pkg.dev"
 comptime _REPO: String = "acme-prod/kci-images/orders_image"
@@ -118,9 +123,10 @@ def _seed_all_blobs(mut reg: FakeOciRegistry, repo: String, layout: OciLayout) r
 
 
 def test_fresh_push() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("push_fresh"))
     var pusher = _pusher(FakeOciRegistry(_HOST))
-    var r = pusher.push(layout, _HOST, _REPO, _TAG)
+    var r = pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r, PUSH_UPLOADED)
     assert_equal(r.registry, _HOST)
     assert_equal(r.repository, _REPO)
@@ -161,9 +167,10 @@ def test_fresh_push() raises:
 
 
 def test_credential_on_every_request_and_not_in_result() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("push_auth"))
     var pusher = _pusher(FakeOciRegistry(_HOST))
-    var r = pusher.push(layout, _HOST, _REPO, _TAG)
+    var r = pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r, PUSH_UPLOADED)
     ref reg = pusher.transport()
     for i in range(reg.call_count()):
@@ -178,12 +185,13 @@ def test_credential_on_every_request_and_not_in_result() raises:
 
 
 def test_republish_is_noop() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("push_noop"))
     var pusher = _pusher(FakeOciRegistry(_HOST))
-    _expect(pusher.push(layout, _HOST, _REPO, _TAG), PUSH_UPLOADED)
+    _expect(pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor()), PUSH_UPLOADED)
     var puts_before = pusher.transport().count_calls(HTTP_METHOD_PUT, String(""))
     var posts_before = pusher.transport().count_calls(HTTP_METHOD_POST, String(""))
-    var again = pusher.push(layout, _HOST, _REPO, _TAG)
+    var again = pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(again, PUSH_NOOP)
     assert_true(again.is_success(), "NOOP is a success")
     assert_equal(again.blobs_uploaded, 0)
@@ -195,12 +203,13 @@ def test_republish_is_noop() raises:
 
 
 def test_manifest_present_tag_missing_adds_the_tag() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("push_tag_added"))
     var reg = FakeOciRegistry(_HOST)
     _seed_all_blobs(reg, _REPO, layout)
     _ = reg.seed_manifest(_REPO, layout.manifest_media_type, layout.manifest_raw)
     var pusher = _pusher(reg^)
-    var r = pusher.push(layout, _HOST, _REPO, _TAG)
+    var r = pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r, PUSH_TAG_ADDED)
     assert_true(r.is_success(), "TAG_ADDED is a success")
     assert_equal(r.blobs_uploaded, 0)
@@ -212,12 +221,13 @@ def test_manifest_present_tag_missing_adds_the_tag() raises:
 
 
 def test_blob_in_another_repository_is_uploaded_here() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("push_elsewhere"))
     var reg = FakeOciRegistry(_HOST)
     # Every blob exists in ANOTHER repository of the same registry.
     _seed_all_blobs(reg, _OTHER_REPO, layout)
     var pusher = _pusher(reg^)
-    var r = pusher.push(layout, _HOST, _REPO, _TAG)
+    var r = pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r, PUSH_UPLOADED)
     assert_equal(r.blobs_uploaded, 3)
     assert_equal(r.blobs_skipped, 0)
@@ -228,11 +238,12 @@ def test_blob_in_another_repository_is_uploaded_here() raises:
 
 
 def test_blob_already_in_this_repository_is_skipped() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("push_skip"))
     var reg = FakeOciRegistry(_HOST)
     _ = reg.seed_blob(_REPO, layout.read_blob(layout.layers[0]))
     var pusher = _pusher(reg^)
-    var r = pusher.push(layout, _HOST, _REPO, _TAG)
+    var r = pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r, PUSH_UPLOADED)
     assert_equal(r.blobs_skipped, 1)
     assert_equal(r.blobs_uploaded, 2)
@@ -243,11 +254,12 @@ def test_blob_already_in_this_repository_is_skipped() raises:
 
 
 def test_head_without_digest_header_falls_back_to_get() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("push_nohdr"))
     var reg = FakeOciRegistry(_HOST)
     reg.omit_digest_header_on_head = True
     var pusher = _pusher(reg^)
-    _expect(pusher.push(layout, _HOST, _REPO, _TAG), PUSH_UPLOADED)
+    _expect(pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor()), PUSH_UPLOADED)
     # The tag's digest was then COMPUTED from the GET body, never assumed.
     assert_true(
         pusher.transport().count_calls(HTTP_METHOD_GET, String("/manifests/")) > 0,

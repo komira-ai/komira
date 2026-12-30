@@ -34,10 +34,15 @@
 # to a hop on the registry's own host. The token request does not follow
 # redirects.
 #
+# RUNTIME. Every request runs on the reactor the caller passes to the call;
+# the puller starts no runtime of its own.
+#
 # Owned String / List fields and the transport. No pointer, no wildcard
 # origin.
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from http_core.codec.types import HTTP_METHOD_GET
 from http_client.redirect_policy import (
     MAX_REDIRECT_HOPS,
@@ -102,29 +107,39 @@ struct OciPuller[T: OciTransport](Movable, Deinitable):
         """The transport, for a test to read what was sent."""
         return self._transport
 
-    def fetch_manifest(
-        mut self, digest: String, kind: OciPullKind
+    def fetch_manifest[
+        RT: Runtime
+    ](
+        mut self, digest: String, kind: OciPullKind, mut reactor: Reactor[RT.Sink]
     ) raises -> OciPulledManifest:
         """The image manifest `digest` pins, or the one an index it pins lists
-        for `kind.platform` when `kind.select_from_index`. Raises naming the
-        first check that fails."""
+        for `kind.platform` when `kind.select_from_index`, read on the
+        caller's `reactor`. Raises naming the first check that fails."""
         validate_digest_format(digest, String("the pinned manifest digest"))
-        var bytes = self._manifest_bytes(digest)
+        var bytes = self._manifest_bytes[RT](digest, reactor)
         if kind.select_from_index and names_index(bytes):
             var child = select_index_platform(bytes, digest, kind)
-            var child_bytes = self._manifest_bytes(child)
+            var child_bytes = self._manifest_bytes[RT](child, reactor)
             var picked = parse_pulled_manifest(child_bytes, child, kind)
             picked.index_digest = digest.copy()
             return picked^
         return parse_pulled_manifest(bytes, digest, kind)
 
-    def fetch_config(
-        mut self, manifest: OciPulledManifest, kind: OciPullKind
+    def fetch_config[
+        RT: Runtime
+    ](
+        mut self,
+        manifest: OciPulledManifest,
+        kind: OciPullKind,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> List[UInt8]:
-        """The config `manifest` names, checked against its size and digest,
-        and refused when it states another platform than `kind`'s."""
+        """The config `manifest` names, read on the caller's `reactor`,
+        checked against its size and digest, and refused when it states
+        another platform than `kind`'s."""
         var none = Optional[OciBlobReceiver]()
-        var response = self._get(self._blob_path(manifest.config.digest), String(""), none)
+        var response = self._get[RT](
+            self._blob_path(manifest.config.digest), String(""), none, reactor
+        )
         var bytes = response.take_body()
         if len(bytes) != manifest.config.size:
             raise Error(
@@ -146,14 +161,19 @@ struct OciPuller[T: OciTransport](Movable, Deinitable):
         check_config_platform(bytes, kind)
         return bytes^
 
-    def fetch_blob(mut self, blob: OciBlobDescriptor, path: String) raises:
-        """Stream the blob `blob` into the file `path`. Returns once the file
+    def fetch_blob[
+        RT: Runtime
+    ](
+        mut self, blob: OciBlobDescriptor, path: String, mut reactor: Reactor[RT.Sink]
+    ) raises:
+        """Stream the blob `blob` into the file `path`, read on the caller's
+        `reactor`. Returns once the file
         holds exactly the blob; raises otherwise, and then nothing is at
         `path` (an existing file there is refused before any request)."""
         var receiver = OciBlobReceiver(blob, path.copy())
         var sink = Optional[OciBlobReceiver](receiver^)
         try:
-            _ = self._get(self._blob_path(blob.digest), String(""), sink)
+            _ = self._get[RT](self._blob_path(blob.digest), String(""), sink, reactor)
             sink.value().finish()
         except e:
             sink.value().abandon()
@@ -166,10 +186,12 @@ struct OciPuller[T: OciTransport](Movable, Deinitable):
     def _blob_path(self, digest: String) -> String:
         return String("/v2/") + self._repository + String("/blobs/") + digest
 
-    def _manifest_bytes(mut self, digest: String) raises -> List[UInt8]:
+    def _manifest_bytes[
+        RT: Runtime
+    ](mut self, digest: String, mut reactor: Reactor[RT.Sink]) raises -> List[UInt8]:
         var none = Optional[OciBlobReceiver]()
         var path = String("/v2/") + self._repository + String("/manifests/") + digest
-        var response = self._get(path, manifest_accept_header(), none)
+        var response = self._get[RT](path, manifest_accept_header(), none, reactor)
         if len(response.body) > PULL_MAX_MANIFEST_BYTES:
             raise Error(
                 String("oci pull: the manifest ")
@@ -180,11 +202,14 @@ struct OciPuller[T: OciTransport](Movable, Deinitable):
             )
         return response.take_body()
 
-    def _get(
+    def _get[
+        RT: Runtime
+    ](
         mut self,
         path: String,
         accept: String,
         mut sink: Optional[OciBlobReceiver],
+        mut reactor: Reactor[RT.Sink],
     ) raises -> OciResponse:
         """GET `path` from the registry, answering one Bearer challenge, and
         return the 2xx answer; raises for any other status."""
@@ -193,7 +218,7 @@ struct OciPuller[T: OciTransport](Movable, Deinitable):
             if accept.byte_length() > 0:
                 request.with_header(String("accept"), accept.copy())
             request.with_bearer(self._token)
-            var response = self._follow(request^, sink)
+            var response = self._follow[RT](request^, sink, reactor)
             if response.status != 401 or self._last_host != self._registry:
                 if response.status < 200 or response.status >= 300:
                     raise Error(
@@ -217,7 +242,7 @@ struct OciPuller[T: OciTransport](Movable, Deinitable):
                     + path
                     + String(" answered 401 with no WWW-Authenticate")
                 )
-            self._token = self._fetch_token(parse_bearer_challenge(challenge))
+            self._token = self._fetch_token[RT](parse_bearer_challenge(challenge), reactor)
         raise Error(
             String("oci pull: GET ")
             + self._registry
@@ -225,20 +250,30 @@ struct OciPuller[T: OciTransport](Movable, Deinitable):
             + String(": the registry refused the token it issued")
         )
 
-    def _hop(
-        mut self, var request: OciRequest, mut sink: Optional[OciBlobReceiver]
+    def _hop[
+        RT: Runtime
+    ](
+        mut self,
+        var request: OciRequest,
+        mut sink: Optional[OciBlobReceiver],
+        mut reactor: Reactor[RT.Sink],
     ) raises -> OciResponse:
         if sink:
-            return self._transport.fetch_into(request^, sink.value())
-        return self._transport.send(request^)
+            return self._transport.fetch_into[RT](request^, sink.value(), reactor)
+        return self._transport.send[RT](request^, reactor)
 
-    def _follow(
-        mut self, var request: OciRequest, mut sink: Optional[OciBlobReceiver]
+    def _follow[
+        RT: Runtime
+    ](
+        mut self,
+        var request: OciRequest,
+        mut sink: Optional[OciBlobReceiver],
+        mut reactor: Reactor[RT.Sink],
     ) raises -> OciResponse:
         """Send `request` and follow its redirects. The token is sent again
         only to a hop on the original request's host."""
         var original = request.copy()
-        var response = self._hop(request^, sink)
+        var response = self._hop[RT](request^, sink, reactor)
         var host = original.registry.copy()
         var hops = 0
         while is_redirect_status(response.status):
@@ -263,11 +298,15 @@ struct OciPuller[T: OciTransport](Movable, Deinitable):
             if carries_credential(original.registry, target.host):
                 next.with_bearer(self._token)
             host = target.host.copy()
-            response = self._hop(next^, sink)
+            response = self._hop[RT](next^, sink, reactor)
         self._last_host = host^
         return response^
 
-    def _fetch_token(mut self, challenge: BearerChallenge) raises -> String:
+    def _fetch_token[
+        RT: Runtime
+    ](
+        mut self, challenge: BearerChallenge, mut reactor: Reactor[RT.Sink]
+    ) raises -> String:
         """Ask the challenge's realm for a pull token (file header)."""
         var realm = challenge.realm.copy()
         var fragment = realm.find(String("#")).or_else(-1)
@@ -301,7 +340,7 @@ struct OciPuller[T: OciTransport](Movable, Deinitable):
         var request = OciRequest(HTTP_METHOD_GET, target.host.copy(), path^)
         if target.host == self._registry:
             self._realm_credentials.apply(request)
-        var response = self._transport.send(request^)
+        var response = self._transport.send[RT](request^, reactor)
         if response.status < 200 or response.status >= 300:
             raise Error(
                 String("oci pull: the token realm on ")

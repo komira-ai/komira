@@ -16,6 +16,15 @@
 # until 60 seconds before it expires. `HttpTokenTransport` is the source's
 # transport over http_client.
 #
+# THE RUNTIME IS THE CALLER'S. The package starts no runtime and names none
+# (docs/design/work_stealing_runtime.md, "A library never picks or starts a
+# runtime"). `publish[RT]` and `resolve[RT]` drive their request on the
+# reactor the caller passes in, `Reactor[RT.Sink]`, on the calling thread:
+# a synchronous caller passes the reactor of the `BlockingRuntime` its
+# program built. oauth's `TokenEndpointTransport.post_form(url, form)` takes
+# no reactor, so `HttpTokenTransport[RT, C]` is given its reactor once, when
+# the caller builds it, and drives the token request on that one.
+#
 # NEVER RAISING. A notification is never worth failing the caller's own work
 # (a restart that landed, a job that ended), so `publish` and `resolve` do not
 # raise: a token that could not be had, a call that got no answer and an
@@ -47,15 +56,15 @@
 # the `HttpClient`'s, which the caller configures.
 #
 # What raises is the construction alone (a host or port refused, a plaintext
-# endpoint for another host, a runtime that could not start): that is the
-# producer's configuration, checked once at its boot.
+# endpoint for another host): that is the producer's configuration, checked
+# once at its boot.
 # =============================================================================
 
 import log as log
 from log import ArgStr
 
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from http_client.body import BytesBody
 from http_client.client import HttpClient, build_request_with_body
 from http_client.header_map import HeaderMap
@@ -134,18 +143,24 @@ struct NotifyEndpoint(Copyable, Movable):
         return Url.http(self.host.copy(), self.port, String(NOTIFY_PATH))
 
 
-struct HttpTokenTransport[C: Connector](TokenEndpointTransport, Movable):
+struct HttpTokenTransport[RT: Runtime, C: Connector](TokenEndpointTransport, Movable):
     """oauth's token-endpoint transport over http_client: POSTs the form to
     the token endpoint's URL and hands back the status and the body. Raises
     only when no answer came, the URL is malformed or the body is not UTF-8
-    text; a refusal is an answer, which `ClientCredentialSource` reads."""
+    text; a refusal is an answer, which `ClientCredentialSource` reads.
+
+    - `RT`: the caller's runtime, which names the reactor's sink.
+    - `C`: the connector `HttpClient` dials.
+
+    The request runs on `reactor`, which the caller builds and moves in
+    (the file header): oauth's `post_form` takes no reactor."""
 
     var _http: HttpClient[Self.C]
-    var _rt: BlockingRuntime[NoopSink]
+    var _reactor: Reactor[Self.RT.Sink]
 
-    def __init__(out self, var http: HttpClient[Self.C]) raises:
+    def __init__(out self, var http: HttpClient[Self.C], var reactor: Reactor[Self.RT.Sink]):
         self._http = http^
-        self._rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+        self._reactor = reactor^
 
     def post_form(mut self, url: String, form: String) raises -> TokenEndpointReply:
         var headers = HeaderMap()
@@ -154,8 +169,7 @@ struct HttpTokenTransport[C: Connector](TokenEndpointTransport, Movable):
         var req = build_request_with_body[BytesBody](
             HttpMethod.post(), Url.parse(url), headers^, BytesBody.from_str(form)
         )
-        ref reactor = self._rt.reactor()
-        var resp = self._http.send_buffered[BlockingRuntime[NoopSink], BytesBody](req^, reactor)
+        var resp = self._http.send_buffered[Self.RT, BytesBody](req^, self._reactor)
         var status = Int(resp.status)
         var bytes = resp.body.take_bytes()
         var text: String
@@ -200,10 +214,11 @@ struct NotifyClient[C: Connector, T: TokenEndpointTransport](Movable):
     - `C`: the connector `HttpClient` dials (a TLS one for `https`, a
       plaintext one for `loopback_plaintext`).
     - `T`: the transport of the app's `ClientCredentialSource`
-      (`HttpTokenTransport` in production)."""
+      (`HttpTokenTransport` in production).
+
+    Each call runs on the reactor its caller passes in (the file header)."""
 
     var _http: HttpClient[Self.C]
-    var _rt: BlockingRuntime[NoopSink]
     var _tokens: ClientCredentialSource[Self.T]
     var _endpoint: NotifyEndpoint
     var _failures: Int
@@ -220,25 +235,29 @@ struct NotifyClient[C: Connector, T: TokenEndpointTransport](Movable):
         producer's boot, not on each call."""
         _ = endpoint.url()
         self._http = http^
-        self._rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
         self._tokens = tokens^
         self._endpoint = endpoint^
         self._failures = 0
         self._last_failure = String()
 
-    def publish(mut self, notice: Notice, now_us: Int64) -> NotifyOutcome:
-        """Publish `notice` at time `now_us` (microseconds since the epoch).
-        Never raises; a failure is a FAILED outcome, named once. A negative
-        `now_us` is such a failure: the token source refuses a time before
-        the epoch."""
-        return self._call(String("publish"), notice, now_us, False)
+    def publish[RT: Runtime](
+        mut self, notice: Notice, now_us: Int64, mut reactor: Reactor[RT.Sink]
+    ) -> NotifyOutcome:
+        """Publish `notice` at time `now_us` (microseconds since the epoch),
+        the request driven on `reactor`, the caller's. Never raises; a
+        failure is a FAILED outcome, named once. A negative `now_us` is such
+        a failure: the token source refuses a time before the epoch."""
+        return self._call[RT](String("publish"), notice, now_us, False, reactor)
 
-    def resolve(mut self, notice: Notice, now_us: Int64) -> NotifyOutcome:
+    def resolve[RT: Runtime](
+        mut self, notice: Notice, now_us: Int64, mut reactor: Reactor[RT.Sink]
+    ) -> NotifyOutcome:
         """Resolve the notification of `notice`'s dedupe key: the notice
-        published again with `resolve: true`. The service answers 400
+        published again with `resolve: true`, the request driven on
+        `reactor`, the caller's. The service answers 400
         `resolve_needs_dedupe_key` to a notice with no key. Never raises; a
         failure is a FAILED outcome, named once."""
-        return self._call(String("resolve"), notice, now_us, True)
+        return self._call[RT](String("resolve"), notice, now_us, True, reactor)
 
     def failures_named(self) -> Int:
         """How many failure lines this client has written."""
@@ -255,8 +274,15 @@ struct NotifyClient[C: Connector, T: TokenEndpointTransport](Movable):
     def endpoint(self) -> NotifyEndpoint:
         return self._endpoint.copy()
 
-    def _call(mut self, verb: String, notice: Notice, now_us: Int64, resolve: Bool) -> NotifyOutcome:
-        var outcome = self._send(notice, now_us, resolve)
+    def _call[RT: Runtime](
+        mut self,
+        verb: String,
+        notice: Notice,
+        now_us: Int64,
+        resolve: Bool,
+        mut reactor: Reactor[RT.Sink],
+    ) -> NotifyOutcome:
+        var outcome = self._send[RT](notice, now_us, resolve, reactor)
         if outcome.kind == NOTIFY_FAILED:
             var line = failure_line(verb, notice, outcome.detail)
             log.error["{}", "notify_client"](ArgStr(line.copy()))
@@ -264,7 +290,9 @@ struct NotifyClient[C: Connector, T: TokenEndpointTransport](Movable):
             self._last_failure = line^
         return outcome^
 
-    def _send(mut self, notice: Notice, now_us: Int64, resolve: Bool) -> NotifyOutcome:
+    def _send[RT: Runtime](
+        mut self, notice: Notice, now_us: Int64, resolve: Bool, mut reactor: Reactor[RT.Sink]
+    ) -> NotifyOutcome:
         var bearer: String
         try:
             bearer = self._tokens.access_token(now_us // _US_PER_S)
@@ -280,8 +308,7 @@ struct NotifyClient[C: Connector, T: TokenEndpointTransport](Movable):
                 headers^,
                 BytesBody.from_str(notice_json(notice, resolve)),
             )
-            ref reactor = self._rt.reactor()
-            var resp = self._http.send_buffered[BlockingRuntime[NoopSink], BytesBody](req^, reactor)
+            var resp = self._http.send_buffered[RT, BytesBody](req^, reactor)
             return read_notify_reply(Int(resp.status), resp.body.take_bytes(), resolve)
         except e:
             return NotifyOutcome.failed(0, String(), String("no answer: ") + String(e))
