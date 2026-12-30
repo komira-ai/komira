@@ -2,22 +2,28 @@
 # is generic over the byte stream (`IoStream`: a kernel socket, a TLS stream
 # over one, or a scripted stream in tests) and over a `WaitHook`.
 #
-# POINTERS: none. The stream, the hook and the runtime sit in `Optional` fields
-# so that the STARTTLS upgrade can move them into the next session with
-# `Optional.take()`; a struct's fields cannot be moved out one by one.
+# POINTERS: none. The stream and the hook sit in `Optional` fields so that the
+# STARTTLS upgrade can move them into the next session with `Optional.take()`;
+# a struct's fields cannot be moved out one by one.
+#
+# THE RUNTIME is the caller's (docs/design/work_stealing_runtime.md, "A library
+# never picks or starts a runtime"). A session starts none and holds none: each
+# call that reads or writes takes the caller's reactor, `Reactor[RT.Sink]`, the
+# per-core reactor the http_core streams are driven with. A synchronous program
+# passes the reactor of the `BlockingRuntime` it built.
 #
 # BLOCKING: every call blocks the calling thread until its reply has arrived or
 # its budget on the injected clock has run out. It waits on the socket's
-# readiness with a bounded park (`park_on_pending`), never on a count of
-# attempts. A caller that owns both ends of a loopback connection in one
-# thread supplies a `WaitHook` that runs the peer instead; production code uses
-# `NoWaitHook`.
+# readiness with a bounded park (`park_on_pending`) on the caller's reactor,
+# never on a count of attempts. A caller that owns both ends of a loopback
+# connection in one thread supplies a `WaitHook` that runs the peer instead;
+# production code uses `NoWaitHook`.
 #
 # PIPELINING is not used: each command is written and its reply read before the
 # next is written, whatever the server announces.
 
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from encoding import base64_encode
 from http_client.tls_connector import TlsClientStream
 from http_core.tls import (
@@ -55,9 +61,6 @@ from .wire import (
     normalize_line_endings,
     validate_envelope,
 )
-
-comptime SmtpRuntime = BlockingRuntime[NoopSink]
-"""The runtime whose reactor a session parks on."""
 
 comptime _READ_CHUNK: Int = 4096
 comptime _PARK_SLICE_US: Int = 100_000
@@ -113,10 +116,14 @@ def _scrub(var reply: SmtpReply, needles: List[String]) -> SmtpReply:
     return SmtpReply(reply.code, lines^, enhanced^)
 
 
-struct SmtpSession[S: IoStream, H: WaitHook](Movable):
+struct SmtpSession[S: IoStream, H: WaitHook, RT: Runtime](Movable):
     """One connection. Call `read_greeting`, `ehlo`, then (as the security
     needs) `starttls_command` and `upgrade_tls`, `authenticate`, and `send`
     once or several times (an RSET goes between messages), then `quit`.
+
+    `RT` is the caller's runtime. Each of those calls takes the caller's
+    reactor (`Reactor[RT.Sink]`) as its first argument and parks on it while
+    it waits for the server; the session keeps no reactor between calls.
 
     A reply the server gives is returned as a value (`SmtpReply`, or a
     `SendResult` for a whole message). A failure that is not a reply (a
@@ -127,7 +134,6 @@ struct SmtpSession[S: IoStream, H: WaitHook](Movable):
 
     var _stream: Optional[Self.S]
     var _hook: Optional[Self.H]
-    var _rt: Optional[SmtpRuntime]
     var _clock: SmtpClock
     var _ehlo_name: String
     var _command_us: Int
@@ -145,7 +151,6 @@ struct SmtpSession[S: IoStream, H: WaitHook](Movable):
         out self,
         var stream: Self.S,
         var hook: Self.H,
-        var rt: SmtpRuntime,
         clock: SmtpClock,
         ehlo_name: String,
         command_us: Int,
@@ -155,7 +160,6 @@ struct SmtpSession[S: IoStream, H: WaitHook](Movable):
     ):
         self._stream = Optional[Self.S](stream^)
         self._hook = Optional[Self.H](hook^)
-        self._rt = Optional[SmtpRuntime](rt^)
         self._clock = clock.copy()
         self._ehlo_name = ehlo_name
         self._command_us = command_us
@@ -180,11 +184,9 @@ struct SmtpSession[S: IoStream, H: WaitHook](Movable):
         and `max_reply_line_bytes` of `config` are used. `secure` says the
         stream is already TLS-protected (an implicit-TLS connection)."""
         check_ehlo_name(config.ehlo_name)
-        var rt = SmtpRuntime.new(NoopSink(_placeholder=UInt8(0)))
         return Self(
             stream^,
             hook^,
-            rt^,
             config.clock,
             config.ehlo_name,
             config.command_budget_us,
@@ -253,7 +255,13 @@ struct SmtpSession[S: IoStream, H: WaitHook](Movable):
 
     # ----- waiting --------------------------------------------------------
 
-    def _wait(mut self, token: Int64, is_write: Bool, deadline_us: Int) raises:
+    def _wait(
+        mut self,
+        mut reactor: Reactor[Self.RT.Sink],
+        token: Int64,
+        is_write: Bool,
+        deadline_us: Int,
+    ) raises:
         if self._hook.value().on_wait():
             return
         var left = deadline_us - self._clock.now_us()
@@ -262,20 +270,25 @@ struct SmtpSession[S: IoStream, H: WaitHook](Movable):
         var slice = left
         if slice > _PARK_SLICE_US:
             slice = _PARK_SLICE_US
-        _ = park_on_pending[Self.S, SmtpRuntime](
+        _ = park_on_pending[Self.S, Self.RT](
             self._stream.value(),
-            self._rt.value().reactor(),
+            reactor,
             token,
             is_write,
             Int32(slice),
         )
 
-    def _read_some(mut self, stage: String, deadline_us: Int) raises:
+    def _read_some(
+        mut self,
+        mut reactor: Reactor[Self.RT.Sink],
+        stage: String,
+        deadline_us: Int,
+    ) raises:
         """Append at least one byte from the server to the receive buffer."""
         while True:
             self._check_deadline(stage, deadline_us)
-            var r = self._stream.value().try_read[SmtpRuntime](
-                self._rt.value().reactor(), Span(self._scratch)
+            var r = self._stream.value().try_read[Self.RT](
+                reactor, Span(self._scratch)
             )
             if r.is_ready():
                 var n = Int(r.n_bytes())
@@ -293,24 +306,28 @@ struct SmtpSession[S: IoStream, H: WaitHook](Movable):
                 raise self._transport(
                     stage, String("read failed, errno ") + String(Int(r.errno()))
                 )
-            self._wait(r.pending_token(), False, deadline_us)
+            self._wait(reactor, r.pending_token(), False, deadline_us)
 
     def _write_all(
-        mut self, data: Span[UInt8, _], stage: String, deadline_us: Int
+        mut self,
+        mut reactor: Reactor[Self.RT.Sink],
+        data: Span[UInt8, _],
+        stage: String,
+        deadline_us: Int,
     ) raises:
         var sent = 0
         var total = len(data)
         while sent < total:
             self._check_deadline(stage, deadline_us)
-            var r = self._stream.value().try_write[SmtpRuntime](
-                self._rt.value().reactor(), data[sent:total]
+            var r = self._stream.value().try_write[Self.RT](
+                reactor, data[sent:total]
             )
             if r.is_ready():
                 var n = Int(r.n_bytes())
                 if n > 0:
                     sent += n
                 else:
-                    self._wait(Int64(0), True, deadline_us)
+                    self._wait(reactor, Int64(0), True, deadline_us)
             elif r.is_error():
                 raise self._transport(
                     stage, String("write failed, errno ") + String(Int(r.errno()))
@@ -320,7 +337,7 @@ struct SmtpSession[S: IoStream, H: WaitHook](Movable):
                     stage, String("the server closed the connection")
                 )
             else:
-                self._wait(r.pending_token(), True, deadline_us)
+                self._wait(reactor, r.pending_token(), True, deadline_us)
 
     def _refuse_unsolicited(mut self, stage: String) raises:
         """No command or body is written while a reply is still buffered: the
@@ -334,7 +351,13 @@ struct SmtpSession[S: IoStream, H: WaitHook](Movable):
                 String("unsolicited bytes from the server before the command"),
             )
 
-    def _send_line(mut self, line: String, stage: String, deadline_us: Int) raises:
+    def _send_line(
+        mut self,
+        mut reactor: Reactor[Self.RT.Sink],
+        line: String,
+        stage: String,
+        deadline_us: Int,
+    ) raises:
         self._refuse_unsolicited(stage)
         var b = line.as_bytes()
         for i in range(len(b)):
@@ -344,9 +367,14 @@ struct SmtpSession[S: IoStream, H: WaitHook](Movable):
         out.extend(b)
         out.append(UInt8(0x0D))
         out.append(UInt8(0x0A))
-        self._write_all(Span(out), stage, deadline_us)
+        self._write_all(reactor, Span(out), stage, deadline_us)
 
-    def _next_line(mut self, stage: String, deadline_us: Int) raises -> List[UInt8]:
+    def _next_line(
+        mut self,
+        mut reactor: Reactor[Self.RT.Sink],
+        stage: String,
+        deadline_us: Int,
+    ) raises -> List[UInt8]:
         var scanned = 0
         while True:
             var n = len(self._rbuf)
@@ -380,7 +408,7 @@ struct SmtpSession[S: IoStream, H: WaitHook](Movable):
                     + String(self._max_line)
                     + " bytes",
                 )
-            self._read_some(stage, deadline_us)
+            self._read_some(reactor, stage, deadline_us)
 
     def _parse(mut self, raw: List[UInt8], stage: String) raises -> ReplyLine:
         try:
@@ -388,12 +416,17 @@ struct SmtpSession[S: IoStream, H: WaitHook](Movable):
         except e:
             raise self._protocol(stage, String(e))
 
-    def _read_reply(mut self, stage: String, deadline_us: Int) raises -> SmtpReply:
+    def _read_reply(
+        mut self,
+        mut reactor: Reactor[Self.RT.Sink],
+        stage: String,
+        deadline_us: Int,
+    ) raises -> SmtpReply:
         var texts = List[String]()
         var code = 0
         var total = 0
         while True:
-            var raw = self._next_line(stage, deadline_us)
+            var raw = self._next_line(reactor, stage, deadline_us)
             var parsed = self._parse(raw, stage)
             if len(texts) > 0 and parsed.code != code:
                 raise self._protocol(
@@ -411,28 +444,39 @@ struct SmtpSession[S: IoStream, H: WaitHook](Movable):
             self._shut()
         return assemble_reply(code, texts)
 
-    def _exchange(mut self, line: String, stage: String) raises -> SmtpReply:
+    def _exchange(
+        mut self,
+        mut reactor: Reactor[Self.RT.Sink],
+        line: String,
+        stage: String,
+    ) raises -> SmtpReply:
         self._check_open()
         var deadline = self._deadline_after(self._command_us)
-        self._send_line(line, stage, deadline)
-        return self._read_reply(stage, deadline)
+        self._send_line(reactor, line, stage, deadline)
+        return self._read_reply(reactor, stage, deadline)
 
     # ----- commands -------------------------------------------------------
 
-    def read_greeting(mut self) raises -> SmtpReply:
+    def read_greeting(
+        mut self, mut reactor: Reactor[Self.RT.Sink]
+    ) raises -> SmtpReply:
         """Read the server's greeting. 220 means ready; anything else (554 is
         a refusal, 421 a closing server) is returned for the caller to act on."""
         self._check_open()
         var deadline = self._deadline_after(self._command_us)
-        return self._read_reply(String("greeting"), deadline)
+        return self._read_reply(reactor, String("greeting"), deadline)
 
-    def ehlo(mut self) raises -> SmtpReply:
+    def ehlo(mut self, mut reactor: Reactor[Self.RT.Sink]) raises -> SmtpReply:
         """EHLO, read into `capabilities()`. A server that answers 500 or 502
         is asked HELO instead and has no capabilities. Any other reply is
         returned as it is, and the capabilities stay empty unless it is 250."""
-        var r = self._exchange(String("EHLO ") + self._ehlo_name, String("EHLO"))
+        var r = self._exchange(
+            reactor, String("EHLO ") + self._ehlo_name, String("EHLO")
+        )
         if r.code == 500 or r.code == 502:
-            r = self._exchange(String("HELO ") + self._ehlo_name, String("HELO"))
+            r = self._exchange(
+                reactor, String("HELO ") + self._ehlo_name, String("HELO")
+            )
             if r.code == 250:
                 self._caps = SmtpCapabilities()
                 self._ehlo_done = True
@@ -445,12 +489,14 @@ struct SmtpSession[S: IoStream, H: WaitHook](Movable):
             self._ehlo_done = False
         return r^
 
-    def starttls_command(mut self) raises -> SmtpReply:
+    def starttls_command(
+        mut self, mut reactor: Reactor[Self.RT.Sink]
+    ) raises -> SmtpReply:
         """Send STARTTLS and read the reply. After a 220 the server must send
         nothing before the client's handshake: bytes that arrived behind the
         220 are an injection (RFC 3207 section 6) and end the session with
         `SmtpSecurity`."""
-        var r = self._exchange(String("STARTTLS"), String("STARTTLS"))
+        var r = self._exchange(reactor, String("STARTTLS"), String("STARTTLS"))
         if r.code == 220 and len(self._rbuf) > 0:
             self._shut()
             raise Error(
@@ -475,11 +521,14 @@ struct SmtpSession[S: IoStream, H: WaitHook](Movable):
             )
 
     def upgrade_tls(
-        mut self, trust_pem: String, server_name: String
-    ) raises -> SmtpSession[TlsClientStream[Self.S], Self.H]:
+        mut self,
+        mut reactor: Reactor[Self.RT.Sink],
+        trust_pem: String,
+        server_name: String,
+    ) raises -> SmtpSession[TlsClientStream[Self.S], Self.H, Self.RT]:
         """Run the TLS client handshake on this connection (after a 220 to
         STARTTLS, or at once for implicit TLS) and return the session over TLS.
-        This session gives up its stream, hook and runtime. The server's
+        This session gives up its stream and hook. The server's
         certificate must chain to `trust_pem` (the system roots when empty) and
         name `server_name`; if not, `SmtpSecurity` is raised and the
         connection closed. The returned session has no capabilities: EHLO again
@@ -535,19 +584,18 @@ struct SmtpSession[S: IoStream, H: WaitHook](Movable):
             if slice > _PARK_SLICE_US:
                 slice = _PARK_SLICE_US
             if slice > 0:
-                _ = park_on_pending[Self.S, SmtpRuntime](
+                _ = park_on_pending[Self.S, Self.RT](
                     self._stream.value(),
-                    self._rt.value().reactor(),
+                    reactor,
                     Int64(0),
                     outcome == TLS_OUTCOME_BLOCKED_ON_WRITE,
                     Int32(slice),
                 )
         var tls = TlsClientStream[Self.S](self._stream.take(), conn^)
         self._closed = True
-        return SmtpSession[TlsClientStream[Self.S], Self.H](
+        return SmtpSession[TlsClientStream[Self.S], Self.H, Self.RT](
             tls^,
             self._hook.take(),
-            self._rt.take(),
             self._clock,
             self._ehlo_name,
             self._command_us,
@@ -557,7 +605,10 @@ struct SmtpSession[S: IoStream, H: WaitHook](Movable):
         )
 
     def authenticate(
-        mut self, creds: SmtpCredentials, allow_clear: Bool
+        mut self,
+        mut reactor: Reactor[Self.RT.Sink],
+        creds: SmtpCredentials,
+        allow_clear: Bool,
     ) raises -> SmtpReply:
         """AUTH with PLAIN (RFC 4616), or LOGIN when PLAIN is not offered
         (RFC 4954). Refused with `SmtpSecurity` on a connection that is not TLS
@@ -606,18 +657,26 @@ struct SmtpSession[S: IoStream, H: WaitHook](Movable):
             raw.extend(pb)
             var payload = base64_encode(Span(raw))
             needles.append(payload)
-            reply = self._exchange(String("AUTH PLAIN ") + payload, String("AUTH"))
+            reply = self._exchange(
+                reactor, String("AUTH PLAIN ") + payload, String("AUTH")
+            )
             if reply.code == 334:
-                reply = self._exchange(payload, String("AUTH"))
+                reply = self._exchange(reactor, payload, String("AUTH"))
         else:
-            reply = self._exchange(String("AUTH LOGIN"), String("AUTH"))
+            reply = self._exchange(
+                reactor, String("AUTH LOGIN"), String("AUTH")
+            )
             if reply.code == 334:
-                reply = self._exchange(base64_encode(ub), String("AUTH"))
+                reply = self._exchange(
+                    reactor, base64_encode(ub), String("AUTH")
+                )
                 if reply.code == 334:
-                    reply = self._exchange(base64_encode(pb), String("AUTH"))
+                    reply = self._exchange(
+                        reactor, base64_encode(pb), String("AUTH")
+                    )
         if reply.code == 334:
             # A further challenge: this client has nothing more to answer.
-            _ = self._exchange(String("*"), String("AUTH"))
+            _ = self._exchange(reactor, String("*"), String("AUTH"))
             raise self._protocol(
                 String("AUTH"), String("the server asked for more than the user name and the password")
             )
@@ -665,14 +724,15 @@ struct SmtpSession[S: IoStream, H: WaitHook](Movable):
             recipients^,
         )
 
-    def _rset(mut self) raises:
+    def _rset(mut self, mut reactor: Reactor[Self.RT.Sink]) raises:
         if self._closed:
             return
-        _ = self._exchange(String("RSET"), String("RSET"))
+        _ = self._exchange(reactor, String("RSET"), String("RSET"))
         self._dirty = False
 
     def send(
         mut self,
+        mut reactor: Reactor[Self.RT.Sink],
         mail_from: String,
         recipients: List[String],
         message: Span[UInt8, _],
@@ -692,7 +752,7 @@ struct SmtpSession[S: IoStream, H: WaitHook](Movable):
         self._check_caps(env)
         var none = List[RecipientResult]()
         if self._dirty:
-            var rs = self._exchange(String("RSET"), String("RSET"))
+            var rs = self._exchange(reactor, String("RSET"), String("RSET"))
             if not rs.is_positive():
                 return self._failed(String("rset"), rs, none^)
             self._dirty = False
@@ -703,7 +763,7 @@ struct SmtpSession[S: IoStream, H: WaitHook](Movable):
             cmd += " BODY=8BITMIME"
         if env.needs_smtputf8:
             cmd += " SMTPUTF8"
-        var mr = self._exchange(cmd, String("MAIL FROM"))
+        var mr = self._exchange(reactor, cmd, String("MAIL FROM"))
         if not mr.is_positive():
             return self._failed(String("mail"), mr, none^)
         self._dirty = True
@@ -711,7 +771,9 @@ struct SmtpSession[S: IoStream, H: WaitHook](Movable):
         var accepted = 0
         for i in range(len(env.recipients)):
             var rr = self._exchange(
-                String("RCPT TO:<") + env.recipients[i] + ">", String("RCPT TO")
+                reactor,
+                String("RCPT TO:<") + env.recipients[i] + ">",
+                String("RCPT TO"),
             )
             var ok = rr.is_positive()
             if ok:
@@ -733,7 +795,7 @@ struct SmtpSession[S: IoStream, H: WaitHook](Movable):
                     results^,
                 )
         if accepted == 0:
-            self._rset()
+            self._rset(reactor)
             # The reply that decides: the first 4xx (a retry may help), else
             # the first refusal.
             var pick = 0
@@ -749,7 +811,7 @@ struct SmtpSession[S: IoStream, H: WaitHook](Movable):
                 results[pick].enhanced,
                 results^,
             )
-        var dr = self._exchange(String("DATA"), String("DATA"))
+        var dr = self._exchange(reactor, String("DATA"), String("DATA"))
         if dr.code != 354:
             if dr.is_positive():
                 raise self._protocol(
@@ -759,14 +821,14 @@ struct SmtpSession[S: IoStream, H: WaitHook](Movable):
                     + ", not 354; the message was not sent",
                 )
             if not self._closed:
-                self._rset()
+                self._rset(reactor)
             return self._failed(String("data"), dr, results^)
         var normalized = normalize_line_endings(message)
         var wire = dot_stuff_and_terminate(Span(normalized))
         var deadline = self._deadline_after(self._data_us)
         self._refuse_unsolicited(String("DATA body"))
-        self._write_all(Span(wire), String("DATA body"), deadline)
-        var fr = self._read_final(deadline)
+        self._write_all(reactor, Span(wire), String("DATA body"), deadline)
+        var fr = self._read_final(reactor, deadline)
         self._dirty = True
         if fr.is_positive():
             return SendResult(
@@ -779,12 +841,14 @@ struct SmtpSession[S: IoStream, H: WaitHook](Movable):
             )
         return self._failed(String("end-of-data"), fr, results^)
 
-    def _read_final(mut self, deadline_us: Int) raises -> SmtpReply:
+    def _read_final(
+        mut self, mut reactor: Reactor[Self.RT.Sink], deadline_us: Int
+    ) raises -> SmtpReply:
         """The reply that ends DATA. A failure here (a timeout, a closed
         connection) leaves it unknown whether the server kept the message
         (RFC 5321 section 6.1), and the error says so."""
         try:
-            return self._read_reply(String("end-of-data"), deadline_us)
+            return self._read_reply(reactor, String("end-of-data"), deadline_us)
         except e:
             raise Error(
                 String(e)
@@ -792,13 +856,13 @@ struct SmtpSession[S: IoStream, H: WaitHook](Movable):
                 " deliver it twice)"
             )
 
-    def quit(mut self) raises -> SmtpReply:
+    def quit(mut self, mut reactor: Reactor[Self.RT.Sink]) raises -> SmtpReply:
         """QUIT, read the 221 and close. The connection is closed even when the
         reply does not come."""
         if self._closed:
             raise Error("SmtpProtocol: the session is closed")
         try:
-            var r = self._exchange(String("QUIT"), String("QUIT"))
+            var r = self._exchange(reactor, String("QUIT"), String("QUIT"))
             self._shut()
             return r^
         except e:

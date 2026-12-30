@@ -36,12 +36,13 @@ from std.testing import TestSuite, assert_equal, assert_true
 from arrow.arrow_types import ArrowType
 from arrow.schema import RecordBatch, Schema
 from komira_so_door import SoDoor
-from parquet_footers.parquet_footers import ParquetFooters, register_parquet_table
+from parquet_footers.parquet_footers import ParquetFooters
 from plan_wire import plan_to_bytes
 from runtime_paths import data_path
 from scalar_arithmetic.decimal_cast import decimal_to_string
 from sql.sql_catalog import SqlCatalog
 from sql.sql_frontend import plan_from_sql
+from sql_parquet_catalog.catalog_tables import register_parquet_table
 
 comptime WRONG_ROW_ABI = 1016
 """The ABI version the stand-in `wrong_row` reports."""
