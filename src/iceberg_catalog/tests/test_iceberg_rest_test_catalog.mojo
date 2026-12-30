@@ -25,6 +25,12 @@
 
 from std.testing import assert_equal, assert_true, assert_false
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+
+comptime _RT = BlockingRuntime[NoopSink]
+
 from json import JsonValue, parse_json_value
 
 from iceberg_catalog.iceberg_rest_catalog_client import (
@@ -122,14 +128,16 @@ def _create_body(
     return s^
 
 
-def _create(mut c: InMemoryIcebergRestCatalog, name: String) raises:
-    var r = c.send(_post(_TABLES, _create_body(name)))
+def _create(
+    mut reactor: Reactor[_RT.Sink], mut c: InMemoryIcebergRestCatalog, name: String
+) raises:
+    var r = c.send[_RT](reactor, _post(_TABLES, _create_body(name)))
     assert_equal(r.status, 200)
 
 
-def _seeded() raises -> InMemoryIcebergRestCatalog:
+def _seeded(mut reactor: Reactor[_RT.Sink]) raises -> InMemoryIcebergRestCatalog:
     var c = _catalog()
-    _create(c, String("t"))
+    _create(reactor, c, String("t"))
     return c^
 
 
@@ -196,11 +204,12 @@ def _one(s: String) -> List[String]:
 
 
 def _raise_text_send(
+    mut reactor: Reactor[_RT.Sink],
     mut c: InMemoryIcebergRestCatalog, var req: IcebergRestRequest
 ) -> String:
     """The message `send` raised, or "" when it answered."""
     try:
-        _ = c.send(req)
+        _ = c.send[_RT](reactor, req)
     except e:
         return String(e)
     return String("")
@@ -212,15 +221,19 @@ def _raise_text_send(
 
 
 def test_config_without_prefix_has_empty_overrides() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var c = InMemoryIcebergRestCatalog(String(""), String("s3://wh"))
-    var r = c.send(_get(String("/v1/config")))
+    var r = c.send[_RT](reactor, _get(String("/v1/config")))
     assert_equal(r.status, 200)
     assert_equal(r.body, String('{"defaults":{},"overrides":{}}'))
 
 
 def test_config_carries_the_prefix_override() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var c = _catalog()
-    var r = c.send(_get(String("/v1/config")))
+    var r = c.send[_RT](reactor, _get(String("/v1/config")))
     assert_equal(r.status, 200)
     assert_equal(
         r.body, String('{"defaults":{},"overrides":{"prefix":"p"}}')
@@ -228,8 +241,10 @@ def test_config_carries_the_prefix_override() raises:
 
 
 def test_config_with_a_warehouse_query_is_still_config() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var c = _catalog()
-    var r = c.send(_get(String("/v1/config?warehouse=w%201")))
+    var r = c.send[_RT](reactor, _get(String("/v1/config?warehouse=w%201")))
     assert_equal(r.status, 200)
     assert_equal(
         r.body, String('{"defaults":{},"overrides":{"prefix":"p"}}')
@@ -237,12 +252,14 @@ def test_config_with_a_warehouse_query_is_still_config() raises:
 
 
 def test_config_lists_endpoints_when_set() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var c = _catalog()
     var eps = List[String]()
     eps.append(String("GET /a"))
     eps.append(String("POST /b"))
     c.list_endpoints(eps^)
-    var r = c.send(_get(String("/v1/config")))
+    var r = c.send[_RT](reactor, _get(String("/v1/config")))
     assert_equal(
         r.body,
         String(
@@ -253,9 +270,11 @@ def test_config_lists_endpoints_when_set() raises:
 
 
 def test_config_lists_an_empty_endpoints_list() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var c = _catalog()
     c.list_endpoints(List[String]())
-    var r = c.send(_get(String("/v1/config")))
+    var r = c.send[_RT](reactor, _get(String("/v1/config")))
     assert_equal(
         r.body,
         String('{"defaults":{},"overrides":{"prefix":"p"},"endpoints":[]}'),
@@ -263,9 +282,11 @@ def test_config_lists_an_empty_endpoints_list() raises:
 
 
 def test_config_advertises_the_idempotency_lifetime() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var c = _catalog()
     c.advertise_idempotency()
-    var r = c.send(_get(String("/v1/config")))
+    var r = c.send[_RT](reactor, _get(String("/v1/config")))
     assert_equal(
         r.body,
         String(
@@ -276,13 +297,15 @@ def test_config_advertises_the_idempotency_lifetime() raises:
 
 
 def test_client_reads_prefix_endpoints_and_idempotency_from_config() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var plain = _catalog()
     var c0 = _Client(
         String("h"), plain^, StaticBearerToken(String(""))
     )
-    assert_false(c0.supports_idempotency())
+    assert_false(c0.supports_idempotency[_RT](reactor))
     assert_equal(c0.prefix(), String("p"))
-    c0.require_endpoint(String("GET /anything"))
+    c0.require_endpoint[_RT](reactor, String("GET /anything"))
 
     var listed = _catalog()
     var eps = List[String]()
@@ -292,11 +315,11 @@ def test_client_reads_prefix_endpoints_and_idempotency_from_config() raises:
     var c1 = _Client(
         String("h"), listed^, StaticBearerToken(String(""))
     )
-    assert_true(c1.supports_idempotency())
-    c1.require_endpoint(String("GET /a"))
+    assert_true(c1.supports_idempotency[_RT](reactor))
+    c1.require_endpoint[_RT](reactor, String("GET /a"))
     var msg = String("")
     try:
-        c1.require_endpoint(String("POST /b"))
+        c1.require_endpoint[_RT](reactor, String("POST /b"))
     except e:
         msg = String(e)
     assert_equal(
@@ -312,6 +335,8 @@ def test_client_reads_prefix_endpoints_and_idempotency_from_config() raises:
 
 
 def test_paths_that_are_not_tables_are_404_no_such_path() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var c = _catalog()
     var paths = List[String]()
     paths.append(String("/v1/nope"))
@@ -322,26 +347,28 @@ def test_paths_that_are_not_tables_are_404_no_such_path() raises:
     paths.append(String("/v1/p/namespaces/db/tables/t/extra"))
     paths.append(String("/v1/p/namespaces/db/tables/t/extra/more"))
     for i in range(len(paths)):
-        var r = c.send(_get(paths[i]))
+        var r = c.send[_RT](reactor, _get(paths[i]))
         assert_equal(
             _error_line(r), String("404 NoSuchPathException: ") + paths[i]
         )
-        var p = c.send(_post(paths[i], String("{}")))
+        var p = c.send[_RT](reactor, _post(paths[i], String("{}")))
         assert_equal(
             _error_line(p), String("404 NoSuchPathException: ") + paths[i]
         )
 
 
 def test_without_a_prefix_tables_live_under_v1_namespaces() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var c = InMemoryIcebergRestCatalog(String(""), String("s3://wh"))
     c.create_namespace(String("db"))
-    var made = c.send(
+    var made = c.send[_RT](reactor,
         _post(String("/v1/namespaces/db/tables"), _create_body(String("t")))
     )
     assert_equal(made.status, 200)
-    var got = c.send(_get(String("/v1/namespaces/db/tables/t")))
+    var got = c.send[_RT](reactor, _get(String("/v1/namespaces/db/tables/t")))
     assert_equal(got.status, 200)
-    var wrong = c.send(_get(String("/v1/p/namespaces/db/tables/t")))
+    var wrong = c.send[_RT](reactor, _get(String("/v1/p/namespaces/db/tables/t")))
     assert_equal(
         _error_line(wrong),
         String("404 NoSuchPathException: /v1/p/namespaces/db/tables/t"),
@@ -349,27 +376,31 @@ def test_without_a_prefix_tables_live_under_v1_namespaces() raises:
 
 
 def test_missing_namespace_is_404_for_every_request_kind() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var c = _catalog()
     var expect = String(
         "404 NoSuchNamespaceException: Namespace does not exist: nope"
     )
-    var get_t = c.send(_get(String("/v1/p/namespaces/nope/tables/t")))
+    var get_t = c.send[_RT](reactor, _get(String("/v1/p/namespaces/nope/tables/t")))
     assert_equal(_error_line(get_t), expect)
-    var create = c.send(
+    var create = c.send[_RT](reactor,
         _post(String("/v1/p/namespaces/nope/tables"), _create_body(String("t")))
     )
     assert_equal(_error_line(create), expect)
-    var commit = c.send(
+    var commit = c.send[_RT](reactor,
         _post(String("/v1/p/namespaces/nope/tables/t"), String("{}"))
     )
     assert_equal(_error_line(commit), expect)
-    var collection_get = c.send(_get(String("/v1/p/namespaces/nope/tables")))
+    var collection_get = c.send[_RT](reactor, _get(String("/v1/p/namespaces/nope/tables")))
     assert_equal(_error_line(collection_get), expect)
 
 
 def test_get_of_a_missing_table_is_404_no_such_table() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var c = _catalog()
-    var r = c.send(_get(_TABLE))
+    var r = c.send[_RT](reactor, _get(_TABLE))
     assert_equal(
         _error_line(r),
         String("404 NoSuchTableException: Table does not exist: db.t"),
@@ -377,8 +408,10 @@ def test_get_of_a_missing_table_is_404_no_such_table() raises:
 
 
 def test_get_on_the_tables_collection_is_405() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var c = _catalog()
-    var r = c.send(_get(_TABLES))
+    var r = c.send[_RT](reactor, _get(_TABLES))
     assert_equal(
         _error_line(r),
         String("405 MethodNotAllowed: /v1/p/namespaces/db/tables"),
@@ -386,18 +419,20 @@ def test_get_on_the_tables_collection_is_405() raises:
 
 
 def test_segments_are_percent_decoded_through_the_client() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var c = _catalog()
     c.create_namespace(String("my db"))
     var cl = _Client(String("h"), c^, StaticBearerToken(String("")))
     var req = CreateTableRequest(
         String("a/b é"), parse_json_value(_SCHEMA), stage_create=False
     )
-    var made = cl.create_table(String("my db"), req)
+    var made = cl.create_table[_RT](reactor, String("my db"), req)
     assert_equal(
         made.metadata_location,
         String("s3://wh/my db/a/b é/metadata/v1.metadata.json"),
     )
-    var loaded = cl.load_table_metadata(String("my db"), String("a/b é"))
+    var loaded = cl.load_table_metadata[_RT](reactor, String("my db"), String("a/b é"))
     assert_equal(loaded.metadata_location, made.metadata_location)
     ref rec = cl.transport_ref()
     assert_true(rec.has_table(String("my db"), String("a/b é")))
@@ -408,6 +443,8 @@ def test_segments_are_percent_decoded_through_the_client() raises:
 
 
 def test_lowercase_and_boundary_hex_escapes_decode() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var c = _catalog()
     var names = List[String]()
     var escapes = List[String]()
@@ -426,8 +463,8 @@ def test_lowercase_and_boundary_hex_escapes_decode() raises:
     names.append(String("xA"))
     escapes.append(String("x%41"))
     for i in range(len(names)):
-        _create(c, names[i])
-        var r = c.send(_get(_TABLES + String("/") + escapes[i]))
+        _create(reactor, c, names[i])
+        var r = c.send[_RT](reactor, _get(_TABLES + String("/") + escapes[i]))
         assert_equal(r.status, 200)
         assert_equal(
             parse_json_value(r.body)
@@ -439,6 +476,8 @@ def test_lowercase_and_boundary_hex_escapes_decode() raises:
 
 
 def test_escapes_that_are_not_two_hex_digits_are_kept_as_written() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var c = _catalog()
     var names = List[String]()
     names.append(String("t%g1"))
@@ -451,8 +490,8 @@ def test_escapes_that_are_not_two_hex_digits_are_kept_as_written() raises:
     names.append(String("t%4"))
     names.append(String("t%"))
     for i in range(len(names)):
-        _create(c, names[i])
-        var r = c.send(_get(_TABLES + String("/") + names[i]))
+        _create(reactor, c, names[i])
+        var r = c.send[_RT](reactor, _get(_TABLES + String("/") + names[i]))
         assert_equal(r.status, 200)
 
 
@@ -462,8 +501,10 @@ def test_escapes_that_are_not_two_hex_digits_are_kept_as_written() raises:
 
 
 def test_staged_create_stores_nothing_and_has_no_location() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var c = _catalog()
-    var r = c.send(_post(_TABLES, _create_body(String("t"), stage=True)))
+    var r = c.send[_RT](reactor, _post(_TABLES, _create_body(String("t"), stage=True)))
     assert_equal(r.status, 200)
     var body = parse_json_value(r.body)
     assert_equal(body.num_members(), 2)
@@ -476,34 +517,38 @@ def test_staged_create_stores_nothing_and_has_no_location() raises:
     )
     assert_false(c.has_table(String("db"), String("t")))
     assert_equal(c.applied_commits, 0)
-    var missing = c.send(_get(_TABLE))
+    var missing = c.send[_RT](reactor, _get(_TABLE))
     assert_equal(missing.status, 404)
 
 
 def test_direct_create_stores_the_table_at_version_one() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var c = _catalog()
-    var r = c.send(_post(_TABLES, _create_body(String("t"))))
+    var r = c.send[_RT](reactor, _post(_TABLES, _create_body(String("t"))))
     assert_equal(r.status, 200)
     assert_equal(
         _location(r), String("s3://wh/db/t/metadata/v1.metadata.json")
     )
     assert_true(c.has_table(String("db"), String("t")))
-    var got = c.send(_get(_TABLE))
+    var got = c.send[_RT](reactor, _get(_TABLE))
     assert_equal(got.status, 200)
     assert_equal(got.body, r.body)
     assert_equal(c.applied_commits, 0)
 
 
 def test_create_of_an_existing_table_is_409() raises:
-    var c = _seeded()
-    var direct = c.send(_post(_TABLES, _create_body(String("t"))))
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var c = _seeded(reactor)
+    var direct = c.send[_RT](reactor, _post(_TABLES, _create_body(String("t"))))
     assert_equal(
         _error_line(direct),
         String(
             "409 AlreadyExistsException: Table already exists: db.t"
         ),
     )
-    var staged = c.send(_post(_TABLES, _create_body(String("t"), stage=True)))
+    var staged = c.send[_RT](reactor, _post(_TABLES, _create_body(String("t"), stage=True)))
     assert_equal(
         _error_line(staged),
         String(
@@ -513,8 +558,10 @@ def test_create_of_an_existing_table_is_409() raises:
 
 
 def test_create_location_comes_from_the_request_or_the_warehouse() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var c = _catalog()
-    var own = c.send(
+    var own = c.send[_RT](reactor,
         _post(
             _TABLES,
             _create_body(String("a"), location=String("s3://other/a")),
@@ -523,15 +570,17 @@ def test_create_location_comes_from_the_request_or_the_warehouse() raises:
     assert_equal(
         _location(own), String("s3://other/a/metadata/v1.metadata.json")
     )
-    var warehouse = c.send(_post(_TABLES, _create_body(String("b"))))
+    var warehouse = c.send[_RT](reactor, _post(_TABLES, _create_body(String("b"))))
     assert_equal(
         _location(warehouse), String("s3://wh/db/b/metadata/v1.metadata.json")
     )
 
 
 def test_create_sets_properties_and_the_initial_metadata() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var c = _catalog()
-    var r = c.send(
+    var r = c.send[_RT](reactor,
         _post(
             _TABLES,
             _create_body(
@@ -574,12 +623,14 @@ def test_create_sets_properties_and_the_initial_metadata() raises:
 
 
 def test_each_create_gets_the_next_table_uuid() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var c = _catalog()
-    _create(c, String("a"))
-    _create(c, String("b"))
-    var dup = c.send(_post(_TABLES, _create_body(String("a"))))
+    _create(reactor, c, String("a"))
+    _create(reactor, c, String("b"))
+    var dup = c.send[_RT](reactor, _post(_TABLES, _create_body(String("a"))))
     assert_equal(dup.status, 409)
-    var third = c.send(_post(_TABLES, _create_body(String("c"), stage=True)))
+    var third = c.send[_RT](reactor, _post(_TABLES, _create_body(String("c"), stage=True)))
     assert_equal(
         c.metadata(String("db"), String("a")).table_uuid,
         String("00000000-0000-4000-8000-000000000001"),
@@ -598,12 +649,14 @@ def test_each_create_gets_the_next_table_uuid() raises:
 
 
 def test_client_create_staged_and_direct() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var c = _catalog()
     var cl = _Client(String("h"), c^, StaticBearerToken(String("")))
     var staged_req = CreateTableRequest(
         String("s"), parse_json_value(_SCHEMA), stage_create=True
     )
-    var staged = cl.create_table(String("db"), staged_req)
+    var staged = cl.create_table[_RT](reactor, String("db"), staged_req)
     assert_equal(staged.metadata_location, String(""))
     assert_equal(staged.metadata.last_column_id, 2)
     var direct_req = CreateTableRequest(
@@ -611,7 +664,7 @@ def test_client_create_staged_and_direct() raises:
     )
     direct_req.location = String("s3://elsewhere/d")
     direct_req.set_property(String("k"), String("v"))
-    var direct = cl.create_table(String("db"), direct_req)
+    var direct = cl.create_table[_RT](reactor, String("db"), direct_req)
     assert_equal(
         direct.metadata_location,
         String("s3://elsewhere/d/metadata/v1.metadata.json"),
@@ -621,7 +674,7 @@ def test_client_create_staged_and_direct() raises:
     ref rec = cl.transport_ref()
     assert_false(rec.has_table(String("db"), String("s")))
     assert_true(rec.has_table(String("db"), String("d")))
-    var loaded = cl.load_table_metadata(String("db"), String("d"))
+    var loaded = cl.load_table_metadata[_RT](reactor, String("db"), String("d"))
     assert_equal(loaded.metadata_location, direct.metadata_location)
     assert_equal(loaded.metadata_json, direct.metadata_json)
 
@@ -632,14 +685,16 @@ def test_client_create_staged_and_direct() raises:
 
 
 def test_inspection_reports_tables_and_the_recorded_requests() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var c = _catalog()
     assert_false(c.has_table(String("db"), String("t")))
     assert_equal(c.request_count(), 0)
-    _create(c, String("t"))
+    _create(reactor, c, String("t"))
     var body = _props_body(String("k"), String("v"))
-    var applied = c.send(_post(_TABLE, body, String("key-1")))
+    var applied = c.send[_RT](reactor, _post(_TABLE, body, String("key-1")))
     assert_equal(applied.status, 200)
-    var got = c.send(_get(_TABLE))
+    var got = c.send[_RT](reactor, _get(_TABLE))
     assert_equal(got.status, 200)
     assert_true(c.has_table(String("db"), String("t")))
     assert_false(c.has_table(String("db"), String("u")))
@@ -686,10 +741,12 @@ def test_inspection_of_an_unknown_table_raises_by_name() raises:
 
 
 def test_expire_snapshot_removes_it_and_ignores_unknown_tables() raises:
-    var c = _seeded()
-    var s1 = c.send(_post(_TABLE, _snapshot_body(11, 1)))
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var c = _seeded(reactor)
+    var s1 = c.send[_RT](reactor, _post(_TABLE, _snapshot_body(11, 1)))
     assert_equal(s1.status, 200)
-    var s2 = c.send(_post(_TABLE, _snapshot_body(12, 2)))
+    var s2 = c.send[_RT](reactor, _post(_TABLE, _snapshot_body(12, 2)))
     assert_equal(s2.status, 200)
     c.expire_snapshot(String("db"), String("t"), 11)
     var md = c.metadata(String("db"), String("t"))

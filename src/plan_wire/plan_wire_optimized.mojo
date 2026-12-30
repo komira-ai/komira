@@ -6,7 +6,7 @@
 # docs/design/optimized_plan.md §5.2. A `WirePlan` is decoded in one of two
 # contexts (`_DecodeCtx.optimized` in plan_wire_codec.mojo): RAW, the plan a
 # user's SQL front end built, in an envelope; and OPTIMIZED, the plan of an
-# `OptimizedPlanBody`, which a producer's optimizer has already finished. Three
+# `OptimizedPlanBody`, which a producer's optimizer has already finished. Four
 # groups of fields differ between them, and this file holds each rule once:
 #
 #   WireJoinNode.build_side (field 9)
@@ -38,6 +38,16 @@
 #                plan. The encoder refuses a scan that still holds them, so a
 #                producer strips them first; the decoder refuses `row_count`
 #                on a scan, so a body cannot smuggle one back into the digest.
+#
+#   WireExpr.row_sample (field 31), the `EXPR_ROW_SAMPLE` arm
+#       RAW      refused on encode and on decode
+#                (`PLAN_WIRE_UNSUPPORTED_OPTIMIZER_DECISION`, `raw_row_sample_refusal`):
+#                it is the expansion of a row sample, which a producer's
+#                optimizer writes; a raw plan never holds it. The decode
+#                refusal comes before the payload is read.
+#       OPTIMIZED written and restored; the operation, the sample version and
+#                the fields each operation holds are checked on decode
+#                (plan_wire_codec.mojo, `_row_sample_check_fields`).
 #
 # `JoinData.adaptive_allowed`, `AggregateData.mode` and a non-BOUNDED
 # `ScanData.boundedness` have no wire field yet and stay refused in both
@@ -84,6 +94,18 @@ def optimized_join_build_side_from_wire(wire_side: Int) raises -> UInt8:
             + " the plan names; it does not choose one"
         )
     return join_build_side_from_wire(Int32(wire_side))
+
+
+def raw_row_sample_refusal(token: String) -> Error:
+    """The refusal of an `EXPR_ROW_SAMPLE` in a RAW plan, on encode and on
+    decode. `token` is `PLAN_WIRE_UNSUPPORTED_OPTIMIZER_DECISION`, which
+    plan_wire_codec.mojo declares and passes in, since this file is imported
+    by it."""
+    return Error(
+        token + ": EXPR_ROW_SAMPLE (WireExpr.row_sample, field 31) is the"
+        + " expansion of a row sample, which only an optimized plan carries;"
+        + " a RAW plan never holds it"
+    )
 
 
 def optimized_scan_statistics_refusal(d: ScanData) raises:

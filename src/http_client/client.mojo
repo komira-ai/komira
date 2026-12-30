@@ -87,6 +87,7 @@ from http_client.slow_phase import (
     note_slow_phase,
 )
 from http_client.request_writer import (
+    _DEFAULT_USER_AGENT,
     drain_body_into,
     method_get,
     method_head,
@@ -172,6 +173,11 @@ struct HttpClientConfig(
                      would lose the buffered records). See
                      `S3Client.set_request_timeout_us` /
                      `S3ConditionalStore` flush wiring.
+      default_user_agent — the User-Agent the request builders write when
+                     a request sets none. Default `komira-http/1.0`. `None`
+                     writes no User-Agent line at all (for a caller that must
+                     send a bare request). A User-Agent the request sets
+                     itself is written instead, under every value.
 
     Future fields:
       connect_timeout / write_timeout / TLS trust
@@ -196,6 +202,10 @@ struct HttpClientConfig(
     # request. Carried as a FIELD so the clamp is OBSERVABLE
     # (`budget_was_clamped`) rather than an invisible substitution.
     var context_ceiling_us: Int
+    # The User-Agent written when a request sets none; `None` writes none.
+    # Read by the request builders (`build_*_request`) and the client's own
+    # requests; default `komira-http/1.0`.
+    var default_user_agent: Optional[String]
 
     @staticmethod
     def for_serving_ceiling(ceiling_us: Int) -> HttpClientConfig:
@@ -213,6 +223,7 @@ struct HttpClientConfig(
             pool_sizing=PoolSizingKnobs.defaults(),
             request_timeout_us=outbound_budget_us(0, ceiling_us),
             context_ceiling_us=ceiling_us,
+            default_user_agent=String(_DEFAULT_USER_AGENT),
         )
 
     @staticmethod
@@ -1676,7 +1687,7 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
             range_value = range_value + String(range_end_opt)
         var hdrs = HeaderMap()
         hdrs.append(String("Range"), range_value^)
-        var req = build_get_request(url^, hdrs^)
+        var req = build_get_request(url^, hdrs^, self._config)
         var max_body = self._config.max_response_body_bytes
         # Composed like every other entry even though the request is built
         # RIGHT HERE and therefore provably carries 0: a reader who later
@@ -4387,15 +4398,21 @@ def pool_key_for_origin(host: String, port: UInt16, is_http: Bool) -> PoolKey:
 # =============================================================================
 # These are the most common call shapes — wrap a Url + headers + body
 # into a ClientRequest. The writer call is hidden so the caller doesn't
-# have to plumb the request_bytes List separately.
+# have to plumb the request_bytes List separately. Each takes the config
+# whose `default_user_agent` the head gets when the request sets no
+# User-Agent (`HttpClientConfig.defaults()` unless given; pass the sending
+# client's `config()`).
 
 
 def build_get_request(
     var url: Url, var headers: HeaderMap,
+    config: HttpClientConfig = HttpClientConfig.defaults(),
 ) -> ClientRequest[EmptyBody]:
     """Build a GET request. No body."""
     var bytes = List[UInt8]()
-    serialize_request_head(method_get(), url, headers, 0, bytes)
+    serialize_request_head(
+        method_get(), url, headers, 0, bytes, config.default_user_agent
+    )
     return ClientRequest[EmptyBody](
         method=method_get(),
         url=url^,
@@ -4407,10 +4424,13 @@ def build_get_request(
 
 def build_head_request(
     var url: Url, var headers: HeaderMap,
+    config: HttpClientConfig = HttpClientConfig.defaults(),
 ) -> ClientRequest[EmptyBody]:
     """Build a HEAD request. No body."""
     var bytes = List[UInt8]()
-    serialize_request_head(method_head(), url, headers, 0, bytes)
+    serialize_request_head(
+        method_head(), url, headers, 0, bytes, config.default_user_agent
+    )
     return ClientRequest[EmptyBody](
         method=method_head(),
         url=url^,
@@ -4422,12 +4442,15 @@ def build_head_request(
 
 def build_delete_request(
     var url: Url, var headers: HeaderMap,
+    config: HttpClientConfig = HttpClientConfig.defaults(),
 ) -> ClientRequest[EmptyBody]:
     """Build a DELETE request. No body (the REST DELETE resource endpoints — e.g.
     Postmark `DELETE /servers/{id}` / `DELETE /domains/{id}` — take an empty body).
     The bodyless-verb twin of `build_get_request` / `build_head_request`."""
     var bytes = List[UInt8]()
-    serialize_request_head(method_delete(), url, headers, 0, bytes)
+    serialize_request_head(
+        method_delete(), url, headers, 0, bytes, config.default_user_agent
+    )
     return ClientRequest[EmptyBody](
         method=method_delete(),
         url=url^,
@@ -4442,6 +4465,7 @@ def build_request_with_body[B: RequestBody](
     var url: Url,
     var headers: HeaderMap,
     var body: B,
+    config: HttpClientConfig = HttpClientConfig.defaults(),
 ) -> ClientRequest[B]:
     """Build a request with a body conformer. The body's bytes are
     drained into the request_bytes buffer after the head.
@@ -4453,7 +4477,9 @@ def build_request_with_body[B: RequestBody](
     field is effectively a typed marker."""
     var bytes = List[UInt8]()
     var cl = body.content_length()
-    serialize_request_head(method, url, headers, cl, bytes)
+    serialize_request_head(
+        method, url, headers, cl, bytes, config.default_user_agent
+    )
     # The body must be drained BEFORE the parameter is moved; for
     # BytesBody (the buffered case) draining empties the cursor
     # and the conformer is then a typed-only marker for ClientRequest's
@@ -4474,6 +4500,7 @@ def build_streaming_request[B: RequestBody](
     var url: Url,
     var headers: HeaderMap,
     var body: B,
+    config: HttpClientConfig = HttpClientConfig.defaults(),
 ) -> ClientRequest[B]:
     """Build a request with a STREAMING body conformer.
 
@@ -4492,7 +4519,9 @@ def build_streaming_request[B: RequestBody](
     """
     var bytes = List[UInt8]()
     var cl = body.content_length()
-    serialize_request_head(method, url, headers, cl, bytes)
+    serialize_request_head(
+        method, url, headers, cl, bytes, config.default_user_agent
+    )
     # NOTE: NO drain_body_into call here — that's the whole point of
     # streaming. The body field carries the un-drained conformer; the
     # OutboundDriver's run_with_body drives `body.read_chunk` to the

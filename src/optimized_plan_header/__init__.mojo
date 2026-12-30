@@ -9,7 +9,7 @@ the BUCK file's `closure_excludes` fails the build if it ever does not.
 Modules:
   - header_codec.mojo: `decode_optimized_plan_header` (steps 1 and 2: size,
     format version, structure) and `encode_optimized_plan_header`; the
-    accepted `format_version` set.
+    accepted `format_version` set and `check_optimized_plan_format_version`.
   - header_admit.mojo: `check_optimized_plan_header` (step 3: producer,
     revocation, digest length, needs, write target),
     `admit_optimized_plan_header` (steps 1-3), and
@@ -24,12 +24,14 @@ next to the code that raises it.
 
 from .header_codec import (
     OPTIMIZED_PLAN_FORMAT_VERSION_1,
+    OPTIMIZED_PLAN_FORMAT_VERSION_2,
     OPTIMIZED_PLAN_HEADER_ALLOWANCE_BYTES,
     OPTIMIZED_PLAN_HEADER_MALFORMED,
     OPTIMIZED_PLAN_LIMIT_EXCEEDED,
     OPTIMIZED_PLAN_MAX_BODY_BYTES,
     OPTIMIZED_PLAN_MAX_BYTES,
     OPTIMIZED_PLAN_VERSION_UNSUPPORTED,
+    check_optimized_plan_format_version,
     decode_optimized_plan_header,
     encode_optimized_plan_header,
     optimized_plan_format_versions,
