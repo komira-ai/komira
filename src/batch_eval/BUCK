@@ -97,6 +97,8 @@ mojo_library(
         "tests/test_temporal_names.mojo",
         "tests/test_timestamp_difference.mojo",
         "tests/test_udf_predicate_names_its_own_output_column.mojo",
+        "tests/test_zone_convert_utc.mojo",
+        "tests/test_zoned_timestamp_literal_readers.mojo",
     ],
     visibility = ["PUBLIC"],
 )
