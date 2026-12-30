@@ -30,8 +30,9 @@
 # context does for each query; the door reads the footers again for lowering.
 
 from arrow.table import Table
-from parquet_footers.parquet_footers import ParquetFooters, register_parquet_table
+from parquet_footers.parquet_footers import ParquetFooters
 from sql.sql_catalog import SqlCatalog
+from sql_parquet_catalog.catalog_tables import register_parquet_table
 
 from ._libkomira import (
     Libkomira,
@@ -91,7 +92,7 @@ struct SqlShell(Movable):
 
     def register_parquet(mut self, name: String, path: String) raises:
         """Register Parquet files `path` as table `name`, with the schema
-        their own footers give (`parquet_footers.register_parquet_table`):
+        their own footers give (`sql_parquet_catalog.catalog_tables.register_parquet_table`):
         `path` is a file, a glob or a directory, and Hive `key=value`
         directories become columns. Nothing is registered when a footer does
         not read.

@@ -85,7 +85,7 @@ Checked against `main`:
   - `CsvSourceSpec` (`src/physical_plan/csv_source_spec.mojo`) carries a local `path` and no file
     system. The run reads it with `read_text_source_to_heap_buffer(path)`, a whole-file mmap
     (`src/pipeline_exec/source_csv.mojo`).
-  - Schema inference at bind (`csv_tvf_schema` in `src/sql/sql_tvf_bind.mojo`) also mmaps the file.
+  - Schema inference at bind (`csv_file_schema` in `src/file_binding/file_sources.mojo`) also mmaps the file.
     It samples a 256 KiB prefix of an uncompressed file (`_SCHEMA_SAMPLE_PREFIX_BYTES` in
     `src/csv/reader.mojo`) and decompresses a compressed file whole.
   - Only the Parquet arm reads through a `FileSystem`, so CSV is not read from S3, GCS or Azure either.

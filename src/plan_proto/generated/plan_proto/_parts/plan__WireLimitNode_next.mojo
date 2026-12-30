@@ -4,4 +4,4 @@
 # Re-exports `WireLimitNode` of `plan` and every declaration after it in name order.
 
 from .plan__WireLimitNode_decl import WireLimitNode
-from .plan__WireMapBatchesNode_next import *
+from .plan__WireListGet_next import *

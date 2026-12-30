@@ -36,10 +36,8 @@ Everything is exported from `kg_mode`:
 A name from a flag resolves to a mode. Anything that is not exactly `model`, a
 typo included, stays on rules:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal
--->
-```mojo
 from kg_mode import (
     EXTRACT_MODE_MODEL,
     EXTRACT_MODE_RULES,
@@ -47,20 +45,20 @@ from kg_mode import (
     parse_extract_mode,
 )
 
-assert_equal(parse_extract_mode("model"), EXTRACT_MODE_MODEL)
-assert_equal(parse_extract_mode("MODEL"), EXTRACT_MODE_MODEL)
-assert_equal(parse_extract_mode(""), EXTRACT_MODE_RULES)
-assert_equal(parse_extract_mode("modle"), EXTRACT_MODE_RULES)
-assert_equal(extract_mode_name(parse_extract_mode("model")), "model")
+
+def main() raises:
+    assert_equal(parse_extract_mode("model"), EXTRACT_MODE_MODEL)
+    assert_equal(parse_extract_mode("MODEL"), EXTRACT_MODE_MODEL)
+    assert_equal(parse_extract_mode(""), EXTRACT_MODE_RULES)
+    assert_equal(parse_extract_mode("modle"), EXTRACT_MODE_RULES)
+    assert_equal(extract_mode_name(parse_extract_mode("model")), "model")
 ```
 
 A stored integer is normalised the same way: an ordinal this build does not know
 becomes rules, never model.
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_false, assert_true
--->
-```mojo
 from kg_mode import (
     EXTRACT_MODE_MODEL,
     EXTRACT_MODE_RULES,
@@ -68,11 +66,13 @@ from kg_mode import (
     normalize_extract_mode,
 )
 
-assert_equal(normalize_extract_mode(EXTRACT_MODE_MODEL), EXTRACT_MODE_MODEL)
-assert_equal(normalize_extract_mode(7), EXTRACT_MODE_RULES)
-assert_equal(normalize_extract_mode(-1), EXTRACT_MODE_RULES)
-assert_false(is_known_extract_mode(2))
-assert_true(is_known_extract_mode(0))
+
+def main() raises:
+    assert_equal(normalize_extract_mode(EXTRACT_MODE_MODEL), EXTRACT_MODE_MODEL)
+    assert_equal(normalize_extract_mode(7), EXTRACT_MODE_RULES)
+    assert_equal(normalize_extract_mode(-1), EXTRACT_MODE_RULES)
+    assert_false(is_known_extract_mode(2))
+    assert_true(is_known_extract_mode(0))
 ```
 
 ## Build files

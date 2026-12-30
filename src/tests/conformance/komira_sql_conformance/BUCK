@@ -313,6 +313,7 @@ mojo_library(
         "//src/decimal_literal:decimal_literal",
         "//src/dynamic_filter:dynamic_filter",
         "//src/encoding:encoding",
+        "//src/file_binding:file_binding",
         "//src/fork_join:fork_join",
         "//src/fs:fs",
         "//src/hashing:hashing",
