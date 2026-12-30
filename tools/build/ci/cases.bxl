@@ -29,6 +29,10 @@
 #   root markers   a change to a marker of ci/roots/ or ci/test_roots/
 #                  selects its root and the readers of the markers
 #                  (root_marker_cases.bxl).
+#   runtime choice known
+#                  a change to the runtime choice lint's known-uses file
+#                  selects the two lints that read it, not the whole check
+#                  set (runtime_choice_known_cases.bxl).
 #   lib_dirs       a change to the engine selects a package that reaches
 #                  libkomira only through `lib_dirs` (lib_dirs_cases.bxl).
 #   libkomira_tests
@@ -47,6 +51,7 @@ load(":lib_dirs_cases.bxl", "lib_dirs_cases")
 load(":libkomira_tests_cases.bxl", "libkomira_tests_cases")
 load(":python_platform_cases.bzl", "python_platform_cases")
 load(":root_marker_cases.bxl", "root_marker_cases")
+load(":runtime_choice_known_cases.bxl", "runtime_choice_known_cases")
 load(":rust_platform_cases.bzl", "rust_platform_cases")
 load(":tasks_cases.bzl", "task_tree_cases")
 load(":rules.bzl", "EXCLUDED", "INERT", "WIDEN")
@@ -827,6 +832,7 @@ def _run(ctx):
     real += docblocks_only_cases(_committed_labels(ctx))
     failures = table + real
     failures += root_marker_cases(ctx)
+    failures += runtime_choice_known_cases(ctx)
     failures += lib_dirs_cases(ctx)
     failures += libkomira_tests_cases(ctx)
     if failures:
