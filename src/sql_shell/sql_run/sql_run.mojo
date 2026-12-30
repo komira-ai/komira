@@ -37,6 +37,8 @@
 # A form takes the `ScanFsOpener` a scan of a remote store reads through;
 # without one it is `LocalOnlyScanFs`. Nothing raises: a refusal is a value.
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from csv.csv_write_dialect import CsvWriteDialect
 from fs.scan_fs import ScanFsOpener
 from iceberg_catalog import IcebergCatalog
@@ -150,11 +152,17 @@ def register_iceberg_table[
 
     Raises:
         Error from the catalog when it does not know the table;
+        `NestedRuntimeError` when the calling thread drives a runtime (the
+        call builds the synchronous runtime the catalog's requests run on);
         `ICEBERG_PATH_UNSUPPORTED` when the metadata location is not local; an
         `iceberg_scan` error naming what in the metadata cannot be read.
         Nothing is registered then.
     """
-    var resolved = catalog.load_table(namespace, table)
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var resolved = catalog.load_table[BlockingRuntime[NoopSink]](
+        reactor, namespace, table
+    )
     var pinned = resolve_iceberg_table(
         resolved.metadata_location, allow_moved_paths, None
     )
