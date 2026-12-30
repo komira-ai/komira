@@ -18,10 +18,6 @@
 # Higher-level surfaces: HttpClient, request_writer, response_parser,
 # state_machine, Service/Layer.
 #
-# Pools: PoolKey and PoolSizingKnobs; SharedPool (shared_pool.mojo), the
-# h1 pool of a client on a work-stealing runtime, which any thread or task
-# shares through its own handle, and its PoolHostLimitError.
-#
 # Ranged answers: ContentRange, parse_content_range and check_partial read a
 # 206's Content-Range and hold it against the range asked for.
 #
@@ -88,7 +84,6 @@ from .session_cache import (
     DEFAULT_MAX_SESSION_CACHE_ENTRIES,
     SessionCache,
 )
-from .shared_pool import PoolHostLimitError, SharedPool
 from .tls_connector import TlsClientStream, TlsConnector
 from .client_tls import ClientIdentity, ClientTlsConnector, TlsTrust
 from .judged_address import JudgedAddressConnector

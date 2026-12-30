@@ -28,7 +28,6 @@ mojo_library(
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
     deps = [
         "//src/async_rt:async_rt",
-        "//src/atomic_alias:atomic_alias",
         "//src/clock:clock",
         "//src/containers:containers",
         "//src/crypto:crypto",
@@ -36,7 +35,6 @@ mojo_library(
         "//src/http_core:http_core",
         "//src/libc:libc",
         "//src/net:net",
-        "//src/sync:sync",
         "//tools/build/mojo/runtime_paths:runtime_paths",
     ],
     test_srcs = [

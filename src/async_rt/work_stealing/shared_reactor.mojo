@@ -130,7 +130,6 @@ from async_rt.reactor.kqueue_subsystem import (
 )
 from async_rt.reactor.reactor import OP_ID_ALLOC_BASE
 from async_rt.reactor.socket_io import (
-    try_io_accept,
     try_io_read,
     try_io_write,
 )
@@ -168,9 +167,9 @@ comptime IO_ERROR: UInt8 = 3
 
 
 struct IoAttempt(Copyable, ImplicitlyCopyable, Movable):
-    """What one `try_read`, `try_write` or `try_accept` did. An attempt that
-    would block keeps the readiness tick read before the call, for
-    `park_read` or `park_write`."""
+    """What one `try_read` or `try_write` did. An attempt that would block
+    keeps the readiness tick read before the call, for `park_read` or
+    `park_write`."""
 
     var _kind: UInt8
     var _value: Int64
@@ -192,11 +191,6 @@ struct IoAttempt(Copyable, ImplicitlyCopyable, Movable):
     def errno(self) -> Int32:
         """The call's errno, when the kind is IO_ERROR; else 0."""
         return Int32(self._value) if self._kind == IO_ERROR else Int32(0)
-
-    def accepted_fd(self) -> Int32:
-        """The new descriptor of a `try_accept` whose kind is IO_READY; else
-        -1. The caller owns it."""
-        return Int32(self._value) if self._kind == IO_READY else Int32(-1)
 
 
 struct RegistrationLimitError(Copyable, Movable, Writable):
@@ -856,16 +850,6 @@ struct Registration(Movable):
             return IoAttempt(IO_YIELD, Int64(0), UInt16(0))
         var tick = self._tick()
         var r = try_io_write(self._fd, buf)
-        return self._attempt(io, r.is_would_block(), r.is_error(), r.value(), tick)
-
-    def try_accept(mut self, mut io: StepIo) -> IoAttempt:
-        """Accept a connection on this listening socket without blocking: as
-        `try_read`, with the new descriptor, non-blocking, for the caller to
-        own (`accepted_fd`), and `park_read` for the next connection."""
-        if not io._may_proceed():
-            return IoAttempt(IO_YIELD, Int64(0), UInt16(0))
-        var tick = self._tick()
-        var r = try_io_accept(self._fd)
         return self._attempt(io, r.is_would_block(), r.is_error(), r.value(), tick)
 
     def park_read(mut self, mut io: StepIo, attempt: IoAttempt) -> Bool:

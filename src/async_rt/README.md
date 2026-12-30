@@ -841,10 +841,8 @@ reads the edge and wakes the task, and any worker may run its next step. A
 park that finds an edge came since the read refuses, and the step reads
 again. Each read that finds data spends one unit of the step's budget
 (`COOP_BUDGET`, 128); once it is spent, a read reports `IO_YIELD` and the
-step yields. A listening socket's registration accepts the same way:
-`try_accept` gives the new descriptor (`accepted_fd`), non-blocking, and on
-EAGAIN the task parks with `park_read`. A cancel ends a parked task; a full
-table refuses a registration by name:
+step yields. A cancel ends a parked task; a full table refuses a
+registration by name:
 
 ```mojo module
 from std.testing import assert_equal
@@ -1237,12 +1235,7 @@ outcome on the `TaskJoin` that `spawn_with_task_join` gives; it receives from
 a `task_channel` (an mpsc channel) with `try_recv` and `park`, as a socket
 read does; `TaskNotify` has tokio's `Notify` semantics; `TaskMutex` hands its
 lock to the waits in the order they came. The notify and the mutex queue at
-most `max_waiters` waits, a size fixed when they are made; past it
-`TaskNotify.notified()` and `TaskMutex.lock()` raise with
-`WaiterLimitError`'s message, `work-stealing runtime: waiter limit reached
-(max_waiters=N)`. A channel closes only on `close()`: a `TaskReceiver` whose
-senders are all dropped without one stays parked, so a program closes it
-from one sender when it sends its last value:
+most `max_waiters` waits, a size fixed when they are made:
 
 ```mojo module
 from std.testing import assert_equal

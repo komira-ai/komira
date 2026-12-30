@@ -61,11 +61,12 @@
 # wake never fails"). The registrations, timers and completion entries (of
 # the blocking pool and of the waits) in use are at most `max_registrations`
 # together: past it `register`, making a `Timer`, `spawn_blocking`, or
-# making a wait raises with `RegistrationLimitError`'s message. The blocking
-# queue holds at most `blocking_queue` jobs: past it `spawn_blocking` raises
-# with `BlockingQueueFullError`'s message. The workers, the rings, the task
+# making a wait raises with `RegistrationLimitError`'s message. The blocking queue holds at most
+# `blocking_queue` jobs: past it `spawn_blocking` raises with
+# `BlockingQueueFullError`'s message. The workers, the rings, the task
 # slots, the registration table, the pool's threads and queue, and the
-# counters are made once, at start, and never grow.
+# counters are made once, at start, and never
+# grow.
 #
 # Shutdown (`signal_shutdown_all`, or dropping the runtime): every pool
 # thread stops after the job it runs and is joined, and the jobs still
@@ -315,9 +316,7 @@ def _queue_woken[T: StealableTask](
     return queued
 
 
-def _claim_task_slot[
-    T: StealableTask
-](mut shared: ArcPointer[_Shared[T]]) -> Bool:
+def _claim_task_slot[T: StealableTask](mut shared: ArcPointer[_Shared[T]]) -> Bool:
     """Count one more task alive if fewer than `max_tasks` are; else count
     the refusal. True when the slot was taken."""
     var limit = Int64(shared[].max_tasks)

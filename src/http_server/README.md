@@ -8,17 +8,6 @@ HTTP/2 and TLS. The pieces:
   connections, handing each parsed `HttpRequest` to a dispatcher (the
   `RequestDispatcher` trait, or one of its context-carrying, suspendable or
   type-erased variants) and writing its `HttpResponse`.
-- `HttpTask` (`task_server.mojo`): HTTP/1.1 on `WorkStealingRuntime`'s
-  shared reactor, one task per connection, beside `HttpServer`.
-  `HttpTask.acceptor(listener)` parks until clients connect and finishes
-  with its `TaskListener` and up to `ACCEPT_BATCH_MAX` accepted sockets;
-  the program spawns `HttpTask.connection(fd, reactor, dispatcher, config)`
-  for each and the next acceptor. A connection parks on its socket's reads
-  and writes, so it may resume on any worker. It answers keep-alive and
-  pipelined requests in order with a `TaskDispatcher`, and `100-continue`.
-  It refuses with the parser's status and closes (400, 413, 431, ...), and
-  with 501 for a chunked body and 500 when the dispatcher raises. It has no
-  TLS, HTTP/2, streamed bodies, middleware or time limits.
 - Streamed request bodies (`dispatch_streamed.mojo`): a
   `StreamedRequestDispatcher` is called with the request head as soon as it
   is parsed, and pulls the body through a `RequestBodyReader`
@@ -107,92 +96,6 @@ opens the `FileBody` it answers with) or compress responses, and it serves
 TLS on TCP only.
 
 ## Examples
-
-A server on the work-stealing runtime: an acceptor task, then one task for
-the connection it accepted, answered by a `TaskDispatcher`:
-
-```mojo module
-from std.testing import assert_equal
-from async_rt.reactor.socket_io import try_io_connect, try_io_read, try_io_write
-from async_rt.reactor.socket_setup import (
-    inet_loopback_be,
-    sockaddr_in_bytes,
-    socket_tcp_nonblocking,
-)
-from async_rt.runtime.wake_primitives import cpu_pause
-from async_rt.work_stealing.runtime import WorkStealingConfig, WorkStealingRuntime
-from http_core.codec.types import HttpRequest, HttpResponse
-from http_server.server_config import HttpServerConfig
-from http_server.task_server import HttpTask, TaskDispatcher, TaskListener
-from libc.owned_fd import OwnedFd
-
-
-struct Hello(TaskDispatcher):
-    def __init__(out self):
-        pass
-
-    def dispatch(mut self, var req: HttpRequest) raises -> HttpResponse:
-        var resp = HttpResponse(Int32(200))
-        var text = "hello " + req.path
-        for i in range(len(text.as_bytes())):
-            resp.body.append(text.as_bytes()[i])
-        return resp^
-
-
-def main() raises:
-    var rt = WorkStealingRuntime[HttpTask[Hello]](
-        WorkStealingConfig(
-            blocking_queue=1, blocking_threads=1, max_registrations=64, max_tasks=64
-        )
-    )
-    var reactor = rt.reactor()
-    var listener = TaskListener.bind(reactor, inet_loopback_be(), UInt16(0), Int32(16))
-    var port = listener.local_port()
-    var acceptor = rt.spawn(HttpTask[Hello].acceptor(listener^))
-
-    # A client connects and sends one request.
-    var client = OwnedFd(socket_tcp_nonblocking())
-    var addr = sockaddr_in_bytes(inet_loopback_be(), port)
-    _ = try_io_connect(client.raw(), Span[UInt8](addr))
-
-    # The program spawns a connection task for each socket the acceptor took
-    # (a server would also spawn the next acceptor with `take_listener()`).
-    var accepted = acceptor^.join().take_value()
-    var fds = accepted.take_accepted()
-    var conns = List[OwnedFd]()
-    while len(fds) > 0:
-        conns.append(fds.pop())
-    var conn = rt.spawn(
-        HttpTask[Hello].connection(
-            conns.pop(), reactor, Hello(), HttpServerConfig.default_ephemeral()
-        )
-    )
-
-    var request = "GET /world HTTP/1.1\r\nhost: example\r\nconnection: close\r\n\r\n"
-    var sent = 0
-    while sent < len(request.as_bytes()):
-        var w = try_io_write(client.raw(), request.as_bytes()[sent:])
-        if w.is_ready():
-            sent += Int(w.value())
-        else:
-            cpu_pause()  # the connect has not finished yet
-    var answer = String()
-    var buf = List[UInt8](length=512, fill=UInt8(0))
-    while True:
-        var r = try_io_read(client.raw(), Span(buf))
-        if r.is_would_block():
-            cpu_pause()
-            continue
-        if not r.is_ready() or r.value() == 0:
-            break  # the task closed the connection after its answer
-        for i in range(Int(r.value())):
-            answer += chr(Int(buf[i]))
-    assert_equal(
-        answer,
-        "HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length: 12\r\n\r\nhello /world",
-    )
-    assert_equal(conn^.join().take_value().requests(), 1)
-```
 
 Routing, with path parameters, a wildcard, and the 404 / 405 distinction:
 
