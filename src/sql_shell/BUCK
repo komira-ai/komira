@@ -47,7 +47,7 @@ load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 # - test_input: lines of a pipe read through the latch: a SIGINT while
 #   waiting, a last line with no LF, the end of the input.
 # - test_interrupt: the SIGINT latch's count and its marks, and a run
-#   cancelled through komira_plan_stream_run against the stand-in of ABI 1.12.
+#   cancelled through komira_plan_stream_run against the stand-in of ABI 2.0.
 # - test_library: the checks before libkomira is used and every way a
 #   refusal of the plan door is read, against komira's stand-in libraries.
 # - test_output: the table, CSV and Arrow output of answers built in process.
@@ -1842,20 +1842,23 @@ _E2E_RUN_SQL_CAPABILITIES = [
 # test file's header says what it holds; the data blocks above are theirs.
 # Why each stays here and not in `sql_linked_tests`, in sdk_exec's README
 # ("Which tests need the engine", the table of the SQL tests):
+#   test_run_sql_avro              a refusal of the Avro decoder is asked with
+#                                  `SqlDoor.refusal`, which the engine's own
+#                                  messages cannot say
 #   test_run_sql_codec_refused     plans plan_wire refuses: the cases left by
 #                                  make_date, no_from, set_ops and subquery
 #   test_run_sql_copy_csv_options  a plan's write target carries no CSV options
 #   test_run_sql_copy_failures     a TIME column, a full disk: the cases left
 #                                  by copy_parquet and copy_text
+#   test_run_sql_dayname           its SELECTs have no FROM, which the plan
+#                                  door of libkomira does not run
 #   test_run_sql_engine_internals  the lowered plan, Iceberg registration, a
-#                                  table registered on sdk_exec's own context
-#                                  (through its own SQL door), a spill
-#                                  directory: the cases left by cte, iceberg,
-#                                  multifile, partition_topn and spill
+#                                  table registered on the SQL catalog, a
+#                                  spill directory: the cases left by cte,
+#                                  iceberg, multifile, partition_topn and
+#                                  spill
 #   test_run_sql_gcs_azure         fake object stores
-#   test_run_sql_q6                footer cache counts of sdk_exec's own
-#                                  context (through its own SQL door), an
-#                                  engine module
+#   test_run_sql_q6                an engine module
 #   test_run_sql_s3                a fake object store
 #   test_run_sql_timers_off        the timers of its own binary
 # The welded test of the run_sql door of the corpus
@@ -1902,9 +1905,11 @@ mojo_library(
         "//tools/build/mojo/runtime_paths:runtime_paths",
     ]}.keys()),
     test_srcs = [
+        "tests/test_run_sql_avro.mojo",
         "tests/test_run_sql_codec_refused.mojo",
         "tests/test_run_sql_copy_csv_options.mojo",
         "tests/test_run_sql_copy_failures.mojo",
+        "tests/test_run_sql_dayname.mojo",
         "tests/test_run_sql_engine_internals.mojo",
         "tests/test_run_sql_gcs_azure.mojo",
         "tests/test_run_sql_q6.mojo",
@@ -1933,11 +1938,14 @@ _SQL_RUN_DEPS = sorted({d: None for d in _DEPS + _E2E_ENGINE_DEPS if d not in [
 
 #
 # The welded tests (each file's header says what each test proves):
-# - test_sql_run: every step of `run_sql` and its refusals, the COPY writes,
-#   a control, the registrations and the count of statements parsed.
+# - test_register_iceberg_on_a_runtime_thread: the Iceberg registration on a
+#   thread that drives a runtime, refused by name.
+# - test_sql_run: every step of `run_sql` and its refusals (with the position
+#   a parse refusal stopped at), the COPY writes, a control, the registrations
+#   and the count of statements parsed.
 # - test_sql_run_beside_run_plan: the plan door's answers and writes beside
-#   those of the same SQL, the count of statements each parses, and the
-#   scalar_fn cases whose plan cannot travel to libkomira.
+#   those of the same SQL, the count of statements the SQL door parses, and
+#   the scalar_fn cases whose plan cannot travel to libkomira.
 # - test_sql_run_control: a statement refused at `bind` under a control, and
 #   `run_sql_with` under one.
 # - test_sql_run_scan_kind: a FROM-less query beside a scan of a kind the
@@ -1961,6 +1969,7 @@ mojo_library(
     },
     test_deps = ["//src/tests/conformance/komira_sql_conformance:komira_sql_conformance"],
     test_srcs = [
+        "sql_run/tests/test_register_iceberg_on_a_runtime_thread.mojo",
         "sql_run/tests/test_sql_run.mojo",
         "sql_run/tests/test_sql_run_beside_run_plan.mojo",
         "sql_run/tests/test_sql_run_control.mojo",

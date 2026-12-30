@@ -561,6 +561,30 @@ def test_rpad_refuses_an_int64_max_count_by_name() raises:
     _pad_refusal(STRFNN_RPAD, String("rpad"))
 
 
+def test_repeat_refuses_a_count_over_the_row_ceiling_by_name() raises:
+    """`repeat('ab', 2147483647)` raises the named ceiling refusal, naming
+    the bytes it would produce, instead of allocating; the message is
+    asserted in full."""
+    var args = List[Expr]()
+    args.append(_lit(String("ab")))
+    args.append(_int(2147483647))
+    var batch = _batch()
+    var raised = False
+    var msg = String("")
+    try:
+        var _c = _eval_column_expr(_node(STRFNN_REPEAT, args^), batch)
+    except e:
+        raised = True
+        msg = String(e)
+    assert_true(raised, "repeat with a count over the ceiling must RAISE")
+    assert_equal(
+        msg,
+        "PipelineCompiler: repeat() would produce 4294967294 bytes for one"
+        " row, over the 67108864-byte per-row ceiling"
+        " (STRING_FN_N_REPEAT_MAX_BYTES)",
+    )
+
+
 def _pad_raises(
     s: String, count: Int, pad: String, left: Bool, cap: Int
 ) -> Bool:
