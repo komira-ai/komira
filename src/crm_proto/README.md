@@ -82,8 +82,9 @@ A field at its default is not written, so an active deal (`status` 0) has no
 ## Build files
 
 This package is built with buildrules' `mojo_package` and packaged for mopm as `crm_proto`, version 0.1.0
-(`mopm.toml`). Its library is the generator's output, committed at `generated/crm_proto/` and
-compiled as the module `crm_proto` (`[targets] lib` of `mopm.toml`); its tests are `tests/`. It depends on 2 sibling packages, `proto_codec`, `wkt` (each `{ path = "../<name>", version = "0.1" }`), so the `.conda` of this package records `mojo-komira-ai.<name> >=0.1,<0.2` for each as its dependencies
+(`mopm.toml`). Its library is the generator's output, which the build writes (`[generated.crm_proto]` of `mopm.toml`, with `out`
+the whole `[targets] lib` directory `generated/crm_proto/`; nothing generated is committed), compiled as the module
+`crm_proto`; its tests are `tests/`. It depends on 2 sibling packages, `proto_codec`, `wkt` (each `{ path = "../<name>", version = "0.1" }`), so the `.conda` of this package records `mojo-komira-ai.<name> >=0.1,<0.2` for each as its dependencies
 and holds none of their files. The files that are not sources:
 
 | file | what |
@@ -93,13 +94,12 @@ and holds none of their files. The files that are not sources:
 | `mopm-toolchain.toml` | the exact mopm and Mojo versions the build uses (written by hand) |
 | `buildrules.mojo.lock.bzl`, `buildrules.mojo.bzl` | written by `buildrules mojo sync` from the files above and from the manifests of the siblings; `buildrules mojo check` fails when they are stale |
 
-The `.proto` files are the inputs of the generator. `komira_crm_proto_generated_gen` writes the Mojo for them,
-`komira_crm_proto_generated_fresh` compares it with the committed directory and fails when they differ, and
-`:lib` is built only after that check has passed. Regenerate with
-`./buck2 run komira//tools/build/gen:regen -- komira//src/crm_proto:komira_crm_proto_generated`.
-`mojo_package` does not run that check itself, so the gate is a target beside it (`BUCK`).
+The `.proto` files are the inputs of the generator. `komira_crm_proto_generated_gen` writes the Mojo for them, and
+`mojo_package` gives that output to `:lib` as the generate unit `generate:komira-ai/crm_proto/crm_proto`
+(`generated` in `BUCK`). The lock file holds the sha256 of each input and the key of that unit, and
+`buildrules mojo check` fails when they are stale.
 
-After any change to a `.proto` file, a test, or a manifest of this package or of a sibling, regenerate, run
+After any change to a `.proto` file, a test, or a manifest of this package or of a sibling, run
 `buildrules mojo sync` with the packages staged, commit what it writes, and build `komira//src/crm_proto:lib`
 on the farm.
 
