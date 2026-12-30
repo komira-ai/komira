@@ -5,7 +5,7 @@ MOPM = {"version": "0.0.138", "origin": "builtin", "workspace_root": True}
 MOJO = "1.1.0"
 CLOSURE_SHA256 = "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6"
 MANIFEST_SHA256 = {
-    "../arrow/mopm.toml": "da3a6155d1664287591e6f39f5c18e76d0452cb5856113a6d37db00d29a7ec13",
+    "../arrow/mopm.toml": "5a237d8b7e4215d2e27cffa8842be334eadb836a2212be8ff4c0b9ff213df8ef",
     "../async_api/mopm.toml": "81b098a8ceff67663a7b1740f2796502cfaea9884d2c04a8bb157ab6ec1c345d",
     "../async_rt/mopm.toml": "d0345b1efb063c75f92af34faa3053203736d81df45cf60dacdb8e7bdb9e964e",
     "../atomic_alias/mopm.toml": "397daeb6e28dc079575eeb7efc7155ab0afc5eecf3a9c888e95201b1fe5e3f7c",
