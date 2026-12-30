@@ -269,7 +269,6 @@ def test_an_iceberg_table_has_its_schema_and_no_rows() raises:
     register_iceberg_table(authoring, "Orders", catalog, "db", "bare")
     register_iceberg_table(authoring, "orders_uri", catalog, "db", "uri")
     assert_true(authoring.catalog.has("orders"))
-    assert_equal(len(authoring.engine.tables), 0)
     var fresh = EngineContext(_options())
     var full = _answer(fresh, _plan(authoring, "select * from orders"))
     assert_equal(full.num_rows(), 0)

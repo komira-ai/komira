@@ -129,8 +129,12 @@ EXPORT void *komira_ctx_new_with_options(int64_t workers, int64_t budget) {
 }
 #endif
 static char last_error[4096] = FAKE_LAST_ERROR;
+// The scripted refusal's code and step: read by komira_last_error_code and
+// set by the scripted komira_parquet_schema, so a build with neither has none.
+#if !defined(FAKE_OMIT_LAST_ERROR_CODE) || defined(FAKE_SCRIPTED)
 static char err_code[256];
 static int32_t err_step;
+#endif
 #ifndef FAKE_OMIT_LAST_ERROR_CODE
 EXPORT int32_t komira_last_error_code(void *ctx, uint8_t *b, uint64_t cap, uint64_t *n) {
   (void)ctx;
