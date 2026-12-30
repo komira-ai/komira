@@ -14,7 +14,8 @@ _CASES = [
     ("a new library with no line in BUILT is refused, so no check over every library misses it", "komira//src/new:new", False, False, False, True),
     ("a committed directory of a library in neither list is refused", "komira//src/new:new", True, False, False, True),
     ("a library in both lists is refused", "komira//src/both:both", True, False, True, True),
-    ("a library of a mopm package with a line in BUILT is refused", "komira//src/pkg_built:lib", True, True, True, True),
+    ("a library of a mopm package with a line in BUILT commits nothing and is built from the generator", "komira//src/pkg_built:lib", False, True, False, False),
+    ("a committed directory of a mopm package's library with a line in BUILT is refused", "komira//src/pkg_built:lib", True, True, False, True),
     ("a library outside src/ that commits nothing needs no line", "komira//tools/x:x", False, False, False, False),
     ("a listed library is built from its directory", "komira//src/listed:listed", True, False, True, False),
     ("a listed library whose directory is gone is not silently built from the generator", "komira//src/listed:listed", False, False, True, False),
@@ -37,12 +38,13 @@ def library_form_cases():
     if left:
         fail("COMMITTED (tools/build/gen/transition.bzl) names libraries of src/, which are built from their generator's output: delete each one's generated directory and move its line to tools/build/gen/built.bzl: {}".format(", ".join(left)))
 
-    # Each library of BUILT commits nothing, and a directory of it is refused.
+    # Each library of BUILT commits nothing, and a directory of it is refused, in a mopm package too.
     for l in BUILT:
-        if library_form(l, False, False) != (False, None):
-            fail("library_form: {} must be built from its generator's output: delete its line from tools/build/gen/transition.bzl".format(l))
-        if not library_form(l, True, False)[1]:
-            fail("library_form: a committed generated directory of {} must be refused".format(l))
+        for mopm_package in [False, True]:
+            if library_form(l, False, mopm_package) != (False, None):
+                fail("library_form: {} must be built from its generator's output: delete its line from tools/build/gen/transition.bzl".format(l))
+            if not library_form(l, True, mopm_package)[1]:
+                fail("library_form: a committed generated directory of {} must be refused".format(l))
 
     if BUILT != sorted({l: None for l in BUILT}.keys()):
         fail("BUILT (tools/build/gen/built.bzl) is not sorted, or lists a library twice")
