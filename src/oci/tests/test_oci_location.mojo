@@ -14,6 +14,8 @@
 
 from std.os import getenv
 from std.testing import assert_equal, assert_true
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 
 from http_core.codec.types import (
     HTTP_METHOD_GET,
@@ -52,6 +54,9 @@ from oci.oci_push import (
     PushResult,
     push_outcome_name,
 )
+
+# The runtime the test passes to every registry call: the program's own.
+comptime _RT = BlockingRuntime[NoopSink]
 
 comptime _HOST: String = "us-central1-docker.pkg.dev"
 comptime _REPO: String = "acme-prod/kci-images/orders_image"
@@ -172,12 +177,13 @@ def _seeded_copy_registry(mode: Int, name: String) raises -> FakeOciRegistry:
 
 
 def test_copier_follows_absolute_same_host_location() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("loc_copy_abs"))
     var reg = _seeded_copy_registry(LOCATION_ABSOLUTE_SAME_HOST, String("loc_copy_abs"))
     var copier = OciCopier[FakeOciRegistry](reg^, String("tok"), String("tok"))
     var src = _HOST + String("/src/app@") + layout.manifest_digest
     var dst = _HOST + String("/dst/app@") + layout.manifest_digest
-    var got = copier.copy_by_digest(src, dst)
+    var got = copier.copy_by_digest[_RT](src, dst, rt.reactor())
     assert_equal(got, layout.manifest_digest)
     assert_true(copier.transport().has_manifest(String("dst/app"), layout.manifest_digest), "copied")
     assert_equal(copier.transport().blob_count(String("dst/app")), 3)
@@ -185,14 +191,16 @@ def test_copier_follows_absolute_same_host_location() raises:
 
 
 def test_copier_refuses_cross_host_and_plaintext_locations() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("loc_copy_x"))
     var reg = _seeded_copy_registry(LOCATION_ABSOLUTE_OTHER_HOST, String("loc_copy_x"))
     var copier = OciCopier[FakeOciRegistry](reg^, String("tok"), String("tok"))
     var raised = False
     try:
-        var _d = copier.copy_by_digest(
+        var _d = copier.copy_by_digest[_RT](
             _HOST + String("/src/app@") + layout.manifest_digest,
             _HOST + String("/dst/app@") + layout.manifest_digest,
+            rt.reactor(),
         )
     except e:
         raised = True
@@ -205,9 +213,10 @@ def test_copier_refuses_cross_host_and_plaintext_locations() raises:
     var copier2 = OciCopier[FakeOciRegistry](reg2^, String("tok"), String("tok"))
     var raised2 = False
     try:
-        var _d2 = copier2.copy_by_digest(
+        var _d2 = copier2.copy_by_digest[_RT](
             _HOST + String("/src/app@") + layout.manifest_digest,
             _HOST + String("/dst/app@") + layout.manifest_digest,
+            rt.reactor(),
         )
     except e:
         raised2 = True
@@ -241,6 +250,7 @@ def _scripted(status: Int) -> OciResponse:
 def test_pusher_over_scripted_transport_refuses_cross_host_without_sending() raises:
     """The same refusal over the SCRIPTED double, which records the exact
     conversation: the call after the session POST must not exist."""
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("loc_scripted"))
     var t = ScriptedOciTransport()
     t.queue(_scripted(404))  # HEAD tag: absent
@@ -254,7 +264,7 @@ def test_pusher_over_scripted_transport_refuses_cross_host_without_sending() rai
     var pusher = LayoutPusher[ScriptedOciTransport](
         t^, OciAuth.bearer(String("tok-123")), False, 0
     )
-    var r = pusher.push(layout, _HOST, _REPO, _TAG)
+    var r = pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r, PUSH_FAILED)
     ref seen = pusher.transport()
     assert_equal(seen.call_count(), 4)

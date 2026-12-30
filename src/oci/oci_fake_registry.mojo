@@ -37,6 +37,8 @@
 # Everything is owned Strings / Lists. No pointer, no wildcard origin.
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from http_core.codec.types import (
     HTTP_METHOD_GET,
     HTTP_METHOD_HEAD,
@@ -285,7 +287,13 @@ struct FakeOciRegistry(OciTransport, Movable, Deinitable):
     # =========================================================================
     # the registry
     # =========================================================================
-    def send(mut self, var request: OciRequest) raises -> OciResponse:
+    def send[
+        RT: Runtime
+    ](
+        mut self, var request: OciRequest, mut reactor: Reactor[RT.Sink]
+    ) raises -> OciResponse:
+        """Answer `request` from the registry's state. In process: `reactor`
+        is not used."""
         self._call_method.append(request.method)
         self._call_host.append(request.registry.copy())
         self._call_path.append(request.path.copy())
@@ -366,10 +374,15 @@ struct FakeOciRegistry(OciTransport, Movable, Deinitable):
             return _plain(405)
         return _plain(404)
 
-    def fetch_into(
-        mut self, var request: OciRequest, mut receiver: OciBlobReceiver
+    def fetch_into[
+        RT: Runtime
+    ](
+        mut self,
+        var request: OciRequest,
+        mut receiver: OciBlobReceiver,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> OciResponse:
-        var response = self.send(request^)
+        var response = self.send[RT](request^, reactor)
         _deliver_in_pieces(response, receiver, self.piece_bytes)
         return response^
 

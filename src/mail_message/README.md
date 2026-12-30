@@ -17,24 +17,26 @@ non-ASCII text, base64 for attachments, 7bit for a `message/*` attachment).
 It keeps no clock and draws no random numbers: the caller gives the time and
 a unique message id.
 
-```mojo
+```mojo module
 from mail_address import AddrSpec
 from mail_message import MessageBuilder
 from std.testing import assert_equal, assert_true
 
-var b = MessageBuilder()
-b.set_from("Acme", AddrSpec("no-reply", "acme.example"))
-b.add_to(String("Zo") + chr(0xEB), AddrSpec("zoe", "example.com"))
-b.set_subject("Your sign-in code")
-b.set_date(1790000000)  # Mon, 21 Sep 2026 14:13:20 +0000
-b.set_message_id("k3f9.1", "acme.example")
-b.set_text("Your code is 123456.\n")
-b.set_html("<p>Your code is <b>123456</b>.</p>\n")
-var message = b.build()  # List[UInt8], ready for SMTP DATA
-var text = String(StringSlice(from_utf8=Span(message)))
-assert_true(text.startswith("Date: Mon, 21 Sep 2026 14:13:20 +0000\r\n"))
-assert_true(text.find("To: =?UTF-8?Q?Zo=C3=AB?= <zoe@example.com>\r\n") > 0)
-assert_true(text.find('Content-Type: multipart/alternative; boundary="=_komira_0"') > 0)
+
+def main() raises:
+    var b = MessageBuilder()
+    b.set_from("Acme", AddrSpec("no-reply", "acme.example"))
+    b.add_to(String("Zo") + chr(0xEB), AddrSpec("zoe", "example.com"))
+    b.set_subject("Your sign-in code")
+    b.set_date(1790000000)  # Mon, 21 Sep 2026 14:13:20 +0000
+    b.set_message_id("k3f9.1", "acme.example")
+    b.set_text("Your code is 123456.\n")
+    b.set_html("<p>Your code is <b>123456</b>.</p>\n")
+    var message = b.build()  # List[UInt8], ready for SMTP DATA
+    var text = String(StringSlice(from_utf8=Span(message)))
+    assert_true(text.startswith("Date: Mon, 21 Sep 2026 14:13:20 +0000\r\n"))
+    assert_true(text.find("To: =?UTF-8?Q?Zo=C3=AB?= <zoe@example.com>\r\n") > 0)
+    assert_true(text.find('Content-Type: multipart/alternative; boundary="=_komira_0"') > 0)
 ```
 
 ## Parse a message
@@ -43,22 +45,24 @@ Bodies stay bytes: `decoded_body` undoes the transfer encoding and converts
 no charset. `text_part`, `html_part` and `attachments` are views over the
 parts.
 
-```mojo
+```mojo module
 from mail_message import parse_message
 from std.testing import assert_equal
 
-var raw = String(
-    "From: =?ISO-8859-1?Q?Andr=E9?= <andre@example.com>\r\n"
-    + "Subject: =?UTF-8?Q?Caf=C3=A9?= menu\r\n"
-    + "Content-Type: text/plain; charset=utf-8\r\n"
-    + "Content-Transfer-Encoding: quoted-printable\r\n"
-    + "\r\n"
-    + "Espresso: 2 =E2=82=AC\r\n"
-)
-var m = parse_message(raw.as_bytes())
-assert_equal(m.subject().value(), String("Caf") + chr(0xE9) + " menu")
-var body = m.decoded_body(m.text_part().value())
-assert_equal(String(StringSlice(from_utf8=Span(body))), String("Espresso: 2 ") + chr(0x20AC) + "\r\n")
+
+def main() raises:
+    var raw = String(
+        "From: =?ISO-8859-1?Q?Andr=E9?= <andre@example.com>\r\n"
+        + "Subject: =?UTF-8?Q?Caf=C3=A9?= menu\r\n"
+        + "Content-Type: text/plain; charset=utf-8\r\n"
+        + "Content-Transfer-Encoding: quoted-printable\r\n"
+        + "\r\n"
+        + "Espresso: 2 =E2=82=AC\r\n"
+    )
+    var m = parse_message(raw.as_bytes())
+    assert_equal(m.subject().value(), String("Caf") + chr(0xE9) + " menu")
+    var body = m.decoded_body(m.text_part().value())
+    assert_equal(String(StringSlice(from_utf8=Span(body))), String("Espresso: 2 ") + chr(0x20AC) + "\r\n")
 ```
 
 ## What is refused
@@ -74,19 +78,21 @@ delimiter line, and a message nested deeper than `MAX_DEPTH` (8) multiparts
 or holding more than `MAX_PARTS` (128) parts (both can be lowered per call).
 Errors name their kind and hold no input byte.
 
-```mojo
+```mojo module
 from mail_address import AddrSpec
 from mail_message import MessageBuilder, error_kind
 from std.testing import assert_equal
 
-var b = MessageBuilder()
-var msg = String("")
-try:
-    b.set_subject("Hi\r\nBcc: victim@example.com")
-except e:
-    msg = String(e)
-    assert_equal(error_kind(e), "ForbiddenByte")
-assert_equal(msg, "mail_message.ForbiddenByte: MessageBuilder.set_subject: CR, LF or NUL")
+
+def main() raises:
+    var b = MessageBuilder()
+    var msg = String("")
+    try:
+        b.set_subject("Hi\r\nBcc: victim@example.com")
+    except e:
+        msg = String(e)
+        assert_equal(error_kind(e), "ForbiddenByte")
+    assert_equal(msg, "mail_message.ForbiddenByte: MessageBuilder.set_subject: CR, LF or NUL")
 ```
 
 ## Limits
