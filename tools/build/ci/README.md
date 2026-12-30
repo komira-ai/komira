@@ -28,6 +28,7 @@ spell the `--` and the option that take the lines that follow.
 | a `BUCK` file, or a file that was deleted | every target of the package, and the dependents |
 | a `.bzl` file | every target of every package whose `BUCK` file loads it, and the dependents |
 | a file under `tools/build/`, `prelude/`, `third_party/`, the pinned buck2, `.buckconfig` | `komira//ci:pr`: the whole check set (`rules.bzl` `WIDEN`) |
+| Markdown under `tools/build/` or `third_party/`, or the data list of one check under `tools/build/` (`rules.bzl` `MAPPED`) | as any other file: its owners (the package's `:doc_tree`, the check that reads it) and everything that depends on them; a file beside it that `WIDEN` names still widens (`mapped_cases.bxl`) |
 | a file no target owns that no rule names | `komira//ci:pr`: a file the rules cannot map is never dropped |
 | a root marker added or deleted (`ci/roots/`, `ci/test_roots/`) | the root it names while its marker is there, its dependents, and the checks that read the markers: what depends on the targets of `ci/` other than the aggregates (`//:doc_tree` and its checks, `//:release_macos_cases`); `root_markers.bzl` |
 | any other file of the aggregate's package (`ci/BUCK`, a file of the marker trees that names no label) | `komira//ci:pr` |

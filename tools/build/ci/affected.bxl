@@ -40,27 +40,59 @@
 # the script runs the library over its graph with the markers answered that way. Any other
 # file of `ci/` still widens.
 #
+# A file of MAPPED (rules.bzl) under a WIDEN row is mapped through the graph like any other
+# file (`answer_config`). A change with no such file is answered with CONFIG unchanged.
+#
 # The script lives in this cell because the library answers for the cell of the
 # script that is run: `ctx.cell_root()` and the owner query are this cell's.
 
-load("@buildrules//rules/affected:defs.bzl", "affected_answer", "affected_config", "affected_output", "held_config", "make_graph", "without_left_out")
+load("@buildrules//rules/affected:defs.bzl", "affected_answer", "affected_config", "affected_output", "held_config", "make_graph", "pattern_matches", "without_left_out")
 load(":root_markers.bzl", "with_root_markers")
-load(":rules.bzl", "AGGREGATE", "DEFAULT", "EXCLUDED", "HEAVY", "INERT", "UNIVERSE", "WIDEN")
+load(":rules.bzl", "AGGREGATE", "DEFAULT", "EXCLUDED", "HEAVY", "INERT", "MAPPED", "UNIVERSE", "WIDEN")
 
-CONFIG = affected_config(
-    universe = UNIVERSE,
-    aggregate = AGGREGATE,
-    default = DEFAULT,
-    excluded = EXCLUDED,
-    heavy = HEAVY,
-    widen = WIDEN,
-    inert = INERT,
-    held = held_config(
-        file = "coverage_held",
-        message = "a package that reached the target stays held; tools/build/coverage/README.md",
-    ),
-    where = struct(excluded = "rules.bzl EXCLUDED", heavy = "rules.bzl HEAVY"),
-)
+def _config(widen):
+    return affected_config(
+        universe = UNIVERSE,
+        aggregate = AGGREGATE,
+        default = DEFAULT,
+        excluded = EXCLUDED,
+        heavy = HEAVY,
+        widen = widen,
+        inert = INERT,
+        held = held_config(
+            file = "coverage_held",
+            message = "a package that reached the target stays held; tools/build/coverage/README.md",
+        ),
+        where = struct(excluded = "rules.bzl EXCLUDED", heavy = "rules.bzl HEAVY"),
+    )
+
+CONFIG = _config(WIDEN)
+
+def is_mapped(path):
+    """Whether `path` matches every pattern of a MAPPED row (rules.bzl)."""
+    for patterns, _ in MAPPED:
+        if not [p for p in patterns if not pattern_matches(p, path)]:
+            return True
+    return False
+
+def answer_config(changed):
+    """The configuration the changed files are answered with: CONFIG, but a WIDEN row that a
+    MAPPED file of the change matches is replaced, in its place, by one row per other changed
+    file it matches (that file's path, the row's reason). The library takes a widen row as it
+    finds it and has no row that leaves a file out, so this is how a mapped file reaches the
+    graph while every other file under the same row still widens, and the widening names that
+    other file."""
+    mapped = [c for c in changed if is_mapped(c)]
+    if not mapped:
+        return CONFIG
+    rest = sorted({c: True for c in changed if not is_mapped(c)}.keys())
+    widen = []
+    for pattern, reason in WIDEN:
+        if [m for m in mapped if pattern_matches(pattern, m)]:
+            widen += [(c, reason) for c in rest if pattern_matches(pattern, c)]
+        else:
+            widen.append((pattern, reason))
+    return _config(widen)
 
 # The library's `--format` values (its README, "Output"). Its own check, `format_refusal`, is
 # not among the names its defs.bzl exports, so the refusal is written here with its text.
@@ -73,9 +105,11 @@ def selector_graph(g):
     return with_root_markers(g, [CONFIG.aggregate, CONFIG.default])
 
 def selector_answer(changed, g, drop_excluded, held, head, aggregate):
-    """The library's answer for the changed files over `selector_graph(g)`: what `_impl` prints
-    from, and what root_marker_cases.bxl holds over table graphs and the real one."""
-    return affected_answer(CONFIG, [c for c in changed if c], selector_graph(g), drop_excluded, [l for l in held if l], head, aggregate)
+    """The library's answer for the changed files over `selector_graph(g)`, with the
+    configuration `answer_config` gives them: what `_impl` prints from, and what
+    root_marker_cases.bxl and mapped_cases.bxl hold over table graphs and the real one."""
+    changed = [c for c in changed if c]
+    return affected_answer(answer_config(changed), changed, selector_graph(g), drop_excluded, [l for l in held if l], head, aggregate)
 
 def _impl(ctx):
     # The library's `affected_impl` (which takes no graph from its caller), over `selector_answer`:

@@ -113,13 +113,10 @@ def mapped_cases(ctx):
                 out.append("mapped: a change of {} alone must select no library under src/, selected {}".format(path, libraries))
 
     # Markdown alone selects its owners (the package's `:doc_tree`, and a target that reads the
-    # page) and what depends on them, and no library.
+    # page) and what depends on them: a library that reads a package's pages (src/scip_markdown
+    # reads tools/build/mojo's `:doc_tree`) is selected with them.
     for path in _MARKDOWN:
-        labels = affected("a change of {} alone".format(path), [path], owners(path))
-        if labels != None:
-            libraries = [t for t in labels if t.startswith("komira//src/")]
-            if libraries:
-                out.append("mapped: a change of {} alone must select no library under src/, selected {}".format(path, libraries))
+        affected("a change of {} alone".format(path), [path], owners(path))
 
     # Markdown beside a data list: the answer of each, once each.
     md, data = _MARKDOWN[2], _DATA[2][0]

@@ -1,15 +1,16 @@
 //! The commands of docs_readmes (main.zig): their flags, the files they read and write, what they print and their exit status.
 //!
 //!     docs_readmes page --docblocks <program> --docs <docs.toml> --page <README.md> --shim-args <file>
-//!                       --work <dir> --report <file> --out <file> [--allow <line>=<reason>]...
+//!                       --work <dir> --report <file> --out <file> [--allow-file <file>]
 //!         Runs `docblocks run` over one README and compares what it found and did with what the README examples tool finds
 //!         and does (agree.zig). --page is the README's path from the repository root, as docs.toml and the report name it,
 //!         and every path is relative to the working directory, the action's (the repository root of the build). --shim-args
 //!         is the arguments file of the Mojo program (shim.zig), its paths under the action directory token, which this
 //!         replaces by the working directory's absolute path. --work, made when missing, holds `shim/` (this program linked as
 //!         `shim/mojo`, docblocks' --mojo, and `shim/mojo.args`) and `run/` (docblocks' --work) while docblocks runs, and is
-//!         left empty. --report is where docblocks writes its report, which stays. Each --allow waives the disagreements of a
-//!         README line, with a reason (an entry that waives nothing is a disagreement). When the two agree, writes to --out
+//!         left empty. --report is where docblocks writes its report, which stays. --allow-file is the README's waivers, the
+//!         package's docs_readmes_allow.tsv: one `<line>\t<reason>` per line, in README line order, each waiving the
+//!         disagreements of that README line (a waiver of a line where nothing disagrees is a disagreement). When the two agree, writes to --out
 //!         `<README>: <n> blocks, <k> run by both, agree` and a line for each line it waived (exit 0); otherwise prints each
 //!         disagreement on its own line, then what docblocks printed, and writes nothing (exit 1).
 //!     <...>/mojo run -I . <file>
@@ -51,7 +52,7 @@ pub const Host = struct {
 
 const USAGE =
     "usage: docs_readmes page --docblocks PROGRAM --docs FILE --page FILE --shim-args FILE --work DIR --report FILE --out FILE\n" ++
-    "                         [--allow LINE=REASON...]\n" ++
+    "                         [--allow-file FILE]\n" ++
     "       (as the Mojo program of docblocks) NAME run|build ARGS...\n";
 
 fn fmt(alloc: Allocator, comptime f: []const u8, a: anytype) Allocator.Error![]const u8 {
@@ -78,12 +79,12 @@ const PAGE_FLAGS = [_][]const u8{ "docblocks", "docs", "page", "shim-args", "wor
 
 const PageFlags = struct {
     values: [PAGE_FLAGS.len][]const u8,
-    allow: []const agree.Allow,
+    allow_file: ?[]const u8,
 };
 
 fn pageFlags(alloc: Allocator, argv: []const []const u8) Allocator.Error!union(enum) { flags: PageFlags, refused: Outcome } {
     var values: [PAGE_FLAGS.len]?[]const u8 = @splat(null);
-    var allow = std.ArrayList(agree.Allow).empty;
+    var allow_file: ?[]const u8 = null;
     var i: usize = 0;
     while (i < argv.len) : (i += 1) {
         const a = argv[i];
@@ -96,14 +97,9 @@ fn pageFlags(alloc: Allocator, argv: []const []const u8) Allocator.Error!union(e
             break :blk argv[i];
         };
         if (value.len == 0) return .{ .refused = try usage(alloc, try fmt(alloc, "--{s} needs a value", .{name})) };
-        if (std.mem.eql(u8, name, "allow")) {
-            const sep = std.mem.indexOfScalar(u8, value, '=') orelse return .{ .refused = try usage(alloc, try fmt(alloc, "--allow {s} is not LINE=REASON", .{value})) };
-            const line = std.fmt.parseInt(usize, value[0..sep], 10) catch 0;
-            if (line == 0 or value[0] == '+' or sep + 1 == value.len) return .{ .refused = try usage(alloc, try fmt(alloc, "--allow {s} is not LINE=REASON (a line from 1 and a reason)", .{value})) };
-            for (allow.items) |x| {
-                if (x.line == line) return .{ .refused = try usage(alloc, try fmt(alloc, "--allow names line {d} twice", .{line})) };
-            }
-            try allow.append(alloc, .{ .line = line, .reason = value[sep + 1 ..] });
+        if (std.mem.eql(u8, name, "allow-file")) {
+            if (allow_file != null) return .{ .refused = try usage(alloc, "--allow-file given twice") };
+            allow_file = value;
             continue;
         }
         const k = for (PAGE_FLAGS, 0..) |f, j| {
@@ -114,7 +110,38 @@ fn pageFlags(alloc: Allocator, argv: []const []const u8) Allocator.Error!union(e
     }
     var out: [PAGE_FLAGS.len][]const u8 = undefined;
     for (values, PAGE_FLAGS, 0..) |v, f, j| out[j] = v orelse return .{ .refused = try usage(alloc, try fmt(alloc, "--{s} is required", .{f})) };
-    return .{ .flags = .{ .values = out, .allow = try allow.toOwnedSlice(alloc) } };
+    return .{ .flags = .{ .values = out, .allow_file = allow_file } };
+}
+
+/// Why a waiver file is refused: `line` is the file line at fault, 0 for the whole file.
+const Refusal = struct { line: usize, why: []const u8 };
+
+/// The waivers of a waiver file's `text`: one `<line>\t<reason>` per line, the line a README line from 1 in decimal, the
+/// reason everything after the first tab and not empty, the lines in increasing README line order (so one waiver per README
+/// line), each line ending in a newline alone (the last may have none). Refused, with the file line at fault: anything else,
+/// and a file with no waiver.
+fn waivers(alloc: Allocator, text: []const u8) Allocator.Error!union(enum) { allow: []const agree.Allow, refused: Refusal } {
+    if (text.len == 0) return .{ .refused = .{ .line = 0, .why = "holds no waiver: a README with none has no waiver file" } };
+    var out = std.ArrayList(agree.Allow).empty;
+    const body = if (text[text.len - 1] == '\n') text[0 .. text.len - 1] else text;
+    var it = std.mem.splitScalar(u8, body, '\n');
+    var k: usize = 0;
+    while (it.next()) |row| {
+        k += 1;
+        if (row.len == 0) return .{ .refused = .{ .line = k, .why = "a blank line" } };
+        if (std.mem.indexOfScalar(u8, row, '\r') != null) return .{ .refused = .{ .line = k, .why = "a carriage return: each line ends in a newline alone" } };
+        const tab = std.mem.indexOfScalar(u8, row, '\t') orelse return .{ .refused = .{ .line = k, .why = "not LINE<TAB>REASON" } };
+        const digits = row[0..tab];
+        const line = std.fmt.parseInt(usize, digits, 10) catch 0;
+        if (line == 0 or digits[0] == '+') return .{ .refused = .{ .line = k, .why = try fmt(alloc, "`{s}` is not a README line (a decimal number from 1)", .{digits}) } };
+        if (tab + 1 == row.len) return .{ .refused = .{ .line = k, .why = try fmt(alloc, "the waiver of line {d} has no reason", .{line}) } };
+        if (out.items.len > 0) {
+            const before = out.items[out.items.len - 1].line;
+            if (line <= before) return .{ .refused = .{ .line = k, .why = try fmt(alloc, "line {d} is not after line {d}: one waiver per README line, in line order", .{ line, before }) } };
+        }
+        try out.append(alloc, .{ .line = line, .reason = row[tab + 1 ..] });
+    }
+    return .{ .allow = try out.toOwnedSlice(alloc) };
 }
 
 fn read(alloc: Allocator, dir: std.fs.Dir, path: []const u8) ![]const u8 {
@@ -144,6 +171,13 @@ fn page(alloc: Allocator, dir: std.fs.Dir, argv: []const []const u8, host: Host)
     };
     const docblocks, const docs, const readme, const shim_args, const work, const report_path, const out = f.values;
     const text = read(alloc, dir, readme) catch |e| return fault(alloc, "cannot read {s}: {s}", .{ readme, @errorName(e) });
+    const allow: []const agree.Allow = if (f.allow_file) |path| blk: {
+        const raw = read(alloc, dir, path) catch |e| return fault(alloc, "cannot read {s}: {s}", .{ path, @errorName(e) });
+        break :blk switch (try waivers(alloc, raw)) {
+            .allow => |w| w,
+            .refused => |r| return if (r.line == 0) fault(alloc, "{s} {s}", .{ path, r.why }) else fault(alloc, "{s}:{d}: {s}", .{ path, r.line, r.why }),
+        };
+    } else &.{};
     const raw = read(alloc, dir, shim_args) catch |e| return fault(alloc, "cannot read {s}: {s}", .{ shim_args, @errorName(e) });
     const args_text = try shim.substitute(alloc, raw, host.cwd);
     switch (try shim.args(alloc, args_text)) {
@@ -174,7 +208,7 @@ fn page(alloc: Allocator, dir: std.fs.Dir, argv: []const []const u8, host: Host)
         error.Malformed => return fault(alloc, "{s} is not a report of docblocks run", .{report_path}),
     };
     if (!std.mem.eql(u8, rep.page, readme)) return fault(alloc, "{s} is the report of {s}, not of {s}", .{ report_path, rep.page, readme });
-    const v = try agree.compare(alloc, readme, text, rep, f.allow);
+    const v = try agree.compare(alloc, readme, text, rep, allow);
     if (v.disagreements.len > 0) {
         var lines = std.ArrayList(u8).empty;
         for (v.disagreements) |d| {
