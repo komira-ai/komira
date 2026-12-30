@@ -183,8 +183,9 @@ are still necessary:
 
 1. **The trait's docstrings.** They claimed that the HTTP client branches on `RUNTIME_MODEL` and
    sizes pools by `worker_count()`. It did not; since step 12 it branches on `RUNTIME_MODEL` to
-   pick its h1 pool, and it still does not size pools by `worker_count()`. They also write `poll_completions[worker_idx]` as
-   a compile-time parameter; it is a run-time argument. The conformer PR corrects them.
+   pick its h1 pool, and it still does not size pools by `worker_count()`. They also write
+   `poll_completions[worker_idx]` as a compile-time parameter; it is a run-time argument. The
+   conformer PR corrects them.
 2. **`poll_completions` on the new runtime.** The workers drive the one reactor. A call from
    outside takes the driver only if it is free, takes one turn of it (the timers that are due
    fire, then it polls up to its timeout and no longer than the next deadline), and puts every task
