@@ -5,11 +5,13 @@
 # Includes the first-match order between rows: FLOATING POINT is a BIGINT, and
 # CHARINT is a BIGINT, because INT is matched before FLOA and CHAR.
 
+from std.sys.info import CompilationTarget
 from std.tempfile import mkdtemp
 from std.testing import TestSuite, assert_equal, assert_true
 
 from arrow.arrow_types import ArrowType
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue
 from db_source_sqlite import sqlite_table_resolver
@@ -18,6 +20,14 @@ from morsel.scan_morsel_resolver import ScanRequest
 from scan_source.scan_params import ScanParams
 
 comptime RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    """A reactor for the calling thread: epoll on Linux, kqueue on macOS."""
+    comptime backend = (
+        BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    )
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
 
 
 def _exec_all(path: String, stmts: List[String]) raises:
@@ -29,6 +39,7 @@ def _exec_all(path: String, stmts: List[String]) raises:
 
 
 def test_every_declared_type_row_is_learned_and_read() raises:
+    var reactor = _reactor()
     var path = mkdtemp() + "/types.db"
     var ddl: List[String] = [
         String(
@@ -84,7 +95,7 @@ def test_every_declared_type_row_is_learned_and_read() raises:
             String("column ") + names[i] + " has the type of its row",
         )
 
-    var opened = r.open_scan(ScanRequest(b^))
+    var opened = r.open_scan(ScanRequest(b^), reactor)
     assert_equal(opened.num_rows(), 1)
     ref batch = opened.batches[][0]
     for i in range(20):
@@ -123,6 +134,7 @@ def test_every_declared_type_row_is_learned_and_read() raises:
 
 
 def test_a_null_in_every_declared_type_reads_as_null() raises:
+    var reactor = _reactor()
     var path = mkdtemp() + "/nulls.db"
     var ddl: List[String] = [
         String(
@@ -136,7 +148,7 @@ def test_a_null_in_every_declared_type_reads_as_null() raises:
     var params = ScanParams()
     params.put_str("path", String(path))
     params.put_str("table", "t")
-    var opened = r.open_scan(ScanRequest(r.build_binding(params)))
+    var opened = r.open_scan(ScanRequest(r.build_binding(params)), reactor)
     assert_equal(opened.num_rows(), 1)
     for i in range(7):
         assert_true(opened.batches[][0].column_at(i).is_null_at(0))
@@ -145,6 +157,7 @@ def test_a_null_in_every_declared_type_reads_as_null() raises:
 def test_a_boolean_value_other_than_0_or_1_is_refused_at_open() raises:
     """The reader's refusal of a BOOLEAN column's value reaches the open
     unchanged, naming the column and the row."""
+    var reactor = _reactor()
     var path = mkdtemp() + "/flags.db"
     var ddl: List[String] = [
         String("CREATE TABLE t (id INTEGER, paid BOOLEAN)"),
@@ -174,7 +187,7 @@ def test_a_boolean_value_other_than_0_or_1_is_refused_at_open() raises:
         assert_true(b.schema.field_arrow_type(1) == ArrowType.BOOL)
         var got = String("<no error>")
         try:
-            _ = r.open_scan(ScanRequest(b^))
+            _ = r.open_scan(ScanRequest(b^), reactor)
         except e:
             got = String(e)
         assert_equal(got, expected[i])

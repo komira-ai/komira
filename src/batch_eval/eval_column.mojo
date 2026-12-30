@@ -43,6 +43,7 @@ from plan_expr.expr import (
     EXPR_MATH_FN2,
     EXPR_REGEXP,
     EXPR_ROUND_DIGITS,
+    EXPR_ROW_SAMPLE,
     EXPR_STRING_FN,
     EXPR_STRING_FN_N,
     EXPR_STRING_OP,
@@ -71,6 +72,7 @@ from .project_cast import _project_cast
 from .project_date_add import _project_date_add
 from .project_ops import _project_binary_op, _project_unary_op
 from .project_round_digits import _project_round_digits
+from .project_row_sample import _project_row_sample
 from .project_string import (
     _project_regexp,
     _project_string_fn,
@@ -103,7 +105,7 @@ def _eval_column_expr(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegio
     next one cannot arrive unmeasured.
 
     # DERIVED FACTS — re-derive with the gate, never hand-count.
-    # arms: 24
+    # arms: every tag except the unwalked ones
     # unwalked: EXPR_BETWEEN EXPR_COL_IDX EXPR_CORRELATED_SUBQUERY EXPR_SORT_KEY EXPR_WINDOW_FN
 
     `EXPR_COL_IDX` is handled inside the EXPR_COL_REF arm via
@@ -167,6 +169,11 @@ def _eval_column_expr(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegio
         # `round(x, d)` / `trunc(x, d)` / half-even: child column, then the
         # rounding kernel of its type.
         return _project_round_digits(expr, batch)
+
+    elif expr.tag == EXPR_ROW_SAMPLE:
+        # The seeded row-sample hash: key, in-range test or pair mix over
+        # INT64 id columns.
+        return _project_row_sample(expr, batch)
 
     elif expr.tag == EXPR_ALIAS:
         # Evaluate the child expression; the alias name is handled by the schema

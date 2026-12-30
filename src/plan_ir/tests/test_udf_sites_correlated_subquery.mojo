@@ -231,6 +231,42 @@ def test_the_collector_finds_a_udf_call_under_round_digits() raises:
         collect_udf_calls(corr, out, True)
 
 
+def test_the_collector_finds_a_udf_call_under_every_row_sample_child() raises:
+    """A UDF call under KEY, under IN_RANGE, and under each MIX slot is one
+    site; a sample over plain columns holds none; a correlated subquery under
+    either MIX slot is refused. Catches an arm that reads only the first
+    child."""
+    var key = Expr.row_sample_key(7, _udf_call())
+    var in_range = Expr.row_sample_in_range(7, 0, 9, True, _udf_call())
+    var mix_left = Expr.row_sample_mix(_udf_call(), Expr.col_ref("x"))
+    var mix_right = Expr.row_sample_mix(Expr.col_ref("x"), _udf_call())
+    var found = List[Expr]()
+    collect_udf_calls(key, found)
+    collect_udf_calls(in_range, found)
+    collect_udf_calls(mix_left, found)
+    collect_udf_calls(mix_right, found)
+    assert_equal(len(found), 4, "one UDF call under each sample form")
+    assert_equal(found[3].udf_call_name(), String("affine"))
+    assert_true(expr_carries_udf_call(key))
+    assert_true(expr_carries_udf_call(mix_right))
+    var both = Expr.row_sample_mix(_udf_call(), _udf_call())
+    var two = List[Expr]()
+    collect_udf_calls(both, two)
+    assert_equal(len(two), 2, "both MIX slots are walked")
+    var plain = Expr.row_sample_mix(Expr.col_ref("a"), Expr.col_ref("b"))
+    var none = List[Expr]()
+    collect_udf_calls(plain, none)
+    assert_equal(len(none), 0, "no UDF call, no site")
+    assert_false(expr_carries_udf_call(plain))
+    var corr_left = Expr.row_sample_mix(_corr_subquery(), Expr.col_ref("x"))
+    var corr_right = Expr.row_sample_mix(Expr.col_ref("x"), _corr_subquery())
+    var out = List[Expr]()
+    with assert_raises():
+        collect_udf_calls(corr_left, out, True)
+    with assert_raises():
+        collect_udf_calls(corr_right, out, True)
+
+
 def test_the_slab_form_answers_for_a_correlated_subquery_too() raises:
     """`exprs_carry_udf_call` is the PROJECT door; the filter door is the
     single-expression form above. Both reach the same walk and both had the
@@ -259,6 +295,7 @@ def main() raises:
         test_the_refusal_does_not_tell_an_uncorrelated_caller_to_decorrelate
     ]()
     ts.test[test_the_collector_collects_a_plain_udf_call]()
+    ts.test[test_the_collector_finds_a_udf_call_under_every_row_sample_child]()
     ts.test[test_the_collector_finds_a_udf_call_under_round_digits]()
     ts.test[test_the_slab_form_answers_for_a_correlated_subquery_too]()
     ts^.run()

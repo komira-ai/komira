@@ -251,7 +251,7 @@ Conditional writes are the right storage *under* komira's REST catalog, and that
 
 ### The catalog seam
 
-`iceberg_catalog` has one seam today: `IcebergCatalog.load_table(namespace, table) -> ResolvedTable`, with a storage-based implementation and a REST implementation. It grows to these verbs:
+`iceberg_catalog` has one seam today: `IcebergCatalog.load_table[RT](reactor, namespace, table) -> ResolvedTable` (it takes the reactor of the caller's runtime), with a storage-based implementation and a REST implementation. It grows to these verbs:
 
 | verb | what it does |
 |---|---|

@@ -101,10 +101,8 @@ Everything is exported from `kg_enrich`:
 A delivered item is acked. A second pass finds nothing pending and attempts
 nothing:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_false, assert_true
--->
-```mojo
 from kg_enrich import (
     EnrichmentDrainWorker,
     EnrichmentItem,
@@ -113,29 +111,29 @@ from kg_enrich import (
     FakeRetryScheduler,
 )
 
-var queue = FakeEnrichmentQueue()
-var sender = FakeEnrichmentSender()
-var scheduler = FakeRetryScheduler()
-var worker = EnrichmentDrainWorker(30, "/drain")
 
-queue.enqueue(EnrichmentItem.new("item-1", "part-a", "source-1", "payload", 10))
-var first = worker.drain_partition(queue, sender, scheduler, "part-a")
-assert_equal(first.acked, 1)
-assert_equal(sender.delivered_count(), 1)
-assert_equal(len(queue.list_pending("part-a")), 0)
+def main() raises:
+    var queue = FakeEnrichmentQueue()
+    var sender = FakeEnrichmentSender()
+    var scheduler = FakeRetryScheduler()
+    var worker = EnrichmentDrainWorker(30, "/drain")
 
-var second = worker.drain_partition(queue, sender, scheduler, "part-a")
-assert_equal(second.acked, 0)
-assert_equal(sender.attempt_count(), 1)
+    queue.enqueue(EnrichmentItem.new("item-1", "part-a", "source-1", "payload", 10))
+    var first = worker.drain_partition(queue, sender, scheduler, "part-a")
+    assert_equal(first.acked, 1)
+    assert_equal(sender.delivered_count(), 1)
+    assert_equal(len(queue.list_pending("part-a")), 0)
+
+    var second = worker.drain_partition(queue, sender, scheduler, "part-a")
+    assert_equal(second.acked, 0)
+    assert_equal(sender.attempt_count(), 1)
 ```
 
 A refused item stays pending and arms one retry, `retry_backoff_seconds` from
 now. The test moves the clock instead of waiting:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_true
--->
-```mojo
 from kg_enrich import (
     EnrichmentDrainWorker,
     EnrichmentItem,
@@ -144,37 +142,37 @@ from kg_enrich import (
     FakeRetryScheduler,
 )
 
-var queue = FakeEnrichmentQueue()
-var sender = FakeEnrichmentSender()
-var scheduler = FakeRetryScheduler()
-var worker = EnrichmentDrainWorker(30, "/drain")
 
-queue.enqueue(EnrichmentItem.new("item-1", "part-a", "source-1", "payload", 10))
-sender.fail_all = True
-var out = worker.drain_partition(queue, sender, scheduler, "part-a")
-assert_equal(out.failed, 1)
-assert_true(out.retry_armed)
-assert_equal(scheduler.last_due_at(), 30)
-assert_equal(scheduler.last_payload(), '{"partition_id":"part-a"}')
+def main() raises:
+    var queue = FakeEnrichmentQueue()
+    var sender = FakeEnrichmentSender()
+    var scheduler = FakeRetryScheduler()
+    var worker = EnrichmentDrainWorker(30, "/drain")
 
-scheduler.advance(29)
-assert_equal(len(scheduler.take_due()), 0)
-scheduler.advance(1)
-assert_equal(len(scheduler.take_due()), 1)
+    queue.enqueue(EnrichmentItem.new("item-1", "part-a", "source-1", "payload", 10))
+    sender.fail_all = True
+    var out = worker.drain_partition(queue, sender, scheduler, "part-a")
+    assert_equal(out.failed, 1)
+    assert_true(out.retry_armed)
+    assert_equal(scheduler.last_due_at(), 30)
+    assert_equal(scheduler.last_payload(), '{"partition_id":"part-a"}')
 
-sender.clear_failures()
-var retried = worker.drain_partition(queue, sender, scheduler, "part-a")
-assert_equal(retried.acked, 1)
+    scheduler.advance(29)
+    assert_equal(len(scheduler.take_due()), 0)
+    scheduler.advance(1)
+    assert_equal(len(scheduler.take_due()), 1)
+
+    sender.clear_failures()
+    var retried = worker.drain_partition(queue, sender, scheduler, "part-a")
+    assert_equal(retried.acked, 1)
 ```
 
 A second worker cannot drain a partition while the lease is held. Its pass
 delivers nothing and arms the retry; once the holder's lease has expired the
 pass drains. The lease lives on an object store, here an in-memory one:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_false, assert_true
--->
-```mojo
 from objectstore import DelimiterFaithfulConditionalStore
 from kg_enrich import (
     DrainLease,
@@ -185,52 +183,54 @@ from kg_enrich import (
     FakeRetryScheduler,
 )
 
-comptime Store = DelimiterFaithfulConditionalStore
-var store = Store()
-var holder = DrainLease[Store](store.clone(), "locks")
-var mine = DrainLease[Store](store.clone(), "locks")
 
-var queue = FakeEnrichmentQueue()
-var sender = FakeEnrichmentSender()
-var scheduler = FakeRetryScheduler()
-var worker = EnrichmentDrainWorker(30, "/drain")
-queue.enqueue(EnrichmentItem.new("item-1", "part-a", "source-1", "payload", 10))
+def main() raises:
+    comptime Store = DelimiterFaithfulConditionalStore
+    var store = Store()
+    var holder = DrainLease[Store](store.clone(), "locks")
+    var mine = DrainLease[Store](store.clone(), "locks")
 
-# Another worker holds the lease for 1000 microseconds from time 0.
-var held = holder.try_acquire("part-a", "worker-1", 0, 1000)
-assert_true(Bool(held))
-assert_equal(held.value().epoch, 1)
+    var queue = FakeEnrichmentQueue()
+    var sender = FakeEnrichmentSender()
+    var scheduler = FakeRetryScheduler()
+    var worker = EnrichmentDrainWorker(30, "/drain")
+    queue.enqueue(EnrichmentItem.new("item-1", "part-a", "source-1", "payload", 10))
 
-var blocked = worker.drain_partition_with_lease(
-    queue, sender, scheduler, mine, "part-a", "worker-2", 999, 1000
-)
-assert_true(blocked.lease_held_elsewhere)
-assert_equal(sender.attempt_count(), 0)
+    # Another worker holds the lease for 1000 microseconds from time 0.
+    var held = holder.try_acquire("part-a", "worker-1", 0, 1000)
+    assert_true(Bool(held))
+    assert_equal(held.value().epoch, 1)
 
-var later = worker.drain_partition_with_lease(
-    queue, sender, scheduler, mine, "part-a", "worker-2", 1000, 1000
-)
-assert_equal(later.acked, 1)
+    var blocked = worker.drain_partition_with_lease(
+        queue, sender, scheduler, mine, "part-a", "worker-2", 999, 1000
+    )
+    assert_true(blocked.lease_held_elsewhere)
+    assert_equal(sender.attempt_count(), 0)
+
+    var later = worker.drain_partition_with_lease(
+        queue, sender, scheduler, mine, "part-a", "worker-2", 1000, 1000
+    )
+    assert_equal(later.acked, 1)
 ```
 
 The queue can live on an object store instead of in memory. One object holds one
 item, under `<prefix>/<partition>/<enqueue time>-<item id>`, and the body comes
 back byte for byte:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal
--->
-```mojo
 from objectstore import DelimiterFaithfulConditionalStore
 from kg_enrich import CasEnrichmentQueue, EnrichmentItem
 
-comptime Store = DelimiterFaithfulConditionalStore
-var queue = CasEnrichmentQueue[Store](Store(), "enrich/queue")
-queue.enqueue(EnrichmentItem.new("b", "part-a", "src", "two\nlines", 20))
-queue.enqueue(EnrichmentItem.new("a", "part-a", "src", "first", 10))
 
-var pending = queue.list_pending("part-a")
-assert_equal(pending[0].item_id, "a")
-assert_equal(pending[1].body, "two\nlines")
-assert_equal(pending[0].queue_key, "enrich/queue/part-a/00000000000000000010-a")
+def main() raises:
+    comptime Store = DelimiterFaithfulConditionalStore
+    var queue = CasEnrichmentQueue[Store](Store(), "enrich/queue")
+    queue.enqueue(EnrichmentItem.new("b", "part-a", "src", "two\nlines", 20))
+    queue.enqueue(EnrichmentItem.new("a", "part-a", "src", "first", 10))
+
+    var pending = queue.list_pending("part-a")
+    assert_equal(pending[0].item_id, "a")
+    assert_equal(pending[1].body, "two\nlines")
+    assert_equal(pending[0].queue_key, "enrich/queue/part-a/00000000000000000010-a")
 ```

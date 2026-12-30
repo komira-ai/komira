@@ -204,7 +204,7 @@ Fixed before this design and not reopened:
 - **EXISTS, writes refused.** `COPY` and `CREATE TABLE ... AS` parse and bind, and `run_sql` refuses
   them at `bind` with `STATEMENT_NOT_A_QUERY` ([src/sdk_exec/engine_sql.mojo](../../src/sdk_exec/engine_sql.mojo)).
   The (format, codec) pairs a sink exists for are `write_target_supported`'s 13
-  ([src/arrow/write_target.mojo](../../src/arrow/write_target.mojo)). `WireWriteTarget` is `path` = 1,
+  ([src/arrow/src/arrow/write_target.mojo](../../src/arrow/src/arrow/write_target.mojo)). `WireWriteTarget` is `path` = 1,
   `format` = 2, `codec` = 3, and `partition_by` = 5 (the partition columns of a Hive-partitioned
   write; an envelope carrying them declares format version 7, `src/plan_wire/README.md`).
 - **FIXED.** With no `FORMAT`, the `COPY` parser takes the format from the extension as DuckDB does
@@ -1429,7 +1429,7 @@ GCS, Hive partitioning, a signing service and a CSV or JSON object (`BIND_SOURCE
 (`BIND_STORE_CONFLICT`). `register_parquet` replaces a taken name.
 A URL given to `register_parquet`, `register_csv`, `register_json`, `komira_parquet_schema`, `komira_parquet_source`,
 `komira_csv_binding` or `komira_json_binding`, or written in SQL text (`FROM`, `read_parquet`, `read_csv`, `read_json`,
-`read_avro` and their variants), is refused by name with `STORAGE_URL_REFUSED` (`src/sql/sql_url_path.mojo`).
+`read_avro` and their variants), is refused by name with `STORAGE_URL_REFUSED` (`src/file_binding/url_path.mojo`).
 No other surface, wire field or error code of this design is built. The parts it builds on are:
 - [src/sql](../../src/sql/sql_binder.mojo) (`sql_binder.mojo`, `sql_catalog.mojo`, `sql_parser.mojo`);
 - [src/so](../../src/so/README.md);
@@ -1441,4 +1441,4 @@ No other surface, wire field or error code of this design is built. The parts it
 - [src/objectstore_s3](../../src/objectstore_s3/README.md), [src/objectstore_gcs](../../src/objectstore_gcs/README.md)
   and [src/azure_blob](../../src/azure_blob/README.md);
 - [src/http_client](../../src/http_client/README.md) and [src/source_url](../../src/source_url/README.md);
-- [src/parquet_footers](../../src/parquet_footers) and [src/arrow/write_target.mojo](../../src/arrow/write_target.mojo).
+- [src/parquet_footers](../../src/parquet_footers) and [src/arrow/src/arrow/write_target.mojo](../../src/arrow/src/arrow/write_target.mojo).

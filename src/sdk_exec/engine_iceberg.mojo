@@ -16,7 +16,15 @@
 # `https://`), and a `file://` URI with a host, with `ICEBERG_PATH_UNSUPPORTED`.
 # The table is not added to `ctx.tables`, which lists the Parquet tables whose
 # registered schema is checked against their files at every query.
+#
+# The catalog takes the reactor of its caller's runtime (a REST catalog sends
+# its requests on it). `register_iceberg_table` is called synchronously, so
+# this entry point builds the `BlockingRuntime` of the call and hands the
+# catalog its reactor; on a thread that drives a runtime that construction
+# raises `NestedRuntimeError` by name.
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from iceberg_catalog import IcebergCatalog
 from iceberg_scan.table_ref import iceberg_scan_binding, resolve_iceberg_table
 from scan_source.source_variant import SourceVariant
@@ -43,12 +51,18 @@ def register_iceberg_table[
 
     Raises:
         Error from the catalog when it does not know the table;
+        `NestedRuntimeError` when the calling thread drives a runtime (the
+        call builds the synchronous runtime the catalog's requests run on);
         `ICEBERG_PATH_UNSUPPORTED` when the metadata location is not local; an
         `iceberg_scan` error (`ICEBERG_METADATA_INVALID`,
         `ICEBERG_TYPE_UNSUPPORTED`, `OPTIMIZED_SOURCE_FEATURE_UNSUPPORTED`)
         naming what in the metadata cannot be read. Nothing is registered then.
     """
-    var resolved = catalog.load_table(namespace, table)
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var resolved = catalog.load_table[BlockingRuntime[NoopSink]](
+        reactor, namespace, table
+    )
     var pinned = resolve_iceberg_table(
         resolved.metadata_location, allow_moved_paths, None
     )

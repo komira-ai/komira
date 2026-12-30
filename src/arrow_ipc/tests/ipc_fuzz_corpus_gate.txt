@@ -1,4 +1,4 @@
-# The reviewed verdicts of tests/test_ipc_fuzz_corpus.mojo on the pinned
+# The reviewed verdicts of tests/standalone/ipc_fuzz_corpus.mojo on the pinned
 # arrow-testing IPC fuzz corpus (third_party/arrow-testing). One entry per
 # line; `#` lines and blank lines are ignored. File paths are under
 # arrow-testing's data/.

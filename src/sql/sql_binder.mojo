@@ -4,6 +4,7 @@
 #   a `LogicalPlan`.
 # =============================================================================
 
+from file_binding.parquet_footer_reader import ParquetFooterReader
 from plan_expr.expr import Expr
 from plan_expr.scalar_value import ScalarValue
 from plan_ir.logical_plan import (
@@ -31,9 +32,7 @@ from sql.sql_bind_expr import _bind_scalar
 from sql.sql_bind_join import (
     _outer_join_kw, _bind_outer_join, _bind_keyed_join, _bind_semi_anti_join,
 )
-from sql.sql_bind_parquet import (
-    collect_parquet_facts, SqlParquetFooters,
-)
+from sql.sql_bind_parquet import collect_parquet_facts
 from sql.sql_bind_pivot import bind_pivot
 from sql.sql_bind_qualify import QUALIFY_NEEDS_A_WINDOW
 from sql.sql_bind_scope import (
@@ -118,7 +117,7 @@ struct BoundStatement(Movable):
         return self._plan.take()
 
 
-def bind_statement[P: SqlParquetFooters](
+def bind_statement[P: ParquetFooterReader](
     stmt: SqlStatement, catalog: SqlCatalog, footers: P
 ) raises -> BoundStatement:
     """Bind a parsed top-level `SqlStatement` against `catalog` -> a

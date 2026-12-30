@@ -2,8 +2,8 @@
 # The pinned DuckDB reads back the Parquet, CSV and JSON files COPY writes
 # =============================================================================
 #
-# Covers: The pinned DuckDB reads every Parquet, CSV and JSON file run_sql's
-# COPY wrote for tests/copy/cases.sql (the :copy_readback_oracle action in
+# Covers: The pinned DuckDB reads every Parquet, CSV and JSON file a COPY
+# run through sql_run wrote for tests/copy/cases.sql (the :copy_readback_oracle action in
 # BUCK) and finds the same rows, column names and types as in the file DuckDB
 # writes for the same line, and as many rows as the COPY's `Count`; an
 # uncompressed CSV or JSON file holds the same bytes as DuckDB's; a
@@ -12,7 +12,8 @@
 # case of cases.sql is checked.
 #
 # A test of the `copy_readback` library (src/sql_shell/BUCK). `:copy_komira` ran
-# every COPY line of tests/copy/cases.sql through run_sql and wrote
+# every COPY line of tests/copy/cases.sql through sql_run (SQL bound against
+# its own catalog, the plan run by sdk_exec's run_plan_with) and wrote
 # `counts.tsv`, each case's `Count`. `:copy_readback_oracle` ran the same lines
 # in the pinned DuckDB, which wrote its own file for each, then
 # tests/copy/readback.sql compared komira's file with DuckDB's and wrote
@@ -79,9 +80,8 @@ from std.testing import TestSuite, assert_equal, assert_true
 from copy_readback.checks import case_files, case_name, tsv_pairs, tsv_row
 from komira_plan_harness import CanonPolicy, render_batch
 from runtime_paths import data_path, read_data
-from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import run_sql
+from sql_run.sql_run import SqlEngine, run_sql
 
 
 def _uncompressed_text(file: String) -> Bool:
@@ -152,7 +152,7 @@ def test_the_readers_of_the_files() raises:
     assert_equal(pairs["x"], "3")
 
 
-def _rows(mut ctx: EngineContext, sql: String) raises -> String:
+def _rows(mut ctx: SqlEngine, sql: String) raises -> String:
     var out = run_sql(ctx, sql)
     if out.refusal:
         raise Error(
@@ -163,7 +163,7 @@ def _rows(mut ctx: EngineContext, sql: String) raises -> String:
 
 
 def test_komira_reads_both_trees_alike() raises:
-    var ctx = EngineContext(EngineOptions(worker_count=2))
+    var ctx = SqlEngine(EngineOptions(worker_count=2))
     var trees = List[String]()
     trees.append("hive_years.parquet")
     trees.append("hive_types.parquet")
