@@ -14,7 +14,6 @@ gcp_core	starts a private BlockingRuntime inside a call; takes the reactor from 
 gcp_wif	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 http_client	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 http_server	its Cloud Run entry (serving/serverless_entry.mojo) builds GcpCloudRunRuntime; it moves to the komira entry point that the build setting drives
-iceberg_catalog	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 job_supervisor	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 notify_client	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 oci	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
