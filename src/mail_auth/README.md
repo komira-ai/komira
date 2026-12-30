@@ -24,16 +24,18 @@ wherever the bytes first differ, and a prefix or a longer password is refused
 like any other wrong one. An unknown user takes the same comparison, against
 a decoy digest. A username is compared with `==`.
 
-```mojo
+```mojo module
 from mail_auth import TestAuthVerifier, MailAuthVerifier
 from std.testing import assert_false, assert_true
 
-var users = TestAuthVerifier()
-users.add_user("alice", "correct horse")
-assert_true(users.verify("alice", "correct horse"))
-assert_false(users.verify("alice", "correct hors"))  # a prefix
-assert_false(users.verify("alice", "correct horse!"))  # a longer password
-assert_false(users.verify("carol", "correct horse"))  # an unknown user
+
+def main() raises:
+    var users = TestAuthVerifier()
+    users.add_user("alice", "correct horse")
+    assert_true(users.verify("alice", "correct horse"))
+    assert_false(users.verify("alice", "correct hors"))  # a prefix
+    assert_false(users.verify("alice", "correct horse!"))  # a longer password
+    assert_false(users.verify("carol", "correct horse"))  # an unknown user
 ```
 
 An implementation of the trait must not log the password; the Bool is the
@@ -55,24 +57,26 @@ as "send an empty `334` challenge" and passes the next line in; it does not
 pass `=` to the decoder. The username is not checked for CR, LF or other
 control characters, so do not log it raw.
 
-```mojo
+```mojo module
 from encoding import base64_encode
 from mail_auth import decode_sasl_plain, decode_sasl_login
 from std.testing import assert_equal, assert_false, assert_true
 
-var raw = String("\0alice\0s3cret")
-var c = decode_sasl_plain(base64_encode(raw.as_bytes()))
-assert_equal(c.value().authcid, "alice")
-assert_equal(c.value().password, "s3cret")
 
-var other = String("bob\0alice\0s3cret")  # authzid differs from authcid
-assert_false(Bool(decode_sasl_plain(base64_encode(other.as_bytes()))))
+def main() raises:
+    var raw = String("\0alice\0s3cret")
+    var c = decode_sasl_plain(base64_encode(raw.as_bytes()))
+    assert_equal(c.value().authcid, "alice")
+    assert_equal(c.value().password, "s3cret")
 
-var l = decode_sasl_login(
-    base64_encode(String("alice").as_bytes()),
-    base64_encode(String("s3cret").as_bytes()),
-)
-assert_true(Bool(l))
+    var other = String("bob\0alice\0s3cret")  # authzid differs from authcid
+    assert_false(Bool(decode_sasl_plain(base64_encode(other.as_bytes()))))
+
+    var l = decode_sasl_login(
+        base64_encode(String("alice").as_bytes()),
+        base64_encode(String("s3cret").as_bytes()),
+    )
+    assert_true(Bool(l))
 ```
 
 `decode_sasl_login_value` decodes one reply (refusing non-canonical base64,
@@ -90,12 +94,14 @@ true for a length from 0 to the cap (CRLF excluded). A server checks the
 length of the line before it decodes it and answers a longer one with
 `500 5.5.6`; the decoders also return None for a longer payload.
 
-```mojo
+```mojo module
 from mail_auth import MAX_SASL_LINE_BYTES, sasl_line_within_cap
 from std.testing import assert_false, assert_true
 
-assert_true(sasl_line_within_cap(MAX_SASL_LINE_BYTES))
-assert_false(sasl_line_within_cap(MAX_SASL_LINE_BYTES + 1))
+
+def main() raises:
+    assert_true(sasl_line_within_cap(MAX_SASL_LINE_BYTES))
+    assert_false(sasl_line_within_cap(MAX_SASL_LINE_BYTES + 1))
 ```
 
 ## Limits
