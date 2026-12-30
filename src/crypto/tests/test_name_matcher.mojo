@@ -386,11 +386,14 @@ def test_a_dns_name_spelled_as_an_address_matches_no_dialled_address() raises:
 
 
 def test_an_ip_address_name_matches_no_host_name() raises:
-    """An iPAddress name binds only a dialled address: its bytes 97.46.98.99
-    are the ASCII of "a.bc", which it does not match."""
-    var cert = _cert_with_san(List[String](), _addresses(_v4(97, 46, 98, 99)))
-    assert_false(match_hostname(cert, "a.bc"))
-    assert_true(match_hostname(cert, "97.46.98.99"))
+    """An iPAddress name binds only a dialled address: a 4-byte name whose
+    bytes are the ASCII of "a.bc" does not match the host name "a.bc", and a
+    documentation address does not match a host name."""
+    var ascii = _cert_with_san(List[String](), _addresses(_v4(0x61, 0x2E, 0x62, 0x63)))
+    assert_false(match_hostname(ascii, "a.bc"))
+    var cert = _cert_with_san(List[String](), _addresses(_v4(192, 0, 2, 7)))
+    assert_false(match_hostname(cert, "coordinator.example"))
+    assert_true(match_hostname(cert, "192.0.2.7"))
 
 
 def test_a_common_name_spelled_as_an_address_matches_no_dialled_address() raises:

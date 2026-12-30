@@ -114,9 +114,9 @@ def test_text_that_is_not_an_ipv6_literal() raises:
     # A dotted quad that is not one, too short, or not last.
     assert_equal(_v6("::1.2..3"), "none")
     assert_equal(_v6("::1.2.3"), "none")
-    assert_equal(_v6("::256.0.0.1"), "none")
+    assert_equal(_v6("::192.0.2.256"), "none")
     assert_equal(_v6("1:2:3:4:5:6:7:192.0.2.7"), "none")  # nine groups' worth
-    assert_equal(_v6("::1.2.3.4:5"), "none")  # the quad is not last
+    assert_equal(_v6("::192.0.2.7:5"), "none")  # the quad is not last
 
 
 # -----------------------------------------------------------------------------
