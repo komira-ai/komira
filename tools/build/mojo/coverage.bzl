@@ -7,7 +7,13 @@ linux-x86_64, per `test_srcs` entry:
 - one more binary: the test compiled at -O0 with line tables, linked through
   a link directory that keeps the debug info and rewrites the action's
   directories out of it (`komira//tools/build/coverage/kcov`, README.md),
-  `[coverage][bin][<test>]` (category `mojo_build_cov_test`);
+  `[coverage][bin][<test>]` (category `mojo_build_cov_test`). Against the
+  closure the test's plain build compiles against: Mojo packages hold no
+  machine code, so either compile compiles every function the test reaches
+  in them, and the level is what tells them apart. With
+  `coverage_at_test_level` (a library whose tests run a shared library of
+  this build, which measures what they run in it), at the plain build's
+  level, `test_optimization_level`, in place of -O0;
 - one run of it under kcov, through the release gate's runner, whose
   Cobertura report in repository paths is `[coverage][tests][<test>]`
   (category `mojo_cov_run`, `cov_run` in the same directory);
@@ -188,6 +194,19 @@ MojoCoverageTestInfo = provider(fields = {
 })
 
 COVERAGE_ATTRS = {
+    # The BUCK file's own (the macro never sets it): compile the coverage
+    # binaries of the library's tests (`[coverage][bin]`, its README's
+    # included) at `test_optimization_level`, as its tests' plain builds
+    # are, with line tables, in place of -O0 (coverage_level). For a
+    # library whose tests are there to run a shared library of this build
+    # (`lib_dirs`): what they run in it is measured by that library's
+    # coverage build, at -O0, in their linked runs (coverage_linked.bzl),
+    # and a test's compile at -O0 costs about three times the memory of its
+    # plain one, for lines no gate reads. A library that loads no shared
+    # library with a coverage build is refused it (coverage_linked.bzl), at
+    # analysis with coverage on; with coverage off it does nothing. Its
+    # branch coverage actions stay at -O0.
+    "coverage_at_test_level": attrs.bool(default = False),
     # A cov_link_dir: set by the mojo_library macro when coverage is on (see
     # coverage_kwargs); None otherwise. A BUCK file in the komira cell may
     # not set it.
@@ -352,6 +371,11 @@ def coverage_kwargs(kwargs):
         kwargs["coverage_mode"] = mode
     return ":" + ledger if ledger else None
 
+def coverage_level(ctx):
+    """The optimization level of this library's coverage binaries: "0", or
+    with `coverage_at_test_level` its `test_optimization_level`."""
+    return ctx.attrs.test_optimization_level if ctx.attrs.coverage_at_test_level else "0"
+
 def coverage_link_dir(ctx):
     """The link directory of this library's coverage builds, what
     mojo_compile takes as --zig=<dir>, or None when coverage is off."""
@@ -499,7 +523,8 @@ def coverage_readme(ctx, tc, build, readme, closure, link_tail, src_dir, import_
     readme.bzl's readme_gate returns; its `generated` directory): the
     directory's runner, `readme_<import>.mojo`, which imports each example's
     program beside it and runs them all (with no example it prints that it
-    ran nothing), built at -O0 with line tables against `closure` (the
+    ran nothing), built at coverage_level (-O0 unless
+    `coverage_at_test_level`) with line tables against `closure` (the
     ungated package, as the README's gated runs are) through `build`
     (compile.bzl's _build_executable, its link `link_tail` as the gated runs'),
     and run under kcov with the library's `env_args` and the README's data
@@ -511,7 +536,7 @@ def coverage_readme(ctx, tc, build, readme, closure, link_tail, src_dir, import_
     gen = readme.generated
     runner = "readme_{}.mojo".format(import_name)
     main = gen.project(runner)
-    bins["readme"] = build(ctx, tc, "cov/tests/readme/readme_" + import_name, [gen], main, [closure], "0", "mojo_build_cov_test", "readme", None, link_extra = link_tail, debug_link = coverage_link_dir(ctx))
+    bins["readme"] = build(ctx, tc, "cov/tests/readme/readme_" + import_name, [gen], main, [closure], coverage_level(ctx), "mojo_build_cov_test", "readme", None, link_extra = link_tail, debug_link = coverage_link_dir(ctx))
     facts = run_facts(ctx, src_dir, import_name, root)
     where = "{}: coverage run of README.md".format(ctx.label.raw_target())
     label = "{}:README.md [coverage]".format(ctx.label.raw_target())

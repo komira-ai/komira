@@ -54,7 +54,7 @@ const ROWS = [_]lib.Row{
     .{
         .name = "coverage_test_level_no_load",
         .target = "tests//negative/coverage:levelnoload",
-        .text = "tests//negative/coverage:levelnoload: `coverage_at_test_level` is for a library whose tests load a shared library of this build (`lib_dirs`, its own or one its `deps` or `test_deps` carry), which measures what they run in it; this one loads none, so its coverage binaries measure its own sources and are built at -O0",
+        .text = "tests//negative/coverage:levelnoload: `coverage_at_test_level` is for a library whose tests load a shared library of this build (`lib_dirs`, its own or one its `deps` or `test_deps` carry), which measures what they run in it; this one loads none with a coverage build, so its coverage binaries measure its own sources and are built at -O0",
     },
     .{
         .name = "coverage_branch_test_env",

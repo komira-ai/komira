@@ -8,7 +8,8 @@ The checks of [test 41](README.md#41-coverage-builds),
 ## Test 41: coverage builds
 
 [Coverage builds](../mojo/README.md#coverage-builds) (`-c komira.coverage=true`)
-add one -O0 binary with line tables per `test_srcs` entry and must leave
+add one -O0 binary with line tables per `test_srcs` entry (at the tests'
+own level with `coverage_at_test_level`) and must leave
 every release action of a library as it is, its package's join included;
 only its conda package's joins also wait for the coverage runs and the gate
 (test 46). [`coverage_tests.sh`](coverage_tests.sh)
