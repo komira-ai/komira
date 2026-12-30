@@ -1061,6 +1061,7 @@ def resolve_plan_binding_leaves(
         return resolve_plan_binding_leaves(
             plan._unnest.value()[].child[],
             resolvers,
+            reactor,
             scan_registry,
             snapshots,
         )
@@ -1333,10 +1334,10 @@ def resolve_expr_binding_leaves(
             return 0
         ref lg = expr._list_get.value()
         var n = resolve_expr_binding_leaves(
-            lg.parent[], resolvers, scan_registry, snapshots
+            lg.parent[], resolvers, reactor, scan_registry, snapshots
         )
         return n + resolve_expr_binding_leaves(
-            lg.index[], resolvers, scan_registry, snapshots
+            lg.index[], resolvers, reactor, scan_registry, snapshots
         )
     if tag == EXPR_WHEN:
         if not expr._when:
