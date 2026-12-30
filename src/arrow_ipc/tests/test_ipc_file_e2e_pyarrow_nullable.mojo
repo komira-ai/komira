@@ -5,7 +5,7 @@
 #
 # Every fixture here is an Arrow IPC File (ARROW1 magic, Schema, RecordBatch,
 # Footer, footer length, ARROW1) written by pyarrow 24.0.0 with
-# `fixtures/arrow_ipc/gen_pyarrow_interop_fixtures.py` (and `arrow_file.arrow`
+# `tools/fixture_gen/arrow_ipc/gen_pyarrow_interop_fixtures.py` (and `arrow_file.arrow`
 # with `gen_fixtures.py`). For each file the test:
 #
 #   1. checks the leading `ARROW1\0\0` and trailing `ARROW1` magic;

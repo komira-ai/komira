@@ -20,13 +20,11 @@ load(":buildrules.mojo.bzl", "mojo_package")
 # the only Mojo dependency. The package's tests (`tests/test_*.mojo`) weld it to its field-number
 # census, and README.md's examples run as one more welded test.
 
-# The generator's half: `komira_broker_proto_generated_gen` writes the Mojo of the `.proto` files, `komira_broker_proto_generated_fresh` holds the
-# committed directory `generated/broker_proto/` to it, byte for byte, and fails with the command that regenerates
-# (tools/build/gen/README.md). That directory is the library of mopm.toml (`[targets] lib`), compiled as the module
+# The generator's half: `komira_broker_proto_generated_gen` writes the Mojo of the `.proto` files. It is the
+# source of the library of mopm.toml (`[generated.broker_proto]`, whose `out` is `[targets] lib`), compiled as the module
 # `broker_proto`: `import_name` is that module's name, and `dir_is_import_name` names the directory after it, as mopm
 # requires of a library (the target cannot have that name: `:broker_proto` below has it). The library this call declares itself (`:komira_broker_proto_generated`, the same files without the
-# tests) is not what dependents use. Regenerate with
-#   ./buck2 run komira//tools/build/gen:regen -- komira//src/broker_proto:komira_broker_proto_generated
+# tests) is not what dependents use.
 mojo_proto_library(
     name = "komira_broker_proto_generated",
     srcs = ["komira/broker/v1/broker.proto"],
@@ -37,9 +35,12 @@ mojo_proto_library(
 )
 
 # Built with buildrules' `mojo_package` from mopm.toml (README.md, "Build files"): `:lib` is the
-# library file, compiled from the committed directory, and exists only once the tests of tests/
-# have passed.
-mojo_package(path = ".")
+# library file, compiled from the output of `:komira_broker_proto_generated_gen`, and exists only once
+# the tests of tests/ have passed.
+mojo_package(
+    path = ".",
+    generated = {"generate:komira-ai/broker_proto/broker_proto": ":komira_broker_proto_generated_gen"},
+)
 
 # `:broker_proto`, the target the packages that depend on this library name, is `:lib` as
 # komira's Mojo rules take it (tools/build/mojo/adopt.bzl): the same file, so a dependent builds
@@ -51,7 +52,11 @@ mojo_adopted_library(
     deps = ["//src/proto_codec:proto_codec"],
     lib = ":lib",
     readme = "README.md",
-    srcs = glob(["generated/broker_proto/**/*.mojo"]),
+    srcs = [
+        ":komira_broker_proto_generated_gen[__init__.mojo]",
+        ":komira_broker_proto_generated_gen[_parts]",
+        ":komira_broker_proto_generated_gen[broker.mojo]",
+    ],
     test_srcs = glob(["tests/test_*.mojo"]),
     test_runs = ":test",
     visibility = ["PUBLIC"],
@@ -62,7 +67,12 @@ mojo_adopted_library(
 # `mopm pack` reads the manifest of each beside the one it is given.
 mojo_conda(
     name = "conda",
-    dir = "generated/broker_proto",
+    dir = "src/broker_proto",
+    # The inputs of `[generated.broker_proto]`, staged at their paths: `mopm pack` puts each into the
+    # package's source digest and refuses one that matches no file.
+    generated_inputs = {
+        "komira/broker/v1/broker.proto": "komira/broker/v1/broker.proto",
+    },
     lib = ":lib",
     manifest = "mopm.toml",
     members = {
@@ -72,7 +82,7 @@ mojo_conda(
         "../protobuf": "//src/protobuf:mopm.toml",
     },
     mojo = "1.1.0",
-    mopm = "toolchains//:mopm_0_0_138",
+    mopm = "toolchains//:mopm_0_0_173",
     package = "komira-ai/broker_proto",
     version = "0.1.0",
     visibility = ["PUBLIC"],

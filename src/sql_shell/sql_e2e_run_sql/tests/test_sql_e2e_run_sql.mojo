@@ -1,6 +1,6 @@
 # The run_sql door of the corpus: the cases the SQL shell does not answer yet
 # (shell_gaps.tsv), held to the pinned DuckDB's answer by value and in row order
-# through `so.sql_result`, or refused with exactly the text refusals.tsv lists.
+# through `sql_result` (sql_run's SQL binding, sdk_exec's run_plan_with), or refused with exactly the text refusals.tsv lists.
 # Each reads rows held in memory (a table registered from memory), which no
 # plan carries to libkomira; every other
 # case is held to DuckDB by test_sql_e2e_shell. This is the one welded test of
@@ -16,9 +16,9 @@
 from std.sys.defines import get_defined_int
 from std.testing import TestSuite, assert_equal, assert_false, assert_raises, assert_true
 
-from so import Session, sql_result
 from sql_e2e import Corpus, Gap, Refusal, SqlCase, has_resident_twin, load_corpus
-from sql_e2e_run_sql import check_capability, check_case, check_corpus_run_sql, open_session
+from sql_e2e_run_sql import check_capability, check_case, check_corpus_run_sql, open_session, sql_result
+from sql_run.sql_run import SqlEngine
 
 # The number of files under cases/, which BUCK counts (`len(_E2E_CASES)`) and
 # gives as the define SQL_E2E_CASES, so a case lost on the way fails here.
@@ -38,7 +38,7 @@ def _lines(problems: List[String]) -> String:
     return out^
 
 
-def _refusal_of(mut session: Session, sql: String) -> String:
+def _refusal_of(mut session: SqlEngine, sql: String) -> String:
     """The text sql_result raises for `sql`, or empty when it answers."""
     try:
         _ = sql_result(session, sql)
@@ -126,9 +126,9 @@ def test_the_resident_twins_are_in_memory_and_hold_their_files_rows() raises:
     var session = open_session(String("tables"))
     for name in [String("lj_customer"), String("lj_orders")]:
         assert_true(has_resident_twin(name))
-        var twin = session.engine.catalog.table_of(name + "_mem")
+        var twin = session.catalog.table_of(name + "_mem")
         assert_equal(twin.source.kind_name(), "in_memory")
-        assert_equal(session.engine.catalog.table_of(name).source.kind_name(), "parquet")
+        assert_equal(session.catalog.table_of(name).source.kind_name(), "parquet")
         var file_rows = sql_result(session, "SELECT count(*) AS n FROM " + name)
         var twin_rows = sql_result(session, "SELECT count(*) AS n FROM " + name + "_mem")
         assert_equal(
@@ -136,7 +136,7 @@ def test_the_resident_twins_are_in_memory_and_hold_their_files_rows() raises:
             file_rows.batches[0].column_at(0).as_primitive[DType.int64]().get(0),
         )
     assert_false(has_resident_twin(String("nulls")))
-    assert_false(session.engine.catalog.has(String("nulls_mem")))
+    assert_false(session.catalog.has(String("nulls_mem")))
 
 
 def test_a_session_needs_a_table() raises:

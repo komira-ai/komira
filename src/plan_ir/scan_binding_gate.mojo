@@ -105,6 +105,7 @@ from plan_expr.expr import (
     EXPR_MATH_FN,
     EXPR_MATH_FN2,
     EXPR_ROUND_DIGITS,
+    EXPR_ROW_SAMPLE,
     EXPR_SUBSTRING,
     EXPR_STRING_FN,
     EXPR_STRING_FN_N,
@@ -530,6 +531,17 @@ def check_expr_scan_bindings[
         if not expr._udf_call:
             return 0
         return check_expr_scan_bindings(resolver, expr.udf_call_child_ref())
+
+    if tag == EXPR_ROW_SAMPLE:
+        # One child (KEY, IN_RANGE) or two (MIX); each can carry a subquery.
+        if not expr._row_sample:
+            return 0
+        var sample_n = 0
+        for i in range(expr.row_sample_num_children()):
+            sample_n += check_expr_scan_bindings(
+                resolver, expr.row_sample_child_ref(i)
+            )
+        return sample_n
 
     if tag == EXPR_UDF_APPLY:
         # N children, the call's arguments; each can carry a subquery.

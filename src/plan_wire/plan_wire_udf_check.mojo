@@ -78,6 +78,7 @@ from plan_expr.expr import (
     EXPR_MATH_FN2,
     EXPR_REGEXP,
     EXPR_ROUND_DIGITS,
+    EXPR_ROW_SAMPLE,
     EXPR_SORT_KEY,
     EXPR_STRING_FN,
     EXPR_STRING_FN_N,
@@ -530,6 +531,9 @@ def _walk_expr(
     elif tag == EXPR_STRING_FN_N:
         for i in range(e.string_fn_n_num_args()):
             _walk_expr(e.string_fn_n_arg_ref(i), input, udfs, where, check, calls)
+    elif tag == EXPR_ROW_SAMPLE:
+        for i in range(e.row_sample_num_children()):
+            _walk_expr(e.row_sample_child_ref(i), input, udfs, where, check, calls)
     elif tag == EXPR_BINARY_OP:
         _walk_expr(e.binary_left_ref(), input, udfs, where, check, calls)
         _walk_expr(e.binary_right_ref(), input, udfs, where, check, calls)

@@ -56,7 +56,7 @@ mojo_conda(
         "../protobuf": "//src/protobuf:mopm.toml",
     },
     mojo = "1.1.0",
-    mopm = "toolchains//:mopm_0_0_138",
+    mopm = "toolchains//:mopm_0_0_173",
     package = "komira-ai/wkt",
     version = "0.1.0",
     visibility = ["PUBLIC"],
@@ -101,4 +101,10 @@ mojo_proto_library(
         ":wkt",
     ],
     test_srcs = ["tests/standalone/wkt_value_null_field.mojo"],
+    # Read by the checks of every library built from its generator (tools/build/gen/built.bzl).
+    visibility = [
+        "//:",
+        "//release:",
+        "//tools/build/gen:",
+    ],
 )

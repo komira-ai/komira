@@ -30,6 +30,9 @@
 
 from std.testing import assert_equal, assert_true, assert_false
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+
 from iceberg_catalog.iceberg_catalog import (
     ResolvedTable,
     StorageBasedCatalog,
@@ -45,6 +48,7 @@ from iceberg_catalog.iceberg_rest_catalog_client import (
 )
 
 
+comptime _RT = BlockingRuntime[NoopSink]
 comptime _UNRESERVED: String = (
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~"
 )
@@ -119,25 +123,29 @@ def test_resolved_table_with_location_is_location_only() raises:
 
 
 def test_storage_based_resolves_each_registered_table() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var c = StorageBasedCatalog()
     c.register(String("db"), String("orders"), String("s3://a/orders.json"))
     c.register(String("db"), String("items"), String("s3://a/items.json"))
     c.register(String("sales"), String("orders"), String("s3://b/orders.json"))
     assert_equal(
-        c.load_table(String("db"), String("orders")).metadata_location,
+        c.load_table[_RT](reactor, String("db"), String("orders")).metadata_location,
         String("s3://a/orders.json"),
     )
     assert_equal(
-        c.load_table(String("db"), String("items")).metadata_location,
+        c.load_table[_RT](reactor, String("db"), String("items")).metadata_location,
         String("s3://a/items.json"),
     )
-    var last = c.load_table(String("sales"), String("orders"))
+    var last = c.load_table[_RT](reactor, String("sales"), String("orders"))
     assert_equal(last.metadata_location, String("s3://b/orders.json"))
     assert_equal(last.metadata, String(""))
     assert_equal(len(last.config_names), 0)
 
 
 def test_storage_based_key_is_matched_whole() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var c = StorageBasedCatalog()
     c.register(String("db"), String("orders"), String("s3://a/orders.json"))
     # A prefix and an extension of the registered key are both unknown.
@@ -148,7 +156,7 @@ def test_storage_based_key_is_matched_whole() raises:
     for i in range(len(probes)):
         var raised = False
         try:
-            var _r = c.load_table(String("db"), probes[i])
+            var _r = c.load_table[_RT](reactor, String("db"), probes[i])
         except e:
             raised = True
             assert_equal(
@@ -237,13 +245,15 @@ def _oracle_encode(s: String) -> String:
 
 
 def _path_for(prefix_cfg: String, namespace: String, table: String) raises -> String:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var t = ScriptedIcebergRestTransport()
     t.queue_response(200, prefix_cfg)
     t.queue_response(200, String(_LOAD_OK))
     var client = IcebergRestCatalog[
         ScriptedIcebergRestTransport, StaticBearerToken
     ](String("catalog.example.com"), t^, StaticBearerToken(String("")))
-    var _r = client.load_table(namespace, table)
+    var _r = client.load_table[_RT](reactor, namespace, table)
     ref rec = client.transport_ref()
     assert_equal(rec.call_count(), 2)
     return rec.call_path(1)

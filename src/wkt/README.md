@@ -157,10 +157,9 @@ dependencies and holds none of their files. The files that are not sources:
 
 `tests/test_*.mojo` are the package's tests and weld to `:lib`. `tests/standalone/wkt_value_null_field.mojo` reads a
 message type generated from `tests/value_null.proto`, so it cannot be one of them: it is the test of the
-`value_null_proto` target in `BUCK`. `generated/` holds that target's committed generator output
-(`tools/build/gen/README.md`); it is not the library, which is hand-written under `src/`. `value_null_proto_fresh`
-compares it with what the generator writes now and is the first gate of `value_null_proto`; regenerate with
-`./buck2 run komira//tools/build/gen:regen -- komira//src/wkt:`.
+`value_null_proto` target in `BUCK`. That target is built from the generator at build time (`tools/build/gen/README.md`);
+nothing it generates is committed. It is listed in `tools/build/gen/built.bzl`, and `//tools/build/gen:built_from_generator`
+checks it. It is not the library, which is hand-written under `src/`.
 
 After any change to a source, a test, or a manifest of this package or of a sibling, run `buildrules mojo sync` with
 the packages staged, commit what it writes, and build `komira//src/wkt:lib` on the farm.

@@ -6,7 +6,9 @@ runtime": only the final program picks the runtime; a library is generic over
 file of the tree, a library file under src/ that names a concrete runtime type
 (`PerCoreAsyncRuntime`, `BlockingRuntime`, `GcpCloudRunRuntime`,
 `AwsLambdaRuntime`, `WorkStealingRuntime`) in code is a finding, unless its
-package is a row of the known-uses file (`known`, its path in the tree), which
+package is a row of the known-uses file (`known`, its path in the tree: the
+root BUCK keeps it at tests/runtime_choice_known.tsv, outside tools/build/, so a
+change to it selects the lints that read it, not the whole check set), which
 lists the packages that named one when the lint landed. The file only shrinks:
 a row whose package names none is a finding too, and a row added is refused by
 the pull request's check, which reads the file at the change base and at HEAD
