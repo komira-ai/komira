@@ -375,7 +375,7 @@ def komira_csv_binding_with_skip(
     skip: Int64, out_buf: UnsafePointer[UInt8, MutUntrackedOrigin], out_cap: UInt64,
     out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
-    """`komira_csv_binding` with the first `skip` lines skipped (ABI 1.17; 0 is the same). A negative
+    """`komira_csv_binding` with the first `skip` lines skipped (0 is the same). A negative
     `skip` (`CSV_SKIP_NEGATIVE`) or one leaving no line (`CSV_SKIP_PAST_END`): KOMIRA_ERR_ENGINE, bind."""
     var op = "komira_csv_binding_with_skip"
     return _csv_binding_call(ctx, op, path, delimiter, has_header, all_varchar, skip, out_buf, out_cap, out_len)

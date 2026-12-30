@@ -62,7 +62,7 @@ graph_check(
     targets = ["//tools/build/selftest/..."],
 )
 
-# The three checks over what loads libkomira and what it is built from when it runs (`lib_dirs`,
+# The three checks over what loads libkomira and what it is built from (`lib_dirs`,
 # tools/build/mojo/README.md; the checker is libkomira_loads.zig). They are
 # declared here and not at the library, whose package every loader depends on.
 _LIBKOMIRA = [
