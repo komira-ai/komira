@@ -23,9 +23,9 @@
 # test fails.
 #
 # DETERMINISTIC (no object store, no network beyond same-host loopback): the
-# serve loop is driven by `service.run_for(...)`; the libc client REUSES one
-# connection per health check and closes it, so no TIME_WAIT storm builds up
-# within the test. Every read waits at most 10 s for a reply (`_wait_readable`),
+# serve loop is driven by `service.run_for[_Rt](...)`; the libc client REUSES
+# one connection per health check and closes it, so no TIME_WAIT storm builds
+# up within the test. Every read waits at most 10 s for a reply (`_wait_readable`),
 # so a reply that never comes fails the test instead of hanging it.
 # =============================================================================
 
@@ -33,6 +33,9 @@ from std.ffi import external_call
 from std.sys.info import CompilationTarget
 
 from std.testing import assert_true
+
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 
 from broker import ClusterAssignmentStore
 from broker_coordinator import BrokerHeartbeatCoordinator
@@ -54,6 +57,8 @@ from proto_codec import encode_proto
 
 
 comptime _Store = SharedInMemorySlowCasStore
+# The runtime this synchronous test passes to the coordinator's serve calls.
+comptime _Rt = BlockingRuntime[NoopSink]
 
 
 # =============================================================================
@@ -245,9 +250,9 @@ def _one_heartbeat(mut service: BrokerCoordinatorService[_Store], node: String) 
     coalesce HITS), then close."""
     var c = _create_blocking_client_socket()
     _connect_blocking(c, service.local_port())
-    service.run_for(6, Int32(300_000))
+    service.run_for[_Rt](6, Int32(300_000))
     _send_all(c, _heartbeat_request(node))
-    service.run_for(12, Int32(50_000))
+    service.run_for[_Rt](12, Int32(50_000))
     # Drain whatever response landed (best-effort; the assertion target is the
     # FRESH-CONNECT health check below, not this heartbeat's body).
     _ = _recv_some(c, 1024)
@@ -264,9 +269,9 @@ def _assert_fresh_health_ok(
     connect would hang or fail to be served."""
     var c = _create_blocking_client_socket()
     _connect_blocking(c, service.local_port())
-    service.run_for(6, Int32(300_000))
+    service.run_for[_Rt](6, Int32(300_000))
     _send_all(c, _health_request())
-    service.run_for(10, Int32(50_000))
+    service.run_for[_Rt](10, Int32(50_000))
     var resp = _recv_some(c, 512)
     _close_socket(c)
     assert_true(

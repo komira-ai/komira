@@ -20,7 +20,9 @@
 #
 # The app's token comes from oauth's `ClientCredentialSource` over a
 # scripted token endpoint (`_TokenEndpoint`), which answers `_BEARER`, or
-# raises once armed `down`.
+# raises once armed `down`. Each leg is a synchronous caller: it builds a
+# `BlockingRuntime` on its own thread and passes that runtime's reactor to
+# every call.
 #
 # What each test proves:
 #   * test_crossing_a_bucket_boundary_writes_a_second_notification: three
@@ -56,7 +58,9 @@
 from std.collections.dict import Dict
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
 from encoding import base64_url_decode_nopad
 from http_client.client import HttpClient
@@ -105,6 +109,7 @@ comptime _TITLE = "Service is crash looping"
 comptime _BODY = "job_id=j-1 restarts=3 window_seconds=300"
 
 comptime _Client = NotifyClient[KernelTcpConnector, _TokenEndpoint]
+comptime _RT = BlockingRuntime[NoopSink]
 
 
 # -----------------------------------------------------------------------------
@@ -142,6 +147,11 @@ def _tokens(token: String, down: Bool) raises -> ClientCredentialSource[_TokenEn
         resource="https://notify.example",
         scope="",
     )
+
+
+def _runtime() raises -> _RT:
+    """The leg's own runtime, as a synchronous program builds one."""
+    return _RT.new(NoopSink(_placeholder=UInt8(0)))
 
 
 def _http() raises -> HttpClient[KernelTcpConnector]:
@@ -301,9 +311,11 @@ struct _PublishTimes(ClientLeg):
         self.named = -1
 
     def run(mut self) raises:
+        var rt = _runtime()
+        ref reactor = rt.reactor()
         var client = _client(self.port)
         for t in self.times:
-            self.outcomes.append(client.publish(_crashloop(self.job, t), t))
+            self.outcomes.append(client.publish[_RT](_crashloop(self.job, t), t, reactor))
         self.named = client.failures_named()
 
 
@@ -408,12 +420,16 @@ struct _WireLeg(ClientLeg):
         self.token_asks = -1
 
     def run(mut self) raises:
+        var rt = _runtime()
+        ref reactor = rt.reactor()
         var client = _client(self.port)
-        self.outcomes.append(client.publish(_full_notice(), _T0_US))
+        self.outcomes.append(client.publish[_RT](_full_notice(), _T0_US, reactor))
         self.outcomes.append(
-            client.publish(Notice(String("job_failed"), String("A job failed")), _T0_US + Int64(1_000_000))
+            client.publish[_RT](
+                Notice(String("job_failed"), String("A job failed")), _T0_US + Int64(1_000_000), reactor
+            )
         )
-        self.outcomes.append(client.resolve(_full_notice(), _T0_US + Int64(2_000_000)))
+        self.outcomes.append(client.resolve[_RT](_full_notice(), _T0_US + Int64(2_000_000), reactor))
         self.token_asks = client.tokens().transport().asked
 
 
@@ -469,29 +485,36 @@ struct _FailLeg(ClientLeg):
         self.lines.append(client.last_failure())
 
     def run(mut self) raises:
+        var rt = _runtime()
+        ref reactor = rt.reactor()
         var client = _client(self.port)
         var t = _T0_US
         # 0: the service answers 503.
         var down = Notice(
             String("down"), String(_TITLE), body=String(_BODY), dedupe_key=String("down:x")
         )
-        self._note(client.publish(down, t), client)
+        self._note(client.publish[_RT](down, t, reactor), client)
         # 1: a success between failures names nothing.
-        self._note(client.publish(_crashloop(String("j-3"), t), t), client)
+        self._note(client.publish[_RT](_crashloop(String("j-3"), t), t, reactor), client)
         # 2: a 2xx that is not the service's reply.
-        self._note(client.publish(Notice(String("garbled"), String(_TITLE), body=String(_BODY)), t), client)
+        self._note(
+            client.publish[_RT](Notice(String("garbled"), String(_TITLE), body=String(_BODY)), t, reactor),
+            client,
+        )
         # 3: a resolve with no key.
-        self._note(client.resolve(Notice(String("service_crashloop"), String(_TITLE)), t), client)
+        self._note(
+            client.resolve[_RT](Notice(String("service_crashloop"), String(_TITLE)), t, reactor), client
+        )
 
         # 4: a bearer the service refuses.
         var stranger = _client(self.port, token=String("tok-someone-else"))
-        self._note(stranger.publish(_crashloop(String("j-4"), t), t), stranger)
+        self._note(stranger.publish[_RT](_crashloop(String("j-4"), t), t, reactor), stranger)
         # 5: the token endpoint is down: nothing is sent.
         var tokenless = _client(self.port, down=True)
-        self._note(tokenless.publish(_crashloop(String("j-5"), t), t), tokenless)
+        self._note(tokenless.publish[_RT](_crashloop(String("j-5"), t), t, reactor), tokenless)
         # 6: nothing listens.
         var nowhere = _client(self.closed_port)
-        self._note(nowhere.publish(_crashloop(String("j-6"), t), t), nowhere)
+        self._note(nowhere.publish[_RT](_crashloop(String("j-6"), t), t, reactor), nowhere)
 
 
 def test_a_failing_service_never_raises_into_the_caller_and_is_named_once() raises:
@@ -605,19 +628,21 @@ struct _NullLeg(ClientLeg):
         self.outcomes = List[NotifyOutcome]()
 
     def run(mut self) raises:
+        var rt = _runtime()
+        ref reactor = rt.reactor()
         var client = _client(self.port)
         var t = _T0_US
         var held = _crashloop(String("j-7"), t)
-        self.outcomes.append(client.publish(held, t))
-        self.outcomes.append(client.resolve(held, t))
-        self.outcomes.append(client.resolve(_crashloop(String("j-8"), t), t))
+        self.outcomes.append(client.publish[_RT](held, t, reactor))
+        self.outcomes.append(client.resolve[_RT](held, t, reactor))
+        self.outcomes.append(client.resolve[_RT](_crashloop(String("j-8"), t), t, reactor))
         var nobody = Notice(
             String("chat_message"),
             String("A new message"),
             dedupe_key=String("chat_message:room-1:e-1"),
             recipients=List[NotifyPerson](),
         )
-        self.outcomes.append(client.publish(nobody, t))
+        self.outcomes.append(client.publish[_RT](nobody, t, reactor))
 
 
 def test_resolve_and_the_null_replies() raises:

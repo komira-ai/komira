@@ -37,161 +37,171 @@ There is no facade: import from the sub-modules (`metrics.metrics_set`,
 
 Register metrics, record from two workers, and reduce:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true, assert_false
 from metrics.metrics_set import MAX_COUNTERS, MetricsSet
 
-var ms = MetricsSet()
-assert_true(ms.register_counter["rows_consumed"]())
-assert_true(ms.register_time["elapsed_compute"]())
-assert_true(ms.register_gauge["peak_groups"]())
-assert_false(ms.register_counter["rows_consumed"]())  # already registered
 
-ms.counter["rows_consumed"]().inc_in_pipeline(Int64(5), worker_id=0)
-ms.counter["rows_consumed"]().inc_in_pipeline(Int64(7), worker_id=3)
-ms.time["elapsed_compute"]().record_ns_in_pipeline(Int64(1_500), worker_id=0)
-ms.gauge["peak_groups"]().set_in_pipeline(Int64(40), worker_id=0)
-ms.gauge["peak_groups"]().set_in_pipeline(Int64(99), worker_id=1)
+def main() raises:
+    var ms = MetricsSet()
+    assert_true(ms.register_counter["rows_consumed"]())
+    assert_true(ms.register_time["elapsed_compute"]())
+    assert_true(ms.register_gauge["peak_groups"]())
+    assert_false(ms.register_counter["rows_consumed"]())  # already registered
 
-assert_equal(ms.counter["rows_consumed"]().reduce(), 12)  # sum of worker slots
-assert_equal(ms.gauge["peak_groups"]().reduce(), 99)      # max of worker slots
-var snapshot = ms.reduce()
-assert_equal(snapshot.count(), 3)
-assert_equal(ms.num_counters(), 1)
-assert_equal(MAX_COUNTERS, 8)
+    ms.counter["rows_consumed"]().inc_in_pipeline(Int64(5), worker_id=0)
+    ms.counter["rows_consumed"]().inc_in_pipeline(Int64(7), worker_id=3)
+    ms.time["elapsed_compute"]().record_ns_in_pipeline(Int64(1_500), worker_id=0)
+    ms.gauge["peak_groups"]().set_in_pipeline(Int64(40), worker_id=0)
+    ms.gauge["peak_groups"]().set_in_pipeline(Int64(99), worker_id=1)
+
+    assert_equal(ms.counter["rows_consumed"]().reduce(), 12)  # sum of worker slots
+    assert_equal(ms.gauge["peak_groups"]().reduce(), 99)      # max of worker slots
+    var snapshot = ms.reduce()
+    assert_equal(snapshot.count(), 3)
+    assert_equal(ms.num_counters(), 1)
+    assert_equal(MAX_COUNTERS, 8)
 ```
 
 A registration past capacity is refused and counted:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true, assert_false
 from metrics.metrics_set import MetricsSet
 
-var ms = MetricsSet()
-assert_true(ms.register_gauge["g0"]())
-assert_true(ms.register_gauge["g1"]())
-assert_true(ms.register_gauge["g2"]())
-assert_true(ms.register_gauge["g3"]())
-assert_false(ms.register_gauge["g4"]())  # 4 gauges at most
-assert_equal(ms.num_gauges(), 4)
-assert_equal(ms.num_dropped_registrations(), 1)
+
+def main() raises:
+    var ms = MetricsSet()
+    assert_true(ms.register_gauge["g0"]())
+    assert_true(ms.register_gauge["g1"]())
+    assert_true(ms.register_gauge["g2"]())
+    assert_true(ms.register_gauge["g3"]())
+    assert_false(ms.register_gauge["g4"]())  # 4 gauges at most
+    assert_equal(ms.num_gauges(), 4)
+    assert_equal(ms.num_dropped_registrations(), 1)
 ```
 
 A histogram per worker, merged:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from metrics.histogram import HISTOGRAM_BOUNDS, HistogramValue, histogram_bound
 from metrics.histogram import histogram_bucket_index
 
-var w0 = HistogramValue()
-w0.record(3)
-w0.record(40)
-var w1 = HistogramValue()
-w1.record(2_000)  # above the last bound: the +Inf bucket
-w0.merge(w1)
 
-assert_equal(w0.count, 3)
-assert_equal(w0.sum, 2_043)
-assert_equal(w0.min, 3)
-assert_equal(w0.max, 2_000)
-assert_equal(histogram_bucket_index(3), 1)  # 3 <= 5
-assert_equal(histogram_bound(1), 5)
-assert_equal(w0.buckets[1], 1)
-assert_equal(w0.buckets[histogram_bucket_index(40)], 1)  # 40 <= 50
-assert_equal(w0.buckets[HISTOGRAM_BOUNDS], 1)  # +Inf
+def main() raises:
+    var w0 = HistogramValue()
+    w0.record(3)
+    w0.record(40)
+    var w1 = HistogramValue()
+    w1.record(2_000)  # above the last bound: the +Inf bucket
+    w0.merge(w1)
+
+    assert_equal(w0.count, 3)
+    assert_equal(w0.sum, 2_043)
+    assert_equal(w0.min, 3)
+    assert_equal(w0.max, 2_000)
+    assert_equal(histogram_bucket_index(3), 1)  # 3 <= 5
+    assert_equal(histogram_bound(1), 5)
+    assert_equal(w0.buckets[1], 1)
+    assert_equal(w0.buckets[histogram_bucket_index(40)], 1)  # 40 <= 50
+    assert_equal(w0.buckets[HISTOGRAM_BOUNDS], 1)  # +Inf
 ```
 
 A labelled histogram with its own bounds, rendered as a text page. Label
 values are escaped; numbers are written as the format reads them:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from metrics.family import Family, SeriesId
 from metrics.text_format import MetricKind, MetricsTextError, MetricsTextRefusal
 from metrics.text_format import escape_help, escape_label_value, format_sample_value
 
-var reads = Family.histogram(
-    "demo_read_seconds", "Seconds per read.", ["class"], [0.25, 1.0], 4
-)
-var hot: SeriesId = reads.series(['hot "a"'])
-reads.observe(hot, 0.25)  # at a bound: that bound's bucket
-reads.observe(hot, 2.0)  # above every bound: only +Inf
-var requests = Family.counter("demo_requests_total", "Requests.", List[String](), 1)
-var total = requests.series(List[String]())
-requests.inc(total, 3)
-assert_equal(requests.series_count(), 1)
-# `Family(kind, ...)` checks as the named makers do; a gauge's bounds are unused.
-var depth = Family(MetricKind.GAUGE, "demo_queue_depth", "Queue depth.", List[String](), List[Float64](), 1)
-var d = depth.series(List[String]())
-depth.set(d, 5.0)
-depth.add(d, -1.5)
 
-var page = String()
-reads.render(page)
-requests.render(page)
-depth.render(page)
-assert_equal(
-    page,
-    "# HELP demo_read_seconds Seconds per read.\n"
-    "# TYPE demo_read_seconds histogram\n"
-    'demo_read_seconds_bucket{class="hot \\"a\\"",le="0.25"} 1\n'
-    'demo_read_seconds_bucket{class="hot \\"a\\"",le="1"} 1\n'
-    'demo_read_seconds_bucket{class="hot \\"a\\"",le="+Inf"} 2\n'
-    'demo_read_seconds_sum{class="hot \\"a\\""} 2.25\n'
-    'demo_read_seconds_count{class="hot \\"a\\""} 2\n'
-    "# HELP demo_requests_total Requests.\n"
-    "# TYPE demo_requests_total counter\n"
-    "demo_requests_total 3\n"
-    "# HELP demo_queue_depth Queue depth.\n"
-    "# TYPE demo_queue_depth gauge\n"
-    "demo_queue_depth 3.5\n",
-)
-assert_equal(escape_label_value('say "hi"'), 'say \\"hi\\"')
-assert_equal(escape_help("two\nlines"), "two\\nlines")
-assert_equal(format_sample_value(1.0e-7), "0.0000001")
-assert_equal(String(MetricKind.COUNTER), "counter")
-assert_equal(String(MetricKind.GAUGE), "gauge")
-assert_equal(String(MetricKind.HISTOGRAM), "histogram")
+def main() raises:
+    var reads = Family.histogram(
+        "demo_read_seconds", "Seconds per read.", ["class"], [0.25, 1.0], 4
+    )
+    var hot: SeriesId = reads.series(['hot "a"'])
+    reads.observe(hot, 0.25)  # at a bound: that bound's bucket
+    reads.observe(hot, 2.0)  # above every bound: only +Inf
+    var requests = Family.counter("demo_requests_total", "Requests.", List[String](), 1)
+    var total = requests.series(List[String]())
+    requests.inc(total, 3)
+    assert_equal(requests.series_count(), 1)
+    # `Family(kind, ...)` checks as the named makers do; a gauge's bounds are unused.
+    var depth = Family(MetricKind.GAUGE, "demo_queue_depth", "Queue depth.", List[String](), List[Float64](), 1)
+    var d = depth.series(List[String]())
+    depth.set(d, 5.0)
+    depth.add(d, -1.5)
 
-# A wrong number of label values, and a name the format cannot read, are
-# refused by name.
-var refusal = MetricsTextRefusal.WRONG_KIND
-try:
-    _ = requests.series(["unexpected"])
-except e:
-    refusal = e.refusal
-assert_true(refusal == MetricsTextRefusal.LABEL_COUNT)
-var message = String()
-try:
-    _ = Family.counter("bad-name", "h", List[String](), 1)
-except e:
-    var err: MetricsTextError = e.copy()
-    refusal = err.refusal
-    message = err.message
-assert_true(refusal == MetricsTextRefusal.BAD_METRIC_NAME)
-assert_equal(message, 'metric name "bad-name" is not [a-zA-Z_:][a-zA-Z0-9_:]*')
+    var page = String()
+    reads.render(page)
+    requests.render(page)
+    depth.render(page)
+    assert_equal(
+        page,
+        "# HELP demo_read_seconds Seconds per read.\n"
+        "# TYPE demo_read_seconds histogram\n"
+        'demo_read_seconds_bucket{class="hot \\"a\\"",le="0.25"} 1\n'
+        'demo_read_seconds_bucket{class="hot \\"a\\"",le="1"} 1\n'
+        'demo_read_seconds_bucket{class="hot \\"a\\"",le="+Inf"} 2\n'
+        'demo_read_seconds_sum{class="hot \\"a\\""} 2.25\n'
+        'demo_read_seconds_count{class="hot \\"a\\""} 2\n'
+        "# HELP demo_requests_total Requests.\n"
+        "# TYPE demo_requests_total counter\n"
+        "demo_requests_total 3\n"
+        "# HELP demo_queue_depth Queue depth.\n"
+        "# TYPE demo_queue_depth gauge\n"
+        "demo_queue_depth 3.5\n",
+    )
+    assert_equal(escape_label_value('say "hi"'), 'say \\"hi\\"')
+    assert_equal(escape_help("two\nlines"), "two\\nlines")
+    assert_equal(format_sample_value(1.0e-7), "0.0000001")
+    assert_equal(String(MetricKind.COUNTER), "counter")
+    assert_equal(String(MetricKind.GAUGE), "gauge")
+    assert_equal(String(MetricKind.HISTOGRAM), "histogram")
+
+    # A wrong number of label values, and a name the format cannot read, are
+    # refused by name.
+    var refusal = MetricsTextRefusal.WRONG_KIND
+    try:
+        _ = requests.series(["unexpected"])
+    except e:
+        refusal = e.refusal
+    assert_true(refusal == MetricsTextRefusal.LABEL_COUNT)
+    var message = String()
+    try:
+        _ = Family.counter("bad-name", "h", List[String](), 1)
+    except e:
+        var err: MetricsTextError = e.copy()
+        refusal = err.refusal
+        message = err.message
+    assert_true(refusal == MetricsTextRefusal.BAD_METRIC_NAME)
+    assert_equal(message, 'metric name "bad-name" is not [a-zA-Z_:][a-zA-Z0-9_:]*')
 ```
 
 EXPLAIN ANALYZE collection is armed around one query; the armed flag lives
 in this package's C (`native/komira_metrics_ea_flag.c`), so this example
 calls the package's shared library when it runs from an installed package:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true, assert_false
 from metrics.explain_analyze_collect import EA_F_CALLS, EA_F_ROWS, EA_SORT
 from metrics.explain_analyze_collect import ea_arm, ea_armed, ea_disarm, ea_record, ea_reset, ea_slot
 
-ea_reset()
-assert_false(ea_armed())
-ea_arm()
-assert_true(ea_armed())
-if ea_armed():  # every recording site checks the flag first
-    ea_record(EA_SORT, rows=10, elapsed_ns=1_000)
-ea_disarm()
-assert_false(ea_armed())
-assert_equal(ea_slot(EA_SORT, EA_F_CALLS), 1)
-assert_equal(ea_slot(EA_SORT, EA_F_ROWS), 10)
+
+def main() raises:
+    ea_reset()
+    assert_false(ea_armed())
+    ea_arm()
+    assert_true(ea_armed())
+    if ea_armed():  # every recording site checks the flag first
+        ea_record(EA_SORT, rows=10, elapsed_ns=1_000)
+    ea_disarm()
+    assert_false(ea_armed())
+    assert_equal(ea_slot(EA_SORT, EA_F_CALLS), 1)
+    assert_equal(ea_slot(EA_SORT, EA_F_ROWS), 10)
 ```
 
 ## Build files

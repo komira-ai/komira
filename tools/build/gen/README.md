@@ -66,18 +66,23 @@ and a listed library with no directory fails when it is built. `:transition_lint
 duplicates, and `:transition` is the list as a file.
 
 A library of a package with a `mopm.toml` is built from the generator like any
-other: [`built.bzl`](built.bzl) lists it, and `library_form` lets that line
-override the exemption of a mopm package. None of komira's mopm packages commits
-its library; the nine `*_proto` packages and the test fixtures of `proto_codec`
-and `wkt` are listed.
+other, and [`built.bzl`](built.bzl) lists it: the `*_proto` packages and the
+test fixtures of `proto_codec` and `wkt`.
 
 `library_form` in [`defs.bzl`](defs.bzl) is the rule, and
 [`form_cases.bzl`](form_cases.bzl) its cases, run when this package loads. It
 holds for the cell `komira`, where a committed directory of a library that
 built.bzl lists is refused at load. In every other cell, the fixtures of `tests` and a
 repository that uses komira as a cell, the directory decides: a library that has
-one is built from it, and one that has none from the generator. The setting
-`[komira] generated_unmigrated` of such a repository is not read: delete it.
+one is built from it, and one that has none from the generator.
+
+`:no_committed_generated` ([`no_committed_generated_test.zig`](no_committed_generated_test.zig))
+reads every path of the cell `komira` (the root `doc_tree`, through
+[`generated_paths.bzl`](generated_paths.bzl)) and fails, naming each file, when a
+committed file is under a directory named `generated`: a library built from its
+generator, the `[generated.<id>]` `out` of a mopm package, or a package with no
+generated library at all. The directories of the libraries `transition.bzl`
+lists are the one exception.
 
 [`mopm_generated.bzl`](mopm_generated.bzl) runs when this package loads too. It
 refuses a mopm package whose library sits in a directory named `generated`
@@ -150,10 +155,6 @@ The header of every generated file says the same (`header.rs`, and the
 The header of an uncommitted output carries the same command, since one text
 serves both; `regen` answers for such a library that there is nothing to
 regenerate.
-
-A library of a mopm package that built.bzl does not list and that has no
-committed directory yet is a target that fails at analysis with that command:
-this is the state a new one starts in, and the one `regen` takes it out of.
 
 ### Links
 

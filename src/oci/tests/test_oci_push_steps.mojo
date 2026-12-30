@@ -35,6 +35,8 @@ from http_core.codec.types import (
     HTTP_METHOD_PUT,
 )
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from oci.oci_auth import OciAuth
 from oci.oci_layout_fixture import write_test_layout
 from oci.oci_layout_reader import OciLayout, read_oci_layout
@@ -50,6 +52,8 @@ from oci.oci_push import (
 from oci.oci_transport import OciResponse, ScriptedOciTransport
 from retry import Sleeper
 
+# The runtime the test passes to every registry call: the program's own.
+comptime _RT = BlockingRuntime[NoopSink]
 comptime _HOST: String = "us-central1-docker.pkg.dev"
 comptime _REPO: String = "acme-prod/images/orders"
 comptime _TAG: String = "v1.2.3"
@@ -147,13 +151,14 @@ def _manifest_absent_blobs_present(mut t: ScriptedOciTransport):
 
 
 def test_head_manifest_refusals() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout()
 
     var t = ScriptedOciTransport()
     _tag_absent(t)
     t.queue(_denied(401))
     var p = _pusher(t^)
-    var r = p.push(layout, _HOST, _REPO, _TAG)
+    var r = p.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r, PUSH_FAILED, String("HEAD manifest returned HTTP 401: the registry ") + _HOST, String("401"))
     _expect(r, PUSH_FAILED, String(_SCOPE), String("401 scope"))
     _expect(r, PUSH_FAILED, String("The registry's challenge: ") + _CHALLENGE, String("401 challenge"))
@@ -162,14 +167,14 @@ def test_head_manifest_refusals() raises:
     _tag_absent(t2)
     t2.queue(_denied(400))
     var p2 = _pusher(t2^)
-    var r2 = p2.push(layout, _HOST, _REPO, _TAG)
+    var r2 = p2.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r2, PUSH_FAILED, String("HEAD manifest returned HTTP 400"), String("400"))
     assert_equal(r2.detail, String("HEAD manifest returned HTTP 400"), "a 400 is not a credential refusal")
 
     var t3 = ScriptedOciTransport()
     _tag_absent(t3)  # then nothing: every HEAD manifest attempt faults
     var p3 = _pusher(t3^)
-    var r3 = p3.push(layout, _HOST, _REPO, _TAG)
+    var r3 = p3.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r3, PUSH_FAILED, String("HEAD manifest failed: ScriptedOciTransport.send"), String("fault"))
     assert_equal(p3.transport().call_count(), 1 + MAX_SEND_ATTEMPTS, "the fault was retried, bounded")
     print("  test_head_manifest_refusals: PASS")
@@ -181,13 +186,14 @@ def test_head_manifest_refusals() raises:
 
 
 def test_tag_read_paths() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout()
 
     # A malformed digest header: unreadable, FAILED before any write.
     var t = ScriptedOciTransport()
     t.queue(_digest_header(200, String("sha256:XYZ")))
     var p = _pusher(t^)
-    var r = p.push(layout, _HOST, _REPO, _TAG)
+    var r = p.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r, PUSH_FAILED, String("could not read the tag before pushing: oci: malformed digest"), String("bad header"))
     assert_equal(p.transport().call_count(), 1)
 
@@ -198,7 +204,7 @@ def test_tag_read_paths() raises:
     t2.queue(_st(404))  # 1 GET tag: gone
     t2.queue(_st(400))  # 2 HEAD manifest
     var p2 = _pusher(t2^)
-    var r2 = p2.push(layout, _HOST, _REPO, _TAG)
+    var r2 = p2.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r2, PUSH_FAILED, String("HEAD manifest returned HTTP 400"), String("GET 404"))
     assert_equal(p2.transport().call_method(1), HTTP_METHOD_GET)
     assert_true(p2.transport().call_path(2).find(layout.manifest_digest) >= 0)
@@ -208,7 +214,7 @@ def test_tag_read_paths() raises:
     t3.queue(_st(200))
     t3.queue(_st(400))
     var p3 = _pusher(t3^)
-    var r3 = p3.push(layout, _HOST, _REPO, _TAG)
+    var r3 = p3.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r3, PUSH_FAILED, String("could not read the tag before pushing: GET tag returned HTTP 400"), String("GET 400"))
     assert_equal(p3.transport().call_count(), 2)
     print("  test_tag_read_paths: PASS")
@@ -220,6 +226,7 @@ def test_tag_read_paths() raises:
 
 
 def test_blob_step_refusals() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout()
     var first = layout.push_blobs()[0].digest.copy()
 
@@ -228,7 +235,7 @@ def test_blob_step_refusals() raises:
     t.queue(_st(404))  # HEAD manifest
     t.queue(_denied(401))  # HEAD layer one
     var p = _pusher(t^)
-    var r = p.push(layout, _HOST, _REPO, _TAG)
+    var r = p.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r, PUSH_FAILED, String("HEAD blob ") + first + String(" returned HTTP 401: the registry"), String("blob HEAD 401"))
     _expect(r, PUSH_FAILED, String(_SCOPE), String("blob HEAD 401 scope"))
 
@@ -237,7 +244,7 @@ def test_blob_step_refusals() raises:
     t2.queue(_st(404))  # HEAD manifest
     t2.queue(_st(404))  # HEAD layer one; then every POST faults
     var p2 = _pusher(t2^)
-    var r2 = p2.push(layout, _HOST, _REPO, _TAG)
+    var r2 = p2.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r2, PUSH_FAILED, String("opening an upload session failed: ScriptedOciTransport"), String("session fault"))
 
     var t3 = ScriptedOciTransport()
@@ -247,7 +254,7 @@ def test_blob_step_refusals() raises:
     t3.queue(_session())  # 3 POST
     t3.queue(_denied(403))  # 4 PUT blob
     var p3 = _pusher(t3^)
-    var r3 = p3.push(layout, _HOST, _REPO, _TAG)
+    var r3 = p3.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r3, PUSH_FAILED, String("PUT blob ") + first + String(" returned HTTP 403: the registry"), String("blob PUT 403"))
     _expect(r3, PUSH_FAILED, String("The registry's challenge: ") + _CHALLENGE, String("blob PUT 403 challenge"))
     assert_equal(p3.transport().call_count(), 5, "a 403 without retry_forbidden is final")
@@ -259,7 +266,7 @@ def test_blob_step_refusals() raises:
     t4.queue(_st(404))
     t4.queue(_session())  # 3 POST; then the PUT and everything after fault
     var p4 = _pusher(t4^)
-    var r4 = p4.push(layout, _HOST, _REPO, _TAG)
+    var r4 = p4.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r4, PUSH_FAILED, String("opening an upload session failed"), String("PUT fault"))
     assert_equal(p4.transport().call_method(4), HTTP_METHOD_PUT)
     assert_equal(p4.transport().call_method(5), HTTP_METHOD_POST, "a faulted PUT gets a new session")
@@ -272,13 +279,14 @@ def test_blob_step_refusals() raises:
 
 
 def test_manifest_put_refusals() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout()
 
     var t = ScriptedOciTransport()
     _manifest_absent_blobs_present(t)
     t.queue(_denied(401))  # 5 PUT manifest
     var p = _pusher(t^)
-    var r = p.push(layout, _HOST, _REPO, _TAG)
+    var r = p.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(
         r,
         PUSH_FAILED,
@@ -291,7 +299,7 @@ def test_manifest_put_refusals() raises:
     _manifest_absent_blobs_present(t2)
     t2.queue(_denied(400))
     var p2 = _pusher(t2^)
-    var r2 = p2.push(layout, _HOST, _REPO, _TAG)
+    var r2 = p2.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r2, PUSH_FAILED, String(" returned HTTP 400"), String("manifest PUT 400"))
     assert_true(r2.detail.find(String("the registry")) < 0, "a 400 carries no credential words: " + r2.detail)
 
@@ -299,7 +307,7 @@ def test_manifest_put_refusals() raises:
     _manifest_absent_blobs_present(t3)
     t3.queue(_digest_header(201, String(_OTHER)))
     var p3 = _pusher(t3^)
-    var r3 = p3.push(layout, _HOST, _REPO, _TAG)
+    var r3 = p3.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(
         r3,
         PUSH_FAILED,
@@ -310,7 +318,7 @@ def test_manifest_put_refusals() raises:
     var t4 = ScriptedOciTransport()
     _manifest_absent_blobs_present(t4)  # then the PUT faults, every attempt
     var p4 = _pusher(t4^)
-    var r4 = p4.push(layout, _HOST, _REPO, _TAG)
+    var r4 = p4.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r4, PUSH_INDETERMINATE, String("PUT manifest: the outcome could not be read"), String("manifest PUT fault"))
     print("  test_manifest_put_refusals: PASS")
 
@@ -326,13 +334,14 @@ def _manifest_present(mut t: ScriptedOciTransport):
 
 
 def test_tag_put_refusals() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout()
 
     var t = ScriptedOciTransport()
     _manifest_present(t)
     t.queue(_digest_header(201, String(_OTHER)))  # 2 PUT tag
     var p = _pusher(t^)
-    var r = p.push(layout, _HOST, _REPO, _TAG)
+    var r = p.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(
         r,
         PUSH_INDETERMINATE,
@@ -344,7 +353,7 @@ def test_tag_put_refusals() raises:
     var t2 = ScriptedOciTransport()
     _manifest_present(t2)  # then the tag PUT and the tag read fault
     var p2 = _pusher(t2^)
-    var r2 = p2.push(layout, _HOST, _REPO, _TAG)
+    var r2 = p2.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(
         r2,
         PUSH_INDETERMINATE,
@@ -361,6 +370,7 @@ def test_tag_put_refusals() raises:
 
 
 def test_read_back_refusals() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout()
     var d = layout.manifest_digest.copy()
 
@@ -370,7 +380,7 @@ def test_read_back_refusals() raises:
     t.queue(_st(404))
     var p = _pusher(t^)
     _expect(
-        p.push_by_digest(layout, _HOST, _REPO, d),
+        p.push_by_digest[_RT](layout, _HOST, _REPO, d, rt.reactor()),
         PUSH_INDETERMINATE,
         String("read-back: HEAD manifest by digest returned HTTP 404"),
         String("read-back 404"),
@@ -381,7 +391,7 @@ def test_read_back_refusals() raises:
     t2.queue(_digest_header(200, String(_OTHER)))
     var p2 = _pusher(t2^)
     _expect(
-        p2.push_by_digest(layout, _HOST, _REPO, d),
+        p2.push_by_digest[_RT](layout, _HOST, _REPO, d, rt.reactor()),
         PUSH_INDETERMINATE,
         String("read-back: the registry serves ") + _OTHER + String(" at ") + d,
         String("read-back another digest"),
@@ -391,7 +401,7 @@ def test_read_back_refusals() raises:
     t3.queue(_st(200))  # then the read-back faults
     var p3 = _pusher(t3^)
     _expect(
-        p3.push_by_digest(layout, _HOST, _REPO, d),
+        p3.push_by_digest[_RT](layout, _HOST, _REPO, d, rt.reactor()),
         PUSH_INDETERMINATE,
         String("read-back failed: ScriptedOciTransport"),
         String("read-back fault"),
@@ -405,7 +415,7 @@ def test_read_back_refusals() raises:
     t4.queue(_st(404))  # 4 read-back HEAD tag
     var p4 = _pusher(t4^)
     _expect(
-        p4.push(layout, _HOST, _REPO, _TAG),
+        p4.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor()),
         PUSH_INDETERMINATE,
         String("read-back: the tag '") + _TAG + String("' does not read back as ") + d,
         String("tag does not read back"),
@@ -449,6 +459,7 @@ def _assert_slept(slept: ArcPointer[List[Int64]], want: List[Int64], why: String
 
 
 def test_retry_sleeps_the_backoff() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     # One 503 then success: one wait of backoff_ms * 1, requested before the
     # retry is sent (the transport is only called again after it).
     var layout = _layout()
@@ -458,7 +469,7 @@ def test_retry_sleeps_the_backoff() raises:
     t.queue(_digest_header(200, layout.manifest_digest))  # 2 read-back
     var slept = ArcPointer[List[Int64]](List[Int64]())
     var p = _recording_pusher(t^, 100, slept)
-    var r = p.push_by_digest(layout, _HOST, _REPO, layout.manifest_digest)
+    var r = p.push_by_digest[_RT](layout, _HOST, _REPO, layout.manifest_digest, rt.reactor())
     _expect(r, PUSH_NOOP, String(""), String("a retried HEAD"))
     assert_equal(p.transport().call_count(), 3)
     _assert_slept(slept, [Int64(100)], String("one retry"))
@@ -471,7 +482,7 @@ def test_retry_sleeps_the_backoff() raises:
     t2.queue(_digest_header(200, layout.manifest_digest))  # 3 read-back
     var slept2 = ArcPointer[List[Int64]](List[Int64]())
     var p2 = _recording_pusher(t2^, 100, slept2)
-    var r2 = p2.push_by_digest(layout, _HOST, _REPO, layout.manifest_digest)
+    var r2 = p2.push_by_digest[_RT](layout, _HOST, _REPO, layout.manifest_digest, rt.reactor())
     _expect(r2, PUSH_NOOP, String(""), String("two retried HEADs"))
     assert_equal(p2.transport().call_count(), 4)
     _assert_slept(slept2, [Int64(100), Int64(200)], String("two retries"))
@@ -483,7 +494,7 @@ def test_retry_sleeps_the_backoff() raises:
     t3.queue(_digest_header(200, layout.manifest_digest))
     var slept3 = ArcPointer[List[Int64]](List[Int64]())
     var p3 = _recording_pusher(t3^, 0, slept3)
-    var r3 = p3.push_by_digest(layout, _HOST, _REPO, layout.manifest_digest)
+    var r3 = p3.push_by_digest[_RT](layout, _HOST, _REPO, layout.manifest_digest, rt.reactor())
     _expect(r3, PUSH_NOOP, String(""), String("a retry without backoff"))
     assert_equal(p3.transport().call_count(), 3)
     _assert_slept(slept3, List[Int64](), String("backoff_ms 0"))
