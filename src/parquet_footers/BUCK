@@ -2,14 +2,20 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
 # The one Parquet footer cache and the footer reader built on it: `FooterCache`
 # (a locked, shared cache of parsed footers whose errors name the file),
-# `ParquetFooters` (sql's `SqlParquetFooters` over that cache, with table
-# registration and the registered-schema check), `parquet_files` (a file, a
-# glob or a directory as one `ParquetSource`, with Hive partition columns) and
-# `lowering_facts` (lowering's `LoweringInputs` built from the same cache the
-# binder read, folded over every file of a table).
+# `ParquetFooters` (file_binding's `ParquetFooterReader` over that cache),
+# `parquet_files` (a file, a glob or a directory as one `ParquetSource`, with
+# Hive partition columns) and `lowering_facts` (lowering's `LoweringInputs`
+# built from the same cache the binder read, folded over every file of a
+# table). Registering a table of a SQL catalog over it is sql_parquet_catalog's.
 # It is a package of its own, not part of sdk_exec, because the engine
 # context that will hold the cache is not written yet; the context holds a
 # `FooterCache` handle when it lands (README.md).
+#
+# NO SQL FRONT END IN THE CLOSURE. libkomira's plan calls read footers through
+# this package, so `closure_excludes` refuses `sql` anywhere in the closure of
+# `deps` at analysis (the check lowering_rules holds;
+# tests//negative/closure_excludes holds a refused package and
+# //tools/build/selftest:analysis_refusals_mojo requires the refusal).
 #
 # The welded tests (each file's header says which defect it catches):
 # - test_footer_cache: the footer of a written file (schema, row count, row
@@ -18,25 +24,23 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #   the null count (summed over every row group, unknown when one records none).
 # - test_footer_refusals: footers built byte by byte (no schema, negative num_rows,
 #   a nested column, a repeated leaf) refused naming the file.
-# - test_bind_and_lower: bind_statement and lower over real footers through one
-#   cache, the statistics in the inputs, a registered schema that disagrees
-#   refused by name, a two-file table checked file by file, and a missing or
-#   text file named at bind.
+# - test_lowering_facts: the scan facts of a footer (row count, min, max, null
+#   count), `add_read_parquet_scan`, and a file replaced after its footer was
+#   read refused by name by the facts and by `column_null_count`.
 # - test_multifile_scan: globs, directories, Hive partitions (detection modes,
-#   key order, value types, refused values), a table registered over a
-#   directory, a disagreeing second file refused by name, and the facts folded
-#   over three files.
+#   key order, value types, refused values), a disagreeing second file refused
+#   by name, and the facts folded over three files.
 #
 # - test_iceberg_relation: `iceberg_relation` over a table written in the test
 #   (format version 2, no snapshot) is a binding of kind komira.iceberg.table
 #   with the table's columns in schema order, found through a table directory
-#   and its version hint, through a metadata file and through a bind of
-#   `iceberg_scan`; an unknown table, a missing version hint and a snapshot id
-#   the table lacks are refused by name.
+#   and its version hint and through a metadata file; an unknown table, a
+#   missing version hint and a snapshot id the table lacks are refused by name.
 #
 # deps is the full transitive closure: parquet (the footer reader),
-# sql (the binder's trait), lowering (the inputs) and iceberg_scan (the table
-# metadata reader behind `iceberg_relation`) with theirs.
+# file_binding (the reader trait and the Hive modes), lowering (the inputs)
+# and iceberg_scan (the table metadata reader behind `iceberg_relation`) with
+# theirs.
 # runtime_paths and parquet_writer are for the welded tests only.
 mojo_library(
     name = "parquet_footers",
@@ -56,6 +60,7 @@ mojo_library(
         "//src/counters:counters",
         "//src/csv:csv",
         "//src/dynamic_filter:dynamic_filter",
+        "//src/file_binding:file_binding",
         "//src/fork_join:fork_join",
         "//src/fs:fs",
         "//src/hashing:hashing",
@@ -72,6 +77,7 @@ mojo_library(
         "//src/lz4:lz4",
         "//src/metrics:metrics",
         "//src/name_registry:name_registry",
+        "//src/orc:orc",
         "//src/parquet:parquet",
         "//src/parquet_api:parquet_api",
         "//src/parquet_codec:parquet_codec",
@@ -79,26 +85,27 @@ mojo_library(
         "//src/plan_expr:plan_expr",
         "//src/plan_ir:plan_ir",
         "//src/plan_stats:plan_stats",
+        "//src/protobuf:protobuf",
         "//src/row_format:row_format",
         "//src/scalar_arithmetic:scalar_arithmetic",
         "//src/scan_source:scan_source",
         "//src/simd_ops:simd_ops",
         "//src/spsc_ring:spsc_ring",
-        "//src/sql:sql",
         "//src/sync:sync",
         "//src/trace:trace",
         "//src/udf:udf",
         "//src/zlib:zlib",
     ],
+    closure_excludes = ["sql"],
     test_deps = [
         "//src/parquet_writer:parquet_writer",
         "//tools/build/mojo/runtime_paths:runtime_paths",
     ],
     test_srcs = [
-        "tests/test_bind_and_lower.mojo",
         "tests/test_footer_cache.mojo",
         "tests/test_footer_refusals.mojo",
         "tests/test_iceberg_relation.mojo",
+        "tests/test_lowering_facts.mojo",
         "tests/test_multifile_scan.mojo",
     ],
     visibility = ["PUBLIC"],

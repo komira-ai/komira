@@ -44,6 +44,8 @@
 # =============================================================================
 
 from arrow.record_batch import RecordBatch
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from containers.slab import Slab
 from iceberg import (
     DataFileInfo,
@@ -337,8 +339,11 @@ def _prepare[
     P: CatalogCredentialProvider,
     S: CloneableConditionalWriteStore,
     I: CommitIds,
+    //,
+    RT: Runtime,
 ](
     mut catalog: IcebergRestCatalog[T, P],
+    mut reactor: Reactor[RT.Sink],
     files: TableFiles[S],
     mut ids: I,
     namespace: String,
@@ -351,7 +356,7 @@ def _prepare[
     """Steps 1 to 5 of the module header. Every data file written is added to
     `written`, so the caller can delete them when a later step raises."""
     var key = namespace + String(".") + table
-    var loaded = catalog.load_table_metadata(namespace, table)
+    var loaded = catalog.load_table_metadata[RT](reactor, namespace, table)
     ref md = loaded.metadata
     var probe = AppendCommit(
         String(namespace),
@@ -464,8 +469,11 @@ def write_table[
     S: CloneableConditionalWriteStore,
     K: CommitClock,
     I: CommitIds,
+    //,
+    RT: Runtime,
 ](
     mut catalog: IcebergRestCatalog[T, P],
+    mut reactor: Reactor[RT.Sink],
     files: TableFiles[S],
     mut clock: K,
     mut ids: I,
@@ -478,13 +486,15 @@ def write_table[
     """Write `batches` into `namespace.table`, appending to it or, with
     `overwrite`, replacing every row of it (module header). `pinned_snapshot_ids`
     are the snapshots of the table the statement read; non-empty means a 409
-    is a conflict, never a rebase."""
+    is a conflict, never a rebase. Every catalog request is driven on
+    `reactor`, the reactor of the runtime the caller runs on."""
     var out = TableWriteOutcome()
     var data_uris = List[String]()
     var prepared: _Prepared[S]
     try:
-        prepared = _prepare(
+        prepared = _prepare[RT](
             catalog,
+            reactor,
             files,
             ids,
             namespace,
@@ -499,8 +509,8 @@ def write_table[
         _delete_all(files, data_uris, out.deleted, out.delete_failures)
         return out^
 
-    var done = commit_append(
-        catalog, prepared.writer, clock, ids, prepared.commit
+    var done = commit_append[RT](
+        catalog, reactor, prepared.writer, clock, ids, prepared.commit
     )
     out.committed = done.committed
     out.message = String(done.message)

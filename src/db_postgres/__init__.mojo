@@ -4,6 +4,7 @@
 `db_postgres.wire` client; `PgPool` is the `Pool[PgDatabase]` specialization.
 
 Public surface:
+  POOLED_CONNECT_NEEDS_REACTOR — what `PgDatabase.pooled_connect` raises
   PgDatabase         — the Postgres `SqlDatabase` conformer
   pg_rows_to_db_rows — PgRow set -> DbRows
   to_pg_params       — DbValue list -> Postgres bind parameters
@@ -14,6 +15,7 @@ origins; no unsafe_from_address.
 """
 
 from db_postgres.pg_driver import (
+    POOLED_CONNECT_NEEDS_REACTOR,
     PgDatabase,
     pg_rows_to_db_rows,
     to_pg_params,

@@ -327,7 +327,9 @@ def test_conditional_update_zero_row_arms() raises:
         UInt64(1),
     )
     assert_equal(mock.run_query_count(), before_key, "the key guard sends no query")
-    var doc = db.client_ref().get_document(String("idem"), String("idem-1"))
+    var doc = db.client_ref().get_document[_Rt](
+        reactor, String("idem"), String("idem-1")
+    )
     assert_equal(doc.get_field(String("state")).as_string(), String("USED"))
     _ = db^
     print("    [PASS] conditional_update's zero-row arms and the `key` guard")

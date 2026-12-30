@@ -35,6 +35,8 @@ from std.os import makedirs
 from std.pathlib import Path as FsPath
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from libc.posix import _read_env
 
 from job_supervisor import (
@@ -47,6 +49,10 @@ from job_supervisor import (
     start_and_run,
 )
 from job_supervisor.job_supervisor_state import JobSupervisorPhase
+
+
+comptime _RT = BlockingRuntime[NoopSink]
+"""The runtime the test is the caller of: a synchronous caller's."""
 
 
 def _args(*xs: String) -> List[String]:
@@ -297,7 +303,7 @@ def test_the_start_is_refused_before_anything_runs() raises:
     http_args.append(String("--job-binary=/bin/sh"))
     var r = String("")
     try:
-        _ = start_and_run(http_args)
+        _ = start_and_run[_RT](http_args)
     except e:
         r = String(e)
     assert_true(r.find(String("REFUSED heartbeat auth")) >= 0, "http: " + r)
@@ -311,13 +317,13 @@ def test_the_start_is_refused_before_anything_runs() raises:
     env_args.append(String("--job-binary=/bin/sh"))
     r = String("")
     try:
-        _ = start_and_run(env_args)
+        _ = start_and_run[_RT](env_args)
     except e:
         r = String(e)
     assert_true(r.find(String("is not set")) >= 0, "unset variable: " + r)
 
     # The binary maps a refusal to exit status 2.
-    assert_equal(run_entrypoint(_args("--job-name=x")), 2, "refused: exit 2")
+    assert_equal(run_entrypoint[_RT](_args("--job-name=x")), 2, "refused: exit 2")
     print("  test_the_start_is_refused_before_anything_runs: PASS")
 
 

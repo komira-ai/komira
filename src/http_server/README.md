@@ -63,9 +63,9 @@ HTTP/2 and TLS. The pieces:
   `RoutedDispatcher`s (a dispatcher that can say which routes it has, such as
   a generated `<Service>Routes`) from one server: the first with a route for
   the request dispatches it, else 405 when any has the path, else 404.
-- `http_server.middleware`: the `Middleware` trait (`before` may answer
-  early, `after` sees every response), a `MiddlewareChain`, and built-ins for
-  CORS, error mapping, request logging, tracing headers and metrics, plus
+- `http_server.middleware`: the `Middleware` trait (`before`, which takes
+  the serve round's reactor, may answer early, `after` sees every response),
+  a `MiddlewareChain`, and built-ins for CORS, error mapping, request logging, tracing headers and metrics, plus
   fault reporting with an incident id. `Principal` carries who a request
   was authenticated as: its scheme (`jwt` or `session`; the constructor
   refuses any other), a subject, a `Claims` map the library never
@@ -74,8 +74,24 @@ HTTP/2 and TLS. The pieces:
 - `http_server.serving`: `ServerlessEntry`, the trait for a serving
   driver that runs one router on a platform's runtime (one conformer today,
   `GcpServerlessEntry`, for Google Cloud Run), and `parse_serve_port`.
+- gRPC on HTTP/2: `HttpServer[G]` hands each gRPC call to its service `G`
+  (`GrpcDispatch` for unary methods, `GrpcStreamDispatch` for streaming
+  ones, both in `http_core.transport`) with the call's path, content type,
+  body and metadata. The metadata, a `GrpcMetadata`, is every request header
+  field except the pseudo headers (`:method`, `:path`, ...), in the order
+  sent: `get` gives a field's first value, `get_all` every value. The
+  transport's own fields (`content-type`, `te`, `grpc-timeout`) are in it as
+  sent, and a `-bin` field is the client's base64 text. A unary answer, a
+  `GrpcResponse`, sets the status and message of the call's trailer and may
+  set `grpc_status_details` (the serialized `google.rpc.Status`), sent as the
+  `grpc-status-details-bin` trailer field in unpadded base64; an answer
+  without them sends no such field. A streaming answer carries no details.
+  The middleware chain does not run on HTTP/2: a gRPC service checks the
+  caller's credentials from the metadata and refuses with a gRPC status
+  such as `UNAUTHENTICATED` (16).
 
-It does not authenticate requests, map request paths to files (a handler
+It does not authenticate requests (an embedder's middleware does on
+HTTP/1.1, a gRPC service from its metadata), map request paths to files (a handler
 opens the `FileBody` it answers with) or compress responses, and it serves
 TLS on TCP only.
 
@@ -282,6 +298,99 @@ def main() raises:
     _ = server.serve_one_iteration(Int32(1_000))
     assert_true(server.is_drained())  # nothing was open
 ```
+
+A gRPC service that checks the caller's bearer token from the call's
+metadata, records who called, and refuses a duplicate job with status
+details, called here as the serve loop calls it:
+
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
+from http_core.codec.h2.hpack import HpackHeader
+from http_core.transport.grpc_emit import (
+    GRPC_KIND_UNARY,
+    GrpcDispatch,
+    GrpcResponse,
+    GrpcStreamDispatch,
+    GrpcStreamResponse,
+)
+from http_core.transport.grpc_metadata import GrpcMetadata
+
+comptime CT = "application/grpc+proto"
+comptime ALREADY_EXISTS: UInt8 = 6
+comptime UNAUTHENTICATED: UInt8 = 16
+
+
+def _answer(status: UInt8, message: String) -> GrpcResponse:
+    return GrpcResponse(List[UInt8](), UInt16(200), status, message, CT, True)
+
+
+struct Jobs(GrpcDispatch, GrpcStreamDispatch):
+    var token: String
+    var last_caller: String
+
+    def __init__(out self, var token: String):
+        self.token = token^
+        self.last_caller = String("")
+
+    def dispatch_grpc(
+        mut self,
+        path: String,
+        content_type: String,
+        metadata: GrpcMetadata,
+        request_body: List[UInt8],
+    ) -> GrpcResponse:
+        var auth = metadata.get("authorization")
+        if not auth or auth.value() != String("Bearer ") + self.token:
+            return _answer(UNAUTHENTICATED, "missing or wrong bearer token")
+        var agent = metadata.get("user-agent")
+        if agent:
+            self.last_caller = agent.value()
+        # google.rpc.Status{code: 6} serialized: sent as
+        # grpc-status-details-bin, base64.
+        var details: List[UInt8] = [UInt8(0x08), UInt8(0x06)]
+        var refused = _answer(ALREADY_EXISTS, "job exists")
+        refused.grpc_status_details = details^
+        return refused^
+
+    def dispatch_grpc_stream(
+        mut self,
+        path: String,
+        content_type: String,
+        kind: UInt8,
+        metadata: GrpcMetadata,
+        request_body: List[UInt8],
+    ) -> GrpcStreamResponse:
+        return GrpcStreamResponse.unimplemented()
+
+    def grpc_stream_kind(self, path: String) -> UInt8:
+        return GRPC_KIND_UNARY
+
+
+def main() raises:
+    var jobs = Jobs("s3cret")
+    var none = jobs.dispatch_grpc("/jobs.v1.Jobs/Submit", CT, GrpcMetadata(), List[UInt8]())
+    assert_equal(Int(none.grpc_status), 16)  # no authorization: refused
+    assert_false(Bool(none.grpc_status_details))
+
+    # The serve loop builds the metadata from the call's header block.
+    var headers = List[HpackHeader]()
+    headers.append(HpackHeader(":method", "POST"))
+    headers.append(HpackHeader(":path", "/jobs.v1.Jobs/Submit"))
+    headers.append(HpackHeader("content-type", CT))
+    headers.append(HpackHeader("authorization", "Bearer s3cret"))
+    headers.append(HpackHeader("user-agent", "jobctl/2"))
+    var metadata = GrpcMetadata.from_request_headers(headers)
+    assert_equal(len(metadata), 3)  # no pseudo header
+    assert_false(Bool(metadata.get(":path")))
+    var answer = jobs.dispatch_grpc("/jobs.v1.Jobs/Submit", CT, metadata, List[UInt8]())
+    assert_equal(Int(answer.grpc_status), 6)
+    assert_true(Bool(answer.grpc_status_details))
+    assert_equal(jobs.last_caller, "jobctl/2")
+```
+
+Serving it is `HttpServer[Jobs](config=..., router=..., tls_config=..., grpc=Jobs(...))`
+over TLS, or the `(config, router, *, grpc, clock, tls_config)` constructor
+with `h2_prior_knowledge` on a plaintext port, as in the example above.
 
 A handler that answers a range of a file, and takes over a connection
 after `101`, on a server listening on a Unix socket path:

@@ -613,6 +613,7 @@ def test_two_child_expressions_descend_both_sides() raises:
     _gate_expr(Expr.binary(BIN_AND, _subq(1), _subq(2)), 2, _hs(1, 2))
     _gate_expr(Expr.atan2(_subq(3), _subq(4)), 2, _hs(3, 4))
     _gate_expr(Expr.map_get(_subq(5), _subq(6)), 2, _hs(5, 6))
+    _gate_expr(Expr.list_get(_subq(7), _subq(8)), 2, _hs(7, 8))
 
 
 def test_when_walks_every_condition_result_and_default() raises:

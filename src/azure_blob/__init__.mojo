@@ -11,11 +11,14 @@ the file system and the service SAS signer.
     real Azure (virtual-hosted) or Azurite (path-style); `azure_xml` reads
     the List Blobs and error bodies.
   * `AzureClient` — the per-worker bundle of HttpClient, signing layer,
-    store, connector and reactor; `SasQueryLayer` appends a SAS token to
-    each of its requests when it has one.
+    store, connector and the caller's reactor; `SasQueryLayer` appends a SAS
+    token to each of its requests when it has one.
   * `AzureCredential` (a Shared Key, a SAS token, or anonymous) and
-    `AzureClientSpec`, the endpoint, credential and connector factory a
-    client is built from.
+    `AzureClientSpec`, the endpoint, credential, connector factory and
+    reactor factory a client is built from.
+  * The client, the spec, `AzureFs`, `AzureScanFs`, `azure_fs_for` and
+    `azure_prod_fs` are generic over the caller's runtime `[RT: Runtime]`:
+    the package names no runtime and builds no reactor of its own.
   * `AzureFs` — fs's `FileSystem` over one container, read-only.
   * `AzureScanFs` — fs's `ScanFsOpener` for Azure: it opens one `AzureFs`
     per container a plan's scan names, every one built from one

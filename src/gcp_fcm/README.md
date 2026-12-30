@@ -46,7 +46,10 @@ Everything is exported from `gcp_fcm`:
   `token_mint_error(error_text)`: the error a send raises when no token could
   be had, keeping only the HTTP status of the token source's error.
 - `FcmClient[C, T](http, tokens, project_id, endpoint)` and its
-  `send_one(device_token, wake)`; `FcmEndpoint.public()`,
+  `send_one[RT](reactor, device_token, wake)`, which drives the reactor its
+  caller passes (a synchronous caller passes its `BlockingRuntime`'s, with
+  `RT` that runtime's type); the package never starts a runtime of its own.
+  `FcmEndpoint.public()`,
   `FcmEndpoint.https(host, port)` and `FcmEndpoint.loopback_plaintext(port)`
   (a fake FCM in a test).
 - `fcm_application_default_token_source(...)`, and `fcm_adc_options()`,
@@ -184,12 +187,15 @@ def main() raises:
 
 A whole send through `FcmClient`, over http_core's scripted connector
 (which answers from a script and records what was written, so nothing
-leaves the process) and a fixed token:
+leaves the process) and a fixed token, on the reactor of the caller's
+`BlockingRuntime`:
 
 ```mojo module
 from std.testing import assert_equal, assert_true
 from gcp_fcm import FcmWake
 from std.memory import ArcPointer
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from gcp_core import StaticTokenSource
 from gcp_fcm import FcmClient
 from http_client import HttpClient
@@ -217,7 +223,11 @@ def main() raises:
         StaticTokenSource(String("ya29.example-token")),
         String("demo-project"),
     )
-    var outcome = client.send_one(String("device-token-1"), FcmWake(String("evt-7"), String("job.done"), String("jobs")))
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var outcome = client.send_one[BlockingRuntime[NoopSink]](
+        reactor, String("device-token-1"), FcmWake(String("evt-7"), String("job.done"), String("jobs"))
+    )
     assert_true(outcome.is_accepted())
     assert_equal(outcome.message_name, "projects/demo-project/messages/0:7")
 

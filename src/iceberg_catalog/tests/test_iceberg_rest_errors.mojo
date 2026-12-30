@@ -36,7 +36,13 @@
 
 from std.testing import assert_equal, assert_true, assert_false
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from json import JsonValue
+
+from iceberg_catalog.iceberg_catalog import ResolvedTable
 
 from iceberg_catalog.iceberg_rest_errors import (
     ICEBERG_CATALOG_FORBIDDEN,
@@ -54,7 +60,9 @@ from iceberg_catalog.iceberg_rest_transport import (
 from iceberg_catalog.iceberg_rest_catalog_client import (
     CatalogCredentialProvider,
     COMMIT_UNKNOWN,
+    CommitResponse,
     IcebergRestCatalog,
+    LoadedTable,
     StaticBearerToken,
 )
 from iceberg_catalog.iceberg_table_changes import CreateTableRequest
@@ -62,6 +70,39 @@ from iceberg_catalog.iceberg_table_changes import CreateTableRequest
 
 comptime _CFG_OK: String = '{"overrides":{"prefix":"p"}}'
 comptime _LOAD_OK: String = '{"metadata-location":"s3://wh/t/metadata/v1.json"}'
+
+
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _load[
+    T: IcebergRestTransport, P: CatalogCredentialProvider
+](
+    mut c: IcebergRestCatalog[T, P], ns: String, tbl: String
+) raises -> ResolvedTable:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    return c.load_table[_RT](reactor, ns, tbl)
+
+
+def _create[
+    T: IcebergRestTransport, P: CatalogCredentialProvider
+](
+    mut c: IcebergRestCatalog[T, P], request: CreateTableRequest
+) raises -> LoadedTable:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    return c.create_table[_RT](reactor, String("db"), request)
+
+
+def _commit[
+    T: IcebergRestTransport, P: CatalogCredentialProvider
+](mut c: IcebergRestCatalog[T, P]) raises -> CommitResponse:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    return c.commit_table[_RT](
+        reactor, String("db"), String("t"), String("{}"), String("")
+    )
 
 
 def _client(
@@ -79,7 +120,7 @@ def _load_error(
 ) -> String:
     """The message load_table raised, or "" when it returned."""
     try:
-        var _r = c.load_table(ns, tbl)
+        var _r = _load(c, ns, tbl)
     except e:
         return String(e)
     return String("")
@@ -91,7 +132,7 @@ def _create_error(
 ) -> String:
     """The message create_table raised, or "" when it returned."""
     try:
-        var _r = c.create_table(String("db"), request)
+        var _r = _create(c, request)
     except e:
         return String(e)
     return String("")
@@ -327,15 +368,15 @@ struct _DroppingTransport(IcebergRestTransport, Movable, Deinitable):
         self.dropped = dropped^
         self.paths = List[String]()
 
-    def send(
-        mut self, request: IcebergRestRequest
+    def send[RT: Runtime](
+        mut self, mut reactor: Reactor[RT.Sink], request: IcebergRestRequest
     ) raises -> IcebergRestResponse:
         var n = len(self.paths)
         self.paths.append(String(request.path))
         for i in range(len(self.dropped)):
             if self.dropped[i] == n:
                 raise Error("connection reset")
-        return self.inner.send(request)
+        return self.inner.send[RT](reactor, request)
 
 
 def _dropping_client(
@@ -352,7 +393,7 @@ def _load_error_of(
     mut c: IcebergRestCatalog[_DroppingTransport, StaticBearerToken],
 ) -> String:
     try:
-        var _r = c.load_table(String("db"), String("t"))
+        var _r = _load(c, String("db"), String("t"))
     except e:
         return String(e)
     return String("")
@@ -373,7 +414,7 @@ def test_transport_error_on_config_is_unavailable_and_not_cached() raises:
         ),
     )
     # The retry fetches the config again and then loads.
-    var r = c.load_table(String("db"), String("t"))
+    var r = _load(c, String("db"), String("t"))
     assert_equal(r.metadata_location, String("s3://wh/t/metadata/v1.json"))
     ref rec = c.transport_ref()
     assert_equal(len(rec.paths), 3)
@@ -396,7 +437,7 @@ def test_transport_error_on_load_is_unavailable_and_keeps_config() raises:
             " connection reset"
         ),
     )
-    var r = c.load_table(String("db"), String("t"))
+    var r = _load(c, String("db"), String("t"))
     assert_equal(r.metadata_location, String("s3://wh/t/metadata/v1.json"))
     # The config was read once: the second load goes straight to the table.
     ref rec = c.transport_ref()
@@ -414,7 +455,7 @@ def test_transport_error_on_create_is_unavailable() raises:
     var c = _dropping_client(inner^, dropped^)
     var msg = String("")
     try:
-        var _r = c.create_table(String("db"), _new_table(False))
+        var _r = _create(c, _new_table(False))
     except e:
         msg = String(e)
     assert_equal(
@@ -432,7 +473,7 @@ def test_transport_error_on_commit_is_an_unknown_outcome() raises:
     var dropped = List[Int]()
     dropped.append(1)
     var c = _dropping_client(inner^, dropped^)
-    var r = c.commit_table(String("db"), String("t"), String("{}"), String(""))
+    var r = _commit(c)
     assert_equal(r.kind, COMMIT_UNKNOWN)
     assert_equal(r.status, 0)
     assert_false(Bool(r.table))
@@ -482,7 +523,7 @@ def test_config_maps_skip_non_objects_and_non_strings() raises:
     )
     t.queue_response(200, String(_LOAD_OK))
     var c = _client(t^)
-    var _r = c.load_table(String("db"), String("t"))
+    var _r = _load(c, String("db"), String("t"))
     assert_equal(c.prefix(), String("pp"))
     assert_equal(c.config_value(String("w")), String("s3://w"))
     assert_equal(c.config_value(String("n")), String(""))
@@ -500,7 +541,7 @@ def test_config_overrides_not_an_object_keeps_defaults() raises:
     )
     t.queue_response(200, String(_LOAD_OK))
     var c = _client(t^)
-    var _r = c.load_table(String("db"), String("t"))
+    var _r = _load(c, String("db"), String("t"))
     assert_equal(c.prefix(), String("d"))
 
 
@@ -577,7 +618,7 @@ def test_load_table_config_keeps_only_string_members() raises:
         ),
     )
     var c = _client(t^)
-    var r = c.load_table(String("db"), String("t"))
+    var r = _load(c, String("db"), String("t"))
     assert_equal(len(r.config_names), 3)
     assert_equal(len(r.config_values), 3)
     assert_equal(r.config_names[0], String("a"))
@@ -598,7 +639,7 @@ def test_load_table_config_not_an_object_is_ignored() raises:
         String('{"metadata-location":"s3://wh/t/m.json","config":["a","1"]}'),
     )
     var c = _client(t^)
-    var r = c.load_table(String("db"), String("t"))
+    var r = _load(c, String("db"), String("t"))
     assert_equal(r.metadata_location, String("s3://wh/t/m.json"))
     assert_equal(len(r.config_names), 0)
 
@@ -618,7 +659,7 @@ def test_failed_config_is_not_cached() raises:
         _load_error(c, String("db"), String("t")),
         String("ICEBERG_CATALOG_UNAVAILABLE: GET /v1/config: HTTP 503"),
     )
-    var r = c.load_table(String("db"), String("t"))
+    var r = _load(c, String("db"), String("t"))
     assert_equal(r.metadata_location, String("s3://wh/t/metadata/v1.json"))
     assert_equal(c.prefix(), String("p"))
     ref rec = c.transport_ref()
@@ -641,7 +682,7 @@ def test_malformed_config_is_not_cached() raises:
             " JSON object"
         ),
     )
-    var _r = c.load_table(String("db"), String("t"))
+    var _r = _load(c, String("db"), String("t"))
     ref rec = c.transport_ref()
     assert_equal(rec.call_count(), 3)
     assert_equal(rec.call_path(1), String("/v1/config"))
@@ -669,7 +710,7 @@ def test_credential_failure_sends_nothing() raises:
     )
     var msg = String("")
     try:
-        var _r = c.load_table(String("db"), String("t"))
+        var _r = _load(c, String("db"), String("t"))
     except e:
         msg = String(e)
     assert_equal(msg, String("token exchange failed"))
@@ -724,8 +765,8 @@ struct _RecordingTransport(IcebergRestTransport, Movable, Deinitable):
         self.ports = List[UInt16]()
         self.headers = List[String]()
 
-    def send(
-        mut self, request: IcebergRestRequest
+    def send[RT: Runtime](
+        mut self, mut reactor: Reactor[RT.Sink], request: IcebergRestRequest
     ) raises -> IcebergRestResponse:
         self.hosts.append(String(request.host))
         self.ports.append(request.port)
@@ -745,7 +786,7 @@ def test_requests_carry_host_port_and_headers() raises:
         StaticBearerToken(String("k")),
         port=8181,
     )
-    var _r = c.load_table(String("db"), String("t"))
+    var _r = _load(c, String("db"), String("t"))
     ref rec = c.transport_ref()
     assert_equal(len(rec.hosts), 2)
     for i in range(2):
@@ -760,7 +801,7 @@ def test_requests_carry_host_port_and_headers() raises:
     var c2 = IcebergRestCatalog[_RecordingTransport, StaticBearerToken](
         String("h.example.com"), _RecordingTransport(), StaticBearerToken(String(""))
     )
-    var _r2 = c2.load_table(String("db"), String("t"))
+    var _r2 = _load(c2, String("db"), String("t"))
     ref rec2 = c2.transport_ref()
     assert_equal(rec2.ports[0], UInt16(443))
     assert_equal(rec2.headers[0], String("Accept=application/json;"))

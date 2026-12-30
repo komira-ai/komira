@@ -136,6 +136,8 @@ The server speaks three codecs. `application/grpc` and `application/grpc+proto` 
 
 `ConnectService` mounts on `http_server` in two ways. It conforms to `GrpcDispatch` and `GrpcStreamDispatch`, so `HttpServer[ConnectService]` serves it on the HTTP/2 path, and `register_connect_wildcard` plus `dispatch_connect_request` route a `POST /*` through a `Router`.
 
+A handler sees no request metadata and sends no status details. The HTTP/2 path gives `dispatch_grpc` the call's `GrpcMetadata` (`authorization` among it), and a `GrpcResponse` can carry `grpc-status-details-bin`, but `ConnectService` passes neither through: a `ConnectHandlerFn` takes the codec and the body only. A service that checks credentials or sends details conforms to `GrpcDispatch` itself.
+
 Within komira only tests construct `ConnectService`. `grpc` takes the envelope, status, deadline-encoding and error-envelope code from `connect`.
 
 ### What do the other generators produce?

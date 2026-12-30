@@ -170,10 +170,10 @@ Each anchor's key set is fetched from its `jwks_url`:
   time (`--jwks-max-stale`, default 1 h, 0 s to 24 h). Past that, every token is refused with `503` until a refresh
   succeeds. Without the bound, anyone who can block the HTTPS fetch (no certificate needed) would keep a key the
   issuer has withdrawn trusted for as long as the block lasts. A set that was never fetched is also unusable.
-- **Fetch cost.** The fetch runs on the serving worker's thread and stalls that worker, at most once per refetch
-  window. The fetch timeout (5 s by default, 100 ms to 60 s, code-only setting) bounds the TLS handshake and the
-  request separately; the TCP connect adds up to 5 s, and DNS resolution has no bound. Each verifier owns its cache,
-  so N serving workers make N fetches.
+- **Fetch cost.** The fetch runs on the reactor its caller passes in (the server passes its own) and holds the
+  calling thread until it ends, so it stalls that worker, at most once per refetch window. The fetch timeout (5 s by
+  default, 100 ms to 60 s, code-only setting) bounds the TLS handshake and the request separately; the TCP connect
+  adds up to 5 s, and DNS resolution has no bound. Each verifier owns its cache, so N serving workers make N fetches.
 
 An issuer that rotates keys publishes the new key before signing with it, and keeps the old key published until the
 anchor's max TTL plus the leeway has passed since the switch.

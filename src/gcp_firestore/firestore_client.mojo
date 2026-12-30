@@ -45,17 +45,21 @@
 # gcp_core resolves); `FixedBearer` is for a hand-minted token, the
 # emulator or a test.
 #
-# SYNCHRONOUS. Each operation drives one request to completion on a
-# `BlockingRuntime` of its own, as the methods' callers expect; a caller
-# that needs another runtime calls the generated client (`api()`) directly.
+# THE REACTOR. Every operation that sends is generic over `[RT: Runtime]`
+# and takes `mut reactor: Reactor[RT.Sink]` from its caller, as the generated
+# client and the HttpClient under it do, and drives its requests to
+# completion on that reactor. The client starts no runtime of its own
+# (docs/design/work_stealing_runtime.md, "A library never picks or starts a
+# runtime"): a synchronous caller passes the reactor of the `BlockingRuntime`
+# its program built.
 #
 # ENCAPSULATION. ZERO UnsafePointer in any signature; ZERO wildcard origins;
 # ZERO unsafe_from_address. The client owns the generated client (which owns
 # its HttpClient, connector and token source) and two Strings.
 # =============================================================================
 
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from gcp_core import (
     AdcFetcher,
     AdcOptions,
@@ -106,9 +110,6 @@ from .firestore_value import (
     fs_fields_to_row_cells,
     fs_fields_to_v1,
 )
-
-
-comptime _RT = BlockingRuntime[NoopSink]
 
 
 # =============================================================================
@@ -406,6 +407,9 @@ struct FirestoreClient[C: Connector, S: GcpTokenSource = FixedBearer](
     the plaintext emulator, a `ScriptedConnector` in a test) and its token
     source `S`.
 
+    Each call takes `[RT]` and the caller's `reactor` first (header, "THE
+    REACTOR"); the table leaves them out:
+
         get_document(collection, doc)            -> BatchGetDocuments
         create_document(collection, doc, fields) -> Commit (exists = false)
         patch_document(collection, doc, fields)  -> Commit (replace)
@@ -532,34 +536,45 @@ struct FirestoreClient[C: Connector, S: GcpTokenSource = FixedBearer](
 
     # ----- sends -------------------------------------------------------------
 
-    def _batch_get(
-        mut self, var names: List[String], op: String, resource: String
+    def _batch_get[
+        RT: Runtime
+    ](
+        mut self,
+        mut reactor: Reactor[RT.Sink],
+        var names: List[String],
+        op: String,
+        resource: String,
     ) raises -> List[BatchGetDocumentsResponse]:
         var req = BatchGetDocumentsRequest(
             self.database_name(), names^, None, None, 0, None, None, None
         )
-        var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
-        ref reactor = rt.reactor()
         try:
-            return self._api.batch_get_documents[_RT](req, reactor)
+            return self._api.batch_get_documents[RT](req, reactor)
         except e:
             raise _classify(op, resource, String("BatchGetDocuments"), String(e), _READ)
 
-    def _commit(
-        mut self, var writes: List[Write], op: String, resource: String, mode: Int
+    def _commit[
+        RT: Runtime
+    ](
+        mut self,
+        mut reactor: Reactor[RT.Sink],
+        var writes: List[Write],
+        op: String,
+        resource: String,
+        mode: Int,
     ) raises -> CommitResponse:
         var req = CommitRequest(self.database_name(), writes^, List[UInt8](), None)
-        var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
-        ref reactor = rt.reactor()
         try:
-            return self._api.commit[_RT](req, reactor)
+            return self._api.commit[RT](req, reactor)
         except e:
             raise _classify(op, resource, String("Commit"), String(e), mode)
 
     # ----- document ops ------------------------------------------------------
 
-    def get_document(
-        mut self, collection: String, doc: String
+    def get_document[
+        RT: Runtime
+    ](
+        mut self, mut reactor: Reactor[RT.Sink], collection: String, doc: String
     ) raises -> FirestoreDocument:
         """Read one document. RAISES the typed not-found error when it does not
         exist (`is_not_found_error`), and the absent-database error when the
@@ -567,7 +582,9 @@ struct FirestoreClient[C: Connector, S: GcpTokenSource = FixedBearer](
         var resource = collection + String("/") + doc
         var names = List[String]()
         names.append(self.document_name(collection, doc))
-        var got = self._batch_get(names^, String("get_document"), resource)
+        var got = self._batch_get[RT](
+            reactor, names^, String("get_document"), resource
+        )
         for i in range(len(got)):
             if got[i]._oneof0_case == BATCH_GET_FOUND:
                 return FirestoreDocument.from_v1(got[i].found.value())
@@ -583,8 +600,14 @@ struct FirestoreClient[C: Connector, S: GcpTokenSource = FixedBearer](
             + String(": the BatchGetDocuments stream held no result")
         )
 
-    def create_document(
-        mut self, collection: String, doc: String, fields: FsValue
+    def create_document[
+        RT: Runtime
+    ](
+        mut self,
+        mut reactor: Reactor[RT.Sink],
+        collection: String,
+        doc: String,
+        fields: FsValue,
     ) raises -> FirestoreDocument:
         """Create document `doc` in `collection`; RAISES the typed
         already-exists error if it exists (nothing is written). Returns the
@@ -593,12 +616,20 @@ struct FirestoreClient[C: Connector, S: GcpTokenSource = FixedBearer](
         var resource = collection + String("/") + doc
         var writes = List[Write]()
         writes.append(_update_write(name, fields, Precondition(PRECONDITION_EXISTS, False, None)))
-        var resp = self._commit(writes^, String("create_document"), resource, _CREATE)
+        var resp = self._commit[RT](
+            reactor, writes^, String("create_document"), resource, _CREATE
+        )
         var t = _update_time(resp)
         return FirestoreDocument(name^, fields.copy(), t.copy(), t^)
 
-    def patch_document(
-        mut self, collection: String, doc: String, fields: FsValue
+    def patch_document[
+        RT: Runtime
+    ](
+        mut self,
+        mut reactor: Reactor[RT.Sink],
+        collection: String,
+        doc: String,
+        fields: FsValue,
     ) raises -> FirestoreDocument:
         """Write document `doc` whole, creating it if absent. Returns the
         document as written (its create time is not in a commit's answer, so
@@ -607,10 +638,16 @@ struct FirestoreClient[C: Connector, S: GcpTokenSource = FixedBearer](
         var resource = collection + String("/") + doc
         var writes = List[Write]()
         writes.append(_update_write(name, fields, None))
-        var resp = self._commit(writes^, String("patch_document"), resource, _WRITE)
+        var resp = self._commit[RT](
+            reactor, writes^, String("patch_document"), resource, _WRITE
+        )
         return FirestoreDocument(name^, fields.copy(), String(""), _update_time(resp))
 
-    def delete_document(mut self, collection: String, doc: String) raises:
+    def delete_document[
+        RT: Runtime
+    ](
+        mut self, mut reactor: Reactor[RT.Sink], collection: String, doc: String
+    ) raises:
         """Delete document `doc`; RAISES the typed not-found error if it does
         not exist, so a caller can count what it deleted (a SQL `DELETE`'s row
         count) and an idempotent caller swallows it.
@@ -626,7 +663,9 @@ struct FirestoreClient[C: Connector, S: GcpTokenSource = FixedBearer](
         var name = self.document_name(collection, doc)
         var names = List[String]()
         names.append(name.copy())
-        var got = self._batch_get(names^, String("delete_document"), resource)
+        var got = self._batch_get[RT](
+            reactor, names^, String("delete_document"), resource
+        )
         for i in range(len(got)):
             if got[i]._oneof0_case == BATCH_GET_MISSING:
                 raise Error(
@@ -638,10 +677,14 @@ struct FirestoreClient[C: Connector, S: GcpTokenSource = FixedBearer](
         w.current_document = Precondition(PRECONDITION_EXISTS, True, None)
         var writes = List[Write]()
         writes.append(w^)
-        _ = self._commit(writes^, String("delete_document"), resource, _DELETE)
+        _ = self._commit[RT](
+            reactor, writes^, String("delete_document"), resource, _DELETE
+        )
 
-    def run_query(
-        mut self, structured_query_json: String
+    def run_query[
+        RT: Runtime
+    ](
+        mut self, mut reactor: Reactor[RT.Sink], structured_query_json: String
     ) raises -> List[FirestoreDocument]:
         """Run a `StructuredQuery`, given as its JSON form (the REST
         `structuredQuery` object), on the database root. The JSON is read
@@ -657,10 +700,12 @@ struct FirestoreClient[C: Connector, S: GcpTokenSource = FixedBearer](
                 + String(" a google.firestore.v1.StructuredQuery: ")
                 + String(e)
             )
-        return self.run_structured_query(q^)
+        return self.run_structured_query[RT](reactor, q^)
 
-    def run_structured_query(
-        mut self, var q: StructuredQuery
+    def run_structured_query[
+        RT: Runtime
+    ](
+        mut self, mut reactor: Reactor[RT.Sink], var q: StructuredQuery
     ) raises -> List[FirestoreDocument]:
         """Run the generated `StructuredQuery` `q` on the database root.
         Returns the documents of the result stream in order (its
@@ -676,11 +721,9 @@ struct FirestoreClient[C: Connector, S: GcpTokenSource = FixedBearer](
             None,
             None,
         )
-        var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
-        ref reactor = rt.reactor()
         var got: List[RunQueryResponse]
         try:
-            got = self._api.run_query[_RT](req, reactor)
+            got = self._api.run_query[RT](req, reactor)
         except e:
             raise _classify(
                 String("run_query"), String(":runQuery"), String("RunQuery"), String(e), _READ
@@ -693,8 +736,14 @@ struct FirestoreClient[C: Connector, S: GcpTokenSource = FixedBearer](
 
     # ----- atomic conditional writes ----------------------------------------
 
-    def create_if_absent(
-        mut self, collection: String, doc: String, fields: FsValue
+    def create_if_absent[
+        RT: Runtime
+    ](
+        mut self,
+        mut reactor: Reactor[RT.Sink],
+        collection: String,
+        doc: String,
+        fields: FsValue,
     ) raises -> FirestoreCommitResult:
         """ATOMIC CONDITIONAL CREATE: write `doc` iff it does not exist
         (`currentDocument.exists = false`). The service applies it atomically:
@@ -712,11 +761,16 @@ struct FirestoreClient[C: Connector, S: GcpTokenSource = FixedBearer](
                 Precondition(PRECONDITION_EXISTS, False, None),
             )
         )
-        var resp = self._commit(writes^, String("create_if_absent"), resource, _CREATE)
+        var resp = self._commit[RT](
+            reactor, writes^, String("create_if_absent"), resource, _CREATE
+        )
         return FirestoreCommitResult(_update_time(resp))
 
-    def update_if_unchanged(
+    def update_if_unchanged[
+        RT: Runtime
+    ](
         mut self,
+        mut reactor: Reactor[RT.Sink],
         collection: String,
         doc: String,
         fields: FsValue,
@@ -743,8 +797,8 @@ struct FirestoreClient[C: Connector, S: GcpTokenSource = FixedBearer](
         )
         var resp: CommitResponse
         try:
-            resp = self._commit(
-                writes^, String("update_if_unchanged"), resource, _CAS
+            resp = self._commit[RT](
+                reactor, writes^, String("update_if_unchanged"), resource, _CAS
             )
         except e:
             var err = String(e)
@@ -758,8 +812,8 @@ struct FirestoreClient[C: Connector, S: GcpTokenSource = FixedBearer](
             # recreated since the caller's read: its version moved on.
             var names = List[String]()
             names.append(self.document_name(collection, doc))
-            var got = self._batch_get(
-                names^, String("update_if_unchanged"), resource
+            var got = self._batch_get[RT](
+                reactor, names^, String("update_if_unchanged"), resource
             )
             for i in range(len(got)):
                 if got[i]._oneof0_case == BATCH_GET_FOUND:
