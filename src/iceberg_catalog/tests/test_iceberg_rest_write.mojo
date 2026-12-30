@@ -28,6 +28,8 @@
 
 from std.testing import assert_equal, assert_true, assert_false
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from json import parse_json_value
 
 from iceberg_catalog.iceberg_rest_transport import (
@@ -43,11 +45,13 @@ from iceberg_catalog.iceberg_rest_catalog_client import (
     COMMIT_UNKNOWN,
     CommitResponse,
     IcebergRestCatalog,
+    LoadedTable,
     StaticBearerToken,
 )
 from iceberg_catalog.iceberg_table_changes import CreateTableRequest
 
 
+comptime _RT = BlockingRuntime[NoopSink]
 comptime _Client = IcebergRestCatalog[
     ScriptedIcebergRestTransport, StaticBearerToken
 ]
@@ -85,6 +89,36 @@ comptime _NO_RESPONSE: String = (
 )
 
 
+def _create_in(
+    mut c: _Client, ns: String, request: CreateTableRequest
+) raises -> LoadedTable:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    return c.create_table[_RT](reactor, ns, request)
+
+
+def _commit_in(
+    mut c: _Client, table: String, key: String
+) raises -> CommitResponse:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    return c.commit_table[_RT](
+        reactor, String("db"), table, String(_COMMIT_BODY), key
+    )
+
+
+def _supports(mut c: _Client) raises -> Bool:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    return c.supports_idempotency[_RT](reactor)
+
+
+def _require(mut c: _Client, endpoint: String) raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    c.require_endpoint[_RT](reactor, endpoint)
+
+
 def _client_for(config: String, status: Int, body: String) -> _Client:
     """A client whose config answers 200 `config` and whose next call answers
     `status` `body`."""
@@ -113,7 +147,7 @@ def _create_request(stage: Bool) raises -> CreateTableRequest:
 def _create_error(mut c: _Client, request: CreateTableRequest) -> String:
     """The message create_table raised, or "" when it returned."""
     try:
-        var _r = c.create_table(String("db"), request)
+        var _r = _create_in(c, String("db"), request)
     except e:
         return String(e)
     return String("")
@@ -126,9 +160,7 @@ def _create_failure(status: Int, body: String, stage: Bool) raises -> String:
 
 def _commit(status: Int, body: String) raises -> CommitResponse:
     var c = _client_for(_CFG, status, body)
-    return c.commit_table(
-        String("db"), String("t"), String(_COMMIT_BODY), String("")
-    )
+    return _commit_in(c, String("t"), String(""))
 
 
 # =============================================================================
@@ -241,8 +273,10 @@ def test_scripted_transport_records_method_body_and_every_header() raises:
     var post = IcebergRestRequest.post(
         String("h"), 443, String("/v1/p"), post_names^, post_values^, String("{}")
     )
-    var r0 = t.send(get)
-    var r1 = t.send(post)
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var r0 = t.send[_RT](reactor, get)
+    var r1 = t.send[_RT](reactor, post)
     assert_equal(r0.status, 200)
     assert_equal(r0.body, String("a"))
     assert_equal(r1.status, 201)
@@ -270,9 +304,11 @@ def test_scripted_transport_with_no_response_left_raises_and_records() raises:
     var r = IcebergRestRequest(
         String("h"), 443, String("/v1/g"), _names(), _values()
     )
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var msg = String("")
     try:
-        var _x = t.send(r)
+        var _x = t.send[_RT](reactor, r)
     except e:
         msg = String(e)
     assert_equal(
@@ -293,7 +329,7 @@ def test_scripted_transport_with_no_response_left_raises_and_records() raises:
 
 def test_create_table_posts_to_the_prefixed_namespace_path() raises:
     var c = _client_for(_CFG, 200, _STAGED_RESULT)
-    var _t = c.create_table(String("db"), _create_request(True))
+    var _t = _create_in(c, String("db"), _create_request(True))
     ref rec = c.transport_ref()
     assert_equal(rec.call_count(), 2)
     assert_equal(rec.call_method(1), String("POST"))
@@ -302,7 +338,7 @@ def test_create_table_posts_to_the_prefixed_namespace_path() raises:
 
 def test_create_table_path_without_a_prefix_has_no_prefix_segment() raises:
     var c = _client_for(_CFG_NO_PREFIX, 200, _STAGED_RESULT)
-    var _t = c.create_table(String("db"), _create_request(True))
+    var _t = _create_in(c, String("db"), _create_request(True))
     ref rec = c.transport_ref()
     assert_equal(rec.call_path(1), String("/v1/namespaces/db/tables"))
 
@@ -312,7 +348,7 @@ def test_create_table_percent_encodes_the_namespace_and_prefix() raises:
         '{"overrides":{"prefix":"ten ant/1"}}', 200, _STAGED_RESULT
     )
     var ns = String("a b") + chr(0x1F) + String("c/d")
-    var _t = c.create_table(ns, _create_request(True))
+    var _t = _create_in(c, ns, _create_request(True))
     ref rec = c.transport_ref()
     assert_equal(
         rec.call_path(1),
@@ -322,7 +358,7 @@ def test_create_table_percent_encodes_the_namespace_and_prefix() raises:
 
 def test_create_table_body_of_a_staged_create_without_location() raises:
     var c = _client_for(_CFG, 200, _STAGED_RESULT)
-    var _t = c.create_table(String("db"), _create_request(True))
+    var _t = _create_in(c, String("db"), _create_request(True))
     ref rec = c.transport_ref()
     assert_equal(
         rec.call_body(1),
@@ -340,7 +376,7 @@ def test_create_table_body_of_a_direct_create_with_location_and_properties() rai
     req.location = String("s3://wh/db/t")
     req.set_property(String("write.format.default"), String("parquet"))
     req.set_property(String("owner"), String("komira"))
-    var _t = c.create_table(String("db"), req)
+    var _t = _create_in(c, String("db"), req)
     ref rec = c.transport_ref()
     assert_equal(
         rec.call_body(1),
@@ -355,7 +391,7 @@ def test_create_table_body_of_a_direct_create_with_location_and_properties() rai
 
 def test_create_table_sends_content_type_and_no_idempotency_key() raises:
     var c = _client_for(_CFG, 200, _STAGED_RESULT)
-    var _t = c.create_table(String("db"), _create_request(True))
+    var _t = _create_in(c, String("db"), _create_request(True))
     ref rec = c.transport_ref()
     assert_equal(
         rec.call_header(1, String("Content-Type")), String("application/json")
@@ -375,7 +411,7 @@ def test_create_table_sends_content_type_and_no_idempotency_key() raises:
 
 def test_staged_create_returns_empty_location_and_the_initial_metadata() raises:
     var c = _client_for(_CFG, 200, _STAGED_RESULT)
-    var t = c.create_table(String("db"), _create_request(True))
+    var t = _create_in(c, String("db"), _create_request(True))
     assert_equal(t.metadata_location, String(""))
     assert_equal(t.metadata.table_uuid, String("u-1"))
     assert_equal(t.metadata.location, String("s3://wh/db/t"))
@@ -390,13 +426,13 @@ def test_staged_create_returns_empty_location_and_the_initial_metadata() raises:
 
 def test_staged_create_keeps_a_location_the_catalog_returns() raises:
     var c = _client_for(_CFG, 200, _RESULT)
-    var t = c.create_table(String("db"), _create_request(True))
+    var t = _create_in(c, String("db"), _create_request(True))
     assert_equal(t.metadata_location, String(_LOCATION))
 
 
 def test_direct_create_returns_the_location_and_metadata() raises:
     var c = _client_for(_CFG, 200, _RESULT)
-    var t = c.create_table(String("db"), _create_request(False))
+    var t = _create_in(c, String("db"), _create_request(False))
     assert_equal(t.metadata_location, String(_LOCATION))
     assert_equal(t.metadata.table_uuid, String("u-1"))
 
@@ -574,7 +610,7 @@ def test_create_is_sent_when_the_endpoint_is_listed() raises:
     var c = _client_for(
         '{"endpoints":[7,"' + _CREATE_EP + '"]}', 200, _STAGED_RESULT
     )
-    var t = c.create_table(String("db"), _create_request(True))
+    var t = _create_in(c, String("db"), _create_request(True))
     assert_equal(t.metadata.table_uuid, String("u-1"))
     ref rec = c.transport_ref()
     assert_equal(rec.call_count(), 2)
@@ -587,9 +623,7 @@ def test_create_is_sent_when_the_endpoint_is_listed() raises:
 
 def test_commit_posts_the_exact_body_to_the_table_path() raises:
     var c = _client_for(_CFG, 200, _RESULT)
-    var _r = c.commit_table(
-        String("db"), String("t t"), String(_COMMIT_BODY), String("")
-    )
+    var _r = _commit_in(c, String("t t"), String(""))
     ref rec = c.transport_ref()
     assert_equal(rec.call_count(), 2)
     assert_equal(rec.call_method(1), String("POST"))
@@ -603,9 +637,7 @@ def test_commit_posts_the_exact_body_to_the_table_path() raises:
 
 def test_commit_without_a_key_sends_no_idempotency_key() raises:
     var c = _client_for(_CFG_NO_PREFIX, 200, _RESULT)
-    var _r = c.commit_table(
-        String("db"), String("t"), String(_COMMIT_BODY), String("")
-    )
+    var _r = _commit_in(c, String("t"), String(""))
     ref rec = c.transport_ref()
     assert_equal(rec.call_path(1), String("/v1/namespaces/db/tables/t"))
     assert_false(rec.call_has_header(1, String("Idempotency-Key")))
@@ -613,9 +645,7 @@ def test_commit_without_a_key_sends_no_idempotency_key() raises:
 
 def test_commit_with_a_key_sends_it_as_idempotency_key() raises:
     var c = _client_for(_CFG, 200, _RESULT)
-    var _r = c.commit_table(
-        String("db"), String("t"), String(_COMMIT_BODY), String("key-123")
-    )
+    var _r = _commit_in(c, String("t"), String("key-123"))
     ref rec = c.transport_ref()
     assert_true(rec.call_has_header(1, String("Idempotency-Key")))
     assert_equal(rec.call_header(1, String("Idempotency-Key")), String("key-123"))
@@ -629,9 +659,7 @@ def test_commit_without_a_token_sends_no_authorization() raises:
     var c = _Client(
         String("catalog.example.com"), t^, StaticBearerToken(String(""))
     )
-    var _r = c.commit_table(
-        String("db"), String("t"), String(_COMMIT_BODY), String("")
-    )
+    var _r = _commit_in(c, String("t"), String(""))
     ref rec = c.transport_ref()
     assert_false(rec.call_has_header(1, String("Authorization")))
 
@@ -726,9 +754,7 @@ def test_commit_5xx_is_unknown_with_the_status_and_token() raises:
 
 def test_commit_transport_raise_is_unknown_with_status_zero() raises:
     var c = _client_with_config(_CFG)
-    var r = c.commit_table(
-        String("db"), String("t"), String(_COMMIT_BODY), String("k1")
-    )
+    var r = _commit_in(c, String("t"), String("k1"))
     assert_equal(r.kind, COMMIT_UNKNOWN)
     assert_equal(r.status, 0)
     assert_equal(
@@ -794,9 +820,7 @@ def test_commit_is_refused_before_sending_when_the_endpoint_is_unlisted() raises
     )
     var msg = String("")
     try:
-        var _r = c.commit_table(
-            String("db"), String("t"), String(_COMMIT_BODY), String("")
-        )
+        var _r = _commit_in(c, String("t"), String(""))
     except e:
         msg = String(e)
     assert_equal(
@@ -812,9 +836,7 @@ def test_commit_is_refused_before_sending_when_the_endpoint_is_unlisted() raises
 
 def test_commit_is_sent_when_the_endpoint_is_listed() raises:
     var c = _client_for('{"endpoints":["' + _COMMIT_EP + '"]}', 200, _RESULT)
-    var r = c.commit_table(
-        String("db"), String("t"), String(_COMMIT_BODY), String("")
-    )
+    var r = _commit_in(c, String("t"), String(""))
     assert_equal(r.kind, COMMIT_APPLIED)
 
 
@@ -833,17 +855,21 @@ def test_a_failing_credential_provider_raises_before_anything_is_sent() raises:
     var c = IcebergRestCatalog[
         ScriptedIcebergRestTransport, _FailingCredentials
     ](String("catalog.example.com"), t^, _FailingCredentials())
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var commit_msg = String("")
     try:
-        var _r = c.commit_table(
-            String("db"), String("t"), String(_COMMIT_BODY), String("")
+        var _r = c.commit_table[_RT](
+            reactor, String("db"), String("t"), String(_COMMIT_BODY), String("")
         )
     except e:
         commit_msg = String(e)
     assert_equal(commit_msg, String("token exchange failed"))
     var create_msg = String("")
     try:
-        var _t = c.create_table(String("db"), _create_request(True))
+        var _t = c.create_table[_RT](
+            reactor, String("db"), _create_request(True)
+        )
     except e:
         create_msg = String(e)
     assert_equal(create_msg, String("token exchange failed"))
@@ -856,19 +882,19 @@ def test_a_failing_credential_provider_raises_before_anything_is_sent() raises:
 
 def test_supports_idempotency_follows_the_advertised_lifetime() raises:
     var yes = _client_with_config('{"idempotency-key-lifetime":"PT30M"}')
-    assert_true(yes.supports_idempotency())
+    assert_true(_supports(yes))
     # The config is fetched once and cached.
-    assert_true(yes.supports_idempotency())
+    assert_true(_supports(yes))
     ref rec = yes.transport_ref()
     assert_equal(rec.call_count(), 1)
     assert_equal(rec.call_path(0), String("/v1/config"))
     var no = _client_with_config(_CFG)
-    assert_false(no.supports_idempotency())
+    assert_false(_supports(no))
 
 
 def test_require_endpoint_accepts_anything_when_none_are_listed() raises:
     var c = _client_with_config(_CFG)
-    c.require_endpoint(String("POST /v1/anything"))
+    _require(c, String("POST /v1/anything"))
     ref rec = c.transport_ref()
     assert_equal(rec.call_count(), 1)
 
@@ -877,15 +903,15 @@ def test_require_endpoint_accepts_a_listed_endpoint() raises:
     var c = _client_with_config(
         '{"endpoints":["' + _LOAD_EP + '","' + _CREATE_EP + '"]}'
     )
-    c.require_endpoint(String(_CREATE_EP))
-    c.require_endpoint(String(_LOAD_EP))
+    _require(c, String(_CREATE_EP))
+    _require(c, String(_LOAD_EP))
 
 
 def test_require_endpoint_refuses_an_unlisted_endpoint_by_name() raises:
     var c = _client_with_config('{"endpoints":["' + _LOAD_EP + '"]}')
     var msg = String("")
     try:
-        c.require_endpoint(String("POST /v1/other"))
+        _require(c, String("POST /v1/other"))
     except e:
         msg = String(e)
     assert_equal(
@@ -901,7 +927,7 @@ def test_require_endpoint_refuses_everything_for_an_empty_list() raises:
     var c = _client_with_config('{"endpoints":[]}')
     var msg = String("")
     try:
-        c.require_endpoint(String(_LOAD_EP))
+        _require(c, String(_LOAD_EP))
     except e:
         msg = String(e)
     assert_equal(

@@ -44,6 +44,8 @@ from parquet.file_decode import decode_parquet_file_from_bytes
 from parquet.metadata_parser import parse_full_metadata
 from parquet_api.metadata import FileMetaData
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from iceberg_catalog.iceberg_commit import ManualCommitClock, SequenceCommitIds
 from iceberg_catalog.iceberg_rest_catalog_client import (
     COMMIT_APPLIED,
@@ -66,6 +68,7 @@ from iceberg_catalog.iceberg_write_sink import write_table
 comptime _Client = IcebergRestCatalog[
     InMemoryIcebergRestCatalog, StaticBearerToken
 ]
+comptime _Rt = BlockingRuntime[NoopSink]
 comptime _Files = TableFiles[SharedInMemoryConditionalStore]
 
 comptime _T0: Int64 = 1795132800000
@@ -130,7 +133,10 @@ def _create_table(
 ) raises:
     """A staged create, then the commit that makes the table appear. `props`
     is [name, value, name, value, ...]."""
-    var staged = client.create_table(
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var staged = client.create_table[_Rt](
+        reactor,
         String("db"),
         CreateTableRequest(
             String(name), _schema_value(fields), stage_create=True
@@ -161,7 +167,8 @@ def _create_table(
             names.append(String(props[i]))
             values.append(String(props[i + 1]))
         ups.append(TableUpdate.set_properties(names^, values^))
-    var resp = client.commit_table(
+    var resp = client.commit_table[_Rt](
+        reactor,
         String("db"), name, commit_table_body(reqs, ups), String("")
     )
     assert_equal(resp.kind, COMMIT_APPLIED)
@@ -485,13 +492,16 @@ def test_append_append_overwrite_read_back_through_the_metadata() raises:
     var store = SharedInMemoryConditionalStore()
     var files = _Files(store.clone(), String("s3://wh"))
     var client = _new_client()
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     _plain_table(client, String("t"))
     var clock = ManualCommitClock(_T0)
     var ids = _ids(101, 102, 103)
 
     # First append: three rows, one with nulls in every optional column.
-    var o1 = write_table(
+    var o1 = write_table[_Rt](
         client,
+        reactor,
         files,
         clock,
         ids,
@@ -516,8 +526,9 @@ def test_append_append_overwrite_read_back_through_the_metadata() raises:
     _assert_strings(_read_back(client, files, String("t")), _sorted(_expected(1, 3, 1)))
 
     # Second append: two more rows; the table now holds both statements' rows.
-    var o2 = write_table(
+    var o2 = write_table[_Rt](
         client,
+        reactor,
         files,
         clock,
         ids,
@@ -547,8 +558,9 @@ def test_append_append_overwrite_read_back_through_the_metadata() raises:
     assert_equal(listed[1].added_snapshot_id, 102)
 
     # An overwrite: only its own rows are live.
-    var o3 = write_table(
+    var o3 = write_table[_Rt](
         client,
+        reactor,
         files,
         clock,
         ids,
@@ -598,13 +610,16 @@ def test_a_table_without_rows_to_write_sends_no_commit() raises:
     var store = SharedInMemoryConditionalStore()
     var files = _Files(store.clone(), String("s3://wh"))
     var client = _new_client()
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     _plain_table(client, String("t"))
     var clock = ManualCommitClock(_T0)
     var ids = _ids(101, 102, 103)
     var applied = client.transport_ref().applied_commits
 
-    var none = write_table(
+    var none = write_table[_Rt](
         client,
+        reactor,
         files,
         clock,
         ids,
@@ -621,8 +636,9 @@ def test_a_table_without_rows_to_write_sends_no_commit() raises:
     assert_equal(none.files_written, 0)
     assert_false(Bool(none.landed_snapshot_id))
 
-    var empty = write_table(
+    var empty = write_table[_Rt](
         client,
+        reactor,
         files,
         clock,
         ids,
@@ -636,8 +652,9 @@ def test_a_table_without_rows_to_write_sends_no_commit() raises:
     assert_equal(empty.posts, 0)
     assert_equal(empty.files_written, 0)
 
-    var emptied = write_table(
+    var emptied = write_table[_Rt](
         client,
+        reactor,
         files,
         clock,
         ids,
@@ -658,11 +675,14 @@ def test_a_zero_row_overwrite_empties_the_table() raises:
     var store = SharedInMemoryConditionalStore()
     var files = _Files(store.clone(), String("s3://wh"))
     var client = _new_client()
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     _plain_table(client, String("t"))
     var clock = ManualCommitClock(_T0)
     var ids = _ids(101, 102, 103)
-    var o1 = write_table(
+    var o1 = write_table[_Rt](
         client,
+        reactor,
         files,
         clock,
         ids,
@@ -675,8 +695,9 @@ def test_a_zero_row_overwrite_empties_the_table() raises:
     assert_true(o1.committed)
     var size1 = _size_of(files, _data_uri(String("t"), 1, 0))
 
-    var o2 = write_table(
+    var o2 = write_table[_Rt](
         client,
+        reactor,
         files,
         clock,
         ids,
@@ -709,6 +730,8 @@ def test_the_table_properties_choose_the_paths_and_codec() raises:
     var store = SharedInMemoryConditionalStore()
     var files = _Files(store.clone(), String("s3://wh"))
     var client = _new_client()
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var props = List[String]()
     props.append(String("write.data.path"))
     props.append(String("s3://wh/db/p/files/"))
@@ -720,8 +743,9 @@ def test_the_table_properties_choose_the_paths_and_codec() raises:
     var clock = ManualCommitClock(_T0)
     var ids = _ids(101, 102, 103)
 
-    var o = write_table(
+    var o = write_table[_Rt](
         client,
+        reactor,
         files,
         clock,
         ids,
@@ -757,6 +781,8 @@ def test_a_float_column_is_written_and_read_back() raises:
     var store = SharedInMemoryConditionalStore()
     var files = _Files(store.clone(), String("s3://wh"))
     var client = _new_client()
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     _create_table(
         client,
         String("f"),
@@ -782,8 +808,9 @@ def test_a_float_column_is_written_and_read_back() raises:
     sb.add_field(Field("id", ArrowType.INT64, False))
     sb.add_field(Field("ratio", ArrowType.FLOAT32, True))
 
-    var o = write_table(
+    var o = write_table[_Rt](
         client,
+        reactor,
         files,
         clock,
         ids,

@@ -1,5 +1,6 @@
 """Transport surface shared by client and server: plain TCP, the scripted fake, the
-IO stream trait, stream parking, gRPC trailer emission."""
+IO stream trait, stream parking, gRPC trailer emission and the request
+metadata a gRPC handler is given."""
 
 from .grpc_emit import (
     GRPC_KIND_CLIENT_STREAM,
@@ -15,6 +16,7 @@ from .grpc_emit import (
     emit_grpc_trailers_only,
     is_grpc_content_type,
 )
+from .grpc_metadata import GrpcMetadata
 from .grpc_timeout import (
     GRPC_DEADLINE_EXCEEDED_MESSAGE,
     GRPC_MALFORMED_TIMEOUT_PREFIX,

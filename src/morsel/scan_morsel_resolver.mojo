@@ -14,12 +14,21 @@
 #                         snapshot policy, required params) — pure data.
 #   build_binding(params) the kind's PLAN-side identity token: schema, identity
 #                         fold and pushdown gate, all decided by the kind.
-#   learn_binding(params, credential)
+#   learn_binding(params, credential, reactor)
 #                         the same for a binding that names a session
 #                         credential (a database login). The default is
 #                         `build_binding` with the name kept on the result.
-#   open_scan(request)    the payload, for ONE execution, at the snapshot the
+#   open_scan(request, reactor)
+#                         the payload, for ONE execution, at the snapshot the
 #                         caller resolved with `resolve_for_execution`.
+#
+# THE REACTOR IS THE CALLER'S. `learn_binding` and `open_scan` take the
+# reactor of the runtime their caller drives (docs/design/work_stealing_runtime.md,
+# "A library never picks or starts a runtime"): a kind that reaches a server
+# (a database) drives its I/O on it and never starts a runtime of its own; a
+# kind that reads memory or a local file ignores it. The engine passes the
+# reactor it built on the thread that runs the plan (`sdk_exec`'s
+# `run_plan_batch`).
 #
 # THE P1 TRADE-OFF, STATED PLAINLY. `open_scan` DRAINS the scan into resident
 # batches (`ScanOpened.batches`) at execution start, after the LIVE snapshot has
@@ -48,6 +57,8 @@
 from std.memory import ArcPointer, OwnedPointer, UnsafePointer, alloc
 
 from arrow.record_batch import RecordBatch
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
 from containers.slab import Slab
 from plan_expr.expr import Expr
 from scan_source.scan_binding import ScanBinding
@@ -256,21 +267,28 @@ trait ScanMorselResolver(ScanResolver):
         ...
 
     def learn_binding(
-        self, params: ScanParams, credential: String
+        self,
+        params: ScanParams,
+        credential: String,
+        mut reactor: Reactor[NoopSink],
     ) raises -> ScanBinding:
         """`build_binding` for a plan binding that names the session
         credential `credential` ("" for none). The learn pass calls this, so a
         kind that needs a login to read its schema (a database server) gets
-        the name. The default builds with `build_binding` and keeps the name on
-        the result, so the binding's identity stays the plan's."""
+        the name, and the caller's `reactor` to drive the I/O of the read on.
+        The default builds with `build_binding`, which needs no reactor, and
+        keeps the name on the result, so the binding's identity stays the
+        plan's."""
         var b = self.build_binding(params)
         b.credential = credential.copy()
         return b^
 
-    def open_scan(self, req: ScanRequest) raises -> ScanOpened:
-        """Drain the scan `req.binding` names, at the snapshot it names. See
-        `ScanRequest` for what `projection` / `predicate` / `limit` may and may
-        not be used for."""
+    def open_scan(
+        self, req: ScanRequest, mut reactor: Reactor[NoopSink]
+    ) raises -> ScanOpened:
+        """Drain the scan `req.binding` names, at the snapshot it names, with
+        any I/O driven on the caller's `reactor`. See `ScanRequest` for what
+        `projection` / `predicate` / `limit` may and may not be used for."""
         ...
 
 
@@ -291,10 +309,17 @@ comptime _ResolveSnapshotFn = def (
 ) raises thin -> UInt64
 comptime _BuildBindingFn = def (
     UnsafePointer[UInt8, MutUntrackedOrigin], ScanParams
-    , String
+) raises thin -> ScanBinding
+comptime _LearnBindingFn = def (
+    UnsafePointer[UInt8, MutUntrackedOrigin],
+    ScanParams,
+    String,
+    mut Reactor[NoopSink],
 ) raises thin -> ScanBinding
 comptime _OpenScanFn = def (
-    UnsafePointer[UInt8, MutUntrackedOrigin], ScanRequest
+    UnsafePointer[UInt8, MutUntrackedOrigin],
+    ScanRequest,
+    mut Reactor[NoopSink],
 ) raises thin -> ScanOpened
 comptime _DropScanResolverFn = def (
     UnsafePointer[UInt8, MutUntrackedOrigin]
@@ -328,6 +353,7 @@ struct ErasedScanMorselResolver(ScanMorselResolver, Movable, Deinitable):
     var _is_bound_fn: _IsBoundFn
     var _resolve_snapshot_fn: _ResolveSnapshotFn
     var _build_binding_fn: _BuildBindingFn
+    var _learn_binding_fn: _LearnBindingFn
     var _open_scan_fn: _OpenScanFn
     var _drop_fn: _DropScanResolverFn
 
@@ -339,6 +365,7 @@ struct ErasedScanMorselResolver(ScanMorselResolver, Movable, Deinitable):
         is_bound_fn: _IsBoundFn,
         resolve_snapshot_fn: _ResolveSnapshotFn,
         build_binding_fn: _BuildBindingFn,
+        learn_binding_fn: _LearnBindingFn,
         open_scan_fn: _OpenScanFn,
         drop_fn: _DropScanResolverFn,
     ):
@@ -348,6 +375,7 @@ struct ErasedScanMorselResolver(ScanMorselResolver, Movable, Deinitable):
         self._is_bound_fn = is_bound_fn
         self._resolve_snapshot_fn = resolve_snapshot_fn
         self._build_binding_fn = build_binding_fn
+        self._learn_binding_fn = learn_binding_fn
         self._open_scan_fn = open_scan_fn
         self._drop_fn = drop_fn
 
@@ -377,6 +405,7 @@ struct ErasedScanMorselResolver(ScanMorselResolver, Movable, Deinitable):
         var is_bound_t: _IsBoundFn = _erased_scan_is_bound_for[R]
         var resolve_t: _ResolveSnapshotFn = _erased_scan_resolve_snapshot_for[R]
         var build_t: _BuildBindingFn = _erased_scan_build_binding_for[R]
+        var learn_t: _LearnBindingFn = _erased_scan_learn_binding_for[R]
         var open_t: _OpenScanFn = _erased_scan_open_for[R]
         var drop_t: _DropScanResolverFn = _erased_scan_drop_for[R]
         return ErasedScanMorselResolver(
@@ -386,6 +415,7 @@ struct ErasedScanMorselResolver(ScanMorselResolver, Movable, Deinitable):
             is_bound_t,
             resolve_t,
             build_t,
+            learn_t,
             open_t,
             drop_t,
         )
@@ -417,34 +447,38 @@ struct ErasedScanMorselResolver(ScanMorselResolver, Movable, Deinitable):
 
     # ---- ScanResolver (tier 1) -------------------------------------------------
 
-    def epoch(self) -> UInt64:
-        """SAFETY: `_home` owns R's heap home for this facade's lifetime. The
+    def _home_bytes(self) -> UnsafePointer[UInt8, MutUntrackedOrigin]:
+        """The home as the vtable's byte pointer: the one cast site of every
+        call but the drop.
+
+        SAFETY: `_home` owns R's heap home for this facade's lifetime. The
         byte ptr formed here is reinterpreted by the trampoline as the SAME R
         bound at `erase[R]` and used in place (not moved, not freed). The
         mutable cast is required by the vtable's single pointer type; every
         trampoline calls only a `read self` method of R, so nothing writes
-        through it. The wildcard origin is confined to this cast-site body."""
-        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
+        through it. The wildcard origin is confined to this cast-site body and
+        to the call that passes its result straight to a trampoline."""
+        return self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
+
+    def epoch(self) -> UInt64:
+        """SAFETY: as `_home_bytes`."""
+        var p = self._home_bytes()
         return self._epoch_fn(p)
 
     def is_bound(self, kind_id: UInt32, handle: Int) -> Bool:
-        """A foreign kind is never bound here. SAFETY: as `epoch`."""
+        """A foreign kind is never bound here. SAFETY: as `_home_bytes`."""
         if kind_id != self._descriptor.kind_id:
             return False
-        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
-            MutUntrackedOrigin
-        ]()
+        var p = self._home_bytes()
         return self._is_bound_fn(p, kind_id, handle)
 
     def resolve_snapshot(self, binding: ScanBinding) raises -> UInt64:
         """Re-read the CURRENT snapshot token for `binding`. Refuses a foreign
-        kind. SAFETY: as `epoch`."""
+        kind. SAFETY: as `_home_bytes`."""
         self._refuse_foreign(binding, String("resolve"))
-        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
-            MutUntrackedOrigin
-        ]()
+        var p = self._home_bytes()
         return self._resolve_snapshot_fn(p, binding)
 
     # ---- ScanMorselResolver (tier 2) -------------------------------------------
@@ -453,21 +487,33 @@ struct ErasedScanMorselResolver(ScanMorselResolver, Movable, Deinitable):
         return self._descriptor.copy()
 
     def build_binding(self, params: ScanParams) raises -> ScanBinding:
-        """The kind's binding for `params`: `_build` with no credential."""
-        return self._build(params, String(""))
+        """The kind's `build_binding` for `params`, checked as `_refuse_missing`
+        and `_refuse_foreign` say. SAFETY: as `_home_bytes`."""
+        self._refuse_missing(params)
+        var p = self._home_bytes()
+        var b = self._build_binding_fn(p, params)
+        self._refuse_foreign(b, String("return"))
+        return b^
 
     def learn_binding(
-        self, params: ScanParams, credential: String
+        self,
+        params: ScanParams,
+        credential: String,
+        mut reactor: Reactor[NoopSink],
     ) raises -> ScanBinding:
-        """The kind's binding for `params` under the session credential
-        `credential`: `_build` with the name."""
-        return self._build(params, credential)
+        """The kind's `learn_binding` for `params` under the session
+        credential `credential`, on the caller's `reactor`, checked as
+        `build_binding` is. SAFETY: as `_home_bytes`."""
+        self._refuse_missing(params)
+        var p = self._home_bytes()
+        var b = self._learn_binding_fn(p, params, credential, reactor)
+        self._refuse_foreign(b, String("return"))
+        return b^
 
-    def _build(self, params: ScanParams, credential: String) raises -> ScanBinding:
-        """The kind's `learn_binding` for `params` and `credential`. Refuses,
-        BEFORE calling the kind, a params map missing a key the descriptor
-        requires; refuses, AFTER, a binding the kind built for another kind.
-        SAFETY: as `epoch`."""
+    def _refuse_missing(self, params: ScanParams) raises:
+        """Refuses, BEFORE the kind is called, a params map missing a key the
+        descriptor requires (`SCAN_BINDING_MISSING_PARAMS`); the caller
+        refuses, AFTER, a binding the kind built for another kind."""
         var missing = self._descriptor.missing_params(params)
         if len(missing) > 0:
             var names = String("")
@@ -485,21 +531,15 @@ struct ErasedScanMorselResolver(ScanMorselResolver, Movable, Deinitable):
                 + params.render()
                 + String("}")
             )
-        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
-            MutUntrackedOrigin
-        ]()
-        var b = self._build_binding_fn(p, params, credential)
-        self._refuse_foreign(b, String("return"))
-        return b^
 
-    def open_scan(self, req: ScanRequest) raises -> ScanOpened:
-        """Drain the scan `req.binding` names. Refuses a foreign kind.
-        SAFETY: as `epoch`."""
+    def open_scan(
+        self, req: ScanRequest, mut reactor: Reactor[NoopSink]
+    ) raises -> ScanOpened:
+        """Drain the scan `req.binding` names, on the caller's `reactor`.
+        Refuses a foreign kind. SAFETY: as `_home_bytes`."""
         self._refuse_foreign(req.binding, String("open"))
-        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
-            MutUntrackedOrigin
-        ]()
-        return self._open_scan_fn(p, req)
+        var p = self._home_bytes()
+        return self._open_scan_fn(p, req, reactor)
 
     def __deinit__(deinit self):
         """Destroy the erased R AND free its home in ONE shot via `_drop_fn`.
@@ -520,11 +560,11 @@ struct ErasedScanMorselResolver(ScanMorselResolver, Movable, Deinitable):
 # §5 — the TOP-LEVEL parametric trampolines, bound ONCE per concrete R at
 #      `erase[R]`. Top-level so they lower as stable thin fn-ptrs.
 #
-# SAFETY (all five non-drop trampolines): `home` is the byte-cast of the live
+# SAFETY (every trampoline but the drop): `home` is the byte-cast of the live
 # `OwnedPointer[R]` home the facade owns (the same R bound here at `erase[R]`);
 # it is reinterpreted to `R*` and a `read self` method is called in place — R is
-# neither moved nor freed. Arguments are borrowed value types; results are owned
-# values.
+# neither moved nor freed. Arguments are borrowed value types, and the caller's
+# reactor a `mut` borrow passed on for the call; results are owned values.
 # =============================================================================
 
 
@@ -555,19 +595,32 @@ def _erased_scan_build_binding_for[
     R: ScanMorselResolver
 ](
     home: UnsafePointer[UInt8, MutUntrackedOrigin], params: ScanParams
-    , credential: String
 ) raises -> ScanBinding:
     var rp = home.bitcast[R]()
-    return rp[].learn_binding(params, credential)
+    return rp[].build_binding(params)
+
+
+def _erased_scan_learn_binding_for[
+    R: ScanMorselResolver
+](
+    home: UnsafePointer[UInt8, MutUntrackedOrigin],
+    params: ScanParams,
+    credential: String,
+    mut reactor: Reactor[NoopSink],
+) raises -> ScanBinding:
+    var rp = home.bitcast[R]()
+    return rp[].learn_binding(params, credential, reactor)
 
 
 def _erased_scan_open_for[
     R: ScanMorselResolver
 ](
-    home: UnsafePointer[UInt8, MutUntrackedOrigin], req: ScanRequest
+    home: UnsafePointer[UInt8, MutUntrackedOrigin],
+    req: ScanRequest,
+    mut reactor: Reactor[NoopSink],
 ) raises -> ScanOpened:
     var rp = home.bitcast[R]()
-    return rp[].open_scan(req)
+    return rp[].open_scan(req, reactor)
 
 
 def _erased_scan_drop_for[

@@ -78,6 +78,7 @@ from http_core.transport.grpc_emit import (
     GrpcStreamDispatch,
     GrpcStreamResponse,
 )
+from http_core.transport.grpc_metadata import GrpcMetadata
 from http_server.routing import Router
 from http_server.serve_h2 import _dispatch_h2_frames
 
@@ -114,6 +115,7 @@ struct _ClockedEcho(GrpcDispatch, GrpcStreamDispatch):
         mut self,
         path: String,
         content_type: String,
+        metadata: GrpcMetadata,
         request_body: List[UInt8],
     ) -> GrpcResponse:
         self.unary_calls += 1
@@ -132,6 +134,7 @@ struct _ClockedEcho(GrpcDispatch, GrpcStreamDispatch):
         path: String,
         content_type: String,
         kind: UInt8,
+        metadata: GrpcMetadata,
         request_body: List[UInt8],
     ) -> GrpcStreamResponse:
         self.stream_calls += 1
