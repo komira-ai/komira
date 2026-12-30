@@ -1,5 +1,5 @@
 # =============================================================================
-# copy_runner -- run each COPY line of a cases file through run_sql
+# copy_runner -- run each COPY line of a cases file through sql_run
 # =============================================================================
 #
 # The program behind the `:copy_komira` build action, which writes the
@@ -13,7 +13,8 @@
 # `read_csv('<input-dir>/<name>` (and `read_parquet('<name>` likewise) and its
 # destination `TO '<file>` becomes
 # `TO '<out-dir>/<file>`. The program creates `<out-dir>`, runs the lines in
-# order on one context, and writes `<out-dir>/counts.tsv`: a header
+# order on one engine (sql_run binds each line against its own catalog and runs
+# the plan with sdk_exec's run_plan_with), and writes `<out-dir>/counts.tsv`: a header
 # `case<TAB>count`, then each case's name (the destination's file name up to
 # its first `.`) and the `Count` it answered. A refused line, a missing flag
 # or a line whose destination has no extension ends the program with an
@@ -22,9 +23,8 @@
 from std.os import makedirs
 from std.sys import argv
 
-from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import run_sql
+from sql_run.sql_run import SqlEngine, run_sql
 
 
 def _flag(name: String) raises -> String:
@@ -44,7 +44,7 @@ def main() raises:
     with open(cases, "r") as f:
         text = f.read()
     var counts = String("case\tcount\n")
-    var ctx = EngineContext(EngineOptions(worker_count=2))
+    var ctx = SqlEngine(EngineOptions(worker_count=2))
     for raw in text.split("\n"):
         var line = String(String(raw).strip())
         if not line.startswith("COPY ("):

@@ -3,8 +3,9 @@
 # false, DATEFORMAT and TIMESTAMPFORMAT
 # =============================================================================
 #
-# Covers: `COPY (SELECT ...) TO '<file>.csv' (<CSV options>)` through run_sql
-# writes the bytes DuckDB's COPY writes for the same rows and options, and
+# Covers: `COPY (SELECT ...) TO '<file>.csv' (<CSV options>)` through sql_run's
+# run_sql (the SQL is bound against sql_run's own catalog and the plan runs with
+# sdk_exec's run_plan_with) writes the bytes DuckDB's COPY writes for the same rows and options, and
 # refuses by name, with no file made, what DuckDB refuses or this engine
 # cannot write.
 #
@@ -75,11 +76,15 @@ from arrow.string_array import StringArray
 from compression.compression_codecs import Gzip
 from parquet_writer.record_batch_writer import write_record_batch_to_parquet_bytes
 from runtime_paths import test_tmpdir
-from sdk_exec.engine_catalog import register_parquet
-from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import STEP_EXECUTE, STEP_PARSE, run_sql
 from sdk_exec.engine_write import COPY_COUNT_COLUMN
+from sql_run.sql_run import (
+    STEP_EXECUTE,
+    STEP_PARSE,
+    SqlEngine,
+    register_parquet,
+    run_sql,
+)
 
 comptime _SEMICOLON = (
     "k;s;t2;v;d;ts;z\n"
@@ -269,15 +274,15 @@ def _write_parquet(path: String, batch: RecordBatch) raises:
     fh^.close()
 
 
-def _context() raises -> EngineContext:
-    var ctx = EngineContext(EngineOptions(worker_count=2))
+def _context() raises -> SqlEngine:
+    var ctx = SqlEngine(EngineOptions(worker_count=2))
     var input = _dir("input")
     _write_parquet(input + "/u.parquet", _table())
     register_parquet(ctx, "u", input + "/u.parquet")
     return ctx^
 
 
-def _copy(mut ctx: EngineContext, sql: String, rows: Int) raises:
+def _copy(mut ctx: SqlEngine, sql: String, rows: Int) raises:
     """Run the COPY `sql` and check its answer: one row, `Count` = `rows`."""
     var out = run_sql(ctx, sql)
     if out.refusal:
@@ -292,14 +297,14 @@ def _copy(mut ctx: EngineContext, sql: String, rows: Int) raises:
     assert_equal(Int(batch.column_at(0).as_primitive[DType.int64]().get(0)), rows)
 
 
-def _file(mut ctx: EngineContext, query: String, opts: String, rows: Int, dir: String, name: String) raises -> String:
+def _file(mut ctx: SqlEngine, query: String, opts: String, rows: Int, dir: String, name: String) raises -> String:
     """COPY `query` to `dir`/`name` with the options `opts`, and the file's text."""
     var path = dir + "/" + name
     _copy(ctx, "COPY " + query + " TO '" + path + "' (" + opts + ")", rows)
     return _text(path)
 
 
-def _refusal(mut ctx: EngineContext, sql: String, step: String, reason: String) raises:
+def _refusal(mut ctx: SqlEngine, sql: String, step: String, reason: String) raises:
     var out = run_sql(ctx, sql)
     assert_true(Bool(out.refusal), "not refused: " + sql)
     assert_equal(out.refusal.value().step, step, sql)

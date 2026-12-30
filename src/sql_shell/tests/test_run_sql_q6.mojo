@@ -1,8 +1,10 @@
 # =============================================================================
-# run_sql over an EngineContext: TPC-H Q6 from its SQL text
+# run_sql over a SqlEngine: TPC-H Q6 from its SQL text
 # =============================================================================
 #
-# Covers: run_sql over an EngineContext. TPC-H Q6's text from bench_corpus over
+# Covers: sql_run's run_sql over a SqlEngine, which binds the SQL against its
+# own catalog and runs the plan with sdk_exec's run_plan_with. TPC-H Q6's text
+# from bench_corpus over
 # a lineitem-shaped Parquet file gives the integer oracle's DECIMAL(38,4); a
 # self-join counts the key pairs of the oracle; a LEFT self-join counts the
 # matched pairs and the unmatched rows of the oracle and a scalar subquery
@@ -13,6 +15,17 @@
 # each file once per query and shares it between bind and lower; a file
 # replaced between queries is read again; options are validated; contexts are
 # created and dropped repeatedly, the segment pool whole after each run.
+#
+# Three tests hold what only a table registered on sdk_exec's own context has,
+# and run on that context through sdk_exec's own SQL door
+# (`sdk_exec.engine_sql.run_sql`, here `run_on_engine`, and
+# `sdk_exec.engine_catalog.register_parquet`, here `register_on_engine`): one
+# footer cache shared by bind and lower, and a registered table's schema checked
+# against its file again at `lower`. A SqlEngine's binder and the plan door
+# read footers of their own, and the plan door holds no table. They are
+# test_the_footer_is_read_once_across_bind_and_lower,
+# test_two_queries_on_one_context and
+# test_a_file_replaced_between_queries_is_read_again; they go with that door.
 #
 # The query is the text of bench_corpus (`tpch/q6`), unedited. The table
 # is a lineitem-shaped Parquet file written here (DECIMAL(15,2) money and
@@ -103,22 +116,25 @@ from pipeline_exec.tpch_q6 import (
 from runtime_paths import test_tmpdir
 from scalar_arithmetic.decimal_arith import I128
 from parquet_footers.parquet_footers import ParquetFooters
-from sdk_exec.engine_catalog import register_parquet
+from sdk_exec.engine_catalog import register_parquet as register_on_engine
 from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import (
+from sdk_exec.engine_sql import run_sql as run_on_engine
+
+from sql.sql_binder import bind_statement
+from sql.sql_parser import parse_sql
+from sql.sql_token import tokenize
+from sql_run.sql_run import (
     STATEMENT_NOT_A_QUERY,
     STEP_BIND,
     STEP_EXECUTE,
     STEP_LOWER,
     STEP_PARSE,
+    SqlEngine,
     SqlOutcome,
+    register_parquet,
     run_sql,
 )
-
-from sql.sql_binder import bind_statement
-from sql.sql_parser import parse_sql
-from sql.sql_token import tokenize
 
 
 def _w(v: Int) -> I128:
@@ -197,7 +213,13 @@ def _q6() raises -> String:
     return find_query(String("tpch/q6")).text
 
 
-def _new_context() raises -> EngineContext:
+def _new_context() raises -> SqlEngine:
+    return SqlEngine(EngineOptions(worker_count=2))
+
+
+def _engine_context() raises -> EngineContext:
+    """sdk_exec's own context, whose catalog the three tests of the header
+    register on."""
     return EngineContext(EngineOptions(worker_count=2))
 
 
@@ -427,7 +449,7 @@ def _check_one_read_shared(
     mut ctx: EngineContext, text: String, path: String, want: Int
 ) raises:
     var by_bind = _bind_only_lookups(ctx, text, path)
-    _expect_revenue(run_sql(ctx, text), want)
+    _expect_revenue(run_on_engine(ctx, text), want)
     # One read from storage in all, and more lookups than the binder makes:
     # the rest are lowering's, served by the binder's cache.
     assert_equal(ctx.footers.cache().read_count(), 1)
@@ -438,30 +460,30 @@ def test_the_footer_is_read_once_across_bind_and_lower() raises:
     var t = q6_table(300)
     var o = _oracle(t)
     var path = _write("sql_once", t)
-    var ctx = _new_context()
-    register_parquet(ctx, "lineitem", path)
+    var ctx = _engine_context()
+    register_on_engine(ctx, "lineitem", path)
     _check_one_read_shared(ctx, _q6(), path, o.revenue)
     # read_parquet: the binder reads the footer, lowering reuses it.
     var text = _q6().replace("lineitem", "read_parquet('" + path + "')")
-    var ctx2 = _new_context()
+    var ctx2 = _engine_context()
     _check_one_read_shared(ctx2, text, path, o.revenue)
 
 
 def test_two_queries_on_one_context() raises:
     var t = q6_table(400)
     var o = _oracle(t)
-    var ctx = _new_context()
-    register_parquet(ctx, "lineitem", _write("sql_two", t))
-    _expect_revenue(run_sql(ctx, _q6()), o.revenue)
+    var ctx = _engine_context()
+    register_on_engine(ctx, "lineitem", _write("sql_two", t))
+    _expect_revenue(run_on_engine(ctx, _q6()), o.revenue)
     assert_equal(ctx.footers.cache().read_count(), 1)
-    var counted = run_sql(ctx, "select count(*) from lineitem")
+    var counted = run_on_engine(ctx, "select count(*) from lineitem")
     assert_true(counted.ok())
     assert_equal(
         Int(counted.batches[0].column_at(0).as_primitive[DType.int64]().get(0)),
         t.rows(),
     )
     assert_equal(ctx.footers.cache().read_count(), 1)
-    _expect_revenue(run_sql(ctx, _q6()), o.revenue)
+    _expect_revenue(run_on_engine(ctx, _q6()), o.revenue)
     assert_equal(ctx.footers.cache().read_count(), 1)
 
 
@@ -472,12 +494,12 @@ def test_a_file_replaced_between_queries_is_read_again() raises:
     var want_second = _oracle(second).revenue
     assert_true(want_first != want_second)
     var path = _write("sql_replaced", first)
-    var ctx = _new_context()
-    register_parquet(ctx, "lineitem", path)
-    _expect_revenue(run_sql(ctx, _q6()), want_first)
+    var ctx = _engine_context()
+    register_on_engine(ctx, "lineitem", path)
+    _expect_revenue(run_on_engine(ctx, _q6()), want_first)
     # Same schema, different rows: the next query reads the new file.
     _ = _write("sql_replaced", second)
-    _expect_revenue(run_sql(ctx, _q6()), want_second)
+    _expect_revenue(run_on_engine(ctx, _q6()), want_second)
     assert_equal(ctx.footers.cache().read_count(), 1)
     # A different schema: refused, naming the table, before anything runs.
     var narrow = test_tmpdir() + "/sql_replaced.parquet"
@@ -487,14 +509,14 @@ def test_a_file_replaced_between_queries_is_read_again() raises:
     var fh = open(narrow, "w")
     fh.write_bytes(Span(bytes))
     fh^.close()
-    var out = run_sql(ctx, _q6())
+    var out = run_on_engine(ctx, _q6())
     _expect_refusal(out, String(STEP_LOWER), "")
     assert_true(out.refusal.value().reason.find("lineitem").or_else(-1) >= 0)
 
 
 def test_a_tiny_memory_budget_is_refused_at_execute() raises:
     var t = q6_table(100)
-    var ctx = EngineContext(
+    var ctx = SqlEngine(
         EngineOptions(worker_count=2, memory_budget_bytes=1)
     )
     register_parquet(ctx, "lineitem", _write("sql_budget", t))
@@ -588,21 +610,21 @@ def test_a_refusal_leaves_the_context_usable() raises:
 def test_options_are_validated() raises:
     var refused = False
     try:
-        _ = EngineContext(EngineOptions(worker_count=0))
+        _ = SqlEngine(EngineOptions(worker_count=0))
     except e:
         refused = String(e).startswith("ENGINE_OPTIONS_INVALID")
     assert_true(refused)
     refused = False
     try:
-        _ = EngineContext(EngineOptions(memory_budget_bytes=0))
+        _ = SqlEngine(EngineOptions(memory_budget_bytes=0))
     except e:
         refused = String(e).startswith("ENGINE_OPTIONS_INVALID")
     assert_true(refused)
-    var ctx = EngineContext(
+    var ctx = SqlEngine(
         EngineOptions(worker_count=3, memory_budget_bytes=1 << 30)
     )
-    assert_equal(ctx.host_profile.thread_count, 3)
-    assert_equal(ctx.host_profile.memory_budget_bytes, 1 << 30)
+    assert_equal(ctx.engine.host_profile.thread_count, 3)
+    assert_equal(ctx.engine.host_profile.memory_budget_bytes, 1 << 30)
 
 
 def test_contexts_can_be_created_and_dropped_repeatedly() raises:

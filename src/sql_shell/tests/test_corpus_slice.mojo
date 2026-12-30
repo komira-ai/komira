@@ -9,8 +9,9 @@
 # sorts before every character a corpus or case name holds, so the two orders
 # agree). Each case runs twice over its corpus's tables as Parquet:
 #
-# - the old path: `sdk_exec.engine_sql.run_sql` in this process, on an engine
-#   context with the tables registered;
+# - the old path: sql_run's `run_sql` in this process: the case is bound here
+#   against sql_run's own catalog, with the tables registered, and the plan
+#   runs with sdk_exec's run_plan_with;
 # - the new path: a `SqlShell` with the same tables, which binds and encodes
 #   the case here and runs the plan bytes through libkomira's plan door.
 #
@@ -42,10 +43,8 @@ from arrow.schema import RecordBatch
 from arrow.table import Table
 from komira_plan_harness import CanonPolicy, render_batch, render_table
 from runtime_paths import data_path, read_data
-from sdk_exec.engine_catalog import register_parquet
-from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import run_sql
+from sql_run.sql_run import SqlEngine, register_parquet, run_sql
 from sql_shell import SqlShell
 
 comptime SLICE = 200
@@ -154,7 +153,7 @@ def _run_corpus(
 ) raises:
     """Run the slice's `cases` of `corpus` through both paths, each on a fresh
     context and shell with the corpus's tables."""
-    var ctx = EngineContext(EngineOptions(worker_count=_WORKERS))
+    var ctx = SqlEngine(EngineOptions(worker_count=_WORKERS))
     var shell = SqlShell(workers=_WORKERS)
     for table in _names("tables/" + corpus, ".parquet"):
         var path = data_path("tables/" + corpus + "/" + table + ".parquet")

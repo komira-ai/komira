@@ -103,10 +103,8 @@ from pipeline_exec.tpch_q6 import (
     q6_table,
 )
 from runtime_paths import test_tmpdir
-from sdk_exec.engine_catalog import register_parquet
-from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import run_sql
+from sql_run.sql_run import SqlEngine, register_parquet, run_sql
 
 
 def _revenue(ref t: LineitemTable) -> Int:
@@ -155,7 +153,7 @@ def _q6() raises -> String:
 def test_every_stage_of_a_run_is_timed() raises:
     assert_true(pt_enabled())
     var t = q6_table(3000)
-    var ctx = EngineContext(EngineOptions(worker_count=3))
+    var ctx = SqlEngine(EngineOptions(worker_count=3))
     register_parquet(ctx, "lineitem", _write("probe_stages", t))
     _ = run_sql(ctx, _q6())  # warm
     pt_reset()
@@ -288,7 +286,7 @@ def test_thread_usage_is_booked_only_to_the_bracketed_phases() raises:
     if not pt_ru_available():
         return
     var t = q6_table(3000)
-    var ctx = EngineContext(EngineOptions(worker_count=3))
+    var ctx = SqlEngine(EngineOptions(worker_count=3))
     register_parquet(ctx, "lineitem", _write("probe_usage", t))
     _ = run_sql(ctx, _q6())  # warm
     pt_reset()
@@ -317,7 +315,7 @@ def test_thread_usage_is_booked_only_to_the_bracketed_phases() raises:
 
 def test_decode_only_decodes_without_filtering() raises:
     var t = q6_table(3000)
-    var ctx = EngineContext(EngineOptions(worker_count=3))
+    var ctx = SqlEngine(EngineOptions(worker_count=3))
     register_parquet(ctx, "lineitem", _write("probe_decode_only", t))
     _ = run_sql(ctx, _decode_only())  # warm
     pt_reset()
@@ -362,7 +360,7 @@ def test_only_the_selected_mode_runs() raises:
 
 def test_the_plan_text_shows_the_pushdown() raises:
     var t = q6_table(300)
-    var ctx = EngineContext(EngineOptions(worker_count=2))
+    var ctx = SqlEngine(EngineOptions(worker_count=2))
     register_parquet(ctx, "lineitem", _write("probe_plan", t))
     var text = render_plans(ctx, _q6())
     for needle in [

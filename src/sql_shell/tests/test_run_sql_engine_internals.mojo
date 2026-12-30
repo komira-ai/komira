@@ -11,14 +11,22 @@
 # the plan it lowered), the engine's Iceberg registration and a constant of
 # its lowering, a table registered on the engine's catalog (a file replaced
 # between queries is read again by the engine's own footers), or a spill
-# directory of the engine's options.
+# directory of the engine's options. `run_sql` here is `sql_run`'s: it binds
+# the text against the `SqlEngine`'s own catalog and runs the plan with
+# sdk_exec's `run_plan_with`; the engine context holds no table. Only
+# test_a_file_replaced_between_queries_is_read_again registers its table on
+# sdk_exec's own context and runs through sdk_exec's own SQL door
+# (`sdk_exec.engine_sql.run_sql`, here `run_on_engine`, and
+# `sdk_exec.engine_catalog.register_parquet`, here `register_on_engine`):
+# the schema check of a registered table at `lower` it holds is that
+# context's, and it goes with that door.
 #
 # Data of the cte and partition_topn cases is staged under the prefixes
 # "cte/" and "partition_topn/" (BUCK's test_data of this file).
 #
 # What each test proves, and its file of origin:
 #   * test_a_cte_read_twice_is_aggregated_once (test_run_sql_cte): the plan
-#     run_sql lowers (`optimize_for_run`, then `lower_for_context`) for a
+#     run_sql runs (`optimize_for_run`, then `lower_for_context`) for a
 #     grouped aggregation read twice holds one aggregation segment whose output
 #     both branches read, and running it gives each group twice.
 #   * test_a_repeat_that_holds_a_repeat_is_cut_once (test_run_sql_cte): a count
@@ -41,7 +49,7 @@
 #     partition top-n and each other form not to be.
 #   * test_a_table_registered_through_a_storage_based_catalog_is_queried_by_name
 #     (test_run_sql_iceberg): a bare metadata path and a `file:///` URI register
-#     under two names on the engine's catalog, found without regard to case,
+#     under two names on the SQL catalog, found without regard to case,
 #     answering the schema and no row.
 #   * test_registration_options_and_refusals (test_run_sql_iceberg):
 #     allow_moved_paths reaches the scan; a table the catalog does not know and
@@ -127,18 +135,26 @@ from physical_plan.physical_plan import (
 )
 from runtime_paths import data_path, read_data, test_tmpdir
 from scalar_arithmetic.decimal_arith import I128
-from sdk_exec.engine_catalog import register_parquet
+from sdk_exec.engine_catalog import register_parquet as register_on_engine
 from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_execute import run_lowered_plan
-from sdk_exec.engine_iceberg import register_iceberg_table
 from sdk_exec.engine_lower import lower_for_context
 from sdk_exec.engine_options import EngineOptions
 from sdk_exec.engine_plan import optimize_for_run
-from sdk_exec.engine_sql import STEP_EXECUTE, STEP_LOWER, SqlOutcome, run_sql
+from sdk_exec.engine_sql import run_sql as run_on_engine
 from sql.sql_binder import bind_statement
 from sql.sql_frontend import plan_from_sql, query_plan
 from sql.sql_parser import parse_sql
 from sql.sql_token import tokenize
+from sql_run.sql_run import (
+    STEP_EXECUTE,
+    STEP_LOWER,
+    SqlEngine,
+    SqlOutcome,
+    register_iceberg_table,
+    register_parquet,
+    run_sql,
+)
 
 
 # =============================================================================
@@ -158,12 +174,27 @@ def _write_parquet(
     fh^.close()
 
 
-def _new_context() raises -> EngineContext:
+def _new_context() raises -> SqlEngine:
+    return SqlEngine(EngineOptions(worker_count=2))
+
+
+def _engine_context() raises -> EngineContext:
+    """sdk_exec's own context, whose catalog the replaced-file test registers
+    its table on."""
     return EngineContext(EngineOptions(worker_count=2))
 
 
+def _run(mut ctx: SqlEngine, sql: String) raises -> SqlOutcome:
+    return _answered(run_sql(ctx, sql), sql)
+
+
 def _run(mut ctx: EngineContext, sql: String) raises -> SqlOutcome:
-    var out = run_sql(ctx, sql)
+    return _answered(run_on_engine(ctx, sql), sql)
+
+
+def _answered(var out: SqlOutcome, sql: String) raises -> SqlOutcome:
+    """`out`, the answer to `sql`; fails naming the step and reason when it
+    was refused."""
     if out.refusal:
         assert_true(
             False,
@@ -178,7 +209,7 @@ def _run(mut ctx: EngineContext, sql: String) raises -> SqlOutcome:
 
 
 # =============================================================================
-# From test_run_sql_cte: the plan run_sql lowers
+# From test_run_sql_cte: the plan run_sql runs
 # =============================================================================
 
 
@@ -189,15 +220,15 @@ def _with_path(query: String) raises -> String:
     )
 
 
-def _lowered(mut ctx: EngineContext, text: String) raises -> LoweredPlan:
-    """The plan `run_sql` lowers for `text`: the bound plan through
+def _lowered(mut ctx: SqlEngine, text: String) raises -> LoweredPlan:
+    """The plan `run_sql` runs for `text`: the bound plan through
     `optimize_for_run`, then `lower_for_context`."""
-    ctx.begin_query()
+    ctx.engine.begin_query()
     var bound = bind_statement(
         parse_sql(tokenize(_with_path(text))), ctx.catalog, ctx.footers
     )
     var optimized = optimize_for_run(query_plan(bound^))
-    return lower_for_context(optimized, ctx)
+    return lower_for_context(optimized, ctx.engine)
 
 
 def _sinks(lp: LoweredPlan, sink_kind: UInt8) -> Int:
@@ -230,7 +261,7 @@ def _reads(lp: LoweredPlan, producer: Int) -> Int:
 
 
 def test_a_cte_read_twice_is_aggregated_once() raises:
-    var ctx = EngineContext(EngineOptions(worker_count=2))
+    var ctx = SqlEngine(EngineOptions(worker_count=2))
     var lp = _lowered(
         ctx,
         "WITH t AS (SELECT region, count(*) AS n FROM read_csv('sales.csv')"
@@ -246,13 +277,13 @@ def test_a_cte_read_twice_is_aggregated_once() raises:
         if _reads(lp, i) == 2:
             twice += 1
     assert_equal(twice, 1)
-    var batch = run_lowered_plan(ctx, lp^)
+    var batch = run_lowered_plan(ctx.engine, lp^)
     # Four regions, each twice.
     assert_equal(batch.num_rows(), 8)
 
 
 def test_a_repeat_that_holds_a_repeat_is_cut_once() raises:
-    var ctx = EngineContext(EngineOptions(worker_count=2))
+    var ctx = SqlEngine(EngineOptions(worker_count=2))
     var branch = String(
         "SELECT n FROM (SELECT count(*) AS n FROM (SELECT region FROM d"
         " UNION ALL SELECT region FROM d) u) a"
@@ -265,7 +296,7 @@ def test_a_repeat_that_holds_a_repeat_is_cut_once() raises:
         + branch,
     )
     assert_equal(_sinks(lp, SINK_AGG), 1)
-    var batch = run_lowered_plan(ctx, lp^)
+    var batch = run_lowered_plan(ctx.engine, lp^)
     # qty > 2 keeps six rows; d twice is twelve, and a is read twice.
     assert_equal(batch.num_rows(), 2)
     var n = batch.column_at(0).as_primitive[DType.int64]()
@@ -274,7 +305,7 @@ def test_a_repeat_that_holds_a_repeat_is_cut_once() raises:
 
 
 def test_a_filtered_scan_read_twice_is_scanned_twice_over_one_input() raises:
-    var ctx = EngineContext(EngineOptions(worker_count=2))
+    var ctx = SqlEngine(EngineOptions(worker_count=2))
     var lp = _lowered(
         ctx,
         "WITH f AS (SELECT id, qty FROM read_csv('sales.csv') WHERE qty > 4)"
@@ -282,7 +313,7 @@ def test_a_filtered_scan_read_twice_is_scanned_twice_over_one_input() raises:
     )
     assert_equal(_sources(lp, SOURCE_CSV), 2)
     assert_equal(_sources(lp, SOURCE_SINK_OUTPUT), 0)
-    var batch = run_lowered_plan(ctx, lp^)
+    var batch = run_lowered_plan(ctx.engine, lp^)
     # qty > 4: rows 2, 4, 6 and 8, each twice.
     assert_equal(batch.num_rows(), 8)
 
@@ -368,12 +399,12 @@ def _no_row() -> List[String]:
 
 
 def _cuts_a_partition_top_n(query: String) raises -> Bool:
-    """True when the plan `run_sql` lowers for `query` holds a
+    """True when the plan `run_sql` runs for `query` holds a
     SINK_PARTITION_TOPN segment."""
-    var ctx = EngineContext(EngineOptions(worker_count=1))
-    ctx.begin_query()
+    var ctx = SqlEngine(EngineOptions(worker_count=1))
+    ctx.engine.begin_query()
     var plan = plan_from_sql(query, ctx.catalog, ctx.footers)
-    var lowered = lower_for_context(optimize_for_run(plan^), ctx)
+    var lowered = lower_for_context(optimize_for_run(plan^), ctx.engine)
     for i in range(len(lowered.segments)):
         if lowered.segments[i].sink_kind == SINK_PARTITION_TOPN:
             return True
@@ -417,7 +448,7 @@ def _same_rows(fused: String, unfused: String) raises:
     )
     for workers in range(1, 4, 2):
         var label = fused + " against " + unfused + " on " + String(workers)
-        var ctx = EngineContext(EngineOptions(worker_count=workers))
+        var ctx = SqlEngine(EngineOptions(worker_count=workers))
         var a = run_sql(ctx, _local(fused))
         var b = run_sql(ctx, _local(unfused))
         assert_false(Bool(a.refusal), label + ": the fused form runs")
@@ -501,7 +532,7 @@ def _rows(ref out: SqlOutcome) -> Int:
     return n
 
 
-def _count(mut ctx: EngineContext, sql: String) raises -> Int:
+def _count(mut ctx: SqlEngine, sql: String) raises -> Int:
     var out = _run(ctx, sql)
     assert_equal(len(out.batches), 1, sql)
     assert_equal(out.batches[0].num_rows(), 1, sql)
@@ -518,7 +549,7 @@ def test_a_table_registered_through_a_storage_based_catalog_is_queried_by_name()
     register_iceberg_table(ctx, "orders_uri", catalog, "db", "uri")
     assert_true(ctx.catalog.has("orders"))
     assert_true(ctx.catalog.has("ORDERS_URI"))
-    assert_equal(len(ctx.tables), 0)
+    assert_equal(len(ctx.engine.tables), 0)
     var full = _run(ctx, "SELECT * FROM orders")
     assert_equal(_rows(full), 0)
     assert_equal(full.batches[0].schema.num_columns(), 3)
@@ -666,8 +697,8 @@ def test_a_file_replaced_between_queries_is_read_again() raises:
     var dir = test_tmpdir() + "/mf_replaced"
     _write(dir, "part-0.parquet", 1, 3)
     _write(dir, "part-1.parquet", 4, 3)
-    var ctx = _new_context()
-    register_parquet(ctx, "t", dir)
+    var ctx = _engine_context()
+    register_on_engine(ctx, "t", dir)
     _expect_ints(
         _ints(_run(ctx, "select id from t order by id"), 0),
         _range(1, 6),
@@ -682,7 +713,7 @@ def test_a_file_replaced_between_queries_is_read_again() raises:
     )
     # Another schema: refused at lowering, naming the file.
     _write(dir, "part-1.parquet", 20, 2, extra=True)
-    var out = run_sql(ctx, "select id from t order by id")
+    var out = run_on_engine(ctx, "select id from t order by id")
     _expect_refusal(out, String(STEP_LOWER), "part-1.parquet")
 
 
@@ -736,8 +767,8 @@ def _context(
     workers: Int,
     budget: Optional[Int],
     spill_dir: Optional[String],
-) raises -> EngineContext:
-    var ctx = EngineContext(
+) raises -> SqlEngine:
+    var ctx = SqlEngine(
         EngineOptions(
             worker_count=workers,
             memory_budget_bytes=budget,
@@ -812,7 +843,7 @@ def _check_groups(ref out: RecordBatch, ref want: _Oracle) raises:
             assert_equal(Int(maxs.get(r)), want.maxs[g], "max of " + String(g))
 
 
-def _answer(mut ctx: EngineContext, sql: String) raises -> RecordBatch:
+def _answer(mut ctx: SqlEngine, sql: String) raises -> RecordBatch:
     var out = run_sql(ctx, sql)
     if out.refusal:
         assert_true(
@@ -854,7 +885,7 @@ def test_a_query_that_fits_the_budget_writes_nothing() raises:
 def test_an_empty_spill_directory_is_refused_when_the_context_is_made() raises:
     var said = String("")
     try:
-        _ = EngineContext(EngineOptions(spill_directory=String("")))
+        _ = SqlEngine(EngineOptions(spill_directory=String("")))
     except e:
         said = String(e)
     assert_equal(said, "ENGINE_OPTIONS_INVALID: spill_directory must not be empty")

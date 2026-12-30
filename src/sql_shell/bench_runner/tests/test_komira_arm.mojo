@@ -1,4 +1,4 @@
-# The komira arm (`KomiraArm`, over `run_sql`) and the conversion of its result
+# The komira arm (`KomiraArm`, over sql_run's `run_sql`) and the conversion of its result
 # batches into the rows the comparison reads, tested against a lineitem-shaped
 # Parquet file written here (the generator of pipeline_exec's Q6 test,
 # DECIMAL(15,2) money, DATE32 ship date) and a DuckDB that is a stand-in in

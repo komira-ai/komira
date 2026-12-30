@@ -2,8 +2,8 @@
 # run_plan_with over Parquet objects in S3, GCS and Azure: a plan, no SQL door
 # =============================================================================
 #
-# Covers: run_plan_with (engine_plan) of a plan bound from SQL on an authoring
-# context whose catalog tables have a ParquetSource naming an S3 bucket, a GCS
+# Covers: run_plan_with (engine_plan) of a plan bound from SQL against a
+# catalog this file owns, whose tables have a ParquetSource naming an S3 bucket, a GCS
 # bucket or an Azure container, run on a fresh context with no table registered
 # through S3ScanFs over the fake S3, GcsScanFs over the in-memory fake GCS
 # backend and AzureScanFs over the fake Blob service: a filter, a projection and
@@ -15,8 +15,8 @@
 #
 # Each test writes Parquet files under `test_tmpdir()` and seeds the same bytes
 # in the fakes (objects in memory, no socket). The plan is bound by
-# `plan_from_sql` (which is not the SQL door) on the authoring context, which
-# holds the local tables and the remote ones; it runs by `run_plan_with` on a
+# `plan_from_sql` (which is not the SQL door) against the file's own catalog,
+# which holds the local tables and the remote ones; it runs by `run_plan_with` on a
 # fresh context. Two workers, so the scan's per-worker file systems each build
 # their own store.
 #
@@ -83,6 +83,7 @@ from objectstore_gcs import (
     ObjectMetaRaw,
 )
 from objectstore_s3 import S3Config, S3ScanFs
+from parquet_footers.parquet_footers import ParquetFooters
 from parquet_writer.record_batch_writer import (
     write_record_batch_to_parquet_bytes,
 )
@@ -90,7 +91,6 @@ from plan_expr.fs_descriptor_pod import FsDescriptorPod
 from plan_ir.logical_plan import LogicalPlan
 from runtime_paths import test_tmpdir
 from scan_source.parquet_source import ParquetSource
-from sdk_exec.engine_catalog import register_parquet
 from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
 from sdk_exec.engine_plan import (
@@ -101,7 +101,9 @@ from sdk_exec.engine_plan import (
     run_plan_with,
 )
 from source_url.source_url import source_scheme_for_url
+from sql.sql_catalog import SqlCatalog
 from sql.sql_frontend import plan_from_sql
+from sql_parquet_catalog.catalog_tables import register_parquet_table
 
 from komira_test_fake_azure import FakeAzureConnector
 from komira_test_fake_s3 import FakeS3Connector
@@ -363,8 +365,19 @@ def _store(url: String) raises -> FsDescriptorPod:
     return FsDescriptorPod.cloud(scheme, String(url[byte=start:end]), 0)
 
 
+struct _Authoring(Movable):
+    """The catalog and footer reader the plans of a test are bound against."""
+
+    var catalog: SqlCatalog
+    var footers: ParquetFooters
+
+    def __init__(out self):
+        self.catalog = SqlCatalog()
+        self.footers = ParquetFooters()
+
+
 def _add_remote(
-    mut ctx: EngineContext,
+    mut ctx: _Authoring,
     name: String,
     var keys: List[String],
     schema_of: String,
@@ -387,24 +400,34 @@ def _keys(a: String, b: String = "") -> List[String]:
     return out^
 
 
-def _authoring(name: String) raises -> EngineContext:
+def _authoring(name: String) raises -> _Authoring:
     """Local tables local_a, local_b and local_ab (a directory of both
     files); remote tables s3_a (s3://lake/t/a.parquet), gcs_a
     (gs://raw/t/a.parquet) and az_a (az://box/t/a.parquet)."""
-    var ctx = EngineContext(EngineOptions(worker_count=2))
+    var ctx = _Authoring()
     var dir = test_tmpdir() + "/run_plan_remote_" + name
-    register_parquet(ctx, "local_a", _write(dir + "/a", "a.parquet", _bytes_a()))
-    register_parquet(ctx, "local_b", _write(dir + "/b", "b.parquet", _bytes_b()))
+    register_parquet_table(
+        ctx.catalog,
+        "local_a",
+        _write(dir + "/a", "a.parquet", _bytes_a()),
+        ctx.footers,
+    )
+    register_parquet_table(
+        ctx.catalog,
+        "local_b",
+        _write(dir + "/b", "b.parquet", _bytes_b()),
+        ctx.footers,
+    )
     _ = _write(dir + "/ab", "a.parquet", _bytes_a())
     _ = _write(dir + "/ab", "b.parquet", _bytes_b())
-    register_parquet(ctx, "local_ab", dir + "/ab")
+    register_parquet_table(ctx.catalog, "local_ab", dir + "/ab", ctx.footers)
     _add_remote(ctx, "s3_a", _keys("t/a.parquet"), "local_a", "s3://lake/t/a.parquet")
     _add_remote(ctx, "gcs_a", _keys("t/a.parquet"), "local_a", "gs://raw/t/a.parquet")
     _add_remote(ctx, "az_a", _keys("t/a.parquet"), "local_a", "az://box/t/a.parquet")
     return ctx^
 
 
-def _plan(ctx: EngineContext, sql: String) raises -> LogicalPlan:
+def _plan(ctx: _Authoring, sql: String) raises -> LogicalPlan:
     return plan_from_sql(sql, ctx.catalog, ctx.footers)
 
 
@@ -424,22 +447,22 @@ def _ok(var out: SqlOutcome, sql: String) raises -> SqlOutcome:
     return out^
 
 
-def _local(ctx: EngineContext, sql: String) raises -> SqlOutcome:
+def _local(ctx: _Authoring, sql: String) raises -> SqlOutcome:
     var run = _fresh()
     return _ok(run_plan(run, _plan(ctx, sql)), sql)
 
 
-def _on_s3(ctx: EngineContext, sql: String) raises -> SqlOutcome:
+def _on_s3(ctx: _Authoring, sql: String) raises -> SqlOutcome:
     var run = _fresh()
     return _ok(run_plan_with(run, _plan(ctx, sql), _s3(_mk_s3)), sql)
 
 
-def _on_gcs(ctx: EngineContext, sql: String) raises -> SqlOutcome:
+def _on_gcs(ctx: _Authoring, sql: String) raises -> SqlOutcome:
     var run = _fresh()
     return _ok(run_plan_with(run, _plan(ctx, sql), _gcs()), sql)
 
 
-def _on_azure(ctx: EngineContext, sql: String) raises -> SqlOutcome:
+def _on_azure(ctx: _Authoring, sql: String) raises -> SqlOutcome:
     var run = _fresh()
     return _ok(run_plan_with(run, _plan(ctx, sql), _azure(_mk_azure)), sql)
 

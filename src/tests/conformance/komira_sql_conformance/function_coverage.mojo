@@ -449,7 +449,7 @@ def credited_outcomes(
             problems += (
                 "\n  `" + names[i] + "` is refused by the plan codec and not listed, so nothing runs it: "
                 + m.detail + "\n    add the line `" + names[i] + "<TAB>" + m.codec
-                + "<TAB><its outcome through run_sql>`, which src/sdk_exec/tests/test_run_plan.mojo runs"
+                + "<TAB><its outcome through run_sql>`, which src/sql_shell/sql_run/tests/test_sql_run_beside_run_plan.mojo runs"
             )
         elif listed[line.value()].token != m.codec:
             problems += (

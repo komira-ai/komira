@@ -6,8 +6,9 @@
 # corpus (src/tests/conformance/komira_sql_conformance), with both of its
 # lists. Every case runs twice over its corpus's tables as Parquet:
 #
-# - the old path: `sdk_exec.engine_sql.run_sql` in this process, on an engine
-#   context with the tables registered;
+# - the old path: sql_run's `run_sql` in this process: the case is bound here
+#   against sql_run's own catalog, with the tables registered, and the plan
+#   runs with sdk_exec's run_plan_with;
 # - the new path: a `SqlShell` with the same tables, which binds and encodes
 #   the case here and runs the plan bytes through libkomira's plan door.
 #
@@ -89,10 +90,8 @@ from komira_corpus_answer import (
 )
 from komira_plan_harness import CanonPolicy, render_batch, render_table
 from runtime_paths import data_path, read_data
-from sdk_exec.engine_catalog import register_parquet
-from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import run_sql
+from sql_run.sql_run import SqlEngine, register_parquet, run_sql
 from sql_shell import SqlShell
 
 comptime _WORKERS = 2
@@ -238,7 +237,7 @@ struct _Tally(Movable):
         self.problems = List[String]()
 
 
-def _old(mut ctx: EngineContext, query: String, ordered: Bool, want: String, rule: AnswerRule) raises -> _Outcome:
+def _old(mut ctx: SqlEngine, query: String, ordered: Bool, want: String, rule: AnswerRule) raises -> _Outcome:
     """The case through `run_sql` in process."""
     var old = run_sql(ctx, query)
     if old.refusal:
@@ -330,7 +329,7 @@ def _run_corpus(
 ) raises:
     """Run `cases` of `corpus` through both paths, each on a fresh context
     and shell with the corpus's tables."""
-    var ctx = EngineContext(EngineOptions(worker_count=_WORKERS))
+    var ctx = SqlEngine(EngineOptions(worker_count=_WORKERS))
     var shell = SqlShell(workers=_WORKERS)
     for table in _names("tables/" + corpus, ".parquet"):
         var path = data_path("tables/" + corpus + "/" + table + ".parquet")
