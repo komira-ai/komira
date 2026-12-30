@@ -12,6 +12,7 @@ ALLOW = {
         209: "The block opens TCP sockets on ::1; the docblocks sandbox refuses every socket but a unix one, and the README examples tool runs it with loopback.",
         312: "The block opens a UDP socket on 127.0.0.1; the docblocks sandbox refuses every socket but a unix one, and the README examples tool runs it with loopback.",
     },
+    "src/broker_coordinator/README.md": {129: "The block opens a TCP listener on 127.0.0.1; the docblocks sandbox refuses every socket but a unix one, and the README examples tool runs it with loopback."},
     "src/http_core/README.md": {
         165: "The block opens a TCP socket on 127.0.0.1; the docblocks sandbox refuses every socket but a unix one, and the README examples tool runs it with loopback.",
         292: "The block opens a TCP socket on 127.0.0.1; the docblocks sandbox refuses every socket but a unix one, and the README examples tool runs it with loopback.",
