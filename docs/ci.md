@@ -511,7 +511,9 @@ held to the graph by `cases.bxl` in the check ([below](#the-macos-build-of-every
   It also refuses a Zig tool that an action of the closure runs and that is built for another
   platform than the one the action runs on (`release/exec_tools.bzl`): a Linux tool configured for
   the macOS execution platform analyses fine and fails only on the worker, with "cannot execute
-  binary file". Configuring and analysing run no action, so
+  binary file". The os and cpu of the platform a tool is configured for are read from that platform's
+  constraint values, so a tool on `darwin-arm64-loopback` (`darwin-arm64` with `mac_loopback`) is held
+  to the `darwin-arm64` row. Configuring and analysing run no action, so
   nothing is built for macOS and no macOS worker is asked for anything; the config file
   registers the macOS execution platform with a property set that names no worker, which
   configuration needs and nothing uses. The step has `timeout-minutes: 15` and runs after a red or
