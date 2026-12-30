@@ -1,12 +1,13 @@
 # The komira engine as the runner's arm: SQL text in, record batches out, over
-# an `EngineContext` (sdk_exec).
+# a `SqlEngine` (sql_run: the SQL is bound against the catalog it holds, and the
+# plan runs on sdk_exec's `EngineContext`, which holds no table).
 #
 #   prepare  builds one context with the run's thread count and memory limit
 #            (`EngineOptions.worker_count` and `memory_budget_bytes`) and
 #            registers every table as a Parquet table. A table the engine cannot
 #            register ends the run (a raise naming the table): the arm cannot be
 #            set up.
-#   run      hands `query.text` to `run_sql`. Batches become the answer: the
+#   run      hands `query.text` to sql_run's `run_sql`. Batches become the answer: the
 #            typed rows (convert.mojo) when `materialize`, the row count alone
 #            otherwise. A refusal becomes `ArmAnswer.refused(token)` when it
 #            says the engine does not serve the query, else a bind or an
@@ -30,11 +31,9 @@
 
 from std.collections import Optional
 
-from sdk_exec.engine_catalog import register_parquet
-from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
 from sdk_exec.engine_plan import SqlOutcome
-from sdk_exec.engine_sql import run_sql
+from sql_run.sql_run import SqlEngine, register_parquet, run_sql
 
 from bench_duckdb import FaultCount
 from bench_plan_index import TableBinding
@@ -138,7 +137,7 @@ def answer_of_outcome(var outcome: SqlOutcome, materialize: Bool, mut last_refus
 struct KomiraArm(EngineArm):
     """The komira engine, driven through `run_sql`."""
 
-    var _ctx: Optional[EngineContext]
+    var _ctx: Optional[SqlEngine]
     var last_refusal: String
     """The engine's whole message of the most recent refusal, `<step>: <reason>`."""
     var prepares: Int
@@ -166,7 +165,7 @@ struct KomiraArm(EngineArm):
     def prepare(mut self, tables: List[TableBinding], threads: Int, memory_limit_bytes: Int) raises:
         if self._ctx:
             self.close()
-        var ctx = EngineContext(EngineOptions(worker_count=threads, memory_budget_bytes=memory_limit_bytes))
+        var ctx = SqlEngine(EngineOptions(worker_count=threads, memory_budget_bytes=memory_limit_bytes))
         for i in range(len(tables)):
             try:
                 register_parquet(ctx, tables[i].name, tables[i].path)
@@ -174,7 +173,7 @@ struct KomiraArm(EngineArm):
                 raise Error(
                     "the komira engine cannot register table " + tables[i].name + " (" + tables[i].path + "): " + String(e)
                 )
-        self._ctx = Optional[EngineContext](ctx^)
+        self._ctx = Optional[SqlEngine](ctx^)
         self.prepares += 1
 
     def run(mut self, query: QuerySpec, materialize: Bool) raises -> ArmAnswer:

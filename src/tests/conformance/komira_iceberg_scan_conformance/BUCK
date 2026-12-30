@@ -3,9 +3,10 @@ load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 load(":iceberg_table.bzl", "iceberg_table")
 load(":orders_files.bzl", "CASES", "ORDERS_INPUTS", "ORDERS_OUTPUTS")
 
-# Test-only: `iceberg_scan` through run_sql (the SQL door of sdk_exec) against
-# the answers of the pinned DuckDB's Iceberg extension, over a table written
-# the way Iceberg Java writes one.
+# Test-only: `iceberg_scan` through sql_run's run_sql (the SQL bound in the
+# test's process against its own catalog, the plan run by sdk_exec's plan
+# door) against the answers of the pinned DuckDB's Iceberg extension, over a
+# table written the way Iceberg Java writes one.
 #
 #   :orders_writer  the program (runner/main.mojo) that writes the table
 #                   `orders` with komira_iceberg_test_tables: six snapshots
@@ -61,7 +62,8 @@ mojo_library(
     name = "komira_iceberg_scan_conformance",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo", "runner/**/*.mojo"]),
     # The full transitive closure of the Mojo libraries the test builds on
-    # (sdk_exec's, iceberg_scan, the table builder and the plan harness).
+    # (sql_run's and sdk_exec's, iceberg_scan, the table builder and the plan
+    # harness).
     deps = [
         "//src/agg:agg",
         "//src/agg_api:agg_api",
@@ -82,6 +84,7 @@ mojo_library(
         "//src/counters:counters",
         "//src/crypto:crypto",
         "//src/csv:csv",
+        "//src/decimal_literal:decimal_literal",
         "//src/dynamic_filter:dynamic_filter",
         "//src/encoding:encoding",
         "//src/engine_runtime:engine_runtime",
@@ -102,6 +105,7 @@ mojo_library(
         "//src/json_index:json_index",
         "//src/jsonl:jsonl",
         "//src/kernels:kernels",
+        "//src/komira_error:komira_error",
         "//src/libc:libc",
         "//src/log:log",
         "//src/lowering:lowering",
@@ -112,10 +116,12 @@ mojo_library(
         "//src/net:net",
         "//src/objectstore:objectstore",
         "//src/op_agg_state:op_agg_state",
+        "//src/op_asof:op_asof",
         "//src/op_join_probe:op_join_probe",
         "//src/op_sort:op_sort",
         "//src/op_sources:op_sources",
         "//src/op_spill_rows:op_spill_rows",
+        "//src/op_window:op_window",
         "//src/operator_api:operator_api",
         "//src/optimizer:optimizer",
         "//src/parquet:parquet",
@@ -147,6 +153,7 @@ mojo_library(
         "//src/spsc_ring:spsc_ring",
         "//src/sql:sql",
         "//src/sql_parquet_catalog:sql_parquet_catalog",
+        "//src/sql_shell:sql_run",
         "//src/sync:sync",
         "//src/tests/helpers/komira_iceberg_test_tables:komira_iceberg_test_tables",
         "//src/tests/helpers/komira_plan_harness:komira_plan_harness",

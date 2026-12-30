@@ -4,13 +4,20 @@
 # =============================================================================
 #
 # WHAT THIS IS. The narrow HTTP seam the Iceberg REST catalog client talks
-# through. A `IcebergRestTransport` trait — `send(request) ->
+# through. A `IcebergRestTransport` trait — `send[RT](reactor, request) ->
 # IcebergRestResponse` — carries a GET (config, loadTable) or a POST with a JSON
 # body (createTable, commitTable), so the whole REST path is driveable with:
 #   * `HttpIcebergRestTransport[C]` — production: one request over the shipped
 #     `komira_http` `HttpClient[C]` (C = TlsConnector in prod; `http` over a
-#     plaintext connector), exactly the synchronous-per-call shape other
-#     komira HTTP transports use.
+#     plaintext connector), driven on the caller's reactor.
+#
+# THE REACTOR IS THE CALLER'S. Every `send` takes the reactor of the runtime
+# its caller runs on (`mut reactor: Reactor[RT.Sink]`); a synchronous program
+# passes the reactor of the `BlockingRuntime` it built. The transport starts no
+# runtime of its own (docs/design/work_stealing_runtime.md, "A library never
+# picks or starts a runtime"), so a call made on a thread that drives a
+# runtime does not fail with `NestedRuntimeError`. The test doubles do no I/O
+# and leave the reactor alone.
 #   * `ScriptedIcebergRestTransport` — test: returns SCRIPTED JSON responses in
 #     FIFO call order + records the method, path, body and every header of each
 #     call. ZERO sockets, ZERO network.
@@ -30,8 +37,8 @@
 
 from std.memory import ArcPointer
 
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 
 from http_client.body import BytesBody
 from http_client.client import HttpClient, build_request_with_body
@@ -196,14 +203,16 @@ struct IcebergRestResponse(Copyable, Movable, Deinitable):
 
 trait IcebergRestTransport(Movable, Deinitable):
     """The transport the Iceberg REST catalog client sends a request through.
-    One method: `send(request) -> IcebergRestResponse`. Production sends over
-    HTTP; the test doubles answer in memory. No UnsafePointer crosses the
-    boundary — an `IcebergRestRequest` in, an `IcebergRestResponse` out."""
+    One method: `send[RT](reactor, request) -> IcebergRestResponse`.
+    Production sends over HTTP on the caller's `reactor`; the test doubles
+    answer in memory. No UnsafePointer crosses the boundary — the caller's
+    reactor and an `IcebergRestRequest` in, an `IcebergRestResponse` out."""
 
-    def send(
-        mut self, request: IcebergRestRequest
+    def send[RT: Runtime](
+        mut self, mut reactor: Reactor[RT.Sink], request: IcebergRestRequest
     ) raises -> IcebergRestResponse:
-        """Send the request; return the HTTP status + JSON body. RAISES on a
+        """Send the request on `reactor`, the reactor of the runtime the
+        caller runs on; return the HTTP status + JSON body. RAISES on a
         transport error (a dial failure, a lost connection, a malformed
         response). A non-200 status is NOT a raise here — it is returned as an
         IcebergRestResponse for the client to map to a typed error. A raise
@@ -302,9 +311,11 @@ struct ScriptedIcebergRestTransport(
         header (the no-auth path)."""
         return self.call_header(i, String("Authorization"))
 
-    def send(
-        mut self, request: IcebergRestRequest
+    def send[RT: Runtime](
+        mut self, mut reactor: Reactor[RT.Sink], request: IcebergRestRequest
     ) raises -> IcebergRestResponse:
+        """Record the call and answer with the next scripted response;
+        `reactor` is not used."""
         # Record the call for assertion.
         self._call_methods.append(request.method.name())
         self._call_paths.append(String(request.path))
@@ -332,9 +343,9 @@ struct ScriptedIcebergRestTransport(
 # §4 — HttpIcebergRestTransport[C] — the PRODUCTION transport over komira_http.
 # =============================================================================
 #
-# A real GET over the `HttpClient[C]` + a fresh `BlockingRuntime` per
-# call, the synchronous per-call shape (a fresh connector, a synchronous
-# `send_buffered`). C = a public-CA `TlsConnector[KernelTcpConnector]` in
+# A real request over the `HttpClient[C]`, driven on the caller's reactor:
+# one fresh connector per call and a synchronous `send_buffered`. C = a
+# public-CA `TlsConnector[KernelTcpConnector]` in
 # prod. The URL's scheme follows the connector: `https` over a TLS connector,
 # `http` over a plaintext one (the HttpClient refuses any other pairing, so
 # the connector is the only source of the scheme that can be right).
@@ -349,7 +360,8 @@ struct HttpIcebergRestTransport[C: Connector](
 ):
     """The production IcebergRestTransport: dials a fresh connector + drives ONE
     synchronous request (a GET, or a POST with its JSON body) per call over
-    the shipped HttpClient. Parametric over the
+    the shipped HttpClient, on the reactor the caller passes to `send` (it
+    starts no runtime of its own). Parametric over the
     HTTP connector `C` (TLS in prod). Reuses the HTTP spine entirely — reinvents
     nothing.
 
@@ -406,9 +418,11 @@ struct HttpIcebergRestTransport[C: Connector](
         ](mk_connector)
         return t^
 
-    def send(
-        mut self, request: IcebergRestRequest
+    def send[RT: Runtime](
+        mut self, mut reactor: Reactor[RT.Sink], request: IcebergRestRequest
     ) raises -> IcebergRestResponse:
+        """Dial a fresh connector and drive the request on `reactor`, the
+        caller's, until its response is read whole."""
         # Build the outgoing HeaderMap from the request's header set.
         var headers = HeaderMap()
         for i in range(len(request.header_names)):
@@ -450,11 +464,7 @@ struct HttpIcebergRestTransport[C: Connector](
         )
         if self._test_clock:
             client.set_test_clock(self._test_clock.value())
-        var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
-        ref reactor = rt.reactor()
-        var cr = client.send_buffered[BlockingRuntime[NoopSink], BytesBody](
-            req^, reactor
-        )
+        var cr = client.send_buffered[RT, BytesBody](req^, reactor)
         var status = Int(cr.status)
         var resp_bytes = cr.body.take_bytes()
         var body = String(unsafe_from_utf8=Span(resp_bytes))

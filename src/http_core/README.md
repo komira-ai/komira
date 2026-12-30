@@ -22,7 +22,9 @@ other). The package root exports nothing; import the submodules:
   client presented.
 - `http_core.transport`: the `IoStream` and `Connector` traits, plain
   TCP on `async_rt`'s reactor, a scripted in-memory stream for tests,
-  stream parking, and gRPC trailer and `grpc-timeout` handling.
+  stream parking, gRPC trailer (with optional `grpc-status-details-bin`)
+  and `grpc-timeout` handling, and `GrpcMetadata`, the request header
+  fields a gRPC handler is given.
 
 It is not a client or a server: connection pools, routing, redirects and
 retries are in the packages above it.

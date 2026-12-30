@@ -492,7 +492,14 @@ There are three kinds of entry:
   and one `epoll_ctl` per wait; they are not used here.
 - **A timer entry**, one per pending deadline, in the timer wheel ([timers](#timers)).
 - **A completion entry** for a wait with no descriptor: a blocking-pool result, a `oneshot` send,
-  a join, a notify. The producer stores the result and wakes the waiter.
+  a join, a notify. The producer stores the result and wakes the waiter. Since step 11 a join, a
+  channel receive, a notify and a lock wait this way (EXISTS, `src/async_rt/work_stealing/waits.mojo`).
+  Their producer may be any thread and knows no task type, so it signals the entry and, if a task
+  waits there, posts the entry's index on the reactor's posted list. An entry is on the list at
+  most once, so the list never holds more than `max_registrations` indices. A worker drains the
+  list after each step, so a wake from a step goes on that worker's ring. Each turn of the driver
+  drains it after its poll, and a post that finds the list empty writes the driver's wake channel,
+  so a wake from outside the workers reaches a task while every worker is parked.
 
 #### The cross-worker protocol for parking
 
@@ -627,13 +634,13 @@ stay on one thread belongs on `PerCoreAsyncRuntime`.
 | `StagedHandler` | Yes as a value. Its ops hold op ids. | Done in step 9: its ops (`AsyncOp.start`, `AsyncOp.poll`) take a `ReactorHandle`. |
 | `TaskContext` | No. It holds a worker address and a reactor address. | Not allowed in a task. |
 | `MorselStepCtx`, `MorselStepDriver`, `ParkedMorselSlab` | No. They borrow the worker's reactor and keep per-worker state. | Not used. |
-| `JoinHandle`, `_SpawnSlot` | The slot is cross-thread safe: the result is written, then the atomic word is stored. But `join()` blocks the thread. | Join from outside the runtime as today. Inside a task, a join waits on a completion entry (NEW). |
+| `JoinHandle`, `_SpawnSlot` | The slot is cross-thread safe: the result is written, then the atomic word is stored. But `join()` blocks the thread. | Join from outside the runtime as today. Done in step 11: inside a task, a join waits on a completion entry: `TaskJoin` (`src/async_rt/work_stealing/task_join.mojo`), which `spawn_with_task_join` gives in place of a handle. It names the task by its outcome type, so a body can hold the join of a task of its own type. |
 | `CancellationToken` | Yes, through `clone()`. One token value is not shared between threads. | Each task holds its own clone. |
-| `mpsc` channel | The producer side, yes. The consumer side is single-consumer (`try_recv` loads and stores `dequeue_pos` with no compare-and-swap), which is right for one task at a time. | A receive that waits on a completion entry instead of polling (NEW). |
+| `mpsc` channel | The producer side, yes. The consumer side is single-consumer (`try_recv` loads and stores `dequeue_pos` with no compare-and-swap), which is right for one task at a time. | Done in step 11: a receive that waits on a completion entry instead of polling: `task_channel` (`src/async_rt/work_stealing/task_channel.mojo`), whose `TaskReceiver.try_recv` and `park` follow the tick protocol of a descriptor read. |
 | `spsc` channel | Yes, with one producer task and one consumer task. | Nothing. |
 | `oneshot` channel | Yes, since step 8. Before it, `send` set the state with a compare-and-swap before it wrote the slot, so a receiver on another thread could take an empty slot. | Done in step 8: `send` writes the slot first, then publishes the state (`test_oneshot_receiver_never_takes_an_empty_slot`). |
 | `broadcast` channel | Yes, since step 8. Before it, `try_recv` checked the slot's sequence before the copy and not after it, so a producer that lapped could overwrite the value during the copy. | Done in step 8: `try_recv` checks the write position after the copy and reports LAGGED (`test_broadcast_lap_during_copy_is_detected`). |
-| `AsyncMutex`, `AsyncRwLock`, `Semaphore`, `Notify` | The data is safe on any thread. But each blocks the thread in `wait_on_address` with 1 ms waits, which holds a worker. | Versions that wait on a completion entry (NEW), or a call through the blocking pool. |
+| `AsyncMutex`, `AsyncRwLock`, `Semaphore`, `Notify` | The data is safe on any thread. But each blocks the thread in `wait_on_address` with 1 ms waits, which holds a worker. | Versions that wait on a completion entry, or a call through the blocking pool. Done in step 11 for `Notify` and `AsyncMutex`: `TaskNotify` and `TaskMutex` (`src/async_rt/work_stealing/task_notify.mojo`, `task_mutex.mojo`), each with a waiter queue of `max_waiters` places fixed when it is made (`WaiterLimitError` past it). `AsyncRwLock` and `Semaphore` have none yet (NEW). |
 | The logger's worker id (`src/log/src/log/engine/worker_id_tls.mojo`) | Yes, if each runtime thread binds its id at start, as `PerCoreAsyncRuntime` does. A record then goes to the ring of the thread that wrote it. | Bind it on every worker and blocking thread. |
 
 ### The cooperative budget
@@ -849,6 +856,14 @@ That is what the OS does to the thread when it gives the core to another process
 | blocking pool | `test_blocking_result_wakes_its_task` | A job's result wakes the task that waits on it; the task reads the result. |
 | blocking pool | `test_blocking_job_of_cancelled_task_does_not_run` | A queued job whose task is cancelled is dropped, not run. |
 | blocking pool | `test_late_blocking_result_does_not_reach_a_reused_entry` | A running job's task is cancelled and its entry is taken by another task; the job's result is dropped and the new owner sees none. |
+| waits | `test_task_join_wakes_the_joining_task_with_the_outcome` | A task that joins a running task parks, and the other task's completion wakes it once with the value. |
+| waits | `test_late_outcome_does_not_reach_a_reused_entry` | A dropped join's entry is taken by another join; the first task's outcome does not reach it. |
+| waits | `test_task_receive_parks_until_a_send_from_outside_wakes_it` | With every worker parked, a send from outside the runtime wakes the receiving task. |
+| waits | `test_send_between_the_empty_check_and_the_park_is_not_lost` | A send after the receive found the ring empty and before the park makes the park refuse; the value is taken. |
+| waits | `test_notify_one_wakes_the_first_parked_task_only` | One `notify_one` wakes the first parked task and no other. |
+| waits | `test_dropped_notified_passes_its_notify_one_on` | A wait woken by `notify_one` and dropped before a poll saw it hands the notification on. |
+| waits | `test_mutex_hands_the_lock_to_parked_tasks_in_order` | Each unlock hands the lock to the next parked task, in the order they asked. |
+| waits | `test_dropped_lock_wait_passes_a_handed_lock_on` | A wait handed the lock and dropped before a poll saw it hands the lock on. |
 | thread safety | `test_every_step_on_a_new_thread` | Each `StealableTask` in `async_rt` gives the same result when each step runs on a different thread. |
 | thread safety | the negative cases of `//:steal_lint` | A `StealableTask` with each denied field type fails the lint. |
 | channels | `test_oneshot_receiver_never_takes_an_empty_slot`, `test_broadcast_lap_during_copy_is_detected` | The two cross-thread races in the channel table above. |
@@ -905,6 +920,8 @@ Each step is one pull request in this repository. Each lists its first tests fro
 10. **`//:steal_lint`.**
     Tests: its negative cases.
 11. **`async_rt`: waits on a completion entry.** Join, `mpsc` receive, notify and mutex for tasks.
+    Tests: the waits tests above, in `src/async_rt/tests/test_work_stealing_task_join_and_receive.mojo`
+    and `src/async_rt/tests/test_work_stealing_task_notify_and_mutex.mojo`.
 12. **`http_client`: `SharedPool` and the model branch.** Then an HTTP server shape with one task
     per connection on the shared reactor.
 
