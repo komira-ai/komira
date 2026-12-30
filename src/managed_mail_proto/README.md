@@ -58,76 +58,84 @@ Every example below runs as a test when the package is built.
 Inbound delivery sends the raw message as the request body and its envelope
 as proto3 JSON in the `Komira-Mail-Envelope` header field:
 
-```mojo
+```mojo module
 from managed_mail_proto.mail import InboundEnvelope
 from proto_codec import encode_json
 from std.testing import assert_equal
 
-var rcpt = List[String]()
-rcpt.append(String("ada@example.com"))
-var envelope = InboundEnvelope(
-    String("bob@example.org"),  # mail_from
-    rcpt^,  # rcpt_to
-    String("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),  # sha256
-)
-assert_equal(
-    encode_json(envelope),
-    '{"mailFrom":"bob@example.org","rcptTo":["ada@example.com"],'
-    + '"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}',
-)
+
+def main() raises:
+    var rcpt = List[String]()
+    rcpt.append(String("ada@example.com"))
+    var envelope = InboundEnvelope(
+        String("bob@example.org"),  # mail_from
+        rcpt^,  # rcpt_to
+        String("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),  # sha256
+    )
+    assert_equal(
+        encode_json(envelope),
+        '{"mailFrom":"bob@example.org","rcptTo":["ada@example.com"],'
+        + '"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}',
+    )
 ```
 
 An update names only the fields it changes, and the app reads a request
 strictly: a key that is not a field is refused.
 
-```mojo
+```mojo module
 from managed_mail_proto.mail import Folder, UpdateEmailRequest
 from proto_codec import decode_json
 from std.testing import assert_equal, assert_true
 
-var patch = decode_json[UpdateEmailRequest]('{"emailId": "em-0001", "folder": "FOLDER_ARCHIVE"}')
-assert_true(not patch.seen)
-assert_equal(patch.folder.value().value, Folder.FOLDER_ARCHIVE)
 
-var message = String()
-try:
-    _ = decode_json[UpdateEmailRequest]('{"emailId": "em-0001", "read": true}')
-except e:
-    message = String(e)
-assert_true(message.startswith('JsonError: unknown field "read" at $'))
+def main() raises:
+    var patch = decode_json[UpdateEmailRequest]('{"emailId": "em-0001", "folder": "FOLDER_ARCHIVE"}')
+    assert_true(not patch.seen)
+    assert_equal(patch.folder.value().value, Folder.FOLDER_ARCHIVE)
+
+    var message = String()
+    try:
+        _ = decode_json[UpdateEmailRequest]('{"emailId": "em-0001", "read": true}')
+    except e:
+        message = String(e)
+    assert_true(message.startswith('JsonError: unknown field "read" at $'))
 ```
 
 HTTP submission carries the raw message as a `bytes` field, base64 in JSON:
 
-```mojo
+```mojo module
 from managed_mail_proto.mail import RawMessageRequest
 from proto_codec import encode_json
 from std.testing import assert_equal
 
-var recipients = List[String]()
-recipients.append(String("bob@example.org"))
-var raw: List[UInt8] = [0x48, 0x69, 0x0D, 0x0A]  # "Hi\r\n"
-var send = RawMessageRequest(String("ada@example.com"), recipients^, raw^)
-assert_equal(
-    encode_json(send),
-    '{"envelopeFrom":"ada@example.com","recipients":["bob@example.org"],"raw":"SGkNCg=="}',
-)
+
+def main() raises:
+    var recipients = List[String]()
+    recipients.append(String("bob@example.org"))
+    var raw: List[UInt8] = [0x48, 0x69, 0x0D, 0x0A]  # "Hi\r\n"
+    var send = RawMessageRequest(String("ada@example.com"), recipients^, raw^)
+    assert_equal(
+        encode_json(send),
+        '{"envelopeFrom":"ada@example.com","recipients":["bob@example.org"],"raw":"SGkNCg=="}',
+    )
 ```
 
 An error reply's body is an `ErrorResponse`. A fault body from
 `http_server` (`{"error":{"code":...,"message":...,"incidentId":...}}`)
 decodes as one too:
 
-```mojo
+```mojo module
 from managed_mail_proto.mail import ErrorResponse
 from proto_codec import decode_json
 from std.testing import assert_equal
 
-var reply = decode_json[ErrorResponse](
-    '{"error":{"code":"internal","message":"Internal error.","incidentId":"inc-7"}}'
-)
-assert_equal(reply.error.value().code, "internal")
-assert_equal(reply.error.value().incident_id, "inc-7")
+
+def main() raises:
+    var reply = decode_json[ErrorResponse](
+        '{"error":{"code":"internal","message":"Internal error.","incidentId":"inc-7"}}'
+    )
+    assert_equal(reply.error.value().code, "internal")
+    assert_equal(reply.error.value().incident_id, "inc-7")
 ```
 
 ## Build files

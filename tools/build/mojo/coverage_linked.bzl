@@ -18,6 +18,13 @@ compiled into it (kcov/README.md, "A linked test"). A file's repository path say
 as in every other report, so covcheck counts a line for the library that owns
 the source, whichever test ran it.
 
+A library whose tests are there to run such a shared library sets
+`coverage_at_test_level` (coverage.bzl), so their coverage binaries are
+compiled at the tests' own level, with line tables, not at -O0: what they run
+in the shared library is measured by its coverage build, whatever level the
+test was built at. A library that loads none with a coverage build is refused
+it, at analysis with coverage on (with it off the attribute does nothing).
+
 Reported, never enforced: nothing waits for a linked run, no gate reads one,
 and `[coverage]` does not build it. `covcheck linked`
 (tools/build/coverage/README.md, "The linked census") adds the reports up.
@@ -140,6 +147,8 @@ def coverage_linked(ctx, tc, tests, bins, src_dir, import_name, root, env_args, 
         [d[MojoCoverageLoadsInfo].carried for d in ctx.attrs.deps if MojoCoverageLoadsInfo in d],
     )
     libs = _merge([carried] + [d[MojoCoverageLoadsInfo].carried for d in ctx.attrs.test_deps if MojoCoverageLoadsInfo in d])
+    if ctx.attrs.coverage_at_test_level and not libs:
+        fail("{}: `coverage_at_test_level` is for a library whose tests load a shared library of this build (`lib_dirs`, its own or one its `deps` or `test_deps` carry), which measures what they run in it; this one loads none with a coverage build, so its coverage binaries measure its own sources and are built at -O0".format(ctx.label.raw_target()))
     runs = {}
     if libs:
         facts = run_facts(ctx, src_dir, import_name, root, ctx.attrs.coverage_linked_run)

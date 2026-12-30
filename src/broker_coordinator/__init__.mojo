@@ -12,7 +12,8 @@ Dependencies (cycle-free):
   broker        (ClusterAssignmentStore + the pure assignment pass)
   komira_http          (HttpServer + RequestDispatcher serve loop)
   proto_codec   (encode_proto / decode_proto)
-  async_rt         (Reactor / BlockingRuntime serve runtime)
+  async_rt         (Reactor and the Runtime trait; the runtime comes from
+                       the caller)
   supervisor_proto, broker_proto
                        (SupervisorHeartbeat / HeartbeatResponse wire and the
                        broker cluster map types)

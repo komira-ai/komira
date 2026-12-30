@@ -28,6 +28,11 @@ occurrence or once per time bucket.
   `[a-z][a-z0-9_]{0,62}`, an empty part, a part holding `:`, a byte outside printable ASCII and a key
   over 200 bytes, so a producer's mistake is its own error at once.
 
+- **The caller's runtime.** The package starts no runtime and names none. `publish` and `resolve`
+  drive their request on the reactor their caller passes in; a synchronous caller passes the reactor
+  of the `BlockingRuntime` its program built. oauth's token transport takes no reactor per call, so
+  `HttpTokenTransport` is given its reactor once, when its caller builds it.
+
 Not here: an app's kinds (each producer declares its own), the service itself, push and mail, and
 reading a person's inbox.
 
@@ -46,11 +51,13 @@ Everything is exported from `notify_client`:
   `NOTIFY_NOTHING_LIVE`, `NOTIFY_FAILED`, `notify_outcome_name(kind)`,
   `read_notify_reply(status, body, resolve) -> NotifyOutcome`
 - `NotifyClient[C: Connector, T: TokenEndpointTransport](http, tokens, endpoint) raises`, its
-  `publish(notice, now_us) -> NotifyOutcome`, `resolve(notice, now_us) -> NotifyOutcome`,
-  `failures_named()`, `last_failure()`, `tokens()` and `endpoint()`
+  `publish[RT: Runtime](notice, now_us, reactor) -> NotifyOutcome`,
+  `resolve[RT: Runtime](notice, now_us, reactor) -> NotifyOutcome` (`reactor` is the caller's
+  `Reactor[RT.Sink]`), `failures_named()`, `last_failure()`, `tokens()` and `endpoint()`
 - `NotifyEndpoint.https(host, port) raises`, `NotifyEndpoint.loopback_plaintext(port) raises`,
   `url() raises`
-- `HttpTokenTransport[C: Connector](http) raises` and its `post_form(url, form) raises`
+- `HttpTokenTransport[RT: Runtime, C: Connector](http, reactor)` (`reactor` is a `Reactor[RT.Sink]`
+  its caller builds) and its `post_form(url, form) raises`
 - `failure_line(verb, notice, detail) -> String`, `NOTIFY_PATH`, `JSON_CONTENT_TYPE`,
   `FORM_CONTENT_TYPE`, `LOOPBACK_HOST`
 
@@ -113,12 +120,15 @@ assert_equal(f.kind, NOTIFY_FAILED)
 assert_equal(f.detail, "HTTP 422 unknown_kind: the kind is not declared")
 ```
 
-A client publishes with the app's token; a token endpoint that cannot be reached is a FAILED outcome,
-named in one line, and the call returns:
+A client publishes with the app's token, on the reactor of the runtime its caller built; a token
+endpoint that cannot be reached is a FAILED outcome, named in one line, and the call returns:
 
 <!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
 ```mojo
 from std.memory import ArcPointer
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from encoding import base64_url_decode_nopad
 from http_client.client import HttpClient
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
@@ -127,11 +137,17 @@ from oauth import ClientCredentialSource
 from secret_store import SecretValue
 from notify_client import HttpTokenTransport, Notice, NotifyClient, NotifyEndpoint, NOTIFY_FAILED
 
+comptime RT = BlockingRuntime[NoopSink]
+var rt = RT.new(NoopSink(_placeholder=UInt8(0)))
 var unreachable = ScriptedConnector()
 unreachable.arm_connect_error(111)
 var key = base64_url_decode_nopad("jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI")
-var tokens = ClientCredentialSource[HttpTokenTransport[ScriptedConnector]](
-    HttpTokenTransport[ScriptedConnector](HttpClient[ScriptedConnector].with_defaults(unreachable^)),
+var tokens = ClientCredentialSource[HttpTokenTransport[RT, ScriptedConnector]](
+    HttpTokenTransport[RT, ScriptedConnector](
+        HttpClient[ScriptedConnector].with_defaults(unreachable^),
+        # The transport's own reactor: the mock backend, as the connector is scripted.
+        Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK),
+    ),
     JwsSigner.es256(SecretValue(Span(key))),
     client_id="app-jobs",
     token_endpoint="https://issuer.example/token",
@@ -143,12 +159,13 @@ var sent = ArcPointer[List[UInt8]](List[UInt8]())
 var service = ScriptedConnector.with_stream_tls(
     ScriptedStream.from_read_script_with_capture(List[UInt8](), sent)
 )
-var client = NotifyClient[ScriptedConnector, HttpTokenTransport[ScriptedConnector]](
+var client = NotifyClient[ScriptedConnector, HttpTokenTransport[RT, ScriptedConnector]](
     HttpClient[ScriptedConnector].with_defaults(service^),
     tokens^,
     NotifyEndpoint.https("notify.example.com", 443),
 )
-var outcome = client.publish(Notice("job_failed", "A job failed"), 1_793_491_200_000_000)
+ref reactor = rt.reactor()
+var outcome = client.publish[RT](Notice("job_failed", "A job failed"), 1_793_491_200_000_000, reactor)
 assert_equal(outcome.kind, NOTIFY_FAILED)
 assert_equal(client.failures_named(), 1)
 assert_equal(

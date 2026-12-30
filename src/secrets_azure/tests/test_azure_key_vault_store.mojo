@@ -14,9 +14,15 @@
 #   * the service-principal and managed-identity sources mint a token over a
 #     scripted connector;
 #   * the audience constants name Key Vault, not Storage.
+#
+# Each call that can send takes its reactor from its caller: here, as in a
+# synchronous program, the reactor of a `BlockingRuntime` the test builds.
 # =============================================================================
 
 from std.testing import assert_equal, assert_true, assert_false
+
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 
@@ -64,6 +70,14 @@ comptime _CANNED_TOKEN: String = "eyJ0eXAiOiJKV1Qi.test-aad-access-token.abc123"
 # ScriptedConnector's canned stream is reached without resolving the (fake) vault
 # host. The logical `secret_ref` host stays the real *.vault.azure.net identity.
 comptime _DIAL_HOST: String = "127.0.0.1"
+
+# The runtime a synchronous test program builds; the store and the token
+# sources run their requests on its reactor.
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _blocking_runtime() raises -> _RT:
+    return _RT.new(NoopSink(_placeholder=UInt8(0)))
 
 
 def _json_escape(s: String) -> String:
@@ -180,10 +194,11 @@ def test_resolve_returns_plaintext_value() raises:
     """`resolve(valid_ref)` over a canned 200 returns a SecretValue whose bytes
     equal the canned plaintext `value` (NO base64 decode). The token source is
     consulted."""
+    var rt = _blocking_runtime()
     var token_src = StaticAzureTokenSource(String(_CANNED_TOKEN))
     var store = _make_store(_mk_ok_connector, token_src^)
 
-    var sv = store.resolve(String(_TEST_REF))
+    var sv = store.resolve[_RT](String(_TEST_REF), rt.reactor())
 
     # The resolved value equals the canned plaintext secret, byte-for-byte.
     var expected = String(_CANNED_SECRET).as_bytes()
@@ -198,9 +213,10 @@ def test_resolve_returns_plaintext_value() raises:
 def test_resolve_versioned_ref_returns_value() raises:
     """A versioned ref (`/secrets/{name}/{version}`) resolves the same way — the
     optional version segment is carried through to the request path."""
+    var rt = _blocking_runtime()
     var token_src = StaticAzureTokenSource(String(_CANNED_TOKEN))
     var store = _make_store(_mk_ok_connector, token_src^)
-    var sv = store.resolve(String(_TEST_REF_VERSIONED))
+    var sv = store.resolve[_RT](String(_TEST_REF_VERSIONED), rt.reactor())
     assert_true(sv.len() > 0, "a versioned ref resolves")
     _ = sv^
     _ = store^
@@ -209,9 +225,10 @@ def test_resolve_versioned_ref_returns_value() raises:
 def test_resolve_consults_token_source() raises:
     """The resolve path CONSULTS the token source (a resolve that did NOT mint a
     token could not have stamped the Bearer header the wire path needs)."""
+    var rt = _blocking_runtime()
     var token_src = StaticAzureTokenSource(String(_CANNED_TOKEN))
     var store = _make_store(_mk_ok_connector, token_src^)
-    var sv = store.resolve(String(_TEST_REF))
+    var sv = store.resolve[_RT](String(_TEST_REF), rt.reactor())
     assert_true(sv.len() > 0, "a value resolved (the auth+wire path completed)")
     _ = sv^
     _ = store^
@@ -222,11 +239,12 @@ def test_resolve_consults_token_source() raises:
 # =============================================================================
 def test_resolve_404_raises() raises:
     """A 404 (SecretNotFound) RAISES — never a silent stale/empty value."""
+    var rt = _blocking_runtime()
     var token_src = StaticAzureTokenSource(String(_CANNED_TOKEN))
     var store = _make_store(_mk_404_connector, token_src^)
     var raised = False
     try:
-        var sv = store.resolve(String(_TEST_REF))
+        var sv = store.resolve[_RT](String(_TEST_REF), rt.reactor())
         _ = sv^
     except e:
         raised = True
@@ -242,11 +260,12 @@ def test_resolve_404_raises() raises:
 
 def test_resolve_403_raises() raises:
     """A 403 (Forbidden) RAISES (the runtime identity lacks 'get')."""
+    var rt = _blocking_runtime()
     var token_src = StaticAzureTokenSource(String(_CANNED_TOKEN))
     var store = _make_store(_mk_403_connector, token_src^)
     var raised = False
     try:
-        var sv = store.resolve(String(_TEST_REF))
+        var sv = store.resolve[_RT](String(_TEST_REF), rt.reactor())
         _ = sv^
     except e:
         raised = True
@@ -260,11 +279,12 @@ def test_resolve_403_raises() raises:
 
 def test_resolve_200_without_value_raises() raises:
     """A 200 with no `value` RAISES — never a silent empty SecretValue."""
+    var rt = _blocking_runtime()
     var token_src = StaticAzureTokenSource(String(_CANNED_TOKEN))
     var store = _make_store(_mk_no_value_connector, token_src^)
     var raised = False
     try:
-        var sv = store.resolve(String(_TEST_REF))
+        var sv = store.resolve[_RT](String(_TEST_REF), rt.reactor())
         _ = sv^
     except e:
         raised = True
@@ -275,12 +295,13 @@ def test_resolve_200_without_value_raises() raises:
 def test_resolve_malformed_ref_raises() raises:
     """A `secret_ref` that is not a Key Vault secret URI RAISES up-front (before
     any wire round-trip) — fail fast on a bad handle, not a confusing 404."""
+    var rt = _blocking_runtime()
     var token_src = StaticAzureTokenSource(String(_CANNED_TOKEN))
     var store = _make_store(_mk_ok_connector, token_src^)
     var raised = False
     try:
         # Not an https Key Vault host, and no /secrets/ segment.
-        var sv = store.resolve(String("projects/x/secrets/y/versions/1"))
+        var sv = store.resolve[_RT](String("projects/x/secrets/y/versions/1"), rt.reactor())
         _ = sv^
     except e:
         raised = True
@@ -315,12 +336,13 @@ def test_build_kv_request_headers_stamps_bearer() raises:
 def test_static_token_source_mints_and_counts() raises:
     """The `StaticAzureTokenSource` double returns the canned Bearer + bumps a
     mint count (the auth-call proof the live resolve relies on)."""
+    var rt = _blocking_runtime()
     var src = StaticAzureTokenSource(String(_CANNED_TOKEN))
     assert_equal(src.mint_count(), 0, "no mint yet")
-    var t = src.access_token()
+    var t = src.access_token[_RT](rt.reactor())
     assert_equal(t, String(_CANNED_TOKEN), "the canned token is returned")
     assert_equal(src.mint_count(), 1, "the mint count bumped")
-    var t2 = src.access_token()
+    var t2 = src.access_token[_RT](rt.reactor())
     assert_equal(t2, String(_CANNED_TOKEN), "a second mint returns the token")
     assert_equal(src.mint_count(), 2, "the mint count bumped again")
     _ = src^
@@ -463,10 +485,11 @@ def _mk_bad_escape_connector() -> ScriptedConnector:
 def test_resolve_decodes_unicode_escapes() raises:
     """End to end: a value Azure escaped as \\u0026 and a surrogate pair
     resolves to the real characters."""
+    var rt = _blocking_runtime()
     var store = _make_store(
         _mk_unicode_connector, StaticAzureTokenSource(String(_CANNED_TOKEN))
     )
-    var sv = store.resolve(String(_TEST_REF))
+    var sv = store.resolve[_RT](String(_TEST_REF), rt.reactor())
     var want = String('p&w 😀 café "q"').as_bytes()
     assert_equal(sv.len(), len(want), "length")
     var got = sv.revealed_bytes()
@@ -478,12 +501,13 @@ def test_resolve_decodes_unicode_escapes() raises:
 
 def test_resolve_undecodable_value_raises() raises:
     """A value that cannot be decoded raises and the message holds no value."""
+    var rt = _blocking_runtime()
     var store = _make_store(
         _mk_bad_escape_connector, StaticAzureTokenSource(String(_CANNED_TOKEN))
     )
     var raised = False
     try:
-        var sv = store.resolve(String(_TEST_REF))
+        var sv = store.resolve[_RT](String(_TEST_REF), rt.reactor())
         _ = sv^
     except e:
         raised = True
@@ -647,8 +671,9 @@ def test_store_builds_the_request_for_the_parsed_handle() raises:
     """The request `resolve` sends is the one `build_request` returns for the
     same handle (`resolve` calls it): the parsed path (name and version), the
     api-version, the dial host, and the bearer the token source minted."""
+    var rt = _blocking_runtime()
     var store = _make_store(_mk_ok_connector, StaticAzureTokenSource(String(_CANNED_TOKEN)))
-    var req = store.build_request(String(_TEST_REF_VERSIONED))
+    var req = store.build_request[_RT](String(_TEST_REF_VERSIONED), rt.reactor())
     var wire = String(unsafe_from_utf8=Span(req.request_bytes))
     assert_true(
         wire.startswith("GET /secrets/pg-conn/abc123def456?api-version=7.4 HTTP/1.1\r\n"), wire
@@ -657,15 +682,15 @@ def test_store_builds_the_request_for_the_parsed_handle() raises:
     assert_true(
         wire.find(String("\r\nauthorization: Bearer ") + String(_CANNED_TOKEN) + "\r\n") >= 0, wire
     )
-    var plain = store.build_request(String(_TEST_REF))
+    var plain = store.build_request[_RT](String(_TEST_REF), rt.reactor())
     var w2 = String(unsafe_from_utf8=Span(plain.request_bytes))
     assert_true(w2.startswith("GET /secrets/pg-conn?api-version=7.4 HTTP/1.1\r\n"), w2)
-    var other = store.build_request(String("https://acme-kv.vault.azure.net/secrets/other-name"))
+    var other = store.build_request[_RT](String("https://acme-kv.vault.azure.net/secrets/other-name"), rt.reactor())
     var w3 = String(unsafe_from_utf8=Span(other.request_bytes))
     assert_true(w3.startswith("GET /secrets/other-name?api-version=7.4 HTTP/1.1\r\n"), w3)
     var raised = False
     try:
-        var bad = store.build_request(String("https://acme-kv.vault.azure.net/secrets/x?y=1"))
+        var bad = store.build_request[_RT](String("https://acme-kv.vault.azure.net/secrets/x?y=1"), rt.reactor())
         _ = bad^
     except:
         raised = True
@@ -748,22 +773,24 @@ def _mk_denied_connector() -> ScriptedConnector:
 def test_service_principal_source_mints_token() raises:
     """The service-principal source returns the token the Entra answer carries
    ."""
+    var rt = _blocking_runtime()
     var src = ServicePrincipalTokenSource[ScriptedConnector](
         _mk_sp_token_connector, String("tenant.example"), String("app-id"), String("app-secret")
     )
-    assert_equal(src.access_token(), String("sp-tok"), "minted")
-    assert_equal(src.access_token(), String("sp-tok"), "second call")
+    assert_equal(src.access_token[_RT](rt.reactor()), String("sp-tok"), "minted")
+    assert_equal(src.access_token[_RT](rt.reactor()), String("sp-tok"), "second call")
 
 
 def test_service_principal_source_refusal_raises_without_secret() raises:
     """A 401 from Entra raises, and the message holds neither the client secret
     nor the answer's body."""
+    var rt = _blocking_runtime()
     var src = ServicePrincipalTokenSource[ScriptedConnector](
         _mk_denied_connector, String("tenant.example"), String("app-id"), String("app-secret")
     )
     var raised = False
     try:
-        var t = src.access_token()
+        var t = src.access_token[_RT](rt.reactor())
         _ = t
     except e:
         raised = True
@@ -776,12 +803,13 @@ def test_service_principal_source_refusal_raises_without_secret() raises:
 def test_managed_identity_sources_mint_token() raises:
     """The system- and user-assigned managed-identity sources return the IMDS
     token."""
+    var rt = _blocking_runtime()
     var sys_src = ManagedIdentityTokenSource[ScriptedConnector](_mk_imds_token_connector)
-    assert_equal(sys_src.access_token(), String("imds-tok"), "system-assigned")
+    assert_equal(sys_src.access_token[_RT](rt.reactor()), String("imds-tok"), "system-assigned")
     var user_src = ManagedIdentityTokenSource[ScriptedConnector].for_client_id(
         _mk_imds_token_connector, String("11111111-2222-3333-4444-555555555555")
     )
-    assert_equal(user_src.access_token(), String("imds-tok"), "user-assigned")
+    assert_equal(user_src.access_token[_RT](rt.reactor()), String("imds-tok"), "user-assigned")
 
 
 def _mk_401_connector() -> ScriptedConnector:
@@ -804,12 +832,13 @@ def _mk_too_long_connector() -> ScriptedConnector:
     )
 
 
-def _resolve_error(mk: def () thin -> ScriptedConnector) -> String:
+def _resolve_error(mk: def () thin -> ScriptedConnector) raises -> String:
     """The error text of `resolve(_TEST_REF)` over `mk` (empty if it resolved)."""
+    var rt = _blocking_runtime()
     var store = _make_store(mk, StaticAzureTokenSource(String(_CANNED_TOKEN)))
     var msg = String("")
     try:
-        var sv = store.resolve(String(_TEST_REF))
+        var sv = store.resolve[_RT](String(_TEST_REF), rt.reactor())
         _ = sv^
     except e:
         msg = String(e)

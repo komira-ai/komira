@@ -23,6 +23,7 @@ mojo_library(
     ],
     test_srcs = [
         "tests/test_broker_coordinator_heartbeat_relay_e2e.mojo",
+        "tests/test_broker_coordinator_on_work_stealing_runtime.mojo",
         "tests/test_broker_coordinator_parkable_serve.mojo",
         "tests/test_broker_coordinator_parse_node_id.mojo",
         "tests/test_broker_coordinator_serve_coalesce.mojo",

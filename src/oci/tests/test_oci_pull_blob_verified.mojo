@@ -26,6 +26,9 @@ from std.testing import assert_equal, assert_false, assert_raises, assert_true
 
 from http_core.codec.types import HTTP_METHOD_GET
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+
 from oci.oci_auth import OciAuth
 from oci.oci_blob_receiver import BLOB_PARTIAL_SUFFIX, OciBlobReceiver
 from oci.oci_digest import digest_of_bytes
@@ -33,6 +36,9 @@ from oci.oci_fake_registry import FakeOciRegistry
 from oci.oci_pull import OciPuller
 from oci.oci_pull_manifest import MEDIA_TYPE_OCI_LAYER_TAR_GZIP, OciBlobDescriptor
 from oci.oci_transport import OciResponse, ScriptedOciTransport
+
+# The runtime the test passes to every registry call: the program's own.
+comptime _RT = BlockingRuntime[NoopSink]
 
 comptime _HOST: String = "registry.example.com"
 comptime _REPO: String = "team/app"
@@ -64,13 +70,14 @@ def _nothing_kept(path: String, why: String) raises:
 
 
 def test_a_blob_arrives_in_pieces_and_is_kept_whole() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var data = _bytes(String("0123456789abcdefghij"))
     var reg = FakeOciRegistry(_HOST)
     reg.piece_bytes = 3
     _ = reg.seed_blob(_REPO, data)
     var puller = _puller(reg^)
     var path = mkdtemp() + String("/layer")
-    puller.fetch_blob(_layer(data), path)
+    puller.fetch_blob[_RT](_layer(data), path, rt.reactor())
     assert_true(Path(path).read_bytes() == data, "the file holds the blob")
     assert_false(isfile(path + BLOB_PARTIAL_SUFFIX), "the partial name is gone")
     assert_equal(puller.transport().count_calls(HTTP_METHOD_GET, String("/blobs/")), 1)
@@ -78,6 +85,7 @@ def test_a_blob_arrives_in_pieces_and_is_kept_whole() raises:
 
 
 def test_a_blob_with_a_wrong_digest_is_refused_before_it_is_kept() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var built = _bytes(String("layer-as-built"))
     var served = _bytes(String("layer-swapped!"))
     var reg = FakeOciRegistry(_HOST)
@@ -88,12 +96,13 @@ def test_a_blob_with_a_wrong_digest_is_refused_before_it_is_kept() raises:
     with assert_raises(
         contains=String("was served as bytes that hash to ") + digest_of_bytes(Span(served))
     ):
-        puller.fetch_blob(_layer(built), path)
+        puller.fetch_blob[_RT](_layer(built), path, rt.reactor())
     _nothing_kept(path, String("a substituted blob"))
     print("  test_a_blob_with_a_wrong_digest_is_refused_before_it_is_kept: PASS")
 
 
 def test_a_piece_past_the_declared_size_is_refused_unwritten() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var declared = _bytes(String("abcd"))
     var path = mkdtemp() + String("/layer")
     var receiver = OciBlobReceiver(_layer(declared), path.copy())
@@ -113,33 +122,36 @@ def test_a_piece_past_the_declared_size_is_refused_unwritten() raises:
     var puller = _puller(reg^)
     var path2 = mkdtemp() + String("/layer")
     with assert_raises(contains="is longer than the 4 bytes"):
-        puller.fetch_blob(_layer(declared), path2)
+        puller.fetch_blob[_RT](_layer(declared), path2, rt.reactor())
     _nothing_kept(path2, String("a blob longer than declared"))
     print("  test_a_piece_past_the_declared_size_is_refused_unwritten: PASS")
 
 
 def test_a_blob_that_ends_short_is_refused() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var declared = _bytes(String("abcdefgh"))
     var reg = FakeOciRegistry(_HOST)
     reg.seed_blob_as(_REPO, digest_of_bytes(Span(declared)), _bytes(String("abcd")))
     var puller = _puller(reg^)
     var path = mkdtemp() + String("/layer")
     with assert_raises(contains="ended after 4 of the 8 bytes"):
-        puller.fetch_blob(_layer(declared), path)
+        puller.fetch_blob[_RT](_layer(declared), path, rt.reactor())
     _nothing_kept(path, String("a short blob"))
     print("  test_a_blob_that_ends_short_is_refused: PASS")
 
 
 def test_a_blob_the_registry_does_not_serve_is_refused() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var puller = _puller(FakeOciRegistry(_HOST))
     var path = mkdtemp() + String("/layer")
     with assert_raises(contains="answered 404"):
-        puller.fetch_blob(_layer(_bytes(String("absent"))), path)
+        puller.fetch_blob[_RT](_layer(_bytes(String("absent"))), path, rt.reactor())
     _nothing_kept(path, String("a missing blob"))
     print("  test_a_blob_the_registry_does_not_serve_is_refused: PASS")
 
 
 def test_a_file_at_the_path_is_never_replaced() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var data = _bytes(String("the layer"))
     var reg = FakeOciRegistry(_HOST)
     _ = reg.seed_blob(_REPO, data)
@@ -147,7 +159,7 @@ def test_a_file_at_the_path_is_never_replaced() raises:
     var path = mkdtemp() + String("/layer")
     Path(path).write_text(String("keep me"))
     with assert_raises(contains="a file is already at"):
-        puller.fetch_blob(_layer(data), path)
+        puller.fetch_blob[_RT](_layer(data), path, rt.reactor())
     assert_equal(Path(path).read_text(), String("keep me"), "the file is as it was")
     assert_equal(puller.transport().call_count(), 0, "refused before any request")
 
@@ -164,20 +176,23 @@ def test_a_file_at_the_path_is_never_replaced() raises:
 
 
 def test_a_malformed_descriptor_is_refused_and_a_finished_receiver_is_closed() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var puller = _puller(FakeOciRegistry(_HOST))
     var dir = mkdtemp()
     with assert_raises(contains="malformed digest"):
-        puller.fetch_blob(
+        puller.fetch_blob[_RT](
             OciBlobDescriptor(String(MEDIA_TYPE_OCI_LAYER_TAR_GZIP), String("sha256:ABC"), 1),
             dir + String("/a"),
+            rt.reactor(),
         )
     var data = _bytes(String("x"))
     with assert_raises(contains="has a negative size"):
-        puller.fetch_blob(
+        puller.fetch_blob[_RT](
             OciBlobDescriptor(
                 String(MEDIA_TYPE_OCI_LAYER_TAR_GZIP), digest_of_bytes(Span(data)), -1
             ),
             dir + String("/b"),
+            rt.reactor(),
         )
     assert_equal(puller.transport().call_count(), 0, "refused before any request")
     _nothing_kept(dir + String("/a"), String("a malformed digest"))
@@ -194,6 +209,7 @@ def test_a_malformed_descriptor_is_refused_and_a_finished_receiver_is_closed() r
 
 
 def test_a_redirected_blob_is_verified_and_the_token_stays_home() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var data = _bytes(String("layer bytes behind a redirect"))
     var t = ScriptedOciTransport()
     var challenge = OciResponse(401)
@@ -219,7 +235,7 @@ def test_a_redirected_blob_is_verified_and_the_token_stays_home() raises:
         t^, String(_HOST), String(_REPO), OciAuth.none()
     )
     var path = mkdtemp() + String("/layer")
-    puller.fetch_blob(_layer(data), path)
+    puller.fetch_blob[_RT](_layer(data), path, rt.reactor())
     assert_true(Path(path).read_bytes() == data, "the redirected blob is kept whole")
     ref seen = puller.transport()
     assert_equal(seen.call_count(), 4)
@@ -236,6 +252,7 @@ def test_a_redirected_blob_is_verified_and_the_token_stays_home() raises:
 
 
 def test_a_redirect_the_client_will_not_follow_keeps_nothing() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var data = _bytes(String("never fetched"))
     var t = ScriptedOciTransport()
     var plain = OciResponse(307)
@@ -246,7 +263,7 @@ def test_a_redirect_the_client_will_not_follow_keeps_nothing() raises:
     )
     var path = mkdtemp() + String("/layer")
     with assert_raises(contains="PLAINTEXT"):
-        puller.fetch_blob(_layer(data), path)
+        puller.fetch_blob[_RT](_layer(data), path, rt.reactor())
     _nothing_kept(path, String("a plaintext redirect"))
 
     var loop = ScriptedOciTransport()
@@ -259,7 +276,7 @@ def test_a_redirect_the_client_will_not_follow_keeps_nothing() raises:
     )
     var path2 = mkdtemp() + String("/layer")
     with assert_raises(contains="was redirected more than 5 times"):
-        looping.fetch_blob(_layer(data), path2)
+        looping.fetch_blob[_RT](_layer(data), path2, rt.reactor())
     _nothing_kept(path2, String("a redirect loop"))
     print("  test_a_redirect_the_client_will_not_follow_keeps_nothing: PASS")
 
