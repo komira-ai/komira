@@ -51,6 +51,7 @@ from job_supervisor import (
 from job_supervisor.job_supervisor_state import JobSupervisorPhase
 
 comptime _RT = BlockingRuntime[NoopSink]
+"""The runtime the test is the caller of: a synchronous caller's."""
 
 
 def _args(*xs: String) -> List[String]:

@@ -51,19 +51,27 @@
 # to start); then `run_job_supervisor`. Each refusal raises naming the flag,
 # never a credential, and nothing has been beaten or spawned.
 #
-# THE RUNTIME IS THE PROGRAM'S (docs/design/work_stealing_runtime.md, "A
-# library never picks or starts a runtime"): `run_entrypoint[RT]` and
-# `start_and_run[RT]` take the reactor of the caller's runtime `RT`, on which
-# every beat runs. The `job_supervisor_main` program builds a `BlockingRuntime`
-# and passes its reactor.
-#
 # EXIT STATUS (`run_entrypoint`): 0 when the job COMPLETED, 1 when it FAILED
 # or was CANCELLED, 2 when the start was refused.
+#
+# THE RUNTIME. `run_entrypoint[RT]` and `start_and_run[RT]` take the runtime
+# from their caller (docs/design/work_stealing_runtime.md, "A library never
+# picks or starts a runtime"): the program picks it (the
+# `job_supervisor_main` binary, a synchronous caller, builds a
+# `BlockingRuntime`) and passes the reactor of that runtime, on which every
+# beat runs. The log store's GCS backend runs on `RT` too, driving a reactor
+# of its sink that this file builds for each backend. That reactor is a
+# `Reactor[NoopSink]`, so `RT.Sink` must be `NoopSink`, as it is for every
+# runtime async_rt defines; another sink fails to compile, by name.
 #
 # No pointer type crosses this file's surface.
 # =============================================================================
 
-from async_rt.reactor.reactor import Reactor
+from std.builtin.rebind import rebind_var
+from std.sys.info import CompilationTarget
+
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.runtime_trait import Runtime
 from gcp_core import (
     AdcFetcher,
@@ -323,10 +331,11 @@ comptime EntrypointAdcTokenSource = CachingTokenSource[
 ]
 """The storage credential: Application Default Credentials."""
 
-comptime EntrypointGcsBackend = StorageGrpcBackend[
-    GcsTlsConnector, EntrypointAdcTokenSource, SystemClock
+comptime EntrypointGcsBackend[RT: Runtime] = StorageGrpcBackend[
+    RT, GcsTlsConnector, EntrypointAdcTokenSource, SystemClock
 ]
-"""The production log-store backend: google.storage.v2 over gRPC."""
+"""The production log-store backend: google.storage.v2 over gRPC, on the
+caller's runtime `RT`."""
 
 
 def _mk_plain() raises -> KernelTcpConnector:
@@ -337,17 +346,30 @@ def _mk_token_tls() raises -> TlsConnector[KernelTcpConnector]:
     return build_public_ca_tls_connector(String("oauth2.googleapis.com"))
 
 
-def _make_gcs_backend() raises -> EntrypointGcsBackend:
+def _gcs_reactor[RT: Runtime]() raises -> Reactor[RT.Sink]:
+    """A reactor of `RT`'s sink, on the host's own backend, for the log
+    store's backend to drive."""
+    comptime assert RT.Sink == NoopSink, (
+        "job_supervisor: the runtime's sink must be NoopSink (the log store's"
+        " reactor is a Reactor[NoopSink])"
+    )
+    var backend = BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    return rebind_var[Reactor[RT.Sink]](
+        Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
+    )
+
+
+def _make_gcs_backend[RT: Runtime]() raises -> EntrypointGcsBackend[RT]:
     """A backend over public-CA TLS whose token comes from Application
-    Default Credentials, searched now."""
+    Default Credentials, searched now, on the caller's runtime `RT`."""
     var scopes = List[String]()
     scopes.append(String(GCS_READ_WRITE_SCOPE))
     var http = HttpClientConfig.defaults()
     var tokens = application_default_token_source[
         KernelTcpConnector, TlsConnector[KernelTcpConnector]
     ](http, _mk_plain, _mk_token_tls, AdcOptions(scopes^))
-    return EntrypointGcsBackend(
-        build_gcs_tls_connector(), tokens^, SystemClock(), http
+    return EntrypointGcsBackend[RT](
+        build_gcs_tls_connector(), tokens^, SystemClock(), _gcs_reactor[RT](), http
     )
 
 
@@ -368,8 +390,9 @@ def start_and_run[
     RT: Runtime
 ](args: List[String], mut reactor: Reactor[RT.Sink]) raises -> JobSupervisorPhase:
     """Parse, check and build everything in the order the module header
-    states, then run the job to its end, every beat on the caller's
-    `reactor` of its runtime `RT`. Raises only before the job is spawned."""
+    states, then run the job to its end on the caller's runtime `RT`: every
+    beat on the caller's `reactor`, the log store on reactors of its own.
+    Raises only before the job is spawned."""
     var cfg = EntrypointConfig.from_args(args)
     # PATH is on libc.posix's allow-list for exactly this: exec-path
     # lookup of a bare --job-binary.
@@ -381,18 +404,18 @@ def start_and_run[
     var reporter = HttpHeartbeatReporter[BearerHeartbeatAuth](
         cfg.job.heartbeat_url, auth^
     )
-    var store = gcs_log_store[EntrypointGcsBackend](
-        cfg.log, _make_gcs_backend(), _make_gcs_backend
+    var store = gcs_log_store[EntrypointGcsBackend[RT]](
+        cfg.log, _make_gcs_backend[RT](), _make_gcs_backend[RT]
     )
     return run_job_supervisor[
         RT,
         HttpHeartbeatReporter[BearerHeartbeatAuth],
-        GcsConditionalStore[EntrypointGcsBackend],
+        GcsConditionalStore[EntrypointGcsBackend[RT]],
     ](
         cfg^.into_job(),
         reporter^,
         None,
-        Optional[GcsConditionalStore[EntrypointGcsBackend]](store^),
+        Optional[GcsConditionalStore[EntrypointGcsBackend[RT]]](store^),
         reactor,
     )
 

@@ -240,5 +240,17 @@ def test_a_token_list_that_ends_on_a_name_is_not_a_call() raises:
     assert_equal(message, "SQL syntax error: expected keyword 'from'")
 
 
+def test_list_subscripts_nest_to_the_maximum() raises:
+    """Each `[ ... ]` is one nesting level: 100 nested subscripts parse, 101
+    are refused with the nesting message, and a chain of 300 `[1]` is not
+    nesting and parses."""
+    var open_ = "SELECT " + _rep("s[", 100) + "1" + _rep("]", 100)
+    assert_equal(_refusal(open_), "")
+    var over = "SELECT " + _rep("s[", 101) + "1" + _rep("]", 101)
+    assert_equal(_refusal(over), _REFUSAL)
+    var chain = "SELECT s" + _rep("[1]", 300)
+    assert_equal(_refusal(chain), "")
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()
