@@ -1,0 +1,81 @@
+# The cases of a change to the runtime choice lint's known-uses file, run by cases.bxl:run.
+#
+# The file (`_KNOWN`) is data of one lint, kept beside the pointer lint's data
+# files under tests/, outside rules.bzl WIDEN: a change that removes a row of it
+# selects the two lints that read it and what depends on them, not the whole
+# check set; beside a library's own change it selects that library's owners and
+# dependents as well. Held over the real graph, through affected.bxl's own
+# configuration and graph. The cases first hold that both lints read the file at
+# `_KNOWN`, so they cannot pass over a path no lint reads.
+
+load("@buildrules//rules/affected:defs.bzl", "AFFECTED", "make_graph", "without_left_out")
+load(":affected.bxl", "CONFIG", "selector_answer")
+load(":rules.bzl", "UNIVERSE")
+
+_KNOWN = "tests/runtime_choice_known.tsv"
+
+# The lints that read `_KNOWN` (BUCK, `known =`).
+_LINTS = [
+    "komira//:runtime_choice_lint",
+    "komira//:runtime_choice_lint_generated",
+]
+
+# A source of a library under src/: a change of a runtime step edits one beside the file.
+_LIBRARY_FILE = "src/oci/oci_pull.mojo"
+
+def _lints_read_known(ctx):
+    out = []
+    for label in _LINTS:
+        nodes = [t for t in ctx.uquery().eval(label)]
+        if not nodes:
+            out.append("runtime choice known: {} is not a target of the root package".format(label))
+            continue
+        known = nodes[0].get_attr("known")
+        if known != _KNOWN:
+            out.append("runtime choice known: {} reads its known-uses file at {}, wanted {}".format(label, known, _KNOWN))
+    return out
+
+def runtime_choice_known_cases(ctx):
+    out = _lints_read_known(ctx)
+    if out:
+        return out
+    g = make_graph(ctx, UNIVERSE, "komira//ci:")
+    left_out = [p for p, _ in CONFIG.excluded]
+    drop = lambda targets: without_left_out(ctx, targets, left_out)
+
+    def answer(name, changed):
+        r = selector_answer(changed, g, drop, [], "HEAD", CONFIG.aggregate)
+        if r.kind != AFFECTED:
+            out.append("runtime choice known: {} ({}): {} ({}), wanted AFFECTED, not a widened answer".format(name, changed, r.kind, r.reason))
+            return None
+        aggregates = [t for t in r.labels if t in (CONFIG.aggregate, CONFIG.default)]
+        if aggregates:
+            out.append("runtime choice known: {} must not select the aggregate, selected {}".format(name, aggregates))
+        missing = [t for t in _LINTS if t not in r.labels]
+        if missing:
+            out.append("runtime choice known: {} must select the lints that read the file, missing {}".format(name, missing))
+        return r.labels
+
+    alone = answer("a change of the known-uses file alone", [_KNOWN])
+    if alone != None:
+        libraries = [t for t in alone if t.startswith("komira//src/")]
+        if libraries:
+            out.append("runtime choice known: a change of the known-uses file alone must select no library under src/, selected {}".format(libraries))
+
+    owners = [str(t) for t in g.owners(_LIBRARY_FILE)]
+    if not owners:
+        out.append("runtime choice known: no target owns {}: name another library source in _LIBRARY_FILE".format(_LIBRARY_FILE))
+        return out
+    library = selector_answer([_LIBRARY_FILE], g, drop, [], "HEAD", CONFIG.aggregate)
+    if library.kind != AFFECTED:
+        out.append("runtime choice known: a change of {} alone: {} ({}), wanted AFFECTED: name another library source in _LIBRARY_FILE".format(_LIBRARY_FILE, library.kind, library.reason))
+        return out
+    both = answer("the known-uses file beside a library source", [_KNOWN, _LIBRARY_FILE])
+    if both != None and alone != None:
+        missing = [t for t in owners if t not in both]
+        if missing:
+            out.append("runtime choice known: the known-uses file beside {} must select the library's owners, missing {}".format(_LIBRARY_FILE, missing))
+        union = sorted({t: True for t in alone + library.labels}.keys())
+        if sorted(both) != union:
+            out.append("runtime choice known: the known-uses file beside {} must select the file's answer and the library's, once each: got {}, wanted {}".format(_LIBRARY_FILE, sorted(both), union))
+    return out

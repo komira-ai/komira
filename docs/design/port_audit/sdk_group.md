@@ -86,7 +86,7 @@ ABI 2.0 removed `komira_sql_stream`, `komira_sql_stream_run`, `komira_add_sql_bi
 | komira_pplan/corpus.mojo | Hand-authored captured plans as compiled artifacts | DROPPED | Comptime-plan route not kept | Benchmark corpus |
 | komira_pplan/predicates.mojo | Runtime predicate accumulator for comptime plans | DROPPED | Predicate lives in the runtime filter operator: src/pipeline_exec/op_filter.mojo | Same reason |
 | komira_pplan/tags.mojo | Re-exports canonical tag vocabulary for comptime plans | DROPPED | Tags in src/physical_plan/physical_plan.mojo | Pure re-export |
-| komira_pplan/plan.mojo | Plan as a type via trait comptime members | DROPPED | Plans are values: src/physical_plan/physical_plan.mojo | Name collision only with src/plan_proto/generated/plan_proto/plan.mojo |
+| komira_pplan/plan.mojo | Plan as a type via trait comptime members | DROPPED | Plans are values: src/physical_plan/physical_plan.mojo | Name collision only with plan_proto's generated plan.mojo (from src/plan_proto/komira/plan/v1/plan.proto) |
 | komira_pplan/lower.mojo | Comptime plan type to runtime descriptor PODs | DROPPED | Superseded by runtime cutter and lowering: src/lowering/lower.mojo | Name collision only |
 | komira_pplan_capture/capture.mojo | Captures optimizer physical plan as data for generator | DROPPED | Comptime-plan route not kept; plan text via src/lowering/render.mojo | Benchmark codegen |
 | komira_pplan_capture/generate.mojo | Generates comptime plan source from a captured plan | DROPPED | Same | Benchmark codegen |

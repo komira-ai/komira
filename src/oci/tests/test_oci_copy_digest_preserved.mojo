@@ -36,6 +36,9 @@
 
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+
 from http_core.codec.types import (
     HTTP_METHOD_GET,
     HTTP_METHOD_HEAD,
@@ -50,6 +53,9 @@ from oci.oci_transport import (
     ScriptedOciTransport,
 )
 
+
+# The runtime the test passes to every registry call: the program's own.
+comptime _RT = BlockingRuntime[NoopSink]
 
 # Two GCP projects. Same Artifact Registry HOST, different project — which is
 # exactly why nothing reaches the release project without a registry-to-registry
@@ -129,6 +135,7 @@ comptime _LAYER_DIGEST: String = "sha256:" + "22" * 32
 
 
 def test_cross_project_copy_preserves_digest() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var manifest = _image_manifest(_CONFIG_DIGEST, _LAYER_DIGEST)
     var mbytes = _bytes(manifest)
     # The expected digest is derived FROM THE BYTES, so this test cannot pass by
@@ -147,7 +154,7 @@ def test_cross_project_copy_preserves_digest() raises:
     var copier = OciCopier[ScriptedOciTransport](
         t^, _SRC_TOKEN, _DST_TOKEN
     )
-    var confirmed = copier.copy_by_digest(src_ref, dst_ref)
+    var confirmed = copier.copy_by_digest[_RT](src_ref, dst_ref, rt.reactor())
 
     # --- THE PRESERVED DIGEST -------------------------------------------------
     assert_equal(
@@ -213,6 +220,7 @@ def test_cross_project_copy_preserves_digest() raises:
 
 
 def test_manifest_digest_mismatch_refuses() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     # The registry serves bytes for a DIFFERENT manifest than the digest asked
     # for, and asserts the requested digest in its own header. Believing the
     # header is precisely the failure this row exists to prevent.
@@ -230,7 +238,9 @@ def test_manifest_digest_mismatch_refuses() raises:
     var copier = OciCopier[ScriptedOciTransport](t^, _SRC_TOKEN, _DST_TOKEN)
     var raised = False
     try:
-        var _ignored = copier.copy_by_digest(src_ref, dst_ref)
+        var _ignored = copier.copy_by_digest[_RT](
+            src_ref, dst_ref, rt.reactor()
+        )
     except e:
         raised = True
         assert_true(
@@ -255,13 +265,15 @@ def test_manifest_digest_mismatch_refuses() raises:
 
 
 def test_by_tag_source_refuses() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var t = ScriptedOciTransport()
     var copier = OciCopier[ScriptedOciTransport](t^, _SRC_TOKEN, _DST_TOKEN)
     var raised = False
     try:
-        var _ignored = copier.copy_by_digest(
+        var _ignored = copier.copy_by_digest[_RT](
             _HOST + String("/") + _SRC_REPO + String(":latest"),
             _HOST + String("/") + _DST_REPO + String(":latest"),
+            rt.reactor(),
         )
     except e:
         raised = True
@@ -277,6 +289,7 @@ def test_by_tag_source_refuses() raises:
 
 
 def test_docker_content_digest_disagreement_refuses() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var manifest = _image_manifest(_CONFIG_DIGEST, _LAYER_DIGEST)
     var mbytes = _bytes(manifest)
     var mdigest = digest_of_bytes(Span(mbytes))
@@ -295,7 +308,9 @@ def test_docker_content_digest_disagreement_refuses() raises:
     var copier = OciCopier[ScriptedOciTransport](t^, _SRC_TOKEN, _DST_TOKEN)
     var raised = False
     try:
-        var _ignored = copier.copy_by_digest(src_ref, dst_ref)
+        var _ignored = copier.copy_by_digest[_RT](
+            src_ref, dst_ref, rt.reactor()
+        )
     except e:
         raised = True
         assert_true(
