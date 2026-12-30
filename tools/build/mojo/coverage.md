@@ -7,7 +7,8 @@ it feeds is [The build gate](../coverage/README.md#the-build-gate).
 `-c komira.coverage=true` (default `false`) gives every `mojo_library`, per
 `test_srcs` entry:
 
-- one more binary: the test compiled at `-O0` with
+- one more binary: the test compiled at `-O0` (at its plain build's level
+  with `coverage_at_test_level`, below) with
   `--debug-level line-tables`, against the same ungated package its gated
   test uses, for kcov to map what ran to source lines:
   `[coverage][bin][<test>]` (`cov/tests/<test>/<test>`, action category
@@ -33,7 +34,21 @@ it feeds is [The build gate](../coverage/README.md#the-build-gate).
   sources and in every Mojo library compiled into it, each under its own
   repository path. `[coverage]` does not include it, no gate reads it and
   nothing waits for it
-  ([The linked census](../coverage/README.md#the-linked-census));
+  ([The linked census](../coverage/README.md#the-linked-census)). A library
+  whose tests are there to run such a shared library sets
+  `coverage_at_test_level = True`: each test's coverage binary is then
+  compiled at the level of its plain build (`test_optimization_level`, `-O1`
+  by default), with line tables, not at `-O0`, and its compile records that
+  level (`MojoOptLevelInfo`, [opt_level.bzl](opt_level.bzl)). The binary is
+  compiled against the closure the plain build uses either way: a Mojo
+  package holds no machine code, so each compile compiles every function the
+  test reaches in its dependencies, and at `-O0` with line tables that takes
+  about three times the memory of the plain compile. What the test runs in
+  the shared library is measured by the shared library's coverage build,
+  whose level the test's does not change. A library that loads no shared
+  library with a coverage build is refused it at analysis, when coverage is
+  on (with it off the attribute does nothing); its branch coverage actions
+  stay at `-O0`;
 - its branch coverage, which the gate reads when the library's
   `coverage_branch_gate` is set (a library of `COVERAGE_BRANCH_GATE` in
   [`policy.bzl`](../coverage/policy.bzl), or a fixture of the tests cell

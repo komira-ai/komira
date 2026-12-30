@@ -8,7 +8,9 @@ linux-x86_64), per `test_srcs` entry that is a source file:
   by mojo_compile as its coverage binary is (`[coverage][bin]`: -O0, line
   tables, the same `-D` assert level and `test_defines`, the same closure,
   `test_deps` included, and source root), but
-  emitted as LLVM bitcode, `cov/branch/<test>.bc`;
+  emitted as LLVM bitcode, `cov/branch/<test>.bc`. At -O0 whatever the
+  coverage binary's level: `coverage_at_test_level` (coverage.bzl) moves the
+  binary only;
 - `[coverage][pgo_bin][<test>]` (category `mojo_cov_pgo_link`): that
   bitcode instrumented with IR profile counters by Mojo's lld and linked as a
   release test is, with the profile runtime (`cov_branch link`),

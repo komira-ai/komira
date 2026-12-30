@@ -46,9 +46,8 @@ from async_rt.work_stealing.task_cell import (
     TaskStep,
 )
 from db_postgres.wire.pg_config import PgTlsMode
+from db_source import DbLogin, DbLoginSource
 from db_source_postgres import (
-    PgLogin,
-    PgLoginSource,
     PostgresScanResolver,
     PostgresTableSink,
     PostgresWriteTarget,
@@ -93,20 +92,20 @@ comptime _READ_THREE_SPLITS: Int = 1
 comptime _WRITE: Int = 2
 
 
-struct _Logins(PgLoginSource):
+struct _Logins(DbLoginSource):
     """One sealed credential and the login it holds."""
 
     def __init__(out self):
         pass
 
-    def login(self, credential: String, location: String) raises -> PgLogin:
+    def login(self, credential: String, location: String) raises -> DbLogin:
         if credential != String(_CRED):
             raise Error(
                 "CREDENTIAL_UNBOUND: credential="
                 + credential
                 + " has no sealed value on this session"
             )
-        return PgLogin(String(_USER), SecretValue.from_string(String(_PASSWORD)))
+        return DbLogin(String(_USER), SecretValue.from_string(String(_PASSWORD)))
 
 
 def _reactor() raises -> Reactor[NoopSink]:

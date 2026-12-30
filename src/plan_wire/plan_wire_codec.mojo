@@ -163,7 +163,7 @@
 #              MATH_FN2, SUBSTRING, STRING_OP, STRING_FN, STRING_FN_N, REGEXP,
 #              STRUCT_FIELD, STRUCT_FIELD_IDX, MAP_GET, LIST_GET, JSON_EXTRACT,
 #              WINDOW_FN, UDF_CALL, UDF_APPLY, ROUND_DIGITS, DATE_ADD,
-#              ROW_SAMPLE
+#              ROW_SAMPLE, ZONE_CONVERT
 #   REFUSED    the other two — BETWEEN and SORT_KEY. They are tags NO factory
 #              builds a payload for: `Expr` declares no `_between` /
 #              `_sort_key` field, so the only way to construct one is the bare
@@ -462,6 +462,7 @@ from plan_proto.plan import (
     WireUdfApply,
     WireRoundDigits,
     WireRowSample,
+    WireZoneConvert,
     WireMapBatchesNode,
     WireStepNode,
     UdfRef as WireUdfRef,
@@ -551,6 +552,9 @@ from plan_expr.expr import (
     RSM_IN_RANGE,
     RSM_KEY,
     RSM_MIX,
+    # A timestamp read or written in a time zone: one child, two zone names
+    # and the two policies of `plan_wire_zone.mojo`.
+    EXPR_ZONE_CONVERT,
     string_fn_n_arity,
     string_fn_n_arity_ok,
     string_fn_n_name,
@@ -624,6 +628,7 @@ from plan_wire.plan_wire_vocabulary import (
     row_sample_op_to_wire,
     row_sample_op_wire_name,
     expr_tag_wire_name,
+    scalar_kind_wire_name,
     regexp_op_to_wire,
     regexp_op_from_wire,
     string_op_to_wire,
@@ -739,6 +744,12 @@ from .plan_wire_optimized import (
     raw_row_sample_refusal,
 )
 from .plan_wire_udf import _check_udf_ref, _udf_ref_from_wire, _udf_ref_to_wire
+from .plan_wire_zone import (
+    zone_fold_from_wire,
+    zone_fold_to_wire,
+    zone_gap_from_wire,
+    zone_gap_to_wire,
+)
 from .plan_wire_udf_check import (
     check_udf_output_schema,
     legacy_form_error,
@@ -752,6 +763,7 @@ from plan_expr.scalar_value import (
     ScalarValue,
     SCALAR_KIND_DTYPE,
     SCALAR_KIND_STRING,
+    SCALAR_KIND_TIMESTAMP,
 )
 from scan_source.pushdown_gate import PushdownGate
 from scan_source.scan_binding import (
@@ -1481,9 +1493,11 @@ def _opt_schema_from_wire(
 
 
 def _scalar_to_wire(v: ScalarValue) raises -> WireScalar:
-    """TOTAL: 20 `var`s, 20 slots. The struct is a flat union whose live arm is
-    (`_kind`, `dtype`); every other slot is zero, and proto3 omits zeros, so
-    totality is free on the wire.
+    """TOTAL: every `var` has its slot. The struct is a flat union whose live
+    arm is (`_kind`, `dtype`); every other slot is zero, and proto3 omits
+    zeros, so totality is free on the wire. `ts_tz` is an `optional` field,
+    written only for a zoned timestamp, so a naive scalar's bytes are the ones
+    a plan written before the field had.
 
     `null_kind` is written only for `ScalarValue.null_string()`, as the
     string kind; it is absent for every other scalar, so a plan with no
@@ -1513,6 +1527,7 @@ def _scalar_to_wire(v: ScalarValue) raises -> WireScalar:
         v.dec256_high_lo,
         v.dec256_high_hi,
         _null_kind_to_wire(v.null_kind),
+        Optional[String](v.ts_tz) if v.ts_tz.byte_length() > 0 else None,
     )
 
 
@@ -1549,11 +1564,15 @@ def _scalar_from_wire(w: WireScalar) raises -> ScalarValue:
     """⚠ `kind` IS A DISCRIMINATOR, SO IT IS NEVER ASSIGNED UNCHECKED
     (`v._kind = UInt8(Int(w.kind))` would be the bug).
 
-    `_kind` selects which of the struct's 17 payload fields is live, so an
+    `_kind` selects which of the struct's payload fields is live, so an
     out-of-vocabulary kind would produce a ScalarValue that reads a field
     nothing wrote, with no arm-presence check to turn a perturbation into a
     refusal. Both enum slots go through the derived vocabulary, which
-    validates the RANGE BEFORE the narrowing rather than after it."""
+    validates the RANGE BEFORE the narrowing rather than after it.
+
+    `ts_tz` absent or empty is a naive timestamp, which is what a plan written
+    before the field meant. A zone tag on a scalar that is not a TIMESTAMP is
+    refused: it would be a second spelling of the same scalar."""
     var v = ScalarValue()
     v.dtype = _dtype_from_wire(w.dtype_code)
     v.int_val = w.int_val
@@ -1574,6 +1593,14 @@ def _scalar_from_wire(w: WireScalar) raises -> ScalarValue:
     v.time_unit = scalar_time_unit_from_wire(Int32(w.time_unit.number()))
     v.dec256_high_lo = w.dec256_high_lo
     v.dec256_high_hi = w.dec256_high_hi
+    if w.ts_tz and w.ts_tz.value().byte_length() > 0:
+        if v._kind != SCALAR_KIND_TIMESTAMP:
+            raise _malformed(
+                "WireScalar.ts_tz on a scalar of kind "
+                + scalar_kind_wire_name(Int32(w.kind.number()))
+                + ": only a TIMESTAMP carries a zone"
+            )
+        v.ts_tz = String(w.ts_tz.value())
     v.null_kind = _null_kind_from_wire(w.null_kind)
     if v.null_kind != SCALAR_KIND_DTYPE and not (
         v.is_null() and v.null_dtype == DTYPE_NONE
@@ -1715,6 +1742,7 @@ def _expr_to_wire(e: Expr, optimized: Bool, mut has_access: Bool) raises -> Wire
     var round_digits = List[WireRoundDigits]()
     var date_add = List[WireDateAdd]()
     var row_sample = List[WireRowSample]()
+    var zone_convert = List[WireZoneConvert]()
     var regexp = List[WireRegexp]()
     var struct_field = List[WireStructField]()
     var struct_field_idx = List[WireStructFieldIdx]()
@@ -2201,6 +2229,23 @@ def _expr_to_wire(e: Expr, optimized: Bool, mut has_access: Bool) raises -> Wire
                 rs_args^,
             )
         )
+    elif tag == EXPR_ZONE_CONVERT:
+        # Arm ordinal, not field number — `zone_convert` is field 32, arm 31.
+        arm = 31
+        # The policies go through `plan_wire_zone`, which refuses an engine
+        # value no ZONE_GAP_* / ZONE_FOLD_* names. The shape is not checked
+        # here: it needs the child's type (`plan_wire_values._check_expr`).
+        var zk = List[WireExpr]()
+        zk.append(_expr_to_wire(e.zone_convert_child_ref(), optimized, has_access))
+        zone_convert.append(
+            WireZoneConvert(
+                zk^,
+                e.zone_convert_zone(),
+                e.zone_convert_result_tz(),
+                zone_gap_to_wire(e.zone_convert_gap()),
+                zone_fold_to_wire(e.zone_convert_fold()),
+            )
+        )
     else:
         raise Error(
             PLAN_WIRE_UNSUPPORTED_EXPR_TAG + ": '"
@@ -2218,6 +2263,7 @@ def _expr_to_wire(e: Expr, optimized: Bool, mut has_access: Bool) raises -> Wire
         string_fn^, string_fn_n^, udf_call^, udf_apply^, round_digits^, date_add^,
         list_get^,
         row_sample^,
+        zone_convert^,
     )
 
 
@@ -2340,6 +2386,8 @@ def _expr_tag_of_arm(arm: Int) raises -> UInt8:
         return EXPR_LIST_GET
     if arm == 30:
         return EXPR_ROW_SAMPLE
+    if arm == 31:
+        return EXPR_ZONE_CONVERT
     if arm == 0:
         raise _malformed(
             "a WireExpr with NO `node` arm set. The arm IS the node kind — the"
@@ -2912,6 +2960,20 @@ def _expr_from_wire(w: WireExpr, mut ctx: _DecodeCtx) raises -> Expr:
         ctx.sample_expansion = True
         return Expr.row_sample(
             rs_op, rs.seed, rs.lo, rs.hi, rs.has_hi, rs.sample_version, rs_args^
+        )
+    if tag == EXPR_ZONE_CONVERT:
+        if not w.zone_convert:
+            raise _malformed("EXPR_ZONE_CONVERT with no zone_convert payload")  # cov: unreachable the generated decoder sets the oneof case with its payload
+        var zc = w.zone_convert[0].copy()
+        # Both policies refuse UNSPECIFIED and every undeclared number
+        # (`plan_wire_zone`). The zone names are carried as written; an engine
+        # refuses one it does not serve when it lowers the plan.
+        return Expr.zone_convert(
+            _one_expr(zc.child, "WireZoneConvert.child", ctx),
+            String(zc.zone),
+            String(zc.result_tz),
+            zone_gap_from_wire(zc.gap),
+            zone_fold_from_wire(zc.fold),
         )
     # UNREACHABLE BY CONSTRUCTION and kept anyway: `_expr_tag_of_arm` returns
     # only the tags the ladder above handles and raises on everything else,

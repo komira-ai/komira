@@ -2,6 +2,7 @@ load("@komira//tools/build/mojo:toolchain.bzl", "zig_exe", "zig_test")
 load("@komira//tools/build/gen:built_checks.bzl", "built_from_generator")
 load("@komira//tools/build/gen:defs.bzl", "gen_transition")
 load("@komira//tools/build/gen:form_cases.bzl", "library_form_cases")
+load("@komira//tools/build/gen:generated_paths.bzl", "generated_paths")
 load("@komira//tools/build/gen:mopm_generated.bzl", "mopm_generated_cases")
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
 
@@ -96,6 +97,27 @@ built_from_generator(
     busybox = "komira//tools/build/toolchains:busybox",
     # //ci:pr builds it, and //release:darwin_src_libs builds it for macOS.
     visibility = ["PUBLIC"],
+    zig = _ZIG,
+)
+
+# No file of the cell is under a directory named `generated`, but the directories of the
+# libraries transition.bzl lists: generated sources are build outputs, and a generated
+# directory committed again fails here, naming each file (no_committed_generated_test.zig).
+# The paths are read from the cell's root doc_tree, which only komira's own checkout declares.
+generated_paths(
+    name = "generated_paths",
+    tree = "//:doc_tree",
+)
+
+zig_test(
+    name = "no_committed_generated",
+    exec_compatible_with = LINUX_X86_64,
+    data = {
+        "committed.txt": ":transition",
+        "paths.txt": ":generated_paths",
+    },
+    src = "no_committed_generated_test.zig",
+    busybox = "komira//tools/build/toolchains:busybox",
     zig = _ZIG,
 )
 

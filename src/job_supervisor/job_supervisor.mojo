@@ -48,6 +48,12 @@
 # `NoHeartbeatAuth`), and optionally the two object stores S, any
 # objectstore `ConditionalWriteStore` (s3_store.mojo builds S3 ones).
 #
+# THE RUNTIME IS THE CALLER'S (docs/design/work_stealing_runtime.md, "A
+# library never picks or starts a runtime"): `run_job_supervisor[RT, ...]` and
+# the stepping methods that send a beat (do_heartbeat, finalize_heartbeat) take
+# the reactor of the caller's runtime `RT` and hand it to the reporter. A
+# synchronous program passes the reactor of the `BlockingRuntime` it built.
+#
 # TIME: `run_job_supervisor` reads the monotonic clock and waits on the system
 # (loop_clock.mojo). `run_job_supervisor_with_clock` takes a `LoopClock`, and
 # `JobSupervisor.set_test_clock` a manual clock cell, so a test moves the time
@@ -63,6 +69,9 @@
 # =============================================================================
 
 from std.memory import ArcPointer
+
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 
 from supervisor.supervisor import (
     Supervisor,
@@ -317,12 +326,14 @@ struct JobSupervisor[
 
     # ---- step: send one heartbeat for the current RUNNING state ----
 
-    def do_heartbeat(mut self) -> HeartbeatOutcome:
-        """Report one RUNNING heartbeat. A reply asking to cancel sets
-        cancel_requested (see act_on_cancel). Best-effort: a failure is an
-        outcome, never a raise."""
+    def do_heartbeat[
+        RT: Runtime
+    ](mut self, mut reactor: Reactor[RT.Sink]) -> HeartbeatOutcome:
+        """Report one RUNNING heartbeat, its I/O on the caller's `reactor`.
+        A reply asking to cancel sets cancel_requested (see act_on_cancel).
+        Best-effort: a failure is an outcome, never a raise."""
         var hb = self._make_heartbeat(JobSupervisorPhase.running())
-        var outcome = self.reporter.report(hb)
+        var outcome = self.reporter.report[RT](hb, reactor)
         if outcome.ok and outcome.cancel:
             self.state.cancel_requested = True
         return outcome
@@ -618,19 +629,30 @@ struct JobSupervisor[
             FailureReport(exit_code, signal, tail^, panic^)
         )
 
-    def finalize_heartbeat(mut self) -> HeartbeatOutcome:
+    def finalize_heartbeat[
+        RT: Runtime
+    ](mut self, mut reactor: Reactor[RT.Sink]) -> HeartbeatOutcome:
         """Report the TERMINAL heartbeat (COMPLETED / FAILED / CANCELLED),
-        retried within the default budget (`finalize_heartbeat_within`)."""
-        return self.finalize_heartbeat_within(
+        its I/O on the caller's `reactor`, retried within the default budget
+        (`finalize_heartbeat_within`)."""
+        return self.finalize_heartbeat_within[RT](
+            reactor,
             TERMINAL_BEAT_BUDGET_MS,
             TERMINAL_BEAT_FIRST_DELAY_MS,
             TERMINAL_BEAT_MAX_ATTEMPTS,
         )
 
-    def finalize_heartbeat_within(
-        mut self, budget_ms: Int, first_delay_ms: Int, max_attempts: Int
+    def finalize_heartbeat_within[
+        RT: Runtime
+    ](
+        mut self,
+        mut reactor: Reactor[RT.Sink],
+        budget_ms: Int,
+        first_delay_ms: Int,
+        max_attempts: Int,
     ) -> HeartbeatOutcome:
-        """Report the terminal heartbeat; while the outcome is a retryable
+        """Report the terminal heartbeat, its I/O on the caller's `reactor`;
+        while the outcome is a retryable
         failure (`terminal_beat_retryable`: no reply, 408, 429, 5xx, or a
         credential that could not be read), send it again after
         `first_delay_ms`, doubling up to TERMINAL_BEAT_MAX_DELAY_MS, for at
@@ -647,7 +669,7 @@ struct JobSupervisor[
         var delay = first_delay_ms
         var attempt = 1
         while True:
-            var outcome = self.reporter.report(hb)
+            var outcome = self.reporter.report[RT](hb, reactor)
             if outcome.ok or not terminal_beat_retryable(outcome.status):
                 return outcome
             if attempt >= max_attempts:
@@ -695,6 +717,7 @@ struct JobSupervisor[
 # §3: run_job_supervisor, the blocking loop.
 # =============================================================================
 def run_job_supervisor[
+    RT: Runtime,
     R: HeartbeatReporter,
     S: ConditionalWriteStore,
 ](
@@ -702,16 +725,19 @@ def run_job_supervisor[
     var reporter: R,
     var binary_store: Optional[S],
     var log_store: Optional[S],
+    mut reactor: Reactor[RT.Sink],
 ) raises -> JobSupervisorPhase:
     """Run one job to its end on the system clock and return its terminal
-    phase (`run_job_supervisor_with_clock`)."""
+    phase (`run_job_supervisor_with_clock`), every beat's I/O on the caller's
+    `reactor` of its runtime `RT`."""
     var clock = SystemLoopClock()
-    return run_job_supervisor_with_clock[R, S, SystemLoopClock](
-        config^, reporter^, binary_store^, log_store^, clock
+    return run_job_supervisor_with_clock[RT, R, S, SystemLoopClock](
+        config^, reporter^, binary_store^, log_store^, clock, reactor
     )
 
 
 def run_job_supervisor_with_clock[
+    RT: Runtime,
     R: HeartbeatReporter,
     S: ConditionalWriteStore,
     C: LoopClock,
@@ -721,10 +747,12 @@ def run_job_supervisor_with_clock[
     var binary_store: Optional[S],
     var log_store: Optional[S],
     mut clock: C,
+    mut reactor: Reactor[RT.Sink],
 ) raises -> JobSupervisorPhase:
     """Run one job to its end and return its terminal phase (module header),
     reading the time and waiting between checks on `clock`: the loop's own
     waits and instants, and (through `clock.test_clock()`) the supervisor's.
+    Every beat's I/O runs on the caller's `reactor` of its runtime `RT`.
 
     `binary_store` is required iff the config names a --binary-key;
     `log_store` is optional (without it there is no live stream and no
@@ -755,7 +783,7 @@ def run_job_supervisor_with_clock[
         job_supervisor.set_test_clock(manual.value())
 
     # 1. initial RUNNING heartbeat.
-    _ = job_supervisor.do_heartbeat()
+    _ = job_supervisor.do_heartbeat[RT](reactor)
 
     # 2. spawn the job, unless a stop arrived during the fetch or the first
     # beat: then it is CANCELLED without being started.
@@ -773,7 +801,7 @@ def run_job_supervisor_with_clock[
             break
         if job_supervisor.enforce_max_runtime(clock.now_ns(), GRACE_MS):
             break
-        var outcome = job_supervisor.do_heartbeat()
+        var outcome = job_supervisor.do_heartbeat[RT](reactor)
         if outcome.ok and outcome.cancel:
             job_supervisor.act_on_cancel(GRACE_MS)
             break
@@ -797,7 +825,7 @@ def run_job_supervisor_with_clock[
     # 4. classify, report the terminal phase, write the record.
     _ = job_supervisor.reap_orphans()
     job_supervisor.analyze_exit()
-    _ = job_supervisor.finalize_heartbeat()
+    _ = job_supervisor.finalize_heartbeat[RT](reactor)
     job_supervisor.upload_terminal_artifacts()
 
     var phase = job_supervisor.terminal_phase()

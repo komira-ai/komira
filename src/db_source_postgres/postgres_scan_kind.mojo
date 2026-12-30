@@ -5,7 +5,7 @@
 # `PostgresScanResolver` is the tier-2 `ScanMorselResolver` of one of the two
 # kinds (`komira.postgres.table`, `komira.postgres.query`);
 # `postgres_table_resolver` and `postgres_query_resolver` erase it for
-# `EngineContext.register_scan_kind`. It holds a `PgLoginSource`, the handle on
+# `EngineContext.register_scan_kind`. It holds a `DbLoginSource`, the handle on
 # the sealed user and password; it holds no connection and no password.
 #
 # It starts no runtime and no thread (docs/design/work_stealing_runtime.md, "A
@@ -84,7 +84,10 @@ from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.runtime_trait import Runtime
 from containers.slab import Slab
 from db_postgres.wire.pg_copy_types import PgCopyColumn
-from db_source import check_schema_unchanged
+from db_source import (
+    DbLoginSource,
+    check_schema_unchanged,
+)
 from morsel.scan_morsel_resolver import (
     SCAN_RESOLVER_FOREIGN_KIND,
     ErasedScanMorselResolver,
@@ -106,7 +109,6 @@ from db_source_postgres.postgres_connect import (
     _rt_reactor,
 )
 from db_source_postgres.postgres_errors import pg_remap_error
-from db_source_postgres.postgres_login import PgLoginSource
 from db_source_postgres.postgres_scan_binding import (
     postgres_binding_from_params,
     postgres_query_descriptor,
@@ -134,7 +136,7 @@ from db_source_postgres.postgres_sql import (
 )
 
 
-struct PostgresScanResolver[L: PgLoginSource, RT: Runtime](
+struct PostgresScanResolver[L: DbLoginSource, RT: Runtime](
     ScanMorselResolver, Movable, Deinitable
 ):
     """The resolver of `komira.postgres.query` when `query` is true, of
@@ -385,7 +387,7 @@ struct PostgresScanResolver[L: PgLoginSource, RT: Runtime](
 
 
 def postgres_table_resolver[
-    L: PgLoginSource, RT: Runtime
+    L: DbLoginSource, RT: Runtime
 ](
     var logins: L, connections: Int = POSTGRES_SCAN_MAX_CONNECTIONS
 ) -> ErasedScanMorselResolver:
@@ -398,7 +400,7 @@ def postgres_table_resolver[
 
 
 def postgres_query_resolver[
-    L: PgLoginSource, RT: Runtime
+    L: DbLoginSource, RT: Runtime
 ](
     var logins: L, connections: Int = POSTGRES_SCAN_MAX_CONNECTIONS
 ) -> ErasedScanMorselResolver:
