@@ -16,8 +16,7 @@ in one commit. Either half alone is refused: a
 committed directory of a library that is not listed fails at load, and a listed
 library with no directory fails when it is built.
 
-Not listed: a library of a package with a `mopm.toml`, which commits its directory
-unless built.bzl lists it (defs.bzl, `library_form`). Nor the libraries of the `tests` cell, whose
+Not listed: the libraries of the `tests` cell, whose
 fixtures cover both forms: the form of one is whether it has a directory.
 
 One label per line, sorted (`:transition_lint`).

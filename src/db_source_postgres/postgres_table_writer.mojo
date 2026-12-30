@@ -86,6 +86,8 @@ from db_source import (
     DATABASE_SERVER_ERROR,
     DATABASE_TABLE_EXISTS,
     DATABASE_TYPE_UNSUPPORTED,
+    DbLogin,
+    DbLoginSource,
 )
 from plan_wire import (
     DATABASE_WRITE_APPEND_OR_CREATE,
@@ -95,7 +97,6 @@ from plan_wire import (
 )
 
 from db_source_postgres.postgres_errors import pg_remap_error, pg_sqlstate_of
-from db_source_postgres.postgres_login import PgLogin, PgLoginSource
 from db_source_postgres.postgres_scan_binding import postgres_location
 from db_source_postgres.postgres_write_sql import (
     pg_copy_in_sql,
@@ -405,7 +406,7 @@ def _plan_columns(
 def _connect[
     RT: Runtime
 ](
-    login: PgLogin, mut reactor: Reactor[RT.Sink], target: PostgresWriteTarget
+    login: DbLogin, mut reactor: Reactor[RT.Sink], target: PostgresWriteTarget
 ) raises -> PgConnection:
     """Connect and log in with `login`, as a scan's connection does: the
     password is revealed into a String that lives only for the startup call,
@@ -443,7 +444,7 @@ struct _TableColumn(Copyable, Movable):
         self.required = required
 
 
-struct PostgresTableWriter[L: PgLoginSource, RT: Runtime](Movable):
+struct PostgresTableWriter[L: DbLoginSource, RT: Runtime](Movable):
     """Writes record batches into one Postgres table in one transaction, on
     the reactor of `RT`, the runtime its caller drives, which the caller
     moves into `begin`.
