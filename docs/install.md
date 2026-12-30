@@ -50,7 +50,7 @@ import pyarrow.parquet as pq
 import komira
 
 print(komira.__version__)     # the installed version
-print(komira.abi_version())   # the engine's C ABI version: 1018 is 1.18
+print(komira.abi_version())   # the engine's C ABI version: 2000 is 2.0
 
 # A small Parquet file to read: six days of weather in three cities.
 data = pa.table({
@@ -93,7 +93,7 @@ pyarrow, which `pip install komira` installed. Then `python quickstart.py` print
 
 ```text
 0.1.1623
-1018
+2000
 [{'days': 6, 'rain': 9.5}]
 city: string
 days: int64 not null

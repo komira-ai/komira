@@ -1,6 +1,6 @@
 # The cases komira refuses by name, each with the refusal it must give, word
-# for word: <case> TAB <step>: <reason>, the text sql_result raises (the last
-# error komira_sql_stream leaves); a parse refusal's reason ends with
+# for word: <case> TAB <step>: <reason>, the text sql_result raises (the
+# refusal's step and message); a parse refusal's reason ends with
 # ` at line <L>, column <C>`, where the text stopped parsing (the case's
 # query is its lines joined into one, so the line is 1). A case listed here
 # that komira answers, or

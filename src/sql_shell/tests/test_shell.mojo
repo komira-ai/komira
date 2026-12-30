@@ -78,12 +78,12 @@ def _scratch(name: String) raises -> String:
     return test_tmpdir() + "/" + name
 
 
-def _old_text(outcome: SqlOutcome) -> String:
-    """run_sql's refusal as libkomira's SQL call writes it."""
+def _old_text(ctx: SqlEngine, outcome: SqlOutcome) -> String:
+    """run_sql's refusal, with the place a parse refusal stopped at."""
     ref r = outcome.refusal.value()
     var reason = r.reason
-    if r.position:
-        reason += " at " + String(r.position.value())
+    if ctx.parse_position:
+        reason += " at " + String(ctx.parse_position.value())
     return r.step + ": " + reason
 
 
@@ -91,7 +91,7 @@ def _old(mut ctx: SqlEngine, sql: String) raises -> String:
     """run_sql's answer as canonical text, or its refusal text."""
     var out = run_sql(ctx, sql)
     if out.refusal:
-        return "refused " + _old_text(out)
+        return "refused " + _old_text(ctx, out)
     assert_equal(len(out.batches), 1)
     return render_batch(out.batches[0], CanonPolicy.total()).to_text()
 

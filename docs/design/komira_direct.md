@@ -480,12 +480,13 @@ task. Both must print the same rows. Four things make that hold:
 
 Three checks hold it, each in the pull request check:
 - **The cross-check test** (welded into `komira_direct`, slice 2). For each typed plan of the
-  README and of the task tree, a test runs the task's SQL text through `sdk_exec.run_sql`
-  (**EXISTS**) on one `EngineContext`, takes the one batch of the `SqlOutcome` it returns (a refusal
+  README and of the task tree, a test runs the task's SQL text through `run_sql` of `sql_run`
+  (**EXISTS**, `src/sql_shell/sql_run`; `sdk_exec.run_sql` was removed in ABI 2.0) on one `EngineContext`, takes the one batch of the `SqlOutcome` it returns (a refusal
   fails the test, naming its code), runs the typed plan on another, and asserts the two
   `RecordBatch`es are equal: the schema field by field, then every cell. It calls the engine
   in-process, not through the shared library, because `komira_direct` must not depend on `komira`.
-  The shared library runs the same engine code at the same commit: its SQL call is `sdk_exec.run_sql_with` (`sql_result` in `src/so/sources.mojo`, **EXISTS**).
+  The shared library runs the same engine code at the same commit, through `sdk_exec`'s plan door
+  (`komira_plan_stream`); it has no SQL call since ABI 2.0.
 - **The two trees' outputs are one text.** For a task shown in both Mojo forms, the
   `expected_output.txt` of `src/komira/docs/tasks/<task>/` and of
   `src/komira_direct/docs/tasks/<task>/` are byte for byte equal. This is a new rule of the task
@@ -597,8 +598,8 @@ package's README.
 - **A narrower closure.** The executor alone (`pipeline_exec`) has a smaller closure than
   `sdk_exec` (compare `./buck2 uquery "kind(mojo_library, deps(//src/pipeline_exec:pipeline_exec))"`
   with the same query over `//src/sdk_exec:sdk_exec`). `komira_direct` needs `sdk_exec` for
-  `EngineContext` and `run_lowered_plan_with`, which bring the SQL catalog and the footer cache with
-  them. An execution context outside `sdk_exec` is a refactor of its own, after this design; slice 2
+  `EngineContext` and `run_lowered_plan_with`, which bring the footer cache with
+  them (ABI 2.0 removed the SQL catalog from the context). An execution context outside `sdk_exec` is a refactor of its own, after this design; slice 2
   measures how much of the build time the difference accounts for, before anyone proposes it.
 
 ## 6. Which engine libraries become public API, and what that promises

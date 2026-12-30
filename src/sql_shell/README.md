@@ -23,7 +23,7 @@ SQL text
 | `statement` | `plan_statement(sql, catalog, footers, table_file="")`: one statement to a `ShellPlan` (its bytes, whether they carry a write target, and for `CREATE TABLE AS` with a `table_file` the table it creates), or its refusal |
 | `refusal` | `ShellRefusal` (`step`, `message`, `position`, and `code()`, the error code libkomira's rule reads off the message) and the step names `STEP_PARSE`, `STEP_BIND`, `STEP_OPTIMIZE`, `STEP_LOWER`, `STEP_EXECUTE` |
 | `script` | `split_script(text)`: SQL text split at each `;` outside quotes and comments, each statement with the line and column it starts at; `parser_text()` writes each `/* ... */` comment as blanks, since the SQL parser reads only `--` comments |
-| `_libkomira` | the one module that holds a foreign pointer: libkomira opened by path or by its file name from the loader's search path, its ABI version (1.8 or a later 1.x) and calls checked, a context made and freed, plan bytes run, and a refusal's step and message read |
+| `_libkomira` | the one module that holds a foreign pointer: libkomira opened by path or by its file name from the loader's search path, its ABI version (2.0 or a later 2.x) and calls checked, a context made and freed, plan bytes run, and a refusal's step and message read |
 | `cli` | `run_cli(args, streams, latch)`: the `komira-sql` program, its flags, the REPL, `-c`, `-f`, the exit status |
 | `interrupt` | `SigintLatch`, which holds the process's SIGINT latch while it lives, and `SigintMark`, the count at one moment and `since()` |
 | `output` | `format_table`, `format_csv` and `arrow_stream`: how the program writes an answer |
@@ -49,7 +49,7 @@ Every refusal is a `ShellRefusal`, whose `message` is the text libkomira's SQL c
 A refusal that libkomira's message cannot be read for names `komira_plan_stream` and its status;
 an Arrow stream that cannot be read is `RESULT_NOT_READ`. Opening the shell raises
 `LIBKOMIRA_NOT_LOADED` (no library at the path), `LIBKOMIRA_VERSION_UNSUPPORTED` (not libkomira,
-an older ABI, or a call missing) or `LIBKOMIRA_CONTEXT_NOT_CREATED` (the engine did not start).
+an ABI of another major, or a call missing) or `LIBKOMIRA_CONTEXT_NOT_CREATED` (the engine did not start).
 No pointer type appears in the public surface.
 
 ## The program
@@ -67,8 +67,7 @@ refusal is written to stderr as `Error: <message>` and a line `  step <s>, code 
 column <n>` with the parts it has. `CREATE TABLE AS` writes its table as a Parquet file in a
 directory under the system's temporary directory, which the program removes at exit. A command
 line it does not take exits 2, naming what it refused. Configuration is flags only; the table
-directory goes where the platform's temporary directory is (TMPDIR on POSIX). On a libkomira older
-than ABI 1.12 a Ctrl-C does not stop a running query: it is counted, and stops the statements after it.
+directory goes where the platform's temporary directory is (TMPDIR on POSIX).
 
 ## Examples
 
@@ -319,7 +318,8 @@ welded test (`tests/test_readme_examples.mojo`).
 beside an engine context of `sdk_exec` that holds no table. `run_sql` parses the text, binds it
 against that catalog, checks a `COPY`'s destination at `bind`, runs the plan with sdk_exec's
 `run_plan_with` and writes a `COPY`'s file or partitioned directory at `execute`; each refusal
-names its step with the step's own message. `register_parquet` and `register_iceberg_table` add a
+names its step with the step's own message, and the line and column where a `parse` refusal stopped
+are left on `SqlEngine.parse_position`, since sdk_exec's refusal holds no position. `register_parquet` and `register_iceberg_table` add a
 table to the catalog. It links the engine, so no target whose runs load libkomira names it but
 the three tests listed in `tools/build/selftest/graph/libkomira_engine_allowed.tsv`. Each of its
 welded tests (`sql_run/tests/`) says in its header what it proves.
@@ -332,7 +332,7 @@ welded tests (`sql_run/tests/`) says in its header what it proves.
 | `test_corpus_slice` | the first 200 cases of the SQL conformance corpus, in byte order of `<corpus>/<case>`, run in process through `sql_run`'s `run_sql` (bound against its own catalog, the plan run by sdk_exec's `run_plan_with`) and through the shell and the plan door, answer the same canonical text or are refused with the same text, and the shell's refusals are exactly the slice's lines of the corpus's `refusals.tsv` |
 | `test_corpus_whole` | every case of the SQL conformance corpus runs through `sql_run`'s `run_sql` in process and through the shell and the plan door: the two answer the same canonical text (column types included) or refuse with the same text, and each path's line of the corpus's `refusals.tsv` and `differences.tsv` (its answer written as the corpus writes DuckDB's and compared with the committed one) is exactly the line the lists hold; the cases the shell does not yet answer as `run_sql` does are listed in `tests/corpus_gaps.tsv`, each with the shell's refusal word for word, and a gap that closes fails the test until its line is removed; on linux-x86_64, where the corpus's answers were written, every cell is held byte for byte, and on another host a NaN is alike a NaN of either sign and a transcendental case's DOUBLE is alike within 4 ulp (komira_corpus_answer's `difference.mojo`) |
 | `test_input` | lines of a pipe one at a time, a last line with no LF, the end of the input, a SIGINT while waiting, and a descriptor that cannot be read |
-| `test_interrupt` | the SIGINT latch counts each SIGINT and a mark sees those after it; a run the stand-in of ABI 1.12 holds is cancelled by a SIGINT after the mark, and one with no SIGINT is not |
+| `test_interrupt` | the SIGINT latch counts each SIGINT and a mark sees those after it; a run the stand-in of ABI 2.0 holds is cancelled by a SIGINT after the mark, and one with no SIGINT is not |
 | `test_library` | the checks before libkomira is used (no file, not libkomira, a call missing, the ABI versions taken and refused, a context that does not start) and every way a plan door refusal is read, against komira's stand-in libraries |
 | `test_output` | the exact table and CSV text of answers built in process, every printed type, a type they do not print refused, and Arrow streams that read back |
 | `test_script` | SQL text split at `;` outside quotes and comments, the text after the last `;`, each statement's line and column, and block comments blanked in the parser text |

@@ -9,19 +9,18 @@ from db_source_sqlite.sqlite_scan_kind import (
 from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_database import EngineDatabaseRuntime
 from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import (
+from sdk_exec.engine_plan import (
     STEP_BIND,
     STEP_EXECUTE,
     STEP_LOWER,
     STEP_OPTIMIZE,
-    STEP_PARSE,
 )
 
 from std.memory import ArcPointer
 
 from udf_host.runtime import UdfRuntime
 
-from .bound_store import BoundStores
+from .bound_store import BoundSources, BoundStores
 from .credentials import SessionCredentials
 from .session_logins import SessionLogins
 from .status import (
@@ -36,12 +35,16 @@ from .status import (
     KOMIRA_STEP_PARSE,
 )
 
+# The step name of a refusal made before a plan exists (`KOMIRA_STEP_PARSE`): the engine's own
+# steps are the `STEP_*` of `sdk_exec.engine_plan`, and none of them is this one.
+comptime _STEP_PARSE = "parse"
+
 
 def step_number(name: String) -> Int32:
-    """The `KOMIRA_STEP_*` number of the `sdk_exec` step `name` (`parse`,
-    `bind`, `optimize`, `lower` or `execute`); `KOMIRA_STEP_NONE` for any
-    other text."""
-    if name == STEP_PARSE:
+    """The `KOMIRA_STEP_*` number of the step `name` (`parse`, `bind`,
+    `optimize`, `lower` or `execute`); `KOMIRA_STEP_NONE` for any other
+    text."""
+    if name == _STEP_PARSE:
         return KOMIRA_STEP_PARSE
     if name == STEP_BIND:
         return KOMIRA_STEP_BIND
@@ -88,9 +91,10 @@ def error_code(reason: String) -> String:
     """The named code of an error whose reason is `reason`; empty when it has
     none.
 
-    The three SQL front-end messages map to `SQL_SYNTAX_ERROR` (`SQL syntax
-    error: `), `SQL_BIND_ERROR` (`SQL bind error: `) and `SQL_NOT_SUPPORTED`
-    (`SQL not supported: `). Any other reason that starts with an upper-case
+    The three messages the file-source readers (`read_csv`, `read_json`,
+    `read_orc` bindings) raise map to `SQL_SYNTAX_ERROR` (`SQL syntax error:
+    `), `SQL_BIND_ERROR` (`SQL bind error: `) and `SQL_NOT_SUPPORTED` (`SQL not
+    supported: `). Any other reason that starts with an upper-case
     word of two or more underscore-joined parts followed by `: `
     (`LOWERING_WINDOW_UNSERVED: ...`) has that word as its code. Anything else
     (`[Processor] ...`, `ERR: x`, a text with no prefix) has no code, with
@@ -112,9 +116,9 @@ def error_code(reason: String) -> String:
 
 struct Session(Movable):
     """What `komira_ctx_new` (and `komira_ctx_new_with_options`) creates: the last error (its text, step and
-    code), the engine (`sdk_exec`'s `EngineContext`) the session's tables are registered
-    on and its queries will run against, the credentials defined on it, and the
-    object stores its bound tables read.
+    code), the engine (`sdk_exec`'s `EngineContext`) its plans run against, the
+    sources bound on it, the credentials defined on it, and the object stores
+    its bound sources read.
 
     The C surface owns a `Session` through an `OwnedPointer` and lends it to
     each call; it is destroyed by `komira_ctx_free`, which stops the engine's
@@ -125,9 +129,11 @@ struct Session(Movable):
     var _last_error_step: Int32
     var _last_error_code: String
     var engine: EngineContext
-    """The session's engine: its catalog holds the tables registered on this
-    session (`register_parquet`), looked up by name without regard to case,
-    and its workers are started when the session is created."""
+    """The session's engine: its workers are started when the session is
+    created."""
+    var bound_sources: BoundSources
+    """The Parquet sources bound on this session (`bind_source`), looked up by
+    name without regard to case."""
     var credentials: SessionCredentials
     """The credentials defined on this session (`komira_credential_add`,
     `_set`, `_seal`), by name; their values are wiped when the session is
@@ -137,12 +143,12 @@ struct Session(Movable):
     until one is set. Shut down when the last run holding it ends after the
     session is dropped."""
     var bound_stores: BoundStores
-    """The object store each table bound to an `s3://`, `az://` or `gs://`
-    location reads (`add_sql_binding`): the bucket, the credential's name and
+    """The object store each source bound to an `s3://`, `az://` or `gs://`
+    location reads (`bind_source`): the bucket, the credential's name and
     the settings, never a value."""
 
     def __init__(out self, options: EngineOptions = EngineOptions()) raises:
-        """A session with no error, no table and no credential, over an engine
+        """A session with no error, no bound source and no credential, over an engine
         started with `options` (by default the host profile's own worker
         count and memory budget, which is what `komira_ctx_new` uses).
 
@@ -157,6 +163,7 @@ struct Session(Movable):
         var credentials = SessionCredentials()
         var logins = SessionLogins(credentials)
         self.engine = EngineContext(options)
+        self.bound_sources = BoundSources()
         # A Postgres scan reads its splits on at most as many connections as
         # the engine has workers (and never more than the kind's cap of 8),
         # on the reactor of the engine's database runtime, which the engine

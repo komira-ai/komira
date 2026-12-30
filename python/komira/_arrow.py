@@ -1,6 +1,6 @@
 """The Arrow C stream a plan answers, handed to pyarrow.
 
-`komira_plan_stream` fills a caller's `struct ArrowArrayStream` (the Arrow C
+`komira_plan_stream_run` fills a caller's `struct ArrowArrayStream` (the Arrow C
 Stream Interface); `ArrowArrayStream` is that struct for ctypes.
 `import_stream` gives a filled stream to pyarrow at once, through pyarrow's
 public import of the Arrow PyCapsule interface
@@ -20,12 +20,9 @@ stream is released exactly once either way.
 fails: `ArrowException` for EINVAL, ENOMEM and ENOSYS, and `OSError` for any
 other code, EIO among them.
 
-A struct that is collected while it still holds a stream releases it: the
-`KeyboardInterrupt` of a Ctrl-C during `komira_plan_stream` (a library older
-than ABI 1.12) is raised once the call has returned, which may be after the
-struct was filled and before `import_stream` took it; and a plan cancelled
-under a run handle (`_run.run_plan`) may still have answered, and its stream is
-dropped.
+A struct that is collected while it still holds a stream releases it: a plan
+cancelled under a run handle (`_run.run_plan`) may still have answered, and
+its stream is dropped.
 
 The stream needs neither the session nor its context (src/so/README.md): it may be read, or released, after the session is closed. Its
 callbacks are code of libkomira, which is never unloaded.
@@ -54,11 +51,11 @@ class ArrowArrayStream(ctypes.Structure):
 
     def __del__(self) -> None:
         # A stream filled and never handed to pyarrow is released when its
-        # struct is collected. That happens when a KeyboardInterrupt, which
-        # Python raises once the native call has returned, lands after
-        # komira_plan_stream filled the struct and before `import_stream`
-        # took it. pyarrow's import, and `import_stream`, leave `release`
-        # NULL, so this releases nothing a second time.
+        # struct is collected. That happens when a run cancelled after the
+        # library filled the struct is dropped, and when an exception lands
+        # after the struct was filled and before `import_stream` took it.
+        # pyarrow's import, and `import_stream`, leave `release` NULL, so this
+        # releases nothing a second time.
         if self.release:
             _Release(self.release)(ctypes.addressof(self))
 

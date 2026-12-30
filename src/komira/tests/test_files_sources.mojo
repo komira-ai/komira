@@ -217,7 +217,7 @@ def test_an_s3_source_with_no_region_is_refused_by_the_library_without_the_keys(
     assert_equal(e.code.value(), "STORAGE_REGION_UNKNOWN")
     assert_equal(
         String(e),
-        "STORAGE_REGION_UNKNOWN: add_sql_binding name=#frame-source-1: s3://lake/trips.parquet names no region;"
+        "STORAGE_REGION_UNKNOWN: bind_source name=#frame-source-1: s3://lake/trips.parquet names no region;"
         " give the source its region",
     )
     assert_false("AKIDSECRET" in String(e))

@@ -74,7 +74,7 @@ import pyarrow.parquet as pq
 import komira
 
 print(komira.__version__)     # the installed version
-print(komira.abi_version())   # the engine's C ABI version: 1018 is 1.18
+print(komira.abi_version())   # the engine's C ABI version: 2000 is 2.0
 
 # A small Parquet file to read: six days of weather in three cities.
 data = pa.table({
@@ -116,7 +116,7 @@ It prints:
 
 ```text
 0.1.1623
-1018
+2000
 [{'days': 6, 'rain': 9.5}]
 city: string
 days: int64 not null
@@ -181,7 +181,7 @@ package, and each compares what it prints with that file, every line.
     and a glob listed, when the reader is called. For an object store the
     frame's plan holds the binding's name, the object keys and the schema,
     never a credential, an endpoint or a bucket; for a local path it holds
-    the files' paths. A frame source needs libkomira ABI 1.15.
+    the files' paths.
   - A secret never reaches a log record or an error message, `repr` shows
     it as `<set>`, and a credential or a source refuses `pickle` and `copy`.
   - A refused source raises the engine's named refusal: `CredentialsError`
@@ -365,12 +365,12 @@ The package's layout and API are designed in
 | `komira/_groupby.py` | `GroupBy` and the frame's reductions: each builds one `Aggregate` node, and `drop_duplicates` a `Distinct` or an `Aggregate` (over a `subset` of fewer columns, the window of `komira/_windows.py`); it writes no SQL text |
 | `komira/_iceberg.py` | the Iceberg sources (private; nothing public takes one yet): `iceberg(uri, *, warehouse=None, credential=AMBIENT, signing=None, access_delegation="vended-credentials")`, an `IcebergCatalog`; `catalog.table(name)`, an `IcebergTable`, with `name` as `"namespace.table"` or a tuple of namespace levels and the table; and `SigV4(region, service)`. Each is checked when built (an http or https URI with a host and no user, password, query or fragment; a credential that fits the catalog: `AMBIENT` or `AwsKeys` with SigV4, and `AMBIENT`, `ANONYMOUS`, `BearerToken` or `OAuth2ClientCredentials` without; `access_delegation` `vended-credentials` or `none`), does no I/O and loads no library; a catalog or a table shows its credential's secrets as `<set>` and refuses pickle and copy ([docs/design/iceberg_tables.md](https://github.com/komira-ai/komira/blob/main/docs/design/iceberg_tables.md), "What the user sees") |
 | `komira/_missing.py` | pandas' "missing" as plan nodes: `IS NOT NULL`, and for a float column also not NaN, built from comparisons with infinity since the plan has no NaN test |
-| `komira/_native.py` | the `ctypes` loader: `load(lib_dir=None)` and the `Native` it returns, one method for each call of `_FUNCTIONS`, which names the minor version of ABI 1 that added each call |
-| `komira/_orc.py` | `read_orc`, pandas' `read_orc` over one local ORC file: the binding the session's private `_orc_binding` reads through `komira_orc_binding` (ABI 1.16), and `columns=` as a projection in the file's order |
+| `komira/_native.py` | the `ctypes` loader: `load(lib_dir=None)` and the `Native` it returns, one method for each call of `_FUNCTIONS`, which names the minor version of ABI 2 that added each call |
+| `komira/_orc.py` | `read_orc`, pandas' `read_orc` over one local ORC file: the binding the session's private `_orc_binding` reads through `komira_orc_binding`, and `columns=` as a projection in the file's order |
 | `komira/_plan/` | the plan encoder: `encode_plan`, a plan of `komira/_ops` as the `komira.plan.v1` `WirePlanEnvelope` the plan door takes, every node with the output schema the engine derives for it and every scan reading a source libkomira described (`parquet_source`, `binding_source`); calls of user functions (`UdfCall`, `MapBatches`) as `WireUdfApply` and `WireMapBatchesNode` over the envelope's `UdfRef` list, one per distinct function, each with the komira/python descriptor; `encode_expr`, an expression node as a `WireExpr`; and `expr_field`, the output field the engine derives for it. It writes no SQL text. It imports the generated plan modules, which the wheel ships at `komira/plan/v1/`; `import komira` does not import it |
 | `komira/_refusals.py` | the refusal tables of the frame, the GroupBy, the Series, the `.str` and `.dt` accessors and the module ([docs/design/dataframe_surface_verbs.md](https://github.com/komira-ai/komira/blob/main/docs/design/dataframe_surface_verbs.md)) |
 | `komira/_replace.py` | `DataFrame.replace` and `Series.replace`: pandas' argument forms read into each column's (old, new) pairs, which values each column type can hold, and the CASE of each changed column, computed in int64 or float64 and cast back for an int32 or float32 one |
-| `komira/_run.py` | `run_plan`, which a frame's terminal runs its plan with on ABI 1.12: the call `komira_plan_stream_run` on a helper thread under a run handle of its own, while the calling thread waits, reads the handle's progress for the `progress` callback, and cancels the handle when anything is raised on it (a Ctrl-C's `KeyboardInterrupt`, the callback's exception) |
+| `komira/_run.py` | `run_plan`, which a frame's terminal runs its plan with: the call `komira_plan_stream_run` on a helper thread under a run handle of its own, while the calling thread waits, reads the handle's progress for the `progress` callback, and cancels the handle when anything is raised on it (a Ctrl-C's `KeyboardInterrupt`, the callback's exception) |
 | `komira/_runtime.py` | `check_loaded_runtime`, called before libkomira is opened: it compares the Mojo runtime libraries already loaded in the process with komira's copies by build id, and the GNU build id reader it uses |
 | `komira/_series.py` | `Series`: an expression node over its frame's columns and the field the engine derives for it, bound to the frame and its generation |
 | `komira/_series_map.py` | `Series.map(f)`: the `UdfCall` of a `komira.udf` (or of a plain function, declared here with pandas' `na_action` as its null mode) on the Series' expression, and the refusal of a mapping that is not a function, a `row` or `map_batches_frame` function, a function that cannot take one argument, and a `komira.udf` given to `assign` or `df[...]` as a function of the frame; `Series.apply(func)`, the same call with `na_action=None`, and the refusal of what pandas' apply does not call on each value (a method name, a list or dict of functions, `by_row=False`) and of arguments for the function |
@@ -380,7 +380,7 @@ The package's layout and API are designed in
 | `komira/_unpivot.py` | the plan of `melt` and of `komira.pl`'s `unpivot`: a `Union` of one `Project` per value column, the value columns checked to be of one type, and an integer, float or bool one that never holds a missing value read through a `try_cast` to its own type when another can (other types of mixed nullability refused) |
 | `komira/_verbs.py` | argument checks, literals and nodes of the pandas-shaped frame's verbs that the verbs share or that are too long for `komira/_frame.py`, which calls them; its module docstring describes the longer ones, one bullet per verb |
 | `komira/_write.py` | the write terminals' shared path: the destination (`None` refused, a URL passed on for the engine to refuse by name, any other path made absolute at the call with `~` expanded), each verb's `compression` to the engine's codec (`'infer'` from the extension), `unsupported`, the refusal of an argument at a value komira does not write, `write`, which encodes the frame's plan under a `WriteTarget` and runs it through the session's `_plan_write`, and `write_table`, which does the same under a `DatabaseTable` and returns the rows written |
-| `komira/pl/` | `komira.pl`, the polars-shaped DataFrame surface ([docs/design/dataframe_surface.md](https://github.com/komira-ai/komira/blob/main/docs/design/dataframe_surface.md)): lazy frames and expressions over a plan of `komira/_ops`; `collect()` encodes it with `komira/_plan` and runs it through `komira_plan_stream`, and `sink_csv`, `sink_parquet` and `sink_ndjson` run it there with a write target through `komira/_write.py`, their polars arguments checked in `komira/pl/_sink.py`; `map_elements` and `map_batches` are the `UdfCall` of a Python function, with polars' arguments checked in `komira/pl/_map.py`. It writes no SQL text and imports no polars. A name it does not define raises `AttributeError`, with the refusal tables' message for theirs. Its verbs are described, one page each, in `python/docs/pl/` |
+| `komira/pl/` | `komira.pl`, the polars-shaped DataFrame surface ([docs/design/dataframe_surface.md](https://github.com/komira-ai/komira/blob/main/docs/design/dataframe_surface.md)): lazy frames and expressions over a plan of `komira/_ops`; `collect()` encodes it with `komira/_plan` and runs it through `komira_plan_stream_run`, and `sink_csv`, `sink_parquet` and `sink_ndjson` run it there with a write target through `komira/_write.py`, their polars arguments checked in `komira/pl/_sink.py`; `map_elements` and `map_batches` are the `UdfCall` of a Python function, with polars' arguments checked in `komira/pl/_map.py`. It writes no SQL text and imports no polars. A name it does not define raises `AttributeError`, with the refusal tables' message for theirs. Its verbs are described, one page each, in `python/docs/pl/` |
 | `komira/py.typed` | the PEP 561 marker |
 | `BUCK` | `:komira`, the package's files as the directory its tests import from; `:komira_with_plan_modules`, the same with the generated plan modules at `komira/plan/v1/`, for the tests that encode or run a plan; `:komira_wheel`, the wheel; `:komira_wheel_macos_arm64`, the macOS wheel; `:wheel_install_test` and `:wheel_install_test_macos_arm64`, each installed into an empty environment; and the `refuses_*` and `beside_*` targets |
 | `install_test.bzl` | the rules of the wheel's files and of the install test, `wheel_install_build` (the same run, keeping the directory the script writes: the API reference), and `python_versions`, the supported Pythons as JSON for the workflows |
@@ -534,19 +534,20 @@ How the loader behaves:
     its symbols) loads on komira's libraries.
 - **The version check.** `komira_abi_version()` is read before any other
   symbol is looked up.
-  - A major version other than 1 is refused with `LibraryLoadError`.
+  - A major version other than 2 is refused with `LibraryLoadError`.
   - Any minor version is accepted.
-  - A call added in a minor up to the library's own is required, and its
-    absence is refused by name.
-  - A call added in a later minor may be missing. It raises `KomiraError` only
-    when it is used.
+  - Every call of ABI 2.0 is required of a library of major 2, and its
+    absence is refused by name; so is a call a later minor adds, when the
+    library's minor includes it.
+  - A call a later minor adds than the library's own may be missing. It raises
+    `KomiraError` only when it is used.
 - **Call errors.** A failed call raises `KomiraError` with its status. The
   message is the context's last error, read with the two-call protocol: the
   first call learns the length, and the second passes a buffer of exactly that
-  length. From ABI 1.7 the error also carries `komira_last_error_code` and
+  length. The error also carries `komira_last_error_code` and
   `komira_last_error_step`, and `_errors.error_class` picks the class of an
-  engine refusal (-3) from them: by code, then the call's own default (`CredentialsError` for the credential calls, which a library
-  older than 1.7 answers only with `CREDENTIALS_INVALID`). The package never
+  engine refusal (-3) from them: by code, then the call's own default (`CredentialsError` for the credential calls, which the library
+  answers only with `CREDENTIALS_INVALID`). The package never
   parses the message to choose the class.
 - **Private calls.** `parquet_schema`, `parquet_source`, `csv_binding`, `json_binding`,
   `arrow_binding`, `plan_render`, `plan_stream`, `credential_add`, `credential_set` and
@@ -574,7 +575,7 @@ A test is declared in one of two ways (`tests/BUCK`):
   - `plan/`: the plan side with no library, under the generated plan
     modules and protobuf 7.36.2 on each Python, and 5.29.1 too on CPython 3.13
     (`<name>_test_protobuf_lower_edge`).
-  - `run/`: on the real `libkomira` (and the ABI 1.7 stand-in), on each
+  - `run/`: on the real `libkomira`, on each
     Python, with the plan modules, protobuf 7.36.2 and pyarrow.
   - `duckdb/`: on the real `libkomira` against DuckDB, CPython 3.13 only.
   - `pl/`: `komira.pl` with no library, on each Python, with the plan

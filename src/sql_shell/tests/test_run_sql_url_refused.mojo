@@ -10,7 +10,7 @@
 # by exact equality, the URL spelled as written):
 #   * test_a_store_url_read_as_parquet_is_refused: `FROM 's3://..parquet'`,
 #     `read_parquet` of an object and of a glob URL, and an upper-case scheme
-#     name the add_sql_binding spelling and keep the URL as written.
+#     name the bind_source spelling and keep the URL as written.
 #   * test_a_store_url_read_as_csv_is_refused: read_csv, read_csv_auto and
 #     `FROM '..csv'` say CSV objects are not read from an object store yet.
 #   * test_a_store_url_read_as_json_is_refused: read_json, read_json_auto,
@@ -42,7 +42,7 @@ from runtime_paths import test_tmpdir
 comptime _HEAD: String = "STORAGE_URL_REFUSED: '"
 comptime _MID: String = "' is a URL, and a local file path is read here; "
 comptime _BINDING: String = (
-    "bind the objects to a name with add_sql_binding and a files source of"
+    "bind the objects to a name with bind_source and a files source of"
     " this URL (komira.files in Python), then query the name"
 )
 

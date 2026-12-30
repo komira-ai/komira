@@ -19,8 +19,8 @@ class KomiraError(Exception):
     `code` is the named code of the refusal (`BIND_SOURCE_UNSUPPORTED`,
     `LOWERING_WINDOW_UNSERVED`, ...) and `step` the step of the plan that
     refused: one of "parse", "bind", "optimize", "lower" or "execute". Each
-    is `None` when the library gave none: the refusal has none, the library is
-    older than ABI 1.7, or no library call failed. `code` is never the empty
+    is `None` when the library gave none: the refusal has none, or no library
+    call failed. `code` is never the empty
     string. A refusal whose code no subclass below names is a `KomiraError`,
     at whichever step it came.
     """

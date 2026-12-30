@@ -1,7 +1,7 @@
-// A stand-in libkomira of ABI 1.12 for komira's test_run_handle, which opens
+// A stand-in libkomira of ABI 2.0 for komira's test_run_handle, which opens
 // it with komira._lib.open_library and runs plans on it with run_plan and
 // run_plan_reporting, as komira runs them on libkomira. It has every call
-// komira checks for at 1.12; the ones the test does not reach refuse (-3).
+// komira checks for; the ones the test does not reach refuse (-3).
 //
 // komira_ctx_new_with_options answers the worker count as the context word,
 // so a test picks how komira_plan_stream_run answers by the workers it asks
@@ -44,7 +44,7 @@ typedef struct {
 static const char *const CANCELLED = "QUERY_CANCELLED: execute: the stand-in's run was cancelled";
 static const char *const REFUSED = "lower: stand-in refusal";
 
-EXPORT int32_t komira_abi_version(void) { return 1012; }
+EXPORT int32_t komira_abi_version(void) { return 2000; }
 
 EXPORT void *komira_ctx_new(void) { return NULL; }
 
@@ -78,13 +78,28 @@ EXPORT int32_t komira_last_error_step(void *ctx) {
   return mode == 2 ? 5 : mode == 3 ? 4 : 0;
 }
 
-EXPORT int32_t komira_add_sql_binding(void *ctx, const char *name, const uint8_t *src, uint64_t len, int32_t scope) {
+EXPORT int32_t komira_credential_add(void *ctx, int32_t kind, const char *name, int32_t *out_id) {
+  (void)ctx, (void)kind, (void)name, (void)out_id;
+  return -3;
+}
+
+EXPORT int32_t komira_credential_set(void *ctx, int32_t id, int32_t field, const uint8_t *value, uint64_t len) {
+  (void)ctx, (void)id, (void)field, (void)value, (void)len;
+  return -3;
+}
+
+EXPORT int32_t komira_credential_seal(void *ctx, int32_t id, int32_t scope) {
+  (void)ctx, (void)id, (void)scope;
+  return -3;
+}
+
+EXPORT int32_t komira_bind_source(void *ctx, const char *name, const uint8_t *src, uint64_t len, int32_t scope) {
   (void)ctx, (void)name, (void)src, (void)len, (void)scope;
   return -3;
 }
 
-EXPORT int32_t komira_sql_stream(void *ctx, const char *sql, void *out) {
-  (void)ctx, (void)sql, (void)out;
+EXPORT int32_t komira_bound_source(void *ctx, const char *name, uint8_t *buf, uint64_t cap, uint64_t *n) {
+  (void)ctx, (void)name, (void)buf, (void)cap, (void)n;
   return -3;
 }
 

@@ -243,8 +243,8 @@ def _old(mut ctx: SqlEngine, query: String, ordered: Bool, want: String, rule: A
     if old.refusal:
         ref r = old.refusal.value()
         var reason = r.reason
-        if r.position:
-            reason += " at " + String(r.position.value())
+        if ctx.parse_position:
+            reason += " at " + String(ctx.parse_position.value())
         return _Outcome.refusal(r.step + ": " + reason)
     try:
         var canonical = String("")

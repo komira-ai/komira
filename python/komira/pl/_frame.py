@@ -5,8 +5,7 @@ on, the sources its scans read, and whether its rows are ordered. A verb
 returns a new frame with a larger plan and runs nothing; `collect()` encodes
 the plan as a `komira.plan.v1.WirePlanEnvelope` (komira._plan) and runs it on
 the frame's session through the plan entry, `komira_plan_stream_run` under a
-run handle (`komira_plan_stream` on a library older than ABI 1.12), which
-answers a `Result`. No SQL text is made anywhere on this path.
+run handle, which answers a `Result`. No SQL text is made anywhere on this path.
 
 A reader reads its file's schema when it is called, through libkomira (the
 schema of a Parquet file or the source of the Parquet files a glob or a
@@ -745,7 +744,7 @@ class LazyFrame:
 
         Ctrl-C while the plan runs cancels it, and `progress`, when given, is
         called as `progress(done, total)` with the plan segments, as
-        `DataFrame.materialize` does (libkomira ABI 1.12)."""
+        `DataFrame.materialize` does."""
         return self._session._plan_stream(self._encode(), progress)
 
     def explain(self) -> str:
@@ -1002,9 +1001,7 @@ def scan_parquet(
     reads the Hive columns of a source's files as it binds them, so a source
     takes `hive_partitioning=None` only (anything else raises
     `UnsupportedOperation`). A source the library refuses raises its named
-    error, as `komira.read_parquet`'s do. A library older than ABI 1.15
-    raises `KomiraError` naming `komira_bound_source`, before anything is
-    sealed. A string URL is refused (`STORAGE_URL_REFUSED`): pass
+    error, as `komira.read_parquet`'s do. A string URL is refused (`STORAGE_URL_REFUSED`): pass
     `komira.files(url, ...)`."""
     s = _session_of(session)
     if isinstance(source, _FileSource):

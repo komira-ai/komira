@@ -1,9 +1,9 @@
 # plan_result under a caller's RunControl: the cancel and progress behind
-# komira_plan_stream_run, on values. The plan door's twin of test_sql_cancel.
+# komira_plan_stream_run, on values.
 #
-# Each plan is bound from SQL on one session (`plan_from_sql`, which runs no
-# session's SQL door), serialized as a `WirePlanEnvelope` and run by
-# `plan_result` on a second, fresh session that has no table registered.
+# Each plan is built by hand (a scan of a three-row Parquet file, a filter and
+# a sort), serialized as a `WirePlanEnvelope` and run by `plan_result` on a
+# fresh session that has bound nothing.
 #
 # What each test proves:
 #   * test_a_fresh_control_answers_and_counts_every_segment: a plan under a
@@ -32,17 +32,21 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
-from arrow.schema import Field, RecordBatchBuilder, SchemaBuilder
+from arrow.schema import Field, RecordBatchBuilder, Schema, SchemaBuilder
 from arrow.write_target import WCOMP_SNAPPY, WFMT_PARQUET, WriteTarget
 from parquet_writer.record_batch_writer import (
     write_record_batch_to_parquet_bytes,
 )
+from plan_expr.expr import BIN_GE, Expr
+from plan_expr.scalar_value import ScalarValue
+from plan_ir.logical_plan import LogicalPlan
 from plan_wire import plan_to_bytes, plan_to_bytes_with_write_target
 from runtime_paths import test_tmpdir
+from scan_source.parquet_source import ParquetSource
+from scan_source.source_variant import SourceVariant
 from sdk_exec.arrow_result import ArrowResult
 from sdk_exec.engine_write import STORAGE_URL_REFUSED
 from sdk_exec.run_control import RunControl
-from sql.sql_frontend import plan_from_sql
 
 from so import (
     KOMIRA_STEP_BIND,
@@ -53,14 +57,12 @@ from so import (
     Session,
     is_cancelled_error,
     plan_result,
-    register_parquet,
 )
 
 comptime _CANCELLED = (
     "QUERY_CANCELLED: execute: pipeline_exec: the query was cancelled: the"
     " caller cancelled the run"
 )
-comptime _QUERY = "select k from three where k >= 2 order by k"
 
 
 def _three_row_parquet(path: String) raises -> String:
@@ -79,19 +81,31 @@ def _three_row_parquet(path: String) raises -> String:
     return path
 
 
-def _authoring(name: String) raises -> Session:
-    """A session with the three-row file at `name` registered as `three`."""
-    var s = Session()
-    register_parquet(
-        s, String("three"), _three_row_parquet(test_tmpdir() + "/" + name)
+def _k_schema() raises -> Schema:
+    """The one INT64 column `k`."""
+    var sb = SchemaBuilder()
+    sb.add_field(Field(String("k"), ArrowType.INT64, False))
+    return sb.build()
+
+
+def _plan(name: String) raises -> LogicalPlan:
+    """The plan of `select k from <the three-row file `name`> where k >= 2
+    order by k`: a scan, a filter and a sort."""
+    var path = _three_row_parquet(test_tmpdir() + "/" + name)
+    var scan = LogicalPlan.scan_from_source(
+        SourceVariant(ParquetSource(path, _k_schema())), _k_schema()
     )
-    return s^
-
-
-def _plan_bytes(mut s: Session) raises -> List[UInt8]:
-    """The `WirePlanEnvelope` of `_QUERY` bound against `s`'s catalog."""
-    var plan = plan_from_sql(String(_QUERY), s.engine.catalog, s.engine.footers)
-    return plan_to_bytes(plan)
+    var filtered = LogicalPlan.filter(
+        Expr.binary(
+            BIN_GE, Expr.col_ref("k"), Expr.literal(ScalarValue.from_int(2))
+        ),
+        scan^,
+    )
+    var keys = List[String]()
+    keys.append(String("k"))
+    var descending = List[Bool]()
+    descending.append(False)
+    return LogicalPlan.sort(keys^, descending^, filtered^)
 
 
 def _k(result: ArrowResult) raises -> List[Int64]:
@@ -124,8 +138,7 @@ def _message_of(
 
 
 def test_a_fresh_control_answers_and_counts_every_segment() raises:
-    var authoring = _authoring("plan_cancel_fresh.parquet")
-    var bytes = _plan_bytes(authoring)
+    var bytes = plan_to_bytes(_plan("plan_cancel_fresh.parquet"))
     var s = Session()
     var control = RunControl()
     var by_control = plan_result(s, bytes.copy(), control)
@@ -138,8 +151,7 @@ def test_a_fresh_control_answers_and_counts_every_segment() raises:
 
 
 def test_a_cancelled_control_raises_the_named_error() raises:
-    var authoring = _authoring("plan_cancel_cancelled.parquet")
-    var bytes = _plan_bytes(authoring)
+    var bytes = plan_to_bytes(_plan("plan_cancel_cancelled.parquet"))
     var s = Session()
     var control = RunControl()
     control.cancel()
@@ -173,8 +185,7 @@ def test_a_decode_refusal_keeps_its_own_text() raises:
 
 def test_a_lower_refusal_keeps_its_own_text() raises:
     var name = String("plan_cancel_gone.parquet")
-    var authoring = _authoring(name)
-    var bytes = _plan_bytes(authoring)
+    var bytes = plan_to_bytes(_plan(name))
     remove(test_tmpdir() + "/" + name)
     var s = Session()
     var control = RunControl()
@@ -187,35 +198,34 @@ def test_a_lower_refusal_keeps_its_own_text() raises:
     assert_equal(control.snapshot().total, 0)
 
 
-def _write_bytes(mut s: Session, path: String) raises -> List[UInt8]:
-    """The envelope of `_QUERY` bound against `s`'s catalog, written to the
+def _write_bytes(name: String, path: String) raises -> List[UInt8]:
+    """The envelope of the plan over the three-row file `name`, written to the
     Parquet file `path`."""
-    var plan = plan_from_sql(String(_QUERY), s.engine.catalog, s.engine.footers)
     return plan_to_bytes_with_write_target(
-        plan, WriteTarget(path, WFMT_PARQUET, WCOMP_SNAPPY)
+        _plan(name), WriteTarget(path, WFMT_PARQUET, WCOMP_SNAPPY)
     )
 
 
 def test_a_cancelled_write_writes_no_file() raises:
-    var authoring = _authoring("plan_cancel_write_src.parquet")
+    var source = String("plan_cancel_write_src.parquet")
     var dest = test_tmpdir() + "/plan_cancel_write_out.parquet"
     var s = Session()
     var cancelled = RunControl()
     cancelled.cancel()
-    var message = _message_of(s, _write_bytes(authoring, dest), cancelled)
+    var message = _message_of(s, _write_bytes(source, dest), cancelled)
     assert_equal(message, String(_CANCELLED))
     assert_equal(s.last_error_step(), KOMIRA_STEP_EXECUTE)
     assert_false(exists(dest), "a cancelled write created its file")
 
     var url = _message_of(
-        s, _write_bytes(authoring, String("s3://bucket/o.parquet")), cancelled
+        s, _write_bytes(source, String("s3://bucket/o.parquet")), cancelled
     )
     assert_true(url.startswith("bind: " + String(STORAGE_URL_REFUSED)), url)
     assert_false(is_cancelled_error(url))
     assert_equal(s.last_error_step(), KOMIRA_STEP_BIND)
 
     var control = RunControl()
-    var written = plan_result(s, _write_bytes(authoring, dest), control)
+    var written = plan_result(s, _write_bytes(source, dest), control)
     assert_equal(written.schema.field_name(0), String("Count"))
     var count = _k(written)
     assert_equal(len(count), 1)

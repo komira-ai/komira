@@ -2,19 +2,13 @@
 # engine_plan -- run_plan: a logical plan to record batches, or a named refusal
 # =============================================================================
 #
-# The route both doors share from the optimizer down. `run_plan` takes a
-# logical plan that is already built (decoded from an authored
-# `WirePlanEnvelope` by `plan_wire.plan_from_bytes`, or built in Mojo) and, in
-# order: optimizes it, then holds each subtree the optimized plan repeats once
-# (`optimize_for_run`); lowers it with inputs from the context's footers
-# (`lower_for_context`); runs it (`run_lowered_plan_with`). `run_sql` parses
-# and binds its text and then runs the same steps (`run_plan_batch`), so a SQL
-# query and a plan of the same query take one route to their answer.
+# `run_plan` takes a logical plan that is already built (decoded from an
+# authored `WirePlanEnvelope` by `plan_wire.plan_from_bytes`, or built in Mojo)
+# and, in order: optimizes it, then holds each subtree the optimized plan
+# repeats once (`optimize_for_run`); lowers it with inputs from the context's
+# footers (`lower_for_context`); runs it (`run_lowered_plan_with`).
 #
-# Nothing here reads SQL text: this module imports no part of the SQL front
-# end (`sql.sql_token`, `sql.sql_parser`, `sql.sql_binder`, `sql.sql_frontend`);
-# it imports `sql.sql_position`, which imports nothing, for the place a refusal
-# of `run_sql`'s parse step names.
+# Nothing here reads SQL text: this module imports no part of the SQL library.
 # A plan needs no registered table: a scan leaf carries its own source (its
 # paths, schema and orientation), and a Parquet scan of a file no table
 # names reads that file's footer for its lowering facts
@@ -30,8 +24,7 @@
 # `run_plan_batch` raise, and their callers turn the raise into an outcome.
 # `run_plan_with` and `run_plan_write` each have a form that takes a
 # `RunControl`, whose cancel stops the run at step `execute` and whose progress
-# counts its segments, as `run_sql`'s form does; without one nothing cancels
-# the run.
+# counts its segments; without one nothing cancels the run.
 #
 # `run_plan_write` is the same route for a plan that has a destination (a
 # `WriteTarget`, the envelope's `write_target`): it checks the destination and
@@ -45,8 +38,7 @@
 # messages word for word.
 #
 # `SqlOutcome`, `SqlRefusal`, the four step names and `optimize_for_run` are
-# defined here and imported by `engine_sql`, so callers of either module find
-# them under the names they always had.
+# defined here.
 
 from arrow.schema import RecordBatch
 from arrow.write_target import WriteTarget
@@ -71,7 +63,6 @@ from phase_timers.phase_timers import PH_LOWER, PH_OPTIMIZE, pt_now, pt_record
 from pipeline_exec.source_parquet import LocalOnlyScanFs
 from plan_ir.logical_plan import LogicalPlan
 from scan_source.scan_registry import ScanRegistry
-from sql.sql_position import SqlPosition
 from udf_host.runtime import UdfBinding
 
 from .engine_context import EngineContext
@@ -86,8 +77,7 @@ from .engine_write_partitioned import (
 from .run_control import RunControl
 
 comptime STEP_BIND = "bind"
-"""The step at which `run_plan_write` checks the destination; `engine_sql`
-binds its statement at the same step."""
+"""The step at which `run_plan_write` checks the destination."""
 comptime STEP_OPTIMIZE = "optimize"
 comptime STEP_LOWER = "lower"
 comptime STEP_EXECUTE = "execute"
@@ -104,29 +94,14 @@ struct SqlRefusal(Copyable, Movable):
     """One of the `STEP_*` names."""
     var reason: String
     """The step's own message, unchanged."""
-    var position: Optional[SqlPosition]
-    """Where the SQL text stopped parsing: set by `run_sql` for a refusal of
-    step `parse`, `None` for every other step and for every refusal of
-    `run_plan`."""
 
     def __init__(out self, var step: String, var reason: String):
         self.step = step^
         self.reason = reason^
-        self.position = None
-
-    def __init__(
-        out self,
-        var step: String,
-        var reason: String,
-        var position: Optional[SqlPosition],
-    ):
-        self.step = step^
-        self.reason = reason^
-        self.position = position^
 
 
 struct SqlOutcome(Movable):
-    """What `run_sql` and `run_plan` return: the result batches, or the
+    """What the `run_plan` family returns: the result batches, or the
     refusal."""
 
     var batches: List[RecordBatch]
@@ -139,15 +114,6 @@ struct SqlOutcome(Movable):
     def __init__(out self, var step: String, var reason: String):
         self.batches = List[RecordBatch]()
         self.refusal = Optional(SqlRefusal(step^, reason^))
-
-    def __init__(
-        out self,
-        var step: String,
-        var reason: String,
-        var position: Optional[SqlPosition],
-    ):
-        self.batches = List[RecordBatch]()
-        self.refusal = Optional(SqlRefusal(step^, reason^, position^))
 
     def ok(self) -> Bool:
         return not self.refusal

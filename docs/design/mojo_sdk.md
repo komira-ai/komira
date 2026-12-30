@@ -420,9 +420,10 @@ in Mojo:
   Parquet. The frame's readers (`scan_csv`, `scan_ndjson`) go through the plan entry instead.
 - **A spill directory.** A context takes only a worker count and a memory budget
   (`src/so/README.md`, "Not done").
-- **Cancel and progress for a plan run.** Only `komira_sql_stream_run` takes a run handle; there is
-  no `komira_plan_stream_run`. A frame's `collect` runs through `komira_plan_stream`, so slice 4's
-  cancel and progress need that call in the C interface first.
+- **Cancel and progress for a plan run.** As written, only `komira_sql_stream_run` took a run handle
+  and there was no `komira_plan_stream_run`. `komira_plan_stream_run` is in the C interface now (and
+  `komira_sql_stream_run` is gone, removed in ABI 2.0); a frame's `collect` runs through `komira_plan_stream`
+  until slice 4 takes the run handle.
 - **A way to report which Mojo runtime the library was built with.** Python compares the runtime
   libraries' build ids itself (`python/komira/_runtime.py`). A call returning the build's Mojo
   version would let every binding check it the same way (§2).
@@ -579,7 +580,7 @@ Notes on them:
   order, because its check still holds every release member to it (§5, "Names").
 - **Why the plan entry, not `komira_register_parquet`.** The frame reads its source through
   `komira_parquet_source` and the plan, encoded as protobuf, although `komira_register_parquet`
-  (1.1) takes a bare path. Sources are values in every SDK (credentials_and_writes.md, decision
+  (1.1, removed in ABI 2.0) took a bare path. Sources are values in every SDK (credentials_and_writes.md, decision
   12), and the same `files` value later carries a credential for a remote file, which
   `komira_register_parquet` cannot. The encoding libraries are published already.
 
@@ -765,8 +766,9 @@ The executor alone is smaller, computed the same way:
   `lowering`;
 - `lowering`'s is 21.
 
-The entry point the builder uses needs `EngineContext`, though. That holds the SQL catalog (`sql`)
-and the footer cache (`parquet_footers`, whose closure has `sql` and `lowering`). A narrower package
+The entry point the builder uses needs `EngineContext`, though. That held the SQL catalog (`sql`)
+and holds the footer cache (`parquet_footers`, whose closure had `sql` and `lowering`); ABI 2.0 removed the
+catalog from `EngineContext`, and the closure measured here is the one before that. A narrower package
 would need an execution context outside `sdk_exec`. That is a later refactor, not this design.
 
 ### How the plan builder is tested
@@ -829,15 +831,17 @@ Three facts about the graph:
 
   The order below follows BUCK, so it never publishes a library before something it builds with.
   Some libraries could go a wave earlier by their imports alone.
-- **Iceberg brings in the whole HTTP stack.** One module of `sdk_exec`, `engine_iceberg.mojo`
-  (`register_iceberg_table`), imports `iceberg_catalog`. That alone brings in `http_client`,
+- **Iceberg brings in the whole HTTP stack.** (ABI 2.0 removed `engine_iceberg.mojo` and its
+  `register_iceberg_table` from `sdk_exec`; `sql_run` in the SQL shell has its own, so what follows
+  is the closure as it was measured.) One module of `sdk_exec`, `engine_iceberg.mojo`
+  (`register_iceberg_table`), imported `iceberg_catalog`. That alone brings in `http_client`,
   `http_core` (with s2n-tls), `net` and `iceberg`. No other module of `sdk_exec` imports any of
   them. SQL's `iceberg_scan('<path>')` does not need them: `engine_lower.mojo` imports
   `iceberg_scan`, which stays.
 
 #### The recommended closure: without `engine_iceberg`
 
-**PROPOSED**: slice 6 moves `engine_iceberg.mojo` into a library of its own, `sdk_exec_iceberg`.
+**PROPOSED**, and overtaken by ABI 2.0, which removed `engine_iceberg.mojo` from `sdk_exec` and so leaves slice 6 nothing to move: slice 6 moves `engine_iceberg.mojo` into a library of its own, `sdk_exec_iceberg`.
 - No `.mojo` file outside `sdk_exec` imports it. `src/so/BUCK` lists `iceberg_catalog` and
   `iceberg_scan` among its deps, but no source under `src/so` names `engine_iceberg` or
   `register_iceberg_table`.

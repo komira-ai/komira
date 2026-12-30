@@ -1,5 +1,4 @@
-"""A frame's terminal under a run handle on the real libkomira (ABI 1.12 or
-later), made through `DataFrame.materialize` and
+"""A frame's terminal under a run handle on the real libkomira, made through `DataFrame.materialize` and
 the polars-shaped `LazyFrame.collect` over a Parquet file written here (3000
 rows, five labels of 600 rows each):
 

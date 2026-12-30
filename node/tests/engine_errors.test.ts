@@ -1,4 +1,4 @@
-// The error table on a stand-in libkomira of ABI 1.9 (node/BUCK,
+// The error table on a stand-in libkomira of ABI 2.0 (node/BUCK,
 // :fake_scripted), whose komira_parquet_schema answers a path whose last
 // component is `refuse <status> <step> [<code>]` with that status,
 // KOMIRA_STEP_* number and code, and the last error `stand-in refusal status
@@ -21,7 +21,7 @@ import { Session } from "../src/session.ts";
 import { ADDON_FILE, LINUX_X64, fake } from "./helpers.ts";
 
 setHost(LINUX_X64);
-const native = loadFrom(ADDON_FILE, fake("scripted"), LINUX_X64);
+loadFrom(ADDON_FILE, fake("scripted"), LINUX_X64);
 
 const NONE = 0;
 const PARSE = 1;
@@ -159,12 +159,12 @@ test("only an engine refusal is classified; another status keeps its code and st
 test("a source the library reads after a refusal goes on to the plan door, and the session takes further calls", async () => {
   await using s = new Session();
   await refusal(s, -3, BIND, "SQL_BIND_ERROR");
-  // The stand-in is ABI 1.9: its schema read answers, and the plan door it lacks (1.12) is the next refusal.
+  // The stand-in's schema read answers, and its plan door refuses every plan: that is the next refusal.
   const e = await scanParquet("/t.parquet", { session: s }).collect().catch((err: unknown) => err);
   assert.ok(e instanceof KomiraError);
   assert.deepEqual(
     [e.constructor, e.message, e.status, e.code, e.step],
-    [KomiraError, `komira_plan_stream_run needs libkomira ABI version 1.12; the library at ${native.library} is 1.9`, null, null, null],
+    [KomiraError, "stand-in: komira_plan_stream_run refuses every plan", -3, null, null],
   );
   const again = await refusal(s, -3, PARSE, "SQL_SYNTAX_ERROR");
   assert.deepEqual([again.constructor, again.code, again.step], [KomiraError, "SQL_SYNTAX_ERROR", "parse"]);

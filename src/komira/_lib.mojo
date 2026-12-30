@@ -18,9 +18,10 @@
 # - C strings (a Parquet, CSV or JSON path): `c_string` copies the Mojo String
 #   into a List[UInt8] with a NUL after it; the caller keeps the list alive
 #   across the one call, and drops it after. The library copies what it keeps.
-# - WirePlanEnvelope bytes: a List[UInt8] the caller owns,
-#   borrowed for the one komira_plan_stream call,
-#   dropped after; the library copies or decodes them before it returns.
+# - WirePlanEnvelope bytes: a List[UInt8] the caller owns, borrowed for the
+#   one komira_plan_stream_run call (`_Running` keeps it until the call has
+#   returned), dropped after; the library copies or decodes them before it
+#   returns.
 # - WireParquetSource and WireScanBinding bytes (the two-call protocol of
 #   komira_parquet_source, komira_csv_binding and komira_json_binding):
 #   `_source_bytes` asks for the length into a List[UInt64] it owns, with an
@@ -41,7 +42,7 @@
 #   for its scratch structs) and writes a released stream into it. The library
 #   fills it only on KOMIRA_OK; arrow_ipc's drain_record_batch_stream_table then
 #   copies every buffer into a Table and calls the stream's release once, on
-#   every path. `_read_stream`, which `run_plan` calls, frees the
+#   every path. `_read_stream`, which `_Running.close` calls, frees the
 #   slot on every path.
 # - getcwd's buffer: a List[UInt8] this frame owns, borrowed for the one call.
 # - A run handle (`void *` from komira_run_new, never NULL): carried as an Int
@@ -62,24 +63,14 @@ The library is opened by name, `libkomira.so` on Linux and `libkomira.dylib`
 on macOS, from the loader's search path; the native libraries it needs on
 Linux are found through its own run path. Before it is opened, on Linux x86_64,
 the CPU is checked against x86-64-v3, the level the library is built for. After
-it is opened, its ABI version must be 1.11 or a later 1.x (`komira_parquet_source`
-is 1.11; `komira_csv_binding` and `komira_json_binding` are 1.1), and every call
-this package makes must be there.
+it is opened, its ABI version must be 2.0 or a later 2.x, and every call this
+package makes must be there (`calls`).
 
-A frame over a `files` source also needs komira_credential_add, _set and _seal
-(1.2), komira_bind_source (1.14) and komira_bound_source (1.15): a library of
-ABI 1.15 or later must have them (`files_calls`); an older one opens as before
-and refuses such a frame, before anything is sealed (`check_files_abi`).
-
-On a library of ABI 1.12 or later, a plan runs under a run handle
-(`_Running`): komira_plan_stream_run on a helper thread, while the calling
-thread waits for it, reads the handle's progress for a `Progress`
-(`run_plan_reporting`), and cancels the handle when the callback raises or
-when a SIGINT (Ctrl-C) came, then raises that. Only the loop that calls the
-callback is generic over it; the rest is compiled once. komira_run_new, komira_run_free, komira_run_cancel,
-komira_run_progress and komira_plan_stream_run must be there in such a
-library (`run_calls`). On a 1.11 library a plan runs with komira_plan_stream,
-which cannot be interrupted, and a `Progress` is refused.
+A plan runs under a run handle (`_Running`): komira_plan_stream_run on a helper
+thread, while the calling thread waits for it, reads the handle's progress for a
+`Progress` (`run_plan_reporting`), and cancels the handle when the callback
+raises or when a SIGINT (Ctrl-C) came, then raises that. Only the loop that
+calls the callback is generic over it; the rest is compiled once.
 
 After a call returns a status other than KOMIRA_OK, `refusal` reads the three
 last-error calls of the context before any other call on it, and makes the
@@ -115,10 +106,10 @@ comptime SONAME: StaticString = "libkomira.dylib" if CompilationTarget.is_macos(
 comptime CPUINFO: StaticString = "/proc/cpuinfo"
 """Where Linux lists the CPU's features."""
 
-comptime ABI_MAJOR = 1
-comptime ABI_MINOR = 11
-"""The oldest ABI this package can use: 1.11, the version that added
-komira_parquet_source."""
+comptime ABI_MAJOR = 2
+comptime ABI_MINOR = 0
+"""The oldest ABI this package can use: 2.0. A library of a later 2.x is used
+as it is."""
 
 comptime KOMIRA_OK = 0
 comptime KOMIRA_ERR_BUFFER_TOO_SMALL = -4
@@ -146,17 +137,18 @@ def calls() -> List[String]:
         "komira_parquet_source",
         "komira_csv_binding",
         "komira_json_binding",
-        "komira_plan_stream",
+        "komira_credential_add",
+        "komira_credential_set",
+        "komira_credential_seal",
+        "komira_bind_source",
+        "komira_bound_source",
+        "komira_run_new",
+        "komira_run_free",
+        "komira_run_cancel",
+        "komira_run_progress",
+        "komira_plan_stream_run",
     ]
 
-
-comptime PLAN_RUN_MINOR = 12
-"""The ABI minor that added komira_plan_stream_run: a plan runs under a run
-handle on a library of this minor or later."""
-
-comptime FILES_MINOR = 15
-"""The ABI minor that added komira_bound_source, the last call a `files` source
-needs: a frame over one reads on a library of this minor or later."""
 
 comptime KOMIRA_BIND_SESSION: Int32 = 1
 """The scope of a credential and of a bound source: the session's own."""
@@ -171,32 +163,6 @@ too."""
 
 comptime INTERRUPTED: StaticString = "QUERY_CANCELLED: execute: Ctrl-C (SIGINT) cancelled the run"
 """The message of the KomiraError a run stopped by a SIGINT raises."""
-
-
-def run_calls() -> List[String]:
-    """The calls a library of ABI 1.12 or later must have besides `calls()`:
-    the run handle and the plan's run under one."""
-    return [
-        "komira_run_new",
-        "komira_run_free",
-        "komira_run_cancel",
-        "komira_run_progress",
-        "komira_plan_stream_run",
-    ]
-
-
-def files_calls() -> List[String]:
-    """The calls a library of ABI 1.15 or later must have besides `calls()`: the
-    sealing of a credential (1.2), and the binding of a source (1.14) and the
-    answer of its Parquet source (1.15). An older library is opened without
-    them, and refuses a frame over a `files` source when it is run."""
-    return [
-        "komira_credential_add",
-        "komira_credential_set",
-        "komira_credential_seal",
-        "komira_bind_source",
-        "komira_bound_source",
-    ]
 
 
 def x86_64_v3_flags() -> List[String]:
@@ -310,7 +276,7 @@ def check_cpu() raises KomiraError:
 
 def check_abi_version(path: String, version: Int) raises KomiraError:
     """Refuses a library whose `komira_abi_version` (major * 1000 + minor) is
-    not 1.11 or a later 1.x: LIBRARY_VERSION_UNSUPPORTED, naming both
+    not 2.0 or a later 2.x: LIBRARY_VERSION_UNSUPPORTED, naming both
     versions."""
     if version < 0:
         raise KomiraError(
@@ -389,10 +355,6 @@ def open_library(path: String) raises KomiraError -> Library:
     var version = Int(slot[].call["komira_abi_version", Int32]())
     check_abi_version(path, version)
     var names = calls()
-    if version % 1000 >= PLAN_RUN_MINOR:
-        names.extend(run_calls())
-    if version % 1000 >= FILES_MINOR:
-        names.extend(files_calls())
     for i in range(len(names)):
         ref name = names[i]
         if not slot[].check_symbol(name):
@@ -544,34 +506,15 @@ def _stream_box() -> UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]:
     return box
 
 
-def runs_plans(lib: Library) -> Bool:
-    """Whether `lib` runs a plan under a run handle (ABI 1.12 or later)."""
-    return lib.version % 1000 >= PLAN_RUN_MINOR
-
-
 def run_plan(lib: Library, ctx: Int, plan: List[UInt8]) raises KomiraError -> Table:
     """Runs the WirePlanEnvelope bytes `plan` in `ctx` and reads its answer
     into a Table, every buffer copied and the stream released: under a run
-    handle on a library of ABI 1.12 or later (`_Running`, so a Ctrl-C cancels
-    it), with komira_plan_stream on an older one."""
-    if runs_plans(lib):
-        var running = _Running(lib, ctx, plan)
-        while not running.step(lib):
-            pass
-        running.finish(lib)
-        return running.close(lib, ctx)
-    # The library refuses a NULL plan even when it is empty, and an empty list
-    # may hold no buffer: one byte is kept past the end of the bytes.
-    var bytes = plan.copy()
-    bytes.append(0)
-    var box = _stream_box()
-    # SAFETY: `bytes` is a list this frame owns, borrowed for the call (the
-    # library decodes it before it returns and keeps no pointer); its length is
-    # read after the call so it lives past it. The box is ours; the library
-    # writes it only on KOMIRA_OK.
-    var rc = Int(lib.handle[].call["komira_plan_stream", Int32](ctx, bytes.unsafe_ptr(), UInt64(len(plan)), box))
-    _ = len(bytes)
-    return _read_stream(lib, ctx, "komira_plan_stream", rc, box)
+    handle (`_Running`, so a Ctrl-C cancels it)."""
+    var running = _Running(lib, ctx, plan)
+    while not running.step(lib):
+        pass
+    running.finish(lib)
+    return running.close(lib, ctx)
 
 
 def run_plan_reporting[
@@ -581,19 +524,10 @@ def run_plan_reporting[
     run that differs from the one before (the first compared is (0, 0)), on
     this thread, and once the run answered, its last reading if that was not
     yet given. A KomiraError `progress` raises cancels the run and is raised
-    once the call returned. A library older than ABI 1.12 has no run handle to
-    read it from: LIBRARY_VERSION_UNSUPPORTED, before the plan is given to it.
+    once the call returned.
 
     The loop is the only part of a run that depends on `P`: what it does with
     the job, the handle and SIGINT is `_Running`'s, compiled once."""
-    if not runs_plans(lib):
-        raise KomiraError(
-            Stage.SETUP,
-            String("komira_plan_stream_run needs libkomira ABI version ") + String(ABI_MAJOR) + "."
-            + String(PLAN_RUN_MINOR) + "; the library at " + lib.path + " is " + String(lib.version // 1000) + "."
-            + String(lib.version % 1000),
-            code=String(LIBRARY_VERSION_UNSUPPORTED),
-        )
     var running = _Running(lib, ctx, plan)
     while not running.step(lib):
         if running.changed:
@@ -862,20 +796,6 @@ def json_binding(lib: Library, ctx: Int, path: String) raises KomiraError -> Lis
     every column typed as the library infers it (komira_json_binding), read as
     `_source_bytes` reads them."""
     return _source_bytes(lib, ctx, JSON_BINDING, "komira_json_binding", path, 0, False)
-
-
-def check_files_abi(lib: Library) raises KomiraError:
-    """Refuses a library older than ABI 1.15 before a `files` source is read
-    through it, so that nothing is sealed or bound first: LIBRARY_VERSION_UNSUPPORTED
-    naming komira_bound_source and both versions."""
-    var minor = lib.version % 1000
-    if minor < FILES_MINOR:
-        raise KomiraError(
-            Stage.SETUP,
-            String("reading a files source needs komira_bound_source, which is ABI 1.") + String(FILES_MINOR)
-            + "; libkomira at " + lib.path + " has ABI version " + String(lib.version // 1000) + "." + String(minor),
-            code=String(LIBRARY_VERSION_UNSUPPORTED),
-        )
 
 
 def credential_add(lib: Library, ctx: Int, kind: Int, name: String) raises KomiraError -> Int:

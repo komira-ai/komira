@@ -1,6 +1,6 @@
 # The corpus cases komira refuses by name, each with its refusal word for
-# word: <corpus>/<case> TAB the message komira_sql_stream's last error holds
-# (`<step>: <reason>`), the text a session's sql call rejects with. A case's
+# word: <corpus>/<case> TAB the refusal the SQL shell prints for it
+# (`<step>: <reason>`). A case's
 # query is its lines but the comment lines, trimmed and joined with a space,
 # so a parse refusal's position reads line 1. Every runner of the corpus reads
 # this list (README.md, "Runners"): a case listed here that komira answers, or

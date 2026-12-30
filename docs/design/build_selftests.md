@@ -185,7 +185,12 @@ rules. Graph checks are BXL scripts that the gate runs, following the test_weld 
     configured closure. `libkomira_no_cycle` (no row): no target libkomira is built from depends on
     libkomira. Its facts are the unconfigured closure, so an edge in a branch another platform takes counts;
     buck2 refuses a cycle of the configuration it builds by itself. `graph/libkomira_loads.zig` says what
-    is refused; the fixtures of both are `tests//negative/libkomira_loads`, run by the scenario
+    is refused. `libkomira_forbidden_dep` (declared as `libkomira_no_sql`, no row): the build closure of
+    libkomira's three libraries, `//src/so:so` and `//src/sdk_exec:sdk_exec` holds neither `//src/sql`
+    nor `//src/sql_parquet_catalog`. Its facts are the configured closure of those targets with each
+    edge's attribute (`deps`, `test_deps` or neither); the checker follows every edge but a `test_deps`
+    one, so a test that authors plans from SQL text may still name the package, and a finding prints the
+    way from the library to the package. The fixtures of all three are `tests//negative/libkomira_loads`, run by the scenario
     `graph_check_refusals_libkomira`. The scenario `libkomira_release_tests` runs what a release of
     libkomira runs over the same kind of target: the list of `release/libkomira_tests.bxl`, then the tests.
   - `readme_coverage` (no row): `release/README_COVERAGE.md` is the text the graph and the READMEs make.

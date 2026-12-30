@@ -1,15 +1,15 @@
-// A stand-in for libkomira for the tests of a session used from several
-// threads (test_threads.py, built for ABI 1.11) and of a frame's terminal
-// cancelled or interrupted (test_frame_cancel.py, test_frame_interrupt.py).
-// Without the defines below it reports ABI 1.3. Each context is its own, and
-// every call on one is written to a journal, when it enters and when it leaves, with the
-// context's number. A call can be held at a gate until the test opens it, so
-// the tests see which calls run while another is held, with no clock.
+// A stand-in for libkomira (ABI 2.0, every call the Python loader binds) for
+// the tests of a session used from several threads (test_threads.py) and of a
+// frame's terminal cancelled (test_frame_cancel.py). Each context is its own,
+// and every call on one is written to a journal, when it enters and when it
+// leaves, with the context's number. A call can be held at a gate until the
+// test opens it, so the tests see which calls run while another is held, with
+// no clock.
 //
-// The calls take a command: the table name of komira_register_parquet, the
-// credential name of komira_credential_add, the SQL text of
-// komira_sql_stream, and, for komira_plan_stream of ABI 1.8 (built below), the
-// text between the first two `@@` in the plan's bytes.
+// The calls take a command: the credential name of komira_credential_add, and
+// for komira_plan_stream and komira_plan_stream_run the text between the first
+// two `@@` in the plan's bytes (`ok` when there is none; a frame's scan path
+// carries it):
 //   gate:<k>           enter gate k (0 <= k < 64), wait until it is opened,
 //                      then succeed
 //   fail:<text>        fail with status -3 and last error <text>
@@ -17,22 +17,14 @@
 //                      komira_last_error on the context enters gate k first
 //   signal             raise SIGUSR1 in the calling thread, then succeed
 //   anything else      succeed
-// komira_credential_set and komira_credential_seal always succeed. The four
-// output calls of ABI 1.1 (schema, bindings, plan render), which the loader
-// requires of a 1.3 library and these tests never make, answer nothing.
-// komira_sql_stream answers, on success, a stream of the schema
-// `n: int64` and no batch.
+// komira_credential_set and komira_credential_seal always succeed. The output
+// calls (schema, bindings, plan render) and the bind and runtime calls, which
+// the loader requires and these tests never make, answer nothing.
 //
-// Built with -DFAKE_RUN it reports ABI 1.6 and has komira_register_csv and
-// komira_register_json of ABI 1.5 and the run handle calls
-// (komira_run_new, _free, _cancel, _progress) and komira_sql_stream_run, for
-// the tests of a frame's terminal cancelled and watched through one (test_frame_cancel.py).
-// Each handle has a number, in the order made, and its making, cancel and
+// Each run handle has a number, in the order made, and its making, cancel and
 // free are journaled (`r<n> new`, `r<n> cancel`, `r<n> free`); a call on a
-// freed handle is counted as an overlap. komira_sql_stream_run, a call of a
-// 1.6 library the package does not bind, takes a command as its text, and
-// komira_plan_stream_run (below) takes the same commands from the plan's
-// bytes:
+// freed handle is counted as an overlap. komira_plan_stream_run, which runs
+// the command under a handle, knows these commands besides the ones above:
 //   hold:<k>           enter gate k, wait until it is opened or the run is
 //                      cancelled; cancelled is -6, opened succeeds
 //   ignore:<k>         enter gate k, wait until it is opened, whatever a
@@ -44,26 +36,12 @@
 //   slowcancel:<k>:<j> as hold; cancelled, enter gate j and wait until it is
 //                      opened before returning -6
 //   cancelled          return -6 with no cancel
-//   fail:<text>        fail with -3 and last error <text>
-//   anything else      succeed
-// -6 sets the last error QUERY_CANCELLED_TEXT. On success it answers the
-// stream komira_sql_stream answers; fake_streams counts the streams made and
-// released.
-//
-// Built with -DFAKE_RUN and -DFAKE_PLAN=<minor> (11 or 12) it reports ABI
-// 1.<minor> and has the calls of ABI 1.7 to 1.11 the loader requires of it:
-// komira_last_error_code (empty) and komira_last_error_step (0), and
-// komira_register_arrow_stream, komira_add_sql_binding and
-// komira_parquet_source, which the tests never make. komira_plan_stream of ABI
-// 1.8 takes its command from the plan's bytes: the text between the first two
-// `@@` in them (a frame's scan path carries it), `ok` when there is none. It
-// runs the command as komira_sql_stream does (journaled as `plan`), except
-// that `interrupted:<cmd>` first raises SIGINT in the calling thread, as a
-// Ctrl-C during the call does, and then runs <cmd>. At minor 12 it also has
-// komira_plan_stream_run, which takes the command from the plan's bytes the
-// same way and runs it as komira_sql_stream_run does (journaled as
-// `plan_run`), for the tests of a frame cancelled and watched through a run
-// handle (test_frame_cancel.py).
+// -6 sets the last error QUERY_CANCELLED_TEXT. On success it answers a stream
+// of the schema `n: int64` and no batch; fake_streams counts the streams made
+// and released. It journals as `plan_run`. komira_plan_stream runs the same
+// command as the plain commands above (journaled as `plan`), except that
+// `interrupted:<cmd>` first raises SIGINT in the calling thread, as a Ctrl-C
+// during the call does, and then runs <cmd>.
 //
 // A call that enters while another call is inside the same context is
 // journaled as `overlap` and counted (fake_overlaps), and so is a call on a
@@ -154,13 +132,7 @@ static int32_t run(Ctx *c, const char *op, const char *cmd) {
   return rc;
 }
 
-#if defined(FAKE_RUN) && defined(FAKE_PLAN)
-EXPORT int32_t komira_abi_version(void) { return 1000 + FAKE_PLAN; }
-#elif defined(FAKE_RUN)
-EXPORT int32_t komira_abi_version(void) { return 1006; }
-#else
-EXPORT int32_t komira_abi_version(void) { return 1003; }
-#endif
+EXPORT int32_t komira_abi_version(void) { return 2000; }
 
 EXPORT void *komira_ctx_new(void) {
   Ctx *c = calloc(1, sizeof *c);
@@ -205,12 +177,7 @@ EXPORT int32_t komira_last_error(void *ctx, uint8_t *b, uint64_t cap, uint64_t *
   return rc;
 }
 
-EXPORT int32_t komira_register_parquet(void *ctx, const char *name, const char *path) {
-  (void)path;
-  return run(ctx, "register", name);
-}
-
-// The output calls of ABI 1.1: an empty answer through the two-call protocol.
+// The output calls: an empty answer through the two-call protocol.
 static int32_t nothing(uint64_t *n) {
   *n = 0;
   return 0;
@@ -255,7 +222,7 @@ EXPORT int32_t komira_credential_seal(void *ctx, int32_t id, int32_t scope) {
   return run(ctx, "credential_seal", "-");
 }
 
-// ---- the answer of komira_sql_stream: `n: int64`, no batch --------------------
+// ---- the answer of a plan: `n: int64`, no batch --------------------------------
 
 struct ArrowSchema {
   const char *format;
@@ -346,37 +313,16 @@ static void fill_stream(struct ArrowArrayStream *out) {
       .get_schema = get_schema, .get_next = get_next, .get_last_error = get_last_error, .release = release_stream};
 }
 
-EXPORT int32_t komira_sql_stream(void *ctx, const char *sql, struct ArrowArrayStream *out) {
-  int32_t rc = run(ctx, "sql", sql);
-  if (rc == 0) fill_stream(out);
-  return rc;
-}
+// ---- the run handle ---------------------------------------------------------------
 
-#ifdef FAKE_RUN
-// ---- the run handle of ABI 1.6 ---------------------------------------------------
-
-// komira_ctx_new_with_options of ABI 1.4, which the loader requires of a 1.6
-// library: it makes a context as komira_ctx_new does and ignores the options.
+// komira_ctx_new_with_options makes a context as komira_ctx_new does and
+// ignores the options.
 EXPORT void *komira_ctx_new_with_options(int64_t worker_count, int64_t memory_budget_bytes) {
   (void)worker_count, (void)memory_budget_bytes;
   return komira_ctx_new();
 }
 
 #define QUERY_CANCELLED_TEXT "QUERY_CANCELLED: execute: the stand-in's run was cancelled"
-
-// The registration calls of ABI 1.5, which a 1.6 library has and the package
-// does not bind: they take their command from the table name, as
-// komira_register_parquet does.
-EXPORT int32_t komira_register_csv(void *ctx, const char *name, const char *path, uint8_t delimiter,
-                                   int32_t header, int32_t all_varchar) {
-  (void)path, (void)delimiter, (void)header, (void)all_varchar;
-  return run(ctx, "register_csv", name);
-}
-
-EXPORT int32_t komira_register_json(void *ctx, const char *name, const char *path) {
-  (void)path;
-  return run(ctx, "register_json", name);
-}
 
 typedef struct {
   int id;
@@ -452,14 +398,20 @@ static bool hold_run_locked(int k, Run *r) {
 }
 
 // Runs the command `sql` of a call `op` under the run handle `r` on `c`, as
-// the header says komira_sql_stream_run does, and returns its status.
+// the header says komira_plan_stream_run does, and returns its status.
 static int32_t run_under(Ctx *c, Run *r, const char *op, const char *sql, struct ArrowArrayStream *out) {
   pthread_mutex_lock(&mu);
   enter_locked(c, op, sql);
   check_run_locked(r, op);
   int32_t rc = 0;
   const char *text = NULL;
-  if (strncmp(sql, "hold:", 5) == 0) {
+  if (strncmp(sql, "gate:", 5) == 0) {
+    hold_locked(atoi(sql + 5));
+  } else if (strncmp(sql, "failgate:", 9) == 0) {
+    text = strchr(sql + 9, ':');
+    c->last_error_gate = atoi(sql + 9);
+    rc = -3;
+  } else if (strncmp(sql, "hold:", 5) == 0) {
     if (hold_run_locked(atoi(sql + 5), r)) rc = -6;
   } else if (strncmp(sql, "ignore:", 7) == 0) {
     hold_locked(atoi(sql + 7));
@@ -498,20 +450,12 @@ static int32_t run_under(Ctx *c, Run *r, const char *op, const char *sql, struct
   }
   leave_locked(c, op, sql);
   pthread_mutex_unlock(&mu);
+  if (strcmp(sql, "signal") == 0) raise(SIGUSR1);
   if (rc == 0) fill_stream(out);
   return rc;
 }
 
-EXPORT int32_t komira_sql_stream_run(void *ctx, const char *sql, void *run, struct ArrowArrayStream *out) {
-  Ctx *c = ctx;
-  Run *r = run;
-  if (c == NULL) return -1;
-  if (sql == NULL || r == NULL || out == NULL) return -2;
-  return run_under(c, r, "sql_run", sql, out);
-}
-
-#ifdef FAKE_PLAN
-// ---- ABI 1.7 to 1.12 --------------------------------------------------------------
+// ---- the calls of a plan, and the calls the tests never make -------------------------
 
 EXPORT int32_t komira_last_error_code(void *ctx, uint8_t *b, uint64_t cap, uint64_t *n) {
   (void)ctx, (void)b, (void)cap;
@@ -521,17 +465,6 @@ EXPORT int32_t komira_last_error_code(void *ctx, uint8_t *b, uint64_t cap, uint6
 EXPORT int32_t komira_last_error_step(void *ctx) {
   (void)ctx;
   return 0;
-}
-
-EXPORT int32_t komira_register_arrow_stream(void *ctx, const char *name, void *stream) {
-  (void)stream;
-  return run(ctx, "register_arrow", name);
-}
-
-EXPORT int32_t komira_add_sql_binding(void *ctx, const char *name, const uint8_t *source, uint64_t len,
-                                      int32_t scope) {
-  (void)source, (void)len, (void)scope;
-  return run(ctx, "add_sql_binding", name);
 }
 
 EXPORT int32_t komira_parquet_source(void *ctx, const char *path, int32_t hive, uint8_t *b, uint64_t cap,
@@ -572,7 +505,6 @@ EXPORT int32_t komira_plan_stream(void *ctx, const uint8_t *plan, uint64_t len, 
   return rc;
 }
 
-#if FAKE_PLAN >= 12
 EXPORT int32_t komira_plan_stream_run(void *ctx, const uint8_t *plan, uint64_t len, void *run,
                                       struct ArrowArrayStream *out) {
   Ctx *c = ctx;
@@ -583,8 +515,40 @@ EXPORT int32_t komira_plan_stream_run(void *ctx, const uint8_t *plan, uint64_t l
   plan_command(plan, len, cmd, sizeof cmd);
   return run_under(c, r, "plan_run", cmd, out);
 }
-#endif
-#endif
+
+EXPORT int32_t komira_arrow_binding(void *ctx, const char *path, uint8_t *b, uint64_t cap, uint64_t *n) {
+  (void)ctx, (void)path, (void)b, (void)cap;
+  return nothing(n);
+}
+
+EXPORT int32_t komira_orc_binding(void *ctx, const char *path, uint8_t *b, uint64_t cap, uint64_t *n) {
+  (void)ctx, (void)path, (void)b, (void)cap;
+  return nothing(n);
+}
+
+EXPORT int32_t komira_csv_binding_with_skip(void *ctx, const char *path, uint8_t delimiter, int32_t has_header,
+                                            int32_t all_varchar, int64_t skip, uint8_t *b, uint64_t cap,
+                                            uint64_t *n) {
+  (void)ctx, (void)path, (void)delimiter, (void)has_header, (void)all_varchar, (void)skip, (void)b, (void)cap;
+  return nothing(n);
+}
+
+EXPORT int32_t komira_bind_source(void *ctx, const char *name, const uint8_t *source, uint64_t len,
+                                  int32_t scope) {
+  (void)source, (void)len, (void)scope;
+  return run(ctx, "bind_source", name);
+}
+
+EXPORT int32_t komira_bound_source(void *ctx, const char *name, uint8_t *b, uint64_t cap, uint64_t *n) {
+  (void)ctx, (void)name, (void)b, (void)cap;
+  return nothing(n);
+}
+
+EXPORT int32_t komira_udf_runtime_set(void *ctx, const char *library, const char *code_root,
+                                      int64_t batch_deadline_ms, const uint8_t *options, uint64_t options_len) {
+  (void)ctx, (void)library, (void)code_root, (void)batch_deadline_ms, (void)options, (void)options_len;
+  return 0;
+}
 
 // Waits until komira_run_cancel has been called n times in all. No clock: the
 // test made the call that cancels before it waits.
@@ -593,7 +557,6 @@ EXPORT void fake_wait_cancels(int n) {
   while (cancels < n) pthread_cond_wait(&changed, &mu);
   pthread_mutex_unlock(&mu);
 }
-#endif
 
 // ---- the tests' controls --------------------------------------------------------
 
@@ -623,7 +586,7 @@ EXPORT int fake_overlaps(void) {
   return n;
 }
 
-// The streams komira_sql_stream and komira_sql_stream_run made, and the
+// The streams komira_plan_stream and komira_plan_stream_run made, and the
 // streams released.
 EXPORT void fake_streams(int64_t *made, int64_t *released) {
   pthread_mutex_lock(&mu);

@@ -777,11 +777,11 @@ ANALYZE, cloud scans) arrives as its own module of functions over the same struc
 |---|---|
 | `engine_options` | `EngineOptions` (§5.2; built: `worker_count`, `memory_budget_bytes`, `spill_directory`) |
 | `engine_context` | the struct, its constructor and accessors |
-| `engine_catalog` | built: `register_parquet`; planned: an in-memory batch, resolve a name |
+| `engine_catalog` | built: `register_parquet`; planned: an in-memory batch, resolve a name. Removed in ABI 2.0, with the context's catalog: every local Parquet scan lowers through the scan's own files |
 | `engine_footers`, `engine_optimize` | planned modules. Built: the context holds `ParquetFooters` (§6.2) and `engine_sql` calls `optimize` itself; the plan gates are not called |
 | `engine_lower` | `LoweringInputs` from the footers; the call into `lower` |
 | `engine_execute` | `run_lowered_plan`: `run_plan` over the context |
-| `engine_sql` | `run_sql` (§6) |
+| `engine_sql` | `run_sql` (§6). Removed in ABI 2.0: `sdk_exec` has no SQL front end, and `run_sql` is `sql_run`'s now (`src/sql_shell/sql_run`), which binds in process and runs the plan through `run_plan_with` |
 
 The context owns:
 
@@ -822,6 +822,9 @@ runs (the two project switches) stays in the context. A switch added to a kernel
 review.
 
 ## 6. The SQL door
+
+(ABI 2.0 removed this door from `sdk_exec`: SQL is bound in the SQL shell, and `sdk_exec` runs the plan it
+hands over. This section is the design of the door as built before that.)
 
 ### 6.1 `run_sql`
 

@@ -5,11 +5,8 @@
 # `lowering_inputs` walks the (optimized) plan in the order the cutter does and
 # appends one scan's facts per scan from `ctx.footers`, the same cache the
 # binder read, so the plan the binder saw and the plan that is lowered read one
-# version of each file. A scan of a file registered on the context is checked
-# against its registered schema (`add_catalog_table_scan`), for the files the scan holds only (a subset of
-# the table's files after partition pruning); any other Parquet scan of the
-# local file system reads the facts of each of its files
-# (`add_parquet_files_scan`). A scan of a remote store (an S3 or GCS bucket, an Azure container) has no
+# version of each file. A Parquet scan of the local file system reads the facts
+# of each of its files (`add_parquet_files_scan`). A scan of a remote store (an S3 or GCS bucket, an Azure container) has no
 # facts here: the context's footers read the local file system only, so its
 # segment records no row estimate, and its footers are first read when the
 # engine runs it. A join is descended
@@ -25,8 +22,7 @@
 # scan: the cutter reads the scans of the subplan it names where the canonical
 # subtree stands.
 #
-# An Iceberg table scan (a binding of kind `komira.iceberg.table`, from
-# `iceberg_scan(...)` or a table registered through `register_iceberg_table`)
+# An Iceberg table scan (a binding of kind `komira.iceberg.table`)
 # is planned here: `plan_iceberg_scan` reads the table's metadata, manifest
 # list and manifests, prunes by the filter the optimizer pushed into the scan,
 # and matches the delete files to the data files that remain; the resulting
@@ -61,33 +57,9 @@ from scan_source.source_variant import (
     SOURCE_VARIANT_IN_MEMORY,
     SOURCE_VARIANT_PARQUET,
 )
-
-from sql_parquet_catalog.catalog_tables import add_catalog_table_scan
 from udf_host.runtime import UdfBinding
 
 from .engine_context import EngineContext
-
-
-def _table_of_paths(ps_paths: List[String], ctx: EngineContext) raises -> String:
-    """The name of a registered table whose files include every path of a scan,
-    or the empty string. The optimizer's partition pruning can leave a subset
-    of a table's files, so a scan of some of them is still that table's scan."""
-    for i in range(len(ctx.tables)):
-        var t = ctx.catalog.table_of(ctx.tables[i].name)
-        ref table_paths = t.source._parquet.value().paths
-        var all_in = True
-        for p in range(len(ps_paths)):
-            var found = False
-            for q in range(len(table_paths)):
-                if table_paths[q] == ps_paths[p]:
-                    found = True
-                    break
-            if not found:
-                all_in = False
-                break
-        if all_in:
-            return String(ctx.tables[i].name)
-    return String("")
 
 
 def _add_scan_facts(
@@ -97,15 +69,9 @@ def _add_scan_facts(
     if sd.source.tag == SOURCE_VARIANT_PARQUET:
         ref ps = sd.source._parquet.value()
         if not ps.fs_descriptor.is_local():
-            # Checked first: a local table registered at a path that is also
-            # an object key is not this scan's table.
             inputs.add_scan()
             return
-        var table = _table_of_paths(ps.paths, ctx)
-        if table.byte_length() > 0:
-            add_catalog_table_scan(inputs, ctx.catalog, table, ctx.footers, ps)
-        else:
-            add_parquet_files_scan(inputs, ctx.footers, ps)
+        add_parquet_files_scan(inputs, ctx.footers, ps)
         return
     if is_iceberg_binding(sd.source):
         var planned = plan_iceberg_scan(sd.source.binding_ref(), sd.filter)
@@ -160,8 +126,7 @@ def lowering_inputs(
 
     Raises:
         Error naming the file when a footer does not read or the file was
-        replaced since its footer was read, and naming the table, file and
-        column when a registered schema disagrees with the file.
+        replaced since its footer was read.
     """
     var inputs = LoweringInputs()
     _collect(inputs, plan, ctx)

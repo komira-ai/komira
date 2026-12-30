@@ -5,8 +5,8 @@ sources its scans read, and the session it runs on. Every verb returns a new
 frame with a larger plan and runs nothing; a query runs only at the terminal
 `materialize()`, which encodes the plan as a `komira.plan.v1.WirePlanEnvelope`
 (komira/_plan) and runs it through the session's plan door,
-`komira_plan_stream_run` under a run handle (`komira_plan_stream` on a library
-older than ABI 1.12). No SQL text is written or read anywhere on this path.
+`komira_plan_stream_run` under a run handle. No SQL text is written or read
+anywhere on this path.
 
 - Readers (`read_parquet`, `read_csv`, `read_json`, `read_feather`) read the file's schema now,
   through libkomira (for `read_parquet` of a glob or a directory, the files it
@@ -1113,10 +1113,7 @@ class DataFrame:
         finished and the segments it has: the run
         stops at the engine's next check, `materialize` raises
         `KeyboardInterrupt` (or the exception `progress` raised), nothing the
-        run computed is kept, and the session answers the next call. This
-        needs libkomira ABI 1.12 (`komira_plan_stream_run`); on an older
-        library the plan cannot be interrupted and a `progress` raises
-        `KomiraError`."""
+        run computed is kept, and the session answers the next call."""
         return self._session._plan_stream(self._plan_bytes(), progress)
 
     def to_parquet(
@@ -1383,8 +1380,7 @@ def read_parquet(path: str | os.PathLike[str] | _FileSource, *, session: Session
     library refuses raises its named error (`status` -3, step "bind"): a
     refused credential a `CredentialsError`, a store's refusal a
     `StorageError`, and any other a `KomiraError`.
-    A library older than ABI 1.15 raises `KomiraError` naming
-    `komira_bound_source`, before anything is sealed. A string URL is refused
+    A string URL is refused
     (`STORAGE_URL_REFUSED`): pass `komira.files(url, ...)`."""
     session = _session_of(session)
     if isinstance(path, _FileSource):
@@ -1437,7 +1433,7 @@ def read_csv(
     or the number of lines (0 or more) to skip at the start of the file
     before the header, as SQL's `read_csv(..., skip = n)` does; a list of row
     numbers or a function of the row number, which pandas reads as rows to
-    drop, is not built. Needs libkomira ABI 1.17 when `skiprows` is above 0.
+    drop, is not built.
     Failures, paths and `session` are as for `read_parquet`. pandas' chunked
     reading, `chunksize` other than None and `iterator` other than False,
     raises `UnsupportedOperation` before the file is touched. A `komira.files` source

@@ -142,8 +142,8 @@ test("the environment holds no Mojo toolchain, and its one library path is node'
 
 test("libkomira, its addon and the Mojo runtime load from the installed platform package and from nowhere else", () => {
   const abi = komira.abiVersion();
-  // ABI major 1, the one this package loads.
-  assert.equal(Math.floor(abi / 1000), 1, String(abi));
+  // ABI major 2, the one this package loads.
+  assert.equal(Math.floor(abi / 1000), 2, String(abi));
   const report = process.report.getReport() as unknown as { sharedObjects: string[] };
   const ours = report.sharedObjects.filter((f) => ["komira_addon.node", LIBRARY, ...RUNTIME].includes(path.basename(f)));
   assert.deepEqual([...new Set(ours.map((f) => path.basename(f)))].sort(), ["komira_addon.node", LIBRARY, ...RUNTIME].sort());

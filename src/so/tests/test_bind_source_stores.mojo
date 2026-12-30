@@ -1,43 +1,41 @@
 # =============================================================================
-# add_sql_binding: a SQL name bound to a local path, an S3 object or an Azure
-# blob, and read by SQL on the session
+# bind_source: a name bound to a local path, an S3 object or an Azure
+# blob, and read through the plan door on the session
 # =============================================================================
 #
 # Each test builds a Session, seals credentials on it through
 # SessionCredentials (what komira_credential_add, _set and _seal do), encodes a
 # komira.plan.v1.WireBoundSource with the generated codec and binds it with
-# add_sql_binding_with over in-memory fakes: komira_test_fake_s3 (bucket
+# bind_source_with over in-memory fakes: komira_test_fake_s3 (bucket
 # `lake`, answering only requests signed with the access key id AKIDRIGHT)
 # and komira_test_fake_azure (containers `box` and `other`). No socket is
-# opened. Statements run through sql_result_with over the same fakes, so the
-# file systems a statement reads through are the ones store_opener builds
-# from the session's bindings and sealed credentials.
+# opened. A plan that scans the bound name runs through plan_result_with over
+# the same fakes, so the file systems a plan reads through are the ones
+# store_opener builds from the session's bindings and sealed credentials.
 #
 # What each test holds:
-#   * test_an_s3_object_answers_what_the_local_file_answers: a table bound to
+#   * test_an_s3_object_answers_what_the_local_file_answers: a source bound to
 #     s3://lake/t/a.parquet answers the rows, a filter and a count the same
-#     bytes answer as a local file registered with register_parquet.
+#     bytes answer as the same file bound from a local path.
 #   * test_an_s3_glob_reads_every_matching_object_in_key_order: a glob binds
 #     the two objects it matches, not the third under another prefix, and
 #     a glob matching nothing is PARQUET_GLOB_NO_MATCH naming it.
-#   * test_an_azure_blob_answers_with_a_key_or_a_sas: a table bound to
+#   * test_an_azure_blob_answers_with_a_key_or_a_sas: a source bound to
 #     az://box/t/a.parquet with an AzureKey, and one bound to az://other with
 #     an AzureSas, each answer the file's rows; an anonymous source whose
 #     location names no account is refused by azure_url, naming why.
-#   * test_one_statement_reads_s3_and_azure: a UNION ALL of an S3 table and an
-#     Azure table answers both objects' rows: one run reads two stores.
+#   * test_one_session_reads_s3_and_azure: an S3 source and an Azure source
+#     bound on one session each answer their object's rows.
 #   * test_the_value_sealed_now_is_the_one_read: re-sealing the credential's
-#     name with a key the store refuses makes the next statement refused at
+#     name with a key the store refuses makes the next plan refused at
 #     execute with the store's PERMISSION_DENIED, and sealing the right key
 #     again makes it answer: the run reads the value sealed when it starts.
 #   * test_a_refused_key_is_refused_at_the_binding: the footer is read when
 #     the source is bound, so a key the store refuses is the store's
-#     PERMISSION_DENIED from add_sql_binding, and nothing is bound.
-#   * test_rebinding_a_name_replaces_its_table: a name bound to a local file
+#     PERMISSION_DENIED from bind_source, and nothing is bound.
+#   * test_rebinding_a_name_replaces_its_source: a name bound to a local file
 #     and then to an S3 object answers the object's rows, then the local file
-#     again; a refused rebinding leaves the table it had.
-#   * test_register_parquet_replaces_a_taken_name: registering a second file
-#     under a taken name answers the second file (it used to keep the first).
+#     again; a refused rebinding leaves the source it had.
 #   * test_each_refusal_is_named_word_for_word: every refusal of the module,
 #     exact text, and none binds the name.
 #   * test_csv_and_json_object_locations_are_refused_by_name: an object whose
@@ -50,12 +48,12 @@
 #     with user information is refused without being echoed; Azure's
 #     container@account form is not taken for user information, and
 #     user:password@ in it is.
-#   * test_a_bucket_is_read_one_way_per_session: a second table on the same
+#   * test_a_bucket_is_read_one_way_per_session: a second source on the same
 #     bucket with the same settings binds; with another credential name it is
-#     BIND_STORE_CONFLICT; after the first table is rebound elsewhere, it binds.
-#   * test_a_credential_that_no_longer_fits_refuses_the_statement_at_bind:
+#     BIND_STORE_CONFLICT; after the first source is rebound elsewhere, it binds.
+#   * test_a_credential_that_no_longer_fits_refuses_the_plan_at_bind:
 #     re-sealing the bound credential's name as another kind refuses the next
-#     statement at step bind with CREDENTIALS_INVALID, recorded on the session.
+#     plan at step bind with CREDENTIALS_INVALID, recorded on the session.
 # =============================================================================
 
 from std.os import makedirs
@@ -64,21 +62,26 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
-from arrow.schema import Field, RecordBatch, RecordBatchBuilder, SchemaBuilder
+from arrow.schema import Field, RecordBatch, RecordBatchBuilder, Schema, SchemaBuilder
 from aws_core import FixedClock
 from parquet_writer.record_batch_writer import (
     write_record_batch_to_parquet_bytes,
 )
+from plan_expr.expr import BIN_AND, BIN_GE, BIN_LT, Expr
+from plan_expr.scalar_value import ScalarValue
+from plan_ir.logical_plan import LogicalPlan
 from plan_proto.bound_source import (
     AddressingStyleWire,
     WireBoundSource,
     WireFileSource,
     WireSourceAccess,
 )
+from plan_wire import plan_to_bytes
 from proto_codec import encode_proto
 from runtime_paths import test_tmpdir
+from scan_source.parquet_source import ParquetSource
+from scan_source.source_variant import SourceVariant
 from sdk_exec.arrow_result import ArrowResult
-from sdk_exec.run_control import RunControl
 
 from komira_test_fake_azure import FakeAzureConnector
 from komira_test_fake_s3 import FakeS3Connector
@@ -99,9 +102,8 @@ from so import (
     GcsAccess,
     Session,
     StoreConnectors,
-    add_sql_binding_with,
-    register_parquet,
-    sql_result_with,
+    bind_source_with,
+    plan_result_with,
 )
 
 comptime _Connectors = StoreConnectors[
@@ -264,7 +266,7 @@ def _az(location: String, credential: String = "az-key") raises -> List[UInt8]:
 
 
 def _bind(mut s: Session, name: String, var source: List[UInt8]) raises:
-    add_sql_binding_with(s, name, source^, KOMIRA_BIND_SESSION, _connectors())
+    bind_source_with(s, name, source^, KOMIRA_BIND_SESSION, _connectors())
 
 
 def _refused(
@@ -272,22 +274,10 @@ def _refused(
 ) -> String:
     """The refusal text of a binding expected to be refused."""
     try:
-        add_sql_binding_with(s, name, source^, scope, _connectors())
+        bind_source_with(s, name, source^, scope, _connectors())
     except e:
         return String(e)
     return String("<bound>")
-
-
-def _sql(mut s: Session, sql: String) raises -> ArrowResult:
-    return sql_result_with(s, sql, RunControl(), _connectors())
-
-
-def _sql_refusal(mut s: Session, sql: String) -> String:
-    try:
-        _ = sql_result_with(s, sql, RunControl(), _connectors())
-    except e:
-        return String(e)
-    return String("<answered>")
 
 
 def _ints(result: ArrowResult) raises -> List[Int]:
@@ -322,8 +312,66 @@ def _range(first: Int, n: Int) -> List[Int]:
     return out^
 
 
-def _count(mut s: Session, table: String) raises -> Int:
-    return _ints(_sql(s, "SELECT count(*) FROM " + table))[0]
+def _scan_schema(source: ParquetSource) -> Schema:
+    """The columns a scan of `source` yields: the files' data columns, then
+    the Hive partition columns."""
+    var data = source.schema()
+    var sb = SchemaBuilder()
+    for i in range(data.num_columns()):
+        sb.add_field(data.field_at_unchecked(i))
+    for i in range(len(source.partition_cols)):
+        sb.add_field(source.partition_cols[i].copy())
+    return sb.build()
+
+
+def _scan(s: Session, name: String) raises -> LogicalPlan:
+    """A scan of the source bound as `name`: the session's source, carrying
+    the name when it is bound to a store, as a frontend writes it."""
+    var source = s.bound_sources.source_of(name)
+    if not source.fs_descriptor.is_local():
+        source.bound_source = name
+    var schema = _scan_schema(source)
+    return LogicalPlan.scan_from_source(SourceVariant(source^), schema^)
+
+
+def _read(mut s: Session, name: String) raises -> ArrowResult:
+    """The plan of `_scan`, run through the plan door over the same fakes."""
+    return plan_result_with(s, plan_to_bytes(_scan(s, name)), _connectors())
+
+
+def _read_between(
+    mut s: Session, name: String, low: Int, high: Int
+) raises -> ArrowResult:
+    """`_scan` filtered to `low <= id < high` and sorted by `id`."""
+    var at_least = Expr.binary(
+        BIN_GE, Expr.col_ref("id"), Expr.literal(ScalarValue.from_int(low))
+    )
+    var below = Expr.binary(
+        BIN_LT, Expr.col_ref("id"), Expr.literal(ScalarValue.from_int(high))
+    )
+    var filtered = LogicalPlan.filter(
+        Expr.binary(BIN_AND, at_least^, below^), _scan(s, name)
+    )
+    var keys = List[String]()
+    keys.append(String("id"))
+    var descending = List[Bool]()
+    descending.append(False)
+    var plan = LogicalPlan.sort(keys^, descending^, filtered^)
+    return plan_result_with(s, plan_to_bytes(plan), _connectors())
+
+
+def _read_refusal(mut s: Session, name: String) -> String:
+    """The refusal text of reading the bound source `name`."""
+    try:
+        _ = _read(s, name)
+    except e:
+        return String(e)
+    return String("<answered>")
+
+
+def _count(mut s: Session, name: String) raises -> Int:
+    return len(_ints(_read(s, name)))
+
 
 
 # ---- reads -------------------------------------------------------------------
@@ -332,22 +380,21 @@ def _count(mut s: Session, table: String) raises -> Int:
 def test_an_s3_object_answers_what_the_local_file_answers() raises:
     var s = _session()
     var dir = test_tmpdir() + "/bind_s3_local"
-    register_parquet(s, "local_a", _write(dir, "a.parquet", _bytes_a()))
+    _bind(s, "local_a", _source(_write(dir, "a.parquet", _bytes_a())))
     _bind(s, "remote_a", _s3("s3://lake/t/a.parquet"))
-    var q = " WHERE id >= 10 AND id < 31 ORDER BY id"
-    var local = _ints(_sql(s, "SELECT id FROM local_a" + q))
-    var remote = _ints(_sql(s, "SELECT id FROM remote_a" + q))
+    var local = _ints(_read_between(s, "local_a", 10, 31))
+    var remote = _ints(_read_between(s, "remote_a", 10, 31))
     _same(remote, local, "filtered ids")
     _same(remote, _range(10, 21), "the rows written")
     assert_equal(_count(s, "remote_a"), 40)
-    # The name folds case, as every table name does.
+    # The name folds case, as every bound name does.
     assert_equal(_count(s, "REMOTE_A"), 40)
 
 
 def test_an_s3_glob_reads_every_matching_object_in_key_order() raises:
     var s = _session()
     _bind(s, "t_all", _s3("s3://lake/t/*.parquet"))
-    var ids = _sorted(_ints(_sql(s, "SELECT id FROM t_all")))
+    var ids = _sorted(_ints(_read(s, "t_all")))
     var want = _range(0, 40)
     want.extend(_range(100, 9))
     _same(ids, want, "both objects under t/, not u/c.parquet")
@@ -361,13 +408,13 @@ def test_an_azure_blob_answers_with_a_key_or_a_sas() raises:
     var s = _session()
     _bind(s, "box_a", _az("az://box/t/a.parquet"))
     _same(
-        _ints(_sql(s, "SELECT id FROM box_a ORDER BY id")),
+        _sorted(_ints(_read(s, "box_a"))),
         _range(0, 40),
         "AzureKey",
     )
     _bind(s, "other_b", _az("az://other/t/b.parquet", "az-sas"))
     _same(
-        _ints(_sql(s, "SELECT id FROM other_b ORDER BY id")),
+        _sorted(_ints(_read(s, "other_b"))),
         _range(100, 9),
         "AzureSas",
     )
@@ -379,16 +426,12 @@ def test_an_azure_blob_answers_with_a_key_or_a_sas() raises:
     )
 
 
-def test_one_statement_reads_s3_and_azure() raises:
+def test_one_session_reads_s3_and_azure() raises:
     var s = _session()
     _bind(s, "s3_b", _s3("s3://lake/t/b.parquet"))
     _bind(s, "az_a", _az("az://box/t/a.parquet"))
-    var ids = _sorted(
-        _ints(_sql(s, "SELECT id FROM s3_b UNION ALL SELECT id FROM az_a"))
-    )
-    var want = _range(0, 40)
-    want.extend(_range(100, 9))
-    _same(ids, want, "both stores")
+    _same(_sorted(_ints(_read(s, "s3_b"))), _range(100, 9), "s3")
+    _same(_sorted(_ints(_read(s, "az_a"))), _range(0, 40), "azure")
 
 
 def test_the_value_sealed_now_is_the_one_read() raises:
@@ -396,7 +439,7 @@ def test_the_value_sealed_now_is_the_one_read() raises:
     _bind(s, "remote_a", _s3("s3://lake/t/a.parquet"))
     assert_equal(_count(s, "remote_a"), 40)
     _seal_aws(s, "s3-etl", _WRONG_KEY)
-    var refused = _sql_refusal(s, "SELECT count(*) FROM remote_a")
+    var refused = _read_refusal(s, "remote_a")
     assert_true(refused.startswith("execute: "), refused)
     assert_true("StoreError[PERMISSION_DENIED]" in refused, refused)
     assert_true("s3://lake/t/a.parquet" in refused, refused)
@@ -411,36 +454,33 @@ def test_a_refused_key_is_refused_at_the_binding() raises:
     assert_true("StoreError[PERMISSION_DENIED]" in refused, refused)
     assert_true("s3://lake/t/a.parquet" in refused, refused)
     assert_true(refused.find(_WRONG_KEY) < 0, refused)
-    assert_equal(
-        _sql_refusal(s, "SELECT count(*) FROM remote_a").startswith("bind: "),
-        True,
-    )
+    assert_false(s.bound_sources.has("remote_a"))
 
 
-def test_rebinding_a_name_replaces_its_table() raises:
+def test_rebinding_a_name_replaces_its_source() raises:
     var s = _session()
     var dir = test_tmpdir() + "/bind_replace"
     var c_path = _write(dir, "c.parquet", _bytes_c())
     _bind(s, "t", _source(c_path))
-    _same(_ints(_sql(s, "SELECT id FROM t ORDER BY id")), _range(500, 3), "local")
+    _same(_sorted(_ints(_read(s, "t"))), _range(500, 3), "local")
     _bind(s, "T", _s3("s3://lake/t/b.parquet"))
-    _same(_ints(_sql(s, "SELECT id FROM t ORDER BY id")), _range(100, 9), "s3")
+    _same(_sorted(_ints(_read(s, "t"))), _range(100, 9), "s3")
     _bind(s, "t", _source(c_path))
-    _same(_ints(_sql(s, "SELECT id FROM t ORDER BY id")), _range(500, 3), "local again")
-    # A refused rebinding leaves the table as it was.
+    _same(_sorted(_ints(_read(s, "t"))), _range(500, 3), "local again")
+    # A refused rebinding leaves the source as it was.
     assert_equal(
         _refused(s, "t", _s3("s3://lake/t/a.parquet", "nobody")),
         "CREDENTIAL_UNBOUND: credential=nobody has no sealed value on this session",
     )
-    _same(_ints(_sql(s, "SELECT id FROM t ORDER BY id")), _range(500, 3), "kept")
+    _same(_sorted(_ints(_read(s, "t"))), _range(500, 3), "kept")
 
 
-def test_register_parquet_replaces_a_taken_name() raises:
+def test_binding_a_second_file_under_a_taken_name_answers_the_second_file() raises:
     var s = Session()
-    var dir = test_tmpdir() + "/bind_register_twice"
-    register_parquet(s, "t", _write(dir, "a.parquet", _bytes_a()))
+    var dir = test_tmpdir() + "/bind_twice"
+    _bind(s, "t", _source(_write(dir, "a.parquet", _bytes_a())))
     assert_equal(_count(s, "t"), 40)
-    register_parquet(s, "t", _write(dir, "c.parquet", _bytes_c()))
+    _bind(s, "t", _source(_write(dir, "c.parquet", _bytes_c())))
     assert_equal(_count(s, "t"), 3)
 
 
@@ -449,7 +489,7 @@ def test_each_refusal_is_named_word_for_word() raises:
     var ok = _s3("s3://lake/t/a.parquet")
     assert_equal(
         _refused(s, "t", ok.copy(), 2),
-        "BIND_SCOPE_UNSUPPORTED: add_sql_binding scope=2: only"
+        "BIND_SCOPE_UNSUPPORTED: bind_source scope=2: only"
         " KOMIRA_BIND_SESSION (1) binds a source",
     )
     assert_equal(
@@ -459,42 +499,42 @@ def test_each_refusal_is_named_word_for_word() raises:
     truncated.append(0x0A)
     assert_equal(
         _refused(s, "t", truncated^),
-        "BIND_SOURCE_MALFORMED: add_sql_binding name=t: the source is not a"
+        "BIND_SOURCE_MALFORMED: bind_source name=t: the source is not a"
         " komira.plan.v1.WireBoundSource",
     )
     assert_equal(
         _refused(s, "t", List[UInt8]()),
-        "BIND_SOURCE_MALFORMED: add_sql_binding name=t: the source names no kind",
+        "BIND_SOURCE_MALFORMED: bind_source name=t: the source names no kind",
     )
     assert_equal(
         _refused(s, "t", _source("hdfs://lake/t/a.parquet", "s3-etl")),
-        "STORAGE_URL_REFUSED: add_sql_binding name=t: no store of this library"
+        "STORAGE_URL_REFUSED: bind_source name=t: no store of this library"
         " reads 'hdfs://' locations; s3://, gs:// and az:// (abfs://, abfss://)"
         " are read",
     )
     assert_equal(
         _refused(s, "t", _source("https://example.com/a.parquet", "s3-etl")),
-        "STORAGE_URL_REFUSED: add_sql_binding name=t: no store of this library"
+        "STORAGE_URL_REFUSED: bind_source name=t: no store of this library"
         " reads 'https://' locations; s3://, gs:// and az:// (abfs://, abfss://)"
         " are read",
     )
     assert_equal(
         _refused(s, "t", _source("s3://lake/t/a.parquet?x=1", "s3-etl", "", "us-east-1")),
-        "STORAGE_URL_REFUSED: add_sql_binding name=t: a location must not carry"
+        "STORAGE_URL_REFUSED: bind_source name=t: a location must not carry"
         " a query or a fragment",
     )
     assert_equal(
         _refused(s, "t", _source("s3://lake/t/", "s3-etl", "", "us-east-1")),
-        "BIND_SCOPE_NOT_A_TABLE: add_sql_binding name=t: s3://lake/t/ is a"
+        "BIND_SCOPE_NOT_A_TABLE: bind_source name=t: s3://lake/t/ is a"
         " scope, not a table; name an object or a glob",
     )
     assert_equal(
         _refused(s, "t", _source("s3://lake/t/a.parquet", "s3-etl")),
-        "STORAGE_REGION_UNKNOWN: add_sql_binding name=t: s3://lake/t/a.parquet"
+        "STORAGE_REGION_UNKNOWN: bind_source name=t: s3://lake/t/a.parquet"
         " names no region; give the source its region",
     )
     var no_credential = String(
-        "CREDENTIALS_NOT_FOUND: add_sql_binding name=t: the source names no"
+        "CREDENTIALS_NOT_FOUND: bind_source name=t: the source names no"
         " credential, or ambient, which this library does not resolve; name a"
         " sealed credential"
     )
@@ -504,7 +544,7 @@ def test_each_refusal_is_named_word_for_word() raises:
     )
     assert_equal(
         _refused(s, "t", _s3("s3://lake/t/a.parquet", "anonymous")),
-        "BIND_SOURCE_UNSUPPORTED: add_sql_binding name=t: credential=anonymous:"
+        "BIND_SOURCE_UNSUPPORTED: bind_source name=t: credential=anonymous:"
         " unsigned s3:// reads are not served",
     )
     assert_equal(
@@ -513,17 +553,17 @@ def test_each_refusal_is_named_word_for_word() raises:
     )
     assert_equal(
         _refused(s, "t", _s3("s3://lake/t/a.parquet", "az-key")),
-        "CREDENTIAL_KIND_MISMATCH: add_sql_binding name=t: credential=az-key"
+        "CREDENTIAL_KIND_MISMATCH: bind_source name=t: credential=az-key"
         " does not fit a s3:// source",
     )
     assert_equal(
         _refused(s, "t", _az("az://box/t/a.parquet", "s3-etl")),
-        "CREDENTIAL_KIND_MISMATCH: add_sql_binding name=t: credential=s3-etl"
+        "CREDENTIAL_KIND_MISMATCH: bind_source name=t: credential=s3-etl"
         " does not fit a az:// source",
     )
     assert_equal(
         _refused(s, "t", _s3("s3://lake/t/a.parquet", "profile")),
-        "BIND_SOURCE_UNSUPPORTED: add_sql_binding name=t: credential=profile:"
+        "BIND_SOURCE_UNSUPPORTED: bind_source name=t: credential=profile:"
         " an AwsProfile is not read by this library; seal AwsKeys",
     )
     assert_equal(
@@ -532,7 +572,7 @@ def test_each_refusal_is_named_word_for_word() raises:
             "t",
             _source("s3://lake/t/a.parquet", "s3-etl", _S3_ENDPOINT, "us-east-1", 0, "", True),
         ),
-        "BIND_SOURCE_UNSUPPORTED: add_sql_binding name=t: Hive partitioning is"
+        "BIND_SOURCE_UNSUPPORTED: bind_source name=t: Hive partitioning is"
         " not read from an object store yet",
     )
     assert_equal(
@@ -541,36 +581,36 @@ def test_each_refusal_is_named_word_for_word() raises:
             "t",
             _source("s3://lake/t/a.parquet", "s3-etl", _S3_ENDPOINT, "us-east-1", 0, "glue"),
         ),
-        "BIND_SOURCE_UNSUPPORTED: add_sql_binding name=t: a file source takes no"
+        "BIND_SOURCE_UNSUPPORTED: bind_source name=t: a file source takes no"
         " signing service",
     )
     assert_equal(
         _refused(s, "t", _source("az://box/t/a.parquet", "az-key", _AZURE_ENDPOINT, "us-east-1")),
-        "BIND_SOURCE_UNSUPPORTED: add_sql_binding name=t: an az:// source takes"
+        "BIND_SOURCE_UNSUPPORTED: bind_source name=t: an az:// source takes"
         " no region",
     )
     assert_equal(
         _refused(s, "t", _source("s3://lake/t/a.parquet", "s3-etl", "ftp://store.example.com", "us-east-1")),
-        "STORAGE_URL_REFUSED: add_sql_binding name=t: an endpoint must start"
+        "STORAGE_URL_REFUSED: bind_source name=t: an endpoint must start"
         " with http:// or https://",
     )
     assert_equal(
         _refused(s, "t", _source("s3://lake/t/a.parquet", "s3-etl", "http://store.example.com/?a=b", "us-east-1")),
-        "STORAGE_URL_REFUSED: add_sql_binding name=t: an endpoint must not carry"
+        "STORAGE_URL_REFUSED: bind_source name=t: an endpoint must not carry"
         " a query or a fragment",
     )
     assert_equal(
         _refused(s, "t", _source("/data/a.parquet", "s3-etl")),
-        "CREDENTIAL_KIND_MISMATCH: add_sql_binding name=t: credential=s3-etl"
+        "CREDENTIAL_KIND_MISMATCH: bind_source name=t: credential=s3-etl"
         " does not fit a local path",
     )
     assert_equal(
         _refused(s, "t", _source("/data/a.parquet", "", "", "us-east-1")),
-        "BIND_SOURCE_UNSUPPORTED: add_sql_binding name=t: a local path takes no"
+        "BIND_SOURCE_UNSUPPORTED: bind_source name=t: a local path takes no"
         " endpoint, region or addressing",
     )
     # None of them bound the name.
-    assert_equal(_sql_refusal(s, "SELECT * FROM t").startswith("bind: "), True)
+    assert_false(s.bound_sources.has("t"))
 
 
 def _mk_s3_with_text_names() raises -> FakeS3Connector:
@@ -584,7 +624,7 @@ def _mk_s3_with_text_names() raises -> FakeS3Connector:
 
 def test_csv_and_json_object_locations_are_refused_by_name() raises:
     var s = _session()
-    var at = String("add_sql_binding name=t: ")
+    var at = String("bind_source name=t: ")
     var tail = String(
         " objects, and a files source reads Parquet objects only; CSV and JSON"
         " objects are not read from an object store yet"
@@ -633,19 +673,19 @@ def test_csv_and_json_object_locations_are_refused_by_name() raises:
         _mk_gcs,
         FixedClock(1790000000),
     )
-    add_sql_binding_with(
+    bind_source_with(
         s, "bz", _s3("s3://lake/t/x.csv.bz2"), KOMIRA_BIND_SESSION, other.copy()
     )
-    add_sql_binding_with(
+    bind_source_with(
         s, "parts", _s3("s3://lake/p/part-*"), KOMIRA_BIND_SESSION, other.copy()
     )
     _same(
-        _ints(sql_result_with(s, "SELECT id FROM bz ORDER BY id", RunControl(), other.copy())),
+        _sorted(_ints(plan_result_with(s, plan_to_bytes(_scan(s, "bz")), other.copy()))),
         _range(500, 3),
         "t/x.csv.bz2",
     )
     _same(
-        _ints(sql_result_with(s, "SELECT id FROM parts ORDER BY id", RunControl(), other.copy())),
+        _sorted(_ints(plan_result_with(s, plan_to_bytes(_scan(s, "parts")), other.copy()))),
         _range(100, 9),
         "p/part-*",
     )
@@ -655,7 +695,7 @@ def test_csv_and_json_object_locations_are_refused_by_name() raises:
         " table; name an object or a glob",
     )
     # Nothing refused bound the name.
-    assert_equal(_sql_refusal(s, "SELECT * FROM t").startswith("bind: "), True)
+    assert_false(s.bound_sources.has("t"))
 
 
 def test_no_refusal_carries_a_secret() raises:
@@ -673,13 +713,13 @@ def test_no_refusal_carries_a_secret() raises:
     refusals.append(_refused(s, "t", _s3("s3://lake/t/missing.parquet")))
     assert_equal(
         refusals[0],
-        "STORAGE_URL_REFUSED: add_sql_binding name=t: a location must not carry"
+        "STORAGE_URL_REFUSED: bind_source name=t: a location must not carry"
         " user information; a credential is named by the source, never written"
         " into its location",
     )
     assert_equal(
         refusals[1],
-        "STORAGE_URL_REFUSED: add_sql_binding name=t: an endpoint must not carry"
+        "STORAGE_URL_REFUSED: bind_source name=t: an endpoint must not carry"
         " user information",
     )
     # Azure's container@account form is a container, not user information:
@@ -716,11 +756,11 @@ def test_a_bucket_is_read_one_way_per_session() raises:
     assert_equal(_count(s, "b"), 9)
     assert_equal(
         _refused(s, "c", _s3("s3://lake/u/c.parquet", "s3-other")),
-        "BIND_STORE_CONFLICT: add_sql_binding name=c: s3://lake is read by"
+        "BIND_STORE_CONFLICT: bind_source name=c: s3://lake is read by"
         " table 'a' with another credential or other settings; one session"
         " reads a bucket one way",
     )
-    # Rebinding a table under its own name is not a conflict with itself.
+    # Rebinding a source under its own name is not a conflict with itself.
     _bind(s, "a", _s3("s3://lake/t/b.parquet"))
     var c_path = _write(test_tmpdir() + "/bind_conflict", "c.parquet", _bytes_c())
     _bind(s, "a", _source(c_path))
@@ -729,11 +769,11 @@ def test_a_bucket_is_read_one_way_per_session() raises:
     assert_equal(_count(s, "c"), 3)
 
 
-def test_a_credential_that_no_longer_fits_refuses_the_statement_at_bind() raises:
+def test_a_credential_that_no_longer_fits_refuses_the_plan_at_bind() raises:
     var s = _session()
     _bind(s, "remote_a", _s3("s3://lake/t/a.parquet"))
     _seal_azure_key(s, "s3-etl")
-    var refused = _sql_refusal(s, "SELECT count(*) FROM remote_a")
+    var refused = _read_refusal(s, "remote_a")
     assert_true(refused.startswith("bind: CREDENTIALS_INVALID: "), refused)
     assert_equal(s.last_error_step(), KOMIRA_STEP_BIND)
     assert_equal(s.last_error_code(), String("CREDENTIALS_INVALID"))

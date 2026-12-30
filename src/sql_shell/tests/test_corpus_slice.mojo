@@ -168,8 +168,8 @@ def _run_corpus(
         if old.refusal:
             ref r = old.refusal.value()
             var reason = r.reason
-            if r.position:
-                reason += " at " + String(r.position.value())
+            if ctx.parse_position:
+                reason += " at " + String(ctx.parse_position.value())
             old_text = "refused " + r.step + ": " + reason
         else:
             old_text = _batch_text(old.batches[0], ordered)

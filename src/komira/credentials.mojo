@@ -28,7 +28,7 @@ its name and the settings that are not secret, and each secret as `<set>`.
 
 from komira_error import ARGUMENT_INVALID, KomiraError, Stage
 
-# The kinds and the fields of ABI 1.2 (src/so/abi/komira.tsv) a file source
+# The kinds and the fields of ABI 2 (src/so/abi/komira.tsv) a file source
 # takes.
 comptime KOMIRA_CRED_AWS_KEYS = 1
 comptime KOMIRA_CRED_GCP_TOKEN = 4

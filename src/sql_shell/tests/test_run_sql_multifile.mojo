@@ -12,9 +12,7 @@
 # count(*), ORDER BY and LIMIT; hive_partitioning = false; a glob with no file,
 # a directory in SQL text and files of different schemas are named refusals at
 # their step. The case that a file replaced under a registered table is read
-# again, with its refusal at step lower, is in test_run_sql_engine_internals:
-# that refusal comes from the engine's registered table, which libkomira does
-# not hold.
+# again is in test_run_sql_engine_internals.
 #
 # Each test writes small INT64 / STRING Parquet files under `test_tmpdir()` (a
 # directory of its own per test), registers them on a `SqlDoor` or names them

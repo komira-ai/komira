@@ -6,8 +6,8 @@
 # the capability's node. The S3 tests compose what the run call does once
 # libkomira links the engine: reveal an AwsKeys credential's two fields into
 # an `AwsCredential`, give it to an `S3ScanFs` over a fake S3 (no socket) that
-# accepts only the access key id `AKIDRIGHT`, and run SQL over a table in the
-# bucket.
+# accepts only the access key id `AKIDRIGHT`, and run a plan that scans an
+# object of the bucket.
 #
 # Rows:
 #   * test_a_capability_reveals_each_field_once: key_id and secret come back
@@ -51,9 +51,11 @@ from parquet_writer.record_batch_writer import (
 from plan_expr.fs_descriptor_pod import FS_SCHEME_S3, FsDescriptorPod
 from scan_source.parquet_source import ParquetSource
 from secret_registry.credential_consumer import CredentialConsumer
+from plan_ir.logical_plan import LogicalPlan
+from scan_source.source_variant import SourceVariant
 from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import STEP_EXECUTE, SqlOutcome, run_sql_with
+from sdk_exec.engine_plan import STEP_EXECUTE, SqlOutcome, run_plan_with
 from sdk_exec.secret_capability import SecretCapability
 
 from komira_test_fake_s3 import FakeS3Connector
@@ -153,23 +155,31 @@ def _opener(credential: AwsCredential) raises -> _Opener:
 
 
 def _context() raises -> EngineContext:
-    """The table remote_a: t/a.parquet of bucket lake."""
-    var ctx = EngineContext(EngineOptions(worker_count=2))
+    return EngineContext(EngineOptions(worker_count=2))
+
+
+def _plan() raises -> LogicalPlan:
+    """A scan of t/a.parquet of bucket lake, read through the bucket's file
+    system."""
     var sb = SchemaBuilder()
     sb.add_field(Field("id", ArrowType.INT64, False))
+    var schema = sb.build()
     var keys = List[String]()
     keys.append("t/a.parquet")
     var ps = ParquetSource.partitioned(
-        keys^, sb.build(), List[Field](), List[List[String]]()
+        keys^, schema.copy(), List[Field](), List[List[String]]()
     ).with_fs_descriptor(FsDescriptorPod.cloud(FS_SCHEME_S3, "lake", 0))
-    ctx.catalog.add_parquet_source("remote_a", ps^)
-    return ctx^
+    return LogicalPlan.scan_from_source(SourceVariant(ps^), schema^)
 
 
 def _count(var out: SqlOutcome) raises -> Int:
+    """The rows of the answer."""
     if out.refusal:
         assert_true(False, "refused at " + out.refusal.value().step + ": " + out.refusal.value().reason)
-    return Int(out.batches[0].column_at(0).as_primitive[DType.int64]().get(0))
+    var rows = 0
+    for i in range(len(out.batches)):
+        rows += out.batches[i].num_rows()
+    return rows
 
 
 # ---- the tests -------------------------------------------------------------
@@ -252,7 +262,7 @@ def test_the_right_key_reads_the_object() raises:
     var c = SessionCredentials()
     _seal_aws(c, "raw-etl", _RIGHT_KEY, _SECRET)
     var ctx = _context()
-    var out = run_sql_with(ctx, "SELECT count(*) FROM remote_a", _opener(_aws_credential(c, "raw-etl")))
+    var out = run_plan_with(ctx, _plan(), _opener(_aws_credential(c, "raw-etl")))
     assert_equal(_count(out^), 40)
 
 
@@ -260,7 +270,7 @@ def test_a_wrong_key_is_refused_by_name() raises:
     var c = SessionCredentials()
     _seal_aws(c, "raw-etl", _WRONG_KEY, _SECRET)
     var ctx = _context()
-    var out = run_sql_with(ctx, "SELECT count(*) FROM remote_a", _opener(_aws_credential(c, "raw-etl")))
+    var out = run_plan_with(ctx, _plan(), _opener(_aws_credential(c, "raw-etl")))
     assert_false(out.ok(), "a wrong key read the object")
     var r = out.refusal.value().copy()
     assert_equal(r.step, String(STEP_EXECUTE))
@@ -276,11 +286,11 @@ def test_resealing_the_right_key_reads_again() raises:
     var c = SessionCredentials()
     _seal_aws(c, "raw-etl", _WRONG_KEY, _SECRET)
     var ctx = _context()
-    var refused = run_sql_with(ctx, "SELECT count(*) FROM remote_a", _opener(_aws_credential(c, "raw-etl")))
+    var refused = run_plan_with(ctx, _plan(), _opener(_aws_credential(c, "raw-etl")))
     assert_false(refused.ok(), "a wrong key read the object")
     _seal_aws(c, "raw-etl", _RIGHT_KEY, _SECRET)
     assert_equal(c.generation_of("raw-etl"), 2)
-    var out = run_sql_with(ctx, "SELECT count(*) FROM remote_a", _opener(_aws_credential(c, "raw-etl")))
+    var out = run_plan_with(ctx, _plan(), _opener(_aws_credential(c, "raw-etl")))
     assert_equal(_count(out^), 40)
 
 

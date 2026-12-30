@@ -5,6 +5,13 @@ golden type and the header's Arrow structs), and so is `komira_plan_stream` (ABI
 over `sdk_exec.engine_plan.run_plan`), and so is the abort containment of §8 for the paths it
 lists as refused. **EXISTS** names code on `main`; **PROPOSED** is new. Statements the author deduced rather than read are marked *(inferred)*.
 
+ABI 2.0 removed `komira_sql_stream` and `komira_sql_stream_run`, with `komira_add_sql_binding` and
+`komira_register_parquet`, `_csv`, `_json` and `_arrow_stream`: SQL runs in the SQL shell, which binds it
+to a plan and sends that through `komira_plan_stream` or `komira_plan_stream_run`
+([sql_frontend.md](sql_frontend.md)). This document records the port as it was written, with the
+ABI 1.x numbers of its time; where it names one of those calls, that call is gone from 2.0, and every call
+that stayed is in 2.0 (a new major is a new baseline).
+
 `libkomira` is komira's one shared library and its flat C ABI
 ([src/so](../../src/so/README.md)). ABI 1.1 registers and describes sources and
 renders a plan. None of its calls runs a query.
@@ -57,15 +64,15 @@ The golden (`src/so/abi/komira.tsv`) holds both.
     clears the last error when it starts. `komira_last_error` does not clear it.
   - An export catches a raise and returns `KOMIRA_ERR_ENGINE`
     (`src/so/_c_abi.mojo`).
-  - The `Session` behind a handle holds the last error, the credentials and an
-    engine (`sdk_exec`'s `EngineContext`, whose catalog holds the registered
-    tables); no call runs it yet.
-- **EXISTS** The engine's SQL door is
-  `sdk_exec.run_sql(mut ctx: EngineContext, text: String) -> SqlOutcome`
-  (`src/sdk_exec/engine_sql.mojo`).
-  - It parses, binds, optimizes (`optimizer.optimize`), lowers and runs.
-  - It returns the batches, or a `SqlRefusal{step, reason}`. Its steps are parse,
-    bind, optimize, lower and execute. It does not raise.
+  - The `Session` behind a handle holds the last error, the credentials, the
+    Parquet sources bound by name and an engine (`sdk_exec`'s `EngineContext`).
+- **EXISTS** The engine's door is the plan door,
+  `sdk_exec.run_plan(mut ctx: EngineContext, plan: LogicalPlan) -> SqlOutcome`
+  (`src/sdk_exec/engine_plan.mojo`). The SQL door this section described when it
+  was written, `run_sql` of `engine_sql.mojo`, was removed in ABI 2.0.
+  - It optimizes (`optimizer.optimize`), lowers and runs.
+  - It returns the batches, or a `SqlRefusal{step, reason}`. Its steps are
+    optimize, lower and execute. It does not raise.
   - The result is materialized: one segment, as `List[RecordBatch]`.
 - **EXISTS** `EngineContext(options: EngineOptions)`
   (`src/sdk_exec/engine_options.mojo`). Its options are read once, when it is
@@ -84,12 +91,12 @@ The golden (`src/so/abi/komira.tsv`) holds both.
   - The exported arrays share column buffers by reference count, so the arrays
     outlive the stream.
   - Its release callbacks null `release`, and they are idempotent.
-- **EXISTS** ABI 1.18: `komira_udf_runtime_set(ctx, library, code_root,
+- **EXISTS** (first added in ABI 1.18, in 2.0 with every call): `komira_udf_runtime_set(ctx, library, code_root,
   batch_deadline_ms, options, options_len)` gives the session a UDF runtime
   library (komira's Python runtime is `libkomira_udf_python.so`), opened by
   `src/udf_host` ([src/so/README.md](../../src/so/README.md)). The Python
   package sets it the first time a plan with UDFs runs on a session
-  (`python/komira/_udf_runtime.py`). Its row in `src/so/abi/komira.tsv` is the one of version 1.18.
+  (`python/komira/_udf_runtime.py`). Its row in `src/so/abi/komira.tsv` is of version 2.0.
   Not built: the SQL call of a Python function, the `ROW` and
   `MAP_BATCHES_FRAME` kinds, grouped UDFs, memory accounting for a UDF, a host
   cancel of a running UDF call, and a bound on a runtime's start-up and
@@ -169,7 +176,7 @@ wire bound belongs to the plan format.
 
 ### What `komira_sql_stream` runs
 
-It runs one SQL statement against the tables registered on the context with
+(Removed in ABI 2.0; this section records what it ran.) It runs one SQL statement against the tables registered on the context with
 `komira_register_parquet` and `komira_add_sql_binding` ([credentials_and_writes.md](credentials_and_writes.md)
 decision 8): it runs over the context's whole binding table, and over the call-scope bindings staged
 just before it, which apply to that run only and are dropped when it returns. A registration is visible
@@ -256,8 +263,8 @@ The SDKs port the settled shape of the earlier SDK.
   plan, serialize it as a `WirePlanEnvelope` and submit it through
   `komira_plan_stream`. A frame is never rendered to SQL text. The package also
   has a plan builder over the plan protobuf.
-- **SQL text** goes through its own entry, `komira_sql_stream`. It is not
-  scaffolding: it is the entry for users who write SQL.
+- **SQL text** went through its own entry, `komira_sql_stream`, removed in ABI 2.0: a user who writes
+  SQL uses the SQL shell, which sends a plan.
 - **Excel** is a separate TypeScript SDK. It takes Excel formulas, builds a
   logical plan and submits it through `komira_plan_stream`, exactly as the Python
   frames do. libkomira has no Excel-specific call.
@@ -381,12 +388,13 @@ additive. Today the README says only that every failure is negative.
 
 ## 7. The session behind the run calls
 
-- **One catalog.** A session holds one catalog, the `EngineContext`'s. The
+- **One catalog** (as designed; ABI 2.0 removed the catalog and the registration calls, and the session
+  holds the Parquet sources bound with `komira_bind_source` by name). A session holds one catalog, the `EngineContext`'s. The
   `SqlCatalog` that the 1.1 `Session` keeps itself goes away, so a registered table
   is never in two places.
 - **One engine, built lazily.** The `EngineContext` is built by the first call
-  that needs it: a registration (`komira_register_parquet`, `komira_add_sql_binding`) or
-  a run.
+  that needs it: a registration (`komira_register_parquet`, `komira_add_sql_binding`; both
+  removed in ABI 2.0) or a run.
   - The describe calls (`komira_parquet_schema`, `komira_csv_binding`,
     `komira_json_binding`, `komira_arrow_binding`, `komira_plan_render`) do not build it.
     `komira_orc_binding` (1.16) is a describe call too, and does not build it either.
@@ -441,7 +449,9 @@ otherwise fail fast. The port keeps that answer and makes it explicit:
      raise. Those run lazily, at the first use of a codec, so a missing library
      aborts in the middle of a query (for example at the first compressed Parquet
      page).
-   - **EXISTS:** every call that can reach a codec (the Parquet, CSV and JSON
+   - **EXISTS** (before ABI 2.0 removed the register calls, `komira_add_sql_binding` and the SQL calls; the
+     calls that remain are the describe calls, `komira_bind_source`, `komira_plan_stream` and
+     `komira_plan_stream_run`): every call that can reach a codec (the Parquet, CSV and JSON
      register calls, `komira_add_sql_binding`, the four describe calls (the Arrow IPC binding among them), `komira_sql_stream`,
      `komira_sql_stream_run`, `komira_plan_stream` and `komira_plan_stream_run`; not
      `komira_register_arrow_stream`, which reads no file) first opens libz through a
@@ -556,7 +566,7 @@ The earlier golden's 23 rows, and where each one goes:
   `komira_csv_binding` and `komira_json_binding`.
   - `komira_last_error` and `komira_plan_render` are also in 1.1, in its two-call
     form instead of the earlier `const char *` return.
-- **Ported here:** `komira_sql_stream` and `komira_plan_stream`.
+- **Ported here:** `komira_sql_stream` (removed in ABI 2.0) and `komira_plan_stream`.
 - **Not carried:**
   - `komira_register_python_udf`
   - `komira_declare_sql_udf`
@@ -633,7 +643,8 @@ changes:
 - **Checks in a binding.** A binding checks the major when it loads the library,
   and each symbol when it first uses that call.
   - A library too old for a call fails that call with a named error, for example
-    "libkomira 1.1 has no komira_sql_stream". Every other call still works.
+    "libkomira 1.1 has no komira_plan_stream". Every other call still works. (The bindings of 2.0
+    require every call of 2.0 of a 2.x library, and keep this rule for a call a later 2.x adds.)
   - The earlier SDK raised its version on every symbol and refused older libraries
     outright. That is a version floor, the thing rule B8 rules out for data, so it
     is not carried.

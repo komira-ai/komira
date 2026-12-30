@@ -3,6 +3,14 @@
 Status: design, not built. **EXISTS** names code on `main`; **PROPOSED** is new. Statements the author
 deduced rather than read are marked *(inferred)*.
 
+ABI 2.0 removed `komira_sql_stream` and `komira_sql_stream_run` (with `komira_add_sql_binding` and the
+`komira_register_*` calls): `libkomira` runs plans only, and SQL runs in the SQL shell, which sends a plan
+([sql_frontend.md](sql_frontend.md)). This design was written while those calls existed. What it says of
+`komira_sql_stream`, `komira_sql_stream_run`, `komira_sql_open` (the stream call designed beside
+`komira_plan_open`) and `komira_register_arrow_stream` is the design as written and the record of what the
+engine did then; the plan calls (`komira_plan_stream`, `komira_plan_stream_run`, `komira_plan_open`)
+stand, and the SQL shell takes streams through the plan door.
+
 Today a query's answer leaves libkomira as an Arrow C stream (`komira_sql_stream`, `komira_plan_stream`),
 but the stream is a cursor over an answer that was computed whole before the call returned. The first
 row reaches the caller only after the last row was computed, and the whole answer is in memory at once.
@@ -1614,7 +1622,7 @@ komira_sql_open	Int32	Handle,CStr,Handle,ArrowStream	1.12
 komira_plan_open	Int32	Handle,ConstBytes,UInt64,Handle,ArrowStream	1.13
 ```
 
-`main`'s golden is at 1.18 (`komira_udf_runtime_set`), so the next free minor is 1.19. The minors shown
+`main`'s golden is at 2.0 (a new major is a new baseline, with `komira_udf_runtime_set` among its calls), so the next free minor is 2.1. The minors shown
 are examples: each change takes the next minor at the time it lands (§6.6).
 
 ```c
