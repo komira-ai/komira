@@ -118,3 +118,48 @@ def main() raises:
     with assert_raises(contains="not a plain"):
         _ = parse_key_vault_ref("https://evil.example#.vault.azure.net/secrets/x")
 ```
+
+`build_request[RT](secret_ref, reactor)` returns the request `resolve` would
+send without sending it, and `access_token[RT](reactor)` mints a token. Both
+take the caller's reactor. Here a service principal mints its token from a
+scripted Entra answer:
+
+```mojo module
+from std.testing import assert_equal, assert_true
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from http_core.transport.scripted import ScriptedConnector, ScriptedStream
+from secrets_azure import (
+    AzureKeyVaultStore,
+    ServicePrincipalTokenSource,
+    StaticAzureTokenSource,
+)
+
+
+def entra_200() -> ScriptedConnector:
+    var body = String('{"token_type":"Bearer","expires_in":3599,"access_token":"sp-tok"}')
+    var reply = String("HTTP/1.1 200 OK\r\nContent-Length: ") + String(body.byte_length())
+    reply += "\r\nContent-Type: application/json\r\n\r\n" + body
+    var script = List[UInt8]()
+    script.extend(Span(reply.as_bytes()))
+    return ScriptedConnector.with_stream_tls(ScriptedStream.from_read_script(script^))
+
+
+def main() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+
+    var store = AzureKeyVaultStore[ScriptedConnector, StaticAzureTokenSource].with_dial_host(
+        entra_200, StaticAzureTokenSource("tok"), "127.0.0.1"
+    )
+    var req = store.build_request[BlockingRuntime[NoopSink]](
+        "https://acme-kv.vault.azure.net/secrets/db-password/v1", rt.reactor()
+    )
+    var wire = String(unsafe_from_utf8=Span(req.request_bytes))
+    assert_true(wire.startswith("GET /secrets/db-password/v1?api-version=7.4 HTTP/1.1\r\n"))
+    assert_true(wire.find("\r\nauthorization: Bearer tok\r\n") >= 0)
+
+    var sp = ServicePrincipalTokenSource[ScriptedConnector](
+        entra_200, "tenant.example", "app-id", "app-secret"
+    )
+    assert_equal(sp.access_token[BlockingRuntime[NoopSink]](rt.reactor()), "sp-tok")
+```
