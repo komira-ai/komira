@@ -1,8 +1,8 @@
 # =============================================================================
-# azure_blob/azure_client.mojo — user-facing AzureClient[C: Connector]
+# azure_blob/azure_client.mojo — user-facing AzureClient[RT, C]
 # =============================================================================
 #
-# `AzureClient[C: Connector]` is the user-facing Movable
+# `AzureClient[RT: Runtime, C: Connector]` is the user-facing Movable
 # value bundling the long-lived dataplane primitives needed to issue
 # ranged GETs against the Azure Blob REST API:
 #
@@ -16,7 +16,10 @@
 #   * a per-client `Connector` instance (separate from the one inside
 #     HttpClient — `AzureStore.get_range[RT, C](..., mut connector,
 #     mut reactor)` consumes a `mut C` at call-time)
-#   * a per-client `Reactor[NoopSink]`
+#   * a per-client `Reactor[RT.Sink]`, handed in by the caller (the
+#     library never builds a reactor or picks a runtime: `RT` is the
+#     caller's runtime, docs/design/work_stealing_runtime.md, "A library
+#     never picks or starts a runtime")
 #
 # Auth model (caller-resolves-credential): the SDK NEVER performs ambient
 # credential discovery. The caller supplies the AzureSharedKey explicitly
@@ -45,15 +48,8 @@
 # unsafe_from_address, no take_pointee, no ArcPointer.
 # =============================================================================
 
-from std.sys.info import CompilationTarget
-
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.reactor.reactor import (
-    BACKEND_EPOLL,
-    BACKEND_KQUEUE,
-    Reactor,
-)
-from async_rt.runtime.runtime import PerCoreAsyncRuntime
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 
 from http_client.client import HttpClient
 from http_core.transport.io_stream import Connector
@@ -71,34 +67,18 @@ comptime AzureClientHttp[C: Connector] = SharedKeySigningLayer[
 ]
 
 
-# -----------------------------------------------------------------------------
-# _make_reactor — module-private OS-conditional Reactor factory
-# -----------------------------------------------------------------------------
-
-
-def _make_reactor() raises -> Reactor[NoopSink]:
-    """Build a Reactor[NoopSink] using the OS-appropriate backend
-    (epoll on Linux; kqueue on macOS). Same shape as the S3/GCS client
-    helper."""
-    comptime if CompilationTarget.is_linux():
-        return Reactor[NoopSink](
-            NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL,
-        )
-    return Reactor[NoopSink](
-        NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE,
-    )
-
-
 # =============================================================================
-# AzureClient[C: Connector] — caller-owned bundle of Azure dataplane primitives
+# AzureClient[RT, C] — caller-owned bundle of Azure dataplane primitives
 # =============================================================================
 
 
-struct AzureClient[C: Connector](Movable, Deinitable):
-    """User-facing Azure Blob client. Construct ONCE PER WORKER; share
-    across reads on that worker's stack frame via borrowed-Pointer
-    `AzureFs[C, dispatch_o]` construction (caller-creates-fs pattern,
-    mirrors S3Client / GcsClient).
+struct AzureClient[RT: Runtime, C: Connector](Movable, Deinitable):
+    """User-facing Azure Blob client. Construct ONCE PER WORKER; an
+    `AzureFs[RT, C]` owns one and reads through it.
+
+    `RT` is the caller's runtime: every request is driven on the reactor
+    the caller handed in (a `Reactor[RT.Sink]`); the client names no
+    runtime of its own.
 
     Layered HTTP stack (`AzureClientHttp[C]`):
       HttpClient[C]
@@ -106,9 +86,9 @@ struct AzureClient[C: Connector](Movable, Deinitable):
         -> SharedKeySigningLayer[<that>, StaticSharedKeyProvider]
         -> AzureStore[AzureClientHttp[C]]
 
-    Typical instantiation is `AzureClient[KernelTcpConnector]` for
-    production TCP and `AzureClient[ScriptedConnector]` for unit-test
-    fixtures.
+    Typical instantiation is `AzureClient[RT, KernelSchemeConnector]` for
+    production TCP and `AzureClient[RT, ScriptedConnector]` for unit-test
+    fixtures, with `RT` the runtime of the program that builds it.
 
     Auth: a caller-resolved AzureSharedKey, or a SAS token
     (`sas_query`). Pass an empty account+key and no token for anonymous
@@ -120,20 +100,20 @@ struct AzureClient[C: Connector](Movable, Deinitable):
         AzureStore[AzureClientHttp[Self.C]]
     ]
     var _inner_connector: Optional[Self.C]
-    var _inner_reactor: Optional[Reactor[NoopSink]]
+    var _inner_reactor: Optional[Reactor[Self.RT.Sink]]
     var _account: String
     var _is_configured: Bool
 
     # ---- Default (sentinel) ctor ----
 
     def __init__(out self):
-        """Default-construct an EMPTY sentinel AzureClient[C]. NEVER
+        """Default-construct an EMPTY sentinel AzureClient[RT, C]. NEVER
         dereferenced; gated by `is_configured()`."""
         self._inner_store = Optional[
             AzureStore[AzureClientHttp[Self.C]]
         ]()
         self._inner_connector = Optional[Self.C]()
-        self._inner_reactor = Optional[Reactor[NoopSink]]()
+        self._inner_reactor = Optional[Reactor[Self.RT.Sink]]()
         self._account = String("")
         self._is_configured = False
 
@@ -145,10 +125,11 @@ struct AzureClient[C: Connector](Movable, Deinitable):
         var key_b64: String,
         var connector: Self.C,
         var call_connector: Self.C,
+        var reactor: Reactor[Self.RT.Sink],
         var config: AzureConfig,
         sas_query: String = String(""),
     ) raises:
-        """Construct a configured AzureClient[C].
+        """Construct a configured AzureClient[RT, C].
 
         Args:
             account: Azure storage account name (e.g. "mystoraccount").
@@ -161,6 +142,8 @@ struct AzureClient[C: Connector](Movable, Deinitable):
                 ctor.
             call_connector: Connector kept by AzureClient for per-call
                 `AzureStore.get_range[RT, C](...)` dispatch.
+            reactor: The caller's reactor of runtime `RT`, moved in; every
+                request of this client is driven on it.
             config: AzureConfig (use `AzureConfig.azure(account)` for real
                 Azure or `AzureConfig.azurite(account)` for the emulator).
             sas_query: a SAS token appended to every request's query ("",
@@ -186,13 +169,11 @@ struct AzureClient[C: Connector](Movable, Deinitable):
         var account_name = String(config.account)
         var store = AzureStore[AzureClientHttp[Self.C]].new(config^, layer^)
 
-        var call_reactor = _make_reactor()
-
         self._inner_store = Optional[
             AzureStore[AzureClientHttp[Self.C]]
         ](store^)
         self._inner_connector = Optional[Self.C](call_connector^)
-        self._inner_reactor = Optional[Reactor[NoopSink]](call_reactor^)
+        self._inner_reactor = Optional[Reactor[Self.RT.Sink]](reactor^)
         self._account = account_name^
         self._is_configured = True
         _ = account^
@@ -235,7 +216,7 @@ struct AzureClient[C: Connector](Movable, Deinitable):
 
     def _reactor_mut(
         mut self,
-    ) -> ref [self._inner_reactor] Optional[Reactor[NoopSink]]:
+    ) -> ref [self._inner_reactor] Optional[Reactor[Self.RT.Sink]]:
         """INTERNAL: ref to the per-call Reactor Optional."""
         return self._inner_reactor
 
@@ -248,8 +229,9 @@ struct AzureClient[C: Connector](Movable, Deinitable):
                 String("AzureClient.") + method
                 + String(
                     ": not configured (sentinel form). Construct with"
-                    " AzureClient[C](account=..., key_b64=...,"
-                    " connector=..., call_connector=..., config=...)"
+                    " AzureClient[RT, C](account=..., key_b64=...,"
+                    " connector=..., call_connector=..., reactor=...,"
+                    " config=...)"
                     " before invoking high-level methods."
                 )
             )
@@ -264,7 +246,7 @@ struct AzureClient[C: Connector](Movable, Deinitable):
         ref store_opt = self._inner_store
         ref connector_opt = self._inner_connector
         ref reactor_opt = self._inner_reactor
-        return store_opt.value().head[PerCoreAsyncRuntime[NoopSink], Self.C](
+        return store_opt.value().head[Self.RT, Self.C](
             container, blob, connector_opt.value(), reactor_opt.value(),
         )
 
@@ -280,9 +262,7 @@ struct AzureClient[C: Connector](Movable, Deinitable):
         ref store_opt = self._inner_store
         ref connector_opt = self._inner_connector
         ref reactor_opt = self._inner_reactor
-        return store_opt.value().get_range[
-            PerCoreAsyncRuntime[NoopSink], Self.C
-        ](
+        return store_opt.value().get_range[Self.RT, Self.C](
             container, blob, start, end_inclusive,
             connector_opt.value(), reactor_opt.value(),
         )

@@ -66,6 +66,7 @@ from async_rt.ops.waker_sink import WakerSink
 from async_rt.reactor.completion_queue import Completion
 from async_rt.reactor.reactor import Reactor
 from async_rt.reactor.reactor_handle import ReactorHandle
+from async_rt.reactor.socket_io import msg_dontwait
 from async_rt.runtime.parked_morsel_slab import ParkedMorselSlab
 
 from containers.slab import Slab
@@ -366,9 +367,11 @@ struct PollPgRead(Movable, Deinitable):
         retain the pointer. No pointer crosses any module boundary."""
         from std.ffi import external_call
 
-        # MSG_DONTWAIT = 0x40 on Linux: a non-blocking recv regardless of the
-        # socket's blocking mode (a socketpair is blocking by default).
-        var msg_dontwait: Int32 = Int32(0x40)
+        # MSG_DONTWAIT makes the recv non-blocking whatever the socket's mode
+        # (a socketpair is blocking). Its value differs by OS (0x40 on Linux,
+        # 0x80 on macOS, where 0x40 is MSG_WAITALL and would block until
+        # every byte asked for has come), so it comes from `msg_dontwait`.
+        var flags = msg_dontwait()
         var `guard` = 0
         while len(self._result) < self._want_bytes and `guard` < 1_000_000:
             var scratch = Array[UInt8, 4096](fill=UInt8(0))
@@ -376,7 +379,7 @@ struct PollPgRead(Movable, Deinitable):
             if want > 4096:
                 want = 4096
             var got = external_call["recv", Int](
-                self._fd, scratch.unsafe_ptr(), UInt(want), msg_dontwait,
+                self._fd, scratch.unsafe_ptr(), UInt(want), flags,
             )
             if got > 0:
                 for i in range(Int(got)):

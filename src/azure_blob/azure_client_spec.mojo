@@ -9,11 +9,15 @@
 # nothing (anonymous reads of a public container). The caller resolves it
 # from its own flags or secret store; nothing here reads the environment.
 #
-# `AzureClientSpec[C]` is everything an `AzureClient[C]` is built from, as a
-# copyable value: the endpoint (`AzureConfig`), the credential, and a
+# `AzureClientSpec[RT, C]` is everything an `AzureClient[RT, C]` is built
+# from, as a copyable value: the endpoint (`AzureConfig`), the credential, a
 # connector factory (a thin function, called once per connector the client
-# holds). `AzureFs` keeps one and builds each clone's client from it, so a
-# clone carries the same endpoint, account and credential as the file
+# holds) and a reactor factory (called once per client: the reactor of the
+# caller's runtime `RT` the client drives its requests on). Both factories
+# are the caller's: the library builds no reactor and picks no runtime
+# (docs/design/work_stealing_runtime.md, "A library never picks or starts a
+# runtime"). `AzureFs` keeps one and builds each clone's client from it, so
+# a clone carries the same endpoint, account and credential as the file
 # system it was cloned from, whatever they were at run time.
 #
 # A Shared Key signs for one account, so a spec whose key names a different
@@ -22,6 +26,8 @@
 # No Pointer in any signature, no wildcard origin.
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from azure_core import AzureSas, AzureSharedKey
 from http_core.transport.io_stream import Connector
 
@@ -92,24 +98,32 @@ struct AzureCredential(Copyable, Movable, Deinitable):
         return self._key.account
 
 
-struct AzureClientSpec[C: Connector](Copyable, Movable, Deinitable):
-    """The endpoint, credential and connector factory an `AzureClient[C]`
-    is built from (module header). `build()` makes a client; nothing is
-    dialed until it sends a request."""
+struct AzureClientSpec[RT: Runtime, C: Connector](
+    Copyable, Movable, Deinitable
+):
+    """The endpoint, credential, connector factory and reactor factory an
+    `AzureClient[RT, C]` is built from (module header). `build()` makes a
+    client; nothing is dialed until it sends a request."""
 
     var _config: AzureConfig
     var _credential: AzureCredential
     # A code pointer (the FFI-POD carve-out of the pointer rules): no heap,
     # no origin. Called once per connector a built client holds.
     var _mk_connector: def () raises thin -> Self.C
+    # A code pointer as `_mk_connector`. Called once per client built: the
+    # caller's reactor of runtime `RT` that client drives its requests on.
+    var _mk_reactor: def () raises thin -> Reactor[Self.RT.Sink]
 
     def __init__(
         out self,
         config: AzureConfig,
         credential: AzureCredential,
         mk_connector: def () raises thin -> Self.C,
+        mk_reactor: def () raises thin -> Reactor[Self.RT.Sink],
     ) raises:
-        """The spec for `config`'s endpoint and account. Raises
+        """The spec for `config`'s endpoint and account, whose clients take
+        their connectors from `mk_connector` and their reactor from
+        `mk_reactor`. Raises
         `azure_client_spec: the shared key is for account '<a>' and the
         endpoint is account '<b>'` when the credential is a Shared Key for
         another account."""
@@ -127,6 +141,7 @@ struct AzureClientSpec[C: Connector](Copyable, Movable, Deinitable):
         self._config = config
         self._credential = credential.copy()
         self._mk_connector = mk_connector
+        self._mk_reactor = mk_reactor
 
     @always_inline
     def config(self) -> AzureConfig:
@@ -142,15 +157,17 @@ struct AzureClientSpec[C: Connector](Copyable, Movable, Deinitable):
         """A connector from the spec's factory; nothing is dialed."""
         return self._mk_connector()
 
-    def build(self) raises -> AzureClient[Self.C]:
-        """A configured `AzureClient[C]` for this spec: two connectors from
-        the factory, the credential's Shared Key (or none) for the signing
-        layer and its SAS token (or none) for the SAS layer."""
-        return AzureClient[Self.C](
+    def build(self) raises -> AzureClient[Self.RT, Self.C]:
+        """A configured `AzureClient[RT, C]` for this spec: two connectors
+        from the connector factory, a reactor from the reactor factory, the
+        credential's Shared Key (or none) for the signing layer and its SAS
+        token (or none) for the SAS layer."""
+        return AzureClient[Self.RT, Self.C](
             account=self._credential._key.account,
             key_b64=self._credential._key.key_b64,
             connector=self._mk_connector(),
             call_connector=self._mk_connector(),
+            reactor=self._mk_reactor(),
             config=self._config,
             sas_query=self._credential._sas.query_string,
         )
