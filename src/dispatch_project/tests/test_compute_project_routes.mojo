@@ -70,6 +70,7 @@ from dispatch_project.compute_project_routes import (
     _is_null_test_output,
     _is_num_typepres_output,
     _is_regexp_output,
+    _is_row_sample_output,
     _is_string_fn_output,
     _is_substring_output,
     _passthrough_col_index,
@@ -322,6 +323,14 @@ def test_nested_and_temporal_extract_outputs() raises:
     assert_true(_is_date_add_output(_a(Expr.date_add(1, 0, _c("k")))))
     assert_false(_is_date_add_output(_c("k")))
     assert_false(_is_date_add_output(_a(_c("k"))))
+    assert_true(_is_row_sample_output(Expr.row_sample_key(0, _c("k"))))
+    assert_true(
+        _is_row_sample_output(Expr.row_sample_in_range(0, 0, 0, False, _c("k")))
+    )
+    assert_true(_is_row_sample_output(Expr.row_sample_mix(_c("k"), _c("k"))))
+    assert_true(_is_row_sample_output(_a(Expr.row_sample_key(0, _c("k")))))
+    assert_false(_is_row_sample_output(_c("k")))
+    assert_false(_is_row_sample_output(_a(_c("k"))))
 
 
 # =============================================================================
@@ -453,6 +462,7 @@ def test_every_output_predicate_matches_under_two_aliases() raises:
     assert_true(_is_nested_extract_output(_a(_a(Expr.list_get(_c("s"), _li(1))))))
     assert_true(_is_extract_output(_a(_a(Expr.year(_c("k"))))))
     assert_true(_is_date_add_output(_a(_a(Expr.date_add(0, 7, _c("k"))))))
+    assert_true(_is_row_sample_output(_a(_a(Expr.row_sample_key(0, _c("k"))))))
     # Two aliases over a node outside each family still do not match.
     assert_false(Bool(_when_expr_ref(_a(_a(_c("k"))))))
     assert_false(is_literal_output_expr(_a(_a(_c("k")))))

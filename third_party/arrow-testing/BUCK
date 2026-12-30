@@ -22,7 +22,7 @@ load(":ipc_fuzz_files.bzl", "IPC_FUZZ_FILES")
 #
 # A newer pin is `_COMMIT`, `_SHA256` and `_SIZE` here, the list (names and
 # counts) in ipc_fuzz_files.bzl, the counts and the accepted-file list in
-# src/arrow_ipc/tests/test_ipc_fuzz_corpus.mojo, and a re-read of
+# src/arrow_ipc/tests/standalone/ipc_fuzz_corpus.mojo, and a re-read of
 # that test's verdicts against the new files.
 _COMMIT = "9ff285c88565f0f6abc855918c6a342e70e4909c"
 _SHA256 = "507609ccd0912a111f2ee89d108176baded8c8f22fd845c1686d7ddd462c3510"

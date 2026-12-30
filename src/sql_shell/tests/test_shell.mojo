@@ -1,12 +1,13 @@
 # =============================================================================
-# SqlShell against libkomira, held to the engine's own run_sql
+# SqlShell against libkomira, held to run_sql over its own catalog (sql_run)
 # =============================================================================
 #
 # Covers `SqlShell` over libkomira itself (found by name on the loader's
 # search path, which the build gives the test): each statement runs through
-# the shell (bind and encode here, then the plan door) and through
-# `sdk_exec.engine_sql.run_sql` in this process on a context with the same
-# tables, and the two must give the same answer (its canonical text,
+# the shell (bind and encode here, then the plan door) and through sql_run's
+# `run_sql` in this process (the SQL bound against sql_run's own catalog, with
+# the same tables, and the plan run with sdk_exec's run_plan_with), and the two
+# must give the same answer (its canonical text,
 # komira_plan_harness) or the same refusal text, `<step>: <reason>`, built from
 # run_sql's refusal as libkomira's SQL call builds it (` at <place>` after a
 # parse refusal's reason).
@@ -27,7 +28,7 @@
 #     text, naming the file, and the same shell then answers a query over
 #     another table.
 #   * test_a_missing_file_is_not_registered: register_parquet of a path with
-#     no file raises the engine's registration text, naming the path, and
+#     no file raises sql_run's registration text, naming the path, and
 #     registers nothing.
 #   * test_a_from_less_select_answers_its_row: SELECT 1 AS n, with no FROM,
 #     runs through libkomira and is one row, an INT32 column `n` that is not
@@ -56,11 +57,8 @@ from arrow.record_batch import RecordBatch
 from arrow.table import Table
 from komira_plan_harness import CanonPolicy, render_batch, render_table
 from runtime_paths import test_tmpdir
-from sdk_exec.engine_catalog import register_parquet
-from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_plan import SqlOutcome
-from sdk_exec.engine_sql import run_sql
+from sql_run.sql_run import SqlEngine, SqlOutcome, register_parquet, run_sql
 from sql_shell import SqlShell
 
 comptime _WORKERS = 2
@@ -89,7 +87,7 @@ def _old_text(outcome: SqlOutcome) -> String:
     return r.step + ": " + reason
 
 
-def _old(mut ctx: EngineContext, sql: String) raises -> String:
+def _old(mut ctx: SqlEngine, sql: String) raises -> String:
     """run_sql's answer as canonical text, or its refusal text."""
     var out = run_sql(ctx, sql)
     if out.refusal:
@@ -109,13 +107,13 @@ def _new(mut shell: SqlShell, sql: String) raises -> String:
 
 
 struct _Pair(Movable):
-    """The engine's context and a shell, with the same tables."""
+    """The in-process SQL engine (sql_run) and a shell, with the same tables."""
 
-    var ctx: EngineContext
+    var ctx: SqlEngine
     var shell: SqlShell
 
     def __init__(out self) raises:
-        self.ctx = EngineContext(EngineOptions(worker_count=_WORKERS))
+        self.ctx = SqlEngine(EngineOptions(worker_count=_WORKERS))
         self.shell = SqlShell(workers=_WORKERS)
 
     def register(mut self, name: String, path: String) raises:
@@ -132,7 +130,7 @@ struct _Pair(Movable):
 
 
 def _sales(mut pair: _Pair, stem: String) raises -> String:
-    """Table `<stem>` registered on both: a Parquet file the engine wrote from
+    """Table `<stem>` registered on both: a Parquet file the in-process engine wrote from
     a CSV of a STRING column `g` and a DOUBLE column `v`. Returns its path."""
     var csv = _scratch(stem + ".csv")
     _write(csv, "g,v\na,1.5\nb,2.25\na,3.0\nc,0.5\n")

@@ -99,66 +99,66 @@ Everything is exported from `kg_sources`:
 
 A payload is stored once however many tags it arrives under:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_false, assert_true
--->
-```mojo
 from kg_sources import RawStore
 from objectstore.shared_in_memory_conditional_store import (
     SharedInMemoryConditionalStore,
 )
 
-var store = RawStore[SharedInMemoryConditionalStore](
-    SharedInMemoryConditionalStore(), "lake"
-)
-var payload = List[UInt8]()
-payload.append(UInt8(104))
-payload.append(UInt8(105))
 
-var first = store.put("kind-a", payload, 100)
-var second = store.put("kind-b", payload, 200)
-assert_true(first.created)
-assert_false(second.created)
-assert_equal(first.content_hash, second.content_hash)
-assert_equal(len(store.list_hashes()), 1)
-assert_equal(store.get(first.content_hash).surface_tag, "kind-a")
+def main() raises:
+    var store = RawStore[SharedInMemoryConditionalStore](
+        SharedInMemoryConditionalStore(), "lake"
+    )
+    var payload = List[UInt8]()
+    payload.append(UInt8(104))
+    payload.append(UInt8(105))
+
+    var first = store.put("kind-a", payload, 100)
+    var second = store.put("kind-b", payload, 200)
+    assert_true(first.created)
+    assert_false(second.created)
+    assert_equal(first.content_hash, second.content_hash)
+    assert_equal(len(store.list_hashes()), 1)
+    assert_equal(store.get(first.content_hash).surface_tag, "kind-a")
 ```
 
 A partition binds once, and a source system outside the host's set is refused:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_false, assert_raises, assert_true
--->
-```mojo
 from kg_sources import PartitionBinding, PartitionBindingStore
 from objectstore.shared_in_memory_conditional_store import (
     SharedInMemoryConditionalStore,
 )
 
-var systems = List[String]()
-systems.append("system-a")
-var bindings = PartitionBindingStore[SharedInMemoryConditionalStore](
-    SharedInMemoryConditionalStore(), "meta", systems^
-)
 
-var binding = PartitionBinding(
-    "part-1", "system-a", "kind-1", "", "lake/raw-1", "lake/graph-1"
-)
-assert_true(bindings.bind(binding))
-assert_false(bindings.bind(binding))
-assert_equal(bindings.get("part-1").lineage_prefix, "lake/graph-1")
+def main() raises:
+    var systems = List[String]()
+    systems.append("system-a")
+    var bindings = PartitionBindingStore[SharedInMemoryConditionalStore](
+        SharedInMemoryConditionalStore(), "meta", systems^
+    )
 
-var elsewhere = PartitionBinding(
-    "part-2", "system-z", "kind-1", "", "lake/raw-2", "lake/graph-2"
-)
-with assert_raises(contains="unknown source system 'system-z'"):
-    _ = bindings.bind(elsewhere)
+    var binding = PartitionBinding(
+        "part-1", "system-a", "kind-1", "", "lake/raw-1", "lake/graph-1"
+    )
+    assert_true(bindings.bind(binding))
+    assert_false(bindings.bind(binding))
+    assert_equal(bindings.get("part-1").lineage_prefix, "lake/graph-1")
 
-var moved = PartitionBinding(
-    "part-1", "system-a", "kind-1", "", "lake/raw-9", "lake/graph-1"
-)
-with assert_raises(contains="a partition binds one raw store and one lineage"):
-    _ = bindings.bind(moved)
+    var elsewhere = PartitionBinding(
+        "part-2", "system-z", "kind-1", "", "lake/raw-2", "lake/graph-2"
+    )
+    with assert_raises(contains="unknown source system 'system-z'"):
+        _ = bindings.bind(elsewhere)
+
+    var moved = PartitionBinding(
+        "part-1", "system-a", "kind-1", "", "lake/raw-9", "lake/graph-1"
+    )
+    with assert_raises(contains="a partition binds one raw store and one lineage"):
+        _ = bindings.bind(moved)
 ```
 
 An adapter for a made-up record type, registered under its tag, lowers raw
