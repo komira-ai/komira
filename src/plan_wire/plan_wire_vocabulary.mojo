@@ -4598,7 +4598,7 @@ def plan_wire_space_member_count(space: Int) raises -> Int:
     if space == 0:
         return 19
     if space == 1:
-        return 31
+        return 32
     if space == 2:
         return 39
     if space == 3:
@@ -4673,7 +4673,7 @@ def plan_wire_space_engine_max(space: Int) raises -> UInt8:
     if space == 0:
         return 20
     if space == 1:
-        return 30
+        return 31
     if space == 2:
         return 38
     if space == 3:
