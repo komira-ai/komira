@@ -8,7 +8,10 @@
 #   2. A 206 Partial Content response is returned successfully.
 #   3. A 200 OK response surfaces as HttpError[RANGE_NOT_HONORED].
 #   4. Open-ended `Range: bytes=N-` (no end) works.
+#   5. The request carries the client config's `default_user_agent`, or
+#      no User-Agent line when it is `None`.
 
+from std.memory import ArcPointer
 from std.testing import assert_equal, assert_true
 
 from async_rt.cancellation.token import CancellationToken
@@ -18,7 +21,7 @@ from async_rt.runtime.runtime import PerCoreAsyncRuntime
 
 from std.sys.info import CompilationTarget
 
-from http_client.client import HttpClient
+from http_client.client import HttpClient, HttpClientConfig
 from http_client.response_body import collect_body
 from http_client.url import Url
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
@@ -43,6 +46,28 @@ def _make_reactor() raises -> Reactor[NoopSink]:
     return Reactor[NoopSink](
         NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE,
     )
+
+
+def _captured_str(shared: ArcPointer[List[UInt8]]) -> String:
+    var out = String()
+    for i in range(len(shared[])):
+        out += chr(Int(shared[][i]))
+    return out^
+
+
+def _count(haystack: String, needle: String) -> Int:
+    var n = 0
+    var at = haystack.find(needle).or_else(-1)
+    while at >= 0:
+        n = n + 1
+        at = haystack.find(needle, at + needle.byte_length()).or_else(-1)
+    return n
+
+
+def _config_with_user_agent(agent: Optional[String]) -> HttpClientConfig:
+    var config = HttpClientConfig.defaults()
+    config.default_user_agent = agent
+    return config^
 
 
 # =============================================================================
@@ -167,9 +192,55 @@ def test_range_not_honored_http_error_factory() raises:
     assert_equal(err.kind_name(), String("RANGE_NOT_HONORED"))
 
 
+# =============================================================================
+# Test 5: the Range GET carries the config's default User-Agent, or none.
+# =============================================================================
+
+
+def _range_get_wire(config: HttpClientConfig) raises -> String:
+    """The bytes `get_range` writes from a client built with `config`."""
+    var resp_script = _b(String(
+        "HTTP/1.1 206 Partial Content\r\n"
+        "Content-Length: 5\r\n"
+        "Content-Range: bytes 0-4/100\r\n"
+        "\r\n"
+        "hello"
+    ))
+    var shared = ArcPointer[List[UInt8]](List[UInt8]())
+    var stream = ScriptedStream.from_read_script_with_capture(
+        resp_script^, shared,
+    )
+    var connector = ScriptedConnector.with_stream(stream^)
+    var client = HttpClient[ScriptedConnector](config, connector^)
+    var reactor = _make_reactor()
+    var url = Url.parse(String("http://127.0.0.1:8080/file"))
+    var resp = client.get_range[PerCoreAsyncRuntime[NoopSink]](
+        url^, range_start=0, range_end_opt=4, reactor=reactor,
+    )
+    assert_equal(Int(resp.status), 206)
+    return _captured_str(shared)
+
+
+def test_get_range_writes_the_config_user_agent() raises:
+    var bare = _range_get_wire(_config_with_user_agent(None))
+    assert_true(bare.startswith(String("GET /file HTTP/1.1\r\n")))
+    assert_true(bare.find(String("range: bytes=0-4\r\n")).or_else(-1) >= 0)
+    assert_equal(_count(bare.lower(), String("user-agent")), 0)
+
+    var default = _range_get_wire(HttpClientConfig.defaults())
+    assert_equal(_count(default, String("User-Agent: komira-http/1.0\r\n")), 1)
+    assert_equal(_count(default.lower(), String("user-agent")), 1)
+    # The default head is the bare head plus its User-Agent line.
+    assert_equal(
+        default.replace(String("User-Agent: komira-http/1.0\r\n"), String("")),
+        bare,
+    )
+
+
 def main() raises:
     test_get_range_206_partial_content()
     test_get_range_200_yields_range_not_honored()
     test_get_range_open_ended()
     test_range_not_honored_http_error_factory()
+    test_get_range_writes_the_config_user_agent()
     print("OK: test_get_range")

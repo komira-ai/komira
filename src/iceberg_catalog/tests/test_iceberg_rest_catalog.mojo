@@ -43,6 +43,12 @@
 
 from std.testing import assert_equal, assert_true, assert_false
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+
+comptime _RT = BlockingRuntime[NoopSink]
+
 from iceberg_catalog.iceberg_catalog import (
     IcebergCatalog,
     ResolvedTable,
@@ -134,12 +140,14 @@ def _mk_client(
 
 
 def test_config_parse_prefix_and_overrides() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var t = ScriptedIcebergRestTransport()
     t.queue_response(200, _config_json())
     t.queue_response(200, _load_table_json())
     var client = _mk_client(t^, String(_TOKEN))
     # A resolve triggers the (cached) config fetch.
-    var resolved = client.load_table(String("db"), String("orders"))
+    var resolved = client.load_table[_RT](reactor, String("db"), String("orders"))
     # `overrides.prefix` wins over `defaults.prefix`.
     assert_equal(client.prefix(), String("prod"))
     # A `defaults`-only key survives the merge.
@@ -158,11 +166,13 @@ def test_config_parse_prefix_and_overrides() raises:
 
 
 def test_load_table_parse_metadata_location() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var t = ScriptedIcebergRestTransport()
     t.queue_response(200, _config_json())
     t.queue_response(200, _load_table_json())
     var client = _mk_client(t^, String(_TOKEN))
-    var resolved = client.load_table(String("db"), String("orders"))
+    var resolved = client.load_table[_RT](reactor, String("db"), String("orders"))
     # THE LOAD-BEARING OUTPUT — the metadata-location.
     assert_equal(
         resolved.metadata_location,
@@ -192,13 +202,15 @@ def test_load_table_parse_metadata_location() raises:
 
 
 def test_missing_metadata_location_raises() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var t = ScriptedIcebergRestTransport()
     t.queue_response(200, _config_json())
     t.queue_response(200, _load_table_json_missing_location())
     var client = _mk_client(t^, String(_TOKEN))
     var raised = False
     try:
-        var _r = client.load_table(String("db"), String("orders"))
+        var _r = client.load_table[_RT](reactor, String("db"), String("orders"))
     except e:
         raised = True
         assert_equal(
@@ -212,13 +224,15 @@ def test_missing_metadata_location_raises() raises:
 
 
 def test_empty_metadata_location_raises() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var t = ScriptedIcebergRestTransport()
     t.queue_response(200, _config_json())
     t.queue_response(200, _load_table_json_empty_location())
     var client = _mk_client(t^, String(_TOKEN))
     var raised = False
     try:
-        var _r = client.load_table(String("db"), String("orders"))
+        var _r = client.load_table[_RT](reactor, String("db"), String("orders"))
     except e:
         raised = True
         assert_equal(
@@ -237,13 +251,15 @@ def test_empty_metadata_location_raises() raises:
 
 
 def test_not_found_raises() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var t = ScriptedIcebergRestTransport()
     t.queue_response(200, _config_json())
     t.queue_response(404, _not_found_json())
     var client = _mk_client(t^, String(_TOKEN))
     var raised = False
     try:
-        var _r = client.load_table(String("db"), String("orders"))
+        var _r = client.load_table[_RT](reactor, String("db"), String("orders"))
     except e:
         raised = True
         assert_equal(
@@ -262,11 +278,13 @@ def test_not_found_raises() raises:
 
 
 def test_bearer_token_attached() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var t = ScriptedIcebergRestTransport()
     t.queue_response(200, _config_json())
     t.queue_response(200, _load_table_json())
     var client = _mk_client(t^, String(_TOKEN))
-    var _r = client.load_table(String("db"), String("orders"))
+    var _r = client.load_table[_RT](reactor, String("db"), String("orders"))
     # BOTH the config GET and the loadTable GET carry the bearer token.
     ref rec = client.transport_ref()
     assert_equal(
@@ -278,13 +296,15 @@ def test_bearer_token_attached() raises:
 
 
 def test_no_token_omits_auth_header() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     """An empty token -> an unauthenticated catalog -> NO Authorization header on
     the request (the no-auth path)."""
     var t = ScriptedIcebergRestTransport()
     t.queue_response(200, _config_json())
     t.queue_response(200, _load_table_json())
     var client = _mk_client(t^, String(""))
-    var _r = client.load_table(String("db"), String("orders"))
+    var _r = client.load_table[_RT](reactor, String("db"), String("orders"))
     ref rec = client.transport_ref()
     assert_equal(rec.call_auth(0), String(""))
     assert_equal(rec.call_auth(1), String(""))
@@ -296,23 +316,26 @@ def test_no_token_omits_auth_header() raises:
 
 
 def _resolve_through_seam[C: IcebergCatalog](
+    mut reactor: Reactor[_RT.Sink],
     mut catalog: C, namespace: String, table: String
 ) raises -> String:
     """Drive ANY IcebergCatalog conformer through the seam + return the resolved
     metadata-location. This function is generic over the catalog conformer — it
     is the catalog-agnostic read-path shape. That it compiles + runs for BOTH
     the REST client AND the storage-based stub IS the seam proof."""
-    var resolved = catalog.load_table(namespace, table)
+    var resolved = catalog.load_table[_RT](reactor, namespace, table)
     return resolved.metadata_location
 
 
 def test_seam_covers_rest_and_storage_based() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     # (a) the REST conformer through the seam.
     var t = ScriptedIcebergRestTransport()
     t.queue_response(200, _config_json())
     t.queue_response(200, _load_table_json())
     var rest = _mk_client(t^, String(_TOKEN))
-    var rest_loc = _resolve_through_seam(rest, String("db"), String("orders"))
+    var rest_loc = _resolve_through_seam(reactor, rest, String("db"), String("orders"))
     assert_equal(
         rest_loc,
         String("s3://wh/prod/db/orders/metadata/00003-abc.metadata.json"),
@@ -326,7 +349,7 @@ def test_seam_covers_rest_and_storage_based() raises:
         String("s3://wh/local/db/orders/metadata/v7.metadata.json"),
     )
     var storage_loc = _resolve_through_seam(
-        storage, String("db"), String("orders")
+        reactor, storage, String("db"), String("orders")
     )
     assert_equal(
         storage_loc,
@@ -335,10 +358,12 @@ def test_seam_covers_rest_and_storage_based() raises:
 
 
 def test_storage_based_unregistered_raises() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var storage = StorageBasedCatalog()
     var raised = False
     try:
-        var _r = storage.load_table(String("db"), String("missing"))
+        var _r = storage.load_table[_RT](reactor, String("db"), String("missing"))
     except e:
         raised = True
         assert_equal(
@@ -357,13 +382,15 @@ def test_storage_based_unregistered_raises() raises:
 
 
 def test_config_fetched_once_cached() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var t = ScriptedIcebergRestTransport()
     t.queue_response(200, _config_json())
     t.queue_response(200, _load_table_json())
     t.queue_response(200, _load_table_json())
     var client = _mk_client(t^, String(_TOKEN))
-    var _r1 = client.load_table(String("db"), String("orders"))
-    var _r2 = client.load_table(String("db"), String("orders"))
+    var _r1 = client.load_table[_RT](reactor, String("db"), String("orders"))
+    var _r2 = client.load_table[_RT](reactor, String("db"), String("orders"))
     # 3 calls total: ONE config + TWO loadTable (config NOT re-fetched).
     ref rec = client.transport_ref()
     assert_equal(rec.call_count(), 3)
@@ -382,11 +409,13 @@ def test_config_fetched_once_cached() raises:
 
 
 def test_no_prefix_omits_prefix_segment() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var t = ScriptedIcebergRestTransport()
     t.queue_response(200, _config_json_no_prefix())
     t.queue_response(200, _load_table_json())
     var client = _mk_client(t^, String(_TOKEN))
-    var _r = client.load_table(String("db"), String("orders"))
+    var _r = client.load_table[_RT](reactor, String("db"), String("orders"))
     assert_equal(client.prefix(), String(""))
     # No prefix segment -> /v1/namespaces/... (not /v1//namespaces/...).
     ref rec = client.transport_ref()
@@ -401,6 +430,8 @@ def test_no_prefix_omits_prefix_segment() raises:
 
 
 def test_multi_segment_prefix_keeps_slash() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     """A config prefix with a `/` (Unity Catalog's `catalogs/<name>` form) is
     joined into the path with its `/` kept, as the Iceberg Java client's
     ResourcePaths does; each `/`-separated piece is still percent-encoded.
@@ -412,7 +443,7 @@ def test_multi_segment_prefix_keeps_slash() raises:
     )
     t.queue_response(200, _load_table_json())
     var client = _mk_client(t^, String(_TOKEN))
-    var _r = client.load_table(String("db"), String("t"))
+    var _r = client.load_table[_RT](reactor, String("db"), String("t"))
     assert_equal(client.prefix(), String("ten ant/1"))
     ref rec = client.transport_ref()
     assert_equal(
@@ -421,6 +452,8 @@ def test_multi_segment_prefix_keeps_slash() raises:
 
 
 def test_unity_style_prefix_path() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     """The prefix form Unity Catalog returns: `catalogs/main`."""
     var t = ScriptedIcebergRestTransport()
     t.queue_response(
@@ -428,7 +461,7 @@ def test_unity_style_prefix_path() raises:
     )
     t.queue_response(200, _load_table_json())
     var client = _mk_client(t^, String(_TOKEN))
-    var _r = client.load_table(String("db"), String("orders"))
+    var _r = client.load_table[_RT](reactor, String("db"), String("orders"))
     ref rec = client.transport_ref()
     assert_equal(
         rec.call_path(1), String("/v1/catalogs/main/namespaces/db/tables/orders")
@@ -449,29 +482,33 @@ def _config_with_endpoints(endpoints_json: String) -> String:
 
 
 def _load_error(
+    mut reactor: Reactor[_RT.Sink],
     mut c: IcebergRestCatalog[ScriptedIcebergRestTransport, StaticBearerToken],
 ) -> String:
     """The message load_table raised, or "" when it returned."""
     try:
-        var _r = c.load_table(String("db"), String("orders"))
+        var _r = c.load_table[_RT](reactor, String("db"), String("orders"))
     except e:
         return String(e)
     return String("")
 
 
 def _require_error(
+    mut reactor: Reactor[_RT.Sink],
     mut c: IcebergRestCatalog[ScriptedIcebergRestTransport, StaticBearerToken],
     endpoint: String,
 ) -> String:
     """The message require_endpoint raised, or "" when it returned."""
     try:
-        c.require_endpoint(endpoint)
+        c.require_endpoint[_RT](reactor, endpoint)
     except e:
         return String(e)
     return String("")
 
 
 def test_warehouse_is_a_percent_encoded_config_query() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var t = ScriptedIcebergRestTransport()
     t.queue_response(200, _config_json())
     t.queue_response(200, _load_table_json())
@@ -483,7 +520,7 @@ def test_warehouse_is_a_percent_encoded_config_query() raises:
         StaticBearerToken(String(_TOKEN)),
         warehouse=String("s3://wh/my wh&x=1"),
     )
-    var _r = client.load_table(String("db"), String("orders"))
+    var _r = client.load_table[_RT](reactor, String("db"), String("orders"))
     ref rec = client.transport_ref()
     assert_equal(
         rec.call_path(0),
@@ -495,16 +532,20 @@ def test_warehouse_is_a_percent_encoded_config_query() raises:
 
 
 def test_no_warehouse_sends_no_query() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var t = ScriptedIcebergRestTransport()
     t.queue_response(200, _config_json())
     t.queue_response(200, _load_table_json())
     var client = _mk_client(t^, String(_TOKEN))
-    var _r = client.load_table(String("db"), String("orders"))
+    var _r = client.load_table[_RT](reactor, String("db"), String("orders"))
     ref rec = client.transport_ref()
     assert_equal(rec.call_path(0), String("/v1/config"))
 
 
 def test_endpoints_without_load_refuse_before_any_load_request() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var t = ScriptedIcebergRestTransport()
     t.queue_response(
         200,
@@ -520,18 +561,18 @@ def test_endpoints_without_load_refuse_before_any_load_request() raises:
         "ICEBERG_CATALOG_ENDPOINT_UNSUPPORTED: the catalog does not list"
         " 'GET /v1/{prefix}/namespaces/{namespace}/tables/{table}'"
     )
-    assert_equal(_load_error(client), want)
+    assert_equal(_load_error(reactor, client), want)
     # The config answered once, and no loadTable request was sent.
     ref rec = client.transport_ref()
     assert_equal(rec.call_count(), 1)
     assert_equal(rec.call_path(0), String("/v1/config"))
     # The refusal is repeatable from the cached config.
-    assert_equal(_load_error(client), want)
+    assert_equal(_load_error(reactor, client), want)
     assert_equal(rec.call_count(), 1)
     # load_table_metadata refuses the same way.
     var metadata_error = String("")
     try:
-        var _m = client.load_table_metadata(String("db"), String("orders"))
+        var _m = client.load_table_metadata[_RT](reactor, String("db"), String("orders"))
     except e:
         metadata_error = String(e)
     assert_equal(metadata_error, want)
@@ -539,6 +580,8 @@ def test_endpoints_without_load_refuse_before_any_load_request() raises:
 
 
 def test_require_endpoint_checks_each_endpoint_the_client_calls() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var t = ScriptedIcebergRestTransport()
     t.queue_response(
         200,
@@ -549,16 +592,16 @@ def test_require_endpoint_checks_each_endpoint_the_client_calls() raises:
         ),
     )
     var client = _mk_client(t^, String(_TOKEN))
-    assert_equal(_require_error(client, ENDPOINT_LOAD_TABLE), String(""))
+    assert_equal(_require_error(reactor, client, ENDPOINT_LOAD_TABLE), String(""))
     assert_equal(
-        _require_error(client, ENDPOINT_CREATE_TABLE),
+        _require_error(reactor, client, ENDPOINT_CREATE_TABLE),
         String(
             "ICEBERG_CATALOG_ENDPOINT_UNSUPPORTED: the catalog does not list"
             " 'POST /v1/{prefix}/namespaces/{namespace}/tables'"
         ),
     )
     assert_equal(
-        _require_error(client, ENDPOINT_COMMIT_TABLE),
+        _require_error(reactor, client, ENDPOINT_COMMIT_TABLE),
         String(
             "ICEBERG_CATALOG_ENDPOINT_UNSUPPORTED: the catalog does not list"
             " 'POST /v1/{prefix}/namespaces/{namespace}/tables/{table}'"
@@ -567,6 +610,8 @@ def test_require_endpoint_checks_each_endpoint_the_client_calls() raises:
 
 
 def test_endpoints_listing_load_allow_the_load() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var t = ScriptedIcebergRestTransport()
     t.queue_response(
         200,
@@ -578,7 +623,7 @@ def test_endpoints_listing_load_allow_the_load() raises:
     )
     t.queue_response(200, _load_table_json())
     var client = _mk_client(t^, String(_TOKEN))
-    var r = client.load_table(String("db"), String("orders"))
+    var r = client.load_table[_RT](reactor, String("db"), String("orders"))
     assert_equal(
         r.metadata_location,
         String("s3://wh/prod/db/orders/metadata/00003-abc.metadata.json"),
@@ -588,19 +633,23 @@ def test_endpoints_listing_load_allow_the_load() raises:
 
 
 def test_endpoints_omitted_allow_every_endpoint() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var t = ScriptedIcebergRestTransport()
     t.queue_response(200, _config_json())
     t.queue_response(200, _load_table_json())
     var client = _mk_client(t^, String(_TOKEN))
-    assert_equal(_require_error(client, ENDPOINT_LOAD_TABLE), String(""))
-    assert_equal(_require_error(client, ENDPOINT_CREATE_TABLE), String(""))
-    assert_equal(_require_error(client, ENDPOINT_COMMIT_TABLE), String(""))
-    var _r = client.load_table(String("db"), String("orders"))
+    assert_equal(_require_error(reactor, client, ENDPOINT_LOAD_TABLE), String(""))
+    assert_equal(_require_error(reactor, client, ENDPOINT_CREATE_TABLE), String(""))
+    assert_equal(_require_error(reactor, client, ENDPOINT_COMMIT_TABLE), String(""))
+    var _r = client.load_table[_RT](reactor, String("db"), String("orders"))
     ref rec = client.transport_ref()
     assert_equal(rec.call_count(), 2)
 
 
 def test_endpoints_that_is_not_an_array_is_invalid_and_not_cached() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var bad = List[String]()
     bad.append(String('"GET /v1/config"'))
     bad.append(String("null"))
@@ -613,14 +662,14 @@ def test_endpoints_that_is_not_an_array_is_invalid_and_not_cached() raises:
         t.queue_response(200, _load_table_json())
         var client = _mk_client(t^, String(_TOKEN))
         assert_equal(
-            _load_error(client),
+            _load_error(reactor, client),
             String(
                 "ICEBERG_CATALOG_RESPONSE_INVALID: /v1/config 'endpoints' is"
                 " not an array"
             ),
         )
         # Not cached: the next request fetches the config again.
-        var r = client.load_table(String("db"), String("orders"))
+        var r = client.load_table[_RT](reactor, String("db"), String("orders"))
         assert_equal(
             r.metadata_location,
             String("s3://wh/prod/db/orders/metadata/00003-abc.metadata.json"),
@@ -632,6 +681,8 @@ def test_endpoints_that_is_not_an_array_is_invalid_and_not_cached() raises:
 
 
 def test_non_string_endpoint_entries_are_ignored() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     # Entries that are not strings do not name an endpoint, and do not stop
     # the string entry beside them from counting.
     var t = ScriptedIcebergRestTransport()
@@ -645,12 +696,14 @@ def test_non_string_endpoint_entries_are_ignored() raises:
     )
     t.queue_response(200, _load_table_json())
     var client = _mk_client(t^, String(_TOKEN))
-    var _r = client.load_table(String("db"), String("orders"))
+    var _r = client.load_table[_RT](reactor, String("db"), String("orders"))
     ref rec = client.transport_ref()
     assert_equal(rec.call_count(), 2)
 
 
 def test_endpoints_with_no_string_entries_list_nothing() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var lists = List[String]()
     lists.append(String("[]"))
     lists.append(String("[5,null,{}]"))
@@ -659,7 +712,7 @@ def test_endpoints_with_no_string_entries_list_nothing() raises:
         t.queue_response(200, _config_with_endpoints(lists[i]))
         var client = _mk_client(t^, String(_TOKEN))
         assert_equal(
-            _load_error(client),
+            _load_error(reactor, client),
             String(
                 "ICEBERG_CATALOG_ENDPOINT_UNSUPPORTED: the catalog does not"
                 " list 'GET /v1/{prefix}/namespaces/{namespace}/tables/{table}'"
@@ -670,6 +723,8 @@ def test_endpoints_with_no_string_entries_list_nothing() raises:
 
 
 def test_idempotency_key_lifetime_is_read_from_the_top_level() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var t = ScriptedIcebergRestTransport()
     t.queue_response(
         200,
@@ -680,13 +735,15 @@ def test_idempotency_key_lifetime_is_read_from_the_top_level() raises:
     )
     var client = _mk_client(t^, String(_TOKEN))
     # The first call fetches the config; the second reads the cache.
-    assert_true(client.supports_idempotency())
-    assert_true(client.supports_idempotency())
+    assert_true(client.supports_idempotency[_RT](reactor))
+    assert_true(client.supports_idempotency[_RT](reactor))
     ref rec = client.transport_ref()
     assert_equal(rec.call_count(), 1)
 
 
 def test_idempotency_key_lifetime_inside_the_maps_does_not_count() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var t = ScriptedIcebergRestTransport()
     t.queue_response(
         200,
@@ -696,14 +753,16 @@ def test_idempotency_key_lifetime_inside_the_maps_does_not_count() raises:
         ),
     )
     var client = _mk_client(t^, String(_TOKEN))
-    assert_false(client.supports_idempotency())
+    assert_false(client.supports_idempotency[_RT](reactor))
 
 
 def test_idempotency_absent_is_not_supported() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var t = ScriptedIcebergRestTransport()
     t.queue_response(200, _config_json())
     var client = _mk_client(t^, String(_TOKEN))
-    assert_false(client.supports_idempotency())
+    assert_false(client.supports_idempotency[_RT](reactor))
     ref rec = client.transport_ref()
     assert_equal(rec.call_count(), 1)
 

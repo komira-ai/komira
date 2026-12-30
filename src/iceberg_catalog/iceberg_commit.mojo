@@ -70,6 +70,8 @@
 
 from std.time import sleep
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from clock import now_unix_ms
 from uuid import generate_uuidv7
 
@@ -431,9 +433,10 @@ struct _Waits(Movable):
 
 
 def _load[
-    T: IcebergRestTransport, P: CatalogCredentialProvider, K: CommitClock
+    T: IcebergRestTransport, P: CatalogCredentialProvider, K: CommitClock, //, RT: Runtime
 ](
     mut catalog: IcebergRestCatalog[T, P],
+    mut reactor: Reactor[RT.Sink],
     mut clock: K,
     mut waits: _Waits,
     namespace: String,
@@ -444,7 +447,7 @@ def _load[
     spent."""
     while True:
         try:
-            return catalog.load_table_metadata(namespace, table)
+            return catalog.load_table_metadata[RT](reactor, namespace, table)
         except e:
             var msg = String(e)
             if not error_has_token(msg, ICEBERG_CATALOG_UNAVAILABLE):
@@ -669,15 +672,19 @@ def commit_append[
     W: AppendSnapshotWriter,
     K: CommitClock,
     I: CommitIds,
+    //,
+    RT: Runtime,
 ](
     mut catalog: IcebergRestCatalog[T, P],
+    mut reactor: Reactor[RT.Sink],
     mut writer: W,
     mut clock: K,
     mut ids: I,
     commit: AppendCommit,
 ) -> AppendCommitOutcome:
-    """Commit `commit` (module header). Never raises: every failure is an
-    outcome whose `message` starts with its token."""
+    """Commit `commit` (module header), every request driven on `reactor`,
+    the caller's. Never raises: every failure is an outcome whose `message`
+    starts with its token."""
     var out = AppendCommitOutcome()
     var written = List[String]()
     var key = commit.namespace + String(".") + commit.table
@@ -686,7 +693,7 @@ def commit_append[
     # The base, loaded at execution.
     var base: LoadedTable
     try:
-        base = _load(catalog, clock, waits, commit.namespace, commit.table)
+        base = _load[RT](catalog, reactor, clock, waits, commit.namespace, commit.table)
         waits.budget = CommitRetryBudget.from_properties(base.metadata)
     except e:
         return _fail(out^, String(e), True, written^)
@@ -721,7 +728,7 @@ def commit_append[
             out.snapshot_id = ids.snapshot_id()
             draws += 1
         out.commit_id = ids.uuid()
-        idempotent = catalog.supports_idempotency()
+        idempotent = catalog.supports_idempotency[RT](reactor)
     except e:
         return _fail(out^, String(e), True, written^)
 
@@ -756,8 +763,8 @@ def commit_append[
 
         var resp: CommitResponse
         try:
-            resp = catalog.commit_table(
-                commit.namespace, commit.table, body, idem_key
+            resp = catalog.commit_table[RT](
+                reactor, commit.namespace, commit.table, body, idem_key
             )
             out.posts += 1
             if resp.kind == COMMIT_UNKNOWN and idem_key.byte_length() > 0:
@@ -766,8 +773,8 @@ def commit_append[
                 tainted = True
                 if not waits.take(clock):
                     return _unknown(out^, key, written, resp.message)
-                resp = catalog.commit_table(
-                    commit.namespace, commit.table, body, idem_key
+                resp = catalog.commit_table[RT](
+                    reactor, commit.namespace, commit.table, body, idem_key
                 )
                 out.posts += 1
         except e:
@@ -796,8 +803,8 @@ def commit_append[
                 return _unknown(out^, key, written, resp.message)
             var reloaded: LoadedTable
             try:
-                reloaded = _load(
-                    catalog, clock, waits, commit.namespace, commit.table
+                reloaded = _load[RT](
+                    catalog, reactor, clock, waits, commit.namespace, commit.table
                 )
             except e:
                 return _unknown(out^, key, written, String(e))
@@ -827,8 +834,8 @@ def commit_append[
                 return _fail(out^, resp.message, True, written^)
             var reloaded: LoadedTable
             try:
-                reloaded = _load(
-                    catalog, clock, waits, commit.namespace, commit.table
+                reloaded = _load[RT](
+                    catalog, reactor, clock, waits, commit.namespace, commit.table
                 )
             except e:
                 return _unknown(out^, key, written, String(e))
@@ -847,7 +854,9 @@ def commit_append[
         # COMMIT_CONFLICT: a requirement failed; reload first.
         var reloaded: LoadedTable
         try:
-            reloaded = _load(catalog, clock, waits, commit.namespace, commit.table)
+            reloaded = _load[RT](
+                catalog, reactor, clock, waits, commit.namespace, commit.table
+            )
         except e:
             if tainted:
                 return _unknown(out^, key, written, String(e))

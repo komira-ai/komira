@@ -8,11 +8,14 @@
 # wire via `IoStream.try_write`.
 #
 # Two-phase serialization:
-#   * `serialize_request_head(method, url, headers, content_length, ..., out)`
+#   * `serialize_request_head(method, url, headers, content_length, out,
+#       default_user_agent)`
 #       Writes the request-line + headers + terminating CRLFCRLF.
 #       Caller has computed content_length (-1 = chunked); we inject
 #       Content-Length OR Transfer-Encoding accordingly. The default
-#       Host: header is injected if the caller did NOT set one.
+#       Host: header is injected if the caller did NOT set one, and
+#       `User-Agent: <default_user_agent>` unless the caller set one or
+#       `default_user_agent` is `None`.
 #       Connection: close handling is the caller's responsibility (this
 #       client opens one connection per request — see client.send).
 #   * Body bytes are drained by the state machine via `RequestBody.read_chunk`
@@ -47,6 +50,11 @@ from http_core.codec.types import (
     HTTP_METHOD_PUT,
     HttpMethod,
 )
+
+
+# The User-Agent written when a request sets none and the writer is given
+# no other: `HttpClientConfig.defaults()` carries it too.
+comptime _DEFAULT_USER_AGENT: StaticString = "komira-http/1.0"
 
 
 # =============================================================================
@@ -115,6 +123,7 @@ def serialize_request_head(
     headers: HeaderMap,
     content_length: Int,
     mut out: List[UInt8],
+    default_user_agent: Optional[String] = String(_DEFAULT_USER_AGENT),
 ):
     """Serialize the request-line + headers block into `out`.
 
@@ -130,7 +139,10 @@ def serialize_request_head(
       * If `headers` does NOT contain `host`, one is injected from
         `url.authority()`.
       * If `headers` does NOT contain `user-agent`, one is injected with
-        a default identifier.
+        the value `default_user_agent` (`komira-http/1.0` unless given;
+        builders pass their config's `default_user_agent`). When it is
+        `None`, no User-Agent line is written. An empty string is a value
+        and is written as `User-Agent: `.
       * If `content_length >= 0` and no Content-Length header set, one
         is injected. If `content_length < 0`, a Transfer-Encoding: chunked
         header is injected (caller is responsible for chunked-encoding
@@ -163,8 +175,9 @@ def serialize_request_head(
         _append_str(out, String("Host: "))
         _append_str(out, url.authority())
         _append_crlf(out)
-    if not has_user_agent:
-        _append_str(out, String("User-Agent: komira-http/1.0"))
+    if not has_user_agent and default_user_agent:
+        _append_str(out, String("User-Agent: "))
+        _append_str(out, default_user_agent.value())
         _append_crlf(out)
     # Framing: prefer caller-set CL/TE; otherwise inject based on
     # `content_length`. content_length >= 0 -> CL; -1 -> chunked TE.

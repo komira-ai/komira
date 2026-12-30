@@ -57,7 +57,8 @@ and no proxy (`CONNECT`) support.
 ## Examples
 
 Parse a URL and write the request head the client sends. `Host`,
-`User-Agent` and `Content-Length` are added unless the caller set them, and
+`User-Agent` and `Content-Length` are added unless the caller set them (the
+`User-Agent` value is the writer's `default_user_agent`), and
 header names go out lowercase:
 
 ```mojo module
@@ -93,6 +94,47 @@ def main() raises:
 
     with assert_raises():
         _ = Url.parse("not a url")
+```
+
+The User-Agent written when a request sets none comes from the config the
+request is built with: `HttpClientConfig.default_user_agent`, `komira-http/1.0`
+by default (`HttpClientConfig.defaults()`, and the builders when given no
+config). Set it to another value to write that, or to `None` to write no
+User-Agent line at all, for a caller that must send a bare request. A
+User-Agent the request sets itself is written instead, under every config. Pass
+the sending client's `config()` to the builder:
+
+```mojo module
+from std.testing import assert_equal
+from http_client import (
+    BytesBody,
+    HeaderMap,
+    HttpClientConfig,
+    Url,
+    build_request_with_body,
+    method_post,
+)
+
+
+def main() raises:
+    var config = HttpClientConfig.defaults()
+    config.default_user_agent = None
+    var req = build_request_with_body(
+        method_post(),
+        Url.parse("http://example.com/hook"),
+        HeaderMap(),
+        BytesBody.from_str("{}"),
+        config,
+    )
+    var text = String()
+    for i in range(len(req.request_bytes)):
+        text += chr(Int(req.request_bytes[i]))
+    assert_equal(
+        text,
+        "POST /hook HTTP/1.1\r\n"
+        + "Host: example.com\r\n"
+        + "Content-Length: 2\r\n\r\n{}",
+    )
 ```
 
 Parse a response head as it arrives, and the retry rule for methods:

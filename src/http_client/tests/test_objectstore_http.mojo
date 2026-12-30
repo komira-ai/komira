@@ -10,8 +10,11 @@
 #   * (d-iii) get_ranges fan-out: 4 concurrent ranges, each response
 #            intact + bytes match the source
 #   * ScriptedObjectStoreHttp conformer verified end-to-end
+#   * HttpClientObjectStoreHttp's head and get_range carry the wrapped
+#     client's `default_user_agent`, or no User-Agent line when it is `None`
 # =============================================================================
 
+from std.memory import ArcPointer
 from std.testing import assert_equal, assert_false, assert_true
 
 from std.sys.info import CompilationTarget
@@ -29,6 +32,7 @@ from http_client.body_frame import (
     BODY_FRAME_KIND_DATA,
     BODY_FRAME_KIND_END,
 )
+from http_client.client import HttpClient, HttpClientConfig
 from http_client.objectstore_http import (
     ByteRange,
     HttpClientObjectStoreHttp,
@@ -40,6 +44,7 @@ from http_client.objectstore_http import (
 from http_client.response_body import BufferedResponseBody
 from http_client.state_machine import ClientResponse
 from http_client.url import Url
+from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 
 
 # =============================================================================
@@ -314,6 +319,107 @@ def test_head_missing_url_raises() raises:
     assert_true(raised, "missing URL must raise")
 
 
+
+def _captured_str(shared: ArcPointer[List[UInt8]]) -> String:
+    var out = String()
+    for i in range(len(shared[])):
+        out += chr(Int(shared[][i]))
+    return out^
+
+
+def _count(haystack: String, needle: String) -> Int:
+    var n = 0
+    var at = haystack.find(needle).or_else(-1)
+    while at >= 0:
+        n = n + 1
+        at = haystack.find(needle, at + needle.byte_length()).or_else(-1)
+    return n
+
+
+def _config_with_user_agent(agent: Optional[String]) -> HttpClientConfig:
+    var config = HttpClientConfig.defaults()
+    config.default_user_agent = agent
+    return config^
+
+
+def _adapter_over(
+    config: HttpClientConfig,
+    var resp_script: List[UInt8],
+    shared: ArcPointer[List[UInt8]],
+) -> HttpClientObjectStoreHttp[ScriptedConnector]:
+    var stream = ScriptedStream.from_read_script_with_capture(
+        resp_script^, shared,
+    )
+    var connector = ScriptedConnector.with_stream(stream^)
+    return HttpClientObjectStoreHttp[ScriptedConnector].wrap(
+        HttpClient[ScriptedConnector](config, connector^)
+    )
+
+
+def _wire(text: String) -> List[UInt8]:
+    var out = List[UInt8]()
+    var bytes = text.as_bytes()
+    for i in range(len(bytes)):
+        out.append(bytes[i])
+    return out^
+
+
+def _head_and_range_wires(config: HttpClientConfig) raises -> List[String]:
+    """The bytes the adapter writes for one head and one get_range, each
+    from its own adapter over a client built with `config`."""
+    var reactor = _make_reactor()
+    var head_shared = ArcPointer[List[UInt8]](List[UInt8]())
+    var head_adapter = _adapter_over(
+        config,
+        _wire(String("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n")),
+        head_shared,
+    )
+    var meta = head_adapter.head[PerCoreAsyncRuntime[NoopSink]](
+        Url.parse(String("http://127.0.0.1:8080/object")), reactor,
+    )
+    assert_equal(meta.status, 200)
+
+    var range_shared = ArcPointer[List[UInt8]](List[UInt8]())
+    var range_adapter = _adapter_over(
+        config,
+        _wire(String(
+            "HTTP/1.1 206 Partial Content\r\nContent-Length: 2\r\n"
+            "Content-Range: bytes 0-1/4\r\n\r\nab"
+        )),
+        range_shared,
+    )
+    var resp = range_adapter.get_range[PerCoreAsyncRuntime[NoopSink]](
+        Url.parse(String("http://127.0.0.1:8080/object")),
+        Int64(0),
+        Int64(1),
+        reactor,
+    )
+    assert_equal(Int(resp.status), 206)
+    var wires = List[String]()
+    wires.append(_captured_str(head_shared))
+    wires.append(_captured_str(range_shared))
+    return wires^
+
+
+def test_http_adapter_writes_the_client_config_user_agent() raises:
+    var bare = _head_and_range_wires(_config_with_user_agent(None))
+    var default = _head_and_range_wires(HttpClientConfig.defaults())
+    assert_true(bare[0].startswith(String("HEAD /object HTTP/1.1\r\n")))
+    assert_true(bare[1].startswith(String("GET /object HTTP/1.1\r\n")))
+    for i in range(2):
+        assert_equal(_count(bare[i].lower(), String("user-agent")), 0)
+        assert_equal(
+            _count(default[i], String("User-Agent: komira-http/1.0\r\n")), 1
+        )
+        assert_equal(_count(default[i].lower(), String("user-agent")), 1)
+        assert_equal(
+            default[i].replace(
+                String("User-Agent: komira-http/1.0\r\n"), String("")
+            ),
+            bare[i],
+        )
+
+
 def main() raises:
     test_head_returns_metadata()
     test_head_missing_metadata_fields_handled()
@@ -322,4 +428,5 @@ def main() raises:
     test_get_ranges_fanout_4_ranges_correct()
     test_call_count_increments()
     test_head_missing_url_raises()
-    print("[OK] test_objectstore_http — all 7 tests passed")
+    test_http_adapter_writes_the_client_config_user_agent()
+    print("[OK] test_objectstore_http")

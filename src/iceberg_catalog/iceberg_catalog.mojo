@@ -12,8 +12,12 @@
 # one adapter writes so far (docs/design/iceberg_tables.md, "Package
 # changes": no new catalog trait until a second adapter exists).
 #
-# THE SEAM. `IcebergCatalog.load_table(namespace, table) -> ResolvedTable`. Two
-# conformers ride the SAME seam so the read path is catalog-agnostic:
+# THE SEAM. `IcebergCatalog.load_table[RT](reactor, namespace, table) ->
+# ResolvedTable`. The caller passes the reactor of the runtime it runs on (a
+# synchronous program, the one of the `BlockingRuntime` it built): a library
+# never starts a runtime of its own (docs/design/work_stealing_runtime.md, "A
+# library never picks or starts a runtime"). Two conformers ride the SAME seam
+# so the read path is catalog-agnostic:
 #   * `IcebergRestCatalog[T, P]` (iceberg_rest_catalog_client.mojo) — the
 #     STANDARD Iceberg REST protocol (GET /v1/config + GET /v1/{prefix}/
 #     namespaces/{ns}/tables/{tbl}), parsing the loadTable JSON into a
@@ -33,6 +37,9 @@
 # origins; ZERO unsafe_from_address. Every field is an owned typed value
 # (`String` / `List[String]`). `def`-based, Mojo 1.0.0.
 # =============================================================================
+
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 
 
 # =============================================================================
@@ -125,23 +132,28 @@ struct ResolvedTable(Copyable, Movable, Deinitable):
 
 trait IcebergCatalog(Movable, Deinitable):
     """The READ-path catalog every Iceberg-table resolution goes through. ONE
-    method: `load_table(namespace, table) -> ResolvedTable`. A REST catalog
-    resolves over HTTP; a storage-based catalog resolves by a known location.
-    No Pointer crosses the boundary — two `String`s in, a `ResolvedTable`
-    out.
+    method: `load_table[RT](reactor, namespace, table) -> ResolvedTable`. A
+    REST catalog resolves over HTTP on the caller's `reactor`; a storage-based
+    catalog resolves by a known location and leaves the reactor alone. No
+    Pointer crosses the boundary — the caller's reactor and two
+    `String`s in, a `ResolvedTable` out.
 
     Resolve only: creating and committing are methods of
     `IcebergRestCatalog`, the one adapter that writes, until a second adapter
     gives this trait a second implementation of them."""
 
-    def load_table(
-        mut self, namespace: String, table: String
+    def load_table[RT: Runtime](
+        mut self,
+        mut reactor: Reactor[RT.Sink],
+        namespace: String,
+        table: String,
     ) raises -> ResolvedTable:
         """Resolve `namespace.table` -> its current metadata-location (+ the raw
         metadata JSON + per-table config, when the catalog surfaces them). RAISES
         on a resolution failure — a 404 namespace/table, a transport error, a
         malformed loadTable response, or a MISSING metadata-location (fail loud,
-        never a silent empty string)."""
+        never a silent empty string). A catalog that sends a request drives it
+        on `reactor`, the caller's; none starts a runtime of its own."""
         ...
 
 
@@ -196,9 +208,14 @@ struct StorageBasedCatalog(IcebergCatalog, Movable, Deinitable):
         self._tables.append(table)
         self._locations.append(metadata_location^)
 
-    def load_table(
-        mut self, namespace: String, table: String
+    def load_table[RT: Runtime](
+        mut self,
+        mut reactor: Reactor[RT.Sink],
+        namespace: String,
+        table: String,
     ) raises -> ResolvedTable:
+        """The location registered for `namespace.table`. No I/O: `reactor`
+        is not used."""
         var i = self._find(namespace, table)
         if i >= 0:
             return ResolvedTable.with_location(String(self._locations[i]))
