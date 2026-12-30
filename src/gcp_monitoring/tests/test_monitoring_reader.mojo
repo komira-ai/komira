@@ -1,8 +1,9 @@
-# CloudMonitoringMetricsReader against the metrics_reader seam, over
-# http_core's ScriptedConnector (no socket) with a shared write
-# capture, so each request is asserted as it reached the wire.
+# CloudMonitoringMetricsReader over http_core's ScriptedConnector (no
+# socket) with a shared write capture, so each request is asserted as it
+# reached the wire. Each read runs on the reactor of a BlockingRuntime the
+# test builds and passes in; the reader starts none of its own.
 #
-# Conformance: the reader is used through `ErasedMetricsReader`; it refuses,
+# The reader keeps metrics_reader's MetricsReader contract: it refuses,
 # before any call, what it cannot send (an empty metric, a label key that is
 # not a plain identifier, grouping a raw read, a step under 60 s or not whole
 # seconds); it maps a query to one GET (filter, interval one nanosecond
@@ -19,6 +20,8 @@
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_false, assert_raises, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from gcp_core import StaticTokenSource
 from gcp_monitoring import (
     MONITORING_DEFAULT_HOST,
@@ -27,15 +30,27 @@ from gcp_monitoring import (
 from http_client.client import HttpClient
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from metrics_reader import (
-    ErasedMetricsReader,
     MetricsAggregation,
     MetricsMatcher,
+    MetricsPage,
     MetricsQuery,
 )
 
 comptime _T = Int64(1789207200) * Int64(1_000_000_000)
 comptime _MIN = Int64(60) * Int64(1_000_000_000)
 comptime _Reader = CloudMonitoringMetricsReader[ScriptedConnector, StaticTokenSource]
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _runtime() raises -> _RT:
+    """The runtime a test builds, as a synchronous program does."""
+    return _RT.new(NoopSink(_placeholder=UInt8(0)))
+
+
+def _read(mut r: _Reader, mut rt: _RT, q: MetricsQuery) raises -> MetricsPage:
+    """`q` read by `r` on `rt`'s reactor."""
+    ref reactor = rt.reactor()
+    return r.read[_RT](q, reactor)
 
 
 def _bytes(s: String) -> List[UInt8]:
@@ -140,7 +155,8 @@ def test_default_host() raises:
 
 def test_refusals_before_any_call() raises:
     var capture = ArcPointer[List[UInt8]](List[UInt8]())
-    var r = ErasedMetricsReader.erase(_reader(capture, List[String]()))
+    var r = _reader(capture, List[String]())
+    var rt = _runtime()
     assert_equal(r.refusal(_query(MetricsAggregation.raw())), String(""))
     assert_equal(r.refusal(_query(MetricsAggregation.sum())), String(""))
     assert_true(
@@ -162,7 +178,7 @@ def test_refusals_before_any_call() raises:
     unnamed.metric = String("")
     assert_true("name a Cloud Monitoring metric type" in r.refusal(unnamed))
     with assert_raises(contains="Cloud Monitoring: a step of 30000 ms"):
-        _ = r.read(_query(MetricsAggregation.sum(), Int64(30_000)))
+        _ = _read(r, rt, _query(MetricsAggregation.sum(), Int64(30_000)))
     assert_equal(len(capture[]), 0)
 
 
@@ -170,11 +186,12 @@ def test_the_request_on_the_wire() raises:
     var capture = ArcPointer[List[UInt8]](List[UInt8]())
     var answers = List[String]()
     answers.append(_ok(String("{}")))
-    var r = ErasedMetricsReader.erase(_reader(capture, answers^))
+    var r = _reader(capture, answers^)
+    var rt = _runtime()
     var q = _query(MetricsAggregation.rate(), Int64(120_000))
     q.matchers.append(MetricsMatcher.eq(String("resource.service_name"), String("api")))
     q.group_by.append(String("response_code"))
-    var page = r.read(q)
+    var page = _read(r, rt, q)
     assert_equal(len(page.series), 0)
     assert_false(page.truncated)
     assert_equal(page.sources_scanned, 1)
@@ -231,10 +248,11 @@ def test_pages_merge_and_resource_labels() raises:
     var answers = List[String]()
     answers.append(_ok(first))
     answers.append(_ok(second))
-    var r = ErasedMetricsReader.erase(_reader(capture, answers^))
+    var r = _reader(capture, answers^)
+    var rt = _runtime()
     var q = _query(MetricsAggregation.sum())
     q.group_by.append(String("resource.zone"))
-    var page = r.read(q)
+    var page = _read(r, rt, q)
     assert_equal(page.sources_scanned, 2)
     assert_false(page.truncated)
     assert_equal(len(page.series), 2)
@@ -296,8 +314,9 @@ def test_series_apart_in_an_unnamed_label_are_not_merged() raises:
     var answers = List[String]()
     answers.append(_ok(first))
     answers.append(_ok(second))
-    var r = ErasedMetricsReader.erase(_reader(capture, answers^))
-    var page = r.read(_query(MetricsAggregation.raw()))
+    var r = _reader(capture, answers^)
+    var rt = _runtime()
+    var page = _read(r, rt, _query(MetricsAggregation.raw()))
     assert_equal(len(page.series), 2)
     ref a = page.series[0]
     ref b = page.series[1]
@@ -323,11 +342,13 @@ def test_limits_truncate() raises:
     )
     var answers = List[String]()
     answers.append(_ok(body))
+    # One runtime serves the four readers of this test, as a program's does.
+    var rt = _runtime()
     var r = _reader(capture, answers^)
     var q = _query(MetricsAggregation.sum())
     q.series_limit = 1
     q.point_limit = 7
-    var page = r.read(q)
+    var page = _read(r, rt, q)
     assert_true(page.truncated)
     assert_equal(len(page.series), 1)
     assert_true("&pageSize=7 HTTP/1.1" in _wire(capture), _wire(capture))
@@ -350,7 +371,7 @@ def test_limits_truncate() raises:
     var r2 = _reader(capture2, answers2^)
     var q2 = _query(MetricsAggregation.sum())
     q2.point_limit = 2
-    var page2 = r2.read(q2)
+    var page2 = _read(r2, rt, q2)
     assert_true(page2.truncated)
     assert_equal(len(page2.series[0].samples), 2)
     assert_equal(page2.series[0].samples[0].value, 2.0)
@@ -362,12 +383,12 @@ def test_limits_truncate() raises:
     answers3.append(_ok(String('{"nextPageToken":"more"}')))
     var r3 = _reader(capture3, answers3^)
     r3.set_max_pages(1)
-    assert_true(r3.read(_query(MetricsAggregation.sum())).truncated)
+    assert_true(_read(r3, rt, _query(MetricsAggregation.sum())).truncated)
     var capture4 = ArcPointer[List[UInt8]](List[UInt8]())
     var answers4 = List[String]()
     answers4.append(_ok(String('{"executionErrors":[{"code":4,"message":"x"}]}')))
     var r4 = _reader(capture4, answers4^)
-    assert_true(r4.read(_query(MetricsAggregation.raw())).truncated)
+    assert_true(_read(r4, rt, _query(MetricsAggregation.raw())).truncated)
 
 
 def test_an_error_answer_raises_without_the_body() raises:
@@ -379,8 +400,9 @@ def test_an_error_answer_raises_without_the_body() raises:
     var answers = List[String]()
     answers.append(String(unsafe_from_utf8=Span(_answer("403 Forbidden", body))))
     var r = _reader(capture, answers^)
+    var rt = _runtime()
     try:
-        _ = r.read(_query(MetricsAggregation.sum()))
+        _ = _read(r, rt, _query(MetricsAggregation.sum()))
         raise Error("read returned on a 403")
     except e:
         var msg = String(e)
