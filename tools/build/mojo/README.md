@@ -997,7 +997,8 @@ an `__init__.mojo`, into `<name>.mojoc`.
 `mojo_db_proto_library`, `mojo_gcp_client` or `mojo_aws_client` is built from
 what its generator writes in the build, the form this section describes. A
 library that still commits its sources (one listed in
-[`../gen/transition.bzl`](../gen/transition.bzl), or of a mopm package) is built
+[`../gen/transition.bzl`](../gen/transition.bzl), or of a mopm package that
+[`../gen/built.bzl`](../gen/built.bzl) does not list) is built
 from `generated/<name>/` of its package and from nothing else: `<name>_gen` is
 then only the input of `<name>_fresh`, which regenerates, compares with the
 committed directory and fails with
@@ -1009,6 +1010,10 @@ committed directory to `generated/<import_name>/`: the `[targets] lib` of a mopm
 package must be a directory named like the module Mojo imports, and the target
 cannot always have that name. A library built from the generator refuses the
 keyword.
+The library of a mopm package that `built.bzl` lists is generator output too:
+its `mopm.toml` has a `[generated.<id>]` table whose `out` is the library's
+directory, nothing of it is committed, and `mojo_package(generated = ...)` hands
+the output of its `<name>_gen` to buildrules' compile.
 Reference: [`../gen/README.md`](../gen/README.md).
 
 Other Mojo targets name a `mojo_proto_library` in `deps`
@@ -1031,7 +1036,9 @@ and `<name>`, a `mojo_library` over the generated files whose `.mojoc` is not
 produced until every test passes. The welded form generates only the target's
 own `srcs` (`bundle_proto_deps` and `bundle_only` are refused with it). Without
 `test_srcs` a generated package is gated only through the tests of the
-libraries and binaries that depend on it. Generation is deterministic, checked by
+libraries and binaries that depend on it. A library listed in
+[`../gen/built.bzl`](../gen/built.bzl) is always the two targets, `<name>_gen`
+and `<name>`, with or without `test_srcs`. Generation is deterministic, checked by
 comparing two uncached builds
 ([test 23](../tests/README.md#23-protobuf)).
 
@@ -1243,11 +1250,10 @@ a name declared twice, and a module whose facade would reach the limit (about
 four thousand names).
 
 **One file per declaration.** The split by size moves declarations between
-files, and every header holds the sha256 of its input, so any two changes of
-one `.proto` conflict in the committed files, and in a mopm package's lock,
-which holds a line with the sha256 of each. A library whose `.proto` files
+files, and Mojo needs each generated file small. A library whose `.proto` files
 several changes edit at once sets `one_declaration_per_file = True`
-(`src/plan_proto`). Every module of it, whatever its size, is then written by
+(`src/plan_proto`); nothing generated is committed, so changes of different
+declarations meet only in the `.proto` files and in the lock's input and key lines. Every module of it, whatever its size, is then written by
 `split_by_declaration`
 ([`proto-codegen/src/split/by_declaration.rs`](../proto-codegen/src/split/by_declaration.rs)):
 
@@ -1257,15 +1263,11 @@ several changes edit at once sets `one_declaration_per_file = True`
 | `_parts/<stem>__<Name>_decl.mojo` | the declaration `<Name>` and the imports it uses | that declaration does |
 | `_parts/<stem>__<Name>_next.mojo` | a re-export of `<Name>` and a star import of the next `_next` file | the declaration after it is added or removed |
 
-The headers name the inputs without a digest: `<name>_fresh` compares the bytes
-of the files and never read it. The `_next` files also stand between the lock
-lines of two declarations' `_decl` files, since git treats neighbouring lines as
-one place (not for a lowercase nested name such as `X_e`, whose files sort
-between the two of `X`). What still conflicts is two changes of one declaration,
-and a declaration added directly before or after one that the other change adds
-or edits.
-`tests//functional/plan_proto_merge:merge` holds this with git over the files of
-`src/plan_proto`. The rule refuses a declaration whose name starts with `_`,
+The headers name the inputs without a digest. What conflicts is two changes of
+one declaration in the `.proto`, and a declaration added directly before or
+after one that the other change adds or edits.
+`tests//functional/plan_proto_merge:merge` holds with git that changes of
+different declarations merge in the `.proto` files alone. The rule refuses a declaration whose name starts with `_`,
 which a star import leaves out, and two names that differ only in case, whose
 files are one file where file names ignore case. Every import from `<stem>` names what it
 named before.

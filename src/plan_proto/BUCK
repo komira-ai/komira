@@ -111,30 +111,22 @@ _PROTOS = [
     for p in ["bound_source.proto", "plan.proto", "plan_vocabulary.proto"]
 ]
 
-# The lock, for the test that merges changes of the plan format
-# (tests//functional/plan_proto_merge:merge).
-export_file(
-    name = "buildrules.mojo.lock.bzl",
-    visibility = ["tests//functional/plan_proto_merge:"],
-)
-
-# The generator's half: `komira_plan_proto_generated_gen` writes the Mojo of `_PROTOS`,
-# `komira_plan_proto_generated_fresh` holds the committed directory
-# `generated/plan_proto/` to it, byte for byte, and fails with the command that
-# regenerates (tools/build/gen/README.md). That directory is the library of mopm.toml
-# (`[targets] lib`), compiled as the module `plan_proto`: `import_name` is that module's
-# name, and `dir_is_import_name` names the directory after it, as mopm requires of a library
-# (the target cannot have that name: `:plan_proto` below has it). The library this call declares itself (`:komira_plan_proto_generated`, the same
-# files without the tests) is not what dependents use. Regenerate with
-#   ./buck2 run komira//tools/build/gen:regen -- komira//src/plan_proto:komira_plan_proto_generated
+# The generator's half: `komira_plan_proto_generated_gen` writes the Mojo of `_PROTOS`. Nothing it
+# writes is committed: `mojo_package` below hands that target's output to buildrules' `:lib`
+# compile as the generate unit of mopm.toml (`[generated.plan_proto]`, whose `out` is the whole
+# `[targets] lib` directory). The library is compiled as the module `plan_proto`: `import_name` is that
+# module's name, and `dir_is_import_name` names the directory after it, as mopm requires of a library
+# (the target cannot have that name: `:plan_proto` below has it). The library this call declares itself
+# (`:komira_plan_proto_generated`, the same files without the tests) is not what dependents use.
+# After a change to a `.proto` file, run `buildrules mojo sync` (the lock holds each input's sha256).
 mojo_proto_library(
     name = "komira_plan_proto_generated",
     srcs = _PROTOS,
     import_name = "plan_proto",
     dir_is_import_name = True,
     import_prefix = "komira/plan/v1",
-    # Several changes of the plan format are open at once: each changes the files of its own
-    # declarations only (README.md, "Build files").
+    # Mojo needs each generated file small (tools/build/mojo/README.md, "Generated files under
+    # 1000 lines"): each message and enum gets its own files (README.md, "Build files").
     one_declaration_per_file = True,
     deps = ["//src/proto_codec:proto_codec"],
     visibility = ["PUBLIC"],
@@ -149,12 +141,13 @@ alias(
 )
 
 # Built with buildrules' `mojo_package` from mopm.toml (README.md, "Build files"): `:lib` is the
-# library file, compiled from the committed directory, and exists only once the tests of tests/
+# library file, compiled from the generator's output, and exists only once the tests of tests/
 # have passed. The census (the field and enum numbers, each written by hand and held to the
 # generated codec's wire bytes), the golden fixtures and the scans of the `.proto` files are those
 # tests; `test_data` stages what they read, under the paths they open.
 mojo_package(
     path = ".",
+    generated = {"generate:komira-ai/plan_proto/plan_proto": ":komira_plan_proto_generated_gen"},
     test_data = {
         # Each golden's protoc bytes and this package's own encoding of them.
         "tests/test_optimized_plan_goldens.mojo": {
@@ -186,7 +179,14 @@ mojo_adopted_library(
     deps = ["//src/proto_codec:proto_codec"],
     lib = ":lib",
     readme = "README.md",
-    srcs = glob(["generated/plan_proto/**/*.mojo"]),
+    srcs = [
+        ":komira_plan_proto_generated_gen[__init__.mojo]",
+        ":komira_plan_proto_generated_gen[_parts]",
+        ":komira_plan_proto_generated_gen[bound_source.mojo]",
+        ":komira_plan_proto_generated_gen[optimized_plan.mojo]",
+        ":komira_plan_proto_generated_gen[plan.mojo]",
+        ":komira_plan_proto_generated_gen[plan_vocabulary.mojo]",
+    ],
     test_srcs = glob(["tests/test_*.mojo"]),
     test_runs = ":test",
     visibility = ["PUBLIC"],
@@ -198,7 +198,10 @@ mojo_adopted_library(
 # `mojo_package` pins (mopm-toolchain.toml).
 mojo_conda(
     name = "conda",
-    dir = "generated/plan_proto",
+    dir = "src/plan_proto",
+    # The inputs of `[generated.plan_proto]`, staged at their paths: `mopm pack` puts each into the
+    # package's source digest and refuses one that matches no file.
+    generated_inputs = {p: p for p in _PROTOS},
     lib = ":lib",
     manifest = "mopm.toml",
     members = {
@@ -208,7 +211,7 @@ mojo_conda(
         "../protobuf": "//src/protobuf:mopm.toml",
     },
     mojo = "1.3.0",
-    mopm = "toolchains//:mopm_0_0_168",
+    mopm = "toolchains//:mopm_0_0_173",
     package = "komira-ai/plan_proto",
     version = "0.1.0",
     visibility = ["PUBLIC"],

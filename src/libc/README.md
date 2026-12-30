@@ -155,61 +155,63 @@ example removes even if a step fails: a positional write leaves the
 descriptor's offset alone, a second descriptor opened to append starts at the
 end, and an exclusive create of an existing path is refused:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from std.os import remove, rmdir
 from std.os.path import exists
 from std.tempfile import mkdtemp
 from libc.chunked_write import write_chunked_string
 from libc.posix_io import RawWriteFd, fsync_dir, fsync_path
 
-var dir = mkdtemp()
-var path = dir + "/data.txt"
-var notes = dir + "/notes.txt"
-try:
-    var fd = RawWriteFd.open_truncate(path)
-    fd.write_bytes("hello, world".as_bytes())
-    fd.pwrite_at(7, "WORLD".as_bytes())  # the offset stays at 12
-    fd.write_bytes("!".as_bytes())
-    fd.close()
-    fd.close()  # closing twice is a no-op
-    assert_true(fd.is_closed())
 
-    var appender = RawWriteFd.open_existing_append(path)
-    assert_equal(appender.seek_to_end(), 13)  # the file's size
-    appender.write_bytes(" bye".as_bytes())
-    appender.ftruncate_size(15)  # cut back to 15 bytes
-    appender.close()
-    fsync_path(path)
-    fsync_dir(dir)
-    with open(path, "r") as f:
-        assert_equal(f.read(), "hello, WORLD! b")
-
-    var refused = False
+def main() raises:
+    var dir = mkdtemp()
+    var path = dir + "/data.txt"
+    var notes = dir + "/notes.txt"
     try:
-        _ = RawWriteFd.open_create_exclusive(path)
-    except:
-        refused = True
-    assert_true(refused)
+        var fd = RawWriteFd.open_truncate(path)
+        fd.write_bytes("hello, world".as_bytes())
+        fd.pwrite_at(7, "WORLD".as_bytes())  # the offset stays at 12
+        fd.write_bytes("!".as_bytes())
+        fd.close()
+        fd.close()  # closing twice is a no-op
+        assert_true(fd.is_closed())
 
-    with open(notes, "w") as handle:
-        write_chunked_string(handle, "one write, at most 64 MiB a piece")
-    with open(notes, "r") as f:
-        assert_equal(f.read(), "one write, at most 64 MiB a piece")
-finally:
-    if exists(path):
-        remove(path)
-    if exists(notes):
-        remove(notes)
-    rmdir(dir)
+        var appender = RawWriteFd.open_existing_append(path)
+        assert_equal(appender.seek_to_end(), 13)  # the file's size
+        appender.write_bytes(" bye".as_bytes())
+        appender.ftruncate_size(15)  # cut back to 15 bytes
+        appender.close()
+        fsync_path(path)
+        fsync_dir(dir)
+        with open(path, "r") as f:
+            assert_equal(f.read(), "hello, WORLD! b")
+
+        var refused = False
+        try:
+            _ = RawWriteFd.open_create_exclusive(path)
+        except:
+            refused = True
+        assert_true(refused)
+
+        with open(notes, "w") as handle:
+            write_chunked_string(handle, "one write, at most 64 MiB a piece")
+        with open(notes, "r") as f:
+            assert_equal(f.read(), "one write, at most 64 MiB a piece")
+    finally:
+        if exists(path):
+            remove(path)
+        if exists(notes):
+            remove(notes)
+        rmdir(dir)
 ```
 
 Lock a file, give a file a second name only where the name is free, punch a
 hole that reads back as zeros, walk a tree bottom-up, and use memory no
 allocator hands out:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from std.os import mkdir, remove, rmdir
 from std.tempfile import mkdtemp
 from libc.anonymous_map import AnonymousMap
@@ -223,92 +225,96 @@ from libc.path_calls import (
 )
 from libc.posix_io import RawWriteFd
 
-var dir = mkdtemp()
-var cells = dir + "/cells"
-var lock_path = dir + "/node.lock"
-try:
-    var fd = RawWriteFd.open_truncate(cells)
-    var data = List[UInt8](length=3 * 4096, fill=UInt8(1))
-    fd.write_bytes(Span(data))
-    punch_hole(fd.raw(), 4096, 4096)  # the middle block reads zeros
-    fallocate_keep_size(fd.raw(), 0, 1 << 20)  # the size stays 12288
-    fdatasync(fd.raw())
-    fd.close()
-    with open(cells, "r") as f:
-        var back = f.read_bytes()
-        assert_equal(len(back), 3 * 4096)
-        assert_equal(Int(back[4096]), 0)
-        assert_equal(Int(back[0]), 1)
 
-    var first = RawWriteFd.open_truncate(lock_path)
-    var second = RawWriteFd.open_existing_append(lock_path)
-    assert_true(flock_try(first.raw(), FlockMode.EXCLUSIVE) == FlockAnswer.TAKEN)
-    assert_true(flock_try(second.raw(), FlockMode.EXCLUSIVE) == FlockAnswer.HELD)
-    flock_unlock(first.raw())
-    first.close()
-    second.close()
-
-    assert_true(link_create_only(cells, dir + "/blob") == LinkAnswer.LINKED)
-    assert_true(link_create_only(lock_path, dir + "/blob") == LinkAnswer.EXISTS)
-    assert_equal(lstat(dir + "/blob").value().link_count, 2)
-    assert_false(Bool(lstat(dir + "/absent")))
-    assert_true(statvfs(dir).total_bytes > 0)
-
-    mkdir(dir + "/sub")
-    var entries = walk_dir(dir)  # the entries of sub before sub itself
-    assert_equal(entries[0].path, "blob")
-    assert_true(entries[3].stat.kind == FileKind.DIRECTORY)
-    assert_equal(len(list_dir(dir + "/sub")), 0)
-    rmdir(dir + "/sub")
-
-    var arena = AnonymousMap(4096)
-    var bytes = arena.bytes()
-    bytes[0] = UInt8(9)
-    assert_true(AnonymousMap.mapped_bytes() >= 4096)  # until `arena` drops
-    assert_equal(Int(arena.bytes()[1]), 0)  # the rest is zero
-
-    var not_a_link = String()
+def main() raises:
+    var dir = mkdtemp()
+    var cells = dir + "/cells"
+    var lock_path = dir + "/node.lock"
     try:
-        _ = readlink(cells)  # the target of a symbolic link, as stored
-    except e:
-        not_a_link = String(e)
-    assert_true(not_a_link.endswith("EINVAL (errno 22)"))
-finally:
-    if lstat(cells):
-        remove(cells)
-    if lstat(dir + "/blob"):
-        remove(dir + "/blob")
-    if lstat(lock_path):
-        remove(lock_path)
-    rmdir(dir)
+        var fd = RawWriteFd.open_truncate(cells)
+        var data = List[UInt8](length=3 * 4096, fill=UInt8(1))
+        fd.write_bytes(Span(data))
+        punch_hole(fd.raw(), 4096, 4096)  # the middle block reads zeros
+        fallocate_keep_size(fd.raw(), 0, 1 << 20)  # the size stays 12288
+        fdatasync(fd.raw())
+        fd.close()
+        with open(cells, "r") as f:
+            var back = f.read_bytes()
+            assert_equal(len(back), 3 * 4096)
+            assert_equal(Int(back[4096]), 0)
+            assert_equal(Int(back[0]), 1)
+
+        var first = RawWriteFd.open_truncate(lock_path)
+        var second = RawWriteFd.open_existing_append(lock_path)
+        assert_true(flock_try(first.raw(), FlockMode.EXCLUSIVE) == FlockAnswer.TAKEN)
+        assert_true(flock_try(second.raw(), FlockMode.EXCLUSIVE) == FlockAnswer.HELD)
+        flock_unlock(first.raw())
+        first.close()
+        second.close()
+
+        assert_true(link_create_only(cells, dir + "/blob") == LinkAnswer.LINKED)
+        assert_true(link_create_only(lock_path, dir + "/blob") == LinkAnswer.EXISTS)
+        assert_equal(lstat(dir + "/blob").value().link_count, 2)
+        assert_false(Bool(lstat(dir + "/absent")))
+        assert_true(statvfs(dir).total_bytes > 0)
+
+        mkdir(dir + "/sub")
+        var entries = walk_dir(dir)  # the entries of sub before sub itself
+        assert_equal(entries[0].path, "blob")
+        assert_true(entries[3].stat.kind == FileKind.DIRECTORY)
+        assert_equal(len(list_dir(dir + "/sub")), 0)
+        rmdir(dir + "/sub")
+
+        var arena = AnonymousMap(4096)
+        var bytes = arena.bytes()
+        bytes[0] = UInt8(9)
+        assert_true(AnonymousMap.mapped_bytes() >= 4096)  # until `arena` drops
+        assert_equal(Int(arena.bytes()[1]), 0)  # the rest is zero
+
+        var not_a_link = String()
+        try:
+            _ = readlink(cells)  # the target of a symbolic link, as stored
+        except e:
+            not_a_link = String(e)
+        assert_true(not_a_link.endswith("EINVAL (errno 22)"))
+    finally:
+        if lstat(cells):
+            remove(cells)
+        if lstat(dir + "/blob"):
+            remove(dir + "/blob")
+        if lstat(lock_path):
+            remove(lock_path)
+        rmdir(dir)
 ```
 
 `write_all_fd` issues no system call for an empty span, refuses a clamp that
 cannot make progress, and names the caller's context in every error. `OwnedFd`
 treats a negative descriptor as nothing to close:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from libc.fd_write_all import write_all_fd
 from libc.owned_fd import OwnedFd
 
-var nothing = OwnedFd(Int32(-1))
-assert_false(nothing.is_valid())
-assert_equal(write_all_fd(nothing.raw(), "".as_bytes(), "demo"), 0)
 
-var clamp_error = String()
-try:
-    _ = write_all_fd(nothing.raw(), "data".as_bytes(), "demo", max_call_bytes=0)
-except e:
-    clamp_error = String(e)
-assert_true(clamp_error.startswith("demo: write_all_fd was given max_call_bytes=0"))
+def main() raises:
+    var nothing = OwnedFd(Int32(-1))
+    assert_false(nothing.is_valid())
+    assert_equal(write_all_fd(nothing.raw(), "".as_bytes(), "demo"), 0)
 
-var write_error = String()
-try:
-    _ = write_all_fd(nothing.raw(), "data".as_bytes(), "demo")
-except e:
-    write_error = String(e)
-assert_true(write_error.startswith("demo: write(2) returned -1 for a 4-byte call"))
+    var clamp_error = String()
+    try:
+        _ = write_all_fd(nothing.raw(), "data".as_bytes(), "demo", max_call_bytes=0)
+    except e:
+        clamp_error = String(e)
+    assert_true(clamp_error.startswith("demo: write_all_fd was given max_call_bytes=0"))
+
+    var write_error = String()
+    try:
+        _ = write_all_fd(nothing.raw(), "data".as_bytes(), "demo")
+    except e:
+        write_error = String(e)
+    assert_true(write_error.startswith("demo: write(2) returned -1 for a 4-byte call"))
 ```
 
 Send a descriptor over a socket pair: the receiver gets a descriptor of its
@@ -319,8 +325,8 @@ file takes a connection; socket addresses hold short paths (at most 107
 bytes on Linux, 103 on macOS), so the example names its socket relative to
 the directory it enters:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from std.os import chdir, remove, rmdir
 from std.os.path import exists
 from std.pathlib import cwd
@@ -337,66 +343,68 @@ from libc.unix_socket import (
     unix_socketpair,
 )
 
-var home = String(cwd())
-var dir = mkdtemp()
-var path = dir + "/data.txt"
-with open(path, "w") as f:
-    f.write("hello, world")
-chdir(dir)
-try:
-    var file = open(path, "r")
-    var fd = RawFileDescriptor(file)._raw()
-    var pair = unix_socketpair()
-    var tag = List[UInt8]("F".as_bytes())
-    _ = send_frame(pair.first.raw(), Span(tag), Optional(fd))
-    _ = send_frame(pair.first.raw(), Span(tag))
 
-    var buf = List[UInt8](length=1, fill=0)
-    var frame = recv_frame(pair.second.raw(), Span(buf))
-    assert_equal(frame.byte_count, 1)
-    var received = frame.descriptor.take()  # a new descriptor, same file
-    var text = List[UInt8](length=5, fill=0)
-    var reader = RawFileDescriptor(received.raw())
-    _ = reader.read_bytes(Span(text))
-    assert_equal(String(StringSlice(unsafe_from_utf8=Span(text))), "hello")
-    _ = received^
-    assert_false(Bool(recv_frame(pair.second.raw(), Span(buf)).descriptor))
+def main() raises:
+    var home = String(cwd())
+    var dir = mkdtemp()
+    var path = dir + "/data.txt"
+    with open(path, "w") as f:
+        f.write("hello, world")
+    chdir(dir)
+    try:
+        var file = open(path, "r")
+        var fd = RawFileDescriptor(file)._raw()
+        var pair = unix_socketpair()
+        var tag = List[UInt8]("F".as_bytes())
+        _ = send_frame(pair.first.raw(), Span(tag), Optional(fd))
+        _ = send_frame(pair.first.raw(), Span(tag))
 
-    var dgram = unix_socketpair(SocketKind.DATAGRAM)
-    _ = send_frame(dgram.first.raw(), Span(tag))
-    assert_equal(recv_frame(dgram.second.raw(), Span(text)).byte_count, 1)
-    _ = dgram^
+        var buf = List[UInt8](length=1, fill=0)
+        var frame = recv_frame(pair.second.raw(), Span(buf))
+        assert_equal(frame.byte_count, 1)
+        var received = frame.descriptor.take()  # a new descriptor, same file
+        var text = List[UInt8](length=5, fill=0)
+        var reader = RawFileDescriptor(received.raw())
+        _ = reader.read_bytes(Span(text))
+        assert_equal(String(StringSlice(unsafe_from_utf8=Span(text))), "hello")
+        _ = received^
+        assert_false(Bool(recv_frame(pair.second.raw(), Span(buf)).descriptor))
 
-    comptime if CompilationTarget.is_linux():
-        var pipe = make_pipe()
-        assert_equal(set_pipe_capacity(pipe.write_end.raw(), 1 << 20), 1 << 20)
-        assert_equal(pipe_capacity(pipe.read_end.raw()), 1 << 20)
-        # Bytes 7 to 11 of the file, read at an offset, into the pipe, then
-        # from the pipe into the socket.
-        assert_equal(splice(fd, Optional(7), pipe.write_end.raw(), None, 5), 5)
-        assert_equal(splice(pipe.read_end.raw(), None, pair.first.raw(), None, 5), 5)
-        assert_equal(recv_frame(pair.second.raw(), Span(text)).byte_count, 5)
-        assert_equal(String(StringSlice(unsafe_from_utf8=Span(text))), "world")
-        _ = pipe^
+        var dgram = unix_socketpair(SocketKind.DATAGRAM)
+        _ = send_frame(dgram.first.raw(), Span(tag))
+        assert_equal(recv_frame(dgram.second.raw(), Span(text)).byte_count, 1)
+        _ = dgram^
 
-    var listener = unix_listen("s.sock")
-    var client = unix_connect("s.sock")
-    var server = unix_accept(listener.raw())
-    _ = send_frame(client.raw(), Span(tag))
-    assert_equal(recv_frame(server.raw(), Span(buf)).byte_count, 1)
-    # A value lives until its last use, and `.raw()` hands out a plain
-    # number: keep each owner until the last call that takes its descriptor.
-    _ = listener^
-    _ = client^
-    _ = server^
-    _ = pair^
-    _ = file^
-finally:
-    if exists(dir + "/s.sock"):
-        remove(dir + "/s.sock")
-    chdir(home)
-    remove(path)
-    rmdir(dir)
+        comptime if CompilationTarget.is_linux():
+            var pipe = make_pipe()
+            assert_equal(set_pipe_capacity(pipe.write_end.raw(), 1 << 20), 1 << 20)
+            assert_equal(pipe_capacity(pipe.read_end.raw()), 1 << 20)
+            # Bytes 7 to 11 of the file, read at an offset, into the pipe, then
+            # from the pipe into the socket.
+            assert_equal(splice(fd, Optional(7), pipe.write_end.raw(), None, 5), 5)
+            assert_equal(splice(pipe.read_end.raw(), None, pair.first.raw(), None, 5), 5)
+            assert_equal(recv_frame(pair.second.raw(), Span(text)).byte_count, 5)
+            assert_equal(String(StringSlice(unsafe_from_utf8=Span(text))), "world")
+            _ = pipe^
+
+        var listener = unix_listen("s.sock")
+        var client = unix_connect("s.sock")
+        var server = unix_accept(listener.raw())
+        _ = send_frame(client.raw(), Span(tag))
+        assert_equal(recv_frame(server.raw(), Span(buf)).byte_count, 1)
+        # A value lives until its last use, and `.raw()` hands out a plain
+        # number: keep each owner until the last call that takes its descriptor.
+        _ = listener^
+        _ = client^
+        _ = server^
+        _ = pair^
+        _ = file^
+    finally:
+        if exists(dir + "/s.sock"):
+            remove(dir + "/s.sock")
+        chdir(home)
+        remove(path)
+        rmdir(dir)
 ```
 
 Open names in a directory the way a container's file system is set up:
@@ -404,8 +412,8 @@ Open names in a directory the way a container's file system is set up:
 is taken answers `EXISTS`, and on Linux `openat2` beneath the directory
 refuses a `..` that climbs above it:
 
-<!-- mojo-hidden from std.testing import assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_true
 from std.os import remove, rmdir
 from std.sys.info import CompilationTarget
 from std.tempfile import mkdtemp
@@ -422,42 +430,44 @@ from libc.at_calls import (
 from libc.path_calls import lstat
 from libc.sys_error import Errno
 
-var dir = mkdtemp()
-try:
-    with open(dir + "/real", "w") as f:
-        f.write("data")
-    var at = openat(at_cwd(), dir, OpenFlags.DIRECTORY | OpenFlags.NO_FOLLOW)
-    symlinkat("real", at.raw(), "link")
 
-    var refused = Errno.OTHER
+def main() raises:
+    var dir = mkdtemp()
     try:
-        var fd = openat(at.raw(), "link", OpenFlags.NO_FOLLOW)
-        _ = fd^
-    except e:
-        refused = e.errno
-    assert_true(refused == Errno.ELOOP)
+        with open(dir + "/real", "w") as f:
+            f.write("data")
+        var at = openat(at_cwd(), dir, OpenFlags.DIRECTORY | OpenFlags.NO_FOLLOW)
+        symlinkat("real", at.raw(), "link")
 
-    assert_true(mkdirat(at.raw(), "sub", 0o755) == MkdirAnswer.MADE)
-    assert_true(mkdirat(at.raw(), "sub", 0o755) == MkdirAnswer.EXISTS)
-
-    comptime if CompilationTarget.is_linux():
-        var escaped = Errno.OTHER
+        var refused = Errno.OTHER
         try:
-            var up = openat2(
-                at.raw(), "sub/../..", OpenFlags.DIRECTORY, Resolve.BENEATH
-            )
-            _ = up^
+            var fd = openat(at.raw(), "link", OpenFlags.NO_FOLLOW)
+            _ = fd^
         except e:
-            escaped = e.errno
-        assert_true(escaped == Errno.EXDEV)
-    _ = at^
-finally:
-    for name in ["link", "real"]:
-        if lstat(dir + "/" + name):
-            remove(dir + "/" + name)
-    if lstat(dir + "/sub"):
-        rmdir(dir + "/sub")
-    rmdir(dir)
+            refused = e.errno
+        assert_true(refused == Errno.ELOOP)
+
+        assert_true(mkdirat(at.raw(), "sub", 0o755) == MkdirAnswer.MADE)
+        assert_true(mkdirat(at.raw(), "sub", 0o755) == MkdirAnswer.EXISTS)
+
+        comptime if CompilationTarget.is_linux():
+            var escaped = Errno.OTHER
+            try:
+                var up = openat2(
+                    at.raw(), "sub/../..", OpenFlags.DIRECTORY, Resolve.BENEATH
+                )
+                _ = up^
+            except e:
+                escaped = e.errno
+            assert_true(escaped == Errno.EXDEV)
+        _ = at^
+    finally:
+        for name in ["link", "real"]:
+            if lstat(dir + "/" + name):
+                remove(dir + "/" + name)
+        if lstat(dir + "/sub"):
+            rmdir(dir + "/sub")
+        rmdir(dir)
 ```
 
 The other `*at` calls work on names under an open directory: `fstatat`
@@ -465,8 +475,8 @@ reports a name (`None` when there is none), `fchmodat` and `fchownat` set
 its bits and owner, `renameat` replaces a target, and `unlinkat` removes a
 file or, with `directory` set, an empty directory:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false
 from std.os import rmdir
 from std.tempfile import mkdtemp
 from libc.at_calls import (
@@ -481,29 +491,31 @@ from libc.at_calls import (
     unlinkat,
 )
 
-var dir = mkdtemp()
-var at = openat(at_cwd(), dir, OpenFlags.DIRECTORY | OpenFlags.NO_FOLLOW)
-try:
-    with open(dir + "/a", "w") as f:
-        f.write("new")
-    with open(dir + "/b", "w") as f:
-        f.write("old")
-    var st = fstatat(at.raw(), "a").value()
-    fchmodat(at.raw(), "a", 0o600)
-    fchownat(at.raw(), "a", st.uid, st.gid)
-    assert_equal(fstatat(at.raw(), "a").value().mode, 0o600)
 
-    renameat(at.raw(), "a", at.raw(), "b")
-    assert_false(Bool(fstatat(at.raw(), "a")))
-    assert_equal(fstatat(at.raw(), "b").value().size, 3)
+def main() raises:
+    var dir = mkdtemp()
+    var at = openat(at_cwd(), dir, OpenFlags.DIRECTORY | OpenFlags.NO_FOLLOW)
+    try:
+        with open(dir + "/a", "w") as f:
+            f.write("new")
+        with open(dir + "/b", "w") as f:
+            f.write("old")
+        var st = fstatat(at.raw(), "a").value()
+        fchmodat(at.raw(), "a", 0o600)
+        fchownat(at.raw(), "a", st.uid, st.gid)
+        assert_equal(fstatat(at.raw(), "a").value().mode, 0o600)
 
-    _ = mkdirat(at.raw(), "sub", 0o755)
-    unlinkat(at.raw(), "b", False)
-    unlinkat(at.raw(), "sub", True)
-    assert_false(Bool(fstatat(at.raw(), "sub")))
-finally:
-    _ = at^
-    rmdir(dir)
+        renameat(at.raw(), "a", at.raw(), "b")
+        assert_false(Bool(fstatat(at.raw(), "a")))
+        assert_equal(fstatat(at.raw(), "b").value().size, 3)
+
+        _ = mkdirat(at.raw(), "sub", 0o755)
+        unlinkat(at.raw(), "b", False)
+        unlinkat(at.raw(), "sub", True)
+        assert_false(Bool(fstatat(at.raw(), "sub")))
+    finally:
+        _ = at^
+        rmdir(dir)
 ```
 
 Read and set a file through its descriptor: `fstat` reports what the
@@ -511,8 +523,8 @@ descriptor holds (its owner included), `fchmod` sets the bits whatever the
 umask, `fchown` to the file's own ids is allowed, and `statfs` of the path
 and `fstatfs` of the descriptor name the same file system:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from std.os import remove, rmdir
 from std.tempfile import mkdtemp
 from libc.at_calls import OpenFlags, at_cwd, openat
@@ -520,25 +532,27 @@ from libc.file_calls import fchmod, fchown, fstat, fstatfs, statfs
 from libc.path_calls import FileKind
 from libc.process_calls import geteuid
 
-var dir = mkdtemp()
-try:
-    with open(dir + "/f", "w") as f:
-        f.write("hello")
-    var fd = openat(at_cwd(), dir + "/f", OpenFlags.READ_ONLY)
-    var st = fstat(fd.raw())
-    assert_true(st.kind == FileKind.REGULAR)
-    assert_equal(st.size, 5)
-    assert_equal(Int(st.uid), Int(geteuid()))
 
-    fchmod(fd.raw(), 0o640)
-    assert_equal(fstat(fd.raw()).mode, 0o640)
-    fchown(fd.raw(), st.uid, st.gid)
+def main() raises:
+    var dir = mkdtemp()
+    try:
+        with open(dir + "/f", "w") as f:
+            f.write("hello")
+        var fd = openat(at_cwd(), dir + "/f", OpenFlags.READ_ONLY)
+        var st = fstat(fd.raw())
+        assert_true(st.kind == FileKind.REGULAR)
+        assert_equal(st.size, 5)
+        assert_equal(Int(st.uid), Int(geteuid()))
 
-    assert_true(statfs(dir + "/f") == fstatfs(fd.raw()))
-    _ = fd^
-finally:
-    remove(dir + "/f")
-    rmdir(dir)
+        fchmod(fd.raw(), 0o640)
+        assert_equal(fstat(fd.raw()).mode, 0o640)
+        fchown(fd.raw(), st.uid, st.gid)
+
+        assert_true(statfs(dir + "/f") == fstatfs(fd.raw()))
+        _ = fd^
+    finally:
+        remove(dir + "/f")
+        rmdir(dir)
 ```
 
 Process calls refuse what would reach further than asked: `kill` of a pid
@@ -546,31 +560,33 @@ below 1 (which kill(2) reads as the caller's group, or every process) is
 refused before any call, a signal to no process answers `ESRCH`, and a soft
 limit above its hard limit answers `EINVAL`:
 
-<!-- mojo-hidden from std.testing import assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_true
 from libc.process_calls import Resource, Signal, kill, setrlimit
 from libc.sys_error import Errno
 
-var below_one = Errno.OTHER
-try:
-    kill(Int32(0), Signal.TERM)
-except e:
-    below_one = e.errno
-assert_true(below_one == Errno.EINVAL)
 
-var nobody = Errno.OTHER
-try:
-    kill(Int32(2147483646), Signal.TERM)
-except e:
-    nobody = e.errno
-assert_true(nobody == Errno.ESRCH)
+def main() raises:
+    var below_one = Errno.OTHER
+    try:
+        kill(Int32(0), Signal.TERM)
+    except e:
+        below_one = e.errno
+    assert_true(below_one == Errno.EINVAL)
 
-var inverted = Errno.OTHER
-try:
-    setrlimit(Resource.FILE_SIZE, UInt64(2), UInt64(1))
-except e:
-    inverted = e.errno
-assert_true(inverted == Errno.EINVAL)
+    var nobody = Errno.OTHER
+    try:
+        kill(Int32(2147483646), Signal.TERM)
+    except e:
+        nobody = e.errno
+    assert_true(nobody == Errno.ESRCH)
+
+    var inverted = Errno.OTHER
+    try:
+        setrlimit(Resource.FILE_SIZE, UInt64(2), UInt64(1))
+    except e:
+        inverted = e.errno
+    assert_true(inverted == Errno.EINVAL)
 ```
 
 On Linux the namespace, mount and quota calls refuse what is not theirs: a
@@ -582,8 +598,8 @@ NUL byte is refused before any call, and a pipe has no project attributes
 `open_tree_clone`, `mount_setattr`, `move_mount`, the quota calls on an XFS
 device) are exercised by `//src/libc:libc_kernel_integration`:
 
-<!-- mojo-hidden from std.testing import assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_true
 from std.os import remove, rmdir
 from std.sys.info import CompilationTarget
 from std.tempfile import mkdtemp
@@ -594,55 +610,57 @@ from libc.pipe import make_pipe
 from libc.sys_error import Errno
 from libc.xfs_quota import fs_get_xattr, xfs_quota_state
 
-comptime if CompilationTarget.is_linux():
-    var dir = mkdtemp()
-    try:
-        with open(dir + "/plain", "w") as f:
-            f.write("no namespace")
-        var file = openat(at_cwd(), dir + "/plain", OpenFlags.READ_ONLY)
 
-        var joined = Errno.OTHER
+def main() raises:
+    comptime if CompilationTarget.is_linux():
+        var dir = mkdtemp()
         try:
-            setns(file.raw(), Namespace.NET)
-        except e:
-            joined = e.errno
-        assert_true(joined == Errno.EINVAL or joined == Errno.EPERM)
+            with open(dir + "/plain", "w") as f:
+                f.write("no namespace")
+            var file = openat(at_cwd(), dir + "/plain", OpenFlags.READ_ONLY)
 
-        var ports: List[UInt16] = [0]
-        var step = String()
-        try:
-            var made = bind_in_netns(file.raw(), Span(ports))
-            _ = made^
-        except e:
-            step = String(e)
-        assert_true(step.find("): setns: E").or_else(-1) >= 0)
-        _ = file^
+            var joined = Errno.OTHER
+            try:
+                setns(file.raw(), Namespace.NET)
+            except e:
+                joined = e.errno
+            assert_true(joined == Errno.EINVAL or joined == Errno.EPERM)
 
-        var nul = Errno.OTHER
-        try:
-            move_mount(Int32(-1), "/a" + chr(0) + "b")
-        except e:
-            nul = e.errno
-        assert_true(nul == Errno.EINVAL)
+            var ports: List[UInt16] = [0]
+            var step = String()
+            try:
+                var made = bind_in_netns(file.raw(), Span(ports))
+                _ = made^
+            except e:
+                step = String(e)
+            assert_true(step.find("): setns: E").or_else(-1) >= 0)
+            _ = file^
 
-        var device = Errno.OTHER
-        try:
-            _ = xfs_quota_state("/dev/a" + chr(0))
-        except e:
-            device = e.errno
-        assert_true(device == Errno.EINVAL)
+            var nul = Errno.OTHER
+            try:
+                move_mount(Int32(-1), "/a" + chr(0) + "b")
+            except e:
+                nul = e.errno
+            assert_true(nul == Errno.EINVAL)
 
-        var p = make_pipe()
-        var attrs = Errno.OTHER
-        try:
-            _ = fs_get_xattr(p.read_end.raw())
-        except e:
-            attrs = e.errno
-        assert_true(attrs == Errno.ENOTTY)
-        _ = p^
-    finally:
-        remove(dir + "/plain")
-        rmdir(dir)
+            var device = Errno.OTHER
+            try:
+                _ = xfs_quota_state("/dev/a" + chr(0))
+            except e:
+                device = e.errno
+            assert_true(device == Errno.EINVAL)
+
+            var p = make_pipe()
+            var attrs = Errno.OTHER
+            try:
+                _ = fs_get_xattr(p.read_end.raw())
+            except e:
+                attrs = e.errno
+            assert_true(attrs == Errno.ENOTTY)
+            _ = p^
+        finally:
+            remove(dir + "/plain")
+            rmdir(dir)
 ```
 
 A file the host trusts is opened with `open_trusted`: here a file only its
@@ -652,8 +670,8 @@ the file itself opens. A fresh file carries no extended attribute.
 block, and a block can carry the address of an attached buffer, which
 `attach` refuses to place over another:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from std.os import remove, rmdir
 from std.os.path import exists
 from std.tempfile import mkdtemp
@@ -671,64 +689,66 @@ from libc.process_calls import geteuid
 from libc.trusted_open import TrustRefusal, TrustRule, open_trusted
 from libc.xattr_calls import getxattr_size
 
-var dir = mkdtemp()
-var path = dir + "/hostkeeper.toml"
-var link = dir + "/link"
-try:
-    with open(path, "w") as f:
-        f.write("trusted")
-    fchmodat(at_cwd(), path, 0o644)  # whatever the umask gave it
-    var rule = TrustRule(owner=geteuid(), forbidden=0o022)
-    var fd = open_trusted(path, rule)
-    _ = fd^
 
-    symlinkat(path, at_cwd(), link)
-    var refused = TrustRefusal.SYSTEM
+def main() raises:
+    var dir = mkdtemp()
+    var path = dir + "/hostkeeper.toml"
+    var link = dir + "/link"
     try:
-        _ = open_trusted(link, rule)
-    except e:
-        refused = e.refusal
-    assert_true(refused == TrustRefusal.LINK)
+        with open(path, "w") as f:
+            f.write("trusted")
+        fchmodat(at_cwd(), path, 0o644)  # whatever the umask gave it
+        var rule = TrustRule(owner=geteuid(), forbidden=0o022)
+        var fd = open_trusted(path, rule)
+        _ = fd^
 
-    var size = Optional[Int](0)
-    try:
-        size = getxattr_size(path, "user.komira-example")
-    except e:
-        size = None  # a file system that keeps no attributes: ENOTSUP
-    assert_false(Bool(size))
+        symlinkat(path, at_cwd(), link)
+        var refused = TrustRefusal.SYSTEM
+        try:
+            _ = open_trusted(link, rule)
+        except e:
+            refused = e.refusal
+        assert_true(refused == TrustRefusal.LINK)
 
-    var p = make_pipe()
-    var hello = List[UInt8]()
-    for b in "hello".as_bytes():
-        hello.append(b)
-    _ = write_all_fd(p.write_end.raw(), Span(hello), "pipe")
-    var count = IoctlArg(List[UInt8](length=4, fill=UInt8(0)))
-    _ = ioctl(p.read_end.raw(), IoctlRequest.FIONREAD.number(), count)
-    _ = p^
-    assert_equal(Int(count.block[0]), 5)
+        var size = Optional[Int](0)
+        try:
+            size = getxattr_size(path, "user.komira-example")
+        except e:
+            size = None  # a file system that keeps no attributes: ENOTSUP
+        assert_false(Bool(size))
 
-    # A block whose first 8 bytes are to hold the address of a buffer, as
-    # an `ipmi_req` holds its message data; the request it would go with
-    # is built from the platform's macros.
-    var request = IoctlArg(List[UInt8](length=16, fill=UInt8(0)))
-    request.attach(0, List[UInt8](length=32, fill=UInt8(0)))
-    assert_equal(request.attached_count(), 1)
-    assert_equal(len(request.attached(0)), 32)
-    var overlapping = False
-    try:
-        request.attach(4, List[UInt8](length=1, fill=UInt8(0)))
-    except e:
-        overlapping = True
-    assert_true(overlapping)
-    var number = ioctl_request(
-        IoctlDirection.READ, UInt8(ord("i")), 13, len(request.block)
-    )
-    assert_true(number != 0)
-finally:
-    for name in [link, path]:
-        if exists(name):
-            remove(name)
-    rmdir(dir)
+        var p = make_pipe()
+        var hello = List[UInt8]()
+        for b in "hello".as_bytes():
+            hello.append(b)
+        _ = write_all_fd(p.write_end.raw(), Span(hello), "pipe")
+        var count = IoctlArg(List[UInt8](length=4, fill=UInt8(0)))
+        _ = ioctl(p.read_end.raw(), IoctlRequest.FIONREAD.number(), count)
+        _ = p^
+        assert_equal(Int(count.block[0]), 5)
+
+        # A block whose first 8 bytes are to hold the address of a buffer, as
+        # an `ipmi_req` holds its message data; the request it would go with
+        # is built from the platform's macros.
+        var request = IoctlArg(List[UInt8](length=16, fill=UInt8(0)))
+        request.attach(0, List[UInt8](length=32, fill=UInt8(0)))
+        assert_equal(request.attached_count(), 1)
+        assert_equal(len(request.attached(0)), 32)
+        var overlapping = False
+        try:
+            request.attach(4, List[UInt8](length=1, fill=UInt8(0)))
+        except e:
+            overlapping = True
+        assert_true(overlapping)
+        var number = ioctl_request(
+            IoctlDirection.READ, UInt8(ord("i")), 13, len(request.block)
+        )
+        assert_true(number != 0)
+    finally:
+        for name in [link, path]:
+            if exists(name):
+                remove(name)
+        rmdir(dir)
 ```
 
 A UDP datagram goes from one socket to another on loopback, and the receive
@@ -736,8 +756,8 @@ names its sender; a socket that may broadcast says so when it is bound. A
 service tells the socket at a path that it is ready with one datagram that
 never waits, and a send to a path where nothing is answers ENOENT:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from std.os import chdir, remove, rmdir
 from std.pathlib import cwd
 from std.tempfile import mkdtemp
@@ -753,37 +773,39 @@ from libc.udp_socket import (
 from libc.unix_datagram import UnixAddress, unix_datagram_bind, unix_datagram_send
 from libc.unix_socket import recv_frame
 
-var server = udp_bind(UdpEndpoint(Ipv4Address.LOOPBACK, 0), broadcast=True)
-var client = udp_bind(UdpEndpoint(Ipv4Address.LOOPBACK, 0))
-var hello = List[UInt8]("hello".as_bytes())
-_ = udp_send_to(client.raw(), Span(hello), udp_local(server.raw()))
-var buf = List[UInt8](length=16, fill=0)
-var got = udp_recv_from(server.raw(), Span(buf))
-assert_equal(got.byte_count, 5)
-assert_true(got.sender == udp_local(client.raw()))
-assert_equal(String(got.sender.address), "127.0.0.1")
-_ = server^
-_ = client^
 
-# Socket addresses hold short paths: name the socket relative to a fresh
-# directory, entered.
-var home = String(cwd())
-var dir = mkdtemp()
-chdir(dir)
-var notify = unix_datagram_bind(UnixAddress.path("notify.sock"))
-var ready = List[UInt8]("READY=1".as_bytes())
-assert_equal(unix_datagram_send(UnixAddress.path("notify.sock"), Span(ready)), 7)
-assert_equal(recv_frame(notify.raw(), Span(buf)).byte_count, 7)
-_ = notify^
-var missing = Errno.OTHER
-try:
-    _ = unix_datagram_send(UnixAddress.path("gone.sock"), Span(ready))
-except e:
-    missing = e.errno  # a SysError: its errno is the same on every platform
-assert_true(missing == Errno.ENOENT)
-remove(dir + "/notify.sock")
-chdir(home)
-rmdir(dir)
+def main() raises:
+    var server = udp_bind(UdpEndpoint(Ipv4Address.LOOPBACK, 0), broadcast=True)
+    var client = udp_bind(UdpEndpoint(Ipv4Address.LOOPBACK, 0))
+    var hello = List[UInt8]("hello".as_bytes())
+    _ = udp_send_to(client.raw(), Span(hello), udp_local(server.raw()))
+    var buf = List[UInt8](length=16, fill=0)
+    var got = udp_recv_from(server.raw(), Span(buf))
+    assert_equal(got.byte_count, 5)
+    assert_true(got.sender == udp_local(client.raw()))
+    assert_equal(String(got.sender.address), "127.0.0.1")
+    _ = server^
+    _ = client^
+
+    # Socket addresses hold short paths: name the socket relative to a fresh
+    # directory, entered.
+    var home = String(cwd())
+    var dir = mkdtemp()
+    chdir(dir)
+    var notify = unix_datagram_bind(UnixAddress.path("notify.sock"))
+    var ready = List[UInt8]("READY=1".as_bytes())
+    assert_equal(unix_datagram_send(UnixAddress.path("notify.sock"), Span(ready)), 7)
+    assert_equal(recv_frame(notify.raw(), Span(buf)).byte_count, 7)
+    _ = notify^
+    var missing = Errno.OTHER
+    try:
+        _ = unix_datagram_send(UnixAddress.path("gone.sock"), Span(ready))
+    except e:
+        missing = e.errno  # a SysError: its errno is the same on every platform
+    assert_true(missing == Errno.ENOENT)
+    remove(dir + "/notify.sock")
+    chdir(home)
+    rmdir(dir)
 ```
 
 ## Files

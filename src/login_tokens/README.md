@@ -36,27 +36,29 @@ that keep the hashes.
 
 A session token from the system CSPRNG, and what the store keeps of it:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from login_tokens import SessionToken, SystemTokenEntropy, hash_token
 
-var entropy = SystemTokenEntropy()
-var token = SessionToken.generate(entropy)
-assert_equal(token.as_str().byte_length(), 64)
 
-var stored = token.hashed()
-assert_true(stored != token.as_str())
-# A presented bearer is looked up by the same hash.
-assert_equal(hash_token(token.as_str()), stored)
-# The stored hash presented as a bearer finds nothing.
-assert_true(hash_token(stored) != stored)
+def main() raises:
+    var entropy = SystemTokenEntropy()
+    var token = SessionToken.generate(entropy)
+    assert_equal(token.as_str().byte_length(), 64)
+
+    var stored = token.hashed()
+    assert_true(stored != token.as_str())
+    # A presented bearer is looked up by the same hash.
+    assert_equal(hash_token(token.as_str()), stored)
+    # The stored hash presented as a bearer finds nothing.
+    assert_true(hash_token(stored) != stored)
 ```
 
 An API key and an invite token are prefixed, the prefix is hashed with the
 body, and the prefix alone routes a bearer:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from login_tokens import (
     API_KEY_PREFIX,
     INVITE_PREFIX,
@@ -68,23 +70,25 @@ from login_tokens import (
     is_api_key,
 )
 
-var entropy = SystemTokenEntropy()
-var key = ApiKeyToken.generate(entropy)
-assert_true(key.as_str().startswith(API_KEY_PREFIX))
-assert_equal(key.hashed(), hash_token(key.as_str()))
-assert_true(is_api_key(key.as_str()))
 
-var invite = InviteToken.generate(entropy)
-assert_true(invite.as_str().startswith(INVITE_PREFIX))
-assert_false(is_api_key(invite.as_str()))
-assert_false(is_api_key(SessionToken.generate(entropy).as_str()))
+def main() raises:
+    var entropy = SystemTokenEntropy()
+    var key = ApiKeyToken.generate(entropy)
+    assert_true(key.as_str().startswith(API_KEY_PREFIX))
+    assert_equal(key.hashed(), hash_token(key.as_str()))
+    assert_true(is_api_key(key.as_str()))
+
+    var invite = InviteToken.generate(entropy)
+    assert_true(invite.as_str().startswith(INVITE_PREFIX))
+    assert_false(is_api_key(invite.as_str()))
+    assert_false(is_api_key(SessionToken.generate(entropy).as_str()))
 ```
 
 An email code from pinned bytes: 250 and 255 are drawn again, and `b % 10` of
 each byte kept is a digit:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
 ```mojo module
+from std.testing import assert_equal
 from login_tokens import TokenEntropy, generate_email_code
 
 

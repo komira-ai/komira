@@ -18,13 +18,12 @@ load(":buildrules.mojo.bzl", "mojo_package")
 # field-number census, and README.md's examples run as one more welded test.
 # `crm` stores these messages.
 
-# The generator's half: `komira_crm_proto_generated_gen` writes the Mojo of the `.proto` files, `komira_crm_proto_generated_fresh` holds the
-# committed directory `generated/crm_proto/` to it, byte for byte, and fails with the command that regenerates
-# (tools/build/gen/README.md). That directory is the library of mopm.toml (`[targets] lib`), compiled as the module
-# `crm_proto`: `import_name` is that module's name, and `dir_is_import_name` names the directory after it, as mopm
-# requires of a library (the target cannot have that name: `:crm_proto` below has it). The library this call declares itself (`:komira_crm_proto_generated`, the same files without the
-# tests) is not what dependents use. Regenerate with
-#   ./buck2 run komira//tools/build/gen:regen -- komira//src/crm_proto:komira_crm_proto_generated
+# The generator's half: `komira_crm_proto_generated_gen` writes the Mojo of the `.proto` files. Its output is the
+# library of mopm.toml (`[targets] lib`, `[generated.crm_proto]`), compiled as the module `crm_proto`; nothing
+# generated is committed (tools/build/gen/README.md). `import_name` is that module's name, and `dir_is_import_name`
+# names the directory after it, as mopm requires of a library (the target cannot have that name: `:crm_proto` below
+# has it). The library this call declares itself (`:komira_crm_proto_generated`, the same files without the
+# tests) is not what dependents use.
 mojo_proto_library(
     name = "komira_crm_proto_generated",
     srcs = ["komira/crm/v1/crm.proto"],
@@ -38,9 +37,12 @@ mojo_proto_library(
 )
 
 # Built with buildrules' `mojo_package` from mopm.toml (README.md, "Build files"): `:lib` is the
-# library file, compiled from the committed directory, and exists only once the tests of tests/
+# library file, compiled from the generator's output (`generated`), and exists only once the tests of tests/
 # have passed.
-mojo_package(path = ".")
+mojo_package(
+    path = ".",
+    generated = {"generate:komira-ai/crm_proto/crm_proto": ":komira_crm_proto_generated_gen"},
+)
 
 # `:crm_proto`, the target the packages that depend on this library name, is `:lib` as
 # komira's Mojo rules take it (tools/build/mojo/adopt.bzl): the same file, so a dependent builds
@@ -55,7 +57,11 @@ mojo_adopted_library(
     ],
     lib = ":lib",
     readme = "README.md",
-    srcs = glob(["generated/crm_proto/**/*.mojo"]),
+    srcs = [
+        ":komira_crm_proto_generated_gen[__init__.mojo]",
+        ":komira_crm_proto_generated_gen[_parts]",
+        ":komira_crm_proto_generated_gen[crm.mojo]",
+    ],
     test_srcs = glob(["tests/test_*.mojo"]),
     test_runs = ":test",
     visibility = ["PUBLIC"],
@@ -66,7 +72,12 @@ mojo_adopted_library(
 # `mopm pack` reads the manifest of each beside the one it is given.
 mojo_conda(
     name = "conda",
-    dir = "generated/crm_proto",
+    dir = "src/crm_proto",
+    # The inputs of `[generated.crm_proto]`, staged at their paths: `mopm pack` puts each into the
+    # package's source digest and refuses one that matches no file.
+    generated_inputs = {
+        "komira/crm/v1/crm.proto": "komira/crm/v1/crm.proto",
+    },
     lib = ":lib",
     manifest = "mopm.toml",
     members = {
@@ -78,7 +89,7 @@ mojo_conda(
         "../wkt": "//src/wkt:mopm.toml",
     },
     mojo = "1.3.0",
-    mopm = "toolchains//:mopm_0_0_168",
+    mopm = "toolchains//:mopm_0_0_173",
     package = "komira-ai/crm_proto",
     version = "0.1.0",
     visibility = ["PUBLIC"],

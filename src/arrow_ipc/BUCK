@@ -84,7 +84,7 @@ mojo_adopted_library(
 )
 
 # The mopm package: `mopm pack` over `:lib`, the `.conda` a mopm registry serves
-# (`mojo-komira-ai.arrow_ipc-0.1.0-mojo1.3.0_0.conda`). `members` is the manifests of the path
+# (`mojo-komira-ai.arrow_ipc-0.1.0-mojo1.1.0_0.conda`). `members` is the manifests of the path
 # dependencies of the closure, staged at their repository paths, because `mopm pack` reads the manifest
 # of each beside the one it is given. `:lib` exists only once the tests passed, so this file exists only
 # then. Publishing it (`mopm publish`) uploads, which is not a build action: it is a step of a CI job
@@ -109,7 +109,7 @@ mojo_conda(
         "../zlib": "//src/zlib:mopm.toml",
     },
     mojo = "1.3.0",
-    mopm = "toolchains//:mopm_0_0_138",
+    mopm = "toolchains//:mopm_0_0_173",
     package = "komira-ai/arrow_ipc",
     version = "0.1.0",
     visibility = ["PUBLIC"],

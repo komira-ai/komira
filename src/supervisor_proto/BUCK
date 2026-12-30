@@ -28,13 +28,11 @@ load(":buildrules.mojo.bzl", "mojo_package")
 # The package's tests (`tests/test_*.mojo`) weld it to its field-number census, and README.md's
 # examples run as one more welded test.
 
-# The generator's half: `komira_supervisor_proto_generated_gen` writes the Mojo of the `.proto` files, `komira_supervisor_proto_generated_fresh` holds the
-# committed directory `generated/supervisor_proto/` to it, byte for byte, and fails with the command that regenerates
-# (tools/build/gen/README.md). That directory is the library of mopm.toml (`[targets] lib`), compiled as the module
+# The generator's half: `komira_supervisor_proto_generated_gen` writes the Mojo of the `.proto` files. Its output is
+# the library of mopm.toml (`[targets] lib`, `[generated.supervisor_proto]`), compiled as the module
 # `supervisor_proto`: `import_name` is that module's name, and the rule names the directory after the target, which
-# `:supervisor_proto` below cannot be. The library this call declares itself (`:komira_supervisor_proto_generated`, the same files without the
-# tests) is not what dependents use. Regenerate with
-#   ./buck2 run komira//tools/build/gen:regen -- komira//src/supervisor_proto:komira_supervisor_proto_generated
+# `:supervisor_proto` below cannot be. Nothing generated is committed. The library this call declares itself
+# (`:komira_supervisor_proto_generated`, the same files without the tests) is not what dependents use.
 mojo_proto_library(
     name = "komira_supervisor_proto_generated",
     srcs = ["komira/supervisor/v1/supervisor.proto"],
@@ -50,9 +48,12 @@ mojo_proto_library(
 )
 
 # Built with buildrules' `mojo_package` from mopm.toml (README.md, "Build files"): `:lib` is the
-# library file, compiled from the committed directory, and exists only once the tests of tests/
+# library file, compiled from the generator's output (`generated`), and exists only once the tests of tests/
 # have passed.
-mojo_package(path = ".")
+mojo_package(
+    path = ".",
+    generated = {"generate:komira-ai/supervisor_proto/supervisor_proto": ":komira_supervisor_proto_generated_gen"},
+)
 
 # `:supervisor_proto`, the target the packages that depend on this library name, is `:lib` as
 # komira's Mojo rules take it (tools/build/mojo/adopt.bzl): the same file, so a dependent builds
@@ -67,7 +68,11 @@ mojo_adopted_library(
     ],
     lib = ":lib",
     readme = "README.md",
-    srcs = glob(["generated/supervisor_proto/**/*.mojo"]),
+    srcs = [
+        ":komira_supervisor_proto_generated_gen[__init__.mojo]",
+        ":komira_supervisor_proto_generated_gen[_parts]",
+        ":komira_supervisor_proto_generated_gen[supervisor.mojo]",
+    ],
     test_srcs = glob(["tests/test_*.mojo"]),
     test_runs = ":test",
     visibility = ["PUBLIC"],
@@ -78,7 +83,12 @@ mojo_adopted_library(
 # `mopm pack` reads the manifest of each beside the one it is given.
 mojo_conda(
     name = "conda",
-    dir = "generated/supervisor_proto",
+    dir = "src/supervisor_proto",
+    # The inputs of `[generated.supervisor_proto]`, staged at their paths: `mopm pack` puts each into the
+    # package's source digest and refuses one that matches no file.
+    generated_inputs = {
+        "komira/supervisor/v1/supervisor.proto": "komira/supervisor/v1/supervisor.proto",
+    },
     lib = ":lib",
     manifest = "mopm.toml",
     members = {
@@ -89,7 +99,7 @@ mojo_conda(
         "../protobuf": "//src/protobuf:mopm.toml",
     },
     mojo = "1.3.0",
-    mopm = "toolchains//:mopm_0_0_168",
+    mopm = "toolchains//:mopm_0_0_173",
     package = "komira-ai/supervisor_proto",
     version = "0.1.0",
     visibility = ["PUBLIC"],
