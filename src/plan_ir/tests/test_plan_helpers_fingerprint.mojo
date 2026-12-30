@@ -249,6 +249,67 @@ def test_round_digits_folds_op_digits_and_child() raises:
     )
 
 
+def test_row_sample_folds_every_payload_field_and_child() raises:
+    assert_equal(
+        _expr_fingerprint(Expr.row_sample_key(7, _c("a"))),
+        "RS:0:7:0:0:0:1(C:1:a)",
+    )
+    assert_equal(
+        _expr_fingerprint(Expr.row_sample_in_range(7, 3, 9, True, _c("a"))),
+        "RS:1:7:3:9:1:1(C:1:a)",
+    )
+    assert_equal(
+        _expr_fingerprint(Expr.row_sample_mix(_c("a"), _c("b"))),
+        "RS:2:0:0:0:0:1(C:1:a,C:1:b)",
+    )
+    # A seed above Int64's range is written as the UInt64 it is.
+    assert_equal(
+        _expr_fingerprint(Expr.row_sample_key(UInt64(0) - 1, _c("a"))),
+        "RS:0:18446744073709551615:0:0:0:1(C:1:a)",
+    )
+
+
+def test_row_sample_differing_in_any_field_or_child_never_collide() raises:
+    var base = _expr_fingerprint(
+        Expr.row_sample_in_range(7, 3, 9, True, _c("a"))
+    )
+    assert_equal(
+        base,
+        _expr_fingerprint(Expr.row_sample_in_range(7, 3, 9, True, _c("a"))),
+    )
+    assert_true(
+        base
+        != _expr_fingerprint(Expr.row_sample_in_range(8, 3, 9, True, _c("a")))
+    )
+    assert_true(
+        base
+        != _expr_fingerprint(Expr.row_sample_in_range(7, 4, 9, True, _c("a")))
+    )
+    assert_true(
+        base
+        != _expr_fingerprint(Expr.row_sample_in_range(7, 3, 10, True, _c("a")))
+    )
+    assert_true(
+        base
+        != _expr_fingerprint(Expr.row_sample_in_range(7, 3, 9, True, _c("b")))
+    )
+    # hi = 0 as a real upper bound is not the same as no upper bound.
+    assert_true(
+        _expr_fingerprint(Expr.row_sample_in_range(7, 0, 0, True, _c("a")))
+        != _expr_fingerprint(Expr.row_sample_in_range(7, 0, 0, False, _c("a")))
+    )
+    # The op is identity even over the same child and the same constants.
+    assert_true(
+        _expr_fingerprint(Expr.row_sample_key(7, _c("a")))
+        != _expr_fingerprint(Expr.row_sample_in_range(7, 0, 0, False, _c("a")))
+    )
+    # MIX is ordered.
+    assert_true(
+        _expr_fingerprint(Expr.row_sample_mix(_c("a"), _c("b")))
+        != _expr_fingerprint(Expr.row_sample_mix(_c("b"), _c("a")))
+    )
+
+
 def test_round_digits_with_different_op_digits_or_child_never_collide() raises:
     var base = _expr_fingerprint(Expr.round_digits(RDG_ROUND, _c("a"), 1))
     assert_equal(
