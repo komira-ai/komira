@@ -1212,7 +1212,7 @@ def _collect_subtree_fingerprints(
         _collect_subtree_fingerprints(expr.in_list_child_ref(), counts, exemplars, fp_to_exidx, depths)
     # Other tags (COL_REF / LITERAL / COL_IDX) are leaves with depth 1;
     # opaque tags (AGG_FN / WINDOW_FN / STRING_OP / REGEXP /
-    # CORRELATED_SUBQUERY / STRUCT_FIELD* / MAP_GET / JSON_EXTRACT /
+    # CORRELATED_SUBQUERY / STRUCT_FIELD* / MAP_GET / LIST_GET / JSON_EXTRACT /
     # EXTRACT) are CSE-ineligible and not descended into.
 
 
@@ -1230,7 +1230,7 @@ def _is_cse_eligible(expr: Expr) -> Bool:
       tied to outer scope / windows / aggregation), EXPR_STRING_OP /
       EXPR_REGEXP (UDF-shaped per row but pattern is plan-literal;
       deferred — easy to re-enable), EXPR_STRUCT_FIELD* /
-      EXPR_MAP_GET / EXPR_JSON_EXTRACT / EXPR_EXTRACT (nested / temporal
+      EXPR_MAP_GET / EXPR_LIST_GET / EXPR_JSON_EXTRACT / EXPR_EXTRACT (nested / temporal
       extractors with arrow-side state; deferred).
     """
     if expr.tag == EXPR_COL_REF or expr.tag == EXPR_COL_IDX or expr.tag == EXPR_LITERAL:

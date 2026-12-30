@@ -354,7 +354,9 @@ def test_round_trips() raises:
     other.append(DbValue.text_array(List[String]()))
     _ = db.put[_Rt](reactor, String("item"), cols.copy(), other^)
 
-    var stored = db.client_ref().get_document(String("item"), String("r-1"))
+    var stored = db.client_ref().get_document[_Rt](
+        reactor, String("item"), String("r-1")
+    )
     assert_equal(
         stored.get_field(String("blob")).as_string(), String("AP8KgA=="),
         "bytes are stored as base64",
