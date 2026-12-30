@@ -338,8 +338,9 @@ struct HttpServer[
         `GrpcDispatch` conformer — canonically a
         `connect.ConnectService`) as the live gRPC dispatch seam.
         gRPC requests over the h2/ALPN path are routed to
-        `grpc.dispatch_grpc(path, content_type, body)` and answered with a
-        HEADERS+DATA+grpc-status-trailer response. The service is owned by
+        `grpc.dispatch_grpc(path, content_type, metadata, body)` and
+        answered with a HEADERS+DATA+grpc-status-trailer response. The
+        service is owned by
         the server for its entire lifetime; the per-connection serve loop
         borrows it by `mut` ref each round (`serve_read_round_h2[G]`), so
         there is NO lifetime hazard between the registry and the loop — the

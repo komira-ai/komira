@@ -7,8 +7,8 @@
 # through either of two doors, each a library of its own so that neither pulls
 # in the other: the SQL shell (sql_e2e_shell: `sql_shell.SqlShell`, which binds
 # and encodes the case and runs it through libkomira's plan door) and run_sql
-# (sql_e2e_run_sql: `so.sql_result` over a `so.Session`, what libkomira's
-# komira_sql_stream wraps). This library holds what needs neither: reading the
+# (sql_e2e_run_sql: `sql_run`'s `run_sql` over a `sql_run.SqlEngine`, the SQL
+# bound in process and its plan run by sdk_exec's plan door). This library holds what needs neither: reading the
 # corpus and its two lists (corpus.mojo), holding an answer to DuckDB's by
 # value and in row order and a refusal to the list's text (compare.mojo), and
 # the flags and staging of one capability's cases (capability.mojo). A case

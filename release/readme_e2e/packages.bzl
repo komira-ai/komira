@@ -16,7 +16,7 @@ MOJO = "1.1.0"
 # The pinned mopm the e2e installs with. It must have `mopm add --overlay`; one that lacks it fails every
 # target of //release/readme_e2e/verify at its install step, naming the option. It is the mopm every package
 # of the repository builds with (`mopm-toolchain.toml`), which buildrules pins for all three hosts.
-MOPM = "toolchains//:mopm_0_0_138"
+MOPM = "toolchains//:mopm_0_0_173"
 
 # The first mopm that has `mopm add --overlay`, as a label like MOPM, or None while no release
 # has it. `readme_e2e_complete` (root BUCK) compares it with MOPM: the row of EXCLUDED in
@@ -27,6 +27,8 @@ FIRST_MOPM_WITH_OVERLAY = "toolchains//:mopm_0_0_40"
 
 PACKAGES = {
     "anomaly": "0.1.0",
+    "arrow": "0.1.0",
+    "arrow_ipc": "0.1.0",
     "async_api": "0.1.0",
     "atomic_alias": "0.1.0",
     "awslc": "0.1.0",
@@ -59,6 +61,7 @@ PACKAGES = {
     "kafka_server": "0.1.0",
     "kg_mode": "0.1.0",
     "kg_spec": "0.1.0",
+    "komira_error": "0.1.0",
     "libc": "0.1.0",
     "log": "0.1.0",
     "lz4": "0.1.0",

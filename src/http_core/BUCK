@@ -8,7 +8,8 @@ load("@komira//tools/build/native:shared.bzl", "native_shared_library")
 # crypto is a dep too and its package a requirement:
 # tools/build/mojo/README.md, "Native reach"), and the transport seam:
 # the IO stream traits, plain TCP, a scripted fake, stream parking and gRPC
-# trailer emission. http_client and http_server depend on it and
+# trailer emission (encoding supplies the base64 of the
+# grpc-status-details-bin trailer). http_client and http_server depend on it and
 # on nothing of each other.
 #
 # The TLS tests read the throwaway certificates under tests/fixtures, which the
@@ -25,6 +26,7 @@ mojo_library(
         "//src/clock:clock",
         "//src/containers:containers",
         "//src/crypto:crypto",
+        "//src/encoding:encoding",
         "//src/libc:libc",
         "//third_party/s2n-tls:s2n",
     ],
@@ -84,6 +86,7 @@ mojo_library(
         "tests/test_cov_tls_stream_app_data.mojo",
         "tests/test_cov_types_method_status.mojo",
         "tests/test_grpc_content_type_nonascii.mojo",
+        "tests/test_grpc_metadata_and_details.mojo",
         "tests/test_grpc_timeout_parse.mojo",
         "tests/test_kernel_tcp_loopback.mojo",
         "tests/test_runtime_seam_monomorphizes.mojo",

@@ -51,12 +51,11 @@
 #      pins the server's status-to-HTTP table on the wire).
 #   G. the server's own counter: exactly one response per RPC sent.
 #
-# NOT COVERED: `grpc-timeout`. No layer honours it today: the server's
-# `GrpcDispatch` seam receives (path, content-type, body) and no headers, and
-# the client turns `CallOptions.deadline_micros` into the `grpc-timeout`
-# header only (no local timer trips its cancellation token). A 1 ms
-# `grpc-timeout` against a slow handler therefore returns OK; that leg is
-# left out rather than asserted green over the gap.
+# NOT COVERED: `grpc-timeout`. The h2 serve loop enforces it, and connect's
+# test_grpc_timeout_enforced holds that; the client turns
+# `CallOptions.deadline_micros` into the `grpc-timeout` header only (no local
+# timer trips its cancellation token). Request metadata and status details
+# over a live connection are test_e2e_grpc_metadata_details.mojo's.
 #
 # NOT COVERED: the Router's Connect wildcard route (the HTTP/1.1 path).
 # `register_connect_wildcard` is mounted as a server would mount it, but ALPN

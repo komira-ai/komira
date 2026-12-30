@@ -20,6 +20,10 @@ from std.testing import assert_equal, assert_true, assert_false
 
 from json import JsonValue, parse_json_value
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+
 from iceberg_catalog.iceberg_commit import (
     AppendCommit,
     AppendCommitOutcome,
@@ -57,6 +61,8 @@ from iceberg_catalog.iceberg_table_metadata import (
     TableSchema,
 )
 
+
+comptime _RT = BlockingRuntime[NoopSink]
 
 comptime _Client = IcebergRestCatalog[
     InMemoryIcebergRestCatalog, StaticBearerToken
@@ -209,6 +215,7 @@ def _schema_json(cols: List[SchemaField]) raises -> JsonValue:
 
 
 def _create_table(
+    mut reactor: Reactor[_RT.Sink],
     mut client: _Client,
     name: String,
     cols: List[SchemaField],
@@ -220,11 +227,12 @@ def _create_table(
     var req = CreateTableRequest(
         String(name), _schema_json(cols), stage_create=True
     )
-    var staged = client.create_table(String("db"), req)
-    _commit_staged(client, staged, name, cols, format_version, props)
+    var staged = client.create_table[_RT](reactor, String("db"), req)
+    _commit_staged(reactor, client, staged, name, cols, format_version, props)
 
 
 def _commit_staged(
+    mut reactor: Reactor[_RT.Sink],
     mut client: _Client,
     staged: LoadedTable,
     name: String,
@@ -257,14 +265,15 @@ def _commit_staged(
             names.append(String(props[i]))
             values.append(String(props[i + 1]))
         ups.append(TableUpdate.set_properties(names^, values^))
-    var resp = client.commit_table(
+    var resp = client.commit_table[_RT](
+        reactor,
         String("db"), name, commit_table_body(reqs, ups), String("")
     )
     assert_equal(resp.kind, COMMIT_APPLIED)
 
 
-def _plain_table(mut client: _Client) raises:
-    _create_table(client, String("t"), _cols(), 2, _s0())
+def _plain_table(mut reactor: Reactor[_RT.Sink], mut client: _Client) raises:
+    _create_table(reactor, client, String("t"), _cols(), 2, _s0())
 
 
 def _statement(
@@ -382,14 +391,16 @@ def _scripted_client(
 
 
 def test_conflict_on_every_attempt_exhausts_the_default_budget() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _new_client(False)
-    _plain_table(client)
+    _plain_table(reactor, client)
     _fault_conflicts(client, 5)
     var writer = _Writer()
     var clock = ManualCommitClock(_T0)
     var ids = SequenceCommitIds(_i1(7001))
 
-    var o = commit_append(client, writer, clock, ids, _append(_U1))
+    var o = commit_append[_RT](client, reactor, writer, clock, ids, _append(_U1))
 
     _assert_outcome(
         o,
@@ -413,8 +424,11 @@ def test_conflict_on_every_attempt_exhausts_the_default_budget() raises:
 
 
 def test_wait_is_capped_by_the_max_wait_property() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _new_client(False)
     _create_table(
+        reactor,
         client,
         String("t"),
         _cols(),
@@ -426,7 +440,7 @@ def test_wait_is_capped_by_the_max_wait_property() raises:
     var clock = ManualCommitClock(_T0)
     var ids = SequenceCommitIds(_i1(7001))
 
-    var o = commit_append(client, writer, clock, ids, _append(_U1))
+    var o = commit_append[_RT](client, reactor, writer, clock, ids, _append(_U1))
 
     _assert_outcome(
         o,
@@ -449,6 +463,8 @@ def test_wait_is_capped_by_the_max_wait_property() raises:
 
 
 def test_retry_count_and_min_wait_come_from_the_table_properties() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _new_client(False)
     var props = _s4(
         String("commit.retry.num-retries"),
@@ -456,13 +472,13 @@ def test_retry_count_and_min_wait_come_from_the_table_properties() raises:
         String("commit.retry.min-wait-ms"),
         String("30"),
     )
-    _create_table(client, String("t"), _cols(), 2, props)
+    _create_table(reactor, client, String("t"), _cols(), 2, props)
     _fault_conflicts(client, 2)
     var writer = _Writer()
     var clock = ManualCommitClock(_T0)
     var ids = SequenceCommitIds(_i1(7001))
 
-    var o = commit_append(client, writer, clock, ids, _append(_U1))
+    var o = commit_append[_RT](client, reactor, writer, clock, ids, _append(_U1))
 
     _assert_outcome(
         o,
@@ -480,8 +496,11 @@ def test_retry_count_and_min_wait_come_from_the_table_properties() raises:
 
 
 def test_zero_retries_fail_on_the_first_conflict() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _new_client(False)
     _create_table(
+        reactor,
         client,
         String("t"),
         _cols(),
@@ -492,7 +511,7 @@ def test_zero_retries_fail_on_the_first_conflict() raises:
     var writer = _Writer()
     var clock = ManualCommitClock(_T0)
     var ids = SequenceCommitIds(_i1(7001))
-    var o = commit_append(client, writer, clock, ids, _append(_U1))
+    var o = commit_append[_RT](client, reactor, writer, clock, ids, _append(_U1))
     _assert_outcome(
         o, False, _exhausted_message(1), 7001, _C1, -1, String(""), True, _all_lists(1), 1
     )
@@ -500,8 +519,11 @@ def test_zero_retries_fail_on_the_first_conflict() raises:
 
 
 def test_total_timeout_stops_retries_early() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _new_client(False)
     _create_table(
+        reactor,
         client,
         String("t"),
         _cols(),
@@ -513,7 +535,7 @@ def test_total_timeout_stops_retries_early() raises:
     var clock = ManualCommitClock(_T0)
     var ids = SequenceCommitIds(_i1(7001))
 
-    var o = commit_append(client, writer, clock, ids, _append(_U1))
+    var o = commit_append[_RT](client, reactor, writer, clock, ids, _append(_U1))
 
     # 100 ms fits; the next wait of 200 would end at 300 ms, past 250.
     _assert_outcome(
@@ -532,8 +554,11 @@ def test_total_timeout_stops_retries_early() raises:
 
 
 def test_total_timeout_allows_a_wait_that_ends_exactly_at_it() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _new_client(False)
     _create_table(
+        reactor,
         client,
         String("t"),
         _cols(),
@@ -545,7 +570,7 @@ def test_total_timeout_allows_a_wait_that_ends_exactly_at_it() raises:
     var clock = ManualCommitClock(_T0)
     var ids = SequenceCommitIds(_i1(7001))
 
-    var o = commit_append(client, writer, clock, ids, _append(_U1))
+    var o = commit_append[_RT](client, reactor, writer, clock, ids, _append(_U1))
 
     _assert_outcome(
         o,
@@ -566,8 +591,11 @@ def test_total_timeout_allows_a_wait_that_ends_exactly_at_it() raises:
 
 
 def test_invalid_budget_property_fails_before_any_commit() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _new_client(False)
     _create_table(
+        reactor,
         client,
         String("t"),
         _cols(),
@@ -577,7 +605,7 @@ def test_invalid_budget_property_fails_before_any_commit() raises:
     var writer = _Writer()
     var clock = ManualCommitClock(_T0)
     var ids = SequenceCommitIds(_i1(7001))
-    var o = commit_append(client, writer, clock, ids, _append(_U1))
+    var o = commit_append[_RT](client, reactor, writer, clock, ids, _append(_U1))
     _assert_outcome(
         o,
         False,
@@ -652,12 +680,14 @@ def test_budget_properties_defaults_and_invalid_values() raises:
 
 
 def test_used_snapshot_id_is_drawn_again() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _new_client(False)
-    _plain_table(client)
+    _plain_table(reactor, client)
     var writer0 = _Writer()
     var clock0 = ManualCommitClock(_T0)
     var ids0 = SequenceCommitIds(_i1(7001))
-    assert_true(commit_append(client, writer0, clock0, ids0, _append(_U1)).committed)
+    assert_true(commit_append[_RT](client, reactor, writer0, clock0, ids0, _append(_U1)).committed)
 
     var writer = _Writer()
     var clock = ManualCommitClock(_T0 + 10)
@@ -666,7 +696,7 @@ def test_used_snapshot_id_is_drawn_again() raises:
     drawn.append(7001)
     drawn.append(7002)
     var ids = SequenceCommitIds(drawn^)
-    var o = commit_append(client, writer, clock, ids, _append(_U1))
+    var o = commit_append[_RT](client, reactor, writer, clock, ids, _append(_U1))
     _assert_outcome(
         o, True, String(""), 7002, _C1, 7002, _ml(7002, 0), False, _s0(), 1
     )
@@ -674,12 +704,14 @@ def test_used_snapshot_id_is_drawn_again() raises:
 
 
 def test_sixty_four_used_snapshot_ids_fail() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _new_client(False)
-    _plain_table(client)
+    _plain_table(reactor, client)
     var writer0 = _Writer()
     var clock0 = ManualCommitClock(_T0)
     var ids0 = SequenceCommitIds(_i1(7001))
-    assert_true(commit_append(client, writer0, clock0, ids0, _append(_U1)).committed)
+    assert_true(commit_append[_RT](client, reactor, writer0, clock0, ids0, _append(_U1)).committed)
 
     var writer = _Writer()
     var clock = ManualCommitClock(_T0 + 10)
@@ -688,7 +720,7 @@ def test_sixty_four_used_snapshot_ids_fail() raises:
         drawn.append(7001)
     var ids = SequenceCommitIds(drawn^)
     var before = _post_count(client)
-    var o = commit_append(client, writer, clock, ids, _append(_U1))
+    var o = commit_append[_RT](client, reactor, writer, clock, ids, _append(_U1))
     _assert_outcome(
         o,
         False,
@@ -707,12 +739,15 @@ def test_sixty_four_used_snapshot_ids_fail() raises:
 
 
 def test_missing_table_load_is_a_definite_failure() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _new_client(False)
     var writer = _Writer()
     var clock = ManualCommitClock(_T0)
     var ids = SequenceCommitIds(_i1(7001))
-    var o = commit_append(
+    var o = commit_append[_RT](
         client,
+        reactor,
         writer,
         clock,
         ids,
@@ -738,6 +773,8 @@ def test_missing_table_load_is_a_definite_failure() raises:
 
 
 def test_load_answered_5xx_is_retried_within_the_budget() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var t = ScriptedIcebergRestTransport()
     t.queue_response(200, String("{}"))
     t.queue_response(503, String(""))
@@ -747,8 +784,9 @@ def test_load_answered_5xx_is_retried_within_the_budget() raises:
     var writer = _Writer()
     var clock = ManualCommitClock(_T0)
     var ids = SequenceCommitIds(_i1(7001))
-    var o = commit_append(
+    var o = commit_append[_RT](
         client,
+        reactor,
         writer,
         clock,
         ids,
@@ -763,6 +801,8 @@ def test_load_answered_5xx_is_retried_within_the_budget() raises:
 
 
 def test_load_answered_5xx_every_time_fails_after_the_budget() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var t = ScriptedIcebergRestTransport()
     t.queue_response(200, String("{}"))
     for _ in range(5):
@@ -771,7 +811,7 @@ def test_load_answered_5xx_every_time_fails_after_the_budget() raises:
     var writer = _Writer()
     var clock = ManualCommitClock(_T0)
     var ids = SequenceCommitIds(_i1(7001))
-    var o = commit_append(client, writer, clock, ids, _append(_U1))
+    var o = commit_append[_RT](client, reactor, writer, clock, ids, _append(_U1))
     _assert_outcome(
         o,
         False,

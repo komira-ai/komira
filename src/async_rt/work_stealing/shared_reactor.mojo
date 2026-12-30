@@ -65,6 +65,11 @@
 # result. Freeing an entry waits while it is FILLING, so a result never lands
 # in an entry that has a new owner.
 #
+# The posted list: a producer that is no worker, or knows no task type, posts
+# an entry's index for a worker to wake its waiter (waits.mojo). An entry's
+# posted flag keeps it on the list at most once, so the list, made at start,
+# never holds more than `max_registrations` indices.
+#
 # The cooperative budget: a try that does not get EAGAIN spends one unit of
 # the step's `StepIo`; a try made with the budget spent does not run and
 # reports IO_YIELD.
@@ -278,11 +283,14 @@ struct _Entry(Movable):
     var word: OwnedPointer[AtomicU64]
     var read_waiter: OwnedPointer[AtomicU64]
     var write_waiter: OwnedPointer[AtomicU64]
+    # 1 while the entry's index is on the posted list; only a drain clears it.
+    var posted: OwnedPointer[AtomicU64]
 
     def __init__(out self):
         self.word = _new_u64()
         self.read_waiter = _new_u64()
         self.write_waiter = _new_u64()
+        self.posted = _new_u64()
 
 
 def _take_waiter(mut field: AtomicU64, mut woken: List[UInt64]):
@@ -457,6 +465,11 @@ struct _ReactorState(Movable, Deinitable):
     var wheel: TimerWheel
     var next_wake: Int64
     var cancelled: Int
+    # The posted list (waits.mojo), touched only under `posted_lock`, and its
+    # length, also written only under the lock.
+    var posted_lock: SpinMutex
+    var posted: List[Int]
+    var posted_len: OwnedPointer[AtomicI64]
 
     def __init__(
         out self, poll_fd: Int32, wake_fd: Int32, max_registrations: Int
@@ -482,6 +495,9 @@ struct _ReactorState(Movable, Deinitable):
         self.wheel = TimerWheel(Int64(now_ns()))
         self.next_wake = Int64.MAX
         self.cancelled = 0
+        self.posted_lock = SpinMutex()
+        self.posted = List[Int](capacity=max_registrations)
+        self.posted_len = _new_i64(Int64(0))
 
     def __deinit__(deinit self):
         _close_poll_set(self.poll_fd, self.wake_fd)
