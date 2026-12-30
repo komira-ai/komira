@@ -29,6 +29,7 @@ from std.testing import TestSuite, assert_equal
 
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, Schema, SchemaBuilder
+from file_binding.parquet_footer_reader import ParquetFooterReader
 from plan_expr.expr import (
     EXPR_BINARY_OP, EXPR_CORRELATED_SUBQUERY, EXPR_UNARY_OP, Expr,
 )
@@ -40,7 +41,6 @@ from sql.sql_token import tokenize
 from sql.sql_parser import parse_sql
 from sql.sql_catalog import SqlCatalog
 from scan_source.parquet_source import ParquetSource
-from sql.sql_bind_parquet import SqlParquetFooters
 from sql.sql_binder import bind_statement
 
 
@@ -76,7 +76,7 @@ def _catalog() -> SqlCatalog:
 
 
 @fieldwise_init
-struct _FootersUk(SqlParquetFooters):
+struct _FootersUk(ParquetFooterReader):
     """A footer reader whose only NULLs are 5 in `u.parquet`'s `k`; every
     other column of every path holds none."""
 

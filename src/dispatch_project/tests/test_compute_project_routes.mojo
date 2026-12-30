@@ -70,6 +70,7 @@ from dispatch_project.compute_project_routes import (
     _is_null_test_output,
     _is_num_typepres_output,
     _is_regexp_output,
+    _is_row_sample_output,
     _is_string_fn_output,
     _is_substring_output,
     _passthrough_col_index,
@@ -300,13 +301,15 @@ def test_round_digits_routes_to_the_column_evaluator() raises:
 
 
 def test_nested_and_temporal_extract_outputs() raises:
-    """The four nested extracts at the top and one alias down, EXTRACT at the
-    top and one alias down, and neither over a plain column. Mutant:
-    EXPR_MAP_GET removed from the tag list of `_is_nested_extract_output`."""
+    """The five nested extracts (a list subscript among them) at the top and
+    one alias down, EXTRACT at the top and one alias down, and neither over a
+    plain column. Catches a nested tag left out of the tag list of
+    `_is_nested_extract_output`."""
     var nested = List[Expr]()
     nested.append(Expr.struct_field(_c("s"), String("a")))
     nested.append(Expr.struct_field_idx(_c("s"), 0))
     nested.append(Expr.map_get(_c("s"), _li(1)))
+    nested.append(Expr.list_get(_c("s"), _li(1)))
     nested.append(Expr.json_extract_string(_c("s"), String("$.a")))
     for i in range(len(nested)):
         assert_true(_is_nested_extract_output(nested[i]))
@@ -320,6 +323,14 @@ def test_nested_and_temporal_extract_outputs() raises:
     assert_true(_is_date_add_output(_a(Expr.date_add(1, 0, _c("k")))))
     assert_false(_is_date_add_output(_c("k")))
     assert_false(_is_date_add_output(_a(_c("k"))))
+    assert_true(_is_row_sample_output(Expr.row_sample_key(0, _c("k"))))
+    assert_true(
+        _is_row_sample_output(Expr.row_sample_in_range(0, 0, 0, False, _c("k")))
+    )
+    assert_true(_is_row_sample_output(Expr.row_sample_mix(_c("k"), _c("k"))))
+    assert_true(_is_row_sample_output(_a(Expr.row_sample_key(0, _c("k")))))
+    assert_false(_is_row_sample_output(_c("k")))
+    assert_false(_is_row_sample_output(_a(_c("k"))))
 
 
 # =============================================================================
@@ -448,8 +459,10 @@ def test_every_output_predicate_matches_under_two_aliases() raises:
     assert_true(_is_cast_output(_a(_a(Expr.cast(_c("k"), DType.float64)))))
     assert_true(_is_num_typepres_output(_a(_a(Expr.unary(UN_ABS, _c("k"))))))
     assert_true(_is_nested_extract_output(_a(_a(Expr.map_get(_c("s"), _li(1))))))
+    assert_true(_is_nested_extract_output(_a(_a(Expr.list_get(_c("s"), _li(1))))))
     assert_true(_is_extract_output(_a(_a(Expr.year(_c("k"))))))
     assert_true(_is_date_add_output(_a(_a(Expr.date_add(0, 7, _c("k"))))))
+    assert_true(_is_row_sample_output(_a(_a(Expr.row_sample_key(0, _c("k"))))))
     # Two aliases over a node outside each family still do not match.
     assert_false(Bool(_when_expr_ref(_a(_a(_c("k"))))))
     assert_false(is_literal_output_expr(_a(_a(_c("k")))))

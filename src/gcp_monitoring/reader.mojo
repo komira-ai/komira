@@ -1,6 +1,6 @@
 # =============================================================================
-# gcp_monitoring/reader.mojo: CloudMonitoringMetricsReader, a
-#   MetricsReader over Cloud Monitoring `timeSeries.list`.
+# gcp_monitoring/reader.mojo: CloudMonitoringMetricsReader, a reader of
+#   Cloud Monitoring `timeSeries.list` on its caller's reactor.
 # =============================================================================
 #
 # ONE READER READS ONE PROJECT. The project is the reader's, not the query's,
@@ -49,12 +49,26 @@
 # static token. A non-2xx answer raises through gcp_core's
 # `gcp_status_error`, which never quotes the body.
 #
-# Encapsulation: value types and owned type parameters. No pointer. Reads no
-# environment.
+# THE RUNTIME IS THE CALLER'S. A read takes the caller's runtime as the type
+# parameter `RT` and the reactor the caller drives, `Reactor[RT.Sink]`, and
+# hands both to the generated client, which takes the same two. The reader
+# starts no runtime and holds none (docs/design/work_stealing_runtime.md, "A
+# library never picks or starts a runtime"): a synchronous caller passes the
+# reactor of the runtime its program built, and code on a runtime's worker
+# passes the reactor it was handed.
+#
+# NOT A `MetricsReader`. That trait's `read(q)` takes no reactor, and a reader
+# that does no I/O of its own cannot answer it. The reader keeps the trait's
+# contract (`refusal`, then `read`: the limits, `truncated`, the newest points
+# kept, a fault raised and never an empty page) with the reactor added to
+# `read`, so it does not plug into metrics_reader's route.
+#
+# Encapsulation: value types and owned type parameters; the reactor is
+# borrowed for one read. No pointer. Reads no environment.
 # =============================================================================
 
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from gcp_core import GcpTokenSource
 from gcp_monitoring_client.metric_service import MetricServiceClient
 from http_client.client import HttpClient
@@ -63,7 +77,6 @@ from metrics_reader import (
     MetricsLabel,
     MetricsPage,
     MetricsQuery,
-    MetricsReader,
     MetricsSample,
     MetricsSeriesData,
 )
@@ -126,17 +139,17 @@ def monitoring_reducer(q: MetricsQuery) -> String:
 
 
 struct CloudMonitoringMetricsReader[C: Connector, T: GcpTokenSource](
-    MetricsReader, Movable, Deinitable
+    Movable, Deinitable
 ):
-    """A `MetricsReader` over Cloud Monitoring for one project (module
-    header). It starts at `monitoring.googleapis.com` over TLS;
-    `set_host` points it elsewhere."""
+    """A reader of Cloud Monitoring for one project, with `MetricsReader`'s
+    contract and each read on its caller's reactor (module header). It
+    starts at `monitoring.googleapis.com` over TLS; `set_host` points it
+    elsewhere."""
 
     var _client: MetricServiceClient[Self.C, Self.T]
     var _project: String
     var _host: String
     var _max_pages: Int
-    var _rt: BlockingRuntime[NoopSink]
 
     def __init__(
         out self, var client: HttpClient[Self.C], var tokens: Self.T, project: String
@@ -150,7 +163,6 @@ struct CloudMonitoringMetricsReader[C: Connector, T: GcpTokenSource](
         self._project = project.copy()
         self._host = String(MONITORING_DEFAULT_HOST)
         self._max_pages = MONITORING_DEFAULT_MAX_PAGES
-        self._rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
 
     def set_host(mut self, host: String, port: Int, plaintext: Bool = False):
         """Send to `host:port` instead (an emulator, a private endpoint).
@@ -168,6 +180,9 @@ struct CloudMonitoringMetricsReader[C: Connector, T: GcpTokenSource](
         self._max_pages = n if n >= 1 else 1
 
     def refusal(self, q: MetricsQuery) -> String:
+        """The empty string when the reader can send `q`, else one sentence
+        naming what the caller can change (`MetricsReader.refusal`). Reads
+        nothing."""
         if q.metric.byte_length() == 0:
             return String("name a Cloud Monitoring metric type")
         for i in range(len(q.matchers)):
@@ -199,7 +214,14 @@ struct CloudMonitoringMetricsReader[C: Connector, T: GcpTokenSource](
             )
         return String("")
 
-    def read(mut self, q: MetricsQuery) raises -> MetricsPage:
+    def read[
+        RT: Runtime
+    ](mut self, q: MetricsQuery, mut reactor: Reactor[RT.Sink]) raises -> MetricsPage:
+        """Answer `q` (`MetricsReader.read`'s contract), each call on
+        `reactor`, the reactor of the caller's runtime `RT`. Raises
+        `Cloud Monitoring: <the refusal>` before any call for a query
+        `refusal` does not accept, and the status error of a non-2xx
+        answer."""
         var why = self.refusal(q)
         if why.byte_length() > 0:
             raise Error(String("Cloud Monitoring: ") + why)
@@ -231,7 +253,7 @@ struct CloudMonitoringMetricsReader[C: Connector, T: GcpTokenSource](
         var truncated = False
         var calls = 0
         while True:
-            var page = self._list(req)
+            var page = self._list[RT](req, reactor)
             calls += 1
             if page.execution_errors > 0:
                 truncated = True
@@ -269,14 +291,15 @@ struct CloudMonitoringMetricsReader[C: Connector, T: GcpTokenSource](
                 out[i].samples = kept^
         return MetricsPage(out^, truncated, calls)
 
-    def _list(mut self, req: TimeSeriesListRequest) raises -> TimeSeriesListPage:
-        """One GET through the generated client; the page of a 2xx answer,
-        else the raised status."""
+    def _list[
+        RT: Runtime
+    ](
+        mut self, req: TimeSeriesListRequest, mut reactor: Reactor[RT.Sink]
+    ) raises -> TimeSeriesListPage:
+        """One GET through the generated client, on the caller's reactor; the
+        page of a 2xx answer, else the raised status."""
         var call = list_time_series_request(req)
-        ref reactor = self._rt.reactor()
-        var resp = self._client.list_time_series[BlockingRuntime[NoopSink]](
-            call, reactor
-        )
+        var resp = self._client.list_time_series[RT](call, reactor)
         return time_series_list_page(resp)
 
 

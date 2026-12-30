@@ -50,6 +50,7 @@ from plan_expr.expr import (
     EXPR_MATH_FN,
     EXPR_MATH_FN2,
     EXPR_ROUND_DIGITS,
+    EXPR_ROW_SAMPLE,
     EXPR_SUBSTRING,
     EXPR_STRING_FN,
     EXPR_STRING_FN_N,
@@ -60,6 +61,7 @@ from plan_expr.expr import (
     EXPR_STRUCT_FIELD,
     EXPR_STRUCT_FIELD_IDX,
     EXPR_MAP_GET,
+    EXPR_LIST_GET,
     COL_SIDE_NONE,
     WhenCaseData,
     BIN_AND,
@@ -890,6 +892,25 @@ def _expr_fingerprint(expr: Expr) -> String:
             "DA:" + String(Int(expr.date_add_months())) + ":"
             + String(Int(expr.date_add_days())) + "(" + child_fp + ")"
         )
+    elif expr.tag == EXPR_ROW_SAMPLE:
+        # EVERY payload field is identity: op, seed, lo, hi, has_hi and the
+        # sample version, then every child in order (MIX has two, and
+        # `mix(a, b)` differs from `mix(b, a)`). `has_hi` is its own field
+        # because `hi = 0` is a real bound, not the absence of one. The
+        # integers are UInt64 and are written directly, never through Int.
+        var sample_fp = (
+            "RS:" + String(Int(expr.row_sample_op())) + ":"
+            + String(expr.row_sample_seed()) + ":"
+            + String(expr.row_sample_lo()) + ":"
+            + String(expr.row_sample_hi()) + ":"
+            + ("1" if expr.row_sample_has_hi() else "0") + ":"
+            + String(Int(expr.row_sample_version())) + "("
+        )
+        for i in range(expr.row_sample_num_children()):
+            if i > 0:
+                sample_fp += ","
+            sample_fp += _expr_fingerprint(expr.row_sample_child_ref(i))
+        return sample_fp + ")"
     elif expr.tag == EXPR_REGEXP:
         # CSE-FINGERPRINT-COMPLETENESS ★R3: op + pattern +
         # replacement + flags + group + group_name are ALL identity.
@@ -1015,6 +1036,12 @@ def _expr_fingerprint(expr: Expr) -> String:
         var parent_fp = _expr_fingerprint(expr.map_get_parent_ref())
         var key_fp = _expr_fingerprint(expr.map_get_key_ref())
         return "MG:(" + parent_fp + ")[" + key_fp + "]"
+    elif expr.tag == EXPR_LIST_GET:
+        # The index is a full Expr. Without this arm `l[1]` and `l[2]` would
+        # both fingerprint `"?:28"` and collapse into one subexpression.
+        var lg_parent_fp = _expr_fingerprint(expr.list_get_parent_ref())
+        var lg_index_fp = _expr_fingerprint(expr.list_get_index_ref())
+        return "LG:(" + lg_parent_fp + ")[" + lg_index_fp + "]"
     elif expr.tag == EXPR_STRUCT_FIELD_IDX:
         # CSE-FINGERPRINT-COMPLETENESS ★R7: the field INDEX is
         # the discriminator (typed-DF `df.field["addr","city"]()` surface).

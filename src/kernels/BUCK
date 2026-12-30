@@ -37,6 +37,7 @@ mojo_library(
         "tests/test_kleene_comparison_properties.mojo",
         "tests/test_kleene_helpers.mojo",
         "tests/test_match_offset_validity.mojo",
+        "tests/test_row_sample.mojo",
         "tests/test_sel_kernels.mojo",
         "tests/test_simd_of.mojo",
         "tests/test_temporal_epoch.mojo",

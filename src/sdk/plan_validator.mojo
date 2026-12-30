@@ -37,6 +37,7 @@ from plan_expr.expr import (
     EXPR_REGEXP,
     EXPR_STRUCT_FIELD,
     EXPR_STRUCT_FIELD_IDX,
+    EXPR_LIST_GET,
     EXPR_MAP_GET,
     EXPR_JSON_EXTRACT,
     EXPR_DATE_ADD,
@@ -44,6 +45,7 @@ from plan_expr.expr import (
     EXPR_MATH_FN,
     EXPR_MATH_FN2,
     EXPR_ROUND_DIGITS,
+    EXPR_ROW_SAMPLE,
     EXPR_SUBSTRING,
     EXPR_STRING_FN,
     EXPR_STRING_FN_N,
@@ -913,6 +915,14 @@ def _validate_expr_columns(
         # months / days are plan constants; only the child carries references.
         _validate_expr_columns(expr.date_add_child_ref(), schema, context, report)
 
+    elif expr.tag == EXPR_ROW_SAMPLE:
+        # seed / bounds / version are plan constants; every child carries
+        # references (MIX has two).
+        for i in range(expr.row_sample_num_children()):
+            _validate_expr_columns(
+                expr.row_sample_child_ref(i), schema, context, report
+            )
+
     elif expr.tag == EXPR_MATH_FN:
         _validate_expr_columns(expr.math_fn_child_ref(), schema, context, report)
 
@@ -962,6 +972,15 @@ def _validate_expr_columns(
             expr.map_get_parent_ref(), schema, context, report
         )
         _validate_expr_columns(expr.map_get_key_ref(), schema, context, report)
+
+    elif expr.tag == EXPR_LIST_GET:
+        # BOTH sides: the index is itself an Expr and may be a column.
+        _validate_expr_columns(
+            expr.list_get_parent_ref(), schema, context, report
+        )
+        _validate_expr_columns(
+            expr.list_get_index_ref(), schema, context, report
+        )
 
     # ---- 5. N children. ------------------------------------------------------
     elif expr.tag == EXPR_WHEN:

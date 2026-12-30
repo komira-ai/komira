@@ -4,7 +4,7 @@
 # =============================================================================
 #
 # `FooterCache` reads a file's footer once and shares it. `ParquetFooters`
-# implements `sql`'s `SqlParquetFooters` over a `FooterCache`, so
+# implements `file_binding`'s `ParquetFooterReader` over a `FooterCache`, so
 # `bind_statement(stmt, catalog, footers)` binds off real footers. `lowering_facts`
 # builds `lowering`'s `LoweringInputs` from the same cache, so the
 # footer the binder saw is the footer lowering reads.

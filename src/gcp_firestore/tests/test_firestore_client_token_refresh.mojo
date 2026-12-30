@@ -34,7 +34,12 @@
 # reply after an hour. This proves the per-request discipline only.
 # =============================================================================
 
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_true
+
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 
 from gcp_core import (
     DEFAULT_REFRESH_BEFORE_MS,
@@ -48,6 +53,14 @@ from http_core.transport.scripted import ScriptedConnector
 from gcp_firestore.firestore_scripted import ScriptedFirestore
 from gcp_firestore.firestore_client import FirestoreClient, FixedBearer
 from gcp_firestore.firestore_watch_source import FirestoreWatchSource
+
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _make_reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
 
 
 comptime _PROJECT: String = "example-project"
@@ -100,10 +113,12 @@ def test_fresh_token_is_reused_across_requests() raises:
     var transport = ScriptedFirestore()
     transport.queue_response(200, _ok_doc_json())
     transport.queue_response(200, _ok_doc_json())
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _caching_client(transport)
-    _ = client.get_document(String("jobs"), String("j1"))
+    _ = client.get_document[_RT](reactor, String("jobs"), String("j1"))
     client.token_source().clock().advance(Int64(60_000))
-    _ = client.get_document(String("jobs"), String("j1"))
+    _ = client.get_document[_RT](reactor, String("jobs"), String("j1"))
 
     assert_equal(transport.call_count(), 2)
     assert_equal(transport.call_method(0), String("POST"))
@@ -119,13 +134,15 @@ def test_stale_token_is_refetched_before_the_next_request() raises:
     var transport = ScriptedFirestore()
     transport.queue_response(200, _ok_doc_json())
     transport.queue_response(200, _ok_doc_json())
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _caching_client(transport)
-    _ = client.get_document(String("jobs"), String("j1"))
+    _ = client.get_document[_RT](reactor, String("jobs"), String("j1"))
     # Move past `expires - refresh_before`: the cached token is no longer fresh.
     client.token_source().clock().advance(
         _TOKEN_LIFE_S * 1000 - DEFAULT_REFRESH_BEFORE_MS
     )
-    _ = client.get_document(String("jobs"), String("j1"))
+    _ = client.get_document[_RT](reactor, String("jobs"), String("j1"))
 
     assert_equal(transport.call_count(), 2)
     assert_equal(transport.call_bearer(0), String("tok-1"))
@@ -140,14 +157,16 @@ def test_fixed_bearer_stamps_the_same_token_on_every_request() raises:
     var transport = ScriptedFirestore()
     transport.queue_response(200, _ok_doc_json())
     transport.queue_response(200, _ok_doc_json())
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = FirestoreClient[ScriptedConnector](
         transport.take_connector(),
         String(_PROJECT),
         String(_DATABASE),
         String("tok-fixed"),
     )
-    _ = client.get_document(String("jobs"), String("j1"))
-    _ = client.get_document(String("jobs"), String("j1"))
+    _ = client.get_document[_RT](reactor, String("jobs"), String("j1"))
+    _ = client.get_document[_RT](reactor, String("jobs"), String("j1"))
 
     assert_equal(transport.call_count(), 2)
     assert_equal(transport.call_bearer(0), String("tok-fixed"))
@@ -159,13 +178,15 @@ def test_empty_fixed_bearer_is_accepted() raises:
     (`Authorization: Bearer ` with nothing after it)."""
     var transport = ScriptedFirestore()
     transport.queue_response(200, _ok_doc_json())
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = FirestoreClient[ScriptedConnector](
         transport.take_connector(),
         String(_PROJECT),
         String(_DATABASE),
         FixedBearer(String()),
     )
-    _ = client.get_document(String("jobs"), String("j1"))
+    _ = client.get_document[_RT](reactor, String("jobs"), String("j1"))
     assert_equal(transport.call_bearer(0), String())
 
 
@@ -181,11 +202,12 @@ def test_watch_source_asks_its_token_source_on_every_dial() raises:
     """THE LISTEN FALSIFIER. Two dials inside the token's life share one
     fetch; a dial past the refresh point (a reconnect after the stream has run
     for most of an hour) carries a NEW token."""
-    var src = FirestoreWatchSource[_Source](
+    var src = FirestoreWatchSource[_RT, _Source](
         String("firestore.googleapis.com"),
         String("projects/example-project/databases/(default)"),
         _watch_docs(),
         _Source(_CountingFetcher(), ManualClock(0)),
+        _make_reactor(),
     )
     assert_equal(src.dial_bearer(), String("tok-1"))
     src.tokens().clock().advance(Int64(60_000))
@@ -201,11 +223,12 @@ def test_watch_source_asks_its_token_source_on_every_dial() raises:
 def test_watch_source_over_a_fixed_bearer_reuses_it() raises:
     """Over a `FixedBearer` (the default source type) every dial presents the
     one token it was built with."""
-    var src = FirestoreWatchSource(
+    var src = FirestoreWatchSource[_RT](
         String("firestore.googleapis.com"),
         String("projects/example-project/databases/(default)"),
         _watch_docs(),
         FixedBearer(String("fixed-token")),
+        _make_reactor(),
     )
     assert_equal(src.dial_bearer(), String("fixed-token"))
     assert_equal(src.dial_bearer(), String("fixed-token"))

@@ -22,6 +22,7 @@ from std.testing import TestSuite, assert_true, assert_equal, assert_false
 
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
+from arrow.list_array import ListArray
 from arrow.primitive_array import PrimitiveArray
 from arrow.record_batch import RecordBatch, RecordBatchBuilder
 from arrow.schema import Schema, SchemaBuilder, Field
@@ -274,6 +275,45 @@ def test_a_nested_extract_goes_to_the_column_evaluator() raises:
     _declined(Expr.json_extract_string(_c("j"), String("$.a")), ArrowType.INT64)
 
 
+def _parts_batch() raises -> RecordBatch:
+    """One LIST<STRING> column `parts`: ["a", "b"] and ["c"]."""
+    var lists = List[List[String]]()
+    var first = List[String]()
+    first.append(String("a"))
+    first.append(String("b"))
+    lists.append(first^)
+    var second = List[String]()
+    second.append(String("c"))
+    lists.append(second^)
+    var valid = List[Bool]()
+    valid.append(True)
+    valid.append(True)
+    var sb = SchemaBuilder()
+    sb.add_field(Field.list_of_string(String("parts"), False))
+    var rbb = RecordBatchBuilder.with_capacity(1)
+    rbb.add_column(Column.from_list(ListArray.from_string_lists(lists, valid)))
+    return rbb.build(sb.build())
+
+
+def test_a_list_subscript_goes_to_the_column_evaluator() raises:
+    """`parts[2]` over a LIST<STRING> column is served, at the top and under an
+    alias; the second element is read and a one-element list gives NULL."""
+    for aliased in range(2):
+        var e = Expr.list_get(_c("parts"), Expr.literal(ScalarValue.from_int(2)))
+        if aliased == 1:
+            e = _a(e^)
+        var exprs = ExprArray()
+        exprs.append(e^)
+        var osb = SchemaBuilder()
+        osb.add_field(Field(String("o"), ArrowType.STRING, True))
+        var out = eval_project_exprs_over_batch(_parts_batch(), exprs, osb.build())
+        assert_true(Bool(out), "the list subscript is served")
+        var b = out.take()
+        var col = b.column_as_string(0)
+        assert_equal(col.get(0), String("b"))
+        assert_true(col.is_null(1))
+
+
 def test_a_root_cast_goes_to_the_column_evaluator() raises:
     """`CAST(v AS DOUBLE)` keeps the NULL. Mutant: the arm's alias branch
     evaluating `e`."""
@@ -392,6 +432,65 @@ def test_every_column_arm_serves_its_output_under_two_aliases() raises:
     assert_equal(out.column_as_string(0).get(3), String("lit"))
     # A NULL literal declines under two aliases, as it does at the top.
     _declined(_a2(Expr.literal(ScalarValue.null(DType.int64))), ArrowType.INT64)
+
+
+def test_a_row_sample_key_output_is_an_int64_column_from_the_column_evaluator() raises:
+    """`row_sample_key(0, k)` is an INT64 output no walker family produces.
+    Under seed 0 the key of id 1 is -5783649735590315730; `k` has no NULL, so
+    the field states no NULL; a column with a NULL id (`v`) states it."""
+    var out = _served(Expr.row_sample_key(0, _c("k")), ArrowType.INT64)
+    var col = out.column_as_primitive_int64(0)
+    assert_equal(col.get(0), Int64(-5783649735590315730))
+    assert_false(out.schema.field_nullable(0), "no NULL id, no NULL key")
+    out = _served(_a(Expr.row_sample_key(0, _c("k"))), ArrowType.INT64)
+    assert_equal(
+        out.column_as_primitive_int64(0).get(0), Int64(-5783649735590315730)
+    )
+    out = _served(_a2(Expr.row_sample_key(0, _c("v"))), ArrowType.INT64)
+    assert_true(out.column_as_primitive_int64(0).is_null(2), "row 2 has a NULL id")
+    assert_true(out.schema.field_nullable(0), "the field states the NULL")
+    _declined(Expr.row_sample_key(0, _c("k")), ArrowType.INT32)
+    _declined(Expr.row_sample_key(0, _c("k")), ArrowType.BOOL)
+
+
+def test_a_row_sample_in_range_output_is_a_boolean_column_from_the_column_evaluator() raises:
+    """The hash of id 1 under seed 0 is 0x2fbc..., inside [0x2000..., 0x3000...)
+    and outside [0, 0x2000...); a NULL id is NULL; a declared INT64 declines."""
+    var inside = _served(
+        Expr.row_sample_in_range(
+            0, 0x2000000000000000, 0x3000000000000000, True, _c("k")
+        ),
+        ArrowType.BOOL,
+    )
+    assert_true(inside.column_as_boolean(0).get(0))
+    var outside = _served(
+        _a(Expr.row_sample_in_range(0, 0, 0x2000000000000000, True, _c("k"))),
+        ArrowType.BOOL,
+    )
+    assert_false(outside.column_as_boolean(0).get(0))
+    var with_null = _served(
+        _a2(Expr.row_sample_in_range(0, 0, 0, False, _c("v"))), ArrowType.BOOL
+    )
+    assert_true(with_null.column_as_boolean(0).is_null(2))
+    assert_false(with_null.column_as_boolean(0).is_null(0))
+    assert_true(with_null.schema.field_nullable(0))
+    _declined(Expr.row_sample_in_range(0, 0, 0, False, _c("k")), ArrowType.INT64)
+
+
+def test_a_row_sample_mix_output_is_an_int64_column_from_the_column_evaluator() raises:
+    """`row_sample_mix(k, 0)` over id 1 is 2806482627441532945; the mix of
+    `k` and `v` is NULL on row 2, where `v` is NULL; a declared type other
+    than INT64 declines."""
+    var zero = Expr.literal(ScalarValue.from_int64(0))
+    var out = _served(Expr.row_sample_mix(_c("k"), zero.copy()), ArrowType.INT64)
+    assert_equal(
+        out.column_as_primitive_int64(0).get(0), Int64(2806482627441532945)
+    )
+    out = _served(Expr.row_sample_mix(_c("k"), _c("v")), ArrowType.INT64)
+    assert_true(out.column_as_primitive_int64(0).is_null(2))
+    assert_false(out.column_as_primitive_int64(0).is_null(3))
+    assert_true(out.schema.field_nullable(0))
+    _declined(Expr.row_sample_mix(_c("k"), zero.copy()), ArrowType.DATE32)
 
 
 def main() raises:

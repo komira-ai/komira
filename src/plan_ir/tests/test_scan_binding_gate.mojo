@@ -598,6 +598,17 @@ def test_n_child_string_fn_walks_every_argument() raises:
     _gate_expr(Expr.concat(args^), 2, _hs(1, 3))
 
 
+def test_row_sample_walks_every_child() raises:
+    """KEY and IN_RANGE hold one child; MIX holds two. A subquery behind each
+    is inspected. Catches an arm that reads only the first child."""
+    _gate_expr(Expr.row_sample_key(7, _subq(1)), 1, _hs(1))
+    _gate_expr(
+        Expr.row_sample_in_range(7, 0, 9, True, _subq(2)), 1, _hs(2)
+    )
+    _gate_expr(Expr.row_sample_mix(_subq(3), _subq(4)), 2, _hs(3, 4))
+    _gate_expr(Expr.row_sample_mix(_col(), _subq(5)), 1, _hs(5))
+
+
 def test_udf_apply_walks_every_argument() raises:
     """A call of a `UdfRef`: a subquery behind its first and last argument.
     Catches an arm that walks only some arguments, or none."""
@@ -613,6 +624,7 @@ def test_two_child_expressions_descend_both_sides() raises:
     _gate_expr(Expr.binary(BIN_AND, _subq(1), _subq(2)), 2, _hs(1, 2))
     _gate_expr(Expr.atan2(_subq(3), _subq(4)), 2, _hs(3, 4))
     _gate_expr(Expr.map_get(_subq(5), _subq(6)), 2, _hs(5, 6))
+    _gate_expr(Expr.list_get(_subq(7), _subq(8)), 2, _hs(7, 8))
 
 
 def test_when_walks_every_condition_result_and_default() raises:

@@ -196,12 +196,14 @@ from plan_expr.expr import (
     EXPR_STRUCT_FIELD,
     EXPR_STRUCT_FIELD_IDX,
     EXPR_MAP_GET,
+    EXPR_LIST_GET,
     EXPR_JSON_EXTRACT,
     EXPR_DATE_ADD,
     EXPR_EXTRACT,
     EXPR_MATH_FN,
     EXPR_MATH_FN2,
     EXPR_ROUND_DIGITS,
+    EXPR_ROW_SAMPLE,
     EXPR_SUBSTRING,
     EXPR_STRING_FN,
     EXPR_STRING_FN_N,
@@ -639,6 +641,16 @@ def bind_expr_inmem_payloads(
         return bind_expr_inmem_payloads(
             registry, expr._udf_call.value().child[]
         )
+    if tag == EXPR_ROW_SAMPLE:
+        # One child (KEY, IN_RANGE) or two (MIX); every one is walked.
+        if not expr._row_sample:
+            return 0
+        var sample_bound = 0
+        for i in range(expr.row_sample_num_children()):
+            sample_bound += bind_expr_inmem_payloads(
+                registry, expr._row_sample.value().children[i]
+            )
+        return sample_bound
     if tag == EXPR_UDF_APPLY:
         # N children, the call's arguments, all ordinary expressions.
         if not expr._udf_apply:
@@ -670,6 +682,13 @@ def bind_expr_inmem_payloads(
         ref g = expr._map_get.value()
         var n = bind_expr_inmem_payloads(registry, g.parent[])
         return n + bind_expr_inmem_payloads(registry, g.key[])
+    if tag == EXPR_LIST_GET:
+        # BOTH sides: a list index is itself an `Expr`.
+        if not expr._list_get:
+            return 0
+        ref lg = expr._list_get.value()
+        var n = bind_expr_inmem_payloads(registry, lg.parent[])
+        return n + bind_expr_inmem_payloads(registry, lg.index[])
 
     # ---- N CHILDREN --------------------------------------------------------
     if tag == EXPR_WHEN:

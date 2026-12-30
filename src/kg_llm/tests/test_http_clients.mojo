@@ -5,7 +5,8 @@
 #
 # The server is the one of test_http_transport (a loopback listener on a second
 # thread answering scripted bytes and recording what it received); nothing waits
-# on time.
+# on time. A client leg is a synchronous caller: it builds a BlockingRuntime and
+# passes its reactor to the transport.
 #
 #   embedder     a batch goes out in one request to the configured path with the
 #                model id and the texts unchanged, rows come back in input order
@@ -28,6 +29,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.tcp_stream import TcpListener, TcpStream
 from atomic_alias import AtomicI64
 from fork_join import ForkJoinBody, fork_join
@@ -263,6 +265,11 @@ def _mk(timeout_ms: Int) raises -> KernelTcpConnector:
     return KernelTcpConnector.new()
 
 
+# The runtime a synchronous caller builds; its reactor is the one a transport
+# is given.
+comptime _Rt = BlockingRuntime[NoopSink]
+
+
 def _one(var reply: List[UInt8]) -> List[List[UInt8]]:
     var out = List[List[UInt8]]()
     out.append(reply^)
@@ -304,6 +311,8 @@ struct _EmbedLeg(ClientLeg):
 
     def run(mut self) raises:
         try:
+            var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+            ref reactor = rt.reactor()
             var ep = WireEndpoint(
                 "127.0.0.1",
                 self.port,
@@ -311,11 +320,13 @@ struct _EmbedLeg(ClientLeg):
                 timeout_ms=_TIMEOUT_MS,
                 max_response_bytes=_MAX_BYTES,
             )
-            var transport = HttpEmbedTransport[KernelTcpConnector, NoAuth](
-                _mk, ep^, NoAuth()
-            )
+            var transport = HttpEmbedTransport[
+                KernelTcpConnector, NoAuth, _Rt, origin_of(reactor)
+            ](_mk, ep^, NoAuth(), reactor)
             var e = EmbeddingsWireEmbedder[
-                HttpEmbedTransport[KernelTcpConnector, NoAuth]
+                HttpEmbedTransport[
+                    KernelTcpConnector, NoAuth, _Rt, origin_of(reactor)
+                ]
             ](transport^, "embed-model-7", self.dimension)
             self.vectors = e.embed_batch(self.texts)
         except e:
@@ -421,6 +432,8 @@ struct _ChatLeg(ClientLeg):
 
     def run(mut self) raises:
         try:
+            var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+            ref reactor = rt.reactor()
             var ep = WireEndpoint(
                 "127.0.0.1",
                 self.port,
@@ -428,11 +441,13 @@ struct _ChatLeg(ClientLeg):
                 timeout_ms=_TIMEOUT_MS,
                 max_response_bytes=_MAX_BYTES,
             )
-            var transport = HttpChatTransport[KernelTcpConnector, NoAuth](
-                _mk, ep^, NoAuth()
-            )
+            var transport = HttpChatTransport[
+                KernelTcpConnector, NoAuth, _Rt, origin_of(reactor)
+            ](_mk, ep^, NoAuth(), reactor)
             var client = ChatCompletionsLlmClient[
-                HttpChatTransport[KernelTcpConnector, NoAuth]
+                HttpChatTransport[
+                    KernelTcpConnector, NoAuth, _Rt, origin_of(reactor)
+                ]
             ](
                 transport^,
                 "chat-model-3",

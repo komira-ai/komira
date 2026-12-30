@@ -24,8 +24,9 @@ arguments:
 Everything is exported from `kg_llm`:
 
 - `ChatTransport` and `EmbedTransport`: post a JSON body, return the response body. The conformers over HTTP are
-  `HttpChatTransport[C, A]` and `HttpEmbedTransport[C, A]` (`C` a connector, `A` an `AuthHeaderProvider`); the
-  scripted ones for tests are `ScriptedChatTransport` and `ScriptedEmbedTransport`.
+  `HttpChatTransport[C, A, RT, origin]` and `HttpEmbedTransport[C, A, RT, origin]` (`C` a connector, `A` an
+  `AuthHeaderProvider`, `RT` the caller's runtime, `origin` that of the caller's `Reactor[RT.Sink]` the transport
+  borrows); the scripted ones for tests are `ScriptedChatTransport` and `ScriptedEmbedTransport`.
 - `WireEndpoint`: host, port, request path, `timeout_ms` and `max_response_bytes`, all required and checked.
 - `AuthHeaderProvider`, `AuthHeader`, `NoAuth`, `StaticAuthHeader`, `validate_auth_header`.
 - `EmbeddingsWireEmbedder[T]`: an `Embedder` over an `EmbedTransport`; the model id and the dimension are
@@ -39,8 +40,11 @@ Everything is exported from `kg_llm`:
 
 ## Behaviour worth knowing
 
-- **The HTTP transports.** Each call makes a fresh connector from the factory the caller supplies (which is told
-  the time bound), runs one synchronous request on a runtime of its own and drops both. A plaintext connector posts
+- **The HTTP transports.** The package starts no runtime: a transport is built over the reactor of its caller's
+  runtime and borrows it for as long as it lives; a synchronous caller passes the reactor of the `BlockingRuntime`
+  its program built. The reactor is given at construction, not to each call, because the `kg` seams the embedder
+  and the client conform to carry none. Each call makes a fresh connector from the factory the caller supplies
+  (which is told the time bound), runs one request on that reactor and drops the connector. A plaintext connector posts
   `http`, a TLS connector `https`; a credential sent over plaintext is for loopback tests only. A status outside
   200 to 299 raises, quoting the status and the first 256 bytes of the body but never the request. A body that ends
   before its declared length raises. A body over `max_response_bytes` raises (a response whose error body is over the
@@ -71,34 +75,32 @@ Everything is exported from `kg_llm`:
 
 An embedder over a scripted transport: the dimension is the caller's, and a response of another width is an error.
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_raises
--->
-```mojo
 from kg_llm import EmbeddingsWireEmbedder, ScriptedEmbedTransport
 
-var transport = ScriptedEmbedTransport()
-transport.add("", '{"data":[{"embedding":[0.5,0.25,0.125]}]}')
-var embedder = EmbeddingsWireEmbedder[ScriptedEmbedTransport](
-    transport^, "any-embedding-model", 3
-)
-assert_equal(embedder.dimension(), 3)
-assert_equal(embedder.embed("some text")[1], 0.25)
 
-var wrong = ScriptedEmbedTransport()
-wrong.add("", '{"data":[{"embedding":[0.5,0.25]}]}')
-var strict = EmbeddingsWireEmbedder[ScriptedEmbedTransport](wrong^, "m", 3)
-with assert_raises(contains="2 components, the embedder's dimension is 3"):
-    _ = strict.embed("some text")
+def main() raises:
+    var transport = ScriptedEmbedTransport()
+    transport.add("", '{"data":[{"embedding":[0.5,0.25,0.125]}]}')
+    var embedder = EmbeddingsWireEmbedder[ScriptedEmbedTransport](
+        transport^, "any-embedding-model", 3
+    )
+    assert_equal(embedder.dimension(), 3)
+    assert_equal(embedder.embed("some text")[1], 0.25)
+
+    var wrong = ScriptedEmbedTransport()
+    wrong.add("", '{"data":[{"embedding":[0.5,0.25]}]}')
+    var strict = EmbeddingsWireEmbedder[ScriptedEmbedTransport](wrong^, "m", 3)
+    with assert_raises(contains="2 components, the embedder's dimension is 3"):
+        _ = strict.embed("some text")
 ```
 
 A chat client with the caller's own prompt. The scripted row answers only a request that holds the system text, so
 the example also shows that the prompt reaches the wire as given:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal
--->
-```mojo
 from kg import LlmClient
 from kg_format import EntityMention
 from kg_llm import (
@@ -108,54 +110,56 @@ from kg_llm import (
     ScriptedChatTransport,
 )
 
-var prompt = ExtractionPrompt(
-    "Extract the things named in the text as JSON.",
-    "Text follows.\n{text}",
-    List[String](),
-    "",
-)
-var transport = ScriptedChatTransport()
-transport.add(
-    "Extract the things named in the text as JSON.",
-    '{"choices":[{"message":{"content":"{\\"entities\\":[{\\"name\\":\\"Ada\\"}],'
-    '\\"triples\\":[{\\"subject\\":\\"Ada\\",\\"predicate\\":\\"met\\",'
-    '\\"object\\":\\"Bo\\"}]}"}}]}',
-)
-var client = ChatCompletionsLlmClient[ScriptedChatTransport](
-    transport^, "any-chat-model", prompt^, JudgmentPrompt.neutral()
-)
-var found = client.extract("Ada met Bo.", List[EntityMention]())
-assert_equal(found.entities[0].name, "Ada")
-assert_equal(found.triples[0].object_name, "Bo")
+
+def main() raises:
+    var prompt = ExtractionPrompt(
+        "Extract the things named in the text as JSON.",
+        "Text follows.\n{text}",
+        List[String](),
+        "",
+    )
+    var transport = ScriptedChatTransport()
+    transport.add(
+        "Extract the things named in the text as JSON.",
+        '{"choices":[{"message":{"content":"{\\"entities\\":[{\\"name\\":\\"Ada\\"}],'
+        '\\"triples\\":[{\\"subject\\":\\"Ada\\",\\"predicate\\":\\"met\\",'
+        '\\"object\\":\\"Bo\\"}]}"}}]}',
+    )
+    var client = ChatCompletionsLlmClient[ScriptedChatTransport](
+        transport^, "any-chat-model", prompt^, JudgmentPrompt.neutral()
+    )
+    var found = client.extract("Ada met Bo.", List[EntityMention]())
+    assert_equal(found.entities[0].name, "Ada")
+    assert_equal(found.triples[0].object_name, "Bo")
 ```
 
 A prompt is filled in once. Text that holds a placeholder is kept as it is:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal
--->
-```mojo
 from kg_format import EntityMention
 from kg_llm import ExtractionPrompt
 
-var prompt = ExtractionPrompt("system", "[{text}]{known}", List[String](), "")
-var known = List[EntityMention]()
-known.append(EntityMention("Ada", "", ""))
-var user = prompt.render_user("a {known} b", known)
-assert_equal(
-    user,
-    "[a {known} b]Entities already found (do not list them again; give only"
-    " new entities and relations):\n- Ada\n",
-)
+
+def main() raises:
+    var prompt = ExtractionPrompt("system", "[{text}]{known}", List[String](), "")
+    var known = List[EntityMention]()
+    known.append(EntityMention("Ada", "", ""))
+    var user = prompt.render_user("a {known} b", known)
+    assert_equal(
+        user,
+        "[a {known} b]Entities already found (do not list them again; give only"
+        " new entities and relations):\n- Ada\n",
+    )
 ```
 
-An HTTP transport is built from an endpoint, a connector factory and a credential provider. Nothing is sent until
-`complete` is called; the client settings it will use show the bounds:
+An HTTP transport is built from an endpoint, a connector factory, a credential provider and the reactor of the
+caller's runtime. Nothing is sent until `complete` is called; the client settings it will use show the bounds:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal
--->
-```mojo
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from http_core.transport.kernel_tcp import KernelTcpConnector
 from kg_llm import (
     HttpChatTransport,
@@ -168,26 +172,36 @@ def make_connector(timeout_ms: Int) raises -> KernelTcpConnector:
     return KernelTcpConnector.new()
 
 
-var endpoint = WireEndpoint(
-    "model.example.test",
-    UInt16(8080),
-    "/path/the/server/documents",
-    timeout_ms=20_000,
-    max_response_bytes=1_048_576,
-)
-var transport = HttpChatTransport[KernelTcpConnector, StaticAuthHeader](
-    make_connector, endpoint^, StaticAuthHeader("X-Credential", "token-value")
-)
-assert_equal(transport.client_config().request_timeout_us, 20_000_000)
-assert_equal(transport.client_config().max_response_body_bytes, 1_048_576)
+def main() raises:
+    var endpoint = WireEndpoint(
+        "model.example.test",
+        UInt16(8080),
+        "/path/the/server/documents",
+        timeout_ms=20_000,
+        max_response_bytes=1_048_576,
+    )
+    # The program's runtime: a synchronous program builds a BlockingRuntime.
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var transport = HttpChatTransport[
+        KernelTcpConnector,
+        StaticAuthHeader,
+        BlockingRuntime[NoopSink],
+        origin_of(reactor),
+    ](
+        make_connector,
+        endpoint^,
+        StaticAuthHeader("X-Credential", "token-value"),
+        reactor,
+    )
+    assert_equal(transport.client_config().request_timeout_us, 20_000_000)
+    assert_equal(transport.client_config().max_response_body_bytes, 1_048_576)
 ```
 
 Rules or model, chosen by a flag. Without `model` the extractor answers and the model is not asked:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_false, assert_true
--->
-```mojo
 from kg import StubExtractor, StubLlmClient
 from kg_format import EntityMention, Extraction, Triple
 from kg_llm import KgExtractClient
@@ -211,15 +225,16 @@ def build(flag: String) raises -> KgExtractClient[StubExtractor, StubLlmClient]:
     )
 
 
-var rules = build("")
-assert_equal(rules.mode(), EXTRACT_MODE_RULES)
-assert_equal(rules.extract("text", List[EntityMention]()).entities[0].name, "by rules")
-assert_false(rules.judge_contradiction("new", "old"))
+def main() raises:
+    var rules = build("")
+    assert_equal(rules.mode(), EXTRACT_MODE_RULES)
+    assert_equal(rules.extract("text", List[EntityMention]()).entities[0].name, "by rules")
+    assert_false(rules.judge_contradiction("new", "old"))
 
-var model = build("model")
-assert_equal(model.mode(), EXTRACT_MODE_MODEL)
-assert_equal(model.extract("text", List[EntityMention]()).entities[0].name, "by model")
-assert_true(model.judge_contradiction("new", "old"))
+    var model = build("model")
+    assert_equal(model.mode(), EXTRACT_MODE_MODEL)
+    assert_equal(model.extract("text", List[EntityMention]()).entities[0].name, "by model")
+    assert_true(model.judge_contradiction("new", "old"))
 ```
 
 ## Limits

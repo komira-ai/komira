@@ -30,6 +30,7 @@ from plan_expr.expr import (
     EXPR_DATE_ADD,
     EXPR_STRING_FN_N,
     EXPR_ROUND_DIGITS,
+    EXPR_ROW_SAMPLE,
     EXPR_UDF_CALL,
     BIN_AND,
     BIN_EQ,
@@ -747,6 +748,18 @@ def _predicate_refs_in_schema(expr: Expr, schema: Schema) -> Bool:
         # plan-literals.
         return _predicate_refs_in_schema(expr.round_digits_child_ref(), schema)
 
+    elif expr.tag == EXPR_ROW_SAMPLE:
+        # The column refs are ONLY in the children (one for KEY / IN_RANGE,
+        # two for MIX); the seed, bounds and version are plan-literals. The
+        # fold is `and` over every child, so a MIX whose second child is on
+        # the other side of a join does not push.
+        for i in range(expr.row_sample_num_children()):
+            if not _predicate_refs_in_schema(
+                expr.row_sample_child_ref(i), schema
+            ):
+                return False
+        return True
+
     elif expr.tag == EXPR_UDF_CALL:
         # Added on 2026-09-02. `filter(affine(col("x")) > lit(10))` is one of
         # the three things the retired `.on()/.to()` node form could not do at
@@ -769,7 +782,7 @@ def _predicate_refs_in_schema(expr: Expr, schema: Schema) -> Bool:
     # walker tags: 11
     # sibling tags: 23
     # missing: EXPR_AGG_FN EXPR_CORRELATED_SUBQUERY EXPR_EXTRACT
-    #   EXPR_JSON_EXTRACT EXPR_MAP_GET EXPR_MATH_FN EXPR_MATH_FN2
+    #   EXPR_JSON_EXTRACT EXPR_LIST_GET EXPR_MAP_GET EXPR_MATH_FN EXPR_MATH_FN2
     #   EXPR_STRUCT_FIELD EXPR_STRUCT_FIELD_IDX EXPR_SUBSTRING EXPR_WHEN
     #   EXPR_WINDOW_FN
     # They are named here rather than fixed blind.

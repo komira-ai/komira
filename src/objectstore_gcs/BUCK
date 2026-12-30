@@ -23,6 +23,10 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # and every gRPC status onto its StoreError kind. test_gcs_grpc_token_refresh checks that each call
 # takes its token from the source (a CachingTokenSource on a ManualClock
 # refetches a token near expiry, and again after `invalidate`).
+# test_gcs_grpc_backend_runtimes runs a GetObject (an object, and a NOT_FOUND)
+# on a backend of each runtime a caller may pick (blocking, per-core,
+# work-stealing), driving a reactor the test built: the backend takes its
+# runtime from its caller.
 # test_gcs_grpc_unit_budget checks that the transport's request_timeout_us
 # reaches the HttpClient inside the generated client.
 #
@@ -97,6 +101,7 @@ mojo_library(
         "tests/test_system_signing_clock.mojo",
         "tests/test_env_source_only.mojo",
         "tests/test_gcs_grpc_backend.mojo",
+        "tests/test_gcs_grpc_backend_runtimes.mojo",
         "tests/test_gcs_grpc_token_refresh.mojo",
         "tests/test_gcs_grpc_unit_budget.mojo",
         "tests/test_gcs_grpc_trust.mojo",

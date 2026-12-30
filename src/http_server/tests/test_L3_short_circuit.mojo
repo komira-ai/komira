@@ -16,6 +16,10 @@
 
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from http_core.codec import (
     HttpMethod,
     HttpRequest,
@@ -29,6 +33,9 @@ from http_server.middleware import (
     RequestContext,
     TracingMiddleware,
 )
+
+
+comptime _Rt = BlockingRuntime[NoopSink]
 
 
 # -----------------------------------------------------------------------------
@@ -55,10 +62,13 @@ struct AuthRejectMiddleware(Middleware, Movable, Deinitable):
     def new() -> AuthRejectMiddleware:
         return AuthRejectMiddleware(calls_before=0, calls_after=0)
 
-    def before(
+    def before[
+        RT: Runtime
+    ](
         mut self,
         mut req: HttpRequest,
         mut ctx: RequestContext,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> Optional[HttpResponse]:
         self.calls_before = self.calls_before + 1
         var resp = HttpResponse(status=Int32(401))
@@ -93,10 +103,13 @@ struct PassthroughMiddleware(Middleware, Movable, Deinitable):
     def new() -> PassthroughMiddleware:
         return PassthroughMiddleware(calls_before=0, calls_after=0)
 
-    def before(
+    def before[
+        RT: Runtime
+    ](
         mut self,
         mut req: HttpRequest,
         mut ctx: RequestContext,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> Optional[HttpResponse]:
         self.calls_before = self.calls_before + 1
         return Optional[HttpResponse]()
@@ -124,8 +137,10 @@ def test_user_middleware_short_circuits_with_401() raises:
     var chain = MiddlewareChain.default()
     var req = _make_get_request(String("/protected"))
     var auth_mw = AuthRejectMiddleware.new()
-    var outcome = chain.run_with_user_mw[AuthRejectMiddleware](
-        req^, _canned_200(), auth_mw
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var outcome = chain.run_with_user_mw[AuthRejectMiddleware, _Rt](
+        req^, _canned_200(), auth_mw, reactor
     )
     assert_equal(Int(outcome.response.status), 401)
     assert_true(outcome.short_circuited)
@@ -138,8 +153,10 @@ def test_after_chain_still_runs_on_short_circuit() raises:
     var chain = MiddlewareChain.default()
     var req = _make_get_request(String("/admin"))
     var auth_mw = AuthRejectMiddleware.new()
-    var outcome = chain.run_with_user_mw[AuthRejectMiddleware](
-        req^, _canned_200(), auth_mw
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var outcome = chain.run_with_user_mw[AuthRejectMiddleware, _Rt](
+        req^, _canned_200(), auth_mw, reactor
     )
     assert_equal(Int(outcome.response.status), 401)
     ref logging_opt = chain.logging_ref()
@@ -158,8 +175,10 @@ def test_short_circuit_response_carries_cors_headers() raises:
     var chain = MiddlewareChain.default()
     var req = _make_get_request(String("/admin"))
     var auth_mw = AuthRejectMiddleware.new()
-    var outcome = chain.run_with_user_mw[AuthRejectMiddleware](
-        req^, _canned_200(), auth_mw
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var outcome = chain.run_with_user_mw[AuthRejectMiddleware, _Rt](
+        req^, _canned_200(), auth_mw, reactor
     )
     # CORS headers applied even on 401.
     assert_true(
@@ -175,8 +194,10 @@ def test_passthrough_middleware_does_not_short_circuit() raises:
     var chain = MiddlewareChain.default()
     var req = _make_get_request(String("/healthz"))
     var pass_mw = PassthroughMiddleware.new()
-    var outcome = chain.run_with_user_mw[PassthroughMiddleware](
-        req^, _canned_200(), pass_mw
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var outcome = chain.run_with_user_mw[PassthroughMiddleware, _Rt](
+        req^, _canned_200(), pass_mw, reactor
     )
     assert_equal(Int(outcome.response.status), 200)
     assert_false(outcome.short_circuited)

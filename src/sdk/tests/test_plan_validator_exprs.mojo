@@ -119,6 +119,22 @@ def test_one_child_kinds() raises:
     _ok(Expr.alias(Expr.sqrt(_c("a")), "r"), "nested one-child kinds")
 
 
+def test_row_sample_checks_every_child() raises:
+    _bad(Expr.row_sample_key(1, _c("nope")), "row_sample_key")
+    _bad(
+        Expr.row_sample_in_range(1, 0, 9, True, _c("nope")),
+        "row_sample_in_range",
+    )
+    _bad(Expr.row_sample_mix(_c("nope"), _c("a")), "row_sample_mix left")
+    _bad(Expr.row_sample_mix(_c("a"), _c("nope")), "row_sample_mix right")
+    _ok(Expr.row_sample_key(1, _c("a")), "row_sample_key over a known column")
+    _ok(
+        Expr.row_sample_in_range(1, 0, 9, True, _c("a")),
+        "row_sample_in_range over a known column",
+    )
+    _ok(Expr.row_sample_mix(_c("a"), _c("b")), "row_sample_mix over known columns")
+
+
 def test_n_argument_string_fn_checks_every_argument() raises:
     var ok = List[Expr]()
     ok.append(_c("s"))
@@ -139,6 +155,9 @@ def test_two_child_kinds_check_both_sides() raises:
     _bad(Expr.map_get(_c("nope"), _c("s")), "map_get parent")
     _bad(Expr.map_get(_c("s"), _c("nope")), "map_get key")
     _ok(Expr.map_get(_c("s"), _one()), "map_get")
+    _bad(Expr.list_get(_c("nope"), _one()), "list_get parent")
+    _bad(Expr.list_get(_c("s"), _c("nope")), "list_get index")
+    _ok(Expr.list_get(_c("s"), _one()), "list_get")
 
 
 def _case(var cond: Expr, var result: Expr, var default: Expr) -> Expr:

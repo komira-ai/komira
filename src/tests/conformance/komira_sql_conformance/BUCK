@@ -167,7 +167,6 @@ sql_oracle(
         "scalar_fn_e.parquet",
     ],
     visibility = [
-        "//src/sdk_exec/...",
         "//src/sql_shell/...",
         "//src/tests/...",
     ],
@@ -192,9 +191,11 @@ sql_oracle(
 # holds the cases the codec refuses, each with its token, to
 # codec_refused.tsv; it credits each line's outcome to the table, and fails,
 # naming the case, on a case the codec refuses that the file does not list and
-# on a listed case the codec carries. src/sdk_exec/tests/test_run_plan.mojo,
-# which compiles the engine already, runs each listed case through run_sql and
-# holds its outcome to the line (:codec_refused.tsv, :cases_tree,
+# on a listed case the codec carries.
+# src/sql_shell/sql_run/tests/test_sql_run_beside_run_plan.mojo, which compiles
+# the engine already, runs each listed case through sql_run's run_sql (bound in
+# its process, the plan run by sdk_exec's plan door) and holds its outcome to
+# the line (:codec_refused.tsv, :cases_tree,
 # :scalar_fn_t). The cases codec_refused.tsv lists, by its token, with why
 # each cannot travel on the wire (a change to the file changes this list in
 # the same commit):
@@ -224,13 +225,14 @@ sql_oracle(
 #                                carries each fail by name; every case the
 #                                codec carries ends as a difference over the
 #                                wrong-row stand-in
-# What src/sdk_exec/tests/test_run_plan.mojo reads to run the cases of
-# codec_refused.tsv through run_sql: the list, and every scalar_fn case as
+# What src/sql_shell/sql_run/tests/test_sql_run_beside_run_plan.mojo reads to
+# run the cases of codec_refused.tsv through sql_run's run_sql: the list, and
+# every scalar_fn case as
 # `<case>.sql` and its answer as `<case>.tsv`, so a line added to the list
 # needs no change there. The corpus's tables are :scalar_fn_t.
 export_file(
     name = "codec_refused.tsv",
-    visibility = ["//src/sdk_exec/..."],
+    visibility = ["//src/sql_shell/..."],
 )
 
 filegroup(
@@ -241,7 +243,7 @@ filegroup(
         if c.split("/")[0] == "scalar_fn"
         for ext in [".sql", ".tsv"]
     },
-    visibility = ["//src/sdk_exec/..."],
+    visibility = ["//src/sql_shell/..."],
 )
 
 _CASE_DATA = {
@@ -313,6 +315,7 @@ mojo_library(
         "//src/decimal_literal:decimal_literal",
         "//src/dynamic_filter:dynamic_filter",
         "//src/encoding:encoding",
+        "//src/file_binding:file_binding",
         "//src/fork_join:fork_join",
         "//src/fs:fs",
         "//src/hashing:hashing",

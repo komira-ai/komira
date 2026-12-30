@@ -49,9 +49,11 @@ from plan_expr.expr import (
     EXPR_MATH_FN,
     EXPR_MATH_FN2,
     EXPR_ROUND_DIGITS,
+    EXPR_ROW_SAMPLE,
     EXPR_CAST,
     EXPR_STRUCT_FIELD,
     EXPR_STRUCT_FIELD_IDX,
+    EXPR_LIST_GET,
     EXPR_MAP_GET,
     EXPR_JSON_EXTRACT,
     BIN_ADD,
@@ -508,7 +510,7 @@ def _strict_overlay_input_scan(
 def _is_nested_extract_output(imm e: Expr) -> Bool:
     """True iff `e` reads one value out of a nested or JSON cell
     (`EXPR_STRUCT_FIELD`, `EXPR_STRUCT_FIELD_IDX`, `EXPR_MAP_GET`,
-    `EXPR_JSON_EXTRACT`), under any number of aliases.
+    `EXPR_LIST_GET`, `EXPR_JSON_EXTRACT`), under any number of aliases.
 
     A nested extract inside a family that has its own arm
     (`upper(struct_extract(s, 'city'))`) is served through that family's
@@ -519,6 +521,7 @@ def _is_nested_extract_output(imm e: Expr) -> Bool:
         e.tag == EXPR_STRUCT_FIELD
         or e.tag == EXPR_STRUCT_FIELD_IDX
         or e.tag == EXPR_MAP_GET
+        or e.tag == EXPR_LIST_GET
         or e.tag == EXPR_JSON_EXTRACT
     ):
         return True
@@ -555,4 +558,17 @@ def _is_date_add_output(imm e: Expr) -> Bool:
         return True
     if e.tag == EXPR_ALIAS:
         return _is_date_add_output(e.alias_child_ref())
+    return False
+
+
+def _is_row_sample_output(imm e: Expr) -> Bool:
+    """True iff `e` is an `EXPR_ROW_SAMPLE` (the sort key, the in-range test or
+    the pair mix of INT64 id columns), under any number of aliases.
+
+    The walkers have no node for the seeded hash, so the column evaluator
+    serves it: INT64 for the key and the mix, BOOLEAN for the in-range test."""
+    if e.tag == EXPR_ROW_SAMPLE:
+        return True
+    if e.tag == EXPR_ALIAS:
+        return _is_row_sample_output(e.alias_child_ref())
     return False

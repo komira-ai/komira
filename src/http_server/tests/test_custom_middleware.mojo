@@ -97,10 +97,13 @@ struct _Probe(Middleware, Movable, Deinitable):
         self._name = name
         self._deny = deny
 
-    def before(
+    def before[
+        RT: Runtime
+    ](
         mut self,
         mut req: HttpRequest,
         mut ctx: RequestContext,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> Optional[HttpResponse]:
         var order = _attr(ctx, String("order")) + self._name
         ctx.attributes.set(String("order"), order)
@@ -130,10 +133,13 @@ struct _Identify(Middleware, Movable, Deinitable):
     def __init__(out self):
         pass
 
-    def before(
+    def before[
+        RT: Runtime
+    ](
         mut self,
         mut req: HttpRequest,
         mut ctx: RequestContext,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> Optional[HttpResponse]:
         ctx.principal = Optional[Principal](
             Principal(scheme=String("jwt"), subject=String("svc-7")).with_claim(String("role"), String("reader"))
@@ -155,10 +161,13 @@ struct _Derive(Middleware, Movable, Deinitable):
     def __init__(out self):
         pass
 
-    def before(
+    def before[
+        RT: Runtime
+    ](
         mut self,
         mut req: HttpRequest,
         mut ctx: RequestContext,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> Optional[HttpResponse]:
         # Only reachable data: what the OUTER layer attached.
         if not ctx.principal:
@@ -190,10 +199,13 @@ struct _Wrap(Middleware, Movable, Deinitable):
         self._open = open
         self._close = close
 
-    def before(
+    def before[
+        RT: Runtime
+    ](
         mut self,
         mut req: HttpRequest,
         mut ctx: RequestContext,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> Optional[HttpResponse]:
         return Optional[HttpResponse]()
 
@@ -414,7 +426,9 @@ def test_passthrough_neither_refuses_nor_touches() raises:
     var mw = PassthroughMiddleware()
     var req = HttpRequest()
     var ctx = RequestContext.new()
-    assert_false(Bool(mw.before(req, ctx)))
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    assert_false(Bool(mw.before[_Rt](req, ctx, reactor)))
     assert_false(Bool(ctx.principal))
     var resp = HttpResponse.ok(String("body"))
     mw.after(req, resp, ctx)

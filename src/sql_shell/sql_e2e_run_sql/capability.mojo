@@ -10,15 +10,14 @@
 # SQL shell (sql_e2e_shell/capability.mojo).
 # =============================================================================
 
-from so import Session
-
 from sql_e2e import Corpus, check_staging
+from sql_run.sql_run import SqlEngine
 
 from .runner import check_corpus_run_sql
 
 
 def check_capability(
-    mut session: Session, corpus: Corpus, capability: String, want: List[String]
+    mut session: SqlEngine, corpus: Corpus, capability: String, want: List[String]
 ) -> List[String]:
     """Every problem of running the cases `want` of `capability` through
     `session`, each line naming the capability: the staging problems

@@ -230,6 +230,7 @@ from plan_expr.expr import (
     EXPR_REGEXP,
     EXPR_STRUCT_FIELD,
     EXPR_STRUCT_FIELD_IDX,
+    EXPR_LIST_GET,
     EXPR_MAP_GET,
     EXPR_JSON_EXTRACT,
     EXPR_EXTRACT,
@@ -242,6 +243,7 @@ from plan_expr.expr import (
     EXPR_UDF_CALL,
     EXPR_UDF_APPLY,
     EXPR_ROUND_DIGITS,
+    EXPR_ROW_SAMPLE,
 )
 from plan_expr.agg_expr import (
     AGG_SUM,
@@ -2214,6 +2216,14 @@ def _check_expr(
             expr.round_digits_child_ref(), schema, left, right, sided_scope,
             where, _child_pos(pos, expr, False),
         )
+    elif expr.tag == EXPR_ROW_SAMPLE:
+        # Each child is a row id the sample reads; the seed and the range are
+        # constants of the node, not expressions.
+        for i in range(expr.row_sample_num_children()):
+            _check_expr(
+                expr.row_sample_child_ref(i), schema, left, right, sided_scope,
+                where, _child_pos(pos, expr, False),
+            )
     elif expr.tag == EXPR_EXTRACT:
         _check_expr(
             expr.extract_child_ref(), schema, left, right, sided_scope,
@@ -2317,6 +2327,17 @@ def _check_expr(
         )
         _check_expr(
             expr.map_get_key_ref(), schema, left, right, sided_scope,
+            where, _child_pos(pos, expr, False),
+        )
+
+    elif expr.tag == EXPR_LIST_GET:
+        # BOTH sides: the index is itself an `Expr` and may be a column.
+        _check_expr(
+            expr.list_get_parent_ref(), schema, left, right, sided_scope,
+            where, _child_pos(pos, expr, False),
+        )
+        _check_expr(
+            expr.list_get_index_ref(), schema, left, right, sided_scope,
             where, _child_pos(pos, expr, False),
         )
 
