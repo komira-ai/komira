@@ -10,9 +10,7 @@
 aws_core	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 aws_lambda_http	its Lambda entry (serverless_entry.mojo) builds AwsLambdaRuntime; it moves to the komira entry point that the build setting drives
 broker_coordinator	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
-db_source_postgres	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 gcp_core	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
-gcp_firestore	names PerCoreAsyncRuntime (step 14) and starts a private BlockingRuntime inside a call (step 15)
 gcp_wif	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 http_client	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 http_server	its Cloud Run entry (serving/serverless_entry.mojo) builds GcpCloudRunRuntime; it moves to the komira entry point that the build setting drives
@@ -22,5 +20,4 @@ notify_client	starts a private BlockingRuntime inside a call; takes the reactor 
 oci	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 relay_sdk	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 secrets_azure	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
-smtp_client	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 webpush	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15

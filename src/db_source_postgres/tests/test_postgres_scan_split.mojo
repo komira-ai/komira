@@ -14,12 +14,17 @@
 # BEGIN and SET TRANSACTION SNAPSHOT of the exported id before its COPY; the
 # coordinator's COMMIT after the last split's COPY. What ends a split read (a
 # refused import, split, export or COMMIT) is in test_postgres_scan_split_failures.
-# A run's split connections are numbered by the order the fake accepted them,
-# which the threads decide, so a test finds a split's connection by its COPY.
+# A run's split connections are all made on one reactor, so they are numbered in
+# the order the resolver connects them; a test still finds a split's connection
+# by its COPY.
 
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.schema import Schema
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db_source_postgres import (
     POSTGRES_SCAN_MAX_CONNECTIONS,
     PgLogin,
@@ -155,15 +160,24 @@ struct _Read(FakePgClient):
 
     def run(mut self, port: UInt16) raises:
         self.port = port
-        var resolver = PostgresScanResolver[_Logins](
+        var resolver = PostgresScanResolver[_Logins, BlockingRuntime[NoopSink]](
             self.query, _Logins(String(_CRED)), self.connections
         )
         try:
-            var b = resolver.learn_binding(self.params(), String(_CRED))
+            var reactor = _reactor()
+            var b = resolver.learn_binding(self.params(), String(_CRED), reactor)
             var req = ScanRequest(b^, None, None, self.limit)
-            self.opened = resolver.open_scan(req)
+            self.opened = resolver.open_scan(req, reactor)
         except e:
             self.error = String(e)
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    """A reactor for the calling thread: epoll on Linux, kqueue on macOS."""
+    comptime backend = (
+        BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    )
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
 
 
 def _columns() -> List[FakePgColumn]:

@@ -737,9 +737,10 @@ registered outside core with no core edit"). No arm is added to `WireScanSource`
 1. **Reader.** The Python reader parses the connection string, sends any password through the credential
    calls, builds a scan of the database kind, and runs the zero-row probe through `komira_plan_stream`
    to learn the columns and collations, refusing an unmapped type by name. The engine's learn pass
-   calls the kind's `learn_binding(params, credential)`, the `ScanMorselResolver` method that gives a
-   kind the plan binding's credential name; its default is `build_binding` plus the name. On Postgres
-   the probe is Parse and Describe only.
+   calls the kind's `learn_binding(params, credential, reactor)`, the `ScanMorselResolver` method that
+   gives a kind the plan binding's credential name and the reactor the engine drives (a kind starts
+   no runtime of its own); its default is `build_binding` plus the name. On Postgres the probe is
+   Parse and Describe only.
 2. **Frame verbs.** Each verb adds a node to the plan. Nothing is read.
 3. **Optimize.** Projection, filters and the row limit are pushed into the scan as for any kind with a
    `SHAPED` gate. No optimizer rule is specific to a database *(a decision: the gate and the classify
@@ -780,6 +781,11 @@ A scan returns the table as of one moment, never a mix of before and after a con
 - **Connections per scan** are bounded by the session's worker count and by a fixed cap of 8 *(a
   decision: DuckDB's cap is 64; komira starts lower so that one scan cannot take a small server's
   connection slots)*. The cap is a constant, not a setting, until a user asks (rule B20).
+- **One thread, the caller's reactor.** A Postgres read drives every split connection on the
+  reactor its caller passes, on the calling thread: it starts no thread and no runtime
+  ([work_stealing_runtime.md](work_stealing_runtime.md), "A library never picks or starts a
+  runtime"). The splits' COPYs run at once on the server and are read as their data comes; the
+  decoding of their rows into Arrow batches runs on that one thread, one split's batch at a time.
 - **Split order and results.** Splits carry no order the answer depends on: a read without a sort has
   no defined row order, in DuckDB as in komira.
 
