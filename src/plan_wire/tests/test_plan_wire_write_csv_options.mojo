@@ -457,6 +457,31 @@ def test_a_bad_delimiter_quote_or_escape_is_refused_by_name() raises:
         + ": CSV_DIALECT_INVALID: COPY ... (DELIMITER '\"'): QUOTE must not"
         " appear in the DELIMITER specification and vice versa",
     )
+    # A byte that is not ASCII would reach the wire as two bytes of UTF-8.
+    var wide = CsvWriteDialect()
+    wide.delimiter = 0xE9
+    assert_equal(
+        _encode_error(_csv(wide^)),
+        String(PLAN_WIRE_CSV_OPTIONS_INVALID)
+        + ": the delimiter byte 0xe9 is not ASCII; the wire carries a"
+        " delimiter, a quote and an escape as one ASCII character",
+    )
+    var wide_quote = CsvWriteDialect()
+    wide_quote.quote = Optional[UInt8](0x80)
+    assert_equal(
+        _encode_error(_csv(wide_quote^)),
+        String(PLAN_WIRE_CSV_OPTIONS_INVALID)
+        + ": the quote byte 0x80 is not ASCII; the wire carries a"
+        " delimiter, a quote and an escape as one ASCII character",
+    )
+    var wide_escape = CsvWriteDialect()
+    wide_escape.escape = Optional[UInt8](0xFF)
+    assert_equal(
+        _encode_error(_csv(wide_escape^)),
+        String(PLAN_WIRE_CSV_OPTIONS_INVALID)
+        + ": the escape byte 0xff is not ASCII; the wire carries a"
+        " delimiter, a quote and an escape as one ASCII character",
+    )
     # The same fields with valid values decode.
     var ok = plan_envelope_from_bytes(
         _envelope(9, _wire_target(2, 2, Optional(_options(delimiter=String("|"), quote=String(""), escape=String(""), null_text=String("NA")))))

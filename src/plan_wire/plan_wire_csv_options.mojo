@@ -19,8 +19,10 @@
 # exactly one byte, the quote and the escape one byte or empty (none), and then
 # DuckDB's checks of `check_csv_write_dialect` (a quote or an escape equal to
 # the delimiter, a NULL text holding any of the three). A failure is
-# `PLAN_WIRE_CSV_OPTIONS_INVALID`; the encoder runs the same checks, so a
-# dialect no COPY can spell is refused where it was built. The options are for
+# `PLAN_WIRE_CSV_OPTIONS_INVALID`; the encoder runs the same checks, and
+# refuses a delimiter, quote or escape byte that is not ASCII (a wire string
+# would hold it as two bytes), so a dialect no COPY can spell is refused where
+# it was built. The options are for
 # a CSV file only: field 6 on a Parquet or JSON target, even empty, is
 # `PLAN_WIRE_UNSUPPORTED_WRITE_TARGET` (`plan_wire_codec._check_write_target`).
 
@@ -60,12 +62,25 @@ def _opt_byte_to_wire(v: Optional[UInt8]) -> Optional[String]:
     return Optional(_byte_text(v.value()))
 
 
+def _ascii(name: String, v: Optional[UInt8]) raises:
+    """A delimiter, a quote or an escape byte is one character of a wire
+    string only when it is ASCII: a byte of 0x80 or above would be written as
+    two bytes of UTF-8 and read back as a different option."""
+    if v and v.value() >= 0x80:
+        raise _invalid(
+            "the " + name + " byte " + hex(Int(v.value())) + " is not ASCII;"
+            " the wire carries a delimiter, a quote and an escape as one ASCII"
+            " character"
+        )
+
+
 def csv_options_to_wire(d: CsvWriteDialect) raises -> Optional[WireCsvWriteOptions]:
     """`d` as `WireWriteTarget.csv`: none for DuckDB's default dialect,
     otherwise a message holding each option that is not the default.
 
     Raises:
-        `PLAN_WIRE_CSV_OPTIONS_INVALID` for a dialect DuckDB refuses.
+        `PLAN_WIRE_CSV_OPTIONS_INVALID` for a dialect DuckDB refuses, and for
+        a delimiter, a quote or an escape byte that is not ASCII.
     """
     if d.is_default():
         return None
@@ -73,6 +88,9 @@ def csv_options_to_wire(d: CsvWriteDialect) raises -> Optional[WireCsvWriteOptio
         check_csv_write_dialect(d)
     except e:
         raise _invalid(String(e))
+    _ascii("delimiter", Optional[UInt8](d.delimiter))
+    _ascii("quote", d.quote)
+    _ascii("escape", d.escape)
     var delimiter = Optional[String](None)
     if d.delimiter != _COMMA:
         delimiter = Optional(_byte_text(d.delimiter))

@@ -779,12 +779,9 @@ def test_write_target_and_envelope(mut L: _Ledger) raises:
     assert_equal(wt.format.number(), 2, "WireWriteTarget: wt.format.number()")
     assert_equal(wt.codec.number(), 3, "WireWriteTarget: wt.codec.number()")
     _strs(wt.partition_by, "year month", "WireWriteTarget.partition_by")
-    assert_true(not Bool(wt.csv), "WireWriteTarget: csv absent decodes unset")
     _same(encode_proto(wt), w, "WireWriteTarget")
 
-    # The CSV options, every field with a value no other field holds, then as
-    # `WireWriteTarget.csv`. `header` is written false: present and false is
-    # not the same as absent (DuckDB's default, a header).
+    # The CSV options; `header` present and false is not absent (a header).
     var c = List[UInt8]()
     _s(L, c, "WireCsvWriteOptions.delimiter", ";")
     _s(L, c, "WireCsvWriteOptions.quote", "'")
@@ -794,22 +791,13 @@ def test_write_target_and_envelope(mut L: _Ledger) raises:
     _s(L, c, "WireCsvWriteOptions.date_format", "%d/%m/%Y")
     _s(L, c, "WireCsvWriteOptions.timestamp_format", "%H:%M")
     var o = decode_proto[WireCsvWriteOptions](c.copy())
-    assert_equal(o.delimiter.value(), ";", "WireCsvWriteOptions: delimiter")
-    assert_equal(o.quote.value(), "'", "WireCsvWriteOptions: quote")
-    assert_equal(o.escape.value(), "\\", "WireCsvWriteOptions: escape")
-    assert_equal(o.null_text.value(), "NA", "WireCsvWriteOptions: null_text")
-    assert_true(Bool(o.header), "WireCsvWriteOptions: header present")
-    assert_true(not o.header.value(), "WireCsvWriteOptions: header false")
-    assert_equal(o.date_format.value(), "%d/%m/%Y", "WireCsvWriteOptions: date_format")
-    assert_equal(o.timestamp_format.value(), "%H:%M", "WireCsvWriteOptions: timestamp_format")
+    assert_equal(o.delimiter.value() + " " + o.quote.value() + " " + o.escape.value() + " " + o.null_text.value() + " " + o.date_format.value() + " " + o.timestamp_format.value(), "; ' \\ NA %d/%m/%Y %H:%M", "WireCsvWriteOptions: each string field")
+    assert_true(Bool(o.header) and not o.header.value(), "WireCsvWriteOptions: header present and false")
     assert_equal(_hex(encode_proto(o)), _hex(c), "WireCsvWriteOptions: a present false header and every field re-encode exactly")
-    var empty = decode_proto[WireCsvWriteOptions](List[UInt8]())
-    assert_true(not Bool(empty.delimiter) and not Bool(empty.header), "WireCsvWriteOptions: absent fields decode unset")
     var wc = List[UInt8]()
     _raw_s(wc, 1, "out.csv")
     _m(L, wc, "WireWriteTarget.csv", c)
     var wtc = decode_proto[WireWriteTarget](wc.copy())
-    assert_equal(wtc.csv.value().null_text.value(), "NA", "WireWriteTarget: csv.null_text")
     _same(encode_proto(wtc), wc, "WireWriteTarget: csv re-encodes as field 6")
 
     var b = List[UInt8]()

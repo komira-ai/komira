@@ -4674,8 +4674,9 @@ def _check_write_target(target: WriteTarget) raises:
     """The things about a destination that are wrong REGARDLESS of the
     receiver's filesystem and of the plan: an empty path, a (format, codec)
     pair no sink writes, partition columns with JSON or with a name given
-    twice, and CSV options on a file that is not CSV. Everything else — does the directory exist, is it writable, is it
-    already a file — is a question only the receiver can answer and is
+    twice, and CSV options on a file that is not CSV. Everything else — does
+    the directory exist, is it writable, is it already a file — is a
+    question only the receiver can answer and is
     deliberately not asked here; whether each partition column is a column of
     the plan's output is `_check_partition_columns`."""
     if target.path.byte_length() == 0:
