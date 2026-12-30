@@ -1938,8 +1938,6 @@ _SQL_RUN_DEPS = sorted({d: None for d in _DEPS + _E2E_ENGINE_DEPS if d not in [
 
 #
 # The welded tests (each file's header says what each test proves):
-# - test_register_iceberg_on_a_runtime_thread: the Iceberg registration on a
-#   thread that drives a runtime, refused by name.
 # - test_sql_run: every step of `run_sql` and its refusals (with the position
 #   a parse refusal stopped at), the COPY writes, a control, the registrations
 #   and the count of statements parsed.
@@ -1969,7 +1967,6 @@ mojo_library(
     },
     test_deps = ["//src/tests/conformance/komira_sql_conformance:komira_sql_conformance"],
     test_srcs = [
-        "sql_run/tests/test_register_iceberg_on_a_runtime_thread.mojo",
         "sql_run/tests/test_sql_run.mojo",
         "sql_run/tests/test_sql_run_beside_run_plan.mojo",
         "sql_run/tests/test_sql_run_control.mojo",

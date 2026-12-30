@@ -104,6 +104,8 @@ from arrow.schema import (
     RecordBatchBuilder,
     SchemaBuilder,
 )
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from iceberg_catalog import StorageBasedCatalog
 from iceberg_scan.table_ref import ICEBERG_SCAN_KIND_NAME
 from komira_plan_harness import CanonPolicy, compare_canon, render_batch
@@ -511,14 +513,33 @@ def _count(mut ctx: SqlEngine, sql: String) raises -> Int:
     return Int(out.batches[0].column_at(0).as_primitive[DType.int64]().get(0))
 
 
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _register_iceberg(
+    mut sql: SqlEngine,
+    name: String,
+    mut catalog: StorageBasedCatalog,
+    namespace: String,
+    table: String,
+    allow_moved_paths: Bool = False,
+) raises:
+    """`register_iceberg_table` on the reactor of a runtime of the call."""
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    register_iceberg_table[_RT, StorageBasedCatalog](
+        sql, name, catalog, reactor, namespace, table, allow_moved_paths
+    )
+
+
 def test_a_table_registered_through_a_storage_based_catalog_is_queried_by_name() raises:
     var dir = _table("registered")
     var catalog = StorageBasedCatalog()
     catalog.register("db", "bare", dir + "/metadata/v1.metadata.json")
     catalog.register("db", "uri", "file://" + dir + "/metadata/v1.metadata.json")
     var ctx = _new_context()
-    register_iceberg_table(ctx, "Orders", catalog, "db", "bare")
-    register_iceberg_table(ctx, "orders_uri", catalog, "db", "uri")
+    _register_iceberg(ctx, "Orders", catalog, "db", "bare")
+    _register_iceberg(ctx, "orders_uri", catalog, "db", "uri")
     assert_true(ctx.catalog.has("orders"))
     assert_true(ctx.catalog.has("ORDERS_URI"))
     var full = _run(ctx, "SELECT * FROM orders")
@@ -535,8 +556,8 @@ def test_registration_options_and_refusals() raises:
     catalog.register("db", "t", dir + "/metadata/v1.metadata.json")
     catalog.register("db", "remote", "s3://bucket/db/remote/metadata/v1.metadata.json")
     var ctx = _new_context()
-    register_iceberg_table(ctx, "plain", catalog, "db", "t")
-    register_iceberg_table(ctx, "moved", catalog, "db", "t", True)
+    _register_iceberg(ctx, "plain", catalog, "db", "t")
+    _register_iceberg(ctx, "moved", catalog, "db", "t", True)
     assert_false(
         ctx.catalog.table_of("plain").source.binding_ref().params.get_bool(
             String("allow_moved_paths")
@@ -549,7 +570,7 @@ def test_registration_options_and_refusals() raises:
     )
     var unknown = String("")
     try:
-        register_iceberg_table(ctx, "nope", catalog, "db", "nope")
+        _register_iceberg(ctx, "nope", catalog, "db", "nope")
     except e:
         unknown = String(e)
     assert_equal(
@@ -560,7 +581,7 @@ def test_registration_options_and_refusals() raises:
     assert_false(ctx.catalog.has("nope"))
     var remote = String("")
     try:
-        register_iceberg_table(ctx, "remote", catalog, "db", "remote")
+        _register_iceberg(ctx, "remote", catalog, "db", "remote")
     except e:
         remote = String(e)
     assert_equal(
@@ -573,7 +594,7 @@ def test_registration_options_and_refusals() raises:
     catalog.register("db", "host", "file://example/db/host/v1.metadata.json")
     var host = String("")
     try:
-        register_iceberg_table(ctx, "host", catalog, "db", "host")
+        _register_iceberg(ctx, "host", catalog, "db", "host")
     except e:
         host = String(e)
     assert_equal(
