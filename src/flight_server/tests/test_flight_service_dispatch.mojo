@@ -39,6 +39,7 @@ from http_core.transport.grpc_emit import (
     GrpcResponse,
     GrpcStreamResponse,
 )
+from http_core.transport.grpc_metadata import GrpcMetadata
 
 from flight import (
     BrokerTicket,
@@ -124,7 +125,11 @@ def _put_body(
 
 def _do_put(mut svc: FlightBrokerService, body: List[UInt8]) -> GrpcStreamResponse:
     return svc.dispatch_grpc_stream(
-        String(FLIGHT_DO_PUT_PATH), String(_CT), GRPC_KIND_CLIENT_STREAM, body.copy()
+        String(FLIGHT_DO_PUT_PATH),
+        String(_CT),
+        GRPC_KIND_CLIENT_STREAM,
+        GrpcMetadata(),
+        body.copy(),
     )
 
 
@@ -133,6 +138,7 @@ def _do_get(mut svc: FlightBrokerService, ticket: List[UInt8]) -> GrpcStreamResp
         String(FLIGHT_DO_GET_PATH),
         String(_CT),
         GRPC_KIND_SERVER_STREAM,
+        GrpcMetadata(),
         grpc_encode_unary(Span(Ticket(ticket.copy()).encode())),
     )
 
@@ -141,6 +147,7 @@ def _get_info(mut svc: FlightBrokerService, d: FlightDescriptor) -> GrpcResponse
     return svc.dispatch_grpc(
         String(FLIGHT_GET_INFO_PATH),
         String(_CT),
+        GrpcMetadata(),
         grpc_encode_unary(Span(d.encode())),
     )
 
@@ -280,19 +287,28 @@ def test_get_flight_info_refusals() raises:
     var two = List[UInt8]()
     grpc_append_message(two, Span(FlightDescriptor.for_path(String("t")).encode()))
     grpc_append_message(two, Span(FlightDescriptor.for_path(String("t")).encode()))
-    var r2 = svc.dispatch_grpc(String(FLIGHT_GET_INFO_PATH), String(_CT), two^)
+    var r2 = svc.dispatch_grpc(
+        String(FLIGHT_GET_INFO_PATH),
+        String(_CT),
+        GrpcMetadata(),
+        two^,
+    )
     assert_equal(Int(r2.grpc_status), Int(GRPC_STATUS_INVALID_ARGUMENT))
     # A different unary method is not served.
     var other = svc.dispatch_grpc(
         String("/arrow.flight.protocol.FlightService/ListFlights"),
         String(_CT),
+        GrpcMetadata(),
         grpc_encode_unary(Span(List[UInt8]())),
     )
     assert_equal(Int(other.grpc_status), Int(GRPC_STATUS_NOT_FOUND))
     # A body that is not a gRPC envelope is an internal error here (the
     # envelope split raises), not a crash.
     var junk = svc.dispatch_grpc(
-        String(FLIGHT_GET_INFO_PATH), String(_CT), _lb([1, 2, 3])
+        String(FLIGHT_GET_INFO_PATH),
+        String(_CT),
+        GrpcMetadata(),
+        _lb([1, 2, 3]),
     )
     assert_equal(Int(junk.grpc_status), Int(GRPC_STATUS_INTERNAL))
     print("    OK: unknown topic / empty path / two messages / other method / junk")
@@ -319,7 +335,11 @@ def test_do_get_refusals() raises:
     grpc_append_message(two, Span(Ticket(BrokerTicket(String("t"), Int64(0)).encode()).encode()))
     grpc_append_message(two, Span(Ticket(BrokerTicket(String("t"), Int64(0)).encode()).encode()))
     var r2 = svc.dispatch_grpc_stream(
-        String(FLIGHT_DO_GET_PATH), String(_CT), GRPC_KIND_SERVER_STREAM, two^
+        String(FLIGHT_DO_GET_PATH),
+        String(_CT),
+        GRPC_KIND_SERVER_STREAM,
+        GrpcMetadata(),
+        two^,
     )
     assert_equal(Int(r2.grpc_status), Int(GRPC_STATUS_INVALID_ARGUMENT))
     # A truncated envelope never reaches the handler.
@@ -327,6 +347,7 @@ def test_do_get_refusals() raises:
         String(FLIGHT_DO_GET_PATH),
         String(_CT),
         GRPC_KIND_SERVER_STREAM,
+        GrpcMetadata(),
         _lb([0, 0, 0, 0, 9, 1]),
     )
     assert_equal(Int(trunc.grpc_status), Int(GRPC_STATUS_INVALID_ARGUMENT))
@@ -335,6 +356,7 @@ def test_do_get_refusals() raises:
         String(FLIGHT_DO_GET_PATH),
         String(_CT),
         GRPC_KIND_SERVER_STREAM,
+        GrpcMetadata(),
         grpc_encode_unary(Span(_lb([0x0A, 0x7F]))),
     )
     assert_equal(Int(bad.grpc_status), Int(GRPC_STATUS_INTERNAL))
@@ -343,6 +365,7 @@ def test_do_get_refusals() raises:
         String("/arrow.flight.protocol.FlightService/DoExchange"),
         String(_CT),
         GRPC_KIND_UNARY,
+        GrpcMetadata(),
         List[UInt8](),
     )
     assert_equal(Int(other.grpc_status), Int(GRPC_STATUS_NOT_FOUND))

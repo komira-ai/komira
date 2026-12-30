@@ -27,9 +27,12 @@
 #    container through a clone and a move, and neither it nor its clone
 #    builds a client.
 from std.memory import ArcPointer
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_false, assert_raises, assert_true
 
-from async_rt.reactor.reactor import Reactor
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.runtime import PerCoreAsyncRuntime
 from async_rt.runtime.runtime_trait import Runtime
 from azure_blob import (
     AzureClientSpec,
@@ -47,6 +50,7 @@ from http_core.transport.scripted import ScriptedStream
 from plan_expr.fs_descriptor_pod import FS_SCHEME_AZURE
 
 
+comptime _RT = PerCoreAsyncRuntime[NoopSink]
 comptime ACCOUNT = "devstoreaccount1"
 comptime FAKE_KEY = "VGhpcyBpcyBhIGZha2Uga2V5IGZvciB0ZXN0aW5nIDEyMzQ1Njc4OTAxMjMK"
 comptime TOKEN = "sv=2021-08-06&sp=r&sig=abc%2Bdef%3D"
@@ -105,7 +109,13 @@ def _mk_tls() raises -> _Wire:
     return _Wire(String("tlsx"), True)
 
 
-comptime _Fs = AzureFs[_Wire]
+comptime _Fs = AzureFs[_RT, _Wire]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
 
 
 def _emulator(endpoint: String) -> AzureFsConfig:
@@ -113,7 +123,9 @@ def _emulator(endpoint: String) -> AzureFsConfig:
 
 
 def _fs(endpoint: String, credential: AzureCredential) raises -> _Fs:
-    return azure_fs_for[_Wire]("lake", _emulator(endpoint), credential, _mk_plain, _mk_tls)
+    return azure_fs_for[_RT, _Wire](
+        "lake", _emulator(endpoint), credential, _mk_plain, _mk_tls, _reactor
+    )
 
 
 def _read(fs: _Fs) raises -> String:
@@ -193,11 +205,11 @@ def test_the_endpoint_scheme_picks_the_connector() raises:
 
 
 def _prod_is_tls(config: AzureFsConfig) raises -> Bool:
-    var fs = azure_prod_fs("lake", config, AzureCredential.anonymous())
+    var fs = azure_prod_fs[_RT]("lake", config, AzureCredential.anonymous(), _reactor)
     assert_equal(fs.container(), "lake")
     var is_tls = fs.spec().new_connector().is_tls()
     assert_false(fs.client_built())
-    assert_equal(AzureFs[KernelSchemeConnector].SCHEME, FS_SCHEME_AZURE)
+    assert_equal(AzureFs[_RT, KernelSchemeConnector].SCHEME, FS_SCHEME_AZURE)
     return is_tls
 
 
@@ -213,14 +225,17 @@ def test_the_production_fs() raises:
     ):
         _ = _prod_is_tls(_emulator("ftp://x.test"))
     with assert_raises(contains="azure_url: 'Lake' is not an Azure container name"):
-        _ = azure_prod_fs("Lake", AzureFsConfig.azure("myacct"), AzureCredential.anonymous())
+        _ = azure_prod_fs[_RT](
+            "Lake", AzureFsConfig.azure("myacct"), AzureCredential.anonymous(), _reactor
+        )
     with assert_raises(
         contains="azure_client_spec: the shared key is for account 'otheracct' and the endpoint is account 'myacct'"
     ):
-        _ = azure_prod_fs(
+        _ = azure_prod_fs[_RT](
             "lake",
             AzureFsConfig.azure("myacct"),
             AzureCredential.shared_key(AzureSharedKey(String("otheracct"), String(FAKE_KEY))),
+            _reactor,
         )
 
 
@@ -229,10 +244,10 @@ def _never_dial() raises -> KernelSchemeConnector:
 
 
 def test_the_production_type_clones_without_dialing() raises:
-    var fs = AzureFs[KernelSchemeConnector](
+    var fs = AzureFs[_RT, KernelSchemeConnector](
         container=String("box"),
-        spec=AzureClientSpec[KernelSchemeConnector](
-            AzureConfig.azure("myacct"), AzureCredential.anonymous(), _never_dial
+        spec=AzureClientSpec[_RT, KernelSchemeConnector](
+            AzureConfig.azure("myacct"), AzureCredential.anonymous(), _never_dial, _reactor
         ),
     )
     assert_equal(fs.container(), "box")

@@ -200,6 +200,8 @@ mojo_library(
         "tests/test_work_stealing_driver.mojo",
         "tests/test_work_stealing_handler_task.mojo",
         "tests/test_work_stealing_runtime.mojo",
+        "tests/test_work_stealing_task_join_and_receive.mojo",
+        "tests/test_work_stealing_task_notify_and_mutex.mojo",
         "tests/test_work_stealing_timers.mojo",
         "tests/test_worker_adaptive_spin_tuning.mojo",
         "tests/test_worker_no_leak_after_runtime_drop.mojo",

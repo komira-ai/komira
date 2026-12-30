@@ -29,6 +29,7 @@ mojo_library(
         "//src/csv:csv",
         "//src/decimal_literal:decimal_literal",
         "//src/dynamic_filter:dynamic_filter",
+        "//src/file_binding:file_binding",
         "//src/fork_join:fork_join",
         "//src/fs:fs",
         "//src/hashing:hashing",
@@ -132,7 +133,6 @@ mojo_library(
         "tests/test_sql_token_number_shapes.mojo",
         "tests/test_sql_tvf_bind_direct.mojo",
         "tests/test_sql_tvf_patterns.mojo",
-        "tests/test_sql_url_path.mojo",
     ],
     visibility = ["PUBLIC"],
 )

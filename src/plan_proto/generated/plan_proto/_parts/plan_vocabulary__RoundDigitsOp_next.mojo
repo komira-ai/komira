@@ -4,4 +4,4 @@
 # Re-exports `RoundDigitsOp` of `plan_vocabulary` and every declaration after it in name order.
 
 from .plan_vocabulary__RoundDigitsOp_decl import RoundDigitsOp
-from .plan_vocabulary__ScalarKind_next import *
+from .plan_vocabulary__RowSampleOp_next import *

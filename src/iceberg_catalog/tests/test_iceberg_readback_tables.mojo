@@ -34,6 +34,8 @@ from std.os import listdir, makedirs
 from std.os.path import exists, isdir
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from byte_buffer.byte_view import ByteView
 from iceberg import read_manifest_entries, read_manifest_list
 from objectstore.local_fs_conditional_store import LocalFsConditionalStore
@@ -56,6 +58,7 @@ from iceberg_catalog.iceberg_table_metadata import (
 )
 
 
+comptime _RT = BlockingRuntime[NoopSink]
 comptime _P: String = "00000000-0000-7000-8000-0000000000"
 
 
@@ -78,14 +81,18 @@ def _dir(name: String) raises -> String:
 
 def _run_into(name: String) raises -> String:
     """Run the program into a directory of its own, and return it."""
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var root = _dir(name)
-    run_iceberg_write_runner(_args("--out-dir", root))
+    run_iceberg_write_runner[_RT](reactor, _args("--out-dir", root))
     return root^
 
 
 def _run_error(args: List[String]) -> String:
     try:
-        run_iceberg_write_runner(args)
+        var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+        ref reactor = rt.reactor()
+        run_iceberg_write_runner[_RT](reactor, args)
     except e:
         return String(e)
     return String("NO ERROR")
@@ -100,7 +107,9 @@ def _catalog() -> InMemoryIcebergRestCatalog:
 
 def _tables_error(root: String, var catalog: InMemoryIcebergRestCatalog) -> String:
     try:
-        _write_readback_tables(root, catalog^)
+        var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+        ref reactor = rt.reactor()
+        _write_readback_tables[_RT](reactor, root, catalog^)
     except e:
         return String(e)
     return String("NO ERROR")
@@ -346,9 +355,12 @@ def test_each_table_reads_back_the_rows_of_its_last_state() raises:
 
 
 def test_the_directory_is_the_argument_after_the_first_out_dir() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var first = _dir("first_flag")
     var second = _dir("second_flag")
-    run_iceberg_write_runner(
+    run_iceberg_write_runner[_RT](
+        reactor,
         _args("other", "--out-dir", first, "--out-dir", second, "--more")
     )
     _assert_strings(_files_under_db(first), _written_files())
@@ -356,12 +368,14 @@ def test_the_directory_is_the_argument_after_the_first_out_dir() raises:
 
 
 def test_a_second_run_into_the_directory_writes_the_same_files() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var root = _run_into("twice")
     var files = _files_under_db(root)
     var before = List[List[UInt8]]()
     for i in range(len(files)):
         before.append(_stable_bytes(root + "/" + files[i]))
-    run_iceberg_write_runner(_args("--out-dir", root))
+    run_iceberg_write_runner[_RT](reactor, _args("--out-dir", root))
     _assert_strings(_files_under_db(root), files)
     for i in range(len(files)):
         assert_true(_stable_bytes(root + "/" + files[i]) == before[i], files[i])

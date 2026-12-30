@@ -26,6 +26,9 @@
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from json import parse_json_value
 
 from iceberg_catalog.iceberg_commit import (
@@ -56,6 +59,8 @@ from iceberg_catalog.iceberg_table_metadata import SchemaField, TableMetadata
 comptime _Client = IcebergRestCatalog[
     InMemoryIcebergRestCatalog, StaticBearerToken
 ]
+
+comptime _RT = BlockingRuntime[NoopSink]
 
 comptime _T0: Int64 = 1795132800000
 
@@ -112,7 +117,7 @@ def _cols() -> List[SchemaField]:
     return c^
 
 
-def _new_table() raises -> _Client:
+def _new_table(mut reactor: Reactor[_RT.Sink]) raises -> _Client:
     var cat = InMemoryIcebergRestCatalog(String(""), String("s3://wh"))
     cat.create_namespace(String("db"))
     var client = _Client(
@@ -125,8 +130,10 @@ def _new_table() raises -> _Client:
             '{"id":2,"name":"name","required":false,"type":"string"}]}'
         )
     )
-    _ = client.create_table(
-        String("db"), CreateTableRequest(String("t"), schema^, stage_create=False)
+    _ = client.create_table[_RT](
+        reactor,
+        String("db"),
+        CreateTableRequest(String("t"), schema^, stage_create=False),
     )
     return client^
 
@@ -153,6 +160,7 @@ def _statement(
 
 def _land(
     mut client: _Client,
+    mut reactor: Reactor[_RT.Sink],
     snapshot_id: Int64,
     files: Int64,
     records: Int64,
@@ -164,8 +172,9 @@ def _land(
     var writer = _Writer()
     var clock = ManualCommitClock(now_ms)
     var ids = SequenceCommitIds(_i1(snapshot_id))
-    var o = commit_append(
+    var o = commit_append[_RT](
         client,
+        reactor,
         writer,
         clock,
         ids,
@@ -285,13 +294,20 @@ def _s3(a: String, b: String, c: String) -> List[String]:
 
 
 def test_an_overwrite_of_an_empty_table_has_only_the_added_counts() raises:
-    var client = _new_table()
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var client = _new_table(reactor)
     var writer = _Writer()
     var clock = ManualCommitClock(_T0)
     var ids = SequenceCommitIds(_i1(7001))
 
-    var o = commit_append(
-        client, writer, clock, ids, _statement(List[Int64](), 2, 10, 1000, True)
+    var o = commit_append[_RT](
+        client,
+        reactor,
+        writer,
+        clock,
+        ids,
+        _statement(List[Int64](), 2, 10, 1000, True),
     )
 
     assert_true(o.committed)
@@ -312,14 +328,21 @@ def test_an_overwrite_of_an_empty_table_has_only_the_added_counts() raises:
 
 
 def test_an_overwrite_counts_what_left_main() raises:
-    var client = _new_table()
-    _land(client, 7001, 2, 10, 1000, False, _T0)
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var client = _new_table(reactor)
+    _land(client, reactor, 7001, 2, 10, 1000, False, _T0)
 
     var writer = _Writer()
     var clock = ManualCommitClock(_T0 + 5000)
     var ids = SequenceCommitIds(_i1(7002))
-    var o = commit_append(
-        client, writer, clock, ids, _statement(List[Int64](), 1, 4, 400, True)
+    var o = commit_append[_RT](
+        client,
+        reactor,
+        writer,
+        clock,
+        ids,
+        _statement(List[Int64](), 1, 4, 400, True),
     )
 
     assert_true(o.committed)
@@ -361,8 +384,10 @@ def test_an_overwrite_counts_what_left_main() raises:
 
 
 def test_the_same_statement_without_overwrite_is_an_append() raises:
-    var client = _new_table()
-    _land(client, 7001, 2, 10, 1000, False, _T0)
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var client = _new_table(reactor)
+    _land(client, reactor, 7001, 2, 10, 1000, False, _T0)
     var base = client.transport_ref().metadata(String("db"), String("t"))
 
     var as_overwrite = append_snapshot(
@@ -394,7 +419,9 @@ def test_the_same_statement_without_overwrite_is_an_append() raises:
 
 
 def test_a_counter_the_parent_lacks_is_omitted() raises:
-    var client = _new_table()
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var client = _new_table(reactor)
     # Another writer's snapshot lands first: its summary has `total-records`
     # and a `total-files-size` that is not an integer, and no
     # `total-data-files`. The first POST is answered 409 and the overwrite is
@@ -413,8 +440,13 @@ def test_a_counter_the_parent_lacks_is_omitted() raises:
     var clock = ManualCommitClock(_T0 + 10)
     var ids = SequenceCommitIds(_i1(7002))
 
-    var o = commit_append(
-        client, writer, clock, ids, _statement(List[Int64](), 1, 4, 400, True)
+    var o = commit_append[_RT](
+        client,
+        reactor,
+        writer,
+        clock,
+        ids,
+        _statement(List[Int64](), 1, 4, 400, True),
     )
 
     assert_true(o.committed)
@@ -429,14 +461,21 @@ def test_a_counter_the_parent_lacks_is_omitted() raises:
 
 
 def test_a_zero_file_overwrite_of_a_table_with_data_empties_it() raises:
-    var client = _new_table()
-    _land(client, 7001, 2, 10, 1000, False, _T0)
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var client = _new_table(reactor)
+    _land(client, reactor, 7001, 2, 10, 1000, False, _T0)
 
     var writer = _Writer()
     var clock = ManualCommitClock(_T0 + 5000)
     var ids = SequenceCommitIds(_i1(7002))
-    var o = commit_append(
-        client, writer, clock, ids, _statement(List[Int64](), 0, 0, 0, True)
+    var o = commit_append[_RT](
+        client,
+        reactor,
+        writer,
+        clock,
+        ids,
+        _statement(List[Int64](), 0, 0, 0, True),
     )
 
     assert_true(o.committed)
@@ -461,14 +500,21 @@ def test_a_zero_file_overwrite_of_a_table_with_data_empties_it() raises:
 
 
 def test_a_zero_file_overwrite_of_an_empty_table_sends_nothing() raises:
-    var client = _new_table()
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var client = _new_table(reactor)
     var writer = _Writer()
     var clock = ManualCommitClock(_T0)
     var ids = SequenceCommitIds(_i1(7001))
     var before = client.transport_ref().request_count()
 
-    var o = commit_append(
-        client, writer, clock, ids, _statement(List[Int64](), 0, 0, 0, True)
+    var o = commit_append[_RT](
+        client,
+        reactor,
+        writer,
+        clock,
+        ids,
+        _statement(List[Int64](), 0, 0, 0, True),
     )
     assert_true(o.committed)
     assert_equal(o.posts, 0)
@@ -479,13 +525,14 @@ def test_a_zero_file_overwrite_of_an_empty_table_sends_nothing() raises:
     assert_equal(client.transport_ref().applied_commits, 0)
 
     # A zero-file append of a table with data is the same: nothing is sent.
-    _land(client, 7001, 2, 10, 1000, False, _T0)
+    _land(client, reactor, 7001, 2, 10, 1000, False, _T0)
     var writer2 = _Writer()
     var clock2 = ManualCommitClock(_T0)
     var ids2 = SequenceCommitIds(_i1(7002))
     var applied = client.transport_ref().applied_commits
-    var o2 = commit_append(
+    var o2 = commit_append[_RT](
         client,
+        reactor,
         writer2,
         clock2,
         ids2,
@@ -498,7 +545,9 @@ def test_a_zero_file_overwrite_of_an_empty_table_sends_nothing() raises:
 
 
 def test_a_conflict_rebases_an_overwrite_on_the_new_parent() raises:
-    var client = _new_table()
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var client = _new_table(reactor)
     client.transport_ref().before_next_commit(
         _other_writer_body(
             None,
@@ -517,8 +566,13 @@ def test_a_conflict_rebases_an_overwrite_on_the_new_parent() raises:
     var clock = ManualCommitClock(_T0)
     var ids = SequenceCommitIds(_i1(7001))
 
-    var o = commit_append(
-        client, writer, clock, ids, _statement(List[Int64](), 2, 10, 1000, True)
+    var o = commit_append[_RT](
+        client,
+        reactor,
+        writer,
+        clock,
+        ids,
+        _statement(List[Int64](), 2, 10, 1000, True),
     )
 
     assert_true(o.committed)
@@ -547,8 +601,10 @@ def test_a_conflict_rebases_an_overwrite_on_the_new_parent() raises:
 
 
 def test_an_overwrite_that_read_its_target_fails_on_conflict() raises:
-    var client = _new_table()
-    _land(client, 7001, 2, 10, 1000, False, _T0)
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var client = _new_table(reactor)
+    _land(client, reactor, 7001, 2, 10, 1000, False, _T0)
     client.transport_ref().before_next_commit(
         _other_writer_body(
             Optional[Int64](7001),
@@ -567,8 +623,9 @@ def test_an_overwrite_that_read_its_target_fails_on_conflict() raises:
     var clock = ManualCommitClock(_T0 + 100)
     var ids = SequenceCommitIds(_i1(7002))
 
-    var o = commit_append(
+    var o = commit_append[_RT](
         client,
+        reactor,
         writer,
         clock,
         ids,
