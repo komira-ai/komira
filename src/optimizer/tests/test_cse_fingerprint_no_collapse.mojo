@@ -244,6 +244,37 @@ def test_date_add_fingerprints_differ_in_months_days_and_child() raises:
                 "different child column fingerprint must differ")
 
 
+def test_row_sample_fingerprints_differ_in_every_field_and_child() raises:
+    """Two row-sample expressions differing only in the seed, only in a bound,
+    only in whether the upper bound exists, only in the op, or only in a child
+    fingerprint differently; an identical one fingerprints the same."""
+    var a = Expr.row_sample_in_range(1, 2, 3, True, Expr.col_ref("id"))
+    var same = Expr.row_sample_in_range(1, 2, 3, True, Expr.col_ref("id"))
+    var seed = Expr.row_sample_in_range(9, 2, 3, True, Expr.col_ref("id"))
+    var lo = Expr.row_sample_in_range(1, 4, 3, True, Expr.col_ref("id"))
+    var hi = Expr.row_sample_in_range(1, 2, 5, True, Expr.col_ref("id"))
+    var no_hi = Expr.row_sample_in_range(1, 2, 3, False, Expr.col_ref("id"))
+    var child = Expr.row_sample_in_range(1, 2, 3, True, Expr.col_ref("other"))
+    assert_equal(_expr_fingerprint(a), _expr_fingerprint(same))
+    assert_true(_expr_fingerprint(a) != _expr_fingerprint(seed),
+                "seed 1 vs 9 fingerprint must differ")
+    assert_true(_expr_fingerprint(a) != _expr_fingerprint(lo),
+                "lo 2 vs 4 fingerprint must differ")
+    assert_true(_expr_fingerprint(a) != _expr_fingerprint(hi),
+                "hi 3 vs 5 fingerprint must differ")
+    assert_true(_expr_fingerprint(a) != _expr_fingerprint(no_hi),
+                "has_hi True vs False fingerprint must differ")
+    assert_true(_expr_fingerprint(a) != _expr_fingerprint(child),
+                "different child column fingerprint must differ")
+    var key = Expr.row_sample_key(1, Expr.col_ref("id"))
+    assert_true(_expr_fingerprint(key) != _expr_fingerprint(a),
+                "KEY vs IN_RANGE over the same child must differ")
+    var ab = Expr.row_sample_mix(Expr.col_ref("a"), Expr.col_ref("b"))
+    var ba = Expr.row_sample_mix(Expr.col_ref("b"), Expr.col_ref("a"))
+    assert_true(_expr_fingerprint(ab) != _expr_fingerprint(ba),
+                "MIX argument order fingerprint must differ")
+
+
 # =============================================================================
 # ★ POSITIVE regression — genuinely-identical exprs STILL dedup
 # =============================================================================

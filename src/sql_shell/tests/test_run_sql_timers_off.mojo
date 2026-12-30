@@ -2,7 +2,8 @@
 # run_sql with the phase timers compiled out (the default build)
 # =============================================================================
 #
-# Covers: Q6 through run_sql on four workers in the default build gives the
+# Covers: Q6 through sql_run's run_sql (bound against its own catalog, run with
+# sdk_exec's run_plan_with) on four workers in the default build gives the
 # oracle's answer and leaves every phase timer (phase_timers) unregistered and
 # at zero.
 #
@@ -40,10 +41,8 @@ from pipeline_exec.tpch_q6 import (
 )
 from runtime_paths import test_tmpdir
 from scalar_arithmetic.decimal_arith import I128
-from sdk_exec.engine_catalog import register_parquet
-from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import run_sql
+from sql_run.sql_run import SqlEngine, register_parquet, run_sql
 
 
 def _w(v: Int) -> I128:
@@ -78,7 +77,7 @@ def test_q6_is_exact_and_no_timer_records() raises:
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
     fh.close()
-    var ctx = EngineContext(EngineOptions(worker_count=4))
+    var ctx = SqlEngine(EngineOptions(worker_count=4))
     register_parquet(ctx, "lineitem", path)
     var outcome = run_sql(ctx, find_query(String("tpch/q6")).text)
     assert_false(outcome.refusal.__bool__(), "Q6 was refused")
