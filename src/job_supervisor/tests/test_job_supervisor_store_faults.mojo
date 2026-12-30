@@ -42,6 +42,10 @@ from std.memory import ArcPointer
 from std.os.path import exists
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from libc.posix import _read_env
 from objectstore import SharedInMemoryConditionalStore
 from objectstore.path import Path
@@ -69,6 +73,7 @@ from job_supervisor import (
 from job_supervisor.job_supervisor_state import FailureReport
 
 
+comptime _RT = BlockingRuntime[NoopSink]
 comptime _CLOCK_START_NS: Int = 2_000_000_000
 """Where a manual clock stands when a test starts it."""
 
@@ -312,7 +317,9 @@ struct ReadyGatedRecorder(HeartbeatReporter):
         self.clock = clock
         self.ready = ready
 
-    def report(mut self, hb: SupervisorHeartbeat) -> HeartbeatOutcome:
+    def report[RT: Runtime](
+        mut self, hb: SupervisorHeartbeat, mut reactor: Reactor[RT.Sink]
+    ) -> HeartbeatOutcome:
         var line = String(hb.phase.wire_str()) + String("|")
         if hb.message:
             line += hb.message.value()
@@ -339,6 +346,8 @@ def test_a_slow_write_cannot_buy_the_job_another_beat() raises:
     #      chunk and the write moves the clock 3 s.
     # t=5: the next iteration's limit check stops the job before its RUNNING
     #      beat, then FAILED. A loop without that check beats RUNNING at t=5.
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var ready = _tmp(String("slow-store-ready"))
     assert_false(exists(ready), "the ready file exists before the run")
     var argv = List[String]()
@@ -364,13 +373,14 @@ def test_a_slow_write_cannot_buy_the_job_another_beat() raises:
     var at_ns = ArcPointer[List[Int]](List[Int]())
     var clock = ManualLoopClock(cell)
     var phase = run_job_supervisor_with_clock[
-        ReadyGatedRecorder, FaultyStore, ManualLoopClock
+        _RT, ReadyGatedRecorder, FaultyStore, ManualLoopClock
     ](
         config^,
         ReadyGatedRecorder(beats, at_ns, cell, ready),
         None,
         Optional[FaultyStore](slow^),
         clock,
+        reactor,
     )
     assert_true(phase == JobSupervisorPhase.failed(), "the limit stopped it")
     # Beat 0 is sent before the spawn, beat 1 after it, beat 2 a second later.

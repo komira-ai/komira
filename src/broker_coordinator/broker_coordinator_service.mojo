@@ -18,6 +18,14 @@
 # `BrokerCoordinatorDispatcher`. No periodic ticks: the assignment recomputes
 # per-heartbeat (coalesced); liveness is the stale-scan inside the handler.
 #
+# THE RUNTIME COMES FROM THE CALLER (docs/design/work_stealing_runtime.md, "A
+# library never picks or starts a runtime"): every serve call is generic over
+# `[RT: Runtime]`, the runtime of the program that calls it, and names no
+# runtime type of its own. A synchronous program passes the `BlockingRuntime`
+# it built; a task on `WorkStealingRuntime` passes that. The reactor the loop
+# polls is the server's own `Reactor[NoopSink]`, so `RT.Sink` must be
+# `NoopSink` (`serve_one_iteration_dispatch_suspendable` asserts it).
+#
 # ENCAPSULATION: the service owns its HttpServer + dispatcher by value; the
 # dispatcher owns the BrokerHeartbeatCoordinator[Storage] (which owns the
 # ClusterAssignmentStore). No Pointer crosses any boundary and no field
@@ -27,7 +35,6 @@
 
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
-from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
 from async_rt.runtime.suspendable_handler import SuspendableHandlerDriver
 
@@ -55,13 +62,6 @@ from .broker_heartbeat_suspendable import (
     BrokerCoordSuspendableDispatcher,
     BrokerHeartbeatSM,
 )
-
-
-# The runtime the coordinator threads through the serve loop (its `.Sink ==
-# NoopSink` matches the server's `Reactor[NoopSink]`). The S3-CAS store verbs are
-# SYNC, so this runtime is only the server's serve-loop runtime; the store
-# never parks I/O on it.
-comptime _CoordRt = BlockingRuntime[NoopSink]
 
 
 # =============================================================================
@@ -226,9 +226,9 @@ struct BrokerCoordinatorService[
     accept (bucket 1) WHILE a rebalance's object-store CAS reassign is parked
     (bucket 2), so a burst of heartbeats cannot stall behind one reassign, and
     the serve thread never blocks on an object-store round trip. The coalesce HIT (the dominant
-    heartbeat) is a one-step DONE that never parks. `_CoordRt =
-    BlockingRuntime[NoopSink]` STAYS: the driver multiplexes at the
-    serve-loop/reactor level regardless of Runtime."""
+    heartbeat) is a one-step DONE that never parks. The driver multiplexes
+    at the serve-loop/reactor level, so the serve calls take the runtime from
+    their caller as `[RT: Runtime]` and pick none."""
 
     var _server: HttpServer[NoopGrpcDispatch]
     var _dispatcher: BrokerCoordSuspendableDispatcher[Self.Storage]
@@ -292,30 +292,42 @@ struct BrokerCoordinatorService[
         an fd/conn leak shows up here as a monotonically growing count)."""
         return self._server.live_conn_count()
 
-    def serve_step(mut self) raises -> Int:
+    def serve_step[RT: Runtime](mut self) raises -> Int:
         """ONE iteration of the PARKABLE serve loop: drive one poll cycle through
         the suspendable dispatcher + driver. Accept fires while a reassign is
         parked (the 3-bucket demux). Returns the number of reactor events
-        processed."""
+        processed.
+
+        Parameters:
+            RT: The runtime of the caller (its `Sink` is `NoopSink`).
+        """
         return self._server.serve_one_iteration_dispatch_suspendable[
-            BrokerCoordSuspendableDispatcher[Self.Storage], _CoordRt
+            BrokerCoordSuspendableDispatcher[Self.Storage], RT
         ](self._dispatcher, self._driver, self._serve_poll_timeout_us)
 
-    def run_for(mut self, max_iters: Int, serve_timeout_us: Int32) raises:
+    def run_for[
+        RT: Runtime
+    ](mut self, max_iters: Int, serve_timeout_us: Int32) raises:
         """TEST SEAM: drive the parkable serve loop for up to `max_iters`
-        iterations with an explicit per-iteration serve timeout."""
+        iterations with an explicit per-iteration serve timeout.
+
+        Parameters:
+            RT: The runtime of the caller (its `Sink` is `NoopSink`).
+        """
         var i = 0
         while i < max_iters:
             _ = self._server.serve_one_iteration_dispatch_suspendable[
-                BrokerCoordSuspendableDispatcher[Self.Storage], _CoordRt
+                BrokerCoordSuspendableDispatcher[Self.Storage], RT
             ](self._dispatcher, self._driver, serve_timeout_us)
             i = i + 1
 
 
 def run_coordinator_forever[
-    Storage: CloneableConditionalWriteStore & AsyncCasStore
+    Storage: CloneableConditionalWriteStore & AsyncCasStore,
+    RT: Runtime,
 ](mut service: BrokerCoordinatorService[Storage]) raises:
-    """The production loop: drive the serve loop FOREVER. The process is ended
+    """The production loop: drive the serve loop FOREVER, with `RT`, the
+    runtime of the program that calls it. The process is ended
     by SIGTERM; the assignment is persisted in the ClusterAssignmentStore (object
     store), so an abrupt exit is safe: a fresh coordinator recovers the
     assignment on the next heartbeat.
@@ -329,7 +341,7 @@ def run_coordinator_forever[
     var trace = service.dispatcher().trace_enabled()
     var iters = Int64(0)
     while True:
-        var n = service.serve_step()
+        var n = service.serve_step[RT]()
         if trace:
             iters += 1
             if n > 0 or (iters % Int64(20000)) == Int64(0):

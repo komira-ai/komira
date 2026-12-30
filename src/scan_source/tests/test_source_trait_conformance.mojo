@@ -130,6 +130,27 @@ def test_scalar_value_timestamp_micros_roundtrip() raises:
     assert_true(sv != sv3)
 
 
+def test_scalar_value_zoned_timestamp_roundtrip_copy_and_eq() raises:
+    """A zoned literal keeps its UTC ticks, carries its zone through copy, and
+    differs from the naive literal with the same ticks."""
+    var z = ScalarValue.timestamp_micros_tz(Int64(1_700_000_000_000_000), String("UTC"))
+    assert_true(z.is_timestamp())
+    assert_equal(z.ts_micros, Int64(1_700_000_000_000_000))
+    assert_equal(z.ts_tz, String("UTC"))
+    var c = z.copy()
+    assert_true(c == z)
+    assert_equal(c.ts_tz, String("UTC"))
+    assert_equal(c.ts_micros, Int64(1_700_000_000_000_000))
+    var naive = ScalarValue.timestamp_micros(Int64(1_700_000_000_000_000))
+    assert_equal(naive.ts_tz, String(""))
+    assert_true(z != naive)
+    assert_true(
+        z != ScalarValue.timestamp_micros_tz(Int64(1_700_000_000_000_001), String("UTC"))
+    )
+    var empty = ScalarValue.timestamp_micros_tz(Int64(5), String(""))
+    assert_true(empty == ScalarValue.timestamp_micros(Int64(5)))
+
+
 def test_scalar_value_legacy_variants_still_work() raises:
     """The decimal/date/timestamp fields don't break int/float/string/bool/null
     discrimination."""
@@ -245,6 +266,7 @@ def main() raises:
     suite.test[test_scalar_value_decimal128_roundtrip]()
     suite.test[test_scalar_value_date32_roundtrip]()
     suite.test[test_scalar_value_timestamp_micros_roundtrip]()
+    suite.test[test_scalar_value_zoned_timestamp_roundtrip_copy_and_eq]()
     suite.test[test_scalar_value_legacy_variants_still_work]()
     suite.test[test_scalar_value_copy_preserves_typed_fields]()
     suite.test[test_precision_scalar_exact]()

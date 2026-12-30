@@ -47,6 +47,11 @@ from std.ffi import external_call
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
+
 from json import parse_json_bytes
 from objectstore import SharedInMemoryConditionalStore
 from objectstore.path import Path
@@ -74,7 +79,9 @@ struct TailRecorder(HeartbeatReporter):
     def __init__(out self, tails: ArcPointer[List[List[String]]]):
         self.tails = tails
 
-    def report(mut self, hb: SupervisorHeartbeat) -> HeartbeatOutcome:
+    def report[RT: Runtime](
+        mut self, hb: SupervisorHeartbeat, mut reactor: Reactor[RT.Sink]
+    ) -> HeartbeatOutcome:
         if hb.failure:
             self.tails[].append(hb.failure.value().stderr_tail.copy())
         return HeartbeatOutcome(True, False, 200)
@@ -183,13 +190,15 @@ def _config(prefix: String) -> JobSupervisorConfig:
 def _run_to_failure(mut js: Js, script: String) raises:
     """Spawn `script`, drive it to its exit, record the FAILED result, send
     the terminal beat and write the terminal artifacts."""
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     js.spawn_child_spec(ChildSpec.shell(script))
     while not js.child_exited:
         js.poll_and_drain()
         _sleep_ms(5)
     js.analyze_exit()
     assert_true(js.state.phase == JobSupervisorPhase.failed(), "exit 1 is FAILED")
-    _ = js.finalize_heartbeat()
+    _ = js.finalize_heartbeat[BlockingRuntime[NoopSink]](reactor)
     js.upload_terminal_artifacts()
 
 

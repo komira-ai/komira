@@ -119,7 +119,10 @@ runtime panics with "Cannot start a runtime from within a runtime"
   when it takes the reactor from its caller. The engine's Postgres scan kinds took that step
   already (step 15, `db_source_postgres`): they drive their connections on the reactor the engine
   passes (`src/sdk_exec/engine_database.mojo`, `engine_database_reactor`, which `run_plan_batch`
-  builds on the thread that runs the plan) and start no runtime.
+  builds on the thread that runs the plan) and start no runtime. The MySQL scan kinds
+  (`src/db_source_mysql/mysql_scan_kind.mojo`) were written that way: they drive their one
+  connection on the same reactor (`test_mysql_scan_on_work_stealing` reads a table from a task on
+  `WorkStealingRuntime`).
 
 **The packages that break the rule today** (on main at the time of writing). These commands print
 them:

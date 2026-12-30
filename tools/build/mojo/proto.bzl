@@ -36,8 +36,7 @@ same MojoInfo.
 
 The library is built from what the generator writes in the build; nothing
 generated is committed (tools/build/gen/README.md). A library that still commits
-its sources (one listed in tools/build/gen/transition.bzl, or of a mopm package
-that tools/build/gen/built.bzl does not list) is built from `generated/<name>/`
+its sources (one listed in tools/build/gen/transition.bzl) is built from `generated/<name>/`
 of its package and nothing else: `<name>_gen` generates, `<name>_fresh` compares
 it with the committed files and is the library's first gate, and `<name>` is a
 `mojo_library` over the committed files. That form is the welded one below, and

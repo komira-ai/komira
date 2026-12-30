@@ -30,6 +30,10 @@ from std.memory import ArcPointer
 from std.os.path import exists
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from libc.posix import _read_env
 from crypto.hex import hex_lower_array_32
 from crypto.sha256 import sha256
@@ -57,6 +61,7 @@ from job_supervisor import (
 from job_supervisor.job_supervisor_state import FailureReport
 
 
+comptime _RT = BlockingRuntime[NoopSink]
 comptime _ENDPOINT = "http://127.0.0.1:9000"
 
 
@@ -118,7 +123,9 @@ struct RecordingReporter(HeartbeatReporter):
         self.phases = phases
         self.cancel_at = cancel_at
 
-    def report(mut self, hb: SupervisorHeartbeat) -> HeartbeatOutcome:
+    def report[RT: Runtime](
+        mut self, hb: SupervisorHeartbeat, mut reactor: Reactor[RT.Sink]
+    ) -> HeartbeatOutcome:
         self.phases[].append(String(hb.phase.wire_str()))
         var n = len(self.phases[])
         var cancel = self.cancel_at > 0 and n >= self.cancel_at
@@ -216,6 +223,8 @@ def test_stream_chunks_concatenate_to_stdout() raises:
 # ARM 4: the whole run loop over in-memory stores.
 # =============================================================================
 def test_run_fetches_runs_reports_and_writes() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var script = String("#!/bin/sh\necho RUN_MARKER_42\nexit 0\n")
     var sha = hex_lower_array_32(sha256(script.as_bytes()))
     var key = String("bin/") + sha + "/binary"
@@ -228,11 +237,14 @@ def test_run_fetches_runs_reports_and_writes() raises:
     var phases = ArcPointer[List[String]](List[String]())
     var path = _tmp(String("run-ok/job"))
     var cfg = _config(String("run-ok"), path, Optional[String](key), None, path)
-    var phase = run_job_supervisor[RecordingReporter, SharedInMemoryConditionalStore](
+    var phase = run_job_supervisor[
+        _RT, RecordingReporter, SharedInMemoryConditionalStore
+    ](
         cfg^,
         RecordingReporter(phases, 0),
         Optional[SharedInMemoryConditionalStore](binary_store^),
         Optional[SharedInMemoryConditionalStore](log_store^),
+        reactor,
     )
     assert_true(phase == JobSupervisorPhase.completed(), "exit 0 -> COMPLETED")
     assert_true(len(phases[]) >= 2, "an initial and a terminal heartbeat")
@@ -257,6 +269,8 @@ def test_run_fetches_runs_reports_and_writes() raises:
 
 
 def test_run_writes_the_record_and_honours_cancel() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var script = String("#!/bin/sh\necho STREAMED_LINE\nexit 4\n")
     var sha = hex_lower_array_32(sha256(script.as_bytes()))
     var key = String("bin/") + sha + "/binary"
@@ -265,11 +279,14 @@ def test_run_writes_the_record_and_honours_cancel() raises:
     var phases = ArcPointer[List[String]](List[String]())
     var path = _tmp(String("run-fail/job"))
     var cfg = _config(String("run-fail"), path, Optional[String](key), None, path)
-    var phase = run_job_supervisor[RecordingReporter, InMemoryConditionalStore](
+    var phase = run_job_supervisor[
+        _RT, RecordingReporter, InMemoryConditionalStore
+    ](
         cfg^,
         RecordingReporter(phases, 0),
         Optional[InMemoryConditionalStore](binary_store^),
         None,
+        reactor,
     )
     assert_true(phase == JobSupervisorPhase.failed(), "exit 4 -> FAILED")
     assert_equal(phases[][len(phases[]) - 1], String("FAILED"))
@@ -283,11 +300,14 @@ def test_run_writes_the_record_and_honours_cancel() raises:
     var cphases = ArcPointer[List[String]](List[String]())
     var cpath = _tmp(String("run-cancel/job"))
     var ccfg = _config(String("run-cancel"), cpath, Optional[String](skey), None, cpath)
-    var cphase = run_job_supervisor[RecordingReporter, InMemoryConditionalStore](
+    var cphase = run_job_supervisor[
+        _RT, RecordingReporter, InMemoryConditionalStore
+    ](
         ccfg^,
         RecordingReporter(cphases, 2),
         Optional[InMemoryConditionalStore](sstore^),
         None,
+        reactor,
     )
     assert_true(cphase == JobSupervisorPhase.cancelled(), "a cancel reply -> CANCELLED")
     assert_equal(cphases[][len(cphases[]) - 1], String("CANCELLED"))
@@ -299,9 +319,11 @@ def test_run_writes_the_record_and_honours_cancel() raises:
     )
     var refused = False
     try:
-        _ = run_job_supervisor[RecordingReporter, InMemoryConditionalStore](
+        _ = run_job_supervisor[
+            _RT, RecordingReporter, InMemoryConditionalStore
+        ](
             rcfg^, RecordingReporter(ArcPointer[List[String]](List[String]()), 0),
-            None, None,
+            None, None, reactor,
         )
     except e:
         refused = String(e).find(String("no binary store")).or_else(-1) >= 0

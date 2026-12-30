@@ -16,9 +16,9 @@
 #       (AUTH_REFUSED) before the auth is asked. CONTROL: back to attaching
 #       nothing, the auth is asked and the beat is dialled.
 #   test_a_beat_with_no_file_descriptor_left_fails_softly
-#       With the descriptor limit at the lowest free descriptor, a beat cannot
-#       build its runtime: the outcome is a failed delivery (status 0), and
-#       nothing raises.
+#       With the descriptor limit at the lowest free descriptor (the caller's
+#       reactor built before it), a beat cannot open its socket: the outcome
+#       is a failed delivery (status 0), and nothing raises.
 #   test_the_auth_conformers_edges
 #       NoHeartbeatAuth's name; a bearer file path that is empty; a bearer
 #       credential from a variable names itself bearer-env; a bearer conformer
@@ -149,19 +149,23 @@ def _beat() -> SupervisorHeartbeat:
 
 
 def test_the_plaintext_refusal_is_repeated_before_every_beat() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var url = String("http://127.0.0.1:1/beat")
     var reporter = HttpHeartbeatReporter[ToggleAuth](url, ToggleAuth(False))
     assert_equal(reporter.url(), url)
     assert_false(reporter.uses_tls())
     reporter.auth().attach = True
-    var refused = reporter.report(_beat())
+    var refused = reporter.report[BlockingRuntime[NoopSink]](_beat(), reactor)
     assert_false(refused.ok)
     assert_equal(refused.status, HEARTBEAT_STATUS_AUTH_REFUSED)
     assert_equal(reporter.auth().calls, 0, "the auth was never asked")
     # CONTROL: attaching nothing again, the auth is asked and the beat dialled
     # (the closed port answers nothing: status 0).
     reporter.auth().attach = False
-    var dialled = reporter.report(_beat())
+    var dialled = reporter.report[BlockingRuntime[NoopSink]](
+        _beat(), reactor
+    )
     assert_equal(reporter.auth().calls, 1)
     assert_equal(dialled.status, 0)
     print("  test_the_plaintext_refusal_is_repeated_before_every_beat: PASS")
@@ -179,6 +183,8 @@ def _nofile() -> Int32:
 
 
 def test_a_beat_with_no_file_descriptor_left_fails_softly() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var reporter = HttpHeartbeatReporter[NoHeartbeatAuth](
         String("http://127.0.0.1:1/beat"), NoHeartbeatAuth()
     )
@@ -195,7 +201,7 @@ def test_a_beat_with_no_file_descriptor_left_fails_softly() raises:
     # SAFETY: `tight` is a local two-word rlimit the call reads synchronously.
     rc = external_call["setrlimit", Int32](_nofile(), tight.unsafe_ptr())
     assert_equal(rc, Int32(0), "setrlimit")
-    var out = reporter.report(_beat())
+    var out = reporter.report[BlockingRuntime[NoopSink]](_beat(), reactor)
     # SAFETY: as above; restores the limit before any assertion can raise.
     rc = external_call["setrlimit", Int32](_nofile(), saved.unsafe_ptr())
     assert_equal(rc, Int32(0), "the limit is restored")

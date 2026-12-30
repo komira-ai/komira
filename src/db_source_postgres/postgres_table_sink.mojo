@@ -29,14 +29,14 @@ from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.runtime_trait import Runtime
 from scan_source.sink import Sink
 
-from db_source_postgres.postgres_login import PgLoginSource
+from db_source import DbLoginSource
 from db_source_postgres.postgres_table_writer import (
     PostgresTableWriter,
     PostgresWriteTarget,
 )
 
 
-struct PostgresTableSink[L: PgLoginSource, RT: Runtime](Sink):
+struct PostgresTableSink[L: DbLoginSource, RT: Runtime](Sink):
     """The table `target` names, written in `mode` (one of plan_wire's
     `DATABASE_WRITE_*`) through one transaction, with the login `logins` gives
     for the target's credential, on the reactor of `RT` its caller moves in.

@@ -18,7 +18,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # which the child's pid is gone; a FAILED
 # job whose 8960-byte stderr tail arrives byte for byte in a beat larger than
 # the server's first recv; and a directive this build has no name for, which
-# does not stop the job.
+# does not stop the job. And the real HttpHeartbeatReporter called from a task
+# on WorkStealingRuntime, whose worker refuses a nested runtime
+# (test_heartbeat_from_a_work_stealing_task): both beats reach the receiver.
 mojo_library(
     name = "komira_job_supervisor_loopback",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
@@ -36,6 +38,7 @@ mojo_library(
         "//tools/build/mojo/runtime_paths:runtime_paths",
     ],
     test_srcs = [
+        "tests/test_heartbeat_from_a_work_stealing_task.mojo",
         "tests/test_heartbeat_receiver_rules.mojo",
         "tests/test_job_supervisor_heartbeat_loopback.mojo",
     ],
