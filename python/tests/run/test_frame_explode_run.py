@@ -1,18 +1,17 @@
-"""`DataFrame.explode` and SQL `unnest` on the real libkomira, over a Parquet
+"""`DataFrame.explode` on the real libkomira, over a Parquet
 file written here with a string column whose lists the query makes:
 `id` int64 and `s` string, holding "a;b;c", "" (which splits to the one
 element ""), NULL (which splits to a NULL list), "d" and "e;f". The engine
-reads flat Parquet only, so the lists come from `s.str.split(";")` in the frame
-and from `string_split(s, ';')` in SQL. (Empty lists, NULL elements and int
-elements are held by pipeline_exec's test_op_unnest.) Checked:
+reads flat Parquet only, so the lists come from `s.str.split(";")` in the frame.
+(Empty lists, NULL elements and int elements are held by pipeline_exec's
+test_op_unnest; SQL `unnest` runs in the SQL shell, and its rows are held by
+src/sql_shell's unnest_string_split case.) Checked:
 
 - `df.assign(tags=df["s"].str.split(";")).explode("tags")` gives the pandas
   rows: an element per row with the other columns repeated, a NULL list one
   row holding NULL, elements in list order;
 - two explodes one after the other multiply the rows of a row;
-- a frame sorted by `id` keeps its order through `explode`;
-- `SELECT id, unnest(string_split(s, ';')) AS tag FROM t` has the DuckDB rows:
-  a NULL list gives no row.
+- a frame sorted by `id` keeps its order through `explode`.
 
 The test is of the `run/` family (python/tests/BUCK).
 
@@ -83,20 +82,10 @@ def test_a_sorted_frame_keeps_its_order_through_explode(lib_dir):
     assert [r["tags"] for r in rows if r["id"] == 1] == ["a", "b", "c"], rows
 
 
-def test_sql_unnest_drops_a_null_list(lib_dir):
-    with tempfile.TemporaryDirectory() as work, komira.Session() as s:
-        s.register_parquet("t", write_file(work))
-        sql = "SELECT id, unnest(string_split(s, ';')) AS tag FROM t ORDER BY id, tag"
-        rows = s.sql(sql).to_arrow().to_pylist()
-    expected = [{"id": i, "tag": tag} for i, tag in PAIRS if tag is not None]
-    assert rows == expected, rows
-
-
 TESTS = [
     test_explode_a_split_string_column,
     test_two_explodes_multiply_the_rows_of_a_row,
     test_a_sorted_frame_keeps_its_order_through_explode,
-    test_sql_unnest_drops_a_null_list,
 ]
 
 
