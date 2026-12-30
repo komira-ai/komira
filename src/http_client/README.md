@@ -305,8 +305,10 @@ def main() raises:
     )
     var first = rt.spawn(Fetch(pool))
     var second = rt.spawn(Fetch(pool))
-    assert_equal(first^.join().take_value(), 200)
-    assert_equal(second^.join().take_value(), 200)
+    var first_outcome = first^.join()
+    var second_outcome = second^.join()
+    assert_equal(first_outcome.take_value(), 200)
+    assert_equal(second_outcome.take_value(), 200)
     assert_equal(pool.dials_total(), 2)  # both tasks counted in one pool
 
     var refused = String()

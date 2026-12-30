@@ -64,6 +64,11 @@
 #                         read;
 #   500                   the dispatcher raised.
 #
+# A refusal closes the socket with the refused request's later bytes unread
+# when they did not fit in the buffer, and the kernel then answers the peer
+# with a reset, which may drop the end of the refusal. This shape has no
+# lingering close.
+#
 # A `Expect: 100-continue` request gets `100 Continue` before its body is
 # read. Bounds: a connection holds at most the largest request the parser
 # takes (`max_total_header_bytes`, its blank line, `max_body_bytes`) before

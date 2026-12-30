@@ -157,7 +157,8 @@ def main() raises:
 
     # The program spawns a connection task for each socket the acceptor took
     # (a server would also spawn the next acceptor with `take_listener()`).
-    var accepted = acceptor^.join().take_value()
+    var acceptor_outcome = acceptor^.join()
+    var accepted = acceptor_outcome.take_value()
     var fds = accepted.take_accepted()
     var conn = rt.spawn(
         HttpTask[Hello].connection(
@@ -188,7 +189,8 @@ def main() raises:
         answer,
         "HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length: 12\r\n\r\nhello /world",
     )
-    assert_equal(conn^.join().take_value().requests(), 1)
+    var conn_outcome = conn^.join()
+    assert_equal(conn_outcome.take_value().requests(), 1)
     _ = rt^  # keep the runtime alive until the joins have returned
 ```
 

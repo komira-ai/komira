@@ -223,7 +223,7 @@ def _ok(body: String, close: Bool = False) -> String:
     var head = String("HTTP/1.1 200 OK\r\n")
     if close:
         head += "connection: close\r\n"
-    return head + "content-length: " + String(len(body)) + "\r\n\r\n" + body
+    return head + "content-length: " + String(body.byte_length()) + "\r\n\r\n" + body
 
 
 def _refused(status: UInt16) -> String:
@@ -255,7 +255,12 @@ def _recv(fd: Int32, count: Int) raises -> String:
         if r.is_would_block():
             cpu_pause()
             continue
-        assert_true(r.is_ready() and r.value() > 0, "the answer was cut")
+        assert_true(
+            r.is_ready() and r.value() > 0,
+            "the answer was cut after " + String(len(out)) + " of "
+            + String(count) + " bytes (read gave " + String(r.value())
+            + ", error " + String(r.is_error()) + "): " + _text(out),
+        )
         for i in range(Int(r.value())):
             out.append(buf[i])
     return _text(out)
@@ -375,8 +380,8 @@ def test_each_accepted_connection_is_served_by_its_own_task() raises:
 
     _send(c0.raw(), _get("/e0"))
     _send(c1.raw(), _get("/e1"))
-    assert_equal(_recv(c0.raw(), len(_ok("/e0"))), _ok("/e0"))
-    assert_equal(_recv(c1.raw(), len(_ok("/e1"))), _ok("/e1"))
+    assert_equal(_recv(c0.raw(), _ok("/e0").byte_length()), _ok("/e0"))
+    assert_equal(_recv(c1.raw(), _ok("/e1").byte_length()), _ok("/e1"))
     _ = c0^
     _ = c1^
     var second = _join(conns.take_at(1))
@@ -412,22 +417,22 @@ def test_connection_resumes_on_another_worker_while_its_worker_is_held() raises:
     _wait_until(board, 0, Int32(1))
     var task = rt.spawn(_Task.connection(_take(conn.first), reactor, _Echo(board), _config()))
     _send(conn.second.raw(), _get("/e0"))
-    assert_equal(_recv(conn.second.raw(), len(_ok("/e0"))), _ok("/e0"))
+    assert_equal(_recv(conn.second.raw(), _ok("/e0").byte_length()), _ok("/e0"))
 
     # Hold worker B, then free A; the next request can only run on A.
     var hb = rt.spawn(_Task.connection(_take(hold_b.first), reactor, _Echo(board), _config()))
     _send(hold_b.second.raw(), _get("/h237"))
     _wait_until(board, 2, Int32(1))
     _raise(board, 1)
-    assert_equal(_recv(hold_a.second.raw(), len(_ok("/h016"))), _ok("/h016"))
+    assert_equal(_recv(hold_a.second.raw(), _ok("/h016").byte_length()), _ok("/h016"))
     _send(conn.second.raw(), _get("/e1"))
-    assert_equal(_recv(conn.second.raw(), len(_ok("/e1"))), _ok("/e1"))
+    assert_equal(_recv(conn.second.raw(), _ok("/e1").byte_length()), _ok("/e1"))
 
     assert_not_equal(_value(board, 0), _value(board, 1))
     assert_equal(_value(board, 1), _value(board, 6))  # A answered "/e1"
     assert_equal(board[].words[3][].load(), Int32(0))  # B was held all along
     _raise(board, 3)
-    assert_equal(_recv(hold_b.second.raw(), len(_ok("/h237"))), _ok("/h237"))
+    assert_equal(_recv(hold_b.second.raw(), _ok("/h237").byte_length()), _ok("/h237"))
     _ = conn^
     _ = hold_a^
     _ = hold_b^
@@ -454,14 +459,14 @@ def test_answer_larger_than_the_socket_buffer_parks_until_the_peer_reads() raise
     var head = String("HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length: ")
     head += String(_BIG) + "\r\n\r\n"
     var got = _recv_bytes_to_end(pair.second.raw())
-    assert_equal(len(got), len(head) + _BIG)
+    assert_equal(len(got), head.byte_length() + _BIG)
     var got_head = List[UInt8]()
-    for i in range(len(head)):
+    for i in range(head.byte_length()):
         got_head.append(got[i])
     assert_equal(_text(got_head), head)
     for i in range(_BIG):
-        if Int(got[len(head) + i]) != i % 251:
-            assert_equal(Int(got[len(head) + i]), i % 251, "body byte " + String(i))
+        if Int(got[head.byte_length() + i]) != i % 251:
+            assert_equal(Int(got[head.byte_length() + i]), i % 251, "body byte " + String(i))
     assert_equal(_join(task^).requests(), 1)
     _ = pair^
     _ = rt^
@@ -555,7 +560,7 @@ def test_pipelined_requests_are_answered_in_order() raises:
     _send(pair.second.raw(), _get("/a") + _get("/bb") + "HEAD /ccc HTTP/1.1\r\nhost: t\r\n\r\n")
     assert_equal(_run_by_hand(task), TASK_STEP_PARKED)
     var want = _ok("/a") + _ok("/bb") + "HTTP/1.1 200 OK\r\ncontent-length: 4\r\n\r\n"
-    assert_equal(_recv(pair.second.raw(), len(want)), want)
+    assert_equal(_recv(pair.second.raw(), want.byte_length()), want)
     _ = _take(pair.second)
     assert_equal(_run_by_hand(task), TASK_STEP_DONE)
 
@@ -569,7 +574,9 @@ def test_no_content_answer_gets_no_content_length() raises:
     _send(pair.second.raw(), _get("/none") + _get("/a"))
     assert_equal(_run_by_hand(task), TASK_STEP_PARKED)
     var want = String("HTTP/1.1 204 No Content\r\n\r\n") + _ok("/a")
-    assert_equal(_recv(pair.second.raw(), len(want)), want)
+    assert_equal(_recv(pair.second.raw(), want.byte_length()), want)
+    _ = task^  # the task and both ends live until the reads are done
+    _ = pair^
 
 
 def test_connection_close_and_max_requests_end_the_connection_after_the_answer() raises:
@@ -582,6 +589,7 @@ def test_connection_close_and_max_requests_end_the_connection_after_the_answer()
     _send(pair.second.raw(), _get("/x", "connection: close\r\n"))
     assert_equal(_run_by_hand(task), TASK_STEP_DONE)
     assert_equal(_recv_to_end(pair.second.raw()), _ok("/x", close=True))
+    _ = pair^  # the test's end lives until its read is done
 
     var config = _config()
     config.limits.max_requests = 1
@@ -590,6 +598,7 @@ def test_connection_close_and_max_requests_end_the_connection_after_the_answer()
     _send(pair2.second.raw(), _get("/y") + _get("/z"))
     assert_equal(_run_by_hand(task2), TASK_STEP_DONE)
     assert_equal(_recv_to_end(pair2.second.raw()), _ok("/y", close=True))
+    _ = pair2^
 
 
 def test_refused_requests_are_answered_with_their_status_and_closed() raises:
@@ -606,7 +615,10 @@ def test_refused_requests_are_answered_with_their_status_and_closed() raises:
     var statuses = List[UInt16]()
     cases.append("GET / HTTP/1.1\r\nno colon\r\n\r\n")
     statuses.append(UInt16(400))
-    cases.append("GET /" + _repeat("x", 80) + " HTTP/1.1\r\n")
+    # 76 bytes: past the 64 of `max_total_header_bytes` with no blank line,
+    # and within the 84 the task reads, so it closes with nothing unread
+    # (a close with bytes unread is a reset; the module header says so).
+    cases.append("GET /" + _repeat("x", 60) + " HTTP/1.1\r\n")
     statuses.append(UInt16(431))
     cases.append(_get("/body", "content-length: 17\r\n"))
     statuses.append(UInt16(413))
@@ -621,6 +633,7 @@ def test_refused_requests_are_answered_with_their_status_and_closed() raises:
         _send(pair.second.raw(), cases[i])
         assert_equal(_run_by_hand(task), TASK_STEP_DONE)
         assert_equal(_recv_to_end(pair.second.raw()), _refused(statuses[i]))
+        _ = pair^  # the test's end lives until its read is done
 
     var no_continue = _config()
     no_continue.enable_expect_continue = False
@@ -629,6 +642,7 @@ def test_refused_requests_are_answered_with_their_status_and_closed() raises:
     _send(pair.second.raw(), _get("/body", "content-length: 4\r\nexpect: 100-continue\r\n"))
     assert_equal(_run_by_hand(task), TASK_STEP_DONE)
     assert_equal(_recv_to_end(pair.second.raw()), _refused(UInt16(417)))
+    _ = pair^
 
 
 def test_expect_continue_gets_100_continue_before_the_body() raises:
@@ -640,10 +654,12 @@ def test_expect_continue_gets_100_continue_before_the_body() raises:
     _send(pair.second.raw(), _get("/body", "content-length: 4\r\nexpect: 100-continue\r\n"))
     assert_equal(_run_by_hand(task), TASK_STEP_PARKED)
     var interim = String("HTTP/1.1 100 Continue\r\n\r\n")
-    assert_equal(_recv(pair.second.raw(), len(interim)), interim)
+    assert_equal(_recv(pair.second.raw(), interim.byte_length()), interim)
     _send(pair.second.raw(), "abcd")
     assert_equal(_run_by_hand(task), TASK_STEP_PARKED)
-    assert_equal(_recv(pair.second.raw(), len(_ok("abcd"))), _ok("abcd"))
+    assert_equal(_recv(pair.second.raw(), _ok("abcd").byte_length()), _ok("abcd"))
+    _ = task^  # the task and both ends live until the reads are done
+    _ = pair^
 
 
 def test_peer_gone_ends_the_connection_with_nothing_answered() raises:
@@ -685,7 +701,9 @@ def test_spent_budget_makes_each_operation_yield() raises:
         one_left._spend()
     assert_equal(task.step(one_left).kind(), TASK_STEP_YIELDED)  # the write
     assert_equal(_run_by_hand(task), TASK_STEP_PARKED)
-    assert_equal(_recv(pair.second.raw(), len(_ok("/w"))), _ok("/w"))
+    assert_equal(_recv(pair.second.raw(), _ok("/w").byte_length()), _ok("/w"))
+    _ = task^  # the task and both ends live until the reads are done
+    _ = pair^
 
 
 def test_connection_past_the_registration_limit_is_refused() raises:
@@ -705,23 +723,38 @@ def test_connection_past_the_registration_limit_is_refused() raises:
         "work-stealing runtime: registration limit reached (max_registrations=1)",
     )
     assert_equal(_recv_to_end(other.second.raw()), "")
+    _ = other^  # the test's end lives until its read is done
     _ = first^
     _ = pair^
 
 
 def main() raises:
+    print("test_each_accepted_connection_is_served_by_its_own_task")
     test_each_accepted_connection_is_served_by_its_own_task()
+    print("test_connection_resumes_on_another_worker_while_its_worker_is_held")
     test_connection_resumes_on_another_worker_while_its_worker_is_held()
+    print("test_answer_larger_than_the_socket_buffer_parks_until_the_peer_reads")
     test_answer_larger_than_the_socket_buffer_parks_until_the_peer_reads()
+    print("test_acceptor_takes_at_most_a_batch_and_leaves_the_rest_queued")
     test_acceptor_takes_at_most_a_batch_and_leaves_the_rest_queued()
+    print("test_failed_accept_ends_the_acceptor_with_its_errno_and_listener")
     test_failed_accept_ends_the_acceptor_with_its_errno_and_listener()
+    print("test_cancelled_acceptor_frees_its_listener")
     test_cancelled_acceptor_frees_its_listener()
+    print("test_pipelined_requests_are_answered_in_order")
     test_pipelined_requests_are_answered_in_order()
+    print("test_no_content_answer_gets_no_content_length")
     test_no_content_answer_gets_no_content_length()
+    print("test_connection_close_and_max_requests_end_the_connection_after_the_answer")
     test_connection_close_and_max_requests_end_the_connection_after_the_answer()
+    print("test_refused_requests_are_answered_with_their_status_and_closed")
     test_refused_requests_are_answered_with_their_status_and_closed()
+    print("test_expect_continue_gets_100_continue_before_the_body")
     test_expect_continue_gets_100_continue_before_the_body()
+    print("test_peer_gone_ends_the_connection_with_nothing_answered")
     test_peer_gone_ends_the_connection_with_nothing_answered()
+    print("test_spent_budget_makes_each_operation_yield")
     test_spent_budget_makes_each_operation_yield()
+    print("test_connection_past_the_registration_limit_is_refused")
     test_connection_past_the_registration_limit_is_refused()
     print("PASS http_server task_server")

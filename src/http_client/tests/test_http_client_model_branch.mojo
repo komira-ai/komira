@@ -37,7 +37,6 @@ from async_rt.reactor.reactor import (
     Reactor,
 )
 from async_rt.runtime.runtime import PerCoreAsyncRuntime
-from async_rt.runtime.runtime_trait import Runtime
 from async_rt.runtime.wake_primitives import (
     wait_on_address,
     wake_all_by_address,
@@ -53,12 +52,14 @@ from async_rt.work_stealing.task_cell import (
     StealableTask,
     TaskStep,
 )
+from http_client.body import EmptyBody
 from http_client.client import (
     HttpClient,
     build_get_request,
 )
 from http_client.header_map import HeaderMap
 from http_client.pool import PoolKey, PoolSizingKnobs
+from http_client.service import ClientRequest
 from http_client.shared_pool import SharedPool
 from http_client.url import Url
 from http_core.transport.scripted import (
@@ -97,13 +98,27 @@ def _pool() raises -> _Pool:
     return _Pool(PoolSizingKnobs.defaults(), max_hosts=2)
 
 
-def _send[RT: Runtime](mut client: _Client) raises -> Int:
-    """One GET through `client` on a runtime of type `RT`; its status."""
-    var req = build_get_request(
+def _get() raises -> ClientRequest[EmptyBody]:
+    return build_get_request(
         Url.parse(String("http://127.0.0.1:8080/health")), HeaderMap()
     )
+
+
+def _send_work_stealing(mut client: _Client) raises -> Int:
+    """One GET through `client` on the work-stealing runtime; its status."""
     var reactor = _make_reactor()
-    var resp = client.send_buffered[RT](req^, reactor)
+    var resp = client.send_buffered[WorkStealingRuntime[_ClientTask]](
+        _get(), reactor
+    )
+    return Int(resp.status)
+
+
+def _send_per_core(mut client: _Client) raises -> Int:
+    """One GET through `client` on the per-core runtime; its status."""
+    var reactor = _make_reactor()
+    var resp = client.send_buffered[PerCoreAsyncRuntime[NoopSink]](
+        _get(), reactor
+    )
     return Int(resp.status)
 
 
@@ -183,7 +198,7 @@ struct _ClientTask(StealableTask):
         try:
             var client = _client()
             client.share_h1_pool(self.pool.clone())
-            var status = _send[WorkStealingRuntime[_ClientTask]](client)
+            var status = _send_work_stealing(client)
             if status != 200 or client.h1_pool_is_init():
                 return TaskStep[Int64].error(String("wrong pool or status"))
             return TaskStep[Int64].done(_thread_id())
@@ -210,7 +225,7 @@ def test_work_stealing_client_counts_its_dials_in_the_shared_pool() raises:
     var pool = _pool()
     var client = _client()
     client.share_h1_pool(pool.clone())
-    assert_equal(_send[WorkStealingRuntime[_ClientTask]](client), 200)
+    assert_equal(_send_work_stealing(client), 200)
     assert_equal(pool.dials_total(), 1)
     assert_true(client.h1_shared_pool_is_init())
     assert_false(client.h1_pool_is_init())
@@ -227,7 +242,7 @@ def test_per_core_client_keeps_its_per_core_pool() raises:
     var pool = _pool()
     var client = _client()
     client.share_h1_pool(pool.clone())
-    assert_equal(_send[PerCoreAsyncRuntime[NoopSink]](client), 200)
+    assert_equal(_send_per_core(client), 200)
     assert_true(client.h1_pool_is_init())
     assert_equal(pool.dials_total(), 0)
     assert_equal(client.h1_pool_dials_total(), 1)
@@ -238,7 +253,7 @@ def test_work_stealing_client_without_a_shared_pool_makes_its_own() raises:
     work-stealing runtime, sized by its config, and counts the dial there."""
     var client = _client()
     assert_false(client.h1_shared_pool_is_init())
-    assert_equal(_send[WorkStealingRuntime[_ClientTask]](client), 200)
+    assert_equal(_send_work_stealing(client), 200)
     assert_true(client.h1_shared_pool_is_init())
     assert_false(client.h1_pool_is_init())
     assert_equal(client.h1_pool_dials_total(), 1)
