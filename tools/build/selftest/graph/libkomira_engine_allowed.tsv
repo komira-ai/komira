@@ -3,6 +3,6 @@
 # in sorted order. A row here is a test that compiles the whole engine, for
 # minutes, on every change to it. A row whose test links the engine no more is
 # refused until it is deleted.
-komira//src/sql_shell:sql_shell	src/sql_shell/tests/test_corpus_slice.mojo	holds the shell's answers to those of `run_sql` in its own process, until it stops using run_sql
-komira//src/sql_shell:sql_shell	src/sql_shell/tests/test_corpus_whole.mojo	holds the shell's answers over the whole corpus to those of `run_sql` in its own process, until it stops using run_sql
-komira//src/sql_shell:sql_shell	src/sql_shell/tests/test_shell.mojo	holds the shell's answers and refusals to those of `run_sql` in its own process, until it stops using run_sql
+komira//src/sql_shell:sql_shell	src/sql_shell/tests/test_corpus_slice.mojo	holds the shell's answers to those of the same SQL bound and run in its own process (sql_run: sdk_exec's run_plan_with)
+komira//src/sql_shell:sql_shell	src/sql_shell/tests/test_corpus_whole.mojo	holds the shell's answers over the whole corpus to those of the same SQL bound and run in its own process (sql_run: sdk_exec's run_plan_with)
+komira//src/sql_shell:sql_shell	src/sql_shell/tests/test_shell.mojo	holds the shell's answers and refusals to those of the same SQL bound and run in its own process (sql_run: sdk_exec's run_plan_with)
