@@ -11,7 +11,8 @@ that library as its own target built it.
 Every `mojo build` of defs.bzl's `_build_executable` takes its
 `--optimization-level` arguments from `opt_level_args`, which records the
 level it puts on the command line under the action's category. mojo_library
-(its welded tests), mojo_test and mojo_binary (and its `[shared]`) return
+(its welded tests, and with coverage on their coverage binaries,
+`mojo_build_cov_test`), mojo_test and mojo_binary (and its `[shared]`) return
 that record as `MojoOptLevelInfo`. `mojo_opt_level_check` reads it at
 analysis: a row whose target has no compile of the row's category, or a
 compile of it at another level, fails the check's analysis, so building the
