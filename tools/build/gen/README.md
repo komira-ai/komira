@@ -57,9 +57,11 @@ library.
 
 ## Libraries that still commit
 
-The libraries that [`transition.bzl`](transition.bzl) lists, the generators' own
-fixtures, are built from the directory `generated/<name>/` of their package.
-The list only shrinks: never add a line, and one of a library of `src/` is
+None does. The libraries that [`transition.bzl`](transition.bzl) lists would be
+built from the directory `generated/<name>/` of their package; the list is
+empty, every fixture of the generators and of the `tests` cell being built from
+its generator, and `:no_committed_generated` refuses a directory the list would
+name. The list only shrinks: never add a line, and one of a library of `src/` is
 refused when this package loads. Converting a library is one commit that
 deletes its line and its directory. Either half alone is refused: a committed directory of a library that is not listed fails at load,
 and a listed library with no directory fails when it is built. `:transition_lint` holds the list sorted and free of
@@ -129,7 +131,7 @@ The check fails for each of these, and its message says which:
 The message ends with the command:
 
 ```text
-./buck2 run komira//tools/build/gen:regen -- komira//tools/build/proto-codegen/aws_query:komira_aws_tiny_query
+./buck2 run komira//tools/build/gen:regen -- <library target>
 ```
 
 ### Regenerating
