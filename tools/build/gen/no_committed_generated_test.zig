@@ -16,7 +16,7 @@ const Allocator = std.mem.Allocator;
 
 const DIR = "generated";
 
-pub const Error = error{NotAKomiraLabel} || Allocator.Error;
+const Error = error{NotAKomiraLabel} || Allocator.Error;
 
 /// The committed directory of the library `label` of the cell `komira`: `<package>/generated/<name>/`.
 fn committedDir(ar: Allocator, label: []const u8) Error![]const u8 {
@@ -48,7 +48,7 @@ fn refusal(ar: Allocator, path: []const u8) Allocator.Error![]const u8 {
 
 /// The paths of `paths` (one per line) that are committed generated sources, each as the message
 /// that says so; empty when there is none. `listing` is the labels of transition.bzl, one per line.
-pub fn refused(ar: Allocator, paths: []const u8, listing: []const u8) Error![]const []const u8 {
+fn refused(ar: Allocator, paths: []const u8, listing: []const u8) Error![]const []const u8 {
     var allowed = std.ArrayList([]const u8){};
     var labels = std.mem.splitScalar(u8, listing, '\n');
     while (labels.next()) |l| if (l.len != 0) try allowed.append(ar, try committedDir(ar, l));
