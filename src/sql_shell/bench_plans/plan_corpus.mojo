@@ -31,14 +31,14 @@ from bench_plan_index import (
     placeholder_root,
     plan_file_of,
 )
+from file_binding.parquet_footer_reader import ParquetFooterReader
 from parquet_footers.parquet_footers import ParquetFooters
 from scan_source.parquet_source import ParquetSource
-from sql.sql_bind_parquet import SqlParquetFooters
 from sql.sql_catalog import SqlCatalog
 from sql_shell import ShellPlan, plan_statement
 
 
-struct PlaceholderFooters(SqlParquetFooters, Copyable, Movable):
+struct PlaceholderFooters(ParquetFooterReader, Copyable, Movable):
     """The footer reader of the binder over placeholder paths: a path that is a
     table's placeholder is read as that table's real file; any other path is
     refused by name, so a plan can name no file of its own."""

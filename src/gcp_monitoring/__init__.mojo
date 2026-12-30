@@ -1,6 +1,6 @@
 # =============================================================================
-# gcp_monitoring — read a project's Cloud Monitoring metrics through
-#   the metrics_reader seam.
+# gcp_monitoring — read a project's Cloud Monitoring metrics as
+#   metrics_reader's queries and pages.
 # =============================================================================
 #
 #   time_series_list.mojo  the adapter over the generated
@@ -12,13 +12,14 @@
 #                          refused unless plain identifiers), and the page it
 #                          reads from the response (`time_series_list_page`,
 #                          `parse_time_series_list_response`).
-#   reader.mojo            `CloudMonitoringMetricsReader`, a `MetricsReader`
-#                          for one project, sending each GET through the
-#                          generated client with a bearer token from a
-#                          gcp_core token source.
+#   reader.mojo            `CloudMonitoringMetricsReader`, a reader for one
+#                          project with `MetricsReader`'s contract, sending
+#                          each GET through the generated client, on the
+#                          reactor its caller passes, with a bearer token
+#                          from a gcp_core token source.
 #
-# It reads no environment: the project, the host, the connector and the
-# token source are the caller's.
+# It reads no environment and starts no runtime: the project, the host, the
+# connector, the token source and the runtime are the caller's.
 # =============================================================================
 
 from gcp_monitoring.time_series_list import (

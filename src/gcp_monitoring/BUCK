@@ -1,9 +1,10 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
-# Read a project's Cloud Monitoring metrics through metrics_reader:
-# `CloudMonitoringMetricsReader`, a `MetricsReader` for one project, over
-# the generated gcp_monitoring_client's `MetricServiceClient.
-# list_time_series`, with a bearer token from a gcp_core token
+# Read a project's Cloud Monitoring metrics as metrics_reader's queries and
+# pages: `CloudMonitoringMetricsReader`, a reader for one project with
+# `MetricsReader`'s contract, over the generated gcp_monitoring_client's
+# `MetricServiceClient.list_time_series`, each read on the reactor of its
+# caller's runtime, with a bearer token from a gcp_core token
 # source; a non-2xx answer raises through gcp_core's
 # `gcp_status_error`. time_series_list.mojo is the adapter (pure): the
 # request it builds and refuses, the filter, and the page it reads from the
@@ -16,10 +17,13 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # (the generated request the adapter builds, field by field, its refusals,
 # and the filter), test_monitoring_responses (series, the quoted int64Value,
 # NaN, point order, malformed bodies never echoed), test_monitoring_reader
-# (the reader against the seam over http_core's ScriptedConnector:
+# (the reader over http_core's ScriptedConnector, on the reactor of a
+# BlockingRuntime the test builds and passes in:
 # the request line as it reached the wire, byte for byte, paging and merging
 # on the whole series identity, the limits, the error shape) and
 # test_no_env_reads (the sources read no environment).
+# test_monitoring_reader_on_a_work_stealing_task: a task on WorkStealingRuntime
+# builds the reader and reads, and finishes without NestedRuntimeError.
 mojo_library(
     name = "gcp_monitoring",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
@@ -39,6 +43,7 @@ mojo_library(
     test_srcs = [
         "tests/test_monitoring_protos.mojo",
         "tests/test_monitoring_reader.mojo",
+        "tests/test_monitoring_reader_on_a_work_stealing_task.mojo",
         "tests/test_monitoring_requests.mojo",
         "tests/test_monitoring_responses.mojo",
         "tests/test_no_env_reads.mojo",

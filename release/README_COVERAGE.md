@@ -137,6 +137,7 @@ Run by nobody:
 | [`eval`](../src/eval/README.md) | no | no | mojo_library | yes | build gate |
 | [`exec_types`](../src/exec_types/README.md) | no | no | mojo_library | yes | build gate |
 | [`expr`](../src/expr/README.md) | no | no | mojo_library | yes | build gate |
+| [`file_binding`](../src/file_binding/README.md) | no | no | mojo_library | yes | build gate |
 | [`flight`](../src/flight/README.md) | no | no | mojo_library | yes | build gate |
 | [`flight_server`](../src/flight_server/README.md) | no | no | mojo_library | yes | build gate |
 | [`fork_join`](../src/fork_join/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
@@ -318,6 +319,7 @@ Run by nobody:
 | [`source_url`](../src/source_url/README.md) | no | no | mojo_library | yes | build gate |
 | [`spsc_ring`](../src/spsc_ring/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`sql`](../src/sql/README.md) | no | no | mojo_library | yes | build gate |
+| [`sql_parquet_catalog`](../src/sql_parquet_catalog/README.md) | no | no | mojo_library | yes | build gate |
 | [`sql_shell`](../src/sql_shell/README.md) | no | no | mojo_library | yes | build gate |
 | [`ssh_client`](../src/ssh_client/README.md) | no | no | mojo_library | yes | build gate |
 | [`ssh_keys`](../src/ssh_keys/README.md) | no | no | mojo_library | yes | build gate |
