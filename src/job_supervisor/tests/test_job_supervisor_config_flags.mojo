@@ -18,6 +18,9 @@
 
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+
 from job_supervisor import (
     HttpHeartbeatReporter,
     JobSupervisorConfig,
@@ -211,12 +214,21 @@ def test_the_s3_entry_point_instantiates(run_it: Bool) raises:
     compiler checks the whole S3 path (both transports). `run_it` is False:
     nothing is dialled."""
     if run_it:
+        var rt = BlockingRuntime[NoopSink].new(
+            NoopSink(_placeholder=UInt8(0))
+        )
+        ref reactor = rt.reactor()
         var c = JobSupervisorConfig.from_args(_base())
         var r = HttpHeartbeatReporter[NoHeartbeatAuth](
             c.heartbeat_url, NoHeartbeatAuth()
         )
-        _ = run_job_supervisor_on_s3[HttpHeartbeatReporter[NoHeartbeatAuth]](
-            c^, r^, S3StoreFlags(None, None, None, String("us-east-1"))
+        _ = run_job_supervisor_on_s3[
+            BlockingRuntime[NoopSink], HttpHeartbeatReporter[NoHeartbeatAuth]
+        ](
+            c^,
+            r^,
+            S3StoreFlags(None, None, None, String("us-east-1")),
+            reactor,
         )
     print("  test_the_s3_entry_point_instantiates: PASS")
 
