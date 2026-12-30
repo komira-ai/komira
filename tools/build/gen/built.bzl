@@ -30,6 +30,11 @@ BUILT = [
     "komira//src/aws_sesv2:aws_sesv2",
     "komira//src/aws_sns:aws_sns",
     "komira//src/aws_sqs:aws_sqs",
+    "komira//src/broker_proto:komira_broker_proto_generated",
+    "komira//src/calendar_proto:komira_calendar_proto_generated",
+    "komira//src/chat_proto:komira_chat_proto_generated",
+    "komira//src/contacts_proto:komira_contacts_proto_generated",
+    "komira//src/crm_proto:komira_crm_proto_generated",
     "komira//src/db_sqlite:records_db",
     "komira//src/gcp_apigateway:gcp_apigateway",
     "komira//src/gcp_artifactregistry:gcp_artifactregistry",
@@ -46,6 +51,14 @@ BUILT = [
     "komira//src/gcp_secretmanager:gcp_secretmanager",
     "komira//src/gcp_serviceusage:gcp_serviceusage",
     "komira//src/gcp_storage:gcp_storage",
+    "komira//src/job_report_proto:komira_job_report_proto_generated",
+    "komira//src/managed_mail_proto:komira_managed_mail_proto_generated",
+    "komira//src/plan_proto:komira_plan_proto_generated",
+    "komira//src/proto_codec:copy_hazard_proto",
+    "komira//src/proto_codec:implicit_presence_proto",
+    "komira//src/proto_codec:keyword_fields_proto",
+    "komira//src/supervisor_proto:komira_supervisor_proto_generated",
+    "komira//src/wkt:value_null_proto",
 ]
 
 def built_outputs(built = BUILT):
