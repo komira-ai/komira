@@ -13,9 +13,12 @@
 #             decodes its own output before returning).
 #   needs     `DeclaredNeeds` with `unbounded` as `OPTIMIZED_BODY_UNBOUNDED_V1`
 #             and no udfs, runtimes or data scopes.
-#   versions  `format_version` is `OPTIMIZED_PLAN_FORMAT_VERSION_1` and the
-#             stamp's `optimizer_contract_version` is
-#             `OPTIMIZED_PLAN_CONTRACT_VERSION_1`, both from the header
+#   versions  `format_version` is the lowest the plan needs:
+#             `OPTIMIZED_PLAN_FORMAT_VERSION_1`, or
+#             `OPTIMIZED_PLAN_FORMAT_VERSION_2` when the plan holds the sample
+#             expansion (`EXPR_ROW_SAMPLE`); the stamp's
+#             `optimizer_contract_version` is
+#             `OPTIMIZED_PLAN_CONTRACT_VERSION_1`, all from the header
 #             library. The caller's stamp supplies the build, config digest and
 #             kind; its contract version is overwritten with the one this
 #             build writes.
@@ -32,6 +35,7 @@
 from optimized_plan_header import (
     OPTIMIZED_PLAN_CONTRACT_VERSION_1,
     OPTIMIZED_PLAN_FORMAT_VERSION_1,
+    OPTIMIZED_PLAN_FORMAT_VERSION_2,
 )
 from plan_ir.logical_plan import LogicalPlan
 from plan_ir.udf_ref import UdfRef
@@ -42,7 +46,8 @@ from plan_proto.optimized_plan import (
     ProducerStamp,
 )
 from plan_proto.plan import WireWriteTarget
-from plan_wire import optimized_plan_to_wire
+from plan_wire import optimized_plan_read, optimized_plan_to_wire
+from proto_codec import encode_proto
 
 from .canonical_encoder import encode_canonical
 from .optimized_body import OPTIMIZED_BODY_UNBOUNDED_V1
@@ -59,16 +64,20 @@ def produce_optimized_plan(
     `stamp.optimizer_contract_version` to the version this build writes; a
     write target is bound into the digest."""
     stamp.optimizer_contract_version = OPTIMIZED_PLAN_CONTRACT_VERSION_1
+    var wire = optimized_plan_to_wire(plan, List[UdfRef]())
+    var version = OPTIMIZED_PLAN_FORMAT_VERSION_1
+    if optimized_plan_read(encode_proto(wire), List[UdfRef]()).sample_expansion:
+        version = OPTIMIZED_PLAN_FORMAT_VERSION_2
     var body = encode_canonical(
         OptimizedPlanBody(
-            Optional(optimized_plan_to_wire(plan, List[UdfRef]())),
+            Optional(wire^),
             [],
             [],
             [],
         )
     )
     var header = OptimizedPlan(
-        OPTIMIZED_PLAN_FORMAT_VERSION_1,
+        version,
         Optional(stamp^),
         List[UInt8](),
         List[UInt8](),

@@ -226,6 +226,52 @@ def test_round_digits_filter_over_inner_join_pushes_to_side() raises:
     )
 
 
+def test_row_sample_filter_over_inner_join_pushes_to_the_id_side() raises:
+    """`Filter(row_sample_in_range(.., p_partkey), INNER(line, part))`: the
+    sample's only column is its id child, which is on the part side, so the
+    predicate descends to that side and the JOIN stays on top."""
+    var part = _scan("part.parquet", _part_schema())
+    var line = _scan("lineitem.parquet", _line_schema())
+    var lk = List[String]()
+    lk.append("l_partkey")
+    var rk = List[String]()
+    rk.append("p_partkey")
+    var joined = LogicalPlan.join(line^, part^, lk^, rk^, JOIN_INNER)
+    var pred = Expr.row_sample_in_range(7, 0, 100, True, Expr.col_ref("p_partkey"))
+    var plan = LogicalPlan.filter(pred^, joined^)
+    plan = push_predicates_down(plan^)
+    assert_true(
+        plan.is_join(),
+        "a single-side row_sample_in_range must descend into the side that"
+        " owns its id column, leaving the JOIN at the top",
+    )
+
+
+def test_row_sample_mix_over_both_sides_stays_above_the_join() raises:
+    """`Filter(mix(p_partkey, l_partkey) > 3, INNER(line, part))`: the two
+    children live on different sides, so no side may take the predicate and it
+    stays a Filter above the JOIN. An arm that read only the first child would
+    push it onto the part side, where `l_partkey` does not exist."""
+    var part = _scan("part.parquet", _part_schema())
+    var line = _scan("lineitem.parquet", _line_schema())
+    var lk = List[String]()
+    lk.append("l_partkey")
+    var rk = List[String]()
+    rk.append("p_partkey")
+    var joined = LogicalPlan.join(line^, part^, lk^, rk^, JOIN_INNER)
+    var pred = Expr.binary(
+        BIN_GT,
+        Expr.row_sample_mix(Expr.col_ref("p_partkey"), Expr.col_ref("l_partkey")),
+        Expr.literal(ScalarValue.from_int(3)),
+    )
+    var plan = LogicalPlan.filter(pred^, joined^)
+    plan = push_predicates_down(plan^)
+    assert_true(
+        plan.is_filter(),
+        "a predicate whose mix children span both sides must stay above the join",
+    )
+
+
 def _regexp_filter_child_tag(plan: LogicalPlan) -> Int:
     """The EXPR_REGEXP twin of `_string_filter_child_tag`. Deliberately a second
     function rather than a tag parameter on the first: the two STRING_OP guards

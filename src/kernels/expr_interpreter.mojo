@@ -41,6 +41,7 @@ from std.ffi import external_call
 
 from column_kernels.cast_null import round_half_to_even
 from column_kernels.round_digits import round_digits_f64, round_digits_i64
+from hashing import row_sample_in_range, row_sample_key, row_sample_mix
 from plan_expr.scalar_value import ScalarValue
 from plan_expr.expr import (
     Expr,
@@ -49,7 +50,12 @@ from plan_expr.expr import (
     EXPR_BINARY_OP,
     EXPR_UNARY_OP,
     EXPR_ROUND_DIGITS,
+    EXPR_ROW_SAMPLE,
     RDG_OP_COUNT,
+    RSM_IN_RANGE,
+    RSM_KEY,
+    RSM_MIX,
+    RSM_OP_COUNT,
     EXPR_CAST,
     EXPR_ALIAS,
     BIN_ADD,
@@ -216,6 +222,8 @@ struct RowContext(Copyable, Movable):
 #     dtypes, return result.
 #   - EXPR_UNARY_OP: recurse on child, dispatch on op, return.
 #   - EXPR_ROUND_DIGITS: recurse on child, round an INT or FLOAT by the rule.
+#   - EXPR_ROW_SAMPLE: recurse on the INT64 id (MIX: both), hash it with
+#     `hashing.row_sample`; a non-INT value gives NULL.
 #   - EXPR_CAST: recurse on child, convert via `EvalScalar.as_*`.
 #   - EXPR_ALIAS: recurse through (alias is a name-rebind, not a value op).
 #   - other tags (EXPR_WHEN / EXPR_IN_LIST / EXPR_REGEXP / etc.):
@@ -287,6 +295,35 @@ def interpret_expr(expr: Expr, ctx: RowContext) -> EvalScalar:
                 round_digits_f64(rd_op, rd_child.float_val, rd_digits)
             )
         return EvalScalar.null()
+
+    if expr.tag == EXPR_ROW_SAMPLE:
+        # The same per-row functions the column kernels run. An id that is not
+        # an INT (NULL included), and an op outside `RSM_*`, answer NULL as
+        # the other unsupported inputs do; MIX is NULL when either side is.
+        var rs_op = expr.row_sample_op()
+        if Int(rs_op) >= RSM_OP_COUNT:
+            return EvalScalar.null()
+        var rs_id = interpret_expr(expr.row_sample_child_ref(0), ctx)
+        if rs_id.kind != EVAL_KIND_INT:
+            return EvalScalar.null()
+        if rs_op == RSM_KEY:
+            return EvalScalar.from_int(
+                row_sample_key(expr.row_sample_seed(), rs_id.int_val)
+            )
+        if rs_op == RSM_IN_RANGE:
+            return EvalScalar.from_bool(
+                row_sample_in_range(
+                    expr.row_sample_seed(),
+                    expr.row_sample_lo(),
+                    expr.row_sample_hi(),
+                    expr.row_sample_has_hi(),
+                    rs_id.int_val,
+                )
+            )
+        var rs_b = interpret_expr(expr.row_sample_child_ref(1), ctx)
+        if rs_b.kind != EVAL_KIND_INT:
+            return EvalScalar.null()
+        return EvalScalar.from_int(row_sample_mix(rs_id.int_val, rs_b.int_val))
 
     if expr.tag == EXPR_CAST:
         var child = interpret_expr(expr.cast_child_ref(), ctx)
