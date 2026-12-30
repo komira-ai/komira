@@ -44,6 +44,8 @@ from gcp_firestore.firestore_value import (
     FS_T_STRING,
     FS_T_INTEGER,
 )
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from http_core.transport.scripted import ScriptedConnector
 from gcp_firestore.firestore_scripted import ScriptedFirestore
 from gcp_firestore.firestore_client import (
@@ -57,6 +59,7 @@ from gcp_firestore.firestore_client import (
 comptime _PROJECT: String = "example-project"
 comptime _DATABASE: String = "(default)"
 comptime _BEARER: String = "ya29.test-access-token"
+comptime _RT = BlockingRuntime[NoopSink]
 
 
 def _client(
@@ -108,8 +111,11 @@ def test_create_if_absent_success_builds_exists_false_precondition() raises:
     var t = ScriptedFirestore()
     t.queue_response(200, _commit_ok(String("2026-10-01T00:00:01.5Z")))
     var client = _client(t)
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
 
-    var res = client.create_if_absent(
+    var res = client.create_if_absent[_RT](
+        reactor,
         String("resource_intent"),
         String("env__region__svc"),
         _intent_fields(String("row-abc"), String("PROVISIONING")),
@@ -161,11 +167,14 @@ def test_create_if_absent_conflict_is_typed_already_exists() raises:
         ),
     )
     var client = _client(t)
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
 
     var raised_already_exists = False
     var raised_other = False
     try:
-        var _res = client.create_if_absent(
+        var _res = client.create_if_absent[_RT](
+            reactor,
             String("resource_intent"),
             String("env__region__svc"),
             _intent_fields(String("row-def"), String("PROVISIONING")),
@@ -192,8 +201,11 @@ def test_update_if_unchanged_success_builds_update_time_precondition() raises:
     var t = ScriptedFirestore()
     t.queue_response(200, _commit_ok(String("2026-10-01T00:00:09.0Z")))
     var client = _client(t)
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
 
-    var res = client.update_if_unchanged(
+    var res = client.update_if_unchanged[_RT](
+        reactor,
         String("resource_intent"),
         String("env__region__svc"),
         _intent_fields(String("row-abc"), String("ACTIVE")),
@@ -238,11 +250,14 @@ def test_update_if_unchanged_conflict_is_typed_precondition_failed() raises:
         ),
     )
     var client = _client(t)
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
 
     var raised_precondition = False
     var raised_other = False
     try:
-        var _res = client.update_if_unchanged(
+        var _res = client.update_if_unchanged[_RT](
+            reactor,
             String("resource_intent"),
             String("env__region__svc"),
             _intent_fields(String("row-abc"), String("ACTIVE")),
@@ -293,12 +308,15 @@ def test_update_if_unchanged_invalid_argument_is_not_a_cas_loss() raises:
         ),
     )
     var client = _client(t)
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
 
     var raised_precondition = False
     var raised_loud = False
     var msg = String("")
     try:
-        var _res = client.update_if_unchanged(
+        var _res = client.update_if_unchanged[_RT](
+            reactor,
             String("jobs"),
             String("00000000-0000-7000-8000-000000000001"),
             _intent_fields(String("row-abc"), String("RUNNING")),
@@ -333,10 +351,13 @@ def test_update_if_unchanged_untokened_400_still_reads_as_precondition() raises:
     var t = ScriptedFirestore()
     t.queue_response(400, String("<html>bad request</html>"))
     var client = _client(t)
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
 
     var raised_precondition = False
     try:
-        var _res = client.update_if_unchanged(
+        var _res = client.update_if_unchanged[_RT](
+            reactor,
             String("jobs"),
             String("d"),
             _intent_fields(String("r"), String("A")),
@@ -365,10 +386,13 @@ def test_conflict_classifiers_are_disjoint() raises:
         400, _error_envelope(400, String("FAILED_PRECONDITION"), String("y"))
     )
     var client = _client(t)
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
 
     var create_err = String("")
     try:
-        var _r = client.create_if_absent(
+        var _r = client.create_if_absent[_RT](
+            reactor,
             String("c"), String("d"), _intent_fields(String("r"), String("P"))
         )
     except e:
@@ -378,7 +402,8 @@ def test_conflict_classifiers_are_disjoint() raises:
 
     var update_err = String("")
     try:
-        var _r = client.update_if_unchanged(
+        var _r = client.update_if_unchanged[_RT](
+            reactor,
             String("c"),
             String("d"),
             _intent_fields(String("r"), String("A")),
