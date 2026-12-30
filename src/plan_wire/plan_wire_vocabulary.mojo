@@ -252,19 +252,19 @@ def plan_tag_wire_name(wire: Int32) -> String:
 #     SortData/TopNData, not as an Expr arm
 # ==========================================================================
 
-comptime EXPR_TAG_WIRE_MEMBERS: Int = 31
+comptime EXPR_TAG_WIRE_MEMBERS: Int = 32
 comptime EXPR_TAG_ENGINE_MIN: UInt8 = 0
-comptime EXPR_TAG_ENGINE_MAX: UInt8 = 30
+comptime EXPR_TAG_ENGINE_MAX: UInt8 = 31
 comptime EXPR_TAG_WIRE_MIN: Int32 = 1
-comptime EXPR_TAG_WIRE_MAX: Int32 = 31
+comptime EXPR_TAG_WIRE_MAX: Int32 = 32
 
 
 def expr_tag_is_declared(engine_tag: UInt8) -> Bool:
     """Does the engine declare this ExprTag value?
 
-    Runs: [(0, 30)]. Total, never raising.
+    Runs: [(0, 31)]. Total, never raising.
     """
-    return engine_tag <= 30
+    return engine_tag <= 31
 
 
 def expr_tag_to_wire(engine_tag: UInt8) raises -> Int32:
@@ -4493,7 +4493,7 @@ def plan_wire_space_member_count(space: Int) raises -> Int:
     if space == 0:
         return 19
     if space == 1:
-        return 31
+        return 32
     if space == 2:
         return 39
     if space == 3:
@@ -4566,7 +4566,7 @@ def plan_wire_space_engine_max(space: Int) raises -> UInt8:
     if space == 0:
         return 20
     if space == 1:
-        return 30
+        return 31
     if space == 2:
         return 38
     if space == 3:
