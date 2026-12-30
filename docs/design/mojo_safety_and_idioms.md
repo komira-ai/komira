@@ -32,11 +32,11 @@ Take the first of these that works:
 3. **`ArcPointer[T]`**, shared ownership through an atomic count, like Rust's `Arc<T>`, for a value that two scopes own with no common owner.
 4. **`Pointer[T]` with a concrete origin**, inside a struct or module only, with a `# SAFETY:` comment that says why the access is sound.
 
-`Pointer` is Mojo's one raw pointer type; `MutPointer`, `ImmPointer` and `OpaquePointer` (with `MutOpaquePointer` and `ImmOpaquePointer`) are names for it, and the rules for it apply to each. The pinned compiler still accepts `UnsafePointer` as a deprecated name of `Pointer`; Mojo 1.3 removes that name, and the tree does not write it.
+`Pointer` is Mojo's one raw pointer type; `MutPointer`, `ImmPointer` and `OpaquePointer` (with `MutOpaquePointer` and `ImmOpaquePointer`) are names for it, and the rules for it apply to each. `UnsafePointer` was its name before Mojo 1.3; the pinned compiler, Mojo 1.3.0, removed that name, and the tree does not write it.
 
 ### Which pointer spellings does the code use?
 
-The ones Mojo 1.3 keeps. Every operation that the compiler cannot check is a method or function whose name starts with `unsafe_`, so a reader finds each one by that prefix. The pinned compiler accepts both columns and warns on the left one; Mojo 1.3 removes the left column.
+The ones Mojo 1.3 keeps. Every operation that the compiler cannot check is a method or function whose name starts with `unsafe_`, so a reader finds each one by that prefix. The pinned compiler, Mojo 1.3.0, removed the left column, so it refuses those spellings.
 
 | Not written | Written |
 |---|---|
@@ -48,7 +48,7 @@ The ones Mojo 1.3 keeps. Every operation that the compiler cannot check is a met
 | `memmove(...)` | `unsafe_memmove(...)` |
 | `alloc[T](n)` | `unsafe_alloc[T](n)`, imported from `std.memory.alloc`, released with `unsafe_free()` |
 
-Two spellings stay as they are on the pinned compiler: `p + n` and `p[i]` are deprecated in favour of `p.unsafe_offset(n)` and `p[unsafe_offset=i]` but Mojo 1.3 keeps them, and an owned allocation, `alloc(Layout[T](length=n))`, waits for the 1.3 pin because the pinned compiler's `Layout` takes `count=` and 1.3's takes `length=`.
+Two spellings stay: `p + n` and `p[i]` are deprecated in favour of `p.unsafe_offset(n)` and `p[unsafe_offset=i]`, and the pinned compiler warns on them but keeps them. The tree allocates with `unsafe_alloc[T](n)`; Mojo 1.3's owned allocation, `alloc(Layout[T](length=n))`, takes `length=` where 1.1's `Layout` took `count=`.
 
 ### How do the collection types keep pointers private?
 
@@ -134,7 +134,7 @@ The build checks every rule of the list but the last: `//:pointer_lint` (the `po
 
 The sites that were in the tree when the lint landed are the rows of `tests/pointer_lint_holds.tsv`, one per rule and file with an exact count and a reason. One more site than a row holds fails the build naming it; one fewer fails too, asking for the row to be lowered or deleted, so the ledger only shrinks. Comments, docstrings and string literals are not read, and a statement over several lines is read as one.
 
-The spelling rules of the 1.0 table are different: the compiler refuses the old spelling, so every build checks them. The pointer spellings are not checked yet: the pinned compiler only warns on the old ones, and the move to Mojo 1.3 makes each of them a compile error.
+The spelling rules of the 1.0 table and the pointer spellings need no lint: the pinned compiler refuses each old spelling, so every build checks them.
 
 ## Where is the code?
 
