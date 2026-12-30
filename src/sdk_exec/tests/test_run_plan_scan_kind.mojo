@@ -32,6 +32,8 @@ from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
 from arrow.record_batch import RecordBatch
 from arrow.schema import Field, Schema
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
 from containers.slab import Slab
 from plan_ir.logical_plan import LogicalPlan
 from scan_source.pushdown_gate import PushdownGate
@@ -128,7 +130,9 @@ struct _Stub(ScanMorselResolver, Movable, Deinitable):
         self._tally[].builds += 1
         return _binding(_KIND, params, _schema_ab())
 
-    def open_scan(self, req: ScanRequest) raises -> ScanOpened:
+    def open_scan(
+        self, req: ScanRequest, mut reactor: Reactor[NoopSink]
+    ) raises -> ScanOpened:
         self._tally[].opens += 1
         self._tally[].last_limit = req.limit
         var batches = Slab[RecordBatch]()

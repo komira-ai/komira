@@ -8,8 +8,11 @@
 # table as the mode says and starts `COPY ... FROM STDIN (FORMAT binary)`;
 # every `append` encodes its rows as binary COPY tuples (postgres_write_types)
 # and sends them; `commit` ends the COPY and sends `COMMIT`. The rows are in
-# the table only after `commit` returns. The writer owns its runtime and its
-# connection; nothing in its public surface is a pointer.
+# the table only after `commit` returns. The writer owns its connection and
+# the reactor its caller moved into `begin`, a reactor of the runtime `RT` the
+# caller drives, on which it drives every statement; it starts no runtime
+# (docs/design/work_stealing_runtime.md, "A library never picks or starts a
+# runtime"). Nothing in its public surface is a pointer.
 #
 # ORDER OF `begin`:
 #   1. no network yet: a frame with no column, a schema or table name that is
@@ -54,9 +57,8 @@
 
 from arrow.record_batch import RecordBatch
 from arrow.schema import Schema
-from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
-from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from db_postgres.wire.connection import PgConnection
 from db_postgres.wire.pg_config import PgSite, PgTlsMode
 from db_postgres.wire.pg_copy_in import (
@@ -111,9 +113,6 @@ from db_source_postgres.postgres_write_types import (
     pg_oid_text,
     pg_write_column,
 )
-
-comptime _RT = BlockingRuntime[NoopSink]
-comptime _RX = Reactor[NoopSink]
 
 comptime _STORAGE_MALFORMED = "STORAGE_MALFORMED"
 comptime _MAX_NAME_BYTES = 63
@@ -403,22 +402,24 @@ def _plan_columns(
     return columns^
 
 
-def _connect(
-    login: PgLogin, mut reactor: _RX, target: PostgresWriteTarget
+def _connect[
+    RT: Runtime
+](
+    login: PgLogin, mut reactor: Reactor[RT.Sink], target: PostgresWriteTarget
 ) raises -> PgConnection:
     """Connect and log in with `login`, as a scan's connection does: the
     password is revealed into a String that lives only for the startup call,
     and a failure is raised without the server's text."""
     var site = target.site()
     try:
-        var stream = pg_reactor_connect[_RT](
+        var stream = pg_reactor_connect[RT](
             reactor, target.host, target.port, site
         )
         var conn = PgConnection(stream^, site.copy())
         var password = String(
             StringSlice(unsafe_from_utf8=login.password.revealed_bytes())
         )
-        conn.startup_and_auth[_RT](
+        conn.startup_and_auth[RT](
             reactor, login.user, password, target.database
         )
         return conn^
@@ -442,8 +443,10 @@ struct _TableColumn(Copyable, Movable):
         self.required = required
 
 
-struct PostgresTableWriter[L: PgLoginSource](Movable):
-    """Writes record batches into one Postgres table in one transaction.
+struct PostgresTableWriter[L: PgLoginSource, RT: Runtime](Movable):
+    """Writes record batches into one Postgres table in one transaction, on
+    the reactor of `RT`, the runtime its caller drives, which the caller
+    moves into `begin`.
 
     `begin` checks everything that needs no row, connects, opens the
     transaction, makes or empties the table and starts the COPY; `append`
@@ -452,9 +455,9 @@ struct PostgresTableWriter[L: PgLoginSource](Movable):
     it is destroyed.
     """
 
-    # The connection is declared, and so destroyed, before its runtime.
+    # The connection is declared, and so destroyed, before its reactor.
     var _conn: PgConnection
-    var _rt: _RT
+    var _reactor: Reactor[Self.RT.Sink]
     var _target: PostgresWriteTarget
     var _columns: List[PgWriteColumn]
     var _rows: Int
@@ -464,13 +467,14 @@ struct PostgresTableWriter[L: PgLoginSource](Movable):
     def __init__(
         out self,
         var conn: PgConnection,
-        var rt: _RT,
+        var reactor: Reactor[Self.RT.Sink],
         var target: PostgresWriteTarget,
         var columns: List[PgWriteColumn],
     ):
-        """A writer over a connected `conn` that has sent nothing."""
+        """A writer over a connected `conn`, driven on `reactor`, that has
+        sent nothing."""
         self._conn = conn^
-        self._rt = rt^
+        self._reactor = reactor^
         self._target = target^
         self._columns = columns^
         self._rows = 0
@@ -483,9 +487,11 @@ struct PostgresTableWriter[L: PgLoginSource](Movable):
         target: PostgresWriteTarget,
         mode: Int,
         schema: Schema,
+        var reactor: Reactor[Self.RT.Sink],
     ) raises -> Self:
         """Check the write, connect, open the transaction, prepare the table
-        and start the COPY.
+        and start the COPY, on `reactor`, the caller's, which the writer then
+        owns.
 
         `mode` is one of plan_wire's `DATABASE_WRITE_*` constants and `schema`
         the columns of the batches `append` will be given.
@@ -514,10 +520,8 @@ struct PostgresTableWriter[L: PgLoginSource](Movable):
             )
         var columns = _plan_columns(target, schema)
         var login = logins.login(target.credential, target.location())
-        var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
-        ref reactor = rt.reactor()
-        var conn = _connect(login, reactor, target)
-        var w = Self(conn^, rt^, target.copy(), columns^)
+        var conn = _connect[Self.RT](login, reactor, target)
+        var w = Self(conn^, reactor^, target.copy(), columns^)
         try:
             w._start(mode)
         except e:
@@ -575,8 +579,8 @@ struct PostgresTableWriter[L: PgLoginSource](Movable):
                 + refusal.value().reason,
             )
         try:
-            ref reactor = self._rt.reactor()
-            pg_copy_in_send[_RT](self._conn, reactor, rows)
+            ref reactor = self._reactor
+            pg_copy_in_send[Self.RT](self._conn, reactor, rows)
         except e:
             self._abandon()
             raise _write_refusal(String(e), self._target)
@@ -601,8 +605,8 @@ struct PostgresTableWriter[L: PgLoginSource](Movable):
             )
         self._copying = False
         try:
-            ref reactor = self._rt.reactor()
-            _ = pg_copy_in_finish[_RT](self._conn, reactor)
+            ref reactor = self._reactor
+            _ = pg_copy_in_finish[Self.RT](self._conn, reactor)
         except e:
             self._abandon()
             raise _write_refusal(String(e), self._target)
@@ -614,11 +618,11 @@ struct PostgresTableWriter[L: PgLoginSource](Movable):
         var tag = String("")
         var lost = False
         try:
-            ref reactor = self._rt.reactor()
-            self._conn.send_simple_query[_RT](reactor, String("COMMIT"))
+            ref reactor = self._reactor
+            self._conn.send_simple_query[Self.RT](reactor, String("COMMIT"))
             var done = False
             while not done:
-                var msg = self._conn.read_message[_RT](reactor)
+                var msg = self._conn.read_message[Self.RT](reactor)
                 if msg.msg_type == MSG_CMD_COMPLETE:
                     tag = command_tag(msg)
                 elif msg.msg_type == MSG_ERROR:
@@ -641,8 +645,8 @@ struct PostgresTableWriter[L: PgLoginSource](Movable):
     def _exec(mut self, sql: String) raises:
         """Run one statement; a failure is the named refusal."""
         try:
-            ref reactor = self._rt.reactor()
-            _ = self._conn.execute[_RT](reactor, sql)
+            ref reactor = self._reactor
+            _ = self._conn.execute[Self.RT](reactor, sql)
         except e:
             raise _write_refusal(String(e), self._target)
 
@@ -677,8 +681,8 @@ struct PostgresTableWriter[L: PgLoginSource](Movable):
         for c in range(len(self._columns)):
             names.append(self._columns[c].name)
         try:
-            ref reactor = self._rt.reactor()
-            pg_copy_in_start[_RT](
+            ref reactor = self._reactor
+            pg_copy_in_start[Self.RT](
                 self._conn,
                 reactor,
                 pg_copy_in_sql(target.schema, target.table, names),
@@ -692,8 +696,8 @@ struct PostgresTableWriter[L: PgLoginSource](Movable):
         no such table."""
         var out = List[_TableColumn]()
         try:
-            ref reactor = self._rt.reactor()
-            var rows = self._conn.query[_RT](
+            ref reactor = self._reactor
+            var rows = self._conn.query[Self.RT](
                 reactor,
                 pg_table_columns_sql(
                     self._target.schema, self._target.table
@@ -785,8 +789,8 @@ struct PostgresTableWriter[L: PgLoginSource](Movable):
         if self._copying:
             self._copying = False
             try:
-                ref reactor = self._rt.reactor()
-                pg_copy_in_abort[_RT](
+                ref reactor = self._reactor
+                pg_copy_in_abort[Self.RT](
                     self._conn, reactor, String("the write was abandoned")
                 )
             except:
@@ -794,8 +798,8 @@ struct PostgresTableWriter[L: PgLoginSource](Movable):
         if self._open:
             self._open = False
             try:
-                ref reactor = self._rt.reactor()
-                _ = self._conn.execute[_RT](reactor, String("ROLLBACK"))
+                ref reactor = self._reactor
+                _ = self._conn.execute[Self.RT](reactor, String("ROLLBACK"))
             except:
                 pass
         self._conn.close()

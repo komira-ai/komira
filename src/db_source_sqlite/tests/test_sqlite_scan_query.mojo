@@ -5,12 +5,14 @@
 # statement with the wrong number of values, with two statements, and of a
 # bad path. Database files are built in this run's scratch directory.
 
+from std.sys.info import CompilationTarget
 from std.tempfile import mkdtemp
 from std.testing import TestSuite, assert_equal, assert_true
 
 from arrow.arrow_types import ArrowType
 from arrow.schema import Schema
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue
 from db_source import db_arg_key
@@ -20,6 +22,14 @@ from morsel.scan_morsel_resolver import ErasedScanMorselResolver, ScanRequest
 from scan_source.scan_params import ParamValue, ScanParams
 
 comptime RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    """A reactor for the calling thread: epoll on Linux, kqueue on macOS."""
+    comptime backend = (
+        BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    )
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
 
 
 def _exec_all(path: String, stmts: List[String]) raises:
@@ -79,8 +89,9 @@ def _one(v: ParamValue) -> List[ParamValue]:
 
 def _ids(r: ErasedScanMorselResolver, params: ScanParams) raises -> String:
     """The `id` column of the query's rows, comma-separated."""
+    var reactor = _reactor()
     var b = r.build_binding(params)
-    var opened = r.open_scan(ScanRequest(b^))
+    var opened = r.open_scan(ScanRequest(b^), reactor)
     var out = String()
     for k in range(opened.num_batches()):
         ref batch = opened.batches[][k]
@@ -237,22 +248,24 @@ def test_the_binding_a_build_returns_is_the_one_the_builder_makes() raises:
 
 
 def test_the_query_kind_reads_every_column_whatever_the_projection() raises:
+    var reactor = _reactor()
     var path = _shop()
     var r = sqlite_query_resolver(0)
     var b = r.build_binding(_params(path, "SELECT id, cents FROM orders"))
     var proj: List[String] = ["cents"]
-    var opened = r.open_scan(ScanRequest(b^, Optional(proj^)))
+    var opened = r.open_scan(ScanRequest(b^, Optional(proj^)), reactor)
     assert_equal(opened.num_rows(), 4)
     assert_equal(opened.batches[][0].num_columns(), 2)
 
 
 def test_the_row_limit_stops_a_query() raises:
+    var reactor = _reactor()
     var path = _shop()
     var r = sqlite_query_resolver(0)
     var b = r.build_binding(_params(path, "SELECT id FROM orders ORDER BY id"))
-    var opened = r.open_scan(ScanRequest(b.copy(), None, None, Int64(3)))
+    var opened = r.open_scan(ScanRequest(b.copy(), None, None, Int64(3)), reactor)
     assert_equal(opened.num_rows(), 3)
-    var none = r.open_scan(ScanRequest(b.copy(), None, None, Int64(0)))
+    var none = r.open_scan(ScanRequest(b.copy(), None, None, Int64(0)), reactor)
     assert_equal(none.num_rows(), 0)
 
 

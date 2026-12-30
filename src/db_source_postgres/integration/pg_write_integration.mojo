@@ -33,6 +33,7 @@
 
 from std.io import FileHandle
 from std.sys import argv, exit
+from std.sys.info import CompilationTarget
 
 from arrow.arrow_types import ArrowType
 from arrow.bitmap import Bitmap
@@ -48,6 +49,7 @@ from arrow.schema import Field, SchemaBuilder
 from arrow.string_array import StringArray
 from arrow.string_builder import ArrowStringBuilder
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from byte_buffer.heap_region import HeapRegion
 from db_postgres.wire.connection import PgConnection
@@ -71,6 +73,15 @@ from scan_source.scan_params import ScanParams
 from secret_store import SecretValue
 
 comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    """A reactor for the calling thread: epoll on Linux, kqueue on macOS."""
+    comptime backend = (
+        BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    )
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
+
 
 # The name the login source answers to. The plan of a real write carries only
 # this name; the user and password are held by the program.
@@ -203,9 +214,13 @@ def _read(cfg: _Config, sql: String) raises -> List[List[String]]:
     params.put_str("database", cfg.database.copy())
     params.put_str("tls", "require" if cfg.require else "verify-full")
     params.put_str("query", sql.copy())
-    var resolver = PostgresScanResolver[_Logins](True, cfg.logins())
-    var binding = resolver.learn_binding(params, String(_CREDENTIAL))
-    var opened = resolver.open_scan(ScanRequest(binding^))
+    var resolver = PostgresScanResolver[_Logins, _RT](True, cfg.logins())
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var binding = resolver.learn_binding(
+        params, String(_CREDENTIAL), reactor
+    )
+    var opened = resolver.open_scan(ScanRequest(binding^), reactor)
     var rows = List[List[String]]()
     for b in range(opened.num_batches()):
         ref batch = opened.batches[][b]
@@ -223,8 +238,12 @@ def _write(
     cfg: _Config, table: String, mode: Int, batch: RecordBatch
 ) raises -> Int:
     """Write `batch` to `table` in `mode`: the rows the commit reports."""
-    var writer = PostgresTableWriter[_Logins].begin(
-        cfg.logins(), cfg.target(table), mode, batch.schema.copy()
+    var writer = PostgresTableWriter[_Logins, _RT].begin(
+        cfg.logins(),
+        cfg.target(table),
+        mode,
+        batch.schema.copy(),
+        _reactor(),
     )
     writer.append(batch)
     return writer.commit()

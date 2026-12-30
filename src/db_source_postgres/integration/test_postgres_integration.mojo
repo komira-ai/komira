@@ -127,17 +127,21 @@ def _read(
     server: PgServer, query: Bool, params: ScanParams, password: String = ""
 ) raises -> ScanOpened:
     var pw = password if len(password.as_bytes()) > 0 else server.password
-    var resolver = PostgresScanResolver[RunLogins](query, RunLogins(pw^))
-    var b = resolver.learn_binding(params, String(_CRED))
+    var resolver = PostgresScanResolver[RunLogins, BRT](query, RunLogins(pw^))
+    var rt = BRT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var b = resolver.learn_binding(params, String(_CRED), reactor)
     var req = ScanRequest(b^, None, None, Int64(-1))
-    return resolver.open_scan(req)
+    return resolver.open_scan(req, reactor)
 
 
 def _learn(server: PgServer, query: Bool, params: ScanParams) raises -> Schema:
-    var resolver = PostgresScanResolver[RunLogins](
+    var resolver = PostgresScanResolver[RunLogins, BRT](
         query, RunLogins(server.password.copy())
     )
-    return resolver.learn_binding(params, String(_CRED)).schema.copy()
+    var rt = BRT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    return resolver.learn_binding(params, String(_CRED), reactor).schema.copy()
 
 
 def _refusal(
