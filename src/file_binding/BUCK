@@ -1,0 +1,80 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# What binding a local file needs, with no SQL front end behind it: the
+# options a file is read with (read_options), the files a CSV or JSON name or
+# pattern reads and their merged schema (matched_files), the schemas and lazy
+# sources of CSV, JSON and ORC files (file_sources), the refusal of a URL
+# where a local path is read (url_path), and the footer reads a Parquet
+# binding asks of its caller (parquet_footer_reader). The SQL binder (sql) and
+# the library's source calls (so) both bind files through it, so the library
+# binds a file without the SQL front end.
+#
+# NO SQL FRONT END IN THE CLOSURE. `closure_excludes` is checked at analysis
+# against the whole closure of `deps`, direct and transitive, by exact import
+# name (the check lowering_rules holds; tests//negative/closure_excludes
+# holds a refused package and //tools/build/selftest:analysis_refusals_mojo
+# requires the refusal).
+#
+# The welded tests are hermetic (files under TEST_TMPDIR only); each file's
+# header says what each of its tests holds.
+#
+# deps is the full transitive closure of what the sources import.
+# A new entry of `test_srcs` goes on its own line in sorted position.
+mojo_library(
+    name = "file_binding",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    deps = [
+        "//src/arrow:arrow",
+        "//src/arrow_ipc:arrow_ipc",
+        "//src/async_api:async_api",
+        "//src/async_rt:async_rt",
+        "//src/atomic_alias:atomic_alias",
+        "//src/byte_buffer:byte_buffer",
+        "//src/clock:clock",
+        "//src/column_kernels:column_kernels",
+        "//src/compression:compression",
+        "//src/containers:containers",
+        "//src/counters:counters",
+        "//src/csv:csv",
+        "//src/dynamic_filter:dynamic_filter",
+        "//src/fs:fs",
+        "//src/hashing:hashing",
+        "//src/host_probe:host_probe",
+        "//src/join_assembly:join_assembly",
+        "//src/json_index:json_index",
+        "//src/jsonl:jsonl",
+        "//src/libc:libc",
+        "//src/log:log",
+        "//src/lz4:lz4",
+        "//src/metrics:metrics",
+        "//src/name_registry:name_registry",
+        "//src/orc:orc",
+        "//src/parquet_api:parquet_api",
+        "//src/parquet_codec:parquet_codec",
+        "//src/plan_expr:plan_expr",
+        "//src/plan_ir:plan_ir",
+        "//src/plan_stats:plan_stats",
+        "//src/protobuf:protobuf",
+        "//src/retry:retry",
+        "//src/row_format:row_format",
+        "//src/scalar_arithmetic:scalar_arithmetic",
+        "//src/scan_source:scan_source",
+        "//src/simd_ops:simd_ops",
+        "//src/spsc_ring:spsc_ring",
+        "//src/sync:sync",
+        "//src/trace:trace",
+        "//src/udf:udf",
+        "//src/zlib:zlib",
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    closure_excludes = ["sql"],
+    test_srcs = [
+        "tests/test_file_sources.mojo",
+        "tests/test_matched_files.mojo",
+        "tests/test_orc_file.mojo",
+        "tests/test_parquet_footer_reader.mojo",
+        "tests/test_read_options.mojo",
+        "tests/test_url_path.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)

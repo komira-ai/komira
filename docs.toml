@@ -128,6 +128,7 @@ name = "Plans, SQL and the SDK"
 pages = [
     "src/bench_corpus/README.md",
     "src/decimal_literal/README.md",
+    "src/file_binding/README.md",
     "src/komira/README.md",
     "src/komira_error/README.md",
     "src/lowering/README.md",
@@ -142,6 +143,7 @@ pages = [
     "src/sdk/README.md",
     "src/sdk_exec/README.md",
     "src/sql/README.md",
+    "src/sql_parquet_catalog/README.md",
     "src/sql_shell/README.md",
     "src/sql_shell/bench_plans/README.md",
     "src/sql_shell/bench_q6_phases/README.md",
