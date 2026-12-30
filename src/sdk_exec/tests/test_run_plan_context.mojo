@@ -70,10 +70,7 @@ from arrow.schema import (
     SchemaBuilder,
 )
 from bench_corpus.catalog import find_query
-from parquet_footers.parquet_footers import (
-    ParquetFooters,
-    register_parquet_table,
-)
+from parquet_footers.parquet_footers import ParquetFooters
 from parquet_writer.record_batch_writer import (
     write_record_batch_to_parquet_bytes,
 )
@@ -103,6 +100,7 @@ from sdk_exec.engine_plan import (
 )
 from sql.sql_catalog import SqlCatalog
 from sql.sql_frontend import plan_from_sql
+from sql_parquet_catalog.catalog_tables import register_parquet_table
 
 comptime GROUPS = 60_000
 comptime ROWS = 2 * GROUPS

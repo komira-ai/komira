@@ -54,6 +54,7 @@
 # =============================================================================
 
 from std.os import makedirs
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
@@ -67,6 +68,9 @@ from arrow.schema import (
     SchemaBuilder,
 )
 from arrow.string_array import StringArray
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.runtime import PerCoreAsyncRuntime
 from aws_core import AwsCredential, FixedClock, StaticCredsSource
 from azure_blob import AzureClientSpec, AzureConfig, AzureCredential, AzureScanFs
 from azure_core import AzureSharedKey
@@ -79,10 +83,7 @@ from objectstore_gcs import (
     ObjectMetaRaw,
 )
 from objectstore_s3 import S3Config, S3ScanFs
-from parquet_footers.parquet_footers import (
-    ParquetFooters,
-    register_parquet_table,
-)
+from parquet_footers.parquet_footers import ParquetFooters
 from parquet_writer.record_batch_writer import (
     write_record_batch_to_parquet_bytes,
 )
@@ -102,6 +103,7 @@ from sdk_exec.engine_plan import (
 from source_url.source_url import source_scheme_for_url
 from sql.sql_catalog import SqlCatalog
 from sql.sql_frontend import plan_from_sql
+from sql_parquet_catalog.catalog_tables import register_parquet_table
 
 from komira_test_fake_azure import FakeAzureConnector
 from komira_test_fake_s3 import FakeS3Connector
@@ -288,12 +290,24 @@ def _mk_azure_refusing_a() raises -> FakeAzureConnector:
     return _seeded(FakeAzureConnector(trap="t/a.parquet"))
 
 
-def _azure(mk: def () raises thin -> FakeAzureConnector) raises -> AzureScanFs[FakeAzureConnector]:
-    return AzureScanFs[FakeAzureConnector](
-        AzureClientSpec[FakeAzureConnector](
+comptime RT = PerCoreAsyncRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+
+
+def _azure(
+    mk: def () raises thin -> FakeAzureConnector,
+) raises -> AzureScanFs[RT, FakeAzureConnector]:
+    return AzureScanFs[RT, FakeAzureConnector](
+        AzureClientSpec[RT, FakeAzureConnector](
             AzureConfig.azurite(String(_ACCOUNT)),
             AzureCredential.shared_key(AzureSharedKey(String(_ACCOUNT), String(_FAKE_KEY))),
             mk,
+            _reactor,
         )
     )
 

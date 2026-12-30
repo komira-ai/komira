@@ -50,10 +50,7 @@ from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
 from arrow.record_batch import RecordBatch
 from arrow.schema import Field, RecordBatchBuilder, Schema, SchemaBuilder
-from parquet_footers.parquet_footers import (
-    ParquetFooters,
-    register_parquet_table,
-)
+from parquet_footers.parquet_footers import ParquetFooters
 from parquet_writer.record_batch_writer import (
     write_record_batch_to_parquet_bytes,
 )
@@ -68,6 +65,7 @@ from sdk_exec.engine_plan_sink import run_plan_into_sink
 from sdk_exec.run_control import RunControl
 from sql.sql_catalog import SqlCatalog
 from sql.sql_frontend import plan_from_sql
+from sql_parquet_catalog.catalog_tables import register_parquet_table
 
 comptime _CANCELLED = (
     "pipeline_exec: the query was cancelled: the caller cancelled the run"

@@ -6,9 +6,10 @@
 # statement nested without bound would exhaust that thread's stack. The parser
 # counts each nested construct as one level and refuses the level past
 # `MAX_SQL_NESTING`. One level is one parenthesised expression, one function
-# call or CASE, one prefix `NOT`, `+`, `-` or `@`, one `IN ( ... )` list, and
-# one subquery or derived table. Chains a loop builds (`a + b + c`, `a AND b`,
-# an IN list's items, a UNION chain) are not levels.
+# call or CASE, one list subscript `[ ... ]`, one prefix `NOT`, `+`, `-` or
+# `@`, one `IN ( ... )` list, and one subquery or derived table. Chains a loop
+# builds (`a + b + c`, `a AND b`, an IN list's items, a UNION chain) are not
+# levels.
 #
 # Why 100 and not DuckDB's 1000: one level takes about 25 KB of the parser's
 # stack for a parenthesised expression and about 35 KB for a subquery, so 1000

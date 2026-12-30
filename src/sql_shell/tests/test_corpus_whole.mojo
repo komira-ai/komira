@@ -45,8 +45,11 @@
 # (komira_plan_harness's libm_rule: that host's libm is not glibc). Nothing
 # else is alike: -0.0 and 0.0, inf and -inf, digits further apart and the sign
 # of anything but a NaN all still differ. There, a case differences.tsv lists
-# whose answer is alike DuckDB's only under that rule holds too: its line is
-# the reference host's, which that host still holds exactly.
+# whose answer is alike DuckDB's only under that rule holds too, and so does
+# one whose listed row line is alike under that rule when the path's line is
+# the listed line without that row part (komira_corpus_answer's
+# listed_difference_holds): the listed line is the reference host's, which
+# that host still holds exactly.
 #
 # The known gaps (`corpus_gaps.tsv`, beside this file) are the cases the shell
 # does not yet answer as run_sql does, each with the shell's refusal word for
@@ -83,6 +86,7 @@ from komira_corpus_answer import (
     answer_text,
     answer_text_of_batches,
     is_reference_host,
+    listed_difference_holds,
 )
 from komira_plan_harness import CanonPolicy, render_batch, render_table
 from runtime_paths import data_path, read_data
@@ -277,10 +281,11 @@ def _hold_lists(
     outcome: _Outcome,
     refusals: Dict[String, String],
     differences: Dict[String, String],
+    rule: AnswerRule,
     mut tally: _Tally,
 ) raises:
     """`outcome`'s line against the lines the corpus's lists hold for `name`:
-    exactly its line, in its file, and no other."""
+    exactly its line, in its file, and no other, under the host's `rule`."""
     var listed = List[String]()
     var held = False
     var r = refusals.get(name)
@@ -291,8 +296,12 @@ def _hold_lists(
     if d:
         listed.append(String(_DIFFERENCES) + " lists " + d.value())
         # Off the reference host a listed case whose answer is alike DuckDB's
-        # only under the host's rule holds: its line is the reference host's.
-        held = (outcome.file == _DIFFERENCES and outcome.line == d.value()) or outcome.folded
+        # only under the host's rule holds, and so does one whose listed row
+        # line the rule makes alike: the listed line is the reference host's.
+        held = outcome.folded or (
+            (outcome.file == _DIFFERENCES or outcome.file == "")
+            and listed_difference_holds(outcome.line, d.value(), rule)
+        )
     if len(listed) > 1:
         held = False
     elif len(listed) == 0:
@@ -336,7 +345,7 @@ def _run_corpus(
         var old = _old(ctx, query, ordered, want, rule)
         var new = _new(shell, query, ordered, want, rule)
         var alike = new.text == old.text and new.refused == old.refused
-        _hold_lists(name, "run_sql", old, refusals, differences, tally)
+        _hold_lists(name, "run_sql", old, refusals, differences, rule, tally)
         var gap = gaps.get(name)
         if gap:
             tally.gaps += 1
@@ -356,7 +365,7 @@ def _run_corpus(
                 + "\n  run_sql's canonical text:\n" + old.text
                 + "\n  the shell's canonical text:\n" + new.text
             )
-        _hold_lists(name, "the shell", new, refusals, differences, tally)
+        _hold_lists(name, "the shell", new, refusals, differences, rule, tally)
         if new.refused:
             tally.refused += 1
         elif new.file == "":

@@ -81,10 +81,7 @@ from arrow.write_target import (
 from containers.slab import Slab
 from fs.atomic_write import STORAGE_IO
 from iceberg_catalog import StorageBasedCatalog
-from parquet_footers.parquet_footers import (
-    ParquetFooters,
-    register_parquet_table,
-)
+from parquet_footers.parquet_footers import ParquetFooters
 from parquet_writer.record_batch_writer import (
     write_record_batch_to_parquet_bytes,
 )
@@ -112,6 +109,7 @@ from sdk_exec.engine_plan import (
 from sdk_exec.engine_write import COPY_TYPE_UNSUPPORTED
 from sql.sql_catalog import SqlCatalog
 from sql.sql_frontend import plan_from_sql
+from sql_parquet_catalog.catalog_tables import register_parquet_table
 
 # KOMIRA_FS_INJECT_* in src/fs/_fs_shim.c.
 comptime _INJECT_NONE: Int32 = 0

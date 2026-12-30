@@ -62,10 +62,7 @@ from arrow.string_array import StringArray
 from byte_buffer.heap_region import HeapRegion
 from byte_buffer.shared_aligned_buffer import SharedAlignedBuffer
 from komira_test_arrow_c_consumer.c_consumer import read_in_c
-from parquet_footers.parquet_footers import (
-    ParquetFooters,
-    register_parquet_table,
-)
+from parquet_footers.parquet_footers import ParquetFooters
 from parquet_writer.record_batch_writer import (
     write_record_batch_to_parquet_bytes,
 )
@@ -77,6 +74,7 @@ from sdk_exec.engine_options import EngineOptions
 from sdk_exec.engine_plan import STEP_BIND, SqlOutcome, run_plan
 from sql.sql_catalog import SqlCatalog
 from sql.sql_frontend import plan_from_sql
+from sql_parquet_catalog.catalog_tables import register_parquet_table
 
 
 def _table() raises -> RecordBatch:

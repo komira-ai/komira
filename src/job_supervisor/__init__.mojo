@@ -17,8 +17,9 @@ WHAT THE EMBEDDING BINARY SUPPLIES:
     `ConditionalWriteStore`. `s3_store` builds S3 / S3-compatible ones from
     flags (`S3StoreFlags`, `run_job_supervisor_on_s3`).
 
-THE ENTRYPOINT: `run_entrypoint` (entrypoint.mojo) is the whole of the
-`job_supervisor_main` binary: exactly the flags its header lists, a bearer
+THE ENTRYPOINT: `run_entrypoint[RT]` (entrypoint.mojo) is the whole of the
+`job_supervisor_main` binary, on the runtime `RT` the binary picks (the
+blocking one): exactly the flags its header lists, a bearer
 credential from a file re-read per beat or from an environment variable read
 once and removed (`BearerHeartbeatAuth`), a maximum runtime, and the logs
 under a `gs://` prefix (objectstore_gcs).

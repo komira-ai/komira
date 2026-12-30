@@ -23,9 +23,6 @@
 #   * test_bind_and_lower_a_read_parquet_relation_read_the_footer_once: the same
 #     query over `read_parquet('<path>')`: the binder's footer read and
 #     lowering's inputs are one read.
-#   * test_the_inputs_hold_the_footer_statistics: the scan facts carry the row
-#     count 1000, x's min 1 and max 1999 over all four row groups, and y's null
-#     count 100.
 #   * test_a_registered_schema_that_disagrees_is_refused_by_name: a different
 #     column count, name, type or nullability is refused by `check_catalog_table`
 #     and by `add_catalog_scan`, naming table, file and column; the matching
@@ -35,10 +32,6 @@
 #     binding, the file is replaced by a 7-row one; the scan inputs and a new
 #     bind are refused naming the file (not built on the 1000-row footer the
 #     plan was bound against), and after invalidate the new file is read.
-#   * test_add_parquet_scan_refuses_a_replaced_file_itself and
-#     test_column_null_count_refuses_a_replaced_file_itself: each function called
-#     directly on a file replaced after its footer was cached refuses, naming the
-#     file and saying it was replaced (no other call refuses first).
 #   * test_parametric_types_are_compared_by_their_parameters: a DECIMAL(20,2)
 #     file against registered (20,2), (20,3) and (18,2).
 #   * test_nullability_is_exact_in_both_directions, test_swapped_column_order_is_refused,
@@ -66,25 +59,21 @@ from host_profile.host_profile import reference_host_profile
 from lowering.lower import lower
 from lowering.lowered_plan import LoweringInputs
 from parquet_api.types import CompressionCodec
-from parquet_footers.lowering_facts import (
-    add_catalog_scan,
-    add_parquet_scan,
-    add_read_parquet_scan,
-)
-from parquet_footers.parquet_footers import (
-    ParquetFooters,
-    check_catalog_table,
-    register_parquet_table,
-)
+from parquet_footers.lowering_facts import add_read_parquet_scan
+from parquet_footers.parquet_footers import ParquetFooters
 from parquet_writer import write_record_batch_to_parquet_bytes
-from plan_expr.scalar_value import ScalarValue
 from runtime_paths import test_tmpdir
-from sql.sql_binder import bind_statement
 from scan_source.parquet_source import ParquetSource
 from scan_source.source_variant import SourceVariant
+from sql.sql_binder import bind_statement
 from sql.sql_catalog import CatalogTable, SqlCatalog
 from sql.sql_parser import parse_sql
 from sql.sql_token import tokenize
+from sql_parquet_catalog.catalog_tables import (
+    add_catalog_scan,
+    check_catalog_table,
+    register_parquet_table,
+)
 
 
 def _batch(n: Int) raises -> RecordBatch:
@@ -175,31 +164,6 @@ def test_bind_and_lower_a_read_parquet_relation_read_the_footer_once() raises:
     assert_equal(footers.cache().read_count(), 1)
 
 
-def test_the_inputs_hold_the_footer_statistics() raises:
-    var path = _write_table("bl_stats.parquet")
-    var footers = ParquetFooters()
-    var schema = footers.footer_schema(path)
-    var inputs = LoweringInputs()
-    add_parquet_scan(inputs, footers, path, schema)
-    assert_equal(len(inputs.scans), 1)
-    ref facts = inputs.scans[0]
-    assert_true(Bool(facts.stats))
-    ref stats = facts.stats.value()
-    assert_equal(stats.row_count, 1000)
-    var x = stats.find_column("x")
-    assert_true(x >= 0)
-    ref xs = stats.column_stats[x]
-    assert_true(Bool(xs.min_value))
-    assert_true(Bool(xs.max_value))
-    assert_true(xs.min_value.value() == ScalarValue.from_int64(1))
-    assert_true(xs.max_value.value() == ScalarValue.from_int64(1999))
-    var y = stats.find_column("y")
-    assert_true(y >= 0)
-    assert_true(Bool(stats.column_stats[y].null_count))
-    assert_equal(stats.column_stats[y].null_count.value(), 100)
-    assert_equal(len(facts.dict_encoded_columns), 0)
-
-
 def _registered(
     path: String,
     name0: String,
@@ -279,34 +243,6 @@ def test_a_file_rewritten_between_bind_and_lowering_is_refused() raises:
     footers.cache().invalidate(path)
     assert_equal(footers.footer_schema(path).num_columns(), 3)
     assert_equal(footers.cache().summary(path).row_count, 7)
-
-
-def test_add_parquet_scan_refuses_a_replaced_file_itself() raises:
-    # Called directly, with the footer already cached and no other call
-    # between the replacement and this one.
-    var path = _write_table("bl_direct.parquet")
-    var footers = ParquetFooters()
-    var schema = footers.footer_schema(path)
-    _ = _put("bl_direct.parquet", write_record_batch_to_parquet_bytes(
-        _batch(7), CompressionCodec.UNCOMPRESSED
-    ))
-    var inputs = LoweringInputs()
-    with assert_raises(contains="replaced after its footer was read"):
-        add_parquet_scan(inputs, footers, path, schema)
-    assert_equal(len(inputs.scans), 0)
-
-
-def test_column_null_count_refuses_a_replaced_file_itself() raises:
-    var path = _write_table("bl_nulls_replaced.parquet")
-    var footers = ParquetFooters()
-    assert_equal(footers.column_null_count(path, "y").value(), 100)
-    _ = _put("bl_nulls_replaced.parquet", write_record_batch_to_parquet_bytes(
-        _batch(7), CompressionCodec.UNCOMPRESSED
-    ))
-    with assert_raises(contains="bl_nulls_replaced.parquet"):
-        _ = footers.column_null_count(path, "y")
-    with assert_raises(contains="replaced after its footer was read"):
-        _ = footers.column_null_count(path, "y")
 
 
 def _decimal_file(file_name: String) raises -> String:

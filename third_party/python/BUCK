@@ -114,7 +114,10 @@ python_dist(
 ) for p in PYTHONS_MACOS_OTHER.values()]
 
 # The wheel files the Python lane of the benchmark runner installs into the
-# environment of its tests (python/bench_lane/BUCK), beside komira's own.
+# environment of its tests (python/bench_lane/BUCK), beside komira's own; the
+# test of Series.apply against pandas (python/BUCK,
+# `series_apply_installed_test`) installs pandas and its requirements from
+# them.
 _BENCH_LANE_WHEELS = [
     "numpy",
     "pandas",
@@ -129,7 +132,10 @@ _BENCH_LANE_WHEELS = [
     url = w["url"],
     sha256 = w["sha256"],
     size_bytes = w["size"],
-    visibility = ["komira//python/bench_lane:"] if w["name"] in _BENCH_LANE_WHEELS else [],
+    visibility = [
+        "komira//python/bench_lane:",
+        "komira//python:",
+    ] if w["name"] in _BENCH_LANE_WHEELS else [],
 ) for w in WHEELS]
 
 # The macOS arm64 files of the wheels that have a binary build, by distribution.

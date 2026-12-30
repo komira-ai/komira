@@ -29,11 +29,12 @@ from arrow.arrow_types import ArrowType
 from arrow.record_batch import RecordBatch
 from arrow.schema import Field, Schema, SchemaBuilder
 
+from file_binding.parquet_footer_reader import ParquetFooterReader
 from sql.sql_token import tokenize
 from sql.sql_parser import parse_sql
 from sql.sql_catalog import SqlCatalog
 from scan_source.parquet_source import ParquetSource
-from sql.sql_bind_parquet import NoParquetFooters, SqlParquetFooters
+from sql.sql_bind_parquet import NoParquetFooters
 from sql.sql_binder import bind_statement
 
 
@@ -92,7 +93,7 @@ def _kv() -> Schema:
 
 
 @fieldwise_init
-struct _Footers(SqlParquetFooters):
+struct _Footers(ParquetFooterReader):
     """A footer reader with fixed answers: every path but `missing.parquet`
     has schema (k INT64, v FLOAT64); `k` holds no NULL and `v` holds 3; a
     path named `bad.parquet` raises for null counts."""

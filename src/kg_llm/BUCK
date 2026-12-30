@@ -18,9 +18,10 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # test_http_transport the HTTP transports against a loopback server in this process (request
 # shape, the configured path and credential header, a non-success status, a truncated body, the
 # size bound, a body that is not UTF-8, no retry, the time bound reaching the connector factory,
-# the https scheme); test_http_clients the embedder and the chat client over that server (a
-# response of the wrong width refused, two different prompts reaching the wire unchanged, malformed
-# JSON refused). The README's examples run as tests too.
+# the https scheme, one caller's reactor carrying a refused call and the next, a call from a task
+# on WorkStealingRuntime finishing without NestedRuntimeError); test_http_clients the embedder and
+# the chat client over that server (a response of the wrong width refused, two different prompts
+# reaching the wire unchanged, malformed JSON refused). The README's examples run as tests too.
 mojo_library(
     name = "kg_llm",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),

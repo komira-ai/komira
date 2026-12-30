@@ -404,7 +404,7 @@ package lists (`HIVE_PARTITION_*`). `read_csv('<glob>')` and `read_json('<glob>'
 take the same glob: the files are listed and inferred at bind, their schemas
 merged, and the scan is the UNION ALL of one scan per file in sorted order
 (`CSV_GLOB_NO_MATCH`, `JSON_GLOB_NO_MATCH`, `CSV_FILES_SCHEMA_MISMATCH`,
-`JSON_FILES_SCHEMA_MISMATCH`; `sql.sql_tvf_files`).
+`JSON_FILES_SCHEMA_MISMATCH`; `file_binding.matched_files`).
 
 **Refused here, by name.** The COPY refusals above, `CREATE TABLE ... AS`
 (`STATEMENT_NOT_A_QUERY`, step `bind`); the door also refuses with `OPTIMIZE_UNRESOLVED_SCALAR` a plan whose optimization

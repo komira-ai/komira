@@ -41,7 +41,7 @@ from csv.csv_write_dialect import CsvWriteDialect
 from fs.scan_fs import ScanFsOpener
 from iceberg_catalog import IcebergCatalog
 from iceberg_scan.table_ref import iceberg_scan_binding, resolve_iceberg_table
-from parquet_footers.parquet_footers import ParquetFooters, register_parquet_table
+from parquet_footers.parquet_footers import ParquetFooters
 from phase_timers.phase_timers import PH_BIND, PH_PARSE, pt_now, pt_record
 from pipeline_exec.source_parquet import LocalOnlyScanFs
 from plan_ir.logical_plan import LogicalPlan
@@ -72,6 +72,7 @@ from sql.sql_frontend import (
 )
 from sql.sql_parse_text import parse_sql_text
 from sql.sql_position import SqlPosition
+from sql_parquet_catalog.catalog_tables import register_parquet_table
 
 comptime STEP_PARSE = "parse"
 comptime STEP_BIND = _STEP_BIND
@@ -121,7 +122,7 @@ struct SqlEngine(Movable):
 
 def register_parquet(mut sql: SqlEngine, name: String, path: String) raises:
     """Register Parquet files `path` as table `name`, with the schema their own
-    footers give (`parquet_footers.register_parquet_table`): a file, a glob or
+    footers give (`sql_parquet_catalog.register_parquet_table`): a file, a glob or
     a directory, whose Hive `key=value` directories become columns. Nothing is
     registered when a footer does not read.
 
