@@ -2578,27 +2578,26 @@ struct Column[K: MemoryRegion = HeapRegion](Movable):
         #   * int32: DATE32, TIME32_S, TIME32_MS, INTERVAL_YEAR_MONTH
         #   * int64: DATE64, TIME64_US, TIME64_NS, DURATION_*, INTERVAL_DAY_TIME,
         #            TIMESTAMP*
-        # `dtype` is a parameter, so which list applies is decided at compile
-        # time: each instantiation tests only the arrow types of its own list.
+        # The storage DType is a parameter, so the choice between the two
+        # lists is made at compile time: each instantiation holds at most one
+        # of them, and no runtime branch tests `dtype`.
         if not storage_compatible:
             comptime if dtype == DType.int32:
-                if (
+                storage_compatible = (
                     self.arrow_type == ArrowType.DATE32
                     or self.arrow_type == ArrowType.TIME32_S
                     or self.arrow_type == ArrowType.TIME32_MS
                     or self.arrow_type == ArrowType.INTERVAL_YEAR_MONTH
-                ):
-                    storage_compatible = True
+                )
             elif dtype == DType.int64:
-                if (
+                storage_compatible = (
                     self.arrow_type == ArrowType.DATE64
                     or self.arrow_type == ArrowType.TIME64_US
                     or self.arrow_type == ArrowType.TIME64_NS
                     or self.arrow_type.is_duration()
                     or self.arrow_type == ArrowType.INTERVAL_DAY_TIME
                     or self.arrow_type.is_timestamp()
-                ):
-                    storage_compatible = True
+                )
         if not storage_compatible:
             raise Error(
                 "Column.as_primitive: arrow_type mismatch: column is "

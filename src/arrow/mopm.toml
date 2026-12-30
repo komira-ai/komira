@@ -1,7 +1,7 @@
 [package]
 name = "komira-ai/arrow"
 version = "0.1.0"
-description = "Arrow-compatible columnar types: arrays of every kind, Column, Schema, RecordBatch, Table, bitmap, builders, typed views and selection vectors."
+description = "Arrow-compatible columnar types: arrays of every kind, Column, Schema, RecordBatch, Table, bitmaps, builders, typed views and selection vectors."
 license = "Apache-2.0"
 repository = "https://github.com/komira-ai/komira"
 readme = "README.md"

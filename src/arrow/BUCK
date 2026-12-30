@@ -6,16 +6,14 @@ load(":buildrules.mojo.bzl", "mojo_package")
 # Arrow-compatible columnar types: arrays of every kind, Column, Schema, RecordBatch, Table, bitmap, builders, typed views, selection vectors.
 #
 # Built with buildrules' `mojo_package` from mopm.toml (README.md, "Build files"): `:lib` is the
-# library file and exists only once every test of tests/ has passed. The package depends on
-# atomic_alias, byte_buffer, compression, containers, counters and simd_ops, sibling packages
-# (`[dependencies]` of mopm.toml): its `:lib` is built from those packages' `:lib`.
+# library file and exists only once every test of tests/ has passed.
 mojo_package(path = ".")
 
 # `:arrow`, the target the packages that depend on this library name, is `:lib` as komira's Mojo
-# rules take it (tools/build/mojo/adopt.bzl): the same file, so a dependent builds only once the
-# tests have passed. `deps` is `[dependencies]` of mopm.toml, as the adopted targets of those
-# packages: the rule refuses a list that is not the closure `:lib` was built from. It carries the
-# README gate too (`[tests][readme]`): the examples run against `:lib`; the tests are not run again.
+# rules take it (tools/build/mojo/adopt.bzl): the same file, so a dependent builds only once the tests
+# have passed. It carries the README gate too (`[tests][readme]`): the examples run against `:lib`;
+# the tests are not run again. compression, in the closure, links snappy, which is C++: its runtime
+# is appended once after the archives, as compression's own target does.
 mojo_adopted_library(
     name = "arrow",
     deps = [
@@ -26,11 +24,9 @@ mojo_adopted_library(
         "//src/counters:counters",
         "//src/simd_ops:simd_ops",
     ],
-    # compression, libc and lz4, in the closure, declare C of their own (static natives), so `lib`'s
-    # closure carries those archives and a dependent's link takes them from here. This package owns
-    # no C, so it names no `c_deps`: it takes the C toolchain's link facts directly.
     cxx_toolchain = "komira//tools/build/mojo:adopt_cxx_link_facts",
     lib = ":lib",
+    link_runtime = "komira//tools/build/toolchains:libcxx",
     readme = "README.md",
     srcs = glob(["src/arrow/**/*.mojo"]),
     test_srcs = glob(["tests/test_*.mojo"]),
@@ -39,16 +35,11 @@ mojo_adopted_library(
 )
 
 # The mopm package: `mopm pack` over `:lib`, the `.conda` a mopm registry serves
-# (`mojo-komira-ai.arrow-0.1.0-mojo1.1.0_0.conda`), which records atomic_alias, byte_buffer,
-# compression, containers, counters and simd_ops as dependencies (`mojo-komira-ai.atomic_alias
-# >=0.1,<0.2`, `mojo-komira-ai.byte_buffer >=0.1,<0.2`, `mojo-komira-ai.compression >=0.1,<0.2`,
-# `mojo-komira-ai.containers >=0.1,<0.2`, `mojo-komira-ai.counters >=0.1,<0.2` and
-# `mojo-komira-ai.simd_ops >=0.1,<0.2`) and holds those packages' files nowhere. `members` is the
-# manifests of the path dependencies, staged at their repository paths, because `mopm pack` reads
-# the manifest of each beside the one it is given. `:lib` exists only once the tests passed, so this
-# file exists only then. Publishing it (`mopm publish`) uploads, which is not a build action: it is
-# a step of a CI job that takes this target's output. `mopm` is the one `mojo_package` pins
-# (mopm-toolchain.toml).
+# (`mojo-komira-ai.arrow-0.1.0-mojo1.1.0_0.conda`). `members` is the manifests of the path dependencies
+# of the closure, staged at their repository paths, because `mopm pack` reads the manifest of each
+# beside the one it is given. `:lib` exists only once the tests passed, so this file exists only then.
+# Publishing it (`mopm publish`) uploads, which is not a build action: it is a step of a CI job that
+# takes this target's output. `mopm` is the one `mojo_package` pins (mopm-toolchain.toml).
 mojo_conda(
     name = "conda",
     dir = "src/arrow",
@@ -73,14 +64,9 @@ mojo_conda(
     visibility = ["PUBLIC"],
 )
 
-# What `:conda` holds, read back from the built file (buildrules' `prebuilt_unpack`): this package's
-# own `.mojoc` and nothing else under `lib/mojo/` (atomic_alias, byte_buffer, compression,
-# containers, counters and simd_ops are not in it), and exactly 6 dependencies,
-# `mojo-komira-ai.atomic_alias >=0.1,<0.2`, `mojo-komira-ai.byte_buffer >=0.1,<0.2`,
-# `mojo-komira-ai.compression >=0.1,<0.2`, `mojo-komira-ai.containers >=0.1,<0.2`,
-# `mojo-komira-ai.counters >=0.1,<0.2` and `mojo-komira-ai.simd_ops >=0.1,<0.2`, which is what
-# installing the package pulls in. Red when the manifest drops a dependency, names another range, or
-# the file carries a sibling.
+# What `:conda` holds, read back from the built file (buildrules' `prebuilt_unpack`): this package's own
+# `.mojoc` and nothing else under `lib/mojo/`, and its direct dependencies, which is what installing the
+# package pulls in.
 mojo_conda_holds(
     name = "conda_holds",
     conda = ":conda",
@@ -97,9 +83,8 @@ mojo_conda_holds(
     visibility = ["PUBLIC"],
 )
 
-# Kept for the release machine, which still builds it (release/BUCK, release/artifacts.textproto):
-# komira's conda packer over `:arrow`. It goes when the release machine takes the mopm package. This
-# library's mopm package is `:conda` above.
+# Kept for the release machine, which still builds it (release/artifacts.textproto): komira's conda packer
+# over `:arrow`. This library's mopm package is `:conda` above.
 conda_package(
     name = "arrow_conda",
     lib = ":arrow",
