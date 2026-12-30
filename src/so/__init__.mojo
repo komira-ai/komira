@@ -44,6 +44,9 @@
 - `session_logins.mojo`: `SessionLogins`, the login source the session's
   Postgres scan kinds connect with: the user and password of a `Password`
   credential, read from the session's store when a scan connects.
+- `session_reactor.mojo`: `session_reactor`, the engine runtime's reactor a
+  session hands its in-memory secret store with each resolve; the store leaves
+  it untouched.
 - `sources.mojo`: what the source and render exports do on values:
   `register_parquet` (replacing a table of its name), `register_csv`,
   `register_json`, `register_arrow`

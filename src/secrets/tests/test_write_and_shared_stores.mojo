@@ -19,6 +19,8 @@
 
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from secret_store import SecretStore, SecretValue
 
 from secrets import (
@@ -26,6 +28,18 @@ from secrets import (
     SecretWriteStore,
     SharedMemorySecretStore,
 )
+
+
+comptime _Blocking = BlockingRuntime[NoopSink]
+
+
+def _blocking_resolve[
+    S: SecretStore
+](mut store: S, secret_ref: String) raises -> SecretValue:
+    """`store.resolve` as a synchronous program calls it: on the reactor of
+    the `BlockingRuntime` it built."""
+    var rt = _Blocking.new(NoopSink(_placeholder=UInt8(0)))
+    return store.resolve[_Blocking](secret_ref, rt.reactor())
 
 
 def _text(v: SecretValue) -> String:
@@ -38,7 +52,7 @@ def _text(v: SecretValue) -> String:
 
 def _resolve_error(mut s: SharedMemorySecretStore, ref_: String) -> String:
     try:
-        _ = s.resolve(ref_)
+        _ = _blocking_resolve(s, ref_)
     except e:
         return String(e)
     return String("<returned>")
@@ -49,7 +63,7 @@ def _write_through[W: SecretWriteStore](mut w: W, name: String) raises -> String
 
 
 def _read_through[S: SecretStore](mut s: S, ref_: String) raises -> String:
-    return _text(s.resolve(ref_))
+    return _text(_blocking_resolve(s, ref_))
 
 
 def test_write_double_records_puts() raises:
@@ -99,17 +113,17 @@ def test_shared_store_put_then_resolve() raises:
     assert_true(s.has(String("tok")))
     assert_false(s.has(String("other")))
 
-    var v = s.resolve(String("tok"))
+    var v = _blocking_resolve(s, String("tok"))
     assert_equal(v.len(), 7)
     assert_equal(_text(v), String("hunter2"))
     assert_equal(String(v), String("SecretValue(<redacted:7B>)"))
 
-    var again = s.resolve(String("tok"))
+    var again = _blocking_resolve(s, String("tok"))
     assert_equal(_text(again), String("hunter2"), "each resolve mints a value")
 
     _ = s.put(String("empty"), String(""))
     assert_true(s.has(String("empty")))
-    assert_equal(s.resolve(String("empty")).len(), 0)
+    assert_equal(_blocking_resolve(s, String("empty")).len(), 0)
 
 
 def test_shared_store_handles_see_one_state() raises:
@@ -117,11 +131,12 @@ def test_shared_store_handles_see_one_state() raises:
     var reader = writer.share()
     _ = writer.put(String("acct"), String("t-1"))
     assert_true(reader.has(String("acct")), "the reader sees the write")
-    assert_equal(_text(reader.resolve(String("acct"))), String("t-1"))
+    var first = _blocking_resolve(reader, String("acct"))
+    assert_equal(_text(first), String("t-1"))
 
     _ = reader.put(String("acct"), String("t-2"))
     assert_equal(
-        _text(writer.resolve(String("acct"))),
+        _text(_blocking_resolve(writer, String("acct"))),
         String("t-2"),
         "a rotation through the other handle is read",
     )

@@ -3,10 +3,11 @@
 A `SecretStore` (the one-method trait of `secret_store`) over bytes held in
 memory, one value per opaque `secret_ref`. `SessionCredentials` writes a
 value here when a credential is sealed; a reader gets it back only through
-`resolve`, which mints a zeroizing `SecretValue`, so the values reach a
-consumer the way every `SecretStore` hands them out: through a
-`SecretRegistry` reveal or `SecretCapability.open_connection_for`, with the
-bindings of `SessionCredentials.secret_bindings`.
+`resolve`, which mints a zeroizing `SecretValue` (from memory: it leaves the
+reactor it is given untouched), so the values reach a consumer the way
+every `SecretStore` hands them out: through a `SecretRegistry` reveal or
+`SecretCapability.open_connection_for`, with the bindings of
+`SessionCredentials.secret_bindings`.
 
 Every value is wiped (`zeroize_list`) when it is replaced, removed, or when
 the last handle over the store is dropped. `share` gives a second handle over
@@ -17,6 +18,8 @@ it is.
 
 from std.memory import ArcPointer
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from crypto import zeroize_list
 from secret_store import SecretStore, SecretValue
 
@@ -110,8 +113,13 @@ struct SessionSecretStore(SecretStore, Movable, Deinitable):
         """How many times `resolve` was called on any handle of this store."""
         return self._p[].resolves
 
-    def resolve(mut self, secret_ref: String) raises -> SecretValue:
+    def resolve[
+        RT: Runtime
+    ](
+        mut self, secret_ref: String, mut reactor: Reactor[RT.Sink]
+    ) raises -> SecretValue:
         """The value under `secret_ref` as a fresh zeroizing `SecretValue`.
+        The values are in memory, so `reactor` is left untouched.
 
         Raises:
             Error naming the `secret_ref` (a credential name and a field, never

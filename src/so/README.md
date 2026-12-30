@@ -43,6 +43,8 @@ UDFs of a plan run on.
   kind, a name, a field's bytes in; an id out, or a raise with a named error).
 - `credential_store.mojo`: `SessionSecretStore`, the `SecretStore` the values
   live in, wiped when replaced or dropped.
+- `session_reactor.mojo`: the engine runtime's reactor on the host's backend,
+  which a session passes to its store (the store leaves it untouched).
 - `sources.mojo`: what the source, render, SQL and plan calls do on values (a
   path, the bytes of a plan or SQL text in; bytes, text or the answer batches
   of `sql_result` and `plan_result` out, or a raise with the engine's message);
@@ -791,8 +793,9 @@ assert_equal(creds.kind_of("raw-etl"), KOMIRA_CRED_AWS_KEYS)
 A consumer reads a sealed value only through a reveal: the session's
 `secret_bindings()` and `secret_store()` are what
 `SecretCapability(node_id_of(name, field)).open_connection_for` (in `sdk_exec`)
-takes, and the value reaches the consumer as a zeroizing `SecretValue` for the
-length of that one call.
+takes (with the reactor of the caller's runtime, which the session's store
+leaves untouched), and the value reaches the consumer as a zeroizing
+`SecretValue` for the length of that one call.
 
 **An Arrow stream as a table.** `komira_register_arrow_stream(ctx, name,
 stream)` takes a stream the host produced (a pyarrow table or reader, a pandas
