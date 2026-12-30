@@ -1225,3 +1225,178 @@ def main() raises:
     _ = pool^
     _ = rt^
 ```
+
+A task never blocks its worker to wait for another task, a channel, a notify
+or a lock. Each of these waits takes a completion entry of the shared
+reactor (so they count against `max_registrations`), the task leaves its
+waiter token there and parks, and whoever finishes the wait, on any thread,
+signals the entry and the task is woken. A task waits for another task's
+outcome on the `TaskJoin` that `spawn_with_task_join` gives; it receives from
+a `task_channel` (an mpsc channel) with `try_recv` and `park`, as a socket
+read does; `TaskNotify` has tokio's `Notify` semantics; `TaskMutex` hands its
+lock to the waits in the order they came. The notify and the mutex queue at
+most `max_waiters` waits, a size fixed when they are made:
+
+```mojo module
+from std.testing import assert_equal
+from async_rt.channel.spsc import TRY_SEND_CLOSED, TRY_SEND_OK
+from async_rt.work_stealing.runtime import (
+    WorkStealingConfig,
+    WorkStealingRuntime,
+)
+from async_rt.work_stealing.step_io import StepIo
+from async_rt.work_stealing.task_cell import StealableTask, TaskStep
+from async_rt.work_stealing.task_channel import (
+    RECV_CLOSED,
+    RECV_VALUE,
+    RECV_YIELD,
+    TaskReceiver,
+    task_channel,
+)
+from async_rt.work_stealing.task_join import TaskJoin
+from async_rt.work_stealing.task_mutex import TaskLock, TaskMutex
+from async_rt.work_stealing.task_notify import TaskNotified, TaskNotify
+from async_rt.work_stealing.waits import WAIT_DONE, WAIT_PENDING, WAIT_YIELD
+
+struct Job(StealableTask):
+    comptime Output = Int
+    var rx: Optional[TaskReceiver[Int]]  # a summer: receives until closed,
+    var total: Optional[TaskMutex[Int]]  # then adds its sum under the lock
+    var lock: Optional[TaskLock[Int]]
+    var child: Optional[TaskJoin[Int]]  # a parent: joins its child
+    var notify: Optional[TaskNotify]  # a waiter: waits for a notification
+    var wait: Optional[TaskNotified]
+    var sum: Int
+
+    def __init__(out self):
+        self.rx = Optional[TaskReceiver[Int]]()
+        self.total = Optional[TaskMutex[Int]]()
+        self.lock = Optional[TaskLock[Int]]()
+        self.child = Optional[TaskJoin[Int]]()
+        self.notify = Optional[TaskNotify]()
+        self.wait = Optional[TaskNotified]()
+        self.sum = 0
+
+    @staticmethod
+    def summer(var rx: TaskReceiver[Int], total: TaskMutex[Int]) -> Self:
+        var job = Self()
+        job.rx = Optional[TaskReceiver[Int]](rx^)
+        job.total = Optional[TaskMutex[Int]](total.clone())
+        return job^
+
+    @staticmethod
+    def parent(var child: TaskJoin[Int]) -> Self:
+        var job = Self()
+        job.child = Optional[TaskJoin[Int]](child^)
+        return job^
+
+    @staticmethod
+    def waiter(notify: TaskNotify) -> Self:
+        var job = Self()
+        job.notify = Optional[TaskNotify](notify.clone())
+        return job^
+
+    def step(mut self, mut io: StepIo) -> TaskStep[Int]:
+        if self.child:
+            var joined = self.child.value().poll(io)
+            if joined.kind() == WAIT_PENDING:
+                return TaskStep[Int].parked()  # the child's end wakes it
+            if joined.kind() == WAIT_YIELD:
+                return TaskStep[Int].yielded()
+            var outcome = joined.take_value()
+            return TaskStep[Int].done(outcome.take_value() * 2)
+        if self.notify:
+            if not self.wait:
+                try:
+                    self.wait = Optional[TaskNotified](self.notify.value().notified())
+                except e:
+                    return TaskStep[Int].error(String(e))  # a limit was reached
+            var kind = self.wait.value().poll(io)
+            if kind == WAIT_PENDING:
+                return TaskStep[Int].parked()  # a notify_one wakes it
+            if kind == WAIT_YIELD:
+                return TaskStep[Int].yielded()
+            return TaskStep[Int].done(1)
+        while not self.lock:
+            var got = self.rx.value().try_recv(io)
+            if got.kind() == RECV_VALUE:
+                self.sum += got.take_value()
+                continue
+            if got.kind() == RECV_YIELD:
+                return TaskStep[Int].yielded()
+            if got.kind() == RECV_CLOSED:
+                try:
+                    self.lock = Optional[TaskLock[Int]](self.total.value().lock())
+                except e:
+                    return TaskStep[Int].error(String(e))
+                break
+            if self.rx.value().park(io, got):
+                return TaskStep[Int].parked()  # a send or a close wakes it
+        var locked = self.lock.value().poll(io)
+        if locked.kind() == WAIT_PENDING:
+            return TaskStep[Int].parked()  # the unlock before it wakes it
+        if locked.kind() == WAIT_YIELD:
+            return TaskStep[Int].yielded()
+        var guard = locked.take_value()
+        guard.set_data(guard.data() + self.sum)
+        return TaskStep[Int].done(self.sum)  # dropping the guard unlocks
+
+
+def main() raises:
+    var rt = WorkStealingRuntime[Job](
+        WorkStealingConfig(
+            blocking_queue=1,
+            blocking_threads=1,
+            max_registrations=8,
+            max_tasks=8,
+            worker_threads=Optional[Int](2),
+        )
+    )
+    var total = TaskMutex[Int](rt.reactor(), 0, max_waiters=4)
+    var ch = task_channel[Int](rt.reactor(), UInt(8))
+    var tx = ch.take_sender()  # any thread may send; `clone` for more
+    var child = rt.spawn_with_task_join(Job.summer(ch.take_receiver(), total))
+    assert_equal(child.is_finished(), False)  # it waits for the channel
+    var parent = rt.spawn(Job.parent(child^))  # no handle for the child
+    for i in range(1, 5):
+        assert_equal(tx.try_send(i), TRY_SEND_OK)
+    tx.close()
+    var doubled = parent^.join()
+    assert_equal(doubled.take_value(), 20)
+
+    var notify = TaskNotify(rt.reactor(), max_waiters=4)
+    var waiter = rt.spawn(Job.waiter(notify))
+    notify.notify_one()  # stored as a permit if the waiter has not come yet
+    var woke = waiter^.join()
+    assert_equal(woke.take_value(), 1)
+    # Waits made and polled by hand: the test's `StepIo` names no task.
+    var io = StepIo()
+    var first = notify.notified()
+    var second = notify.notified()
+    notify.notify_waiters()  # wakes the waits queued now; stores no permit
+    assert_equal(first.poll(io), WAIT_DONE)
+    assert_equal(second.poll(io), WAIT_DONE)
+    var later = notify.notified()
+    assert_equal(later.poll(io), WAIT_PENDING)
+    _ = first^
+    _ = second^
+    _ = later^
+
+    var spare = task_channel[Int](rt.reactor(), UInt(2))
+    var rx = spare.take_receiver()
+    var to_rx = spare.take_sender()
+    rx.close()  # a send after the receiver closed is refused
+    assert_equal(to_rx.try_send(1), TRY_SEND_CLOSED)
+    _ = rx^
+    _ = to_rx^
+
+    # The test's thread takes the lock by hand too.
+    var lock = total.lock()
+    var held = lock.poll(io)
+    var guard = held.take_value()
+    assert_equal(guard.data(), 10)
+    _ = guard^
+    _ = lock^
+    _ = tx^
+    _ = rt^
+```

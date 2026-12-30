@@ -31,8 +31,9 @@ from arrow.arrow_types import ArrowType
 from arrow.schema import Field, Schema, SchemaBuilder
 from arrow.write_target import WFMT_CSV
 
+from file_binding.parquet_footer_reader import ParquetFooterReader
 from sql.sql_ast import STMT_COPY, STMT_CREATE_TABLE_AS, STMT_QUERY
-from sql.sql_bind_parquet import NoParquetFooters, SqlParquetFooters
+from sql.sql_bind_parquet import NoParquetFooters
 from sql.sql_catalog import SqlCatalog
 from scan_source.parquet_source import ParquetSource
 from sql.sql_frontend import (
@@ -61,7 +62,7 @@ def _catalog() -> SqlCatalog:
 
 
 @fieldwise_init
-struct _Footers(SqlParquetFooters):
+struct _Footers(ParquetFooterReader):
     """A footer reader with fixed answers: `p.parquet` has schema
     (a INT32, b STRING); every other path raises `no such file: <path>`."""
 

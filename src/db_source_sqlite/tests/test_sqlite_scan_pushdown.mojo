@@ -7,10 +7,12 @@
 # WHERE and no LIMIT. The query kind takes nothing pushed. Database files are
 # built in this run's scratch directory; the busy timeout is 0.
 
+from std.sys.info import CompilationTarget
 from std.tempfile import mkdtemp
 from std.testing import TestSuite, assert_equal
 
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue
 from db_source_sqlite import SqliteScanResolver
@@ -35,6 +37,15 @@ from scan_source.scan_binding import ScanBinding
 from scan_source.scan_params import ParamValue, ScanParams
 
 comptime RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    """A reactor for the calling thread: epoll on Linux, kqueue on macOS."""
+    comptime backend = (
+        BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    )
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
+
 
 comptime _BARE = 'SELECT * FROM "orders"'
 comptime _EVERY_ROW = "1,2,3,4,5"
@@ -118,7 +129,8 @@ def _request(
 def _ids(r: SqliteScanResolver, var req: ScanRequest) raises -> String:
     """The `id` (column 0) of every row `open_scan` returns, joined by
     commas."""
-    var opened = r.open_scan(req^)
+    var reactor = _reactor()
+    var opened = r.open_scan(req^, reactor)
     var out = String()
     for i in range(opened.num_batches()):
         ref batch = opened.batches[][i]

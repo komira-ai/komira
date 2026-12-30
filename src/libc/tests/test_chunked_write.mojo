@@ -19,7 +19,7 @@
 #   * write_chunked_string convenience wrapper — same outputs as the
 #     Span-based entry point.
 #
-# >2 GB threshold cases are in `test_large_writes.mojo` (a manual target:
+# >2 GB threshold cases are in arrow_ipc's `large_writes_check.mojo` (a manual target:
 # ~3 GB of RAM + disk and several seconds of wall per case). The unit tests
 # here lock the chunk-boundary arithmetic.
 # =============================================================================
