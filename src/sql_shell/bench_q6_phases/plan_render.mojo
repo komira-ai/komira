@@ -2,7 +2,7 @@
 # plan_render -- the plans of a query as text, to see what the engine decided
 # =============================================================================
 #
-# Runs the front half of `run_sql` (parse, bind, optimize, lower) and renders
+# Runs the front half of sql_run's `run_sql` (parse, bind, optimize, lower) and renders
 # three views, none of which executes the query:
 #   * the bound plan (before the optimizer),
 #   * the optimized plan,
@@ -17,6 +17,7 @@ from lowering.render import render_lowered_plan
 from optimizer.optimizer_config import OptimizerConfig
 from optimizer.optimizer_driver import optimize
 from optimizer.optimizer_scalar_deps import ScalarDepTable
+from parquet_footers.parquet_footers import ParquetFooters
 from plan_ir.logical_plan import (
     LogicalPlan,
     PLAN_AGGREGATE,
@@ -27,11 +28,11 @@ from plan_ir.logical_plan import (
     PLAN_SORT,
     plan_tag_name,
 )
-from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_lower import lower_for_context
 from sql.sql_binder import bind_statement
 from sql.sql_parser import parse_sql
 from sql.sql_token import tokenize
+from sql_run.sql_run import SqlEngine
 
 
 def _indent(n: Int) -> String:
@@ -81,13 +82,14 @@ def _describe(node: LogicalPlan, depth: Int, mut out: String):
         out += pad + plan_tag_name(tag) + " (not expanded)\n"
 
 
-def render_plans(mut ctx: EngineContext, text: String) raises -> String:
+def render_plans(mut ctx: SqlEngine, text: String) raises -> String:
     """The bound, optimized and lowered plans of the SQL `text` on `ctx`.
 
     Raises:
         Whatever the parser, binder, optimizer or lowering raises.
     """
-    ctx.begin_query()
+    ctx.engine.begin_query()
+    ctx.footers = ParquetFooters()
     var stmt = parse_sql(tokenize(text))
     var bound = bind_statement(stmt, ctx.catalog, ctx.footers)
     var plan = bound.take_plan()
@@ -97,7 +99,7 @@ def render_plans(mut ctx: EngineContext, text: String) raises -> String:
     var optimized = optimize(plan^, OptimizerConfig(), deps)
     out += "== optimized plan\n"
     _describe(optimized, 1, out)
-    var lowered = lower_for_context(optimized, ctx)
+    var lowered = lower_for_context(optimized, ctx.engine)
     out += "== lowered plan\n"
     out += render_lowered_plan(lowered)
     return out^

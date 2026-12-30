@@ -1,13 +1,14 @@
 # =============================================================================
-# iceberg_scan through run_sql against the pinned DuckDB's Iceberg extension
+# iceberg_scan through sql_run's run_sql against the pinned DuckDB's Iceberg extension
 # =============================================================================
 #
 # The table `orders` (komira_iceberg_test_tables: six snapshots, a position
 # delete, an equality delete, an overwrite, recorded under
 # file:///warehouse/db/orders and staged here as orders/) is read by DuckDB
 # (the :answers action: its avro and iceberg extensions, each line of
-# oracle/cases.sql) and, by this test, through run_sql with the same query
-# over the staged directory.
+# oracle/cases.sql) and, by this test, through run_sql (the SQL bound against
+# sql_run's own catalog, the plan run by sdk_exec's run_plan_with) with the same
+# query over the staged directory.
 #
 #   * test_every_case_equals_duckdbs_answer: each COPY line of cases.sql, run
 #     through run_sql with 'orders' replaced by the staged table's path, gives
@@ -39,9 +40,8 @@ from komira_plan_harness import (
     render_batch,
 )
 from runtime_paths import data_path, read_data
-from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import run_sql
+from sql_run.sql_run import SqlEngine, run_sql
 
 
 struct _Case(Copyable, Movable):
@@ -74,7 +74,7 @@ def _with_table(query: String) raises -> String:
 
 
 def _run_case(c: _Case, mut problems: List[String]) raises:
-    var ctx = EngineContext(EngineOptions(worker_count=3))
+    var ctx = SqlEngine(EngineOptions(worker_count=3))
     var out = run_sql(ctx, _with_table(c.query))
     if out.refusal:
         problems.append(
@@ -133,7 +133,7 @@ def test_every_case_is_run() raises:
 
 
 def _count(sql: String) raises -> Int:
-    var ctx = EngineContext(EngineOptions(worker_count=2))
+    var ctx = SqlEngine(EngineOptions(worker_count=2))
     var out = run_sql(ctx, sql)
     if out.refusal:
         assert_true(
@@ -156,7 +156,7 @@ def test_a_metadata_file_path_reads_the_table_too() raises:
 
 
 def test_an_unknown_snapshot_is_refused_by_name() raises:
-    var ctx = EngineContext(EngineOptions(worker_count=1))
+    var ctx = SqlEngine(EngineOptions(worker_count=1))
     var out = run_sql(
         ctx,
         "SELECT count(*) FROM iceberg_scan('" + data_path("orders")
@@ -171,7 +171,7 @@ def test_an_unknown_snapshot_is_refused_by_name() raises:
 
 
 def test_a_moved_table_is_refused_without_allow_moved_paths() raises:
-    var ctx = EngineContext(EngineOptions(worker_count=1))
+    var ctx = SqlEngine(EngineOptions(worker_count=1))
     var out = run_sql(
         ctx, "SELECT count(*) FROM iceberg_scan('" + data_path("orders") + "')"
     )

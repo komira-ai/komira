@@ -112,6 +112,7 @@ enum ExprTag {
   EXPR_ROUND_DIGITS = 29;
   EXPR_DATE_ADD = 30;
   EXPR_LIST_GET = 31;
+  EXPR_ROW_SAMPLE = 32;
   reserved 11;  // EXPR_BETWEEN
   reserved 12;  // EXPR_SORT_KEY
 }
@@ -541,6 +542,19 @@ enum RoundDigitsOp {
   RDG_ROUND = 1;
   RDG_TRUNC = 2;
   RDG_ROUND_HALF_EVEN = 3;
+}
+
+// ----------------------------------------------------------------------
+// The operation of a row-sample expression (EXPR_ROW_SAMPLE): the sample key
+// of an id, membership of an id's hash in a range, and the mix of two ids.
+// Derived from: src/plan_expr/expr.mojo
+// Engine prefix: RSM_
+// ----------------------------------------------------------------------
+enum RowSampleOp {
+  RSM_WIRE_UNSPECIFIED = 0;
+  RSM_KEY = 1;
+  RSM_IN_RANGE = 2;
+  RSM_MIX = 3;
 }
 
 // ----------------------------------------------------------------------

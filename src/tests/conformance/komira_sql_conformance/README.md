@@ -223,9 +223,10 @@ The linked test also binds, encodes (`plan_to_bytes`) and decodes
 process; the codec is plan_wire, not the engine. It fails unless the cases
 the codec refuses, with their tokens, are the file's lines; and, naming the
 case, on a case the codec refuses that the file does not list and on a listed
-case the codec carries. sdk_exec's `test_run_plan`
-([src/sdk_exec](../../../sdk_exec/README.md)), which compiles the engine for
-other reasons, runs each listed case through `run_sql` and fails, naming it,
+case the codec carries. `sql_run`'s `test_sql_run_beside_run_plan`
+([src/sql_shell](../../../sql_shell/README.md)), which compiles the engine for
+other reasons, runs each listed case through `sql_run`'s `run_sql` (bound in
+its own process, the plan run by sdk_exec's plan door) and fails, naming it,
 unless it ends as its line says. Nothing in this package compiles the engine.
 So the file follows the codec: a case that starts or stops travelling on the
 wire is a line to add or delete. The linked test also runs every case the
@@ -339,7 +340,7 @@ Each carries its reason family in `detail`.
 
 | path | what it holds |
 |---|---|
-| `codec_refused.tsv` | the cases the plan codec refuses, each with its token and its outcome through `run_sql` (held to it by src/sdk_exec/tests/test_run_plan.mojo) |
+| `codec_refused.tsv` | the cases the plan codec refuses, each with its token and its outcome through `run_sql` (held to it by src/sql_shell/sql_run/tests/test_sql_run_beside_run_plan.mojo) |
 | `function_coverage.mojo` | the table's text: reads the rows of `sql_scalar_fn_spec` and the staged cases, compares an answer, writes the table from the outcomes it is given (`:komira_sql_conformance`) |
 | `function_coverage.tsv` | the committed table |
 | `function_coverage_linked/door_measure.mojo` | runs the cases and the probes through libkomira, and selects the cases the codec refuses (`:function_coverage_linked`) |

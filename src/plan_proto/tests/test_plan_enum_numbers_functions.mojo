@@ -4,7 +4,7 @@
 #
 # THE ENUM-VALUE CENSUS of `komira.plan.v1` (plan_vocabulary.proto),
 # part 2 of 2: the function, type and option enums: StringOp, StringFn, StringFnN, ColSide,
-# MathFn1, MathFn2, RoundDigitsOp, ExtractField, RegexpOp, ArrowType, WriteFormat,
+# MathFn1, MathFn2, RoundDigitsOp, RowSampleOp, ExtractField, RegexpOp, ArrowType, WriteFormat,
 # WriteCompression, ScalarKind, ScalarTimeUnit, ParamTag,
 # PushdownGateMode, SnapshotPolicy, DTypeCode, and the three enums plan.proto
 # declares for a database write target: DatabaseKind, DatabaseTlsMode and
@@ -42,6 +42,7 @@ from plan_proto.plan import (
     WirePushdownGate,
     WireRegexp,
     WireRoundDigits,
+    WireRowSample,
     WireScalar,
     WireScanBinding,
     WireStringFn,
@@ -60,6 +61,7 @@ from plan_proto.plan_vocabulary import (
     PushdownGateMode,
     RegexpOp,
     RoundDigitsOp,
+    RowSampleOp,
     ScalarKind,
     ScalarTimeUnit,
     SnapshotPolicy,
@@ -395,6 +397,11 @@ def _check(enum_name: String, v: String, n: Int) raises:
         var b = _rec(1, n)  # WireRoundDigits.op
         var m = decode_proto[WireRoundDigits](b.copy())
         _host(m.op.json_name(), encode_proto(m), b, v, q)
+    elif enum_name == "RowSampleOp":
+        _names_agree[RowSampleOp](v, n, q)
+        var b = _rec(1, n)  # WireRowSample.op
+        var m = decode_proto[WireRowSample](b.copy())
+        _host(m.op.json_name(), encode_proto(m), b, v, q)
     elif enum_name == "ExtractField":
         _names_agree[ExtractField](v, n, q)
         var b = _rec(1, n)  # WireExtract.unit
@@ -567,6 +574,10 @@ RoundDigitsOp.RDG_WIRE_UNSPECIFIED 0
 RoundDigitsOp.RDG_ROUND 1
 RoundDigitsOp.RDG_TRUNC 2
 RoundDigitsOp.RDG_ROUND_HALF_EVEN 3
+RowSampleOp.RSM_WIRE_UNSPECIFIED 0
+RowSampleOp.RSM_KEY 1
+RowSampleOp.RSM_IN_RANGE 2
+RowSampleOp.RSM_MIX 3
 ExtractField.EXTRACT_WIRE_UNSPECIFIED 0
 ExtractField.EXTRACT_YEAR 1
 ExtractField.EXTRACT_QUARTER 2

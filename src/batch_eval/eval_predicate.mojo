@@ -39,11 +39,15 @@ from plan_expr.expr import (
     EXPR_IN_LIST,
     EXPR_LITERAL,
     EXPR_REGEXP,
+    EXPR_ROW_SAMPLE,
     EXPR_STRING_OP,
     EXPR_UNARY_OP,
     Expr,
     REGEXP_FULL_MATCH,
     REGEXP_LIKE,
+    RSM_IN_RANGE,
+    RSM_KEY,
+    RSM_MIX,
     UN_IS_NOT_NULL,
     UN_IS_NULL,
     UN_NOT,
@@ -56,6 +60,7 @@ from .eval_in_list import _eval_in_list
 from .predicate_binary import _predicate_binary_op
 from .predicate_compare import _eval_bool_col_vs_literal
 from .predicate_logic import _eval_string_op_on_column, _null_mask_of
+from .project_row_sample import _project_row_sample
 from .string_bytes import string_array_of
 
 
@@ -283,6 +288,25 @@ def _eval_predicate(expr: Expr, batch: RecordBatch) raises -> BooleanArray:
             return eval_regexp_full_match(arr, fm_prog)
         var prog = RegexProgram.compile(expr.regexp_pattern(), pattern_flags)
         return eval_regexp_like(arr, prog)
+
+    elif expr.tag == EXPR_ROW_SAMPLE:
+        # `row_sample_in_range` is BOOLEAN and so usable as a filter predicate:
+        # a row whose id is NULL comes back UNKNOWN (data bit 0, validity
+        # cleared), which the filter boundary drops. The key and the mix are
+        # INT64 values, not predicates.
+        var rs_op = expr.row_sample_op()
+        if rs_op != RSM_IN_RANGE:
+            var rs_name = String(Int(rs_op))
+            if rs_op == RSM_KEY:
+                rs_name = String("KEY")
+            elif rs_op == RSM_MIX:
+                rs_name = String("MIX")
+            raise Error(
+                "PipelineCompiler: EXPR_ROW_SAMPLE op "
+                + rs_name
+                + " is not a BOOLEAN and cannot be used as a predicate (only IN_RANGE can)"
+            )
+        return _project_row_sample(expr, batch).as_boolean()
 
     elif expr.tag == EXPR_LITERAL:
         # Literal boolean: broadcast to all rows

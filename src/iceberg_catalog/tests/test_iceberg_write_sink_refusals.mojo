@@ -51,6 +51,8 @@ from objectstore.types import (
 )
 from parquet_api.types import CompressionCodec
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from iceberg_catalog.iceberg_commit import ManualCommitClock, SequenceCommitIds
 from iceberg_catalog.iceberg_rest_catalog_client import (
     COMMIT_APPLIED,
@@ -85,6 +87,7 @@ from iceberg_catalog.iceberg_write_sink import (
 comptime _Client = IcebergRestCatalog[
     InMemoryIcebergRestCatalog, StaticBearerToken
 ]
+comptime _Rt = BlockingRuntime[NoopSink]
 comptime _Files = TableFiles[SharedInMemoryConditionalStore]
 
 comptime _T0: Int64 = 1795132800000
@@ -221,7 +224,10 @@ def _create_table(
 ) raises:
     """A staged create, then the commit that makes the table appear. `props`
     is [name, value, name, value, ...]."""
-    var staged = client.create_table(
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var staged = client.create_table[_Rt](
+        reactor,
         String("db"),
         CreateTableRequest(
             String(name), _schema_value(fields), stage_create=True
@@ -252,7 +258,8 @@ def _create_table(
             names.append(String(props[i]))
             values.append(String(props[i + 1]))
         ups.append(TableUpdate.set_properties(names^, values^))
-    var resp = client.commit_table(
+    var resp = client.commit_table[_Rt](
+        reactor,
         String("db"), name, commit_table_body(reqs, ups), String("")
     )
     assert_equal(resp.kind, COMMIT_APPLIED)
@@ -360,11 +367,14 @@ def _write(
     files: _Files,
     table: String,
     batches: Slab[RecordBatch],
-) -> TableWriteOutcome:
+) raises -> TableWriteOutcome:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var clock = ManualCommitClock(_T0)
     var ids = SequenceCommitIds(List[Int64]())
-    return write_table(
+    return write_table[_Rt](
         client,
+        reactor,
         files,
         clock,
         ids,
@@ -381,11 +391,14 @@ def _write_fault(
     files: _FaultFiles,
     table: String,
     batches: Slab[RecordBatch],
-) -> TableWriteOutcome:
+) raises -> TableWriteOutcome:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var clock = ManualCommitClock(_T0)
     var ids = SequenceCommitIds(List[Int64]())
-    return write_table(
+    return write_table[_Rt](
         client,
+        reactor,
         files,
         clock,
         ids,
