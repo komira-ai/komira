@@ -249,6 +249,7 @@ def _collect_predicate_col_refs(
             _collect_predicate_col_refs(
                 expr.row_sample_child_ref(i), schema, out, unhandled_tag
             )
+        return
     # ZONE_CONVERT is NULL exactly where its child is NULL for every gap and
     # fold policy except the `*_NULL` ones, and those fire only in a zone with
     # a gap or a fold. Only "UTC" is served, and UTC has neither, so the

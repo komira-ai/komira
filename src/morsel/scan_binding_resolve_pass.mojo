@@ -1235,6 +1235,7 @@ def resolve_expr_binding_leaves(
         return resolve_expr_binding_leaves(
             expr._zone_convert.value().child[],
             resolvers,
+            reactor,
             scan_registry,
             snapshots,
         )
@@ -1281,7 +1282,7 @@ def resolve_expr_binding_leaves(
         var ns = 0
         for i in range(expr.row_sample_num_children()):
             ns += resolve_expr_binding_leaves(
-                expr._row_sample.value().children[i], resolvers,
+                expr._row_sample.value().children[i], resolvers, reactor,
                 scan_registry, snapshots,
             )
         return ns
