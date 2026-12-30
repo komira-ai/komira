@@ -51,6 +51,7 @@ from http_core.transport.grpc_emit import (
     emit_grpc_response,
     emit_grpc_stream_response,
 )
+from http_core.transport.grpc_metadata import GrpcMetadata
 
 from connect import (
     ConnectService,
@@ -210,6 +211,7 @@ def test_t1_t2_grpc_unary_trailer_then_survives() raises:
     var resp = svc.dispatch_grpc(
         String(FAIL_PATH),
         String("application/grpc+proto"),
+        GrpcMetadata(),
         encode_unary_request[ProtocolGrpcProto](Span(x)),
     )
     assert_equal(Int(resp.http_status), 200)
@@ -236,6 +238,7 @@ def test_t1_t2_grpc_unary_trailer_then_survives() raises:
     var ok = svc.dispatch_grpc(
         String(ECHO_PATH),
         String("application/grpc+proto"),
+        GrpcMetadata(),
         encode_unary_request[ProtocolGrpcProto](Span(ping)),
     )
     assert_equal(Int(ok.grpc_status), 0)
@@ -262,6 +265,7 @@ def test_t3_server_stream_trailer() raises:
         String(STREAM_PATH),
         String("application/grpc+proto"),
         GRPC_KIND_SERVER_STREAM,
+        GrpcMetadata(),
         grpc_encode_unary(Span(x)),
     )
     assert_equal(sresp.grpc_status, GRPC_STATUS_FAILED_PRECONDITION)

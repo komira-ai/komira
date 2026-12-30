@@ -2051,6 +2051,21 @@ def test_every_expr_slot_descends_to_an_open_leaf() raises:
         Expr.date_add(1, 2, _exists(set)), set, "DATE_ADD", seen
     )
     _assert_expr_descends(
+        Expr.row_sample_key(7, _exists(set)), set, "ROW_SAMPLE.key", seen
+    )
+    _assert_expr_descends(
+        Expr.row_sample_in_range(7, 0, 9, True, _exists(set)),
+        set,
+        "ROW_SAMPLE.in_range",
+        seen,
+    )
+    _assert_expr_descends(
+        Expr.row_sample_mix(_exists(set), _c()), set, "ROW_SAMPLE.mix.a", seen
+    )
+    _assert_expr_descends(
+        Expr.row_sample_mix(_c(), _exists(set)), set, "ROW_SAMPLE.mix.b", seen
+    )
+    _assert_expr_descends(
         Expr.math_fn(MATH_SIN, _exists(set)), set, "MATH_FN", seen
     )
     _assert_expr_descends(

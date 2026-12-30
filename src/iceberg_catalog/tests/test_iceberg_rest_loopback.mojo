@@ -57,7 +57,9 @@
 
 from std.testing import assert_equal
 
+from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
 from http_client.pool import VERIFY_PEER
 from http_client.tls_connector import TlsConnector
@@ -91,6 +93,7 @@ comptime _REQUEST_TIMEOUT_US = 600_000_000
 
 comptime _Transport = HttpIcebergRestTransport[KernelTcpConnector]
 comptime _Catalog = IcebergRestCatalog[_Transport, StaticBearerToken]
+comptime _RT = BlockingRuntime[NoopSink]
 
 
 def _config_body() -> String:
@@ -213,14 +216,22 @@ struct _CatalogLeg(ClientLeg):
         self.unauthorized_error = String("<not run>")
 
     def run(mut self) raises:
+        var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+        ref reactor = rt.reactor()
         var catalog = _catalog(self.port, String(_TOKEN))
-        var first = catalog.load_table(String("sales"), String("orders"))
+        var first = catalog.load_table[_RT](
+            reactor, String("sales"), String("orders")
+        )
         self.first_location = first.metadata_location.copy()
-        var second = catalog.load_table(String("sales"), String("orders"))
+        var second = catalog.load_table[_RT](
+            reactor, String("sales"), String("orders")
+        )
         self.second_location = second.metadata_location.copy()
         self.resolved_prefix = catalog.prefix()
         try:
-            var found = catalog.load_table(String("sales"), String("missing"))
+            var found = catalog.load_table[_RT](
+                reactor, String("sales"), String("missing")
+            )
             self.not_found_error = (
                 String("<no error; metadata-location '")
                 + found.metadata_location
@@ -231,7 +242,9 @@ struct _CatalogLeg(ClientLeg):
 
         var anonymous = _catalog(self.port, String(""))
         try:
-            var found = anonymous.load_table(String("sales"), String("orders"))
+            var found = anonymous.load_table[_RT](
+                reactor, String("sales"), String("orders")
+            )
             self.unauthorized_error = (
                 String("<no error; metadata-location '")
                 + found.metadata_location

@@ -157,13 +157,14 @@
 #              vocabulary keeps its wire number (19) reserved, so encoding one
 #              raises in `plan_tag_to_wire` with the tag's name.
 #
-# --- EXPR TAGS: 28 of 30 modelled --------------------------------------------
+# --- EXPR TAGS: every tag but two is modelled ---------------------------------
 #   MODELLED   COL_REF, COL_IDX, LITERAL, BINARY_OP, UNARY_OP, ALIAS, IN_LIST,
 #              CAST, CORRELATED_SUBQUERY, WHEN, AGG_FN, EXTRACT, MATH_FN,
 #              MATH_FN2, SUBSTRING, STRING_OP, STRING_FN, STRING_FN_N, REGEXP,
 #              STRUCT_FIELD, STRUCT_FIELD_IDX, MAP_GET, LIST_GET, JSON_EXTRACT,
-#              WINDOW_FN, UDF_CALL, UDF_APPLY, ROUND_DIGITS, DATE_ADD
-#   REFUSED    the other 2 — BETWEEN and SORT_KEY. They are tags NO factory
+#              WINDOW_FN, UDF_CALL, UDF_APPLY, ROUND_DIGITS, DATE_ADD,
+#              ROW_SAMPLE
+#   REFUSED    the other two — BETWEEN and SORT_KEY. They are tags NO factory
 #              builds a payload for: `Expr` declares no `_between` /
 #              `_sort_key` field, so the only way to construct one is the bare
 #              `Expr(tag)` ctor, and there is nothing behind the tag to carry.
@@ -363,13 +364,20 @@
 #       Refused, by `PLAN_WIRE_UNSUPPORTED_OPTIMIZER_DECISION`. A node holding
 #       the default (False, UNSET, BOUNDED, UNSET) encodes as before. On
 #       decode, RAW refuses a set `WireJoinNode.build_side` by the same token.
+#   `EXPR_ROW_SAMPLE` (`WireExpr.row_sample`, field 31), in a RAW plan
+#       The expansion of a row sample, which only an optimized plan carries
+#       (docs/design/row_sampling.md). A RAW plan never holds it. Refused on
+#       encode and on decode, by `PLAN_WIRE_UNSUPPORTED_OPTIMIZER_DECISION`;
+#       the decode refusal comes before the payload is read.
 #   WHAT THE OPTIMIZED CONTEXT CHANGES (plan_wire_optimized.mojo, which holds
 #   each rule once)
 #       `build_side` is required and written (LEFT / RIGHT; UNSET is
 #       `OPTIMIZED_JOIN_BUILD_SIDE_MISSING`); `estimated_groups` on an
 #       aggregate and a distinct is written and restored (RAW refuses it on
 #       decode); a scan's `row_count` and `table_stats` are refused, by
-#       `OPTIMIZED_FIELD_UNSUPPORTED` (RAW admits `row_count`).
+#       `OPTIMIZED_FIELD_UNSUPPORTED` (RAW admits `row_count`); the
+#       `EXPR_ROW_SAMPLE` arm is written and restored, and `optimized_plan_read`
+#       reports whether the body holds one (`OptimizedPlanRead.sample_expansion`).
 #
 # --- THE DECODE SIDE, WHICH DOES NOT CHOOSE ITS INPUT ------------------------
 #   Every narrowing from a wire type to an engine type is CHECKED and RAISES BY
@@ -453,6 +461,7 @@ from plan_proto.plan import (
     WireCastToVarcharNode,
     WireUdfApply,
     WireRoundDigits,
+    WireRowSample,
     WireMapBatchesNode,
     WireStepNode,
     WireUnnestNode,
@@ -479,6 +488,7 @@ from plan_proto.plan_vocabulary import (
     MathFn2,
     ParamTag,
     RoundDigitsOp,
+    RowSampleOp,
     PushdownGateMode,
     RegexpOp,
     ScalarKind,
@@ -536,6 +546,12 @@ from plan_expr.expr import (
     EXPR_UDF_APPLY,
     # Rounding to a digit count: the rule, the count and one child.
     EXPR_ROUND_DIGITS,
+    # The expansion of a row sample: an operation, its constants and its
+    # children.
+    EXPR_ROW_SAMPLE,
+    RSM_IN_RANGE,
+    RSM_KEY,
+    RSM_MIX,
     string_fn_n_arity,
     string_fn_n_arity_ok,
     string_fn_n_name,
@@ -606,6 +622,9 @@ from plan_wire.plan_wire_vocabulary import (
     plan_tag_wire_name,
     round_digits_op_to_wire,
     round_digits_op_from_wire,
+    row_sample_op_from_wire,
+    row_sample_op_to_wire,
+    row_sample_op_wire_name,
     expr_tag_wire_name,
     regexp_op_to_wire,
     regexp_op_from_wire,
@@ -713,6 +732,7 @@ from .plan_wire_optimized import (
     optimized_join_build_side_to_wire,
     optimized_scan_row_count_refusal,
     optimized_scan_statistics_refusal,
+    raw_row_sample_refusal,
 )
 from .plan_wire_udf import _check_udf_ref, _udf_ref_from_wire, _udf_ref_to_wire
 from .plan_wire_udf_check import (
@@ -916,6 +936,14 @@ comptime PLAN_WIRE_UNSUPPORTED_DTYPE: String = "PLAN_WIRE_UNSUPPORTED_DTYPE"
 comptime PLAN_WIRE_UNSUPPORTED_ARROW_TYPE: String = "PLAN_WIRE_UNSUPPORTED_ARROW_TYPE"
 comptime PLAN_WIRE_UNSUPPORTED_PARAM_TAG: String = "PLAN_WIRE_UNSUPPORTED_PARAM_TAG"
 comptime PLAN_WIRE_MALFORMED: String = "PLAN_WIRE_MALFORMED"
+# ⚠ NOT A PREFIX OF ANY OTHER TOKEN, AND NONE IS A PREFIX OF IT: the door
+# classifies by `msg.startswith(token)`.
+comptime PLAN_WIRE_SAMPLE_VERSION_UNSUPPORTED: String = "PLAN_WIRE_SAMPLE_VERSION_UNSUPPORTED"
+comptime _ROW_SAMPLE_VERSION_KNOWN: UInt32 = 1
+"""The one sample version this reader knows: the version of the hash that
+`EXPR_ROW_SAMPLE` evaluates (`hashing.row_sample.ROW_SAMPLE_VERSION`). A sample
+written under another version selects other rows, so it is refused rather than
+read as this one."""
 # `PLAN_WIRE_VERSION_MISMATCH` is declared in `plan_wire_admit.mojo` and
 # imported above — it is raised by the pass that runs BEFORE the parse, which is
 # the only place a version gate is worth anything. Same for the three
@@ -1664,6 +1692,7 @@ def _expr_to_wire(e: Expr, optimized: Bool, mut has_access: Bool) raises -> Wire
     var udf_apply = List[WireUdfApply]()
     var round_digits = List[WireRoundDigits]()
     var date_add = List[WireDateAdd]()
+    var row_sample = List[WireRowSample]()
     var regexp = List[WireRegexp]()
     var struct_field = List[WireStructField]()
     var struct_field_idx = List[WireStructFieldIdx]()
@@ -2131,6 +2160,25 @@ def _expr_to_wire(e: Expr, optimized: Bool, mut has_access: Bool) raises -> Wire
         date_add.append(
             WireDateAdd(da_child^, e.date_add_months(), e.date_add_days())
         )
+    elif tag == EXPR_ROW_SAMPLE:
+        # Arm ordinal, not field number — `row_sample` is field 31, arm 30.
+        arm = 30
+        if not optimized:
+            raise raw_row_sample_refusal(PLAN_WIRE_UNSUPPORTED_OPTIMIZER_DECISION)
+        var rs_args = List[WireExpr]()
+        for i in range(e.row_sample_num_children()):
+            rs_args.append(_expr_to_wire(e.row_sample_child_ref(i), optimized, has_access))
+        row_sample.append(
+            WireRowSample(
+                RowSampleOp(Int(row_sample_op_to_wire(e.row_sample_op()))),
+                e.row_sample_seed(),
+                e.row_sample_lo(),
+                e.row_sample_hi(),
+                e.row_sample_has_hi(),
+                e.row_sample_version(),
+                rs_args^,
+            )
+        )
     else:
         raise Error(
             PLAN_WIRE_UNSUPPORTED_EXPR_TAG + ": '"
@@ -2147,6 +2195,7 @@ def _expr_to_wire(e: Expr, optimized: Bool, mut has_access: Bool) raises -> Wire
         struct_field_idx^, map_get^, json_extract^, window_fn^,
         string_fn^, string_fn_n^, udf_call^, udf_apply^, round_digits^, date_add^,
         list_get^,
+        row_sample^,
     )
 
 
@@ -2267,6 +2316,8 @@ def _expr_tag_of_arm(arm: Int) raises -> UInt8:
         return EXPR_DATE_ADD
     if arm == 29:
         return EXPR_LIST_GET
+    if arm == 30:
+        return EXPR_ROW_SAMPLE
     if arm == 0:
         raise _malformed(
             "a WireExpr with NO `node` arm set. The arm IS the node kind — the"
@@ -2297,6 +2348,9 @@ struct _DecodeCtx(Movable):
     # (`WireParquetSource.bound_source`): the caller's in RAW, none in
     # OPTIMIZED, where a session's name has no meaning.
     var bound: PlanBoundSources
+    var sample_expansion: Bool
+    """Set when an `EXPR_ROW_SAMPLE` arm is decoded: the body holds the
+    expansion of a row sample (`optimized_plan_read` reports it)."""
 
     def __init__(
         out self,
@@ -2309,9 +2363,42 @@ struct _DecodeCtx(Movable):
         self.optimized = optimized
         self.format_version = format_version
         self.bound = bound^
+        self.sample_expansion = False
 
 
-def _expr_from_wire(w: WireExpr, ctx: _DecodeCtx) raises -> Expr:
+def _row_sample_field_refusal(op: UInt8, field: String, value: String, want: String) -> Error:
+    return _malformed(
+        "WireRowSample." + field + " is " + value + " on a "
+        + row_sample_op_wire_name(Int32(Int(op)) + 1) + " operation; " + want
+    )
+
+
+def _row_sample_check_fields(op: UInt8, rs: WireRowSample) raises:
+    """The fields and arity each operation holds, so one plan has one body: a
+    field an operation does not read must be absent, not ignored. KEY takes
+    one argument and no range; IN_RANGE takes one argument, a lower bound and
+    an upper bound only when `has_hi`; MIX takes two arguments and nothing
+    else. Refused by `PLAN_WIRE_MALFORMED`, naming the field."""
+    var want_args = 2 if op == RSM_MIX else 1
+    if len(rs.args) != want_args:
+        raise _malformed(
+            "WireRowSample.args carries " + String(len(rs.args))
+            + " exprs on a " + row_sample_op_wire_name(Int32(Int(op)) + 1)
+            + " operation; exactly " + String(want_args) + " is legal"
+        )
+    if op == RSM_MIX and rs.seed != 0:
+        raise _row_sample_field_refusal(op, "seed", String(rs.seed), "it must be 0")
+    if op != RSM_IN_RANGE and rs.lo != 0:
+        raise _row_sample_field_refusal(op, "lo", String(rs.lo), "it must be 0")
+    if op != RSM_IN_RANGE and rs.has_hi:
+        raise _row_sample_field_refusal(op, "has_hi", "true", "it must be false")
+    if not rs.has_hi and rs.hi != 0:
+        raise _row_sample_field_refusal(
+            op, "hi", String(rs.hi), "it must be 0 unless has_hi is true"
+        )
+
+
+def _expr_from_wire(w: WireExpr, mut ctx: _DecodeCtx) raises -> Expr:
     # ⚠ THE ARM IS THE DISCRIMINATOR, AND THE ONLY ONE. `WireExpr.tag` is
     # retired: it was a total function of this same case ordinal, so a frontend
     # could state the kind twice and disagree with itself. See plan.proto.
@@ -2778,6 +2865,32 @@ def _expr_from_wire(w: WireExpr, ctx: _DecodeCtx) raises -> Expr:
         return Expr.date_add(
             da.months, da.days, _one_expr(da.child, "WireDateAdd.child", ctx)
         )
+    if tag == EXPR_ROW_SAMPLE:
+        # The RAW refusal is first: it holds whatever else the payload says.
+        if not ctx.optimized:
+            raise raw_row_sample_refusal(PLAN_WIRE_UNSUPPORTED_OPTIMIZER_DECISION)
+        if not w.row_sample:
+            raise _malformed("EXPR_ROW_SAMPLE with no row_sample payload")  # cov: unreachable the generated decoder sets the oneof case with its payload
+        ref rs = w.row_sample[0]
+        # The op is read before the version and the children so an unspecified
+        # or unknown operation is refused by its name whatever else the
+        # payload holds.
+        var rs_op = row_sample_op_from_wire(Int32(rs.op.number()))
+        if rs.sample_version != _ROW_SAMPLE_VERSION_KNOWN:
+            raise Error(
+                PLAN_WIRE_SAMPLE_VERSION_UNSUPPORTED
+                + ": WireRowSample.sample_version " + String(Int(rs.sample_version))
+                + " is not a sample version this reader knows (it knows "
+                + String(Int(_ROW_SAMPLE_VERSION_KNOWN)) + ")"
+            )
+        _row_sample_check_fields(rs_op, rs)
+        var rs_args = List[Expr]()
+        for i in range(len(rs.args)):
+            rs_args.append(_expr_from_wire(rs.args[i], ctx))
+        ctx.sample_expansion = True
+        return Expr.row_sample(
+            rs_op, rs.seed, rs.lo, rs.hi, rs.has_hi, rs.sample_version, rs_args^
+        )
     # UNREACHABLE BY CONSTRUCTION and kept anyway: `_expr_tag_of_arm` returns
     # only the tags the ladder above handles and raises on everything else,
     # so this line fires only if the two fall out of step — which is exactly
@@ -2826,7 +2939,7 @@ def _agg_expr_to_wire(a: AggExpr, optimized: Bool, mut has_access: Bool) raises 
     )
 
 
-def _agg_expr_from_wire(w: WireAggExpr, ctx: _DecodeCtx) raises -> AggExpr:
+def _agg_expr_from_wire(w: WireAggExpr, mut ctx: _DecodeCtx) raises -> AggExpr:
     var c0: Optional[Expr] = None
     var c1: Optional[Expr] = None
     var c2: Optional[Expr] = None
@@ -3948,7 +4061,7 @@ def _udf_message(where: String) -> String:
     )
 
 
-def _one_expr(box: List[WireExpr], where: String, ctx: _DecodeCtx) raises -> Expr:
+def _one_expr(box: List[WireExpr], where: String, mut ctx: _DecodeCtx) raises -> Expr:
     """The expr twin of `_one_child`.
 
     ⚠ WHICH EDGES ARE `List[T]` RECURSION BOXES IS NOT A CHOICE THIS FILE
@@ -3974,7 +4087,7 @@ def _one_expr(box: List[WireExpr], where: String, ctx: _DecodeCtx) raises -> Exp
     return _expr_from_wire(box[0], ctx)
 
 
-def _one_child(kids: List[WirePlan], where: String, ctx: _DecodeCtx) raises -> LogicalPlan:
+def _one_child(kids: List[WirePlan], where: String, mut ctx: _DecodeCtx) raises -> LogicalPlan:
     if len(kids) != 1:
         raise _malformed(
             where + " carries " + String(len(kids))
@@ -4158,7 +4271,7 @@ def _plan_tag_of_arm(arm: Int) raises -> UInt8:
     )
 
 
-def _plan_from_wire(w: WirePlan, ctx: _DecodeCtx) raises -> LogicalPlan:
+def _plan_from_wire(w: WirePlan, mut ctx: _DecodeCtx) raises -> LogicalPlan:
     # ⚠ THE ARM IS THE DISCRIMINATOR, AND THE ONLY ONE — see `_expr_from_wire`
     # and the retirement block above `message WirePlan` in plan.proto.
     var tag = _plan_tag_of_arm(w._oneof0_case)
@@ -5016,9 +5129,39 @@ def _copy_udfs(udfs: List[UdfRef]) -> List[UdfRef]:
 # =============================================================================
 
 
+struct OptimizedPlanRead(Movable):
+    """What `optimized_plan_read` decodes: the plan, and whether its body holds
+    the expansion of a row sample, which a header must declare a format
+    version for.
+
+    The plan is behind `take_plan()`, as in `DecodedPlanEnvelope`: a field
+    cannot be moved out of the middle of a struct."""
+
+    var _plan: Optional[LogicalPlan]
+    var sample_expansion: Bool
+    """The body holds an `EXPR_ROW_SAMPLE` anywhere in the plan."""
+
+    def __init__(out self, var plan: LogicalPlan, sample_expansion: Bool):
+        self._plan = Optional(plan^)
+        self.sample_expansion = sample_expansion
+
+    def take_plan(mut self) -> LogicalPlan:
+        """Move the plan out, leaving `_plan` in `None`. Consumed exactly once."""
+        return self._plan.take()
+
+
 def optimized_plan_from_bytes(
     var plan_bytes: List[UInt8], udfs: List[UdfRef]
 ) raises -> LogicalPlan:
+    """Decode a `WirePlan` in the OPTIMIZED context: `optimized_plan_read`
+    without the report of what the body holds."""
+    var read = optimized_plan_read(plan_bytes^, udfs)
+    return read.take_plan()
+
+
+def optimized_plan_read(
+    var plan_bytes: List[UInt8], udfs: List[UdfRef]
+) raises -> OptimizedPlanRead:
     """Decode a `WirePlan` in the OPTIMIZED context: the plan of an
     `OptimizedPlanBody`, a `SharedSubplan` or an `OptimizedSegment`, whose UDF
     calls index `udfs`, the plan's `DeclaredNeeds.udfs` (decode each entry
@@ -5030,7 +5173,10 @@ def optimized_plan_from_bytes(
     than from an envelope. The value gate and the UDF gate run as in RAW.
 
     Size and nesting are bounded before the bytes are parsed. The header and
-    body codecs that call this are optimized_plan.md §12 stage 5."""
+    body codecs that call this are optimized_plan.md §12 stage 5.
+
+    `OptimizedPlanRead.sample_expansion` is True when the body holds an
+    `EXPR_ROW_SAMPLE`, in any expression of any node."""
     if len(plan_bytes) > PLAN_WIRE_MAX_BYTES:
         raise Error(
             PLAN_WIRE_TOO_LARGE + ": an optimized plan of "
@@ -5046,7 +5192,7 @@ def optimized_plan_from_bytes(
     var plan = _plan_from_wire(w, ctx)
     plan_wire_check_values(plan)
     plan_wire_check_udfs(plan, ctx.udfs)
-    return plan^
+    return OptimizedPlanRead(plan^, ctx.sample_expansion)
 
 
 def optimized_plan_to_bytes(p: LogicalPlan, udfs: List[UdfRef]) raises -> List[UInt8]:

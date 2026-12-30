@@ -58,7 +58,7 @@ in the generator. A repository lint fails if you do.
 comptime PLAN_WIRE_UNSPECIFIED_VALUE: Int32 = 0
 """Wire 0, in every space. Never a valid tag."""
 
-comptime PLAN_WIRE_SPACE_COUNT: Int = 34
+comptime PLAN_WIRE_SPACE_COUNT: Int = 35
 """Number of enumerated tag spaces the vocabulary publishes."""
 
 
@@ -255,19 +255,19 @@ def plan_tag_wire_name(wire: Int32) -> String:
 #     SortData/TopNData, not as an Expr arm
 # ==========================================================================
 
-comptime EXPR_TAG_WIRE_MEMBERS: Int = 31
+comptime EXPR_TAG_WIRE_MEMBERS: Int = 32
 comptime EXPR_TAG_ENGINE_MIN: UInt8 = 0
-comptime EXPR_TAG_ENGINE_MAX: UInt8 = 30
+comptime EXPR_TAG_ENGINE_MAX: UInt8 = 31
 comptime EXPR_TAG_WIRE_MIN: Int32 = 1
-comptime EXPR_TAG_WIRE_MAX: Int32 = 31
+comptime EXPR_TAG_WIRE_MAX: Int32 = 32
 
 
 def expr_tag_is_declared(engine_tag: UInt8) -> Bool:
     """Does the engine declare this ExprTag value?
 
-    Runs: [(0, 30)]. Total, never raising.
+    Runs: [(0, 31)]. Total, never raising.
     """
-    return engine_tag <= 30
+    return engine_tag <= 31
 
 
 def expr_tag_to_wire(engine_tag: UInt8) raises -> Int32:
@@ -427,6 +427,9 @@ def write_expr_tag_wire_name[W: Writer](mut writer: W, wire: Int32):
         return
     if wire == 31:
         writer.write("EXPR_LIST_GET")
+        return
+    if wire == 32:
+        writer.write("EXPR_ROW_SAMPLE")
         return
     writer.write("ExprTag#", Int(wire))
 
@@ -4202,7 +4205,8 @@ def join_build_side_wire_name(wire: Int32) -> String:
 # The rounding rule of a digit-count round (EXPR_ROUND_DIGITS): round with
 # halves away from zero (engine 0), truncate toward zero (1), round with
 # halves to even (2).
-# This space is the last index, so that no earlier index moves.
+# This space is not the last index: RowSampleOp follows it, so that no
+# earlier index moves.
 # Declared in: src/plan_expr/expr.mojo
 # ==========================================================================
 
@@ -4297,8 +4301,107 @@ def round_digits_op_wire_name(wire: Int32) -> String:
 
 
 # ==========================================================================
+# RowSampleOp — engine prefix `RSM_`
+# The operation of a row-sample expansion (EXPR_ROW_SAMPLE): the sampling key
+# of a row id (engine 0), membership of a row id's hash in a range (1), and
+# the mix of two row ids into one (2).
+# This space is the last index, so that no earlier index moves.
+# Declared in: src/plan_expr/expr.mojo
+# ==========================================================================
+
+comptime ROW_SAMPLE_OP_WIRE_MEMBERS: Int = 3
+comptime ROW_SAMPLE_OP_ENGINE_MIN: UInt8 = 0
+comptime ROW_SAMPLE_OP_ENGINE_MAX: UInt8 = 2
+comptime ROW_SAMPLE_OP_WIRE_MIN: Int32 = 1
+comptime ROW_SAMPLE_OP_WIRE_MAX: Int32 = 3
+
+
+def row_sample_op_is_declared(engine_tag: UInt8) -> Bool:
+    """Does the engine declare this RowSampleOp value?
+
+    Runs: [(0, 2)]. Total, never raising.
+    """
+    return engine_tag <= 2
+
+
+def row_sample_op_to_wire(engine_tag: UInt8) raises -> Int32:
+    """Engine tag -> permanent wire number for RowSampleOp.
+
+    RAISES on a value the engine does not declare: encoding a tag
+    this vocabulary has never heard of would write bytes that no
+    reader can name."""
+    if not row_sample_op_is_declared(engine_tag):
+        raise Error("RowSampleOp: engine tag " + String(Int(engine_tag))
+            + " is not in the plan wire vocabulary")
+    return Int32(Int(engine_tag)) + 1
+
+
+def row_sample_op_from_wire(wire: Int32) raises -> UInt8:
+    """Wire number -> engine tag for RowSampleOp.
+
+    RAISES on 0 (UNSPECIFIED — which is what an ABSENT proto3 enum
+    field decodes to) and on any value this reader does not know.
+    Fail loud; never guess a plan node."""
+    if wire < 0:
+        raise Error("RowSampleOp: wire value " + String(Int(wire))
+            + " is negative; no RowSampleOp value has a negative wire number")
+    if wire == 0:
+        raise Error("RowSampleOp: wire 0 is RSM_WIRE_UNSPECIFIED — an absent"
+            + " proto3 enum field is not a tag")
+    if wire > 256:
+        raise Error("RowSampleOp: wire value " + String(Int(wire))
+            + " is out of range for a UInt8 engine tag")
+    var engine_tag = UInt8(Int(wire) - 1)
+    if not row_sample_op_is_declared(engine_tag):
+        raise Error("RowSampleOp: wire value " + String(Int(wire))
+            + " is unknown to this reader")
+    return engine_tag
+
+
+def write_row_sample_op_wire_name[W: Writer](mut writer: W, wire: Int32):
+    """WRITE the stable wire NAME for a RowSampleOp value.
+
+    ⚠ THIS WRITES; IT DOES NOT RETURN — see the LADDER SHAPE banner
+    at the top of this file. Every arm writes its literal into
+    `writer`; no string constant is ever selected and returned, so
+    the compiler synthesises no parallel (pointer, length) constant
+    arrays for this ladder and there is no pair for a later link to
+    cross. Total, never raising: this is the diagnostic path, and a
+    diagnostic that raises is one you cannot use inside an error
+    handler. An unknown value renders as `<enum>#<n>`."""
+    if wire == 0:
+        writer.write("RSM_WIRE_UNSPECIFIED")
+        return
+    if wire == 1:
+        writer.write("RSM_KEY")
+        return
+    if wire == 2:
+        writer.write("RSM_IN_RANGE")
+        return
+    if wire == 3:
+        writer.write("RSM_MIX")
+        return
+    writer.write("RowSampleOp#", Int(wire))
+
+
+def row_sample_op_wire_name(wire: Int32) -> String:
+    """The stable wire NAME for a RowSampleOp value, as a String.
+
+    A thin `String`-collecting wrapper over
+    `write_row_sample_op_wire_name`, for the many diagnostic call sites
+    that build a message by concatenation and have no `Writer` in
+    scope. The LADDER lives in the writing helper — keep it that
+    way; moving the arms back in here restores the shape the banner
+    describes. Total, never raising.
+    """
+    var out = String()
+    write_row_sample_op_wire_name(out, wire)
+    return out^
+
+
+# ==========================================================================
 # SPACE-INDEXED DISPATCH — one generic codec over all
-# 34 spaces, addressed by a stable space index.
+# 35 spaces, addressed by a stable space index.
 #
 # The index is an INTERNAL addressing scheme, not a wire value:
 # it is derived from the generator's space order and may move if
@@ -4340,6 +4443,7 @@ comptime PLAN_WIRE_SPACE_PUSHDOWN_GATE_MODE: Int = 30
 comptime PLAN_WIRE_SPACE_SNAPSHOT_POLICY: Int = 31
 comptime PLAN_WIRE_SPACE_JOIN_BUILD_SIDE: Int = 32
 comptime PLAN_WIRE_SPACE_ROUND_DIGITS_OP: Int = 33
+comptime PLAN_WIRE_SPACE_ROW_SAMPLE_OP: Int = 34
 
 comptime PLAN_WIRE_VOCABULARY_MEMBERS: Int = (
     PLAN_TAG_WIRE_MEMBERS + EXPR_TAG_WIRE_MEMBERS + AGG_FN_WIRE_MEMBERS
@@ -4358,6 +4462,7 @@ comptime PLAN_WIRE_VOCABULARY_MEMBERS: Int = (
     + PARAM_TAG_WIRE_MEMBERS + PUSHDOWN_GATE_MODE_WIRE_MEMBERS
     + SNAPSHOT_POLICY_WIRE_MEMBERS + JOIN_BUILD_SIDE_WIRE_MEMBERS
     + ROUND_DIGITS_OP_WIRE_MEMBERS
+    + ROW_SAMPLE_OP_WIRE_MEMBERS
 )
 """Total published members: the sum of every space's `*_WIRE_MEMBERS`, so a
 member added to a space moves only that space's constant. Held by
@@ -4473,6 +4578,9 @@ def write_plan_wire_space_name[W: Writer](mut writer: W, space: Int):
     if space == 33:
         writer.write("RoundDigitsOp")
         return
+    if space == 34:
+        writer.write("RowSampleOp")
+        return
     writer.write("PlanWireSpace#", space)
 
 
@@ -4493,7 +4601,7 @@ def plan_wire_space_member_count(space: Int) raises -> Int:
     if space == 0:
         return 20
     if space == 1:
-        return 31
+        return 32
     if space == 2:
         return 39
     if space == 3:
@@ -4558,6 +4666,8 @@ def plan_wire_space_member_count(space: Int) raises -> Int:
         return 2
     if space == 33:
         return 3
+    if space == 34:
+        return 3
     raise Error("plan wire: no such space index " + String(space))
 
 
@@ -4566,7 +4676,7 @@ def plan_wire_space_engine_max(space: Int) raises -> UInt8:
     if space == 0:
         return 21
     if space == 1:
-        return 30
+        return 31
     if space == 2:
         return 38
     if space == 3:
@@ -4630,6 +4740,8 @@ def plan_wire_space_engine_max(space: Int) raises -> UInt8:
     if space == 32:
         return 1
     if space == 33:
+        return 2
+    if space == 34:
         return 2
     raise Error("plan wire: no such space index " + String(space))
 
@@ -4708,6 +4820,8 @@ def plan_wire_is_declared(space: Int, engine_tag: UInt8) raises -> Bool:
         return join_build_side_is_declared(engine_tag)
     if space == 33:
         return round_digits_op_is_declared(engine_tag)
+    if space == 34:
+        return row_sample_op_is_declared(engine_tag)
     raise Error("plan wire: no such space index " + String(space))
 
 
@@ -4781,6 +4895,8 @@ def plan_wire_to_wire(space: Int, engine_tag: UInt8) raises -> Int32:
         return join_build_side_to_wire(engine_tag)
     if space == 33:
         return round_digits_op_to_wire(engine_tag)
+    if space == 34:
+        return row_sample_op_to_wire(engine_tag)
     raise Error("plan wire: no such space index " + String(space))
 
 
@@ -4854,6 +4970,8 @@ def plan_wire_from_wire(space: Int, wire: Int32) raises -> UInt8:
         return join_build_side_from_wire(wire)
     if space == 33:
         return round_digits_op_from_wire(wire)
+    if space == 34:
+        return row_sample_op_from_wire(wire)
     raise Error("plan wire: no such space index " + String(space))
 
 
@@ -4966,6 +5084,9 @@ def write_plan_wire_name[W: Writer](mut writer: W, space: Int, wire: Int32):
         return
     if space == 33:
         write_round_digits_op_wire_name(writer, wire)
+        return
+    if space == 34:
+        write_row_sample_op_wire_name(writer, wire)
         return
     writer.write("PlanWireSpace#", space, "/", Int(wire))
 

@@ -1,7 +1,7 @@
 # The cases the SQL shell does not answer yet, each with the shell's refusal
 # word for word: <case> TAB <refusal>, the text SqlShell.run raises
 # (`<step>: <reason>`). A listed case must be refused by the shell with
-# exactly that text; it still runs through so.sql_result, held to DuckDB's
+# exactly that text; it still runs through sql_run's run_sql, held to DuckDB's
 # answer or to its line of refusals.tsv. A case the shell answers, a refusal
 # with other text and a line naming no case are failures, so closing a gap
 # shows as a line to remove. One line per case, in byte order.

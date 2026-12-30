@@ -20,6 +20,10 @@ from std.testing import assert_equal, assert_true, assert_false
 
 from json import JsonValue, parse_json_value
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+
 from iceberg_catalog.iceberg_commit import (
     AppendCommit,
     AppendCommitOutcome,
@@ -57,6 +61,8 @@ from iceberg_catalog.iceberg_table_metadata import (
     TableSchema,
 )
 
+
+comptime _RT = BlockingRuntime[NoopSink]
 
 comptime _Client = IcebergRestCatalog[
     InMemoryIcebergRestCatalog, StaticBearerToken
@@ -188,6 +194,7 @@ def _schema_json(cols: List[SchemaField]) raises -> JsonValue:
 
 
 def _create_table(
+    mut reactor: Reactor[_RT.Sink],
     mut client: _Client,
     name: String,
     cols: List[SchemaField],
@@ -199,11 +206,12 @@ def _create_table(
     var req = CreateTableRequest(
         String(name), _schema_json(cols), stage_create=True
     )
-    var staged = client.create_table(String("db"), req)
-    _commit_staged(client, staged, name, cols, format_version, props)
+    var staged = client.create_table[_RT](reactor, String("db"), req)
+    _commit_staged(reactor, client, staged, name, cols, format_version, props)
 
 
 def _commit_staged(
+    mut reactor: Reactor[_RT.Sink],
     mut client: _Client,
     staged: LoadedTable,
     name: String,
@@ -236,14 +244,15 @@ def _commit_staged(
             names.append(String(props[i]))
             values.append(String(props[i + 1]))
         ups.append(TableUpdate.set_properties(names^, values^))
-    var resp = client.commit_table(
+    var resp = client.commit_table[_RT](
+        reactor,
         String("db"), name, commit_table_body(reqs, ups), String("")
     )
     assert_equal(resp.kind, COMMIT_APPLIED)
 
 
-def _plain_table(mut client: _Client) raises:
-    _create_table(client, String("t"), _cols(), 2, _s0())
+def _plain_table(mut reactor: Reactor[_RT.Sink], mut client: _Client) raises:
+    _create_table(reactor, client, String("t"), _cols(), 2, _s0())
 
 
 def _statement(
@@ -323,13 +332,15 @@ def _metadata(
 
 
 def test_another_table_uuid_is_table_replaced() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _new_client(False)
-    _plain_table(client)
+    _plain_table(reactor, client)
     var writer = _Writer()
     var clock = ManualCommitClock(_T0)
     var ids = SequenceCommitIds(_i1(7001))
     var other = String("00000000-0000-4000-8000-0000000000ff")
-    var o = commit_append(client, writer, clock, ids, _append(other))
+    var o = commit_append[_RT](client, reactor, writer, clock, ids, _append(other))
     _assert_outcome(
         o,
         False,
@@ -351,16 +362,18 @@ def test_another_table_uuid_is_table_replaced() raises:
 
 
 def test_format_versions_1_and_3_are_refused() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var versions = List[Int]()
     versions.append(1)
     versions.append(3)
     for i in range(len(versions)):
         var client = _new_client(False)
-        _create_table(client, String("t"), _cols(), versions[i], _s0())
+        _create_table(reactor, client, String("t"), _cols(), versions[i], _s0())
         var writer = _Writer()
         var clock = ManualCommitClock(_T0)
         var ids = SequenceCommitIds(_i1(7001))
-        var o = commit_append(client, writer, clock, ids, _append(_U1))
+        var o = commit_append[_RT](client, reactor, writer, clock, ids, _append(_U1))
         _assert_outcome(
             o,
             False,
@@ -379,15 +392,17 @@ def test_format_versions_1_and_3_are_refused() raises:
 
 
 def test_dropped_column_and_incompatible_type_are_schema_incompatible() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _new_client(False)
     var narrow = List[SchemaField]()
     narrow.append(_col(1, String("id"), String("long")))
     narrow.append(_col(2, String("name"), String("string")))
-    _create_table(client, String("t"), narrow, 2, _s0())
+    _create_table(reactor, client, String("t"), narrow, 2, _s0())
     var writer = _Writer()
     var clock = ManualCommitClock(_T0)
     var ids = SequenceCommitIds(_i1(7001))
-    var o = commit_append(client, writer, clock, ids, _append(_U1))
+    var o = commit_append[_RT](client, reactor, writer, clock, ids, _append(_U1))
     _assert_outcome(
         o,
         False,
@@ -409,8 +424,8 @@ def test_dropped_column_and_incompatible_type_are_schema_incompatible() raises:
     retyped.append(_col(1, String("id"), String("long")))
     retyped.append(_col(2, String("name"), String("string")))
     retyped.append(_col(3, String("amount"), String("string")))
-    _create_table(client2, String("t"), retyped, 2, _s0())
-    var o2 = commit_append(client2, writer, clock, ids, _append(_U1))
+    _create_table(reactor, client2, String("t"), retyped, 2, _s0())
+    var o2 = commit_append[_RT](client2, reactor, writer, clock, ids, _append(_U1))
     _assert_outcome(
         o2,
         False,
@@ -430,6 +445,8 @@ def test_dropped_column_and_incompatible_type_are_schema_incompatible() raises:
 
 
 def test_added_column_rename_and_promotions_pass() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _new_client(False)
     var table = List[SchemaField]()
     table.append(_col(1, String("id"), String("long")))
@@ -437,7 +454,7 @@ def test_added_column_rename_and_promotions_pass() raises:
     table.append(_col(3, String("amount"), String("decimal(12,2)")))
     table.append(_col(4, String("extra"), String("string")))
     table.append(_col(5, String("score"), String("double")))
-    _create_table(client, String("t"), table, 2, _s0())
+    _create_table(reactor, client, String("t"), table, 2, _s0())
     var written = List[SchemaField]()
     written.append(_col(1, String("id"), String("int")))
     written.append(_col(2, String("old_name"), String("string")))
@@ -446,8 +463,9 @@ def test_added_column_rename_and_promotions_pass() raises:
     var writer = _Writer()
     var clock = ManualCommitClock(_T0)
     var ids = SequenceCommitIds(_i1(7001))
-    var o = commit_append(
+    var o = commit_append[_RT](
         client,
+        reactor,
         writer,
         clock,
         ids,
@@ -459,8 +477,10 @@ def test_added_column_rename_and_promotions_pass() raises:
 
 
 def test_schema_change_between_load_and_commit_fails_on_the_retry_check() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _new_client(False)
-    _plain_table(client)
+    _plain_table(reactor, client)
     var narrow = List[SchemaField]()
     narrow.append(_col(1, String("id"), String("long")))
     narrow.append(_col(2, String("name"), String("string")))
@@ -474,7 +494,7 @@ def test_schema_change_between_load_and_commit_fails_on_the_retry_check() raises
     var clock = ManualCommitClock(_T0)
     var ids = SequenceCommitIds(_i1(7001))
 
-    var o = commit_append(client, writer, clock, ids, _append(_U1))
+    var o = commit_append[_RT](client, reactor, writer, clock, ids, _append(_U1))
 
     _assert_outcome(
         o,
