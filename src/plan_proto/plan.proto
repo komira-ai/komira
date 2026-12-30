@@ -2094,11 +2094,16 @@ message WirePlanEnvelope {
   //     rather than writing one file where a tree was asked for. 7 is the
   //     highest floor, so it holds with or without an access.
   //   * an envelope whose write target is the DATABASE arm declares 8, and a
-  //     reader of `{4, 5, 6, 7}` refuses it by name for the same reason; 8 is the
-  //     highest floor, so a database target over a scan with an access
-  //     declares 8 too.
+  //     reader of `{4, 5, 6, 7}` refuses it by name for the same reason; 8 is
+  //     above every floor before it, so a database target over a scan with an
+  //     access declares 8 too.
+  //   * a write whose target carries `WireWriteTarget.csv` (CSV options that
+  //     are not DuckDB's default) declares 9, and a reader of
+  //     `{4, 5, 6, 7, 8}` refuses it by name rather than writing the file in
+  //     the default dialect. 9 is the highest floor, so it holds with a
+  //     partitioned target or an access too.
   //
-  // The reader's check is SET MEMBERSHIP (`{4, 5, 6, 7, 8}` today), never equality and
+  // The reader's check is SET MEMBERSHIP (`{4, 5, 6, 7, 8, 9}` today), never equality and
   // never `>=`: a future version whose meaning genuinely changed must be able to
   // leave the set. See `PLAN_WIRE_FORMAT_VERSION` and `PlanWireVersionSet` in
   // plan_wire's codec and admission check.
@@ -2114,6 +2119,7 @@ message WirePlanEnvelope {
   // top-level prescan does not read). Declaring 6 with no access is accepted.
   // And for `partition_by` under `format_version < 7`.
   // And for the DATABASE arm of the write target under `format_version < 8`.
+  // And for `WireWriteTarget.csv` under `format_version < 9`.
   uint32 format_version = 1;
   WirePlan plan = 2;
   // ABSENT = return the rows (today's behaviour, unchanged).
