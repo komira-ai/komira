@@ -1,7 +1,7 @@
 """The libraries of mopm packages that are their generator's output, held to their unit graphs. gen/BUCK runs the cases at load.
 
 A mopm package whose library sits in a directory named `generated` (`[targets] lib = { path =
-"generated/<name>" }`, the nine proto packages) commits none of it: its `mopm.toml` has a
+"generated/<name>" }`, the `*_proto` packages) commits none of it: its `mopm.toml` has a
 `[generated.<id>]` table whose `out` is that directory, the build writes it (`mojo_package(generated =
 ...)`), and mopm's graph says so: the library unit names a `generate` unit whose `out` is the library's
 root, and lists no source of its own. Each package's graph is mopm's output for its manifest
