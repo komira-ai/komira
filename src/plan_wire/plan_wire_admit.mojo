@@ -345,7 +345,7 @@ struct PlanWireVersionSet(Copyable, Movable, Deinitable):
     version is readable by any reader that speaks a lower one. The whole reason
     this field exists (see `PLAN_WIRE_FORMAT_VERSION`'s docstring) is the CHANGE
     A MEANING case, and a version that changed a meaning must be able to LEAVE
-    the set. `{4, 5, 6, 7, 8}` today, and 2 and 3 are outside it.
+    the set. `{4, 5, 6, 7, 8, 9}` today, and 2 and 3 are outside it.
 
     Versions must be < 32 (one bit each). That is checked rather than assumed:
     at 32 the shift is undefined and the set would silently gain or lose a
@@ -385,7 +385,7 @@ struct PlanWireVersionSet(Copyable, Movable, Deinitable):
         return (self._mask & (UInt32(1) << v)) != 0
 
     def render(self) -> String:
-        """`{4, 5, 6, 7, 8}` — for the refusal message. A reader that says
+        """`{4, 5, 6, 7, 8, 9}` — for the refusal message. A reader that says
         only "wrong version" tells a frontend author nothing about what to
         write."""
         var out = String("{")
@@ -719,6 +719,19 @@ same `PLAN_WIRE_WRITE_TARGET_VERSION_UNDERSTATED` token. A reader that speaks
 only `{4, 5, 6, 7}` refuses version 8 by `PLAN_WIRE_VERSION_MISMATCH` before it
 reads the arm, and that is what keeps it from running the query and writing no
 row."""
+
+comptime PLAN_WIRE_CSV_OPTIONS_MIN_VERSION: UInt32 = 9
+"""The `format_version` floor of an envelope whose write target carries CSV
+options (`WireWriteTarget.csv`, field 6).
+
+The same argument as `PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION`: a reader of
+`{4, 5, 6, 7, 8}` that skipped field 6 would write the file in DuckDB's default
+dialect (a comma, a header, `"` quotes) where the producer asked for another,
+and say nothing. It is the highest floor, so a write with CSV options declares
+9 with or without partition columns or an access. A target in the default
+dialect carries no field 6 and keeps declaring 5, 6 or 7. The field sits inside
+field 3, which the prescan does not parse, so the floor is checked once the
+target is decoded (`plan_wire_csv_options.check_csv_options_floor`)."""
 
 
 def plan_wire_admit(bytes: List[UInt8], accepted: PlanWireVersionSet) raises:

@@ -43,6 +43,7 @@ mojo_library(
         "tests/test_concat_pairwise_arms.mojo",
         "tests/test_concat_sliced_inputs.mojo",
         "tests/test_csv_emit.mojo",
+        "tests/test_csv_write_dialect.mojo",
         "tests/test_dict_concat_adversarial.mojo",
         "tests/test_dict_concat_probe_bound.mojo",
         "tests/test_dict_merge.mojo",

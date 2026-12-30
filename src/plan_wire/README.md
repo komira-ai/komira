@@ -7,10 +7,16 @@ written by one program, in any language, and executed by another. A decoded
 plan renders to the same text as the original, so its structural hash is the
 same; `plan_round_trip` does both directions in one call.
 `plan_to_bytes_with_write_target` adds a destination (`COPY <plan> TO
-<target>`) and declares format version 5, or 7 when the destination carries
-partition columns; a plan whose scan carries a credential name declares version
-6 (see "A scan's credential"); a plain plan declares version 4, and
-`plan_wire_supported_versions` is the set this build reads, `{4, 5, 6, 7, 8}`.
+<target>`) and declares format version 5, 7 when the destination carries
+partition columns, or 9 when it carries CSV options (`WriteTarget.csv`, a
+`CsvWriteDialect` other than DuckDB's defaults: delimiter, quote, escape, NULL
+text, header, date and timestamp formats; a delimiter that is not one byte, a
+quote or an escape of more than one, or a dialect DuckDB refuses is
+`PLAN_WIRE_CSV_OPTIONS_INVALID`, and options on a target that is not CSV are
+`PLAN_WIRE_UNSUPPORTED_WRITE_TARGET`); a plan whose scan carries a credential
+name declares version 6 (see "A scan's credential"); a plain plan declares
+version 4, and `plan_wire_supported_versions` is the set this build reads,
+`{4, 5, 6, 7, 8, 9}`.
 `plan_to_bytes_with_database_target` writes the rows into a database table
 instead (`DatabaseTableTarget`) and declares version 8. A SQLite target is an
 absolute database file, a table name and one of the four `DATABASE_WRITE_*`

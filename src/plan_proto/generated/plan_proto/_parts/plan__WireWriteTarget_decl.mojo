@@ -6,6 +6,7 @@
 from proto_codec import Serializable, WireEncoder, WireDecoder
 from plan_proto.plan_vocabulary import WriteCompression
 from plan_proto.plan_vocabulary import WriteFormat
+from .plan__WireCsvWriteOptions_decl import WireCsvWriteOptions
 from .plan__WireDatabaseTable_decl import WireDatabaseTable
 
 
@@ -20,6 +21,8 @@ struct WireWriteTarget(Serializable, Copyable, Movable):
     var codec: WriteCompression
     # field #5 `partition_by`
     var partition_by: List[String]
+    # field #6 `csv`
+    var csv: Optional[WireCsvWriteOptions]
     # oneof `destination`: 0 = unset, 1..N = the set arm
     var _oneof0_case: Int
     var path: Optional[String]
@@ -39,6 +42,7 @@ struct WireWriteTarget(Serializable, Copyable, Movable):
         self.format = copy.format.copy()
         self.codec = copy.codec.copy()
         self.partition_by = copy.partition_by.copy()
+        self.csv = copy.csv.copy()
         self._oneof0_case = copy._oneof0_case.copy()
         self.path = copy.path.copy()
         self.database = copy.database.copy()
@@ -53,6 +57,8 @@ struct WireWriteTarget(Serializable, Copyable, Movable):
         for i in range(len(self.partition_by)):
             enc.write_string_element(5, self.partition_by[i])
         enc.end_list_field()
+        if self.csv:
+            enc.write_message_field[WireCsvWriteOptions](6, "csv", self.csv.value())
         if self._oneof0_case == 1:
             enc.write_string_field(1, "path", self.path.value())
         elif self._oneof0_case == 2:
@@ -61,10 +67,11 @@ struct WireWriteTarget(Serializable, Copyable, Movable):
     @staticmethod
     def decode[D: WireDecoder](mut dec: D) raises -> Self:
         """Decode a fresh Self from `dec`."""
-        dec.expect_fields("komira.plan.v1.WireWriteTarget", "path,database,format,codec,partitionBy|partition_by")
+        dec.expect_fields("komira.plan.v1.WireWriteTarget", "path,database,format,codec,partitionBy|partition_by,csv")
         var format: WriteFormat = WriteFormat(0)
         var codec: WriteCompression = WriteCompression(0)
         var partition_by: List[String] = List[String]()
+        var csv: Optional[WireCsvWriteOptions] = None
         var _oneof0_case: Int = 0
         var path: Optional[String] = None
         var database: Optional[WireDatabaseTable] = None
@@ -78,6 +85,8 @@ struct WireWriteTarget(Serializable, Copyable, Movable):
                 codec = dec.read_enum[WriteCompression]()
             elif _pb_field.field_no == 5 or _pb_field.json_name == "partitionBy" or _pb_field.json_name == "partition_by":
                 dec.read_into_repeated_string(partition_by)
+            elif _pb_field.field_no == 6 or _pb_field.json_name == "csv":
+                csv = dec.read_message[WireCsvWriteOptions]()
             elif _pb_field.field_no == 1 or _pb_field.json_name == "path":
                 path = dec.read_string()
                 _oneof0_case = 1
@@ -86,4 +95,4 @@ struct WireWriteTarget(Serializable, Copyable, Movable):
                 _oneof0_case = 2
             else:
                 dec.skip()
-        return Self(format^, codec^, partition_by^, _oneof0_case, path^, database^)
+        return Self(format^, codec^, partition_by^, csv^, _oneof0_case, path^, database^)

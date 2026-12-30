@@ -58,6 +58,9 @@
 #     that does not.
 #   * test_a_plan_writes_the_bytes_copy_writes: a plan's partition tree and SQL
 #     COPY's hold the same files with the same bytes.
+#   * test_a_plan_writes_the_csv_dialect_copy_writes: a plan whose target
+#     carries CSV options (one file, and a partitioned tree) writes the bytes
+#     SQL COPY writes with the same options, not DuckDB's default dialect.
 #   * test_a_time_column_is_refused_at_execute: a TIME column to Parquet, CSV
 #     and JSON is refused at `execute` by exact message with no file made.
 #   * test_a_failed_write_leaves_the_old_file: a full disk gives STORAGE_IO at
@@ -70,6 +73,7 @@ from std.os.path import isdir
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
+from arrow.csv_write_dialect import make_csv_write_dialect
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
 from arrow.schema import (
@@ -724,6 +728,68 @@ def test_a_plan_writes_the_bytes_copy_writes() raises:
         var name = "/region=" + regions[i] + "/data_0.csv.gz"
         assert_true(
             _read(d + "/by_plan" + name) == _read(d + "/by_sql" + name),
+            "the plan and SQL COPY wrote different bytes for " + name,
+        )
+
+
+def test_a_plan_writes_the_csv_dialect_copy_writes() raises:
+    var ctx = EngineContext(_options())
+    var d = _sales_dir("dialect")
+    var query = "SELECT id, region FROM " + _sales(d) + " ORDER BY id"
+    var options = String("DELIMITER ';', QUOTE '''', NULL 'NA', HEADER false")
+    var dialect = make_csv_write_dialect(
+        Optional[String](";"), Optional[String]("'"), Optional[String](),
+        Optional[String]("NA"), False, Optional[String](), Optional[String](),
+    )
+    var one = _envelope(
+        ctx,
+        query,
+        WriteTarget(
+            d + "/plan.csv", WFMT_CSV, WCOMP_UNCOMPRESSED, List[String](),
+            dialect.copy(),
+        ),
+    )
+    assert_equal(_count(_run(ctx, one^)), 5)
+    assert_equal(
+        _count(run_sql(
+            ctx, "COPY (" + query + ") TO '" + d + "/sql.csv' (" + options + ")"
+        )),
+        5,
+    )
+    assert_equal(
+        String(unsafe_from_utf8=Span(_read(d + "/plan.csv"))),
+        "1;east\n2;west\n3;east\n4;west\n5;east\n",
+    )
+    assert_true(
+        _read(d + "/plan.csv") == _read(d + "/sql.csv"),
+        "the plan and SQL COPY wrote different bytes for one CSV file",
+    )
+    var tree = _envelope(
+        ctx,
+        query,
+        WriteTarget(
+            d + "/plan_tree", WFMT_CSV, WCOMP_UNCOMPRESSED, [String("region")],
+            dialect.copy(),
+        ),
+    )
+    assert_equal(_count(_run(ctx, tree^)), 5)
+    assert_equal(
+        _count(run_sql(
+            ctx,
+            "COPY (" + query + ") TO '" + d + "/sql_tree' (" + options
+            + ", PARTITION_BY (region))",
+        )),
+        5,
+    )
+    assert_equal(
+        String(unsafe_from_utf8=Span(_read(d + "/plan_tree/region=east/data_0.csv"))),
+        "1\n3\n5\n",
+    )
+    var regions: List[String] = [String("east"), String("west")]
+    for i in range(len(regions)):
+        var name = "/region=" + regions[i] + "/data_0.csv"
+        assert_true(
+            _read(d + "/plan_tree" + name) == _read(d + "/sql_tree" + name),
             "the plan and SQL COPY wrote different bytes for " + name,
         )
 

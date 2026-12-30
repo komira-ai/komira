@@ -14,8 +14,9 @@
 #   test_understated_fields: the whole version-1 field table. In each of the
 #     seven header messages, every number from 1 to one above the highest
 #     declared or held number that version 1 does not include (held,
-#     reserved, never declared, and DeclaredNeeds.udfs and
-#     WireWriteTarget.partition_by, declared but outside version 1) is refused
+#     reserved, never declared, and DeclaredNeeds.udfs,
+#     WireWriteTarget.partition_by and WireWriteTarget.csv, declared but
+#     outside version 1) is refused
 #     as understated, naming it.
 #     Catches a walk that skips unknown fields, proto3-style, and any one
 #     held or reserved row made known.
@@ -320,7 +321,7 @@ def test_understated_fields() raises:
         "ProducerStamp",  # 1, 2, 3, 5 declared; 4 reserved
         "DeclaredNeeds",  # 1, 4, 10 held; 3, 6, 7 reserved; 2 declared, not in v1; 5, 8, 9 in v1
         "RuntimeNeed",  # 1, 2 declared
-        "WireWriteTarget",  # 1, 2, 3 in v1; 5 (partition_by) and 14 (the database arm) declared, not in v1; 4, 10, 11, 12, 13 held
+        "WireWriteTarget",  # 1, 2, 3 in v1; 5 (partition_by), 6 (csv) and 14 (the database arm) declared, not in v1; 4, 10, 11, 12, 13 held
         "PlanAdvice",  # 1, 3, 4 held; 2 declared
         "ScanStats",  # 3, 4 held; 1, 2 declared
     ]

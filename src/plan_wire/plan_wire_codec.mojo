@@ -670,6 +670,7 @@ from .plan_wire_admit import (
     plan_wire_apparent_depth,
     PlanWireVersionSet,
     PLAN_WIRE_ACCESS_MIN_VERSION,
+    PLAN_WIRE_CSV_OPTIONS_MIN_VERSION,
     PLAN_WIRE_MAX_DEPTH,
     PLAN_WIRE_MAX_NODES,
     PLAN_WIRE_MAX_BYTES,
@@ -684,6 +685,11 @@ from .plan_wire_admit import (
     _walk,
 )
 from .plan_wire_bound import PlanBoundSources
+from .plan_wire_csv_options import (
+    check_csv_options_floor,
+    csv_options_from_wire,
+    csv_options_to_wire,
+)
 from .plan_wire_write_database import (
     DatabaseTableTarget,
     database_arm_target,
@@ -747,7 +753,8 @@ comptime PLAN_WIRE_FORMAT_VERSION: UInt32 = 4
 """THE VERSION A PLAIN (non-write) ENVELOPE DECLARES.
 
 ⚠ THIS IS NO LONGER "THE" VERSION — it is the FLOOR, and reading it as the only
-one is now a bug. A database write target declares
+one is now a bug. A write with CSV options declares
+`PLAN_WIRE_CSV_OPTIONS_MIN_VERSION` (9), a database write target declares
 `PLAN_WIRE_DATABASE_WRITE_MIN_VERSION` (8), a write with partition columns
 `PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION` (7), an envelope whose scan carries a
 credential name `PLAN_WIRE_ACCESS_MIN_VERSION` (6), and any other write-carrying
@@ -840,13 +847,21 @@ a scan carries an access, and a file target still declares 5 (6 with an access,
 7 with partition columns). A database target carries no partition columns: one
 that does is refused by `PLAN_WIRE_DATABASE_FORMAT_NOT_ALLOWED`. A reader of
 `{4, 5, 6, 7}` refuses a version-8 envelope by `PLAN_WIRE_VERSION_MISMATCH`, and
-a database arm under a version below 8 is refused as understated. This build
-reads `{4, 5, 6, 7, 8}`.
+a database arm under a version below 8 is refused as understated.
+
+VERSION 9 IS THE CSV OPTIONS OF A WRITE (`WireWriteTarget.csv`, field 6), by
+the rule of version 7: a reader of `{4, 5, 6, 7, 8}` that skips the field writes
+the file in DuckDB's default CSV dialect where the producer asked for another,
+and raises nothing. An envelope whose target carries the field declares
+`PLAN_WIRE_CSV_OPTIONS_MIN_VERSION` (9), the highest floor, and the field under
+a lower version is refused as understated. A target in the default dialect
+carries no field 6 and declares what it declared before. This build reads
+`{4, 5, 6, 7, 8, 9}`.
 """
 
 
 def plan_wire_supported_versions() raises -> PlanWireVersionSet:
-    """THE VERSIONS THIS BUILD READS. `{4, 5, 6, 7, 8}`.
+    """THE VERSIONS THIS BUILD READS. `{4, 5, 6, 7, 8, 9}`.
 
     ⚠ A FUNCTION AND NOT A `comptime`, because `PlanWireVersionSet` construction
     is `raises` (it refuses a version >= 32 rather than shifting past the end of
@@ -856,7 +871,7 @@ def plan_wire_supported_versions() raises -> PlanWireVersionSet:
     ⚠ AND IT IS A SET, WHICH IS THE WHOLE POINT. `>=` would claim that any
     reader speaking a lower version can read a higher one, which is precisely
     false for the CHANGE-A-MEANING case this format's version field exists for.
-    A DELETE-a-field bump needs the same: this build reads `{4, 5, 6, 7, 8}` and
+    A DELETE-a-field bump needs the same: this build reads `{4, 5, 6, 7, 8, 9}` and
     refuses 2 and 3, which an ordering could not express.
     """
     return (
@@ -865,15 +880,20 @@ def plan_wire_supported_versions() raises -> PlanWireVersionSet:
         .plus(PLAN_WIRE_ACCESS_MIN_VERSION)
         .plus(PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION)
         .plus(PLAN_WIRE_DATABASE_WRITE_MIN_VERSION)
+        .plus(PLAN_WIRE_CSV_OPTIONS_MIN_VERSION)
     )
 
 
 def _envelope_version_for(
-    has_write_target: Bool, has_access: Bool, partitioned: Bool = False
+    has_write_target: Bool,
+    has_access: Bool,
+    partitioned: Bool = False,
+    csv_options: Bool = False,
 ) -> UInt32:
     """The version an envelope of this SHAPE must declare: the highest floor of
-    what it carries, 7 for a write target with partition columns, else 6 for a
-    scan binding with an access, else 5 for a write target, else 4.
+    what it carries, 9 for a write target with CSV options, else 7 for one with
+    partition columns, else 6 for a scan binding with an access, else 5 for a
+    write target, else 4.
 
     ★ DERIVED FROM THE CONTENT, NEVER PASSED IN. The writer cannot choose a
     version, so the writer cannot get it wrong — and the reader's
@@ -881,7 +901,11 @@ def _envelope_version_for(
     read in the other direction. Two independent statements of one rule is how
     the rule rots; one function used by both sides is how it does not.
     `partitioned` (the target carries `partition_by`) raises the floor to
-    `PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION`, above the access floor."""
+    `PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION`, above the access floor, and
+    `csv_options` (the target carries `csv`) to
+    `PLAN_WIRE_CSV_OPTIONS_MIN_VERSION`, above both."""
+    if csv_options:
+        return PLAN_WIRE_CSV_OPTIONS_MIN_VERSION
     if partitioned:
         return PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION
     if has_access:
@@ -4574,7 +4598,8 @@ def plan_to_bytes_with_write_target(
     """Encode a plan AND A DESTINATION — `COPY <plan> TO <target>` on the wire.
 
     The envelope declares `format_version = 5` (6 when a scan of the plan also
-    carries a credential name, 7 when the target carries partition columns),
+    carries a credential name, 7 when the target carries partition columns, 9
+    when it carries CSV options that are not DuckDB's defaults),
     which is not decoration: it is
     what makes a reader that does not know field 3 REFUSE these bytes instead of
     skipping the field, running the query, returning rows and writing nothing.
@@ -4594,7 +4619,12 @@ def plan_to_bytes_with_write_target(
     var wire_plan = _plan_to_wire(p, False, has_access)
     return encode_proto[WirePlanEnvelope](
         WirePlanEnvelope(
-            _envelope_version_for(True, has_access, len(target.partition_by) > 0),
+            _envelope_version_for(
+                True,
+                has_access,
+                len(target.partition_by) > 0,
+                not target.csv.is_default(),
+            ),
             Optional(wire_plan^),
             Optional(_write_target_to_wire(target)),
             List[WireUdfRef](),
@@ -4617,8 +4647,8 @@ def plan_to_bytes_with_database_target(
 def _check_write_target(target: WriteTarget) raises:
     """The things about a destination that are wrong REGARDLESS of the
     receiver's filesystem and of the plan: an empty path, a (format, codec)
-    pair no sink writes, and partition columns with JSON or with a name given
-    twice. Everything else — does the directory exist, is it writable, is it
+    pair no sink writes, partition columns with JSON or with a name given
+    twice, and CSV options on a file that is not CSV. Everything else — does the directory exist, is it writable, is it
     already a file — is a question only the receiver can answer and is
     deliberately not asked here; whether each partition column is a column of
     the plan's output is `_check_partition_columns`."""
@@ -4641,6 +4671,8 @@ def _check_write_target(target: WriteTarget) raises:
             " usual cause is snappy, which is a Parquet PAGE codec and not a"
             " whole-file wrapper, so it pairs with parquet and nothing else."
         )
+    if target.fmt != WFMT_CSV and not target.csv.is_default():
+        raise _csv_options_not_csv(target)
     if len(target.partition_by) == 0:
         return
     if target.fmt != WFMT_PARQUET and target.fmt != WFMT_CSV:
@@ -4657,6 +4689,14 @@ def _check_write_target(target: WriteTarget) raises:
                     + target.describe() + ": the partition column '"
                     + target.partition_by[i] + "' is named twice"
                 )
+
+
+def _csv_options_not_csv(target: WriteTarget) -> Error:
+    return Error(
+        PLAN_WIRE_UNSUPPORTED_WRITE_TARGET + ": " + target.describe()
+        + ": CSV options are written for FORMAT 'csv', not '"
+        + String(write_format_name(target.fmt)) + "'"
+    )
 
 
 def _check_partition_columns(target: WriteTarget, schema: Schema) raises:
@@ -4695,6 +4735,7 @@ def _write_target_to_wire(target: WriteTarget) raises -> WireWriteTarget:
         WriteFormat(Int(write_format_to_wire(target.fmt))),
         WriteCompression(Int(write_compression_to_wire(target.codec))),
         target.partition_by.copy(),
+        csv_options_to_wire(target.csv),
         1,
         Optional(target.path),
         None,
@@ -4706,7 +4747,9 @@ def _write_target_from_wire(w: WireWriteTarget) raises -> WriteTarget:
     `write_compression_from_wire` raise on wire 0 and on any value the space
     does not publish — which is the `_params_from_wire` lesson (a wire tag of
     256 narrowed to 0 and decoded as a VALID member). Then the PAIR is checked,
-    because the two spaces are independent and their product is not."""
+    because the two spaces are independent and their product is not. The CSV
+    options are checked as they are read (`csv_options_from_wire`), and are
+    refused on a file that is not CSV even when the message is empty."""
     # A target with neither arm set is refused as the empty path it always was.
     var path = w.path.value() if w.path else String("")
     var target = WriteTarget(
@@ -4714,8 +4757,11 @@ def _write_target_from_wire(w: WireWriteTarget) raises -> WriteTarget:
         write_format_from_wire(Int32(w.format.number())),
         write_compression_from_wire(Int32(w.codec.number())),
         w.partition_by.copy(),
+        csv_options_from_wire(w.csv),
     )
     _check_write_target(target)
+    if w.csv and target.fmt != WFMT_CSV:
+        raise _csv_options_not_csv(target)
     return target^
 
 
@@ -4910,8 +4956,9 @@ def _decode_envelope(
             + String(Int(PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION))
             + " on the envelope."
         )
-    # Field 14 is inside field 3, where the prescan does not look: its floor
-    # is checked on what the decoder bound (`database_arm_target`).
+    # Fields 6 and 14 are inside field 3, where the prescan does not look:
+    # their floors are checked on what the decoder bound.
+    check_csv_options_floor(env.write_target, env.format_version)
     var database_target = database_arm_target(env.write_target, env.format_version)
     var write_target = Optional[WriteTarget](None)
     if not database_target and env.write_target:

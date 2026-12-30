@@ -4,7 +4,8 @@ from .plan_wire_codec import (
     # declares `PLAN_WIRE_WRITE_TARGET_MIN_VERSION` (5), one whose scan carries
     # a credential name declares `PLAN_WIRE_ACCESS_MIN_VERSION` (6), a write
     # with partition columns declares `PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION`
-    # (7), a database target `PLAN_WIRE_DATABASE_WRITE_MIN_VERSION` (8), and a
+    # (7), a database target `PLAN_WIRE_DATABASE_WRITE_MIN_VERSION` (8), a
+    # write with CSV options `PLAN_WIRE_CSV_OPTIONS_MIN_VERSION` (9), and a
     # plain one `PLAN_WIRE_FORMAT_VERSION` (4), so a reader that compares
     # against `PLAN_WIRE_FORMAT_VERSION` alone refuses every write envelope.
     # `PLAN_WIRE_FORMAT_VERSION` remains exported because it is what a PLAIN
@@ -107,6 +108,9 @@ from .plan_wire_udf_check import (
 # take the table; without it every bound scan is refused by name.
 from .plan_wire_bound import BIND_NAME_UNBOUND, PlanBoundSources
 
+# The CSV options of a write target (`WireWriteTarget.csv`).
+from .plan_wire_csv_options import PLAN_WIRE_CSV_OPTIONS_INVALID
+
 # ★ THE MANY-FILE TWIN OF `schema_to_bytes`: a Parquet source the engine
 # resolved from a glob or a directory (its files, schema and Hive partition
 # columns), for a frontend in another language to splice into its scan.
@@ -131,6 +135,7 @@ from .plan_wire_admit import (
     PlanWireVersionSet,
     PLAN_WIRE_ACCESS_MIN_VERSION,
     PLAN_WIRE_ACCESS_VERSION_UNDERSTATED,
+    PLAN_WIRE_CSV_OPTIONS_MIN_VERSION,
     PLAN_WIRE_MAX_DEPTH,
     PLAN_WIRE_MAX_NODES,
     PLAN_WIRE_MAX_BYTES,

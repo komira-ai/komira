@@ -38,9 +38,7 @@ Every refusal is a `ShellRefusal`, whose `message` is the text libkomira's SQL c
 - `bind`: the binder's message. Also at `bind`, because the plan door cannot run what they name:
   `STATEMENT_NOT_A_QUERY` for `CREATE TABLE AS` with no table directory (word for word the
   engine's text), `TABLE_ALREADY_EXISTS` for `CREATE TABLE` of a table the session holds,
-  `COPY_PARTITION_BY_UNSERVED` for a `COPY` with `PARTITION_BY`, `COPY_CSV_OPTIONS_UNSERVED`
-  for a `COPY` to CSV with options other than DuckDB's defaults, and the plan codec's
-  `PLAN_WIRE_UNSUPPORTED_*` refusal for a plan it cannot carry (a scan of a table registered
+  and the plan codec's `PLAN_WIRE_UNSUPPORTED_*` refusal for a plan it cannot carry (a scan of a table registered
   from memory, whose rows are live data, is one; a FROM-less `SELECT` is not, its one row being
   a source the plan describes). A `COPY` destination the engine refuses (a URL, CSV or
   JSON with lz4) is refused at `bind` by libkomira, with the engine's text;
@@ -78,7 +76,8 @@ A CSV file written to Parquet, registered, and queried:
 
 ```mojo
 from sql_shell import SqlShell
-from std.testing import assert_equal
+from std.os.path import exists
+from std.testing import assert_equal, assert_true
 
 with open("trips.csv", "w") as f:
     f.write("zone,fare\nnorth,12.5\nsouth,8.0\nnorth,4.5\n")
@@ -92,6 +91,12 @@ assert_equal(fares.num_rows(), 2)
 assert_equal(fares.value_str(0, 0), "north")
 assert_equal(fares.value_f64(1, 0), 17.0)
 assert_equal(fares.value_f64(1, 1), 8.0)
+var tree = shell.run(
+    "COPY (SELECT * FROM read_csv('trips.csv')) TO 'trips_by_zone' (FORMAT csv, DELIMITER ';', HEADER false, PARTITION_BY (zone))"
+)
+assert_equal(tree.value_i64(0, 0), 3)
+assert_true(exists("trips_by_zone/zone=north/data_0.csv"))
+assert_true(exists("trips_by_zone/zone=south/data_0.csv"))
 var plan = shell.plan_bytes("SELECT count(*) AS n FROM trips")
 assert_equal(plan.writes, False)
 var counted = shell.run_plan(plan)
@@ -102,7 +107,7 @@ assert_equal(counted.value_i64(0, 0), 3)
 Refusals, with today's steps and text:
 
 ```mojo
-from sql_shell import COPY_PARTITION_BY_UNSERVED, STEP_BIND, STEP_PARSE, SqlShell
+from sql_shell import STEP_PARSE, SqlShell
 from std.testing import assert_equal, assert_true
 
 with open("rides.csv", "w") as f:
@@ -131,12 +136,12 @@ assert_equal(
 )
 
 try:
-    _ = shell.run("COPY (SELECT * FROM read_csv('rides.csv')) TO 'by_zone' (FORMAT parquet, PARTITION_BY (zone))")
+    _ = shell.run("COPY (SELECT * FROM read_csv('rides.csv')) TO 'rides_out.csv' (FORCE_QUOTE (zone))")
 except e:
     step = e.step
     message = e.message
-assert_equal(step, String(STEP_BIND))
-assert_true(message.startswith("bind: " + String(COPY_PARTITION_BY_UNSERVED) + ": "))
+assert_equal(step, String(STEP_PARSE))
+assert_true(message.startswith("parse: "))
 ```
 
 Plan bytes without a library, and a library that is not there:
@@ -325,4 +330,6 @@ welded test (`tests/test_readme_examples.mojo`).
 | `test_output` | the exact table and CSV text of answers built in process, every printed type, a type they do not print refused, and Arrow streams that read back |
 | `test_script` | SQL text split at `;` outside quotes and comments, the text after the last `;`, each statement's line and column, and block comments blanked in the parser text |
 | `test_shell` | queries, a `read_csv` relation and `COPY` files answer what `run_sql` answers and write the bytes it writes; refusals at `parse`, `bind` and `execute` are `run_sql`'s text; a removed file is refused and the shell runs on; a missing file is not registered |
-| `test_statement` | SQL text to plan bytes with no library: a query, a `COPY`'s write target, and each refusal with its step and exact text |
+| `test_shell_copy_csv_options` | `COPY ... TO` a CSV file with DuckDB's CSV options through the plan door: the bytes `run_sql` writes for each option, compressed and partitioned files in the same dialect, the refusals `run_sql` gives, and task examples 43 and 100 unchanged |
+| `test_shell_copy_partitioned` | `COPY ... (PARTITION_BY ...)` through the plan door: the Hive trees `run_sql` writes, escaped and NULL values, an empty result, the refusals `run_sql` gives with nothing touched, and task examples 97 and 98 unchanged |
+| `test_statement` | SQL text to plan bytes with no library: a query, a `COPY`'s write target with its partition columns and CSV options, and each refusal with its step and exact text |
