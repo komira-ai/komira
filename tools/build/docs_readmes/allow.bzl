@@ -17,7 +17,7 @@ ALLOW = {
         292: "The block opens a TCP socket on 127.0.0.1; the docblocks sandbox refuses every socket but a unix one, and the README examples tool runs it with loopback.",
     },
     "src/http_server/README.md": {267: "The block opens a TCP socket on 127.0.0.1; the docblocks sandbox refuses every socket but a unix one, and the README examples tool runs it with loopback."},
-    "src/libc/README.md": {741: "The block opens a UDP socket on 127.0.0.1; the docblocks sandbox refuses every socket but a unix one, and the README examples tool runs it with loopback."},
+    "src/libc/README.md": {760: "The block opens a UDP socket on 127.0.0.1; the docblocks sandbox refuses every socket but a unix one, and the README examples tool runs it with loopback."},
     "src/mysql_wire/README.md": {62: "The block opens a TCP socket on 127.0.0.1; the docblocks sandbox refuses every socket but a unix one, and the README examples tool runs it with loopback."},
     "src/net/README.md": {105: "The block opens TCP sockets on ::1; the docblocks sandbox refuses every socket but a unix one, and the README examples tool runs it with loopback."},
     "src/op_spill_rows/README.md": {69: "The block's hidden setup reads TEST_TMPDIR; docblocks gives a block only PATH, HOME, LC_ALL and NO_COLOR, so the spill directory is not there."},
