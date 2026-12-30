@@ -40,23 +40,23 @@
 # logic lives in `WatermarkBuffer` (test_firestore_watch_source). This module
 # is the transport wiring: `_LiveListenSessions` dials and opens the client.
 #
+# THE REACTOR IS THE CALLER'S. The source is generic over the caller's runtime
+# `RT` and takes its `Reactor[RT.Sink]` at construction, moved in: the
+# snapshotter listener verbs it serves take no reactor, so it cannot come per
+# call. Every dial, open and poll drives that reactor; the source starts no
+# runtime and builds no reactor of its own.
+#
 # ENCAPSULATION. ZERO UnsafePointer in any signature; ZERO wildcard
 # origins; ZERO unsafe_from_address. The reactor + the live client are owned by
 # move (the client in an `Optional`, opened per-dial); the config is owned
 # String/List. The source binds the concrete public-CA TLS h2 stream type; its
-# one parameter is the gcp_core `GcpTokenSource` it asks for a bearer on
-# EVERY dial, so a reconnect after the token's hour presents a live token. `def`-based, Mojo 1.0.0b2.
+# parameters are the caller's runtime `RT` and the gcp_core `GcpTokenSource`
+# it asks for a bearer on EVERY dial, so a reconnect after the token's hour
+# presents a live token. `def`-based, Mojo 1.0.0b2.
 # =============================================================================
 
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.reactor.reactor import (
-    BACKEND_EPOLL,
-    BACKEND_KQUEUE,
-    Reactor,
-)
-from async_rt.runtime.runtime import PerCoreAsyncRuntime
-
-from std.sys.info import CompilationTarget
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 
 from http_client.client import _ip_be_from_host
 from http_client.tls_connector import (
@@ -83,7 +83,6 @@ from gcp_firestore.firestore_watch_listener import FirestoreListenSource
 
 # The concrete stream type of a public-CA TLS h2 dial.
 comptime _LiveStream = TlsConnector[KernelTcpConnector].Stream
-comptime _LiveRuntime = PerCoreAsyncRuntime[NoopSink]
 
 # The per-target id the single-collection watch uses (single synthetic segment).
 comptime _WATCH_TARGET_ID: Int = 1
@@ -93,17 +92,14 @@ comptime _WATCH_TARGET_ID: Int = 1
 comptime _MAX_RECONNECTS: Int = 3
 
 
-def _make_live_reactor() raises -> Reactor[NoopSink]:
-    comptime if CompilationTarget.is_linux():
-        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
-    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
-
-
-struct _LiveListenSessions[S: GcpTokenSource](ListenSessions, Movable):
+struct _LiveListenSessions[RT: Runtime, S: GcpTokenSource](
+    ListenSessions, Movable
+):
     """Listen sessions over a fresh public-CA TLS h2 dial each.
 
     Fields (all encapsulated; NO UnsafePointer, NO wildcard):
-      _reactor        — the reactor driving the h2 recv.
+      _reactor        — the caller's reactor, driving the dial and the h2
+                        recv.
       _slot           — the open Listen client and the last end
                         (`ListenClientSlot`, which holds everything after the
                         dial and is tested offline).
@@ -123,7 +119,7 @@ struct _LiveListenSessions[S: GcpTokenSource](ListenSessions, Movable):
     method forwards to the slot.
     """
 
-    var _reactor: Reactor[NoopSink]
+    var _reactor: Reactor[Self.RT.Sink]
     var _slot: ListenClientSlot[_LiveStream]
     var _host: String
     var _db_resource: String
@@ -137,9 +133,10 @@ struct _LiveListenSessions[S: GcpTokenSource](ListenSessions, Movable):
         var db_resource: String,
         var doc_resources: List[String],
         var tokens: Self.S,
+        var reactor: Reactor[Self.RT.Sink],
         poll_wall_us: Int64,
     ) raises:
-        self._reactor = _make_live_reactor()
+        self._reactor = reactor^
         self._slot = ListenClientSlot[_LiveStream]()
         self._host = host^
         self._db_resource = db_resource^
@@ -150,7 +147,7 @@ struct _LiveListenSessions[S: GcpTokenSource](ListenSessions, Movable):
     def dial_bearer(mut self) raises -> String:
         """The bearer for the NEXT dial: the token source is asked every time,
         never a token held from construction."""
-        return self._tokens.access_token[_LiveRuntime](self._reactor)
+        return self._tokens.access_token[Self.RT](self._reactor)
 
     def listen_is_open(self) -> Bool:
         return self._slot.is_open()
@@ -166,7 +163,7 @@ struct _LiveListenSessions[S: GcpTokenSource](ListenSessions, Movable):
             String(self._host), alpn_h2=True
         )
         var ip_be = _ip_be_from_host(self._host, UInt16(443))
-        var stream = connector.connect[_LiveRuntime](
+        var stream = connector.connect[Self.RT](
             self._reactor, ip_be, UInt16(443)
         )
         if stream.negotiated_protocol() != NEGOTIATED_HTTP_2:
@@ -180,13 +177,13 @@ struct _LiveListenSessions[S: GcpTokenSource](ListenSessions, Movable):
         var docs = List[String]()
         for i in range(len(self._doc_resources)):
             docs.append(String(self._doc_resources[i]))
-        self._slot.adopt_and_open(
+        self._slot.adopt_and_open[Self.RT](
             client^, self._reactor, String(self._db_resource), docs^,
             _WATCH_TARGET_ID, resume_secs, resume_nanos,
         )
 
     def listen_poll(mut self) raises -> List[ListenEvent]:
-        return self._slot.poll(self._reactor, self._poll_wall_us)
+        return self._slot.poll[Self.RT](self._reactor, self._poll_wall_us)
 
     def listen_poll_ended(self) -> Bool:
         return self._slot.poll_ended()
@@ -201,11 +198,12 @@ struct _LiveListenSessions[S: GcpTokenSource](ListenSessions, Movable):
         return self._slot.last_end_text()
 
 
-struct FirestoreWatchSource[S: GcpTokenSource = FixedBearer](
+struct FirestoreWatchSource[RT: Runtime, S: GcpTokenSource = FixedBearer](
     FirestoreListenSource, Movable, Deinitable
 ):
     """The production `FirestoreListenSource` — the real push->pull adapter over
-    a live `FirestoreListenClient`.
+    a live `FirestoreListenClient`, on the reactor of the caller's runtime
+    `RT` (module header, "THE REACTOR IS THE CALLER'S").
 
     `open_watch` dials + opens the Listen bidi; `drain` runs `drain_listen`
     (firestore_watch_drain), which drives the recv until a watermark boundary,
@@ -222,7 +220,7 @@ struct FirestoreWatchSource[S: GcpTokenSource = FixedBearer](
     Layout: a plain owned-field struct — the reactor + client own their heap via
     OwnedPointer/List internally; no wildcard-origin field, no byte-slab here."""
 
-    var _sessions: _LiveListenSessions[Self.S]
+    var _sessions: _LiveListenSessions[Self.RT, Self.S]
     var _state: ListenDrainState
     var _drain_wall_us: Int64
 
@@ -232,11 +230,15 @@ struct FirestoreWatchSource[S: GcpTokenSource = FixedBearer](
         var db_resource: String,
         var doc_resources: List[String],
         var tokens: Self.S,
+        var reactor: Reactor[Self.RT.Sink],
         poll_wall_us: Int64 = 5_000_000,
         drain_wall_us: Int64 = 30_000_000,
     ) raises:
-        self._sessions = _LiveListenSessions[Self.S](
-            host^, db_resource^, doc_resources^, tokens^, poll_wall_us
+        """A source watching `doc_resources` of `db_resource` at `host`,
+        asking `tokens` for the bearer of each dial, and driving `reactor`,
+        the caller's, for every dial, open and poll."""
+        self._sessions = _LiveListenSessions[Self.RT, Self.S](
+            host^, db_resource^, doc_resources^, tokens^, reactor^, poll_wall_us
         )
         self._state = ListenDrainState()
         self._drain_wall_us = drain_wall_us
