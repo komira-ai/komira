@@ -75,6 +75,8 @@ from sql.sql_token import (
     TK_LIKE_SYM,
     TK_TILDE,
     TK_NTILDE,
+    TK_LBRACK,
+    TK_RBRACK,
     _IDENT_QUOTED,
 )
 
@@ -317,11 +319,11 @@ def test_refusals_name_what_they_refuse() raises:
     assert_equal(_error_of("a # b"), "SQL syntax error: unexpected character '#'")
     assert_equal(_error_of("!a"), "SQL syntax error: unexpected character '!'")
     assert_equal(_error_of("!"), "SQL syntax error: unexpected character '!'")
-    assert_equal(
-        _error_of("select * from read_csv(['a.csv', 'b.csv'])"),
-        "SQL not supported: a list `[...]`, such as the list of files of"
-        " `read_csv(['a.csv', 'b.csv'])`, is not implemented; name the files"
-        " with a glob pattern, as `read_csv('dir/*.csv')`",
+    # A list `[...]` lexes (`[` is the subscript's token); the parser refuses
+    # it by name: test_a_list_literal_is_refused_naming_the_file_pattern.
+    _assert_kinds(
+        "['a.csv']",
+        [Int(TK_LBRACK), Int(TK_STRING), Int(TK_RBRACK), Int(TK_EOF)],
     )
 
 
@@ -333,6 +335,19 @@ def test_token_fields() raises:
     assert_equal(u.text, "7")
     assert_equal(u.int_val, Int64(7))
     assert_equal(u.float_val, 0.5)
+
+
+def test_brackets_lex_as_subscript_tokens() raises:
+    """`[` and `]` are their own tokens, and a lone colon inside a subscript
+    stays refused with a message that names list slices as unsupported."""
+    _assert_kinds(
+        "s[1]",
+        [Int(TK_IDENT), Int(TK_LBRACK), Int(TK_INT), Int(TK_RBRACK), Int(TK_EOF)],
+    )
+    _assert_kinds("[]", [Int(TK_LBRACK), Int(TK_RBRACK), Int(TK_EOF)])
+    var slice = _error_of("s[1:2]")
+    assert_true(slice.startswith("SQL syntax error: unexpected character ':'"), slice)
+    assert_true("list slices `x[a:b]` are not supported" in slice, slice)
 
 
 def main() raises:

@@ -11,8 +11,8 @@ file by `sqlite:` connection string and a Postgres table or query by
 enters the plan), groups and reduces them (`groupby`, `agg`), stacks frames
 (`concat`), melts wide columns into long rows (`melt`), reads integers and
 text as timestamps (`to_datetime`), adds the column of a Python function
-declared with `@udf` (`Series.map`, run in worker processes), and builds a
-plan that runs on a `Session` at `materialize()`, whose `Result` reads as
+declared with `@udf` (`Series.map`, `Series.apply`, run in worker processes),
+and builds a plan that runs on a `Session` at `materialize()`, whose `Result` reads as
 Arrow (pyarrow) (docs/design/dataframe_surface.md). `komira.pl` is the
 polars-shaped form of the same frames. The package takes no SQL text: SQL runs
 in the SQL shell, `komira-sql` (src/sql_shell). The public names

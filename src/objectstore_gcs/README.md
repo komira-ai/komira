@@ -8,6 +8,15 @@ google.storage.v2 over gRPC, HTTP/2 over TLS, through the generated
 gcp_storage client. `GcsV4Signer` signs V4 URLs. The package-level
 docstring in `__init__.mojo` lists every public name.
 
+## The caller's runtime
+
+The backend picks no runtime of its own
+([docs/design/work_stealing_runtime.md](https://github.com/komira-ai/komira/blob/main/docs/design/work_stealing_runtime.md),
+"A library never picks or starts a runtime"): `StorageGrpcBackend[RT, C, T, K]`
+is generic over its caller's `RT: Runtime`, and its caller hands it the
+`Reactor[RT.Sink]` every call drives. The examples below are a synchronous
+caller's, so their `RT` is `BlockingRuntime[NoopSink]`.
+
 ## Choosing the transport trust
 
 `StorageGrpcBackend` always dials `https://<host>:<port>` over the connector it
@@ -39,18 +48,25 @@ dialed until a verb runs):
 
 <!-- mojo-hidden from std.testing import assert_equal, assert_true -->
 ```mojo
+from std.sys.info import CompilationTarget
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from gcp_core import StaticTokenSource
 from http_client.client import HttpClientConfig
 from retry import SystemClock
 from objectstore_gcs import GcsTlsConnector, StorageGrpcBackend
 from objectstore_gcs import build_gcs_tls_connector
 
+comptime RT = BlockingRuntime[NoopSink]
+var io = BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
 var connector = build_gcs_tls_connector()
 assert_true(connector.is_tls())
-var backend = StorageGrpcBackend[GcsTlsConnector, StaticTokenSource, SystemClock](
+var backend = StorageGrpcBackend[RT, GcsTlsConnector, StaticTokenSource, SystemClock](
     connector^,
     StaticTokenSource(String("a-token")),
     SystemClock(),
+    Reactor[RT.Sink](NoopSink(_placeholder=UInt8(0)), io),
     HttpClientConfig.defaults(),
 )
 assert_equal(backend.request_timeout_us(), HttpClientConfig.defaults().request_timeout_us)
@@ -78,8 +94,8 @@ reaches it at `127.0.0.1:<port>`, verifying the name `localhost`:
 
 ```text
 var connector = build_gcs_tls_connector_trusting(root_pem, String("localhost"))
-var backend = StorageGrpcBackend[GcsTlsConnector, T, K](
-    connector^, token_source^, clock^, HttpClientConfig.defaults(),
+var backend = StorageGrpcBackend[RT, GcsTlsConnector, T, K](
+    connector^, token_source^, clock^, reactor^, HttpClientConfig.defaults(),
     host=String("127.0.0.1"), port=port,
 )
 ```

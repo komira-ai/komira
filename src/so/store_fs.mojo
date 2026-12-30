@@ -6,7 +6,8 @@
 # An engine run reads through ONE file system type (`ScanFsOpener.FS`), and
 # Mojo has no trait objects, so a run that may read S3, Azure and GCS holds
 # them in one concrete struct. `StoreFs[S3C, AZC, G, K]` is that struct: it
-# holds an `S3Fs[S3C, StaticCredsSource, K]`, an `AzureFs[AZC]` or a
+# holds an `S3Fs[S3C, StaticCredsSource, K]`, an
+# `AzureFs[EngineRuntime, AZC]` or a
 # `GcsFs[LazyGcsBackend[G]]` (exactly one) and every `FileSystem` verb goes to
 # the one it holds. `StoreFile` and `StoreWriteFile` hold the matching handle;
 # a handle of another store is refused by name (`STORE_FS_HANDLE`), never
@@ -32,6 +33,13 @@
 # The factory an S3 or Azure bucket uses is picked once, when the bucket is
 # added, from its endpoint's scheme.
 #
+# THE RUNTIME. azure_blob is generic over its caller's runtime and takes the
+# factory of that runtime's reactor. libkomira is the program here: its reads
+# run inside an engine run, so it passes the engine's runtime
+# (`EngineRuntime`, from engine_runtime, the type `build_engine_runtime`
+# builds) and `_engine_reactor`, which builds each Azure client's reactor of
+# that runtime's sink.
+#
 # A GCS bucket's backend is built from its `GcsAccess` (the endpoint's host
 # and port and the OAuth access token; `gcs_access.mojo`) by
 # `LazyGcsBackend` on the file system's first verb, and again for each clone
@@ -42,6 +50,10 @@
 # Writable. Nothing here reads the environment.
 # =============================================================================
 
+from std.sys.info import CompilationTarget
+
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from aws_core import (
     AwsClock,
     AwsCredential,
@@ -60,6 +72,7 @@ from azure_blob import (
 from byte_buffer.heap_region import HeapRegion
 from byte_buffer.shared_aligned_buffer import SharedAlignedBuffer
 from containers.slab import Slab
+from engine_runtime.engine_runtime_build import EngineRuntime
 from fs.file_system import FileSystem, WriteMode
 from fs.footer_region import FooterRegion
 from fs.scan_fs import ScanFsOpener, scan_fs_unserved
@@ -108,6 +121,15 @@ comptime STORE_FS_HANDLE = "STORE_FS_HANDLE"
 
 
 # ---- the connectors --------------------------------------------------------
+
+
+def _engine_reactor() raises -> Reactor[EngineRuntime.Sink]:
+    """A reactor of the engine runtime's sink on the OS's backend (epoll
+    on Linux, kqueue on macOS): the reactor each Azure client of a run is
+    built with (module header)."""
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
 
 
 struct StoreConnectors[
@@ -283,7 +305,8 @@ struct StoreFs[
     K: AwsClock & Copyable & Deinitable,
 ](FileSystem, Movable, Deinitable):
     """One object-store file system: an `S3Fs[S3C, StaticCredsSource, K]`,
-    an `AzureFs[AZC]` or a `GcsFs[LazyGcsBackend[G]]` (module header). Every
+    an `AzureFs[EngineRuntime, AZC]` or a `GcsFs[LazyGcsBackend[G]]`
+    (module header). Every
     verb goes to the one held."""
 
     comptime File = StoreFile
@@ -295,7 +318,7 @@ struct StoreFs[
     comptime SUPPORTS_LAZY_HIVE: Bool = False
 
     comptime S3Backend = S3Fs[Self.S3C, StaticCredsSource, Self.K]
-    comptime AzureBackend = AzureFs[Self.AZC]
+    comptime AzureBackend = AzureFs[EngineRuntime, Self.AZC]
     comptime GcsBackend = GcsFs[LazyGcsBackend[Self.G]]
 
     var _store: UInt8
@@ -574,14 +597,16 @@ struct _S3Entry[C: Connector](Copyable, Movable):
 
 struct _AzureEntry[C: Connector](Copyable, Movable):
     """One Azure container a run reads: the client spec (endpoint,
-    credential, connector factory) its file systems build their clients
-    from."""
+    credential, connector factory, the engine runtime's reactor factory) its
+    file systems build their clients from."""
 
     var container: String
-    var spec: AzureClientSpec[Self.C]
+    var spec: AzureClientSpec[EngineRuntime, Self.C]
 
     def __init__(
-        out self, var container: String, var spec: AzureClientSpec[Self.C]
+        out self,
+        var container: String,
+        var spec: AzureClientSpec[EngineRuntime, Self.C],
     ):
         self.container = container^
         self.spec = spec^
@@ -656,12 +681,13 @@ struct StoreScanFs[
             another account.
         """
         self._refuse_duplicate(FS_SCHEME_AZURE, container)
-        var fs = azure_fs_for[Self.AZC](
+        var fs = azure_fs_for[EngineRuntime, Self.AZC](
             container.copy(),
             config,
             credential,
             self._connectors.az_plain,
             self._connectors.az_tls,
+            _engine_reactor,
         )
         self._az.append(_AzureEntry[Self.AZC](container.copy(), fs.spec()))
 
@@ -713,7 +739,9 @@ struct StoreScanFs[
             var at = self._az_at(bucket)
             if at >= 0:
                 return Self.FS.of_azure(
-                    AzureFs[Self.AZC](bucket.copy(), self._az[at].spec.copy())
+                    AzureFs[EngineRuntime, Self.AZC](
+                        bucket.copy(), self._az[at].spec.copy()
+                    )
                 )
         elif scheme == FS_SCHEME_GCS:
             var at = self._gcs_at(bucket)

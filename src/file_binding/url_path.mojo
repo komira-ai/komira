@@ -1,5 +1,5 @@
 # =============================================================================
-# sql/sql_url_path.mojo
+# file_binding/url_path.mojo
 #   The refusal of a URL given where a local file path is read.
 # =============================================================================
 #
@@ -10,7 +10,8 @@
 # as a local path. The rule is the one the Python package's `komira.files`
 # uses to tell a URL from a path (`_URL` in python/komira/_sources.py), so a
 # local path that holds `://` after a slash (`data/a://b`) is still a path.
-# This module imports nothing, so the SQL binder and `so` both use it.
+# This module imports nothing, so the SQL binder and `so` both use it
+# without `so` depending on the SQL front end.
 # =============================================================================
 
 comptime STORAGE_URL_REFUSED = "STORAGE_URL_REFUSED"

@@ -22,9 +22,10 @@ traits.
     one a deployed signer uses; `FixedSigningClock` is a clock stopped at one
     instant, for tests.
 
-  * `StorageGrpcBackend[C, T, K]` (grpc_backend.mojo) — the production
+  * `StorageGrpcBackend[RT, C, T, K]` (grpc_backend.mojo) — the production
     conformer of `GcsStorageBackend`: google.storage.v2 over gRPC through the
-    generated `gcp_storage` client, on connector `C`
+    generated `gcp_storage` client, generic over its caller's runtime `RT`
+    (it drives the `Reactor[RT.Sink]` the caller hands it), on connector `C`
     (`GcsTlsConnector`, built by `build_gcs_tls_connector` with public-CA
     trust, or by `build_gcs_tls_connector_trusting(root_pem, server_name)`
     trusting one private root, verification still on), a

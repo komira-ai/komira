@@ -34,9 +34,9 @@
 # whose rows are live data, is one.
 
 from arrow.write_target import WCOMP_SNAPPY, WFMT_PARQUET, WriteTarget
+from file_binding.parquet_footer_reader import ParquetFooterReader
 from plan_wire import plan_to_bytes, plan_to_bytes_with_write_target
 from sql.sql_ast import STMT_COPY, STMT_QUERY
-from sql.sql_bind_parquet import SqlParquetFooters
 from sql.sql_binder import bind_statement
 from sql.sql_catalog import SqlCatalog
 from sql.sql_frontend import STATEMENT_NOT_A_QUERY
@@ -79,7 +79,7 @@ struct ShellPlan(Copyable, Movable):
 
 
 def plan_statement[
-    P: SqlParquetFooters
+    P: ParquetFooterReader
 ](
     sql: String, catalog: SqlCatalog, footers: P, table_file: String = String("")
 ) raises ShellRefusal -> ShellPlan:

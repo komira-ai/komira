@@ -24,8 +24,9 @@ arguments:
 Everything is exported from `kg_llm`:
 
 - `ChatTransport` and `EmbedTransport`: post a JSON body, return the response body. The conformers over HTTP are
-  `HttpChatTransport[C, A]` and `HttpEmbedTransport[C, A]` (`C` a connector, `A` an `AuthHeaderProvider`); the
-  scripted ones for tests are `ScriptedChatTransport` and `ScriptedEmbedTransport`.
+  `HttpChatTransport[C, A, RT, origin]` and `HttpEmbedTransport[C, A, RT, origin]` (`C` a connector, `A` an
+  `AuthHeaderProvider`, `RT` the caller's runtime, `origin` that of the caller's `Reactor[RT.Sink]` the transport
+  borrows); the scripted ones for tests are `ScriptedChatTransport` and `ScriptedEmbedTransport`.
 - `WireEndpoint`: host, port, request path, `timeout_ms` and `max_response_bytes`, all required and checked.
 - `AuthHeaderProvider`, `AuthHeader`, `NoAuth`, `StaticAuthHeader`, `validate_auth_header`.
 - `EmbeddingsWireEmbedder[T]`: an `Embedder` over an `EmbedTransport`; the model id and the dimension are
@@ -39,8 +40,11 @@ Everything is exported from `kg_llm`:
 
 ## Behaviour worth knowing
 
-- **The HTTP transports.** Each call makes a fresh connector from the factory the caller supplies (which is told
-  the time bound), runs one synchronous request on a runtime of its own and drops both. A plaintext connector posts
+- **The HTTP transports.** The package starts no runtime: a transport is built over the reactor of its caller's
+  runtime and borrows it for as long as it lives; a synchronous caller passes the reactor of the `BlockingRuntime`
+  its program built. The reactor is given at construction, not to each call, because the `kg` seams the embedder
+  and the client conform to carry none. Each call makes a fresh connector from the factory the caller supplies
+  (which is told the time bound), runs one request on that reactor and drops the connector. A plaintext connector posts
   `http`, a TLS connector `https`; a credential sent over plaintext is for loopback tests only. A status outside
   200 to 299 raises, quoting the status and the first 256 bytes of the body but never the request. A body that ends
   before its declared length raises. A body over `max_response_bytes` raises (a response whose error body is over the
@@ -149,13 +153,15 @@ assert_equal(
 )
 ```
 
-An HTTP transport is built from an endpoint, a connector factory and a credential provider. Nothing is sent until
-`complete` is called; the client settings it will use show the bounds:
+An HTTP transport is built from an endpoint, a connector factory, a credential provider and the reactor of the
+caller's runtime. Nothing is sent until `complete` is called; the client settings it will use show the bounds:
 
 <!-- mojo-hidden
 from std.testing import assert_equal
 -->
 ```mojo
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from http_core.transport.kernel_tcp import KernelTcpConnector
 from kg_llm import (
     HttpChatTransport,
@@ -175,8 +181,19 @@ var endpoint = WireEndpoint(
     timeout_ms=20_000,
     max_response_bytes=1_048_576,
 )
-var transport = HttpChatTransport[KernelTcpConnector, StaticAuthHeader](
-    make_connector, endpoint^, StaticAuthHeader("X-Credential", "token-value")
+# The program's runtime: a synchronous program builds a BlockingRuntime.
+var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+ref reactor = rt.reactor()
+var transport = HttpChatTransport[
+    KernelTcpConnector,
+    StaticAuthHeader,
+    BlockingRuntime[NoopSink],
+    origin_of(reactor),
+](
+    make_connector,
+    endpoint^,
+    StaticAuthHeader("X-Credential", "token-value"),
+    reactor,
 )
 assert_equal(transport.client_config().request_timeout_us, 20_000_000)
 assert_equal(transport.client_config().max_response_body_bytes, 1_048_576)

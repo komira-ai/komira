@@ -1430,7 +1430,7 @@ GCS, Hive partitioning, a signing service and a CSV or JSON object (`BIND_SOURCE
 (`BIND_STORE_CONFLICT`). `register_parquet` replaces a taken name.
 A URL given to `register_parquet`, `register_csv`, `register_json`, `komira_parquet_schema`, `komira_parquet_source`,
 `komira_csv_binding` or `komira_json_binding`, or written in SQL text (`FROM`, `read_parquet`, `read_csv`, `read_json`,
-`read_avro` and their variants), is refused by name with `STORAGE_URL_REFUSED` (`src/sql/sql_url_path.mojo`).
+`read_avro` and their variants), is refused by name with `STORAGE_URL_REFUSED` (`src/file_binding/url_path.mojo`).
 No other surface, wire field or error code of this design is built. The parts it builds on are:
 - [src/sql](../../src/sql/sql_binder.mojo) (`sql_binder.mojo`, `sql_catalog.mojo`, `sql_parser.mojo`);
 - [src/so](../../src/so/README.md);

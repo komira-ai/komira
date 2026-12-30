@@ -7,7 +7,7 @@ function's module is still executing: `spec()` reads the function, its hints
 and its module on first use and keeps the result. The one check made at
 decoration is that of a `row` function's `columns=` against the scan of its
 reads (`_readset.check_declared_reads`), which needs only its code. The
-class and its methods are private: a frame verb (`Series.map`) takes the
+class and its methods are private: a frame verb (`Series.map`, `Series.apply`) takes the
 `Udf` and calls `expr` itself.
 """
 
