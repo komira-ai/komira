@@ -10,7 +10,6 @@
 aws_core	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 aws_lambda_http	its Lambda entry (serverless_entry.mojo) builds AwsLambdaRuntime; it moves to the komira entry point that the build setting drives
 broker_coordinator	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
-db_source_postgres	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 gcp_core	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 gcp_wif	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 http_client	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15

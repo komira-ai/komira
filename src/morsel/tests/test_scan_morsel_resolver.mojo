@@ -10,16 +10,19 @@ EXECUTOR-FREE by construction: a stub kind, a hand-built batch, no
   * the facade refuses a FOREIGN kind's binding on resolve and on open, and a
     foreign binding a kind BUILDS;
   * `build_binding` refuses a params map missing a required key, by name;
-  * the `resolved` side channel round-trips through the erased `open_scan`.
+  * the `resolved` side channel round-trips through the erased `open_scan(request, reactor)`.
 """
 
 from std.memory import ArcPointer
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
 from arrow.record_batch import RecordBatch
 from arrow.schema import Field, Schema
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from containers.slab import Slab
 from scan_source.pushdown_gate import PushdownGate
 from scan_source.scan_binding import (
@@ -134,7 +137,9 @@ struct _StubKind(ScanMorselResolver, Movable, Deinitable):
             snapshot_policy=SNAPSHOT_LIVE,
         )
 
-    def open_scan(self, req: ScanRequest) raises -> ScanOpened:
+    def open_scan(
+        self, req: ScanRequest, mut reactor: Reactor[NoopSink]
+    ) raises -> ScanOpened:
         self._tally[].opens += 1
         var batches = Slab[RecordBatch]()
         batches.append(_batch(3))
@@ -144,6 +149,12 @@ struct _StubKind(ScanMorselResolver, Movable, Deinitable):
         resolved.put_i64(String("log_start_offset"), Int64(7))
         resolved.put_bool(String("aborted"), False)
         return ScanOpened(ArcPointer(batches^), resolved^)
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    """A reactor for the calling thread: epoll on Linux, kqueue on macOS."""
+    comptime backend = BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
 
 
 def _params(topic: String) -> ScanParams:
@@ -239,9 +250,10 @@ def test_a_foreign_binding_is_refused_on_resolve_and_open() raises:
         raised_resolve = True
         assert_true(String(SCAN_RESOLVER_FOREIGN_KIND) in String(e), String(e))
     assert_true(raised_resolve, "resolving a foreign kind must raise")
+    var reactor = _reactor()
     var raised_open = False
     try:
-        _ = a.open_scan(ScanRequest(b_binding.copy()))
+        _ = a.open_scan(ScanRequest(b_binding.copy()), reactor)
     except e:
         raised_open = True
         assert_true(String(SCAN_RESOLVER_FOREIGN_KIND) in String(e), String(e))
@@ -294,7 +306,8 @@ def test_the_resolved_side_channel_round_trips() raises:
     var exec_binding = resolve_for_execution(r, cached)
     assert_equal(exec_binding.snapshot_token, UInt64(101))
     assert_equal(cached.snapshot_token, UInt64(0), "resolution returns a copy")
-    var opened = r.open_scan(ScanRequest(exec_binding^))
+    var reactor = _reactor()
+    var opened = r.open_scan(ScanRequest(exec_binding^), reactor)
     assert_equal(opened.num_batches(), 2)
     assert_equal(opened.num_rows(), 5)
     assert_equal(
