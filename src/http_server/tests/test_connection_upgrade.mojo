@@ -56,7 +56,7 @@ from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.completion_queue import RegistrationHandle
 from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
 from async_rt.reactor.socket_io import try_io_read, try_io_write
-from async_rt.reactor.socket_setup import set_nonblocking
+from async_rt.reactor.socket_setup import set_nonblocking, wait_readable
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
 from async_rt.runtime.tcp_stream import TcpStream
@@ -249,26 +249,12 @@ def _read_all(fd: Int32) raises -> _Got:
             got.data.append(buf[i])
 
 
-def _wait_readable(fd: Int32) raises:
-    """Wait, without a time limit, until `fd` has bytes, its end, or an error
-    to read."""
-    var pfd = Array[Int32, 2](fill=Int32(0))
-    pfd[0] = fd
-    pfd[1] = Int32(1)  # events = POLLIN, revents = 0
-    # SAFETY: `pfd` is a stack local holding one struct pollfd {int; short;
-    # short} that outlives the call; poll(2) writes only its revents.
-    if external_call["poll", Int32](
-        pfd.unsafe_ptr(), UInt64(1), Int32(-1)
-    ) < Int32(0):
-        raise Error("poll() failed")
-
-
 def _read_until(fd: Int32, want: Int) raises -> List[UInt8]:
     """Read `fd` until it has given `want` bytes or ended; at most 100
     tries, each waiting for bytes to arrive and taking what is queued."""
     var out = List[UInt8]()
     for _ in range(100):
-        _wait_readable(fd)
+        _ = wait_readable(fd, Int32(-1), -1)
         var got = _read_all(fd)
         for i in range(len(got.data)):
             out.append(got.data[i])
