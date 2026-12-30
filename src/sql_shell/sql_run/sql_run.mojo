@@ -37,6 +37,8 @@
 # A form takes the `ScanFsOpener` a scan of a remote store reads through;
 # without one it is `LocalOnlyScanFs`. Nothing raises: a refusal is a value.
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from csv.csv_write_dialect import CsvWriteDialect
 from fs.scan_fs import ScanFsOpener
 from iceberg_catalog import IcebergCatalog
@@ -134,11 +136,12 @@ def register_parquet(mut sql: SqlEngine, name: String, path: String) raises:
 
 
 def register_iceberg_table[
-    C: IcebergCatalog
+    RT: Runtime, C: IcebergCatalog
 ](
     mut sql: SqlEngine,
     name: String,
     mut catalog: C,
+    mut reactor: Reactor[RT.Sink],
     namespace: String,
     table: String,
     allow_moved_paths: Bool = False,
@@ -147,6 +150,7 @@ def register_iceberg_table[
     the scan `iceberg_scan('<metadata path>')` builds, pinned to the snapshot
     current now. With `allow_moved_paths` a stored file URI that starts with
     the table's recorded location is read from the table's root instead.
+    The catalog's requests run on `reactor`, the caller's.
 
     Raises:
         Error from the catalog when it does not know the table;
@@ -154,7 +158,7 @@ def register_iceberg_table[
         `iceberg_scan` error naming what in the metadata cannot be read.
         Nothing is registered then.
     """
-    var resolved = catalog.load_table(namespace, table)
+    var resolved = catalog.load_table[RT](reactor, namespace, table)
     var pinned = resolve_iceberg_table(
         resolved.metadata_location, allow_moved_paths, None
     )
