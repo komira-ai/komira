@@ -12,8 +12,10 @@ load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
 # changed inside one read-only REPEATABLE READ transaction and reads one
 # binary COPY there, or, for a table of more than one ctid split or a query
 # split on an integer column (`partition_on`), exports that transaction's
-# snapshot and reads the splits on up to 8 connections at once, one thread
-# each (`fork_join`), every split importing the snapshot before its COPY. It
+# snapshot and reads the splits on up to 8 connections at once, all on the
+# caller's reactor on the calling thread, every split importing the snapshot
+# before its COPY. No call starts a runtime or a thread: each takes the
+# reactor of the runtime its caller drives. It
 # sits above db_postgres (the wire client) and db_source (the codes, param
 # keys, fingerprint, location and schema checks) and implements morsel's
 # resolver contract, so neither depends on an engine.
@@ -41,6 +43,10 @@ load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
 #   the credential's name moves the identity and not the fingerprint.
 # - test_postgres_scan_arrow: every column type of the COPY reader as an Arrow
 #   column, values and nulls compared one by one.
+# - test_postgres_scan_on_work_stealing: a table read (one split, and
+#   several on two connections) and a table write, each from a task on a
+#   worker of WorkStealingRuntime with a reactor the task made, end with
+#   their rows and statements and no NestedRuntimeError.
 # - test_postgres_scan_read: a table and a query read end to end: rows,
 #   projection, limit, the exact statements sent, and that a probe sends no
 #   BEGIN and no COPY.
@@ -60,7 +66,7 @@ load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
 #   password, the user or a server's text.
 # - test_postgres_table_sink: the sink's three calls, a finished sink's rows
 #   and count, a sink dropped after a batch (ROLLBACK, no COMMIT), and the
-#   refusals of a sink used before init_sink.
+#   refusals of a sink used before init_sink or given init_sink twice.
 # - test_postgres_write_casts: an append's casts into an existing table's
 #   column types, as the tuples the fake logs and the row of a value that does
 #   not fit.
@@ -94,7 +100,6 @@ mojo_library(
         "//src/containers:containers",
         "//src/db_postgres:db_postgres",
         "//src/db_source:db_source",
-        "//src/fork_join:fork_join",
         "//src/morsel:morsel",
         "//src/plan_ir:plan_ir",
         "//src/plan_wire:plan_wire",
@@ -109,6 +114,7 @@ mojo_library(
         "tests/test_postgres_scan_binding.mojo",
         "tests/test_postgres_scan_errors.mojo",
         "tests/test_postgres_scan_identity.mojo",
+        "tests/test_postgres_scan_on_work_stealing.mojo",
         "tests/test_postgres_scan_read.mojo",
         "tests/test_postgres_scan_split.mojo",
         "tests/test_postgres_scan_split_failures.mojo",
@@ -121,6 +127,7 @@ mojo_library(
     ],
     test_data = {
         "tests/test_postgres_scan_errors.mojo": _TLS_FIXTURES,
+        "tests/test_postgres_scan_on_work_stealing.mojo": _TLS_FIXTURES,
         "tests/test_postgres_scan_read.mojo": _TLS_FIXTURES,
         "tests/test_postgres_scan_split.mojo": _TLS_FIXTURES,
         "tests/test_postgres_scan_split_failures.mojo": _TLS_FIXTURES,

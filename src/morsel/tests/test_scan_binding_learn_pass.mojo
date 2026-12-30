@@ -19,11 +19,14 @@ built plans, nothing executed. What it pins:
 """
 
 from std.memory import ArcPointer, OwnedPointer
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.record_batch import RecordBatch
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, Schema, SchemaBuilder
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from containers.slab import Slab
 from plan_expr.agg_expr import AggExpr, AGG_SUM
 from plan_expr.expr import Expr
@@ -123,7 +126,9 @@ struct _Stub(ScanMorselResolver, Movable, Deinitable):
             snapshot_policy=SNAPSHOT_LIVE,
         )
 
-    def open_scan(self, req: ScanRequest) raises -> ScanOpened:
+    def open_scan(
+        self, req: ScanRequest, mut reactor: Reactor[NoopSink]
+    ) raises -> ScanOpened:
         var batches = Slab[RecordBatch]()
         return ScanOpened(ArcPointer(batches^), ScanParams())
 
@@ -150,18 +155,30 @@ struct _LoginStub(ScanMorselResolver, Movable, Deinitable):
         return self._inner.descriptor()
 
     def build_binding(self, params: ScanParams) raises -> ScanBinding:
-        return self.learn_binding(params, String(""))
+        self._inner._tally[].credentials.append(String(""))
+        return self._inner.build_binding(params)
 
     def learn_binding(
-        self, params: ScanParams, credential: String
+        self,
+        params: ScanParams,
+        credential: String,
+        mut reactor: Reactor[NoopSink],
     ) raises -> ScanBinding:
         self._inner._tally[].credentials.append(credential.copy())
         var b = self._inner.build_binding(params)
         b.credential = credential.copy()
         return b^
 
-    def open_scan(self, req: ScanRequest) raises -> ScanOpened:
-        return self._inner.open_scan(req)
+    def open_scan(
+        self, req: ScanRequest, mut reactor: Reactor[NoopSink]
+    ) raises -> ScanOpened:
+        return self._inner.open_scan(req, reactor)
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    """A reactor for the calling thread: epoll on Linux, kqueue on macOS."""
+    comptime backend = BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
 
 
 def _set_of(tally: ArcPointer[_Tally]) raises -> ScanMorselResolvers:
@@ -205,7 +222,8 @@ def test_an_unlearned_leaf_is_replaced_and_its_limit_restates_its_schema() raise
         0, _leaf(String(_KIND_A), _empty_schema(), String("orders"))
     )
     assert_equal(plan.output_schema.num_columns(), 0)
-    assert_equal(learn_binding_columns(plan, set), 1)
+    var reactor = _reactor()
+    assert_equal(learn_binding_columns(plan, set, reactor), 1)
     assert_equal(tally[].builds, 1)
     assert_equal(plan.output_schema.num_columns(), 2)
     assert_equal(plan.output_schema.field_name(0), String("a"))
@@ -227,7 +245,8 @@ def test_the_credential_name_reaches_the_kind_that_learns_with_it() raises:
     var plan = _leaf(
         String(_KIND_B), _empty_schema(), String("orders"), String("uri.ab12")
     )
-    assert_equal(learn_binding_columns(plan, set), 1)
+    var reactor = _reactor()
+    assert_equal(learn_binding_columns(plan, set, reactor), 1)
     assert_equal(len(tally[].credentials), 1)
     assert_equal(tally[].credentials[0], String("uri.ab12"))
     ref b = plan.scan_data_ref().source.binding_ref()
@@ -241,7 +260,8 @@ def test_the_default_learn_keeps_the_credential_name() raises:
     var plan = _leaf(
         String(_KIND_A), _empty_schema(), String("orders"), String("uri.cd34")
     )
-    assert_equal(learn_binding_columns(plan, set), 1)
+    var reactor = _reactor()
+    assert_equal(learn_binding_columns(plan, set, reactor), 1)
     assert_equal(tally[].builds, 1)
     ref b = plan.scan_data_ref().source.binding_ref()
     assert_equal(b.credential, String("uri.cd34"))
@@ -257,7 +277,8 @@ def test_every_limit_on_the_root_chain_restates_its_schema() raises:
             0, _leaf(String(_KIND_A), _empty_schema(), String("orders"))
         ),
     )
-    assert_equal(learn_binding_columns(plan, set), 1)
+    var reactor = _reactor()
+    assert_equal(learn_binding_columns(plan, set, reactor), 1)
     assert_equal(plan.output_schema.num_columns(), 2)
     assert_equal(plan.limit_data_ref().child[].output_schema.num_columns(), 2)
 
@@ -266,7 +287,8 @@ def test_a_bare_scan_leaf_is_learned() raises:
     var tally = ArcPointer(_Tally())
     var set = _set_of(tally)
     var plan = _leaf(String(_KIND_A), _empty_schema(), String("orders"))
-    assert_equal(learn_binding_columns(plan, set), 1)
+    var reactor = _reactor()
+    assert_equal(learn_binding_columns(plan, set, reactor), 1)
     assert_equal(plan.output_schema.num_columns(), 2)
     assert_equal(
         plan.scan_data_ref().source.binding_ref().schema.num_columns(), 2
@@ -279,7 +301,8 @@ def test_a_leaf_that_already_has_columns_is_left_alone() raises:
     var plan = LogicalPlan.limit(
         0, _leaf(String(_KIND_A), _schema_ab(), String("orders"))
     )
-    assert_equal(learn_binding_columns(plan, set), 0)
+    var reactor = _reactor()
+    assert_equal(learn_binding_columns(plan, set, reactor), 0)
     assert_equal(tally[].builds, 0)
     assert_equal(plan.output_schema.num_columns(), 2)
 
@@ -290,7 +313,8 @@ def test_a_kind_nothing_serves_is_left_alone() raises:
     var plan = LogicalPlan.limit(
         0, _leaf(String(_KIND_B), _empty_schema(), String("orders"))
     )
-    assert_equal(learn_binding_columns(plan, set), 0)
+    var reactor = _reactor()
+    assert_equal(learn_binding_columns(plan, set, reactor), 0)
     assert_equal(tally[].builds, 0)
     assert_equal(plan.output_schema.num_columns(), 0)
     assert_equal(
@@ -312,7 +336,8 @@ def test_a_leaf_below_a_filter_is_left_alone() raises:
     var plan = LogicalPlan.filter(
         pred^, _leaf(String(_KIND_A), _empty_schema(), String("orders"))
     )
-    assert_equal(learn_binding_columns(plan, set), 0)
+    var reactor = _reactor()
+    assert_equal(learn_binding_columns(plan, set, reactor), 0)
     assert_equal(tally[].builds, 0)
 
 
@@ -393,7 +418,8 @@ def test_a_learned_leaf_keeps_its_projection_and_its_pushed_filter() raises:
             > Expr.literal(ScalarValue.from_int64(Int64(0)))
         ),
     )
-    assert_equal(learn_binding_columns(plan, set), 1)
+    var reactor = _reactor()
+    assert_equal(learn_binding_columns(plan, set, reactor), 1)
     assert_equal(tally[].builds, 1)
     ref sd = plan.scan_data_ref()
     assert_true(Bool(sd.projection), "the projection is kept")

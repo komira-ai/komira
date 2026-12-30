@@ -43,7 +43,7 @@ Parquet files, so they cannot run until the middle exists.
 | Step | State on `main` | This document |
 |---|---|---|
 | Parse | `sql`: `tokenize`, `parse_sql`, `SqlCatalog` | none |
-| Bind | open draft, komira#1216: `bind_statement(stmt, catalog, footers)` returns a `BoundStatement` holding a `LogicalPlan`; footers come from a caller-supplied `SqlParquetFooters` | the caller (§6.2) |
+| Bind | open draft, komira#1216: `bind_statement(stmt, catalog, footers)` returns a `BoundStatement` holding a `LogicalPlan`; footers come from a caller-supplied `ParquetFooterReader` | the caller (§6.2) |
 | Optimize | `optimizer.optimizer_driver.optimize` | called, not changed (§6.1) |
 | **Lower** | `physical_plan` holds the IR (`SegmentDescPod`, version 26); `lowering_rules` holds one rule (`derive_payload_narrow`); `engine_runtime.record_segment_morsel_rows` sizes morsels; **no function produces segments from a plan** | §2, new `lowering` |
 | **Drive** | `morsel` holds the source, operator and sink traits and `PipelineExecution`; `engine_runtime` holds the segment execution context; `async_api.ParallelDispatch` holds the fork-join surface; **no function runs a segment** | §3, new `pipeline_exec` |
@@ -853,7 +853,7 @@ first rejects.
 ### 6.2 `read_parquet` and the footer reader
 
 `read_parquet('path')` binds off the file's own footer, as `sql_tvf_bind` documents. The binder takes that footer
-through the `SqlParquetFooters` trait, which a caller implements (`footer_schema(path)`, `column_null_count(path,
+through the `ParquetFooterReader` trait (`file_binding`), which a caller implements (`footer_schema(path)`, `column_null_count(path,
 column)`, `parquet_relation(path, hive_partitioning)`). The engine supplies one, `ParquetFooters`. It lives in `parquet_footers`, a package of its own, because `EngineContext` (which would hold it in `sdk_exec`) is not written yet; the context will hold the package's `FooterCache`:
 
 - `footer_schema` reads the footer of one file through the `FooterCache` (a glob is refused by name there). The cache is `parquet_footers`' own, which never
