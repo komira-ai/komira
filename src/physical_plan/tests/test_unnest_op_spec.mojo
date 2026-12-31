@@ -6,12 +6,14 @@
 #   test_the_unnest_tag_is_new_and_reuses_no_retired_or_live_tag
 #       OP_UNNEST is 16 and differs from every live MorselOp tag and from the
 #       retired values 4-13.
-#   test_unnest_records_its_column_and_flag_and_no_other_arm
-#       `MorselOp.unnest` keeps the column name and the keep-empty flag and
-#       leaves the filter, project, limit, probe and udf fields at defaults.
+#   test_unnest_records_its_column_and_flags_and_no_other_arm
+#       `MorselOp.unnest` keeps the column name, the keep-empty flag and the
+#       keep-null flag (each of the four combinations, each flag on its own
+#       field) and leaves the filter, project, limit, probe and udf fields at
+#       defaults.
 #   test_every_other_op_carries_the_unnest_defaults
-#       A filter-free op built from another factory has an empty unnest column
-#       and keep_empty False.
+#       An op built from another factory has an empty unnest column and
+#       keep_empty and keep_null False.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -43,11 +45,12 @@ def test_the_unnest_tag_is_new_and_reuses_no_retired_or_live_tag() raises:
         assert_true(retired != Int(OP_UNNEST))
 
 
-def test_unnest_records_its_column_and_flag_and_no_other_arm() raises:
+def test_unnest_records_its_column_and_flags_and_no_other_arm() raises:
     var op = MorselOp.unnest("tags", True, True)
     assert_equal(Int(op.tag), Int(OP_UNNEST))
     assert_equal(op.unnest_column, "tags")
     assert_true(op.unnest_keep_empty)
+    assert_true(op.unnest_keep_null)
     assert_false(Bool(op.filter_predicate))
     assert_false(Bool(op.project_exprs))
     assert_false(Bool(op.project_names))

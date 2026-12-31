@@ -430,9 +430,9 @@ def test_engine_regexp_split_projection() raises:
 def test_engine_regexp_split_of_a_literal_subject() raises:
     """`string_split('a,b', ',')` binds as a split whose subject is a string
     LITERAL, not a column: it is evaluated to a column of the batch's rows,
-    each row splitting to ['a', 'b']. Catches the subject taken as a column
-    index, which refused the FROM-less `SELECT unnest(string_split('a,b',
-    ','))` with "cannot resolve column index from expression tag: 2"."""
+    each row splitting to ['a', 'b']. The computed-subject arm already serves
+    this; the test holds the literal form, which the FROM-less
+    `SELECT unnest(string_split('a,b', ','))` reaches."""
     var batch = _str_col(["x", "y"])
     var e = Expr.regexp_split_to_array(
         Expr.literal(ScalarValue.from_string("a,b")), ","

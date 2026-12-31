@@ -21,7 +21,9 @@
 #     is nullable or either flag is set, and the other fields unchanged.
 #   * A selection-masked input unnests only its selected rows.
 #   * A batch whose output passes the chunk budget is emitted in chunks that
-#     resume across HAVE_MORE_OUTPUT and hold every row once, in order.
+#     resume across HAVE_MORE_OUTPUT and hold every row once, in order; with
+#     both flags set, an empty list's row that ends a chunk and a NULL list's
+#     row that starts the next each come out once, on their own side.
 #   * A morsel whose lists are all empty gives FILTERED_EMPTY, or with
 #     keep_empty one NULL-element row per input row, also when the child has no
 #     element at all. A morsel with no row gives FILTERED_EMPTY.
@@ -492,6 +494,56 @@ def test_a_batch_past_the_chunk_budget_resumes_and_holds_every_row_once() raises
     assert_true(rc.is_need_more_input())
     assert_equal(next_id, n * 2)
     assert_true(chunks >= 3)
+
+
+def test_kept_empty_and_null_rows_at_a_chunk_boundary_resume_once_each() raises:
+    """With both flags set, the first chunk ends on an empty list's row and
+    the second starts on a NULL list's row (whose offsets span elements it
+    does not own): each gives exactly one NULL-element row, on its own side
+    of the boundary, and the rows after it resume at the right elements."""
+    var b = UNNEST_CHUNK_ROWS
+    var lists = List[List[Int]]()
+    for i in range(b - 1):
+        lists.append([i])
+    lists.append(List[Int]())  # row b - 1: empty, the first chunk's last row
+    lists.append([7, 8, 9])  # row b: NULL, the second chunk's first row
+    lists.append([5, 6])  # row b + 1
+    lists.append(List[Int]())  # row b + 2: empty
+    lists.append([4])  # row b + 3: NULL
+    var valid = _valid(b + 4)
+    valid[b] = False
+    valid[b + 3] = False
+    var op = UnnestShared(MorselOp.unnest("xs", True, True)).make()
+    var m = Morsel(_int_batch(lists, valid), 0, 0)
+
+    var rc = op.execute(m)
+    assert_true(rc.is_have_more_output())
+    assert_equal(m.num_rows(), b)
+    var ids = int64_column(m.batch, 0)
+    var values = int64_column(m.batch, 1)
+    var nulls = null_column(m.batch, 1)
+    for i in range(b - 1):
+        assert_equal(ids[i], i)
+        assert_equal(values[i], i)
+        assert_false(nulls[i])
+    assert_equal(ids[b - 1], b - 1)
+    assert_true(nulls[b - 1])
+
+    var shell = RecordBatch()
+    swap(shell, m.batch)
+    rc = op.execute(m)
+    assert_true(rc.is_need_more_input())
+    _expect(int64_column(m.batch, 0), [b, b + 1, b + 1, b + 2, b + 3])
+    var tail_values = int64_column(m.batch, 1)
+    var tail_nulls = null_column(m.batch, 1)
+    assert_equal(len(tail_nulls), 5)
+    assert_true(tail_nulls[0])
+    assert_false(tail_nulls[1])
+    assert_false(tail_nulls[2])
+    assert_true(tail_nulls[3])
+    assert_true(tail_nulls[4])
+    assert_equal(tail_values[1], 5)
+    assert_equal(tail_values[2], 6)
 
 
 def test_lists_that_are_all_empty_give_nothing_without_keep_empty() raises:

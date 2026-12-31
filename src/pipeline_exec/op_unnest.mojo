@@ -20,13 +20,17 @@
 # The element field is nullable when the list's child is nullable or when
 # either flag can put a NULL there (`unnest_output_schema`).
 #
-# The output is emitted in chunks of whole input rows, about `UNNEST_CHUNK_ROWS`
-# output rows each (one input row whose list is longer makes a chunk of its own
-# size). A morsel with a selection mask is gathered first. The first call takes
-# the dense morsel into the operator; each call gives one chunk back as the
-# morsel's batch with HAVE_MORE_OUTPUT, and the call that gives the last input
-# row's rows returns NEED_MORE_INPUT. A morsel with no row, or whose lists give
-# no output row, is dropped (FILTERED_EMPTY).
+# The output is emitted in chunks of whole input rows: a chunk ends after the
+# input row that brings it to `UNNEST_CHUNK_ROWS` output rows or more, and an
+# input row is never split across chunks. So one input row whose list has N
+# elements makes one batch of at least N rows, and building a chunk of R rows
+# holds two index lists of R `Int`s (the input row and the element of each
+# output row), 16 bytes an output row, beside the batch itself. A morsel with a
+# selection mask is gathered first. The first call takes the dense morsel into
+# the operator; each call gives one chunk back as the morsel's batch with
+# HAVE_MORE_OUTPUT, and the call that gives the last input row's rows returns
+# NEED_MORE_INPUT. A morsel with no row, or whose lists give no output row, is
+# dropped (FILTERED_EMPTY).
 
 from std.builtin.swap import swap
 
@@ -95,8 +99,8 @@ def unnest_output_schema(
 
 
 struct UnnestShared(Movable):
-    """What the per-worker unnests of one operator share: the column and the
-    keep-empty flag."""
+    """What the per-worker unnests of one operator share: the column, the
+    keep-empty flag and the keep-null flag."""
 
     var column: String
     var keep_empty: Bool
