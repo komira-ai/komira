@@ -1,5 +1,6 @@
 """The state behind a context handle."""
 
+from db_source_mysql import mysql_query_resolver, mysql_table_resolver
 from db_source_postgres import postgres_query_resolver, postgres_table_resolver
 from db_source_sqlite.sqlite_scan_kind import (
     SQLITE_BUSY_TIMEOUT_MS,
@@ -7,6 +8,7 @@ from db_source_sqlite.sqlite_scan_kind import (
     sqlite_table_resolver,
 )
 from sdk_exec.engine_context import EngineContext
+from sdk_exec.engine_database import EngineDatabaseRuntime
 from sdk_exec.engine_options import EngineOptions
 from sdk_exec.engine_sql import (
     STEP_BIND,
@@ -157,12 +159,23 @@ struct Session(Movable):
         var logins = SessionLogins(credentials)
         self.engine = EngineContext(options)
         # A Postgres scan reads its splits on at most as many connections as
-        # the engine has workers (and never more than the kind's cap of 8).
+        # the engine has workers (and never more than the kind's cap of 8),
+        # on the reactor of the engine's database runtime, which the engine
+        # passes to each call.
+        # A MySQL scan is one split on one connection, on the same reactor.
         var workers = self.engine.host_profile.thread_count
+        self.engine.register_scan_kind(mysql_query_resolver(logins.copy()))
+        self.engine.register_scan_kind(mysql_table_resolver(logins.copy()))
         self.engine.register_scan_kind(
-            postgres_query_resolver(logins.copy(), workers)
+            postgres_query_resolver[SessionLogins, EngineDatabaseRuntime](
+                logins.copy(), workers
+            )
         )
-        self.engine.register_scan_kind(postgres_table_resolver(logins^, workers))
+        self.engine.register_scan_kind(
+            postgres_table_resolver[SessionLogins, EngineDatabaseRuntime](
+                logins^, workers
+            )
+        )
         self.engine.register_scan_kind(
             sqlite_table_resolver(SQLITE_BUSY_TIMEOUT_MS)
         )

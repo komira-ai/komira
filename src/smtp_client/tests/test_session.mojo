@@ -45,6 +45,8 @@
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from http_core.transport.scripted import ScriptedStream
 from smtp_client import (
     NoWaitHook,
@@ -58,7 +60,9 @@ from smtp_client import (
     error_is_retryable,
 )
 
-comptime _Sess = SmtpSession[ScriptedStream, NoWaitHook]
+comptime _Sess = SmtpSession[
+    ScriptedStream, NoWaitHook, BlockingRuntime[NoopSink]
+]
 
 comptime _G = "220 mail.test ESMTP ready\r\n"
 comptime _EHLO = (
@@ -83,10 +87,16 @@ def _b(s: String) -> List[UInt8]:
 
 struct _Rig(Movable):
     var session: _Sess
+    var rt: BlockingRuntime[NoopSink]
     var wire: ArcPointer[List[UInt8]]
 
-    def __init__(out self, var session: _Sess, wire: ArcPointer[List[UInt8]]):
+    def __init__(
+        out self, var session: _Sess, wire: ArcPointer[List[UInt8]]
+    ) raises:
         self.session = session^
+        self.rt = BlockingRuntime[NoopSink].new(
+            NoopSink(_placeholder=UInt8(0))
+        )
         self.wire = wire
 
     def sent(self) -> String:
@@ -129,8 +139,8 @@ def _open(script: String, secure: Bool = False) raises -> _Rig:
 def _ready(script: String, secure: Bool = False) raises -> _Rig:
     """A session that has read the greeting and EHLO."""
     var rig = _open(String(_G) + _EHLO + script, secure)
-    _ = rig.session.read_greeting()
-    var r = rig.session.ehlo()
+    _ = rig.session.read_greeting(rig.rt.reactor())
+    var r = rig.session.ehlo(rig.rt.reactor())
     assert_equal(r.code, 250)
     return rig^
 
@@ -151,12 +161,12 @@ def _creds() -> SmtpCredentials:
 
 def test_greeting() raises:
     var ok = _open(String(_G))
-    var g = ok.session.read_greeting()
+    var g = ok.session.read_greeting(ok.rt.reactor())
     assert_equal(g.code, 220)
     assert_equal(g.text(), "mail.test ESMTP ready")
     assert_equal(ok.sent(), "")
     var no = _open(String("554 5.3.2 no SMTP service here\r\n"))
-    var r = no.session.read_greeting()
+    var r = no.session.read_greeting(no.rt.reactor())
     assert_equal(r.code, 554)
     assert_equal(r.enhanced, "5.3.2")
     assert_equal(r.text(), "no SMTP service here")
@@ -166,8 +176,8 @@ def test_greeting() raises:
 
 def test_ehlo() raises:
     var rig = _open(String(_G) + _EHLO)
-    _ = rig.session.read_greeting()
-    var r = rig.session.ehlo()
+    _ = rig.session.read_greeting(rig.rt.reactor())
+    var r = rig.session.ehlo(rig.rt.reactor())
     assert_equal(r.code, 250)
     assert_equal(rig.sent(), "EHLO client.test\r\n")
     var caps = rig.session.capabilities()
@@ -181,12 +191,12 @@ def test_ehlo() raises:
     var lower = _open(
         String("250-mail.test\r\n250-starttls\r\n250 auth plain\r\n")
     )
-    _ = lower.session.ehlo()
+    _ = lower.session.ehlo(lower.rt.reactor())
     assert_true(lower.session.capabilities().starttls)
     assert_true(lower.session.capabilities().offers_auth("PLAIN"))
 
     var helo = _open(String("502 5.5.1 not implemented\r\n250 mail.test\r\n"))
-    var h = helo.session.ehlo()
+    var h = helo.session.ehlo(helo.rt.reactor())
     assert_equal(h.code, 250)
     assert_equal(helo.sent(), "EHLO client.test\r\nHELO client.test\r\n")
     assert_false(helo.session.capabilities().starttls)
@@ -194,7 +204,7 @@ def test_ehlo() raises:
     var mixed = _open(String("250-mail.test\r\n251 other\r\n"))
     var msg = String("")
     try:
-        _ = mixed.session.ehlo()
+        _ = mixed.session.ehlo(mixed.rt.reactor())
     except e:
         msg = String(e)
     assert_true(msg.startswith("SmtpProtocol"), msg)
@@ -203,7 +213,7 @@ def test_ehlo() raises:
 
 def test_auth_plain() raises:
     var rig = _ready(String("235 2.7.0 Authentication successful\r\n"), True)
-    var r = rig.session.authenticate(_creds(), False)
+    var r = rig.session.authenticate(rig.rt.reactor(), _creds(), False)
     assert_equal(r.code, 235)
     assert_equal(
         rig.sent(),
@@ -213,7 +223,7 @@ def test_auth_plain() raises:
 
 def test_auth_plain_334() raises:
     var rig = _ready(String("334 \r\n235 ok\r\n"), True)
-    var r = rig.session.authenticate(_creds(), False)
+    var r = rig.session.authenticate(rig.rt.reactor(), _creds(), False)
     assert_equal(r.code, 235)
     assert_equal(
         rig.sent(),
@@ -232,9 +242,9 @@ def test_auth_login() raises:
         + "334 VXNlcm5hbWU6\r\n334 UGFzc3dvcmQ6\r\n235 ok\r\n",
         True,
     )
-    _ = rig.session.read_greeting()
-    _ = rig.session.ehlo()
-    var r = rig.session.authenticate(_creds(), False)
+    _ = rig.session.read_greeting(rig.rt.reactor())
+    _ = rig.session.ehlo(rig.rt.reactor())
+    var r = rig.session.authenticate(rig.rt.reactor(), _creds(), False)
     assert_equal(r.code, 235)
     assert_equal(
         rig.sent(),
@@ -250,17 +260,17 @@ def test_auth_refusals() raises:
     var bad = _ready(
         String("535 5.7.8 Authentication credentials invalid\r\n"), True
     )
-    var r = bad.session.authenticate(_creds(), False)
+    var r = bad.session.authenticate(bad.rt.reactor(), _creds(), False)
     assert_equal(r.code, 535)
     assert_equal(r.enhanced, "5.7.8")
     assert_true(r.is_permanent())
 
     var none = _open(String(_G) + _EHLO_BARE, True)
-    _ = none.session.read_greeting()
-    _ = none.session.ehlo()
+    _ = none.session.read_greeting(none.rt.reactor())
+    _ = none.session.ehlo(none.rt.reactor())
     var msg = String("")
     try:
-        _ = none.session.authenticate(_creds(), False)
+        _ = none.session.authenticate(none.rt.reactor(), _creds(), False)
     except e:
         msg = String(e)
     assert_true(msg.startswith("SmtpAuth"), msg)
@@ -270,22 +280,25 @@ def test_auth_refusals() raises:
     var clear = _ready(String(""), False)
     var msg2 = String("")
     try:
-        _ = clear.session.authenticate(_creds(), False)
+        _ = clear.session.authenticate(clear.rt.reactor(), _creds(), False)
     except e:
         msg2 = String(e)
     assert_true(msg2.startswith("SmtpSecurity"), msg2)
     assert_equal(clear.sent(), "EHLO client.test\r\n")
     # The same call is allowed when the caller says the clear is acceptable.
     var allowed = _open(String(_G) + _EHLO + "235 ok\r\n", False)
-    _ = allowed.session.read_greeting()
-    _ = allowed.session.ehlo()
-    assert_equal(allowed.session.authenticate(_creds(), True).code, 235)
+    _ = allowed.session.read_greeting(allowed.rt.reactor())
+    _ = allowed.session.ehlo(allowed.rt.reactor())
+    var a = allowed.session.authenticate(
+        allowed.rt.reactor(), _creds(), True
+    )
+    assert_equal(a.code, 235)
 
 
 def _no_secret(text: String) raises:
-    assert_false(text.find("s3cret") >= 0, text)
-    assert_false(text.find(_PLAIN_B64) >= 0, text)
-    assert_false(text.find(_PASS_B64) >= 0, text)
+    assert_false(text.find("s3cret").or_else(-1) >= 0, text)
+    assert_false(text.find(_PLAIN_B64).or_else(-1) >= 0, text)
+    assert_false(text.find(_PASS_B64).or_else(-1) >= 0, text)
 
 
 def test_password_never_in_text() raises:
@@ -299,9 +312,9 @@ def test_password_never_in_text() raises:
         ),
         True,
     )
-    var r = echo.session.authenticate(_creds(), False)
+    var r = echo.session.authenticate(echo.rt.reactor(), _creds(), False)
     assert_equal(r.code, 535)
-    assert_true(r.text().find("***") >= 0, r.text())
+    assert_true(r.text().find("***").or_else(-1) >= 0, r.text())
     _no_secret(r.text())
 
     var errors = List[String]()
@@ -310,19 +323,19 @@ def test_password_never_in_text() raises:
         String("334 \r\n334 s3cret?\r\n501 cancelled\r\n"), True
     )
     try:
-        _ = chal.session.authenticate(_creds(), False)
+        _ = chal.session.authenticate(chal.rt.reactor(), _creds(), False)
     except e:
         errors.append(String(e))
     # The server vanishes in the middle of AUTH.
     var eof = _ready(String(""), True)
     try:
-        _ = eof.session.authenticate(_creds(), False)
+        _ = eof.session.authenticate(eof.rt.reactor(), _creds(), False)
     except e:
         errors.append(String(e))
     # Refused in the clear, no mechanism.
     var clear = _ready(String(""), False)
     try:
-        _ = clear.session.authenticate(_creds(), False)
+        _ = clear.session.authenticate(clear.rt.reactor(), _creds(), False)
     except e:
         errors.append(String(e))
     # A stall in AUTH.
@@ -333,10 +346,10 @@ def test_password_never_in_text() raises:
     var stall = _open_with(
         String(_G) + _EHLO, cfg, True, 1, 1000, Optional[ArcPointer[Int]](cell)
     )
-    _ = stall.session.read_greeting()
-    _ = stall.session.ehlo()
+    _ = stall.session.read_greeting(stall.rt.reactor())
+    _ = stall.session.ehlo(stall.rt.reactor())
     try:
-        _ = stall.session.authenticate(_creds(), False)
+        _ = stall.session.authenticate(stall.rt.reactor(), _creds(), False)
     except e:
         errors.append(String(e))
     assert_equal(len(errors), 4)
@@ -348,6 +361,7 @@ def test_password_never_in_text() raises:
 def test_mail_refused() raises:
     var rig = _ready(String("550 5.7.1 sender not allowed\r\n"))
     var res = rig.session.send(
+        rig.rt.reactor(),
         String("a@sender.test"), _rcpts("bob@example.com"), Span(_b(_MSG))
     )
     assert_true(res.is_permanent())
@@ -374,6 +388,7 @@ def test_mixed_recipients() raises:
         )
     )
     var res = rig.session.send(
+        rig.rt.reactor(),
         String("a@sender.test"),
         _rcpts("bob@example.com", "ghost@example.com", "late@example.com"),
         Span(_b(_MSG)),
@@ -410,6 +425,7 @@ def test_all_recipients_refused() raises:
         )
     )
     var r = perm.session.send(
+        perm.rt.reactor(),
         String("a@sender.test"),
         _rcpts("x@example.com", "y@example.com"),
         Span(_b(_MSG)),
@@ -420,12 +436,13 @@ def test_all_recipients_refused() raises:
     assert_equal(r.enhanced, "5.1.1")
     assert_equal(r.accepted_count(), 0)
     assert_true(perm.sent().endswith("RCPT TO:<y@example.com>\r\nRSET\r\n"))
-    assert_false(perm.sent().find("DATA") >= 0)
+    assert_false(perm.sent().find("DATA").or_else(-1) >= 0)
 
     var trans = _ready(
         String("250 ok\r\n550 5.1.1 no\r\n451 4.3.0 later\r\n250 reset\r\n")
     )
     var t = trans.session.send(
+        trans.rt.reactor(),
         String("a@sender.test"),
         _rcpts("x@example.com", "y@example.com"),
         Span(_b(_MSG)),
@@ -433,7 +450,7 @@ def test_all_recipients_refused() raises:
     assert_true(t.is_transient())
     assert_equal(t.code, 451)
     assert_equal(t.enhanced, "4.3.0")
-    assert_false(trans.sent().find("DATA") >= 0)
+    assert_false(trans.sent().find("DATA").or_else(-1) >= 0)
 
 
 def _one_rcpt_script(tail: String) -> String:
@@ -443,6 +460,7 @@ def _one_rcpt_script(tail: String) -> String:
 def test_data_outcomes() raises:
     var r452 = _ready(_one_rcpt_script(String("452 4.3.1 insufficient storage\r\n")))
     var t = r452.session.send(
+        r452.rt.reactor(),
         String("a@sender.test"), _rcpts("bob@example.com"), Span(_b(_MSG))
     )
     assert_true(t.is_transient())
@@ -452,6 +470,7 @@ def test_data_outcomes() raises:
 
     var r554 = _ready(_one_rcpt_script(String("554 5.6.0 content refused\r\n")))
     var p = r554.session.send(
+        r554.rt.reactor(),
         String("a@sender.test"), _rcpts("bob@example.com"), Span(_b(_MSG))
     )
     assert_true(p.is_permanent())
@@ -462,45 +481,48 @@ def test_data_outcomes() raises:
         String("250 ok\r\n250 ok\r\n554 5.5.1 no valid recipients\r\n250 reset\r\n")
     )
     var d = refused.session.send(
+        refused.rt.reactor(),
         String("a@sender.test"), _rcpts("bob@example.com"), Span(_b(_MSG))
     )
     assert_true(d.is_permanent())
     assert_equal(d.stage, "data")
     assert_true(refused.sent().endswith("DATA\r\nRSET\r\n"))
-    assert_false(refused.sent().find("Subject") >= 0)
+    assert_false(refused.sent().find("Subject").or_else(-1) >= 0)
 
     var closing = _ready(String("250 ok\r\n421 4.3.2 shutting down\r\n"))
     var c = closing.session.send(
+        closing.rt.reactor(),
         String("a@sender.test"), _rcpts("bob@example.com"), Span(_b(_MSG))
     )
     assert_equal(c.outcome, SEND_TRANSIENT)
     assert_equal(c.stage, "rcpt")
     assert_true(closing.session.is_closed())
-    assert_false(closing.sent().find("RSET") >= 0)
+    assert_false(closing.sent().find("RSET").or_else(-1) >= 0)
 
 
 def test_data_bytes_exact() raises:
     var rig = _ready(String("250 ok\r\n250 ok\r\n354 go\r\n250 queued\r\n"))
     var message = String(".hello\nsecond\r\n..dot\rthird")
     var res = rig.session.send(
+        rig.rt.reactor(),
         String("a@sender.test"), _rcpts("bob@example.com"), Span(_b(message))
     )
     assert_true(res.is_accepted())
     var sent = rig.sent()
-    var at = sent.find("DATA\r\n")
+    var at = sent.find("DATA\r\n").or_else(-1)
     assert_true(at >= 0)
     var body = String(sent[byte = at + 6 : sent.byte_length()])
     assert_equal(body, "..hello\r\nsecond\r\n...dot\r\nthird\r\n.\r\n")
     # SIZE counted the normalised message, not the input.
-    assert_true(sent.find("SIZE=30") >= 0, sent)
+    assert_true(sent.find("SIZE=30").or_else(-1) >= 0, sent)
 
 
 def test_size_and_eight_bit() raises:
     var small = _open(
         String(_G) + "250-mail.test\r\n250 SIZE 100\r\n"
     )
-    _ = small.session.read_greeting()
-    _ = small.session.ehlo()
+    _ = small.session.read_greeting(small.rt.reactor())
+    _ = small.session.ehlo(small.rt.reactor())
     var big = String("")
     for _ in range(198):
         big += "x"
@@ -508,6 +530,7 @@ def test_size_and_eight_bit() raises:
     var msg = String("")
     try:
         _ = small.session.send(
+            small.rt.reactor(),
             String("a@sender.test"), _rcpts("bob@example.com"), Span(_b(big))
         )
     except e:
@@ -517,56 +540,60 @@ def test_size_and_eight_bit() raises:
 
     var latin = String("caf") + chr(0xE9) + "\r\n"
     var no8 = _open(String(_G) + _EHLO_BARE)
-    _ = no8.session.read_greeting()
-    _ = no8.session.ehlo()
+    _ = no8.session.read_greeting(no8.rt.reactor())
+    _ = no8.session.ehlo(no8.rt.reactor())
     var m2 = String("")
     try:
         _ = no8.session.send(
+            no8.rt.reactor(),
             String("a@sender.test"), _rcpts("bob@example.com"), Span(_b(latin))
         )
     except e:
         m2 = String(e)
     assert_true(m2.startswith("SmtpEnvelope"), m2)
-    assert_true(m2.find("8BITMIME") >= 0, m2)
+    assert_true(m2.find("8BITMIME").or_else(-1) >= 0, m2)
     assert_equal(no8.sent(), "EHLO client.test\r\n")
 
     var with8 = _ready(String("250 ok\r\n250 ok\r\n354 go\r\n250 queued\r\n"))
     var ok8 = with8.session.send(
+        with8.rt.reactor(),
         String("a@sender.test"), _rcpts("bob@example.com"), Span(_b(latin))
     )
     assert_true(ok8.is_accepted())
     assert_true(
-        with8.sent().find("MAIL FROM:<a@sender.test> SIZE=7 BODY=8BITMIME\r\n") >= 0,
+        with8.sent().find("MAIL FROM:<a@sender.test> SIZE=7 BODY=8BITMIME\r\n").or_else(-1) >= 0,
         with8.sent(),
     )
 
     var utf8_rcpt = String("m") + chr(0xFC) + "ller@example.com"
     var nou = _open(String(_G) + _EHLO)
-    _ = nou.session.read_greeting()
-    _ = nou.session.ehlo()
+    _ = nou.session.read_greeting(nou.rt.reactor())
+    _ = nou.session.ehlo(nou.rt.reactor())
     var m3 = String("")
     try:
         _ = nou.session.send(
+            nou.rt.reactor(),
             String("a@sender.test"), _rcpts(utf8_rcpt), Span(_b(_MSG))
         )
     except e:
         m3 = String(e)
     assert_true(m3.startswith("SmtpEnvelope"), m3)
-    assert_true(m3.find("SMTPUTF8") >= 0, m3)
+    assert_true(m3.find("SMTPUTF8").or_else(-1) >= 0, m3)
 
     var withu = _open(
         String(_G)
         + "250-mail.test\r\n250-SMTPUTF8\r\n250 8BITMIME\r\n"
         + "250 ok\r\n250 ok\r\n354 go\r\n250 queued\r\n"
     )
-    _ = withu.session.read_greeting()
-    _ = withu.session.ehlo()
+    _ = withu.session.read_greeting(withu.rt.reactor())
+    _ = withu.session.ehlo(withu.rt.reactor())
     var ru = withu.session.send(
+        withu.rt.reactor(),
         String("a@sender.test"), _rcpts(utf8_rcpt), Span(_b(_MSG))
     )
     assert_true(ru.is_accepted())
-    assert_true(withu.sent().find("MAIL FROM:<a@sender.test> SMTPUTF8\r\n") >= 0, withu.sent())
-    assert_true(withu.sent().find("RCPT TO:<" + utf8_rcpt + ">\r\n") >= 0, withu.sent())
+    assert_true(withu.sent().find("MAIL FROM:<a@sender.test> SMTPUTF8\r\n").or_else(-1) >= 0, withu.sent())
+    assert_true(withu.sent().find("RCPT TO:<" + utf8_rcpt + ">\r\n").or_else(-1) >= 0, withu.sent())
 
 
 def test_rset_between_messages_and_quit() raises:
@@ -578,24 +605,26 @@ def test_rset_between_messages_and_quit() raises:
         )
     )
     var one = rig.session.send(
+        rig.rt.reactor(),
         String("a@sender.test"), _rcpts("bob@example.com"), Span(_b(_MSG))
     )
     assert_equal(one.text, "first")
     var two = rig.session.send(
+        rig.rt.reactor(),
         String("a@sender.test"), _rcpts("bob@example.com"), Span(_b(_MSG))
     )
     assert_equal(two.text, "second")
-    var q = rig.session.quit()
+    var q = rig.session.quit(rig.rt.reactor())
     assert_equal(q.code, 221)
     assert_true(rig.session.is_closed())
     var sent = rig.sent()
     assert_true(
-        sent.find("\r\n.\r\nRSET\r\nMAIL FROM:") >= 0,
+        sent.find("\r\n.\r\nRSET\r\nMAIL FROM:").or_else(-1) >= 0,
         "no RSET between the messages: " + sent,
     )
-    var first_rset = sent.find("RSET\r\n")
+    var first_rset = sent.find("RSET\r\n").or_else(-1)
     assert_true(first_rset >= 0)
-    assert_true(sent.find("RSET\r\n", first_rset + 1) < 0, sent)
+    assert_true(sent.find("RSET\r\n", first_rset + 1).or_else(-1) < 0, sent)
     assert_true(sent.endswith("\r\n.\r\nQUIT\r\n"), sent)
 
 
@@ -610,11 +639,11 @@ def test_reply_caps() raises:
     )
     var m1 = String("")
     try:
-        _ = framed.session.read_greeting()
+        _ = framed.session.read_greeting(framed.rt.reactor())
     except e:
         m1 = String(e)
     assert_true(m1.startswith("SmtpProtocol"), m1)
-    assert_true(m1.find("longer than 64") >= 0, m1)
+    assert_true(m1.find("longer than 64").or_else(-1) >= 0, m1)
     assert_true(framed.session.is_closed())
 
     var unframed = _open_with(
@@ -622,11 +651,11 @@ def test_reply_caps() raises:
     )
     var m2 = String("")
     try:
-        _ = unframed.session.read_greeting()
+        _ = unframed.session.read_greeting(unframed.rt.reactor())
     except e:
         m2 = String(e)
     assert_true(m2.startswith("SmtpProtocol"), m2)
-    assert_true(m2.find("longer than 64") >= 0, m2)
+    assert_true(m2.find("longer than 64").or_else(-1) >= 0, m2)
 
     # The whole line arrives in one read: the cap still holds.
     var slurped = _open_with(
@@ -634,7 +663,7 @@ def test_reply_caps() raises:
     )
     var m3 = String("")
     try:
-        _ = slurped.session.read_greeting()
+        _ = slurped.session.read_greeting(slurped.rt.reactor())
     except e:
         m3 = String(e)
     assert_true(m3.startswith("SmtpProtocol"), m3)
@@ -646,11 +675,11 @@ def test_reply_caps() raises:
     var many = _open_with(flood, _config(), False, 4096, 0, None)
     var m4 = String("")
     try:
-        _ = many.session.read_greeting()
+        _ = many.session.read_greeting(many.rt.reactor())
     except e:
         m4 = String(e)
     assert_true(m4.startswith("SmtpProtocol"), m4)
-    assert_true(m4.find("size caps") >= 0, m4)
+    assert_true(m4.find("size caps").or_else(-1) >= 0, m4)
     assert_false(error_is_retryable(m4))
 
 
@@ -669,7 +698,7 @@ def test_budgets() raises:
     var greet = _budget_rig(String(""), 5000, 1_000_000_000_000, 1000)
     var m1 = String("")
     try:
-        _ = greet.session.read_greeting()
+        _ = greet.session.read_greeting(greet.rt.reactor())
     except e:
         m1 = String(e)
     assert_true(m1.startswith("SmtpTimeout: greeting"), m1)
@@ -677,7 +706,7 @@ def test_budgets() raises:
     assert_true(greet.session.is_closed())
     var m1b = String("")
     try:
-        _ = greet.session.ehlo()
+        _ = greet.session.ehlo(greet.rt.reactor())
     except e:
         m1b = String(e)
     assert_true(m1b.startswith("SmtpProtocol"), m1b)
@@ -686,11 +715,12 @@ def test_budgets() raises:
     var rcpt = _budget_rig(
         String(_G) + _EHLO + "250 ok\r\n", 5000, 1_000_000_000_000, 1000
     )
-    _ = rcpt.session.read_greeting()
-    _ = rcpt.session.ehlo()
+    _ = rcpt.session.read_greeting(rcpt.rt.reactor())
+    _ = rcpt.session.ehlo(rcpt.rt.reactor())
     var m2 = String("")
     try:
         _ = rcpt.session.send(
+            rcpt.rt.reactor(),
             String("a@sender.test"), _rcpts("bob@example.com"), Span(_b(_MSG))
         )
     except e:
@@ -704,11 +734,12 @@ def test_budgets() raises:
         5000,
         1000,
     )
-    _ = eod.session.read_greeting()
-    _ = eod.session.ehlo()
+    _ = eod.session.read_greeting(eod.rt.reactor())
+    _ = eod.session.ehlo(eod.rt.reactor())
     var m3 = String("")
     try:
         _ = eod.session.send(
+            eod.rt.reactor(),
             String("a@sender.test"), _rcpts("bob@example.com"), Span(_b(_MSG))
         )
     except e:
@@ -721,11 +752,12 @@ def test_budgets() raises:
     var rcpt_long = _budget_rig(
         String(_G) + _EHLO + "250 ok\r\n", 1_000_000_000_000, 5000, 100
     )
-    _ = rcpt_long.session.read_greeting()
-    _ = rcpt_long.session.ehlo()
+    _ = rcpt_long.session.read_greeting(rcpt_long.rt.reactor())
+    _ = rcpt_long.session.ehlo(rcpt_long.rt.reactor())
     var m4 = String("")
     try:
         _ = rcpt_long.session.send(
+            rcpt_long.rt.reactor(),
             String("a@sender.test"), _rcpts("bob@example.com"), Span(_b(_MSG))
         )
     except e:
@@ -740,11 +772,12 @@ def test_budgets() raises:
         1_000_000_000_000,
         100,
     )
-    _ = eod_long.session.read_greeting()
-    _ = eod_long.session.ehlo()
+    _ = eod_long.session.read_greeting(eod_long.rt.reactor())
+    _ = eod_long.session.ehlo(eod_long.rt.reactor())
     var m5 = String("")
     try:
         _ = eod_long.session.send(
+            eod_long.rt.reactor(),
             String("a@sender.test"), _rcpts("bob@example.com"), Span(_b(_MSG))
         )
     except e:
@@ -756,7 +789,7 @@ def test_server_close_and_injection() raises:
     var eof = _open(String("250-mail.test\r\n250-partial\r\n"))
     var m1 = String("")
     try:
-        _ = eof.session.ehlo()
+        _ = eof.session.ehlo(eof.rt.reactor())
     except e:
         m1 = String(e)
     assert_true(m1.startswith("SmtpTransport: EHLO"), m1)
@@ -769,7 +802,7 @@ def test_server_close_and_injection() raises:
     )
     var m2 = String("")
     try:
-        _ = inj.session.starttls_command()
+        _ = inj.session.starttls_command(inj.rt.reactor())
     except e:
         m2 = String(e)
     assert_true(m2.startswith("SmtpSecurity"), m2)
@@ -778,15 +811,17 @@ def test_server_close_and_injection() raises:
     # Without the extra bytes the 220 is returned and the upgrade is the
     # caller's step; a stream with no descriptor cannot run TLS.
     var clean = _open(String("220 go ahead\r\n"))
-    var go = clean.session.starttls_command()
+    var go = clean.session.starttls_command(clean.rt.reactor())
     assert_equal(go.code, 220)
     var m3 = String("")
     try:
-        _ = clean.session.upgrade_tls(String(""), String("mail.test"))
+        _ = clean.session.upgrade_tls(
+            clean.rt.reactor(), String(""), String("mail.test")
+        )
     except e:
         m3 = String(e)
     assert_true(m3.startswith("SmtpSecurity"), m3)
-    assert_true(m3.find("descriptor") >= 0, m3)
+    assert_true(m3.find("descriptor").or_else(-1) >= 0, m3)
 
 
 def test_huge_budgets_do_not_wrap() raises:
@@ -809,11 +844,12 @@ def test_huge_budgets_do_not_wrap() raises:
         0,
         None,
     )
-    var g = rig.session.read_greeting()
+    var g = rig.session.read_greeting(rig.rt.reactor())
     assert_equal(g.code, 220)
-    var h = rig.session.ehlo()
+    var h = rig.session.ehlo(rig.rt.reactor())
     assert_equal(h.code, 250)
     var r = rig.session.send(
+        rig.rt.reactor(),
         String("a@sender.test"), _rcpts("bob@example.com"), Span(_b(_MSG))
     )
     assert_equal(r.code, 250)
@@ -834,15 +870,15 @@ def test_unsolicited_bytes_before_a_command() raises:
         0,
         None,
     )
-    var h = rig.session.ehlo()
+    var h = rig.session.ehlo(rig.rt.reactor())
     assert_equal(h.code, 250)
     var m = String("")
     try:
-        _ = rig.session.starttls_command()
+        _ = rig.session.starttls_command(rig.rt.reactor())
     except e:
         m = String(e)
     assert_true(m.startswith("SmtpProtocol"), m)
-    assert_true(m.find("unsolicited") >= 0, m)
+    assert_true(m.find("unsolicited").or_else(-1) >= 0, m)
     assert_true(rig.session.is_closed())
     assert_equal(rig.sent(), "EHLO client.test\r\n")
 
@@ -850,24 +886,28 @@ def test_unsolicited_bytes_before_a_command() raises:
 def test_upgrade_refusals_close_the_session() raises:
     # After a raised error the session is closed, as the type says.
     var noname = _open(String("220 go ahead\r\n"))
-    _ = noname.session.starttls_command()
+    _ = noname.session.starttls_command(noname.rt.reactor())
     var m1 = String("")
     try:
-        _ = noname.session.upgrade_tls(String(""), String(""))
+        _ = noname.session.upgrade_tls(
+            noname.rt.reactor(), String(""), String("")
+        )
     except e:
         m1 = String(e)
     assert_true(m1.startswith("SmtpSecurity"), m1)
-    assert_true(m1.find("server name") >= 0, m1)
+    assert_true(m1.find("server name").or_else(-1) >= 0, m1)
     assert_true(noname.session.is_closed())
 
     var nofd = _open(String("220 go ahead\r\n"))
-    _ = nofd.session.starttls_command()
+    _ = nofd.session.starttls_command(nofd.rt.reactor())
     var m2 = String("")
     try:
-        _ = nofd.session.upgrade_tls(String(""), String("mail.test"))
+        _ = nofd.session.upgrade_tls(
+            nofd.rt.reactor(), String(""), String("mail.test")
+        )
     except e:
         m2 = String(e)
-    assert_true(m2.find("descriptor") >= 0, m2)
+    assert_true(m2.find("descriptor").or_else(-1) >= 0, m2)
     assert_true(nofd.session.is_closed())
 
 

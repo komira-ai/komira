@@ -17,6 +17,9 @@ from std.testing import assert_equal, assert_true, assert_false
 
 from json import JsonValue, parse_json_value
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+
 from iceberg_catalog.iceberg_metadata_apply import (
     ApplyState,
     BAD_REQUEST,
@@ -46,6 +49,7 @@ from iceberg_catalog.iceberg_table_changes import (
 )
 
 
+comptime _RT = BlockingRuntime[NoopSink]
 comptime _SCHEMA: String = (
     '{"type":"struct","fields":[{"id":1,"name":"id","required":true,'
     '"type":"long"},{"id":2,"name":"v","required":false,"type":"string"}]}'
@@ -71,10 +75,18 @@ def _post(path: String, body: String) -> IcebergRestRequest:
     )
 
 
+def _send(
+    mut c: InMemoryIcebergRestCatalog, request: IcebergRestRequest
+) raises -> IcebergRestResponse:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    return c.send[_RT](reactor, request)
+
+
 def _seeded() raises -> InMemoryIcebergRestCatalog:
     var c = InMemoryIcebergRestCatalog(String("p"), String("s3://wh"))
     c.create_namespace(String("db"))
-    var r = c.send(
+    var r = _send(c,
         _post(
             _TABLES,
             String('{"name":"t","schema":')
@@ -115,7 +127,7 @@ def _commit(
     var reqs: List[TableRequirement],
     var ups: List[TableUpdate],
 ) raises -> IcebergRestResponse:
-    return c.send(_post(_TABLE, commit_table_body(reqs, ups)))
+    return _send(c, _post(_TABLE, commit_table_body(reqs, ups)))
 
 
 def _strs(s: String) -> List[String]:
@@ -147,7 +159,7 @@ def _no_ups() -> List[TableUpdate]:
 def _raw(
     mut c: InMemoryIcebergRestCatalog, reqs: String, ups: String
 ) raises -> IcebergRestResponse:
-    return c.send(
+    return _send(c,
         _post(
             _TABLE,
             String('{"requirements":')
@@ -395,7 +407,7 @@ def test_a_failing_requirement_applies_none_of_the_updates() raises:
     assert_false(Bool(c.metadata(String("db"), String("t")).property(String("k"))))
     assert_equal(
         _location(
-            c.send(
+            _send(c,
                 IcebergRestRequest(
                     String("h"), 443, String(_TABLE), List[String](), List[String]()
                 )

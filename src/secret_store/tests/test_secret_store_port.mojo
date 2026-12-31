@@ -3,9 +3,13 @@
 #   any store implementation.
 # =============================================================================
 #
-# This test's only dependencies are `crypto` and this package. If
-# anything reachable from `SecretStore` / `SecretValue` needed a store
-# implementation, this target would fail to LINK.
+# This test's only dependencies are `async_rt` (the caller's runtime and its
+# reactor, which `resolve` takes), `crypto` and this package. If anything
+# reachable from `SecretStore` / `SecretValue` needed a store implementation,
+# this target would fail to LINK.
+#
+# Every resolve here runs as a synchronous program calls it: on the reactor of
+# a `BlockingRuntime` the test built (`_blocking_resolve`).
 #
 # WHAT THIS FILE ADDS, that a link check cannot say:
 #
@@ -33,6 +37,10 @@
 
 from std.testing import assert_equal, assert_true, assert_false, assert_raises
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from crypto import zeroize_inline_array
 
 from secret_store.secret_value import (
@@ -41,6 +49,18 @@ from secret_store.secret_value import (
     SecretValue,
 )
 from secret_store.secret_store import SecretStore, StaticSecretStore
+
+
+comptime _Blocking = BlockingRuntime[NoopSink]
+
+
+def _blocking_resolve[
+    S: SecretStore
+](mut store: S, secret_ref: String) raises -> SecretValue:
+    """`store.resolve` as a synchronous program calls it: on the reactor of
+    the `BlockingRuntime` it built."""
+    var rt = _Blocking.new(NoopSink(_placeholder=UInt8(0)))
+    return store.resolve[_Blocking](secret_ref, rt.reactor())
 
 
 # =============================================================================
@@ -62,7 +82,11 @@ struct LocalTestStore(SecretStore, Movable):
         self._known_ref = known_ref
         self._answer = answer
 
-    def resolve(mut self, secret_ref: String) raises -> SecretValue:
+    def resolve[
+        RT: Runtime
+    ](
+        mut self, secret_ref: String, mut reactor: Reactor[RT.Sink]
+    ) raises -> SecretValue:
         if secret_ref != self._known_ref:
             raise Error(String("LocalTestStore: unknown ref ") + secret_ref)
         return SecretValue.from_string(self._answer)
@@ -72,7 +96,7 @@ def _resolve_through[S: SecretStore](mut store: S, ref_: String) raises -> Int:
     """A `[S: SecretStore]` generic — the shape every real consumer uses
     (a registry or connector generic over its store). Returns the revealed
     length so the caller can assert without the value escaping this frame."""
-    var v = store.resolve(ref_)
+    var v = _blocking_resolve(store, ref_)
     return v.len()
 
 
@@ -105,7 +129,7 @@ def test_unknown_ref_raises_rather_than_returning_empty() raises:
     var store = StaticSecretStore()
     store.put(String("known"), String("v"))
     with assert_raises():
-        _ = store.resolve(String("no-such-ref"))
+        _ = _blocking_resolve(store, String("no-such-ref"))
 
 
 def test_stable_handle_resolves_to_the_new_value_after_rotation() raises:
@@ -114,12 +138,12 @@ def test_stable_handle_resolves_to_the_new_value_after_rotation() raises:
     resolve to the NEW value; the handle never changes."""
     var store = StaticSecretStore()
     store.put(String("prod-pg"), String("old"))
-    var before = store.resolve(String("prod-pg"))
+    var before = _blocking_resolve(store, String("prod-pg"))
     assert_equal(before.len(), 3, "pre-rotation value")
     _ = before^
 
     store.put(String("prod-pg"), String("rotated-longer"))
-    var after = store.resolve(String("prod-pg"))
+    var after = _blocking_resolve(store, String("prod-pg"))
     assert_equal(after.len(), 14, "the SAME handle now resolves to the NEW value")
     _ = after^
 
@@ -131,10 +155,10 @@ def test_removed_ref_stops_resolving() raises:
     that ref raises, rather than serving a stale cached value."""
     var store = StaticSecretStore()
     store.put(String("temp"), String("v"))
-    _ = store.resolve(String("temp"))
+    _ = _blocking_resolve(store, String("temp"))
     store.remove(String("temp"))
     with assert_raises():
-        _ = store.resolve(String("temp"))
+        _ = _blocking_resolve(store, String("temp"))
 
 
 # =============================================================================
@@ -146,11 +170,11 @@ def test_display_is_redacted() raises:
     var sv = SecretValue.from_string(String("topsecretvalue"))
     var rendered = String(sv)
     assert_false(
-        rendered.find(String("topsecretvalue")) >= 0,
+        rendered.find(String("topsecretvalue")).or_else(-1) >= 0,
         "the secret NEVER appears in Display",
     )
     assert_true(
-        rendered.find(String("redacted")) >= 0, "Display says it is redacted"
+        rendered.find(String("redacted")).or_else(-1) >= 0, "Display says it is redacted"
     )
     _ = sv^
 
@@ -177,7 +201,7 @@ def test_scoped_reader_reports_the_true_length() raises:
 
 def test_zeroize_helper_is_reachable() raises:
     """`SecretValue`'s destructor calls `zeroize_inline_array`. That helper
-    lives in `crypto`, this package's one dependency; this pins that it
+    lives in `crypto`, a dependency of this package; this pins that it
     is reachable and wipes every byte."""
     var buf = Array[UInt8, 64](fill=UInt8(0xCB))
     zeroize_inline_array(buf)
@@ -195,7 +219,7 @@ def test_secret_meta_carries_names_only() raises:
     var meta = SecretMeta(String("prod-pg"), Int32(1), Int32(0))
     var rendered = String(meta)
     assert_true(
-        rendered.find(String("prod-pg")) >= 0,
+        rendered.find(String("prod-pg")).or_else(-1) >= 0,
         "SecretMeta Display shows the handle — a NAME, safe to log",
     )
 

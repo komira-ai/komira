@@ -54,7 +54,6 @@ from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbRows, DbValue, Migration, MigrationRunner, Uuid, from_hyphenated
-from db.blocking import db_blocking_execute, db_blocking_query
 from db_sqlite import SqliteDatabase
 from login_tokens import TokenEntropy, hash_token
 
@@ -118,7 +117,7 @@ def _id(n: Int) raises -> Uuid:
     """A fixed UUID whose last group ends in the decimal digits of `n`."""
     var tail = String(n)
     while tail.byte_length() < 12:
-        tail = "0" + tail
+        tail = "0" + tail.copy()
     return from_hyphenated("019a0000-0000-7000-8000-" + tail)
 
 
@@ -138,13 +137,13 @@ def _issue(mut store: Store, mut reactor: Reactor[Rt.Sink], mut entropy: Pinned,
     return store.issue_invite[Rt](reactor, entropy, _id(n), _id(1), email, Role.developer(), _id(10), T0).as_str()
 
 
-def _rows(mut store: Store, n: Int) raises -> DbRows:
+def _rows(mut store: Store, mut reactor: Reactor[Rt.Sink], n: Int) raises -> DbRows:
     """Invite `_id(n)` as stored: token_hash, email, status, version,
     role_int, expires_at, created_at."""
     var p = List[DbValue]()
     p.append(DbValue.uuid(_id(n).bytes()))
-    return db_blocking_query(
-        store.database(),
+    return store.database().query[Rt](
+        reactor,
         String(
             "SELECT token_hash, email, status, version, role_int, expires_at, created_at"
             " FROM org_invite WHERE id = ?1"
@@ -153,16 +152,16 @@ def _rows(mut store: Store, n: Int) raises -> DbRows:
     )
 
 
-def _state(mut store: Store, n: Int) raises -> String:
+def _state(mut store: Store, mut reactor: Reactor[Rt.Sink], n: Int) raises -> String:
     """`<status>@<version>` of invite `_id(n)`, or `none`."""
-    var rows = _rows(store, n)
+    var rows = _rows(store, reactor, n)
     if rows.__len__() == 0:
         return String("none")
     return String(rows.row(0).get_int8(2)) + "@" + String(rows.row(0).get_int8(3))
 
 
-def _count(mut store: Store) raises -> Int:
-    var rows = db_blocking_query(store.database(), String("SELECT id FROM org_invite"), List[DbValue]())
+def _count(mut store: Store, mut reactor: Reactor[Rt.Sink]) raises -> Int:
+    var rows = store.database().query[Rt](reactor, String("SELECT id FROM org_invite"), List[DbValue]())
     return rows.__len__()
 
 
@@ -223,7 +222,7 @@ def test_issue_and_redeem() raises:
             reactor, entropy, _id(100), _id(1), "  Ann.Lee@Example.COM ", role, _id(10), T0
         ).as_str()
         assert_equal(token, TOKEN_0, "the token is oi_ and the hex of the drawn bytes")
-        var rows = _rows(store, 100)
+        var rows = _rows(store, reactor, 100)
         assert_equal(rows.row(0).get_text(0), hash_token(token), "the row holds the token's hash")
         assert_equal(rows.row(0).get_text(1), "ann.lee@example.com", "the email is stored normalized")
         assert_equal(rows.row(0).get_int8(2), Int64(INVITE_PENDING))
@@ -241,7 +240,7 @@ def test_issue_and_redeem() raises:
         assert_true(won.__bool__(), "a redeem with the invite's email wins")
         _check_invite(won.value(), INVITE_REDEEMED, Int64(2), role, token)
         assert_false(won.value().is_pending())
-        assert_equal(_state(store, 100), String(INVITE_REDEEMED) + "@2")
+        assert_equal(_state(store, reactor, 100), String(INVITE_REDEEMED) + "@2")
 
 
 def test_token_is_stored_only_as_its_hash() raises:
@@ -252,8 +251,8 @@ def test_token_is_stored_only_as_its_hash() raises:
     var token = _issue(store, reactor, entropy, 100, "ann@example.com")
     var p = List[DbValue]()
     p.append(DbValue.text(token))
-    var holding = db_blocking_query(
-        store.database(),
+    var holding = store.database().query[Rt](
+        reactor,
         String("SELECT id FROM org_invite WHERE token_hash = ?1 OR email = ?1"),
         p^,
     )
@@ -279,11 +278,11 @@ def test_wrong_email_leaves_the_invite_usable() raises:
         "another email is refused",
     )
     assert_false(store.redeem_invite[Rt](reactor, token, "", T1).__bool__(), "an empty email is refused")
-    assert_equal(_state(store, 100), _pending(1), "a refused redeem writes nothing")
+    assert_equal(_state(store, reactor, 100), _pending(1), "a refused redeem writes nothing")
     assert_true(store.preview_invite[Rt](reactor, token, T1).__bool__(), "the invite still previews")
     var won = store.redeem_invite[Rt](reactor, token, " Invited@TEAM.example\n", T1)
     assert_true(won.__bool__(), "the invitee redeems, whatever the case and the spaces")
-    assert_equal(_state(store, 100), String(INVITE_REDEEMED) + "@2")
+    assert_equal(_state(store, reactor, 100), String(INVITE_REDEEMED) + "@2")
 
 
 def test_second_redeem_refused() raises:
@@ -297,7 +296,7 @@ def test_second_redeem_refused() raises:
         store.redeem_invite[Rt](reactor, token, "ann@example.com", T1).__bool__(),
         "a second redeem is refused",
     )
-    assert_equal(_state(store, 100), String(INVITE_REDEEMED) + "@2", "and writes nothing")
+    assert_equal(_state(store, reactor, 100), String(INVITE_REDEEMED) + "@2", "and writes nothing")
     assert_false(store.preview_invite[Rt](reactor, token, T1).__bool__(), "a redeemed invite does not preview")
 
 
@@ -316,7 +315,7 @@ def test_expiry_at_seven_days() raises:
         store.redeem_invite[Rt](reactor, token, "ann@example.com", expiry).__bool__(),
         "an expired invite cannot be redeemed",
     )
-    assert_equal(_state(store, 100), _pending(1), "the refused redeem leaves it pending")
+    assert_equal(_state(store, reactor, 100), _pending(1), "the refused redeem leaves it pending")
 
 
 def test_revoke() raises:
@@ -327,23 +326,23 @@ def test_revoke() raises:
     var token = _issue(store, reactor, entropy, 100, "ann@example.com")
     assert_false(store.revoke_invite[Rt](reactor, _id(2), _id(100)), "another organization cannot revoke it")
     assert_false(store.revoke_invite[Rt](reactor, _id(1), _id(999)), "an unknown id revokes nothing")
-    assert_equal(_state(store, 100), _pending(1))
+    assert_equal(_state(store, reactor, 100), _pending(1))
     assert_true(store.preview_invite[Rt](reactor, token, T1).__bool__())
 
     assert_true(store.revoke_invite[Rt](reactor, _id(1), _id(100)), "a pending invite is revoked")
-    assert_equal(_state(store, 100), String(INVITE_REVOKED) + "@2")
+    assert_equal(_state(store, reactor, 100), String(INVITE_REVOKED) + "@2")
     assert_false(store.preview_invite[Rt](reactor, token, T1).__bool__(), "a revoked invite does not preview")
     assert_false(
         store.redeem_invite[Rt](reactor, token, "ann@example.com", T1).__bool__(),
         "a revoked invite cannot be redeemed",
     )
     assert_false(store.revoke_invite[Rt](reactor, _id(1), _id(100)), "a second revoke changes nothing")
-    assert_equal(_state(store, 100), String(INVITE_REVOKED) + "@2")
+    assert_equal(_state(store, reactor, 100), String(INVITE_REVOKED) + "@2")
 
     var used = _issue(store, reactor, entropy, 101, "bo@example.com")
     _ = store.redeem_invite[Rt](reactor, used, "bo@example.com", T1)
     assert_false(store.revoke_invite[Rt](reactor, _id(1), _id(101)), "a redeemed invite is not revoked")
-    assert_equal(_state(store, 101), String(INVITE_REDEEMED) + "@2")
+    assert_equal(_state(store, reactor, 101), String(INVITE_REDEEMED) + "@2")
 
 
 def _issue_error(mut store: Store, mut reactor: Reactor[Rt.Sink], mut entropy: Pinned, n: Int, email: String) -> String:
@@ -361,7 +360,7 @@ def test_issue_refusals() raises:
     var entropy = Pinned(0)
     assert_equal(_issue_error(store, reactor, entropy, 100, ""), String(ERR_INVITE_EMAIL_EMPTY))
     assert_equal(_issue_error(store, reactor, entropy, 100, " \t\r\n"), String(ERR_INVITE_EMAIL_EMPTY))
-    assert_equal(_count(store), 0, "an invite with no email is not written")
+    assert_equal(_count(store, reactor), 0, "an invite with no email is not written")
 
     entropy.fail = True
     assert_equal(_issue_error(store, reactor, entropy, 100, "ann@example.com"), String(ENTROPY_FAILED))
@@ -372,12 +371,12 @@ def test_issue_refusals() raises:
         "LoginTokenError: entropy returned 31 bytes, wanted 32",
     )
     entropy.short = False
-    assert_equal(_count(store), 0, "a failed draw writes nothing")
+    assert_equal(_count(store, reactor), 0, "a failed draw writes nothing")
 
     var token = _issue(store, reactor, entropy, 100, "ann@example.com")
     assert_equal(_issue_error(store, reactor, entropy, 100, "bo@example.com"), String(ERR_INVITE_EXISTS))
-    assert_equal(_count(store), 1, "an id that exists is not written again")
-    assert_equal(_rows(store, 100).row(0).get_text(1), "ann@example.com", "the first invite is unchanged")
+    assert_equal(_count(store, reactor), 1, "an id that exists is not written again")
+    assert_equal(_rows(store, reactor, 100).row(0).get_text(1), "ann@example.com", "the first invite is unchanged")
     assert_true(store.redeem_invite[Rt](reactor, token, "ann@example.com", T1).__bool__())
 
 
@@ -390,14 +389,14 @@ def test_redeem_rolled_back_leaves_the_invite_pending() raises:
     store.database().begin[Rt](reactor)
     assert_true(store.redeem_invite[Rt](reactor, token, "ann@example.com", T1).__bool__())
     store.database().rollback[Rt](reactor)
-    assert_equal(_state(store, 100), _pending(1), "the rollback leaves the invite pending")
+    assert_equal(_state(store, reactor, 100), _pending(1), "the rollback leaves the invite pending")
     assert_true(store.redeem_invite[Rt](reactor, token, "ann@example.com", T1).__bool__(), "and it redeems again")
 
 
-def _set(mut store: Store, column: StaticString, value: Int) raises:
+def _set(mut store: Store, mut reactor: Reactor[Rt.Sink], column: StaticString, value: Int) raises:
     var p = List[DbValue]()
     p.append(DbValue.int8(Int64(value)))
-    _ = db_blocking_execute(store.database(), "UPDATE org_invite SET " + String(column) + " = ?1", p^)
+    _ = store.database().execute[Rt](reactor, "UPDATE org_invite SET " + String(column) + " = ?1", p^)
 
 
 def _preview_error(mut store: Store, mut reactor: Reactor[Rt.Sink], token: String) -> String:
@@ -422,14 +421,14 @@ def test_unknown_stored_values_are_errors() raises:
     ref reactor = rt.reactor()
     var entropy = Pinned(0)
     var token = _issue(store, reactor, entropy, 100, "ann@example.com")
-    _set(store, "status", 7)
+    _set(store, reactor, "status", 7)
     assert_equal(_preview_error(store, reactor, token), String(ERR_UNKNOWN_INVITE_STATUS) + "7")
     assert_equal(_redeem_error(store, reactor, token), String(ERR_UNKNOWN_INVITE_STATUS) + "7")
-    _set(store, "status", INVITE_PENDING)
-    _set(store, "role_int", 9)
+    _set(store, reactor, "status", INVITE_PENDING)
+    _set(store, reactor, "role_int", 9)
     assert_equal(_preview_error(store, reactor, token), String(ERR_UNKNOWN_ROLE) + "9")
     assert_equal(_redeem_error(store, reactor, token), String(ERR_UNKNOWN_ROLE) + "9")
-    assert_equal(_state(store, 100), _pending(1), "nothing was redeemed")
+    assert_equal(_state(store, reactor, 100), _pending(1), "nothing was redeemed")
 
 
 def main() raises:

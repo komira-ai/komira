@@ -11,8 +11,8 @@
 #
 #   field 1   `plan`: required, length-delimited, at most once:
 #             OPTIMIZED_PLAN_BODY_MALFORMED.
-#   fields 2-4  `shared`, `scan_pins`, `pin_groups`: version 1 of this reader
-#             builds and admits none of them (a body with `cse_ref` nodes,
+#   fields 2-4  `shared`, `scan_pins`, `pin_groups`: versions 1 and 2 of this
+#             reader build and admit none of them (a body with `cse_ref` nodes,
 #             pins or pin groups is the later part of design stage 5), so any
 #             record under these numbers is OPTIMIZED_FIELD_UNSUPPORTED. The
 #             token is the one `plan_wire` raises for a statistics field, used
@@ -127,6 +127,6 @@ def frame_optimized_body(body: Span[UInt8, _]) raises -> BodyFrame:
             OPTIMIZED_FIELD_UNSUPPORTED
             + ": OptimizedPlanBody."
             + unsupported
-            + " is not carried by format_version 1 of this reader: a body holds one uncut plan with no shared subplans, scan pins or pin groups"
+            + " is not carried by format_versions 1 and 2 of this reader: a body holds one uncut plan with no shared subplans, scan pins or pin groups"
         )
     return BodyFrame(plan_start, plan_end)

@@ -29,15 +29,6 @@ build runs on the farm. A scenario passes only when it asserted something and
 nothing failed. Its logs, one file per inner command, and its scratch trees
 are under `buck-out/selftest_tmp/<scenario>`.
 
-A scenario's time limit is the test runner's timeout, as for every test
-`buck2 test` runs: its `--timeout`, 600 s unless the command line sets
-another (`[komira] test_timeout_s` in the root `.buckconfig` writes it
-down). buck2's test runner has that one timeout for all the tests of a
-command, and a test target cannot set its own. The limit is the scenario's
-wall time on the client, so the time its inner builds' actions wait in the
-farm's queue counts against it, where a remote test's timeout counts its
-execution only.
-
 The pull request check builds every scenario, as a root of the aggregate
 `//ci:pr`. It runs only the scenarios declared with `in_check = True`, whose
 rule kind (`_scenario_test`) holds `test`, so the aggregate files their roots
@@ -48,6 +39,47 @@ The recursion guard: under `-c komira_selftest.inner=true` every scenario is
 incompatible (`:inner` selects `:never` into its `target_compatible_with`),
 so an inner `//...` skips the scenarios; and a scenario that lost that is
 given `--nested`, which the guard refuses.
+
+## Time limits
+
+A scenario's time limit is its budget, counted in its own time: the time its
+inner commands wait in the farm's queue is not counted
+([lib/budget.zig](lib/budget.zig)). The budget is `[komira] test_timeout_s` of
+the root `.buckconfig` less the 60 s a `mojo_test` keeps under it
+(`TEST_LIMIT_MARGIN_S`, [test_limit.bzl](../mojo/test_limit.bzl)), given to
+the binary as `--budget-s`.
+
+The runner ([lib/runner.zig](lib/runner.zig)) gives each inner `build`,
+`test` and `bxl` an event log of its own (`--event-log`, the command's log
+file with `.events.json-lines` in place of `.log`) and reads it while the
+command runs, once a second and when it ends. From the spans of the
+command's actions and tests' runs and their farm stages it counts:
+
+- an action's or a test's own time: from its start to its end, less the
+  time it was in one of buck2's queue stages (`Queue`, `QueueOverQuota`, ...);
+- a command's own time: from its start to its end, less the time in which
+  actions or tests were in flight and every one of them was queued. A
+  command that sends nothing to the farm (`audit`, `log`, ...) has no event
+  log, and all of its time is its own;
+- the scenario's own time: the sum of its commands'.
+
+When an action or a test's run goes past the budget, or the scenario does,
+the runner stops the command and the scenario fails on a line that starts
+`over its budget: command <n>` and gives the command's words and log file,
+the action or test that ran past the budget, or else the one in flight the
+command was waiting for (or that none was). A scenario whose builds wait in a full farm's queue for an
+hour and then run in a minute passes.
+
+buck2's test runner gives every test of a command one timeout, its
+`--timeout` (600 s unless the command line sets another), counted in wall
+time, and a test target cannot set its own. So the pull request check runs
+the scenarios in a `buck2 test` of their own: every scenario carries the test
+label `selftest_scenario`, the check's `test` step passes `--exclude
+selftest_scenario`, and the step after it passes `--include
+selftest_scenario -- --timeout 5700`, over the step's 90 minutes, so the
+runner's timeout never stops a scenario whose builds are still queued. Run by
+hand with the default timeout, a scenario still stops itself 60 s before it
+when the farm is idle; on a busy farm pass `-- --timeout <s>` too.
 
 ## Scenarios
 
@@ -131,7 +163,9 @@ depends on it, in any branch of a `select`
 
 The package is the declared check `build_selftests`
 (`release/artifacts.textproto`): a change to `tools/build/**` widens the check
-to every unit, this one included. On a 28-core client the 14 scenarios of that
+to every unit, this one included, but for its Markdown and the data lists of
+`MAPPED` in `tools/build/ci/rules.bzl`, which the selector maps through the
+graph. On a 28-core client the 14 scenarios of that
 measurement ran in 3.5 s of wall time, all 14 at once, each with its own inner daemon (3.0 GiB
 of resident memory together at the peak). How many run at once on a runner is
 its local test concurrency. `planted_red_builds_node` took

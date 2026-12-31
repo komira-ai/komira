@@ -128,7 +128,7 @@ from byte_buffer.byte_view import ByteView
 from http_client.client import HttpClientConfig
 from http_core.transport.io_stream import Connector
 from objectstore.coalesce import CoalescePlan, CoalescedRange, plan_coalesce
-from objectstore.user_metadata import UserMetadata
+from objectstore.user_metadata import ContentType, UserMetadata
 from objectstore.types import (
     CoalescePolicy,
     ListResult,
@@ -140,14 +140,15 @@ from objectstore.types import (
 )
 
 from .config import S3Config
-from .errors import s3_malformed, s3_store_error
+from .errors import s3_credentials, s3_malformed, s3_send_error, s3_store_error
 from .ranges import (
     S3ByteRange,
     s3_check_partial,
     s3_parse_content_range,
     s3_suffix_range_header,
 )
-from .s3_metadata import s3_metadata_field, s3_user_metadata
+from .request_headers import s3_request_headers
+from .s3_metadata import s3_content_type_field, s3_metadata_field, s3_user_metadata
 from .s3express import (
     S3EXPRESS_CREATE_SESSION_URI,
     S3ExpressSession,
@@ -318,19 +319,20 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
             String(S3_SERVICE),
             allow_s3express_session=True,
         )
-        var account = self._creds.credentials()
+        var account = s3_credentials(self._creds, bucket)
         if not target.s3express_session:
-            return self._send_signed(req, target, account, False, s3_200_error)
+            return self._send_signed(bucket, req, target, account, False, s3_200_error)
         var session = self._s3express_session(bucket, account)
-        var res = self._send_signed(req, target, session, True, s3_200_error)
+        var res = self._send_signed(bucket, req, target, session, True, s3_200_error)
         if not s3express_session_expired(res):
             return res^
         self._sessions.invalidate(bucket, session.session_token)
         session = self._s3express_session(bucket, account)
-        return self._send_signed(req, target, session, True, s3_200_error)
+        return self._send_signed(bucket, req, target, session, True, s3_200_error)
 
     def _send_signed(
         mut self,
+        bucket: String,
         req: AwsRequest,
         target: AwsSigningTarget,
         cred: AwsCredential,
@@ -339,37 +341,33 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
     ) raises -> HttpResult:
         """One send of `req` to `target`, signed with `cred` (as an S3
         Express session when `s3express_session`), retried under a fresh
-        retry loop. The headers are the generated client's `send_with`
-        headers: the endpoint's, then the request's, Content-Type passed on
-        its own."""
+        retry loop, with `s3_request_headers`. No answer raises
+        `s3_send_error` (`<METHOD> s3://<bucket><target>`)."""
         var extra = List[Header]()
-        for i in range(len(target.header_names)):
-            extra.append(Header(target.header_names[i].copy(), target.header_values[i].copy()))
-        var content_type = String("")
-        for i in range(len(req.header_names)):
-            var n = req.header_names[i].copy()
-            if n.lower() == String("content-type"):
-                content_type = req.header_values[i].copy()
-            else:
-                extra.append(Header(n^, req.header_values[i].copy()))
+        var content_type = s3_request_headers(req, target, extra)
         var loop = system_retry_loop(self._config.retry.copy())
-        return send_sigv4_signed_request_with(
-            self._transport,
-            self._clock,
-            loop,
-            self._retry_quota,
-            req.method.copy(),
-            cred,
-            target.signing_region.copy(),
-            target.signing_name.copy(),
-            target.endpoint.with_host_prefix(req.host_prefix),
-            req.uri.copy(),
-            content_type^,
-            req.body.copy(),
-            extra^,
-            s3_200_error=s3_200_error,
-            s3express_session=s3express_session,
-        )
+        self._transport.begin_request()
+        try:
+            return send_sigv4_signed_request_with(
+                self._transport,
+                self._clock,
+                loop,
+                self._retry_quota,
+                req.method.copy(),
+                cred,
+                target.signing_region.copy(),
+                target.signing_name.copy(),
+                target.endpoint.with_host_prefix(req.host_prefix),
+                req.uri.copy(),
+                content_type^,
+                req.body.copy(),
+                extra^,
+                s3_200_error=s3_200_error,
+                s3express_session=s3express_session,
+            )
+        except e:
+            var where = String("s3://") + bucket + req.uri
+            raise s3_send_error(self._transport.request_outcome(), req.method, where, String(e))
 
     def stream_signing(
         mut self, bucket: String, resolved: ResolvedEndpoint
@@ -380,7 +378,7 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
         var target = aws_signing_target(
             resolved, self._config.region, String(S3_SERVICE), allow_s3express_session=True
         )
-        var cred = self._creds.credentials()
+        var cred = s3_credentials(self._creds, bucket)
         if target.s3express_session:
             cred = self._s3express_session(bucket, cred)
         return (target^, cred^)
@@ -407,7 +405,7 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
             self._rules, self._endpoint_config, bucket, self._config.region
         )
         var req = AwsRequest(String("GET"), String(S3EXPRESS_CREATE_SESSION_URI))
-        var res = self._send_signed(req, target, account, False, True)
+        var res = self._send_signed(bucket, req, target, account, False, True)
         if _failed(res):
             raise self._fail("CreateSession", bucket, String(""), res)
         try:
@@ -887,12 +885,15 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
     # ---- multipart -----------------------------------------------------------
 
     def create_multipart_upload(
-        mut self, bucket: String, key: String, metadata: UserMetadata = UserMetadata()
+        mut self, bucket: String, key: String, metadata: UserMetadata = UserMetadata(),
+        content_type: Optional[ContentType] = None,
     ) raises -> String:
-        """CreateMultipartUpload of an object with the user `metadata`: the UploadId every later
-        part, the completion and the abort name. It costs storage until completed or aborted."""
+        """CreateMultipartUpload of an object with the user `metadata` and the `content_type` (if set,
+        as its `Content-Type`): the UploadId every later part, the completion and the abort name. It
+        costs storage until completed or aborted."""
         var input = S3CreateMultipartUploadRequest(bucket, key)
         input.metadata = s3_metadata_field(metadata)
+        input.content_type = s3_content_type_field(content_type)
         var res = self._send(
             bucket,
             build_create_multipart_upload_request(input),

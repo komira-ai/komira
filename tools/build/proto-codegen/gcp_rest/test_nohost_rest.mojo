@@ -12,7 +12,9 @@ from std.memory import ArcPointer
 from std.testing import assert_equal, assert_true
 
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from gcp_core import GcpTokenSource
 from http_client.client import HttpClient
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
@@ -32,7 +34,7 @@ struct CountingTokenSource(GcpTokenSource, Movable, Deinitable):
     def __init__(out self, calls: ArcPointer[Int]):
         self.calls = calls
 
-    def access_token(mut self) raises -> String:
+    def access_token[RT: Runtime](mut self, mut reactor: Reactor[RT.Sink]) raises -> String:
         self.calls[] += 1
         return String("test-access-token")
 
@@ -79,15 +81,15 @@ def test_no_host_refuses_before_any_dial() raises:
     except e:
         raised = String(e)
     assert_true(
-        raised.find("NoHostServiceClient.get_thing: no REST host") >= 0,
+        raised.find("NoHostServiceClient.get_thing: no REST host").or_else(-1) >= 0,
         "the refusal does not name the client and method: " + raised,
     )
     assert_true(
-        raised.find("example.nohost.v1.NoHostService declares no google.api.default_host") >= 0,
+        raised.find("example.nohost.v1.NoHostService declares no google.api.default_host").or_else(-1) >= 0,
         "the refusal does not name the service: " + raised,
     )
     assert_true(
-        raised.find("set_rest_host") >= 0,
+        raised.find("set_rest_host").or_else(-1) >= 0,
         "the refusal does not name set_rest_host: " + raised,
     )
     # Refused before the token hook and before any dial: no token asked, no

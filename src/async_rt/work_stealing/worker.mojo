@@ -41,6 +41,12 @@
 # Each step gets this worker's `StepIo` (step_io.mojo), refilled with the
 # cooperative budget; a step that ran out of it counts one `budget_yields`.
 #
+# After each step the worker drains the shared reactor's posted list
+# (waits.mojo): a step that signalled a wait on a completion entry (a send,
+# a notify, an unlock, the completion of a task a join waits for) wakes the
+# waiting task onto this worker's ring, and a parked worker is woken to
+# steal it.
+#
 # A step that yields, or parks with a wake that came while it ran, puts its
 # task at the back of this worker's ring and calls `notify_one`, so a parked
 # worker can come and steal it. A searcher that finds a task stops searching;
@@ -64,9 +70,9 @@ from std.ffi import external_call
 from std.memory import (
     ArcPointer,
     OwnedPointer,
-    UnsafePointer,
-    alloc,
+    Pointer,
 )
+from std.memory.alloc import unsafe_alloc
 
 from atomic_alias import (
     AtomicI32,
@@ -105,6 +111,7 @@ from async_rt.work_stealing.task_cell import (
 )
 from async_rt.work_stealing.task_slots import _TaskSlots
 from async_rt.work_stealing.timers import _driver_turn
+from async_rt.work_stealing.waits import _drain_posted
 
 
 # -----------------------------------------------------------------------------
@@ -150,7 +157,7 @@ def _tuned_global_queue_interval(average_ns: Float64) -> Int:
 
 
 def _new_i64() -> OwnedPointer[AtomicI64]:
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     # SAFETY: `raw` is a fresh allocation of one AtomicI64 that this function
     # alone holds; it is initialised once here and handed to the OwnedPointer,
     # which frees it.
@@ -159,7 +166,7 @@ def _new_i64() -> OwnedPointer[AtomicI64]:
 
 
 def _new_i32() -> OwnedPointer[AtomicI32]:
-    var raw = alloc[AtomicI32](1)
+    var raw = unsafe_alloc[AtomicI32](1)
     # SAFETY: `raw` is a fresh allocation of one AtomicI32 that this function
     # alone holds; it is initialised once here and handed to the OwnedPointer,
     # which frees it.
@@ -225,9 +232,12 @@ def _task_completed[T: StealableTask](
     before `live` drops, so a spawn the drop lets in finds one. `live` drops
     before COMPLETE, so a join that returns, and a spawn after it, never
     count the task alive. A join that reads `completions` before the raise
-    here and then misses COMPLETE is woken by it."""
+    here and then misses COMPLETE is woken by it. A task spawned with a
+    `TaskJoin` hands its outcome to the join after `live` drops, for the
+    same reason."""
     shared[].slots.release(task._waiter())
     _ = shared[].live[].fetch_sub(Int64(1))
+    task._deliver_join()
     task^._publish_complete()
     _ = shared[].completions[].fetch_add(Int32(1))
     if shared[].joiners[].load() > Int32(0):
@@ -410,6 +420,9 @@ struct _WorkerCore[T: StealableTask](Movable, Deinitable):
             requeued._mark_queued(end)
             self.local.push_back(requeued^, self.global_q)
             _notify_one(self.idle)
+        if _drain_posted(self.reactor._state, self.tokens) > 0:
+            if self._wake_tokens() > 0:
+                _notify_one(self.idle)
 
     def _park(mut self):
         """Park until a wake, after the one round of stealing that found
@@ -523,7 +536,7 @@ struct _WorkerCore[T: StealableTask](Movable, Deinitable):
 # built at its final length before any thread starts and is neither grown,
 # moved out of, nor freed until `_stop` has joined every thread. The only
 # write through it is the worker's own, from its thread (`_worker_entry`).
-comptime _ThreadArg = UnsafePointer[NoneType, ImmStaticOrigin]
+comptime _ThreadArg = Pointer[NoneType, ImmStaticOrigin]
 
 # The stack of every worker thread, as `pthread_worker.mojo` gives the
 # per-core workers: 8 MiB on every platform (macOS would give 512 KiB).
@@ -534,11 +547,11 @@ comptime _WORKER_STACK_BYTES: Int = 8 * 1024 * 1024
 def _null_arg() -> _ThreadArg:
     """A NULL opaque argument.
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the
     # bare pointer; `None` is the all-zero NULL bit pattern.
     """
     var none: Optional[_ThreadArg] = None
-    return UnsafePointer(to=none).bitcast[_ThreadArg]()[]
+    return Pointer(to=none).unsafe_bitcast[_ThreadArg]()[]
 
 
 def _worker_entry[T: StealableTask](arg: _ThreadArg) -> _ThreadArg:
@@ -552,7 +565,7 @@ def _worker_entry[T: StealableTask](arg: _ThreadArg) -> _ThreadArg:
     # other thread touches that entry until then.
     """
     mark_thread_drives_runtime()
-    var core = arg.bitcast[_WorkerCore[T]]().unsafe_mut_cast[True]()
+    var core = arg.unsafe_bitcast[_WorkerCore[T]]().unsafe_mut_cast[True]()
     core[].run()
     return _null_arg()
 
@@ -567,8 +580,8 @@ def _start_worker_thread[
     # joined (`_stop` in runtime.mojo), so the address stays valid for the
     # thread's life.
     var arg = (
-        UnsafePointer(to=core)
-        .bitcast[NoneType]()
+        Pointer(to=core)
+        .unsafe_bitcast[NoneType]()
         .unsafe_mut_cast[False]()
         .unsafe_origin_cast[ImmStaticOrigin]()
     )
@@ -576,7 +589,7 @@ def _start_worker_thread[
         # SAFETY: `thread_id` is the caller's `_thread_ids` entry, borrowed
         # mutably for this call; `pthread_create` writes the handle there
         # before it returns and keeps no pointer to it.
-        UnsafePointer(to=thread_id).bitcast[UInt8](),
+        Pointer(to=thread_id).unsafe_bitcast[UInt8](),
         _worker_entry[T],
         arg,
         _WORKER_STACK_BYTES,
@@ -586,5 +599,5 @@ def _start_worker_thread[
 def _join_worker_thread(thread_id: Int64) -> Int32:
     """Wait for a worker thread to exit; its return value is dropped."""
     return external_call["pthread_join", Int32](
-        thread_id, _null_arg().bitcast[UInt8]()
+        thread_id, _null_arg().unsafe_bitcast[UInt8]()
     )

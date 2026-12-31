@@ -11,14 +11,17 @@
 # inputs a live server does not give a test: a transport failure, a SCRAM
 # failure and a server's own error text.
 
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from arrow.schema import Field, Schema
 from db_postgres.wire.pg_config import PgSite, PgTlsMode
+from db_source import DbLogin, DbLoginSource
 from db_source_postgres import (
-    PgLogin,
-    PgLoginSource,
     PostgresScanResolver,
     postgres_query_binding,
     postgres_table_binding,
@@ -54,7 +57,7 @@ comptime _PROBE = 0
 comptime _OPEN = 1
 
 
-struct StaticPgLogins(PgLoginSource):
+struct StaticPgLogins(DbLoginSource):
     """The logins of a test: one sealed credential, the user and password it
     holds."""
 
@@ -69,14 +72,14 @@ struct StaticPgLogins(PgLoginSource):
         self.user = user^
         self.password = password^
 
-    def login(self, credential: String, location: String) raises -> PgLogin:
+    def login(self, credential: String, location: String) raises -> DbLogin:
         if credential != self.credential:
             raise Error(
                 "CREDENTIAL_UNBOUND: credential="
                 + credential
                 + " has no sealed value on this session"
             )
-        return PgLogin(self.user.copy(), SecretValue.from_string(self.password))
+        return DbLogin(self.user.copy(), SecretValue.from_string(self.password))
 
 
 struct _Body(FakePgClient):
@@ -140,15 +143,18 @@ struct _Body(FakePgClient):
 
     def run(mut self, port: UInt16) raises:
         self.port = port
-        var resolver = PostgresScanResolver[StaticPgLogins](
+        var resolver = PostgresScanResolver[StaticPgLogins, BlockingRuntime[NoopSink]](
             self.query,
             StaticPgLogins(
                 String(_CRED), String(_USER), self.sealed_password.copy()
             ),
         )
         try:
+            var reactor = _reactor()
             if self.mode == _PROBE:
-                _ = resolver.learn_binding(self.params(), self.asks_credential)
+                _ = resolver.learn_binding(
+                    self.params(), self.asks_credential, reactor
+                )
             else:
                 var b: ScanBinding
                 if self.query:
@@ -161,9 +167,19 @@ struct _Body(FakePgClient):
                         "127.0.0.1", Int64(port), self.database, self.tls,
                         "public", "t", self.asks_credential, self.learned,
                     )
-                _ = resolver.open_scan(ScanRequest(b^, self.projection.copy()))
+                _ = resolver.open_scan(
+                    ScanRequest(b^, self.projection.copy()), reactor
+                )
         except e:
             self.error = String(e)
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    """A reactor for the calling thread: epoll on Linux, kqueue on macOS."""
+    comptime backend = (
+        BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    )
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
 
 
 def _schema() -> Schema:
@@ -513,7 +529,7 @@ def test_a_binding_with_a_refused_location_never_connects() raises:
     params.put_str("tls", "require")
     params.put_str("schema", "public")
     params.put_str("table", "t")
-    var resolver = PostgresScanResolver[StaticPgLogins](
+    var resolver = PostgresScanResolver[StaticPgLogins, BlockingRuntime[NoopSink]](
         False, StaticPgLogins(String(_CRED), String(_USER), String(_PASSWORD))
     )
     var binding = ScanBinding(
@@ -528,8 +544,9 @@ def test_a_binding_with_a_refused_location_never_connects() raises:
         credential=String(_CRED),
     )
     var refused = String("")
+    var reactor = _reactor()
     try:
-        _ = resolver.open_scan(ScanRequest(binding^))
+        _ = resolver.open_scan(ScanRequest(binding^), reactor)
     except e:
         refused = String(e)
     assert_equal(
@@ -549,6 +566,40 @@ def test_a_probe_with_refused_params_never_connects() raises:
         " 'database' is empty",
     )
     assert_equal(log.connections(), 0)
+
+
+struct _AnyLogins(DbLoginSource):
+    """A login source that gives a login for every name, the empty one too."""
+
+    def __init__(out self):
+        pass
+
+    def login(self, credential: String, location: String) raises -> DbLogin:
+        return DbLogin(String(_USER), SecretValue.from_string(String(_PASSWORD)))
+
+
+def test_build_binding_with_a_login_source_that_answers_the_empty_name_is_refused() raises:
+    var params = ScanParams()
+    params.put_str("host", "127.0.0.1")
+    params.put_i64("port", 5432)
+    params.put_str("database", "crm")
+    params.put_str("tls", "require")
+    params.put_str("schema", "public")
+    params.put_str("table", "t")
+    var resolver = PostgresScanResolver[_AnyLogins, BlockingRuntime[NoopSink]](
+        False, _AnyLogins()
+    )
+    var refused = String("")
+    try:
+        _ = resolver.build_binding(params)
+    except e:
+        refused = String(e)
+    assert_equal(
+        refused,
+        "CREDENTIAL_UNBOUND: build postgres://127.0.0.1:5432/crm"
+        " table=public.t: a Postgres binding is learned with a credential's"
+        " login on the caller's reactor (learn_binding)",
+    )
 
 
 def _site() -> PgSite:

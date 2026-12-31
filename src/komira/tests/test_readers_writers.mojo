@@ -239,7 +239,7 @@ def test_a_missing_file_is_refused_at_bind() raises:
         assert_true(e.stage == Stage.BIND, String(e))
         assert_equal(e.step.value(), "bind")
         assert_equal(e.status.value(), -3)
-        assert_true(String(e).find(dir + "/nosuch.") >= 0, String(e))
+        assert_true(String(e).find(dir + "/nosuch.").or_else(-1) >= 0, String(e))
 
 
 def test_a_url_is_refused_by_the_library() raises:

@@ -40,8 +40,9 @@ Every refusal is a `ShellRefusal`, whose `message` is the text libkomira's SQL c
   engine's text), `TABLE_ALREADY_EXISTS` for `CREATE TABLE` of a table the session holds,
   `COPY_PARTITION_BY_UNSERVED` for a `COPY` with `PARTITION_BY`, `COPY_CSV_OPTIONS_UNSERVED`
   for a `COPY` to CSV with options other than DuckDB's defaults, and the plan codec's
-  `PLAN_WIRE_UNSUPPORTED_*` refusal for a plan it cannot carry (a FROM-less `SELECT`, whose
-  relation is an in-memory row, is one). A `COPY` destination the engine refuses (a URL, CSV or
+  `PLAN_WIRE_UNSUPPORTED_*` refusal for a plan it cannot carry (a scan of a table registered
+  from memory, whose rows are live data, is one; a FROM-less `SELECT` is not, its one row being
+  a source the plan describes). A `COPY` destination the engine refuses (a URL, CSV or
   JSON with lz4) is refused at `bind` by libkomira, with the engine's text;
 - `optimize`, `lower`, `execute`: libkomira's message, unchanged.
 
@@ -156,13 +157,18 @@ var plan: ShellPlan = plan_statement(
 assert_equal(plan.writes, True)
 assert_equal(plan_envelope_from_bytes(plan.bytes.copy()).write_target.value().path, "stops.json")
 
+var literal: ShellPlan = plan_statement("SELECT 42 AS n", SqlCatalog(), ParquetFooters())
+assert_equal(literal.writes, False)
+var decoded = plan_envelope_from_bytes(literal.bytes.copy())
+assert_equal(decoded.take_plan().output_schema.field_name(0), "n")
+
 var why = String("")
 try:
-    _ = plan_statement("SELECT 42", SqlCatalog(), ParquetFooters())
+    _ = plan_statement("SELECT *", SqlCatalog(), ParquetFooters())
 except e:
     assert_equal(e.step, String(STEP_BIND))
     why = e.message
-assert_true(why.startswith("bind: PLAN_WIRE_UNSUPPORTED_SOURCE_IN_MEMORY: "))
+assert_true(why.startswith("bind: SQL bind error: * expression without FROM clause"))
 
 try:
     _ = SqlShell("no/such/libkomira.so")
@@ -231,7 +237,7 @@ modules are in `corpus_runner/`:
 | module | does |
 |---|---|
 | `corpus` | `read_corpus(name, cases_dir, tables_dir)`: a corpus's cases (`<case>.sql` beside its committed `<case>.tsv`) in byte order and its tables (`<table>.parquet`); `parse_case`, a case's row order line and its query (every other line but comments, trimmed and joined with a space); `parse_list`, a list's `<corpus>/<case>` TAB text lines. Anything misplaced or malformed is refused, every problem of one directory or list at once |
-| `run` | `run_corpus(corpus, lists, report, workers)`: a new `SqlShell` per corpus with its tables registered, each case bound, encoded and run through libkomira's plan door, its answer written as the corpus writes DuckDB's (`komira_corpus_answer`, the TypeScript runner's spelling, the rows sorted for `-- order: rows`) and compared with the committed one byte for byte, header included |
+| `run` | `run_corpus(corpus, lists, report, workers)`: a new `SqlShell` per corpus with its tables registered, each case bound, encoded and run through libkomira's plan door, its answer written as the corpus writes DuckDB's (`komira_corpus_answer`, the corpus's answer spelling, the rows sorted for `-- order: rows`) and compared with the committed one byte for byte, header included |
 | `judge` | `judge(report, key, outcome, lists)`: a case is held to exactly one of DuckDB's answer, its line in the corpus's `refusals.tsv`, its line in `differences.tsv`, or, for a case `tests/corpus_gaps.tsv` names, the shell's refusal in that list (a gap case the shell does as the corpus's lists say is a closed gap, its line to remove); anything else is a problem with the lines to add to or remove from the lists. `stray_lines` and `lines_of_no_case` hold the lists to the corpus; `assert_held` fails with every problem, then every change |
 
 Every `ShellRefusal` is a refusal, held by its whole message (libkomira names no step number for
@@ -248,17 +254,87 @@ failure ends with and review the diff.
 | `test_corpus_shell` | every case of the corpus through the shell, held to its committed answer, `refusals.tsv`, `differences.tsv` and `tests/corpus_gaps.tsv`; no list line names a case or corpus that is not there; every corpus the corpus package builds tables for ran, every case was held once and every gap met |
 | `test_wrong_answer` | a scratch copy of two cases of the corpus `cross_float64`, held as committed; with one committed cell changed, the run fails with exactly one problem, naming that case, its differing line and the one line `differences.tsv` would need; with that line listed, the run is held |
 
+## The SQL end-to-end suite
+
+`//src/sql_shell:sql_e2e` (`sql_e2e/`) and its two doors hold komira's SQL surface to the pinned
+DuckDB, case by case. They are test-only: libraries of this package with no conda package and no
+README of their own. A case is `sql_e2e/cases/<case>.sql`, one SELECT whose outermost `ORDER BY` is
+total, over `komira_test_oracle`'s datasets or the library's regression tables (`lj_customer` and
+`lj_orders` also as `lj_customer_mem` and `lj_orders_mem`, the same rows added to the catalog from
+memory). Its answer is a `sql_oracle` build action: the pinned DuckDB reads the same Parquet files
+and writes `expected.tsv`, which both doors read. Each door is a library of
+its own, so that no target holds libkomira's directory and links the engine:
+
+| library | does |
+|---|---|
+| `//src/sql_shell:sql_e2e` | what neither door needs, with no engine and no `lib_dirs`: `corpus` (`load_corpus(root)`: the cases of `cases/` paired with their answers of `answers/`, the refusal list `refusals.tsv` (`<case> TAB <step>: <reason>`) and the gap list `shell_gaps.tsv` (`<case> TAB <refusal>`); every misplaced file, case with no answer, answer with no case, malformed or repeated line and refusal for no case is a named problem), `compare` (an answer held to DuckDB's by value and in row order, a refusal to the list's text word for word) and `capability` (the flags and the staging of one capability's cases) |
+| `//src/sql_shell:sql_e2e_shell` | the shell door, which depends on `:sql_shell` (libkomira reaches its tests through `lib_dirs`) and links no engine: `open_shell(tables_dir)`, a `SqlShell` with every table registered, resident twins included (`with_tables` does it for a shell the caller opened, on another library for instance); `check_corpus_shell` runs each case through the shell and holds its answer to DuckDB's, or its refusal to `refusals.tsv`, and a case of `shell_gaps.tsv` to the refusal that list holds; `check_capability` runs one capability's cases |
+| `//src/sql_shell:sql_e2e_run_sql` | the run_sql door, which links the engine and does not depend on `:sql_shell`: `open_session(tables_dir)`, a `sql_run.SqlEngine` with the same tables; `check_corpus_run_sql` runs the cases through `sql_result`, `sql_run`'s `run_sql` read through `arrow_result` (with `gaps_only`, the ones the shell does not answer yet) and holds its answer to DuckDB's or its refusal to `refusals.tsv`; `check_capability` runs one capability's cases |
+
+The shell does not answer every case yet. A case it refuses is listed in `sql_e2e/shell_gaps.tsv`
+with the shell's refusal, word for word (the in-memory twins are refused `PLAN_WIRE_UNSUPPORTED_SOURCE_IN_MEMORY`,
+since a plan cannot carry live rows). The shell door must refuse a listed case with exactly that
+text, and the run_sql door holds it, and no other case, to DuckDB's answer or to its line of `refusals.tsv`, so
+every case keeps its DuckDB check. A listed case the shell answers, a different refusal, a refusal
+the list does not hold and a line naming no case each fail, so closing a gap shows as a line to
+remove.
+
+| test | what it proves |
+|---|---|
+| `test_sql_e2e_core_checks` (`:sql_e2e`) | the reader and the lists fed broken input: malformed or repeated lines, a refusal or gap for no case, a case with no answer, an answer with no case, a file that is no case; a refusal unlisted, listed but answered or worded otherwise |
+| `test_sql_capability_core_checks` (`:sql_e2e`) | the flags and the staging of one capability's cases: a flag absent, empty or given twice, a case named but not staged, staged but not named, named twice or empty, a staged refusal list |
+| `test_sql_e2e_shell` (`:sql_e2e_shell`) | every case equals DuckDB's answer or is refused as listed through the shell, or is a gap refused as `shell_gaps.tsv` lists; the staged corpus holds as many cases as `cases/` does; every gap line names a case; one DuckDB answer changed in one cell fails that case alone; through a stand-in library that answers every plan with the same wrong rows, every case that reaches the library fails |
+| `test_sql_e2e_shell_checks` (`:sql_e2e_shell`) | the shell runner fed wrong answers and lists: a wrong cell, row, row order or column name; a refusal unlisted, listed but answered or worded otherwise; a gap case the shell answers or words otherwise, a shell refusal no gap lists, a gap line naming no case; a shell with no table; resident twins held in memory |
+| `test_sql_capability_shell_checks` (`:sql_e2e_shell`) | the check of one capability's cases through the shell fed wrong stagings, a refused or wrong case, and a gap case with the gap lines of other capabilities left alone |
+| `test_sql_e2e_run_sql` (`:run_sql_tests`) | every gap of the shell equals DuckDB's answer through `sql_run`'s `run_sql` or is refused as `refusals.tsv` lists, and no other case runs; the staged corpus holds as many cases as `cases/` does; the run_sql runner and its check of one capability fed a wrong answer, an unlisted refusal and a case not staged; a case over a resident twin held to DuckDB; a session with no table; resident twins registered from memory |
+| `test_sql_<capability>` | one capability's cases alone, through the shell, each equal to DuckDB's answer, a case the shell does not answer yet refused as `shell_gaps.tsv` lists; `test_sql_scan_in_memory` runs through run_sql, each case equal to DuckDB's answer. The target the capability's `sql` cell of the [surface capability matrix](https://github.com/komira-ai/komira/blob/main/docs/surface_capability_matrix.md) names (`mojo_test`, run by `buck2 test`) |
+
+## The benchmark runner, its Q6 probe and the stored plans
+
+More libraries of this package serve the benchmarks. None has a conda package or a README
+that the build runs; each README below is read as text, and the examples of each are run by a
+welded test (`tests/test_readme_examples.mojo`).
+
+| library | what it is |
+|---|---|
+| `//src/sql_shell:bench_runner` ([README](bench_runner/README.md)) | the benchmark runner: one query on the pinned DuckDB and the komira arm, the answers compared before anything is timed. The program's komira arm is `StoredPlanArm`, which runs the plan the SQL library made for the query before the run (`--plans DIR`); `KomiraArm` hands the text to `sql_run`'s `run_sql`. The program is `komira_bench_runner_main` |
+| `//src/sql_shell:bench_plan_index` | the layout of a directory of stored plans (the index, the placeholder path of each table, the binding of real paths over it), `TableBinding` and the tables of the benchmark datasets, with no SQL library and no engine behind it: the planner (`bench_plans`) and the runner (`bench_runner`) both import it, and its welded test is `test_plan_paths` |
+| `//src/sql_shell:bench_q6_phases` ([README](bench_q6_phases/README.md)) | a profiling probe of TPC-H Q6 on the engine, per phase and thread count, run through `sql_run`'s `run_sql` because its subject is the engine's per-phase timers including parse and bind. The programs are `komira_bench_q6_phases_main` and `komira_bench_q6_stage_main`; `q6_phase_probe` runs both on the farm |
+| `//src/sql_shell:bench_plans` | test-only: the plan writer. For every query of `bench_corpus` it binds and encodes the text with this package's `plan_statement` over tables registered at placeholder paths, with no engine and no libkomira, and writes the plans and an index that also lists each query the SQL library refuses, with its refusal. `bench_plan_files` builds them on the farm over the staged TPC-H scale factor 1 files and the tiny h2o files the writer generates, and records DuckDB's answers to the h2o queries over those files; the writer also makes three small plans of their own (`arm_plans`) for the stored-plan arm's test. It depends on `bench_plan_index`, not on `bench_runner`, so no program made from it links the engine |
+| `//src/sql_shell:bench_plan_answers` | test-only: every stored plan run by `StoredPlanArm` and held to DuckDB's recorded answers, TPC-H over scale factor 1 and h2o over the tiny files; a query the arm does not answer is listed in `bench_plan_answers/tests/stored_plan_gaps.tsv` with its refusal word for word. It depends on neither `bench_plans` nor `sql_shell`: its test data comes from programs built from `bench_plans`, and its tests open no libkomira directory |
+
+| test of `:bench_plans` | what it proves |
+|---|---|
+| `test_plan_writer` | a corpus subset planned over tiny h2o files: the index lines in byte order with each query's digest and the tables its plan reads, a refused query listed with its refusal and given no plan, a plan holding the placeholder path and nothing of the machine that made it, the check of a plan's paths and its messages, the footers answering a placeholder from its file and no other path, a directory of plans made once, and the program's flags |
+
+| test of `:bench_plan_answers` | what it proves |
+|---|---|
+| `test_stored_plan_arm` | the stored-plan arm over the three small plans the writer made at build time, run on the real engine over a tiny h2o file: the answer of a plan equals the expected rows, a key with no plan, a query whose text changed and a recorded refusal are refused as their tokens say, a plan that cannot be bound is an execution failure naming the query, a path too long for its placeholder ends `prepare` naming the table, and cold reps prepare again |
+| `test_stored_plan_answers` | q1 to q22 of TPC-H run from their stored plans over scale factor 1, and the h2o queries over the tiny files, equal the answers DuckDB recorded (signature with the runner's float tolerance, and `ORDER BY` order), or are the refusals the gap list holds word for word |
+
+## SQL run in process
+
+`//src/sql_shell:sql_run` is for the tests and benchmarks that run SQL text in their own process:
+`SqlEngine` holds a table catalog and the Parquet footers its binder reads, as `SqlShell` does,
+beside an engine context of `sdk_exec` that holds no table. `run_sql` parses the text, binds it
+against that catalog, checks a `COPY`'s destination at `bind`, runs the plan with sdk_exec's
+`run_plan_with` and writes a `COPY`'s file or partitioned directory at `execute`; each refusal
+names its step with the step's own message. `register_parquet` and `register_iceberg_table` add a
+table to the catalog. It links the engine, so no target whose runs load libkomira names it but
+the three tests listed in `tools/build/selftest/graph/libkomira_engine_allowed.tsv`. Each of its
+welded tests (`sql_run/tests/`) says in its header what it proves.
+
 ## Tests
 
 | test | what it proves |
 |---|---|
 | `test_cli` | `run_cli` in process against libkomira: each format's exact output, a script with `COPY`, `CREATE TABLE AS` and `CREATE OR REPLACE`, the REPL from a pipe, the REPL's prompts on a terminal, refusals with their step, code and position, the command lines it refuses, a library and a file that do not open, and Ctrl-C before a statement |
-| `test_corpus_slice` | the first 200 cases of the SQL conformance corpus, in byte order of `<corpus>/<case>`, run through the engine's `run_sql` in process and through the shell and the plan door, answer the same canonical text or are refused with the same text, and the shell's refusals are exactly the slice's lines of the corpus's `refusals.tsv` |
-| `test_corpus_whole` | every case of the SQL conformance corpus runs through `run_sql` and through the shell and the plan door: the two answer the same canonical text (column types included) or refuse with the same text, and each path's line of the corpus's `refusals.tsv` and `differences.tsv` (its answer written as the corpus writes DuckDB's and compared with the committed one) is exactly the line the lists hold; the cases the shell does not yet answer as `run_sql` does are listed in `tests/corpus_gaps.tsv`, each with the shell's refusal word for word, and a gap that closes fails the test until its line is removed; on linux-x86_64, where the corpus's answers were written, every cell is held byte for byte, and on another host a NaN is alike a NaN of either sign and a transcendental case's DOUBLE is alike within 4 ulp (komira_corpus_answer's `difference.mojo`) |
+| `test_corpus_slice` | the first 200 cases of the SQL conformance corpus, in byte order of `<corpus>/<case>`, run in process through `sql_run`'s `run_sql` (bound against its own catalog, the plan run by sdk_exec's `run_plan_with`) and through the shell and the plan door, answer the same canonical text or are refused with the same text, and the shell's refusals are exactly the slice's lines of the corpus's `refusals.tsv` |
+| `test_corpus_whole` | every case of the SQL conformance corpus runs through `sql_run`'s `run_sql` in process and through the shell and the plan door: the two answer the same canonical text (column types included) or refuse with the same text, and each path's line of the corpus's `refusals.tsv` and `differences.tsv` (its answer written as the corpus writes DuckDB's and compared with the committed one) is exactly the line the lists hold; the cases the shell does not yet answer as `run_sql` does are listed in `tests/corpus_gaps.tsv`, each with the shell's refusal word for word, and a gap that closes fails the test until its line is removed; on linux-x86_64, where the corpus's answers were written, every cell is held byte for byte, and on another host a NaN is alike a NaN of either sign and a transcendental case's DOUBLE is alike within 4 ulp (komira_corpus_answer's `difference.mojo`) |
 | `test_input` | lines of a pipe one at a time, a last line with no LF, the end of the input, a SIGINT while waiting, and a descriptor that cannot be read |
 | `test_interrupt` | the SIGINT latch counts each SIGINT and a mark sees those after it; a run the stand-in of ABI 1.12 holds is cancelled by a SIGINT after the mark, and one with no SIGINT is not |
 | `test_library` | the checks before libkomira is used (no file, not libkomira, a call missing, the ABI versions taken and refused, a context that does not start) and every way a plan door refusal is read, against komira's stand-in libraries |
 | `test_output` | the exact table and CSV text of answers built in process, every printed type, a type they do not print refused, and Arrow streams that read back |
 | `test_script` | SQL text split at `;` outside quotes and comments, the text after the last `;`, each statement's line and column, and block comments blanked in the parser text |
-| `test_shell` | queries, a `read_csv` relation and `COPY` files answer what `run_sql` answers and write the bytes it writes; refusals at `parse`, `bind` and `execute` are `run_sql`'s text; a removed file is refused and the shell runs on; a missing file is not registered |
+| `test_shell` | queries, a `read_csv` relation and `COPY` files answer what `sql_run`'s `run_sql` answers and write the bytes it writes; refusals at `parse`, `bind` and `execute` are `run_sql`'s text; a removed file is refused and the shell runs on; a missing file is not registered |
 | `test_statement` | SQL text to plan bytes with no library: a query, a `COPY`'s write target, and each refusal with its step and exact text |

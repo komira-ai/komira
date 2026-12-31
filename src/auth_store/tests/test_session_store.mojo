@@ -67,7 +67,6 @@ from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue, Uuid, from_hyphenated
-from db.blocking import db_blocking_execute
 from db_sqlite import SqliteDatabase
 from login_tokens import SessionToken, TokenEntropy, hash_token
 
@@ -121,7 +120,7 @@ def _id(n: Int) raises -> Uuid:
     """A fixed UUID whose last group ends in the decimal digits of `n`."""
     var tail = String(n)
     while tail.byte_length() < 12:
-        tail = "0" + tail
+        tail = "0" + tail.copy()
     return from_hyphenated("019a0000-0000-7000-8000-" + tail)
 
 
@@ -396,7 +395,7 @@ def test_unexpected_revoked_value_is_revoked() raises:
     var token = _mint(store, reactor, 0, 1, 10)
     var params = List[DbValue]()
     params.append(DbValue.int8(Int64(2)))
-    _ = db_blocking_execute(store.database(), String("UPDATE session SET revoked = ?1"), params^)
+    _ = store.database().execute[Rt](reactor, String("UPDATE session SET revoked = ?1"), params^)
     assert_true(_row(store, reactor, 1).revoked, "2 reads as revoked")
     assert_equal(_answer(store, reactor, token.as_str(), T0), "invalid")
 

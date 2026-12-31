@@ -15,7 +15,7 @@
 # bytes.
 #
 # Encapsulation: every public surface takes/returns String / typed scalars /
-# Array / List — ZERO UnsafePointer crosses any boundary. PgRow holds the
+# Array / List — ZERO Pointer crosses any boundary. PgRow holds the
 # raw column bytes in a FLAT single-level layout (one concatenated
 # `_data: List[UInt8]` + an `_offsets: List[Int]` table), NOT a doubly-nested
 # List[List[UInt8]]. This avoids a stale-heap hazard: a doubly-nested
@@ -140,7 +140,7 @@ struct PgValue(Movable, Copyable):
     """A typed Postgres parameter value. Tag-discriminated over the closed
     OID set. Holds the canonical value in ONE `String` field; `as_text()` is
     that String and `binary_body()` encodes the pg BINARY value body on demand
-    from it. No UnsafePointer, single heap field (safe to relocate in a
+    from it. No Pointer, single heap field (safe to relocate in a
     growing List[PgValue])."""
 
     var oid: UInt32

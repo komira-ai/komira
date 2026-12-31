@@ -50,7 +50,6 @@ from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue, Uuid, from_hyphenated
-from db.blocking import db_blocking_execute, db_blocking_query
 from db_sqlite import SqliteDatabase
 from login_tokens import TokenEntropy, hash_token
 
@@ -109,7 +108,7 @@ def _rt() raises -> Rt:
 def _id(n: Int) raises -> Uuid:
     var tail = String(n)
     while tail.byte_length() < 12:
-        tail = "0" + tail
+        tail = "0" + tail.copy()
     return from_hyphenated("019a0000-0000-7000-8000-" + tail)
 
 
@@ -152,11 +151,11 @@ def _same(bytes: List[UInt8], text: String) -> Bool:
     return True
 
 
-def _stored_anywhere(mut store: Store, value: String) raises -> Bool:
+def _stored_anywhere(mut store: Store, mut reactor: Reactor[Rt.Sink], value: String) raises -> Bool:
     """True when any column of any row of the two tables holds `value`."""
     var tables = device_login_tables()
     for t in range(len(tables)):
-        var rows = db_blocking_query(store.database(), "SELECT * FROM " + tables[t], List[DbValue]())
+        var rows = store.database().query[Rt](reactor, "SELECT * FROM " + tables[t], List[DbValue]())
         for i in range(rows.__len__()):
             ref r = rows.row(i)
             for c in range(r.col_count()):
@@ -165,13 +164,13 @@ def _stored_anywhere(mut store: Store, value: String) raises -> Bool:
     return False
 
 
-def _used_at(mut store: Store, token: String) raises -> String:
+def _used_at(mut store: Store, mut reactor: Reactor[Rt.Sink], token: String) raises -> String:
     """The `used_at` of `token`'s row, as an offset from T0 or `0`, or
     `none`."""
     var p = List[DbValue]()
     p.append(DbValue.text(hash_token(token)))
-    var rows = db_blocking_query(
-        store.database(), String("SELECT used_at FROM device_refresh_token WHERE token_hash = ?1"), p^
+    var rows = store.database().query[Rt](
+        reactor, String("SELECT used_at FROM device_refresh_token WHERE token_hash = ?1"), p^
     )
     if rows.__len__() == 0:
         return String("none")
@@ -181,8 +180,8 @@ def _used_at(mut store: Store, token: String) raises -> String:
     return String(at - T0)
 
 
-def _count(mut store: Store) raises -> Int:
-    var rows = db_blocking_query(store.database(), String("SELECT token_hash FROM device_refresh_token"), List[DbValue]())
+def _count(mut store: Store, mut reactor: Reactor[Rt.Sink]) raises -> Int:
+    var rows = store.database().query[Rt](reactor, String("SELECT token_hash FROM device_refresh_token"), List[DbValue]())
     return rows.__len__()
 
 
@@ -214,12 +213,12 @@ def test_poll_redeems_once_and_mints_tokens() raises:
     assert_equal(ACCESS_TOKEN_TTL_US, 3600 * S)
     var r = store.get_request[Rt](reactor, _id(1))
     assert_equal(r.value().redeemed_at, TP, "the request records the redeem")
-    assert_equal(_used_at(store, t.refresh_token), "0", "the refresh token is stored unused")
+    assert_equal(_used_at(store, reactor, t.refresh_token), "0", "the refresh token is stored unused")
 
     var second = store.poll[Rt](reactor, e, a.device_code, TP + 6 * S)
     assert_equal(second.answer.name(), "expired_token", "a redeemed code is spent")
     assert_false(second.tokens.__bool__())
-    assert_equal(_count(store), 1, "the second poll minted nothing")
+    assert_equal(_count(store, reactor), 1, "the second poll minted nothing")
 
 
 def test_codes_and_tokens_stored_only_as_hashes() raises:
@@ -238,13 +237,13 @@ def test_codes_and_tokens_stored_only_as_hashes() raises:
         secrets.append(t.access_token.as_str())
         secrets.append(t.refresh_token)
     for i in range(len(secrets)):
-        assert_false(_stored_anywhere(store, secrets[i]), "a secret is stored: " + String(i))
-    assert_equal(_count(store), 3)
+        assert_false(_stored_anywhere(store, reactor, secrets[i]), "a secret is stored: " + String(i))
+    assert_equal(_count(store, reactor), 3)
     for t in [t1.copy(), t2.copy(), t3.copy()]:
         var p = List[DbValue]()
         p.append(DbValue.text(hash_token(t.refresh_token)))
-        var rows = db_blocking_query(
-            store.database(), String("SELECT device_id FROM device_refresh_token WHERE token_hash = ?1"), p^
+        var rows = store.database().query[Rt](
+            reactor, String("SELECT device_id FROM device_refresh_token WHERE token_hash = ?1"), p^
         )
         assert_equal(rows.__len__(), 1, "the row holds the token's hash")
         assert_equal(Uuid(rows.row(0).get_uuid(0)).to_hyphenated(), _id(1).to_hyphenated())
@@ -268,8 +267,8 @@ def test_refresh_rotation() raises:
     assert_equal(t2.approver_public_key, "web-key")
     assert_equal(t2.expires_in, Int64(3600))
     assert_equal(t2.access_expires_at, TP + 60 * S + 3600 * S)
-    assert_equal(_used_at(store, t1.refresh_token), String(20 * S + 60 * S), "the old token is used")
-    assert_equal(_used_at(store, t2.refresh_token), "0", "the new token is unused")
+    assert_equal(_used_at(store, reactor, t1.refresh_token), String(20 * S + 60 * S), "the old token is used")
+    assert_equal(_used_at(store, reactor, t2.refresh_token), "0", "the new token is unused")
     assert_equal(_refresh(store, reactor, e, t2.refresh_token, TP + 120 * S), "refreshed")
 
 
@@ -289,7 +288,7 @@ def test_reuse_revokes_the_family() raises:
     var r = store.get_request[Rt](reactor, _id(1))
     assert_equal(r.value().family_revoked_at, TP + 2 * S, "the family is revoked")
     assert_equal(_refresh(store, reactor, e, t2.refresh_token, TP + 3 * S), "refused", "the newest token is refused")
-    assert_equal(_used_at(store, t2.refresh_token), "0", "the refusal marked nothing")
+    assert_equal(_used_at(store, reactor, t2.refresh_token), "0", "the refusal marked nothing")
     assert_equal(_refresh(store, reactor, e, t1.refresh_token, TP + 4 * S), "refused")
     r = store.get_request[Rt](reactor, _id(1))
     assert_equal(r.value().family_revoked_at, TP + 2 * S, "a revoked family refuses the used token, and the time stays")
@@ -308,7 +307,7 @@ def test_family_ends_14_days_after_approval() raises:
     assert_equal(got.answer.name(), "refreshed")
     var t2 = got.tokens.value().copy()
     assert_equal(_refresh(store, reactor, e, t2.refresh_token, end), "refused")
-    assert_equal(_used_at(store, t2.refresh_token), "0")
+    assert_equal(_used_at(store, reactor, t2.refresh_token), "0")
     assert_equal(_refresh(store, reactor, e, t2.refresh_token, end + S), "refused")
     var r = store.get_request[Rt](reactor, _id(1))
     assert_equal(r.value().family_revoked_at, Int64(0), "an ended family is not revoked")
@@ -331,16 +330,16 @@ def test_refresh_refusals() raises:
     assert_equal(_refresh(store, reactor, e, a.device_code, now), "refused")
     assert_equal(_refresh(store, reactor, e, t1.access_token.as_str(), now), "refused")
     assert_equal(_refresh(store, reactor, e, t1.refresh_token.upper(), now), "refused")
-    assert_equal(_used_at(store, t1.refresh_token), "0", "the refusals marked nothing")
-    assert_equal(_count(store), 1)
+    assert_equal(_used_at(store, reactor, t1.refresh_token), "0", "the refusals marked nothing")
+    assert_equal(_count(store, reactor), 1)
 
     var p = List[DbValue]()
     p.append(DbValue.uuid(_id(1).bytes()))
-    _ = db_blocking_execute(store.database(), String("DELETE FROM device_request WHERE device_id = ?1"), p^)
+    _ = store.database().execute[Rt](reactor, String("DELETE FROM device_request WHERE device_id = ?1"), p^)
     var gone = store.refresh[Rt](reactor, e, t1.refresh_token, now)
     assert_equal(gone.answer.name(), "refused", "a token whose request is gone")
     assert_false(gone.device_id.__bool__())
-    assert_equal(_used_at(store, t1.refresh_token), "0")
+    assert_equal(_used_at(store, reactor, t1.refresh_token), "0")
 
 
 def test_missing_approver_is_an_error() raises:
@@ -354,8 +353,8 @@ def test_missing_approver_is_an_error() raises:
     var p = List[DbValue]()
     p.append(DbValue.uuid(_id(1).bytes()))
     p.append(DbValue.uuid(_id(2).bytes()))
-    _ = db_blocking_execute(
-        store.database(),
+    _ = store.database().execute[Rt](
+        reactor,
         String("UPDATE device_request SET approver_user_id = NULL WHERE device_id = ?1 OR device_id = ?2"),
         p^,
     )
@@ -372,7 +371,7 @@ def test_missing_approver_is_an_error() raises:
     except err:
         got = String(err)
     assert_equal(got, String(ERR_NO_APPROVER))
-    assert_equal(_used_at(store, t.refresh_token), "0", "the token is still unused")
+    assert_equal(_used_at(store, reactor, t.refresh_token), "0", "the token is still unused")
 
 
 def test_refresh_answer_names() raises:

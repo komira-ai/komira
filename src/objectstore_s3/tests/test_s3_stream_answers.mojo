@@ -1,5 +1,6 @@
 # The streamed GET and PUT (stream.mojo) against scripted S3 answers: what
-# each verb does with an answer S3 should not give, a failure to reach S3,
+# each verb does with an answer S3 should not give, a failure to reach S3
+# (NOT_SENT; test_s3_send_error_kinds.mojo has every kind of no answer),
 # and the abort of an upload that fails after it was created. Each request
 # dials a stream of its own (every answer closes its connection), so a test
 # arms one answer per request, in order.
@@ -15,6 +16,7 @@ from objectstore.refined_store import ChunkSink, ChunkSource
 from objectstore.types import (
     GetRange,
     STORE_ERR_MALFORMED,
+    STORE_ERR_NOT_SENT,
     STORE_ERR_TRANSPORT,
     StoreError,
     WritePrecondition,
@@ -202,14 +204,14 @@ def test_a_200_without_a_length_is_malformed() raises:
     assert_equal(e, "StoreError[MALFORMED] GetObject s3://b/k: a 200 without a Content-Length")
 
 
-def test_a_failure_to_reach_s3_or_read_its_body_is_transport() raises:
+def test_a_failure_to_reach_s3_is_not_sent_and_a_cut_body_transport() raises:
     var unsent = _get_error(ScriptedConnector(), None)
-    assert_equal(StoreError.kind_of(unsent), STORE_ERR_TRANSPORT, unsent)
-    assert_true(unsent.startswith("StoreError[TRANSPORT] GetObject s3://b/k: "), unsent)
+    assert_equal(StoreError.kind_of(unsent), STORE_ERR_NOT_SENT, unsent)
+    assert_true(unsent.startswith("StoreError[NOT_SENT] GetObject s3://b/k: "), unsent)
     var cut = _get_error(_one(_raw("HTTP/1.1 200 OK\r\nContent-Length: 10\r\nConnection: close\r\n\r\n0123")), None)
     assert_equal(StoreError.kind_of(cut), STORE_ERR_TRANSPORT, cut)
     var unsent_put = _put_error(ScriptedConnector(), 3)
-    assert_true(unsent_put.startswith("StoreError[TRANSPORT] PutObject s3://b/k: "), unsent_put)
+    assert_true(unsent_put.startswith("StoreError[NOT_SENT] PutObject s3://b/k: "), unsent_put)
 
 
 def test_an_error_answer_is_raised_with_its_kind() raises:
@@ -248,7 +250,7 @@ def test_a_create_answer_without_an_upload_id_or_too_long_is_malformed() raises:
 
 def _aborted(wire: ArcPointer[List[UInt8]]) -> Bool:
     var sent = _text(wire[]).lower()
-    return sent.startswith("delete /b/k?") and sent.find("uploadid=u1") >= 0
+    return sent.startswith("delete /b/k?") and sent.find("uploadid=u1").or_else(-1) >= 0
 
 
 def test_a_failed_part_aborts_its_upload() raises:
@@ -347,7 +349,7 @@ def main() raises:
     test_a_body_shorter_than_its_range_is_malformed()
     test_a_200_to_a_ranged_get_is_cut_to_the_window()
     test_a_200_without_a_length_is_malformed()
-    test_a_failure_to_reach_s3_or_read_its_body_is_transport()
+    test_a_failure_to_reach_s3_is_not_sent_and_a_cut_body_transport()
     test_an_error_answer_is_raised_with_its_kind()
     test_a_put_object_answered_without_an_etag_is_malformed()
     test_a_create_answer_without_an_upload_id_or_too_long_is_malformed()

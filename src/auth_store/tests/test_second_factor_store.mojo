@@ -57,7 +57,6 @@ from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue, Uuid, from_hyphenated
-from db.blocking import db_blocking_execute, db_blocking_query
 from db_sqlite import SqliteDatabase
 from totp import recovery_code_hash, recovery_codes_from_bytes, recovery_hashes_json
 
@@ -86,7 +85,7 @@ def _id(n: Int) raises -> Uuid:
     """A fixed UUID whose last group ends in the decimal digits of `n`."""
     var tail = String(n)
     while tail.byte_length() < 12:
-        tail = "0" + tail
+        tail = "0" + tail.copy()
     return from_hyphenated("019a0000-0000-7000-8000-" + tail)
 
 
@@ -120,8 +119,8 @@ def _factor(mut store: Store, mut reactor: Reactor[Rt.Sink], user: Int, org: Int
     return store.get[Rt](reactor, _id(user), _id(org)).value().copy()
 
 
-def _rows(mut store: Store) raises -> Int:
-    var rows = db_blocking_query(store.database(), String("SELECT user_id FROM user_2fa"), List[DbValue]())
+def _rows(mut store: Store, mut reactor: Reactor[Rt.Sink]) raises -> Int:
+    var rows = store.database().query[Rt](reactor, String("SELECT user_id FROM user_2fa"), List[DbValue]())
     return rows.__len__()
 
 
@@ -173,7 +172,7 @@ def test_no_factor_is_none() raises:
     assert_false(store.confirm[Rt](reactor, _id(10), _id(20), T1))
     assert_false(store.disable[Rt](reactor, _id(10), _id(20)))
     assert_false(store.consume_recovery[Rt](reactor, _id(10), _id(20), _codes(0)[0]))
-    assert_equal(_rows(store), 0, "nothing is written for a missing factor")
+    assert_equal(_rows(store, reactor), 0, "nothing is written for a missing factor")
 
 
 def test_factors_are_per_organization() raises:
@@ -280,7 +279,7 @@ def test_stored_recovery_hashes_hold_no_code() raises:
     ref reactor = rt.reactor()
     var codes = _codes(0)
     _ = _enrol(store, reactor, 10, 20, SECRET_A, codes, T0)
-    var rows = db_blocking_query(store.database(), String("SELECT recovery_hashes FROM user_2fa"), List[DbValue]())
+    var rows = store.database().query[Rt](reactor, String("SELECT recovery_hashes FROM user_2fa"), List[DbValue]())
     var stored = rows.row(0).get_text(0)
     var want = String("[")
     for i in range(len(codes)):
@@ -310,7 +309,7 @@ def test_reenrol_replaces_a_pending_factor() raises:
     assert_true(store.confirm[Rt](reactor, _id(10), _id(20), T2))
     assert_false(store.consume_recovery[Rt](reactor, _id(10), _id(20), old_codes[0]), "the old codes are gone")
     assert_true(store.consume_recovery[Rt](reactor, _id(10), _id(20), new_codes[0]))
-    assert_equal(_rows(store), 1, "still one factor for the pair")
+    assert_equal(_rows(store, reactor), 1, "still one factor for the pair")
 
 
 def test_enrol_is_refused_while_enabled() raises:
@@ -361,7 +360,7 @@ def test_unexpected_enabled_value_reads_enabled() raises:
     _ = _enrol(store, reactor, 10, 20, SECRET_A, _codes(0), T0)
     var params = List[DbValue]()
     params.append(DbValue.int8(Int64(2)))
-    _ = db_blocking_execute(store.database(), String("UPDATE user_2fa SET enabled = ?1"), params^)
+    _ = store.database().execute[Rt](reactor, String("UPDATE user_2fa SET enabled = ?1"), params^)
     assert_true(_factor(store, reactor, 10, 20).is_enabled(), "2 reads as enabled")
     assert_equal(_enrol_refusal(store, reactor, 10, 20, SECRET_B, _codes(100)), String(ERR_SECOND_FACTOR_ENABLED))
 

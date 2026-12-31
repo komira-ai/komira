@@ -114,7 +114,7 @@ def _refuses(dir: String, needle: String, why: String) raises:
         msg = String(e)
     assert_true(raised, why + String(": must be refused"))
     assert_true(
-        msg.find(needle) >= 0,
+        msg.find(needle).or_else(-1) >= 0,
         why + String(": expected '") + needle + String("' in: ") + msg,
     )
 
@@ -144,7 +144,7 @@ def test_layout_document_size_limit() raises:
         _ = read_oci_layout(dir2)
     except e:
         raised = True
-        assert_true(String(e).find(String("byte limit")) < 0, "exactly the limit is allowed: " + String(e))
+        assert_true(String(e).find(String("byte limit")).or_else(-1) < 0, "exactly the limit is allowed: " + String(e))
     assert_true(raised, "a blank oci-layout still fails, for what it holds")
     print("  test_layout_document_size_limit: PASS")
 
@@ -264,7 +264,7 @@ def _read_blob_refused(dir: String, blob: LayoutBlob, needle: String, why: Strin
         raised = True
         msg = String(e)
     assert_true(raised, why + String(": must raise"))
-    assert_true(msg.find(needle) >= 0, why + String(": expected '") + needle + String("' in: ") + msg)
+    assert_true(msg.find(needle).or_else(-1) >= 0, why + String(": expected '") + needle + String("' in: ") + msg)
 
 
 def test_read_blob_refusals() raises:
@@ -284,10 +284,10 @@ def test_read_blob_refusals() raises:
     except e:
         raised = True
         assert_true(
-            String(e).find(String(" is ") + String(n - 1) + String(" bytes on disk but its descriptor says ") + String(n)) >= 0,
+            String(e).find(String(" is ") + String(n - 1) + String(" bytes on disk but its descriptor says ") + String(n)).or_else(-1) >= 0,
             String(e),
         )
-        assert_true(String(e).find(String("the layout changed after it was verified")) >= 0, String(e))
+        assert_true(String(e).find(String("the layout changed after it was verified")).or_else(-1) >= 0, String(e))
     assert_true(raised, "a file now one byte shorter")
 
     Path(layer.path).write_bytes(Span(_bytes(String(_LAYER) + String("+"))))
@@ -297,7 +297,7 @@ def test_read_blob_refusals() raises:
     except e:
         raised = True
         assert_true(
-            String(e).find(String(" is ") + String(n + 1) + String(" bytes on disk but its descriptor says ") + String(n)) >= 0,
+            String(e).find(String(" is ") + String(n + 1) + String(" bytes on disk but its descriptor says ") + String(n)).or_else(-1) >= 0,
             String(e),
         )
     assert_true(raised, "a file now one byte longer")
@@ -319,7 +319,7 @@ def test_blob_path_and_stream_digest() raises:
         _ = _stream_digest(path, len(data) - 1)
     except e:
         raised = True
-        assert_true(String(e).find(String(" is longer than its descriptor's size ") + String(len(data) - 1)) >= 0, String(e))
+        assert_true(String(e).find(String(" is longer than its descriptor's size ") + String(len(data) - 1)).or_else(-1) >= 0, String(e))
     assert_true(raised, "a file one byte longer than its size")
     raised = False
     try:
@@ -327,7 +327,7 @@ def test_blob_path_and_stream_digest() raises:
     except e:
         raised = True
         assert_true(
-            String(e).find(String(" is ") + String(len(data)) + String(" bytes but its descriptor says ") + String(len(data) + 1)) >= 0,
+            String(e).find(String(" is ") + String(len(data)) + String(" bytes but its descriptor says ") + String(len(data) + 1)).or_else(-1) >= 0,
             String(e),
         )
     assert_true(raised, "a file one byte shorter than its size")

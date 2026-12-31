@@ -173,7 +173,7 @@ def _scratch(name: String) -> String:
 def _write(path: String, bytes: List[UInt8]) raises:
     var h = FileHandle(path, "w")
     h.write_bytes(Span(bytes))
-    h.close()
+    h^.close()
 
 
 def _check(got: RecordBatch, what: String) raises:
@@ -210,7 +210,7 @@ def test_stream_observed_codec_reports_and_enforces() raises:
         _ = decode_arrow_ipc_stream_with_observed_codec(_stream_bytes(_LZ4), c2, o2, _ZSTD)
     except e:
         raised = True
-        assert_true(String(e).find("StrictMixedCodec") >= 0, String(e))
+        assert_true(String(e).find("StrictMixedCodec").or_else(-1) >= 0, String(e))
     assert_true(raised, "a stream whose batches are LZ4 must be refused when ZSTD is required")
 
 
@@ -229,7 +229,7 @@ def test_file_observed_codec_reports_and_enforces() raises:
         _ = decode_arrow_ipc_file_with_observed_codec(_file_bytes(_LZ4), c2, o2, _ZSTD)
     except e:
         raised = True
-        assert_true(String(e).find("StrictMixedCodec") >= 0, String(e))
+        assert_true(String(e).find("StrictMixedCodec").or_else(-1) >= 0, String(e))
     assert_true(raised, "a file whose batches are LZ4 must be refused when ZSTD is required")
 
 

@@ -2,13 +2,7 @@
 
 Take the difference in days with `date_diff('day', a, b)`, and add days with `+ 7` or `+ INTERVAL '7' DAY`, to a date column or a constant date.
 
-The statements are [example.sql](example.sql). komira's tests run them with `run_sql.py` against the built wheel and with `run_sql.ts` against the built npm package, and hold what each prints to [expected_output.txt](expected_output.txt), byte for byte.
-
-To run the statements:
-
-1. Save [example.sql](example.sql) in an empty folder.
-2. Python: run `pip install komira`, save [run_sql.py](../run_sql.py) in that folder, and run `python run_sql.py` there.
-3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (`run_sql.ts` uses top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save [run_sql.ts](../../../../node/docs/run_sql.ts) in that folder, and run `node run_sql.ts` there.
+The statements are [example.sql](example.sql), and [expected_output.txt](expected_output.txt) is what they printed when the Python package still ran SQL text. The package runs frames only now: SQL text runs in the SQL shell, `komira-sql` ([src/sql_shell](../../../../src/sql_shell/README.md#the-program)), which does not run these pages yet.
 
 ## Notes
 
@@ -18,7 +12,7 @@ To run the statements:
 - `date_diff('day', a, b)` counts the day boundaries crossed from `a` to `b`, so it is negative when `b` is before `a`, and it counts across a month's or a year's end: 2028-02-27 to 2028-03-01 is 3 days in a leap year, and 2026-12-30 to 2027-01-03 is 4. It answers an integer, NULL when either date is NULL.
 - `DATE '2028-02-27' + INTERVAL '7' DAY` is 2028-03-05; the last query uses the sum as the end of a `BETWEEN`, which keeps both ends. A constant date plus a constant interval is worked out when the query is prepared and stays a date, where DuckDB answers a timestamp; compared with a date column it selects the same rows.
 - The interval's count must be a constant: `INTERVAL (n) DAY` with a column for the count is refused by name, as is a date plus an integer column.
-- The example prints months and days, which are integers, and not a date or a timestamp itself: the Python lines and the TypeScript lines print a date differently, and no expression turns a date into text yet.
+- The example prints months and days, which are integers, and not a date or a timestamp itself, because no expression turns a date into text yet.
 - There is no interval value in a query, so `date - date` giving an interval is not available: use `date_diff`.
 - Rows come back in no promised order unless the query sorts them, so every query ends in `ORDER BY`.
 

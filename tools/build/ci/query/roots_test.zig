@@ -32,9 +32,7 @@ const FIXTURE = "komira//tools/build/ci/fixture";
 const AGGREGATE_ROW = "aggregate\tkomira//tools/build/ci/fixture/agg:agg_complete\n";
 const PLATFORM_ROW = "platform\tkomira//tools/build/platforms:host\n";
 const SOURCES = "source_kind\tprelude//core_rules.bzl:export_file\n" ++
-    "source_kind\tprelude//core_rules.bzl:filegroup\n" ++
-    "source_kind\tkomira//tools/build/gen/defs.bzl:gen_unmigrated\n" ++
-    "source_kind\tkomira//tools/build/gen/defs.bzl@tests:gen_unmigrated\n";
+    "source_kind\tprelude//core_rules.bzl:filegroup\n";
 const REGISTRATIONS = "registration_kind\tlocal_execution_platforms\nregistration_kind\tremote_execution_platforms\n";
 const NAMING = "naming_kind\t_surface_capability_matrix_rule\n";
 
@@ -384,7 +382,7 @@ test "a row names its cell before its first slashes, whatever stands before the 
 
 test "the rule name of a kind is the part after its last colon" {
     try t.expectEqualStrings("filegroup", ci.shortKind("prelude//core_rules.bzl:filegroup"));
-    try t.expectEqualStrings("gen_unmigrated", ci.shortKind("komira//tools/build/gen/defs.bzl@tests:gen_unmigrated"));
+    try t.expectEqualStrings("_generated_paths", ci.shortKind("komira//tools/build/gen/generated_paths.bzl@tests:_generated_paths"));
     try t.expectEqualStrings("zig_test_rule", ci.shortKind("zig_test_rule"));
 }
 

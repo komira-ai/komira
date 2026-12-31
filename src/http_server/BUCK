@@ -11,6 +11,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
 mojo_library(
     name = "http_server",
+    # Welded tests and README examples bind Unix sockets below their directory.
+    access = ["loopback"],
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
     deps = [
         "//src/async_rt:async_rt",
@@ -72,6 +74,7 @@ mojo_library(
         "tests/test_fault_report_emit_line_loss.mojo",
         "tests/test_gcp_cloud_run_serve_stack.mojo",
         "tests/test_h1_head_across_reads.mojo",
+        "tests/test_h2_grpc_request_metadata.mojo",
         "tests/test_h2_prior_knowledge.mojo",
         "tests/test_middleware_in_dispatch_path.mojo",
         "tests/test_no_product_vocabulary.mojo",
@@ -80,9 +83,13 @@ mojo_library(
         "tests/test_route_pack.mojo",
         "tests/test_serverless_entry.mojo",
         "tests/test_streamed_request_body.mojo",
+        "tests/test_task_server.mojo",
         "tests/test_unix_socket_listener.mojo",
     ],
-    test_deps = ["//src/tests/helpers/komira_test_vocabulary:komira_test_vocabulary"],
+    test_deps = [
+        "//src/atomic_alias:atomic_alias",
+        "//src/tests/helpers/komira_test_vocabulary:komira_test_vocabulary",
+    ],
     test_data = {
         "tests/test_L0_accept_loop_tls.mojo": {
             "src/http_core/tests/fixtures/tls/leaf_cert.pem": "//src/http_core:tests/fixtures/tls/leaf_cert.pem",

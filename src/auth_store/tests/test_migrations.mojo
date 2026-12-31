@@ -36,7 +36,6 @@ from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue, Migration, MigrationRunner, Uuid, from_hyphenated
-from db.blocking import db_blocking_query
 from db_sqlite import SqliteDatabase
 from directory import DIRECTORY_MIGRATION_LEDGER, DirectoryStore, directory_tables
 from directory import migrate as migrate_directory
@@ -92,14 +91,14 @@ def _rt() raises -> Rt:
 def _id(n: Int) raises -> Uuid:
     var tail = String(n)
     while tail.byte_length() < 12:
-        tail = "0" + tail
+        tail = "0" + tail.copy()
     return from_hyphenated("019a0000-0000-7000-8000-" + tail)
 
 
-def _tables(mut db: SqliteDatabase) raises -> String:
+def _tables(mut db: SqliteDatabase, mut reactor: Reactor[Rt.Sink]) raises -> String:
     """Every table but SQLite's own and the ledgers, one per line, by name."""
-    var rows = db_blocking_query(
-        db,
+    var rows = db.query[Rt](
+        reactor,
         String(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
             " AND name NOT LIKE '_komira_%' ORDER BY name"
@@ -140,7 +139,7 @@ def test_chain_applies_once() raises:
     assert_equal(runner.run[Rt](reactor, steps), len(steps), "every step applies on an empty database")
     assert_equal(runner.run[Rt](reactor, steps), 0, "a second run applies nothing")
     assert_equal(runner.current_version[Rt](reactor), len(steps))
-    assert_equal(_tables(runner.db()), _lines(auth_store_tables()), "the chain creates exactly auth_store_tables()")
+    assert_equal(_tables(runner.db(), reactor), _lines(auth_store_tables()), "the chain creates exactly auth_store_tables()")
 
 
 def test_rerun_keeps_the_rows() raises:
@@ -185,7 +184,7 @@ def test_earlier_chain_takes_the_api_key_steps() raises:
     _ = credentials.create_credential[Rt](reactor, _id(10), "ann@example.com", "a long passphrase", T0)
     var upgrade = MigrationRunner[SqliteDatabase](credentials^.into_database(), String(AUTH_STORE_MIGRATION_LEDGER))
     assert_equal(upgrade.run[Rt](reactor, steps), len(steps) - EARLIER_STEPS, "only the new steps apply")
-    assert_equal(_tables(upgrade.db()), _lines(auth_store_tables()), "every table is there after the upgrade")
+    assert_equal(_tables(upgrade.db(), reactor), _lines(auth_store_tables()), "every table is there after the upgrade")
     var keys = ApiKeyStore[SqliteDatabase](upgrade^.into_db())
     var key = keys.mint[Rt, _Zeros](reactor, entropy, _id(2), _id(10), _wide(), "script", T0, DAY_US)
     assert_true(keys.resolve[Rt](reactor, key.as_str(), T0).__bool__(), "an API key mints and resolves")
@@ -242,7 +241,7 @@ def test_api_key_chain_takes_the_second_factor_steps() raises:
     var key = keys.mint[Rt, _Zeros](reactor, entropy, _id(2), _id(10), _wide(), "script", T0, DAY_US)
     var upgrade = MigrationRunner[SqliteDatabase](keys^.into_database(), String(AUTH_STORE_MIGRATION_LEDGER))
     assert_equal(upgrade.run[Rt](reactor, steps), len(steps) - API_KEY_CHAIN_STEPS, "only the new steps apply")
-    assert_equal(_tables(upgrade.db()), _lines(auth_store_tables()), "every table is there after the upgrade")
+    assert_equal(_tables(upgrade.db(), reactor), _lines(auth_store_tables()), "every table is there after the upgrade")
     var db = _assert_second_factor_rows(_second_factor_rows(upgrade^.into_db(), reactor), reactor)
     var old_sessions = SessionStore[SqliteDatabase](db^)
     assert_true(old_sessions.resolve[Rt](reactor, token.as_str(), T0).is_valid(), "the earlier session is kept")
@@ -270,9 +269,9 @@ def test_shares_one_database_with_the_directory() raises:
     for i in range(len(ours)):
         all.append(ours[i])
     _sort(all)
-    assert_equal(_tables(db), _lines(all), "both chains' tables, on one database")
-    var ledgers = db_blocking_query(
-        db,
+    assert_equal(_tables(db, reactor), _lines(all), "both chains' tables, on one database")
+    var ledgers = db.query[Rt](
+        reactor,
         String("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '_komira_%' ORDER BY name"),
         List[DbValue](),
     )

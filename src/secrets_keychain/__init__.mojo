@@ -3,7 +3,7 @@
 #   for local runs.
 # =============================================================================
 #
-#   * `KeychainSecretStore[B]`  the store: `resolve("service[/account]")` fetches
+#   * `KeychainSecretStore[B]`  the store: `resolve[RT]("service[/account]", reactor)` fetches
 #                               the entry through the backend `B` and returns a
 #                               zeroizing `SecretValue`.
 #   * `KeychainBackend`         the fetch seam; `KeychainLookup` is its
@@ -17,8 +17,8 @@
 #   * `StaticKeychainBackend`   the hermetic, recording test double.
 #   * `parse_keychain_ref`, `build_security_argv`  pure helpers.
 #
-# DEPENDENCIES: secret_store, supervisor (and its async_rt),
-# crypto.
+# DEPENDENCIES: async_rt (the reactor `resolve` takes), secret_store,
+# supervisor, crypto.
 # =============================================================================
 
 from secrets_keychain.keychain_backend import (

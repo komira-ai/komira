@@ -7,7 +7,13 @@ linux-x86_64, per `test_srcs` entry:
 - one more binary: the test compiled at -O0 with line tables, linked through
   a link directory that keeps the debug info and rewrites the action's
   directories out of it (`komira//tools/build/coverage/kcov`, README.md),
-  `[coverage][bin][<test>]` (category `mojo_build_cov_test`);
+  `[coverage][bin][<test>]` (category `mojo_build_cov_test`). Against the
+  closure the test's plain build compiles against: Mojo packages hold no
+  machine code, so either compile compiles every function the test reaches
+  in them, and the level is what tells them apart. With
+  `coverage_at_test_level` (a library whose tests run a shared library of
+  this build, which measures what they run in it), at the plain build's
+  level, `test_optimization_level`, in place of -O0;
 - one run of it under kcov, through the release gate's runner, whose
   Cobertura report in repository paths is `[coverage][tests][<test>]`
   (category `mojo_cov_run`, `cov_run` in the same directory);
@@ -113,8 +119,9 @@ generated (a mojo_aws_client or mojo_gcp_client, whose hand-written sources
 pass through its generator too) is NotMeasured in its gate.
 """
 
-load("@komira//tools/build/coverage:policy.bzl", "COVERAGE_BRANCH_GATE", "COVERAGE_INFO_ONLY_DIRS", "COVERAGE_MODE", "COVERAGE_NO_GATE", "COVERAGE_SHARED_LIB_MODE", "COVERAGE_TARGET_BP")
+load("@komira//tools/build/coverage:policy.bzl", "COVERAGE_BRANCH_GATE", "COVERAGE_MODE", "COVERAGE_NO_GATE", "COVERAGE_SHARED_LIB_MODE")
 load(":coverage_branch.bzl", "coverage_branch", "coverage_branch_sub_targets")
+load(":coverage_gate_action.bzl", "gate_action")
 load(":providers.bzl", "MojoToolchainInfo")
 load(":system_libs.bzl", "dep_system_libs", "run_args")
 
@@ -187,6 +194,19 @@ MojoCoverageTestInfo = provider(fields = {
 })
 
 COVERAGE_ATTRS = {
+    # The BUCK file's own (the macro never sets it): compile the coverage
+    # binaries of the library's tests (`[coverage][bin]`, its README's
+    # included) at `test_optimization_level`, as its tests' plain builds
+    # are, with line tables, in place of -O0 (coverage_level). For a
+    # library whose tests are there to run a shared library of this build
+    # (`lib_dirs`): what they run in it is measured by that library's
+    # coverage build, at -O0, in their linked runs (coverage_linked.bzl),
+    # and a test's compile at -O0 costs about three times the memory of its
+    # plain one, for lines no gate reads. A library that loads no shared
+    # library with a coverage build is refused it (coverage_linked.bzl), at
+    # analysis with coverage on; with coverage off it does nothing. Its
+    # branch coverage actions stay at -O0.
+    "coverage_at_test_level": attrs.bool(default = False),
     # A cov_link_dir: set by the mojo_library macro when coverage is on (see
     # coverage_kwargs); None otherwise. A BUCK file in the komira cell may
     # not set it.
@@ -351,6 +371,11 @@ def coverage_kwargs(kwargs):
         kwargs["coverage_mode"] = mode
     return ":" + ledger if ledger else None
 
+def coverage_level(ctx):
+    """The optimization level of this library's coverage binaries: "0", or
+    with `coverage_at_test_level` its `test_optimization_level`."""
+    return ctx.attrs.test_optimization_level if ctx.attrs.coverage_at_test_level else "0"
+
 def coverage_link_dir(ctx):
     """The link directory of this library's coverage builds, what
     mojo_compile takes as --zig=<dir>, or None when coverage is off."""
@@ -493,24 +518,26 @@ def coverage_run(ctx, tc, t, stem, cov_bin, src_dir, import_name, root, data, en
     label = "{}:{} [coverage]".format(ctx.label.raw_target(), t.short_path)
     return cov_run(ctx.actions, tc, facts, label, where, t, t.short_path, stem, cov_bin, _dir_prefix(facts.pkg_dir) + t.short_path, data, env_args, solib)
 
-def coverage_readme(ctx, tc, build, readme, closure, link_tail, src_dir, import_name, root, env_args, bins, runs):
+def coverage_readme(ctx, tc, build, readme, closure, link_tail, src_dir, import_name, root, env_args, bins, runs, levels = None):
     """With coverage, the README's examples as a test (`readme`, the struct
     readme.bzl's readme_gate returns; its `generated` directory): the
     directory's runner, `readme_<import>.mojo`, which imports each example's
     program beside it and runs them all (with no example it prints that it
-    ran nothing), built at -O0 with line tables against `closure` (the
+    ran nothing), built at coverage_level (-O0 unless
+    `coverage_at_test_level`) with line tables against `closure` (the
     ungated package, as the README's gated runs are) through `build`
     (compile.bzl's _build_executable, its link `link_tail` as the gated runs'),
     and run under kcov with the library's `env_args` and the README's data
     (`readme.data`, staged as the gated runs stage it). Adds them to `bins`
-    and `runs` as `readme`. Its report names the programs
+    and `runs` as `readme`, and records the compile's level in `levels`
+    (opt_level.bzl, under `mojo_build_cov_test`) when given. Its report names the programs
     `buck-out/readme/<package>/readme_<import>[_<line>].mojo`: no repository
     file, which covcheck counts outside the repository, so only the
     library's lines they reached count."""
     gen = readme.generated
     runner = "readme_{}.mojo".format(import_name)
     main = gen.project(runner)
-    bins["readme"] = build(ctx, tc, "cov/tests/readme/readme_" + import_name, [gen], main, [closure], "0", "mojo_build_cov_test", "readme", None, link_extra = link_tail, debug_link = coverage_link_dir(ctx))
+    bins["readme"] = build(ctx, tc, "cov/tests/readme/readme_" + import_name, [gen], main, [closure], coverage_level(ctx), "mojo_build_cov_test", "readme", None, link_extra = link_tail, debug_link = coverage_link_dir(ctx), levels = levels)
     facts = run_facts(ctx, src_dir, import_name, root)
     where = "{}: coverage run of README.md".format(ctx.label.raw_target())
     label = "{}:README.md [coverage]".format(ctx.label.raw_target())
@@ -658,69 +685,6 @@ def _gate_inputs(ctx, runs, branch, markers, run, srcs = None, tests_srcs = None
         test_paths = sorted(tests),
     )
 
-def _checked_info_dirs(dirs):
-    """COVERAGE_INFO_ONLY_DIRS (policy.bzl), each a directory relative to a
-    cell's root: not empty, no leading or trailing `/`, no empty, `.` or
-    `..` segment. Fails at load naming the entry otherwise: a malformed
-    entry would match no package and hold the test-only packages it meant
-    to the target, silently."""
-    for d in dirs:
-        if type(d) != "string" or d == "" or d.startswith("/") or d.endswith("/") or [s for s in d.split("/") if s in ("", ".", "..")]:
-            fail("COVERAGE_INFO_ONLY_DIRS (tools/build/coverage/policy.bzl): {} is not a directory relative to a cell's root (no leading or trailing /, no empty, . or .. segment)".format(repr(d)))
-    return dirs
-
-_INFO_DIRS = _checked_info_dirs(COVERAGE_INFO_ONLY_DIRS)
-
-def _info_only(label):
-    """Whether `label`'s package is test-only: its directory, relative to its
-    cell's root, is one of COVERAGE_INFO_ONLY_DIRS (policy.bzl) or under one,
-    at a segment boundary (`src/tests` covers `src/tests/x`, not
-    `src/testsuite`)."""
-    for d in _INFO_DIRS:
-        if label.package == d or label.package.startswith(d + "/"):
-            return True
-    return False
-
-def _gate_action(actions, bb, gate_dir, mode, info, prefix):
-    """Declares the `mojo_cov_gate` action of `info` (MojoCoverageGateInfo):
-    `cov_gate` of `gate_dir` (a cov_gate_dir dependency) in `mode` over
-    `info.files` staged as `<prefix>root` and the list of its test sources
-    `<prefix>tests.txt`, and its hold (`info.held`, or a marker that holds
-    nothing, `<prefix>held`), writing `<prefix>result.json`, `<prefix>summary.md`
-    and `<prefix>gate.passed`. The branch records follow the reports after
-    the argument `--branch-lcov` (none, and no such argument, for a library
-    with no test). For a test-only package (_info_only), `--info-package`
-    and its package come before the reports."""
-    d = gate_dir[DefaultInfo].default_outputs[0]
-    root = actions.copied_dir(prefix + "root", info.files)
-    tests = actions.write(prefix + "tests.txt", "".join([t + "\n" for t in info.test_paths]))
-    held = info.held or actions.write(prefix + "held", "# Not held: the package has no coverage_held.\n")
-    result = actions.declare_output(prefix + "result.json")
-    summary = actions.declare_output(prefix + "summary.md")
-    marker = actions.declare_output(prefix + "gate.passed")
-    actions.run(
-        cmd_args(
-            d.project("cov_gate"),
-            bb,
-            "{} [coverage gate]".format(info.label),
-            info.package,
-            mode,
-            str(COVERAGE_TARGET_BP),
-            root,
-            tests,
-            held,
-            result.as_output(),
-            summary.as_output(),
-            marker.as_output(),
-            ["--info-package", info.package] if _info_only(info.label) else [],
-            info.reports,
-            ["--branch-lcov"] + info.branch_infos if info.branch_infos else [],
-            hidden = d,
-        ),
-        category = "mojo_cov_gate",
-    )
-    return struct(marker = marker, result = result, summary = summary)
-
 def _check_tools(ctx):
     """Outside the tests cell, the coverage attributes are what the macro
     sets (coverage_kwargs): komira's link, run and gate directories, and a
@@ -773,7 +737,7 @@ def coverage_gate(ctx, tc, runs, branch, src_dir, import_name, root):
     # The info returned is the gate's inputs, with the gate's own marker
     # added to `markers`.
     pre = _gate_inputs(ctx, runs, branch, markers, run)
-    gate = _gate_action(ctx.actions, tc.busybox, gate_dir, mode, pre, "cov/gate/")
+    gate = gate_action(ctx.actions, tc.busybox, gate_dir, mode, pre, "cov/gate/")
     return gate, [MojoCoverageGateInfo(
         branch_infos = pre.branch_infos,
         external_gate = pre.external_gate,
@@ -841,7 +805,7 @@ def _cov_gate_impl(ctx):
         fail("{}: mode is {}, but the policy's is {}".format(ctx.label.raw_target(), ctx.attrs.mode, COVERAGE_MODE))
     tc = ctx.attrs._toolchain[MojoToolchainInfo]
     runs, info = _test_runs(ctx, tc, ctx.attrs.lib[MojoCoverageGateInfo])
-    g = _gate_action(ctx.actions, tc.busybox, ctx.attrs.gate, ctx.attrs.mode, info, "")
+    g = gate_action(ctx.actions, tc.busybox, ctx.attrs.gate, ctx.attrs.mode, info, "")
     reports = [runs[k][0] for k in sorted(runs)]
     markers = [runs[k][1] for k in sorted(runs)]
     return [DefaultInfo(
@@ -1002,5 +966,5 @@ def coverage_shared_lib(ctx, tc, build, srcs, main, closure, c_link, link_extra,
     gate = None
     if ctx.attrs.coverage_gate != None:
         info = _gate_inputs(ctx, runs, {}, [], None, srcs, ctx.attrs.gate_srcs)
-        gate = _gate_action(ctx.actions, tc.busybox, ctx.attrs.coverage_gate, ctx.attrs.coverage_mode, info, "cov/gate/")
+        gate = gate_action(ctx.actions, tc.busybox, ctx.attrs.coverage_gate, ctx.attrs.coverage_mode, info, "cov/gate/")
     return coverage_sub_targets(bins, runs, gate, {}), so

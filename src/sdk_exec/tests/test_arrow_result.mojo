@@ -1,9 +1,9 @@
 # =============================================================================
-# arrow_result: the answer of run_sql, read through the Arrow C Stream
+# arrow_result: the answer of a plan run, read through the Arrow C Stream
 # Interface by a consumer written in C
 # =============================================================================
 #
-# Covers: run_sql answers over a Parquet table with NULLs (a projection of
+# Covers: run_plan answers over a Parquet table with NULLs (a projection of
 # INT64, INT32, VARCHAR and DECIMAL(10, 2) columns, ints, strings, NULLs and
 # decimals, count and sums, a filter that keeps no row and so an empty answer)
 # are read back value for value by a consumer written in C
@@ -16,8 +16,9 @@
 # cannot carry is refused naming it.
 #
 # Each SQL test writes a Parquet table t(k INT64, i INT32, s VARCHAR,
-# d DECIMAL(10, 2)) with NULLs in i, s and d, runs SQL text through `run_sql`,
-# turns the outcome into an `ArrowResult`, drops the `EngineContext`, and then
+# d DECIMAL(10, 2)) with NULLs in i, s and d, binds SQL text against a catalog
+# of the test's own (`plan_from_sql`), runs the plan through `run_plan`, turns
+# the outcome into an `ArrowResult`, drops the `EngineContext`, and then
 # hands the batches to the C consumer of komira_test_arrow_c_consumer, which
 # drives the stream through its function pointers, releases the stream before
 # it reads the chunks, calls every release twice, and returns what it read as
@@ -61,15 +62,19 @@ from arrow.string_array import StringArray
 from byte_buffer.heap_region import HeapRegion
 from byte_buffer.shared_aligned_buffer import SharedAlignedBuffer
 from komira_test_arrow_c_consumer.c_consumer import read_in_c
+from parquet_footers.parquet_footers import ParquetFooters
 from parquet_writer.record_batch_writer import (
     write_record_batch_to_parquet_bytes,
 )
+from plan_ir.logical_plan import LogicalPlan
 from runtime_paths import test_tmpdir
 from sdk_exec.arrow_result import ArrowResult, arrow_result
-from sdk_exec.engine_catalog import register_parquet
 from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import SqlOutcome, run_sql
+from sdk_exec.engine_plan import STEP_BIND, SqlOutcome, run_plan
+from sql.sql_catalog import SqlCatalog
+from sql.sql_frontend import plan_from_sql
+from sql_parquet_catalog.catalog_tables import register_parquet_table
 
 
 def _table() raises -> RecordBatch:
@@ -111,15 +116,23 @@ def _table() raises -> RecordBatch:
 
 def _answer(name: String, sql: String) raises -> ArrowResult:
     """Run `sql` over t, written to a file of its own named after `name`, on a
-    context of its own, which is dropped before the result is returned."""
+    context of its own, which is dropped before the result is returned. SQL the
+    binder refuses is the outcome refused at step `bind`."""
     var ctx = EngineContext(EngineOptions(worker_count=2))
     var path = test_tmpdir() + "/arrow_result_" + name + ".parquet"
     var bytes = write_record_batch_to_parquet_bytes(_table())
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
-    register_parquet(ctx, "t", path)
-    var result = arrow_result(run_sql(ctx, sql))
+    fh^.close()
+    var catalog = SqlCatalog()
+    var footers = ParquetFooters()
+    register_parquet_table(catalog, "t", path, footers)
+    var plan: LogicalPlan
+    try:
+        plan = plan_from_sql(sql, catalog, footers)
+    except e:
+        return arrow_result(SqlOutcome(String(STEP_BIND), String(e)))
+    var result = arrow_result(run_plan(ctx, plan^))
     _ = ctx^
     return result^
 

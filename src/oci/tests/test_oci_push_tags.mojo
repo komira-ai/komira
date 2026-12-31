@@ -18,6 +18,8 @@
 
 from std.os import getenv
 from std.testing import assert_equal, assert_true
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 
 from http_core.codec.types import (
     HTTP_METHOD_GET,
@@ -56,6 +58,9 @@ from oci.oci_push import (
     PushResult,
     push_outcome_name,
 )
+
+# The runtime the test passes to every registry call: the program's own.
+comptime _RT = BlockingRuntime[NoopSink]
 
 comptime _HOST: String = "us-central1-docker.pkg.dev"
 comptime _REPO: String = "acme-prod/kci-images/orders_image"
@@ -126,14 +131,15 @@ def _different_manifest(mut reg: FakeOciRegistry, layout: OciLayout) -> String:
 
 
 def test_tag_on_other_digest_is_refused_before_any_send() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("tags_pre"))
     var reg = FakeOciRegistry(_HOST)
     var other = _different_manifest(reg, layout)
     reg.seed_tag(_REPO, _TAG, other)
     var pusher = _pusher(reg^)
-    var r = pusher.push(layout, _HOST, _REPO, _TAG)
+    var r = pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r, PUSH_REFUSED)
-    assert_true(r.detail.find(other) >= 0 and r.detail.find(layout.manifest_digest) >= 0, "names both digests: " + r.detail)
+    assert_true(r.detail.find(other).or_else(-1) >= 0 and r.detail.find(layout.manifest_digest).or_else(-1) >= 0, "names both digests: " + r.detail)
     ref seen = pusher.transport()
     assert_equal(seen.count_calls(HTTP_METHOD_PUT, String("")), 0)
     assert_equal(seen.count_calls(HTTP_METHOD_POST, String("")), 0)
@@ -142,15 +148,16 @@ def test_tag_on_other_digest_is_refused_before_any_send() raises:
 
 
 def _race_refusal(status: Int, name: String) raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("tags_race_") + String(status))
     var reg = FakeOciRegistry(_HOST)
     reg.tag_conflict_status = status
     var other = _different_manifest(reg, layout)
     reg.race_tag(_REPO, _TAG, other)
     var pusher = _pusher(reg^)
-    var r = pusher.push(layout, _HOST, _REPO, _TAG)
+    var r = pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r, PUSH_REFUSED)
-    assert_true(r.detail.find(other) >= 0, "names the other digest: " + r.detail)
+    assert_true(r.detail.find(other).or_else(-1) >= 0, "names the other digest: " + r.detail)
     assert_equal(pusher.transport().tag_digest(_REPO, _TAG), other)
     print("  " + name + ": PASS")
 
@@ -168,6 +175,7 @@ def test_immutable_conflict_409_is_refused() raises:
 
 
 def test_immutable_conflict_403_with_retry_forbidden_is_still_refused() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     # 403 is ALSO the not-yet-propagated class; the read, not the code, decides.
     var layout = _layout(String("tags_race_403_retry"))
     var reg = FakeOciRegistry(_HOST)
@@ -175,13 +183,14 @@ def test_immutable_conflict_403_with_retry_forbidden_is_still_refused() raises:
     var other = _different_manifest(reg, layout)
     reg.race_tag(_REPO, _TAG, other)
     var pusher = _pusher(reg^, True)
-    _expect(pusher.push(layout, _HOST, _REPO, _TAG), PUSH_REFUSED)
+    _expect(pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor()), PUSH_REFUSED)
     # Refused on the FIRST failed PUT: a conflict is not retried.
     assert_equal(pusher.transport().count_calls(HTTP_METHOD_PUT, _TAG), 1)
     print("  test_immutable_conflict_403_with_retry_forbidden_is_still_refused: PASS")
 
 
 def _race_same_digest(status: Int, name: String) raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("tags_same_") + String(status))
     var reg = FakeOciRegistry(_HOST)
     reg.tag_conflict_status = status
@@ -191,7 +200,7 @@ def _race_same_digest(status: Int, name: String) raises:
     _ = reg.seed_manifest(_REPO, layout.manifest_media_type, layout.manifest_raw)
     reg.race_tag(_REPO, _TAG, layout.manifest_digest)
     var pusher = _pusher(reg^)
-    var r = pusher.push(layout, _HOST, _REPO, _TAG)
+    var r = pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     assert_true(r.is_success(), "racing identical bytes is a success: " + push_outcome_name(r.outcome) + r.detail)
     assert_equal(pusher.transport().tag_digest(_REPO, _TAG), layout.manifest_digest)
     print("  " + name + ": PASS")
@@ -210,34 +219,37 @@ def test_racing_publisher_same_digest_409() raises:
 
 
 def test_failed_tag_put_with_unreadable_tag_is_indeterminate() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("tags_unreadable"))
     var reg = FakeOciRegistry(_HOST)
     # The tag PUT fails; then every read of the tag (after the pre-read) is 503.
     reg.add_fault(HTTP_METHOD_PUT, _TAG, 500, 1)
     reg.add_fault(HTTP_METHOD_HEAD, String("/manifests/") + _TAG, 503, 100, 1)
     var pusher = _pusher(reg^)
-    var r = pusher.push(layout, _HOST, _REPO, _TAG)
+    var r = pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r, PUSH_INDETERMINATE)
     assert_true(not r.is_success(), "INDETERMINATE is never a pass")
     print("  test_failed_tag_put_with_unreadable_tag_is_indeterminate: PASS")
 
 
 def test_transient_tag_failure_is_retried_then_succeeds() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("tags_transient"))
     var reg = FakeOciRegistry(_HOST)
     reg.add_fault(HTTP_METHOD_PUT, _TAG, 503, 2)
     var pusher = _pusher(reg^)
-    _expect(pusher.push(layout, _HOST, _REPO, _TAG), PUSH_UPLOADED)
+    _expect(pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor()), PUSH_UPLOADED)
     assert_equal(pusher.transport().count_calls(HTTP_METHOD_PUT, _TAG), 3)
     print("  test_transient_tag_failure_is_retried_then_succeeds: PASS")
 
 
 def test_persistent_tag_failure_is_partial_after_the_bound() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("tags_partial"))
     var reg = FakeOciRegistry(_HOST)
     reg.add_fault(HTTP_METHOD_PUT, _TAG, 503, 100)
     var pusher = _pusher(reg^)
-    var r = pusher.push(layout, _HOST, _REPO, _TAG)
+    var r = pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r, PUSH_PARTIAL)
     assert_equal(pusher.transport().count_calls(HTTP_METHOD_PUT, _TAG), MAX_SEND_ATTEMPTS)
     # The image IS usable by digest.
@@ -249,21 +261,23 @@ def test_persistent_tag_failure_is_partial_after_the_bound() raises:
 
 
 def test_forbidden_tag_put_is_not_retried_without_the_flag() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("tags_403_noflag"))
     var reg = FakeOciRegistry(_HOST)
     reg.add_fault(HTTP_METHOD_PUT, _TAG, 403, 100)
     var pusher = _pusher(reg^, False)
-    _expect(pusher.push(layout, _HOST, _REPO, _TAG), PUSH_PARTIAL)
+    _expect(pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor()), PUSH_PARTIAL)
     assert_equal(pusher.transport().count_calls(HTTP_METHOD_PUT, _TAG), 1)
     print("  test_forbidden_tag_put_is_not_retried_without_the_flag: PASS")
 
 
 def test_forbidden_tag_put_is_retried_with_the_flag_and_bounded() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("tags_403_flag"))
     var reg = FakeOciRegistry(_HOST)
     reg.add_fault(HTTP_METHOD_PUT, _TAG, 403, 100)
     var pusher = _pusher(reg^, True)
-    _expect(pusher.push(layout, _HOST, _REPO, _TAG), PUSH_PARTIAL)
+    _expect(pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor()), PUSH_PARTIAL)
     assert_equal(
         pusher.transport().count_calls(HTTP_METHOD_PUT, _TAG), 1 + MAX_FORBIDDEN_RETRIES
     )
@@ -271,18 +285,20 @@ def test_forbidden_tag_put_is_retried_with_the_flag_and_bounded() raises:
 
 
 def test_forbidden_then_propagated_succeeds() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("tags_403_then_ok"))
     var reg = FakeOciRegistry(_HOST)
     reg.add_fault(HTTP_METHOD_PUT, _TAG, 403, 2)
     var pusher = _pusher(reg^, True)
-    _expect(pusher.push(layout, _HOST, _REPO, _TAG), PUSH_UPLOADED)
+    _expect(pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor()), PUSH_UPLOADED)
     print("  test_forbidden_then_propagated_succeeds: PASS")
 
 
 def _refused_tag(tag: String) raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("tags_grammar"))
     var pusher = _pusher(FakeOciRegistry(_HOST))
-    var r = pusher.push(layout, _HOST, _REPO, tag)
+    var r = pusher.push[_RT](layout, _HOST, _REPO, tag, rt.reactor())
     assert_true(
         r.outcome == PUSH_REFUSED,
         "tag '" + tag + "' must be refused, got " + push_outcome_name(r.outcome),
@@ -291,6 +307,7 @@ def _refused_tag(tag: String) raises:
 
 
 def test_tag_grammar() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     _refused_tag(String(""))
     _refused_tag(String("sha256:abcdef"))
     _refused_tag(String("a/b"))
@@ -304,9 +321,9 @@ def test_tag_grammar() raises:
     # Valid ones are not refused by the grammar.
     var layout = _layout(String("tags_grammar_ok"))
     var pusher = _pusher(FakeOciRegistry(_HOST))
-    _expect(pusher.push(layout, _HOST, _REPO, String("v1.2.3-rc_1")), PUSH_UPLOADED)
+    _expect(pusher.push[_RT](layout, _HOST, _REPO, String("v1.2.3-rc_1"), rt.reactor()), PUSH_UPLOADED)
     var pusher2 = _pusher(FakeOciRegistry(_HOST))
-    _expect(pusher2.push(layout, _HOST, _REPO, String("_underscore-first")), PUSH_UPLOADED)
+    _expect(pusher2.push[_RT](layout, _HOST, _REPO, String("_underscore-first"), rt.reactor()), PUSH_UPLOADED)
     print("  test_tag_grammar: PASS")
 
 

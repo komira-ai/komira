@@ -6,8 +6,9 @@
 # corpus (src/tests/conformance/komira_sql_conformance), with both of its
 # lists. Every case runs twice over its corpus's tables as Parquet:
 #
-# - the old path: `sdk_exec.engine_sql.run_sql` in this process, on an engine
-#   context with the tables registered;
+# - the old path: sql_run's `run_sql` in this process: the case is bound here
+#   against sql_run's own catalog, with the tables registered, and the plan
+#   runs with sdk_exec's run_plan_with;
 # - the new path: a `SqlShell` with the same tables, which binds and encodes
 #   the case here and runs the plan bytes through libkomira's plan door.
 #
@@ -26,7 +27,7 @@
 #   or, for a refusal, the same text, `<step>: <reason>`, built from run_sql's
 #   refusal as libkomira's SQL call builds it;
 # - equal list lines: each path's answer is written as the corpus writes
-#   DuckDB's (komira_corpus_answer.answer_text, the TypeScript runner's
+#   DuckDB's (komira_corpus_answer.answer_text, the corpus's answer
 #   spelling) and compared with the committed `<case>.tsv`
 #   (answer_difference). That gives the path's line of the corpus's two lists
 #   (README.md, "Runners"): a refusal is the line `refusals.tsv` holds, an
@@ -44,8 +45,11 @@
 # (komira_plan_harness's libm_rule: that host's libm is not glibc). Nothing
 # else is alike: -0.0 and 0.0, inf and -inf, digits further apart and the sign
 # of anything but a NaN all still differ. There, a case differences.tsv lists
-# whose answer is alike DuckDB's only under that rule holds too: its line is
-# the reference host's, which that host still holds exactly.
+# whose answer is alike DuckDB's only under that rule holds too, and so does
+# one whose listed row line is alike under that rule when the path's line is
+# the listed line without that row part (komira_corpus_answer's
+# listed_difference_holds): the listed line is the reference host's, which
+# that host still holds exactly.
 #
 # The known gaps (`corpus_gaps.tsv`, beside this file) are the cases the shell
 # does not yet answer as run_sql does, each with the shell's refusal word for
@@ -82,13 +86,12 @@ from komira_corpus_answer import (
     answer_text,
     answer_text_of_batches,
     is_reference_host,
+    listed_difference_holds,
 )
 from komira_plan_harness import CanonPolicy, render_batch, render_table
 from runtime_paths import data_path, read_data
-from sdk_exec.engine_catalog import register_parquet
-from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import run_sql
+from sql_run.sql_run import SqlEngine, register_parquet, run_sql
 from sql_shell import SqlShell
 
 comptime _WORKERS = 2
@@ -126,7 +129,7 @@ def _list(file: String) raises -> Dict[String, String]:
         var l = String(line)
         if l == "" or l.startswith("#"):
             continue
-        var tab = l.find("\t")
+        var tab = l.find("\t").or_else(-1)
         if tab <= 0 or tab == l.byte_length() - 1:
             raise Error(file + ": not `<corpus>/<case>` TAB a text: " + l)
         var key = String(l[byte = 0 : tab])
@@ -234,7 +237,7 @@ struct _Tally(Movable):
         self.problems = List[String]()
 
 
-def _old(mut ctx: EngineContext, query: String, ordered: Bool, want: String, rule: AnswerRule) raises -> _Outcome:
+def _old(mut ctx: SqlEngine, query: String, ordered: Bool, want: String, rule: AnswerRule) raises -> _Outcome:
     """The case through `run_sql` in process."""
     var old = run_sql(ctx, query)
     if old.refusal:
@@ -278,10 +281,11 @@ def _hold_lists(
     outcome: _Outcome,
     refusals: Dict[String, String],
     differences: Dict[String, String],
+    rule: AnswerRule,
     mut tally: _Tally,
 ) raises:
     """`outcome`'s line against the lines the corpus's lists hold for `name`:
-    exactly its line, in its file, and no other."""
+    exactly its line, in its file, and no other, under the host's `rule`."""
     var listed = List[String]()
     var held = False
     var r = refusals.get(name)
@@ -292,8 +296,12 @@ def _hold_lists(
     if d:
         listed.append(String(_DIFFERENCES) + " lists " + d.value())
         # Off the reference host a listed case whose answer is alike DuckDB's
-        # only under the host's rule holds: its line is the reference host's.
-        held = (outcome.file == _DIFFERENCES and outcome.line == d.value()) or outcome.folded
+        # only under the host's rule holds, and so does one whose listed row
+        # line the rule makes alike: the listed line is the reference host's.
+        held = outcome.folded or (
+            (outcome.file == _DIFFERENCES or outcome.file == "")
+            and listed_difference_holds(outcome.line, d.value(), rule)
+        )
     if len(listed) > 1:
         held = False
     elif len(listed) == 0:
@@ -321,7 +329,7 @@ def _run_corpus(
 ) raises:
     """Run `cases` of `corpus` through both paths, each on a fresh context
     and shell with the corpus's tables."""
-    var ctx = EngineContext(EngineOptions(worker_count=_WORKERS))
+    var ctx = SqlEngine(EngineOptions(worker_count=_WORKERS))
     var shell = SqlShell(workers=_WORKERS)
     for table in _names("tables/" + corpus, ".parquet"):
         var path = data_path("tables/" + corpus + "/" + table + ".parquet")
@@ -337,7 +345,7 @@ def _run_corpus(
         var old = _old(ctx, query, ordered, want, rule)
         var new = _new(shell, query, ordered, want, rule)
         var alike = new.text == old.text and new.refused == old.refused
-        _hold_lists(name, "run_sql", old, refusals, differences, tally)
+        _hold_lists(name, "run_sql", old, refusals, differences, rule, tally)
         var gap = gaps.get(name)
         if gap:
             tally.gaps += 1
@@ -357,7 +365,7 @@ def _run_corpus(
                 + "\n  run_sql's canonical text:\n" + old.text
                 + "\n  the shell's canonical text:\n" + new.text
             )
-        _hold_lists(name, "the shell", new, refusals, differences, tally)
+        _hold_lists(name, "the shell", new, refusals, differences, rule, tally)
         if new.refused:
             tally.refused += 1
         elif new.file == "":

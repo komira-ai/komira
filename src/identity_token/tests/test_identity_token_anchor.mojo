@@ -14,6 +14,9 @@
 
 from std.testing import TestSuite, assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+
 from http_auth import (
     BearerJwtConfig,
     Es256JwksVerifier,
@@ -43,6 +46,7 @@ comptime JWKS_URL = "https://login.example.com/.well-known/identity-jwks.json"
 comptime NOW: Int64 = 1800000000
 comptime KEY = 0x40
 
+comptime _RT = BlockingRuntime[NoopSink]
 comptime Verifier = Es256JwksVerifier[ScriptedJwksFetcher, FixedAuthClock]
 
 
@@ -74,6 +78,7 @@ struct _Rig(Movable):
     var fetcher: ScriptedJwksFetcher
     var clock: FixedAuthClock
     var verifier: Verifier
+    var runtime: _RT
 
     def __init__(out self, jwks: String) raises:
         var f = ScriptedJwksFetcher()
@@ -84,10 +89,11 @@ struct _Rig(Movable):
         self.fetcher = f^
         self.clock = c^
         self.verifier = v^
+        self.runtime = _RT.new(NoopSink(_placeholder=UInt8(0)))
 
     def reason(mut self, token: String, now: Int64) -> String:
         self.clock.set(now)
-        return self.verifier.verify(token).reason
+        return self.verifier.verify[_RT](token, self.runtime.reactor()).reason
 
 
 def test_the_anchor_verifies_a_minted_token_until_its_exp() raises:
@@ -96,7 +102,7 @@ def test_the_anchor_verifies_a_minted_token_until_its_exp() raises:
     var rig = _Rig(ring.render_jwks(NOW))
     assert_equal(rig.reason(token, NOW), String(REASON_OK))
     rig.clock.set(NOW + 299)
-    var outcome = rig.verifier.verify(token)
+    var outcome = rig.verifier.verify[_RT](token, rig.runtime.reactor())
     assert_equal(outcome.reason, String(REASON_OK))
     assert_true(Bool(outcome.principal))
     assert_equal(outcome.principal.value().subject, String(SUB))

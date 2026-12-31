@@ -24,7 +24,7 @@ Each output expression takes one route (`compute_project_routes` holds the predi
 
 - a column reference is copied (with its NULLs) when its type shares storage with the declared type, or is the same variable-length type at the other offset width;
 - a literal is broadcast to the batch's row count;
-- CASE, REGEXP, SUBSTRING, the string functions, `abs`/`sign`/`trunc`/`round`/`bit_count`, a UDF call anywhere in the tree, EXTRACT, a date moved by constant months and days, the null tests, the nested extracts and CAST go to the column evaluator (`batch_eval`);
+- CASE, REGEXP, SUBSTRING, the string functions, `abs`/`sign`/`trunc`/`round`/`bit_count`, a UDF call anywhere in the tree, EXTRACT, a date moved by constant months and days, a seeded row-sample hash, the null tests, the nested extracts and CAST go to the column evaluator (`batch_eval`);
 - a strict arithmetic expression over an input that holds a NULL, or one holding a math op whose domain is checked, goes to the column evaluator, which keeps validity and checks the domain;
 - everything else is translated and evaluated by the walker channel of its family (I64 or F64).
 
@@ -169,15 +169,15 @@ def main() raises:
     assert_true(
         text.find(
             "[project-decline] CENSUS out_exprs=2 out_schema_cols=2 in_batch_cols=2"
-        )
+        ).or_else(-1)
         >= 0
     )
     assert_true(
-        text.find("expr[0] tag=EXPR_COL_REF out_name='url' declared=string(id=13)") >= 0
+        text.find("expr[0] tag=EXPR_COL_REF out_name='url' declared=string(id=13)").or_else(-1) >= 0
     )
     assert_true(
-        text.find("src='url'@in[0] src_type=large_string(id=26) src_nullable=1") >= 0
+        text.find("src='url'@in[0] src_type=large_string(id=26) src_nullable=1").or_else(-1) >= 0
     )
-    assert_true(text.find("expr[1] tag=EXPR_ALIAS>EXPR_COL_REF out_name='n'") >= 0)
-    assert_true(text.find("in_batch[1] name='c' type=int64(id=5) nullable=0") >= 0)
+    assert_true(text.find("expr[1] tag=EXPR_ALIAS>EXPR_COL_REF out_name='n'").or_else(-1) >= 0)
+    assert_true(text.find("in_batch[1] name='c' type=int64(id=5) nullable=0").or_else(-1) >= 0)
 ```

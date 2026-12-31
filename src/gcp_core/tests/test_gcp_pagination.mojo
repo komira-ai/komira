@@ -28,7 +28,7 @@ def _bytes(s: String) -> List[UInt8]:
 
 
 def _has(hay: String, needle: String) -> Bool:
-    return hay.find(needle) >= 0
+    return hay.find(needle).or_else(-1) >= 0
 
 
 comptime _BASE = "https://run.googleapis.com/v2/projects/p/locations/l/services?pageSize=2"

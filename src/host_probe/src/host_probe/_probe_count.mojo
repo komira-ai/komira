@@ -34,7 +34,7 @@ struct _ProbeCounts(Copyable, Movable):
 
 
 def _init_probe_counts() -> OwnedPointer[_ProbeCounts]:
-    var raw = alloc[_ProbeCounts](1)
+    var raw = unsafe_alloc[_ProbeCounts](1)
     # SAFETY: FFI carve-out — `raw` is fresh uninitialized storage handed
     # straight to the `_Global` OwnedPointer, which owns it for process
     # lifetime. Exactly one `init_pointee_move` into it, no aliasing.

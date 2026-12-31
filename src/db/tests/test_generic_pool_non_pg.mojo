@@ -29,11 +29,13 @@ from std.memory import ArcPointer
 from std.testing import assert_equal, assert_true, assert_false
 
 from async_rt.ops.waker_sink import NoopSink, WakerSink
+from async_rt.reactor.per_core_reactor import per_core_reactor
 from async_rt.reactor.reactor import (
     BACKEND_MOCK,
     OP_ID_ALLOC_BASE,
     Reactor,
 )
+from async_rt.reactor.reactor_handle import ReactorHandle
 from async_rt.runtime.shared_erasure import (
     ErasedHandlerFrame,
     make_erased_handler_frame,
@@ -199,13 +201,13 @@ struct _MockStreamHandlerSM(Movable, Deinitable, SuspendableHandler):
         self._bursts_remaining = n_bursts
         self._conn_in_pool = False
 
-    def step[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> HandlerStepResult[Int]:
+    def step[RH: ReactorHandle](
+        mut self, mut reactor: RH
+    ) raises -> HandlerStepResult[Int]:
         if self._step == MH_STEP_BURST:
-            return self._do_burst[S](reactor)
+            return self._do_burst[RH.Sink](per_core_reactor(reactor))
         elif self._step == MH_STEP_IDLE:
-            return self._resume_idle[S](reactor)
+            return self._resume_idle[RH.Sink](per_core_reactor(reactor))
         else:
             return HandlerStepResult[Int].error(
                 String("mock-stream-poc: step() at unexpected step")
@@ -369,17 +371,17 @@ def test_reacquire_does_not_reconnect_generic() raises:
     var conn = pool[].vacate(lease)
     var sm = _MockStreamHandlerSM(pool.copy(), lease, conn^, 4)  # 4 bursts -> 3 idle gaps
 
-    var guard = 0
+    var `guard` = 0
     var done = False
     var final_id = Int(0)
-    while (not done) and guard < 100:
+    while (not done) and `guard` < 100:
         var sr = sm.step(reactor)
         if sr.is_done():
             done = True
             final_id = sr.take_response()
         elif sr.is_error():
             raise Error("generic stream errored: " + sr.err_text())
-        guard += 1
+        `guard` += 1
     assert_true(done, "the generic stream completes within the guard bound")
     # channel_id: base_id 0 + 1 = 1 (slot 0); last burst read 1 row -> 1*1000+1.
     assert_equal(final_id, 1001, "the final watermark reflects the last burst read")
@@ -470,17 +472,17 @@ def test_lifecycle_through_erased_frame_generic() raises:
 
     var frame = make_erased_handler_frame[_MockStreamHandlerSM, NoopSink](sm^, Int64(7))
 
-    var guard = 0
+    var `guard` = 0
     var done = False
     var final_id = Int(0)
-    while (not done) and guard < 100:
+    while (not done) and `guard` < 100:
         var sr = frame.step(reactor)
         if sr.is_done():
             done = True
             final_id = sr.take_response[Int]()
         elif sr.is_error():
             raise Error("erased generic stream errored: " + sr.err_text())
-        guard += 1
+        `guard` += 1
     assert_true(done, "the erased generic stream completes")
     assert_equal(final_id, 1001, "the watermark round-trips through the erasure")
     assert_equal(

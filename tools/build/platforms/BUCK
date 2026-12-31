@@ -35,6 +35,32 @@ load(":table.bzl", "constraints", "registered_names")
     for name in registered_names()
 ]
 
+# A macOS job that also binds and connects Unix sockets below its own
+# directory: what a Mojo library's `access = ["loopback"]` asks for its
+# macOS actions (tools/build/mojo/access.bzl). `darwin-arm64-loopback` is
+# `darwin-arm64` with `mac_loopback`, the configuration of the execution
+# platform that gives it (`komira_execution_platforms` in defs.bzl,
+# registered only beside the macOS one, and only when `[komira_re]
+# darwin_arm64_loopback_properties` says how the farm is asked; README.md,
+# "macOS"). It is never a target platform.
+constraint_setting(
+    name = "mac_access",
+    visibility = ["PUBLIC"],
+)
+
+constraint_value(
+    name = "mac_loopback",
+    constraint_setting = ":mac_access",
+    visibility = ["PUBLIC"],
+)
+
+platform(
+    name = "darwin-arm64-loopback",
+    constraint_values = [":mac_loopback"],
+    deps = [":darwin-arm64"],
+    visibility = ["PUBLIC"],
+)
+
 # The default target platform: the client's own (`[parser]` in .buckconfig).
 komira_host_platform(
     name = "host",

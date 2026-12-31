@@ -26,7 +26,7 @@
 # otherwise. No PRESENT stream => all rows present.
 #
 # Encapsulation: the decoder consumes borrowed/owned byte buffers and produces
-# an owned Arrow Column. No UnsafePointer crosses the module boundary.
+# an owned Arrow Column. No Pointer crosses the module boundary.
 # =============================================================================
 
 from std.sys.info import simd_width_of
@@ -843,7 +843,7 @@ def _decode_float32_into(
         # SAFETY: dst pre-sized to start+n; src has >= 4*n bytes (checked);
         # memcpy is byte-exact + endian-correct on little-endian targets.
         unsafe_memcpy(
-            dest=(acc.f32s.unsafe_ptr() + start).bitcast[UInt8](),
+            dest=(acc.f32s.unsafe_ptr() + start).unsafe_bitcast[UInt8](),
             src=data.unsafe_ptr(),
             count=4 * n,
         )
@@ -917,7 +917,7 @@ def _bulk_copy_le_f64(
     var src = data.unsafe_ptr()
     var dst = out.unsafe_ptr() + start
     unsafe_memcpy(
-        dest=dst.bitcast[UInt8](),
+        dest=dst.unsafe_bitcast[UInt8](),
         src=src,
         count=8 * n,
     )
@@ -1188,7 +1188,7 @@ def _materialize_dict(
 #
 # Lowering: `SIMD[int64, W]` load from the dense list + `.cast[dt]()` + an
 # `arr.store[W]` (MmapAlignedBuffer.store_simd) per chunk. The tail (< W) is
-# handled scalar. The list-pointer load uses a concrete-origin UnsafePointer
+# handled scalar. The list-pointer load uses a concrete-origin Pointer
 # strictly INSIDE this helper (never crosses the module boundary) — the SIMD
 # inner-loop exception to the no-raw-pointer rule.
 
@@ -1245,7 +1245,7 @@ def _bulk_fill_int[
     var i = 0
     var limit = n - (n % W)
     while i < limit:
-        var v64 = src.load[width=W](i)
+        var v64 = src.unsafe_load[width=W](i)
         var narrow = v64.cast[dt]()
         # A value outside `dt` would be truncated by the cast: refuse it.
         # The round trip back to int64 differs exactly when it does not fit.
@@ -1303,7 +1303,7 @@ def _bulk_fill_same[
     var i = 0
     var limit = n - (n % W)
     while i < limit:
-        arr.store[W](i, src.load[width=W](i))
+        arr.store[W](i, src.unsafe_load[width=W](i))
         i += W
     while i < n:
         arr.store[1](i, SIMD[dt, 1](vals[i]))
@@ -1373,7 +1373,7 @@ def _append_n_true(mut present: List[Bool], n: Int):
     # SAFETY: the freshly-grown region [start, start+n) is uninitialized; we
     # write exactly n bytes through the List's own backing store (concrete
     # origin) and it never escapes. Bool's True bit-pattern is byte value 1.
-    unsafe_memset((present.unsafe_ptr() + start).bitcast[UInt8](), UInt8(1), n)
+    unsafe_memset((present.unsafe_ptr() + start).unsafe_bitcast[UInt8](), UInt8(1), n)
 
 
 def _no_present_boolean_into(
@@ -1470,7 +1470,7 @@ def _no_present_float32_into(
     # SAFETY: dst pre-sized to start+n_rows; src has >= 4*n_rows bytes (checked);
     # memcpy is byte-exact + endian-correct on little-endian targets.
     unsafe_memcpy(
-        dest=(acc.f32s.unsafe_ptr() + start).bitcast[UInt8](),
+        dest=(acc.f32s.unsafe_ptr() + start).unsafe_bitcast[UInt8](),
         src=data.unsafe_ptr(),
         count=4 * n_rows,
     )

@@ -2,8 +2,7 @@
 
 ## Responsibility
 
-A `SecretStore` (see [secret_store](https://github.com/komira-ai/komira/blob/main/src/secret_store/__init__.mojo))
-over CyberArk Conjur's REST API. `resolve("myorg/app/db/password")` sends
+A secret store over CyberArk Conjur's REST API. `resolve[RT]("myorg/app/db/password", reactor)` sends
 
 ```text
 GET /secrets/myorg/variable/app%2Fdb%2Fpassword
@@ -11,7 +10,14 @@ Authorization: Token token="<base64 access token>"
 ```
 
 over a fresh connector, and the 200 body, which is the raw secret with no JSON
-envelope and no base64, goes into a zeroizing, redacted `SecretValue`. Any other
+envelope and no base64, goes into a zeroizing, redacted `SecretValue` (see
+[secret_store](https://github.com/komira-ai/komira/blob/main/src/secret_store/__init__.mojo)).
+The package starts no runtime: `resolve` and `access_token` are generic over
+`[RT: Runtime]` and drive the `Reactor[RT.Sink]` their caller passes in, so they
+can be called from a task of any runtime. A synchronous program passes the
+reactor of the `BlockingRuntime` it built. secret_store's `SecretStore.resolve`
+takes the caller's reactor the same way, so the store is a `SecretStore` and
+code generic over `[S: SecretStore]` takes it. Any other
 status raises with the status and a hint (404 variable missing, 403 role lacks
 `execute`, 401 token rejected), never the response body or the token. A 200 with
 an empty body raises rather than yielding an empty value.
@@ -34,7 +40,7 @@ access token holding a space, a control byte or a non-ASCII byte is refused
 rather than stamped into the `Authorization` header.
 
 The access token comes from a `ConjurAuthSource`. `LiveConjurAuthSource[C]`
-POSTs the API key (as the request body, never a header) to
+POSTs, on the caller's reactor, the API key (as the request body, never a header) to
 `/authn/{account}/{login}/authenticate` and returns the 200 body trimmed of
 surrounding ASCII whitespace; it mints a new token on every call and caches
 nothing. `StaticConjurAuthSource` returns a canned token and counts mints.
@@ -47,22 +53,25 @@ login and a token cache are not provided.
 
 | name | file | what it is |
 |---|---|---|
-| `ConjurSecretStore[C, T]` | [conjur_secret_store.mojo](https://github.com/komira-ai/komira/blob/main/src/secrets_conjur/conjur_secret_store.mojo) | the `SecretStore` conformer |
+| `ConjurSecretStore[C, T]` | [conjur_secret_store.mojo](https://github.com/komira-ai/komira/blob/main/src/secrets_conjur/conjur_secret_store.mojo) | the store; `resolve[RT]` takes the caller's reactor |
 | `parse_conjur_ref`, `ConjurSecretRef`, `read_path_for`, `build_read_request_headers` | [conjur_secret_store.mojo](https://github.com/komira-ai/komira/blob/main/src/secrets_conjur/conjur_secret_store.mojo) | the handle grammar and the read request |
-| `ConjurAuthSource` | [conjur_auth_source.mojo](https://github.com/komira-ai/komira/blob/main/src/secrets_conjur/conjur_auth_source.mojo) | the access-token seam |
+| `ConjurAuthSource` | [conjur_auth_source.mojo](https://github.com/komira-ai/komira/blob/main/src/secrets_conjur/conjur_auth_source.mojo) | the access-token seam; `access_token[RT]` takes the caller's reactor |
 | `LiveConjurAuthSource[C]`, `StaticConjurAuthSource` | [conjur_auth_source.mojo](https://github.com/komira-ai/komira/blob/main/src/secrets_conjur/conjur_auth_source.mojo) | the authn-POST source and the canned double |
 | `authn_path_for`, `build_authn_request_headers` | [conjur_auth_source.mojo](https://github.com/komira-ai/komira/blob/main/src/secrets_conjur/conjur_auth_source.mojo) | the authn request |
 
 ## Examples
 
-Resolve a variable over a scripted connector (no socket), and see the request
-shape and a refusal:
+Resolve a variable over a scripted connector (no socket), on the reactor of
+the `BlockingRuntime` the program built, and see the request shape and a
+refusal:
 
 <!-- mojo-hidden
 from std.testing import assert_equal, assert_true
 -->
 ```mojo module
 from std.testing import assert_raises
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from secrets_conjur import (
     ConjurSecretStore,
@@ -90,10 +99,13 @@ def main() raises:
     var headers = build_read_request_headers("dG9rZW4=")
     assert_equal(headers.get("Authorization").value(), 'Token token="dG9rZW4="')
 
+    # The program picks the runtime; the store drives the reactor it is given.
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var store = ConjurSecretStore[ScriptedConnector, StaticConjurAuthSource](
         answer_200, StaticConjurAuthSource("dG9rZW4="), "127.0.0.1"
     )
-    var v = store.resolve("myorg/app/db/password")
+    var v = store.resolve[BlockingRuntime[NoopSink]]("myorg/app/db/password", reactor)
     assert_equal(v.len(), 7)
     assert_equal(String(v), "SecretValue(<redacted:7B>)")
 
@@ -102,5 +114,5 @@ def main() raises:
 
     # A handle never names the host the token is sent to.
     with assert_raises(contains="names a host"):
-        _ = store.resolve("evil.example|myorg/app/db/password")
+        _ = store.resolve[BlockingRuntime[NoopSink]]("evil.example|myorg/app/db/password", reactor)
 ```

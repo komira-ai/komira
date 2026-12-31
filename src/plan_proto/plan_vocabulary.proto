@@ -111,6 +111,9 @@ enum ExprTag {
   EXPR_UDF_APPLY = 28;
   EXPR_ROUND_DIGITS = 29;
   EXPR_DATE_ADD = 30;
+  EXPR_LIST_GET = 31;
+  EXPR_ROW_SAMPLE = 32;
+  EXPR_ZONE_CONVERT = 33;
   reserved 11;  // EXPR_BETWEEN
   reserved 12;  // EXPR_SORT_KEY
 }
@@ -540,13 +543,27 @@ enum RoundDigitsOp {
 }
 
 // ----------------------------------------------------------------------
-// Temporal field extraction / truncation / calendar name unit. Sparse in
-// engine terms: extraction 0-14, truncation 16-25, calendar names 26-27
-// (wire = engine + 1) — engine 15 is a RESERVED HOLE, and the membership
-// test consults this vocabulary rather than range-checking so a unit
-// landing in it is REFUSED at encode. EXTRACT_DAYNAME and
-// EXTRACT_MONTHNAME answer a string (DuckDB's dayname / monthname); every
-// other extraction unit answers an int64.
+// The operation of a row-sample expression (EXPR_ROW_SAMPLE): the sample key
+// of an id, membership of an id's hash in a range, and the mix of two ids.
+// Derived from: src/plan_expr/expr.mojo
+// Engine prefix: RSM_
+// ----------------------------------------------------------------------
+enum RowSampleOp {
+  RSM_WIRE_UNSPECIFIED = 0;
+  RSM_KEY = 1;
+  RSM_IN_RANGE = 2;
+  RSM_MIX = 3;
+}
+
+// ----------------------------------------------------------------------
+// Temporal field extraction / truncation / calendar name / epoch-count
+// unit. Sparse in engine terms: extraction 0-14, truncation 16-25, calendar
+// names 26-27, epoch counts 28-30 (wire = engine + 1) — engine 15 is a
+// RESERVED HOLE, and the membership test consults this vocabulary rather
+// than range-checking so a unit landing in it is REFUSED at encode.
+// EXTRACT_DAYNAME and EXTRACT_MONTHNAME answer a string (DuckDB's dayname /
+// monthname) and EXTRACT_EPOCH a double; every other extraction unit
+// answers an int64.
 // Derived from: src/plan_expr/expr.mojo
 // Engine prefix: EXTRACT_
 // ----------------------------------------------------------------------
@@ -579,6 +596,9 @@ enum ExtractField {
   EXTRACT_TRUNC_MICROSECOND = 26;
   EXTRACT_DAYNAME = 27;
   EXTRACT_MONTHNAME = 28;
+  EXTRACT_EPOCH = 29;
+  EXTRACT_EPOCH_MS = 30;
+  EXTRACT_EPOCH_US = 31;
 }
 
 // ----------------------------------------------------------------------

@@ -22,7 +22,7 @@ komira, pandas, polars and pyarrow installed. The cases:
 - test_a_materialized_run_follows_its_reply_with_one_rows_line
 - test_close_then_prepare_again_works
 - test_a_library_that_raises_is_exec_fail_and_the_worker_goes_on
-- test_komira_refusals_are_named_by_step_and_code
+- test_a_run_needs_no_sql_text
 - test_komira_failures_while_running_are_exec_fail
 - test_stdout_carries_replies_only
 """
@@ -143,7 +143,7 @@ def test_the_end_of_input_ends_the_worker_with_status_zero():
 
 
 def test_an_unknown_key_is_refused_no_query_and_the_worker_goes_on():
-    for library in [l for l in LIBRARIES if l != "komira"]:
+    for library in LIBRARIES:
         worker = start(library)
         assert prepared(worker)["reply"] == "prepared"
         for key in ("tpch/q99", "nope", "h2o/q11", "tpch/Q1", ""):
@@ -170,7 +170,7 @@ def test_prepare_says_what_each_library_was_given():
             assert reply["threads"].startswith("2 (") and "thread pool" in reply["threads"], reply
             assert reply["memory_limit"] == "none (polars has no memory limit)", reply
         else:
-            assert reply["compare"] == "typed", reply
+            assert reply["compare"] == "values", reply
             assert reply["threads"] == "2" and reply["memory_limit"] == "1073741824 bytes", reply
         worker.finish()
     if "komira" in LIBRARIES:
@@ -217,12 +217,7 @@ def test_close_then_prepare_again_works():
         assert worker.request({"op": "close"}) == {"reply": "closed"}, "closing twice is not a fault"
         second = prepared(worker, dataset="h2o_join")
         assert second == first, (first, second)
-        # komira refuses j1's `x.*` beside other items (a refusal of the
-        # engine, not of the lane); its SQL is the same join without it.
-        sql = CONTEXT["queries"]["h2o/j1"]
-        if library == "komira":
-            sql = "select x.id1, v2 from x inner join small using (id1)"
-        reply, _ = worker.run("h2o/j1", sql)
+        reply, _ = worker.run("h2o/j1", CONTEXT["queries"]["h2o/j1"])
         assert reply["reply"] == "rows" and reply["row_count"] == 240, (library, reply)
         assert worker.request({"op": "close"}) == {"reply": "closed"}
         # A run after a close, before the next prepare, is a fault.
@@ -230,34 +225,27 @@ def test_close_then_prepare_again_works():
 
 
 def test_a_library_that_raises_is_exec_fail_and_the_worker_goes_on():
-    if "komira" in LIBRARIES:
-        return
-    worker = start(FIRST)
-    # Only `region` is named, so the group-by query finds no table `x`.
-    reply = worker.request(lane_harness.prepare_request({"region": "/nonexistent/region.parquet"}, 2))
-    assert reply["reply"] == "prepared", reply
-    reply, rows = worker.run("h2o/q1", "select 1", materialize=True)
-    assert reply["reply"] == "exec_fail" and reply["message"], reply
-    assert rows is None
-    reply, _ = worker.run("tpch/q99", "select 1")
-    assert reply == {"reply": "refused", "construct": "no_query"}, reply
-    assert worker.finish()[0] == 0
+    for library in LIBRARIES:
+        worker = start(library)
+        # Only `region` is named, so the group-by query finds no table `x`.
+        reply = worker.request(lane_harness.prepare_request({"region": "/nonexistent/region.parquet"}, 2))
+        assert reply["reply"] == "prepared", reply
+        reply, rows = worker.run("h2o/q1", "select 1", materialize=True)
+        assert reply["reply"] == "exec_fail" and reply["message"], (library, reply)
+        assert rows is None
+        reply, _ = worker.run("tpch/q99", "select 1")
+        assert reply == {"reply": "refused", "construct": "no_query"}, reply
+        assert worker.finish()[0] == 0
 
 
-def test_komira_refusals_are_named_by_step_and_code():
-    if "komira" not in LIBRARIES:
-        return
-    worker = start("komira")
-    assert prepared(worker, dataset="tpch")["reply"] == "prepared"
-    reply, _ = worker.run("tpch/q1", "selec nonsense")
-    assert reply["reply"] == "refused" and TOKEN.match(reply["construct"]), reply
-    assert reply["construct"].startswith("parse"), reply
-    reply, _ = worker.run("tpch/q1", "select no_such_column from region")
-    assert reply["reply"] == "refused" and TOKEN.match(reply["construct"]), reply
-    assert reply["construct"].startswith("bind"), reply
-    reply, _ = worker.run("tpch/q1", "select r_name from region")
-    assert reply["reply"] == "rows" and reply["row_count"] == 5, reply
-    assert worker.finish()[0] == 0
+def test_a_run_needs_no_sql_text():
+    for library in LIBRARIES:
+        worker = start(library)
+        assert prepared(worker)["reply"] == "prepared"
+        request = {"op": "run", "key": "h2o/q1", "suite": "h2o_groupby", "id": "q1", "materialize": False}
+        reply = worker.request(request)
+        assert reply["reply"] == "rows" and reply["row_count"] == 8, (library, reply)
+        assert worker.finish()[0] == 0
 
 
 def test_komira_failures_while_running_are_exec_fail():
@@ -279,6 +267,8 @@ def test_komira_failures_while_running_are_exec_fail():
     assert komira_outcome(memory) == ("exec_fail", "execute: out of budget")
     at_execute = komira.KomiraError("execute: read failed", status=-3, code="STORAGE_IO", step="execute")
     assert komira_outcome(at_execute) == ("exec_fail", "execute: read failed")
+    frame_refusal = komira.UnsupportedOperation("a verb the frame has not")
+    assert komira_outcome(frame_refusal) == ("refused", "unsupported_operation")
     nothing = komira.KomiraError("the stream broke")
     assert komira_outcome(nothing) == ("exec_fail", "the stream broke")
 

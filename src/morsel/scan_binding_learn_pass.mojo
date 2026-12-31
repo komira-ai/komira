@@ -8,7 +8,7 @@
 # a PLAN_SCAN whose binding is an open kind (binding-backed, no legacy source
 # type) that `resolvers` serves and whose schema has no columns, it replaces
 # the binding with the one `learn_binding` returns for the binding's own
-# params and credential name, and the leaf's output schema with the learned
+# params and credential name (on the reactor the caller passes), and the leaf's output schema with the learned
 # schema (the leaf's
 # projection and filter stay). A PLAN_LIMIT above the leaf restates its output
 # schema from its child.
@@ -21,6 +21,8 @@
 # (`scan_binding_resolve_pass`) only for a plan that needs it.
 
 from arrow.schema import SchemaBuilder
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
 from plan_expr.expr import Expr
 from plan_ir.logical_plan import (
     LogicalPlan,
@@ -67,7 +69,9 @@ def _is_served_open_leaf(
 
 
 def _learn_leaf(
-    mut plan: LogicalPlan, resolvers: ScanMorselResolvers
+    mut plan: LogicalPlan,
+    resolvers: ScanMorselResolvers,
+    mut reactor: Reactor[NoopSink],
 ) raises -> Int:
     """Learn one leaf. 1 when it was replaced, 0 when it is left alone."""
     if not _is_served_open_leaf(plan, resolvers):
@@ -77,7 +81,7 @@ def _learn_leaf(
     if cached.schema.num_columns() > 0:
         return 0
     ref r = resolvers.get(cached.kind_id)
-    var learned = r.learn_binding(cached.params, cached.credential)
+    var learned = r.learn_binding(cached.params, cached.credential, reactor)
     var schema = learned.schema.copy()
     var projection: Optional[List[String]] = None
     if sd.projection:
@@ -97,20 +101,25 @@ def _learn_leaf(
 
 
 def learn_binding_columns(
-    mut plan: LogicalPlan, resolvers: ScanMorselResolvers
+    mut plan: LogicalPlan,
+    resolvers: ScanMorselResolvers,
+    mut reactor: Reactor[NoopSink],
 ) raises -> Int:
     """Learn the columns of the open-kind scan at the end of `plan`'s root
-    chain of PLAN_LIMIT nodes (or of `plan` itself, a PLAN_SCAN). Returns the
-    number of leaves replaced, 0 or 1. See the file header.
+    chain of PLAN_LIMIT nodes (or of `plan` itself, a PLAN_SCAN), driving the
+    kind's I/O on the caller's `reactor`. Returns the number of leaves
+    replaced, 0 or 1. See the file header.
 
     Raises:
         Whatever the kind's `build_binding` raises, unchanged.
     """
     if plan.tag == PLAN_SCAN:
-        return _learn_leaf(plan, resolvers)
+        return _learn_leaf(plan, resolvers, reactor)
     if plan.tag != PLAN_LIMIT or not plan._limit:
         return 0
-    var n = learn_binding_columns(plan._limit.value()[].child[], resolvers)
+    var n = learn_binding_columns(
+        plan._limit.value()[].child[], resolvers, reactor
+    )
     if n > 0:
         var builder = SchemaBuilder()
         ref child_schema = plan._limit.value()[].child[].output_schema

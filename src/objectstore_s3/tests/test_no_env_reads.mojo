@@ -9,10 +9,10 @@ from std.testing import assert_equal, assert_true
 
 def _count(hay: String, needle: String) -> Int:
     var n = 0
-    var at = hay.find(needle)
+    var at = hay.find(needle).or_else(-1)
     while at >= 0:
         n += 1
-        at = hay.find(needle, at + needle.byte_length())
+        at = hay.find(needle, at + needle.byte_length()).or_else(-1)
     return n
 
 
@@ -31,6 +31,7 @@ comptime _FILES: List[String] = [
     "inflight.mojo",
     "presign.mojo",
     "ranges.mojo",
+    "request_headers.mojo",
     "s3_endpoint.mojo",
     "s3_fs.mojo",
     "s3_fs_jobs.mojo",

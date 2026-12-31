@@ -24,6 +24,9 @@
 
 from std.testing import assert_equal, assert_raises, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+
 from oci.oci_auth import OciAuth
 from oci.oci_digest import digest_of_bytes
 from oci.oci_fake_registry import FakeOciRegistry
@@ -44,6 +47,9 @@ from oci.oci_pull_manifest import (
     parse_pulled_manifest,
 )
 from oci.oci_ref import MEDIA_TYPE_DOCKER_MANIFEST, MEDIA_TYPE_OCI_MANIFEST
+
+# The runtime the test passes to every registry call: the program's own.
+comptime _RT = BlockingRuntime[NoopSink]
 
 comptime _HOST: String = "registry.example.com"
 comptime _REPO: String = "team/app"
@@ -110,7 +116,7 @@ def _refused(bytes: List[UInt8], needle: String) raises:
     except e:
         said = String(e)
     assert_true(
-        said.find(needle) >= 0,
+        said.find(needle).or_else(-1) >= 0,
         String("must be refused naming '") + needle + String("', got: '") + said + String("'"),
     )
 
@@ -305,6 +311,7 @@ def _image(mut reg: FakeOciRegistry, config: List[UInt8], declared: List[UInt8])
 
 
 def test_a_fetched_config_is_checked_against_its_descriptor() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var good = _bytes(String('{"os":"linux","architecture":"amd64"}'))
     var swapped = _bytes(String('{"os":"linux","architecture":"AMD64"}'))
     var short = _bytes(String("{}"))
@@ -316,33 +323,34 @@ def test_a_fetched_config_is_checked_against_its_descriptor() raises:
     var other = _image(reg, arm, arm)
     var puller = OciPuller[FakeOciRegistry](reg^, String(_HOST), String(_REPO), OciAuth.none())
     var kind = _kind()
-    var m = puller.fetch_manifest(ok, kind)
-    assert_true(puller.fetch_config(m, kind) == good, "the config's bytes")
+    var m = puller.fetch_manifest[_RT](ok, kind, rt.reactor())
+    assert_true(puller.fetch_config[_RT](m, kind, rt.reactor()) == good, "the config's bytes")
     with assert_raises(contains="was served as bytes that hash to " + digest_of_bytes(Span(swapped))):
-        _ = puller.fetch_config(puller.fetch_manifest(bad_digest, kind), kind)
+        _ = puller.fetch_config[_RT](puller.fetch_manifest[_RT](bad_digest, kind, rt.reactor()), kind, rt.reactor())
     with assert_raises(contains="is 2 bytes; its descriptor declares 14"):
-        _ = puller.fetch_config(puller.fetch_manifest(bad_size, kind), kind)
+        _ = puller.fetch_config[_RT](puller.fetch_manifest[_RT](bad_size, kind, rt.reactor()), kind, rt.reactor())
     with assert_raises(contains="the config is for linux/arm64"):
-        _ = puller.fetch_config(puller.fetch_manifest(other, kind), kind)
+        _ = puller.fetch_config[_RT](puller.fetch_manifest[_RT](other, kind, rt.reactor()), kind, rt.reactor())
     print("  test_a_fetched_config_is_checked_against_its_descriptor: PASS")
 
 
 def test_a_manifest_the_registry_will_not_give_is_refused() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var reg = FakeOciRegistry(_HOST)
     var huge = List[UInt8](length=PULL_MAX_MANIFEST_BYTES + 1, fill=UInt8(32))
     var big = reg.seed_manifest(_REPO, MEDIA_TYPE_OCI_MANIFEST, huge)
     var garbage = reg.seed_manifest(_REPO, MEDIA_TYPE_OCI_MANIFEST, _bytes(String("not json")))
     var puller = OciPuller[FakeOciRegistry](reg^, String(_HOST), String(_REPO), OciAuth.none())
     with assert_raises(contains="answered 404"):
-        _ = puller.fetch_manifest(_hex(3), _kind())
+        _ = puller.fetch_manifest[_RT](_hex(3), _kind(), rt.reactor())
     with assert_raises(contains="is above the limit of 4194304 bytes"):
-        _ = puller.fetch_manifest(big, _kind())
+        _ = puller.fetch_manifest[_RT](big, _kind(), rt.reactor())
     var selecting = OciPullKind(OciPlatform(String("linux"), String("amd64")), True)
     with assert_raises(contains="is not JSON"):
-        _ = puller.fetch_manifest(garbage, selecting)
+        _ = puller.fetch_manifest[_RT](garbage, selecting, rt.reactor())
     var calls = puller.transport().call_count()
     with assert_raises(contains="malformed digest"):
-        _ = puller.fetch_manifest(String("sha256:ABC"), _kind())
+        _ = puller.fetch_manifest[_RT](String("sha256:ABC"), _kind(), rt.reactor())
     assert_equal(puller.transport().call_count(), calls, "a malformed pin sends nothing")
     with assert_raises(contains="a pull names a registry and a repository"):
         _ = OciPuller[FakeOciRegistry](FakeOciRegistry(_HOST), String(""), String(_REPO), OciAuth.none())

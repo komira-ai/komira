@@ -1,19 +1,19 @@
 # How do I write a table to Parquet?
 
-Run `COPY (query) TO 'file.parquet' (FORMAT parquet)` through `s.sql`: it writes the query's rows to one Parquet file and answers how many it wrote.
+Build the frame you want to write and call `sinkParquet("file.parquet")` on it: it writes the frame's rows to one Parquet file and resolves with the number of rows written.
 
 The whole program is [example.ts](example.ts), and what it prints is [expected_output.txt](expected_output.txt): every change to komira runs the program and compares its output with that file byte for byte.
 
 ## Notes
 
 - It needs Node.js 22.18 or later, which runs a `.ts` file as it is written (`node example.ts`), and the package `@komira-ai/komira` with its peer `apache-arrow`.
-- The CSV file is read in the query, with `read_csv('orders.csv')`, where the Python example registers it with `register_csv`: the package's `registerCsv` checks its arguments and then rejects with `UnsupportedOperation` today.
-- `COPY` writes the rows of any query, so it also writes a whole table. Put an `ORDER BY` in the query when the file's row order matters. It answers one row, `Count`, the rows written, which `print` shows. The write replaces an existing file.
-- `s.registerParquet(name, path)` names a Parquet file as a table, as the Python example's `register_parquet` does; `read_parquet('<file>')` in the query reads one without a name.
-- `COMPRESSION zstd` in the options picks the codec the file is written with, as in DuckDB.
-- One file per `COPY`. Add `PARTITION_BY (<columns>)` to write a directory of files partitioned by those columns, as DuckDB does.
-- `toArrow()` gives an `apache-arrow` `Table`. An integer column is a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`. `sum` of an integer column is a `DECIMAL(38, 0)`, which `String` writes as its digits.
-- Rows come back in no promised order unless the query sorts them, so every query that returns more than one row ends in `ORDER BY`.
+- `scanCsv("orders.csv")` reads the CSV file as a frame, where the Python example reads it with `read_csv`. Nothing is read until `sinkParquet` or `collect()` runs the frame.
+- `sinkParquet` writes the rows of any frame, so it also writes a whole table. Sort the frame when the file's row order matters: a sorted frame is written in its order. It resolves with a number, the rows written, which the example prints under the heading `Count`. The write replaces an existing file.
+- `scanParquet(path)` reads a Parquet file back as a frame, with the column names and types the file was written with.
+- `compression` in the options of `sinkParquet` picks the codec the file is written with (`"zstd"` when it is left out, or `"snappy"`, `"gzip"`, `"lz4"` or `"uncompressed"`).
+- One file per `sinkParquet`. To write a directory of files by a column's value, run one `sinkParquet` for each value, as the page on [writing a partitioned dataset](../97-write-dataset-partitioned-column/page.md) does.
+- `toArrow()` gives an `apache-arrow` `Table`. An integer column is a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`. `sum` of an integer column keeps that type.
+- Rows come back in no promised order unless the frame sorts them, so every frame that returns more than one row ends in `sort`.
 
 ## Related
 

@@ -1,19 +1,18 @@
 # How do I compare two datasets and show the differences?
 
-In the SQL text, `FULL JOIN` the two versions on their key and keep the rows with no partner or with different values; `EXCEPT` lists the whole rows of one version that the other does not hold.
+`join` the two versions on their key with `how: "full"` and keep the rows with no partner or with different values; a row of one version that the other does not hold is found by stacking the versions with `concat` and grouping by the whole row.
 
 The whole program is [example.ts](example.ts), and what it prints is [expected_output.txt](expected_output.txt): every change to komira runs the program and compares its output with that file byte for byte.
 
 ## Notes
 
 - It needs Node.js 22.18 or later, which runs a `.ts` file as it is written (`node example.ts`), and the package `@komira-ai/komira` with its peer `apache-arrow`.
-- The CSV files are read in the query, with `read_csv('<file>')`, where the Python example registers them with `register_csv`: the package's `registerCsv` checks its arguments and then rejects with `UnsupportedOperation` today.
-- The Python example also answers the three questions on pandas-shaped frames (`isin` and `merge`); the TypeScript package has no frame API, so the example asks them in SQL.
-- `coalesce` takes the key from whichever side has it, and `CASE` names the kind of difference. Row 2 is the same in both versions, so no query prints it.
-- `o.qty <> n.qty` is NULL, not true, when either value is NULL, so on its own it misses row 5, whose old qty is missing (the second query). The first query adds two tests that catch a NULL on one side only. `IS DISTINCT FROM` says the same in two words in DuckDB, and is refused by name today (komira-ai/komira#1218).
-- `EXCEPT` compares whole rows and returns distinct rows; `EXCEPT ALL` is refused (komira-ai/komira#1229). A row that changed is in both directions, with its old value and its new one: row 3, and row 5, whose (5, NULL) is not (5, 4).
-- Rows come back in no promised order unless the query sorts them, so every query ends in `ORDER BY`.
-- `toArrow()` gives an `apache-arrow` `Table`. An integer column of the CSV is a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`. A NULL comes back as `null`, which `print` writes as `NULL`.
+- The CSV files are read with `scanCsv('<file>')`, and each version's columns are renamed with `alias` (`old_id`, `old_qty`, `new_id`, `new_qty`), so the joined frame says which side a row came from: a full join keeps both keys when `coalesce` is not set.
+- `coalesce("old_id", "new_id")` takes the key from whichever side has it, and `when` names the kind of difference. Row 2 is the same in both versions, so no frame prints it.
+- `old_qty.neq(new_qty)` is null, not true, when either value is null, so on its own it misses row 5, whose old qty is missing (the second frame). The first frame adds two tests that catch a null on one side only.
+- A null key matches nothing in a join, so a join cannot compare whole rows that hold a null. The last two frames stack the two versions with a flag for the side, group by `id` and `qty` (a `groupBy` puts two nulls in one group), and keep the groups whose smallest flag is that of the first version. A row that changed is in both directions, with its old value and its new one: row 3, and row 5, whose (5, null) is not (5, 4).
+- Rows come back in no promised order unless the frame sorts them, so every frame ends in `sort`.
+- `toArrow()` gives an `apache-arrow` `Table`. An integer column of the CSV is a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`. A null comes back as `null`, which `print` writes as `NULL`.
 
 ## Related
 

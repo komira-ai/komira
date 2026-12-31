@@ -66,10 +66,8 @@ member crypto
 member arrow
 member dynamic_filter
 member metrics
-member secret_store
 member arrow_ipc
 member plan_expr
-member secret_env
 member column_kernels
 member log
 member plan_stats
@@ -77,6 +75,8 @@ member scan_source
 member plan_ir
 member join_assembly
 member async_rt
+member secret_store
+member secret_env
 member fs
 member http_core
 member net

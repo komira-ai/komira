@@ -8,14 +8,18 @@
 # `upgraded` method, after the round sent the 101. From then on the server
 # neither reads nor writes it.
 #
-# The first case runs the server's real loop on a loopback TCP port the
-# kernel picks, and steps it one poll at a time; the others drive the round
-# against the server end of an AF_UNIX socketpair in this process (no
-# network, no clock): a byte the peer writes is readable when the write
-# returns. No case waits on a clock: every read finds its bytes queued, or
-# is asked to wait 0 ms. The reset and closed-client cases rely on Linux's
-# AF_UNIX semantics: a peer that closes with bytes of ours unread resets the
-# connection (ECONNRESET on read), and a send to it fails (EPIPE).
+# The first case and the reset case run the server's real loop on a
+# loopback TCP port the kernel picks, and step it one poll at a time; the
+# others drive the round against the server end of an AF_UNIX socketpair in
+# this process (no network, no clock): a byte the peer writes is readable
+# when the write returns. On loopback TCP it need not be: macOS delivers it
+# after the send returns, so a read of the loopback client or of the
+# upgraded connection waits, without a limit, for its bytes to arrive. No
+# case asserts on a clock: every other read finds its bytes queued or is
+# asked to wait 0 ms. The reset is made by closing the loopback client with
+# SO_LINGER {1, 0}, a reset on Linux and macOS alike (an AF_UNIX peer that
+# closes with bytes unread is a reset on Linux only). The closed-client case
+# relies on a send to a closed AF_UNIX peer failing (EPIPE).
 #
 # The behaviour each test holds:
 #   * on loopback, after the upgrade the handler reads the client's first
@@ -38,6 +42,8 @@
 #     raises.
 # =============================================================================
 
+from std.ffi import external_call
+from std.sys.info import CompilationTarget
 from std.testing import (
     TestSuite,
     assert_equal,
@@ -50,7 +56,7 @@ from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.completion_queue import RegistrationHandle
 from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
 from async_rt.reactor.socket_io import try_io_read, try_io_write
-from async_rt.reactor.socket_setup import set_nonblocking
+from async_rt.reactor.socket_setup import set_nonblocking, wait_readable
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
 from async_rt.runtime.tcp_stream import TcpStream
@@ -245,9 +251,10 @@ def _read_all(fd: Int32) raises -> _Got:
 
 def _read_until(fd: Int32, want: Int) raises -> List[UInt8]:
     """Read `fd` until it has given `want` bytes or ended; at most 100
-    tries, each taking what is queued."""
+    tries, each waiting for bytes to arrive and taking what is queued."""
     var out = List[UInt8]()
     for _ in range(100):
+        _ = wait_readable(fd, Int32(-1), -1)
         var got = _read_all(fd)
         for i in range(len(got.data)):
             out.append(got.data[i])
@@ -416,7 +423,7 @@ def test_after_an_upgrade_on_loopback_the_handler_reads_the_clients_first_frame(
         _step(server, handler)  # the server must leave the frame alone
     var conn = handler.conn.take()
     var buf = List[UInt8](length=64, fill=UInt8(0))
-    var n = conn.read(Span(buf), 1000)
+    var n = conn.read(Span(buf), -1)  # waits for the frame, however long
     assert_equal(n, len(frame))
     for i in range(n):
         assert_equal(buf[i], frame[i])
@@ -560,7 +567,7 @@ def test_a_101_before_the_body_is_read_is_answered_500_and_closes() raises:
     assert_equal(handler.upgraded_calls, 0)
     var answer = _text(_read_all(rig.peer).data)
     _assert_500(answer)
-    assert_true(answer.find("connection: close\r\n") >= 0, answer)
+    assert_true(answer.find("connection: close\r\n").or_else(-1) >= 0, answer)
     _ = rig^  # the client end lives to here
 
 
@@ -680,17 +687,49 @@ def test_read_returns_0_when_the_client_ends_its_side() raises:
     _ = rig^  # the client end lives to here
 
 
+def _set_linger_zero(fd: Int32) raises:
+    """SO_LINGER {on, 0 seconds}: closing `fd` then resets the connection."""
+    comptime assert (
+        CompilationTarget.is_linux() or CompilationTarget.is_macos()
+    ), "SOL_SOCKET and SO_LINGER are known for Linux and macOS only"
+    var level = Int32(1)
+    var opt = Int32(13)
+    comptime if CompilationTarget.is_macos():
+        level = Int32(0xFFFF)
+        opt = Int32(0x80)
+    var linger = Array[Int32, 2](fill=Int32(0))
+    linger[0] = Int32(1)
+    # SAFETY: `linger` is a stack local read synchronously by setsockopt(2);
+    # nothing retains the pointer.
+    var rc = external_call["setsockopt", Int32](
+        fd, level, opt, linger.unsafe_ptr().unsafe_bitcast[UInt8](), UInt32(8)
+    )
+    if rc < 0:
+        raise Error("setsockopt(SO_LINGER) failed")
+
+
 def test_read_raises_when_the_connection_is_reset() raises:
-    """The client closes with the 101 unread: the server's read fails with a
-    reset, and `read` raises."""
+    """The client on loopback TCP closes with SO_LINGER {1, 0} and the 101
+    unread: the kernel resets the connection, the server's read fails, and
+    `read` raises."""
+    var server = HttpServer(
+        config=HttpServerConfig.default_ephemeral(), router=Router()
+    )
+    var tcp = _connect_tcp(server.local_port())
     var handler = _Upgrader()
-    var rig = _upgraded_rig(handler, List[UInt8]())
+    _send(tcp.fd(), _OFFER)
+    for _ in range(100):
+        _step(server, handler)
+        if handler.conn:
+            break
+    assert_equal(handler.upgraded_calls, 1)
     var conn = handler.conn.take()
-    rig.close_peer()
+    _set_linger_zero(tcp.fd())
+    _ = tcp^  # the drop closes the descriptor, which resets
     var buf = List[UInt8](length=8, fill=UInt8(0))
     with assert_raises(contains="the read failed"):
-        _ = conn.read(Span(buf), 0)
-    _ = rig^  # the client end lives to here
+        _ = conn.read(Span(buf), -1)  # waits for the reset, however long
+    _ = server^
 
 
 def test_write_sends_nothing_for_an_empty_buffer_and_0_when_full() raises:

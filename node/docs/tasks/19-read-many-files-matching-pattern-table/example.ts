@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, concat, files, len, scanCsv, scanParquet, type Result } from "@komira-ai/komira";
 
 // Prints a result: a line of its column names, then a line per row, the
 // values separated by a tab.
@@ -13,53 +13,36 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+// Prints the number of rows a sink wrote under the column name Count.
+async function written(rows: Promise<number>): Promise<void> {
+  console.log("Count");
+  console.log(String(await rows));
+}
 
-// One Parquet file per month, all with the same columns, made by COPY over a
-// query of literal rows, and a Parquet file that does not match the pattern.
-await print(await s.sql(
-  "COPY (SELECT 1 AS id, 'a' AS name, 25 AS amt UNION ALL SELECT 2, 'b', 35)" +
-    " TO 'sales_jan.parquet' (FORMAT parquet)",
-));
-await print(await s.sql(
-  "COPY (SELECT 3 AS id, 'c' AS name, 15 AS amt UNION ALL SELECT 4, 'd', 10)" +
-    " TO 'sales_feb.parquet' (FORMAT parquet)",
-));
-await print(await s.sql(
-  "COPY (SELECT 5 AS id, 'e' AS name, 5 AS amt UNION ALL SELECT 6, 'f', 45)" +
-    " TO 'sales_mar.parquet' (FORMAT parquet)",
-));
-await print(await s.sql(
-  "COPY (SELECT 9 AS id, 'skip' AS name, 90 AS amt) TO 'notes.parquet' (FORMAT parquet)",
-));
-
-// The same rows in CSV files.
+// The same rows in CSV files, one per month, all with the same columns, and
+// a file that does not match the pattern.
 writeFileSync("sales_jan.csv", "id,name,amt\n1,a,25\n2,b,35\n");
 writeFileSync("sales_feb.csv", "id,name,amt\n3,c,15\n4,d,10\n");
 writeFileSync("sales_mar.csv", "id,name,amt\n5,e,5\n6,f,45\n");
+writeFileSync("notes.csv", "id,name,amt\n9,skip,90\n");
+
+// Each CSV file is written as a Parquet file of the same name.
+await written(scanCsv("sales_jan.csv").sinkParquet("sales_jan.parquet"));
+await written(scanCsv("sales_feb.csv").sinkParquet("sales_feb.parquet"));
+await written(scanCsv("sales_mar.csv").sinkParquet("sales_mar.parquet"));
+await written(scanCsv("notes.csv").sinkParquet("notes.parquet"));
 
 // Parquet: the pattern goes in the path, and every file it matches reads as
-// one table. notes.parquet does not match.
-await print(await s.sql(
-  "SELECT id, name, amt FROM read_parquet('./sales_*.parquet') ORDER BY id",
-));
+// one frame. notes.parquet does not match.
+const sales = scanParquet("./sales_*.parquet");
+await print(await sales.select("id", "name", "amt").sort("id").collect());
 
-// The files read as one table, so an aggregate runs over all of them.
-await print(await s.sql(
-  "SELECT count(*) AS n, sum(amt) AS total FROM read_parquet('./sales_*.parquet')",
-));
+// The files read as one frame, so an aggregate runs over all of them.
+await print(await sales.select(len().alias("n"), col("amt").sum().alias("total")).collect());
 
-// A pattern registers as one table too.
-await s.registerParquet("sales", "./sales_*.parquet");
-await print(await s.sql("SELECT count(*) AS n FROM sales"));
+// A files source with the pattern reads the same files.
+await print(await scanParquet(files("./sales_*.parquet")).select(len().alias("n")).collect());
 
-// CSV: name each file and stack them with UNION ALL.
-await print(await s.sql(
-  "SELECT id, name, amt FROM (" +
-    "SELECT id, name, amt FROM read_csv('sales_jan.csv')" +
-    " UNION ALL SELECT id, name, amt FROM read_csv('sales_feb.csv')" +
-    " UNION ALL SELECT id, name, amt FROM read_csv('sales_mar.csv')" +
-    ") AS months ORDER BY id",
-));
-
-s.close();
+// CSV: name each file and stack the frames with concat.
+const months = concat([scanCsv("sales_jan.csv"), scanCsv("sales_feb.csv"), scanCsv("sales_mar.csv")]);
+await print(await months.select("id", "name", "amt").sort("id").collect());

@@ -11,11 +11,11 @@
 # These are public API across packages (no underscore prefixes).
 # =============================================================================
 
-from std.memory import UnsafePointer, alloc, unsafe_memcpy, unsafe_memset
+from std.memory import Pointer, unsafe_memcpy, unsafe_memset
 from std.sys import size_of, simd_width_of, num_physical_cores
 from std.sys.intrinsics import prefetch, PrefetchOptions
 from std.ffi import external_call
-from std.io import FileDescriptor
+from std.sys import stderr
 
 # -----------------------------------------------------------------------------
 # _STDERR — DIAGNOSTICS DO NOT GO ON THE DATA CHANNEL.
@@ -36,7 +36,7 @@ from std.io import FileDescriptor
 # Not a logging package's stderr sink: that would add a package dependency for
 # a two-call diagnostic, and `print(file=...)` needs no FFI declaration of its
 # own.
-comptime _STDERR: FileDescriptor = FileDescriptor(2)
+comptime _STDERR = stderr
 
 # The variable-width gather's per-string copy goes through `fast_copy_bytes`,
 # NOT stdlib `memcpy`. Reason, from the object code: stdlib `memcpy`
@@ -1184,6 +1184,26 @@ def project_batch_by_names_arm(
     return builder.build(schema^)
 
 
+def _empty_offsets(at: ArrowType) -> Optional[OwnedAlignedBuffer]:
+    """The offsets buffer of a column of no rows of type `at`: the single 0
+    offset of a STRING or BINARY column (Int32) and of a LARGE_STRING or
+    LARGE_BINARY column (Int64), which every reader of the column needs; None
+    for any other type."""
+    if at == ArrowType.STRING or at == ArrowType.BINARY:
+        comptime int32_size = size_of[Int32]()
+        var offsets_buf = OwnedAlignedBuffer(int32_size)
+        offsets_buf.set_typed[Int32](0, Int32(0))
+        offsets_buf.set_length(Int64(int32_size))
+        return Optional(offsets_buf^)
+    if at == ArrowType.LARGE_STRING or at == ArrowType.LARGE_BINARY:
+        comptime int64_size = size_of[Int64]()
+        var offsets_buf = OwnedAlignedBuffer(int64_size)
+        offsets_buf.set_typed[Int64](0, Int64(0))
+        offsets_buf.set_length(Int64(int64_size))
+        return Optional(offsets_buf^)
+    return None
+
+
 def empty_batch_like(batch: RecordBatch) raises -> RecordBatch:
     """Create an empty RecordBatch with the same schema as the input."""
     var builder = RecordBatchBuilder()
@@ -1196,21 +1216,10 @@ def empty_batch_like(batch: RecordBatch) raises -> RecordBatch:
         data_buf.set_length(0)
 
 
-        var offsets = Optional[OwnedAlignedBuffer](None)
-        if at == ArrowType.STRING or at == ArrowType.BINARY:
-            # Empty string / binary column needs a valid offsets buffer
-            # with a single 0 entry. STRING and BINARY share layout.
-            comptime int32_size = size_of[Int32]()
-            var offsets_buf = OwnedAlignedBuffer(int32_size)
-            offsets_buf.set_typed[Int32](0, Int32(0))
-            offsets_buf.set_length(Int64(int32_size))
-
-            offsets = offsets_buf^
-
         var col2 = Column[HeapRegion](
             arrow_type=at,
             data=data_buf^,
-            offsets=offsets^,
+            offsets=_empty_offsets(at),
             validity=Optional[Bitmap[HeapRegion]](None),
             length=0,
             null_count=0,
@@ -1231,7 +1240,8 @@ def empty_batch_like_schema(schema: Schema) raises -> RecordBatch:
     """Create an empty RecordBatch from a schema (0 rows).
 
     Creates properly typed 0-length columns for each field in the schema.
-    String / binary columns get a valid single-element offsets buffer.
+    String / binary columns, large or not, get a valid single-element offsets
+    buffer (`_empty_offsets`).
     """
     var builder = RecordBatchBuilder()
     var sb = SchemaBuilder()
@@ -1244,19 +1254,10 @@ def empty_batch_like_schema(schema: Schema) raises -> RecordBatch:
         data_buf.set_length(0)
 
 
-        var offsets = Optional[OwnedAlignedBuffer](None)
-        if at == ArrowType.STRING or at == ArrowType.BINARY:
-            comptime int32_size = size_of[Int32]()
-            var offsets_buf = OwnedAlignedBuffer(int32_size)
-            offsets_buf.set_typed[Int32](0, Int32(0))
-            offsets_buf.set_length(Int64(int32_size))
-
-            offsets = offsets_buf^
-
         var col2 = Column[HeapRegion](
             arrow_type=at,
             data=data_buf^,
-            offsets=offsets^,
+            offsets=_empty_offsets(at),
             validity=Optional[Bitmap[HeapRegion]](None),
             length=0,
             null_count=0,
@@ -1448,7 +1449,7 @@ struct _GatherStrLenWork[o_off: ImmOrigin](SharedChunkWork):
 
     # SAFETY: raw source-offsets pointer with a CONCRETE origin pinned to the
     # caller's borrowed column. Read-only; never escapes this module.
-    var src_off_ptr: UnsafePointer[Scalar[DType.int32], Self.o_off]
+    var src_off_ptr: Pointer[Scalar[DType.int32], Self.o_off]
     var col_offset: Int
     # Offset into the caller's index list at which THIS gather's output row 0
     # lives. The chunked join terminal passes the ORIGINAL list plus this base
@@ -1472,12 +1473,12 @@ struct _GatherStrLenWork[o_off: ImmOrigin](SharedChunkWork):
     ) raises:
         # SAFETY: the driver is instantiated with In=List[Int] (the caller's
         # borrowed `indices`) and P=_GatherLenBuf at the dispatch site below.
-        var ip = UnsafePointer(to=input).bitcast[List[Int]]()
-        var bp = UnsafePointer(to=payload).bitcast[_GatherLenBuf]()
+        var ip = Pointer(to=input).unsafe_bitcast[List[Int]]()
+        var bp = Pointer(to=payload).unsafe_bitcast[_GatherLenBuf]()
         # INDEX SPACE: the index list ALONE is windowed. `lp[][i]` and
         # `chunk_total[chunk_id]` below stay 0-based (see `index_base`).
         var idx_ptr = ip[].unsafe_ptr() + self.index_base
-        var lp = UnsafePointer(to=bp[].lengths.value())
+        var lp = Pointer(to=bp[].lengths.value())
         var lo = self.chunk_lo[chunk_id]
         var hi = self.chunk_lo[chunk_id + 1]
         var acc = 0
@@ -1529,8 +1530,8 @@ struct _GatherStrScatterWork[
 
     # SAFETY: raw source pointers with CONCRETE origins pinned to the caller's
     # borrowed column; read-only, never escape this module.
-    var src_off_ptr: UnsafePointer[Scalar[DType.int32], Self.o_off]
-    var src_data_ptr: UnsafePointer[Scalar[DType.uint8], Self.o_data]
+    var src_off_ptr: Pointer[Scalar[DType.int32], Self.o_off]
+    var src_data_ptr: Pointer[Scalar[DType.uint8], Self.o_data]
     # Safe tight-origin reference to the driver's wave-1 length list.
     var lengths: Pointer[List[Int32], Self.l_o]
     var col_offset: Int
@@ -1549,14 +1550,14 @@ struct _GatherStrScatterWork[
     ) raises:
         # SAFETY: In=List[Int] (borrowed `indices`), P=_GatherStrOut — both
         # fixed at the dispatch site below.
-        var ip = UnsafePointer(to=input).bitcast[List[Int]]()
-        var bp = UnsafePointer(to=payload).bitcast[_GatherStrOut]()
+        var ip = Pointer(to=input).unsafe_bitcast[List[Int]]()
+        var bp = Pointer(to=payload).unsafe_bitcast[_GatherStrOut]()
         # INDEX SPACE: the index list ALONE is windowed (see `index_base`).
         var idx_ptr = ip[].unsafe_ptr() + self.index_base
         # Bind the mutable views to named locals so the origin-tied raw ptrs
         # stay live for the whole chunk body.
         var off_view = bp[].offsets.value().view_mut()
-        var dst_off_ptr = off_view._unsafe_ptr().bitcast[
+        var dst_off_ptr = off_view._unsafe_ptr().unsafe_bitcast[
             Scalar[Self.out_off_dt]
         ]()
         var data_view = bp[].data.value().view_mut()
@@ -1624,7 +1625,7 @@ struct _GatherFixedWork[o_src: ImmOrigin](SharedChunkWork):
 
     # SAFETY: raw source byte pointer with a CONCRETE origin pinned to the
     # caller's borrowed column. Read-only; never escapes this module.
-    var src_ptr: UnsafePointer[UInt8, Self.o_src]
+    var src_ptr: Pointer[UInt8, Self.o_src]
     var col_offset: Int
     # See `_GatherStrLenWork.index_base`.
     # Applies ONLY to the index-list read; the destination slot `i * elem_size`
@@ -1641,8 +1642,8 @@ struct _GatherFixedWork[o_src: ImmOrigin](SharedChunkWork):
     ) raises:
         # SAFETY: In=List[Int] (borrowed `indices`), P=OwnedAlignedBuffer —
         # both fixed at the dispatch site below.
-        var ip = UnsafePointer(to=input).bitcast[List[Int]]()
-        var bp = UnsafePointer(to=payload).bitcast[OwnedAlignedBuffer]()
+        var ip = Pointer(to=input).unsafe_bitcast[List[Int]]()
+        var bp = Pointer(to=payload).unsafe_bitcast[OwnedAlignedBuffer]()
         # INDEX SPACE: the index list ALONE is windowed (see `index_base`).
         var idx_ptr = ip[].unsafe_ptr() + self.index_base
         var dst_view = bp[].view_mut()
@@ -1652,16 +1653,16 @@ struct _GatherFixedWork[o_src: ImmOrigin](SharedChunkWork):
         var elem_size = self.elem_size
         var col_offset = self.col_offset
         if elem_size == 8:
-            var src8 = self.src_ptr.bitcast[Scalar[DType.int64]]()
-            var dst8 = dst_ptr.bitcast[Scalar[DType.int64]]()
+            var src8 = self.src_ptr.unsafe_bitcast[Scalar[DType.int64]]()
+            var dst8 = dst_ptr.unsafe_bitcast[Scalar[DType.int64]]()
             for i in range(lo, hi):
                 var ix = (idx_ptr + i)[]
                 if self.allow_null_sentinel and ix == -1:
                     continue  # leave pre-zeroed slot.
                 (dst8 + i)[] = (src8 + col_offset + ix)[]
         elif elem_size == 4:
-            var src4 = self.src_ptr.bitcast[Scalar[DType.int32]]()
-            var dst4 = dst_ptr.bitcast[Scalar[DType.int32]]()
+            var src4 = self.src_ptr.unsafe_bitcast[Scalar[DType.int32]]()
+            var dst4 = dst_ptr.unsafe_bitcast[Scalar[DType.int32]]()
             for i in range(lo, hi):
                 var ix = (idx_ptr + i)[]
                 if self.allow_null_sentinel and ix == -1:
@@ -1671,8 +1672,8 @@ struct _GatherFixedWork[o_src: ImmOrigin](SharedChunkWork):
             # Widths 2 and 1 get typed arms: in the per-row `memcpy` below a
             # SMALLINT payload would be slower than the BIGINT one it strictly
             # undercuts in useful bytes.
-            var src2 = self.src_ptr.bitcast[Scalar[DType.int16]]()
-            var dst2 = dst_ptr.bitcast[Scalar[DType.int16]]()
+            var src2 = self.src_ptr.unsafe_bitcast[Scalar[DType.int16]]()
+            var dst2 = dst_ptr.unsafe_bitcast[Scalar[DType.int16]]()
             gather_note_narrow_typed(hi - lo)
             for i in range(lo, hi):
                 var ix = (idx_ptr + i)[]
@@ -1680,8 +1681,8 @@ struct _GatherFixedWork[o_src: ImmOrigin](SharedChunkWork):
                     continue  # leave pre-zeroed slot.
                 (dst2 + i)[] = (src2 + col_offset + ix)[]
         elif elem_size == 1:
-            var src1 = self.src_ptr.bitcast[Scalar[DType.int8]]()
-            var dst1 = dst_ptr.bitcast[Scalar[DType.int8]]()
+            var src1 = self.src_ptr.unsafe_bitcast[Scalar[DType.int8]]()
+            var dst1 = dst_ptr.unsafe_bitcast[Scalar[DType.int8]]()
             gather_note_narrow_typed(hi - lo)
             for i in range(lo, hi):
                 var ix = (idx_ptr + i)[]
@@ -1726,7 +1727,7 @@ def _run_gather_len_wave[
     D: ParallelDispatch,
     disp_o: Origin[mut=True],
 ](
-    src_off_ptr: UnsafePointer[Scalar[DType.int32], o_off],
+    src_off_ptr: Pointer[Scalar[DType.int32], o_off],
     imm indices: List[Int],
     col_offset: Int,
     allow_null_sentinel: Bool,
@@ -1774,8 +1775,8 @@ def _run_gather_scatter_wave[
     disp_o: Origin[mut=True],
     out_off_dt: DType = DType.int32,
 ](
-    src_off_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    src_data_ptr: UnsafePointer[UInt8, o_data],
+    src_off_ptr: Pointer[Scalar[DType.int32], o_off],
+    src_data_ptr: Pointer[UInt8, o_data],
     ref [l_o] lengths: List[Int32],
     imm indices: List[Int],
     col_offset: Int,
@@ -1829,7 +1830,7 @@ def _run_gather_fixed_wave[
     D: ParallelDispatch,
     disp_o: Origin[mut=True],
 ](
-    src_ptr: UnsafePointer[UInt8, o_src],
+    src_ptr: Pointer[UInt8, o_src],
     imm indices: List[Int],
     col_offset: Int,
     elem_size: Int,
@@ -1944,7 +1945,7 @@ def _parallel_string_gather[
 
     # ---- Driver-thread setup: source views + chunk boundaries. ----
     var src_offsets_view = col_ref._offsets.value().view_ro()
-    var src_off_ptr = src_offsets_view._unsafe_ptr().bitcast[
+    var src_off_ptr = src_offsets_view._unsafe_ptr().unsafe_bitcast[
         Scalar[DType.int32]
     ]()
     var src_data_view = col_ref._data.view_ro()
@@ -2381,24 +2382,24 @@ def gather_batch_dispatch[
             var src_code_view = col_ref._data.view_ro()
             var new_code_buf: OwnedAlignedBuffer
             if code_w == 8:
-                var src_c64 = src_code_view._unsafe_ptr().bitcast[
+                var src_c64 = src_code_view._unsafe_ptr().unsafe_bitcast[
                     Scalar[DType.int64]
                 ]()
                 var code_bytes = count * 8
                 new_code_buf = OwnedAlignedBuffer(max(code_bytes, 1))
                 var dst_v = new_code_buf.view_mut()
-                var dst_c64 = dst_v._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+                var dst_c64 = dst_v._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
                 for i in range(count):
                     (dst_c64 + i)[] = (src_c64 + dict_off + (idx_ptr + i)[])[]
                 new_code_buf.set_length(Int64(code_bytes))
             else:
-                var src_c32 = src_code_view._unsafe_ptr().bitcast[
+                var src_c32 = src_code_view._unsafe_ptr().unsafe_bitcast[
                     Scalar[DType.int32]
                 ]()
                 var code_bytes = count * int32_size
                 new_code_buf = OwnedAlignedBuffer(max(code_bytes, 1))
                 var dst_v = new_code_buf.view_mut()
-                var dst_c32 = dst_v._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+                var dst_c32 = dst_v._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
                 for i in range(count):
                     if i + _DICT_PF < count:
                         prefetch[
@@ -2410,7 +2411,7 @@ def gather_batch_dispatch[
                                 src_c32
                                 + dict_off
                                 + (idx_ptr + i + _DICT_PF)[]
-                            ).bitcast[Scalar[DType.int64]]()
+                            ).unsafe_bitcast[Scalar[DType.int64]]()
                         )
                     (dst_c32 + i)[] = (src_c32 + dict_off + (idx_ptr + i)[])[]
                 new_code_buf.set_length(Int64(code_bytes))
@@ -2688,7 +2689,7 @@ def gather_batch_dispatch[
             #
             # The 8B/4B direct-store hot paths use raw typed pointers
             # because `prefetch[](...)` requires a typed
-            # `UnsafePointer[Scalar[DType.int64]]` argument — there is no
+            # `Pointer[Scalar[DType.int64]]` argument — there is no
             # view-based prefetch primitive. Using views would either drop
             # the prefetch or introduce per-iter `view_mut/view_ro` calls.
             var elem_size = element_size(at)
@@ -2716,28 +2717,28 @@ def gather_batch_dispatch[
                 # MmapAlignedBuffer refs alive across the gather loop.
                 # @always_inline preserves codegen.
                 var dst8_view = data_buf.view_mut()
-                var dst8 = dst8_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+                var dst8 = dst8_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
                 var src8_view = col_ref._data.view_ro()
-                var src8 = src8_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+                var src8 = src8_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
                 var off = col_ref._offset
                 for i in range(count):
                     if i + _GATHER_PF < count:
                         prefetch[params = PrefetchOptions().for_read().high_locality()](
-                            (src8 + off + (idx_ptr + i + _GATHER_PF)[]).bitcast[Scalar[DType.int64]]()
+                            (src8 + off + (idx_ptr + i + _GATHER_PF)[]).unsafe_bitcast[Scalar[DType.int64]]()
                         )
                     (dst8 + i)[] = (src8 + off + (idx_ptr + i)[])[]
             elif elem_size == 4:
                 # PERF-CRITICAL: hot path INT32/UINT32/FLOAT32 — direct
                 # 4-byte stores with prefetch. Origin-tied chain.
                 var dst4_view = data_buf.view_mut()
-                var dst4 = dst4_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+                var dst4 = dst4_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
                 var src4_view = col_ref._data.view_ro()
-                var src4 = src4_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+                var src4 = src4_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
                 var off = col_ref._offset
                 for i in range(count):
                     if i + _GATHER_PF < count:
                         prefetch[params = PrefetchOptions().for_read().high_locality()](
-                            (src4 + off + (idx_ptr + i + _GATHER_PF)[]).bitcast[Scalar[DType.int64]]()
+                            (src4 + off + (idx_ptr + i + _GATHER_PF)[]).unsafe_bitcast[Scalar[DType.int64]]()
                         )
                     (dst4 + i)[] = (src4 + off + (idx_ptr + i)[])[]
             elif elem_size == 2:
@@ -2745,28 +2746,28 @@ def gather_batch_dispatch[
                 # below a SMALLINT payload would be slower than the BIGINT
                 # one it strictly undercuts in useful bytes.
                 var dst2_view = data_buf.view_mut()
-                var dst2 = dst2_view._unsafe_ptr().bitcast[Scalar[DType.int16]]()
+                var dst2 = dst2_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int16]]()
                 var src2_view = col_ref._data.view_ro()
-                var src2 = src2_view._unsafe_ptr().bitcast[Scalar[DType.int16]]()
+                var src2 = src2_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int16]]()
                 var off2 = col_ref._offset
                 gather_note_narrow_typed(count)
                 for i in range(count):
                     if i + _GATHER_PF < count:
                         prefetch[params = PrefetchOptions().for_read().high_locality()](
-                            (src2 + off2 + (idx_ptr + i + _GATHER_PF)[]).bitcast[Scalar[DType.int64]]()
+                            (src2 + off2 + (idx_ptr + i + _GATHER_PF)[]).unsafe_bitcast[Scalar[DType.int64]]()
                         )
                     (dst2 + i)[] = (src2 + off2 + (idx_ptr + i)[])[]
             elif elem_size == 1:
                 var dst1_view = data_buf.view_mut()
-                var dst1 = dst1_view._unsafe_ptr().bitcast[Scalar[DType.int8]]()
+                var dst1 = dst1_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int8]]()
                 var src1_view = col_ref._data.view_ro()
-                var src1 = src1_view._unsafe_ptr().bitcast[Scalar[DType.int8]]()
+                var src1 = src1_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int8]]()
                 var off1 = col_ref._offset
                 gather_note_narrow_typed(count)
                 for i in range(count):
                     if i + _GATHER_PF < count:
                         prefetch[params = PrefetchOptions().for_read().high_locality()](
-                            (src1 + off1 + (idx_ptr + i + _GATHER_PF)[]).bitcast[Scalar[DType.int64]]()
+                            (src1 + off1 + (idx_ptr + i + _GATHER_PF)[]).unsafe_bitcast[Scalar[DType.int64]]()
                         )
                     (dst1 + i)[] = (src1 + off1 + (idx_ptr + i)[])[]
             else:
@@ -2826,14 +2827,14 @@ def gather_batch_by_sort_indices(batch: RecordBatch, sort_idx: PrimitiveArray[DT
     # Origin-tied chain; `sort_view` ByteView local pins sort_idx alive across the index
     # extraction loop.
     var sort_view = sort_idx.view_ro()
-    var sort_ptr = sort_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var sort_ptr = sort_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
 
     # Convert sort indices to List[Int] for _gather_batch. Pre-size to `n` so
     # the index copy is one allocation + n stores (no per-append reallocation /
     # bounds growth) — measurable on 30M-element sort permutations.
     var indices = List[Int](capacity=n)
     for i in range(n):
-        indices.append(Int(sort_ptr.load[width=1](i)))
+        indices.append(Int(sort_ptr.unsafe_load[width=1](i)))
     _ = sort_view
 
     return gather_batch(batch, indices)
@@ -3020,11 +3021,11 @@ def int64_to_float64(arr: PrimitiveArray[DType.int64]) raises -> PrimitiveArray[
     # Origin-tied chain; `src_view`/`dst_view` ByteView
     # locals pin both arrays alive across the conversion loop.
     var src_view = arr.view_ro()
-    var src_ptr = src_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var src_ptr = src_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
     var dst_view = result.view_mut()
-    var dst_ptr = dst_view._unsafe_ptr().bitcast[Scalar[DType.float64]]()
+    var dst_ptr = dst_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float64]]()
     for i in range(arr.length):
-        dst_ptr.store[width=1](i, Scalar[DType.float64](Float64(Int(src_ptr.load[width=1](i)))))
+        dst_ptr.unsafe_store[width=1](i, Scalar[DType.float64](Float64(Int(src_ptr.unsafe_load[width=1](i)))))
     clone_array_validity[DType.int64, DType.float64](arr, result)
     return result^
 
@@ -3048,11 +3049,11 @@ def float64_to_int64(arr: PrimitiveArray[DType.float64]) raises -> PrimitiveArra
     var result = PrimitiveArray[DType.int64].allocate(arr.length)
     # Origin-tied chain.
     var src_view = arr.view_ro()
-    var src_ptr = src_view._unsafe_ptr().bitcast[Scalar[DType.float64]]()
+    var src_ptr = src_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float64]]()
     var dst_view = result.view_mut()
-    var dst_ptr = dst_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var dst_ptr = dst_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
     for i in range(arr.length):
-        dst_ptr.store[width=1](i, Scalar[DType.int64](Int(src_ptr.load[width=1](i))))
+        dst_ptr.unsafe_store[width=1](i, Scalar[DType.int64](Int(src_ptr.unsafe_load[width=1](i))))
     clone_array_validity[DType.float64, DType.int64](arr, result)
     return result^
 
@@ -3069,6 +3070,18 @@ def broadcast_scalar(
         # `dtype` is the `DTYPE_NONE` null discriminant) fell through to the
         # "default zero int64" tail below, SILENTLY producing valid 0s instead of
         # NULLs.
+        if sv.is_null_string():
+            # A string-typed NULL: `num_rows` rows, every one NULL. The rows
+            # carry no bytes, so the values are empty and every validity bit
+            # is cleared.
+            var empties = List[String]()
+            var valid = List[Bool]()
+            for _ in range(num_rows):
+                empties.append(String(""))
+                valid.append(False)
+            return Column.from_string(
+                StringArray.from_strings_with_validity(empties, valid)
+            )
         if sv.null_type() == DType.float64:
             var arr_f = PrimitiveArray[DType.float64].allocate_nullable(num_rows)
             for i in range(num_rows):
@@ -3106,10 +3119,10 @@ def broadcast_scalar(
         # relabel-in-place `compiler_eval_column`'s EXPR_CAST temporal arms do.
         var arr_d = PrimitiveArray[DType.int32].allocate(num_rows)
         var d_view = arr_d.view_mut()
-        var d_ptr = d_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+        var d_ptr = d_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
         var d_val = Scalar[DType.int32](Int32(Int(sv.date32_val)))
         for i in range(num_rows):
-            d_ptr.store[width=1](i, d_val)
+            d_ptr.unsafe_store[width=1](i, d_val)
         var d_col = Column.from_primitive[DType.int32](arr_d)
         d_col.arrow_type = ArrowType.DATE32
         return d_col^
@@ -3123,13 +3136,15 @@ def broadcast_scalar(
         # timestamp member, `ts_micros`, and its factory is
         # `timestamp_micros`. There is no unit to choose and choosing one from
         # `time_unit` (which discriminates the TIME family, not this one)
-        # would be reading a member this kind does not set.
+        # would be reading a member this kind does not set. A zoned literal
+        # (`ts_tz`) holds UTC ticks, so the ticks are the same; the time zone
+        # is carried by the declared Field, never by a Column.
         var arr_t = PrimitiveArray[DType.int64].allocate(num_rows)
         var t_view = arr_t.view_mut()
-        var t_ptr = t_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+        var t_ptr = t_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
         var t_val = Scalar[DType.int64](Int64(Int(sv.ts_micros)))
         for i in range(num_rows):
-            t_ptr.store[width=1](i, t_val)
+            t_ptr.unsafe_store[width=1](i, t_val)
         var t_col = Column.from_primitive[DType.int64](arr_t)
         t_col.arrow_type = ArrowType.TIMESTAMP_US
         return t_col^
@@ -3155,37 +3170,37 @@ def broadcast_scalar(
         # Origin-tied chain; `arr_view` ByteView local pins the fresh-allocated arr alive
         # across the broadcast loop until `arr^` moves into Column.from_primitive.
         var arr_view = arr.view_mut()
-        var ptr = arr_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+        var ptr = arr_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
         var val = Scalar[DType.int64](sv.int_val)
         for i in range(num_rows):
-            ptr.store[width=1](i, val)
+            ptr.unsafe_store[width=1](i, val)
         return Column.from_primitive[DType.int64](arr)
     elif sv.dtype == DType.float64:
         var arr = PrimitiveArray[DType.float64].allocate(num_rows)
         # Origin-tied chain: see int64 arm above.
         var arr_view = arr.view_mut()
-        var ptr = arr_view._unsafe_ptr().bitcast[Scalar[DType.float64]]()
+        var ptr = arr_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float64]]()
         var val = Scalar[DType.float64](sv.float_val)
         for i in range(num_rows):
-            ptr.store[width=1](i, val)
+            ptr.unsafe_store[width=1](i, val)
         return Column.from_primitive[DType.float64](arr)
     elif sv.dtype == DType.int32:
         var arr = PrimitiveArray[DType.int32].allocate(num_rows)
         # Origin-tied chain: see int64 arm above.
         var arr_view = arr.view_mut()
-        var ptr = arr_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+        var ptr = arr_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
         var val = Scalar[DType.int32](Int32(Int(sv.int_val)))
         for i in range(num_rows):
-            ptr.store[width=1](i, val)
+            ptr.unsafe_store[width=1](i, val)
         return Column.from_primitive[DType.int32](arr)
     elif sv.dtype == DType.float32:
         var arr = PrimitiveArray[DType.float32].allocate(num_rows)
         # Origin-tied chain: see int64 arm above.
         var arr_view = arr.view_mut()
-        var ptr = arr_view._unsafe_ptr().bitcast[Scalar[DType.float32]]()
+        var ptr = arr_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float32]]()
         var val = Scalar[DType.float32](Float32(sv.float_val))
         for i in range(num_rows):
-            ptr.store[width=1](i, val)
+            ptr.unsafe_store[width=1](i, val)
         return Column.from_primitive[DType.float32](arr)
     elif sv.dtype == DType.bool:
         # ★ THE BOOL ARM. Without it a bool literal falls to the `else` tail

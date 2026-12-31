@@ -96,6 +96,9 @@ pub struct PluginParameters {
     /// ([`service_config::ServiceConfig::apply`]). `default_protocol=rest`
     /// only.
     pub service_config: Option<String>,
+    /// `one_declaration_per_file=true`: write each module as one file per
+    /// declaration ([`split::split_by_declaration`]), whatever its size.
+    pub one_declaration_per_file: bool,
 }
 
 impl Default for PluginParameters {
@@ -109,6 +112,7 @@ impl Default for PluginParameters {
             gcp: false,
             module_names: lower::ModuleNames::new(),
             service_config: None,
+            one_declaration_per_file: false,
         }
     }
 }
@@ -154,12 +158,13 @@ impl PluginParameters {
                 "gcp" => p.gcp = parse_bool(k, v)?,
                 "module_names" => p.module_names = parse_module_names(k, v)?,
                 "service_config" => p.service_config = Some(v.to_string()),
+                "one_declaration_per_file" => p.one_declaration_per_file = parse_bool(k, v)?,
                 other => {
                     return Err(format!(
                         "unknown option `{other}` — expected one of: default_wire, \
                          default_protocol, package_prefix, roots, methods, \
                          messages_only, omit_fields, layout_probe, gcp, module_names, \
-                         service_config"
+                         service_config, one_declaration_per_file"
                     ))
                 }
             }
@@ -183,6 +188,9 @@ impl PluginParameters {
         }
         if self.service_config.is_some() {
             return Err(format!("{plugin} does not implement service_config"));
+        }
+        if self.one_declaration_per_file {
+            return Err(format!("{plugin} does not implement one_declaration_per_file"));
         }
         Ok(())
     }
@@ -347,6 +355,14 @@ fn generate_scoped(
         }
     }
     let mut files = emit::emit_model_with_names(&model, mode, params.gcp, &params.module_names);
+    if params.one_declaration_per_file {
+        let mut split = Vec::new();
+        for (name, text) in &files {
+            let parts = split::split_by_declaration(name, text).map_err(|e| format!("{name}: {e}"))?;
+            split.extend(parts.into_iter().map(|e| (e.path, e.text)));
+        }
+        files = split;
+    }
     if params.layout_probe {
         files.push(emit::emit_layout_probe_with_names(&model, &params.module_names));
     }
@@ -571,6 +587,21 @@ mod tests {
     }
 
     #[test]
+    fn one_declaration_per_file_is_a_boolean_only_protoc_gen_mojo_reads() {
+        let p = PluginParameters::parse("package_prefix=x,one_declaration_per_file=true").unwrap();
+        assert!(p.one_declaration_per_file);
+        assert_eq!(
+            p.require_only_package_prefix("protoc-gen-mojo-db").unwrap_err(),
+            "protoc-gen-mojo-db does not implement one_declaration_per_file"
+        );
+        assert!(!PluginParameters::parse("package_prefix=x").unwrap().one_declaration_per_file);
+        assert_eq!(
+            PluginParameters::parse("one_declaration_per_file=yes").unwrap_err(),
+            "option `one_declaration_per_file` must be `true` or `false`, not `yes`"
+        );
+    }
+
+    #[test]
     fn service_config_is_refused_outside_rest_and_unreadable() {
         let request = |opt: &str| plugin::CodeGeneratorRequest {
             file_to_generate: vec![],
@@ -638,8 +669,8 @@ mod tests {
         assert!(check_module_names(&kw_file, &lower::ModuleNames::new())
             .unwrap_err()
             .contains("module `struct`, a Mojo keyword"));
-        // enum and union are keywords from Mojo 1.3.
-        for word in ["enum", "union"] {
+        // enum, guard and union are keywords from Mojo 1.3.
+        for word in ["enum", "guard", "union"] {
             let mut kw13 = names.clone();
             kw13.insert("g/rpc/status.proto".into(), word.into());
             assert!(check_module_names(&files, &kw13)

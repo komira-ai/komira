@@ -53,7 +53,7 @@
 #
 # Pointer discipline
 # ------------------
-# - Public API: zero `UnsafePointer` in any signature.
+# - Public API: zero `Pointer` in any signature.
 # - `hashes` / `fingerprints` are `MmapAlignedBuffer[64]`-backed for SIMD
 #   compatibility with the agg sink's bulk probe path.
 # - `partition_ids` is a `List[UInt8]` (no SIMD requirement; the sink

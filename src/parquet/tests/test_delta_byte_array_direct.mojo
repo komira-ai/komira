@@ -166,7 +166,7 @@ def test_dlba_refuses_a_negative_count() raises:
     try:
         _ = decode_delta_length_byte_array(Span(page), -1)
     except e:
-        raised = String(e).find("negative value count") >= 0
+        raised = String(e).find("negative value count").or_else(-1) >= 0
     assert_true(raised)
 
 
@@ -182,7 +182,7 @@ def test_dlba_refuses_negative_and_oversized_lengths() raises:
         try:
             _ = decode_delta_length_byte_array(Span(page), 2)
         except e:
-            raised = String(e).find("corrupt DELTA_LENGTH_BYTE_ARRAY") >= 0
+            raised = String(e).find("corrupt DELTA_LENGTH_BYTE_ARRAY").or_else(-1) >= 0
         assert_true(raised, "case " + String(k))
 
 
@@ -260,7 +260,7 @@ def test_dba_refuses_a_negative_prefix_length() raises:
     try:
         _ = decode_delta_byte_array(Span(page), 3)
     except e:
-        raised = String(e).find("negative prefix length") >= 0
+        raised = String(e).find("negative prefix length").or_else(-1) >= 0
     assert_true(raised)
 
 
@@ -291,7 +291,7 @@ def test_dba_refuses_values_past_the_int32_offset_ceiling() raises:
         try:
             _ = decode_delta_byte_array(Span(page), counts[k])
         except e:
-            raised = String(e).find("Int32 offset ceiling") >= 0
+            raised = String(e).find("Int32 offset ceiling").or_else(-1) >= 0
         assert_true(raised, "count " + String(counts[k]))
     # Well under the ceiling the same shape decodes: 4 copies of 1 MiB.
     var small = _repeated_value_page(4, big)
@@ -307,7 +307,7 @@ def test_dba_zero_negative_count_and_torn_prefixes() raises:
     try:
         _ = decode_delta_byte_array(Span(page), -2)
     except e:
-        raised = String(e).find("negative value count") >= 0
+        raised = String(e).find("negative value count").or_else(-1) >= 0
     assert_true(raised)
     # Prefix lengths that do not decode count as 0 for every value.
     var torn: List[UInt8] = [0x80]

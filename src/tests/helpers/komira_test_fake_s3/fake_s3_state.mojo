@@ -18,6 +18,8 @@ struct FakeS3State(Movable):
     # Each object's user metadata: its `x-amz-meta-*` header lines (each
     # ending CRLF), names in the case the write sent them, "" for none.
     var metas: List[String]
+    # The `Content-Type` each object's write carried, "" for none.
+    var types: List[String]
     var next_etag: Int
     # The next `conflicts` conditional PutObjects (If-Match or
     # If-None-Match) are answered 409 ConditionalRequestConflict, writing
@@ -43,6 +45,8 @@ struct FakeS3State(Movable):
     var upload_sha256: List[Bool]
     # The `x-amz-meta-*` header lines each upload was created with.
     var upload_metas: List[String]
+    # The `Content-Type` each upload was created with, "" for none.
+    var upload_types: List[String]
     var part_upload: List[Int]
     var part_number: List[Int]
     var part_bodies: List[List[UInt8]]
@@ -105,6 +109,7 @@ struct FakeS3State(Movable):
         self.bodies = List[List[UInt8]]()
         self.etags = List[String]()
         self.metas = List[String]()
+        self.types = List[String]()
         self.next_etag = 1
         self.conflicts = conflicts
         self.max_requests = max_requests
@@ -116,6 +121,7 @@ struct FakeS3State(Movable):
         self.upload_open = List[Bool]()
         self.upload_sha256 = List[Bool]()
         self.upload_metas = List[String]()
+        self.upload_types = List[String]()
         self.part_upload = List[Int]()
         self.part_number = List[Int]()
         self.part_bodies = List[List[UInt8]]()
@@ -145,6 +151,7 @@ struct FakeS3State(Movable):
             _ = self.bodies.pop(at)
             _ = self.etags.pop(at)
             _ = self.metas.pop(at)
+            _ = self.types.pop(at)
 
     def open_upload(self, name: String, query: String) raises -> Int:
         """The index of the open upload of `name` the query's `uploadId`
@@ -204,9 +211,12 @@ struct FakeS3State(Movable):
                 return i
         return -1
 
-    def put(mut self, name: String, var body: List[UInt8], meta: String = "") -> String:
-        """Store `body` as `name` with the user metadata lines `meta` (none
-        by default), in place of what `name` held: its new ETag."""
+    def put(
+        mut self, name: String, var body: List[UInt8], meta: String = "", content_type: String = ""
+    ) -> String:
+        """Store `body` as `name` with the user metadata lines `meta` and the
+        `content_type` its write carried (none of either by default), in
+        place of what `name` held: its new ETag."""
         var etag = String('"etag-') + String(self.next_etag) + '"'
         self.next_etag += 1
         var at = self.find(name)
@@ -214,6 +224,7 @@ struct FakeS3State(Movable):
             self.bodies[at] = body^
             self.etags[at] = etag
             self.metas[at] = meta
+            self.types[at] = content_type
             return etag
         var i = 0
         while i < len(self.names) and self.names[i] < name:
@@ -222,6 +233,7 @@ struct FakeS3State(Movable):
         self.bodies.insert(i, body^)
         self.etags.insert(i, etag)
         self.metas.insert(i, meta)
+        self.types.insert(i, content_type)
         return etag
 
 
@@ -309,7 +321,7 @@ def _query(query: String, name: String) raises -> String:
     var parts = query.split("&")
     for i in range(len(parts)):
         var p = String(parts[i])
-        var eq = p.find("=")
+        var eq = p.find("=").or_else(-1)
         var k = p if eq < 0 else _sub(p, 0, eq)
         if k == name:
             return unquote_plus(String("") if eq < 0 else _sub(p, eq + 1, p.byte_length()))
@@ -324,11 +336,11 @@ def _xml_text(s: String, tag: String) -> String:
     """The text of the first `<tag>` element of `s`, "" when absent, with
     the quote entities decoded."""
     var open_tag = String("<") + tag + ">"
-    var a = s.find(open_tag)
+    var a = s.find(open_tag).or_else(-1)
     if a < 0:
         return String("")
     a += open_tag.byte_length()
-    var b = s.find(String("</") + tag + ">", a)
+    var b = s.find(String("</") + tag + ">", a).or_else(-1)
     if b < 0:
         return String("")
     return _sub(s, a, b).replace("&quot;", '"').replace("&#34;", '"')

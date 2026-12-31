@@ -52,7 +52,6 @@ from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
 from db import Database, DbColVal, DbRow, DbRows, DbValue, Filter, Order, PodNameMinter, Pred
-from db.blocking import db_blocking_execute
 from db_sqlite import SqliteDatabase
 from proto_codec import decode_json, encode_json
 from wkt import Timestamp
@@ -215,7 +214,7 @@ struct RacingDb(Database, Movable, Deinitable):
         mut self,
         mut reactor: Reactor[RT.Sink],
         table: String,
-        guard: Filter,
+        `guard`: Filter,
         updates: List[DbColVal],
         coalesce: Bool,
         bump_version_col: Optional[String],
@@ -233,7 +232,7 @@ struct RacingDb(Database, Movable, Deinitable):
             _ = self.inner.conditional_update[RT](
                 reactor, table, Filter.none(), later^, False, Optional[String](), List[String]()
             )
-        return self.inner.conditional_update[RT](reactor, table, guard, updates, coalesce, bump_version_col, now_cols)
+        return self.inner.conditional_update[RT](reactor, table, `guard`, updates, coalesce, bump_version_col, now_cols)
 
     def delete_where[
         RT: Runtime,
@@ -296,16 +295,16 @@ struct RacingDb(Database, Movable, Deinitable):
 comptime Store = CrmStore[RacingDb]
 
 
-def _raw() raises -> Store:
+def _raw(mut reactor: Reactor[Rt.Sink]) raises -> Store:
     var db = SqliteDatabase(String(":memory:"))
     var ddl = sqlite_schema()
     for i in range(len(ddl)):
-        _ = db_blocking_execute(db, ddl[i], List[DbValue]())
+        _ = db.execute[Rt](reactor, ddl[i], List[DbValue]())
     return Store(RacingDb(db^))
 
 
 def _store(mut reactor: Reactor[Rt.Sink]) raises -> Store:
-    var s = _raw()
+    var s = _raw(reactor)
     _ = s.init_dataset[Rt](reactor)
     return s^
 
@@ -514,7 +513,7 @@ def check_erase_moved() raises:
 def check_fails() raises:
     var rt = Rt.new(NoopSink(_placeholder=UInt8(0)))
     ref reactor = rt.reactor()
-    var store = _raw()
+    var store = _raw(reactor)
     store.database().arm(FAIL_PUT, PIPELINES)
     var err = String(OK)
     try:

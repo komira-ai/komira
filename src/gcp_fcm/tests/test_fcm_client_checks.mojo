@@ -50,6 +50,8 @@
 
 from std.testing import assert_equal
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
 from async_rt.reactor.socket_setup import (
     bind_inet,
     close_fd,
@@ -57,6 +59,8 @@ from async_rt.reactor.socket_setup import (
     inet_loopback_be,
     socket_tcp_nonblocking,
 )
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from gcp_core import GcpTokenSource
 from http_client.client import HttpClient
 from http_core.transport.kernel_tcp import KernelTcpConnector
@@ -83,7 +87,9 @@ struct _CountingSource(GcpTokenSource, Movable, Deinitable):
     var fail: String
     var asks: Int
 
-    def access_token(mut self) raises -> String:
+    def access_token[RT: Runtime](
+        mut self, mut reactor: Reactor[RT.Sink]
+    ) raises -> String:
         self.asks += 1
         if self.fail.byte_length() > 0:
             raise Error(self.fail)
@@ -91,6 +97,7 @@ struct _CountingSource(GcpTokenSource, Movable, Deinitable):
 
 
 comptime _Client = FcmClient[KernelTcpConnector, _CountingSource]
+comptime _RT = BlockingRuntime[NoopSink]
 
 
 struct _RefusingPort(Movable, Deinitable):
@@ -141,8 +148,12 @@ def _https_refusal(host: String, port: UInt16) -> String:
 
 
 def _send_refusal(mut c: _Client, token: String) -> String:
+    """The send's error, or its outcome; the reactor is that of a
+    `BlockingRuntime` this test thread builds, as a synchronous caller's."""
     try:
-        var o = c.send_one(token, _wake())
+        var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+        ref reactor = rt.reactor()
+        var o = c.send_one[_RT](reactor, token, _wake())
         return String("<an outcome: ") + fcm_outcome_name(o.kind) + " " + o.detail + ">"
     except e:
         return String(e)
@@ -150,8 +161,8 @@ def _send_refusal(mut c: _Client, token: String) -> String:
 
 def _mint(text: String) -> String:
     var s = String(token_mint_error(text))
-    var start = s.find(_NOTHING_SENT_TOKEN)
-    var end = s.find(")")
+    var start = s.find(_NOTHING_SENT_TOKEN).or_else(-1)
+    var end = s.find(")").or_else(-1)
     if start != 0 or end < 0:
         return String("<unexpected: ") + s + ">"
     return String(s[byte = String(_NOTHING_SENT_TOKEN).byte_length() : end])
@@ -362,7 +373,8 @@ def test_accessors() raises:
         _CountingSource(String("ya29.T"), String(), 0),
         FcmEndpoint.https(String("proxy.example.com"), 8443),
     )
-    _eq(bad, c.tokens().access_token(), "ya29.T")
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    _eq(bad, c.tokens().access_token[_RT](rt.reactor()), "ya29.T")
     _eq(bad, c.tokens().asks, 1)
     var e = c.endpoint()
     _eq(bad, e.host, "proxy.example.com")

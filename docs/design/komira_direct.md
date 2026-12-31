@@ -519,8 +519,11 @@ site's launch back.
 ### Measured
 
 **MEASURED** on the build farm's Linux x86_64 workers, at `-O3` (the `mojo_binary` default) and
-`--target-cpu` x86-64-v3. The engine program is `//src/sdk_exec:copy_runner`, the one program in
-`sdk_exec`; it imports `sdk_exec`, whose closure is what `komira_direct` links.
+`--target-cpu` x86-64-v3. The engine program is `//src/sdk_exec:copy_runner`, at the measured
+commit the one program in `sdk_exec`; it imports `sdk_exec`, whose closure is what `komira_direct`
+links. Both programs of the table have since moved with the SQL-driven tests to `src/sql_shell`
+(`//src/sql_shell:copy_runner`, and `//src/sql_shell:komira_bench_runner_main`, which now also runs
+stored plans); the figures are those of the targets as named, at the measured commit.
 
 | program | libraries reached, at the measured commit (`./buck2 uquery "kind(mojo_library, deps(<target>))"`; the count includes the test helpers a library's tests name) | one `mojo build` | executable |
 |---|---|---|---|
@@ -668,9 +671,9 @@ gets no promise.
 
   Some of those private values hold owned pointers inside (`Expr`'s children are `OwnedPointer`s,
   and `ParamTable`'s resident batches hold an `ArcPointer`). No public field or signature of
-  `komira_direct` names them, which is what M1 asks. `komira_direct` adds no `UnsafePointer` and no
+  `komira_direct` names them, which is what M1 asks. `komira_direct` adds no `Pointer` and no
   pointer of its own.
-- **No FFI.** `komira_direct` calls no foreign function and has no `UnsafePointer`, so it needs no
+- **No FFI.** `komira_direct` calls no foreign function and has no `Pointer`, so it needs no
   `# SAFETY:` or `# FFI-BOUNDARY:` comment and no row in `tests/pointer_lint_ffi.tsv`. Native code
   stays in the engine libraries that own it. `//:pointer_lint` runs over it like every library.
 - **Packaging (M11).** It is a `mojo_package` from its first commit: one `.mojoc`, `deps` naming

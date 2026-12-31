@@ -8,7 +8,7 @@
 # `LocalDispatcher.run_with_state` builds a `_DispatchCtx` as a LOCAL on its own
 # stack frame and hands every shard a `Pointer` into it. The shards cross a
 # per-worker MPSC channel as `ErasedHandle`s built by `make_borrowed_erased`,
-# which bitcasts the payload through `UnsafePointer[UInt8, MutExternalOrigin]` —
+# which bitcasts the payload through `Pointer[UInt8, MutExternalOrigin]` —
 # so the compiler tracks NOTHING about that borrow across the channel hop. The
 # ONLY thing keeping the borrow sound is the wake-word barrier. If ANY exit path
 # from `run_with_state` unwinds the frame while a posted handle has not yet
@@ -59,7 +59,8 @@
 # never return or raise while a shard it posted is still alive.
 # =============================================================================
 
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI64
 from std.testing import assert_equal, assert_true
 from std.time import perf_counter_ns
@@ -94,13 +95,13 @@ struct _SpinState(KeepAlive, Movable, Deinitable):
     var _entered: OwnedPointer[AtomicI64]
 
     def __init__(out self):
-        var d = alloc[AtomicI64](1)
+        var d = unsafe_alloc[AtomicI64](1)
         # SAFETY: fresh allocation we own; ownership transfers to OwnedPointer.
         d[] = AtomicI64(Int64(0))
         self._done = OwnedPointer[AtomicI64](
             unsafe_from_raw_pointer=d,
         )
-        var e = alloc[AtomicI64](1)
+        var e = unsafe_alloc[AtomicI64](1)
         # SAFETY: as above.
         e[] = AtomicI64(Int64(0))
         self._entered = OwnedPointer[AtomicI64](
@@ -131,7 +132,7 @@ struct _SpinSegment(Segment, Deinitable):
     def execute[S: KeepAlive](
         mut self, mut state: S, worker_id: Int32, task_id: Int64
     ) raises:
-        var sp = UnsafePointer(to=state).bitcast[_SpinState]()
+        var sp = Pointer(to=state).unsafe_bitcast[_SpinState]()
         _ = sp[]._entered[].fetch_add(Int64(1))
         var deadline = Int64(perf_counter_ns()) + self.spin_ms * 1_000_000
         while Int64(perf_counter_ns()) < deadline:
@@ -243,7 +244,7 @@ def test_bug1_closed_queue_unwind_waits_for_posted_shards() raises:
     # error is raised (after the barrier), not WHETHER.
     assert_true(raised, "closed worker queue must still raise")
     assert_true(
-        msg.find("queue closed") >= 0,
+        msg.find("queue closed").or_else(-1) >= 0,
         "expected the queue-closed error, got: " + msg,
     )
     # THE FALSIFIER. Shard 0 was posted and is a live borrower of the frame that

@@ -14,16 +14,20 @@
 # BEGIN and SET TRANSACTION SNAPSHOT of the exported id before its COPY; the
 # coordinator's COMMIT after the last split's COPY. What ends a split read (a
 # refused import, split, export or COMMIT) is in test_postgres_scan_split_failures.
-# A run's split connections are numbered by the order the fake accepted them,
-# which the threads decide, so a test finds a split's connection by its COPY.
+# A run's split connections are all made on one reactor, so they are numbered in
+# the order the resolver connects them; a test still finds a split's connection
+# by its COPY.
 
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.schema import Schema
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from db_source import DbLogin, DbLoginSource
 from db_source_postgres import (
     POSTGRES_SCAN_MAX_CONNECTIONS,
-    PgLogin,
-    PgLoginSource,
     PgPartition,
     PostgresScanResolver,
     postgres_binding_from_params,
@@ -79,7 +83,7 @@ comptime _QUERY = "SELECT id, v FROM t"
 comptime _BOUNDS = 'SELECT MIN("id"), MAX("id") FROM (SELECT id, v FROM t\n) AS p'
 
 
-struct _Logins(PgLoginSource):
+struct _Logins(DbLoginSource):
     """One sealed credential and the login it holds."""
 
     var credential: String
@@ -87,14 +91,14 @@ struct _Logins(PgLoginSource):
     def __init__(out self, var credential: String):
         self.credential = credential^
 
-    def login(self, credential: String, location: String) raises -> PgLogin:
+    def login(self, credential: String, location: String) raises -> DbLogin:
         if credential != self.credential:
             raise Error(
                 "CREDENTIAL_UNBOUND: credential="
                 + credential
                 + " has no sealed value on this session"
             )
-        return PgLogin(String(_USER), SecretValue.from_string(String(_PASSWORD)))
+        return DbLogin(String(_USER), SecretValue.from_string(String(_PASSWORD)))
 
 
 struct _Read(FakePgClient):
@@ -155,15 +159,24 @@ struct _Read(FakePgClient):
 
     def run(mut self, port: UInt16) raises:
         self.port = port
-        var resolver = PostgresScanResolver[_Logins](
+        var resolver = PostgresScanResolver[_Logins, BlockingRuntime[NoopSink]](
             self.query, _Logins(String(_CRED)), self.connections
         )
         try:
-            var b = resolver.learn_binding(self.params(), String(_CRED))
+            var reactor = _reactor()
+            var b = resolver.learn_binding(self.params(), String(_CRED), reactor)
             var req = ScanRequest(b^, None, None, self.limit)
-            self.opened = resolver.open_scan(req)
+            self.opened = resolver.open_scan(req, reactor)
         except e:
             self.error = String(e)
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    """A reactor for the calling thread: epoll on Linux, kqueue on macOS."""
+    comptime backend = (
+        BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    )
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
 
 
 def _columns() -> List[FakePgColumn]:
@@ -762,7 +775,7 @@ def test_a_partition_range_places_the_cuts_and_reads_no_bounds() raises:
     read.hi = Int64(99)
     var log = run_fake_postgres(script^, read)
     assert_equal(read.error, "")
-    assert_true(copies[1].find('"id" >= 50') >= 0)
+    assert_true(copies[1].find('"id" >= 50').or_else(-1) >= 0)
     _expect(
         log.statements(1),
         [
@@ -820,7 +833,7 @@ def test_negative_bounds_are_cut_between_them() raises:
     var read = _Read(query=True, partition_column="id", partition_num=2)
     var log = run_fake_postgres(script^, read)
     assert_equal(read.error, "")
-    assert_true(copies[0].find('"id" < 0 OR "id" IS NULL') >= 0)
+    assert_true(copies[0].find('"id" < 0 OR "id" IS NULL').or_else(-1) >= 0)
     for i in range(2):
         _expect(
             log.statements(log.connection_of(copies[i])),

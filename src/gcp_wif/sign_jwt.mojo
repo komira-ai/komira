@@ -32,15 +32,15 @@
 # payload without `exp` would be a token that never expires.
 # =============================================================================
 
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from aws_core import AwsClock
 from gcp_core import GcpTokenSource, parse_gcp_status
 from http_client.client import HttpClient
 from http_core.transport.io_stream import Connector
 from json import JsonValue, parse_json_bytes
 
-from ._post import check_host, new_runtime, post
+from ._post import check_host, post
 
 
 comptime IAMCREDENTIALS_HOST: String = "iamcredentials.googleapis.com"
@@ -148,7 +148,6 @@ struct WifTokenMinter[
     mint exchanges again. Any other refusal leaves the token in place."""
 
     var _iam: HttpClient[Self.C]
-    var _rt: BlockingRuntime[NoopSink]
     var _tokens: Self.T
     var _wall: Self.W
     var _iam_host: String
@@ -157,7 +156,6 @@ struct WifTokenMinter[
         out self, var iam: HttpClient[Self.C], var tokens: Self.T, var wall: Self.W
     ) raises:
         self._iam = iam^
-        self._rt = new_runtime()
         self._tokens = tokens^
         self._wall = wall^
         self._iam_host = String(IAMCREDENTIALS_HOST)
@@ -173,24 +171,32 @@ struct WifTokenMinter[
         """The bearer's source (a caller drops a cached token through it)."""
         return self._tokens
 
-    def mint_jwt(
-        mut self, service_account: String, jwt_audience: String
+    def mint_jwt[
+        RT: Runtime
+    ](
+        mut self,
+        service_account: String,
+        jwt_audience: String,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> String:
         """The signed JWT for `jwt_audience`, or a raise. Never "": an empty
         token would reach the receiver as an unauthenticated request, and its
-        refusal would read as the receiver's fault rather than ours."""
+        refusal would read as the receiver's fault rather than ours.
+
+        The bearer is asked for, and signJwt sent, on `reactor`, the reactor
+        of the caller's runtime `RT`; the minter starts no runtime."""
         var path = sign_jwt_path(service_account)
         if jwt_audience.byte_length() == 0:
             raise Error("gcp_wif: the JWT audience is empty")
-        var bearer = self._tokens.access_token()
+        var bearer = self._tokens.access_token[RT](reactor)
         if bearer.byte_length() == 0:
             raise Error("gcp_wif: the token source returned an empty token")
         var claims = sign_jwt_claims(
             service_account, jwt_audience, self._wall.now_unix_seconds()
         )
-        var reply = post(
+        var reply = post[RT](
             self._iam,
-            self._rt,
+            reactor,
             self._iam_host,
             path,
             String(JSON_CONTENT_TYPE),

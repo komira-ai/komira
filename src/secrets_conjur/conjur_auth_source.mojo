@@ -2,13 +2,15 @@
 # conjur_auth_source.mojo: the access-token seam under `ConjurSecretStore`.
 # =============================================================================
 #
-#   * `ConjurAuthSource`        the trait: `access_token()` returns the base64
-#                               token for `Authorization: Token token="..."`. A
-#                               mint failure raises; a resolve never falls back to
+#   * `ConjurAuthSource`        the trait: `access_token[RT](reactor)` returns
+#                               the base64 token for
+#                               `Authorization: Token token="..."`. A mint
+#                               failure raises; a resolve never falls back to
 #                               anonymous.
 #   * `LiveConjurAuthSource[C]` POSTs the API key to
 #                               `{appliance}/authn/{account}/{login}/authenticate`
-#                               over a fresh connector, one POST per token, and
+#                               over a fresh connector, on the reactor its
+#                               caller passes in, one POST per token, and
 #                               returns the 200 body (trimmed of surrounding
 #                               ASCII whitespace). The API key is the request
 #                               body, never a header; it is held in a field so a
@@ -16,13 +18,17 @@
 #                               never in an error.
 #   * `StaticConjurAuthSource`  a canned token with a mint counter (the double).
 #
-# Tokens are not cached: every `access_token()` is one authn POST. A caching
+# Tokens are not cached: every `access_token` is one authn POST. A caching
 # wrapper (read the token's expiry, mint again near it) would be a new
 # `ConjurAuthSource` over this trait.
+#
+# No runtime is started here (docs/design/work_stealing_runtime.md, "A library
+# never picks or starts a runtime"): `access_token` is generic over
+# `[RT: Runtime]` and drives the reactor its caller passes in.
 # =============================================================================
 
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 
 from http_client.body import BytesBody
 from http_client.client import HttpClient, build_request_with_body
@@ -40,11 +46,15 @@ trait ConjurAuthSource(Movable, Deinitable):
     `Authorization: Token token="<base64>"` header) for the Conjur secret-read
     REST call. A mint failure RAISES (fail fast and loud: a resolve path that
     cannot authenticate must not fall back to anonymous and then 401 on the
-    read). No UnsafePointer crosses the boundary; the long-lived API key is the
+    read). No Pointer crosses the boundary; the long-lived API key is the
     mint INPUT and is never returned, never logged. The output is the
-    base64-encoded Conjur access token string."""
+    base64-encoded Conjur access token string. A source that sends a request
+    drives it on `reactor`, the reactor of the caller's runtime `RT`; it never
+    starts a runtime of its own."""
 
-    def access_token(mut self) raises -> String:
+    def access_token[RT: Runtime](
+        mut self, mut reactor: Reactor[RT.Sink]
+    ) raises -> String:
         ...
 
 
@@ -89,8 +99,9 @@ def build_authn_request_headers() raises -> HeaderMap:
 # =============================================================================
 struct StaticConjurAuthSource(ConjurAuthSource, Movable):
     """An in-memory, canned `ConjurAuthSource` (the TEST DOUBLE). Returns a fixed
-    base64 access token on every `access_token()` and records a `mint_count`
-    (the auth-call proof). No network, no reactor."""
+    base64 access token on every `access_token[RT](reactor)` and records a
+    `mint_count` (the auth-call proof). No network; the reactor passed in is
+    not used."""
 
     var _token: String
     var _mint_count: Int
@@ -103,9 +114,12 @@ struct StaticConjurAuthSource(ConjurAuthSource, Movable):
         """How many times a token was requested (the auth-call proof)."""
         return self._mint_count
 
-    def access_token(mut self) raises -> String:
+    def access_token[RT: Runtime](
+        mut self, mut reactor: Reactor[RT.Sink]
+    ) raises -> String:
         """Return the canned token + bump the mint count. NEVER raises (the
-        double always has a token); a live source raises on a mint failure."""
+        double always has a token); a live source raises on a mint failure.
+        `reactor` is not used: the double sends nothing."""
         self._mint_count += 1
         return self._token.copy()
 
@@ -115,29 +129,29 @@ struct StaticConjurAuthSource(ConjurAuthSource, Movable):
 #   endpoint (the API-key → base64-access-token authn POST).
 #
 # Owns the appliance host/port + account + login + the long-lived API key, plus
-# its OWN connector factory (a `def () thin -> C` fn-ptr). On `access_token()`
-# it drives a SINGLE
-# synchronous authn POST over a fresh `HttpClient[C]` + `BlockingRuntime` and
-# returns the base64 access-token body. This is the ONLY auth path that touches
-# the network. A non-200 (401 bad key / 404 wrong account-or-login) RAISES
+# its OWN connector factory (a `def () thin -> C` fn-ptr). On `access_token`
+# it drives a SINGLE authn POST over a fresh `HttpClient[C]`, on the reactor
+# its caller passes in, and returns the base64 access-token body. This is the
+# ONLY auth path that touches the network. A non-200 (401 bad key / 404 wrong account-or-login) RAISES
 # (fail-LOUD — never anonymous). The API key is the mint INPUT (held as a field
 # so re-auth after token expiry can re-mint), never returned, never logged.
 #
 # NOTE (no token cache): this source mints a fresh token on EVERY
-# `access_token()` (so a job resolving N secrets does N authn POSTs + N reads).
+# `access_token` (so a job resolving N secrets does N authn POSTs + N reads).
 # A caching wrapper (parse the token's `exp`, re-mint at the TTL margin) is a
 # clean additive follow-up over THIS trait.
 # =============================================================================
 struct LiveConjurAuthSource[C: Connector](ConjurAuthSource, Movable):
     """The live `ConjurAuthSource`: mints a Conjur access token by POSTing
     the API key to `{appliance}/authn/{account}/{login}/authenticate` over a
-    fresh `HttpClient[C]`, returning the base64 access-token body. A non-200
+    fresh `HttpClient[C]`, on the caller's reactor, returning the base64
+    access-token body. A non-200
     status RAISES (fail-LOUD — never anonymous). The long-lived API key is the
     mint input (a field, re-used on each re-mint), never returned, never logged.
 
     Fields are a `def () thin -> C` connector-factory fn-ptr (a code pointer,
     no heap), flat-String config and the API key String. No wildcard-origin
-    field, no UnsafePointer field; the API key and the minted token are values,
+    field, no Pointer field; the API key and the minted token are values,
     never logged."""
 
     # The connector factory — a `thin` (non-raising, non-capturing) fn-ptr, the
@@ -172,10 +186,13 @@ struct LiveConjurAuthSource[C: Connector](ConjurAuthSource, Movable):
         self._login = login^
         self._api_key = api_key^
 
-    def access_token(mut self) raises -> String:
+    def access_token[RT: Runtime](
+        mut self, mut reactor: Reactor[RT.Sink]
+    ) raises -> String:
         """Mint a fresh Conjur access token by POSTing the API key to the authn
-        endpoint. The 200 body IS the base64 access token (returned verbatim for
-        the `Authorization: Token token="<base64>"` header). A non-200 RAISES —
+        endpoint, driving the request on `reactor` (the caller's runtime `RT`).
+        The 200 body IS the base64 access token (returned verbatim for the
+        `Authorization: Token token="<base64>"` header). A non-200 RAISES —
         the error NEVER carries the API key or the token body."""
         # --- 1. Build the authn POST to /authn/{account}/{login}/authenticate. -
         var path = authn_path_for(self._account, self._login)
@@ -193,14 +210,10 @@ struct LiveConjurAuthSource[C: Connector](ConjurAuthSource, Movable):
             body^,
         )
 
-        # --- 2. Dial a fresh connector + drive one synchronous POST. ---
+        # --- 2. Dial a fresh connector + drive one POST on the caller's reactor.
         var connector = self._mk_connector()
         var client = HttpClient[Self.C].with_defaults(connector^)
-        var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
-        ref reactor = rt.reactor()
-        var cr = client.send_buffered[BlockingRuntime[NoopSink], BytesBody](
-            req^, reactor
-        )
+        var cr = client.send_buffered[RT, BytesBody](req^, reactor)
         var status = Int(cr.status)
         var resp_bytes = cr.body.take_bytes()
 

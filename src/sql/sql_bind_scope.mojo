@@ -127,7 +127,7 @@ def _catalog_name(rel: FromRelation) raises -> String:
     missing from that scope only when the derived table sits in a CTE body:
     CTE bodies bind before any derived table is registered. Refused by its
     alias rather than reported as an unknown table under the internal key."""
-    if rel.name.find("#") >= 0:
+    if rel.name.find("#").or_else(-1) >= 0:
         raise Error(
             "SQL not supported: a derived table `(SELECT ...) AS "
             + rel.rel_alias + "` inside a CTE body"
@@ -598,7 +598,7 @@ def _dedupe_join_right(
 #
 # A plain `*` is every column of the FROM scope, in order. Two forms narrow
 # it, as DuckDB does (the messages quoted are DuckDB's; the oracle test
-# sdk_exec/tests/test_run_sql_star_exclude.mojo holds the answers to the
+# sql_shell/tests/test_run_sql_star_exclude.mojo holds the answers to the
 # pinned DuckDB):
 #
 #   `q.*`               the columns of the one relation `q` names, in its

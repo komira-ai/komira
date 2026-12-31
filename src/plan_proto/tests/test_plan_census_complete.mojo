@@ -4,7 +4,7 @@
 #
 # THE CENSUS IS COMPLETE: every field and every enum value `komira.plan.v1`
 # declares (plan.proto, plan_vocabulary.proto, optimized_plan.proto,
-# bound_source.proto) has a row in one of the seven census ledgers, and every row names one that
+# bound_source.proto) has a row in one of the census ledgers, and every row names one that
 # exists. A field added to any of them without a census row fails here, so a
 # number no census pins cannot ship.
 #
@@ -107,6 +107,7 @@ from plan_proto.plan import (
     WireJoinNode,
     WireJsonExtract,
     WireLimitNode,
+    WireListGet,
     WireMapBatchesNode,
     WireMapGet,
     WireMathFn,
@@ -136,6 +137,7 @@ from plan_proto.plan import (
     WireStructFieldIdx,
     WireSubstring,
     WireRoundDigits,
+    WireRowSample,
     WireTopNNode,
     WireUdf,
     WireUdfApply,
@@ -148,6 +150,9 @@ from plan_proto.plan import (
     WireWhenCase,
     WireWindowFn,
     WireWriteTarget,
+    WireZoneConvert,
+    ZoneFoldPolicy,
+    ZoneGapPolicy,
 )
 from plan_proto.plan_vocabulary import (
     AggFn,
@@ -172,6 +177,7 @@ from plan_proto.plan_vocabulary import (
     PushdownGateMode,
     RegexpOp,
     RoundDigitsOp,
+    RowSampleOp,
     ScalarKind,
     ScalarTimeUnit,
     SnapshotPolicy,
@@ -185,18 +191,6 @@ from plan_proto.plan_vocabulary import (
     WindowFn,
     WriteCompression,
     WriteFormat,
-)
-
-
-# The census files, staged under `census/`. The .proto files are staged
-# under `protos/` from the library's own `srcs` (BUCK), and every file there
-# is scanned.
-comptime _CENSUS = (
-    "test_plan_field_numbers_scan.mojo test_plan_field_numbers_expr.mojo"
-    + " test_plan_field_numbers_plan.mojo test_plan_enum_numbers_nodes.mojo"
-    + " test_plan_field_numbers_database.mojo"
-    + " test_plan_enum_numbers_functions.mojo test_optimized_plan_field_numbers.mojo"
-    + " test_plan_field_numbers_udf.mojo"
 )
 
 
@@ -460,6 +454,8 @@ def _fields_of(message: String) raises -> _Shape:
         return _vocabulary[WireStructField]()
     elif message == "WireStructFieldIdx":
         return _vocabulary[WireStructFieldIdx]()
+    elif message == "WireListGet":
+        return _vocabulary[WireListGet]()
     elif message == "WireMapGet":
         return _vocabulary[WireMapGet]()
     elif message == "WireJsonExtract":
@@ -516,6 +512,8 @@ def _fields_of(message: String) raises -> _Shape:
         return _vocabulary[WireUdfApply]()
     elif message == "WireRoundDigits":
         return _vocabulary[WireRoundDigits]()
+    elif message == "WireRowSample":
+        return _vocabulary[WireRowSample]()
     elif message == "WireMapBatchesNode":
         return _vocabulary[WireMapBatchesNode]()
     elif message == "WireStepNode":
@@ -574,6 +572,8 @@ def _fields_of(message: String) raises -> _Shape:
         return _vocabulary[WireFileSource]()
     elif message == "WireBoundSource":
         return _vocabulary[WireBoundSource]()
+    elif message == "WireZoneConvert":
+        return _vocabulary[WireZoneConvert]()
     raise Error("the census has no message " + message)
 
 
@@ -632,6 +632,8 @@ def _values_of(enum_name: String) raises -> String:
         return RegexpOp.known_json_names()
     elif enum_name == "RoundDigitsOp":
         return RoundDigitsOp.known_json_names()
+    elif enum_name == "RowSampleOp":
+        return RowSampleOp.known_json_names()
     elif enum_name == "ArrowType":
         return ArrowType.known_json_names()
     elif enum_name == "WriteFormat":
@@ -666,6 +668,10 @@ def _values_of(enum_name: String) raises -> String:
         return UdfNullMode.known_json_names()
     elif enum_name == "AddressingStyleWire":
         return AddressingStyleWire.known_json_names()
+    elif enum_name == "ZoneGapPolicy":
+        return ZoneGapPolicy.known_json_names()
+    elif enum_name == "ZoneFoldPolicy":
+        return ZoneFoldPolicy.known_json_names()
     raise Error("the census has no enum " + enum_name)
 
 
@@ -675,12 +681,12 @@ def _values_of(enum_name: String) raises -> String:
 def _tokens(text: String) raises -> List[String]:
     """The tokens of `text` with `//` comments removed: words, and `{`, `}`
     and `;` each on their own, split on any whitespace."""
-    if text.find("/*") >= 0:
+    if text.find("/*").or_else(-1) >= 0:
         raise Error("the .proto text holds a /* */ comment, which the declaration scan does not read")
     var out = List[String]()
     for raw in text.split("\n"):
         var line = String(raw)
-        var c = line.find("//")
+        var c = line.find("//").or_else(-1)
         var code = String(line[byte=0:c]) if c >= 0 else line
         code = code.replace("\t", " ").replace("\r", " ").replace("\f", " ").replace("\v", " ")
         code = code.replace("{", " { ").replace("}", " } ").replace(";", " ; ")
@@ -755,7 +761,7 @@ def _ledger_rows(source: String, what: String) raises -> List[String]:
     """The `<Type>.<member>` of every row of `source`'s LEDGER block."""
     var out = List[String]()
     for line in _block(source, "LEDGER", what, True):
-        var sp = line.find(" ")
+        var sp = line.find(" ").or_else(-1)
         out.append(String(line[byte=0:sp]) if sp >= 0 else line)
     return out^
 
@@ -886,7 +892,7 @@ def _census(proto_text: String, rows: List[String], one_hot: List[String]) raise
         except e:
             problems.append("the .proto declares enum " + en + ", which the census does not cover (" + String(e) + ")")
     for i in range(len(rows)):
-        var dot = rows[i].find(".")
+        var dot = rows[i].find(".").or_else(-1)
         var t = String(rows[i][byte=0:dot]) if dot >= 0 else rows[i]
         if not _in(types, t):
             problems.append("census row " + rows[i] + " names a type the .proto does not declare")
@@ -928,7 +934,7 @@ def _report(problems: List[String]) -> String:
 
 def _has(problems: List[String], needle: String) -> Bool:
     for i in range(len(problems)):
-        if problems[i].find(needle) >= 0:
+        if problems[i].find(needle).or_else(-1) >= 0:
             return True
     return False
 
@@ -938,7 +944,7 @@ def _refuses(text: String, needle: String) -> Bool:
     try:
         _ = _declared(text, "message")
     except e:
-        return String(e).find(needle) >= 0
+        return String(e).find(needle).or_else(-1) >= 0
     return False
 
 
@@ -956,7 +962,9 @@ def main() raises:
     assert_true(protos > 0, "no .proto staged under protos/")
     var rows = List[String]()
     var one_hot = List[String]()
-    for f in _split(String(_CENSUS), " "):
+    # Every census file of BUCK's `_CENSUS`, staged under census/.
+    for name in listdir("census"):
+        var f = String(name)
         var source = Path("census/" + f).read_text()
         _append(rows, _ledger_rows(source, f))
         _append(one_hot, _block(source, "ONE_HOT", f, False))

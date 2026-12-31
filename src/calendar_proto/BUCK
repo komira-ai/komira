@@ -18,13 +18,11 @@ load(":buildrules.mojo.bzl", "mojo_package")
 # field-number census, and README.md's examples run as one more welded test.
 # `calendar` validates these messages.
 
-# The generator's half: `komira_calendar_proto_generated_gen` writes the Mojo of the `.proto` files, `komira_calendar_proto_generated_fresh` holds the
-# committed directory `generated/calendar_proto/` to it, byte for byte, and fails with the command that regenerates
-# (tools/build/gen/README.md). That directory is the library of mopm.toml (`[targets] lib`), compiled as the module
-# `calendar_proto`: `import_name` is that module's name, and `dir_is_import_name` names the directory after it, as mopm
+# The generator's half: `komira_calendar_proto_generated_gen` writes the Mojo of the `.proto` files. Its output is the
+# library of mopm.toml (`[targets] lib`, `[generated.calendar_proto]`), compiled as the module `calendar_proto`; nothing
+# generated is committed. `import_name` is that module's name, and `dir_is_import_name` names the directory after it, as mopm
 # requires of a library (the target cannot have that name: `:calendar_proto` below has it). The library this call declares itself (`:komira_calendar_proto_generated`, the same files without the
-# tests) is not what dependents use. Regenerate with
-#   ./buck2 run komira//tools/build/gen:regen -- komira//src/calendar_proto:komira_calendar_proto_generated
+# tests) is not what dependents use.
 mojo_proto_library(
     name = "komira_calendar_proto_generated",
     srcs = ["komira/calendar/v1/calendar.proto"],
@@ -38,9 +36,12 @@ mojo_proto_library(
 )
 
 # Built with buildrules' `mojo_package` from mopm.toml (README.md, "Build files"): `:lib` is the
-# library file, compiled from the committed directory, and exists only once the tests of tests/
+# library file, compiled from the generator's output (`generated` below), and exists only once the tests of tests/
 # have passed.
-mojo_package(path = ".")
+mojo_package(
+    path = ".",
+    generated = {"generate:komira-ai/calendar_proto/calendar_proto": ":komira_calendar_proto_generated_gen"},
+)
 
 # `:calendar_proto`, the target the packages that depend on this library name, is `:lib` as
 # komira's Mojo rules take it (tools/build/mojo/adopt.bzl): the same file, so a dependent builds
@@ -55,7 +56,11 @@ mojo_adopted_library(
     ],
     lib = ":lib",
     readme = "README.md",
-    srcs = glob(["generated/calendar_proto/**/*.mojo"]),
+    srcs = [
+        ":komira_calendar_proto_generated_gen[__init__.mojo]",
+        ":komira_calendar_proto_generated_gen[_parts]",
+        ":komira_calendar_proto_generated_gen[calendar.mojo]",
+    ],
     test_srcs = glob(["tests/test_*.mojo"]),
     test_runs = ":test",
     visibility = ["PUBLIC"],
@@ -66,7 +71,12 @@ mojo_adopted_library(
 # `mopm pack` reads the manifest of each beside the one it is given.
 mojo_conda(
     name = "conda",
-    dir = "generated/calendar_proto",
+    dir = "src/calendar_proto",
+    # The inputs of `[generated.calendar_proto]`, staged at their paths: `mopm pack` puts each into the
+    # package's source digest and refuses one that matches no file.
+    generated_inputs = {
+        "komira/calendar/v1/calendar.proto": "komira/calendar/v1/calendar.proto",
+    },
     lib = ":lib",
     manifest = "mopm.toml",
     members = {
@@ -77,8 +87,8 @@ mojo_conda(
         "../protobuf": "//src/protobuf:mopm.toml",
         "../wkt": "//src/wkt:mopm.toml",
     },
-    mojo = "1.1.0",
-    mopm = "toolchains//:mopm_0_0_138",
+    mojo = "1.3.0",
+    mopm = "toolchains//:mopm_0_0_173",
     package = "komira-ai/calendar_proto",
     version = "0.1.0",
     visibility = ["PUBLIC"],

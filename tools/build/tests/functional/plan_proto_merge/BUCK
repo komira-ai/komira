@@ -1,0 +1,29 @@
+load("@komira//tools/build/mojo:toolchain.bzl", "zig_test")
+load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
+
+# Two changes of the plan format (src/plan_proto) that touch different messages or enums
+# merge without a conflict in the `.proto` files, the only files such a change commits (its
+# Mojo is the build's output, and the lock is remade by `buildrules mojo sync`): merge_test.zig,
+# with the pinned git over the package's real `.proto` files. It fails when one declaration's
+# change reaches the lines of another, or when a merged tree holds a generated file.
+_PLAN_PROTO = "komira//src/plan_proto:"
+
+zig_test(
+    name = "merge",
+    exec_compatible_with = LINUX_X86_64,
+    data = {
+        "generated": _PLAN_PROTO + "komira_plan_proto_generated_gen",
+        "protos": _PLAN_PROTO + "komira_plan_proto_generated_gen[proto]",
+    },
+    exec_tools = {
+        "BUSYBOX": "komira//tools/build/toolchains:busybox",
+        "GIT": "komira//third_party/git:git",
+        "PLUGIN": "komira//tools/build/proto-codegen:protoc-gen-mojo",
+        "PROTOC": "komira//tools/build/toolchains/proto:protoc",
+        "PROTO_GEN": "komira//tools/build/mojo:proto_gen",
+    },
+    src = "merge_test.zig",
+    deps = ["tests//functional/driver_kit:driver_kit"],
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = "komira//tools/build/toolchains:zig_next",
+)

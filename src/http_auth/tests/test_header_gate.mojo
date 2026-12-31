@@ -9,6 +9,9 @@
 # hostile headers with jose's RSA test key (declared test data).
 # =============================================================================
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from http_auth.verifier import BearerVerifier
 from std.pathlib import Path
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
@@ -51,6 +54,18 @@ from http_auth.testing import (
     rsa_jwks_json,
     sign_rs256_compact,
 )
+
+
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _rt_verify[V: BearerVerifier](
+    mut verifier: V, token: String
+) raises -> VerifyOutcome:
+    """`verifier.verify` on the reactor of a BlockingRuntime built for the call."""
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    return verifier.verify[_RT](token, reactor)
 
 
 comptime ISSUER = "https://accounts.google.com"
@@ -126,7 +141,7 @@ def _refused_by_gate(header_json: String, want: String) raises:
     var rig = _Rig(_config())
     rig.fetcher.add(200, rsa_jwks_json(key, KID))
     var tok = sign_rs256_compact(header_json, _claims(NOW, NOW + 600), key)
-    var out = rig.verifier.verify(tok)
+    var out = _rt_verify(rig.verifier, tok)
     assert_false(out.ok(), "refused: " + header_json)
     assert_equal(out.reason, want, "reason for " + header_json)
     assert_equal(
@@ -141,7 +156,7 @@ def test_control_a_well_formed_header_verifies() raises:
     var rig = _Rig(_config())
     rig.fetcher.add(200, rsa_jwks_json(key, KID))
     var tok = sign_rs256_compact(_header(KID), _claims(NOW, NOW + 600), key)
-    var out = rig.verifier.verify(tok)
+    var out = _rt_verify(rig.verifier, tok)
     assert_equal(out.reason, String(REASON_OK))
     assert_true(out.ok())
     assert_equal(rig.fetcher.fetch_count(), 1)
@@ -303,10 +318,10 @@ def test_malformed_compact_shapes_are_refused_before_any_fetch() raises:
     bad.append(good + String(".x"))  # four segments
     bad.append(good + String("="))  # padding (RFC 7515 section 2: none)
     bad.append(String(".") + good)  # empty header segment
-    bad.append(String(good[byte = 0 : good.find(String(".")) + 1]) + String(".sig"))
-    bad.append(String(good[byte = 0 : good.rfind(String(".")) + 1]))  # no sig
+    bad.append(String(good[byte = 0 : good.find(String(".")).or_else(-1) + 1]) + String(".sig"))
+    bad.append(String(good[byte = 0 : good.rfind(String(".")).or_else(-1) + 1]))  # no sig
     for i in range(len(bad)):
-        var out = rig.verifier.verify(bad[i])
+        var out = _rt_verify(rig.verifier, bad[i])
         assert_equal(out.reason, String(REASON_MALFORMED_TOKEN), "case " + String(i))
     assert_equal(rig.fetcher.fetch_count(), 0)
 
@@ -329,7 +344,7 @@ def test_split_compact_jws_caps_at_max_token_bytes() raises:
     assert_equal(at.value().header_seg.byte_length(), 8188)
     assert_false(Bool(split_compact_jws(_shaped_of_length(8193))), "8193 bytes")
     var rig = _Rig(_config())
-    var out = rig.verifier.verify(_shaped_of_length(8193))
+    var out = _rt_verify(rig.verifier, _shaped_of_length(8193))
     assert_equal(out.reason, String(REASON_MALFORMED_TOKEN))
     assert_equal(rig.fetcher.fetch_count(), 0)
 

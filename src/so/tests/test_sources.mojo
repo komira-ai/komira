@@ -21,30 +21,49 @@
 # a refusal is also the session's last error with its step number and code (a
 # syntax error is parse and SQL_SYNTAX_ERROR, an unknown table bind and
 # SQL_BIND_ERROR, INTERSECT ALL parse and SQL_NOT_SUPPORTED), and a later
-# success leaves no error once the caller clears it.
-from std.os import makedirs
+# success leaves no error once the caller clears it; a plan bound from SQL and
+# run by plan_result on a session with no table answers what sql_result answers
+# for its text, writes the bytes COPY writes (CSV, CSV gzip, JSON lines), and no
+# plan, refused at decode or lower, answered or written, parses a SQL statement
+# (what plan_result answers through the C calls is held on libkomira itself, by
+# //src/tests/helpers/komira_so_door's test_plan_result).
+from std.os import makedirs, remove
 from std.testing import assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
 from arrow.schema import Field, RecordBatchBuilder, SchemaBuilder
+from arrow.write_target import (
+    WCOMP_GZIP,
+    WCOMP_SNAPPY,
+    WCOMP_UNCOMPRESSED,
+    WFMT_CSV,
+    WFMT_JSONL,
+    WFMT_PARQUET,
+    WriteTarget,
+)
 from parquet_footers.parquet_files import PARQUET_GLOB_NO_MATCH
 from parquet_writer.record_batch_writer import (
     write_record_batch_to_parquet_bytes,
 )
+from plan_wire import plan_to_bytes, plan_to_bytes_with_write_target
 
 from runtime_paths import test_tmpdir
+from sdk_exec.arrow_result import ArrowResult
 from sdk_exec.engine_sql import STEP_BIND, run_sql
+from sql.sql_frontend import plan_from_sql
 
 from so import (
     KOMIRA_STEP_BIND,
     KOMIRA_STEP_PARSE,
+    STEP_DECODE,
     Session,
     csv_binding_bytes,
     json_binding_bytes,
     parquet_schema_bytes,
     plan_render_text,
+    plan_result,
     register_json,
     register_parquet,
     sql_result,
@@ -156,7 +175,7 @@ def _three_row_parquet(path: String) raises -> String:
     var bytes = write_record_batch_to_parquet_bytes(rbb.build(sb.build()))
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     return path
 
 
@@ -358,7 +377,7 @@ def test_a_malformed_array_file_is_refused_naming_the_problem() raises:
         register_json(s, String("bad"), bad)
     except e:
         raised = True
-        assert_true(String(e).find("json array:") >= 0, String(e))
+        assert_true(String(e).find("json array:").or_else(-1) >= 0, String(e))
     assert_true(raised)
 
 
@@ -494,6 +513,181 @@ def test_sql_result_success_records_no_error() raises:
     assert_equal(s.last_error_code(), String(""))
 
 
+def _plan_bytes(mut s: Session, sql: String) raises -> List[UInt8]:
+    """The `WirePlanEnvelope` of `sql` bound against `s`'s catalog."""
+    var plan = plan_from_sql(sql, s.engine.catalog, s.engine.footers)
+    return plan_to_bytes(plan)
+
+
+def _int64_rows(result: ArrowResult) raises -> List[List[Int64]]:
+    """Every row of `result` as its INT64 values, in answer order."""
+    var rows = List[List[Int64]]()
+    for b in range(len(result.batches)):
+        ref batch = result.batches[b]
+        for r in range(batch.num_rows()):
+            var row = List[Int64]()
+            for c in range(batch.num_columns()):
+                row.append(batch.column_at(c).as_primitive[DType.int64]().get(r))
+            rows.append(row^)
+    return rows^
+
+
+def _assert_same_answer(plan: ArrowResult, sql: ArrowResult) raises:
+    assert_equal(plan.schema.num_columns(), sql.schema.num_columns())
+    for c in range(sql.schema.num_columns()):
+        assert_equal(plan.schema.field_name(c), sql.schema.field_name(c))
+    var got = _int64_rows(plan)
+    var want = _int64_rows(sql)
+    assert_equal(len(got), len(want))
+    for r in range(len(want)):
+        assert_equal(len(got[r]), len(want[r]))
+        for c in range(len(want[r])):
+            assert_equal(got[r][c], want[r][c])
+
+
+def _write_bytes(
+    mut s: Session, sql: String, path: String, fmt: UInt8, codec: UInt8
+) raises -> List[UInt8]:
+    """The `WirePlanEnvelope` of `sql` bound against `s`'s catalog, with the
+    destination `path` in format `fmt` and compression `codec`."""
+    var plan = plan_from_sql(sql, s.engine.catalog, s.engine.footers)
+    return plan_to_bytes_with_write_target(
+        plan, WriteTarget(path, fmt, codec)
+    )
+
+
+def _assert_count(result: ArrowResult, rows: Int) raises:
+    """`result` is one batch of one row: the NOT NULL INT64 `Count`."""
+    assert_equal(len(result.batches), 1)
+    assert_equal(result.schema.num_columns(), 1)
+    assert_equal(result.schema.field_name(0), String("Count"))
+    assert_true(not result.schema.field_nullable(0), "Count is NOT NULL")
+    var got = _int64_rows(result)
+    assert_equal(len(got), 1)
+    assert_equal(got[0][0], Int64(rows))
+
+
+def _read(path: String) raises -> List[UInt8]:
+    var fh = open(path, "r")
+    var bytes = fh.read_bytes()
+    fh^.close()
+    return bytes^
+
+
+def test_a_plan_answers_what_its_sql_answers() raises:
+    var authoring = Session()
+    register_parquet(
+        authoring,
+        String("three"),
+        _three_row_parquet(test_tmpdir() + "/plan_three.parquet"),
+    )
+    var fresh = Session()
+    var queries = List[String]()
+    queries.append(String("select k from three where k >= 2 order by k desc"))
+    queries.append(
+        String("select count(*) as n, min(k) as lo, max(k) as hi from three")
+    )
+    for i in range(len(queries)):
+        var by_plan = plan_result(fresh, _plan_bytes(authoring, queries[i]))
+        var by_sql = sql_result(authoring, queries[i])
+        _assert_same_answer(by_plan, by_sql)
+        assert_equal(fresh.engine.statements_parsed, 0)
+        assert_equal(authoring.engine.statements_parsed, i + 1)
+    # The answers themselves, so two equal wrong answers do not pass.
+    var sorted = _int64_rows(plan_result(fresh, _plan_bytes(authoring, queries[0])))
+    assert_equal(len(sorted), 2)
+    assert_equal(sorted[0][0], Int64(3))
+    assert_equal(sorted[1][0], Int64(2))
+    var agg = _int64_rows(plan_result(fresh, _plan_bytes(authoring, queries[1])))
+    assert_equal(len(agg), 1)
+    assert_equal(agg[0][0], Int64(3))
+    assert_equal(agg[0][1], Int64(1))
+    assert_equal(agg[0][2], Int64(3))
+    assert_equal(len(fresh.engine.tables), 0)
+
+
+def test_a_plan_write_writes_the_bytes_copy_writes() raises:
+    var authoring = Session()
+    register_parquet(
+        authoring,
+        String("three"),
+        _three_row_parquet(test_tmpdir() + "/plan_write_bytes_src.parquet"),
+    )
+    var query = String("select k from three where k >= 2 order by k")
+    var fmts = List[UInt8]()
+    var codecs = List[UInt8]()
+    var names = List[String]()
+    var options = List[String]()
+    fmts.append(WFMT_CSV)
+    codecs.append(WCOMP_UNCOMPRESSED)
+    names.append(String("csv"))
+    options.append(String("(FORMAT csv)"))
+    fmts.append(WFMT_CSV)
+    codecs.append(WCOMP_GZIP)
+    names.append(String("csv_gz"))
+    options.append(String("(FORMAT csv, COMPRESSION gzip)"))
+    fmts.append(WFMT_JSONL)
+    codecs.append(WCOMP_UNCOMPRESSED)
+    names.append(String("jsonl"))
+    options.append(String("(FORMAT json)"))
+    for i in range(len(names)):
+        var by_plan = test_tmpdir() + "/plan_write_by_plan_" + names[i]
+        var by_sql = test_tmpdir() + "/plan_write_by_sql_" + names[i]
+        var fresh = Session()
+        var bytes = _write_bytes(authoring, query, by_plan, fmts[i], codecs[i])
+        _assert_count(plan_result(fresh, bytes^), 2)
+        _assert_count(
+            sql_result(
+                authoring,
+                "COPY (" + query + ") TO '" + by_sql + "' " + options[i],
+            ),
+            2,
+        )
+        var got = _read(by_plan)
+        assert_true(len(got) > 0, "the plan door wrote nothing: " + names[i])
+        assert_true(got == _read(by_sql), "bytes differ: " + names[i])
+
+
+def _plan_message(mut s: Session, var bytes: List[UInt8]) -> String:
+    """The message `plan_result` raises for `bytes`, or empty when it answers."""
+    try:
+        _ = plan_result(s, bytes^)
+    except e:
+        return String(e)
+    return String()
+
+
+def test_no_plan_parses_a_sql_statement() raises:
+    var authoring = Session()
+    var path = _three_row_parquet(test_tmpdir() + "/plan_no_sql.parquet")
+    register_parquet(authoring, String("three"), path)
+    var s = Session()
+    var text = List[UInt8]()
+    for b in String("SELECT 1 AS n").as_bytes():
+        text.append(b)
+    var decode = _plan_message(s, text^)
+    assert_true(decode.startswith(String(STEP_DECODE) + ": "), decode)
+    assert_equal(s.engine.statements_parsed, 0)
+    var garbage: List[UInt8] = [0xFF, 0x00]
+    decode = _plan_message(s, garbage^)
+    assert_true(decode.startswith(String(STEP_DECODE) + ": "), decode)
+    assert_equal(s.engine.statements_parsed, 0)
+    var out = test_tmpdir() + "/plan_no_sql_out.parquet"
+    _assert_count(
+        plan_result(
+            s,
+            _write_bytes(authoring, String("select k from three"), out, WFMT_PARQUET, WCOMP_SNAPPY),
+        ),
+        3,
+    )
+    assert_equal(s.engine.statements_parsed, 0)
+    var doomed = _plan_bytes(authoring, String("select k from three"))
+    remove(path)
+    var lower = _plan_message(s, doomed^)
+    assert_true(lower.startswith("lower: "), lower)
+    assert_equal(s.engine.statements_parsed, 0)
+
+
 def main() raises:
     test_register_parquet()
     test_register_parquet_refusals()
@@ -517,4 +711,7 @@ def main() raises:
     test_sql_result_refusal_names_its_step()
     test_sql_result_refusal_records_step_and_code()
     test_sql_result_success_records_no_error()
+    test_a_plan_answers_what_its_sql_answers()
+    test_a_plan_write_writes_the_bytes_copy_writes()
+    test_no_plan_parses_a_sql_statement()
     print("OK")

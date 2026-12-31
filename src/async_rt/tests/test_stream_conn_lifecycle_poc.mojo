@@ -48,11 +48,13 @@ from std.memory import ArcPointer
 from std.testing import assert_equal, assert_true, assert_false
 
 from async_rt.ops.waker_sink import NoopSink, WakerSink
+from async_rt.reactor.per_core_reactor import per_core_reactor
 from async_rt.reactor.reactor import (
     BACKEND_MOCK,
     OP_ID_ALLOC_BASE,
     Reactor,
 )
+from async_rt.reactor.reactor_handle import ReactorHandle
 from async_rt.runtime.shared_erasure import (
     ErasedHandlerFrame,
     make_erased_handler_frame,
@@ -268,13 +270,13 @@ struct _StreamHandlerSM(Movable, Deinitable, SuspendableHandler):
         self._bursts_remaining = n_bursts
         self._conn_in_pool = False  # we hold the connection right now
 
-    def step[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> HandlerStepResult[Int]:
+    def step[RH: ReactorHandle](
+        mut self, mut reactor: RH
+    ) raises -> HandlerStepResult[Int]:
         if self._step == SH_STEP_BURST:
-            return self._do_burst[S](reactor)
+            return self._do_burst[RH.Sink](per_core_reactor(reactor))
         elif self._step == SH_STEP_IDLE:
-            return self._resume_idle[S](reactor)
+            return self._resume_idle[RH.Sink](per_core_reactor(reactor))
         else:
             return HandlerStepResult[Int].error(
                 String("stream-poc: step() at unexpected step")
@@ -392,7 +394,7 @@ comptime _StreamFrame = ErasedHandlerFrame[NoopSink]
 
 # =============================================================================
 # 1. ENCAPSULATION — asserted by the lint gate (not in-test). The lifecycle
-#    code (stream_conn_lifecycle.mojo + this handler) carries ZERO UnsafePointer
+#    code (stream_conn_lifecycle.mojo + this handler) carries ZERO Pointer
 #    in any signature, ZERO wildcard origin, ZERO take_pointee. This test pins
 #    the STRUCTURAL property the lints verify: the resume token is all-POD and
 #    the connection is an OWNED Optional (never a borrowed ref).
@@ -480,10 +482,10 @@ def test_reacquire_does_not_reconnect() raises:
     var sm = _StreamHandlerSM(pool.copy(), lease, conn^, 4)  # 4 bursts -> 3 idle gaps
 
     # Drive to completion: step until DONE (each idle park is ready after 1 poll).
-    var guard = 0
+    var `guard` = 0
     var done = False
     var final_id = Int(0)
-    while (not done) and guard < 100:
+    while (not done) and `guard` < 100:
         var sr = sm.step(reactor)
         if sr.is_done():
             done = True
@@ -493,7 +495,7 @@ def test_reacquire_does_not_reconnect() raises:
             final_id = sr.take_response()
         elif sr.is_error():
             raise Error("stream errored: " + sr.err_text())
-        guard += 1
+        `guard` += 1
     assert_true(done, "the stream completes within the guard bound")
     # socket_id 1 (slot 0), last burst read 1 row -> 1*1000 + 1 = 1001.
     assert_equal(final_id, 1001, "the final watermark reflects the last burst read")
@@ -605,17 +607,17 @@ def test_lifecycle_through_erased_frame() raises:
     var frame = make_erased_handler_frame[_StreamHandlerSM, NoopSink](sm^, Int64(7))
 
     # Step the ERASED frame BLIND through the full lifecycle until DONE.
-    var guard = 0
+    var `guard` = 0
     var done = False
     var final_id = Int(0)
-    while (not done) and guard < 100:
+    while (not done) and `guard` < 100:
         var sr = frame.step(reactor)
         if sr.is_done():
             done = True
             final_id = sr.take_response[Int]()
         elif sr.is_error():
             raise Error("erased stream errored: " + sr.err_text())
-        guard += 1
+        `guard` += 1
     assert_true(done, "the erased stream completes")
     assert_equal(final_id, 1001, "the watermark round-trips through the erasure")
     assert_equal(

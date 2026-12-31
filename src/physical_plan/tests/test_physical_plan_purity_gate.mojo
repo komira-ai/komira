@@ -234,7 +234,7 @@ def test_walker_raises_on_a_tag_it_does_not_model() raises:
 
 def test_gate_finds_a_subquery_under_every_container_a_fail_open_walk_skips() raises:
     """`flatten_dependent_joins._expr_contains_correlated_subquery` models 9 of
-    the 27 tags and returns False for the rest. Each case below hides the SAME
+    the `EXPR_TAG_COUNT` tags and returns False for the rest. Each case below hides the SAME
     `EXISTS (subquery)` under a container. The three `EXPR_WHEN` cases (the
     condition, the result, the default) are ones that walk also descends;
     every other case is under a container it does not descend, is False under
@@ -282,6 +282,38 @@ def test_gate_finds_a_subquery_under_every_container_a_fail_open_walk_skips() ra
     assert_equal(
         _walk(Expr.date_add(1, 2, _corr())), String("T"), "DATE_ADD child"
     )
+    assert_equal(
+        _walk(Expr.zone_convert(_corr(), String("UTC"), String("UTC"))),
+        String("T"),
+        "ZONE_CONVERT child",
+    )
+
+    # EXPR_ROW_SAMPLE — KEY and IN_RANGE hold one child; MIX holds two, and the
+    # subquery hidden in the RIGHT one is what catches an arm that reads only
+    # the first child.
+    assert_equal(
+        _walk(Expr.row_sample_key(7, _corr())), String("T"), "ROW_SAMPLE key"
+    )
+    assert_equal(
+        _walk(Expr.row_sample_in_range(7, 0, 9, True, _corr())), String("T"),
+        "ROW_SAMPLE in_range",
+    )
+    assert_equal(
+        _walk(Expr.row_sample_mix(_corr(), _plain())), String("T"),
+        "ROW_SAMPLE mix left",
+    )
+    assert_equal(
+        _walk(Expr.row_sample_mix(_plain(), _corr())), String("T"),
+        "ROW_SAMPLE mix right",
+    )
+    assert_equal(
+        _walk(Expr.row_sample_mix(_plain(), _plain())), String("F"),
+        "ROW_SAMPLE mix plain",
+    )
+    assert_equal(
+        _walk(Expr.row_sample_key(7, _plain())), String("F"),
+        "ROW_SAMPLE key plain",
+    )
 
     # EXPR_MATH_FN2 — BOTH sides. Hidden on the RIGHT, which is what catches a
     # two-child arm that descends only the left.
@@ -294,6 +326,16 @@ def test_gate_finds_a_subquery_under_every_container_a_fail_open_walk_skips() ra
     assert_equal(
         _walk(Expr.map_get(Expr.col_ref(String("m")), _corr())), String("T"),
         "MAP_GET key",
+    )
+
+    # EXPR_LIST_GET — the parent AND the index, which is itself an `Expr`.
+    assert_equal(
+        _walk(Expr.list_get(_corr(), _plain())), String("T"),
+        "LIST_GET parent",
+    )
+    assert_equal(
+        _walk(Expr.list_get(_plain(), _corr())), String("T"),
+        "LIST_GET index",
     )
 
     # EXPR_STRUCT_FIELD / EXPR_STRUCT_FIELD_IDX / EXPR_JSON_EXTRACT — the

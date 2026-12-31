@@ -23,6 +23,8 @@ from .plan_wire_codec import (
     # optimized plan declares, refusing the named UDF forms.
     plan_to_bytes_with_udfs,
     optimized_plan_from_bytes,
+    optimized_plan_read,
+    OptimizedPlanRead,
     optimized_plan_to_bytes,
     optimized_plan_to_wire,
     optimized_plan_from_wire,
@@ -48,6 +50,7 @@ from .plan_wire_codec import (
     # assertion tracks the constant rather than a STRING LITERAL that does not.
     PLAN_WIRE_MALFORMED,
     PLAN_WIRE_OUTPUT_SCHEMA_DIVERGED,
+    PLAN_WIRE_SAMPLE_VERSION_UNSUPPORTED,
     PLAN_WIRE_UNSUPPORTED_PLAN_TAG,
     PLAN_WIRE_UNSUPPORTED_EXPR_TAG,
     PLAN_WIRE_UNSUPPORTED_SOURCE_IN_MEMORY,
@@ -146,19 +149,28 @@ from .plan_wire_admit import (
 
 # The database arm of the write target (`WireWriteTarget.database`).
 from .plan_wire_write_database import (
+    DATABASE_TARGET_POSTGRES,
+    DATABASE_TARGET_SQLITE,
+    DATABASE_TLS_REQUIRE,
+    DATABASE_TLS_VERIFY_FULL,
     DATABASE_WRITE_APPEND_OR_CREATE,
     DATABASE_WRITE_CREATE,
     DATABASE_WRITE_DELETE_ROWS_OR_CREATE,
     DATABASE_WRITE_REPLACE,
     DatabaseTableTarget,
+    PLAN_WIRE_DATABASE_CREDENTIAL_MISSING,
     PLAN_WIRE_DATABASE_FIELD_NOT_ALLOWED,
     PLAN_WIRE_DATABASE_FORMAT_NOT_ALLOWED,
+    PLAN_WIRE_DATABASE_HOST_EMPTY,
     PLAN_WIRE_DATABASE_KIND_UNSPECIFIED,
     PLAN_WIRE_DATABASE_KIND_UNSUPPORTED,
     PLAN_WIRE_DATABASE_MODE_INVALID,
+    PLAN_WIRE_DATABASE_NAME_EMPTY,
     PLAN_WIRE_DATABASE_PATH_EMPTY,
     PLAN_WIRE_DATABASE_PATH_RELATIVE,
+    PLAN_WIRE_DATABASE_PORT_INVALID,
     PLAN_WIRE_DATABASE_TABLE_EMPTY,
+    PLAN_WIRE_DATABASE_TLS_INVALID,
 )
 
 # ★ THE VALUE GATE. Exported for the same reason the structural one is: a caller

@@ -28,9 +28,10 @@ staged source directory can never shadow a package.
 load("@prelude//linking:link_info.bzl", "LinkStrategy", "MergedLinkInfo", "create_merged_link_info_for_propagation")
 load(":providers.bzl", "MojoInfo", "MojoPkgTSet", "mojo_pkg_children", "MojoProgramInfo", "MojoRunLibsInfo", "MojoRunnableInfo", "MojoToolchainInfo", "welded_tests_info")
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
+load(":access.bzl", "access_kwargs")
 load("@komira//tools/build/docs_readmes:defs.bzl", "docs_readmes_for")
 load("@komira//tools/build/package:conda.bzl", "conda_package")
-load(":coverage.bzl", "COVERAGE_ATTRS", "COVERAGE_SHARED_LIB_ATTRS", "COVERAGE_TEST_ATTRS", "coverage_gate", "coverage_kwargs", "coverage_link_dir", "coverage_readme", "coverage_run", "coverage_branch_of", "coverage_shared_lib", "coverage_shared_lib_macro", "coverage_sub_targets", "coverage_test", "coverage_test_kwargs")
+load(":coverage.bzl", "COVERAGE_ATTRS", "COVERAGE_SHARED_LIB_ATTRS", "COVERAGE_TEST_ATTRS", "coverage_gate", "coverage_kwargs", "coverage_level", "coverage_link_dir", "coverage_readme", "coverage_run", "coverage_branch_of", "coverage_shared_lib", "coverage_shared_lib_macro", "coverage_sub_targets", "coverage_test", "coverage_test_kwargs")
 load(":coverage_linked.bzl", "coverage_linked", "mojo_sources")
 load(":test_deps.bzl", "check_test_deps", "test_c_link", "test_closure")
 load(":mutation.bzl", "MUTATION_ATTRS", "mutation_kwargs", "mutation_sub_targets")
@@ -156,6 +157,8 @@ def _conda_facts(ctx, import_name, c_link, has_tests, native):
     return name, None
 
 def _library_impl(ctx):
+    if ctx.attrs.access_refusal:
+        fail(ctx.attrs.access_refusal)
     tc = _toolchain(ctx)
     import_name = ctx.attrs.import_name or ctx.label.name
     _check_import_name(ctx, import_name)
@@ -170,13 +173,8 @@ def _library_impl(ctx):
     dep_closure = ctx.actions.tset(MojoPkgTSet, children = deps)
     _check_closure_excludes(ctx, dep_closure)
 
-    # The first gate of a generated library (tools/build/gen/defs.bzl): the
-    # committed sources are what the generator writes now. A hidden input of
-    # the compile, so nothing is compiled, no test is built, and no package
-    # exists while it is red.
-    first = [ctx.attrs.fresh_gate[DefaultInfo].default_outputs[0]] if ctx.attrs.fresh_gate else []
     ctx.actions.run(
-        cmd_args(mojo_precompile_cmd(tc, dep_closure.project_as_args("include"), src_dir, ungated.as_output()), hidden = first),
+        mojo_precompile_cmd(tc, dep_closure.project_as_args("include"), src_dir, ungated.as_output()),
         env = salted(),
         category = "mojo_precompile",
     )
@@ -207,8 +205,9 @@ def _library_impl(ctx):
     levels = {}
     defines_seen = {}
     # A coverage build (coverage.bzl): per test, written or generated, a
-    # second binary at -O0 with line tables and its run under kcov, under
-    # cov/. None when coverage is off.
+    # second binary at -O0 with line tables (at the tests' level with
+    # `coverage_at_test_level`: coverage_level) and its run under kcov,
+    # under cov/. None when coverage is off.
     cov_link = coverage_link_dir(ctx)
     cov_bins, cov_runs, cov_branch = {}, {}, {}  # cov_branch: coverage_branch.bzl
     cov_tests = {}  # the tests with a coverage binary, for their linked runs (coverage_linked.bzl)
@@ -247,7 +246,7 @@ def _library_impl(ctx):
         markers.append(marker)
         if cov_link:
             cov_tests[stem] = (t, test_data.get(key, {}))
-            cov_bins[stem] = _build_executable(ctx, tc, "cov/tests/{}/{}".format(stem, stem), [t], t, tests_closure, "0", "mojo_build_cov_test", stem, tests_c_link, debug_link = cov_link, defines = test_defines)
+            cov_bins[stem] = _build_executable(ctx, tc, "cov/tests/{}/{}".format(stem, stem), [t], t, tests_closure, coverage_level(ctx), "mojo_build_cov_test", stem, tests_c_link, debug_link = cov_link, defines = test_defines, levels = levels)
             cov_runs[stem] = coverage_run(ctx, tc, t, stem, cov_bins[stem], src_dir, import_name, root, test_data.get(key, {}), env_args)
             cov_branch.update(coverage_branch_of(ctx, tc, t, stem, tests_closure, mojo_compile_cmd, _link_tail(tests_c_link), test_data.get(key, {}), env_args, src_dir, root, test_defines))
 
@@ -271,7 +270,7 @@ def _library_impl(ctx):
         test_subtargets["readme"] = [DefaultInfo(default_output = readme.marker, other_outputs = [readme.generated], sub_targets = readme.sub_targets)]
         markers.append(readme.marker)
         if cov_link:
-            coverage_readme(ctx, tc, _build_executable, readme, ungated_tset, _link_tail(c_link), src_dir, import_name, root, env_args, cov_bins, cov_runs)
+            coverage_readme(ctx, tc, _build_executable, readme, ungated_tset, _link_tail(c_link), src_dir, import_name, root, env_args, cov_bins, cov_runs, levels = levels)
 
     # The graph of the sources and of the test files (graph.bzl). No action of the build waits for either.
     lib_graph = library_graph(ctx, ctx.attrs.srcs, ctx.attrs.deps)
@@ -287,7 +286,7 @@ def _library_impl(ctx):
     cov_linked, cov_loads = coverage_linked(ctx, tc, cov_tests, cov_bins, src_dir, import_name, root, test_env, run_libs) if cov_link else ({}, [])
     reach = native_reach(ctx, src_dir, deps)  # native_reach.bzl: (providers, sub-targets)
     mutation = mutation_sub_targets(ctx, tc, mojo_compile_cmd, src_dir, root, deps, tests_closure[1:], _link_tail(tests_c_link), test_data, env_args, test_defines, cap)  # mutation.bzl
-    if markers or first:
+    if markers:
         public = ctx.actions.declare_output("pkg/" + import_name + ".mojoc")
         ctx.actions.run(
             cmd_args(
@@ -295,7 +294,7 @@ def _library_impl(ctx):
                 "copy",
                 ungated,
                 public.as_output(),
-                hidden = first + markers,
+                hidden = markers,
             ),
             env = salted(),
             category = "mojo_gate_join",
@@ -420,6 +419,10 @@ _readme_test = dynamic_actions(
 mojo_library_rule = rule(
     impl = _library_impl,
     attrs = {
+        # Why this library cannot be built for the target platform it is
+        # configured for, or empty: set by the macro from `access`
+        # (access.bzl), never by hand.
+        "access_refusal": attrs.string(default = ""),
         # The library's conda package (tools/build/package/conda.bzl): the macro
         # declares `<name>_conda` unless `conda = False`; `conda_name` is the
         # published name when it is not the import name. Both are read here so
@@ -437,11 +440,6 @@ mojo_library_rule = rule(
         # from); nothing else reads it. Unchecked: nothing verifies that `srcs`
         # come from this target, which is acceptable for a reader-only view.
         "gen": attrs.option(attrs.dep(), default = None),
-        # Optional: the freshness check of a library built from committed
-        # generated sources (`<name>_fresh`, tools/build/gen/defs.bzl). Its
-        # marker is the library's first gate: an input of the compile and of
-        # the join that makes the public package.
-        "fresh_gate": attrs.option(attrs.dep(), default = None),
         "import_name": attrs.option(attrs.string(), default = None),
         "srcs": attrs.list(attrs.source()),
         "test_optimization_level": attrs.string(default = TEST_OPT_LEVEL),
@@ -455,7 +453,7 @@ mojo_library_rule = rule(
         "test_env": attrs.dict(attrs.string(), attrs.string(), default = {}),
         # Directories of shared libraries the library opens by name at run time
         # and the build makes (not the pinned conda-forge files of
-        # system_libs.bzl): `//src/so:libkomira[mojo_host_dist]` for src/komira.
+        # system_libs.bzl): `//src/so:libkomira[mojo_host_dist]` for src/sql_shell.
         # Every run of its welded tests, README examples, coverage and mutation
         # runs, and those of a library or test that depends on it, gets each as
         # `--lib-dir` (MojoInfo.system_libs). A compile is never given them.
@@ -688,6 +686,8 @@ def _mojo_library(**kwargs):
     cov_gate = coverage_kwargs(kwargs)
     mutation_kwargs(kwargs)
     native_reach_kwargs(kwargs)
+    # `access`: what its macOS jobs ask the farm for (access.bzl).
+    access_kwargs(kwargs)
     mojo_library_rule(**kwargs)
     # docblocks over the README, held to its gate (tools/build/docs_readmes).
     docs_readmes_for(kwargs["name"], kwargs.get("readme"))

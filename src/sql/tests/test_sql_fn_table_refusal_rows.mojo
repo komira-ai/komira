@@ -88,6 +88,7 @@ from sql.sql_fn_table import (
     _R_TABLEFN,
     _R_TAGGED,
     _R_TSFORMAT,
+    _R_TOTIMESTAMP,
     _R_TSMINT,
     _R_TYPEOF,
     _R_TYPEVAL,
@@ -151,7 +152,6 @@ def test_refusal_families_1() raises:
         _R_SLICE,
         [
             "array_pop_back", "array_pop_front", "array_reverse", "list_reverse",
-            "split_part",
         ],
     )
     _refused(
@@ -415,15 +415,11 @@ def test_refusal_families_4() raises:
     _refused(
         _R_TSMINT,
         [
-            "make_time", "make_timestamptz", "to_timestamp",
+            "make_time", "make_timestamptz",
         ],
     )
-    _refused(
-        _R_EPOCHCONV,
-        [
-            "epoch", "epoch_ms", "epoch_ns", "epoch_us",
-        ],
-    )
+    _refused(_R_TOTIMESTAMP, ["to_timestamp"])
+    _refused(_R_EPOCHCONV, ["epoch_ns"])
     _refused(
         _R_TZFN,
         [
@@ -487,9 +483,8 @@ def test_refusal_families_5() raises:
     _refused(
         _R_LISTCELL,
         [
-            "array_extract", "list_extract", "list_element", "list_slice",
-            "array_slice", "list_select", "array_select", "list_where", "array_where",
-            "array_length",
+            "list_slice", "array_slice", "list_select", "array_select",
+            "list_where", "array_where", "array_length",
         ],
     )
     _refused(

@@ -11,41 +11,42 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 
 # Canonical FFI origin (FFI-BOUNDARY: pthread). StaticConstantOrigin is a
 # CONCRETE (non-wildcard) origin; the
 # pthread void* args/returns are opaque and passed by value across the ABI.
 comptime _FFI_ORIGIN = ImmStaticOrigin
-comptime _FfiHandle = UnsafePointer[NoneType, _FFI_ORIGIN]
-comptime _FfiByte = UnsafePointer[UInt8, _FFI_ORIGIN]
+comptime _FfiHandle = Pointer[NoneType, _FFI_ORIGIN]
+comptime _FfiByte = Pointer[UInt8, _FFI_ORIGIN]
 
 
 @always_inline
 def _ffi_null() -> _FfiHandle:
     """Raw NULL opaque-handle (the stdlib has no null pointer ctor).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the
     # bare pointer; `None` is
     # the all-zero NULL bit pattern. No removed null ctor, no banned
     # `unsafe_from_address=Int(0)`.
     """
     var none: Optional[_FfiHandle] = None
-    return UnsafePointer(to=none).bitcast[_FfiHandle]()[]
+    return Pointer(to=none).unsafe_bitcast[_FfiHandle]()[]
 
 
 def _spawn_drop_entry_for[T: Movable & Deinitable](
     arg: _FfiHandle,
 ) -> _FfiHandle:
     """pthread start_routine for spawn_drop. arg is the heap-allocated
-    `T*` previously produced by `alloc[T](1) + init_pointee_move(value)`.
+    `T*` previously produced by `unsafe_alloc[T](1) + init_pointee_move(value)`.
 
-    Reconstructs `OwnedPointer[T](unsafe_from_raw_pointer=arg.bitcast[T]())`
+    Reconstructs `OwnedPointer[T](unsafe_from_raw_pointer=arg.unsafe_bitcast[T]())`
     and drops it at scope exit. T's destructor cascades through any
     inner heap-owning fields.
     """
-    # SAFETY: caller (`spawn_drop[T]`) allocated `arg` via `alloc[T](1)`
+    # SAFETY: caller (`spawn_drop[T]`) allocated `arg` via `unsafe_alloc[T](1)`
     # and initialised it via `init_pointee_move(value^)`. Reconstructing
     # the OwnedPointer here transfers ownership of the heap slot to this
     # function; the OwnedPointer's destructor at scope exit calls
@@ -57,7 +58,7 @@ def _spawn_drop_entry_for[T: Movable & Deinitable](
     # restore write/own capability for the heap slot we provably own
     # (alloc'd in spawn_drop).
     var typed = (
-        arg.bitcast[T]()
+        arg.unsafe_bitcast[T]()
         .unsafe_mut_cast[True]()
         .unsafe_origin_cast[MutUntrackedOrigin]()
     )
@@ -82,8 +83,8 @@ def spawn_drop[T: Movable & Deinitable](var value: T) -> None:
     """
     # Heap-box the value via alloc + init_pointee_move (the same idiom
     # used for pre-allocated Slab slots).
-    var raw = alloc[T](1)
-    UnsafePointer(to=raw[]).unsafe_write(value^)
+    var raw = unsafe_alloc[T](1)
+    Pointer(to=raw[]).unsafe_write(value^)
 
     # Stable per-T pthread entry function pointer. Mojo monomorphises
     # `_spawn_drop_entry_for[T]` per call site; the resulting fn ptr
@@ -94,10 +95,10 @@ def spawn_drop[T: Movable & Deinitable](var value: T) -> None:
     # value (an opaque thread handle) but the storage need not outlive
     # this function (pthread_detach copies the handle into kernel state).
     var tid: UInt64 = UInt64(0)
-    var raw_arg = raw.bitcast[NoneType]().unsafe_mut_cast[False]().unsafe_origin_cast[_FFI_ORIGIN]()
+    var raw_arg = raw.unsafe_bitcast[NoneType]().unsafe_mut_cast[False]().unsafe_origin_cast[_FFI_ORIGIN]()
     var rc = external_call["pthread_create", Int32](
-        UnsafePointer(to=tid).bitcast[UInt8](),
-        _ffi_null().bitcast[UInt8](),
+        Pointer(to=tid).unsafe_bitcast[UInt8](),
+        _ffi_null().unsafe_bitcast[UInt8](),
         entry,
         raw_arg,
     )

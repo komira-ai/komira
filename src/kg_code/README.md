@@ -60,7 +60,7 @@ The line scans are public too: `imported_modules(text)`,
 `declaration_line(lines, keyword, name, indent, after)` and
 `read_front_matter(path, text)`, which returns a `FrontMatter`.
 
-```mojo
+```mojo module
 from kg_code import CodeGraphBuilder, FrontMatter, KgEdge, KgNode
 from kg_code import EDGE_CONFORMS, EDGE_DECLARES, EDGE_DEPS, EDGE_GOVERNS
 from kg_code import EDGE_IMPORTS, EDGE_SRCS, EDGE_TESTS
@@ -70,130 +70,138 @@ from kg_code import declaration_line, imported_modules, read_front_matter
 from kg_code import edge_schema, node_schema
 from std.testing import assert_equal, assert_true
 
-var b = CodeGraphBuilder()
-b.add_uquery_json(
-    '{"c//p:app": {"buck.type": "mojo_binary_rule", "deps": ["c//q:lib"], "srcs": ["c//p/main.mojo"]}}'
-)
-b.add_source("c//p/main.mojo", "from lib.util import helper\n")
-b.add_markdown("docs/app.md", "---\ntitle: App\ngoverns: [//p:app]\n---\n")
-var g = b.build()
-assert_true(g.has_edge("c//p/main.mojo", EDGE_IMPORTS, "c//q:lib"))
-assert_true(g.has_edge("c//p:app", EDGE_DEPS, "c//q:lib"))
-assert_true(g.has_edge("c//p:app", EDGE_SRCS, "c//p/main.mojo"))
-assert_equal(g.targets_of("docs/app.md", EDGE_GOVERNS)[0], "c//p:app")
-assert_equal(g.sources_of(EDGE_GOVERNS, "c//p:app")[0], "docs/app.md")
-var node: KgNode = g.nodes[g.node_index("c//p/main.mojo")].copy()
-assert_equal(node.kind, NODE_FILE)
-assert_equal(g.nodes[g.node_index("c//q:lib")].kind, NODE_TARGET)
-assert_equal(g.nodes[g.node_index("docs/app.md")].kind, NODE_DOC)
-var first: KgEdge = g.edges[0].copy()
-assert_equal(first.kind, EDGE_IMPORTS)
-assert_equal(g.node_batch().num_rows(), len(g.nodes))
-assert_equal(g.edge_batch().num_rows(), len(g.edges))
-assert_equal(node_schema().num_columns(), 6)
-assert_equal(edge_schema().num_columns(), 3)
-assert_true(g.dump().startswith("N\tc//p/main.mojo\tfile\tmain.mojo\tp/main.mojo\t0\t\n"))
 
-# The kinds a library's doc JSON and tests add.
-var kinds = [NODE_STRUCT, NODE_TRAIT, NODE_FUNCTION, NODE_METHOD, NODE_ALIAS]
-assert_equal(len(kinds), 5)
-assert_equal(EDGE_DECLARES + " " + EDGE_CONFORMS + " " + EDGE_TESTS, "declares conforms tests")
+def main() raises:
+    var b = CodeGraphBuilder()
+    b.add_uquery_json(
+        '{"c//p:app": {"buck.type": "mojo_binary_rule", "deps": ["c//q:lib"], "srcs": ["c//p/main.mojo"]}}'
+    )
+    b.add_source("c//p/main.mojo", "from lib.util import helper\n")
+    b.add_markdown("docs/app.md", "---\ntitle: App\ngoverns: [//p:app]\n---\n")
+    var g = b.build()
+    assert_true(g.has_edge("c//p/main.mojo", EDGE_IMPORTS, "c//q:lib"))
+    assert_true(g.has_edge("c//p:app", EDGE_DEPS, "c//q:lib"))
+    assert_true(g.has_edge("c//p:app", EDGE_SRCS, "c//p/main.mojo"))
+    assert_equal(g.targets_of("docs/app.md", EDGE_GOVERNS)[0], "c//p:app")
+    assert_equal(g.sources_of(EDGE_GOVERNS, "c//p:app")[0], "docs/app.md")
+    var node: KgNode = g.nodes[g.node_index("c//p/main.mojo")].copy()
+    assert_equal(node.kind, NODE_FILE)
+    assert_equal(g.nodes[g.node_index("c//q:lib")].kind, NODE_TARGET)
+    assert_equal(g.nodes[g.node_index("docs/app.md")].kind, NODE_DOC)
+    var first: KgEdge = g.edges[0].copy()
+    assert_equal(first.kind, EDGE_IMPORTS)
+    assert_equal(g.node_batch().num_rows(), len(g.nodes))
+    assert_equal(g.edge_batch().num_rows(), len(g.edges))
+    assert_equal(node_schema().num_columns(), 6)
+    assert_equal(edge_schema().num_columns(), 3)
+    assert_true(g.dump().startswith("N\tc//p/main.mojo\tfile\tmain.mojo\tp/main.mojo\t0\t\n"))
 
-assert_equal(imported_modules("import a.b as c\n")[0], "a.b")
-assert_equal(declaration_line(["def f():", "    pass"], "def", "f", 0, 0), 1)
-var fm: FrontMatter = read_front_matter("d.md", "---\ngoverns: [x]\n---\n")
-assert_equal(fm.governs[0], "x")
+    # The kinds a library's doc JSON and tests add.
+    var kinds = [NODE_STRUCT, NODE_TRAIT, NODE_FUNCTION, NODE_METHOD, NODE_ALIAS]
+    assert_equal(len(kinds), 5)
+    assert_equal(EDGE_DECLARES + " " + EDGE_CONFORMS + " " + EDGE_TESTS, "declares conforms tests")
 
-# A library's declarations come from its `mojo doc` JSON.
-var lb = CodeGraphBuilder()
-lb.add_uquery_json('{"c//q:lib": {"buck.type": "mojo_library_rule", "srcs": ["c//q/lib/__init__.mojo"]}}')
-lb.add_mojo_doc_json(
-    "c//q:lib",
-    '{"decl": {"kind": "package", "name": "lib", "packages": [], "modules": [{"kind": "module", "name": "__init__",'
-    + ' "functions": [{"kind": "function", "name": "helper", "overloads": [{"signature": "def helper()", "summary": "Helps."}]}]}]}}',
-)
-var lg = lb.build()
-assert_equal(lg.nodes[lg.node_index("lib.helper")].text, "def helper()\nHelps.")
-assert_true(lg.has_edge("c//q/lib/__init__.mojo", EDGE_DECLARES, "lib.helper"))
+    assert_equal(imported_modules("import a.b as c\n")[0], "a.b")
+    assert_equal(declaration_line(["def f():", "    pass"], "def", "f", 0, 0), 1)
+    var fm: FrontMatter = read_front_matter("d.md", "---\ngoverns: [x]\n---\n")
+    assert_equal(fm.governs[0], "x")
+
+    # A library's declarations come from its `mojo doc` JSON.
+    var lb = CodeGraphBuilder()
+    lb.add_uquery_json('{"c//q:lib": {"buck.type": "mojo_library_rule", "srcs": ["c//q/lib/__init__.mojo"]}}')
+    lb.add_mojo_doc_json(
+        "c//q:lib",
+        '{"decl": {"kind": "package", "name": "lib", "packages": [], "modules": [{"kind": "module", "name": "__init__",'
+        + ' "functions": [{"kind": "function", "name": "helper", "overloads": [{"signature": "def helper()", "summary": "Helps."}]}]}]}}',
+    )
+    var lg = lb.build()
+    assert_equal(lg.nodes[lg.node_index("lib.helper")].text, "def helper()\nHelps.")
+    assert_true(lg.has_edge("c//q/lib/__init__.mojo", EDGE_DECLARES, "lib.helper"))
 ```
 
 A BUCK or RULES file and the `.bzl` file it loads:
 
-```mojo
+```mojo module
 from kg_code import CodeGraphBuilder, StarlarkSyntaxError
 from kg_code import EDGE_CALLS, EDGE_DECLARES, EDGE_LOADS, EDGE_SRCS
 from kg_code import NODE_MACRO, NODE_RULE, NODE_TARGET
 from std.testing import assert_equal, assert_true
 
-var b = CodeGraphBuilder()
-var errors: List[StarlarkSyntaxError] = b.add_starlark(
-    "c//p/RULES",
-    'load("//tools:defs.bzl", "mojo_library")\n'
-    + 'mojo_library(name = "lib", srcs = ["lib/__init__.mojo"])\n',
-)
-assert_equal(len(errors), 0)
-_ = b.add_starlark(
-    "c//tools/defs.bzl",
-    'def mojo_library(name, srcs = []):\n    """A Mojo library."""\n    pass\n'
-    + "mojo_rule = rule(impl = _impl)\n",
-)
-var g = b.build()
-assert_equal(g.nodes[g.node_index("c//p:lib")].kind, NODE_TARGET)
-assert_equal(g.nodes[g.node_index("c//p:lib")].line, 2)
-assert_true(g.has_edge("c//p/RULES", EDGE_DECLARES, "c//p:lib"))
-assert_true(g.has_edge("c//p:lib", EDGE_SRCS, "c//p/lib/__init__.mojo"))
-assert_true(g.has_edge("c//p/RULES", EDGE_LOADS, "c//tools/defs.bzl"))
-assert_true(g.has_edge("c//p/RULES", EDGE_LOADS, "c//tools/defs.bzl%mojo_library"))
-assert_true(g.has_edge("c//p:lib", EDGE_CALLS, "c//tools/defs.bzl%mojo_library"))
-var macro = g.nodes[g.node_index("c//tools/defs.bzl%mojo_library")].copy()
-assert_equal(macro.kind, NODE_MACRO)
-assert_equal(macro.text, "def mojo_library(name, srcs)\nA Mojo library.")
-assert_equal(g.nodes[g.node_index("c//tools/defs.bzl%mojo_rule")].kind, NODE_RULE)
+
+def main() raises:
+    var b = CodeGraphBuilder()
+    var errors: List[StarlarkSyntaxError] = b.add_starlark(
+        "c//p/RULES",
+        'load("//tools:defs.bzl", "mojo_library")\n'
+        + 'mojo_library(name = "lib", srcs = ["lib/__init__.mojo"])\n',
+    )
+    assert_equal(len(errors), 0)
+    _ = b.add_starlark(
+        "c//tools/defs.bzl",
+        'def mojo_library(name, srcs = []):\n    """A Mojo library."""\n    pass\n'
+        + "mojo_rule = rule(impl = _impl)\n",
+    )
+    var g = b.build()
+    assert_equal(g.nodes[g.node_index("c//p:lib")].kind, NODE_TARGET)
+    assert_equal(g.nodes[g.node_index("c//p:lib")].line, 2)
+    assert_true(g.has_edge("c//p/RULES", EDGE_DECLARES, "c//p:lib"))
+    assert_true(g.has_edge("c//p:lib", EDGE_SRCS, "c//p/lib/__init__.mojo"))
+    assert_true(g.has_edge("c//p/RULES", EDGE_LOADS, "c//tools/defs.bzl"))
+    assert_true(g.has_edge("c//p/RULES", EDGE_LOADS, "c//tools/defs.bzl%mojo_library"))
+    assert_true(g.has_edge("c//p:lib", EDGE_CALLS, "c//tools/defs.bzl%mojo_library"))
+    var macro = g.nodes[g.node_index("c//tools/defs.bzl%mojo_library")].copy()
+    assert_equal(macro.kind, NODE_MACRO)
+    assert_equal(macro.text, "def mojo_library(name, srcs)\nA Mojo library.")
+    assert_equal(g.nodes[g.node_index("c//tools/defs.bzl%mojo_rule")].kind, NODE_RULE)
 ```
 
 A file with a syntax error is read in part:
 
-```mojo
+```mojo module
 from kg_code import CodeGraphBuilder, EDGE_DECLARES
 from std.testing import assert_equal
 
-var b = CodeGraphBuilder()
-var errors = b.add_starlark("c//q/BUCK", 'cc(name = "a"\ncc(name = "b")\n')
-assert_equal(len(errors), 1)
-assert_equal(errors[0].line, 2)
-assert_equal(errors[0].column, 1)
-assert_equal(errors[0].message, "expected `)`, found `cc`")
-var declared = b.build().targets_of("c//q/BUCK", EDGE_DECLARES)
-assert_equal(len(declared), 1)
-assert_equal(declared[0], "c//q:b")
+
+def main() raises:
+    var b = CodeGraphBuilder()
+    var errors = b.add_starlark("c//q/BUCK", 'cc(name = "a"\ncc(name = "b")\n')
+    assert_equal(len(errors), 1)
+    assert_equal(errors[0].line, 2)
+    assert_equal(errors[0].column, 1)
+    assert_equal(errors[0].message, "expected `)`, found `cc`")
+    var declared = b.build().targets_of("c//q/BUCK", EDGE_DECLARES)
+    assert_equal(len(declared), 1)
+    assert_equal(declared[0], "c//q:b")
 ```
 
 The parser and the lexer underneath `add_starlark` read one file, with no
 graph:
 
-```mojo
+```mojo module
 from kg_code.starlark_lex import TOK_NAME, TOK_STRING, starlark_tokens
 from kg_code.starlark_parse import StarlarkFile, parse_starlark
 from std.testing import assert_equal
 
-var f: StarlarkFile = parse_starlark(
-    'load(":defs.bzl", lib = "mojo_library")\n'
-    + 'lib(name = "a", srcs = ["a.mojo"])\n'
-    + "def _helper(x, *args, **kwargs):\n    pass\n"
-    + "r = rule(impl = _helper, doc = 'Builds.')\n"
-)
-assert_equal(f.loads[0].module, ":defs.bzl")
-assert_equal(f.loads[0].symbols[0], "mojo_library")
-assert_equal(f.loads[0].locals[0], "lib")
-assert_equal(f.targets[0].rule, "lib")
-assert_equal(f.targets[0].name, "a")
-assert_equal(f.targets[0].srcs[0], "a.mojo")
-assert_equal(f.defs[0].signature, "def _helper(x, *args, **kwargs)")
-assert_equal(f.rules[0].doc, "Builds.")
-assert_equal(len(f.errors), 0)
 
-var toks = starlark_tokens("x = 'a'\n", 0)
-assert_equal(toks[0].kind, TOK_NAME)
-assert_equal(toks[2].kind, TOK_STRING)
-assert_equal(toks[2].text, "a")
+def main() raises:
+    var f: StarlarkFile = parse_starlark(
+        'load(":defs.bzl", lib = "mojo_library")\n'
+        + 'lib(name = "a", srcs = ["a.mojo"])\n'
+        + "def _helper(x, *args, **kwargs):\n    pass\n"
+        + "r = rule(impl = _helper, doc = 'Builds.')\n"
+    )
+    assert_equal(f.loads[0].module, ":defs.bzl")
+    assert_equal(f.loads[0].symbols[0], "mojo_library")
+    assert_equal(f.loads[0].locals[0], "lib")
+    assert_equal(f.targets[0].rule, "lib")
+    assert_equal(f.targets[0].name, "a")
+    assert_equal(f.targets[0].srcs[0], "a.mojo")
+    assert_equal(f.defs[0].signature, "def _helper(x, *args, **kwargs)")
+    assert_equal(f.rules[0].doc, "Builds.")
+    assert_equal(len(f.errors), 0)
+
+    var toks = starlark_tokens("x = 'a'\n", 0)
+    assert_equal(toks[0].kind, TOK_NAME)
+    assert_equal(toks[2].kind, TOK_STRING)
+    assert_equal(toks[2].text, "a")
 ```

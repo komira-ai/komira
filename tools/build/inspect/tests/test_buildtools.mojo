@@ -32,7 +32,7 @@ def _header(name: String, typeflag: String, size: Int, mode: String) -> List[UIn
     var sz = String()
     var x = size
     for _ in range(11):
-        sz = String(x % 8) + sz
+        sz = String(x % 8) + sz.copy()
         x //= 8
     _put(blk, 124, sz)
     _put(blk, 136, "00000000000")
@@ -45,7 +45,7 @@ def _header(name: String, typeflag: String, size: Int, mode: String) -> List[UIn
         sum += Int(blk[i])
     var cs = String()
     for _ in range(6):
-        cs = String(sum % 8) + cs
+        cs = String(sum % 8) + cs.copy()
         sum //= 8
     _put(blk, 148, cs)
     return blk^
@@ -97,7 +97,7 @@ def test_tar() raises:
     long_name += "/f.txt"
     var rec = " path=" + long_name + "\n"
     var n = rec.byte_length() + 3
-    rec = String(n) + rec
+    rec = String(n) + rec.copy()
     _add(t, _header("PaxHeader", "x", rec.byte_length(), "0000644"))
     _add(t, _bytes(rec))
     _pad(t)

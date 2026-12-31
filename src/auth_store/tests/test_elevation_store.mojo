@@ -39,7 +39,6 @@ from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue, Uuid, from_hyphenated
-from db.blocking import db_blocking_query
 from db_sqlite import SqliteDatabase
 
 from auth_store import (
@@ -68,7 +67,7 @@ def _id(n: Int) raises -> Uuid:
     """A fixed UUID whose last group ends in the decimal digits of `n`."""
     var tail = String(n)
     while tail.byte_length() < 12:
-        tail = "0" + tail
+        tail = "0" + tail.copy()
     return from_hyphenated("019a0000-0000-7000-8000-" + tail)
 
 
@@ -126,8 +125,8 @@ def test_never_entered_is_not_elevated() raises:
     assert_false(store.get[Rt](reactor, _id(1), _id(20)).__bool__())
     assert_false(_elevated(store, reactor, 1, 20, T0))
     assert_false(store.revoke[Rt](reactor, _id(1), _id(20)), "nothing to revoke")
-    var rows = db_blocking_query(
-        store.database(), String("SELECT session_id FROM session_org_elevation"), List[DbValue]()
+    var rows = store.database().query[Rt](
+        reactor, String("SELECT session_id FROM session_org_elevation"), List[DbValue]()
     )
     assert_equal(rows.__len__(), 0, "a revoke of nothing writes nothing")
 

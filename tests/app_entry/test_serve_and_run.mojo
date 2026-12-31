@@ -237,7 +237,7 @@ def _announced_port(line: String, token: String) raises -> UInt16:
     """The port of an announce line `<token>port=N bind=...`."""
     assert_true(line.startswith(token + "port="), line)
     var start = token.byte_length() + 5
-    var end = line.find(" ", start)
+    var end = line.find(" ", start).or_else(-1)
     return UInt16(atol(String(line[byte=start:end])))
 
 
@@ -254,14 +254,14 @@ def _complete(raw: List[UInt8]) raises -> Bool:
     """True once `raw` holds a whole head and the body its Content-Length
     names (a head without one is whole)."""
     var text = String(from_utf8=Span(raw))
-    var end = text.find("\r\n\r\n")
+    var end = text.find("\r\n\r\n").or_else(-1)
     if end < 0:
         return False
     var lower = text.lower()
-    var at = lower.find("content-length: ")
+    var at = lower.find("content-length: ").or_else(-1)
     if at < 0 or at > end:
         return True
-    var line_end = text.find("\r\n", at)
+    var line_end = text.find("\r\n", at).or_else(-1)
     var length = atol(String(text[byte = at + 16 : line_end]))
     return text.byte_length() >= end + 4 + length
 
@@ -286,7 +286,7 @@ def _write_all(mut conn: TcpStream, mut reactor: Reactor[NoopSink], text: String
 
 
 def _body_of(message: String) -> String:
-    var at = message.find("\r\n\r\n")
+    var at = message.find("\r\n\r\n").or_else(-1)
     return String(message[byte = at + 4 : message.byte_length()])
 
 
@@ -407,7 +407,7 @@ def _serve_a_listener(token: String) raises:
     assert_equal(
         _body_of(response),
         String("served /api/items?tag=a as  on ")
-        + String(model[byte = 0 : model.find(" ")]),
+        + String(model[byte = 0 : model.find(" ").or_else(-1)]),
     )
 
 

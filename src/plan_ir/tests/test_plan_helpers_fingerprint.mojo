@@ -126,6 +126,15 @@ def test_a_null_literal_is_keyed_by_its_type() raises:
     _lit(ScalarValue.null(DType.float64), "L:n:float64")
 
 
+def test_a_string_null_literal_is_keyed_as_utf8() raises:
+    """A string-typed NULL is neither the untyped NULL nor a DType's."""
+    _lit(ScalarValue.null_string(), "L:n:utf8")
+    assert_true(
+        _scalar_fingerprint(ScalarValue.null_string())
+        != _scalar_fingerprint(ScalarValue())
+    )
+
+
 # =============================================================================
 # 2. Expression arms
 # =============================================================================
@@ -237,6 +246,67 @@ def test_round_digits_folds_op_digits_and_child() raises:
     assert_equal(
         _expr_fingerprint(Expr.round_digits(RDG_TRUNC, _c("a"), -3)),
         "RD:" + _op(RDG_TRUNC) + ":-3(C:1:a)",
+    )
+
+
+def test_row_sample_folds_every_payload_field_and_child() raises:
+    assert_equal(
+        _expr_fingerprint(Expr.row_sample_key(7, _c("a"))),
+        "RS:0:7:0:0:0:1(C:1:a)",
+    )
+    assert_equal(
+        _expr_fingerprint(Expr.row_sample_in_range(7, 3, 9, True, _c("a"))),
+        "RS:1:7:3:9:1:1(C:1:a)",
+    )
+    assert_equal(
+        _expr_fingerprint(Expr.row_sample_mix(_c("a"), _c("b"))),
+        "RS:2:0:0:0:0:1(C:1:a,C:1:b)",
+    )
+    # A seed above Int64's range is written as the UInt64 it is.
+    assert_equal(
+        _expr_fingerprint(Expr.row_sample_key(UInt64(0) - 1, _c("a"))),
+        "RS:0:18446744073709551615:0:0:0:1(C:1:a)",
+    )
+
+
+def test_row_sample_differing_in_any_field_or_child_never_collide() raises:
+    var base = _expr_fingerprint(
+        Expr.row_sample_in_range(7, 3, 9, True, _c("a"))
+    )
+    assert_equal(
+        base,
+        _expr_fingerprint(Expr.row_sample_in_range(7, 3, 9, True, _c("a"))),
+    )
+    assert_true(
+        base
+        != _expr_fingerprint(Expr.row_sample_in_range(8, 3, 9, True, _c("a")))
+    )
+    assert_true(
+        base
+        != _expr_fingerprint(Expr.row_sample_in_range(7, 4, 9, True, _c("a")))
+    )
+    assert_true(
+        base
+        != _expr_fingerprint(Expr.row_sample_in_range(7, 3, 10, True, _c("a")))
+    )
+    assert_true(
+        base
+        != _expr_fingerprint(Expr.row_sample_in_range(7, 3, 9, True, _c("b")))
+    )
+    # hi = 0 as a real upper bound is not the same as no upper bound.
+    assert_true(
+        _expr_fingerprint(Expr.row_sample_in_range(7, 0, 0, True, _c("a")))
+        != _expr_fingerprint(Expr.row_sample_in_range(7, 0, 0, False, _c("a")))
+    )
+    # The op is identity even over the same child and the same constants.
+    assert_true(
+        _expr_fingerprint(Expr.row_sample_key(7, _c("a")))
+        != _expr_fingerprint(Expr.row_sample_in_range(7, 0, 0, False, _c("a")))
+    )
+    # MIX is ordered.
+    assert_true(
+        _expr_fingerprint(Expr.row_sample_mix(_c("a"), _c("b")))
+        != _expr_fingerprint(Expr.row_sample_mix(_c("b"), _c("a")))
     )
 
 
@@ -355,6 +425,29 @@ def test_struct_and_map_access() raises:
             Expr.map_get(_c("m"), Expr.literal(ScalarValue.from_string(String("k"))))
         ),
         "MG:(C:1:m)[L:s1:k]",
+    )
+
+
+def test_list_get_folds_the_index() raises:
+    """`l[1]` and `l[2]` are different values, and a list get is not a map
+    get with the same children."""
+    var one = _expr_fingerprint(
+        Expr.list_get(_c("l"), Expr.literal(ScalarValue.from_string(String("k"))))
+    )
+    assert_equal(one, "LG:(C:1:l)[L:s1:k]")
+    assert_true(
+        _expr_fingerprint(Expr.list_get(_c("l"), _c("i")))
+        != _expr_fingerprint(Expr.list_get(_c("l"), _c("j")))
+    )
+    assert_true(
+        _expr_fingerprint(Expr.list_get(_c("l"), _c("i")))
+        != _expr_fingerprint(Expr.list_get(_c("i"), _c("l")))
+    )
+    assert_true(
+        one
+        != _expr_fingerprint(
+            Expr.map_get(_c("l"), Expr.literal(ScalarValue.from_string(String("k"))))
+        )
     )
 
 

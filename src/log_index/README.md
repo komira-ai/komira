@@ -35,10 +35,11 @@ no search dependency.
 - `idle_index_hook`: the hook a per-core runtime fires in an idle window. It
   drains up to `DRAIN_CAP` records from that worker's log ring, builds an L0
   split and publishes it to the worker's own shard, with the same
-  object-first, summary-second order. `install_native_index_idle_hook` installs
-  it and returns an `InstalledIndexHook`, which the owner passes to
-  `flush_all_pending_via_hook` (the final flush after the runtime joins its
-  workers) and then to `drop_installed_hook`.
+  object-first, summary-second order. `make_native_index_idle_hook` builds it
+  and returns an `InstalledIndexHook`. The library takes no runtime: the owner
+  installs `installed.hook` on every worker of the runtime it built, then passes
+  the `InstalledIndexHook` to `flush_all_pending_via_hook` (the final flush
+  after the runtime joins its workers) and then to `drop_installed_hook`.
 
 The store is a type parameter bounded by `objectstore`'s
 `ConditionalWriteStore` (`CloneableConditionalWriteStore` for the hook). No
@@ -103,7 +104,7 @@ every setting is an argument.
 Transpose two log records into the frozen eight-column batch. The record's
 `corr_id` lands as an Int64 column and the plan carries the row count.
 
-```mojo
+```mojo module
 from log import LogRecordView
 from log_index import (
     LOG_INDEX_TEXT_FIELD,
@@ -112,45 +113,49 @@ from log_index import (
 )
 from std.testing import assert_equal
 
-var views = List[LogRecordView]()
-for i in range(2):
-    views.append(
-        LogRecordView(
-            UInt8(2),
-            UInt16(0),
-            UInt32(7),
-            UInt32(3),
-            UInt64(0),
-            UInt64(0xABCD),
-            Int64(1500 + i),
-            String("request done"),
-            String("readme_demo"),
-            List[String](),
-            List[String](),
+
+def main() raises:
+    var views = List[LogRecordView]()
+    for i in range(2):
+        views.append(
+            LogRecordView(
+                UInt8(2),
+                UInt16(0),
+                UInt32(7),
+                UInt32(3),
+                UInt64(0),
+                UInt64(0xABCD),
+                Int64(1500 + i),
+                String("request done"),
+                String("readme_demo"),
+                List[String](),
+                List[String](),
+            )
         )
+
+    var schema = log_index_schema()
+    assert_equal(schema.num_columns(), 8)
+    assert_equal(schema.field_name(0), LOG_INDEX_TEXT_FIELD)
+
+    var plan = build_log_index_plan(views)
+    assert_equal(plan.row_count, 2)
+    assert_equal(plan.batch.num_rows(), 2)
+    assert_equal(plan.batch.num_columns(), 8)
+    assert_equal(
+        Int(plan.batch.column_at(5).as_primitive[DType.int64]().get(0)), 0xABCD
     )
-
-var schema = log_index_schema()
-assert_equal(schema.num_columns(), 8)
-assert_equal(schema.field_name(0), LOG_INDEX_TEXT_FIELD)
-
-var plan = build_log_index_plan(views)
-assert_equal(plan.row_count, 2)
-assert_equal(plan.batch.num_rows(), 2)
-assert_equal(plan.batch.num_columns(), 8)
-assert_equal(
-    Int(plan.batch.column_at(5).as_primitive[DType.int64]().get(0)), 0xABCD
-)
 ```
 
 A metric series id is a pure function of its three ids and is never negative.
 
-```mojo
+```mojo module
 from log_index import metric_series_id
 from std.testing import assert_equal, assert_true
 
-var a = metric_series_id(UInt32(1), UInt32(2), UInt32(3))
-var b = metric_series_id(UInt32(1), UInt32(2), UInt32(3))
-assert_equal(a, b)
-assert_true(a >= 0)
+
+def main() raises:
+    var a = metric_series_id(UInt32(1), UInt32(2), UInt32(3))
+    var b = metric_series_id(UInt32(1), UInt32(2), UInt32(3))
+    assert_equal(a, b)
+    assert_true(a >= 0)
 ```

@@ -735,31 +735,36 @@ Not a capability of the matrix yet, so no cell of it is filled; the section list
 Plan: SCAN, a binding-backed open kind: `komira.sqlite.table` (`path`, `table`) or `komira.sqlite.query`
 (`path`, `query`, `arg.<i>`, and with `partition_on` `partition_column`, `partition_num`,
 `partition_lo`, `partition_hi`), or `komira.postgres.table` (`host`, `port`, `database`, `tls`, `schema`,
-`table`) or `komira.postgres.query` (the same with `query`), with `SOURCE_VARIANT_BINDING` and the columns
-learned by a zero-row plan (on Postgres, Parse and Describe only). A Postgres scan names its credential in
-the binding's `access`.
+`table`) or `komira.postgres.query` (the same with `query`), or `komira.mysql.table` (`host`, `port`,
+`database`, `tls`, `table`) or `komira.mysql.query` (the same with `query`), with `SOURCE_VARIANT_BINDING`
+and the columns learned by a zero-row plan (on Postgres, Parse and Describe only; on MySQL, the
+`information_schema` rows of a table or a prepared and closed statement of a query). A Postgres or MySQL
+scan names its credential in the binding's `access`.
 
 Engine today: cut, for a local SQLite file: one read-only statement, so one snapshot and one split; with
 `partition_on`, one statement per range on one connection, read in order inside one read transaction,
 so still one snapshot and one split. The projection and a row limit with no filter are passed to the
 scan; the frame's filter is kept above it. For Postgres the read is one `REPEATABLE READ READ ONLY`
-transaction and one binary `COPY`, one split; the whole filter is kept above the scan.
+transaction and one binary `COPY`, one split; the whole filter is kept above the scan. For MySQL the read
+is one `START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY` at `REPEATABLE READ` and one text
+resultset, one split; a table read takes the projection, the comparisons the collation rule allows and a
+row limit with no filter, and a query read takes nothing pushed.
 
 pandas-shaped (`km`):
 
 - `km.read_sql(sql, con)`, a table name is a table read and any other string a query
-- `km.read_sql_query(sql, con, params=None)`, SQLite's own SQL with `?` placeholders; on Postgres the query is sent as written and `params` is refused
-- `km.read_sql_table(table_name, con, columns=None)`, a whole table; `schema` other than `None` refused on SQLite, read on Postgres (`public` when left out)
+- `km.read_sql_query(sql, con, params=None)`, SQLite's own SQL with `?` placeholders; on Postgres and MySQL the query is sent as written and `params` is refused
+- `km.read_sql_table(table_name, con, columns=None)`, a whole table; `schema` other than `None` refused on SQLite and MySQL, read on Postgres (`public` when left out)
 
 polars-shaped (`kpl`):
 
-- `kpl.read_database(query, connection, schema_overrides=None)`, a `LazyFrame` of the database's own SQL, over a SQLite file or a
-  Postgres database (the strings `km.read_sql_query` reads);
+- `kpl.read_database(query, connection, schema_overrides=None)`, a `LazyFrame` of the database's own SQL, over a SQLite file,
+  a Postgres database or a MySQL database (the strings `km.read_sql_query` reads);
   `iter_batches`, `batch_size`, `execute_options` and an `infer_schema_length` other than 100 refused
 - `kpl.read_database_uri(query, uri, partition_on=None, partition_range=None, partition_num=None,
   schema_overrides=None)`, the same, read in `partition_num` ranges of an integer column with
-  `partition_on` (on Postgres on several connections that share one exported snapshot); a list of
-  queries, `protocol`, `engine`, `execute_options` and `pre_execution_query` refused
+  `partition_on` (on Postgres on several connections that share one exported snapshot; refused on
+  MySQL); a list of queries, `protocol`, `engine`, `execute_options` and `pre_execution_query` refused
 
 ### `sort`
 
@@ -784,7 +789,8 @@ Engine today: in its node.
 The joining, trimming and splitting verbs are built from nodes the engine
 runs (python/komira/_text.py), and add none: a join is `concat` under a CASE
 whose arm for a NULL operand is that operand (the engine's `concat` skips a
-NULL, and the plan has no string NULL literal), `concat_str(ignore_nulls=True)`
+NULL; SQL's `||` uses the string-typed NULL literal instead, and both give the
+same answer), `concat_str(ignore_nulls=True)`
 is `concat_ws`; a strip is a regular-expression replace of every run of the
 characters at the end or ends (the engine's `trim` removes spaces only); a
 split into columns is one regular-expression extract per piece, NULL past a
@@ -919,7 +925,7 @@ polars-shaped (`kpl`):
 
 Plan: `AGG_UDF` over an AGGREGATE `UdfRef`.
 
-Engine today: not wired, as `udf_map`; lowering refuses `AGG_UDF` (`LOWERING_UNCUTTABLE_NODE`) and a call in a group key or an aggregate's argument (`LOWERING_UDF_UNSERVED`).
+Engine today: not wired: no verb builds an aggregate call; lowering refuses `AGG_UDF` (`LOWERING_UNCUTTABLE_NODE`) and a call in a group key or an aggregate's argument (`LOWERING_UDF_UNSERVED`).
 
 pandas-shaped (`km`):
 
@@ -933,32 +939,32 @@ polars-shaped (`kpl`):
 
 Plan: a boolean `WireUdfApply` in a FILTER.
 
-Engine today: not wired, as `udf_map`; lowering refuses a call in a predicate (`LOWERING_UDF_UNSERVED`) and a filter of the UDF kind (`LOWERING_UNCUTTABLE_NODE`).
+Engine today: refused at lower: `s.map(f)` and `expr.map_elements(f)` build the call (`udf_map`), and lowering refuses a call in a predicate (`LOWERING_UDF_UNSERVED`) and a filter of the UDF kind (`LOWERING_UNCUTTABLE_NODE`).
 
 pandas-shaped (`km`):
 
-- `df[df["x"].map(f)]` (not built)
+- `df[df["x"].map(f)]`
 
 polars-shaped (`kpl`):
 
-- `lf.filter(expr.map_elements(f, return_dtype="bool"))` (not built)
+- `lf.filter(expr.map_elements(f, return_dtype="bool"))`
 
 ### `udf_map`
 
 Plan: a `UdfRef` called by `WireUdfApply`.
 
-Engine today: not wired in the DataFrame: no verb builds the call. libkomira's plan entry runs an envelope that carries `UdfRef` entries (`SCALAR` or `MAP_BATCHES_COLUMN`) when the session holds a UDF runtime (`komira_udf_runtime_set`) and refuses it with `OPTIMIZED_ENV_RUNTIME_MISSING` at step `bind` when it holds none. Lowering cuts a call that is a whole projection column (`OP_UDF_APPLY`, which the pipeline serves) and refuses one inside a larger expression (`LOWERING_UDF_UNSERVED`).
+Engine today: cut for `s.map(f)` and `s.apply(f)`, whose call `df.assign(name=s.map(f))` makes a whole column (python/komira/_series_map.py; `s.apply(f)` is pandas' apply of a function, `s.map(f)` with `na_action=None`), and for `expr.map_elements(f)` and `expr.map_batches(f, is_elementwise=True)` as a whole column of `with_columns` or `select` (python/komira/pl/_map.py; `map_batches` without `is_elementwise=True`, which polars calls with the whole column, is refused by name, since the engine calls the function per batch); the other spellings are not built. libkomira's plan entry runs an envelope that carries `UdfRef` entries (`SCALAR` or `MAP_BATCHES_COLUMN`) when the session holds a UDF runtime (`komira_udf_runtime_set`) and refuses it with `OPTIMIZED_ENV_RUNTIME_MISSING` at step `bind` when it holds none. Lowering cuts a call that is a whole projection column (`OP_UDF_APPLY`, which the pipeline serves) and refuses one inside a larger expression (`LOWERING_UDF_UNSERVED`).
 
 pandas-shaped (`km`):
 
 - `df.apply(f, axis=1)` (not built)
-- `s.apply(f)` (not built)
-- `s.map(f)` (not built)
+- `s.apply(f)`
+- `s.map(f)`
 
 polars-shaped (`kpl`):
 
-- `expr.map_batches(f, return_dtype=...)` (not built)
-- `expr.map_elements(f, return_dtype=...)` (not built)
+- `expr.map_batches(f, return_dtype=..., is_elementwise=True)`
+- `expr.map_elements(f, return_dtype=...)`
 
 ### `union`
 

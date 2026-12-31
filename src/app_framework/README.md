@@ -101,6 +101,8 @@ carries `sub` as its subject and `sub_kind` and `org` as claims. An app passes
 ```mojo module
 from std.testing import assert_equal
 from app_framework import AppFlags, SettingDeclaration, token_verifier
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from http_auth import FixedAuthClock, ScriptedJwksFetcher
 from http_auth.testing import ec_jwks_json, sign_es256_compact
 
@@ -131,17 +133,22 @@ def main() raises:
     keys.add(200, String("max-age=300"), ec_jwks_json(login_key, String("k1")))
     var verifier = token_verifier(flags, keys^, FixedAuthClock(Int64(1800000000)))
 
-    var ours = verifier.verify(
-        token("https://login.demo.example", "8c2d7e41-6a95-4f0b-b3d8-1e9a5c7f2b06", login_key)
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var ours = verifier.verify[BlockingRuntime[NoopSink]](
+        token("https://login.demo.example", "8c2d7e41-6a95-4f0b-b3d8-1e9a5c7f2b06", login_key),
+        reactor,
     )
     assert_equal(ours.reason, "ok")
     assert_equal(ours.principal.value().claims.get(String("sub_kind")).value(), "user")
-    var other_env = verifier.verify(
-        token("https://login.staging.example", "8c2d7e41-6a95-4f0b-b3d8-1e9a5c7f2b06", login_key)
+    var other_env = verifier.verify[BlockingRuntime[NoopSink]](
+        token("https://login.staging.example", "8c2d7e41-6a95-4f0b-b3d8-1e9a5c7f2b06", login_key),
+        reactor,
     )
     assert_equal(other_env.reason, "iss_mismatch")
-    var other_app = verifier.verify(
-        token("https://login.demo.example", "0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60d4", login_key)
+    var other_app = verifier.verify[BlockingRuntime[NoopSink]](
+        token("https://login.demo.example", "0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60d4", login_key),
+        reactor,
     )
     assert_equal(other_app.reason, "aud_mismatch")
 ```
@@ -150,8 +157,9 @@ def main() raises:
 
 The app proves it is itself with an app credential: an identity token whose
 `iss`, `sub` and `aud` are its app id, signed with the private key of one of
-its record's `credential_keys`. `credential_key(flags, store)` reads that key
-from the app's secret store through `--credential-key-ref`; the secret is
+its record's `credential_keys`. `credential_key[S, RT](flags, store, reactor)`
+reads that key from the app's secret store, on the reactor of the caller's
+runtime, through `--credential-key-ref`; the secret is
 the 32-byte P-256 scalar in base64url without padding. `credential_source`
 signs the credential, reusing it until 60 s before it expires. No refusal
 repeats the secret.
@@ -165,6 +173,8 @@ from app_framework import (
     credential_key,
     credential_source,
 )
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from secret_store import StaticSecretStore
 
 var line = List[String]()
@@ -182,7 +192,10 @@ store.put(
     String("store:ledger/credential-key"),
     String("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEE"),
 )
-var key = credential_key(flags, store)
+var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+var key = credential_key[StaticSecretStore, BlockingRuntime[NoopSink]](
+    flags, store, rt.reactor()
+)
 assert_equal(key.len(), CREDENTIAL_KEY_BYTES)
 var credentials = credential_source(flags, key^)
 assert_equal(credentials.subject().to_hyphenated(), "8c2d7e41-6a95-4f0b-b3d8-1e9a5c7f2b06")

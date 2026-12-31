@@ -63,6 +63,7 @@ from scalar_arithmetic.decimal_arith import (
 from plan_expr.literal_domain import int_literal_fits
 from plan_expr.timestamp_difference import timestamp_difference_field
 from plan_expr.udf_type_field import udf_type_to_field
+from plan_expr.zone_convert import zone_convert_result_field
 from plan_expr.expr import (
     Expr,
     EXPR_COL_REF,
@@ -83,6 +84,7 @@ from plan_expr.expr import (
     EXPR_STRUCT_FIELD,
     EXPR_STRUCT_FIELD_IDX,
     EXPR_MAP_GET,
+    EXPR_LIST_GET,
     EXPR_MATH_FN,
     EXPR_MATH_FN2,
     EXPR_ROUND_DIGITS,
@@ -92,8 +94,11 @@ from plan_expr.expr import (
     EXPR_UDF_CALL,
     EXPR_UDF_APPLY,
     EXPR_DATE_ADD,
+    EXPR_ROW_SAMPLE,
     EXPR_EXTRACT,
     EXPR_JSON_EXTRACT,
+    EXPR_ZONE_CONVERT,
+    EXTRACT_EPOCH,
     _is_name_unit,
     _is_trunc_unit,
     string_fn_returns_int,
@@ -130,6 +135,9 @@ from plan_expr.expr import (
     UN_TRUNC,
     UN_ROUND,
     RDG_TRUNC,
+    RSM_IN_RANGE,
+    RSM_KEY,
+    RSM_MIX,
 )
 from plan_expr.round_digits_type import (
     round_digits_decimal_all_zero,
@@ -198,7 +206,7 @@ trait ExprNameSink(Movable):
     CONCRETE origin (`Pointer[T, origin]`, the `Tracer[origin]` / `ChunkView
     [origin]` shape) so the two public wrappers keep their existing
     `mut out: List[String]` / `mut cols: Set[String]` signatures with no copy
-    and no `UnsafePointer`.
+    and no `Pointer`.
     """
 
     comptime KIND: NameSinkKind = NameSinkKind.ORDERED
@@ -329,7 +337,7 @@ def walk_expr_column_refs[S: ExprNameSink](expr: Expr, mut sink: S):
         ONLY under the un-armed tag, so the scan never reads it.
 
     # DERIVED FACTS — re-derive with the gate, never hand-count.
-    # arms: 24
+    # arms: every tag except the unwalked ones
     # unwalked: EXPR_BETWEEN EXPR_COL_IDX EXPR_LITERAL EXPR_SORT_KEY
 
     `EXPR_COL_IDX` (a column by INDEX — no name to add) and `EXPR_LITERAL`
@@ -410,6 +418,10 @@ def walk_expr_column_refs[S: ExprNameSink](expr: Expr, mut sink: S):
         # would prune it.
         walk_expr_column_refs(expr.map_get_parent_ref(), sink)
         walk_expr_column_refs(expr.map_get_key_ref(), sink)
+    elif expr.tag == EXPR_LIST_GET:
+        # Two children, as `EXPR_MAP_GET`: the index may be a column.
+        walk_expr_column_refs(expr.list_get_parent_ref(), sink)
+        walk_expr_column_refs(expr.list_get_index_ref(), sink)
     elif expr.tag == EXPR_AGG_FN:
         # Agg-as-expression (scalar broadcast): the `child` is the
         # aggregate's input. Normally consumed by
@@ -501,6 +513,15 @@ def walk_expr_column_refs[S: ExprNameSink](expr: Expr, mut sink: S):
         # `d + INTERVAL '1' MONTH` / `d + 7`: the date carries every column
         # ref; the months and days are plan-literals.
         walk_expr_column_refs(expr.date_add_child_ref(), sink)
+    elif expr.tag == EXPR_ROW_SAMPLE:
+        # The id (or the two mixed values) are ordinary expressions and carry
+        # every column ref; the seed and the bounds are plan-literals. Without
+        # this arm a scan prunes the id column the sample reads.
+        for i in range(expr.row_sample_num_children()):
+            walk_expr_column_refs(expr.row_sample_child_ref(i), sink)
+    elif expr.tag == EXPR_ZONE_CONVERT:
+        # One child, as `EXPR_EXTRACT`; the zone names are plan literals.
+        walk_expr_column_refs(expr.zone_convert_child_ref(), sink)
     # Unwalked tags are enumerated in the derived-facts block above and pinned
     # by a repository lint. There is no second copy to keep in sync — that is
     # the point of this module.
@@ -729,7 +750,7 @@ def walk_expr_field[P: ColRefFieldPolicy](
     everything else, it is this function.
 
     # DERIVED FACTS — re-derive with the gate, never hand-count.
-    # arms: 23
+    # arms: every tag except the unwalked ones
     # unwalked: EXPR_AGG_FN EXPR_COL_IDX EXPR_CORRELATED_SUBQUERY EXPR_SORT_KEY EXPR_WINDOW_FN
 
     Every member of the unwalked set still lands on the `null` fallback and
@@ -805,6 +826,13 @@ def walk_expr_field[P: ColRefFieldPolicy](
             # ⚠ NULLABILITY IS `False`, matching every other literal here and
             # matching `broadcast_scalar`'s non-nullable `StringArray`.
             return Field("literal", ArrowType.STRING, False)
+        # ⚠ A STRING-TYPED NULL IS A STRING TOO. No DType names Utf8, so its
+        # type is `null_kind`, which `from_dtype` below never reads: without
+        # this arm it would be declared `ArrowType.NULL` while
+        # `broadcast_scalar` builds a STRING column of NULLs. Non-nullable,
+        # like every literal here.
+        if sv.is_null_string():
+            return Field("literal", ArrowType.STRING, False)
         # A typed NULL now
         # carries `dtype == DTYPE_NONE`; its declared logical type lives in
         # `null_type()`. Read it so a null-literal keeps its column type.
@@ -822,11 +850,15 @@ def walk_expr_field[P: ColRefFieldPolicy](
         # ⚠ TIMESTAMP_US, matching `broadcast_scalar`'s arm: `ScalarValue`
         # holds ONE timestamp member (`ts_micros`), so there is no unit to
         # choose. The two sides must name the SAME ArrowType or the pair is
-        # broken again in the other direction.
+        # broken again in the other direction. The zone tag `ts_tz` is the
+        # field's `_tz` ("" for a naive literal); a Column carries no zone, so
+        # `broadcast_scalar` has nothing to match there.
         if sv.is_date32():
             return Field("literal", ArrowType.DATE32, False)
         if sv.is_timestamp():
-            return Field("literal", ArrowType.TIMESTAMP_US, False)
+            var ts_field = Field("literal", ArrowType.TIMESTAMP_US, False)
+            ts_field._tz = sv.ts_tz
+            return ts_field^
         # ⚠ AND THE REMAINING `_kind`-TAGGED KINDS STILL LAND ON
         # `ArrowType.NULL` HERE, DELIBERATELY UNFIXED: TIME, DURATION,
         # INTERVAL, DECIMAL256 and BINARY all leave `dtype` at its default, and
@@ -1345,7 +1377,9 @@ def walk_expr_field[P: ColRefFieldPolicy](
         #                   declared type must follow the child, not the
         #                   Int32/Int64 storage the kernel returned.
         #   field units  -> INT64 (year / month / day / quarter / hour /
-        #                   minute / second).
+        #                   minute / second), and epoch_ms / epoch_us.
+        #   EXTRACT_EPOCH -> FLOAT64: DuckDB v1.5.5 `epoch(ts)` is DOUBLE
+        #                   seconds, fractional for a sub-second instant.
         #
         # ⭐ TWO RULES IN THIS ARM, BOTH INVISIBLE TO A VALUE COMPARISON:
         #
@@ -1370,6 +1404,8 @@ def walk_expr_field[P: ColRefFieldPolicy](
             )
             trunc_child.name = String("date_trunc")
             return trunc_child^
+        if expr.extract_unit() == EXTRACT_EPOCH:
+            return Field("extract", ArrowType.FLOAT64, True)
         return Field("extract", ArrowType.INT64, True)
 
     elif expr.tag == EXPR_DATE_ADD:
@@ -1377,6 +1413,25 @@ def walk_expr_field[P: ColRefFieldPolicy](
         # stamps its output DATE32 (the INTERVAL forms add a cast to
         # TIMESTAMP above this node, which the EXPR_CAST arm types).
         return Field("date_add", ArrowType.DATE32, True)
+
+    elif expr.tag == EXPR_ROW_SAMPLE:
+        # KEY and MIX answer INT64, IN_RANGE answers BOOLEAN. A NULL operand
+        # answers NULL, so the node is nullable when any operand is.
+        var rs_nullable = False
+        for i in range(expr.row_sample_num_children()):
+            var rs_child = walk_expr_field[P](
+                expr.row_sample_child_ref(i), schema, missing
+            )
+            if rs_child.nullable:
+                rs_nullable = True
+        var rs_op = expr.row_sample_op()
+        if rs_op == RSM_KEY:
+            return Field("row_sample_key", ArrowType.INT64, rs_nullable)
+        if rs_op == RSM_IN_RANGE:
+            return Field("row_sample_in_range", ArrowType.BOOL, rs_nullable)
+        if rs_op == RSM_MIX:
+            return Field("row_sample_mix", ArrowType.INT64, rs_nullable)
+        return Field("expr", ArrowType.NULL, True)
 
     elif expr.tag == EXPR_STRUCT_FIELD:
         var sf_parent = walk_expr_field[P](
@@ -1424,6 +1479,27 @@ def walk_expr_field[P: ColRefFieldPolicy](
             mg_parent.child_name(1),
             mg_parent.child_arrow_type(1),
             mg_parent.child_nullable(1),
+        )
+
+    elif expr.tag == EXPR_LIST_GET:
+        # A LIST Field declares ONE flat child, the element (`Field.list_of`).
+        # The result is always nullable: an index of 0, out of range or NULL
+        # gives NULL whatever the element's own nullability.
+        var lg_parent = walk_expr_field[P](expr.list_get_parent_ref(), schema, missing)
+        if lg_parent.arrow_type != ArrowType.LIST or lg_parent.num_children() < 1:
+            return Field("list_get", ArrowType.NULL, True)
+        return Field("list_get", lg_parent.child_arrow_type(0), True)
+    elif expr.tag == EXPR_ZONE_CONVERT:
+        # The child's unit and nullability under the zone tag `result_tz`
+        # (docs/design/time_zone_conversion.md, section 2). The shape
+        # (localize, to-local, retag) is checked by the plan check, not here:
+        # this function does not raise.
+        var zc_child = walk_expr_field[P](expr.zone_convert_child_ref(), schema, missing)
+        return zone_convert_result_field(
+            zc_child,
+            expr.zone_convert_result_tz(),
+            expr.zone_convert_gap(),
+            expr.zone_convert_fold(),
         )
 
     else:

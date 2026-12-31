@@ -149,7 +149,7 @@ def _project_ok(s: String) -> Bool:
             all_digits = False
     if all_digits:
         return True
-    var colon = s.find(":")
+    var colon = s.find(":").or_else(-1)
     if colon < 0:
         return _project_id_ok(s)
     return _domain_ok(String(s[byte=0:colon])) and _project_id_ok(

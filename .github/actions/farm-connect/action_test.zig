@@ -60,6 +60,9 @@
 //!    npm.yml (its build, test and macOS jobs) passes `farm-qos: batch`, and no step
 //!    of any other workflow passes `farm-qos` at all. The header is what the action
 //!    writes; the farm does not read it today (docs/ci.md, "Priority");
+//!  - the macOS loopback set: every workflow step that uses the action with
+//!    `darwin-properties` also passes the loopback set from its variable
+//!    (darwin_loopback_test.zig, imported below);
 //!  - the run token: what `run-token` writes, asks and prints has cases of its
 //!    own (run_token_test.zig, imported below). Every workflow step that uses the
 //!    action passes `run-token` only in pr.yml, and there exactly
@@ -407,6 +410,31 @@ test "macOS properties and hosts without library directories write no macos_libr
     );
 }
 
+test "macOS loopback pairs: written verbatim after the macOS keys" {
+    try expectWritten(&.{
+        .{ .name = "darwin-properties", .value = "OSFamily=Darwin,label.pool=mac" },
+        .{ .name = "darwin-macos-hosts", .value = "26.5-0123456789abcdef" },
+        .{ .name = "darwin-loopback-properties", .value = "net=loopback,x=1" },
+    },
+        \\[buck2_re_client]
+        \\  engine_address = grpc://re.example.com:8980
+        \\  action_cache_address = grpc://re.example.com:8980
+        \\  cas_address = grpc://re.example.com:8980
+        \\  instance_name = main
+        \\  cas_ttl_secs = 300
+        \\  tls = false
+        \\  execution_concurrency_limit = 256
+        \\  grpc_keepalive_timeout_secs = 120
+        \\  max_concurrent_uploads_per_action = 4
+        \\[komira_re]
+        \\  linux_x86_64_properties = OSFamily=Linux,pool=linux
+        \\  darwin_arm64_properties = OSFamily=Darwin,label.pool=mac
+        \\  darwin_macos_hosts = 26.5-0123456789abcdef
+        \\  darwin_arm64_loopback_properties = net=loopback,x=1
+        \\
+    );
+}
+
 test "a macOS config file: the machine buckconfig is the linux-only one, and the file holds the macOS keys alone" {
     try expectWrittenApart(&.{
         .{ .name = "darwin-properties", .value = "OSFamily=Darwin,label.pool=mac" },
@@ -551,6 +579,21 @@ test "a relative, $-holding or empty macOS library directory list is refused" {
     try expectRefused(&(mac ++ [_]Value{.{ .name = "macos-library-dirs", .value = ": :" }}), "macos-library-dirs is set but names no directory");
 }
 
+test "macOS loopback pairs without a macOS set are refused" {
+    try expectRefused(&.{.{ .name = "darwin-loopback-properties", .value = "net=loopback" }}, "darwin-loopback-properties is set but darwin-properties is empty");
+}
+
+test "macOS loopback pairs that are not key=value pairs are refused" {
+    const mac = [_]Value{
+        .{ .name = "darwin-properties", .value = "OSFamily=Darwin" },
+        .{ .name = "darwin-macos-hosts", .value = "26.5-0123456789abcdef" },
+    };
+    try expectRefused(&(mac ++ [_]Value{.{ .name = "darwin-loopback-properties", .value = "loopback" }}), "darwin-loopback-properties holds 'loopback', which is no key=value pair");
+    try expectRefused(&(mac ++ [_]Value{.{ .name = "darwin-loopback-properties", .value = "net=loopback,,x=1" }}), "is not key=value pairs separated by commas");
+    try expectRefused(&(mac ++ [_]Value{.{ .name = "darwin-loopback-properties", .value = "=loopback" }}), "is not key=value pairs separated by commas");
+    try expectRefused(&(mac ++ [_]Value{.{ .name = "darwin-loopback-properties", .value = "net=" }}), "is not key=value pairs separated by commas");
+}
+
 test "a macOS config file without a macOS set is refused" {
     try expectRefused(&.{.{ .name = "darwin-config-file", .value = HOME_TOKEN ++ "/darwin.buckconfig" }}, "darwin-config-file is set but darwin-properties is empty");
 }
@@ -589,7 +632,7 @@ test "a CA path that is missing, or a directory, is refused" {
 
 test "a line break or carriage return in any value written is refused" {
     const msg = "an input holds a line break";
-    const names = [_][]const u8{ "farm-address", "farm-instance", "farm-properties", "darwin-properties", "darwin-macos-hosts", "macos-library-dirs", "darwin-config-file", "tls", "tls-ca-certs", "farm-qos", "run-token" };
+    const names = [_][]const u8{ "farm-address", "farm-instance", "farm-properties", "darwin-properties", "darwin-macos-hosts", "macos-library-dirs", "darwin-loopback-properties", "darwin-config-file", "tls", "tls-ca-certs", "farm-qos", "run-token" };
     for (names) |name| {
         // The macOS pair is given whole, so only the line break can be refused.
         try expectRefused(&.{
@@ -629,6 +672,11 @@ test "a farm-wait-minutes that is not a whole number from 1 to 120 is refused" {
 // The cases of the step that waits for the farm, on a clock of their own.
 test {
     _ = @import("probe_test.zig");
+}
+
+// The cases of the macOS loopback set that a workflow step passing the macOS worker set passes too.
+test {
+    _ = @import("darwin_loopback_test.zig");
 }
 
 // The cases of the run token, with a stand-in for curl.
@@ -765,7 +813,7 @@ const RELEASE_QOS = "batch";
 const PR_WORKFLOW = "pr.yml";
 const RUN_TOKEN_VALUE = "${{ github.event_name == 'merge_group' }}";
 
-const Caller = struct {
+pub const Caller = struct {
     /// 1-based line of the step's `uses:`.
     line: usize,
     /// The value of `tls:` under the step's `with:`, or null when it has none.
@@ -774,9 +822,15 @@ const Caller = struct {
     qos: ?[]const u8 = null,
     /// The value of `run-token:` under the step's `with:`, or null when it has none.
     run_token: ?[]const u8 = null,
+    /// The value of `darwin-properties:` under the step's `with:`, or null when it has none.
+    darwin: ?[]const u8 = null,
+    /// The value of `darwin-loopback-properties:` under the step's `with:`, or null when it has none.
+    darwin_loopback: ?[]const u8 = null,
+    /// 1-based line of that `darwin-loopback-properties:`, or 0 when the step has none.
+    darwin_loopback_line: usize = 0,
 };
 
-const Callers = struct {
+pub const Callers = struct {
     callers: []const Caller,
     /// 1-based lines that name the action but are no step's `uses:` of it
     /// (comments excluded): a caller this reader cannot see.
@@ -820,7 +874,7 @@ fn unquoteAny(v: []const u8) []const u8 {
 /// block-style sequence item (`- `); its `uses:` is on the `- ` line or a key
 /// of the item; its `with:` is a key of the same item, a block mapping whose
 /// entries are one indent deeper.
-fn farmConnectCallers(ar: std.mem.Allocator, text: []const u8) !Callers {
+pub fn farmConnectCallers(ar: std.mem.Allocator, text: []const u8) !Callers {
     var lines = std.ArrayList([]const u8).empty;
     var it = std.mem.splitScalar(u8, text, '\n');
     while (it.next()) |l| try lines.append(ar, l);
@@ -871,6 +925,9 @@ fn farmConnectCallers(ar: std.mem.Allocator, text: []const u8) !Callers {
         var tls: ?[]const u8 = null;
         var qos: ?[]const u8 = null;
         var run_token: ?[]const u8 = null;
+        var darwin: ?[]const u8 = null;
+        var darwin_loopback: ?[]const u8 = null;
+        var darwin_loopback_line: usize = 0;
         var k = start;
         while (k < end) : (k += 1) {
             const kl = ls[k];
@@ -890,9 +947,14 @@ fn farmConnectCallers(ar: std.mem.Allocator, text: []const u8) !Callers {
                 if (std.mem.startsWith(u8, e, "tls: ")) tls = trimRight(e["tls: ".len..]);
                 if (std.mem.startsWith(u8, e, "farm-qos: ")) qos = trimRight(e["farm-qos: ".len..]);
                 if (std.mem.startsWith(u8, e, "run-token: ")) run_token = trimRight(e["run-token: ".len..]);
+                if (std.mem.startsWith(u8, e, "darwin-properties: ")) darwin = trimRight(e["darwin-properties: ".len..]);
+                if (std.mem.startsWith(u8, e, "darwin-loopback-properties: ")) {
+                    darwin_loopback = trimRight(e["darwin-loopback-properties: ".len..]);
+                    darwin_loopback_line = m + 1;
+                }
             }
         }
-        try callers.append(ar, .{ .line = i + 1, .tls = tls, .qos = qos, .run_token = run_token });
+        try callers.append(ar, .{ .line = i + 1, .tls = tls, .qos = qos, .run_token = run_token, .darwin = darwin, .darwin_loopback = darwin_loopback, .darwin_loopback_line = darwin_loopback_line });
     }
     return .{ .callers = callers.items, .unread = unread.items };
 }

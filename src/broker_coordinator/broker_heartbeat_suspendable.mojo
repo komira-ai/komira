@@ -40,7 +40,7 @@
 # transport-pool buffer is laundered through a wildcard origin.
 #
 # ── ENCAPSULATION ─────────────────────────────────────────────────────────────
-# ZERO UnsafePointer in any signature; ZERO wildcard origin; ZERO
+# ZERO Pointer in any signature; ZERO wildcard origin; ZERO
 # unsafe_from_address. The reactor is threaded into `step()` per-call (never a
 # field). Every SM field is a value type (the store clone is a Movable value;
 # the inputs are Strings / Lists / PODs).
@@ -50,7 +50,9 @@
 from std.memory import ArcPointer
 
 from async_rt.ops.waker_sink import WakerSink
+from async_rt.reactor.per_core_reactor import per_core_reactor
 from async_rt.reactor.reactor import Reactor
+from async_rt.reactor.reactor_handle import ReactorHandle
 from async_rt.runtime.runtime_trait import Runtime
 from async_rt.runtime.suspendable_handler import (
     HandlerStepResult,
@@ -257,10 +259,10 @@ struct AsyncReassignOp[
         the op needs only the AsyncCasStore bound, not the ClusterAssignmentStore
         wrapper)."""
         return (
-            msg.find("status=412") >= 0
-            or msg.find("precondition") >= 0
-            or msg.find("If-Match") >= 0
-            or msg.find("If-None-Match") >= 0
+            msg.find("status=412").or_else(-1) >= 0
+            or msg.find("precondition").or_else(-1) >= 0
+            or msg.find("If-Match").or_else(-1) >= 0
+            or msg.find("If-None-Match").or_else(-1) >= 0
         )
 
     def _handle_cas_error[
@@ -492,10 +494,13 @@ struct BrokerHeartbeatSM[
         )
 
     def step[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> HandlerStepResult[HttpResponse]:
+        RH: ReactorHandle
+    ](mut self, mut reactor: RH) raises -> HandlerStepResult[HttpResponse]:
         """Resume the handler. The coalesce-HIT path delivers in ONE step; the
-        membership-change path drives the parkable reassign."""
+        membership-change path drives the parkable reassign. The reassign's
+        object-store round trips run on the per-core `Reactor`
+        (`per_core_reactor`), so this handler runs on the per-core runtime
+        only."""
         if self._step == _SM_STEP_DONE:
             return HandlerStepResult[HttpResponse].error(
                 String("BrokerHeartbeatSM: step() after DONE")
@@ -510,7 +515,9 @@ struct BrokerHeartbeatSM[
 
         # ── PARKABLE reassign. ───────────────────────────────────────────────
         if self._step == _SM_STEP_START:
-            var op_id = self._op.value().start[S](reactor)
+            var op_id = self._op.value().start[RH.Sink](
+                per_core_reactor(reactor)
+            )
             if self._op.value().is_done() or self._op.value().is_error():
                 if trace:
                     print("[coord-trace] SM.step START -> DONE/ERR (one burst)")
@@ -523,7 +530,7 @@ struct BrokerHeartbeatSM[
             return HandlerStepResult[HttpResponse].parked(op_id)
 
         # _SM_STEP_AWAITING — resumed; advance the op one step.
-        var op_id = self._op.value().poll[S](reactor)
+        var op_id = self._op.value().poll[RH.Sink](per_core_reactor(reactor))
         if self._op.value().is_done() or self._op.value().is_error():
             if trace:
                 print("[coord-trace] SM.step RESUME -> DONE/ERR")

@@ -17,9 +17,11 @@
 # ── WHY A WRAPPER, NOT A BARE ALIAS ───────────────────────────────────────────
 # `comptime PgPool = Pool[PgDatabase]` would ALSO compile, but a thin wrapper
 # struct is preferred for three reasons the consumers depend on:
-#   (1) The pg-named `connect(config, size)` factory (the generic is
-#       `Pool[PgDatabase].connect`, same shape) + the pg-named `return_conn`
-#       method (the generic is `return_lease`).
+#   (1) The pg-named `connect[RT](reactor, config, size)` factory, which opens
+#       the connections on the caller's reactor (the generic
+#       `Pool[PgDatabase].connect` has no reactor, and raises through
+#       `PgDatabase.pooled_connect`) + the pg-named `return_conn` method (the
+#       generic is `return_lease`).
 #   (2) `PgPool` stays a NOMINAL type — `ArcPointer[PgPool]` / `Pointer[PgPool,
 #       origin]` / `ref [origin] PgPool` in consumers (handlers, pooled
 #       dispatchers, scoped lease guards) all resolve against the same named
@@ -30,7 +32,7 @@
 #       generic `Pool[T]` surface.
 #
 # ── ENCAPSULATION ──────────────────────────────────────────────────
-# ZERO UnsafePointer / wildcard origin / unsafe_from_address crosses this
+# ZERO Pointer / wildcard origin / unsafe_from_address crosses this
 # boundary. All storage + safety lives in `Pool[T]` (relocation-clean
 # `Slab[Optional[PgDatabase]]`; the only wildcard-origin use is INTERNAL to Slab,
 # already encapsulated + SAFETY-commented in slab.mojo). The public surface hands
@@ -51,15 +53,19 @@
 #  (1) MULTI-PTHREAD LOCKING — a mutex/condvar guarding checkout/return for an
 #      N-thread shared pool (the markers are on `Pool._FreeList`).
 #  (2) HEALTH / RECONNECT — `discard(lease)` marks a poisoned slot dead; a full
-#      reconnect (re-`PgDatabase.pooled_connect(config)` into the slot) is the
-#      follow-on; the `Pool._config` (PgConfig) is retained for it.
+#      reconnect (re-`PgDatabase.connect[RT](reactor, config)` into the slot,
+#      on the caller's reactor) is the follow-on; the `Pool._config` (PgConfig)
+#      is retained for it.
 #  (3) SCOPED LEASE WRAPPER — a consumer-side RAII guard is the sugar over the
 #      Int-lease surface.
 # =============================================================================
 
-from db_postgres.pg_driver import PgDatabase
-from db.pool import Pool
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
+from containers.slab import Slab
+from db.pool import Pool, _FreeList
 
+from db_postgres.pg_driver import PgDatabase
 from db_postgres.wire.connection import PgConfig
 
 
@@ -71,7 +77,7 @@ struct PgPool(Movable):
     THIN specialization of the generic `Pool[PgDatabase]` (pool.mojo): all the
     cheap-vacate machinery is in `Pool[T]`; this wrapper exposes the
     pg-named surface (`connect` / `return_conn`). The public surface hands out opaque Int
-    leases; no UnsafePointer / wildcard origin crosses the boundary.
+    leases; no Pointer / wildcard origin crosses the boundary.
 
     See the module banner for the SCOPE note (this is the SIMPLE synchronous
     pool; async/pipelined reads are not its job), the
@@ -84,13 +90,35 @@ struct PgPool(Movable):
         self._inner = inner^
 
     @staticmethod
-    def connect(var config: PgConfig, size: Int) raises -> PgPool:
-        """Open `size` independent connections eagerly (each a full
-        TCP->TLS->SCRAM->ReadyForQuery handshake via
-        `PgDatabase.pooled_connect`) and build the pool. If any connection fails,
-        the already-opened ones are dropped by the Slab's destructor as the inner
-        pool unwinds — no leak."""
-        return PgPool(Pool[PgDatabase].connect(config^, size))
+    def connect[
+        RT: Runtime,
+    ](
+        mut reactor: Reactor[RT.Sink], var config: PgConfig, size: Int
+    ) raises -> PgPool:
+        """Open `size` independent connections eagerly, one after another, on
+        the CALLER's `reactor` (each a full TCP->TLS->SCRAM->ReadyForQuery
+        handshake via `PgDatabase.connect[RT]`), and build the pool. The
+        runtime is the caller's: a synchronous caller passes the reactor of
+        the `BlockingRuntime` its program built; the pool starts none.
+
+        Raises before any dial when `size` is not positive. If a connection
+        fails, its error is raised and the connections already opened are
+        dropped (and their sockets closed) by the Slab's destructor as the
+        call unwinds — no leak."""
+        if size <= 0:
+            raise Error(
+                "PgPool.connect: size must be > 0 (got " + String(size) + ")"
+            )
+        var conns = Slab[Optional[PgDatabase]](size)
+        for _ in range(size):
+            # Bind the copy to a named `var` before the move, as
+            # `Pool.connect` does (db/pool.mojo).
+            var cfg_i = config.copy()
+            var db = PgDatabase.connect[RT](reactor, cfg_i^)
+            conns.append(Optional[PgDatabase](db^))
+        return PgPool(
+            Pool[PgDatabase](conns^, _FreeList(size), config^, size)
+        )
 
     # ---- size / introspection ----
 
@@ -143,7 +171,7 @@ struct PgPool(Movable):
         connection. Pairs with `give_back(lease, db^)`.
 
         CHEAP-VACATE: the vacated slot holds `None` — a zero-cost, socket-free
-        placeholder — instead of a fabricated `connect_blocking()`-then-`close()`
+        placeholder — instead of a fabricated connect-then-`close()`
         connection. No handshake, no socket, no worker re-park."""
         return self._inner.take(lease)
 

@@ -293,7 +293,7 @@ def test_a_record_without_a_format_line_is_refused() raises:
         _ = parse_references(old)
     except e:
         raised = True
-        assert_true(String(e).find(String("format")) >= 0, "the message names the format: " + String(e))
+        assert_true(String(e).find(String("format")).or_else(-1) >= 0, "the message names the format: " + String(e))
     assert_true(raised, "a record with no format line must be refused, not misread")
     var other = String("format 1\n") + old
     raised = False
@@ -301,7 +301,7 @@ def test_a_record_without_a_format_line_is_refused() raises:
         _ = parse_references(other)
     except e:
         raised = True
-        assert_true(String(e).find(String("format")) >= 0, "the message names the format: " + String(e))
+        assert_true(String(e).find(String("format")).or_else(-1) >= 0, "the message names the format: " + String(e))
     assert_true(raised, "a record of another format must be refused")
 
 
@@ -323,9 +323,9 @@ def test_format_2_is_refused_with_a_message_that_says_so() raises:
     )
     var why = _refusal(v2)
     assert_true(why.byte_length() > 0, "a format 2 record must be refused")
-    assert_true(why.find(String("format 2")) >= 0, why)
-    assert_true(why.find(String("format 3")) >= 0, why)
-    assert_true(why.find(String("record them again")) >= 0, why)
+    assert_true(why.find(String("format 2")).or_else(-1) >= 0, why)
+    assert_true(why.find(String("format 3")).or_else(-1) >= 0, why)
+    assert_true(why.find(String("record them again")).or_else(-1) >= 0, why)
     assert_equal(_refusal(_record(String("a"))), String(""), "the same record in format 3 is read")
 
 
@@ -357,8 +357,8 @@ def test_a_recorded_answer_carries_and_checks_the_declared_types() raises:
     assert_false(v.identical)
     assert_equal(len(v.type_reasons), 1)
     assert_equal(len(v.reasons), 1, "the values are the same: only the type differs")
-    assert_true(v.type_reasons[0].find(String("INTEGER")) >= 0, v.type_reasons[0])
-    assert_true(v.type_reasons[0].find(String("BIGINT")) >= 0, v.type_reasons[0])
+    assert_true(v.type_reasons[0].find(String("INTEGER")).or_else(-1) >= 0, v.type_reasons[0])
+    assert_true(v.type_reasons[0].find(String("BIGINT")).or_else(-1) >= 0, v.type_reasons[0])
     # an answer with no declared types does not satisfy a record that has them
     var bare = _sample(20)
     bare.types = List[String]()
@@ -375,7 +375,7 @@ def test_a_reference_is_not_written_or_read_without_a_mapped_type() raises:
         _ = format_reference(ans)
     except e:
         raised = True
-        assert_true(String(e).find(String("declared type")) >= 0, String(e))
+        assert_true(String(e).find(String("declared type")).or_else(-1) >= 0, String(e))
     assert_true(raised, "a column with no declared type has no recorded form")
     var unmapped = _sample(20)
     unmapped.types[1] = duckdb_declared_type(String("TIMESTAMP"))
@@ -386,7 +386,7 @@ def test_a_reference_is_not_written_or_read_without_a_mapped_type() raises:
         _ = format_reference(ans2)
     except e:
         raised = True
-        assert_true(String(e).find(String("mapping")) >= 0, String(e))
+        assert_true(String(e).find(String("mapping")).or_else(-1) >= 0, String(e))
     assert_true(raised, "an unmapped type is not recorded")
     var good = String("format 3\nquery a\nrows 0\ncolumn 0 0 0 0 3 0 0 0 0 0 0 0 0 0 x x 0 0 0 0 0 ")
     assert_equal(_refusal(good + String("BIGINT\nend\n")), String(""))

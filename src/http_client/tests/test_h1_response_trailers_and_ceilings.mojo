@@ -35,7 +35,7 @@
 # `test_h1_response_trailer_and_extension_limits_conformance.mojo` and are
 # RED on purpose — they are the finding, not a defect in the test.
 #
-# No UnsafePointer crosses a module boundary here; no wildcard origin.
+# No Pointer crosses a module boundary here; no wildcard origin.
 # =============================================================================
 
 from std.sys.info import CompilationTarget
@@ -389,8 +389,8 @@ def test_trailer_line_without_a_colon_is_rejected() raises:
         _make_bytes(String("5\r\nhello\r\n0\r\nnot-a-field-line\r\n\r\n")),
         List[UInt8](), 0, 1024 * 1024, out,
     )
-    assert_true(res.detail.find(String("MALFORMED_CHUNKED")) >= 0)
-    assert_true(res.detail.find(String("kind=45")) >= 0)
+    assert_true(res.detail.find(String("MALFORMED_CHUNKED")).or_else(-1) >= 0)
+    assert_true(res.detail.find(String("kind=45")).or_else(-1) >= 0)
 
 
 # =============================================================================
@@ -431,7 +431,7 @@ def test_read_error_in_trailer_section_is_an_error_not_a_clean_end() raises:
     assert_true(_bytes_eq(out, String("hello")))
 
     var res = _drain(body, reactor, tok, out)
-    assert_true(res.detail.find(String("IO_ERROR")) >= 0)
+    assert_true(res.detail.find(String("IO_ERROR")).or_else(-1) >= 0)
     # And the payload was NOT re-delivered or extended by the failure.
     assert_true(_bytes_eq(out, String("hello")))
 
@@ -445,7 +445,7 @@ def test_eof_in_trailer_section_is_an_error_not_a_clean_end() raises:
         _make_bytes(String("5\r\nhello\r\n0\r\nX-A: b\r\n")),
         List[UInt8](), 0, 1024 * 1024, out,
     )
-    assert_true(res.detail.find(String("EOF_MID_RESPONSE")) >= 0)
+    assert_true(res.detail.find(String("EOF_MID_RESPONSE")).or_else(-1) >= 0)
     assert_true(_bytes_eq(out, String("hello")))
 
 
@@ -540,8 +540,8 @@ def test_chunk_size_line_length_cap_both_sides() raises:
     var res_r = _drain_chunked_wire(
         List[UInt8](), reject^, 0, 1024 * 1024, out_r,
     )
-    assert_true(res_r.detail.find(String("MALFORMED_CHUNKED")) >= 0)
-    assert_true(res_r.detail.find(String("kind=43")) >= 0)
+    assert_true(res_r.detail.find(String("MALFORMED_CHUNKED")).or_else(-1) >= 0)
+    assert_true(res_r.detail.find(String("kind=43")).or_else(-1) >= 0)
     # Rejected BEFORE any payload was handed to the caller.
     assert_equal(out_r.__len__(), 0)
 

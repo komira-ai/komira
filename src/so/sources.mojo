@@ -45,8 +45,8 @@ error. Nothing here holds a pointer.
   a session's engine, with no SQL text anywhere on the way, its answer as
   `sql_result`'s is; an envelope that carries a write target writes its
   answer to that file and answers the rows written, and one that carries a
-  database target writes its answer to that SQLite table, in one transaction,
-  and answers the rows written. In its second form it
+  database target writes its answer to that SQLite or Postgres table, in one
+  transaction, and answers the rows written. In its second form it
   runs under a caller's `RunControl`, as `sql_result`'s second form does.
 
 Every operation but `plan_render_text` and `register_arrow` (which read no
@@ -62,6 +62,8 @@ from arrow.table import Table
 from arrow.write_target import WriteTarget
 from byte_buffer.file_identity import FileIdentity
 from compression.codec_libraries import probe_codec_libraries
+from db_postgres.wire.pg_config import PgTlsMode
+from db_source_postgres import PostgresTableSink, PostgresWriteTarget
 from db_source_sqlite.sqlite_scan_kind import SQLITE_BUSY_TIMEOUT_MS
 from db_source_sqlite.sqlite_table_sink import SqliteTableSink
 from db_sqlite import (
@@ -70,6 +72,26 @@ from db_sqlite import (
     TABLE_WRITE_DELETE_ROWS_OR_CREATE,
     TABLE_WRITE_REPLACE,
 )
+from file_binding.file_sources import (
+    csv_file_schema,
+    csv_file_sources,
+    csv_files_schema,
+    json_file_sources,
+    json_files_bind,
+    orc_file_source,
+)
+from file_binding.matched_files import (
+    CSV_GLOB_NO_MATCH,
+    JSON_GLOB_NO_MATCH,
+    matched_files,
+)
+from file_binding.read_options import (
+    FileReadOptions,
+    HIVE_PARTITIONING_AUTO,
+    HIVE_PARTITIONING_OFF,
+    HIVE_PARTITIONING_ON,
+)
+from file_binding.url_path import refuse_url_path
 from http_core.transport.io_stream import Connector
 from objectstore_gcs import GcsStorageBackend
 from op_sources.arrow_ipc_file_facts import read_arrow_ipc_file_facts
@@ -82,6 +104,8 @@ from plan_wire import (
     DATABASE_WRITE_APPEND_OR_CREATE,
     DATABASE_WRITE_CREATE,
     DATABASE_WRITE_DELETE_ROWS_OR_CREATE,
+    DATABASE_TARGET_POSTGRES,
+    DATABASE_TLS_REQUIRE,
     DATABASE_WRITE_REPLACE,
     DatabaseTableTarget,
     PlanBoundSources,
@@ -99,24 +123,12 @@ from sdk_exec.arrow_result import ArrowResult, arrow_result
 from sdk_exec.engine_plan import SqlOutcome, run_plan_with, run_plan_write
 from sdk_exec.engine_plan_sink import run_plan_into_sink
 from sdk_exec.engine_context import RegisteredTable
+from sdk_exec.engine_database import (
+    EngineDatabaseRuntime,
+    engine_database_reactor,
+)
 from sdk_exec.engine_sql import STEP_BIND, STEP_EXECUTE, run_sql_with
 from sdk_exec.run_control import RunControl
-from sql.sql_ast import (
-    HIVE_PARTITIONING_AUTO,
-    HIVE_PARTITIONING_OFF,
-    HIVE_PARTITIONING_ON,
-    TvfOptions,
-)
-from sql.sql_tvf_bind import (
-    csv_file_sources,
-    csv_files_schema,
-    csv_tvf_schema,
-    json_file_sources,
-    json_files_bind,
-    orc_file_source,
-)
-from sql.sql_tvf_files import CSV_GLOB_NO_MATCH, JSON_GLOB_NO_MATCH, tvf_files
-from sql.sql_url_path import refuse_url_path
 from udf_host.runtime import UdfBinding
 
 from .bindings import (
@@ -126,6 +138,7 @@ from .bindings import (
     store_opener,
 )
 from .session import Session, step_number
+from .session_logins import SessionLogins
 from .status import KOMIRA_HIVE_AUTO, KOMIRA_HIVE_OFF, KOMIRA_HIVE_ON
 from .store_fs import StoreConnectors, StoreScanFs, kernel_store_connectors
 from .udf_runtime import bind_udfs, udf_failure_reason
@@ -209,7 +222,7 @@ def register_csv(
 
     `path` is one file or a pattern of `read_parquet`'s syntax (`*`, `?`,
     `[...]`, `{a,b}`, one `**`); a pattern's files are read in sorted order
-    as one table, their schemas merged (`sql.sql_tvf_files`). The table is the
+    as one table, their schemas merged (`file_binding.matched_files`). The table is the
     scan `read_csv` builds for the same name and dialect (for one file,
     `csv_binding_bytes` holds the same source): the schema is inferred now
     from a bounded prefix of an uncompressed file (a compressed one is read
@@ -325,10 +338,10 @@ def _check_name_free(session: Session, name: String) raises:
 
 def _csv_options(
     delimiter: UInt8, has_header: Bool, all_varchar: Bool, skip: Int = 0
-) -> TvfOptions:
+) -> FileReadOptions:
     """The `read_csv` options of a registration's dialect, reading each file
     after its first `skip` lines."""
-    var opts = TvfOptions()
+    var opts = FileReadOptions()
     opts.delimiter = delimiter
     opts.has_header = has_header
     opts.all_varchar = all_varchar
@@ -344,7 +357,7 @@ def _csv_sources(
     across the files (every column a string with `all_varchar`), each file's
     mtime as its snapshot, and the dialect they are read with."""
     var opts = _csv_options(delimiter, has_header, all_varchar)
-    var files = tvf_files(path, CSV_GLOB_NO_MATCH)
+    var files = matched_files(path, CSV_GLOB_NO_MATCH)
     var schema = csv_files_schema(files, opts)
     return csv_file_sources(files, schema, opts)
 
@@ -354,7 +367,7 @@ def _json_sources(path: String) raises -> List[SourceVariant]:
     pattern matches, sorted), as `read_json` binds them: each file JSON Lines
     or one array of records, one schema inferred across the files' leading
     records, and each file's mtime as its snapshot."""
-    var files = tvf_files(path, JSON_GLOB_NO_MATCH)
+    var files = matched_files(path, JSON_GLOB_NO_MATCH)
     var bound = json_files_bind(files)
     return json_file_sources(files, bound)
 
@@ -371,7 +384,7 @@ def _csv_source(
     var opts = _csv_options(delimiter, has_header, all_varchar, skip)
     var files = List[String]()
     files.append(path.copy())
-    var sources = csv_file_sources(files, csv_tvf_schema(path, opts), opts)
+    var sources = csv_file_sources(files, csv_file_schema(path, opts), opts)
     return sources.pop(0)
 
 
@@ -599,7 +612,7 @@ def orc_binding_bytes(path: String) raises -> List[UInt8]:
         Error `compression: cannot load <soname>: <loader error>` when a codec
         library cannot be loaded, before anything is read.
 
-        `orc_tvf_schema`'s refusals, each naming the path: a glob, a file
+        `orc_file_schema`'s refusals, each naming the path: a glob, a file
         whose footer cannot be read (missing, empty, not ORC), a Hive ACID
         file, a file of no column or of two columns alike, and a column of a
         type the scan does not read.
@@ -771,8 +784,12 @@ def plan_result(mut session: Session, var plan_bytes: List[UInt8]) raises -> Arr
     replace, append or delete rows), and the answer is the same `Count`. A
     write that is refused at `execute` (a constraint, a type, a locked file)
     rolls back and leaves the file as it was, or absent when the write
-    created it. A database write runs the plan without the UDF binding, so
-    a plan that calls a UDF is refused there at `lower`
+    created it. A database target of kind Postgres goes into a
+    `PostgresTableSink` instead: the rows are copied into the table in one
+    transaction on a connection logged in with the `Password` credential the
+    target names (sealed on the session), under the same all-or-nothing rule.
+    A database write, to either kind, runs the plan without the UDF binding,
+    so a plan that calls a UDF is refused there at `lower`
     (`LOWERING_UDF_UNSERVED`).
 
     Raises:
@@ -886,7 +903,32 @@ def plan_result_with[
         session.set_refusal(String(STEP_BIND), String(e))
         raise Error(session.last_error())
     var outcome: SqlOutcome
-    if database:
+    if database and database.value().kind == DATABASE_TARGET_POSTGRES:
+        ref pg = database.value()
+        outcome = run_plan_into_sink(
+            session.engine,
+            plan^,
+            PostgresTableSink[SessionLogins, EngineDatabaseRuntime](
+                SessionLogins(session.credentials),
+                PostgresWriteTarget(
+                    pg.host,
+                    UInt16(pg.port),
+                    pg.database,
+                    PgTlsMode.require()
+                    if pg.tls == DATABASE_TLS_REQUIRE
+                    else PgTlsMode.verify_full(),
+                    pg.schema,
+                    pg.table,
+                    pg.credential,
+                ),
+                pg.mode,
+                engine_database_reactor(),
+            ),
+            opener^,
+            control,
+            DATABASE_WRITE_BATCH_ROWS,
+        )
+    elif database:
         outcome = run_plan_into_sink(
             session.engine,
             plan^,

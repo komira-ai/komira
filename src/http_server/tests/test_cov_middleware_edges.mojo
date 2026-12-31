@@ -66,7 +66,7 @@ def test_error_mapper_log_entry_out_of_range_is_empty() raises:
     var em = ErrorMappingMiddleware.default()
     _ = em.map_error(Error("boom"))
     assert_equal(em.diagnostic_log_len(), 1)
-    assert_true(em.diagnostic_log_entry(0).find(String("boom")) >= 0)
+    assert_true(em.diagnostic_log_entry(0).find(String("boom")).or_else(-1) >= 0)
     assert_equal(em.diagnostic_log_entry(1), String(""))
     assert_equal(em.diagnostic_log_entry(-1), String(""))
 
@@ -119,7 +119,7 @@ def test_capturing_sink_out_of_range_raises() raises:
         except e:
             raised = True
             assert_true(
-                String(e).find(String("index out of range: ") + String(idx))
+                String(e).find(String("index out of range: ") + String(idx)).or_else(-1)
                 >= 0,
                 String(e),
             )
@@ -137,14 +137,16 @@ def test_disabled_metrics_stamps_nothing_and_records_nothing() raises:
     var req = HttpRequest(HttpMethod.get(), String("/m"))
     var resp = HttpResponse(status=Int32(200))
     var ctx = RequestContext.new()
-    assert_false(Bool(mw.before(req, ctx)))
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    assert_false(Bool(mw.before[_Rt](req, ctx, reactor)))
     assert_equal(ctx.start_ns, UInt64(0), "a disabled before stamped a start")
     mw.after(req, resp, ctx)
     assert_equal(mw.sink_ref().len(), 0, "a disabled after reported")
     # The same request through an enabled one is recorded: the sink works.
     var on = MetricsMiddleware[CapturingSink].new(CapturingSink())
     var ctx2 = RequestContext.new()
-    _ = on.before(req, ctx2)
+    _ = on.before[_Rt](req, ctx2, reactor)
     on.after(req, resp, ctx2)
     assert_equal(on.sink_ref().len(), 1)
 
@@ -215,8 +217,13 @@ struct _CountingMw(Middleware, Movable, Deinitable):
         self.afters = 0
         self.raise_after = raise_after
 
-    def before(
-        mut self, mut req: HttpRequest, mut ctx: RequestContext
+    def before[
+        RT: Runtime
+    ](
+        mut self,
+        mut req: HttpRequest,
+        mut ctx: RequestContext,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> Optional[HttpResponse]:
         self.befores += 1
         return Optional[HttpResponse]()
@@ -235,8 +242,10 @@ struct _CountingMw(Middleware, Movable, Deinitable):
 def test_user_chain_preflight_skips_the_user_middleware() raises:
     var chain = MiddlewareChain.default()
     var mw = _CountingMw(False)
-    var out = chain.run_with_user_mw[_CountingMw](
-        _preflight(), HttpResponse(status=Int32(200)), mw
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var out = chain.run_with_user_mw[_CountingMw, _Rt](
+        _preflight(), HttpResponse(status=Int32(200)), mw, reactor
     )
     assert_equal(Int(out.response.status), 204)
     assert_true(out.short_circuited)
@@ -251,10 +260,13 @@ def test_raising_user_after_is_mapped_and_retried_once() raises:
     once."""
     var chain = MiddlewareChain.default()
     var mw = _CountingMw(True)
-    var out = chain.run_with_user_mw[_CountingMw](
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var out = chain.run_with_user_mw[_CountingMw, _Rt](
         HttpRequest(HttpMethod.get(), String("/x")),
         HttpResponse(status=Int32(200)),
         mw,
+        reactor,
     )
     assert_equal(Int(out.response.status), 500)
     assert_true(out.short_circuited)
@@ -335,7 +347,7 @@ def _refused(pattern: String, needle: String) raises:
         r.add(HttpMethod.get(), pattern, 1)
     except e:
         raised = True
-        assert_true(String(e).find(needle) >= 0, String(e))
+        assert_true(String(e).find(needle).or_else(-1) >= 0, String(e))
     assert_true(raised, "pattern '" + pattern + "' was accepted")
     assert_equal(r.len(), 0)
 

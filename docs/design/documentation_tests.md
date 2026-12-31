@@ -48,13 +48,12 @@ These mechanisms exist in this repository.
   [docs.toml](../../docs.toml) as its manifest, and runs each ```mojo block as the README gate's own
   build of that example, so it compiles nothing itself. It then holds the blocks docblocks finds,
   and the result of each, to what the README examples tool finds and did. A disagreement fails the
-  target, naming the README and the line, unless `tools/build/docs_readmes/allow.bzl` waives it with
+  target, naming the README and the line, unless the package's `docs_readmes_allow.tsv` waives it with
   a reason. The pull request's check runs README blocks through docblocks only.
 - **Task pages that link their files** ([docs/tasks/README.md](../tasks/README.md)). A task
   directory of `python/docs/tasks`, `python/docs/sql_tasks` or `node/docs/tasks` holds the example
   file, `expected_output.txt`, `page.md` and optional probe pairs. `page.md` links the example and
-  `expected_output.txt` (SQL pages also link the shared runners `../run_sql.py` and
-  `../../../../node/docs/run_sql.ts`) and never shows a copy. A code fence on a task page says
+  `expected_output.txt` (SQL pages also link the shared runner `../run_sql.py`) and never shows a copy. A code fence on a task page says
   `ignore (<reason>)` after its word; the site text shows the reason as "Not run by komira's tests:
   <why>." A `text` fence right after code is refused: the page links `expected_output.txt` instead.
   `tasks-check` (`task_page.zig`, `profiles.zig`, `tasks.zig`) holds the catalogue to the directories
@@ -188,8 +187,7 @@ precision, sort rows, and print no times, paths or versions.
 `tasks-check` holds each page to these rules, in `task_page.zig`, `profiles.zig` and `tasks.zig`:
 
 - `page.md` links the example file and `expected_output.txt` of its directory. A SQL page also links
-  the shared runner (`../run_sql.py` for the Python tree, `../../../../node/docs/run_sql.ts` for the
-  Node tree).
+  the shared runner, `../run_sql.py`.
 - A page never shows a copy of a linked file.
 - A code fence says `ignore (<reason>)` after its word when no run checks it, and the reason is
   shown on the site.

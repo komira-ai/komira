@@ -15,7 +15,8 @@
 # / D adds the time-check pathway.
 # =============================================================================
 
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI64
 
 from async_rt.cancellation.token import CancellationToken
@@ -44,7 +45,7 @@ struct ExecutionBudget(Movable, Deinitable):
         # Bound token consumed by `var`; CancellationToken is Movable but
         # NOT Copyable. Callers `.clone()` if they need to retain a handle.
         self._deadline_ns = deadline_ns
-        var raw = alloc[AtomicI64](1)
+        var raw = unsafe_alloc[AtomicI64](1)
         # SAFETY: raw is a fresh allocation we own. Atomic ctor accepts a
         # Scalar value. Ownership transfers to OwnedPointer.
         raw[] = AtomicI64(Int64(morsels))
@@ -63,7 +64,7 @@ struct ExecutionBudget(Movable, Deinitable):
         # Atomic fetch_sub returns the value BEFORE the subtraction.
         # If pre-value <= 0, the budget was already at/past zero; cancel.
         # Instance method form (mut self via OwnedPointer[]=); avoids the
-        # static-API + UnsafePointer-launder dance.
+        # static-API + Pointer-launder dance.
         var prev = self._morsels[].fetch_sub(Int64(1))
         if prev <= Int64(0):
             self._bound_token.cancel(String("ExecutionBudget exhausted"))

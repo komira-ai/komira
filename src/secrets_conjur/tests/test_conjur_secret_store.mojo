@@ -13,6 +13,9 @@
 
 from std.testing import assert_equal, assert_true, assert_false
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 
 from secret_store.secret_value import SecretValue
@@ -31,6 +34,15 @@ from secrets_conjur.conjur_secret_store import (
     parse_conjur_ref,
     read_path_for,
 )
+
+
+# Each test is the synchronous program: it builds the `BlockingRuntime` and
+# passes its reactor to the call, which starts no runtime of its own.
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _runtime() raises -> _RT:
+    return _RT.new(NoopSink(_placeholder=UInt8(0)))
 
 
 # =============================================================================
@@ -141,12 +153,14 @@ def test_resolve_returns_raw_body() raises:
     """`resolve(valid_ref)` over a canned 200 returns a SecretValue whose bytes
     equal the canned secret (the RAW response body), byte-for-byte. The Conjur
     body is the secret directly — no base64-decode, no JSON unwrap."""
+    var rt = _runtime()
+    ref reactor = rt.reactor()
     var auth = StaticConjurAuthSource(String(_CANNED_TOKEN))
     var store = ConjurSecretStore[ScriptedConnector, StaticConjurAuthSource](
         _mk_ok_read_connector, auth^, String(_APPLIANCE_HOST)
     )
 
-    var sv = store.resolve(String(_TEST_REF))
+    var sv = store.resolve[_RT](String(_TEST_REF), reactor)
 
     var expected = String(_CANNED_SECRET).as_bytes()
     assert_equal(sv.len(), len(expected), "resolved length == secret length")
@@ -162,6 +176,8 @@ def test_live_authn_then_read_pairing() raises:
     token is used for a canned 200 read — proving the authn->read pairing
     end-to-end over two scripted round-trips (each a fresh single-use
     connector)."""
+    var rt = _runtime()
+    ref reactor = rt.reactor()
     # The live auth source drives the authn POST over its OWN connector factory.
     var auth = LiveConjurAuthSource[ScriptedConnector](
         _mk_ok_authn_connector,
@@ -176,7 +192,7 @@ def test_live_authn_then_read_pairing() raises:
         ScriptedConnector, LiveConjurAuthSource[ScriptedConnector]
     ](_mk_ok_read_connector, auth^, String(_APPLIANCE_HOST))
 
-    var sv = store.resolve(String(_TEST_REF))
+    var sv = store.resolve[_RT](String(_TEST_REF), reactor)
     var expected = String(_CANNED_SECRET).as_bytes()
     assert_equal(sv.len(), len(expected), "resolved length == secret length")
     var bytes = sv.revealed_bytes()
@@ -190,6 +206,8 @@ def test_live_authn_returns_token_verbatim() raises:
     """The LIVE auth source returns the canned 200 authn-POST body verbatim (the
     base64 access token) — the value the read path stamps into the Conjur
     `Token token="…"` header."""
+    var rt = _runtime()
+    ref reactor = rt.reactor()
     var auth = LiveConjurAuthSource[ScriptedConnector](
         _mk_ok_authn_connector,
         String(_APPLIANCE_HOST),
@@ -198,7 +216,7 @@ def test_live_authn_returns_token_verbatim() raises:
         String("host%2Fmy-app"),
         String(_CANNED_API_KEY),
     )
-    var token = auth.access_token()
+    var token = auth.access_token[_RT](reactor)
     assert_equal(
         token, String(_CANNED_TOKEN), "the authn body IS the access token"
     )
@@ -210,19 +228,21 @@ def test_live_authn_returns_token_verbatim() raises:
 # =============================================================================
 def test_resolve_404_raises() raises:
     """A 404 (missing variable) RAISES — never a silent stale/empty value."""
+    var rt = _runtime()
+    ref reactor = rt.reactor()
     var auth = StaticConjurAuthSource(String(_CANNED_TOKEN))
     var store = ConjurSecretStore[ScriptedConnector, StaticConjurAuthSource](
         _mk_404_read_connector, auth^, String(_APPLIANCE_HOST)
     )
     var raised = False
     try:
-        var sv = store.resolve(String(_TEST_REF))
+        var sv = store.resolve[_RT](String(_TEST_REF), reactor)
         _ = sv^
     except e:
         raised = True
         var msg = String(e)
         assert_true(
-            msg.find(String("404")) >= 0, "the error names the 404 status"
+            msg.find(String("404")).or_else(-1) >= 0, "the error names the 404 status"
         )
     assert_true(raised, "a 404 resolve raises (fail fast and loud)")
     _ = store^
@@ -230,19 +250,21 @@ def test_resolve_404_raises() raises:
 
 def test_resolve_401_raises() raises:
     """A 401 (token rejected) RAISES (the access token was not accepted)."""
+    var rt = _runtime()
+    ref reactor = rt.reactor()
     var auth = StaticConjurAuthSource(String(_CANNED_TOKEN))
     var store = ConjurSecretStore[ScriptedConnector, StaticConjurAuthSource](
         _mk_401_read_connector, auth^, String(_APPLIANCE_HOST)
     )
     var raised = False
     try:
-        var sv = store.resolve(String(_TEST_REF))
+        var sv = store.resolve[_RT](String(_TEST_REF), reactor)
         _ = sv^
     except e:
         raised = True
         var msg = String(e)
         assert_true(
-            msg.find(String("401")) >= 0, "the error names the 401 status"
+            msg.find(String("401")).or_else(-1) >= 0, "the error names the 401 status"
         )
     assert_true(raised, "a 401 resolve raises (fail fast and loud)")
     _ = store^
@@ -250,13 +272,15 @@ def test_resolve_401_raises() raises:
 
 def test_resolve_200_empty_body_raises() raises:
     """A 200 with an empty body RAISES — never a silent empty SecretValue."""
+    var rt = _runtime()
+    ref reactor = rt.reactor()
     var auth = StaticConjurAuthSource(String(_CANNED_TOKEN))
     var store = ConjurSecretStore[ScriptedConnector, StaticConjurAuthSource](
         _mk_empty_body_connector, auth^, String(_APPLIANCE_HOST)
     )
     var raised = False
     try:
-        var sv = store.resolve(String(_TEST_REF))
+        var sv = store.resolve[_RT](String(_TEST_REF), reactor)
         _ = sv^
     except e:
         raised = True
@@ -267,19 +291,21 @@ def test_resolve_200_empty_body_raises() raises:
 def test_resolve_malformed_ref_raises() raises:
     """A secret_ref with no `/` (no variable id) RAISES at parse time — fail fast
     and loud, never a mis-read of the wrong variable."""
+    var rt = _runtime()
+    ref reactor = rt.reactor()
     var auth = StaticConjurAuthSource(String(_CANNED_TOKEN))
     var store = ConjurSecretStore[ScriptedConnector, StaticConjurAuthSource](
         _mk_ok_read_connector, auth^, String(_APPLIANCE_HOST)
     )
     var raised = False
     try:
-        var sv = store.resolve(String("no-slash-here"))
+        var sv = store.resolve[_RT](String("no-slash-here"), reactor)
         _ = sv^
     except e:
         raised = True
         var msg = String(e)
         assert_true(
-            msg.find(String("malformed")) >= 0,
+            msg.find(String("malformed")).or_else(-1) >= 0,
             "the error names the malformed ref",
         )
     assert_true(raised, "a malformed secret_ref raises")
@@ -289,6 +315,8 @@ def test_resolve_malformed_ref_raises() raises:
 def test_live_authn_401_raises() raises:
     """A 401 on the LIVE authn POST (bad API key) RAISES — the resolve path
     cannot fall back to anonymous."""
+    var rt = _runtime()
+    ref reactor = rt.reactor()
     var auth = LiveConjurAuthSource[ScriptedConnector](
         _mk_401_authn_connector,
         String(_APPLIANCE_HOST),
@@ -299,13 +327,13 @@ def test_live_authn_401_raises() raises:
     )
     var raised = False
     try:
-        var t = auth.access_token()
+        var t = auth.access_token[_RT](reactor)
         _ = t
     except e:
         raised = True
         var msg = String(e)
         assert_true(
-            msg.find(String("401")) >= 0, "the authn error names the 401 status"
+            msg.find(String("401")).or_else(-1) >= 0, "the authn error names the 401 status"
         )
     assert_true(raised, "a 401 authn POST raises (fail fast and loud)")
     _ = auth^
@@ -331,7 +359,7 @@ def test_build_read_request_headers_stamps_conjur_token() raises:
     )
     # It must be the Conjur scheme, NOT OAuth2 Bearer.
     assert_true(
-        auth_val.find(String("Bearer")) < 0,
+        auth_val.find(String("Bearer")).or_else(-1) < 0,
         "the Conjur header is NOT the Bearer scheme",
     )
     # Accept is text/plain (the raw-body read).
@@ -345,12 +373,14 @@ def test_build_read_request_headers_stamps_conjur_token() raises:
 def test_static_auth_source_mints_and_counts() raises:
     """The `StaticConjurAuthSource` double returns the canned token + bumps a
     mint count (the auth-call proof the live resolve relies on)."""
+    var rt = _runtime()
+    ref reactor = rt.reactor()
     var src = StaticConjurAuthSource(String(_CANNED_TOKEN))
     assert_equal(src.mint_count(), 0, "no mint yet")
-    var t = src.access_token()
+    var t = src.access_token[_RT](reactor)
     assert_equal(t, String(_CANNED_TOKEN), "the canned token is returned")
     assert_equal(src.mint_count(), 1, "the mint count bumped")
-    var t2 = src.access_token()
+    var t2 = src.access_token[_RT](reactor)
     assert_equal(t2, String(_CANNED_TOKEN), "a second mint returns the token")
     assert_equal(src.mint_count(), 2, "the mint count bumped again")
     _ = src^
@@ -440,15 +470,17 @@ def _mk_500_authn_connector() -> ScriptedConnector:
     )
 
 
-def _store_error(mk: def () thin -> ScriptedConnector) -> String:
+def _store_error(mk: def () thin -> ScriptedConnector) raises -> String:
     """The error text of `resolve(_TEST_REF)` over `mk` (empty if it resolved)."""
+    var rt = _runtime()
+    ref reactor = rt.reactor()
     var auth = StaticConjurAuthSource(String(_CANNED_TOKEN))
     var store = ConjurSecretStore[ScriptedConnector, StaticConjurAuthSource](
         mk, auth^, String(_APPLIANCE_HOST)
     )
     var msg = String("")
     try:
-        var sv = store.resolve(String(_TEST_REF))
+        var sv = store.resolve[_RT](String(_TEST_REF), reactor)
         _ = sv^
     except e:
         msg = String(e)
@@ -456,7 +488,9 @@ def _store_error(mk: def () thin -> ScriptedConnector) -> String:
     return msg^
 
 
-def _live_error(mk: def () thin -> ScriptedConnector) -> String:
+def _live_error(mk: def () thin -> ScriptedConnector) raises -> String:
+    var rt = _runtime()
+    ref reactor = rt.reactor()
     var auth = LiveConjurAuthSource[ScriptedConnector](
         mk,
         String(_APPLIANCE_HOST),
@@ -467,7 +501,7 @@ def _live_error(mk: def () thin -> ScriptedConnector) -> String:
     )
     var msg = String("")
     try:
-        var t = auth.access_token()
+        var t = auth.access_token[_RT](reactor)
         _ = t
     except e:
         msg = String(e)
@@ -479,42 +513,44 @@ def test_read_error_has_status_hint_and_no_body_or_token() raises:
     """A refused read names the status and a hint for 401, 403 and 404, none for
     another status, and never the response body or the access token."""
     var forbidden = _store_error(_mk_403_read_connector)
-    assert_true(forbidden.find(String("HTTP 403")) >= 0, "names 403")
-    assert_true(forbidden.find(String("FORBIDDEN")) >= 0, "403 hint")
+    assert_true(forbidden.find(String("HTTP 403")).or_else(-1) >= 0, "names 403")
+    assert_true(forbidden.find(String("FORBIDDEN")).or_else(-1) >= 0, "403 hint")
     var other = _store_error(_mk_500_read_connector)
-    assert_true(other.find(String("HTTP 500")) >= 0, "names 500")
-    assert_true(other.find(String("(")) < 0, "no hint for 500")
+    assert_true(other.find(String("HTTP 500")).or_else(-1) >= 0, "names 500")
+    assert_true(other.find(String("(")).or_else(-1) < 0, "no hint for 500")
     var missing = _store_error(_mk_404_read_connector)
-    assert_true(missing.find(String("NOT_FOUND")) >= 0, "404 hint")
+    assert_true(missing.find(String("NOT_FOUND")).or_else(-1) >= 0, "404 hint")
     var denied = _store_error(_mk_401_read_connector)
-    assert_true(denied.find(String("UNAUTHENTICATED")) >= 0, "401 hint")
+    assert_true(denied.find(String("UNAUTHENTICATED")).or_else(-1) >= 0, "401 hint")
     var all = forbidden + other + missing + denied
-    assert_true(all.find(String("leaky-body-detail")) < 0, "no response body")
-    assert_true(all.find(String(_CANNED_TOKEN)) < 0, "no access token")
-    assert_true(all.find(String("CONJ00076E")) < 0, "no response body (404)")
+    assert_true(all.find(String("leaky-body-detail")).or_else(-1) < 0, "no response body")
+    assert_true(all.find(String(_CANNED_TOKEN)).or_else(-1) < 0, "no access token")
+    assert_true(all.find(String("CONJ00076E")).or_else(-1) < 0, "no response body (404)")
 
 
 def test_authn_error_has_status_hint_and_no_body_or_key() raises:
     """A refused authn POST names the status and a hint for 401 and 404, none
     for another status, and never the response body or the API key."""
     var bad_key = _live_error(_mk_401_authn_connector)
-    assert_true(bad_key.find(String("HTTP 401")) >= 0, "names 401")
-    assert_true(bad_key.find(String("API key was rejected")) >= 0, "401 hint")
+    assert_true(bad_key.find(String("HTTP 401")).or_else(-1) >= 0, "names 401")
+    assert_true(bad_key.find(String("API key was rejected")).or_else(-1) >= 0, "401 hint")
     var missing = _live_error(_mk_404_authn_connector)
-    assert_true(missing.find(String("HTTP 404")) >= 0, "names 404")
-    assert_true(missing.find(String("does not exist")) >= 0, "404 hint")
+    assert_true(missing.find(String("HTTP 404")).or_else(-1) >= 0, "names 404")
+    assert_true(missing.find(String("does not exist")).or_else(-1) >= 0, "404 hint")
     var other = _live_error(_mk_500_authn_connector)
-    assert_true(other.find(String("HTTP 500")) >= 0, "names 500")
-    assert_true(other.find(String("(")) < 0, "no hint for 500")
+    assert_true(other.find(String("HTTP 500")).or_else(-1) >= 0, "names 500")
+    assert_true(other.find(String("(")).or_else(-1) < 0, "no hint for 500")
     var all = bad_key + missing + other
-    assert_true(all.find(String(_CANNED_API_KEY)) < 0, "no API key")
-    assert_true(all.find(String("leaky-body-detail")) < 0, "no response body")
-    assert_true(all.find(String("CONJ00002E")) < 0, "no response body (401)")
+    assert_true(all.find(String(_CANNED_API_KEY)).or_else(-1) < 0, "no API key")
+    assert_true(all.find(String("leaky-body-detail")).or_else(-1) < 0, "no response body")
+    assert_true(all.find(String("CONJ00002E")).or_else(-1) < 0, "no response body (401)")
 
 
 def test_live_authn_trims_whitespace_around_token() raises:
     """Whitespace the appliance frames the token with is trimmed; the token
     itself is untouched."""
+    var rt = _runtime()
+    ref reactor = rt.reactor()
     var auth = LiveConjurAuthSource[ScriptedConnector](
         _mk_padded_authn_connector,
         String(_APPLIANCE_HOST),
@@ -523,7 +559,9 @@ def test_live_authn_trims_whitespace_around_token() raises:
         String("host%2Fmy-app"),
         String(_CANNED_API_KEY),
     )
-    assert_equal(auth.access_token(), String(_CANNED_TOKEN), "trimmed")
+    assert_equal(
+        auth.access_token[_RT](reactor), String(_CANNED_TOKEN), "trimmed"
+    )
     _ = auth^
 
 
@@ -531,7 +569,7 @@ def test_live_authn_blank_token_raises() raises:
     """A 200 whose body is only whitespace raises rather than yielding an empty
     token."""
     var msg = _live_error(_mk_blank_authn_connector)
-    assert_true(msg.find(String("empty access-token body")) >= 0, "refused as empty")
+    assert_true(msg.find(String("empty access-token body")).or_else(-1) >= 0, "refused as empty")
 
 
 def test_build_authn_request_headers_holds_no_key() raises:
@@ -554,6 +592,8 @@ def test_host_bearing_handle_sends_nothing() raises:
     so the access token cannot be sent to that host, and the refusal quotes
     neither the handle nor the host. The connector factory answers nothing: a
     store that dialled it would fail with a transport error instead."""
+    var rt = _runtime()
+    ref reactor = rt.reactor()
     var handles = List[String]()
     handles.append(String("evil.example|myorg/app/db/password"))
     handles.append(String("127.0.0.1|myorg/app/db/password"))
@@ -566,14 +606,14 @@ def test_host_bearing_handle_sends_nothing() raises:
         )
         var msg = String("")
         try:
-            var sv = store.resolve(handles[i])
+            var sv = store.resolve[_RT](handles[i], reactor)
             _ = sv^
         except e:
             msg = String(e)
-        assert_true(msg.find(String("names a host")) >= 0, "refused as host-bearing: " + msg)
-        assert_true(msg.find(String("evil.example")) < 0, "host not quoted: " + msg)
-        assert_true(msg.find(String("127.0.0.1")) < 0, "host not quoted: " + msg)
-        assert_true(msg.find(String("myorg")) < 0, "handle not quoted: " + msg)
+        assert_true(msg.find(String("names a host")).or_else(-1) >= 0, "refused as host-bearing: " + msg)
+        assert_true(msg.find(String("evil.example")).or_else(-1) < 0, "host not quoted: " + msg)
+        assert_true(msg.find(String("127.0.0.1")).or_else(-1) < 0, "host not quoted: " + msg)
+        assert_true(msg.find(String("myorg")).or_else(-1) < 0, "handle not quoted: " + msg)
         _ = store^
 
 
@@ -622,9 +662,9 @@ def test_control_bytes_in_handle_are_refused() raises:
     bad.append(String("myorg/app") + chr(0x7F) + "db")
     for i in range(len(bad)):
         var msg = _refuses(bad[i])
-        assert_true(msg.find(String("control character")) >= 0, "refused: " + msg)
-        assert_true(msg.find(String("myorg")) < 0, "no handle in the refusal")
-        assert_true(msg.find(String("Evil")) < 0, "no handle in the refusal")
+        assert_true(msg.find(String("control character")).or_else(-1) >= 0, "refused: " + msg)
+        assert_true(msg.find(String("myorg")).or_else(-1) < 0, "no handle in the refusal")
+        assert_true(msg.find(String("Evil")).or_else(-1) < 0, "no handle in the refusal")
 
 
 def _no_dial_conn() -> ScriptedConnector:
@@ -635,17 +675,21 @@ def test_control_bytes_send_nothing_through_resolve() raises:
     """Through `resolve`, a handle with CRLF is refused before a request is
     built (the connector answers nothing, so a store that sent would fail with
     a transport error instead)."""
+    var rt = _runtime()
+    ref reactor = rt.reactor()
     var auth = StaticConjurAuthSource(String(_CANNED_TOKEN))
     var store = ConjurSecretStore[ScriptedConnector, StaticConjurAuthSource](
         _no_dial_conn, auth^, String("conjur.example.test")
     )
     var msg = String("")
     try:
-        var sv = store.resolve(String("myorg/app\r\nX-Evil: 1"))
+        var sv = store.resolve[_RT](
+            String("myorg/app\r\nX-Evil: 1"), reactor
+        )
         _ = sv^
     except e:
         msg = String(e)
-    assert_true(msg.find(String("control character")) >= 0, msg)
+    assert_true(msg.find(String("control character")).or_else(-1) >= 0, msg)
     _ = store^
 
 
@@ -675,10 +719,10 @@ def test_dot_segments_are_refused() raises:
     """A variable id (or account) of `.` or `..` is a dot segment: after the
     other bytes are encoded it would still walk the path. Refused; ids that only
     contain dots are fine."""
-    assert_true(_refuses(String("myorg/..")).find(String("dot segment")) >= 0, "..")
-    assert_true(_refuses(String("myorg/.")).find(String("dot segment")) >= 0, ".")
-    assert_true(_refuses(String("../x")).find(String("dot segment")) >= 0, "account ..")
-    assert_true(_refuses(String("./x")).find(String("dot segment")) >= 0, "account .")
+    assert_true(_refuses(String("myorg/..")).find(String("dot segment")).or_else(-1) >= 0, "..")
+    assert_true(_refuses(String("myorg/.")).find(String("dot segment")).or_else(-1) >= 0, ".")
+    assert_true(_refuses(String("../x")).find(String("dot segment")).or_else(-1) >= 0, "account ..")
+    assert_true(_refuses(String("./x")).find(String("dot segment")).or_else(-1) >= 0, "account .")
     assert_equal(_refuses(String("myorg/...")), String(""), "three dots are a name")
     assert_equal(_refuses(String("myorg/a/../b")), String(""), "inside an encoded id")
     assert_equal(
@@ -717,7 +761,7 @@ def test_token_with_control_bytes_is_refused() raises:
             _ = h^
         except e:
             raised = True
-            assert_true(String(e).find(String("Evil")) < 0, "token not echoed")
+            assert_true(String(e).find(String("Evil")).or_else(-1) < 0, "token not echoed")
         assert_true(raised, "refused token " + String(i))
 
 
@@ -754,7 +798,7 @@ def test_builder_refuses_quote_backslash_del_and_empty() raises:
             _ = h^
         except e:
             raised = True
-            assert_true(String(e).find(String("not a valid access token")) >= 0, "message")
+            assert_true(String(e).find(String("not a valid access token")).or_else(-1) >= 0, "message")
         assert_true(raised, "refused token " + String(i))
     var ok = build_read_request_headers(String("abc"))
     assert_equal(
@@ -772,24 +816,26 @@ def test_live_source_refuses_interior_control_bytes() raises:
     """An authn answer with an interior CR/LF is refused (the edges are trimmed,
     the interior is not trusted); the message does not echo it."""
     var msg = _live_error(_mk_injected_token_connector)
-    assert_true(msg.find(String("not a valid access token")) >= 0, msg)
-    assert_true(msg.find(String("Evil")) < 0, msg)
+    assert_true(msg.find(String("not a valid access token")).or_else(-1) >= 0, msg)
+    assert_true(msg.find(String("Evil")).or_else(-1) < 0, msg)
 
 
 def test_static_token_with_crlf_sends_nothing() raises:
     """A static source whose token holds CRLF makes `resolve` raise before the
     request is sent."""
+    var rt = _runtime()
+    ref reactor = rt.reactor()
     var auth = StaticConjurAuthSource(String("ab\r\nX-Evil: 1"))
     var store = ConjurSecretStore[ScriptedConnector, StaticConjurAuthSource](
         _no_dial_conn, auth^, String("conjur.example.test")
     )
     var msg = String("")
     try:
-        var sv = store.resolve(String(_TEST_REF))
+        var sv = store.resolve[_RT](String(_TEST_REF), reactor)
         _ = sv^
     except e:
         msg = String(e)
-    assert_true(msg.find(String("not a valid access token")) >= 0, msg)
+    assert_true(msg.find(String("not a valid access token")).or_else(-1) >= 0, msg)
     _ = store^
 
 

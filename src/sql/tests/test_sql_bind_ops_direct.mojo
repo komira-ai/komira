@@ -12,8 +12,9 @@
 #      float operand it stays a plain division. `//` over integers is a plain
 #      division and over a float is a CASE guarding a zero divisor.
 #   3. `^` is the math node, `^@` a starts-with predicate over a string
-#      literal (a column pattern is refused), `||` is refused, `+` is a plain
-#      node.
+#      literal (a column pattern is refused), `||` is the NULL-propagating
+#      CASE over `concat` (a chain is one CASE; a non-STRING operand is
+#      refused by name), `+` is a plain node.
 #   4. LIKE keeps the pattern; ILIKE folds the pattern and lower-cases the
 #      child; NOT LIKE wraps the predicate in NOT.
 #   5. An integer literal past BIGINT binds as a UINT64 literal as a comparison
@@ -40,7 +41,7 @@ from plan_expr.agg_expr import (
 from plan_expr.expr import (
     BIN_ADD, BIN_AND, BIN_DIV, BIN_EQ, BIN_GE, BIN_GT, BIN_LE, BIN_LT, BIN_MOD,
     BIN_MUL, BIN_NE, BIN_OR, BIN_SUB, EXPR_BINARY_OP, EXPR_CAST, EXPR_COL_REF,
-    EXPR_LITERAL, EXPR_MATH_FN2, EXPR_STRING_FN, EXPR_STRING_OP, EXPR_UNARY_OP,
+    EXPR_LITERAL, EXPR_MATH_FN2, EXPR_STRING_FN, EXPR_STRING_FN_N, EXPR_STRING_OP, EXPR_UNARY_OP,
     EXPR_WHEN, Expr, MATH2_POW, STR_LIKE, STR_STARTS_WITH, UN_ABS,
     UN_IS_NOT_NULL, UN_IS_NULL, UN_NEGATE, UN_NOT,
 )
@@ -127,7 +128,7 @@ def test_code_maps_and_their_refusals() raises:
     assert_equal(_map_unop(SXUN_IS_NOT_NULL), UN_IS_NOT_NULL)
     assert_equal(_map_unop(SXUN_NEGATE), UN_NEGATE)
     assert_equal(_map_unop(SXUN_ABS), UN_ABS)
-    assert_true(_unop_msg(UInt8(200)).find("unknown unary operator code 200") >= 0)
+    assert_true(_unop_msg(UInt8(200)).find("unknown unary operator code 200").or_else(-1) >= 0)
 
     assert_equal(_map_binop(SXOP_EQ), BIN_EQ)
     assert_equal(_map_binop(SXOP_NE), BIN_NE)
@@ -141,12 +142,12 @@ def test_code_maps_and_their_refusals() raises:
     assert_equal(_map_binop(SXOP_SUB), BIN_SUB)
     assert_equal(_map_binop(SXOP_MUL), BIN_MUL)
     assert_equal(_map_binop(SXOP_MOD), BIN_MOD)
-    assert_true(_binop_msg(SXOP_DIV).find("must be bound by `_bind_sql_division`") >= 0)
-    assert_true(_binop_msg(SXOP_IDIV).find("must be bound by `_bind_sql_division`") >= 0)
-    assert_true(_binop_msg(SXOP_POW).find("must be bound by `_bind_sql_operator`") >= 0)
-    assert_true(_binop_msg(SXOP_CONCAT).find("must be bound by `_bind_sql_operator`") >= 0)
-    assert_true(_binop_msg(SXOP_STARTS_WITH).find("must be bound by `_bind_sql_operator`") >= 0)
-    assert_true(_binop_msg(UInt8(250)).find("unsupported binary operator") >= 0)
+    assert_true(_binop_msg(SXOP_DIV).find("must be bound by `_bind_sql_division`").or_else(-1) >= 0)
+    assert_true(_binop_msg(SXOP_IDIV).find("must be bound by `_bind_sql_division`").or_else(-1) >= 0)
+    assert_true(_binop_msg(SXOP_POW).find("must be bound by `_bind_sql_operator`").or_else(-1) >= 0)
+    assert_true(_binop_msg(SXOP_CONCAT).find("must be bound by `_bind_sql_operator`").or_else(-1) >= 0)
+    assert_true(_binop_msg(SXOP_STARTS_WITH).find("must be bound by `_bind_sql_operator`").or_else(-1) >= 0)
+    assert_true(_binop_msg(UInt8(250)).find("unsupported binary operator").or_else(-1) >= 0)
 
     assert_equal(_map_aggfunc(SXAGG_SUM), AGG_SUM)
     assert_equal(_map_aggfunc(SXAGG_COUNT), AGG_COUNT)
@@ -157,7 +158,7 @@ def test_code_maps_and_their_refusals() raises:
     try:
         _ = _map_aggfunc(UInt8(99))
     except e:
-        raised = String(e).find("unsupported aggregate function") >= 0
+        raised = String(e).find("unsupported aggregate function").or_else(-1) >= 0
     assert_true(raised)
 
 
@@ -196,13 +197,62 @@ def test_operator_router() raises:
         _ = _bind_sql_operator(SXOP_STARTS_WITH, Expr.col_ref("s"), Expr.col_ref("s"), sch)
     except e:
         col_pattern = String(e)
-    assert_true(col_pattern.find("right operand must be a string literal") >= 0)
-    var concat = String("")
+    assert_true(col_pattern.find("right operand must be a string literal").or_else(-1) >= 0)
+    var cat = _bind_sql_operator(SXOP_CONCAT, Expr.col_ref("s"), Expr.col_ref("s"), sch)
+    assert_equal(cat.tag, EXPR_WHEN)
+    assert_equal(cat.when_num_cases(), 1)
+    assert_true(cat.when_case_result_ref(0).literal_value().is_null_string())
+    assert_equal(cat.when_default_ref().tag, EXPR_STRING_FN_N)
+    assert_equal(cat.when_default_ref().string_fn_n_num_args(), 2)
+    var lit = _bind_sql_operator(
+        SXOP_CONCAT, Expr.col_ref("s"), Expr.literal(ScalarValue.from_string("x")), sch
+    )
+    assert_equal(lit.tag, EXPR_WHEN)
+    assert_equal(lit.when_case_condition_ref(0).tag, EXPR_UNARY_OP)
+    var only_lits = _bind_sql_operator(
+        SXOP_CONCAT,
+        Expr.literal(ScalarValue.from_string("a")),
+        Expr.literal(ScalarValue.from_string("b")),
+        sch,
+    )
+    assert_equal(only_lits.tag, EXPR_STRING_FN_N)
+    var chain = _bind_sql_operator(SXOP_CONCAT, cat.copy(), Expr.col_ref("s"), sch)
+    assert_equal(chain.tag, EXPR_WHEN)
+    assert_equal(chain.when_num_cases(), 1)
+    assert_equal(chain.when_default_ref().string_fn_n_num_args(), 3)
+    var int_operand = String("")
     try:
-        _ = _bind_sql_operator(SXOP_CONCAT, Expr.col_ref("s"), Expr.col_ref("s"), sch)
+        _ = _bind_sql_operator(SXOP_CONCAT, Expr.col_ref("i"), Expr.col_ref("s"), sch)
     except e:
-        concat = String(e)
-    assert_true(concat.find("the `||` string-concatenation operator") >= 0)
+        int_operand = String(e)
+    assert_true(int_operand.find("the `||` operator over a non-STRING operand").or_else(-1) >= 0)
+    var float_right = String("")
+    try:
+        _ = _bind_sql_operator(SXOP_CONCAT, Expr.col_ref("s"), Expr.col_ref("f"), sch)
+    except e:
+        float_right = String(e)
+    assert_true(float_right.find("the `||` operator over a non-STRING operand").or_else(-1) >= 0)
+    # An operand whose type this schema cannot see is not refused.
+    var unseen = _bind_sql_operator(SXOP_CONCAT, Expr.col_ref("outer_s"), Expr.col_ref("s"), sch)
+    assert_equal(unseen.tag, EXPR_WHEN)
+    # A LARGE_STRING column, a dictionary column (its values are strings the
+    # check cannot see) and a NULL-typed literal are not refused either.
+    var wide = SchemaBuilder()
+    wide.add_field(Field(String("ls"), ArrowType.LARGE_STRING, True))
+    wide.add_field(Field.dictionary(String("ds"), ArrowType.INT32, True))
+    var wide_sch = wide.build()
+    var large = _bind_sql_operator(SXOP_CONCAT, Expr.col_ref("ls"), Expr.col_ref("ls"), wide_sch)
+    assert_equal(large.tag, EXPR_WHEN)
+    var dict_operand = _bind_sql_operator(SXOP_CONCAT, Expr.col_ref("ds"), Expr.col_ref("ls"), wide_sch)
+    assert_equal(dict_operand.tag, EXPR_WHEN)
+    var untyped_null = _bind_sql_operator(
+        SXOP_CONCAT, Expr.literal(ScalarValue()), Expr.col_ref("s"), sch
+    )
+    assert_equal(untyped_null.tag, EXPR_WHEN)
+    # A correlated body's outer reference is typed by the outer relation, not
+    # by this schema: `i` is INT64 here, and the outer `i` is not refused.
+    var outer_ref = _bind_sql_operator(SXOP_CONCAT, Expr.left("i"), Expr.col_ref("s"), sch)
+    assert_equal(outer_ref.tag, EXPR_WHEN)
     var add = _bind_sql_operator(SXOP_ADD, Expr.col_ref("i"), Expr.col_ref("i"), sch)
     assert_equal(add.binary_op(), BIN_ADD)
     assert_true(_sxop_is_comparison(SXOP_GE))
@@ -243,8 +293,8 @@ def test_big_integer_literals() raises:
         _ = _bind_big_int_uint64(past._binary.value().right[])
     except e:
         refused = String(e)
-    assert_true(refused.find("18446744073709551616 is past BIGINT") >= 0)
-    assert_true(_big_int_literal_refusal(past._binary.value().right[]).find("<= 18446744073709551615") >= 0)
+    assert_true(refused.find("18446744073709551616 is past BIGINT").or_else(-1) >= 0)
+    assert_true(_big_int_literal_refusal(past._binary.value().right[]).find("<= 18446744073709551615").or_else(-1) >= 0)
 
 
 def test_cast_target_widths() raises:

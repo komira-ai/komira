@@ -103,7 +103,8 @@ def _pad(n: Int, width: Int) -> String:
     """`n` (not negative) in decimal, zero-padded to `width` digits."""
     var s = String(n)
     while s.byte_length() < width:
-        s = "0" + s
+        var padded = "0" + s
+        s = padded^
     return s^
 
 

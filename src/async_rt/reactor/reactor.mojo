@@ -36,7 +36,8 @@
 # =============================================================================
 
 from atomic_alias import AtomicI64
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 from std.sys.info import CompilationTarget
 from std.time import sleep
 
@@ -95,6 +96,7 @@ from async_rt.reactor.kqueue_subsystem import (
     kqueue_close,
     kqueue_create,
 )
+from async_rt.reactor.reactor_handle import ReactorHandle
 from async_rt.reactor.socket_io import (
     TRY_IO_ERROR,
     TRY_IO_IN_PROGRESS,
@@ -217,9 +219,10 @@ struct WakerSlot(Copyable, ImplicitlyCopyable, Movable, Deinitable):
 
 
 struct Reactor[S: WakerSink & Movable & Deinitable](
-    Movable, Deinitable
+    Movable, Deinitable, ReactorHandle
 ):
     """Per-worker reactor. Each Worker owns its own Reactor[S] via IoSubsystem[S].
+    It is the per-core runtime's `ReactorHandle` (reactor_handle.mojo).
 
     Movable: the heap-owning Atomic field is wrapped in OwnedPointer so the
     Reactor handle itself is composed of Movable parts (Int32 + List + S +
@@ -247,6 +250,8 @@ struct Reactor[S: WakerSink & Movable & Deinitable](
     completion gets consumed eventually by either a try_pop_any_completion
     match or a poll_completions drain).
     """
+
+    comptime Sink = Self.S
 
     var _epoll_fd: Int32
     var _wake_eventfd: Int32
@@ -287,7 +292,7 @@ struct Reactor[S: WakerSink & Movable & Deinitable](
         # Reactor handle remains Movable. The OwnedPointer ctor accepts
         # `value=Atomic(...)` because Atomic itself can be constructed
         # in-place via the OwnedPointer's heap allocation path.
-        var op_id_ptr = alloc[AtomicI64](1)
+        var op_id_ptr = unsafe_alloc[AtomicI64](1)
         # SAFETY: op_id_ptr is fresh; we initialize the slot with an
         # in-place Atomic ctor via direct field-style assignment (per
         # Repro 7 pattern: `rawA[].c = Atomic(...)`). Then transfer
@@ -455,6 +460,13 @@ struct Reactor[S: WakerSink & Movable & Deinitable](
                 ready=False,
             )
         )
+
+    def register_read(mut self, fd: Int32) raises -> Int64:
+        """`ReactorHandle.register_read`: register `fd` for read readiness
+        under a new op id (`alloc_op_id`), and return it."""
+        var op_id = self.alloc_op_id()
+        self.register_read(fd, op_id, UInt16(0))
+        return op_id
 
     def register_write(
         mut self, fd: Int32, op_id: Int64, consumer_id: UInt16
@@ -1324,7 +1336,7 @@ struct Reactor[S: WakerSink & Movable & Deinitable](
 
         SAFETY: `op_ids` is taken by VALUE (Int64 List is Copyable so the
         caller can share); the reactor doesn't retain it. No
-        UnsafePointer / wildcard origin in the public signature.
+        Pointer / wildcard origin in the public signature.
         """
         # walk the existing pending buffer for an early match.
         # This is the fast path when a prior `try_pop_any_completion`
@@ -1538,6 +1550,7 @@ struct Reactor[S: WakerSink & Movable & Deinitable](
         """Cumulative slot-index probe steps since construction / last reset
         (test instrument)."""
         return self._slot_index.probe_steps()
+
 
 
 # -----------------------------------------------------------------------------

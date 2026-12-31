@@ -1,12 +1,13 @@
 # =============================================================================
-# read_json through run_sql, by value against the pinned DuckDB's read_json
+# read_json through libkomira, by value against the pinned DuckDB's read_json
 # =============================================================================
 #
 # rows.jsonl is the input of both engines. Each case is one oracle/<case>.sql:
 # DuckDB ran it in the build and wrote <case>.tsv; this test runs the query
 # text of the same file (between `COPY (` and `) TO`, with the file name made
-# a path) through run_sql, whose plan reads the file through a SOURCE_JSONL
-# segment, and compares the result with DuckDB's by value
+# a path) through the published libkomira, loaded by file name (the text is
+# bound in this process and its plan bytes run through the library; no engine
+# code is imported), and compares the result with DuckDB's by value
 # (komira_plan_harness: the TSV read at the engine's schema, compare_canon).
 # Row order is compared only where the query states one.
 #
@@ -35,6 +36,9 @@
 #     NULL, a column order that is not the first-seen key order, a filter or
 #     an aggregate over a JSON scan that differs from DuckDB, a count(*) that
 #     reads no column and loses the rows, and a refusal where DuckDB answers.
+#   * test_a_library_of_wrong_rows_fails_every_check: over the wrong-row
+#     stand-in, whose every call succeeds, the comparison of every case and
+#     each check of names and types fail.
 
 from std.testing import TestSuite, assert_equal, assert_true
 
@@ -44,16 +48,14 @@ from komira_plan_harness.canon_text import CanonPolicy
 from komira_plan_harness.compare import compare_canon
 from komira_plan_harness.duckdb_tsv import duckdb_tsv_canon, parse_duckdb_tsv
 from komira_plan_harness.render import render_batch
+from komira_sql_door import SqlDoor, open_wrong_row
 from runtime_paths import data_path
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import run_sql
 
 
 def _read(name: String) raises -> String:
     var fh = open(data_path(name), "r")
     var text = fh.read()
-    fh.close()
+    fh^.close()
     return text^
 
 
@@ -81,21 +83,19 @@ def _with_paths(var text: String) raises -> String:
     return text^
 
 
-def _run(mut ctx: EngineContext, name: String) raises -> RecordBatch:
-    return _run_text(ctx, name, _query(name))
+def _run(mut door: SqlDoor, name: String) raises -> RecordBatch:
+    return _run_text(door, name, _query(name))
 
 
-def _run_text(mut ctx: EngineContext, name: String, query: String) raises -> RecordBatch:
-    var outcome = run_sql(ctx, query)
-    if outcome.refusal:
-        ref r = outcome.refusal.value()
-        raise Error(name + ": refused at " + r.step + ": " + r.reason)
-    assert_equal(len(outcome.batches), 1, name + ": one batch")
-    return outcome.batches.pop()
+def _run_text(mut door: SqlDoor, name: String, query: String) raises -> RecordBatch:
+    var answer = door.ask(query)
+    if answer.refused():
+        raise Error(name + ": refused at " + answer.step + ": " + answer.reason)
+    return answer^.only_batch()
 
 
-def _check(mut ctx: EngineContext, name: String, var policy: CanonPolicy) raises:
-    var got = render_batch(_run(ctx, name), policy^)
+def _check(mut door: SqlDoor, name: String, var policy: CanonPolicy) raises:
+    var got = render_batch(_run(door, name), policy^)
     var expected = duckdb_tsv_canon(parse_duckdb_tsv(_read(name + ".tsv")), got)
     var report = compare_canon(expected, got)
     if not report.ok():
@@ -126,102 +126,104 @@ def _check_types(schema: Schema) raises:
         )
 
 
-def _struct_type_text(schema: Schema, field: Int) raises -> String:
-    """DuckDB's spelling of a struct column's type, field names unquoted."""
+def _struct_type_text(batch: RecordBatch, index: Int) raises -> String:
+    """DuckDB's spelling of a struct column's type, field names unquoted. The
+    fields are read from the column: a batch read from an Arrow C stream has
+    them there, and not on its schema's `Field`."""
+    ref column = batch.column_at(index)
     var out = String("STRUCT(")
-    for c in range(schema.field_num_children(field)):
+    for c in range(column.num_children()):
         if c > 0:
             out += ", "
-        out += schema.field_child_name(field, c) + " " + _duckdb_type(schema.field_child_arrow_type(field, c))
+        out += column.field_name(c) + " " + _duckdb_type(column.child_at(c).arrow_type)
     return out + ")"
 
 
-def _ctx() raises -> EngineContext:
-    return EngineContext(EngineOptions(worker_count=2))
+def _door() raises -> SqlDoor:
+    return SqlDoor.open(workers=2)
 
 
 def test_the_columns_and_their_types_are_duckdbs() raises:
-    var ctx = _ctx()
-    _check_types(_run(ctx, "scan_all").schema)
+    var door = _door()
+    _check_types(_run(door, "scan_all").schema)
 
 
 def test_every_row_and_column_is_duckdbs() raises:
-    var ctx = _ctx()
-    _check(ctx, "scan_all", CanonPolicy.unordered())
+    var door = _door()
+    _check(door, "scan_all", CanonPolicy.unordered())
 
 
 def test_a_projection_in_another_order_is_duckdbs() raises:
-    var ctx = _ctx()
-    _check(ctx, "project_reordered", CanonPolicy.unordered())
+    var door = _door()
+    _check(door, "project_reordered", CanonPolicy.unordered())
 
 
 def test_a_comparison_filter_over_nulls_is_duckdbs() raises:
-    var ctx = _ctx()
-    _check(ctx, "filter_compare", CanonPolicy.unordered())
+    var door = _door()
+    _check(door, "filter_compare", CanonPolicy.unordered())
 
 
 def test_a_boolean_filter_is_duckdbs() raises:
-    var ctx = _ctx()
-    _check(ctx, "filter_bool", CanonPolicy.unordered())
+    var door = _door()
+    _check(door, "filter_bool", CanonPolicy.unordered())
 
 
 def test_a_filter_on_a_column_left_out_is_duckdbs() raises:
-    var ctx = _ctx()
-    _check(ctx, "filter_unprojected", CanonPolicy.unordered())
+    var door = _door()
+    _check(door, "filter_unprojected", CanonPolicy.unordered())
 
 
 def test_count_star_is_duckdbs() raises:
-    var ctx = _ctx()
-    _check(ctx, "count_star", CanonPolicy.unordered())
+    var door = _door()
+    _check(door, "count_star", CanonPolicy.unordered())
 
 
 def test_ungrouped_aggregates_are_duckdbs() raises:
-    var ctx = _ctx()
-    _check(ctx, "aggregate", CanonPolicy.unordered())
+    var door = _door()
+    _check(door, "aggregate", CanonPolicy.unordered())
 
 
 def test_a_string_group_key_with_a_null_group_is_duckdbs() raises:
-    var ctx = _ctx()
-    _check(ctx, "group_by", CanonPolicy.unordered())
+    var door = _door()
+    _check(door, "group_by", CanonPolicy.unordered())
 
 
 def test_an_order_by_is_duckdbs_in_order() raises:
-    var ctx = _ctx()
-    _check(ctx, "order_by", CanonPolicy.total())
+    var door = _door()
+    _check(door, "order_by", CanonPolicy.total())
 
 
 def test_the_array_file_and_the_lines_file_read_as_duckdbs_rows() raises:
-    var ctx = _ctx()
-    _check(ctx, "scan_array_format", CanonPolicy.unordered())
-    _check(ctx, "scan_array_auto", CanonPolicy.unordered())
-    _check(ctx, "scan_lines_format", CanonPolicy.unordered())
+    var door = _door()
+    _check(door, "scan_array_format", CanonPolicy.unordered())
+    _check(door, "scan_array_auto", CanonPolicy.unordered())
+    _check(door, "scan_lines_format", CanonPolicy.unordered())
 
 
 def test_the_array_file_has_the_columns_and_types_of_the_lines_file() raises:
-    var ctx = _ctx()
-    _check_types(_run(ctx, "scan_array_auto").schema)
+    var door = _door()
+    _check_types(_run(door, "scan_array_auto").schema)
 
 
 def test_the_fields_of_a_struct_column_are_duckdbs() raises:
-    var ctx = _ctx()
-    _check(ctx, "nested_fields", CanonPolicy.unordered())
-    _check(ctx, "nested_fields_array", CanonPolicy.unordered())
+    var door = _door()
+    _check(door, "nested_fields", CanonPolicy.unordered())
+    _check(door, "nested_fields_array", CanonPolicy.unordered())
 
 
 def test_unnest_of_a_struct_beside_a_column_is_duckdbs() raises:
-    var ctx = _ctx()
-    _check(ctx, "nested_unnest", CanonPolicy.unordered())
+    var door = _door()
+    _check(door, "nested_unnest", CanonPolicy.unordered())
 
 
 def test_a_filter_on_a_struct_field_taken_out_in_a_subquery_is_duckdbs() raises:
-    var ctx = _ctx()
-    _check(ctx, "nested_filter", CanonPolicy.unordered())
+    var door = _door()
+    _check(door, "nested_filter", CanonPolicy.unordered())
 
 
-def test_the_struct_column_has_duckdbs_name_and_type() raises:
-    var ctx = _ctx()
+def _check_struct_type(mut door: SqlDoor) raises:
     var batch = _run_text(
-        ctx, "nested_scan", _with_paths("SELECT * FROM read_json('nested.jsonl')")
+        door, "nested_scan", _with_paths("SELECT * FROM read_json('nested.jsonl')")
     )
     ref schema = batch.schema
     var tsv = parse_duckdb_tsv(_read("nested_types.tsv"))
@@ -231,9 +233,66 @@ def test_the_struct_column_has_duckdbs_name_and_type() raises:
     assert_equal(tsv.rows[1][0].value(), schema.field_name(1), "the struct column")
     assert_equal(
         tsv.rows[1][1].value().replace('"', ""),
-        _struct_type_text(schema, 1),
+        _struct_type_text(batch, 1),
         "the struct type",
     )
+
+
+def test_the_struct_column_has_duckdbs_name_and_type() raises:
+    var door = _door()
+    _check_struct_type(door)
+
+
+def _expect_wrong_rows(name: String, error: String) raises:
+    """`error` is a difference from DuckDB, not a refusal or no error at all."""
+    assert_true(error.byte_length() > 0, name + " passed over the wrong rows")
+    assert_true("refused at" not in error and "SQL_DOOR_" not in error, name + ": " + error)
+
+
+def test_a_library_of_wrong_rows_fails_every_check() raises:
+    var door = open_wrong_row(data_path("standin/wrong_row.lib"))
+    var names: List[String] = [
+        "scan_all",
+        "project_reordered",
+        "filter_compare",
+        "filter_bool",
+        "filter_unprojected",
+        "count_star",
+        "aggregate",
+        "group_by",
+        "order_by",
+        "scan_array_format",
+        "scan_array_auto",
+        "scan_lines_format",
+        "nested_fields",
+        "nested_fields_array",
+        "nested_unnest",
+        "nested_filter",
+    ]
+    for i in range(len(names)):
+        var error = String("")
+        try:
+            _check(
+                door,
+                names[i],
+                CanonPolicy.total() if names[i] == "order_by" else CanonPolicy.unordered(),
+            )
+        except e:
+            error = String(e)
+        _expect_wrong_rows(names[i], error)
+    for name in ["scan_all", "scan_array_auto"]:
+        var error = String("")
+        try:
+            _check_types(_run(door, name).schema)
+        except e:
+            error = String(e)
+        _expect_wrong_rows(String(name) + " types", error)
+    var error = String("")
+    try:
+        _check_struct_type(door)
+    except e:
+        error = String(e)
+    _expect_wrong_rows("nested_scan types", error)
 
 
 def main() raises:

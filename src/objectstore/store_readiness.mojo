@@ -49,7 +49,7 @@
 # refinement — `ConditionalWriteStore`, `CloneableConditionalWriteStore` — and for
 # LocalFs / InMemory / GCS alike). Takes the store by `read` ref, returns a plain
 # `Bool`, NEVER raises (the whole point is to convert a store error into a verdict),
-# and holds no state. No UnsafePointer, no wildcard origin.
+# and holds no state. No Pointer, no wildcard origin.
 # =============================================================================
 
 from .path import Path

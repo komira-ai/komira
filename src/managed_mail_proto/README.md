@@ -58,83 +58,91 @@ Every example below runs as a test when the package is built.
 Inbound delivery sends the raw message as the request body and its envelope
 as proto3 JSON in the `Komira-Mail-Envelope` header field:
 
-```mojo
+```mojo module
 from managed_mail_proto.mail import InboundEnvelope
 from proto_codec import encode_json
 from std.testing import assert_equal
 
-var rcpt = List[String]()
-rcpt.append(String("ada@example.com"))
-var envelope = InboundEnvelope(
-    String("bob@example.org"),  # mail_from
-    rcpt^,  # rcpt_to
-    String("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),  # sha256
-)
-assert_equal(
-    encode_json(envelope),
-    '{"mailFrom":"bob@example.org","rcptTo":["ada@example.com"],'
-    + '"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}',
-)
+
+def main() raises:
+    var rcpt = List[String]()
+    rcpt.append(String("ada@example.com"))
+    var envelope = InboundEnvelope(
+        String("bob@example.org"),  # mail_from
+        rcpt^,  # rcpt_to
+        String("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),  # sha256
+    )
+    assert_equal(
+        encode_json(envelope),
+        '{"mailFrom":"bob@example.org","rcptTo":["ada@example.com"],'
+        + '"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}',
+    )
 ```
 
 An update names only the fields it changes, and the app reads a request
 strictly: a key that is not a field is refused.
 
-```mojo
+```mojo module
 from managed_mail_proto.mail import Folder, UpdateEmailRequest
 from proto_codec import decode_json
 from std.testing import assert_equal, assert_true
 
-var patch = decode_json[UpdateEmailRequest]('{"emailId": "em-0001", "folder": "FOLDER_ARCHIVE"}')
-assert_true(not patch.seen)
-assert_equal(patch.folder.value().value, Folder.FOLDER_ARCHIVE)
 
-var message = String()
-try:
-    _ = decode_json[UpdateEmailRequest]('{"emailId": "em-0001", "read": true}')
-except e:
-    message = String(e)
-assert_true(message.startswith('JsonError: unknown field "read" at $'))
+def main() raises:
+    var patch = decode_json[UpdateEmailRequest]('{"emailId": "em-0001", "folder": "FOLDER_ARCHIVE"}')
+    assert_true(not patch.seen)
+    assert_equal(patch.folder.value().value, Folder.FOLDER_ARCHIVE)
+
+    var message = String()
+    try:
+        _ = decode_json[UpdateEmailRequest]('{"emailId": "em-0001", "read": true}')
+    except e:
+        message = String(e)
+    assert_true(message.startswith('JsonError: unknown field "read" at $'))
 ```
 
 HTTP submission carries the raw message as a `bytes` field, base64 in JSON:
 
-```mojo
+```mojo module
 from managed_mail_proto.mail import RawMessageRequest
 from proto_codec import encode_json
 from std.testing import assert_equal
 
-var recipients = List[String]()
-recipients.append(String("bob@example.org"))
-var raw: List[UInt8] = [0x48, 0x69, 0x0D, 0x0A]  # "Hi\r\n"
-var send = RawMessageRequest(String("ada@example.com"), recipients^, raw^)
-assert_equal(
-    encode_json(send),
-    '{"envelopeFrom":"ada@example.com","recipients":["bob@example.org"],"raw":"SGkNCg=="}',
-)
+
+def main() raises:
+    var recipients = List[String]()
+    recipients.append(String("bob@example.org"))
+    var raw: List[UInt8] = [0x48, 0x69, 0x0D, 0x0A]  # "Hi\r\n"
+    var send = RawMessageRequest(String("ada@example.com"), recipients^, raw^)
+    assert_equal(
+        encode_json(send),
+        '{"envelopeFrom":"ada@example.com","recipients":["bob@example.org"],"raw":"SGkNCg=="}',
+    )
 ```
 
 An error reply's body is an `ErrorResponse`. A fault body from
 `http_server` (`{"error":{"code":...,"message":...,"incidentId":...}}`)
 decodes as one too:
 
-```mojo
+```mojo module
 from managed_mail_proto.mail import ErrorResponse
 from proto_codec import decode_json
 from std.testing import assert_equal
 
-var reply = decode_json[ErrorResponse](
-    '{"error":{"code":"internal","message":"Internal error.","incidentId":"inc-7"}}'
-)
-assert_equal(reply.error.value().code, "internal")
-assert_equal(reply.error.value().incident_id, "inc-7")
+
+def main() raises:
+    var reply = decode_json[ErrorResponse](
+        '{"error":{"code":"internal","message":"Internal error.","incidentId":"inc-7"}}'
+    )
+    assert_equal(reply.error.value().code, "internal")
+    assert_equal(reply.error.value().incident_id, "inc-7")
 ```
 
 ## Build files
 
 This package is built with buildrules' `mojo_package` and packaged for mopm as `managed_mail_proto`, version 0.1.0
-(`mopm.toml`). Its library is the generator's output, committed at `generated/managed_mail_proto/` and
-compiled as the module `managed_mail_proto` (`[targets] lib` of `mopm.toml`); its tests are `tests/`. It depends on one sibling package, `proto_codec` (`{ path = "../proto_codec", version = "0.1" }`), so the `.conda` of this package records `mojo-komira-ai.proto_codec >=0.1,<0.2` as its dependency
+(`mopm.toml`). Its library is the generator's output, written by the build (nothing generated is committed) and
+compiled as the module `managed_mail_proto` (`[targets] lib` of `mopm.toml`, generated from `[generated.managed_mail_proto]`); its tests are `tests/`. It depends on one sibling package, `proto_codec` (`{ path = "../proto_codec", version = "0.1" }`), so the `.conda` of this package records `mojo-komira-ai.proto_codec >=0.1,<0.2` as its dependency
 and holds none of their files. The files that are not sources:
 
 | file | what |
@@ -145,14 +153,14 @@ and holds none of their files. The files that are not sources:
 | `buildrules.mojo.lock.bzl`, `buildrules.mojo.bzl` | written by `buildrules mojo sync` from the files above and from the manifests of the siblings; `buildrules mojo check` fails when they are stale |
 
 The `.proto` files are the inputs of the generator. `komira_managed_mail_proto_generated_gen` writes the Mojo for them,
-`komira_managed_mail_proto_generated_fresh` compares it with the committed directory and fails when they differ, and
-`:lib` is built only after that check has passed. Regenerate with
-`./buck2 run komira//tools/build/gen:regen -- komira//src/managed_mail_proto:komira_managed_mail_proto_generated`.
-`mojo_package` does not run that check itself, so the gate is a target beside it (`BUCK`).
+and `mojo_package` hands that output to `:lib` as the generate unit `generate:komira-ai/managed_mail_proto/managed_mail_proto`
+(`generated` in `BUCK`). `[generated.managed_mail_proto]` of `mopm.toml` names the generator, the `.proto` inputs and the
+output directory, which is the whole library directory. `buildrules.mojo.lock.bzl` holds the sha256 of each input and the
+key of the generate unit.
 
-After any change to a `.proto` file, a test, or a manifest of this package or of a sibling, regenerate, run
+After any change to a `.proto` file, a test, or a manifest of this package or of a sibling, run
 `buildrules mojo sync` with the packages staged, commit what it writes, and build `komira//src/managed_mail_proto:lib`
-on the farm.
+on the farm. There is nothing to regenerate by hand.
 
 `:conda` is buildrules' `mojo_conda` over `:lib`, packed with the manifests of the path dependencies beside its own
 (`members`); `:conda_holds` reads it back and fails when the dependencies are not exactly the ones above.

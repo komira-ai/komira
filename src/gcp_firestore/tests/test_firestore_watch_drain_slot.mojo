@@ -28,6 +28,7 @@ from async_rt.reactor.reactor import (
     BACKEND_KQUEUE,
     Reactor,
 )
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 
 from http_core.codec.h2.frame import (
     SettingsEntry,
@@ -51,6 +52,9 @@ from gcp_firestore.firestore_listen_client import (
 from gcp_firestore.firestore_watch_drain import ListenClientSlot
 
 comptime _SID = UInt32(1)
+
+
+comptime _RT = BlockingRuntime[NoopSink]
 
 
 def _make_reactor() raises -> Reactor[NoopSink]:
@@ -116,7 +120,7 @@ def _adopt(
     var client: FirestoreListenClient[ScriptedStream],
     resume_secs: Int64 = 0,
 ):
-    slot.adopt_and_open(
+    slot.adopt_and_open[_RT](
         client^, reactor, String("projects/p/databases/d"), _docs(), 1,
         resume_secs, Int64(0),
     )
@@ -171,7 +175,7 @@ def test_a_session_runs_and_its_end_is_kept() raises:
     assert_true(slot.is_open())
     var n = 0
     for _ in range(8):
-        n += len(slot.poll(reactor, 500_000))
+        n += len(slot.poll[_RT](reactor, 500_000))
         if slot.poll_ended():
             break
     assert_equal(n, 1)

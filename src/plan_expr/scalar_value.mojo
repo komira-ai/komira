@@ -11,7 +11,8 @@
 # Out-of-band kinds beyond the DType-keyed ones include:
 #   - DECIMAL128 (precision/scale carried in field metadata; high+low Int64)
 #   - DATE32     (days since unix epoch)
-#   - TIMESTAMP  (micros since unix epoch — Arrow Timestamp[us] canonical)
+#   - TIMESTAMP  (micros since unix epoch — Arrow Timestamp[us] canonical;
+#                 `ts_tz` is its zone tag, "" when naive)
 #
 # Discriminator strategy: the existing DType-tag is preserved for the
 # scalar kinds Mojo's DType can represent (int32/64, float32/64, bool,
@@ -19,6 +20,10 @@
 # sub-tag is set to a SCALAR_KIND_* constant; `_kind == SCALAR_KIND_DTYPE`
 # (the default, 0) means "use dtype", so the factories and the 0-arg
 # default need no kind argument.
+#
+# A NULL's logical type is carried by `null_dtype` when a DType can name it,
+# and by `null_kind` when none can (today: a string-typed NULL, whose
+# `null_kind` is SCALAR_KIND_STRING). Both leave `is_null()` True.
 # =============================================================================
 
 
@@ -85,6 +90,10 @@ struct ScalarValue(Movable, Copyable, Writable):
     # TIMESTAMP storage (microseconds since unix epoch; Arrow
     # Timestamp[us] canonical resolution).
     var ts_micros: Int64
+    # The zone tag of a TIMESTAMP (Arrow's `Field._tz`): "" for a naive
+    # timestamp. `ts_micros` holds UTC ticks either way, so every reader of
+    # the ticks reads the same instant; the tag is the literal's type.
+    var ts_tz: String
     # The preserved logical
     # type of a typed NULL. `null(dtype)` stores `dtype` HERE and sets the
     # discriminant `dtype` field to `DTYPE_NONE`, so `is_null()` is True
@@ -95,6 +104,11 @@ struct ScalarValue(Movable, Copyable, Writable):
     # of a null literal) read `null_type()`; the null discriminant stays
     # `_kind == SCALAR_KIND_DTYPE and dtype == DTYPE_NONE and string empty`.
     var null_dtype: DType
+    # The logical type of a NULL that no DType can name. `SCALAR_KIND_DTYPE`
+    # (0, the default) means "typed by `null_dtype`"; `SCALAR_KIND_STRING`
+    # marks a string-typed NULL (`null_string()`), whose `_kind` and `dtype`
+    # still read as an ordinary null so `is_null()` stays True.
+    var null_kind: UInt8
     # Extended-kind storage. Each field is meaningful
     # only for its owning `_kind`; all others zero-init.
     #   INTERVAL (SCALAR_KIND_INTERVAL): month-day-nano triple.
@@ -128,7 +142,9 @@ struct ScalarValue(Movable, Copyable, Writable):
         self.dec128_scale = 0
         self.date32_val = Int32(0)
         self.ts_micros = 0
+        self.ts_tz = String("")
         self.null_dtype = DTYPE_NONE
+        self.null_kind = SCALAR_KIND_DTYPE
         self.iv_months = Int32(0)
         self.iv_days = Int32(0)
         self.iv_nanos = 0
@@ -151,7 +167,9 @@ struct ScalarValue(Movable, Copyable, Writable):
         self.dec128_scale = 0
         self.date32_val = Int32(0)
         self.ts_micros = 0
+        self.ts_tz = String("")
         self.null_dtype = DTYPE_NONE
+        self.null_kind = SCALAR_KIND_DTYPE
         self.iv_months = Int32(0)
         self.iv_days = Int32(0)
         self.iv_nanos = 0
@@ -169,7 +187,9 @@ struct ScalarValue(Movable, Copyable, Writable):
         sv.dec128_scale = self.dec128_scale
         sv.date32_val = self.date32_val
         sv.ts_micros = self.ts_micros
+        sv.ts_tz = self.ts_tz.copy()
         sv.null_dtype = self.null_dtype
+        sv.null_kind = self.null_kind
         sv.iv_months = self.iv_months
         sv.iv_days = self.iv_days
         sv.iv_nanos = self.iv_nanos
@@ -252,6 +272,20 @@ struct ScalarValue(Movable, Copyable, Writable):
         sv.null_dtype = dtype
         return sv^
 
+    @staticmethod
+    @always_inline
+    def null_string() -> ScalarValue:
+        """Create a string-typed NULL ScalarValue.
+
+        No DType names Utf8, so the type rides in `null_kind ==
+        SCALAR_KIND_STRING`. `_kind` stays `SCALAR_KIND_DTYPE` and `dtype`
+        stays `DTYPE_NONE`: `is_null()` is True, `null_type()` is
+        `DTYPE_NONE` and `is_string()` is False (it is not the string `''`).
+        """
+        var sv = ScalarValue()
+        sv.null_kind = SCALAR_KIND_STRING
+        return sv^
+
     # --- Decimal / date / timestamp factory methods ---
 
     @staticmethod
@@ -320,6 +354,16 @@ struct ScalarValue(Movable, Copyable, Writable):
         var sv = ScalarValue()
         sv._kind = SCALAR_KIND_TIMESTAMP
         sv.ts_micros = micros
+        return sv^
+
+    @staticmethod
+    def timestamp_micros_tz(micros: Int64, tz: String) -> ScalarValue:
+        """A zoned Timestamp ScalarValue: the instant `micros` (UTC
+        microseconds since the unix epoch) tagged with the zone `tz`, as an
+        Arrow `timestamp[us, tz]`. An empty `tz` gives the naive literal of
+        `timestamp_micros`."""
+        var sv = ScalarValue.timestamp_micros(micros)
+        sv.ts_tz = tz
         return sv^
 
     # --- Extended-kind factory methods ---
@@ -493,6 +537,11 @@ struct ScalarValue(Movable, Copyable, Writable):
         return self._kind == SCALAR_KIND_DTYPE and self.dtype == DTYPE_NONE and self.string_val.byte_length() == 0
 
     @always_inline
+    def is_null_string(self) -> Bool:
+        """True if this is a NULL whose logical type is string."""
+        return self.is_null() and self.null_kind == SCALAR_KIND_STRING
+
+    @always_inline
     def null_type(self) -> DType:
         """The preserved logical type of a typed NULL.
 
@@ -605,7 +654,9 @@ struct ScalarValue(Movable, Copyable, Writable):
         if self._kind == SCALAR_KIND_DATE32:
             return self.date32_val == other.date32_val
         if self._kind == SCALAR_KIND_TIMESTAMP:
-            return self.ts_micros == other.ts_micros
+            # The zone tag is part of the type: a naive and a zoned literal
+            # with the same ticks are different values.
+            return self.ts_micros == other.ts_micros and self.ts_tz == other.ts_tz
         if self._kind == SCALAR_KIND_STRING:
             # Strings compare by text — `'' == ''` is
             # True, and a string never equals a NULL (kinds already differ,
@@ -649,7 +700,13 @@ struct ScalarValue(Movable, Copyable, Writable):
             # structurally equal iff their preserved logical type matches, so
             # `null(int64) != null(int32)` (and `null(int64) != from_int64(0)`),
             # even though the `dtype` field is always `invalid` for a null.
-            return other.is_null() and self.null_dtype == other.null_dtype
+            # A string-typed null (`null_kind`) differs from every DType-typed
+            # null, including the untyped one.
+            return (
+                other.is_null()
+                and self.null_dtype == other.null_dtype
+                and self.null_kind == other.null_kind
+            )
         # Strings are SCALAR_KIND_STRING (handled
         # above), so a `_kind == DTYPE` value reaching here is neither
         # int/float/bool/null nor a string — no such variant exists today.
@@ -668,7 +725,15 @@ struct ScalarValue(Movable, Copyable, Writable):
         elif self.is_date32():
             writer.write("ScalarValue(date32, ", Int(self.date32_val), ")")
         elif self.is_timestamp():
-            writer.write("ScalarValue(timestamp[us], ", Int(self.ts_micros), ")")
+            # ⛔ PLAN IDENTITY: a zoned literal renders its zone, so it never
+            # shares a compiled plan with the naive one; the naive render is
+            # unchanged.
+            if self.ts_tz.byte_length() > 0:
+                writer.write("ScalarValue(timestamp[us, tz=")
+                write_quoted(writer, self.ts_tz)
+                writer.write("], ", Int(self.ts_micros), ")")
+            else:
+                writer.write("ScalarValue(timestamp[us], ", Int(self.ts_micros), ")")
         elif self.is_interval():
             writer.write("ScalarValue(interval, months=", Int(self.iv_months), ", days=", Int(self.iv_days), ", nanos=", Int(self.iv_nanos), ")")
         elif self.is_time():
@@ -702,6 +767,8 @@ struct ScalarValue(Movable, Copyable, Writable):
                 writer.write("ScalarValue(bool, true)")
             else:
                 writer.write("ScalarValue(bool, false)")
+        elif self.null_kind == SCALAR_KIND_STRING:
+            writer.write("ScalarValue(null, utf8)")
         elif self.null_dtype == DTYPE_NONE:
             writer.write("ScalarValue(null)")
         else:

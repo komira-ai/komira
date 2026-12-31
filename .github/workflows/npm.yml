@@ -49,8 +49,9 @@
 #              job alone cannot change which set the smoke reads): waits until the registry serves every
 #              package of the set and its tarball, then installs @komira-ai/komira at exactly the
 #              set's version from the registry into an empty project, holds the integrity npm recorded for
-#              each package to npm_set.json and runs SELECT 1 through it (`npm_smoke smoke`). The one place a
-#              job reaches the network for a test, and it reaches only the npm registry.
+#              each package to npm_set.json, writes a one-row CSV, scans it with scanCsv and checks it
+#              answers 1 (`npm_smoke smoke`). The one place a job reaches the network for a test, and it
+#              reaches only the npm registry.
 #   `staged-test`
 #              after the publish, with the set the publish took: the runner downloads every package of it at
 #              its version from the registry by name and holds each tarball to npm_set.json (`npm_smoke fetch`,
@@ -344,6 +345,7 @@ jobs:
           darwin-properties: ${{ vars.FARM_DARWIN_ARM64_PROPERTIES }}
           darwin-macos-hosts: ${{ vars.FARM_DARWIN_MACOS_HOSTS }}
           macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}
+          darwin-loopback-properties: ${{ vars.FARM_DARWIN_ARM64_LOOPBACK_PROPERTIES }}
           tls: ${{ vars.FARM_TLS || 'false' }}
           # writes x-kbf-qos: batch, a header the farm does not read today (docs/ci.md, Priority)
           farm-qos: batch
@@ -454,7 +456,7 @@ jobs:
           path: ${{ runner.temp }}/npm/tools
       - name: the tools are executable
         run: chmod +x "$RUNNER_TEMP/npm/tools/npm_smoke" "$RUNNER_TEMP/npm/tools/node/bin/node"
-      - name: npm installs the published version from the registry, with the set's integrity, and SELECT 1 answers
+      - name: npm installs the published version from the registry, with the set's integrity, and the CSV scan answers 1
         run: '"$RUNNER_TEMP/npm/tools/npm_smoke" smoke --set "$RUNNER_TEMP/npm/set/npm_set.json" --node "$RUNNER_TEMP/npm/tools/node/bin/node" --npm "$RUNNER_TEMP/npm/tools/npm" --work "$RUNNER_TEMP/npm/smoke" --attempts 5 --delay 30'
 
   # The TypeScript examples against the staged version as npmjs.com serves it, on the farm (docs/ci.md,
@@ -562,6 +564,7 @@ jobs:
           darwin-properties: ${{ vars.FARM_DARWIN_ARM64_PROPERTIES }}
           darwin-macos-hosts: ${{ vars.FARM_DARWIN_MACOS_HOSTS }}
           macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}
+          darwin-loopback-properties: ${{ vars.FARM_DARWIN_ARM64_LOOPBACK_PROPERTIES }}
           tls: ${{ vars.FARM_TLS || 'false' }}
           # writes x-kbf-qos: batch, a header the farm does not read today (docs/ci.md, Priority)
           farm-qos: batch

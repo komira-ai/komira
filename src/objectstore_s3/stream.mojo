@@ -52,13 +52,16 @@
 # nothing staged is left; the abort's own failure is not raised over the
 # error that caused it.
 #
-# THE USER METADATA of a `put` rides on the request that begins the object:
-# the PutObject, or the CreateMultipartUpload of an upload (s3_metadata.mojo).
+# THE USER METADATA AND THE CONTENT TYPE of a `put` ride on the request that
+# begins the object: the PutObject, or the CreateMultipartUpload of an upload
+# (s3_metadata.mojo; the content type as its `Content-Type`).
 #
 # ONE ATTEMPT. Each request is sent once (aws_core's streaming transport
 # retries nothing, aws_stream.mojo): a failure raises, and the caller sends
-# again. A transport failure raises TRANSPORT; an S3 error answer raises
-# the kind errors.mojo gives its status. A directory bucket's requests are
+# again. A request that got no answer raises NOT_SENT, STALLED or TRANSPORT
+# by how far it got (errors.mojo, `s3_send_error`), a body cut short after
+# its head TRANSPORT; an S3 error answer raises the kind errors.mojo gives
+# its status. A directory bucket's requests are
 # signed with its S3 Express session (`S3Store.stream_signing`); one S3
 # refuses as signed with an expired session is not resent here.
 #
@@ -68,6 +71,8 @@
 # builds its own (conditional_store.mojo). The store's own buffered
 # transport is used only for the HEAD that settles a range S3 answered 416.
 # =============================================================================
+
+from std.memory import ArcPointer
 
 from aws_core import (
     AwsClock,
@@ -127,12 +132,13 @@ from objectstore.refined_store import (
     resolve_window,
 )
 from objectstore.types import GetRange, ObjectMeta, StoreError, WritePrecondition
-from objectstore.user_metadata import UserMetadata
+from objectstore.user_metadata import ContentType, UserMetadata
 
 from .config import S3Config, S3StreamConfig
-from .errors import s3_malformed, s3_store_error, s3_transport_error, s3_write_error
+from .errors import s3_malformed, s3_send_error, s3_store_error, s3_transport_error, s3_write_error
 from .ranges import s3_offset_range_header, s3_parse_content_range, s3_suffix_range_header
-from .s3_metadata import s3_metadata_field
+from .request_headers import s3_request_headers
+from .s3_metadata import s3_content_type_field, s3_metadata_field
 from .store import S3Store, S3_MAX_PART_NUMBER
 from .trust import _S3Dial
 
@@ -283,22 +289,15 @@ def _send_streamed[
 ) raises -> AwsStreamingResponse[C.Stream]:
     """`req` with `body`, signed as `store` signs a request of `bucket` and
     sent once through `transport` where `resolved` says. The headers are the
-    endpoint's, the request's (Content-Type passed on its own), then `more`.
-    A failure to send raises TRANSPORT. A free function, not a method of
-    S3Streams: a body borrows the pieces of the S3Streams whose transport
-    sends it."""
+    endpoint's, the request's (Content-Type passed on its own;
+    `s3_request_headers`), then `more`. No answer raises `s3_send_error`,
+    NOT_SENT, STALLED or TRANSPORT by how far the request got. A free
+    function, not a method of S3Streams: a body borrows the pieces of the
+    S3Streams whose transport sends it."""
     var signing = store.stream_signing(bucket, resolved)
     ref target = signing[0]
     var extra = List[Header]()
-    for i in range(len(target.header_names)):
-        extra.append(Header(target.header_names[i].copy(), target.header_values[i].copy()))
-    var content_type = String("")
-    for i in range(len(req.header_names)):
-        var n = req.header_names[i].copy()
-        if n.lower() == String("content-type"):
-            content_type = req.header_values[i].copy()
-        else:
-            extra.append(Header(n^, req.header_values[i].copy()))
+    var content_type = s3_request_headers(req, target, extra)
     for i in range(len(more)):
         extra.append(more[i].copy())
     try:
@@ -318,7 +317,8 @@ def _send_streamed[
             s3express_session=target.s3express_session,
         )
     except e:
-        raise s3_transport_error(op, bucket, key, String(e))
+        var where = String("s3://") + bucket + "/" + key
+        raise s3_send_error(transport.last_outcome(), op, where, String(e))
 
 
 struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
@@ -366,6 +366,12 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         )
         self._pieces = List[List[UInt8]]()
         self._small_cap = http_config.max_response_body_bytes
+
+    def set_test_clock(mut self, clock_cell: ArcPointer[Int]):
+        """Drive the request deadline of these streams' HTTP client from
+        `clock_cell` (microseconds) instead of the system clock. Production
+        code never calls this."""
+        self._transport.set_test_clock(clock_cell)
 
     def read_window(ref self) -> ref [self._window] BodyPieceWindow:
         """The window a GET's body is read in: `held()` is the pieces lent
@@ -573,11 +579,13 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         mut body: B,
         sha256: Optional[Array[UInt8, 32]] = None,
         metadata: UserMetadata = UserMetadata(),
+        content_type: Optional[ContentType] = None,
     ) raises -> ObjectMeta:
         """`body` written as the object `key` under `precond` (module
         header): one PutObject when it ends before the pieces are full, a
         multipart upload of parts of `part_pieces * piece_bytes` when it
-        does not; either carries `metadata` as the object's user metadata.
+        does not; either carries `metadata` as the object's user metadata
+        and `content_type`, when it is set, as its `Content-Type`.
         Returns the new object's size and ETag. With `sha256`, the
         body must hash to it (module header, THE CHECKSUM): a body that does
         not raises BAD_DIGEST and nothing is stored."""
@@ -587,8 +595,10 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         self._pieces_ready()
         var drawn = self._fill(chunk_bytes, body, String("PutObject") + where)
         if drawn[1]:
-            return self._put_object(store, bucket, key, drawn[0], conditions, precond, sha256, metadata)
-        var upload = self._create_upload(store, bucket, key, precond, metadata)
+            return self._put_object(
+                store, bucket, key, drawn[0], conditions, precond, sha256, metadata, content_type
+            )
+        var upload = self._create_upload(store, bucket, key, precond, metadata, content_type)
         # The whole body's hash, kept only when the caller named one.
         var whole = Sha256()
         try:
@@ -633,13 +643,16 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         precond: WritePrecondition,
         sha256: Optional[Array[UInt8, 32]],
         metadata: UserMetadata,
+        content_type: Optional[ContentType],
     ) raises -> ObjectMeta:
         """One PutObject of the first `length` bytes of the pieces, carrying
-        their SHA-256 as its checksum, or `sha256` when it is set, and
-        `metadata` as the object's user metadata."""
+        their SHA-256 as its checksum, or `sha256` when it is set,
+        `metadata` as the object's user metadata, and `content_type`, when it
+        is set, as its `Content-Type`."""
         var op = String("PutObject")
         var input = S3PutObjectRequest(bucket, key)
         input.metadata = s3_metadata_field(metadata)
+        input.content_type = s3_content_type_field(content_type)
         var unused = Sha256()
         var digest = _sha256_of(Span(self._pieces), length, unused, False)
         if sha256:
@@ -677,13 +690,16 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         key: String,
         precond: WritePrecondition,
         metadata: UserMetadata,
+        content_type: Optional[ContentType],
     ) raises -> String:
         """CreateMultipartUpload whose parts carry SHA-256 checksums, of an
-        object with `metadata`: the UploadId of the upload."""
+        object with `metadata` and, when it is set, `content_type`: the
+        UploadId of the upload."""
         var op = String("CreateMultipartUpload")
         var input = S3CreateMultipartUploadRequest(bucket, key)
         input.set_checksum_algorithm(String("SHA256"))
         input.metadata = s3_metadata_field(metadata)
+        input.content_type = s3_content_type_field(content_type)
         var req = build_create_multipart_upload_request(input)
         var resp = _send_streamed(
             self._transport,

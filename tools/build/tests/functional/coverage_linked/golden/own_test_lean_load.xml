@@ -1,0 +1,17 @@
+<?xml version="1.0" ?>
+<coverage timestamp="0">
+	<sources>
+		<source>.</source>
+	</sources>
+	<packages>
+		<package name="">
+			<classes>
+				<class name="tools/build/tests/functional/coverage_linked/tests/test_lean_load.mojo" filename="tools/build/tests/functional/coverage_linked/tests/test_lean_load.mojo">
+					<lines>
+						<line number="12" hits="1"/>
+					</lines>
+				</class>
+			</classes>
+		</package>
+	</packages>
+</coverage>

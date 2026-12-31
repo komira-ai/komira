@@ -36,11 +36,13 @@
 # FAILS against the two-step drop and PASSES against the single-consume drop.
 # =============================================================================
 
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from std.testing import assert_equal, assert_true
 
-from async_rt.ops.waker_sink import NoopSink, WakerSink
+from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
+from async_rt.reactor.reactor_handle import ReactorHandle
 from async_rt.runtime.shared_erasure import (
     ErasedHandlerFrame,
     make_erased_handler_frame,
@@ -108,13 +110,13 @@ struct _HeapHandler(Movable, Deinitable, SuspendableHandler):
 
     def __init__(out self, var items: List[Int]):
         self._items = items^
-        var raw = alloc[Int](1)
+        var raw = unsafe_alloc[Int](1)
         raw[] = 0
         self._accum = OwnedPointer[Int](unsafe_from_raw_pointer=raw)
 
-    def step[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> HandlerStepResult[_PodResp]:
+    def step[RH: ReactorHandle](
+        mut self, mut reactor: RH
+    ) raises -> HandlerStepResult[_PodResp]:
         # Touch both heap fields (a UAF would surface on this read-through), then
         # DONE. The handler retires in one step; the regression is its DROP.
         var s = 0
@@ -181,7 +183,7 @@ def test_erased_frame_drop_no_double_free() raises:
     var probes = Slab[OwnedPointer[Int]]()
     var n_probes = 64
     for i in range(n_probes):
-        var raw = alloc[Int](1)
+        var raw = unsafe_alloc[Int](1)
         raw[] = 0xBEEF_0000 + i  # distinct per-probe sentinel
         probes.append(OwnedPointer[Int](unsafe_from_raw_pointer=raw))
 
@@ -242,7 +244,7 @@ def test_erased_frame_drop_undelivered_parked_frame() raises:
     # Slab (NOT List) — OwnedPointer[Int] is Movable-not-Copyable.
     var probes = Slab[OwnedPointer[Int]]()
     for i in range(64):
-        var raw = alloc[Int](1)
+        var raw = unsafe_alloc[Int](1)
         raw[] = 0xCAFE_0000 + i
         probes.append(OwnedPointer[Int](unsafe_from_raw_pointer=raw))
     for i in range(64):

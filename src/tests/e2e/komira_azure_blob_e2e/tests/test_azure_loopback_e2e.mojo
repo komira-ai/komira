@@ -3,7 +3,7 @@
 # Blob service that checks every signature itself
 # =============================================================================
 #
-# `AzureFs[KernelTcpConnector]` (and `AzureClient` directly) with path-style
+# `AzureFs[RT, KernelTcpConnector]` (and `AzureClient` directly) with path-style
 # (emulator) addressing, the Azurite development account and its published
 # key, against `FakeBlobService` on 127.0.0.1:0 stepped by a real
 # `http_server` on a second thread. Nothing is scripted: every request
@@ -62,6 +62,7 @@
 #     differ from it.
 # =============================================================================
 
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_false, assert_true
 
 from azure_blob import AzureClient, AzureConfig, AzureFs
@@ -72,6 +73,7 @@ from azure_blob.azure import (
     azure_store_error_kind_from_message,
 )
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.runtime import PerCoreAsyncRuntime
 from byte_buffer.shared_aligned_buffer import SharedAlignedBuffer
 from byte_buffer.heap_region import HeapRegion
@@ -91,7 +93,8 @@ from azure_blob import AzureClientSpec, AzureCredential
 from azure_core import AzureSharedKey
 
 
-comptime _Fs = AzureFs[KernelTcpConnector]
+comptime RT = PerCoreAsyncRuntime[NoopSink]
+comptime _Fs = AzureFs[RT, KernelTcpConnector]
 comptime _CONTAINER = "lake"
 comptime _EVENTS = "data/events.bin"
 comptime _EVENTS_SIZE = 1000
@@ -132,12 +135,19 @@ def _fixture() -> FakeBlobService:
     return s^
 
 
-def _client(port: UInt16, key_b64: String) raises -> AzureClient[KernelTcpConnector]:
-    return AzureClient[KernelTcpConnector](
+def _reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+
+
+def _client(port: UInt16, key_b64: String) raises -> AzureClient[RT, KernelTcpConnector]:
+    return AzureClient[RT, KernelTcpConnector](
         account=String(AZURITE_ACCOUNT),
         key_b64=key_b64,
         connector=KernelTcpConnector.new(),
         call_connector=KernelTcpConnector.new(),
+        reactor=_reactor(),
         config=AzureConfig.azurite(
             String(AZURITE_ACCOUNT), String("127.0.0.1"), port
         ),
@@ -148,13 +158,14 @@ def _kernel_connector() raises -> KernelTcpConnector:
     return KernelTcpConnector.new()
 
 
-def _spec(port: UInt16, key_b64: String) raises -> AzureClientSpec[KernelTcpConnector]:
+def _spec(port: UInt16, key_b64: String) raises -> AzureClientSpec[RT, KernelTcpConnector]:
     """What a clone's client is built from: the account and key of
     `_client(port, key_b64)`."""
-    return AzureClientSpec[KernelTcpConnector](
+    return AzureClientSpec[RT, KernelTcpConnector](
         AzureConfig.azurite(String(AZURITE_ACCOUNT), String("127.0.0.1"), port),
         AzureCredential.shared_key(AzureSharedKey(String(AZURITE_ACCOUNT), key_b64)),
         _kernel_connector,
+        _reactor,
     )
 
 
@@ -383,7 +394,7 @@ struct _Leg(ClientLeg):
         ref connector_opt = client._inner_connector
         ref reactor_opt = client._inner_reactor
         var page = store_opt.value().list_page[
-            PerCoreAsyncRuntime[NoopSink], KernelTcpConnector
+            RT, KernelTcpConnector
         ](
             String(_CONTAINER), String("data/year=2026/"), String("/"), String(""),
             connector_opt.value(), reactor_opt.value(),

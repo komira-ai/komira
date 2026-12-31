@@ -58,6 +58,7 @@ from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 comptime ACCOUNT = "devstoreaccount1"
 comptime FAKE_KEY = "VGhpcyBpcyBhIGZha2Uga2V5IGZvciB0ZXN0aW5nIDEyMzQ1Njc4OTAxMjMK"
 comptime TOKEN = "sv=2021-08-06&sp=r&sig=abc%2Bdef%3D"
+comptime _RT = PerCoreAsyncRuntime[NoopSink]
 
 
 def _text(bytes: List[UInt8]) -> String:
@@ -106,7 +107,7 @@ def test_normalize_refusals() raises:
     try:
         _ = azure_sas_query_normalize("sv=1&sig=SECRETVALUE ")
     except e:
-        assert_false(String(e).find("SECRETVALUE") >= 0, String(e))
+        assert_false(String(e).find("SECRETVALUE").or_else(-1) >= 0, String(e))
 
 
 # ---- SasQueryLayer ----------------------------------------------------------
@@ -177,7 +178,7 @@ def test_the_layer_appends_the_token() raises:
     # Every header after the request line is the request's own.
     var plain = _get("")
     var original = _text(plain.request_bytes)
-    var at = original.find("\r\n")
+    var at = original.find("\r\n").or_else(-1)
     assert_true(svc.wire.endswith(String(original[byte=at:original.byte_length()])), svc.wire)
 
 
@@ -202,7 +203,7 @@ def test_a_body_after_the_request_line_is_kept() raises:
     var svc = _through(TOKEN, req^)
     assert_true(svc.wire.startswith("PUT /devstoreaccount1/c/k.bin?" + TOKEN + " HTTP/1.1\r\n"), svc.wire)
     assert_true(svc.wire.endswith("\r\n\r\nPAYLOAD-BYTES"), svc.wire)
-    var at = original.find("\r\n")
+    var at = original.find("\r\n").or_else(-1)
     assert_true(svc.wire.endswith(String(original[byte=at:original.byte_length()])), svc.wire)
 
 
@@ -227,14 +228,15 @@ def _answer_206() -> List[UInt8]:
 
 def _captured_client(
     var answer: List[UInt8], capture: ArcPointer[List[UInt8]], key_b64: String, sas: String
-) raises -> AzureClient[ScriptedConnector]:
-    return AzureClient[ScriptedConnector](
+) raises -> AzureClient[_RT, ScriptedConnector]:
+    return AzureClient[_RT, ScriptedConnector](
         account=String(ACCOUNT),
         key_b64=key_b64,
         connector=ScriptedConnector.with_stream(ScriptedStream.empty()),
         call_connector=ScriptedConnector.with_stream(
             ScriptedStream.from_read_script_with_capture(answer^, capture)
         ),
+        reactor=_reactor(),
         config=AzureConfig.azurite(String(ACCOUNT)),
         sas_query=sas,
     )
@@ -249,7 +251,7 @@ def test_a_sas_client_puts_the_token_on_the_wire() raises:
     assert_true(
         wire.startswith("GET /devstoreaccount1/c/k.bin?" + TOKEN + " HTTP/1.1\r\n"), wire
     )
-    assert_false(wire.lower().find("authorization") >= 0, wire)
+    assert_false(wire.lower().find("authorization").or_else(-1) >= 0, wire)
 
 
 def test_a_sas_listing_keeps_its_own_query_first() raises:
@@ -266,7 +268,7 @@ def test_a_sas_listing_keeps_its_own_query_first() raises:
     )
     var capture = ArcPointer[List[UInt8]](List[UInt8]())
     var client = _captured_client(answer^, capture, String(""), TOKEN)
-    var fs = AzureFs[ScriptedConnector](
+    var fs = AzureFs[_RT, ScriptedConnector](
         container=String("c"), client=client^, spec=_spec_sas()
     )
     var names = fs.list("p/")
@@ -311,9 +313,12 @@ def _mk_one_206() raises -> ScriptedConnector:
     return ScriptedConnector.with_stream(ScriptedStream.from_read_script(_answer_206()))
 
 
-def _spec_sas() raises -> AzureClientSpec[ScriptedConnector]:
-    return AzureClientSpec[ScriptedConnector](
-        AzureConfig.azurite(String(ACCOUNT)), AzureCredential.sas(AzureSas(TOKEN)), _mk_one_206
+def _spec_sas() raises -> AzureClientSpec[_RT, ScriptedConnector]:
+    return AzureClientSpec[_RT, ScriptedConnector](
+        AzureConfig.azurite(String(ACCOUNT)),
+        AzureCredential.sas(AzureSas(TOKEN)),
+        _mk_one_206,
+        _reactor,
     )
 
 
@@ -321,10 +326,11 @@ def test_a_spec_for_another_account_is_refused() raises:
     with assert_raises(
         contains="azure_client_spec: the shared key is for account 'otheraccount' and the endpoint is account 'devstoreaccount1'"
     ):
-        _ = AzureClientSpec[ScriptedConnector](
+        _ = AzureClientSpec[_RT, ScriptedConnector](
             AzureConfig.azurite(String(ACCOUNT)),
             AzureCredential.shared_key(AzureSharedKey(String("otheraccount"), String(FAKE_KEY))),
             _mk_one_206,
+            _reactor,
         )
 
 
@@ -365,7 +371,7 @@ def _mk_wire() raises -> WireConnector:
     return WireConnector()
 
 
-def _read_and_wire(fs: AzureFs[WireConnector]) raises -> String:
+def _read_and_wire(fs: AzureFs[_RT, WireConnector]) raises -> String:
     var f = fs.open("data/k.bin")
     var buf = fs.read_at(f, 0, 4)
     var view = buf.view_range_ro(0, buf.len())
@@ -374,10 +380,13 @@ def _read_and_wire(fs: AzureFs[WireConnector]) raises -> String:
 
 
 def test_a_spec_built_fs_dials_nothing_until_its_first_verb() raises:
-    var fs = AzureFs[WireConnector](
+    var fs = AzureFs[_RT, WireConnector](
         container=String("c"),
-        spec=AzureClientSpec[WireConnector](
-            AzureConfig.azurite(String(ACCOUNT)), AzureCredential.sas(AzureSas(TOKEN)), _mk_wire
+        spec=AzureClientSpec[_RT, WireConnector](
+            AzureConfig.azurite(String(ACCOUNT)),
+            AzureCredential.sas(AzureSas(TOKEN)),
+            _mk_wire,
+            _reactor,
         ),
     )
     assert_false(fs.client_built())
@@ -388,28 +397,29 @@ def test_a_spec_built_fs_dials_nothing_until_its_first_verb() raises:
     assert_true(
         wire.startswith("GET /devstoreaccount1/c/data/k.bin?" + TOKEN + " HTTP/1.1\r\n"), wire
     )
-    assert_false(wire.lower().find("authorization") >= 0, wire)
+    assert_false(wire.lower().find("authorization").or_else(-1) >= 0, wire)
 
 
 def test_a_clone_builds_its_client_from_the_same_spec() raises:
-    var fs = AzureFs[WireConnector](
+    var fs = AzureFs[_RT, WireConnector](
         container=String("c"),
-        spec=AzureClientSpec[WireConnector](
+        spec=AzureClientSpec[_RT, WireConnector](
             AzureConfig.azurite(String(ACCOUNT)),
             AzureCredential.shared_key(AzureSharedKey(String(ACCOUNT), String(FAKE_KEY))),
             _mk_wire,
+            _reactor,
         ),
     )
     var wire = _read_and_wire(fs)
     assert_true(wire.startswith("GET /devstoreaccount1/c/data/k.bin HTTP/1.1\r\n"), wire)
-    assert_true(wire.lower().find("authorization: sharedkey devstoreaccount1:") >= 0, wire)
+    assert_true(wire.lower().find("authorization: sharedkey devstoreaccount1:").or_else(-1) >= 0, wire)
     var c = fs.clone()
     assert_false(c.client_built())
     var cwire = _read_and_wire(c)
     # The clone's wire is its own connector's: one request, signed the same way.
     assert_true(cwire.startswith("GET /devstoreaccount1/c/data/k.bin HTTP/1.1\r\n"), cwire)
     assert_true("GET " not in String(cwire[byte=1:]))
-    assert_true(cwire.lower().find("authorization: sharedkey devstoreaccount1:") >= 0, cwire)
+    assert_true(cwire.lower().find("authorization: sharedkey devstoreaccount1:").or_else(-1) >= 0, cwire)
 
 
 def main() raises:

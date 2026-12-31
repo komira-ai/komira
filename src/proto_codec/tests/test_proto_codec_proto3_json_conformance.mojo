@@ -488,7 +488,7 @@ def _bytes(s: String) -> List[UInt8]:
     """An ASCII string as a byte list."""
     var out = List[UInt8]()
     for i in range(s.byte_length()):
-        out.append(UInt8(ord(s[byte=i])))
+        out.append(s.as_bytes()[i])
     return out^
 
 

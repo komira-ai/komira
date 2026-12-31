@@ -148,8 +148,8 @@ It prints the answer as a table:
 2 rows
 ```
 
-**PROPOSED (slice 2a).** The setup around it, on Linux x86_64 or macOS on Apple silicon, once
-`komira-ai/komira` is published:
+**EXISTS (slice 2a).** The setup around it, on Linux x86_64 or macOS on Apple silicon, with
+`komira-ai/komira` from the registry:
 
 ```sh
 mopm init --name hello
@@ -172,7 +172,7 @@ with the package (§2), so the user installs nothing else. Slice 2a's install te
 
 ### Its names, and the C calls each one makes
 
-**EXISTS.** The package is `komira-ai/komira`, imported as `komira` (`src/komira/__init__.mojo`).
+**EXISTS.** The package is `komira-ai/komira`, imported as `komira` (`src/komira/src/komira/__init__.mojo`).
 Every call that can fail (`scan_parquet`, `scan_csv`, `scan_ndjson`, `files`, `collect` and the sinks) raises `komira_error`'s `KomiraError` by type (`raises KomiraError`). The frame's verbs,
 `Expr` and the `Result` accessors do not raise; `collect` reports what the verbs got wrong. Each C
 call is one the C interface already has.
@@ -375,7 +375,7 @@ function may call only functions that raise `KomiraError`.
 
 ### `Result`, and `print(result)` when formatting fails
 
-**EXISTS** (`src/komira/result.mojo`, `src/komira/_display.mojo`).
+**EXISTS** (`src/komira/src/komira/result.mojo`, `src/komira/src/komira/_display.mojo`).
 - **What it holds.** `Result` holds the `arrow.table.Table` read from the stream. `Table` is
   `Movable`, so `Result` lends it by `ref` and does not copy it.
 - **How `print(result)` looks.** It writes the result as a table between `+---+` rules: column
@@ -400,9 +400,9 @@ function may call only functions that raise `KomiraError`.
 **EXISTS.** The C interface's other way in is a logical plan: `komira_plan_stream(ctx, plan, len,
 &stream)` (1.8), with a `komira.plan.v1.WirePlanEnvelope`. Python's DataFrame terminals send one,
 and so does `komira`'s `LazyFrame.collect()`:
-- `src/komira/_plan.mojo` builds the envelope (version 4) from the published `plan_proto` messages
+- `src/komira/src/komira/_plan.mojo` builds the envelope (version 4) from the published `plan_proto` messages
   and encodes it with `proto_codec`, with no I/O; a sink's write target and the version it needs (5,
-  or 7 with partition columns) are `src/komira/_write_target.mojo`'s;
+  or 7 with partition columns) are `src/komira/src/komira/_write_target.mojo`'s;
 - the library derives each node's output schema again and compares it
   (`PLAN_WIRE_OUTPUT_SCHEMA_DIVERGED`), so `_plan.mojo` computes each node's schema by the rules
   Python's `komira.pl` encodes, and its header states them;
@@ -439,7 +439,7 @@ files.
 
 | platform | files | built today |
 |---|---|---|
-| Linux x86_64 | `libkomira.so`, and the native libraries it needs (`libkomira_<owner>_native.so.1`); slice 2a links them into the one file first (below) | yes |
+| Linux x86_64 | `libkomira.so` alone: the native code is linked into it | yes |
 | macOS arm64 | `libkomira.dylib` alone: the native code is linked into it, with install name `@rpath/libkomira.dylib` | yes, on the farm's Macs |
 | Linux arm64 | none | no |
 
@@ -457,25 +457,25 @@ linked into the user's program) and conda-forge libraries opened at run time
 (`[native-dependencies]`). komira-ai/mopm#418 and komira-ai/mopm#419 let a package carry a
 provided shared native, a shared library the package builds itself, which mopm installs into the
 environment's `lib/`; komira-ai/buildrules#198 pins that mopm and lets `mojo_package` and
-`mojo_conda` carry one. What is left, in slice 2a:
-- **One file on Linux.** A package carries one shared native per platform. The macOS library is one
-  file already; the Linux one needs a separate shared library per native owner today. Slice 2a links
-  the native owners' code into `libkomira.so` as static archives, as on macOS, and the wheel and
-  the npm package take the same one file.
-- **The package.** `src/komira` gets its `mopm.toml`, `mopm-toolchain.toml` and `mopm.lock`, with
-  the one library as its shared native, as komira-ai/komira#2588 does for its three packages.
+`mojo_conda` carry one. In slice 2a (**EXISTS**):
+- **One file on Linux.** A package carries one shared native per platform. The native owners' code
+  is linked into `libkomira.so` as static archives, as on macOS, and the wheel and the npm package
+  take the same one file.
+- **The package.** `src/komira` has its `mopm.toml`, `mopm-toolchain.toml` and `mopm.lock`, with
+  the one library as its shared native (`[native.komira] kind = "shared"`, `mode = "load"`,
+  `provided = true`), as komira-ai/komira#2588 did for its three packages. The release stages it as
+  `<subdir>/komira-ai/komira.native/libkomira.so` (`libkomira.dylib` for osx-arm64).
 - mopm's limits allow it *(inferred)*: the Linux package file is a few MB, under its 100 MB limit
   per package file and 512 MiB unpacked.
 
-**How `komira` opens it (EXISTS, `src/komira/_lib.mojo`).**
+**How `komira` opens it (EXISTS, `src/komira/src/komira/_lib.mojo`).**
 - `komira` opens `libkomira.so` (`libkomira.dylib` on macOS) by name, from the loader's search
-  path. The installed package puts it in the environment's `lib/`, the way `compression` finds
-  `libzstd.so.1` there *(inferred: through the same search path mopm gives a `mode = "load"`
-  library; slice 2a's install test settles it)*.
-- The host's C++ runtime (`libstdc++.so.6`, `libgcc_s.so.1`), which `[dist]` leaves out for the
-  host to give, must be in the environment or on the host. Which one gives it in a mopm project is
-  not verified yet *(inferred: the Mojo compiler's own environment has it)*, and slice 2a's install
-  test settles it.
+  path. The installed package puts it in the environment's `lib/`; a program `mopm build` links
+  carries `-rpath <env>/lib`, and the install test gives its runs that directory. On Linux the
+  install test runs the README examples and both scenarios against the installed library.
+- The one file's NEEDED entries are glibc and the Mojo runtime only
+  (`//tools/build/package/libkomira:libkomira_single_file_test`), so no C++ runtime has to come
+  from the environment or the host.
 - The user gives no path and sets no environment variable: configuration is passed in code, not
   in the environment.
 - Each `Session` opens the library, and it is never closed:
@@ -514,9 +514,9 @@ environment's `lib/`; komira-ai/buildrules#198 pins that mopm and lets `mojo_pac
 
 ## 3. The FFI boundary
 
-**EXISTS.** The FFI boundary is one private module, `komira._lib` (`src/komira/_lib.mojo`). It owns
+**EXISTS.** The FFI boundary is one private module, `komira._lib` (`src/komira/src/komira/_lib.mojo`). It owns
 every foreign pointer, and its `# FFI-BOUNDARY:` header says who owns and frees each one. Every
-`UnsafePointer` in it has an adjacent `# SAFETY:` comment saying why it is sound. It has its row in
+`Pointer` in it has an adjacent `# SAFETY:` comment saying why it is sound. It has its row in
 `tests/pointer_lint_ffi.tsv`, the pointer lint's list of FFI modules, and so does the stand-in
 library its tests open.
 
@@ -552,8 +552,8 @@ only inside `komira._lib` and never names it in its own API.
 
 `komira` imports `komira_error` (for `KomiraError`), `arrow` (for `Table`), `arrow_ipc` (to read the
 stream) and `plan_proto` with `proto_codec` (for `WireBoundSource`, `WirePlanEnvelope` and
-`WireParquetSource`). `komira_error` imports nothing. **EXISTS:** `src/komira/BUCK`'s `deps` list
-the whole closure, 19 libraries:
+`WireParquetSource`). `komira_error` imports nothing. **EXISTS:** `[dependencies]` of
+`src/komira/mopm.toml` names those five, and `mopm.lock` holds the whole closure:
 - `arrow`'s closure: `arrow`, `atomic_alias`, `byte_buffer`, `compression`, `containers`,
   `counters`, `host_probe`, `libc`, `lz4`, `simd_ops` and `zlib`;
 - `arrow_ipc`: `arrow`'s closure, plus `async_api` and itself;
@@ -841,8 +841,8 @@ Three facts about the graph:
 - No `.mojo` file outside `sdk_exec` imports it. `src/so/BUCK` lists `iceberg_catalog` and
   `iceberg_scan` among its deps, but no source under `src/so` names `engine_iceberg` or
   `register_iceberg_table`.
-- Its one user, `sdk_exec/tests/test_run_sql_iceberg.mojo`, moves with it, with the test data its
-  BUCK names.
+- Its users are two tests: `sql_shell/tests/test_run_sql_engine_internals.mojo`, whose Iceberg cases call it, and
+  the registration tests of `sdk_exec/tests/test_run_plan.mojo`, which move with it.
 - Its README section moves with it.
 - It takes a row in UNPUBLISHED.md ("depends on an unpublished library": `iceberg_catalog`,
   `sdk_exec`).
@@ -1047,18 +1047,19 @@ How the two packages obey the rules:
   - `komira_direct` exposes its own values (`Engine`, `PhysicalPlan`, `PipelineId`, its
     expressions and aggregates) and `arrow`'s `Schema` and `RecordBatch`.
   - The IR it emits is pointer-free in its public fields too (`physical_plan.mojo`'s header says it
-    is inert data with no `UnsafePointer`). `Expr` keeps its `OwnedPointer` children in private
+    is inert data with no `Pointer`). `Expr` keeps its `OwnedPointer` children in private
     fields.
 - **Pointers, wildcard origins and foreign calls.** `komira`'s foreign pointers live in
   `komira._lib` alone, with `# SAFETY:` and `# FFI-BOUNDARY:` comments (§3). `komira_direct` has
   no FFI of its own: native code stays in the engine libraries that own it. `//:pointer_lint` runs
   over both, like every library under `src/`.
 - **Packaging is `.mojoc`, and `deps` list the whole closure.**
-  - Each library is a `.mojoc`. `komira` and `komira_error` are `mojo_library` targets on `main`;
-    each becomes a package, a `.conda` with a `mopm.toml`, in slice 2a, as komira-ai/komira#2588
-    does for `komira_error`. `komira_direct` is a package from its first commit.
-  - Their BUCK `deps` are their whole closures: 19 libraries for `komira`, with `komira_error`
-    (§4); `komira_error`, `sdk_exec` and its 86 for `komira_direct` (§5).
+  - Each library is a `.mojoc`. `komira` and `komira_error` are packages, a `.conda` with a
+    `mopm.toml` each, built by buildrules' `mojo_package` (komira-ai/komira#2588 did it for
+    `komira_error`). `komira_direct` is a package from its first commit.
+  - `komira`'s adopted label lists the packages `[dependencies]` names, and `mopm.lock` holds its
+    whole closure (§4); `komira_direct`'s BUCK `deps` are `komira_error`, `sdk_exec` and its 86
+    (§5).
   - Each `mopm.toml` `[dependencies]` names only what the package imports. mopm resolves the rest
     from each package's own dependencies (`>=0.1,<0.2`, [docs/ci.md](../ci.md)).
 - **Files, tests and examples.** Every file stays under 1,000 lines, every test file is in
@@ -1118,15 +1119,17 @@ against the installed packages.
    Each `mojo` fence of the README is cut into a program, compiled against the library's `.mojoc`
    and its closure in the build, and run ([tools/build/mojo/README.md](../../tools/build/mojo/README.md)).
    For `komira` the run needs the shared library on the loader's path:
-   - `mojo_library`'s `lib_dirs` names `//src/so:libkomira[mojo_host_dist]`, and its directory
-     reaches every run of the welded tests and README examples as `--lib-dir`, the way buildrules
-     gives a package's conda-forge libraries to its tests. A test run is not a user's
+   - `src/komira` is a buildrules `mojo_package` whose `[native.komira]` is the shared library, a
+     provided shared native: every welded test finds it in `lib/` beside its binary. The adopted
+     label's `lib_dirs` names `//src/so:libkomira[mojo_host_dist]`, and its directory reaches every
+     run of the README examples, and of a library that depends on `komira`, as `--lib-dir`, the way
+     buildrules gives a package's conda-forge libraries to its tests. A test run is not a user's
      configuration, so this is not configuration by environment variable.
    - `src/komira` and `src/komira_error` are in `//release:darwin_src_libs`, so after merge
      release-macos.yml runs the same tests and examples on a farm Mac against the macOS library
      ([docs/ci.md](../ci.md), "The macOS build of every //src library"). No pull request builds that
-     list. Once `komira` is published (slice 2a) it joins `//release:mopm_darwin_libs`, which
-     `release-macos.yml` builds after the merge.
+     list. Published, `komira` is in `//release:mopm_darwin_libs`, which `release-macos.yml` builds
+     after the merge, and whose osx-arm64 half the release's `mopm-stage` builds before it stages.
    - A README example asserts the rows it reads back, as documentation_tests.md judges README
      examples by exit status. Each writes its input first, as CSV text, and turns it into Parquet
      with `scan_csv(...).sink_parquet(...)` where it reads Parquet (§11).
@@ -1141,14 +1144,18 @@ against the installed packages.
    - it compiles each README example with the pinned Mojo against the installed prefix only, and
      runs it with an empty working directory.
 
-   **PROPOSED**, in slice 2a, for `komira`:
-   - the tool installs the shared native into the prefix's `lib/`, and the program finds it there;
-   - beside the README examples, two scenarios run from the installed package on Linux and on a
-     farm Mac, each output compared byte for byte: a `LazyFrame` query (`scan_parquet`,
-     `filter`, `group_by` with `agg`, `sort`, `collect`) over one Parquet file, and one over a
-     glob of two;
-   - a negative case: a package whose shared native is missing fails the install test, naming the
-     library.
+   For `komira` (**EXISTS** on Linux, slice 2a):
+   - the tool unpacks the shared native into the prefix's `lib/`, refuses an installed closure
+     that declares one its package does not hold, naming the library, and gives each run the
+     prefix's `lib/` as `--lib-dir`, so the program finds the library there;
+   - beside the README examples, two scenarios run from the installed package, each output
+     compared byte for byte with a committed file (`release/readme_e2e/verify/scenarios/komira/`): a
+     `LazyFrame` query (`scan_parquet`, `filter`, `group_by` with `agg`, `sort`, `collect`) over
+     one Parquet file, and one over a glob of two;
+   - **PROPOSED**: the same install test on a farm Mac. The e2e rule is built for linux-x86_64
+     only today (limit `readme-e2e-linux-x86-64`); the macOS libraries are built and their welded
+     tests run by `//release:mopm_darwin_libs`, and the macOS `.conda` files are checked byte for
+     byte against the plan, but not installed.
 
 The release then adds `komira` to the packages the `prod-add` job installs from the prod registry
 ([docs/ci.md](../ci.md)). That runs in the release workflow, not in the pull request check, which
@@ -1245,7 +1252,7 @@ it.
 | 3 | **The rest of the frame**, after one SDK-removal step: `Session.sql` and `Session.add_sql_binding` leave `komira`, with their README examples, and the README examples and tests write their input as CSV text and turn it into Parquet with the frame's own `sink_parquet` instead of SQL's `COPY`. Then three parts, each with komira.pl's names, semantics and refusals: (a) `join` (inner, left, right, full, semi, anti, cross), `concat`, `unique`, `drop_nulls`, `fill_null`, `is_null` and `cast`; (b) the `.str` and `.dt` namespaces; (c) `when`/`then`/`otherwise` and `over`. What the plan entry refuses is refused by name, never emulated in Mojo | after the removal, `komira` exports no SQL call and every test and README example passes without one; for each verb, the rows equal the rows the test states; each refusal komira.pl has is refused by the same code; a README example per verb group, run on Linux and on a farm Mac | slice 1; each part after the one before it, since they change the same files | four changes, in order: the SDK removal; joins, concat and nulls; the `.str` and `.dt` namespaces; `when` and `over` |
 | 4 | **Credentials and cancel.** Credentials with remote files: credential values mirroring `komira.files`' (ambient, an AWS profile, explicit keys) over `komira_credential_*`, and `files("s3://...", credential=...)`, which `scan_parquet` takes; no credential in argv, an environment flag or a printed value. Cancel and progress: a query handle with `cancel()` and `progress()` over `komira_run_*` and a plan-run call, `komira_plan_stream_run`, its FFI in `komira._lib` | a query over a bucket through a fake object store gives the rows of the local read, a wrong credential is refused by name, and no error text holds a credential value; a cancelled query raises `QUERY_CANCELLED` rather than returning partial rows, progress is monotonic and ends at the total, and the session answers after a cancel | slice 2a; for cancel, `komira_plan_stream_run` added to the C interface by its own design (§1, "What the C interface does not offer") | two changes: credentials and remote files; cancel and progress |
 | 5 | **The CPU-level variants**: the `VARIANTS` selector of [isa_variants.md](isa_variants.md) in `komira._lib`, as Python's loader has it, with every variant in the one shared native | `komira` runs on an x86-64-v2 CPU: a selector table test (a CPU feature set in, a variant out) that fails when a v2 feature set gets the v3 variant, and the install test on a host without AVX2 or with the CPU probe injected | slice 2a | the CPU variants |
-| 6 | **The engine's closure, prepared** (no behaviour change): `so`'s `error_code` rule (`src/so/session.mojo`), which reads a code from an engine error's text, moves into `sdk_exec`, so `komira_direct` names codes as libkomira does; `engine_iceberg.mojo` and its test `sdk_exec/tests/test_run_sql_iceberg.mojo` move to `sdk_exec_iceberg`, and `sdk_exec`'s `deps` drop `iceberg_catalog` and gain the 4 libraries of the 86 they lack (a library's `deps` list its full closure) | `sdk_exec`'s closure is the 86 of §5, re-derived by the command §5 names, and a test fails when `sdk_exec`'s `deps` differ from the closure buck2 computes | this design | the engine closure preparation |
+| 6 | **The engine's closure, prepared** (no behaviour change): `so`'s `error_code` rule (`src/so/session.mojo`), which reads a code from an engine error's text, moves into `sdk_exec`, so `komira_direct` names codes as libkomira does; `engine_iceberg.mojo` and its registration tests (those of `sdk_exec/tests/test_run_plan.mojo`) move to `sdk_exec_iceberg`, and `sdk_exec`'s `deps` drop `iceberg_catalog` and gain the 4 libraries of the 86 they lack (a library's `deps` list its full closure) | `sdk_exec`'s closure is the 86 of §5, re-derived by the command §5 names, and a test fails when `sdk_exec`'s `deps` differ from the closure buck2 computes | this design | the engine closure preparation |
 | 7 | **The engine's closure, published**: the 54 libraries left of it, in the waves of §5, then `sdk_exec` | the 54 libraries and `sdk_exec` published | slices 2a and 6 | a pull request per wave or less (§5) |
 | 8 | **The executor's own checks**: the sink capability table moves to `physical_plan` and `check_plan` refuses an unserved sink; `run_lowered_plan_with` refuses a missing result or a stray root, before any pipeline runs (§5) | a hand-made `LoweredPlan` with either fault refused by name (`PHYSICAL_PLAN_SINK_UNSERVED`, `PHYSICAL_PLAN_RESULT_NOT_ROOT`) before any operator runs; every plan of the golden corpus runs unchanged | this design | the executor checks |
 | 9 | **`komira_direct`**: `Engine`, `PhysicalPlan`, `parquet`, `filter`, `project`, `limit`, `hash_aggregate`, collect, the expressions and aggregates, the checks at submit, `run` and its README example. The `mojo_plan` tree and its first task examples land with task_examples_languages.md's slice 6, which owns the tree | the install test runs its README example; the same query through `komira` and `komira_direct` gives the same rows | slices 7 and 8 | the `komira_direct` design, [komira_direct.md](komira_direct.md), and the slices it sets |

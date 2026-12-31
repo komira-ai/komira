@@ -98,17 +98,20 @@ from plan_expr.expr import (
     EXPR_STRUCT_FIELD,
     EXPR_STRUCT_FIELD_IDX,
     EXPR_MAP_GET,
+    EXPR_LIST_GET,
     EXPR_JSON_EXTRACT,
     EXPR_DATE_ADD,
     EXPR_EXTRACT,
     EXPR_MATH_FN,
     EXPR_MATH_FN2,
     EXPR_ROUND_DIGITS,
+    EXPR_ROW_SAMPLE,
     EXPR_SUBSTRING,
     EXPR_STRING_FN,
     EXPR_STRING_FN_N,
     EXPR_UDF_CALL,
     EXPR_UDF_APPLY,
+    EXPR_ZONE_CONVERT,
     expr_tag_name,
 )
 from plan_ir.logical_plan import (
@@ -491,6 +494,12 @@ def check_expr_scan_bindings[
         if not expr._date_add:
             return 0
         return check_expr_scan_bindings(resolver, expr.date_add_child_ref())
+    if tag == EXPR_ZONE_CONVERT:
+        if not expr._zone_convert:
+            return 0
+        return check_expr_scan_bindings(
+            resolver, expr.zone_convert_child_ref()
+        )
     if tag == EXPR_MATH_FN:
         if not expr._math_fn:
             return 0
@@ -530,6 +539,17 @@ def check_expr_scan_bindings[
             return 0
         return check_expr_scan_bindings(resolver, expr.udf_call_child_ref())
 
+    if tag == EXPR_ROW_SAMPLE:
+        # One child (KEY, IN_RANGE) or two (MIX); each can carry a subquery.
+        if not expr._row_sample:
+            return 0
+        var sample_n = 0
+        for i in range(expr.row_sample_num_children()):
+            sample_n += check_expr_scan_bindings(
+                resolver, expr.row_sample_child_ref(i)
+            )
+        return sample_n
+
     if tag == EXPR_UDF_APPLY:
         # N children, the call's arguments; each can carry a subquery.
         if not expr._udf_apply:
@@ -556,6 +576,12 @@ def check_expr_scan_bindings[
             return 0
         var n = check_expr_scan_bindings(resolver, expr.map_get_parent_ref())
         return n + check_expr_scan_bindings(resolver, expr.map_get_key_ref())
+    if tag == EXPR_LIST_GET:
+        # BOTH sides: a list index is itself an `Expr`.
+        if not expr._list_get:
+            return 0
+        var n = check_expr_scan_bindings(resolver, expr.list_get_parent_ref())
+        return n + check_expr_scan_bindings(resolver, expr.list_get_index_ref())
 
     # ---- N CHILDREN --------------------------------------------------------
     if tag == EXPR_WHEN:

@@ -93,11 +93,11 @@ def test_pubkey_on_curve() raises:
     var priv = _test_priv()
     var msg = String("on-curve-probe").as_bytes()
     var sig = ecdsa_p256_sign_deterministic(
-        Span[UInt8, origin_of(priv)](priv), msg,
+        Span(priv), msg,
     )
-    var pub = ecdsa_p256_generate_pubkey(Span[UInt8, origin_of(priv)](priv))
+    var pub = ecdsa_p256_generate_pubkey(Span(priv))
     var ok = ecdsa_p256_verify(
-        Span[UInt8, origin_of(pub)](pub), msg, Span[UInt8, origin_of(sig)](sig),
+        Span(pub), msg, Span(sig),
     )
     assert_true(
         ok,
@@ -110,11 +110,11 @@ def test_signverify_deterministic() raises:
     var priv = _test_priv()
     var msg = String("sample").as_bytes()
     var sig = ecdsa_p256_sign_deterministic(
-        Span[UInt8, origin_of(priv)](priv), msg,
+        Span(priv), msg,
     )
-    var pub = ecdsa_p256_generate_pubkey(Span[UInt8, origin_of(priv)](priv))
+    var pub = ecdsa_p256_generate_pubkey(Span(priv))
     var ok = ecdsa_p256_verify(
-        Span[UInt8, origin_of(pub)](pub), msg, Span[UInt8, origin_of(sig)](sig),
+        Span(pub), msg, Span(sig),
     )
     assert_true(ok, "deterministic sign-verify round-trip")
 
@@ -127,13 +127,13 @@ def test_signverify_random() raises:
         "94a1bbb14b906a61a280f245f9e93c7f3b4a6247824f5d33b9670787642a68de"
     )
     var sig = ecdsa_p256_sign_random(
-        Span[UInt8, origin_of(priv)](priv),
+        Span(priv),
         msg,
-        Span[UInt8, origin_of(k_bytes)](k_bytes),
+        Span(k_bytes),
     )
-    var pub = ecdsa_p256_generate_pubkey(Span[UInt8, origin_of(priv)](priv))
+    var pub = ecdsa_p256_generate_pubkey(Span(priv))
     var ok = ecdsa_p256_verify(
-        Span[UInt8, origin_of(pub)](pub), msg, Span[UInt8, origin_of(sig)](sig),
+        Span(pub), msg, Span(sig),
     )
     assert_true(ok, "random-k sign-verify round-trip")
 
@@ -144,11 +144,11 @@ def test_modified_message_rejected() raises:
     var msg1 = String("sample").as_bytes()
     var msg2 = String("Sample").as_bytes()  # capital S
     var sig = ecdsa_p256_sign_deterministic(
-        Span[UInt8, origin_of(priv)](priv), msg1,
+        Span(priv), msg1,
     )
-    var pub = ecdsa_p256_generate_pubkey(Span[UInt8, origin_of(priv)](priv))
+    var pub = ecdsa_p256_generate_pubkey(Span(priv))
     var ok = ecdsa_p256_verify(
-        Span[UInt8, origin_of(pub)](pub), msg2, Span[UInt8, origin_of(sig)](sig),
+        Span(pub), msg2, Span(sig),
     )
     assert_false(ok, "modified message → verify=False")
 
@@ -158,13 +158,13 @@ def test_modified_signature_rejected() raises:
     var priv = _test_priv()
     var msg = String("sample").as_bytes()
     var sig = ecdsa_p256_sign_deterministic(
-        Span[UInt8, origin_of(priv)](priv), msg,
+        Span(priv), msg,
     )
     # Flip the LSB of r (sig[31] is the last byte of r in BE).
     sig[31] = sig[31] ^ UInt8(0x01)
-    var pub = ecdsa_p256_generate_pubkey(Span[UInt8, origin_of(priv)](priv))
+    var pub = ecdsa_p256_generate_pubkey(Span(priv))
     var ok = ecdsa_p256_verify(
-        Span[UInt8, origin_of(pub)](pub), msg, Span[UInt8, origin_of(sig)](sig),
+        Span(pub), msg, Span(sig),
     )
     assert_false(ok, "modified sig → verify=False")
 
@@ -174,13 +174,13 @@ def test_modified_pubkey_rejected() raises:
     var priv = _test_priv()
     var msg = String("sample").as_bytes()
     var sig = ecdsa_p256_sign_deterministic(
-        Span[UInt8, origin_of(priv)](priv), msg,
+        Span(priv), msg,
     )
-    var pub = ecdsa_p256_generate_pubkey(Span[UInt8, origin_of(priv)](priv))
+    var pub = ecdsa_p256_generate_pubkey(Span(priv))
     # Flip a byte in pub's x-coord (pub[31] = LSB of x in BE).
     pub[31] = pub[31] ^ UInt8(0x01)
     var ok = ecdsa_p256_verify(
-        Span[UInt8, origin_of(pub)](pub), msg, Span[UInt8, origin_of(sig)](sig),
+        Span(pub), msg, Span(sig),
     )
     assert_false(ok, "modified pubkey → verify=False")
 
@@ -190,10 +190,10 @@ def test_signature_determinism() raises:
     var priv = _test_priv()
     var msg = String("sample").as_bytes()
     var sig1 = ecdsa_p256_sign_deterministic(
-        Span[UInt8, origin_of(priv)](priv), msg,
+        Span(priv), msg,
     )
     var sig2 = ecdsa_p256_sign_deterministic(
-        Span[UInt8, origin_of(priv)](priv), msg,
+        Span(priv), msg,
     )
     for i in range(64):
         assert_equal(Int(sig1[i]), Int(sig2[i]), "deterministic-k same byte")
@@ -204,7 +204,7 @@ def test_signature_byte_format() raises:
     var priv = _test_priv()
     var msg = String("sample").as_bytes()
     var sig = ecdsa_p256_sign_deterministic(
-        Span[UInt8, origin_of(priv)](priv), msg,
+        Span(priv), msg,
     )
     # No structural assertion possible beyond "no raise" — we already verified
     # the signature round-trip. This test exists for documentation that the
@@ -212,9 +212,9 @@ def test_signature_byte_format() raises:
     # type makes this a compile-time invariant).
     assert_equal(64, 64, "sig is 64 bytes (compile-time)")
     # Verify the round-trip works (smoke).
-    var pub = ecdsa_p256_generate_pubkey(Span[UInt8, origin_of(priv)](priv))
+    var pub = ecdsa_p256_generate_pubkey(Span(priv))
     var ok = ecdsa_p256_verify(
-        Span[UInt8, origin_of(pub)](pub), msg, Span[UInt8, origin_of(sig)](sig),
+        Span(pub), msg, Span(sig),
     )
     assert_true(ok, "fmt sanity: sig verifies")
 

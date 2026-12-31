@@ -65,7 +65,6 @@ from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue, Uuid, from_hyphenated
-from db.blocking import db_blocking_execute, db_blocking_query
 from db_sqlite import SqliteDatabase
 from login_tokens import ApiKeyToken, TokenEntropy, hash_token
 
@@ -134,7 +133,7 @@ def _id(n: Int) raises -> Uuid:
     """A fixed UUID whose last group ends in the decimal digits of `n`."""
     var tail = String(n)
     while tail.byte_length() < 12:
-        tail = "0" + tail
+        tail = "0" + tail.copy()
     return from_hyphenated("019a0000-0000-7000-8000-" + tail)
 
 
@@ -178,8 +177,8 @@ def _resolves_to(mut store: Store, mut reactor: Reactor[Rt.Sink], bearer: String
     return got.value().id.to_hyphenated()
 
 
-def _key_rows(mut store: Store) raises -> Int:
-    var rows = db_blocking_query(store.database(), String("SELECT id FROM api_key"), List[DbValue]())
+def _key_rows(mut store: Store, mut reactor: Reactor[Rt.Sink]) raises -> Int:
+    var rows = store.database().query[Rt](reactor, String("SELECT id FROM api_key"), List[DbValue]())
     return rows.__len__()
 
 
@@ -205,7 +204,7 @@ def test_mint_returns_the_key_once_and_keeps_its_hash() raises:
     var token = _mint(store, reactor, 0, 1, 10, scoped, DAY_US)
     assert_equal(token.as_str(), KEY_0)
     assert_equal(token.hashed(), KEY_0_SHA256)
-    var rows = db_blocking_query(store.database(), String("SELECT key_hash FROM api_key"), List[DbValue]())
+    var rows = store.database().query[Rt](reactor, String("SELECT key_hash FROM api_key"), List[DbValue]())
     assert_equal(rows.__len__(), 1)
     assert_equal(rows.row(0).get_text(0), KEY_0_SHA256, "the row keeps the SHA-256 of the whole key")
     var info = _info(store, reactor, 1)
@@ -247,7 +246,7 @@ def test_lifetime_is_more_than_0_and_at_most_90_days() raises:
             String(ERR_API_KEY_LIFETIME),
             "lifetime " + String(refused[i]),
         )
-    assert_equal(_key_rows(store), 1, "a refused mint writes nothing")
+    assert_equal(_key_rows(store, reactor), 1, "a refused mint writes nothing")
 
 
 def test_expiry_at_resolve() raises:
@@ -342,7 +341,7 @@ def test_mask_is_checked_at_mint() raises:
     for i in range(len(refused)):
         var c = KeyConstraints(org=_id(20), scope=Optional[Uuid](), capability_mask=refused[i])
         assert_equal(_mint_refusal(store, reactor, c, DAY_US), String(ERR_API_KEY_MASK), "mask " + String(refused[i]))
-    assert_equal(_key_rows(store), len(accepted), "a refused mask writes nothing")
+    assert_equal(_key_rows(store, reactor), len(accepted), "a refused mask writes nothing")
 
 
 def test_scope_reads_back_and_nil_is_refused() raises:
@@ -356,7 +355,7 @@ def test_scope_reads_back_and_nil_is_refused() raises:
     assert_true(_info(store, reactor, 2).constraints.scope.value() == _id(30), "a scope reads back as itself")
     var nil = KeyConstraints(org=_id(20), scope=Optional[Uuid](Uuid()), capability_mask=KEY_MASK_UNCONSTRAINED)
     assert_equal(_mint_refusal(store, reactor, nil, DAY_US), String(ERR_API_KEY_NIL_SCOPE))
-    assert_equal(_key_rows(store), 2, "the nil scope writes nothing")
+    assert_equal(_key_rows(store, reactor), 2, "the nil scope writes nothing")
 
 
 def _listed(keys: List[ApiKeyInfo]) -> String:
@@ -420,7 +419,7 @@ def test_failed_draw_writes_nothing() raises:
     except:
         raised += 1
     assert_equal(raised, 2, "both mints raise")
-    assert_equal(_key_rows(store), 0, "neither writes a row")
+    assert_equal(_key_rows(store, reactor), 0, "neither writes a row")
 
 
 def test_taken_id_is_refused() raises:
@@ -447,7 +446,7 @@ def test_unexpected_revoked_value_is_revoked() raises:
     var rt = _rt()
     ref reactor = rt.reactor()
     var token = _mint(store, reactor, 0, 1, 10, _wide(20), DAY_US)
-    _ = db_blocking_execute(store.database(), String("UPDATE api_key SET revoked = 2"), List[DbValue]())
+    _ = store.database().execute[Rt](reactor, String("UPDATE api_key SET revoked = 2"), List[DbValue]())
     assert_equal(_resolves_to(store, reactor, token.as_str(), T0), "none", "any revoked value but 0 ends the key")
     assert_true(_info(store, reactor, 1).revoked)
 

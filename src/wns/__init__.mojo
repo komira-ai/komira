@@ -12,8 +12,9 @@ with its client secret (oauth's `ClientSecretSource`).
   provider.mojo  `WnsProvider[S, W, K]`, the `PushDeliveryProvider` for
                  `wns`; the token endpoints and scopes of the two app
                  registrations.
-  http.mojo      `WnsHttpTransport[C]`, the wake and token transports over
-                 http_client.
+  http.mojo      `WnsHttpTransport[C, RT, origin]`, the wake and token
+                 transports over http_client, on the reactor its caller
+                 passes in.
 """
 
 from .channel import (

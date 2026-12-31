@@ -15,7 +15,8 @@ There is no facade: import from the sub-modules (`plan_expr.col_expr`,
   from it, so two different expressions render differently.
 - `AggExpr` is an aggregation (`sum`, `count`, `min`, `max`, `mean`, ...) with
   an optional output name.
-- `ScalarValue` is one typed value: a literal, a statistic, a NULL.
+- `ScalarValue` is one typed value: a literal, a statistic, a NULL. A timestamp
+  literal carries a zone tag (`ts_tz`, empty when naive).
 
 ## Examples
 
@@ -46,6 +47,26 @@ var total = (col("price") * col("quantity")).alias("total")
 assert_true(total.is_alias())
 assert_equal(total.alias_name(), "total")
 assert_equal(String(total), 'Alias(BinaryOp(MUL, ColRef(price), ColRef(quantity)), "total")')
+```
+
+A row sample's expansion: the key of a row id's hash, a range test on it, and
+a mix of two values. Its text carries the seed and both bounds:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from plan_expr.expr import Expr
+
+var key = Expr.row_sample_key(UInt64(7), Expr.col_ref("id"))
+assert_equal(String(key), "RowSample(op=0, seed=7, lo=0, hi=none, v=1, n=1, ColRef(id))")
+
+var in_range = Expr.row_sample_in_range(UInt64(7), UInt64(2), UInt64(9), True, Expr.col_ref("id"))
+assert_equal(String(in_range), "RowSample(op=1, seed=7, lo=2, hi=9, v=1, n=1, ColRef(id))")
+
+var mixed = Expr.row_sample_mix(Expr.col_ref("a"), Expr.col_ref("b"))
+assert_equal(
+    String(mixed),
+    "RowSample(op=2, seed=0, lo=0, hi=none, v=1, n=2, ColRef(a), ColRef(b))",
+)
 ```
 
 Aggregations, named and unnamed:
@@ -109,4 +130,29 @@ var missing = ScalarValue.null(DType.int64)
 assert_true(missing.is_null())
 assert_false(missing.is_int())
 assert_true(missing.null_type() == DType.int64)  # the NULL keeps its column type
+```
+
+A zone conversion over a timestamp column, and a zoned literal. Only "UTC" is
+served as a zone name for now; the shape of a node (localize, to-local, retag)
+is checked when the plan is checked:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
+```mojo
+from plan_expr.expr import Expr
+from plan_expr.scalar_value import ScalarValue
+
+# A naive child read as a wall clock in "UTC" and tagged "UTC": a localize.
+var localized = Expr.zone_convert(Expr.col_ref("ts"), "UTC", "UTC")
+assert_true(localized.is_zone_convert())
+assert_equal(localized.zone_convert_zone(), "UTC")
+assert_equal(localized.zone_convert_result_tz(), "UTC")
+assert_equal(
+    String(localized),
+    'ZoneConvert(ColRef(ts), zone="UTC", result_tz="UTC", gap=0, fold=0)',
+)
+
+# A zoned literal holds UTC ticks; it differs from the naive literal.
+var zoned = ScalarValue.timestamp_micros_tz(5, "UTC")
+assert_equal(String(zoned), 'ScalarValue(timestamp[us, tz="UTC"], 5)')
+assert_false(zoned == ScalarValue.timestamp_micros(5))
 ```

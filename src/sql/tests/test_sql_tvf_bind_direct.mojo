@@ -4,64 +4,39 @@
 # lowers to.
 # =============================================================================
 #
-# Every input file is written under $TEST_TMPDIR by the test itself. What each
-# test proves, and the defect (mutant) it catches:
-#   1. csv_tvf_schema on `k;name` rows with delimiter ';' and has_header True
-#      gives 2 columns, `k` int64 and `name` string.
-#      (mutant: `_csv_read_options` drops the delimiter -> one column)
-#   2. The same file with all_varchar gives the same 2 names, both STRING, with
-#      the inferred nullability.
-#      (mutant: the `all_varchar` branch skipped -> `k` stays int64)
-#   3. has_header False reads the header row as data: the names are
-#      `column0`, `column1` (DuckDB's), never `k`, and column 0 is STRING
-#      because it holds `k`.
-#      (mutant: `has_header` not threaded -> the names are `k`, `name`)
-#   4. A CSV file holding only blank lines raises `inferred ZERO columns`.
-#      (A 0-byte file never reaches the guard: mapping it raises first.)
-#      (mutant: the zero-column guard removed -> no raise)
-#   5. A `.csv.gz` file binds to the same schema as its plain text, through
-#      the decompressing arm.
-#      (mutant: the compressed-path test negated -> gzip bytes parsed as CSV)
-#   6. json_tvf_schema on a 2-record `.jsonl` file gives its 2 keys; a
-#      `.jsonl.gz` file gives the same; a file of blank lines raises
-#      `inferred ZERO columns`.
-#      (mutants: the JSON zero-column guard removed; the compressed arm reads
-#      the raw bytes)
-#   7. _jsonl_prefix_end: a short span ends at its length; a long span snaps
-#      back to just past its last newline inside 256 KiB; a long span with no
-#      newline in that window ends at 256 KiB.
-#      (mutants: `<=` made `<`; the snap returned one byte short; the
-#      no-newline fallback returning 0)
-#   8. avro_tvf_schema reads the schema from a hand-built OCF header: a
+# Every input file is written under $TEST_TMPDIR by the test itself. The
+# schema inference of CSV and JSON files is tested where it lives
+# (`file_binding.file_sources`); the tests here are the table functions' own.
+# What each test proves:
+#   1. avro_tvf_schema reads the schema from a hand-built OCF header: a
 #      record of `x: long` and `s: string` gives 2 columns, int64 and string.
-#      (mutant: `avro_tvf_schema` returning an empty schema)
-#   9. tvf_relation_schema dispatches each kind to its own arm: a CSV, a JSONL
+#   2. tvf_relation_schema dispatches each kind to its own arm: a CSV, a JSONL
 #      and an Avro relation each bind to the schema of their direct call.
-#      (mutant: the TVF_AVRO arm removed -> the OCF goes to JSON inference)
-#  10. tvf_relation_scan on a read_csv relation returns a scan whose output
-#      schema is csv_tvf_schema's and whose source is the CSV arm with the
+#   3. tvf_relation_scan on a read_csv relation returns a scan whose output
+#      schema is csv_file_schema's and whose source is the CSV arm with the
 #      fingerprint of `CsvSource(path, schema, mtime, RFC4180, ';', True)`:
 #      the dialect and the file's mtime reach the leaf.
-#      (mutants: the scan built with default CSV options; `mtime_ns` left 0)
-#  11. tvf_relation_scan on read_json and read_avro relations: the JSON and
+#   4. A read_csv relation with `skip = 1` carries the skip into its source.
+#   5. tvf_relation_scan on read_json and read_avro relations: the JSON and
 #      Avro arms, with the fingerprint of the source built with the stat
 #      mtime.
-#      (mutants: the avro arm left to the JSON arm; `mtime_ns` left 0)
-#  12. avro_tvf_schema refuses a glob (`*`, `?`, `[`) and a URL by name,
+#   6. tvf_relation_schema honours the `format` option of read_json: format
+#      'array' on a lines file is refused.
+#   7. tvf_relation_scan of read_json over an array file is a distinct source
+#      that says it is an array.
+#   8. avro_tvf_schema refuses a glob (`*`, `?`, `[`) and a URL by name,
 #      before any file is opened: read_avro reads one local file. The exact
 #      message is compared, so the path and the reason both reach the user.
 
-from std.testing import TestSuite, assert_equal, assert_false, assert_true
+from std.testing import TestSuite, assert_equal, assert_true
 
 from arrow.arrow_types import ArrowType
 from arrow.schema import Schema
 from byte_buffer.file_identity import FileIdentity
-from byte_buffer.owned_aligned_buffer import OwnedAlignedBuffer
 from csv.csv_options import QUOTE_STYLE_TAG_RFC4180
+from file_binding.file_sources import csv_file_schema, json_file_schema
 from libc.chunked_write import write_chunked
 from libc.posix import _read_env
-from parquet_api.types import CompressionCodec
-from parquet_codec.compression import compress, compress_bound
 from scan_source.avro_source import AvroSource
 from scan_source.csv_source import CsvSource
 from scan_source.json_source import JsonSource
@@ -73,17 +48,9 @@ from scan_source.source_variant import (
 )
 
 from sql.sql_ast import FromRelation, TvfOptions, TVF_AVRO, TVF_CSV, TVF_JSON
-from sql.sql_tvf_options import (
-    JSON_FORMAT_ARRAY,
-    JSON_FORMAT_AUTO,
-    JSON_FORMAT_NEWLINE_DELIMITED,
-)
+from sql.sql_tvf_options import JSON_FORMAT_ARRAY
 from sql.sql_tvf_bind import (
-    _jsonl_prefix_end,
     avro_tvf_schema,
-    csv_tvf_schema,
-    json_tvf_bind,
-    json_tvf_schema,
     tvf_relation_scan,
     tvf_relation_schema,
 )
@@ -115,23 +82,12 @@ def _write(name: String, bytes: Span[UInt8, _]) raises -> String:
     var path = _scratch_path(name)
     var handle = open(path, "w")
     write_chunked(handle, bytes)
-    handle.close()
+    handle^.close()
     return path^
 
 
 def _write_text(name: String, text: String) raises -> String:
     return _write(name, _bytes_of(text))
-
-
-def _gzip(payload: Span[UInt8, _]) raises -> List[UInt8]:
-    var bound = compress_bound(CompressionCodec.GZIP, len(payload))
-    var buf = OwnedAlignedBuffer(bound)
-    var n = compress(CompressionCodec.GZIP, payload, buf.into_span_capacity())
-    var out = List[UInt8]()
-    var span = buf.into_span_capacity()
-    for i in range(n):
-        out.append(span[i])
-    return out^
 
 
 comptime _CSV_TEXT = "k;name\n1;alpha\n2;beta\n3;gamma\n"
@@ -193,148 +149,7 @@ def _mtime(path: String) -> UInt64:
 
 
 # =============================================================================
-# 1-5: csv_tvf_schema
-# =============================================================================
-
-
-def test_csv_semicolon_header_gives_two_typed_columns() raises:
-    var path = _write_text("t1.csv", _CSV_TEXT)
-    var s = csv_tvf_schema(path, _semicolon_opts())
-    assert_equal(s.num_columns(), 2)
-    assert_equal(s.field_at_unchecked(0).name, "k")
-    assert_equal(s.field_at_unchecked(1).name, "name")
-    assert_true(s.field_at_unchecked(0).arrow_type == ArrowType.INT64, "k is int64")
-    assert_true(s.field_at_unchecked(1).arrow_type == ArrowType.STRING, "name is string")
-
-
-def test_csv_all_varchar_types_every_column_string() raises:
-    var path = _write_text("t2.csv", _CSV_TEXT)
-    var inferred = csv_tvf_schema(path, _semicolon_opts())
-    var o = _semicolon_opts()
-    o.all_varchar = True
-    var s = csv_tvf_schema(path, o)
-    assert_equal(s.num_columns(), 2)
-    for i in range(2):
-        var f = s.field_at_unchecked(i)
-        assert_equal(f.name, inferred.field_at_unchecked(i).name)
-        assert_true(f.arrow_type == ArrowType.STRING, "all_varchar column is string")
-        assert_equal(f.nullable, inferred.field_at_unchecked(i).nullable)
-
-
-def test_csv_has_header_false_reads_header_row_as_data() raises:
-    var path = _write_text("t3.csv", _CSV_TEXT)
-    var o = _semicolon_opts()
-    o.has_header = False
-    var s = csv_tvf_schema(path, o)
-    assert_equal(s.num_columns(), 2)
-    assert_equal(s.field_at_unchecked(0).name, "column0")
-    assert_equal(s.field_at_unchecked(1).name, "column1")
-    assert_true(
-        s.field_at_unchecked(0).arrow_type == ArrowType.STRING,
-        "column 0 holds the text `k`, so it is string",
-    )
-
-
-def test_csv_skip_passes_note_lines_before_the_header() raises:
-    var path = _write_text("t_skip.csv", "till export, run 7\n\"daily\" notes\n" + _CSV_TEXT)
-    var o = _semicolon_opts()
-    o.skip = 2
-    var s = csv_tvf_schema(path, o)
-    assert_equal(s.num_columns(), 2)
-    assert_equal(s.field_at_unchecked(0).name, "k")
-    assert_equal(s.field_at_unchecked(1).name, "name")
-    assert_true(s.field_at_unchecked(0).arrow_type == ArrowType.INT64, "k is int64")
-    assert_true(s.field_at_unchecked(1).arrow_type == ArrowType.STRING, "name is string")
-
-
-def test_csv_skip_past_the_last_line_raises_at_bind() raises:
-    var path = _write_text("t_skip_end.csv", _CSV_TEXT)
-    var o = _semicolon_opts()
-    o.skip = 99
-    var raised = False
-    try:
-        _ = csv_tvf_schema(path, o)
-    except e:
-        raised = True
-        assert_true(
-            "CSV_SKIP_PAST_END: skip=99 skips every line of the file, which has 4 lines"
-            in String(e),
-            String(e),
-        )
-    assert_true(raised, "skip past the end must raise")
-
-
-def test_csv_blank_file_raises_zero_columns() raises:
-    var path = _write_text("t4.csv", "\n\n")
-    var raised = False
-    try:
-        _ = csv_tvf_schema(path, _semicolon_opts())
-    except e:
-        raised = True
-        var msg = String(e)
-        assert_true(msg.find("inferred ZERO columns") >= 0, msg)
-        assert_true(msg.find("read_csv('") >= 0, msg)
-    assert_true(raised, "a CSV file of blank lines must raise")
-
-
-def test_csv_gz_binds_through_the_decompressing_arm() raises:
-    var plain = _write_text("t5.csv", _CSV_TEXT)
-    var gz = _write("t5.csv.gz", _gzip(_bytes_of(_CSV_TEXT)))
-    _assert_same_schema(
-        csv_tvf_schema(gz, _semicolon_opts()),
-        csv_tvf_schema(plain, _semicolon_opts()),
-        "csv.gz",
-    )
-
-
-# =============================================================================
-# 6-7: json_tvf_schema and its prefix
-# =============================================================================
-
-
-def test_json_schema_plain_and_gz() raises:
-    var plain = _write_text("t6.jsonl", _JSONL_TEXT)
-    var s = json_tvf_schema(plain)
-    assert_equal(s.num_columns(), 2)
-    assert_equal(s.field_at_unchecked(0).name, "a")
-    assert_equal(s.field_at_unchecked(1).name, "b")
-    var gz = _write("t6.jsonl.gz", _gzip(_bytes_of(_JSONL_TEXT)))
-    _assert_same_schema(json_tvf_schema(gz), s, "jsonl.gz")
-
-
-def test_json_blank_file_raises_zero_columns() raises:
-    var path = _write_text("t6b.jsonl", "\n\n")
-    var raised = False
-    try:
-        _ = json_tvf_schema(path)
-    except e:
-        raised = True
-        var msg = String(e)
-        assert_true(msg.find("inferred ZERO columns") >= 0, msg)
-        assert_true(msg.find("read_json('") >= 0, msg)
-    assert_true(raised, "a JSONL file of blank lines must raise")
-
-
-def test_jsonl_prefix_end_bounds_and_snaps() raises:
-    comptime CAP = 256 * 1024
-    # At the bound: the whole span, even with a newline inside it.
-    var exact = List[UInt8](length=CAP, fill=UInt8(ord("x")))
-    exact[10] = UInt8(0x0A)
-    assert_equal(_jsonl_prefix_end(Span(exact)), CAP)
-    # Past the bound, newlines at 99 and CAP - 10: snap to just past the
-    # last one inside the window.
-    var long = List[UInt8](length=CAP + 100, fill=UInt8(ord("x")))
-    long[99] = UInt8(0x0A)
-    long[CAP - 10] = UInt8(0x0A)
-    long[CAP + 50] = UInt8(0x0A)
-    assert_equal(_jsonl_prefix_end(Span(long)), CAP - 9)
-    # Past the bound with no newline in the window: the window itself.
-    var flat = List[UInt8](length=CAP + 1, fill=UInt8(ord("x")))
-    assert_equal(_jsonl_prefix_end(Span(flat)), CAP)
-
-
-# =============================================================================
-# 8-9: avro_tvf_schema and the dispatch
+# avro_tvf_schema and the dispatch
 # =============================================================================
 
 
@@ -354,12 +169,12 @@ def test_relation_schema_dispatches_each_kind() raises:
     var avro = _write("t9.avro", _ocf_header_only(_AVRO_SCHEMA))
     _assert_same_schema(
         tvf_relation_schema(FromRelation.tvf_of(csv, TVF_CSV, _semicolon_opts())),
-        csv_tvf_schema(csv, _semicolon_opts()),
+        csv_file_schema(csv, _semicolon_opts()),
         "csv relation",
     )
     _assert_same_schema(
         tvf_relation_schema(FromRelation.tvf_of(jsonl, TVF_JSON, TvfOptions())),
-        json_tvf_schema(jsonl),
+        json_file_schema(jsonl),
         "json relation",
     )
     _assert_same_schema(
@@ -376,7 +191,7 @@ def test_relation_schema_dispatches_each_kind() raises:
 
 def test_csv_scan_carries_dialect_and_mtime() raises:
     var path = _write_text("t10.csv", _CSV_TEXT)
-    var schema = csv_tvf_schema(path, _semicolon_opts())
+    var schema = csv_file_schema(path, _semicolon_opts())
     var plan = tvf_relation_scan(FromRelation.tvf_of(path, TVF_CSV, _semicolon_opts()))
     assert_true(plan.is_scan(), "read_csv lowers to a scan")
     _assert_same_schema(plan.output_schema, schema, "csv scan schema")
@@ -405,7 +220,7 @@ def test_csv_scan_carries_skip() raises:
     var path = _write_text("t_skip_scan.csv", "note\n" + _CSV_TEXT)
     var o = _semicolon_opts()
     o.skip = 1
-    var schema = csv_tvf_schema(path, o)
+    var schema = csv_file_schema(path, o)
     var plan = tvf_relation_scan(FromRelation.tvf_of(path, TVF_CSV, o.copy()))
     _assert_same_schema(plan.output_schema, schema, "csv skip scan schema")
     ref source = plan.scan_data_ref().source
@@ -433,7 +248,7 @@ def test_csv_scan_carries_skip() raises:
 
 def test_json_and_avro_scans_carry_mtime() raises:
     var jsonl = _write_text("t11.jsonl", _JSONL_TEXT)
-    var jschema = json_tvf_schema(jsonl)
+    var jschema = json_file_schema(jsonl)
     var jplan = tvf_relation_scan(FromRelation.tvf_of(jsonl, TVF_JSON, TvfOptions()))
     assert_true(jplan.is_scan(), "read_json lowers to a scan")
     _assert_same_schema(jplan.output_schema, jschema, "json scan schema")
@@ -468,90 +283,6 @@ def test_json_and_avro_scans_carry_mtime() raises:
 comptime _ARRAY_TEXT = '[\n  {"a": 1, "b": "x"},\n  {"a": 2, "b": "y"}\n]\n'
 
 
-def _expect_bind_error(
-    path: String, fmt: UInt8, *needles: String
-) raises:
-    var raised = False
-    try:
-        _ = json_tvf_bind(path, fmt)
-    except e:
-        raised = True
-        var msg = String(e)
-        for n in needles:
-            assert_true(msg.find(n) >= 0, "missing '" + n + "' in: " + msg)
-    assert_true(raised, "the bind must raise")
-
-
-def test_json_array_file_binds_the_schema_of_its_lines_file() raises:
-    var arr = _write_text("a1.json", _ARRAY_TEXT)
-    var lines = _write_text("a1.jsonl", _JSONL_TEXT)
-    var b = json_tvf_bind(arr)
-    assert_true(b.is_array, "an array file says so")
-    _assert_same_schema(b.schema, json_tvf_schema(lines), "array vs lines")
-    assert_false(json_tvf_bind(lines).is_array)
-
-
-def test_json_auto_and_explicit_array_agree_on_an_array_file() raises:
-    var arr = _write_text("a2.json", _ARRAY_TEXT)
-    var auto = json_tvf_bind(arr, JSON_FORMAT_AUTO)
-    var explicit = json_tvf_bind(arr, JSON_FORMAT_ARRAY)
-    assert_true(auto.is_array)
-    assert_true(explicit.is_array)
-    _assert_same_schema(auto.schema, explicit.schema, "auto vs array")
-    var lines = _write_text("a2.jsonl", _JSONL_TEXT)
-    var nd = json_tvf_bind(lines, JSON_FORMAT_NEWLINE_DELIMITED)
-    assert_false(nd.is_array)
-
-
-def test_json_array_file_with_leading_whitespace_is_an_array() raises:
-    var arr = _write_text("a3.json", "  \n\t" + _ARRAY_TEXT)
-    assert_true(json_tvf_bind(arr).is_array)
-
-
-def test_json_gz_array_file_binds_through_the_decompressing_arm() raises:
-    var gz = _write("a4.json.gz", _gzip(_bytes_of(_ARRAY_TEXT)))
-    var b = json_tvf_bind(gz)
-    assert_true(b.is_array)
-    assert_equal(b.schema.num_columns(), 2)
-
-
-def test_json_format_array_on_a_lines_file_is_refused_naming_the_character() raises:
-    var lines = _write_text("a5.jsonl", _JSONL_TEXT)
-    _expect_bind_error(
-        lines,
-        JSON_FORMAT_ARRAY,
-        "read_json('" + lines + "', format='array')",
-        "the file is not one JSON array: its first character is '{'",
-        "use format='auto' or 'newline_delimited'",
-    )
-
-
-def test_json_format_newline_delimited_on_an_array_file_is_refused() raises:
-    var arr = _write_text("a6.json", _ARRAY_TEXT)
-    _expect_bind_error(
-        arr,
-        JSON_FORMAT_NEWLINE_DELIMITED,
-        "format='newline_delimited'",
-        "the file is one JSON array",
-        "use format='auto' or 'array'",
-    )
-
-
-def test_json_array_of_arrays_is_refused_naming_the_problem() raises:
-    var path = _write_text("a7.json", "[[1, 2], [3]]")
-    _expect_bind_error(path, JSON_FORMAT_AUTO, "read_json('" + path + "')", "json array:")
-
-
-def test_json_malformed_array_is_refused_naming_the_problem() raises:
-    var path = _write_text("a8.json", '[{"a": 1}, {"a": 2}')
-    _expect_bind_error(path, JSON_FORMAT_AUTO, "read_json('" + path + "')", "json array:")
-
-
-def test_json_empty_array_has_no_records() raises:
-    var path = _write_text("a9.json", "[]")
-    _expect_bind_error(path, JSON_FORMAT_AUTO, "inferred ZERO columns", "the array has no records")
-
-
 def test_json_relation_schema_honours_the_format_option() raises:
     var lines = _write_text("a10.jsonl", _JSONL_TEXT)
     var o = TvfOptions()
@@ -561,7 +292,7 @@ def test_json_relation_schema_honours_the_format_option() raises:
         _ = tvf_relation_schema(FromRelation.tvf_of(lines, TVF_JSON, o^))
     except e:
         raised = True
-        assert_true(String(e).find("format='array'") >= 0, String(e))
+        assert_true(String(e).find("format='array'").or_else(-1) >= 0, String(e))
     assert_true(raised, "format='array' on a lines file must be refused")
 
 
@@ -570,7 +301,7 @@ def test_json_array_scan_is_a_distinct_source_that_says_it_is_an_array() raises:
     var plan = tvf_relation_scan(FromRelation.tvf_of(arr, TVF_JSON, TvfOptions()))
     ref source = plan.scan_data_ref().source
     assert_equal(Int(source.tag), Int(SOURCE_VARIANT_JSON))
-    var schema = json_tvf_schema(arr)
+    var schema = json_file_schema(arr)
     var as_array = SourceVariant(
         JsonSource(String(arr), schema.copy(), mtime_ns=_mtime(arr), is_array=True)
     )

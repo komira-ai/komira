@@ -136,9 +136,9 @@ def _wire(fs: _Fs) raises -> String:
 
 def _assert_signed_with(wire: String, n: Int) raises:
     var id = "credential=asiarotating" + String(n) + "/"
-    assert_true(wire.find(id) >= 0, id + " is not in " + wire)
+    assert_true(wire.find(id).or_else(-1) >= 0, id + " is not in " + wire)
     var token = "x-amz-security-token: canary-token-" + String(n)
-    assert_true(wire.find(token) >= 0, token + " is not in " + wire)
+    assert_true(wire.find(token).or_else(-1) >= 0, token + " is not in " + wire)
 
 
 def test_fs_and_clone_share_one_refresh() raises:

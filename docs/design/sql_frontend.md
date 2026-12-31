@@ -42,8 +42,9 @@ df = komira.read_parquet("trips.parquet")
 out = df[df["fare"] > 10].groupby("zone")["fare"].sum().materialize()
 ```
 
-TypeScript. A new frame API in the shape of nodejs-polars. Today `node/` has no frame API: it
-exports `Session`, `registerParquet`, `sql` and `Result`.
+TypeScript. A frame API in the shape of nodejs-polars. `node/` has it, and the TypeScript package
+has no SQL entry: its exports are `Session`, the readers, the frame, the expressions, the
+credentials and `Result`.
 
 ```ts
 import * as k from "@komira-ai/komira";
@@ -53,7 +54,7 @@ const out = await k.scanParquet("trips.parquet")
   .collect();
 ```
 
-Mojo. `LazyFrame` (`src/komira/frame.mojo`), as today, with the missing verbs added. Today it has
+Mojo. `LazyFrame` (`src/komira/src/komira/frame.mojo`), as today, with the missing verbs added. Today it has
 `filter`, `select`, `with_columns`, `group_by`, `sort`, `head` and `collect`.
 
 ```mojo
@@ -64,9 +65,9 @@ SQL. A user sends SQL text to the SQL process; how (its protocol and command lin
 the endpoint design.
 
 In the end state there is no `Session.sql`, `session.sql(...)` or `run_sql` in any SDK. Today
-the Python and TypeScript SDKs have them: `Session.sql` in `python/komira/_session.py` and
-`node/src/session.ts`, over a `run_sql` helper in `python/komira/_run.py` and
-`node/sources.c`. The Mojo SDK (`src/komira`) has none.
+the Python SDK has them: `Session.sql` in `python/komira/_session.py`, over a `run_sql` helper in
+`python/komira/_run.py`. The TypeScript package (`node/`) and the Mojo SDK (`src/komira`) have
+none.
 
 ### 1.3 The C API after the change
 
@@ -165,9 +166,9 @@ The DuckDB side does not change. The conformance corpus (`src/tests/conformance/
 is SQL text plus answers written by the pinned DuckDB, checked byte for byte by a build action
 that uses no komira code. That half stays where it is.
 
-The komira side changes its runner. Today the whole corpus runs through one SDK's `sql` call (the
-Node package's `sql_conformance_test`, through `Session.sql`). After the split, a runner in the
-SQL process's package does this for each case:
+The komira side changes its runner. The Node package's `sql_conformance_test` root, which ran the whole
+corpus through `Session.sql`, left with SQL in the TypeScript package. A runner in the SQL
+process's package does this for each case:
 
 1. read the case text and the Parquet tables
 2. bind and encode with the SQL library
@@ -186,17 +187,30 @@ full corpus, the old path has nothing left to prove.
 
 Other SQL-driven suites move with their subject:
 
-- The `sdk_exec` tests named `test_run_sql_*` (`src/sdk_exec/tests/`) test parse, bind and run
-  together. They move to the SQL process's package. The engine-only coverage they gave becomes plan tests
-  next to `test_run_plan`.
-- The end-to-end SQL suite (`src/tests/e2e/sql_e2e`) gets a runner that calls the SQL library and
-  the plan door. Its case list and DuckDB answers are unchanged.
-- Benchmarks: the TPC-H and h2o query text (`src/bench_corpus`) stays as data. Today the komira
-  arm of `src/bench_runner` hands the text to `run_sql`, and the Python and TypeScript lanes run
-  komira through `Session.sql`. After the split the komira runner feeds each query to the SQL
-  library at build time and runs the stored plan, so the engine is measured without the parser.
-  The Python and TypeScript lanes use per-query frame programs, as their pandas and polars lanes
-  already do ([decision 8](#4-decisions)).
+- The tests named `test_run_sql_*` test parse, bind and run together. They are in the SQL
+  process's package (`src/sql_shell/tests/`), with the `COPY` read-back against DuckDB and
+  `copy_runner`. Those that need only the engine's answers are built as
+  `//src/sql_shell:sql_linked_tests`: each binds its SQL in its own process and runs the plan
+  bytes through the published libkomira (`komira_sql_door`), and compiles none of the engine.
+  The rest are built as `//src/sql_shell:run_sql_tests`, a library with no libkomira directory,
+  and call `run_sql` until it leaves the engine. The engine-only coverage they gave is
+  the plan tests (`test_run_plan_*`) of `komira_engine_linked_conformance`, which run plan bytes through
+  the published libkomira, and of `sdk_exec`, for what the library does not expose. `sdk_exec`'s README
+  says of each test file which of the two it can be.
+- The end-to-end SQL suite (`src/sql_shell/sql_e2e`) runs through two doors, a library each: the
+  shell door (`sql_e2e_shell`) calls the SQL library and the plan door, and the run_sql door
+  (`sql_e2e_run_sql`) calls `sql_run`'s `run_sql` (bound in process, the plan run by sdk_exec's
+  plan door); the cases the shell does not answer yet are listed in
+  its `shell_gaps.tsv`, which the shell door holds to the shell's refusal, and only those run through
+  the run_sql door. Both doors read the same DuckDB answer files, so no target holds libkomira's directory and the engine. Its case
+  list and DuckDB answers are unchanged.
+- Benchmarks: the TPC-H and h2o query text (`src/bench_corpus`) stays as data. `bench_plans`
+  feeds each query to the SQL library at build time and stores its plan; the komira arm of
+  `src/sql_shell/bench_runner` (`StoredPlanArm`, `--plans`) runs the stored plan of each
+  `query.key()`, so the engine is measured without the parser, and `bench_plan_answers` holds each
+  answer to DuckDB's. The TypeScript lane runs per-query frame programs, as its polars lane does; the
+  Python lane still runs komira through `Session.sql`, and after the split it uses per-query frame
+  programs, as its pandas lane already does ([decision 8](#4-decisions)).
 
 ### 2.4 What moves where, by package
 
@@ -209,9 +223,9 @@ Other SQL-driven suites move with their subject:
 | `src/plan_wire`, `src/plan_proto` | shared | shared; gain the remote-source scan (a location and a `WireSourceAccess`), the lazy Hive scan and partition columns on write |
 | `src/optimizer`, `src/plan_ir`, `src/plan_expr`, `src/lowering` | shared | unchanged |
 | `python/komira` | `Session.sql`, `register_parquet`, `register_csv`, `register_json`, `register`, `add_sql_binding`, `ParseError`, `BindError`, `_run.run_sql` | frames only; sources by `komira.files` in readers; the SQL error classes are removed |
-| `node/` | `Session.sql`, `registerParquet`, `registerCsv`, `registerNdjson`, the addon's `run_sql` | a new frame API and a plan-door addon call; SQL removed |
+| `node/` | done: `Session.sql`, `registerParquet`, `registerCsv`, `registerNdjson`, `addSqlBinding` and the addon's SQL calls were removed; the package is a frame API over the plan-door addon calls | frames only |
 | `src/komira` (Mojo SDK) | `Session.sql`, `add_sql_binding`, `_lib.run_sql` | frames only; verbs added |
-| the conformance corpus package | visible to the Node runner | visible to the SQL process's package |
+| the conformance corpus package | visible to the SQL process's package (the Node runner is deleted) | visible to the SQL process's package |
 
 ### 2.5 Shipping
 
@@ -229,15 +243,15 @@ pull request. Main stays green.
 | 1 | `komira_plan_stream_run` in the ABI (minor version) | C driver test: start a plan, cancel it, see the cancel error; the progress callback fires. The same cases as the SQL cancel tests today (`src/so/tests/c/abi_driver.c`, `src/so/tests/test_sql_cancel.mojo`), run through a plan. |
 | 2 | Python and Mojo frame terminals take a run handle: cancel and progress for frames | the Python cancel and interrupt tests that use `sql` today (`python/tests/test_sql_cancel.py`, `test_sql_interrupt.py`), rewritten to a frame; each fails if the handle is not passed. |
 | 3 | A plan scan carries a location and a `WireSourceAccess`; the codec accepts object-store and HTTP sources and the lazy Hive scan; `komira_bind_source` added beside the old name | codec round-trip tests; a plan-door test that reads a fake object-store source with credentials; the existing binding tests pass through both names. |
-| 4 | `WireWriteTarget` gains partition columns; the engine writes by plan | a plan-door test writes a partitioned dataset and reads it back, with the same data as the SQL partition-by test (`src/sdk_exec/tests/test_run_sql_copy_partitioned.mojo`). |
+| 4 | `WireWriteTarget` gains partition columns; the engine writes by plan | a plan-door test writes a partitioned dataset and reads it back, with the same data as the SQL partition-by test (`src/sql_shell/tests/test_run_sql_copy_partitioned.mojo`). |
 | 5 | `src/sql_shell` library: SQL text to plan bytes to the plan door, in process; catalog and footers owned by the library | new test: every case of a small corpus slice runs through the old `run_sql` and the new path, bytes equal. |
 | 6 | Differential test over the full corpus (old path against new path) | green over all cases; list lines equal. A binder change that alters any case's answer turns it red. |
 | 7 | The SQL process: its interface as the endpoint design defines it, cancel of a running query, `CREATE TABLE AS` | process tests: a client sends SQL and gets the answer; a syntax error reports line and column; cancelling a long query cancels it; the further tests the endpoint design names. |
-| 8 | Conformance runner in the SQL process's package; corpus visibility changed; the Node runner stays until slice 12 | the full corpus through the SQL library and the plan door equals the committed answers and lists; the old runner still green. |
+| 8 | Conformance runner in the SQL process's package; corpus visibility changed; the Node runner was removed with SQL from the TypeScript package | the full corpus through the SQL library and the plan door equals the committed answers and lists. |
 | 9 | Move `test_run_sql_*`, `sql_e2e` and the Mojo DuckDB tests to the SQL process's package; the benchmark runner uses stored plans | the moved tests pass in the new place; benchmark answers equal DuckDB answers. |
 | 10 | Frame gaps that SQL-only examples need, as each is built ([section 3.1](#31-frame-gaps-that-sql-only-examples-show)) | each item: a frame test with a DuckDB or committed answer, plus a probe that fails if the verb is removed. |
 | 11 | TypeScript frame API and plan-door addon call | the same program in Python and TypeScript produces byte-equal plan bytes (golden files); results equal a DuckDB answer. |
-| 12 | Remove SQL from the Python SDK, then TypeScript, then Mojo (three pull requests). Tests that used `sql` as an oracle use frames and committed answers. Examples and quickstarts become frames. | the SDK's own tests; the installed-package smoke test (`python/smoke`) runs a frame quickstart; the exact public-name test (`python/tests/test_load.py`) holds the new `__all__`, without the SQL error class names. |
+| 12 | Remove SQL from the Python SDK, then TypeScript (done), then Mojo (three pull requests). Tests that used `sql` as an oracle use frames and committed answers. Examples and quickstarts become frames. | the SDK's own tests; the installed-package smoke test (`python/smoke`) runs a frame quickstart; the exact public-name test (`python/tests/test_load.py`) holds the new `__all__`, without the SQL error class names. |
 | 13 | ABI major version: remove `komira_sql_*`, `komira_add_sql_binding`, `komira_register_*`; drop `//src/sql` and `engine_sql` from `libkomira` and `sdk_exec` | the exact export list of the `libkomira` target (`exports_exact`) is red if a removed name returns; a new dependency-closure test is red if `libkomira` links `src/sql`; all other suites unchanged. |
 | 14 | Release the SQL process artifact; docs for it | install test: install the artifact, run one query. |
 

@@ -44,8 +44,9 @@ from http_core.codec.h2.hpack import (
     HpackEncoder,
     HpackHeader,
 )
-from async_rt.ops.waker_sink import NoopSink, WakerSink
+from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
+from async_rt.reactor.reactor_handle import ReactorHandle
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
 from async_rt.runtime.shared_erasure import (
@@ -251,7 +252,7 @@ def _http11_round_trip(server_alpn: List[String], client_alpn: List[String]) rai
     for _ in range(200):
         r.step()
         _ = r.read()
-        if _text(r.got).find("\r\n\r\n") >= 0:
+        if _text(r.got).find("\r\n\r\n").or_else(-1) >= 0:
             break
     var t = _text(r.got)
     assert_true(t.startswith("HTTP/1.1 200 OK\r\n"), t)
@@ -442,9 +443,9 @@ struct _DispatchedSM(SuspendableHandler):
     def __init__(out self):
         pass
 
-    def step[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> HandlerStepResult[Self.Resp]:
+    def step[RH: ReactorHandle](
+        mut self, mut reactor: RH
+    ) raises -> HandlerStepResult[Self.Resp]:
         return HandlerStepResult[Self.Resp].done(
             HttpResponse.ok(String("dispatched"))
         )

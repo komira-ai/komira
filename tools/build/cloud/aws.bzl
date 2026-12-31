@@ -18,15 +18,9 @@
         ],
     )
 
-is three targets, built from committed sources (tools/build/gen/README.md):
-`generated/<name>/` of the package holds what the generator wrote, and the
-library is built from those files and nothing else. A library still in the
-transition ledger (tools/build/gen/transition.bzl) has two targets and is built
-from the generator, as described next; it has no `<name>_fresh`, and `[gen]`.
+is two targets. The library is built from what the generator writes in the
+build; nothing generated is committed (tools/build/gen/README.md).
 
-  * `<name>_fresh` (committed form), the library's first gate: it regenerates
-    through `<name>_gen`, compares with `generated/<name>/` and fails, with the
-    command that rewrites the directory, when the two differ.
   * `<name>_gen`, the generation action: komira//tools/build/proto-codegen:
     aws-client-gen writes `gen/<name>/` with `__init__.mojo`, the module
     `<name>.mojo` and `_layout_probe.mojo` (one `size_of` per emitted
@@ -142,7 +136,7 @@ Every refusal of the rule happens at analysis, in `<name>_gen`, so a BUCK
 file with one wrong mojo_aws_client still loads.
 """
 
-load("@komira//tools/build/gen:defs.bzl", "committed_data", "committed_sources", "declare_fresh", "declare_uncommitted", "declare_unmigrated", "generated_state")
+load("@komira//tools/build/gen:defs.bzl", "generated_target")
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
@@ -251,10 +245,10 @@ def _all_files() raises -> List[String]:
 
 def _count(hay: String, needle: String) -> Int:
     var n = 0
-    var at = hay.find(needle)
+    var at = hay.find(needle).or_else(-1)
     while at >= 0:
         n += 1
-        at = hay.find(needle, at + needle.byte_length())
+        at = hay.find(needle, at + needle.byte_length()).or_else(-1)
     return n
 
 
@@ -372,12 +366,12 @@ def _imports(name: String, text: String) raises -> List[String]:
         var line = String(String(raw).strip())
         if line.startswith("from "):
             var rest = String(String(line[byte=5:]).strip())
-            var sp = rest.find(" ")
+            var sp = rest.find(" ").or_else(-1)
             out.append(String(rest[byte=0:sp]) if sp >= 0 else rest)
         elif line.startswith("import "):
             for item in String(line[byte=7:]).split(","):
                 var it = String(String(item).strip())
-                var sp = it.find(" ")
+                var sp = it.find(" ").or_else(-1)
                 out.append(String(it[byte=0:sp]) if sp >= 0 else it)
     return out^
 
@@ -578,9 +572,18 @@ def _aws_client_gen_impl(ctx):
     files = ["__init__.mojo", import_name + ".mojo", _LAYOUT_PROBE, _PARTS] + [h.basename for h in ctx.attrs.hand_srcs]
     # The scan lists the package's files; the parts directory it reads itself.
     scan = ctx.actions.write(_ENV_SCAN_PATH, _env_scan_text(ctx, [f for f in files if f != _PARTS]))
+
+    # What the output pins by digest, each at the name it is pinned by, for a test that holds
+    # the two equal. The model's is `<service>/<api version>`, the version its directory in
+    # botocore's layout names (`_service_of`).
+    model_dirs = ctx.attrs.model.short_path.split("/")[:-1]
+    pinned = {_service_of(ctx) + "/" + (model_dirs[-1] if model_dirs else "model"): ctx.attrs.model}
+    if ctx.attrs.endpoint_rules:
+        pinned |= {"endpoint-ruleset": ctx.attrs.endpoint_rules, "partitions": ctx.attrs.partitions}
     return [DefaultInfo(
         default_output = gen_dir,
         sub_targets = {f: [DefaultInfo(default_output = gen_dir.project(f))] for f in files} | {
+            "inputs": [DefaultInfo(default_output = ctx.actions.copied_dir("inputs", pinned))],
             _ENV_SCAN: [DefaultInfo(default_output = scan)],
         },
     )]
@@ -611,31 +614,6 @@ _aws_client_gen = rule(
         "_gen": attrs.exec_dep(default = "komira//tools/build/proto-codegen:aws-client-gen"),
     },
 )
-
-def _committed_client(name, gen, state, deps, test_srcs, test_data, kwargs):
-    """The library of a client whose generated sources are committed (tools/build/gen/defs.bzl).
-
-    Its sources are `generated/<name>/*.mojo` less the layout probe, which is
-    its first test; the environment scan is still written by `<name>_gen`
-    (analysis only: it does not read the generator's output) and reads the
-    committed files. `<name>_fresh` is the first gate.
-    """
-    declare_fresh(name, ":" + gen, state, kwargs.get("visibility"))
-    srcs = committed_sources(state, [_LAYOUT_PROBE])
-    if not srcs:
-        declare_uncommitted(name, ":" + gen, state, kwargs.get("visibility"))
-        return
-    probe = [f for f in state.files if f.rsplit("/", 1)[-1] == _LAYOUT_PROBE]
-    scan_data = committed_data(name, "gen", ".mojo")
-    mojo_library(
-        name = name,
-        srcs = srcs,
-        deps = deps,
-        fresh_gate = ":" + name + "_fresh",
-        test_data = test_data | {_ENV_SCAN_PATH: scan_data},
-        test_srcs = probe + [":{}[{}]".format(gen, _ENV_SCAN)] + test_srcs,
-        **kwargs
-    )
 
 def _aws_client(
         name,
@@ -676,13 +654,9 @@ def _aws_client(
         **vis
     )
 
-    state = generated_state(name)
-    if not state.legacy:
-        _committed_client(name, gen, state, deps, test_srcs, test_data, vis | kwargs)
-        return
+    # Refuses, at load, a committed `generated/<name>/` directory.
+    generated_target(name)
 
-    # The transition (tools/build/gen/transition.bzl): built from the generator.
-    declare_unmigrated(name, state)
     # The file names the generation action is held to (it refuses a missing,
     # empty or extra file), so they can be named here. A hand_srcs entry that
     # is not a `.mojo` path is left out rather than turned into a sub-target

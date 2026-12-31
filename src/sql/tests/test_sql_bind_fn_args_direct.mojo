@@ -322,7 +322,7 @@ def test_date_part_and_date_trunc() raises:
     )
     _check(
         "SELECT date_part('fortnight', d) FROM t",
-        "ERR: SQL not supported: date part 'fortnight' — this engine serves year, years, yr, yrs, y, quarter, quarters, month, months, mon, mons, day, days, d, dayofmonth, hour, hours, h, hr, hrs, minute, minutes, min, mins, m, second, seconds, s, sec, secs, dayofweek, dow, weekday, isodow, dayofyear, doy, week, weeks, weekofyear, w, isoyear, yearweek, millisecond, milliseconds, msec, msecs, ms, msecond, mseconds, microsecond, microseconds, usec, usecs, us, usecond, useconds, century, centuries, cent, decade, decades, dec, decs, millennium, millennia, mil, mils, era. It does NOT serve epoch, julian, timezone, timezone_hour, timezone_minute, each of which IS a real v1.5.3 specifier with a measured blocker (epoch / julian read a RAW value no unit on this wire carries; the timezone reads answer 0 for every naive timestamp and are refused rather than served as a plausible zero). This list is DERIVED from the specifier tables, not written beside them"
+        "ERR: SQL not supported: date part 'fortnight' — this engine serves year, years, yr, yrs, y, quarter, quarters, month, months, mon, mons, day, days, d, dayofmonth, hour, hours, h, hr, hrs, minute, minutes, min, mins, m, second, seconds, s, sec, secs, dayofweek, dow, weekday, isodow, dayofyear, doy, week, weeks, weekofyear, w, isoyear, yearweek, millisecond, milliseconds, msec, msecs, ms, msecond, mseconds, microsecond, microseconds, usec, usecs, us, usecond, useconds, century, centuries, cent, decade, decades, dec, decs, millennium, millennia, mil, mils, era, epoch. It does NOT serve julian, timezone, timezone_hour, timezone_minute, each of which IS a real v1.5.3 specifier with a measured blocker (julian is a Julian day number no unit on this wire carries; the timezone reads answer 0 for every naive timestamp and are refused rather than served as a plausible zero). This list is DERIVED from the specifier tables, not written beside them"
     )
     _check(
         "SELECT date_part(s, d) FROM t",
@@ -432,6 +432,39 @@ def test_year_parts_nanosecond_float_classes_split() raises:
     _check(
         "SELECT string_split(s, s) FROM t",
         "ERR: SQL not supported: string_split() separator must be a string literal"
+    )
+
+
+def test_split_part() raises:
+    """`split_part(s, sep, n)` binds to `CASE WHEN s IS NOT NULL AND n IS NOT
+    NULL THEN COALESCE(string_split(s, sep)[n], '') ELSE string_split(s,
+    sep)[n] END`: the empty string for a missing part, NULL for a NULL string
+    or position. The split escapes a literal separator the way `string_split`
+    does; the arity, the separator and the position type are refused by
+    name."""
+    var got = "ListGet(Regexp(op=4, ColRef(s), pattern=\"\\\\,\"), Literal(ScalarValue(int64, 2)))"
+    var `guard` = "BinaryOp(AND, UnaryOp(IS_NOT_NULL, ColRef(s)), UnaryOp(IS_NOT_NULL, Literal(ScalarValue(int64, 2))))"
+    var filled = "When(WHEN UnaryOp(IS_NOT_NULL, " + got + ") THEN " + got + ", ELSE Literal(ScalarValue(utf8, \"\")))"
+    _check(
+        "SELECT split_part(s, ',', 2) AS p FROM t",
+        "Project(exprs=[Alias(When(WHEN " + `guard` + " THEN " + filled + ", ELSE " + got + "), \"p\")])\n"
+        "  Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
+    )
+    _check(
+        "SELECT split_part(s, ',') FROM t",
+        "ERR: SQL bind error: split_part() expects exactly 3 arguments (string, separator, position) — got 2"
+    )
+    _check(
+        "SELECT split_part(s, s, 1) FROM t",
+        "ERR: SQL not supported: split_part() separator must be a string literal"
+    )
+    _check(
+        "SELECT split_part(s, ',', 1.5) FROM t",
+        "ERR: SQL bind error: split_part() needs an integer index; the index operand is not an integer type"
+    )
+    _check(
+        "SELECT string_split(s, ',', 1) FROM t",
+        "ERR: SQL bind error: string_split() expects exactly 2 arguments (string, separator) — got 3"
     )
 
 

@@ -24,6 +24,11 @@
 # =============================================================================
 
 from std.testing import assert_equal, assert_false, assert_true
+from std.sys.info import CompilationTarget
+
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 
 from gcp_firestore.document_store import (
     FirestoreDocumentStore,
@@ -73,18 +78,28 @@ comptime _COLL: StaticString = "tä漢🙂"
 # was mangled.
 comptime _MANGLED_E: StaticString = "Ã©"
 
+comptime _RT = BlockingRuntime[NoopSink]
+
 
 def _contains(hay: String, needle: String) -> Bool:
-    return hay.find(needle) >= 0
+    return hay.find(needle).or_else(-1) >= 0
+
+
+def _make_reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
 
 
 def _scripted_store(
     mut t: ScriptedFirestore,
-) raises -> FirestoreConditionalStore[ScriptedConnector]:
+) raises -> FirestoreConditionalStore[_RT, ScriptedConnector]:
     var c = FirestoreClient[ScriptedConnector](
         t.take_connector(), String(_PROJECT), String(_DATABASE), String("test-bearer")
     )
-    return FirestoreConditionalStore[ScriptedConnector](c^, String(_DATABASE))
+    return FirestoreConditionalStore[_RT, ScriptedConnector](
+        c^, _make_reactor(), String(_DATABASE)
+    )
 
 
 def _doc_json(name: String, value: String) -> String:
@@ -249,8 +264,12 @@ def test_document_store_query_key_keeps_utf8() raises:
     var store = FirestoreDocumentStore[ScriptedConnector](
         t.take_connector(), String(_PROJECT), String(_DATABASE), String("test-bearer")
     )
-    var entries = store.query(
-        String("profiles"), String('{"from":[{"collectionId":"profiles"}]}')
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var entries = store.query[_RT](
+        reactor,
+        String("profiles"),
+        String('{"from":[{"collectionId":"profiles"}]}'),
     )
     assert_equal(len(entries), 1)
     assert_equal(entries[0].key, String(_ID))

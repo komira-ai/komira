@@ -25,7 +25,8 @@
 # defaulted to none, so a call that names none is the write it was. Its user
 # metadata is kept with the object, and `head` answers it; a store that cannot
 # keep it refuses a non-empty one with `NOT_IMPLEMENTED` before it writes
-# anything.
+# anything. Its content type is sent by a store that sends one (S3's
+# `Content-Type`); a store that has none takes it and keeps nothing.
 #
 # THE ERRORS. Every verb raises `StoreError(...).to_error()`, so its kind
 # reads back with `StoreError.kind_of(String(e))`. The kinds each verb
@@ -33,7 +34,7 @@
 # the verb refuses before it reaches the store (a `chunk_bytes` or
 # `max_keys` below 1, a part number outside 1..10000).
 #
-# Pointer discipline: ZERO UnsafePointer in any signature. Bodies cross the
+# Pointer discipline: ZERO Pointer in any signature. Bodies cross the
 # trait boundary as `Span`s with concrete origins, lent for one call.
 # =============================================================================
 
@@ -201,8 +202,8 @@ trait StreamingStore(ConditionalWriteStore):
         opts: PutOptions = PutOptions(),
     ) raises -> ObjectMeta:
         """Write the object at `path` from `body`, read in chunks of at most
-        `chunk_bytes`, with the user metadata of `opts`, and return its
-        meta. The object appears under the key only after the body has ended
+        `chunk_bytes`, with the user metadata of `opts` (and its content
+        type, where the store sends one), and return its meta. The object appears under the key only after the body has ended
         without an error, and only if `precond` holds then; otherwise the key
         is left as it was and nothing of the body stays behind.
 
@@ -312,7 +313,8 @@ trait MultipartStore(ConditionalWriteStore):
 
     def create_upload(self, path: Path, opts: PutOptions = PutOptions()) raises -> UploadId:
         """Open an upload of the object `path` and return its id. The object
-        its completion makes has the user metadata of `opts`.
+        its completion makes has the user metadata of `opts` (and its
+        content type, where the store sends one).
 
         Raises: `INVALID_KEY` for a key the store cannot hold;
         `NOT_IMPLEMENTED` for user metadata the store cannot keep.

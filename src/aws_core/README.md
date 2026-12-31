@@ -32,12 +32,26 @@ clients. It holds:
   `http_core` `Connector` and retries as botocore's standard mode
   does (`AwsRetryClassifier`, `AwsRetryQuota`). `AwsEchoConnector` is a test
   double that answers each request with its own head.
+  `AwsConnectorTransport.request_outcome` says how far the attempts since
+  `begin_request` got, from what the HTTP client recorded
+  (`HttpClient.last_send_outcome`): STALLED if any attempt stalled, NONE
+  if any was answered or failed another way, else the CONNECT_FAILED or
+  URL_INVALID of a request no attempt of which left.
 - The streaming send: `AwsStreamingTransport` and
   `send_sigv4_signed_streaming_request` send a body of any size, drawn from
   a `http_client` `RequestBody` in pieces, and hand a 2xx body out in the
   pieces of a `BodyPieceWindow`, at most its count held at once; an error
   answer is read whole up to the client's response cap
-  (`AwsStreamingResponse.error_result`). It sends once and never retries.
+  (`AwsStreamingResponse.error_result`). It sends once and never retries;
+  `last_outcome` is how far that one attempt got.
+- Whose reactor a send runs on: each send, the streaming send and a
+  credential source's `credentials` have a form that takes the caller's
+  runtime type `RT` and its reactor, a `mut reactor: Reactor[RT.Sink]`
+  argument borrowed for the call, and starts no runtime. A task passes a
+  reactor of its step; a synchronous program passes the reactor of the
+  `BlockingRuntime` it built. The form without a
+  reactor runs on a `BlockingRuntime` the transport builds at its first
+  send, which raises `NestedRuntimeError` on a thread that drives a runtime.
 
 It has no service operations of its own: those are the generated clients.
 Nothing here reads the environment or a file except through the seams
@@ -83,7 +97,7 @@ def main() raises:
         + "Signature=adc12ae3fb53dd6bd84d4e3d83cced795f392b959673a4323604188e64e6d52b",
     )
     # The secret signs; it is never sent.
-    assert_true(String(unsafe_from_utf8=Span(signed.to_wire())).find("wJalrXUtnFEMI") < 0)
+    assert_true(String(unsafe_from_utf8=Span(signed.to_wire())).find("wJalrXUtnFEMI").or_else(-1) < 0)
 ```
 
 An S3 Express One Zone directory bucket is signed with a session its
@@ -261,7 +275,7 @@ var req = build_assume_role(
     String("20260915T120000Z"),
     policy=policy,
 )
-assert_true(req.body_text().find("&DurationSeconds=3600&Policy=%7B%22Statement%22") > 0)
+assert_true(req.body_text().find("&DurationSeconds=3600&Policy=%7B%22Statement%22").or_else(-1) > 0)
 assert_equal(
     req.header("Authorization"),
     "AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20260915/us-west-2/sts/aws4_request, "
@@ -358,4 +372,74 @@ def main() raises:
     assert_equal(sizes[2], 500)
     assert_equal(resp.delivered_bytes(), 2500)
     assert_equal(window.held(), 0)
+```
+
+How far a request that got no answer got: here no attempt could dial (the
+scripted connector has nothing armed), so none reached the service:
+
+```mojo module
+from std.testing import assert_equal
+from aws_core import AwsConnectorTransport, CredentialHttpRequest
+from http_client import HTTP_ERROR_CONNECT_FAILED, HTTP_ERROR_NONE, HttpClientConfig
+from http_core.transport.scripted import ScriptedConnector
+
+
+def main() raises:
+    var transport = AwsConnectorTransport[ScriptedConnector](HttpClientConfig.defaults(), ScriptedConnector())
+    transport.begin_request()
+    assert_equal(transport.request_outcome(), HTTP_ERROR_NONE)
+    var req = CredentialHttpRequest(String("GET"), String("http"), String("127.0.0.1"), 9000, String("/k"))
+    for _ in range(2):
+        try:
+            _ = transport.send(req)
+        except:
+            pass
+    assert_equal(transport.request_outcome(), HTTP_ERROR_CONNECT_FAILED)
+```
+
+A synchronous program builds its own `BlockingRuntime` and passes its
+reactor to the send and to the credential source. A scripted connector plays
+the server, so nothing leaves the process:
+
+```mojo module
+from std.testing import assert_equal
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from aws_core import AwsCredential, AwsEndpoint, AwsRetryQuota, Header, StaticCredsSource, send_sigv4_signed_request
+from http_client import HttpClientConfig
+from http_core.transport.scripted import ScriptedConnector, ScriptedStream
+
+comptime Rt = BlockingRuntime[NoopSink]
+
+
+def ok_server() raises -> ScriptedConnector:
+    var answer = List[UInt8]()
+    answer.extend(Span("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok".as_bytes()))
+    return ScriptedConnector.with_stream(ScriptedStream.from_read_script(answer^))
+
+
+def main() raises:
+    var rt = Rt.new(NoopSink(_placeholder=UInt8(0)))
+    var source = StaticCredsSource(
+        AwsCredential(String("AKIDEXAMPLE"), String("wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"), String(""))
+    )
+    var cred = source.credentials[Rt](rt.reactor())
+    var quota = AwsRetryQuota()
+    var res = send_sigv4_signed_request[Rt](
+        ok_server,
+        HttpClientConfig.defaults(),
+        quota,
+        String("GET"),
+        cred,
+        String("us-east-1"),
+        String("s3"),
+        AwsEndpoint.parse(String("http://127.0.0.1:9000"), String("s3")),
+        String("/bucket/object"),
+        String(""),
+        List[UInt8](),
+        List[Header](),
+        rt.reactor(),
+    )
+    assert_equal(res.status, 200)
+    assert_equal(String(unsafe_from_utf8=Span(res.body)), "ok")
 ```

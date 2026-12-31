@@ -24,7 +24,7 @@
 # handler)` once per RPC method. No generator in this repository emits
 # such calls yet.
 #
-# Encapsulation: NO UnsafePointer in any public sig.
+# Encapsulation: NO Pointer in any public sig.
 # =============================================================================
 
 from http_core.transport.grpc_emit import (
@@ -36,6 +36,7 @@ from http_core.transport.grpc_emit import (
     GrpcStreamDispatch,
     GrpcStreamResponse,
 )
+from http_core.transport.grpc_metadata import GrpcMetadata
 
 from .codec_grpc import (
     GRPC_CONTENT_TYPE_PROTO,
@@ -269,6 +270,7 @@ struct ConnectService(
         mut self,
         path: String,
         content_type: String,
+        metadata: GrpcMetadata,
         request_body: List[UInt8],
     ) -> GrpcResponse:
         """`GrpcDispatch` conformance: route one live gRPC
@@ -287,6 +289,11 @@ struct ConnectService(
           * emit_trailer ← True for gRPC/gRPC-Web (status rides the h2
                     trailer); False for Connect-JSON (status is in the JSON
                     body / HTTP status, ordinary HEADERS+DATA close).
+
+        `metadata` is not used: a registered `ConnectHandlerFn` takes the
+        codec and the body only, so it sees no request header, and the
+        response carries no status details. A service that needs the
+        caller's metadata conforms to `GrpcDispatch` itself.
 
         STREAMING goes through the `dispatch_grpc_stream` sibling
         (server/client streaming, e.g. DoGet/DoPut). This unary method stays
@@ -348,10 +355,13 @@ struct ConnectService(
         path: String,
         content_type: String,
         kind: UInt8,
+        metadata: GrpcMetadata,
         request_body: List[UInt8],
     ) -> GrpcStreamResponse:
         """`GrpcStreamDispatch` conformance: route a streaming
         gRPC request and return the per-message response bodies + close status.
+        `metadata` is not used: a `ConnectStreamHandlerFn` sees no request
+        header (as `dispatch_grpc`).
 
         Pipeline (gRPC codec only — gRPC streaming requires HTTP/2):
           1. Split the request body into N inbound envelopes

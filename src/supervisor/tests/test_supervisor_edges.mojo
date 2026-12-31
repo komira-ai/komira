@@ -440,7 +440,7 @@ def test_exit_watch_posts_the_cookie_on_exit_and_unwatch_closes() raises:
         _ = watch_process_exit(efd, Int32(-1), UInt64(1))
     except e:
         raised = String(e)
-    assert_true(raised.find("pidfd_open failed") >= 0, "bad pid: " + raised)
+    assert_true(raised.find("pidfd_open failed").or_else(-1) >= 0, "bad pid: " + raised)
 
     var sup = Supervisor()
     var pid = sup.spawn(ChildSpec.shell(String("sleep 0.3")))

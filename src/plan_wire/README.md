@@ -11,11 +11,17 @@ same; `plan_round_trip` does both directions in one call.
 partition columns; a plan whose scan carries a credential name declares version
 6 (see "A scan's credential"); a plain plan declares version 4, and
 `plan_wire_supported_versions` is the set this build reads, `{4, 5, 6, 7, 8}`.
-`plan_to_bytes_with_database_target` writes the rows into a SQLite table
-instead (`DatabaseTableTarget`: an absolute database file, a table name and one
-of the four `DATABASE_WRITE_*` modes) and declares version 8, whether or not a
-scan carries a credential. A reader that speaks only `{4, 5, 6, 7}` refuses a
-version-8 envelope by version, so it cannot run the query and write no row.
+`plan_to_bytes_with_database_target` writes the rows into a database table
+instead (`DatabaseTableTarget`) and declares version 8. A SQLite target is an
+absolute database file, a table name and one of the four `DATABASE_WRITE_*`
+modes. A Postgres target, made by `DatabaseTableTarget.postgres`, is a host, a
+port, a database, a `tls` mode (`DATABASE_TLS_VERIFY_FULL` or
+`DATABASE_TLS_REQUIRE`), a schema (empty for the server's default), a table, a
+mode and the NAME of the credential that holds the login, written as
+`access.credential`; it has no field for a password or a user name. The version
+is 8 whether or not a scan carries a credential. A reader that speaks only
+`{4, 5, 6, 7}` refuses a version-8 envelope by version, so it cannot run the
+query and write no row.
 `schema_to_bytes` and `binding_to_bytes` let a frontend in another language
 write the schema of a Parquet scan or a whole scan binding without computing
 the engine's codes itself; `parquet_source_to_bytes` gives it the whole
@@ -135,11 +141,12 @@ var truncated: List[UInt8] = [0x0A, 0x7F, 0x00]
 assert_true(decode_error(truncated^) != "decoded")
 ```
 
-A plan can write its rows into a SQLite table. The envelope declares version 8,
+A plan can write its rows into a SQLite or a Postgres table. The envelope declares version 8,
 `plan_envelope_from_bytes` returns the table in `database_target` (and leaves
 `write_target` unset), `plan_from_bytes` refuses it by name because a plan
 alone would write nothing, and a target the decoder would refuse (a relative
-database file, an empty table name, a mode that is not one of the four) is
+database file, an empty Postgres host, a port outside 1 to 65535, a missing
+credential name, an empty table name, a mode that is not one of the four) is
 refused when it is encoded:
 
 <!-- mojo-hidden
@@ -163,6 +170,7 @@ def orders_plan() raises -> LogicalPlan:
 -->
 ```mojo
 from plan_wire import (
+    DATABASE_TLS_REQUIRE,
     DATABASE_WRITE_APPEND_OR_CREATE,
     PLAN_WIRE_DATABASE_PATH_RELATIVE,
     PLAN_WIRE_WRITE_TARGET_DROPPED,
@@ -193,6 +201,15 @@ try:
 except e:
     relative = String(e)
 assert_true(PLAN_WIRE_DATABASE_PATH_RELATIVE in relative)
+
+var pg = DatabaseTableTarget.postgres(
+    "db.example.com", 5432, "app", DATABASE_TLS_REQUIRE, "sales", "orders",
+    DATABASE_WRITE_APPEND_OR_CREATE, "pg-main",
+)
+var pg_wire = plan_to_bytes_with_database_target(orders_plan(), pg^)
+var pg_back = plan_envelope_from_bytes(pg_wire^).database_target.value().copy()
+assert_true(pg_back.describe() == "postgres://db.example.com:5432/app table=sales.orders")
+assert_true(pg_back.credential == "pg-main")
 ```
 
 ## Versions and partitioned writes
@@ -545,6 +562,7 @@ producer's optimizer ran. They differ in the fields below, and each rule is in
 | a scan's `row_count` | admitted | refused on decode, and refused on encode when the plan still holds one (`OPTIMIZED_FIELD_UNSUPPORTED`) |
 | a scan's table statistics | refused (`PLAN_WIRE_UNSUPPORTED_TABLE_STATS`) | refused (`OPTIMIZED_FIELD_UNSUPPORTED` on encode, the table-stats token on decode) |
 | a scan binding's `access` (a credential name) | written, read, and the envelope declares version 6 | refused on encode and on decode (`OPTIMIZED_FIELD_UNSUPPORTED`) |
+| `WireExpr.row_sample` (field 31, `EXPR_ROW_SAMPLE`) | refused on encode and on decode, before the payload is read (`PLAN_WIRE_UNSUPPORTED_OPTIMIZER_DECISION`) | written and restored; the operation, the `sample_version` (only 1; `PLAN_WIRE_SAMPLE_VERSION_UNSUPPORTED`) and the fields each operation holds are checked (`PLAN_WIRE_MALFORMED`) |
 
 Statistics live only in the header's advice, outside the digest, and no host
 decision reads one from the plan, so a producer strips them before it
@@ -555,6 +573,10 @@ no wire field yet and are refused in both contexts.
 `optimized_plan_to_wire` and `optimized_plan_from_wire` are the struct forms of
 `optimized_plan_to_bytes` and `optimized_plan_from_bytes`, with the same checks,
 for a codec that embeds the `WirePlan` in a larger message.
+`optimized_plan_read` is `optimized_plan_from_bytes` with a report: its
+`OptimizedPlanRead.sample_expansion` is True when the body holds an
+`EXPR_ROW_SAMPLE` anywhere, which the header that wraps the body must declare a
+format version for.
 
 <!-- mojo-hidden from std.testing import assert_equal, assert_true -->
 ```mojo
@@ -606,4 +628,43 @@ try:
 except e:
     recorded = String(e)
 assert_true(recorded.startswith(PLAN_WIRE_UNSUPPORTED_OPTIMIZER_DECISION))
+```
+
+A row sample's expression crosses the wire only in an optimized plan, and the
+read says whether the body holds one:
+
+<!-- mojo-hidden from std.testing import assert_false, assert_true -->
+```mojo
+from arrow.arrow_types import ArrowType
+from arrow.schema import Field, SchemaBuilder
+from plan_expr.expr import Expr
+from plan_ir.logical_plan import ExprArray, LogicalPlan, SOURCE_PARQUET
+from plan_ir.udf_ref import UdfRef
+from plan_wire import optimized_plan_read, optimized_plan_to_bytes, plan_to_bytes
+from plan_wire import PLAN_WIRE_UNSUPPORTED_OPTIMIZER_DECISION
+
+def project(var e: Expr) raises -> LogicalPlan:
+    var sb = SchemaBuilder()
+    sb.add_field(Field("id", ArrowType.INT64, True))
+    var xs = ExprArray()
+    xs.append(e^)
+    return LogicalPlan.project(
+        xs^, LogicalPlan.scan(String("t.parquet"), SOURCE_PARQUET, sb.build())
+    )
+
+var udfs = List[UdfRef]()
+var sampled = project(Expr.row_sample_key(UInt64(7), Expr.col_ref(String("id"))))
+
+var read = optimized_plan_read(optimized_plan_to_bytes(sampled, udfs), udfs)
+assert_true(read.sample_expansion)
+var plain = project(Expr.col_ref(String("id")))
+assert_false(optimized_plan_read(optimized_plan_to_bytes(plain, udfs), udfs).sample_expansion)
+
+# A RAW plan never holds it.
+var refused = String("")
+try:
+    _ = plan_to_bytes(sampled)
+except e:
+    refused = String(e)
+assert_true(refused.startswith(PLAN_WIRE_UNSUPPORTED_OPTIMIZER_DECISION))
 ```

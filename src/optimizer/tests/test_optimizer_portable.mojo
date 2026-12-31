@@ -427,8 +427,8 @@ def test_portable_keeps_the_decorrelated_broadcast_shape() raises:
     instead of only the ones that need an executed sub-plan."""
     var out = _portable(_scalar_subquery_filter(_global_agg()))
     var r = _render(out)
-    assert_true(r.find("Join(type=CROSS") >= 0, r)
-    assert_true(r.find("__scalar_subq_0") >= 0, r)
+    assert_true(r.find("Join(type=CROSS").or_else(-1) >= 0, r)
+    assert_true(r.find("__scalar_subq_0").or_else(-1) >= 0, r)
 
 
 def _refusal(var p: LogicalPlan, profile: PortableProfile) -> String:
@@ -537,7 +537,7 @@ def test_portable_reads_eager_agg_from_its_argument() raises:
     its argument (the environment, a fresh `OptimizerConfig()`): one of the
     two calls then gets the other's plan."""
     var on = _render(_portable(_star_aggregate()))
-    assert_true(on.find("__eager_sum_total") >= 0, on)
+    assert_true(on.find("__eager_sum_total").or_else(-1) >= 0, on)
     var config = OptimizerConfig()
     config.eager_agg = False
     var off_plan = _portable(_star_aggregate(), config)
@@ -552,7 +552,7 @@ def test_portable_reads_semi_pushdown_from_its_argument() raises:
 
     Defect caught: the same as above, for the second field the passes read."""
     var on = _render(_portable(_semi_over_inner()))
-    assert_true(on.find("Join(type=INNER") < on.find("Join(type=SEMI"), on)
+    assert_true(on.find("Join(type=INNER").or_else(-1) < on.find("Join(type=SEMI").or_else(-1), on)
     var config = OptimizerConfig()
     config.semi_pushdown = False
     var off = _portable(_semi_over_inner(), config)

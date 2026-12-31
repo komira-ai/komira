@@ -26,6 +26,11 @@ frame's verbs: `df[s]` filters by it and
   takes).
 - `replace(to_replace, value)` puts a value of the Series' type, or a NULL,
   where a listed value is (komira/_replace.py).
+- `map(f)` calls the Python function `f`, a `komira.udf` or a plain function
+  of a `.py` module, on each value: the engine runs it in worker processes
+  when the frame runs (komira/_series_map.py).
+- `apply(func)` is pandas' `Series.apply` of a function, which calls it on
+  each value as `map(func)` does (komira/_series_map.py).
 - `where(cond, other)`, `mask(cond, other)` and `case_when(caselist)` give the
   Series with other values where conditions hold (a CASE, komira/_conditional.py),
   and `between(left, right, inclusive)` a boolean Series.
@@ -84,6 +89,7 @@ from . import (
     _ops,
     _refusals,
     _series_dates,
+    _series_map,
     _text,
     _windows,
 )
@@ -286,9 +292,16 @@ class Series:
         """The string methods of a string Series (komira/_accessors.py);
         `AttributeError` for a Series of another type."""
         self._check_current()
-        if not _accessors.is_string(self._type):
+        if not (_accessors.is_string(self._type) or self._holds_string_list()):
             raise AttributeError(_accessors.accessor_message("str", self._type), name="str", obj=self)
         return _accessors.StringMethods._of(self)
+
+    def _holds_string_list(self) -> bool:
+        """Whether the values are lists of strings, as `str.split` returns."""
+        from ._plan._wire import arrow_name
+
+        items = self._field.child_type_ids
+        return _accessors.is_string_list(self._type, arrow_name(items[0]) if len(items) == 1 else None)
 
     @property
     def dt(self) -> _accessors.DatetimeMethods | _accessors.TimedeltaMethods:
@@ -358,6 +371,30 @@ class Series:
         pairs = _replace.series_pairs(to_replace, value)
         node = _replace.replaced(self._node, self._type, pairs, None, False)
         return self._derive(self._node if node is None else node)
+
+    def map(self, arg: object, na_action: str | None = None) -> Series:
+        """The Series of the Python function `arg` called on each value: a
+        `komira.udf`, or a plain function defined at the top level of a `.py`
+        module (komira/_series_map.py). Assign it as a column, as in
+        `df.assign(y=df["x"].map(f))`; the engine runs it in worker processes
+        when the frame runs. For a plain function, `na_action=None` calls it
+        with a null as None and "ignore" gives a null for a null; a
+        `komira.udf` says that with its `null_mode`. A dict, a Series, a row
+        function and a function of more than one argument are refused."""
+        self._check_current()
+        return self._derive(_series_map.map_call(self._node, arg, na_action))
+
+    def apply(
+        self, func: object, args: tuple[object, ...] = (), *, by_row: object = "compat", **kwargs: object
+    ) -> Series:
+        """The Series of the Python function `func` called on each value, as
+        pandas' `Series.apply(func)` calls it: `map(func)`, a null given to a
+        plain function as None (komira/_series_map.py). Assign it as a column,
+        as in `df.assign(y=df["x"].apply(f))`. A method name, a list or a dict
+        of functions, `by_row=False`, `args` and keyword arguments for `func`,
+        and what `map` refuses, are refused."""
+        self._check_current()
+        return self._derive(_series_map.apply_call(self._node, func, args, by_row, kwargs))
 
     def round(self, decimals: int = 0, *args: object, **kwargs: object) -> Series:
         """The values rounded to `decimals` places, halves to even as pandas
@@ -1076,7 +1113,9 @@ class _Membership(Series):
         raise UnsupportedOperation(_MEMBERSHIP)
 
     _bound = _predicate = _compare = _arith = _refuse
+    apply = _refuse
     __neg__ = isin = astype = cumsum = cummin = cummax = rank = rolling = _refuse
     isna = notna = isnull = notnull = _refuse
     between = bfill = case_when = ffill = interpolate = mask = where = _refuse
+    map = _refuse
     __floordiv__ = __mod__ = __rfloordiv__ = __rmod__ = _refuse

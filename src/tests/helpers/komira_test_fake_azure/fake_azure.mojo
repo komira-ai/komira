@@ -149,17 +149,17 @@ def _blob_name(target: String) raises -> String:
     `/<account>/<container>/<blob>[?query]`, decoded; empty when the target
     names no blob."""
     var path = target
-    var q = path.find("?")
+    var q = path.find("?").or_else(-1)
     if q >= 0:
         path = _sub(path, 0, q)
     var decoded = fake_azure_unquote(path)
     if not decoded.startswith("/"):
         return String("")
-    var after_account = decoded.find("/", 1)
+    var after_account = decoded.find("/", 1).or_else(-1)
     if after_account < 0:
         return String("")
     var name = _sub(decoded, after_account + 1, decoded.byte_length())
-    var slash = name.find("/")
+    var slash = name.find("/").or_else(-1)
     if slash <= 0 or slash == name.byte_length() - 1:
         return String("")
     return name^
@@ -175,7 +175,7 @@ def _read(st: FakeAzureState, at: Int, range_: String, is_head: Bool) raises -> 
     if not range_.startswith("bytes="):
         return _error(416, "Range Not Satisfiable", "InvalidRange", False)
     var spec = _sub(range_, 6, range_.byte_length())
-    var dash = spec.find("-")
+    var dash = spec.find("-").or_else(-1)
     if dash <= 0:
         # Azure has no suffix range (`bytes=-n`).
         return _error(416, "Range Not Satisfiable", "InvalidRange", False)
@@ -224,12 +224,12 @@ def fake_azure_answer(mut st: FakeAzureState, written: List[UInt8]) raises -> Li
     if method != "GET" and not is_head:
         return _error(405, "Method Not Allowed", "UnsupportedHttpVerb", False)
     var name = _blob_name(target)
-    if st.trap.byte_length() > 0 and name.find(st.trap) >= 0:
+    if st.trap.byte_length() > 0 and name.find(st.trap).or_else(-1) >= 0:
         return _error(403, "Forbidden", "AuthorizationPermissionMismatch", is_head)
     var range_ = String("")
     for i in range(1, len(lines)):
         var line = String(lines[i])
-        var colon = line.find(":")
+        var colon = line.find(":").or_else(-1)
         if colon < 0:
             continue
         var header = _sub(line, 0, colon).lower()

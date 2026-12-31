@@ -219,7 +219,7 @@ def test_service_principal_grant_on_the_wire() raises:
     )
     assert_true(svc.wire.endswith(String("\r\n\r\n") + form), svc.wire)
     assert_true(
-        svc.wire.find(String("Content-Length: ") + String(form.byte_length())) >= 0,
+        svc.wire.find(String("Content-Length: ") + String(form.byte_length())).or_else(-1) >= 0,
         svc.wire,
     )
     assert_equal(p.credential().token, "sp-token")

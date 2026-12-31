@@ -4,7 +4,8 @@
 #
 # The Middleware trait is the extension shape. Mojo 1.0 cannot express a
 # `next: Next` callable type cleanly (no impl Trait / HKT), so the shape used
-# by Express, fastify and hono is adopted: `before(req, ctx)` may
+# by Express, fastify and hono is adopted: `before(req, ctx, reactor)` (the
+# serve round's reactor; the method is generic over `[RT: Runtime]`) may
 # short-circuit by returning `Some(response)`; otherwise the chain proceeds to
 # the next middleware and ultimately the handler. After the handler returns,
 # `after(req, resp, ctx)` runs in REVERSE order for response post-processing.
@@ -30,9 +31,11 @@
 # embedder that needs identity or authorization writes a `Middleware` that
 # fills `ctx.principal` / `ctx.attributes`, and a dispatcher that reads them.
 #
-# No UnsafePointer in public signatures. No wildcard origin. Value semantics.
+# No Pointer in public signatures. No wildcard origin. Value semantics.
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from http_core.codec.types import HttpRequest, HttpResponse
 
 
@@ -257,6 +260,9 @@ struct RequestContext(Copyable, Movable, Deinitable):
 #   * before — invoked BEFORE the next middleware / handler. Returns
 #              Some(response) to short-circuit; None to continue. May
 #              `raises` — exception propagates UP through the chain.
+#              It takes the serve round's reactor as its last argument,
+#              so a middleware that does I/O (a JWKS fetch) runs it on the
+#              runtime that serves the request and starts none of its own.
 #   * after  — invoked AFTER the inner chain returns. Receives the
 #              borrowed request + the mut response so it can rewrite
 #              headers / body (e.g. compression, CORS). May `raises`.
@@ -276,7 +282,7 @@ trait Middleware(Movable, Deinitable):
     extensions plug through a single parametric chain slot.
 
     Lifecycle:
-      1. before(req, ctx) — may short-circuit by returning Some(response).
+      1. before(req, ctx, reactor) — may short-circuit by returning Some(response).
       2. (next middleware / handler) — runs only if before returned None.
       3. after(req, resp, ctx) — runs UNCONDITIONALLY in reverse order.
 
@@ -292,10 +298,13 @@ trait Middleware(Movable, Deinitable):
     a 500.
     """
 
-    def before(
+    def before[
+        RT: Runtime
+    ](
         mut self,
         mut req: HttpRequest,
         mut ctx: RequestContext,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> Optional[HttpResponse]:
         ...
 

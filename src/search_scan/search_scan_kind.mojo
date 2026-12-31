@@ -70,7 +70,7 @@
 #   * The product catalog over the S3 `SearchMetastore` is not here; the
 #     in-memory catalog is what in-process registration and the tests use.
 #
-# ENCAPSULATION: no UnsafePointer anywhere in this file; the erasure is
+# ENCAPSULATION: no Pointer anywhere in this file; the erasure is
 # `ErasedScanSourceResolver` (scan_resolver), which owns its SAFETY.
 # =============================================================================
 

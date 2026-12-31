@@ -40,6 +40,7 @@ from clock import ManualClock
 
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
+from async_rt.reactor.reactor_handle import ReactorHandle
 from async_rt.reactor.socket_io import try_io_connect, try_io_read, try_io_write
 from async_rt.reactor.socket_setup import (
     close_fd,
@@ -50,7 +51,6 @@ from async_rt.reactor.socket_setup import (
 )
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
-from async_rt.ops.waker_sink import WakerSink
 from async_rt.runtime.suspendable_handler import (
     HandlerStepResult,
     SuspendableHandler,
@@ -153,9 +153,9 @@ struct _SM(SuspendableHandler):
         self.text = text^
         self.park_ns = park_ns
 
-    def step[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> HandlerStepResult[Self.Resp]:
+    def step[RH: ReactorHandle](
+        mut self, mut reactor: RH
+    ) raises -> HandlerStepResult[Self.Resp]:
         if self.park_ns >= 0:
             var ns = self.park_ns
             self.park_ns = -1
@@ -313,9 +313,9 @@ def _answers(got: List[UInt8]) -> List[String]:
     """The answers in `got`, each from its status line to the next."""
     var t = _text(got)
     var out = List[String]()
-    var at = t.find("HTTP/1.1 ")
+    var at = t.find("HTTP/1.1 ").or_else(-1)
     while at >= 0:
-        var next = t.find("HTTP/1.1 ", at + 1)
+        var next = t.find("HTTP/1.1 ", at + 1).or_else(-1)
         if next < 0:
             out.append(String(t[byte=at:]))
         else:
@@ -335,10 +335,10 @@ def _assert_last_of_two(loop: Int) raises:
     var answers = _answers(l.got)
     assert_equal(len(answers), 2)
     assert_true(answers[0].startswith("HTTP/1.1 200 OK\r\n"), answers[0])
-    assert_equal(answers[0].find("connection: close"), -1)
+    assert_equal(answers[0].find("connection: close").or_else(-1), -1)
     assert_true(answers[1].startswith("HTTP/1.1 200 OK\r\n"), answers[1])
-    assert_true(answers[1].find("connection: close") > 0, answers[1])
-    assert_equal(_text(l.got).find("/c"), -1)
+    assert_true(answers[1].find("connection: close").or_else(-1) > 0, answers[1])
+    assert_equal(_text(l.got).find("/c").or_else(-1), -1)
 
 
 # -----------------------------------------------------------------------------
@@ -368,7 +368,7 @@ def test_a_cap_of_one_closes_after_the_first_answer() raises:
     l.until_closed()
     var answers = _answers(l.got)
     assert_equal(len(answers), 1)
-    assert_true(answers[0].find("connection: close") > 0, answers[0])
+    assert_true(answers[0].find("connection: close").or_else(-1) > 0, answers[0])
     assert_true(answers[0].endswith("/only"), answers[0])
 
 
@@ -384,7 +384,7 @@ def test_the_canned_loop_closes_after_the_last_answer() raises:
     assert_equal(len(answers), 2)
     for i in range(2):
         assert_true(answers[i].endswith("Hello, World!"), answers[i])
-        assert_equal(answers[i].find("connection: close"), -1)
+        assert_equal(answers[i].find("connection: close").or_else(-1), -1)
 
 
 def test_the_suspendable_loop_marks_its_last_answer_and_closes() raises:

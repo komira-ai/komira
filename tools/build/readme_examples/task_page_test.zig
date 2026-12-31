@@ -179,14 +179,13 @@ test "a probe of the directory may be linked, and need not be; a subdirectory is
     try expectRefusals(HEAD ++ "It prints [expected_output.txt](expected_output.txt).\n", &with_dir, &.{});
 }
 
-test "an sql page links its two shared files by their links, and an old-form link does not count" {
+test "an sql page links its shared file by its link, and an old-form link does not count" {
     const sql = profiles.named("sql").?;
     const files = [_]page.File{
         .{ .name = "example.sql", .data = "SELECT 1;\n" },
         .{ .name = "expected_output.txt", .data = EXPECTED },
         .{ .name = "page.md", .data = "" },
         .{ .name = "run_sql.py", .data = EXAMPLE },
-        .{ .name = "run_sql.ts", .data = TS_EXAMPLE },
     };
     const head = HEAD ++ "The statements are [example.sql](example.sql); they print [expected_output.txt](expected_output.txt).\n\n";
     const steps_missing = "p.md: the page does not hold the steps every sql page shows, word for word (profiles.zig)";
@@ -196,17 +195,16 @@ test "an sql page links its two shared files by their links, and an old-form lin
     try expectRefusalsFor(sql, head ++ profiles.SQL_STEPS ++ "\n" ++ profiles.SQL_STEPS, &files, &.{
         "p.md: the page holds the steps every sql page shows more than once",
     });
-    // The shared files linked by their links, without the steps.
-    try expectRefusalsFor(sql, head ++ "[run_sql.py](../run_sql.py) and [run_sql.ts](../../../../node/docs/run_sql.ts).\n", &files, &.{steps_missing});
-    // The old form `../run_sql.ts` names nothing.
-    try expectRefusalsFor(sql, head ++ "[run_sql.py](../run_sql.py) and [run_sql.ts](../run_sql.ts).\n", &files, &.{
-        "p.md: run_sql.ts is a file every task page shows and no link [run_sql.ts](../../../../node/docs/run_sql.ts) names it",
+    // The shared file linked by its link, without the steps.
+    try expectRefusalsFor(sql, head ++ "[run_sql.py](../run_sql.py).\n", &files, &.{steps_missing});
+    // A link of another form names nothing.
+    try expectRefusalsFor(sql, head ++ "[run_sql.py](run_sql.py).\n", &files, &.{
+        "p.md: run_sql.py is a file every task page shows and no link [run_sql.py](../run_sql.py) names it",
         steps_missing,
     });
-    // A page that links neither shared file names both, in the order of the files.
+    // A page that links no shared file names it.
     try expectRefusalsFor(sql, head, &files, &.{
         "p.md: run_sql.py is a file every task page shows and no link [run_sql.py](../run_sql.py) names it",
-        "p.md: run_sql.ts is a file every task page shows and no link [run_sql.ts](../../../../node/docs/run_sql.ts) names it",
         steps_missing,
     });
 }

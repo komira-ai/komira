@@ -123,7 +123,7 @@
 #   children are `_schema()`-shaped, so the join's output schema is identical
 #   under the swap.
 #
-# Encapsulation: no UnsafePointer crosses a signature here, no wildcard
+# Encapsulation: no Pointer crosses a signature here, no wildcard
 # origins, no unsafe_from_address, no take_pointee.
 # =============================================================================
 
@@ -159,7 +159,8 @@ from plan_expr.expr import (
     EXPR_SUBSTRING,
     EXPR_STRING_OP, EXPR_REGEXP, EXPR_STRUCT_FIELD, EXPR_STRUCT_FIELD_IDX,
     EXPR_MAP_GET, EXPR_JSON_EXTRACT, EXPR_WINDOW_FN,
-    EXPR_BETWEEN, EXPR_SORT_KEY, EXPR_UDF_CALL,
+    EXPR_LIST_GET,
+    EXPR_BETWEEN, EXPR_SORT_KEY, EXPR_UDF_CALL, EXPR_ZONE_CONVERT,
     MATH_SIN, MATH_COS, MATH_SQRT, MATH_ASIN, MATH_RADIANS,
     MATH_CEIL, MATH_FLOOR, MATH_LN, MATH_EXP, MATH_LOG10, MATH_LOG2,
     MATH_TAN, MATH_ATAN, MATH_ACOS, MATH_COT, MATH_DEGREES, MATH_CBRT,
@@ -190,6 +191,7 @@ from plan_expr.expr import (
     EXTRACT_WEEK, EXTRACT_ISOYEAR, EXTRACT_YEARWEEK,
     EXTRACT_MILLISECOND, EXTRACT_MICROSECOND,
     EXTRACT_DAYNAME, EXTRACT_MONTHNAME,
+    EXTRACT_EPOCH, EXTRACT_EPOCH_MS, EXTRACT_EPOCH_US,
     REGEXP_SPLIT_TO_ARRAY, REGEXP_EXTRACT_ALL, REGEXP_COUNT, REGEXP_INSTR,
     REGEXP_SUBSTR, REGEXP_FULL_MATCH,
 )
@@ -660,7 +662,7 @@ def _schema_ir(s: Schema) raises -> String:
 
 
 def _scalar_ir(v: ScalarValue) -> String:
-    """All TWENTY `var`s on `ScalarValue`. It is a flat union whose live arm is
+    """All TWENTY-ONE `var`s on `ScalarValue`. It is a flat union whose live arm is
     (`_kind`, `dtype`) and every other slot is zero — which is exactly why a
     single-kind corpus leaves seventeen of them untested."""
     return (
@@ -683,6 +685,7 @@ def _scalar_ir(v: ScalarValue) -> String:
         + " time_unit=" + String(Int(v.time_unit))
         + " dec256_high_lo=" + String(Int(v.dec256_high_lo))
         + " dec256_high_hi=" + String(Int(v.dec256_high_hi))
+        + " ts_tz=" + v.ts_tz
         + ")"
     )
 
@@ -795,6 +798,15 @@ def _expr_ir(e: Expr) raises -> String:
         return (
             String("E:extract(unit=") + String(Int(e.extract_unit()))
             + "," + _expr_ir(e.extract_child_ref()) + ")"
+        )
+    if e.tag == EXPR_ZONE_CONVERT:
+        # `ZoneConvertData`'s four `var`s and the child.
+        return (
+            String("E:zone(zone=") + e.zone_convert_zone()
+            + ",result_tz=" + e.zone_convert_result_tz()
+            + ",gap=" + String(Int(e.zone_convert_gap()))
+            + ",fold=" + String(Int(e.zone_convert_fold()))
+            + "," + _expr_ir(e.zone_convert_child_ref()) + ")"
         )
     if e.tag == EXPR_MATH_FN:
         return (
@@ -932,6 +944,13 @@ def _expr_ir(e: Expr) raises -> String:
         return (
             String("E:mapget(parent=") + _expr_ir(e.map_get_parent_ref())
             + ",key=" + _expr_ir(e.map_get_key_ref()) + ")"
+        )
+    if e.tag == EXPR_LIST_GET:
+        # Two children of the same type in a non-interchangeable order; the
+        # text names each slot so a crossed pair is a diff.
+        return (
+            String("E:listget(parent=") + _expr_ir(e.list_get_parent_ref())
+            + ",index=" + _expr_ir(e.list_get_index_ref()) + ")"
         )
     if e.tag == EXPR_JSON_EXTRACT:
         # ★ `output_type` IS READ BY NO OTHER LEG AT ANY VALUE ON ANY OP. The
@@ -2645,20 +2664,19 @@ def test_every_math_fn2_member_round_trips_with_asymmetric_operands() raises:
 
 
 def test_every_declared_extract_unit_round_trips() raises:
-    """★ TWENTY-SEVEN UNITS ACROSS TWO DISJOINT RUNS, WITH A ONE-VALUE HOLE.
+    """★ THIRTY UNITS ACROSS TWO DISJOINT RUNS, WITH A ONE-VALUE HOLE.
 
     `EXTRACT_*` is the sparsest space in the format: fields are 0..14,
-    truncations are 16..25, the calendar names 26..27, and **15 alone is
-    declared by NOTHING**. A corpus that swept
+    truncations are 16..25, the calendar names 26..27, the epoch counts
+    28..30, and **15 alone is declared by NOTHING**. A corpus that swept
     `range(EXTRACT_FIELD_WIRE_MEMBERS)` would therefore be testing units
-    0..26 — one of which does not exist and one of which (27) it would miss —
+    0..29 — one of which does not exist and one of which (30) it would miss —
     so the sweep enumerates the CONSTANTS, and the count is pinned against the
     derived `EXTRACT_FIELD_WIRE_MEMBERS` so a new unit cannot arrive untested.
 
-    ⚠ THE FIELD RUN IS 0..14 AND THE HOLE IS ONE VALUE. A new unit arrives
-    with a new line here because the assertion below goes RED, not because
-    anyone remembered — that is the event this count exists to force a reader
-    through.
+    ⚠ THE HOLES ARE SMALL. A new unit arrives with a new line here because
+    the assertion below goes RED, not because anyone remembered — that is the
+    event this count exists to force a reader through.
 
     ⚠ `_infer_expr_field` HAS NO EXTRACT ARM — it falls through to
     `Field("expr", NULL, True)` — so LEG 2 types every one of these the same
@@ -2681,10 +2699,13 @@ def test_every_declared_extract_unit_round_trips() raises:
         units.append(UInt8(u))
     units.append(EXTRACT_DAYNAME)
     units.append(EXTRACT_MONTHNAME)
+    units.append(EXTRACT_EPOCH)
+    units.append(EXTRACT_EPOCH_MS)
+    units.append(EXTRACT_EPOCH_US)
     assert_equal(
         len(units), EXTRACT_FIELD_WIRE_MEMBERS,
         "the corpus does not sweep every DECLARED ExtractField unit. The space"
-        + " is SPARSE — 0..14 and 16..27 — so `range(count)` is the wrong"
+        + " is SPARSE — 0..14 and 16..30 — so `range(count)` is the wrong"
         + " enumeration and this list is the right one; a member added to"
         + " either run must be added here too.",
     )
@@ -3218,6 +3239,49 @@ def test_a_map_get_round_trips_with_asymmetric_children() raises:
     _assert_round_trips(
         String("project(mp[lit(\"city\")], mp[col(s)])"),
         LogicalPlan.project(e^, _scan(String("t"), String("/x.orc"))),
+    )
+
+
+def test_a_list_get_round_trips_with_asymmetric_children() raises:
+    """A list subscript keeps its parent and its index in their own slots.
+
+    `ListGetData.parent` and `.index` are both `Expr`, carried as two separate
+    recursion boxes, so a codec that wrote one into the other's slot emits a
+    structurally valid message. A constant index and a per-row (column) index
+    are both here, over a `LIST<INT64>` column, and the projection's inferred
+    field is the list's element type, so the schema leg also sees the parent."""
+    var sb = SchemaBuilder()
+    sb.add_field(Field("a", ArrowType.INT64, False))
+    sb.add_field(Field.list_of("ls", ArrowType.INT64, True))
+    var scan = LogicalPlan.scan_from_source(
+        SourceVariant(
+            tag=SOURCE_VARIANT_ORC,
+            binding=_binding(String("t"), String("/x.orc")),
+        ),
+        sb.build(),
+    )
+    var const_index = Expr.list_get(
+        Expr.col_ref("ls"), Expr.literal(ScalarValue.from_int64(Int64(-1)))
+    )
+    var row_index = Expr.list_get(Expr.col_ref("ls"), Expr.col_ref("a"))
+    assert_true(
+        _expr_ir(row_index.list_get_parent_ref())
+        != _expr_ir(row_index.list_get_index_ref()),
+        "the per-row ListGet's parent and index compare EQUAL, so a crossed"
+        + " pair would be invisible. Both slots are `Expr`; only an asymmetric"
+        + " corpus can tell them apart.",
+    )
+    var e = ExprArray()
+    e.append(Expr.alias(const_index^, String("lc")))
+    e.append(Expr.alias(row_index^, String("lr")))
+    var plan = LogicalPlan.project(e^, scan^)
+    assert_true(
+        plan.output_schema.field_arrow_type(0) == ArrowType.INT64
+        and plan.output_schema.field_nullable(0),
+        "the projection's inferred field is not the nullable element type",
+    )
+    _assert_round_trips(
+        String("project(ls[lit(-1)], ls[col(a)])"), plan^
     )
 
 
@@ -5789,6 +5853,7 @@ def _wire_slot_registry() -> List[String]:
     r.append(String("WireExpr|24|string_fn|WireStringFn|"))
     r.append(String("WireExpr|25|string_fn_n|WireStringFnN|"))
     r.append(String("WireExpr|26|udf_call|WireUdfCall|"))
+    r.append(String("WireExpr|30|list_get|WireListGet|"))
     r.append(String("WireExtract|1|unit||ExtractField"))
     r.append(String("WireExtract|2|child|WireExpr|"))
     r.append(String("WireField|1|name||"))
@@ -5833,6 +5898,8 @@ def _wire_slot_registry() -> List[String]:
     r.append(String("WireLimitNode|1|n||"))
     r.append(String("WireLimitNode|2|offset||"))
     r.append(String("WireLimitNode|3|child|WirePlan|"))
+    r.append(String("WireListGet|1|parent|WireExpr|"))
+    r.append(String("WireListGet|2|index|WireExpr|"))
     r.append(String("WireMapGet|1|parent|WireExpr|"))
     r.append(String("WireMapGet|2|key|WireExpr|"))
     r.append(String("WireMathFn|1|op||MathFn1"))
@@ -5934,6 +6001,7 @@ def _wire_slot_registry() -> List[String]:
     r.append(String("WireScalar|17|time_unit||ScalarTimeUnit"))
     r.append(String("WireScalar|18|dec256_high_lo||"))
     r.append(String("WireScalar|19|dec256_high_hi||"))
+    r.append(String("WireScalar|21|null_kind||ScalarKind"))
     r.append(String("WireScanBinding|1|kind_id||"))
     r.append(String("WireScanBinding|2|kind_name||"))
     r.append(String("WireScanBinding|3|name||"))
@@ -6109,11 +6177,12 @@ def _slot_exemptions() -> List[String]:
     # is asserted slot by slot in test_plan_wire_database_target.mojo.
     r.append(
         String("WireDatabaseTable|1|CENSUS:")
-        + "`kind` is SQLITE in every plan this build encodes, because"
-        + " SQLite is the only database it writes and the decoder refuses"
-        + " every other kind by name (PLAN_WIRE_DATABASE_KIND_UNSUPPORTED,"
-        + " asserted for kinds 2, 3 and 9 and the unset kind in"
-        + " test_plan_wire_database_target.mojo)."
+        + "`kind` is SQLITE in every plan this corpus encodes. The Postgres"
+        + " kind and its server fields are asserted in"
+        + " test_plan_wire_database_target_postgres.mojo, and the decoder"
+        + " refuses every other kind by name"
+        + " (PLAN_WIRE_DATABASE_KIND_UNSUPPORTED, asserted for kinds 3 and 9"
+        + " and the unset kind in test_plan_wire_database_target.mojo)."
     )
     r.append(
         String("WireDatabaseTable|3|BOTH:")
@@ -6437,7 +6506,7 @@ struct _SlotRegistry(Copyable, Movable):
         var want = msg + String("|") + String(num)
         for i in range(len(self.key)):
             if self.key[i] == want:
-                var dot = self.name[i].find(String("."))
+                var dot = self.name[i].find(String(".")).or_else(-1)
                 if dot >= 0:
                     return String(self.name[i][byte=dot + 1:])
                 return self.name[i]
@@ -7048,7 +7117,7 @@ def _v_bytelen(v: String) raises -> Int:
         var e = String(parts[i])
         if not e.startswith(String("L")):
             return -1
-        var c = e.find(String(":"))
+        var c = e.find(String(":")).or_else(-1)
         if c < 2:
             return -1
         var n = _atoi(String(e[byte=1:c]))
@@ -7358,7 +7427,7 @@ def _assert_every_wire_slot_is_observable(reg: _SlotRegistry, led: _SlotLedger) 
             )
             n += 1
         var reason = String(parts[2])
-        var colon = reason.find(String(":"))
+        var colon = reason.find(String(":")).or_else(-1)
         if colon < 0 or reason.byte_length() - colon < 41:
             problems += (
                 "\n  EXEMPTION WITH NO REASON: " + key + " — a scope word is"
@@ -7435,7 +7504,7 @@ def _assert_every_wire_slot_is_observable(reg: _SlotRegistry, led: _SlotLedger) 
         var got = led.occ_noticed[i]
         if seen <= 0 or got >= seen:
             continue
-        var at = led.occ_key[i].find(String("@"))
+        var at = led.occ_key[i].find(String("@")).or_else(-1)
         var slot = String(led.occ_key[i][byte=0:at]) if at > 0 else led.occ_key[i]
         var where = String(led.occ_key[i][byte=at + 1:]) if at > 0 else String("?")
         partials += (
@@ -7745,7 +7814,10 @@ def _parquet_leaf_b() raises -> LogicalPlan:
     )
 
 
-comptime _WIRE_SLOTS_REACHED_FLOOR: Int = 300
+# 300 -> 303: the three slots of the list subscript, `WireExpr.list_get`,
+# `WireListGet.parent` and `WireListGet.index`, which the corpus's `list_get`
+# row reaches.
+comptime _WIRE_SLOTS_REACHED_FLOOR: Int = 303
 # ⚠ `WireExpr.col_idx` AND `WireColIdx.index` ARE NOT REACHED, AND THE FORMAT
 # DID NOT LOSE THEM — the encoder still writes both and `plan.proto` still
 # declares them. A DECODED plan carrying one is refused by the value gate
@@ -8172,6 +8244,7 @@ def _obs_exprs(v: Int) raises -> ExprArray:
     e.append(Expr.alias(Expr.struct_field(Expr.col_ref("st"), String("k") if v == 0 else String("v")), String("sf")))
     e.append(Expr.alias(Expr.struct_field_idx(Expr.col_ref("st"), v), String("sfi")))
     e.append(Expr.alias(Expr.map_get(Expr.col_ref("mp"), Expr.col_ref("s") if v == 0 else Expr.literal(ScalarValue.from_string(String("k")))), String("mg")))
+    e.append(Expr.alias(Expr.list_get(Expr.col_ref("s") if v == 0 else Expr.col_ref("js"), Expr.col_ref("a") if v == 0 else Expr.literal(ScalarValue.from_int64(Int64(-1)))), String("lg")))
     e.append(Expr.alias(Expr.json_extract_string(Expr.col_ref("js"), String("$.a") + String(v)) if v == 0 else Expr.json_extract_json(Expr.col_ref("js"), String("$.b")), String("jx")))
     return e^
 
@@ -8279,8 +8352,9 @@ def _observability_corpus(reg: _SlotRegistry, mut led: _SlotLedger) raises:
         # values share no field (path, table and mode all differ), which is
         # what makes each of them two-valued over the corpus. `kind` is SQLITE
         # in both, so it is a constant the way a one-kind vocabulary slot is;
-        # the server-only fields (`host`, `port`, `database`, `tls`, `schema`)
-        # are never written, because a SQLite target must leave them unset.
+        # the server-only fields (`host`, `port`, `database`, `tls`, `schema`,
+        # `access`) are never written here, because a SQLite target must leave
+        # them unset; the Postgres target is covered by its own test file.
         _census_env(
             tag + ":write(database)",
             leaf.copy(),
@@ -8700,14 +8774,15 @@ def _append_varint_field_to_the_envelopes_plan(
     return out^
 
 
-# 39 -> 42: `WireDatabaseTable.kind`, `.tls` and `.mode`.
-comptime _ENUM_SLOTS_PIN: Int = 42
+# 39 -> 42: `WireDatabaseTable.kind`, `.tls` and `.mode`. 42 -> 43:
+# `WireScalar.null_kind`.
+comptime _ENUM_SLOTS_PIN: Int = 43
 """How many wire slots carry a DECLARED enum.
 
 The number is a property of the FORMAT, so it moves only when the format does.
 A vocabulary field that crosses as a bare `uint32` is validated by nothing, so
 every vocabulary-valued slot is a declared enum: `WireScalar.kind` /
-`.time_unit`, `WireParam.tag`, `WirePushdownGate.mode`,
+`.time_unit` / `.null_kind`, `WireParam.tag`, `WirePushdownGate.mode`,
 `WireScanBinding.snapshot_policy`, the four `DTypeCode` slots
 (`WireField.dtype_code`, `WireScalar.dtype_code` / `.null_dtype_code`,
 `WireCast.target_dtype_code`), `WireWriteTarget.format` / `.codec`,
@@ -8755,7 +8830,9 @@ moves."""
 # 2796 -> 2888: the corpus holds two database write targets (`:write(database)`),
 # each over the same leaf as `:write`, and each writes the enum slots of the
 # leaf and of the arm (`WireDatabaseTable.kind`, `.tls`, `.mode`).
-comptime _ENUM_MUTATION_SITES_PIN: Int = 2888
+# 2888 -> 2897: the corpus's `list_get` row, whose parent and index children
+# write enum slots of their own in both variants (the census's measured count).
+comptime _ENUM_MUTATION_SITES_PIN: Int = 2897
 """How many perturbation sites `_census` mutated with the ENUM operator.
 
 The reach is per-column, not per-node: `WireField.dtype_code` IS ON EVERY
@@ -9195,6 +9272,7 @@ def main() raises:
         test_the_struct_field_twins_round_trip_as_two_different_nodes
     ]()
     suite.test[test_a_map_get_round_trips_with_asymmetric_children]()
+    suite.test[test_a_list_get_round_trips_with_asymmetric_children]()
     suite.test[
         test_the_json_extract_field_no_render_reads_deviates_and_round_trips
     ]()

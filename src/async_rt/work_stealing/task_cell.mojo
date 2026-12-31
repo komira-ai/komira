@@ -29,6 +29,10 @@
 # (step_io.mojo): its cooperative budget, and the task's waiter token, which a
 # runtime that keeps the task in a slot (task_slots.mojo) writes in the cell.
 #
+# A task spawned with `spawn_with_task_join` (task_join.mojo) keeps in its
+# cell the route to its join: when it completes, its outcome moves there
+# instead of staying in the join slot.
+#
 # The global queue is a list linked through the cells (`_TaskList`): each
 # cell holds the queue reference of the task after it. A task is in at most
 # one queue, so one link field is enough, and a push needs no storage.
@@ -39,6 +43,7 @@ from std.memory import ArcPointer
 
 from async_rt.work_stealing.step_io import StepIo
 from async_rt.work_stealing.task_state import TaskState, TaskStateWord
+from async_rt.work_stealing.waits import _JoinRoute
 
 
 # -----------------------------------------------------------------------------
@@ -142,10 +147,13 @@ trait StealableTask(Movable, Deinitable):
     keeps this rule; a shared value whose shared part is atomic (an
     `ArcPointer` of atomics, a `CancellationToken` clone, the producer side of
     an `mpsc` channel); or an op id of the shared reactor, or the
-    `Registration` that owns one, or a `SharedReactor` handle; or a
-    `BlockingPool` handle, or the `BlockingCall` a job's result comes
-    through. It holds no
-    `UnsafePointer` or `Pointer` borrow, no worker id or reactor address, no
+    `Registration` that owns one, or a `SharedReactor` handle, or a
+    `TaskReactor`; or a `BlockingPool` handle, or the `BlockingCall` a job's
+    result comes through; or a wait on a completion entry and what it waits
+    on: a `TaskJoin`, a `TaskSender` or `TaskReceiver`, a `TaskNotify` or
+    `TaskNotified`, a `TaskMutex`, `TaskLock` or `TaskMutexGuard`. It holds
+    no
+    `Pointer` borrow, no worker id or reactor address, no
     `Reactor`, and no per-thread pool."""
 
     comptime Output: Movable & Deinitable
@@ -181,6 +189,9 @@ struct _TaskCell[T: StealableTask](Movable, Deinitable):
     # The task's waiter token (task_slots.mojo), 0 when no runtime holds it
     # in a slot. Written once, before the task is first queued.
     var waiter: UInt64
+    # The route to the task's `TaskJoin`, if it has one. Written once,
+    # before the task is first queued; used by the thread that completes it.
+    var join_route: Optional[_JoinRoute[TaskOutcome[Self.T.Output]]]
 
     def __init__(out self, var body: Self.T):
         self.state = TaskStateWord()
@@ -189,6 +200,7 @@ struct _TaskCell[T: StealableTask](Movable, Deinitable):
         self.queue_next = Optional[Notified[Self.T]]()
         self.queued_at_ns = UInt64(0)
         self.waiter = UInt64(0)
+        self.join_route = Optional[_JoinRoute[TaskOutcome[Self.T.Output]]]()
 
     def __deinit__(deinit self):
         # A cell is freed only when no list links to it, and a list unlinks
@@ -247,6 +259,15 @@ struct TaskRef[T: StealableTask](Movable, Deinitable):
     def _set_waiter(mut self, token: UInt64):
         """Record the task's waiter token; before its first wake."""
         self._cell[].waiter = token
+
+    def _set_join_route(
+        mut self, var route: _JoinRoute[TaskOutcome[Self.T.Output]]
+    ):
+        """Record the route to the task's `TaskJoin`; before its first
+        wake."""
+        self._cell[].join_route = Optional[
+            _JoinRoute[TaskOutcome[Self.T.Output]]
+        ](route^)
 
     def _take_slot(mut self) -> Optional[TaskOutcome[Self.T.Output]]:
         var slot = Optional[TaskOutcome[Self.T.Output]]()
@@ -354,6 +375,16 @@ struct Notified[T: StealableTask](Movable, Deinitable):
         `_publish_complete`, so a thread that reads COMPLETE finds the slot
         filled."""
         self._cell[].outcome = Optional[TaskOutcome[Self.T.Output]](outcome^)
+
+    def _deliver_join(mut self):
+        """Move the stored outcome to the task's `TaskJoin`, if it has one,
+        and signal the join; for the thread that completes the task."""
+        if not self._cell[].join_route:
+            return
+        var outcome = Optional[TaskOutcome[Self.T.Output]]()
+        swap(outcome, self._cell[].outcome)
+        # The runner stored the outcome before the task came here.
+        self._cell[].join_route.value().deliver(outcome.take())
 
     def _publish_complete(var self):
         """Set COMPLETE on a task whose outcome is stored; joins may then

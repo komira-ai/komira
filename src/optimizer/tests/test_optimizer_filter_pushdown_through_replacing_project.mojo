@@ -78,7 +78,7 @@ def _kept_above_or_pushed_with(p: LogicalPlan, needle: String) raises:
     if p.tag == PLAN_FILTER:
         return
     var r = _pushed_render(p)
-    assert_true(r.find(needle) >= 0, "pushed WITHOUT substitution: " + r)
+    assert_true(r.find(needle).or_else(-1) >= 0, "pushed WITHOUT substitution: " + r)
 
 
 def test_a_predicate_on_a_REPLACED_column_is_never_pushed_raw() raises:

@@ -4,7 +4,7 @@
 # =============================================================================
 #
 # Fixtures (Arrow IPC File format, written by pyarrow 24.0.0 with
-# `fixtures/arrow_ipc/gen_pyarrow_interop_fixtures.py`):
+# `tools/fixture_gen/arrow_ipc/gen_pyarrow_interop_fixtures.py`):
 #
 #   interop_multi_batch.arrow        3 batches of 40, 55, 30 rows; nulls span
 #                                    batch boundaries; id == global row index
@@ -85,7 +85,7 @@ def _load(path: String) raises -> SharedAlignedBuffer[HeapRegion]:
     var n = Int(f.seek(0, 1))
     _ = f.seek(0, 0)
     var raw = f.read_bytes(n)
-    f.close()
+    f^.close()
     var out = SharedAlignedBuffer[HeapRegion].heap_owned(max(n, 1))
     out.copy_from_bytes_list(raw)
     return out^

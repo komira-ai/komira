@@ -1,0 +1,3 @@
+A marker: built_checks.bzl stages this file as `client` in the work directory of the check of a cloud client
+(komira//src/aws_* and komira//src/gcp_*), whose generator writes a layout probe beside its modules.
+output_test.zig reads only whether it is there.

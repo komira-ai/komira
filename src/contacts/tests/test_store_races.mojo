@@ -55,7 +55,6 @@ from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
 from db import Database, DbColVal, DbRow, DbRows, DbValue, Filter, Order, PodNameMinter, Pred
-from db.blocking import db_blocking_execute
 from db_sqlite import SqliteDatabase
 from proto_codec import decode_json
 from contacts_proto.contacts import BookKind, Card
@@ -173,7 +172,7 @@ struct RacingDb(Database, Movable, Deinitable):
         mut self,
         mut reactor: Reactor[RT.Sink],
         table: String,
-        guard: Filter,
+        `guard`: Filter,
         updates: List[DbColVal],
         coalesce: Bool,
         bump_version_col: Optional[String],
@@ -210,7 +209,7 @@ struct RacingDb(Database, Movable, Deinitable):
                 reactor, table, _owner(self.uid), peer^, False, Optional[String](), List[String]()
             )
         return self.inner.conditional_update[RT](
-            reactor, table, guard, updates, coalesce, bump_version_col, now_cols
+            reactor, table, `guard`, updates, coalesce, bump_version_col, now_cols
         )
 
     def delete_where[
@@ -300,8 +299,10 @@ def _uid_card(uid: StaticString) raises -> Card:
 def _store() raises -> Store:
     var db = SqliteDatabase(String(":memory:"))
     var ddl = sqlite_schema()
+    var rt = Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     for i in range(len(ddl)):
-        _ = db_blocking_execute(db, ddl[i], List[DbValue]())
+        _ = db.execute[Rt](reactor, ddl[i], List[DbValue]())
     return Store(RacingDb(db^))
 
 

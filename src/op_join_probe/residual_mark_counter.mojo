@@ -12,12 +12,13 @@
 
 from std.atomic import Atomic
 from std.ffi import _Global
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 
 def _init_residual_mark_fire() -> OwnedPointer[Atomic[Int64]]:
     """`_Global` init_fn: allocate the FIRE counter once per process (init 0)."""
-    var raw = alloc[Atomic[Int64]](1)
+    var raw = unsafe_alloc[Atomic[Int64]](1)
     raw.unsafe_write(Atomic[Int64](Int64(0)))
     return OwnedPointer[Atomic[Int64]](unsafe_from_raw_pointer=raw)
 
@@ -47,14 +48,14 @@ def residual_mark_fire_count() raises -> Int:
 
 def _init_residual_mark_build_span() -> OwnedPointer[Atomic[Int64]]:
     """`_Global` init_fn: allocate the BUILD-wave span max (init 0)."""
-    var raw = alloc[Atomic[Int64]](1)
+    var raw = unsafe_alloc[Atomic[Int64]](1)
     raw.unsafe_write(Atomic[Int64](Int64(0)))
     return OwnedPointer[Atomic[Int64]](unsafe_from_raw_pointer=raw)
 
 
 def _init_residual_mark_stream_span() -> OwnedPointer[Atomic[Int64]]:
     """`_Global` init_fn: allocate the STREAM(probe)-wave span max (init 0)."""
-    var raw = alloc[Atomic[Int64]](1)
+    var raw = unsafe_alloc[Atomic[Int64]](1)
     raw.unsafe_write(Atomic[Int64](Int64(0)))
     return OwnedPointer[Atomic[Int64]](unsafe_from_raw_pointer=raw)
 
@@ -125,14 +126,14 @@ def residual_mark_worker_span() raises -> Int:
 
 def _init_rm_prep_morsels() -> OwnedPointer[Atomic[Int64]]:
     """`_Global` init_fn: allocate the PREPARE morsel-count max (init 0)."""
-    var raw = alloc[Atomic[Int64]](1)
+    var raw = unsafe_alloc[Atomic[Int64]](1)
     raw.unsafe_write(Atomic[Int64](Int64(0)))
     return OwnedPointer[Atomic[Int64]](unsafe_from_raw_pointer=raw)
 
 
 def _init_rm_prep_span() -> OwnedPointer[Atomic[Int64]]:
     """`_Global` init_fn: allocate the PREPARE worker-span max (init 0)."""
-    var raw = alloc[Atomic[Int64]](1)
+    var raw = unsafe_alloc[Atomic[Int64]](1)
     raw.unsafe_write(Atomic[Int64](Int64(0)))
     return OwnedPointer[Atomic[Int64]](unsafe_from_raw_pointer=raw)
 
@@ -199,7 +200,7 @@ comptime GEOM_CAP: Int = 2
 
 def _init_rm_geom() -> OwnedPointer[Atomic[Int64]]:
     """`_Global` init_fn: allocate the `_GEOM_N`-slot geometry array (all 0)."""
-    var raw = alloc[Atomic[Int64]](_GEOM_N)
+    var raw = unsafe_alloc[Atomic[Int64]](_GEOM_N)
     for i in range(_GEOM_N):
         (raw + i).unsafe_write(Atomic[Int64](Int64(0)))
     return OwnedPointer[Atomic[Int64]](unsafe_from_raw_pointer=raw)
@@ -221,7 +222,7 @@ def residual_mark_geometry_record(
     # `+ i` arithmetic stays inside this module and never crosses a boundary;
     # `_init_rm_geom` allocated `_GEOM_N` contiguous elements.
     var gp = _RM_GEOM.get_or_create_ptr()
-    var base = UnsafePointer(to=gp[][])
+    var base = Pointer(to=gp[][])
     var ordinal = Int(base[].fetch_add(Int64(1)))
     var slot = ordinal % _GEOM_SLOTS
     var off = 1 + slot * _GEOM_FIELDS
@@ -234,7 +235,7 @@ def residual_mark_geometry_count() raises -> Int:
     """How many mark-join invocations recorded geometry since the last reset."""
     # SAFETY: FFI carve-out (see `residual_mark_fire_incr`).
     var gp = _RM_GEOM.get_or_create_ptr()
-    var base = UnsafePointer(to=gp[][])
+    var base = Pointer(to=gp[][])
     return Int(base[].load())
 
 
@@ -250,7 +251,7 @@ def residual_mark_geometry_field(slot: Int, field: Int) raises -> Int:
     # SAFETY: FFI carve-out (see `residual_mark_fire_incr`); the index is
     # range-checked above against the `_GEOM_N` elements `_init_rm_geom` made.
     var gp = _RM_GEOM.get_or_create_ptr()
-    var base = UnsafePointer(to=gp[][])
+    var base = Pointer(to=gp[][])
     return Int((base + 1 + slot * _GEOM_FIELDS + field)[].load())
 
 
@@ -268,6 +269,6 @@ def reset_residual_mark_counters() raises:
     var gp = _RM_PREP_SPAN.get_or_create_ptr()
     gp[][].store(Scalar[DType.int64](0))
     var gg = _RM_GEOM.get_or_create_ptr()
-    var gbase = UnsafePointer(to=gg[][])
+    var gbase = Pointer(to=gg[][])
     for i in range(_GEOM_N):
         (gbase + i)[].store(Scalar[DType.int64](0))

@@ -98,11 +98,13 @@ from plan_expr.expr import (
     EXPR_IN_LIST,
     EXPR_JSON_EXTRACT,
     EXPR_LITERAL,
+    EXPR_LIST_GET,
     EXPR_MAP_GET,
     EXPR_MATH_FN,
     EXPR_MATH_FN2,
     EXPR_REGEXP,
     EXPR_ROUND_DIGITS,
+    EXPR_ROW_SAMPLE,
     EXPR_SORT_KEY,
     EXPR_STRING_OP,
     EXPR_STRUCT_FIELD,
@@ -115,6 +117,7 @@ from plan_expr.expr import (
     EXPR_UNARY_OP,
     EXPR_WHEN,
     EXPR_WINDOW_FN,
+    EXPR_ZONE_CONVERT,
 )
 from physical_plan.physical_plan import SegmentDescPod
 
@@ -256,6 +259,19 @@ def expr_carries_correlated_subquery(expr: Expr) raises -> Bool:
         if not expr._date_add:
             return False
         return expr_carries_correlated_subquery(expr.date_add_child_ref())
+    if tag == EXPR_ROW_SAMPLE:
+        # One child for KEY / IN_RANGE, two for MIX; a subquery may hide in
+        # either, so the LOOP is the arm.
+        if not expr._row_sample:
+            return False
+        for i in range(expr.row_sample_num_children()):
+            if expr_carries_correlated_subquery(expr.row_sample_child_ref(i)):
+                return True
+        return False
+    if tag == EXPR_ZONE_CONVERT:
+        if not expr._zone_convert:
+            return False
+        return expr_carries_correlated_subquery(expr.zone_convert_child_ref())
     if tag == EXPR_MATH_FN:
         if not expr._math_fn:
             return False
@@ -321,6 +337,13 @@ def expr_carries_correlated_subquery(expr: Expr) raises -> Bool:
         if expr_carries_correlated_subquery(expr.map_get_parent_ref()):
             return True
         return expr_carries_correlated_subquery(expr.map_get_key_ref())
+    if tag == EXPR_LIST_GET:
+        # BOTH sides: the index is itself an `Expr`.
+        if not expr._list_get:
+            return False
+        if expr_carries_correlated_subquery(expr.list_get_parent_ref()):
+            return True
+        return expr_carries_correlated_subquery(expr.list_get_index_ref())
 
     # ---- N CHILDREN --------------------------------------------------------
     if tag == EXPR_WHEN:

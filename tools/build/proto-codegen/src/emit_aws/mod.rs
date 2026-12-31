@@ -118,7 +118,7 @@ pub const SUPPORTED_JSON_VERSIONS: &[&str] = &["1.0", "1.1"];
 
 /// The generator version written into every generated header. Bump it when
 /// the emitted text changes for the same model, operation list and options.
-pub const AWS_GENERATOR_VERSION: &str = "15";
+pub const AWS_GENERATOR_VERSION: &str = "16";
 
 /// The hand-written AWS core every generated module imports from: codecs,
 /// SigV4, credential providers, endpoints, retry and the signed-request
@@ -2156,7 +2156,7 @@ impl<'a> AwsEmitter<'a> {
         self.blank();
         self.line("    The connector factory is a `def () raises thin -> C` function");
         self.line("    pointer (a code pointer, no heap); the credential source is moved");
-        self.line("    in. No field is an `UnsafePointer`.");
+        self.line("    in. No field is a `Pointer`.");
         self.blank();
         self.line("    `http_config` is the caller's and has no default: the HTTP client is");
         self.line("    built inside `send_sigv4_signed_request`, so this argument is the only");

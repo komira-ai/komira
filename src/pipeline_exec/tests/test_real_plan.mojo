@@ -16,6 +16,10 @@
 #     satisfy the plan; limit 0 returns no row and the full output schema.
 #   * A plan whose filter rejects every row, over a resident batch and over a
 #     Parquet file, returns no rows and the schema the projection gives.
+#   * A projection over a resident batch of no rows with a LARGE_STRING column
+#     returns no rows, the column still LARGE_STRING and readable (the schema
+#     of a segment no row reaches is derived by projecting an empty batch of
+#     its input, whose LARGE_STRING column then needs its Int64 offsets).
 #   * A segment that reads the output of another (SOURCE_SINK_OUTPUT) sees what
 #     the producer collected, a third segment sees the second's, and a published
 #     output nobody reads is returned.
@@ -33,7 +37,12 @@ from std.testing import (
     assert_true,
 )
 
-from arrow.schema import RecordBatch
+from arrow.arrow_types import ArrowType
+from arrow.column import Column
+from arrow.large_string_array import LargeStringArray
+from arrow.primitive_array import PrimitiveArray
+from arrow.record_batch import RecordBatchBuilder
+from arrow.schema import Field, RecordBatch, SchemaBuilder
 from async_api.token import CancellationToken
 from containers.slab import Slab
 from parquet.runtime_footer_cache import ParquetMetadataCache
@@ -118,7 +127,7 @@ def _write(name: String, rows: Int, rows_per_group: Int) raises -> String:
     )
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     return path^
 
 
@@ -272,6 +281,39 @@ def test_a_filter_that_rejects_every_row_leaves_the_projected_schema() raises:
     assert_equal(len(names), 2)
     assert_equal(names[0], "s")
     assert_equal(names[1], "a")
+
+
+def test_a_projection_over_no_rows_of_a_large_string_column_keeps_it() raises:
+    var sb = SchemaBuilder()
+    sb.add_field(Field("id", ArrowType.INT64, False))
+    sb.add_field(Field("s", ArrowType.LARGE_STRING, True))
+    var rb = RecordBatchBuilder()
+    rb.add_column(
+        Column.from_primitive[DType.int64](
+            PrimitiveArray[DType.int64].allocate(0)
+        )
+    )
+    rb.add_column(Column.from_large_string(LargeStringArray.from_strings(List[String]())))
+    var cache = ParquetMetadataCache()
+    var pool = ExprPool()
+    var nf = 0
+    var builder = RealBuilder[origin_of(cache), origin_of(pool), origin_of(nf)](
+        cache, pool
+    )
+    var handle = builder.add_resident(rb.build(sb.build()))
+    var descs = _one(
+        batch_segment(0, handle, chain(project_columns(_names("s", "id"))))
+    )
+    var dispatch = InlineDispatch()
+    var out = run_plan(descs, builder, dispatch, 1, CancellationToken.new())
+    var batch = out.take(0)
+    assert_equal(batch.num_rows(), 0)
+    var names = column_names(batch)
+    assert_equal(len(names), 2)
+    assert_equal(names[0], "s")
+    assert_equal(names[1], "id")
+    assert_equal(batch.schema.field_arrow_type(0), ArrowType.LARGE_STRING)
+    assert_equal(len(batch.column_at(0).as_large_string()), 0)
 
 
 def test_a_scan_whose_filter_rejects_every_row_returns_the_schema() raises:

@@ -979,6 +979,7 @@ FRAME_MODULES = (
     "_resample.py",
     "_series.py",
     "_series_dates.py",
+    "_series_map.py",
     "_text_numbers.py",
     "_unpivot.py",
     "_verbs.py",
@@ -1008,11 +1009,14 @@ ALLOWED_IMPORTS = {
     ".:_replace",  # komira/_replace.py: DataFrame.replace and Series.replace
     ".:_resample",  # komira/_resample.py: DataFrame.resample builds the bucket and a GroupBy
     ".:_series_dates",  # komira/_series.py: date and timestamp arithmetic
+    ".:_series_map",  # komira/_series.py and _frame.py: Series.map, and a komira.udf refused as a function of the frame
     ".:_text",  # komira/_text.py: the whitespace and escapes of the strip and split verbs
     ".:_text_numbers",  # komira/_cast.py: a cast from a string to a number reads text as pandas does
     ".:_verbs",
     ".:_windows",
     ".:_write",
+    "._capture:Udf",  # komira/_series_map.py: Series.map takes a komira.udf
+    "._capture:udf",  # komira/_series_map.py: a plain function is declared as one
     "._db:_NO_DEFAULT",  # komira/_orc.py: pandas' default of dtype_backend
     "._errors:UnsupportedOperation",
     "._frame:DataFrame",
@@ -1063,6 +1067,7 @@ ALLOWED_IMPORTS = {
     "datetime",  # komira/_dates.py: literal dates, datetimes and timedeltas
     "hashlib",
     "html",  # komira/_display.py: escapes HTML and formats a result's rows
+    "inspect",  # komira/_series_map.py: whether a function takes one argument
     "math",  # komira/_replace.py: NaN tests
     "os",
     "pyarrow",  # komira/_display.py: escapes HTML and formats a result's rows

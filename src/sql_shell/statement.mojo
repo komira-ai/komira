@@ -36,14 +36,14 @@
 # the engine's refusal of the URL.
 #
 # A plan the codec cannot carry is refused at step `bind` with the codec's own
-# `PLAN_WIRE_UNSUPPORTED_*` message: a FROM-less SELECT, whose binder relation
-# is an in-memory row, is one.
+# `PLAN_WIRE_UNSUPPORTED_*` message: a scan of a table registered from memory,
+# whose rows are live data, is one.
 
 from arrow.write_target import WCOMP_SNAPPY, WFMT_CSV, WFMT_PARQUET, WriteTarget
 from csv.csv_write_dialect import CsvWriteDialect
+from file_binding.parquet_footer_reader import ParquetFooterReader
 from plan_wire import plan_to_bytes, plan_to_bytes_with_write_target
 from sql.sql_ast import STMT_COPY, STMT_QUERY
-from sql.sql_bind_parquet import SqlParquetFooters
 from sql.sql_binder import bind_statement
 from sql.sql_catalog import SqlCatalog
 from sql.sql_frontend import STATEMENT_NOT_A_QUERY
@@ -113,7 +113,7 @@ def _default_csv_dialect(d: CsvWriteDialect) -> Bool:
 
 
 def plan_statement[
-    P: SqlParquetFooters
+    P: ParquetFooterReader
 ](
     sql: String, catalog: SqlCatalog, footers: P, table_file: String = String("")
 ) raises ShellRefusal -> ShellPlan:

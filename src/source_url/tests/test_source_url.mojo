@@ -129,20 +129,20 @@ def test_refused() raises:
 
 def test_a_refusal_does_not_echo_the_url() raises:
     var e = _refusal("https://example.com/secret-path/a?sig=CANARY-TOKEN")
-    assert_false(e.find("CANARY") >= 0, e)
-    assert_false(e.find("secret-path") >= 0, e)
+    assert_false(e.find("CANARY").or_else(-1) >= 0, e)
+    assert_false(e.find("secret-path").or_else(-1) >= 0, e)
     e = _refusal("https://user:CANARY-PASSWORD@example.com/a")
-    assert_false(e.find("CANARY") >= 0, e)
-    assert_false(e.find("user") >= 0, e)
+    assert_false(e.find("CANARY").or_else(-1) >= 0, e)
+    assert_false(e.find("user").or_else(-1) >= 0, e)
     e = _refusal("ftp://files.example/secret-path?sig=CANARY-TOKEN")
-    assert_false(e.find("CANARY") >= 0, e)
-    assert_false(e.find("secret-path") >= 0, e)
+    assert_false(e.find("CANARY").or_else(-1) >= 0, e)
+    assert_false(e.find("secret-path").or_else(-1) >= 0, e)
     e = _refusal("https://login1:CANARY-PASSWORD@myacct.blob.core.windows.net/a")
-    assert_false(e.find("CANARY") >= 0, e)
-    assert_false(e.find("login1") >= 0, e)
+    assert_false(e.find("CANARY").or_else(-1) >= 0, e)
+    assert_false(e.find("login1").or_else(-1) >= 0, e)
     e = _refusal("http://127.0.0.1:9000/secret-path?sig=CANARY-TOKEN")
-    assert_false(e.find("CANARY") >= 0, e)
-    assert_false(e.find("127.0.0.1") >= 0, e)
+    assert_false(e.find("CANARY").or_else(-1) >= 0, e)
+    assert_false(e.find("127.0.0.1").or_else(-1) >= 0, e)
 
 
 def test_a_path_before_a_separator_is_a_bare_path() raises:
@@ -163,7 +163,7 @@ def _assert_no_path_echo(url: String, path_part: String) raises:
         _ = source_scheme_for_url(url)
     except e:
         var msg = String(e)
-        assert_false(msg.find(path_part) >= 0, msg)
+        assert_false(msg.find(path_part).or_else(-1) >= 0, msg)
 
 
 def test_a_refusal_never_echoes_a_path() raises:

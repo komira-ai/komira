@@ -39,6 +39,10 @@
 #   * test_null_count_is_unknown_when_a_row_group_records_none: a column whose
 #     statistics carry no null_count gives None, not 0.
 #   * test_a_glob_path_is_refused_by_name.
+#   * test_footer_schema_refuses_a_replaced_file: `footer_schema` of a file
+#     replaced after its footer was read is refused naming the file and saying
+#     it was replaced, until the path is invalidated; then the new file's schema
+#     is read.
 # =============================================================================
 
 from std.os import remove
@@ -90,7 +94,7 @@ def _put(file_name: String, data: List[UInt8]) raises -> String:
     var path = test_tmpdir() + "/" + file_name
     var fh = open(path, "w")
     fh.write_bytes(Span(data))
-    fh.close()
+    fh^.close()
     return path^
 
 
@@ -283,6 +287,20 @@ def test_a_glob_path_is_refused_by_name() raises:
         _ = footers.footer_schema("data/part-[0-9].parquet")
     with assert_raises(contains="part-?.parquet"):
         _ = footers.footer_schema("data/part-?.parquet")
+
+
+def test_footer_schema_refuses_a_replaced_file() raises:
+    var path = _write_table("ff_schema_replaced.parquet", 100, 100)
+    var footers = ParquetFooters()
+    assert_equal(footers.footer_schema(path).num_columns(), 3)
+    _ = _write_table("ff_schema_replaced.parquet", 5000, 1000)
+    with assert_raises(contains="ff_schema_replaced.parquet"):
+        _ = footers.footer_schema(path)
+    with assert_raises(contains="replaced after its footer was read"):
+        _ = footers.footer_schema(path)
+    footers.cache().invalidate(path)
+    assert_equal(footers.footer_schema(path).num_columns(), 3)
+    assert_equal(footers.cache().summary(path).row_count, 5000)
 
 
 def main() raises:

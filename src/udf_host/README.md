@@ -131,7 +131,9 @@ after.
 kind, aggregates and grouped calls, bisecting a raise that names no row to its
 first failing row, a host cancel flag for a running call, a bound on a
 runtime's start-up and shutdown, memory accounting, the SQL call of a Python
-function, and a public decorator, `Series.apply` and `map_elements`.
+function, and the skins' other UDF verbs (`DataFrame.apply`; the pandas
+skin's `Series.map` and `Series.apply` and the polars skin's `map_elements`
+and `map_batches` are built).
 
 ## Tests
 

@@ -59,7 +59,7 @@ struct _Rig(Movable):
         _ = self.s.login(self.id, String("bob@example.com"), String("pw"))
         var verb = String("EXAMINE") if examine else String("SELECT")
         var r = self.s.send(self.id, String("s1 ") + verb + " INBOX\r\n")
-        assert_true(r.find("s1 OK") >= 0, r)
+        assert_true(r.find("s1 OK").or_else(-1) >= 0, r)
 
     def ask(mut self, line: String) -> String:
         return self.s.send(self.id, line)
@@ -517,7 +517,7 @@ def test_a_section_that_names_no_part_does_not_set_seen() raises:
     )
     assert_equal(_flags(r), unseen)
     # Next to a section that exists the message is marked, once.
-    assert_true(r.item(String("(BODY[4] BODY[1])")).find("\\Seen") > 0)
+    assert_true(r.item(String("(BODY[4] BODY[1])")).find("\\Seen").or_else(-1) > 0)
     assert_equal(
         _flags(r),
         String("* 1 FETCH (FLAGS (\\Seen))\r\ng1 OK FETCH completed\r\n"),

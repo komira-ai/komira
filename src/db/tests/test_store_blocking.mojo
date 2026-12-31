@@ -1,14 +1,16 @@
 # =============================================================================
 # db/tests/test_store_blocking.mojo
-# The single-shot blocking helpers (blocking.mojo) and the typed Store surface
-# with its column-index mapping (db_storable.mojo).
+# The typed Store surface with its column-index mapping (db_storable.mojo),
+# run with the runtime the test passes in: the reactor of a BlockingRuntime the
+# test built on its own thread, and the reactor a task of a WorkStealingRuntime
+# passes from the worker that runs it.
 # =============================================================================
 # `_LogDb[D]` is a recording `SqlDatabase`: each raw verb it is handed is logged
 # as `<verb> <sql> [<params>]` (the same param encoding as test_sql_ops.mojo:
 # `<logical type>=<text>`, `~` for a NULL) and answered from a script. Its nine
-# neutral ops raise: neither blocking.mojo nor the Store reaches them, so a call
-# into one is a defect this file would report. `D` picks the placeholder
-# dialect (pg `$N`, sqlite `?N`).
+# neutral ops raise: the Store never reaches them, so a call into one is a
+# defect this file would report. `D` picks the placeholder dialect (pg `$N`,
+# sqlite `?N`).
 #
 # `_Thing` is a hand-written `DbStorable` (what protoc-gen-mojo generates):
 # table `things`, primary key `id`, columns `id TEXT`, `n INT8`, `note TEXT
@@ -19,21 +21,25 @@
 
 from std.testing import assert_equal, assert_true, assert_false
 
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.reactor.reactor import Reactor
-from async_rt.runtime.blocking_runtime import BlockingRuntime
-from async_rt.runtime.runtime_trait import Runtime
+from containers.slab import Slab
 
-from db.blocking import (
-    db_blocking_execute,
-    db_blocking_query,
-    db_blocking_query_opt,
-    db_blocking_query_one,
-    db_blocking_begin,
-    db_blocking_commit,
-    db_blocking_rollback,
-    db_blocking_claim_pending,
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.nested_runtime import thread_drives_runtime
+from async_rt.runtime.runtime_trait import Runtime
+from async_rt.work_stealing.runtime import (
+    WorkStealingConfig,
+    WorkStealingJoinHandle,
+    WorkStealingRuntime,
 )
+from async_rt.work_stealing.step_io import StepIo
+from async_rt.work_stealing.task_cell import (
+    OUTCOME_DONE,
+    StealableTask,
+    TaskStep,
+)
+
 from db.database import SqlDatabase
 from db.db_row import DbRow, DbRows
 from db.db_storable import (
@@ -166,7 +172,7 @@ struct _LogDb[D: Int](SqlDatabase):
         )
         return DbRows(self.rows.copy(), self.cols.copy())
 
-    # ---- the nine neutral ops: not reached by blocking.mojo or Store ----
+    # ---- the nine neutral ops: not reached by Store ----
     def get_by_key[RT: Runtime](
         mut self,
         mut reactor: Reactor[RT.Sink],
@@ -225,7 +231,7 @@ struct _LogDb[D: Int](SqlDatabase):
         mut self,
         mut reactor: Reactor[RT.Sink],
         table: String,
-        guard: Filter,
+        `guard`: Filter,
         updates: List[DbColVal],
         coalesce: Bool,
         bump_version_col: Optional[String],
@@ -405,92 +411,14 @@ def _ints(l: List[Int]) -> String:
 
 
 # =============================================================================
-# 1 — blocking.mojo: each helper reaches its own verb with the caller's args
-# =============================================================================
-def test_blocking_raw_verbs_pass_sql_params_and_results() raises:
-    """Each `db_blocking_*` raw verb hands the caller's SQL and params to the
-    matching `[RT]` method and returns its answer unchanged. Catches a helper
-    wired to the wrong verb (query_opt answering through query_one), dropping
-    the params, or replacing the result."""
-    var db = PgDb()
-    db.exec_ret = 7
-    db.rows.append(_row("a", 1, "", True, _s3("id", "n", "note")))
-    db.rows.append(_row("b", 2, "x", False, _s3("id", "n", "note")))
-    db.cols = _s3("id", "n", "note")
-    db.one = _row("c", 3, "y", False, _s3("id", "n", "note"))
-
-    assert_equal(db_blocking_execute(db, "UPDATE t SET a = $1", _params("v", 4)), UInt64(7))
-    var rows = db_blocking_query(db, "SELECT * FROM t WHERE a = $1", _params("q", 5))
-    assert_equal(rows.__len__(), 2, "query returns the backend's rows")
-    assert_equal(rows.row(1).get_text(0), String("b"))
-    db.opt_hit = True
-    var hit = db_blocking_query_opt(db, "SELECT 1", List[DbValue]())
-    assert_true(hit.__bool__(), "query_opt passes a found row through")
-    assert_equal(hit.value().get_text(0), String("c"))
-    db.opt_hit = False
-    var miss = db_blocking_query_opt(db, "SELECT 2", List[DbValue]())
-    assert_false(miss.__bool__(), "query_opt passes no row through as None")
-    var one = db_blocking_query_one(db, "SELECT 3", _params("o", -9))
-    assert_equal(one.get_int8(1), Int64(3))
-
-    var want = List[String]()
-    want.append("execute UPDATE t SET a = $1 [1=v,3=4]")
-    want.append("query SELECT * FROM t WHERE a = $1 [1=q,3=5]")
-    want.append("query_opt SELECT 1 []")
-    want.append("query_opt SELECT 2 []")
-    want.append("query_one SELECT 3 [1=o,3=-9]")
-    _expect_log(db.log, want)
-    print("  [1] blocking raw verbs pass SQL, params and results OK")
-
-
-def test_blocking_tx_verbs_reach_their_own_verb() raises:
-    """begin / commit / rollback each reach their own tx verb (a helper wired
-    to the wrong one would commit what the caller rolled back)."""
-    var db = SqliteDb()
-    db_blocking_begin(db)
-    db_blocking_rollback(db)
-    db_blocking_begin(db)
-    db_blocking_commit(db)
-    var want = List[String]()
-    want.append("BEGIN")
-    want.append("ROLLBACK")
-    want.append("BEGIN")
-    want.append("COMMIT")
-    _expect_log(db.log, want)
-    print("  [2] blocking tx verbs reach begin/rollback/commit in order OK")
-
-
-def test_blocking_claim_pending_forwards_every_argument() raises:
-    """`db_blocking_claim_pending` forwards table, n, both phases, the extra
-    SET, the params and the phase column; the phase column defaults to
-    `phase`. Catches a dropped `phase_col` (a claim on the wrong column) and a
-    swapped pending/assigned pair."""
-    var db = PgDb()
-    db.rows.append(_row("a", 1, "", True, _s3("id", "n", "note")))
-    db.cols = _s3("id", "n", "note")
-    var got = db_blocking_claim_pending(
-        db, "jobs", 3, "PENDING", "ASSIGNED", "worker = $1", _params("w", 8)
-    )
-    assert_equal(got.__len__(), 1, "the claimed rows come back")
-    _ = db_blocking_claim_pending(
-        db, "tasks", 1, "NEW", "TAKEN", "", List[DbValue](), String("status")
-    )
-    var want = List[String]()
-    want.append("claim jobs n=3 phase:PENDING->ASSIGNED set worker = $1 [1=w,3=8]")
-    want.append("claim tasks n=1 status:NEW->TAKEN set  []")
-    _expect_log(db.log, want)
-    print("  [3] blocking claim_pending forwards every argument OK")
-
-
-# =============================================================================
-# 2 — db_storable.mojo: the column-index mapping
+# 1 — db_storable.mojo: the column-index mapping
 # =============================================================================
 def test_identity_col_index() raises:
     """`identity_col_index(n)` is exactly `[0, 1, ..., n-1]` (empty for 0)."""
     assert_equal(_ints(identity_col_index(0)), String(""))
     assert_equal(_ints(identity_col_index(1)), String("0"))
     assert_equal(_ints(identity_col_index(4)), String("0,1,2,3"))
-    print("  [4] identity_col_index OK")
+    print("  [1] identity_col_index OK")
 
 
 def test_col_index_for_matches_by_name_with_identity_fallback() raises:
@@ -505,11 +433,11 @@ def test_col_index_for_matches_by_name_with_identity_fallback() raises:
     # One name present (at position 2), the rest positional.
     var mixed = _row("i", 5, "z", False, _s3("c0", "c1", "id"))
     assert_equal(_ints(col_index_for[_Thing](mixed)), String("2,1,2"))
-    print("  [5] col_index_for: by name, identity fallback OK")
+    print("  [2] col_index_for: by name, identity fallback OK")
 
 
 # =============================================================================
-# 3 — Store[DB]: the SQL it renders and the rows it decodes
+# 2 — Store[DB]: the SQL it renders and the rows it decodes
 # =============================================================================
 def test_store_sql_per_dialect() raises:
     """`insert_sql_for` renders `T.insert_sql` with the store's dialect and
@@ -530,7 +458,7 @@ def test_store_sql_per_dialect() raises:
         Store[SqliteDb].delete_sql_for[_Thing](),
         String("DELETE FROM things WHERE id = ?1"),
     )
-    print("  [6] Store insert/delete SQL per dialect OK")
+    print("  [3] Store insert/delete SQL per dialect OK")
 
 
 def test_store_insert_delete_and_tx_go_through_the_backend() raises:
@@ -563,7 +491,7 @@ def test_store_insert_delete_and_tx_go_through_the_backend() raises:
     want.append("execute DELETE FROM things WHERE id = ?1 [1=t1]")
     want.append("COMMIT")
     _expect_log(db.log, want)
-    print("  [7] Store insert/delete/tx through the backend OK")
+    print("  [4] Store insert/delete/tx through the backend OK")
 
 
 def test_store_query_decodes_rows_by_name() raises:
@@ -593,7 +521,7 @@ def test_store_query_decodes_rows_by_name() raises:
     want.append("query SELECT n, note, id FROM things [1=p,3=1]")
     want.append("query SELECT none []")
     _expect_log(store.db().log, want)
-    print("  [8] Store.query decodes permuted rows by name OK")
+    print("  [5] Store.query decodes permuted rows by name OK")
 
 
 def test_store_query_opt_and_one() raises:
@@ -620,7 +548,7 @@ def test_store_query_opt_and_one() raises:
     want.append("query_opt SELECT b []")
     want.append("query_one SELECT c [1=k,3=2]")
     _expect_log(store.db().log, want)
-    print("  [9] Store.query_opt / query_one OK")
+    print("  [6] Store.query_opt / query_one OK")
 
 
 def test_store_decode_row_and_rows() raises:
@@ -645,14 +573,116 @@ def test_store_decode_row_and_rows() raises:
     assert_equal(all[1].n, Int64(2))
     assert_equal(all[0].note.value(), String("one"))
     assert_equal(len(store.db().log), 0, "decoding touches no backend")
-    print("  [10] Store.decode_row / decode_rows OK")
+    print("  [7] Store.decode_row / decode_rows OK")
+
+
+# =============================================================================
+# 3 — the db surface on a task of WorkStealingRuntime
+# =============================================================================
+def _ws_round(id: String) raises -> List[String]:
+    """What one task of `_DbTask` does on its worker: whether the worker is
+    marked as a thread that drives a runtime, then a transaction that inserts
+    one row and reads it back through `Store`, with the reactor the task
+    passes, and the backend's log.
+
+    A work-stealing task holds no per-core `Reactor` (`StealableTask`), and
+    the `Database` methods take a `Reactor[RT.Sink]`; the task builds one on
+    the mock backend, which the recording backend never touches, and passes
+    it in as any caller passes its own."""
+    var out = List[String]()
+    out.append(String("marked=") + String(thread_drives_runtime()))
+    var reactor = Reactor[NoopSink](
+        NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK
+    )
+    var store = Store[SqliteDb](SqliteDb())
+    store.db().exec_ret = 1
+    store.db().one = _row(id, 1, "", True, _s3("id", "n", "note"))
+    store.begin[WsRt](reactor)
+    var row = _Thing(id.copy(), 1, Optional[String]())
+    var inserted = store.insert[WsRt, _Thing](reactor, row)
+    out.append(String("inserted=") + String(inserted))
+    var back = store.query_one[WsRt, _Thing](
+        reactor, "SELECT id, n, note FROM things", _params(id, 1)
+    )
+    out.append(String("read=") + back.id + "," + String(back.n))
+    store.commit[WsRt](reactor)
+    var db = store^.into_db()
+    for i in range(len(db.log)):
+        out.append(db.log[i])
+    return out^
+
+
+struct _DbTask(StealableTask):
+    """A task that runs `_ws_round` in its one step and finishes with what it
+    returned, or with the error it raised."""
+
+    comptime Output = List[String]
+
+    var id: String
+
+    def __init__(out self, var id: String):
+        self.id = id^
+
+    def step(mut self, mut io: StepIo) -> TaskStep[List[String]]:
+        _ = io
+        try:
+            return TaskStep[List[String]].done(_ws_round(self.id))
+        except e:
+            return TaskStep[List[String]].error(String(e))
+
+
+comptime WsRt = WorkStealingRuntime[_DbTask]
+
+
+def test_db_calls_on_a_work_stealing_task_finish_without_nested_runtime_error() raises:
+    """Eight tasks on a `WorkStealingRuntime` of two workers each run a
+    transaction through `Store` on the worker that runs them, with the
+    reactor the task passes in. Every worker thread is marked as one that
+    drives a runtime, so a db call that started a runtime of its own there
+    would end the task with `NestedRuntimeError`. Each task finishes with its
+    full log; with eight tasks on two threads, a worker runs a db call after
+    another has run on it."""
+    var rt = WorkStealingRuntime[_DbTask](
+        WorkStealingConfig(
+            blocking_queue=1,
+            blocking_threads=1,
+            max_registrations=4,
+            max_tasks=8,
+            worker_threads=Optional[Int](2),
+        )
+    )
+    var handles = Slab[WorkStealingJoinHandle[_DbTask]]()
+    for i in range(8):
+        handles.append(rt.spawn(_DbTask(String("w") + String(i))))
+    for i in range(8):
+        # `pop` hands the handles back last spawned first: task 7 - i.
+        var last = handles.pop()
+        var handle = last.take()
+        var outcome = handle^.join()
+        assert_equal(outcome.kind(), OUTCOME_DONE, outcome.message())
+        var got = outcome.take_value()
+        var id = String("w") + String(7 - i)
+        var want = List[String]()
+        want.append("marked=True")
+        want.append("inserted=1")
+        want.append("read=" + id + ",1")
+        want.append("BEGIN")
+        want.append(
+            "execute INSERT INTO things (id, n, note) VALUES (?1, ?2, ?3) [1="
+            + id + ",3=1,1~]"
+        )
+        want.append(
+            "query_one SELECT id, n, note FROM things [1=" + id + ",3=1]"
+        )
+        want.append("COMMIT")
+        _expect_log(got, want)
+    assert_false(thread_drives_runtime(), "the joining thread is not a worker")
+    _ = rt^
+    print("  [8] db calls on work-stealing tasks finish OK")
 
 
 def main() raises:
-    print("== db blocking helpers + Store ==")
-    test_blocking_raw_verbs_pass_sql_params_and_results()
-    test_blocking_tx_verbs_reach_their_own_verb()
-    test_blocking_claim_pending_forwards_every_argument()
+    print("== db Store, with the runtime the test passes in ==")
     test_identity_col_index()
     test_col_index_for_matches_by_name_with_identity_fallback()
     test_store_sql_per_dialect()
@@ -660,4 +690,5 @@ def main() raises:
     test_store_query_decodes_rows_by_name()
     test_store_query_opt_and_one()
     test_store_decode_row_and_rows()
+    test_db_calls_on_a_work_stealing_task_finish_without_nested_runtime_error()
     print("PASS test_store_blocking")

@@ -177,7 +177,7 @@ What a user meets today:
   (`STORAGE_URL_REFUSED`); `komira.AMBIENT`, the default (`CREDENTIALS_NOT_FOUND`); `anonymous` and
   `AwsProfile` on S3, and a CSV or JSON object in `komira.files` (`BIND_SOURCE_UNSUPPORTED`); a
   scope (`BIND_SCOPE_NOT_A_TABLE`).
-- **Refused by name, with `STORAGE_URL_REFUSED`** (`sql_url_path.mojo`): a URL in the SQL text
+- **Refused by name, with `STORAGE_URL_REFUSED`** (`file_binding/url_path.mojo`): a URL in the SQL text
   (`FROM 's3://...'`, `read_parquet('s3://...')`, `read_csv('s3://...')`), and a URL given to
   `register_parquet`, `register_csv`, `register_json`, `komira.read_parquet`, `read_csv`,
   `read_json` or `komira.pl.scan_*`. `_local_path`
@@ -273,7 +273,7 @@ The slices build on:
 
 - **Mojo, in memory:** `FakeGcsStorageBackend` (`objectstore_gcs/fake_backend.mojo`) already stands
   in for the backend. It carries the `so` and `sdk_exec` tests, as `test_run_sql_gcs_azure.mojo`
-  already does for the engine.
+  (in `sql_shell`) already does for the engine.
 - **Mojo, on the wire:** the scripted-connector tests of `test_gcs_grpc_backend.mojo` hold every call's
   bytes.
 - **A loopback gRPC stand-in built by Buck2.** `test_gcs_grpc_trust.mojo` already runs a Mojo

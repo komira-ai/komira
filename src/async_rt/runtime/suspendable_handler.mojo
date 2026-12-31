@@ -14,9 +14,10 @@
 # request meanwhile cannot be expressed as a coroutine. It must be an explicit
 # enum of steps + a struct that OWNS the live working set across the suspension
 # + a `step(mut self, mut reactor) -> HandlerStepResult` method that resumes at
-# the saved step. The primitives this builds on already exist
-# (`StepResult` shape, `Reactor.submit` / `poll_completions`); this file adds
-# the handler-specific ABI shape on top.
+# the saved step; `reactor` is a `ReactorHandle` (reactor/reactor_handle.mojo).
+# The primitives this builds on already exist (`StepResult` shape,
+# `Reactor.submit` / `poll_completions`); this file adds the handler-specific
+# ABI shape on top.
 #
 # ── THE ABI ──────────────────────────────────────────────────────────────────
 #   1. HANDLER_STEP_* — the per-handler step enum (UInt8 sentinels; Mojo has no
@@ -25,11 +26,11 @@
 #      returns. Modeled on `async_rt.runtime.step_result.StepResult` but
 #      carrying an `HttpResponse` output (Movable, NOT Copyable) on Ready, so it
 #      cannot reuse StepResult[T] (which requires T: ImplicitlyCopyable).
-#   3. SuspendableHandler (duck-typed parametric, NOT a trait) — any handler
-#      state-machine struct that exposes `step(mut self, mut reactor) ->
-#      HandlerStepResult`. We use a concrete-struct + parametric-driver shape
-#      (same reason morsel_step_driver does: Mojo 1.0.0b1 traits can't carry the
-#      nested-alias + Movable-output cleanly).
+#   3. SuspendableHandler (a trait) — any handler state-machine struct that
+#      exposes `step[RH: ReactorHandle](mut self, mut reactor: RH) ->
+#      HandlerStepResult`. The reactor is the per-core `Reactor`, or, when the
+#      handler runs as a work-stealing task (`HandlerTask` in
+#      work_stealing/handler_task.mojo), that task's `TaskReactor`.
 #   4. SuspendedFrame[H] — refinement (A): the MIGRATION-READY owned frame. A
 #      single heap allocation that OWNS the handler state machine + its result
 #      channel, with NO borrowed/wildcard refs into the originating worker's
@@ -40,9 +41,10 @@
 #      cross-core step needs no rewrite.
 #
 # ── ENCAPSULATION ───────────────────────────────────────────────────────────
-# ZERO UnsafePointer in any public signature. ZERO wildcard origin. ZERO
-# unsafe_from_address. The reactor is threaded per-call as `mut reactor:
-# Reactor[S]` (never stored as a field — no borrow held across the worker loop).
+# ZERO Pointer in any public signature. ZERO wildcard origin. ZERO
+# unsafe_from_address. The reactor is threaded per-call as `mut reactor: RH`, a
+# `ReactorHandle` (never stored as a field — no borrow held across the worker
+# loop).
 # The handler state machine owns only POD + heap-owning value types (Strings,
 # the PollPgRead op which holds only an op_id + a result buffer). destroy-recreate: nothing
 # is stored in a byte-slab.
@@ -63,6 +65,8 @@ from std.memory import OwnedPointer
 from async_rt.ops.waker_sink import WakerSink
 from async_rt.reactor.completion_queue import Completion
 from async_rt.reactor.reactor import Reactor
+from async_rt.reactor.reactor_handle import ReactorHandle
+from async_rt.reactor.socket_io import msg_dontwait
 from async_rt.runtime.parked_morsel_slab import ParkedMorselSlab
 
 from containers.slab import Slab
@@ -287,7 +291,7 @@ struct PollPgRead(Movable, Deinitable):
       take_result()         — move the drained bytes out (caller checks
                               is_ready()).
 
-    ENCAPSULATION: no UnsafePointer in any signature; the fd is a plain Int32;
+    ENCAPSULATION: no Pointer in any signature; the fd is a plain Int32;
     the reactor is threaded per-call. destroy-recreate: `_result` is a plain List[UInt8]
     field on a stack/heap value, never in a byte-slab.
     """
@@ -324,16 +328,14 @@ struct PollPgRead(Movable, Deinitable):
     def op_id(self) -> Int64:
         return self._op_id
 
-    def start[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> Int64:
-        """Kick off the read. Allocates a reactor op_id, registers the fd for
-        read-readiness, and attempts one non-blocking drain. Returns the op_id
+    def start[RH: ReactorHandle](mut self, mut reactor: RH) raises -> Int64:
+        """Kick off the read. Registers the fd for read-readiness under a new
+        op_id (`ReactorHandle.register_read`), and attempts one non-blocking
+        drain. Returns the op_id
         to park on (the driver keys the frame off it). If enough bytes were
         already buffered (immediate-ready fast path), `_state` is READY and the
         registration is removed before returning."""
-        self._op_id = reactor.alloc_op_id()
-        reactor.register_read(self._fd, self._op_id, UInt16(0))
+        self._op_id = reactor.register_read(self._fd)
         # Attempt an immediate non-blocking drain (the fast path — bytes may
         # already be on the socket).
         self._drain_nonblocking()
@@ -341,9 +343,7 @@ struct PollPgRead(Movable, Deinitable):
             reactor.deregister(self._op_id)
         return self._op_id
 
-    def poll[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> UInt8:
+    def poll[RH: ReactorHandle](mut self, mut reactor: RH) raises -> UInt8:
         """The driver calls this when a Completion for `_op_id` arrives. Re-
         attempt the non-blocking drain; if the full row-set is in, mark READY +
         deregister. Otherwise stay PENDING (the read was a partial chunk; the
@@ -367,17 +367,19 @@ struct PollPgRead(Movable, Deinitable):
         retain the pointer. No pointer crosses any module boundary."""
         from std.ffi import external_call
 
-        # MSG_DONTWAIT = 0x40 on Linux: a non-blocking recv regardless of the
-        # socket's blocking mode (a socketpair is blocking by default).
-        var msg_dontwait: Int32 = Int32(0x40)
-        var guard = 0
-        while len(self._result) < self._want_bytes and guard < 1_000_000:
+        # MSG_DONTWAIT makes the recv non-blocking whatever the socket's mode
+        # (a socketpair is blocking). Its value differs by OS (0x40 on Linux,
+        # 0x80 on macOS, where 0x40 is MSG_WAITALL and would block until
+        # every byte asked for has come), so it comes from `msg_dontwait`.
+        var flags = msg_dontwait()
+        var `guard` = 0
+        while len(self._result) < self._want_bytes and `guard` < 1_000_000:
             var scratch = Array[UInt8, 4096](fill=UInt8(0))
             var want = self._want_bytes - len(self._result)
             if want > 4096:
                 want = 4096
             var got = external_call["recv", Int](
-                self._fd, scratch.unsafe_ptr(), UInt(want), msg_dontwait,
+                self._fd, scratch.unsafe_ptr(), UInt(want), flags,
             )
             if got > 0:
                 for i in range(Int(got)):
@@ -394,7 +396,7 @@ struct PollPgRead(Movable, Deinitable):
                 # path EWOULDBLOCK-only.
                 self._state = PG_READ_PENDING
                 return
-            guard += 1
+            `guard` += 1
         if len(self._result) >= self._want_bytes:
             self._state = PG_READ_READY
 
@@ -417,17 +419,19 @@ struct PollPgRead(Movable, Deinitable):
 # no `komira_http` dependency — see PACKAGE LAYERING in the header). A handler
 # that produces an `HttpResponse` conforms to `SuspendableHandler[HttpResponse]`.
 #
-# Mojo 1.0.0b1 trait shape (mirrors RequestDispatcher / Runtime): the single
-# method `step` is PARAMETRIC over the reactor sink `S` (the per-call reactor
-# borrow), and the associated `Resp` is a trait type PARAMETER (not an
-# associated alias — Mojo 1.0.0b1 can't carry a Movable-output associated alias
-# cleanly across the parametric driver). A conformer implements:
+# The single method `step` is PARAMETRIC over the reactor handle `R` (the
+# per-call reactor borrow): the per-core `Reactor[S]` on the per-core runtime,
+# a `TaskReactor` on the work-stealing runtime. A conformer implements:
 #
-#   struct MyHandlerSM(Movable, Deinitable,
-#                      SuspendableHandler[HttpResponse]):
-#       fn step[S: WakerSink & Movable & Deinitable](
-#           mut self, mut reactor: Reactor[S],
+#   struct MyHandlerSM(SuspendableHandler):
+#       comptime Resp = HttpResponse
+#       def step[RH: ReactorHandle](
+#           mut self, mut reactor: RH,
 #       ) raises -> HandlerStepResult[HttpResponse]: ...
+#
+# A handler that uses only the `ReactorHandle` calls runs on both runtimes. One
+# that needs more of the per-core `Reactor` reaches it with `per_core_reactor`
+# (reactor/per_core_reactor.mojo) and runs on the per-core runtime only.
 
 
 trait SuspendableHandler(Movable, Deinitable):
@@ -435,7 +439,9 @@ trait SuspendableHandler(Movable, Deinitable):
     resumes the handler at its saved step and runs until it must park (returns
     PARKED(op_id)) or finishes (returns DONE(response) / ERR(msg)). The reactor
     is threaded per-call (never stored) so the handler holds no borrow across
-    the worker loop and stays migration-ready (the cross-core property).
+    the worker loop, and a work-stealing runtime may run each step on another
+    thread (`HandlerTask`). It is a `ReactorHandle`: the op id a handler parks
+    on comes from its `register_read` or `register_timer`.
 
     The output type is an ASSOCIATED alias `Resp` (NOT a trait parameter — Mojo
     1.0.0b1 rejects parameterized trait declarations; same associated-type shape
@@ -446,8 +452,8 @@ trait SuspendableHandler(Movable, Deinitable):
     comptime Resp: Movable & Deinitable
 
     def step[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> HandlerStepResult[Self.Resp]:
+        RH: ReactorHandle
+    ](mut self, mut reactor: RH) raises -> HandlerStepResult[Self.Resp]:
         ...
 
 
@@ -460,7 +466,7 @@ trait SuspendableHandler(Movable, Deinitable):
 #     `UInt64(fd)` as the kernel cookie (reactor.register_long_lived), so the
 #     completion's op_id IS the fd (small int, >=3, grows with conn count).
 #   * dynamically-allocated op_ids — a handler's awaited PG read registers its
-#     fd under `reactor.alloc_op_id()`.
+#     fd through `register_read(fd)`, which takes a new `reactor.alloc_op_id()`.
 # Without intervention these two sub-spaces OVERLAP: after a handful of
 # `register_read`s the monotone counter passes through live conn fd values, so
 # handler op_id 5 would be indistinguishable from conn fd 5 at the demux, and
@@ -475,8 +481,8 @@ trait SuspendableHandler(Movable, Deinitable):
 # 2^40). A completion op_id `>= HANDLER_OP_ID_BIAS` is therefore UNAMBIGUOUSLY a
 # dynamically-registered op (here: a parked handler frame's awaited read); one
 # BELOW it is UNAMBIGUOUSLY a listener/conn fd-cookie. Because the bias is
-# applied at allocation, the handler's PgQueryOp/PollPgRead is UNCHANGED (it
-# still calls `alloc_op_id()`; the returned value is already biased), and the
+# applied at allocation, the handler's PgQueryOp/PollPgRead needs no change (the
+# op_id `alloc_op_id()` gives it is already biased), and the
 # driver keys + matches parked frames on the raw (already-biased) op_id — no
 # translation arithmetic. This constant is the DEMUX PREDICATE threshold; it
 # MUST equal `reactor.OP_ID_ALLOC_BASE`.
@@ -541,7 +547,7 @@ struct SuspendedFrame[H: SuspendableHandler](Movable, Deinitable):
     var _request_id: Int64
 
     def __init__(out self, var sm: Self.H, request_id: Int64):
-        self._sm = OwnedPointer[Self.H](value=sm^)
+        self._sm = OwnedPointer[Self.H](sm^)
         self._parked_op_id = Int64(0)
         self._request_id = request_id
 
@@ -557,11 +563,11 @@ struct SuspendedFrame[H: SuspendableHandler](Movable, Deinitable):
         self._parked_op_id = op_id
 
     def step[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> HandlerStepResult[Self.H.Resp]:
+        RH: ReactorHandle
+    ](mut self, mut reactor: RH) raises -> HandlerStepResult[Self.H.Resp]:
         """Drive the owned SM one step (resumes at its saved step). The SM is
         reached through the OwnedPointer's stable heap address."""
-        return self._sm[].step[S](reactor)
+        return self._sm[].step(reactor)
 
 
 # =============================================================================
@@ -778,7 +784,7 @@ struct SuspendableHandlerDriver[
         never parks), the response is delivered immediately — no park. Returns
         True iff the frame PARKED."""
         self._admit_count = self._admit_count + Int64(1)
-        var sr = frame.step[Self.S](reactor)
+        var sr = frame.step(reactor)
         return self._dispatch_step_result(frame^, sr^)
 
     def resume(
@@ -794,7 +800,7 @@ struct SuspendableHandlerDriver[
         if maybe:
             self._resume_count = self._resume_count + Int64(1)
             var frame = maybe.take()
-            var sr = frame.step[Self.S](reactor)
+            var sr = frame.step(reactor)
             _ = self._dispatch_step_result(frame^, sr^)
 
     def take_delivered(mut self) -> Slab[DeliveredResponse[Self.H.Resp]]:
@@ -827,9 +833,9 @@ struct SuspendableHandlerDriver[
         reactor for any completion, resume the matching frame. Uses a blocking
         poll (timeout_us=-1): there IS at least one parked frame so a completion
         WILL arrive."""
-        var guard = 0
-        while self._parked.len() > 0 and guard < 1_000_000:
+        var `guard` = 0
+        while self._parked.len() > 0 and `guard` < 1_000_000:
             var completions = reactor.poll_completions(Int32(-1))
             for ci in range(len(completions)):
                 self.resume(completions[ci].op_id, reactor)
-            guard += 1
+            `guard` += 1

@@ -214,11 +214,11 @@ def test_key_paths_are_never_normalized() raises:
     for i in range(len(keys)):
         var u = az.presign_download(keys[i], _TTL)
         assert_true(
-            u.url.find(String("/repo-container/") + keys[i] + "?") > 0, u.url
+            u.url.find(String("/repo-container/") + keys[i] + "?").or_else(-1) > 0, u.url
         )
     # `&` is encoded in the path, `/` is not.
     var amp = az.presign_download(String("d/a&c"), _TTL)
-    assert_true(amp.url.find(String("/repo-container/d/a%26c?")) > 0, amp.url)
+    assert_true(amp.url.find(String("/repo-container/d/a%26c?")).or_else(-1) > 0, amp.url)
 
 
 def test_clock_is_read_at_each_mint() raises:
@@ -238,7 +238,7 @@ def test_clock_is_read_at_each_mint() raises:
     var up = az.presign_upload(String(_KEY), _TTL)
     assert_equal(az._clock.reads, 3)
     # The third read is _FIXED_NOW + 1200: st=12:20:00Z.
-    assert_true(up.url.find("&st=2026-10-01T12%3A20%3A00Z&se=2026-10-01T12%3A25%3A00Z&") > 0, up.url)
+    assert_true(up.url.find("&st=2026-10-01T12%3A20%3A00Z&se=2026-10-01T12%3A25%3A00Z&").or_else(-1) > 0, up.url)
     assert_equal(up.expires_unix_seconds, _FIXED_NOW + Int64(2 * _STEP + _TTL))
 
 
@@ -291,7 +291,7 @@ def test_system_clock_signer_expires_ttl_after_now() raises:
         String(before) + " <= " + String(signed_at) + " <= " + String(after),
     )
     var st = String("&st=") + azure_sas_iso8601_utc(signed_at).replace(":", "%3A") + "&"
-    assert_true(got.url.find(st) > 0, got.url)
+    assert_true(got.url.find(st).or_else(-1) > 0, got.url)
 
 
 def main() raises:

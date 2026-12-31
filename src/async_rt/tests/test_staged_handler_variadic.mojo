@@ -60,12 +60,14 @@
 
 from std.testing import assert_equal, assert_true, assert_false
 
-from async_rt.ops.waker_sink import NoopSink, WakerSink
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.per_core_reactor import per_core_reactor
 from async_rt.reactor.reactor import (
     BACKEND_MOCK,
     OP_ID_ALLOC_BASE,
     Reactor,
 )
+from async_rt.reactor.reactor_handle import ReactorHandle
 from async_rt.runtime.shared_erasure import (
     ErasedHandlerFrame,
     make_erased_handler_frame,
@@ -190,17 +192,13 @@ struct AuthLookupOp(Movable, Deinitable, AsyncOp):
         self._state = OP_PENDING
         self._polls_left = ready_after
 
-    def start[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> Int64:
-        self._op_id = reactor.alloc_op_id()
+    def start[RH: ReactorHandle](mut self, mut reactor: RH) raises -> Int64:
+        self._op_id = per_core_reactor(reactor).alloc_op_id()
         if self._polls_left <= 0:
             self._state = OP_READY
         return self._op_id
 
-    def poll[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> UInt8:
+    def poll[RH: ReactorHandle](mut self, mut reactor: RH) raises -> UInt8:
         if self._state != OP_PENDING:
             return self._state
         self._polls_left -= 1
@@ -247,17 +245,13 @@ struct AuthzCheckOp(Movable, Deinitable, AsyncOp):
         else:
             self._state = OP_READY
 
-    def start[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> Int64:
-        self._op_id = reactor.alloc_op_id()
+    def start[RH: ReactorHandle](mut self, mut reactor: RH) raises -> Int64:
+        self._op_id = per_core_reactor(reactor).alloc_op_id()
         if self._polls_left <= 0:
             self._resolve()
         return self._op_id
 
-    def poll[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> UInt8:
+    def poll[RH: ReactorHandle](mut self, mut reactor: RH) raises -> UInt8:
         if self._state != OP_PENDING:
             return self._state
         self._polls_left -= 1
@@ -294,17 +288,13 @@ struct ListQueryOp(Movable, Deinitable, AsyncOp):
         self._state = OP_PENDING
         self._polls_left = ready_after
 
-    def start[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> Int64:
-        self._op_id = reactor.alloc_op_id()
+    def start[RH: ReactorHandle](mut self, mut reactor: RH) raises -> Int64:
+        self._op_id = per_core_reactor(reactor).alloc_op_id()
         if self._polls_left <= 0:
             self._state = OP_READY
         return self._op_id
 
-    def poll[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> UInt8:
+    def poll[RH: ReactorHandle](mut self, mut reactor: RH) raises -> UInt8:
         if self._state != OP_PENDING:
             return self._state
         self._polls_left -= 1
@@ -346,17 +336,13 @@ struct EnrichOp(Movable, Deinitable, AsyncOp):
         self._state = OP_PENDING
         self._polls_left = ready_after
 
-    def start[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> Int64:
-        self._op_id = reactor.alloc_op_id()
+    def start[RH: ReactorHandle](mut self, mut reactor: RH) raises -> Int64:
+        self._op_id = per_core_reactor(reactor).alloc_op_id()
         if self._polls_left <= 0:
             self._state = OP_READY
         return self._op_id
 
-    def poll[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> UInt8:
+    def poll[RH: ReactorHandle](mut self, mut reactor: RH) raises -> UInt8:
         if self._state != OP_PENDING:
             return self._state
         self._polls_left -= 1
@@ -671,9 +657,9 @@ def test_n3_multipark_direct() raises:
     var done = False
     var status = 0
     var body = String("")
-    var guard = 0
-    while (not done) and guard < 100:
-        var sr = h.step[NoopSink](reactor)
+    var `guard` = 0
+    while (not done) and `guard` < 100:
+        var sr = h.step(reactor)
         if sr.is_parked():
             parks += 1
             assert_true(
@@ -686,7 +672,7 @@ def test_n3_multipark_direct() raises:
             done = True
         elif sr.is_error():
             raise Error(String("unexpected ERR: ") + sr.err_text())
-        guard += 1
+        `guard` += 1
 
     assert_true(done, "N=3 chain finished")
     assert_equal(status, 200)
@@ -714,9 +700,9 @@ def test_n4_multipark_direct() raises:
     var done = False
     var status = 0
     var body = String("")
-    var guard = 0
-    while (not done) and guard < 100:
-        var sr = h.step[NoopSink](reactor)
+    var `guard` = 0
+    while (not done) and `guard` < 100:
+        var sr = h.step(reactor)
         if sr.is_parked():
             parks += 1
         elif sr.is_done():
@@ -726,7 +712,7 @@ def test_n4_multipark_direct() raises:
             done = True
         elif sr.is_error():
             raise Error(String("unexpected ERR: ") + sr.err_text())
-        guard += 1
+        `guard` += 1
 
     assert_true(done, "N=4 chain finished")
     assert_equal(status, 200)
@@ -767,8 +753,8 @@ def test_n3_n4_through_erased_frame() raises:
     # Drive each erased frame BLIND to DONE.
     for idx in range(2):
         var done = False
-        var guard = 0
-        while (not done) and guard < 100:
+        var `guard` = 0
+        while (not done) and `guard` < 100:
             var sr = frames[idx].step(reactor)
             if sr.is_parked():
                 frames[idx].set_parked_op_id(sr.op_id())
@@ -783,7 +769,7 @@ def test_n3_n4_through_erased_frame() raises:
                 done = True
             elif sr.is_error():
                 raise Error(String("unexpected ERR: ") + sr.err_text())
-            guard += 1
+            `guard` += 1
         assert_true(done, "erased frame finished")
 
     assert_equal(n3_status, 200)
@@ -813,9 +799,9 @@ def test_mid_chain_short_circuit_403() raises:
     var done = False
     var status = 0
     var body = String("")
-    var guard = 0
-    while (not done) and guard < 100:
-        var sr = h.step[NoopSink](reactor)
+    var `guard` = 0
+    while (not done) and `guard` < 100:
+        var sr = h.step(reactor)
         if sr.is_parked():
             pass
         elif sr.is_done():
@@ -825,7 +811,7 @@ def test_mid_chain_short_circuit_403() raises:
             done = True
         elif sr.is_error():
             raise Error(String("unexpected substrate ERR: ") + sr.err_text())
-        guard += 1
+        `guard` += 1
 
     assert_true(done, "short-circuited chain finished")
     assert_equal(status, 403)  # the authz deny mapped to a domain 403, not 500
@@ -850,9 +836,9 @@ def test_stage0_guard_401() raises:
     var done = False
     var status = 0
     var body = String("")
-    var guard = 0
-    while (not done) and guard < 100:
-        var sr = h.step[NoopSink](reactor)
+    var `guard` = 0
+    while (not done) and `guard` < 100:
+        var sr = h.step(reactor)
         if sr.is_done():
             var resp = sr.take_response()
             status = resp.status
@@ -860,7 +846,7 @@ def test_stage0_guard_401() raises:
             done = True
         elif sr.is_error():
             raise Error(String("unexpected ERR: ") + sr.err_text())
-        guard += 1
+        `guard` += 1
 
     assert_true(done, "guard short-circuited")
     assert_equal(status, 401)
@@ -882,7 +868,7 @@ def test_all_ops_ready_no_park() raises:
     var reactor = _new_reactor()
     var h = _build_n3_ready(Int64(11))  # all born-ready, valid token
 
-    var sr = h.step[NoopSink](reactor)
+    var sr = h.step(reactor)
     assert_true(
         sr.is_done(), "all-ready chain reaches DONE in ONE step (no park)"
     )
@@ -908,9 +894,9 @@ def test_n2_floor_via_variadic() raises:
     var done = False
     var status = 0
     var body = String("")
-    var guard = 0
-    while (not done) and guard < 100:
-        var sr = h.step[NoopSink](reactor)
+    var `guard` = 0
+    while (not done) and `guard` < 100:
+        var sr = h.step(reactor)
         if sr.is_done():
             var resp = sr.take_response()
             status = resp.status
@@ -918,7 +904,7 @@ def test_n2_floor_via_variadic() raises:
             done = True
         elif sr.is_error():
             raise Error(String("unexpected ERR: ") + sr.err_text())
-        guard += 1
+        `guard` += 1
 
     assert_true(done, "N=2 chain finished")
     assert_equal(status, 200)

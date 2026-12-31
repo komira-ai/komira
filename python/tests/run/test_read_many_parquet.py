@@ -1,6 +1,6 @@
 """komira.read_parquet and komira.pl.scan_parquet of a glob or a directory,
 on the real libkomira: the engine resolves the path into its files
-(`komira_parquet_source`), as `Session.register_parquet` does, and the frame
+(`komira_parquet_source`), and the frame
 runs through komira_plan_stream.
 
 - a glob reads every file it matches and no other, their rows as one frame,
@@ -17,7 +17,7 @@ runs through komira_plan_stream.
   not a bool or None is a TypeError before the library is called;
   read_parquet reads the keys of a glob when every file has the same ones,
   and none when they differ;
-- refusals at the reader, a BindError with the engine's message word for word:
+- refusals at the reader, a KomiraError with the engine's message word for word:
   a glob that matches nothing names the pattern (PARQUET_GLOB_NO_MATCH), as
   does a directory with no `.parquet` file; files whose schemas differ name
   both files (PARQUET_FILES_SCHEMA_MISMATCH);
@@ -65,7 +65,7 @@ def raised(call):
 def refused(call, cls, message):
     """`call` raises exactly `cls` with exactly `message`; the error."""
     e = raised(call)
-    assert type(e) is cls and str(e) == message, repr(e)
+    assert (isinstance(e, cls) if cls is komira.KomiraError else type(e) is cls) and str(e) == message, repr(e)
     return e
 
 
@@ -233,7 +233,7 @@ def test_files_whose_keys_differ():
         assert list(kpl.scan_parquet(d, session=s).schema) == ["id", "name"]
         # And refused where the keys are asked for.
         e = raised(lambda: kpl.scan_parquet(d, hive_partitioning=True, session=s))
-        assert type(e) is komira.BindError and e.step == "bind", repr(e)
+        assert isinstance(e, komira.KomiraError) and e.step == "bind", repr(e)
         assert str(e).startswith("HIVE_PARTITION_LAYOUT_MISMATCH: "), str(e)
         assert e.code == "HIVE_PARTITION_LAYOUT_MISMATCH", e.code
 
@@ -244,13 +244,13 @@ def test_a_glob_that_matches_nothing_is_refused_naming_it():
         pattern = os.path.join(d, "sales_*.json")
         message = f"PARQUET_GLOB_NO_MATCH: no file matches '{pattern}'"
         for read in (komira.read_parquet, kpl.scan_parquet):
-            e = refused(lambda: read(pattern, session=s), komira.BindError, message)
+            e = refused(lambda: read(pattern, session=s), komira.KomiraError, message)
             assert (e.status, e.step, e.code) == (-3, "bind", "PARQUET_GLOB_NO_MATCH"), (e.status, e.step, e.code)
         empty = os.path.join(d, "empty")
         os.mkdir(empty)
         message = f"PARQUET_GLOB_NO_MATCH: the directory '{empty}' holds no .parquet file"
-        refused(lambda: komira.read_parquet(empty, session=s), komira.BindError, message)
-        refused(lambda: kpl.scan_parquet(empty, session=s), komira.BindError, message)
+        refused(lambda: komira.read_parquet(empty, session=s), komira.KomiraError, message)
+        refused(lambda: kpl.scan_parquet(empty, session=s), komira.KomiraError, message)
         # The session still answers.
         assert rows(komira.read_parquet(os.path.join(d, "sales_*.parquet"), session=s)) == ALL
 
@@ -262,7 +262,7 @@ def test_files_of_two_schemas_are_refused_naming_both():
         pq.write_table(pa.table({"id": pa.array([2], pa.int32()), "name": pa.array(["x"])}), other)
         for read in (komira.read_parquet, kpl.scan_parquet):
             e = raised(lambda: read(os.path.join(d, "*.parquet"), session=s))
-            assert type(e) is komira.BindError, repr(e)
+            assert isinstance(e, komira.KomiraError), repr(e)
             assert str(e).startswith(f"PARQUET_FILES_SCHEMA_MISMATCH: '{other}' differs from '{first}': "), str(e)
 
 

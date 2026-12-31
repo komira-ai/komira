@@ -72,11 +72,13 @@ from plan_expr.expr import (
     EXPR_IN_LIST,
     EXPR_JSON_EXTRACT,
     EXPR_LITERAL,
+    EXPR_LIST_GET,
     EXPR_MAP_GET,
     EXPR_MATH_FN,
     EXPR_MATH_FN2,
     EXPR_REGEXP,
     EXPR_ROUND_DIGITS,
+    EXPR_ROW_SAMPLE,
     EXPR_SORT_KEY,
     EXPR_STRING_FN,
     EXPR_STRING_FN_N,
@@ -89,6 +91,7 @@ from plan_expr.expr import (
     EXPR_UNARY_OP,
     EXPR_WHEN,
     EXPR_WINDOW_FN,
+    EXPR_ZONE_CONVERT,
     expr_tag_name,
 )
 from plan_expr.expr_walk import walk_expr_column_refs, ordered_name_sink
@@ -514,6 +517,8 @@ def _walk_expr(
         _walk_expr(e.extract_child_ref(), input, udfs, where, check, calls)
     elif tag == EXPR_DATE_ADD:
         _walk_expr(e.date_add_child_ref(), input, udfs, where, check, calls)
+    elif tag == EXPR_ZONE_CONVERT:
+        _walk_expr(e.zone_convert_child_ref(), input, udfs, where, check, calls)
     elif tag == EXPR_MATH_FN:
         _walk_expr(e.math_fn_child_ref(), input, udfs, where, check, calls)
     elif tag == EXPR_AGG_FN:
@@ -529,6 +534,9 @@ def _walk_expr(
     elif tag == EXPR_STRING_FN_N:
         for i in range(e.string_fn_n_num_args()):
             _walk_expr(e.string_fn_n_arg_ref(i), input, udfs, where, check, calls)
+    elif tag == EXPR_ROW_SAMPLE:
+        for i in range(e.row_sample_num_children()):
+            _walk_expr(e.row_sample_child_ref(i), input, udfs, where, check, calls)
     elif tag == EXPR_BINARY_OP:
         _walk_expr(e.binary_left_ref(), input, udfs, where, check, calls)
         _walk_expr(e.binary_right_ref(), input, udfs, where, check, calls)
@@ -538,6 +546,9 @@ def _walk_expr(
     elif tag == EXPR_MAP_GET:
         _walk_expr(e.map_get_parent_ref(), input, udfs, where, check, calls)
         _walk_expr(e.map_get_key_ref(), input, udfs, where, check, calls)
+    elif tag == EXPR_LIST_GET:
+        _walk_expr(e.list_get_parent_ref(), input, udfs, where, check, calls)
+        _walk_expr(e.list_get_index_ref(), input, udfs, where, check, calls)
     elif tag == EXPR_WHEN:
         for i in range(e.when_num_cases()):
             _walk_expr(e.when_case_condition_ref(i), input, udfs, where, check, calls)

@@ -19,7 +19,8 @@
 #   --s3-region=REGION       the signing region (default us-east-1)
 #
 # `run_job_supervisor_on_s3` builds the stores the flags name over the
-# transport the endpoint selects and runs `run_job_supervisor`.
+# transport the endpoint selects and runs `run_job_supervisor`, its beats on
+# the reactor of the caller's runtime.
 #
 # The credential chain's own inputs (AWS_ACCESS_KEY_ID and the rest) stay on
 # the environment and the filesystem, where the AWS SDKs put them: they are
@@ -31,6 +32,9 @@
 # =============================================================================
 
 from std.memory import ArcPointer
+
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 
 from aws_core.aws_send import AwsConnectorTransport
 from aws_core.credential import AwsCredential
@@ -92,6 +96,7 @@ struct S3CredentialTransport(CredentialTransport, Movable, Deinitable):
     def send(
         mut self, req: CredentialHttpRequest
     ) raises -> CredentialHttpResponse:
+        """Sends `req` on a runtime the chosen transport builds for it."""
         if req.scheme == "https":
             var tls = AwsConnectorTransport[TlsConnector[KernelTcpConnector]](
                 build_unpinned_public_ca_tls_connector()
@@ -104,11 +109,36 @@ struct S3CredentialTransport(CredentialTransport, Movable, Deinitable):
             )
             var res = plain.send(req)
             return CredentialHttpResponse.of_bytes(res.status, Span(res.body))
-        raise Error(
-            "job supervisor credentials: a provider asked for scheme "
-            + req.scheme
-            + ", not http or https"
-        )
+        raise Error(_refused_scheme(req.scheme))
+
+    def send[
+        RT: Runtime
+    ](
+        mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]
+    ) raises -> CredentialHttpResponse:
+        """Sends `req` on `reactor`, the reactor of the caller's runtime
+        `RT`; it starts no runtime."""
+        if req.scheme == "https":
+            var tls = AwsConnectorTransport[TlsConnector[KernelTcpConnector]](
+                build_unpinned_public_ca_tls_connector()
+            )
+            var res = tls.send[RT](req, reactor)
+            return CredentialHttpResponse.of_bytes(res.status, Span(res.body))
+        if req.scheme == "http":
+            var plain = AwsConnectorTransport[KernelTcpConnector](
+                KernelTcpConnector.new()
+            )
+            var res = plain.send[RT](req, reactor)
+            return CredentialHttpResponse.of_bytes(res.status, Span(res.body))
+        raise Error(_refused_scheme(req.scheme))
+
+
+def _refused_scheme(scheme: String) -> String:
+    return (
+        "job supervisor credentials: a provider asked for scheme "
+        + scheme
+        + ", not http or https"
+    )
 
 
 comptime ChainCredsSource = DefaultChainCredsSource[
@@ -127,6 +157,13 @@ struct SharedChainCreds(AwsCredsSource, Copyable, Movable, Deinitable):
 
     def credentials(mut self) raises -> AwsCredential:
         return self._chain[].credentials()
+
+    def credentials[
+        RT: Runtime
+    ](mut self, mut reactor: Reactor[RT.Sink]) raises -> AwsCredential:
+        """The shared chain's credential, a refresh's requests sent on
+        `reactor`, the reactor of the caller's runtime `RT`."""
+        return self._chain[].credentials[RT](reactor)
 
 
 def shared_chain_creds(region: String) raises -> SharedChainCreds:
@@ -263,25 +300,32 @@ def _store_or_none[
 
 
 def run_job_supervisor_on_s3[
+    RT: Runtime,
     R: HeartbeatReporter,
 ](
-    var config: JobSupervisorConfig, var reporter: R, s3: S3StoreFlags
+    var config: JobSupervisorConfig,
+    var reporter: R,
+    s3: S3StoreFlags,
+    mut reactor: Reactor[RT.Sink],
 ) raises -> JobSupervisorPhase:
     """`run_job_supervisor` with the S3 stores `s3` names, over the transport
     its endpoint selects (the branch monomorphises the whole run, so no path
-    can mix the two)."""
+    can mix the two), every beat's I/O on the caller's `reactor` of its
+    runtime `RT`."""
     if s3.uses_tls():
         comptime T = TlsConnector[KernelTcpConnector]
-        return run_job_supervisor[R, SupervisorS3Store[T]](
+        return run_job_supervisor[RT, R, SupervisorS3Store[T]](
             config^,
             reporter^,
             _store_or_none[T](s3_tls_connector, s3.binary_bucket, s3),
             _store_or_none[T](s3_tls_connector, s3.log_bucket, s3),
+            reactor,
         )
     comptime P = KernelTcpConnector
-    return run_job_supervisor[R, SupervisorS3Store[P]](
+    return run_job_supervisor[RT, R, SupervisorS3Store[P]](
         config^,
         reporter^,
         _store_or_none[P](s3_plain_connector, s3.binary_bucket, s3),
         _store_or_none[P](s3_plain_connector, s3.log_bucket, s3),
+        reactor,
     )

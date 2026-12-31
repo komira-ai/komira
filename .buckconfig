@@ -37,11 +37,14 @@
   # The commit of buildrules main that carries the affected-target selector (`rules/affected`, which
   # tools/build/ci/affected.bxl runs), docblocks (`tools/docs/docblocks`, which each package's `:docs_readmes` runs over
   # its README: tools/build/docs_readmes), `docs_site` with a skill's bundle and the site rendered behind its checks
-  # (`skill = True`, `skillbundle assemble` and `docsite render`, which skills/komira/BUCK calls) and reads mopm 0.0.138: unit graph format 6 and lock_version 3, whose packages
+  # (`skill = True`, `skillbundle assemble` and `docsite render`, which skills/komira/BUCK calls) and reads mopm 0.0.173: unit graph formats 6 to 8 and lock_version 3, whose packages
   # have full names (`komira-ai/json`) that the rules map to import names, and a `.conda` named
-  # `mojo-<namespace>.<name>`; it pins mopm 0.0.138 (which repeats a request whose TLS handshake or TLS read fails)
-  # for every host, beside 0.0.135 (the first with the Mojo 1.1.0 toolchain), and its
-  # mojo unit rules read both the Mojo 1.0 and the Mojo 1.1 standard-library layouts for branch coverage. A bump is
+  # `mojo-<namespace>.<name>`; format 8 is a package with generated sources (`[generated.<id>]` of its mopm.toml), whose
+  # library `mojo_package(generated = {...})` compiles from a build target's output, an `out` that may be the library's
+  # whole directory, whose generate unit a dependent's table holds by identity only, and whose `.conda` `mojo_conda`
+  # packs with the inputs of each table staged, which mopm's source digest reads. It pins mopm 0.0.173 (the first
+  # that reads `[generated.<id>]`, and it has the Mojo 1.3.0 toolchain) for every host, beside the older releases it
+  # has pinned, and its mojo rules know Mojo 1.3.0 (`toolchains//:mojo_1_3_0`). A bump is
   # one change: this line, then `buildrules mojo sync` (the pins in the directory `[cells] toolchains` names, and
   # each package's buildrules.mojo.lock.bzl) when the release pins another mopm. The docblocks the build runs is built
   # from this commit, the bytes a release of it ships; once a release ships the docs tools, this is that release's
@@ -49,7 +52,7 @@
   # compile a fixed CPU: on a platform with no ISA level, `--target-cpu x86-64-v3` on linux x86_64 and `apple-m1` on
   # macOS arm64, never the CPU of the worker that runs the compile, so a test binary built on one worker runs on any other
   # (rules/mojo/target_cpu.bzl).
-  commit_hash = fbb876ccbb57b9b4055947b82349224517b683a4
+  commit_hash = 3547cd3dfe2eaa786b2076fe8563e00c27c05b28
 
 # buildrules reads every `[buildrules_re]` key from the root cell's configuration, whichever cell evaluates its
 # rules. Komira is the root cell when it is built standalone, so this section is the one read; a repository that
@@ -117,7 +120,12 @@
   # with `-- --timeout <s>`, pass `-c komira.test_timeout_s=<s>` too. 600 is
   # buck2's default, set here so the limit is written down. A library's
   # `test_srcs` are build actions, which carry no timeout: the executor's
-  # default applies to them (tools/build/mojo/README.md, "Time limits").
+  # default applies to them (tools/build/mojo/README.md, "Time limits"). A
+  # build self-test scenario's budget is this less the same 60 s, counted in
+  # its own time, without the time its builds wait in the farm's queue; the
+  # pull request check runs the scenarios alone under a runner timeout over its
+  # step's bound, and passes no `-c` (tools/build/selftest/README.md, "Time
+  # limits").
   test_timeout_s = 600
 
 [http]

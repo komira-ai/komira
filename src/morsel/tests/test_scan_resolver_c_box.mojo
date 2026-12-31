@@ -10,6 +10,7 @@
 # =============================================================================
 
 from std.memory import ArcPointer
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_true
 
 from arrow_ipc.c_data_interface import _null_ptr
@@ -17,6 +18,8 @@ from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
 from arrow.record_batch import RecordBatch
 from arrow.schema import Field, Schema
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from containers.slab import Slab
 from scan_source.pushdown_gate import PushdownGate
 from scan_source.scan_binding import (
@@ -105,11 +108,19 @@ struct _Stub(ScanMorselResolver, Movable, Deinitable):
             snapshot_policy=SNAPSHOT_LIVE,
         )
 
-    def open_scan(self, req: ScanRequest) raises -> ScanOpened:
+    def open_scan(
+        self, req: ScanRequest, mut reactor: Reactor[NoopSink]
+    ) raises -> ScanOpened:
         self._tally[].opens += 1
         var batches = Slab[RecordBatch]()
         batches.append(_batch(4))
         return ScanOpened(ArcPointer(batches^), ScanParams())
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    """A reactor for the calling thread: epoll on Linux, kqueue on macOS."""
+    comptime backend = BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
 
 
 def test_a_boxed_resolver_is_dropped_once_after_the_round_trip() raises:
@@ -133,7 +144,8 @@ def test_the_resolver_out_of_the_box_is_the_one_that_went_in() raises:
     assert_equal(back.kind_name(), String(_KIND))
     assert_equal(back.kind_id(), scan_kind_id(String(_KIND)))
     var b = back.build_binding(ScanParams())
-    var opened = back.open_scan(ScanRequest(b^))
+    var reactor = _reactor()
+    var opened = back.open_scan(ScanRequest(b^), reactor)
     assert_equal(opened.num_rows(), 4, "its open_scan still runs the stub's body")
     assert_equal(tally[].opens, 1, "through the SAME tally the stub was built on")
 

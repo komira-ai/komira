@@ -33,6 +33,23 @@ A vendor-neutral object-storage layer, with no network code of its own:
   the source's; `FaultStore` and `GateStore` pass it on; the local store has
   nowhere to keep it and refuses a non-empty one as `NOT_IMPLEMENTED`
   before it writes anything.
+- Content type (S3's `Content-Type`): the same `PutOptions` names a
+  `ContentType`, none by default. `ContentType(text)` refuses, as
+  `MALFORMED`, a text a header could not carry as it is: empty, a byte that
+  is not printable US-ASCII or tab, or a space or tab at either end; the
+  text is not parsed as a media type. A store that sends one (objectstore_s3)
+  puts it on the request that begins the object; the in-memory and local
+  stores have no content type, take it and keep nothing, and no meta
+  answers it.
+- A request that got no answer is one of three `StoreError` kinds, by how
+  far it got: `NOT_SENT` (it never reached a store: the name lookup, the
+  connect or the TLS handshake failed, the URL was refused, or no
+  credential could be had; sending it again, or elsewhere, cannot apply it
+  twice), `STALLED` (it was sent and no byte of an answer came within the
+  request timeout) and `TRANSPORT` (an answer that started and was cut
+  short, or any other failure on the way). A stalled or transport failure
+  may have been applied. All three are `is_retryable`, as are `THROTTLED`
+  and `CONFLICT`.
 - Test wrappers over a `RefinedStore`: `FaultStore` fails the calls it is
   told to and counts every call; `GateStore` holds one call before or after
   the wrapped store answers until the test releases it.
@@ -56,100 +73,126 @@ The S3, GCS and Azure backends are packages of their own (for example
 
 Keys and URIs:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true, assert_false
 from objectstore import Path, parse
 
-var u = parse("s3://my-bucket/warehouse/sales/part-0.parquet")
-assert_true(u.scheme.is_s3())
-assert_true(u.scheme.is_remote())
-assert_equal(u.authority, "my-bucket")
-assert_equal(u.path.raw(), "warehouse/sales/part-0.parquet")
-assert_false(u.path.is_dir())
 
-assert_equal(Path.parse("//a//b///c").raw(), "a/b/c")
-assert_true(Path.parse("a/b/").is_dir())
-var refused = False
-try:
-    _ = Path.parse("a/../b")
-except:
-    refused = True
-assert_true(refused)
+def main() raises:
+    var u = parse("s3://my-bucket/warehouse/sales/part-0.parquet")
+    assert_true(u.scheme.is_s3())
+    assert_true(u.scheme.is_remote())
+    assert_equal(u.authority, "my-bucket")
+    assert_equal(u.path.raw(), "warehouse/sales/part-0.parquet")
+    assert_false(u.path.is_dir())
+
+    assert_equal(Path.parse("//a//b///c").raw(), "a/b/c")
+    assert_true(Path.parse("a/b/").is_dir())
+    var refused = False
+    try:
+        _ = Path.parse("a/../b")
+    except:
+        refused = True
+    assert_true(refused)
+```
+
+A request that got no answer, by how far it got:
+
+```mojo module
+from std.testing import assert_equal, assert_true, assert_false
+from objectstore import STORE_ERR_NOT_SENT, STORE_ERR_STALLED, StoreError
+
+
+def main() raises:
+    var unsent = StoreError.not_sent(String("GetObject s3://lake/k: connect refused"))
+    assert_equal(String(unsent.to_error()), "StoreError[NOT_SENT] GetObject s3://lake/k: connect refused")
+    assert_equal(StoreError.kind_of(String(unsent.to_error())), STORE_ERR_NOT_SENT)
+    assert_true(unsent.is_not_sent() and unsent.is_retryable())
+    var stalled = StoreError.stalled(String("GetObject s3://lake/k: no answer"))
+    assert_equal(StoreError.kind_of(String(stalled.to_error())), STORE_ERR_STALLED)
+    assert_true(stalled.is_stalled() and stalled.is_retryable())
+    assert_false(stalled.is_transport())
 ```
 
 Conditional writes against the in-memory store, the same contract the cloud
 backends keep (create-if-absent, compare-and-swap on the etag):
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from objectstore import InMemoryConditionalStore, Path, WritePrecondition
 
-var store = InMemoryConditionalStore()
-var key = Path.parse("manifests/head")
-var v1: List[UInt8] = [1, 2, 3]
-var meta = store.conditional_put(key, v1, WritePrecondition.if_none_match_star())
-assert_equal(meta.size, 3)
 
-var message = String()
-try:  # a second create-if-absent loses
-    _ = store.conditional_put(key, v1, WritePrecondition.if_none_match_star())
-except e:
-    message = String(e)
-assert_true("precondition (412)" in message)
+def main() raises:
+    var store = InMemoryConditionalStore()
+    var key = Path.parse("manifests/head")
+    var v1: List[UInt8] = [1, 2, 3]
+    var meta = store.conditional_put(key, v1, WritePrecondition.if_none_match_star())
+    assert_equal(meta.size, 3)
 
-var v2: List[UInt8] = [4, 5]
-var meta2 = store.compare_and_swap(key, v2, meta.etag)  # the etag still matches
-assert_true(meta2.etag != meta.etag)
-message = String()
-try:  # the old etag no longer matches
-    _ = store.compare_and_swap(key, v1, meta.etag)
-except e:
-    message = String(e)
-assert_true("etag mismatch" in message)
+    var message = String()
+    try:  # a second create-if-absent loses
+        _ = store.conditional_put(key, v1, WritePrecondition.if_none_match_star())
+    except e:
+        message = String(e)
+    assert_true("precondition (412)" in message)
 
-var now = store.get(key)
-assert_equal(len(now), 2)
-assert_equal(now[0], 4)
-assert_equal(store.get_range(key, 1, 1)[0], 5)
-assert_equal(len(store.list_with_delimiter(Path.parse("manifests/")).objects), 1)
+    var v2: List[UInt8] = [4, 5]
+    var meta2 = store.compare_and_swap(key, v2, meta.etag)  # the etag still matches
+    assert_true(meta2.etag != meta.etag)
+    message = String()
+    try:  # the old etag no longer matches
+        _ = store.compare_and_swap(key, v1, meta.etag)
+    except e:
+        message = String(e)
+    assert_true("etag mismatch" in message)
+
+    var now = store.get(key)
+    assert_equal(len(now), 2)
+    assert_equal(now[0], 4)
+    assert_equal(store.get_range(key, 1, 1)[0], 5)
+    assert_equal(len(store.list_with_delimiter(Path.parse("manifests/")).objects), 1)
 ```
 
 Coalesce three reads into two requests: the first two are 100 bytes apart and
 merge, the third is too far away:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from objectstore import CoalescePolicy, GetRange, RangeSet, plan_coalesce
 
-var ranges = RangeSet.empty()
-ranges.append(GetRange.bounded(0, 100), 0)        # destination offset 0
-ranges.append(GetRange.bounded(200, 300), 100)
-ranges.append(GetRange.bounded(10_000, 10_050), 200)
-var policy = CoalescePolicy(max_gap_bytes=1024, max_request_bytes=1 << 20, max_concurrency=8)
-var plan = plan_coalesce(ranges, policy)
-assert_equal(plan.num_requests(), 2)
-assert_equal(plan.coalesced[0].start, 0)
-assert_equal(plan.coalesced[0].end, 300)
-assert_equal(plan.coalesced[1].start, 10_000)
-assert_equal(plan.total_requested_bytes, 250)
-assert_equal(plan.wasted_bytes(), 100)  # the gap fetched to save a request
+
+def main() raises:
+    var ranges = RangeSet.empty()
+    ranges.append(GetRange.bounded(0, 100), 0)        # destination offset 0
+    ranges.append(GetRange.bounded(200, 300), 100)
+    ranges.append(GetRange.bounded(10_000, 10_050), 200)
+    var policy = CoalescePolicy(max_gap_bytes=1024, max_request_bytes=1 << 20, max_concurrency=8)
+    var plan = plan_coalesce(ranges, policy)
+    assert_equal(plan.num_requests(), 2)
+    assert_equal(plan.coalesced[0].start, 0)
+    assert_equal(plan.coalesced[0].end, 300)
+    assert_equal(plan.coalesced[1].start, 10_000)
+    assert_equal(plan.total_requested_bytes, 250)
+    assert_equal(plan.wasted_bytes(), 100)  # the gap fetched to save a request
 ```
 
 `LocalFsConditionalStore` keeps objects as files under one directory,
 through this package's C file shim; here it opens the working directory
 read-only and asks for an object that is not there:
 
-<!-- mojo-hidden from std.testing import assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_true
 from objectstore import LocalFsConditionalStore, Path
 
-var store = LocalFsConditionalStore(".")  # an existing directory is reused as it is
-var missing = False
-try:
-    _ = store.head(Path.parse("no-such-object"))
-except:
-    missing = True  # not found: the file shim's open reported ENOENT
-assert_true(missing)
+
+def main() raises:
+    var store = LocalFsConditionalStore(".")  # an existing directory is reused as it is
+    var missing = False
+    try:
+        _ = store.head(Path.parse("no-such-object"))
+    except:
+        missing = True  # not found: the file shim's open reported ENOENT
+    assert_true(missing)
 ```
 
 The refining verbs on the shared in-memory store: a streamed put and a ranged
@@ -161,8 +204,8 @@ waited for with `wait_parked` on another thread and released with
 `release`, `release_with(error)` or `fail_post`
 (`tests/test_gate_store.mojo` runs those races):
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
 ```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from objectstore import (
     ChunkSink,
     ChunkSource,
@@ -285,12 +328,13 @@ def main() raises:
 
 User metadata: a write names it in its `PutOptions`, the key in any case, and
 `head` answers it with the key lower-case; a key S3 could not send is refused
-before any store sees it:
+before any store sees it. The options name a content type the same way:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
 ```mojo module
+from std.testing import assert_equal, assert_true
 from objectstore import (
     ChunkSource,
+    ContentType,
     Path,
     PutOptions,
     STORE_ERR_MALFORMED,
@@ -330,6 +374,11 @@ def main() raises:
 
     var upload = store.create_upload(Path.parse("tables/b"), PutOptions())  # no metadata
     store.abort_upload(Path.parse("tables/b"), upload)
+
+    var typed = PutOptions(content_type=ContentType("application/octet-stream"))
+    assert_equal(typed.content_type.value().text(), "application/octet-stream")
+    var body2 = Bytes([4, 5])
+    _ = store.put_stream(Path.parse("tables/c"), WritePrecondition.none(), 2, body2, typed^)
 
     var kind = UInt8(0)
     var refused = UserMetadata()

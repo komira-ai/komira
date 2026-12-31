@@ -84,8 +84,12 @@ the generated response parser and the real classifier.
 """
 
 from std.memory import ArcPointer
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from gcp_firestore.firestore_client import (
     FirestoreClient,
     is_already_exists_error,
@@ -139,6 +143,7 @@ from objectstore.types import ObjectMeta, WritePrecondition
 
 comptime _PROJECT: StaticString = "example-project"
 comptime _DATABASE: StaticString = "example-db"
+comptime _RT = BlockingRuntime[NoopSink]
 
 
 # =============================================================================
@@ -157,21 +162,21 @@ comptime _DATABASE: StaticString = "example-db"
 
 def _consumer_says_precondition(msg: String) -> Bool:
     return (
-        msg.find("StoreError[PRECONDITION]") >= 0
-        or msg.find("precondition") >= 0
-        or msg.find("Precondition") >= 0
-        or msg.find("PreconditionFailed") >= 0
-        or msg.find("412") >= 0
+        msg.find("StoreError[PRECONDITION]").or_else(-1) >= 0
+        or msg.find("precondition").or_else(-1) >= 0
+        or msg.find("Precondition").or_else(-1) >= 0
+        or msg.find("PreconditionFailed").or_else(-1) >= 0
+        or msg.find("412").or_else(-1) >= 0
     )
 
 
 def _consumer_says_not_found(msg: String) -> Bool:
     return (
-        msg.find("StoreError[NOT_FOUND]") >= 0
-        or msg.find("not_found") >= 0
-        or msg.find("NotFound") >= 0
-        or msg.find("NoSuchKey") >= 0
-        or msg.find("404") >= 0
+        msg.find("StoreError[NOT_FOUND]").or_else(-1) >= 0
+        or msg.find("not_found").or_else(-1) >= 0
+        or msg.find("NotFound").or_else(-1) >= 0
+        or msg.find("NoSuchKey").or_else(-1) >= 0
+        or msg.find("404").or_else(-1) >= 0
     )
 
 
@@ -200,7 +205,7 @@ def _assert_reads_as(
 
 
 def _assert_contains(hay: String, needle: String, ctx: String) raises:
-    if hay.find(needle) < 0:
+    if hay.find(needle).or_else(-1) < 0:
         raise Error(
             ctx + ": expected the text to contain '" + needle + "' but it was: "
             + hay
@@ -208,7 +213,7 @@ def _assert_contains(hay: String, needle: String, ctx: String) raises:
 
 
 def _assert_lacks(hay: String, needle: String, ctx: String) raises:
-    if hay.find(needle) >= 0:
+    if hay.find(needle).or_else(-1) >= 0:
         raise Error(
             ctx + ": expected the text NOT to contain '" + needle
             + "' but it was: " + hay
@@ -311,7 +316,7 @@ def _body_internal() -> String:
 
 def _key_of(name: String) raises -> String:
     var marker = String("/documents/")
-    var at = name.find(marker)
+    var at = name.find(marker).or_else(-1)
     if at < 0:
         raise Error("fake firestore: not a document name: " + name)
     return String(unsafe_from_utf8=name.as_bytes()[at + marker.byte_length() :])
@@ -488,40 +493,58 @@ comptime _Fake = ExchangeConnector[_FakeFirestore]
 # =============================================================================
 
 
-def _fake_store(var t: _FakeFirestore) -> FirestoreConditionalStore[_Fake]:
+def _make_reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+
+
+def _fake_store(
+    var t: _FakeFirestore,
+) raises -> FirestoreConditionalStore[_RT, _Fake]:
     var c = FirestoreClient[_Fake](
         _Fake(ArcPointer[_FakeFirestore](t^)),
         String(_PROJECT),
         String(_DATABASE),
         String("test-bearer"),
     )
-    return FirestoreConditionalStore[_Fake](c^, String(_DATABASE))
+    return FirestoreConditionalStore[_RT, _Fake](
+        c^, _make_reactor(), String(_DATABASE)
+    )
 
 
 def _fake_consumer(
     var t: _FakeFirestore,
-) -> _LastWriterWinsKv[FirestoreConditionalStore[_Fake]]:
-    return _LastWriterWinsKv[FirestoreConditionalStore[_Fake]](_fake_store(t^))
+) raises -> _LastWriterWinsKv[FirestoreConditionalStore[_RT, _Fake]]:
+    return _LastWriterWinsKv[FirestoreConditionalStore[_RT, _Fake]](
+        _fake_store(t^)
+    )
 
 
 def _scripted_store(
     mut t: ScriptedFirestore,
-) raises -> FirestoreConditionalStore[ScriptedConnector]:
+) raises -> FirestoreConditionalStore[_RT, ScriptedConnector]:
     var c = FirestoreClient[ScriptedConnector](
         t.take_connector(), String(_PROJECT), String(_DATABASE), String("test-bearer")
     )
-    return FirestoreConditionalStore[ScriptedConnector](c^, String(_DATABASE))
+    return FirestoreConditionalStore[_RT, ScriptedConnector](
+        c^, _make_reactor(), String(_DATABASE)
+    )
 
 
-def _refusing_consumer() -> _LastWriterWinsKv[FirestoreConditionalStore[_Fake]]:
+def _refusing_consumer() raises -> _LastWriterWinsKv[
+    FirestoreConditionalStore[_RT, _Fake]
+]:
     var c = FirestoreClient[_Fake](
         _Fake.refuse_every_dial(ArcPointer[_FakeFirestore](_FakeFirestore())),
         String(_PROJECT),
         String(_DATABASE),
         String("test-bearer"),
     )
-    return _LastWriterWinsKv[FirestoreConditionalStore[_Fake]](
-        FirestoreConditionalStore[_Fake](c^, String(_DATABASE))
+    return _LastWriterWinsKv[FirestoreConditionalStore[_RT, _Fake]](
+        FirestoreConditionalStore[_RT, _Fake](
+            c^, _make_reactor(), String(_DATABASE)
+        )
     )
 
 
@@ -937,7 +960,7 @@ def test_gate6b_a_concurrent_publisher_is_a_RETRY_not_a_fatal_write() raises:
         ),
     )
     var d = _LastWriterWinsKv[
-        FirestoreConditionalStore[ScriptedConnector]
+        FirestoreConditionalStore[_RT, ScriptedConnector]
     ](_scripted_store(t))
     # No raise: the 412 was READ AS A 412, so the retry ran and committed.
     d.publish(String("api-svc"), String("https://new"))
@@ -981,7 +1004,7 @@ def test_gate7_an_absent_document_is_StoreError_NOT_FOUND_404() raises:
         ),
     )
     var d = _LastWriterWinsKv[
-        FirestoreConditionalStore[ScriptedConnector]
+        FirestoreConditionalStore[_RT, ScriptedConnector]
     ](_scripted_store(t2))
     var r = d.read(String("x"))
     assert_false(r.found)
@@ -1027,7 +1050,7 @@ def test_gate8_an_absent_DATABASE_never_reads_as_an_absent_object() raises:
     var t2 = ScriptedFirestore()
     t2.queue_response(404, _body_database_absent())
     var d = _LastWriterWinsKv[
-        FirestoreConditionalStore[ScriptedConnector]
+        FirestoreConditionalStore[_RT, ScriptedConnector]
     ](_scripted_store(t2))
     var propagated = False
     try:
@@ -1077,7 +1100,7 @@ def test_gate9_a_missing_index_never_reads_as_a_lost_cas() raises:
     var t2 = ScriptedFirestore()
     t2.queue_response(400, _body_missing_index())
     var d = _LastWriterWinsKv[
-        FirestoreConditionalStore[ScriptedConnector]
+        FirestoreConditionalStore[_RT, ScriptedConnector]
     ](_scripted_store(t2))
     var propagated = False
     try:

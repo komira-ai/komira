@@ -16,9 +16,9 @@
 #       (AUTH_REFUSED) before the auth is asked. CONTROL: back to attaching
 #       nothing, the auth is asked and the beat is dialled.
 #   test_a_beat_with_no_file_descriptor_left_fails_softly
-#       With the descriptor limit at the lowest free descriptor, a beat cannot
-#       build its runtime: the outcome is a failed delivery (status 0), and
-#       nothing raises.
+#       With the descriptor limit at the lowest free descriptor (the caller's
+#       reactor built before it), a beat cannot open its socket: the outcome
+#       is a failed delivery (status 0), and nothing raises.
 #   test_the_auth_conformers_edges
 #       NoHeartbeatAuth's name; a bearer file path that is empty; a bearer
 #       credential from a variable names itself bearer-env; a bearer conformer
@@ -29,6 +29,10 @@
 #       port: the error is the dial's, not the scheme refusal). Which
 #       transport each takes is read from the wire in
 #       test_s3_transport_first_byte.
+#   test_the_credential_transport_on_the_callers_reactor_dials_only_http_and_https
+#       The same through `S3CredentialTransport.send[RT]` on a reactor the
+#       test's `BlockingRuntime` holds: any other scheme refused with the
+#       exact message, http and https each dialled.
 # =============================================================================
 
 from std.ffi import external_call
@@ -149,19 +153,23 @@ def _beat() -> SupervisorHeartbeat:
 
 
 def test_the_plaintext_refusal_is_repeated_before_every_beat() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var url = String("http://127.0.0.1:1/beat")
     var reporter = HttpHeartbeatReporter[ToggleAuth](url, ToggleAuth(False))
     assert_equal(reporter.url(), url)
     assert_false(reporter.uses_tls())
     reporter.auth().attach = True
-    var refused = reporter.report(_beat())
+    var refused = reporter.report[BlockingRuntime[NoopSink]](_beat(), reactor)
     assert_false(refused.ok)
     assert_equal(refused.status, HEARTBEAT_STATUS_AUTH_REFUSED)
     assert_equal(reporter.auth().calls, 0, "the auth was never asked")
     # CONTROL: attaching nothing again, the auth is asked and the beat dialled
     # (the closed port answers nothing: status 0).
     reporter.auth().attach = False
-    var dialled = reporter.report(_beat())
+    var dialled = reporter.report[BlockingRuntime[NoopSink]](
+        _beat(), reactor
+    )
     assert_equal(reporter.auth().calls, 1)
     assert_equal(dialled.status, 0)
     print("  test_the_plaintext_refusal_is_repeated_before_every_beat: PASS")
@@ -179,6 +187,8 @@ def _nofile() -> Int32:
 
 
 def test_a_beat_with_no_file_descriptor_left_fails_softly() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var reporter = HttpHeartbeatReporter[NoHeartbeatAuth](
         String("http://127.0.0.1:1/beat"), NoHeartbeatAuth()
     )
@@ -195,7 +205,7 @@ def test_a_beat_with_no_file_descriptor_left_fails_softly() raises:
     # SAFETY: `tight` is a local two-word rlimit the call reads synchronously.
     rc = external_call["setrlimit", Int32](_nofile(), tight.unsafe_ptr())
     assert_equal(rc, Int32(0), "setrlimit")
-    var out = reporter.report(_beat())
+    var out = reporter.report[BlockingRuntime[NoopSink]](_beat(), reactor)
     # SAFETY: as above; restores the limit before any assertion can raise.
     rc = external_call["setrlimit", Int32](_nofile(), saved.unsafe_ptr())
     assert_equal(rc, Int32(0), "the limit is restored")
@@ -213,7 +223,7 @@ def test_the_auth_conformers_edges() raises:
         _ = BearerHeartbeatAuth.from_file(String(""))
     except e:
         r = String(e)
-    assert_true(r.find(String("credential file path is empty")) >= 0, r)
+    assert_true(r.find(String("credential file path is empty")).or_else(-1) >= 0, r)
 
     var name = String("KOMIRA_JOB_SUPERVISOR_EDGE_TOKEN")
     _ = setenv(name, String("tok-edge-0123456789"), True)
@@ -227,7 +237,7 @@ def test_the_auth_conformers_edges() raises:
         _ = empty.headers(String("POST"), String("https://hb.example.com/"), List[UInt8]())
     except e:
         r = String(e)
-    assert_true(r.find(String("no heartbeat credential is held")) >= 0, r)
+    assert_true(r.find(String("no heartbeat credential is held")).or_else(-1) >= 0, r)
     print("  test_the_auth_conformers_edges: PASS")
 
 
@@ -243,21 +253,55 @@ def _dial_error(scheme: String) -> String:
     return String("<answered>")
 
 
+def _dial_error_on_reactor(scheme: String) -> String:
+    """`_dial_error` through `send[RT]`, on the reactor of a
+    `BlockingRuntime` this caller builds."""
+    var t = S3CredentialTransport()
+    var req = CredentialHttpRequest(
+        String("GET"), scheme, String("127.0.0.1"), 1, String("/credentials")
+    )
+    try:
+        var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+        _ = t.send[BlockingRuntime[NoopSink]](req, rt.reactor())
+    except e:
+        return String(e)
+    return String("<answered>")
+
+
 def test_the_credential_transport_dials_only_http_and_https() raises:
     var ftp = _dial_error(String("ftp"))
     assert_true(
-        ftp.find(String("a provider asked for scheme ftp, not http or https")) >= 0,
+        ftp.find(String("a provider asked for scheme ftp, not http or https")).or_else(-1) >= 0,
         ftp,
     )
     var http = _dial_error(String("http"))
-    assert_false(http.find(String("not http or https")) >= 0, "http is dialled: " + http)
+    assert_false(http.find(String("not http or https")).or_else(-1) >= 0, "http is dialled: " + http)
     assert_false(http == String("<answered>"), "the closed port answers nothing")
     var https = _dial_error(String("https"))
     assert_false(
-        https.find(String("not http or https")) >= 0, "https is dialled: " + https
+        https.find(String("not http or https")).or_else(-1) >= 0, "https is dialled: " + https
     )
     assert_false(https == String("<answered>"))
     print("  test_the_credential_transport_dials_only_http_and_https: PASS")
+
+
+def test_the_credential_transport_on_the_callers_reactor_dials_only_http_and_https() raises:
+    assert_equal(
+        _dial_error_on_reactor(String("ftp")),
+        String(
+            "job supervisor credentials: a provider asked for scheme ftp, not"
+            " http or https"
+        ),
+    )
+    var http = _dial_error_on_reactor(String("http"))
+    assert_false(http.find(String("not http or https")).or_else(-1) >= 0, "http is dialled: " + http)
+    assert_false(http == String("<answered>"), "the closed port answers nothing")
+    var https = _dial_error_on_reactor(String("https"))
+    assert_false(
+        https.find(String("not http or https")).or_else(-1) >= 0, "https is dialled: " + https
+    )
+    assert_false(https == String("<answered>"))
+    print("  test_the_credential_transport_on_the_callers_reactor_dials_only_http_and_https: PASS")
 
 
 def main() raises:
@@ -267,4 +311,5 @@ def main() raises:
     test_a_beat_with_no_file_descriptor_left_fails_softly()
     test_the_auth_conformers_edges()
     test_the_credential_transport_dials_only_http_and_https()
+    test_the_credential_transport_on_the_callers_reactor_dials_only_http_and_https()
     print("test_heartbeat_delivery_edges: ALL PASS")

@@ -11,7 +11,7 @@
 # columns, as one `ParquetSource`), and whether a column of a parquet relation
 # holds no NULL (which lets a NOT IN subquery drop its run-time NULL checks).
 # `collect_parquet_facts` walks a parsed statement once, asks the caller's
-# `SqlParquetFooters` for exactly those facts, and returns them as a
+# `ParquetFooterReader` for exactly those facts, and returns them as a
 # `ParquetFacts` value the binder reads while it binds. The resolved source is
 # kept per (path text, `hive_partitioning` mode), so the same path read under
 # two modes holds two sources.
@@ -28,12 +28,12 @@
 #
 # The same walk refuses a URL in the SQL text: a `read_parquet`, `read_csv`,
 # `read_json`, `read_avro` or `FROM '<path>'` relation whose path is a URL
-# (`sql_url_path.refuse_url_path`) raises `STORAGE_URL_REFUSED` before any
+# (`file_binding.url_path.refuse_url_path`) raises `STORAGE_URL_REFUSED` before any
 # file is opened, wherever the relation sits (a CTE, a derived table, a
 # subquery), since every relation of a statement is reached here first.
 #
 # An `iceberg_scan('path', ...)` relation is asked of the reader the same way
-# (`SqlParquetFooters.iceberg_relation`), once per (path text, `allow_moved_paths`,
+# (`ParquetFooterReader.iceberg_relation`), once per (path text, `allow_moved_paths`,
 # `snapshot_from_id`), and held as the `SourceVariant` the reader returned: its
 # files are not named by a footer but by the table's metadata, so no
 # `ParquetSource` describes it. The reader's source says its own schema. The
@@ -41,6 +41,8 @@
 # count is never asked of its files.
 
 from arrow.schema import Schema
+from file_binding.parquet_footer_reader import ParquetFooterReader, path_has_glob
+from file_binding.url_path import refuse_url_path
 from scan_source.parquet_source import ParquetSource
 from scan_source.source_variant import SOURCE_VARIANT_PARQUET, SourceVariant
 from sql.sql_ast import (
@@ -48,51 +50,10 @@ from sql.sql_ast import (
     SUBQ_NOT_IN,
 )
 from sql.sql_catalog import SqlCatalog, catalog_relation_schema
-from sql.sql_url_path import refuse_url_path
-
-
-trait SqlParquetFooters:
-    """The parquet footer reads a binding needs, implemented by the caller."""
-
-    def footer_schema(self, path: String) raises -> Schema:
-        """The schema of the parquet file at `path`."""
-        ...
-
-    def column_null_count(self, path: String, column: String) raises -> Optional[Int]:
-        """The number of NULLs in `column` of the parquet file at `path`, summed
-        over every row group; None when some row group records no count."""
-        ...
-
-    def parquet_relation(
-        self, path: String, hive_partitioning: UInt8
-    ) raises -> ParquetSource:
-        """The source a `read_parquet(path)` relation scans: the files `path`
-        names (a file or a glob, listed and sorted) and their Hive partition
-        columns per `hive_partitioning` (a `HIVE_PARTITIONING_*` mode)."""
-        ...
-
-    def iceberg_relation(
-        self,
-        path: String,
-        allow_moved_paths: Bool,
-        snapshot_id: Optional[Int64],
-    ) raises -> SourceVariant:
-        """The source an `iceberg_scan(path, ...)` relation scans: the Iceberg
-        table at `path` (a `*.metadata.json` file, or a table directory),
-        pinned to snapshot `snapshot_id` or, when None, the current one, with
-        stored file paths rewritten under the table's root when
-        `allow_moved_paths`. The source's own schema is the relation's schema.
-
-        A reader that does not read Iceberg tables need not override this: the
-        default refuses by name."""
-        raise Error(
-            "SQL bind error: iceberg_scan('" + path + "') needs a binder that"
-            " reads Iceberg tables"
-        )
 
 
 @fieldwise_init
-struct NoParquetFooters(SqlParquetFooters):
+struct NoParquetFooters(ParquetFooterReader):
     """A reader for callers that bind no `read_parquet` relation: every schema
     read raises, and every null count is unknown."""
 
@@ -112,11 +73,6 @@ struct NoParquetFooters(SqlParquetFooters):
             "SQL bind error: read_parquet('" + path + "') needs a parquet"
             " footer reader, and this binding was given none"
         )
-
-
-def path_has_glob(path: String) -> Bool:
-    """`path` holds a glob character (`*`, `?` or `[`)."""
-    return path.find("*") >= 0 or path.find("?") >= 0 or path.find("[") >= 0
 
 
 def _tvf_format(kind: UInt8) -> String:
@@ -290,7 +246,7 @@ def _stmt_has_not_in(stmt: SelectStmt) -> Bool:
     return False
 
 
-def _record_counts[P: SqlParquetFooters](
+def _record_counts[P: ParquetFooterReader](
     mut facts: ParquetFacts, path: String, schema: Schema, footers: P
 ):
     """Record the null count of every column of `schema` in the file `path`,
@@ -310,7 +266,7 @@ def _record_counts[P: SqlParquetFooters](
         facts.add_null_count(path, col, count)
 
 
-def _collect_select[P: SqlParquetFooters](
+def _collect_select[P: ParquetFooterReader](
     stmt: SelectStmt,
     catalog: SqlCatalog,
     footers: P,
@@ -372,7 +328,7 @@ def _collect_select[P: SqlParquetFooters](
         )
 
 
-def collect_parquet_facts[P: SqlParquetFooters](
+def collect_parquet_facts[P: ParquetFooterReader](
     stmt: SqlStatement, catalog: SqlCatalog, footers: P
 ) raises -> ParquetFacts:
     """Every parquet fact binding `stmt` against `catalog` reads: the resolved

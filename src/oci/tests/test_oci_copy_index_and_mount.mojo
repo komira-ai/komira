@@ -39,11 +39,16 @@ from http_core.codec.types import (
     HTTP_METHOD_PUT,
 )
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+
 from oci.oci_copy import OciCopier
 from oci.oci_digest import digest_of_bytes
 from oci.oci_ref import MEDIA_TYPE_OCI_INDEX, MEDIA_TYPE_OCI_MANIFEST
 from oci.oci_transport import OciResponse, ScriptedOciTransport
 
+# The runtime the test passes to every registry call: the program's own.
+comptime _RT = BlockingRuntime[NoopSink]
 
 comptime _HOST: String = "europe-docker.pkg.dev"
 comptime _SRC_REPO: String = "example-build/images/app"
@@ -119,6 +124,7 @@ def _blob_ok(var body: List[UInt8]) -> OciResponse:
 
 
 def test_manifest_list_copies_every_child() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     # Two real child manifests with distinct blob digests, and an index over
     # them. Every digest is computed from bytes.
     var cfg_a = String("sha256:") + "aa" * 32
@@ -155,7 +161,7 @@ def test_manifest_list_copies_every_child() raises:
     var copier = OciCopier[ScriptedOciTransport](
         t^, String("src-tok"), String("dst-tok")
     )
-    var confirmed = copier.copy_by_digest(src_ref, dst_ref)
+    var confirmed = copier.copy_by_digest[_RT](src_ref, dst_ref, rt.reactor())
     assert_equal(
         confirmed, index_digest, "the INDEX digest is what stage preserves"
     )
@@ -174,9 +180,9 @@ def test_manifest_list_copies_every_child() raises:
     var fetched_b = False
     for i in range(log.call_count()):
         if log.call_method(i) == HTTP_METHOD_GET:
-            if log.call_path(i).find(digest_a) >= 0:
+            if log.call_path(i).find(digest_a).or_else(-1) >= 0:
                 fetched_a = True
-            if log.call_path(i).find(digest_b) >= 0:
+            if log.call_path(i).find(digest_b).or_else(-1) >= 0:
                 fetched_b = True
     assert_true(fetched_a, "the amd64 child manifest was fetched")
     assert_true(fetched_b, "the arm64 child manifest was fetched")
@@ -187,10 +193,10 @@ def test_manifest_list_copies_every_child() raises:
         if log.call_method(i) == HTTP_METHOD_HEAD:
             var p = log.call_path(i)
             if (
-                p.find(cfg_a) >= 0
-                or p.find(lay_a) >= 0
-                or p.find(cfg_b) >= 0
-                or p.find(lay_b) >= 0
+                p.find(cfg_a).or_else(-1) >= 0
+                or p.find(lay_a).or_else(-1) >= 0
+                or p.find(cfg_b).or_else(-1) >= 0
+                or p.find(lay_b).or_else(-1) >= 0
             ):
                 probed += 1
     assert_equal(
@@ -221,6 +227,7 @@ def test_manifest_list_copies_every_child() raises:
 
 
 def test_blob_mount_declined_falls_back_to_upload() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     # Real blob bytes, so the copier's content-address check on the transferred
     # blob is genuinely exercised.
     var config_bytes = _bytes(String('{"architecture":"amd64","os":"linux"}'))
@@ -253,7 +260,7 @@ def test_blob_mount_declined_falls_back_to_upload() raises:
     var copier = OciCopier[ScriptedOciTransport](
         t^, String("src-tok"), String("dst-tok")
     )
-    var confirmed = copier.copy_by_digest(src_ref, dst_ref)
+    var confirmed = copier.copy_by_digest[_RT](src_ref, dst_ref, rt.reactor())
     assert_equal(
         confirmed,
         manifest_digest,
@@ -268,11 +275,11 @@ def test_blob_mount_declined_falls_back_to_upload() raises:
     assert_equal(log.call_method(2), HTTP_METHOD_POST, "call 2 is the mount POST")
     var mount_path = log.call_path(2)
     assert_true(
-        mount_path.find(String("mount=") + config_digest) >= 0,
+        mount_path.find(String("mount=") + config_digest).or_else(-1) >= 0,
         "the mount names the blob digest, got: " + mount_path,
     )
     assert_true(
-        mount_path.find(String("from=") + _SRC_REPO) >= 0,
+        mount_path.find(String("from=") + _SRC_REPO).or_else(-1) >= 0,
         "the mount names the SOURCE repository, got: " + mount_path,
     )
 
@@ -304,6 +311,7 @@ def test_blob_mount_declined_falls_back_to_upload() raises:
 
 
 def test_blob_already_present_transfers_nothing() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var cfg = String("sha256:") + "de" * 32
     var lay = String("sha256:") + "df" * 32
     var manifest_bytes = _bytes(_manifest(cfg, lay))
@@ -325,7 +333,7 @@ def test_blob_already_present_transfers_nothing() raises:
     var copier = OciCopier[ScriptedOciTransport](
         t^, String("src-tok"), String("dst-tok")
     )
-    var _confirmed = copier.copy_by_digest(src_ref, dst_ref)
+    var _confirmed = copier.copy_by_digest[_RT](src_ref, dst_ref, rt.reactor())
 
     ref log = copier.transport()
     for i in range(log.call_count()):

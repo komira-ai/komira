@@ -96,12 +96,25 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # the connector-factory entry point; and one dial to a closed loopback
 # port through the kernel connector, so the classifier reads the text the
 # production dial raises.
+# test_aws_send_outcome reads how far a request got from both transports
+# (no socket): every attempt refused, an answer then a refusal, a stall on
+# either attempt, a refused URL, a request refused before its client, and
+# the streaming transport's one attempt.
 # test_aws_streaming sends over http_client and a scripted connector (no
 # socket) with a response cap smaller than every body it streams: a 2xx body
 # passes whole in pieces while the buffered transport refuses it, at most N
 # pieces are held and one more is refused, a request body goes out in
 # pieces with its stated length and payload hash, an error answer is read
 # whole up to the cap, and the refusals of a send it cannot make.
+# test_aws_core_on_work_stealing makes each send, a streamed GET and a
+# credential refresh from tasks on a WorkStealingRuntime, through the forms
+# that take the caller's runtime and reactor, and each finishes on a marked
+# worker without a runtime of its own; a refused dial ends with the client's
+# connect error. Its tasks make the containers package's Slab a dependency.
+# test_aws_core_on_caller_reactor runs the same forms from a synchronous
+# caller's BlockingRuntime: the chain's refresh windows, the shared source's
+# named failure, the scheme split, the retried sends, and one transport used
+# by both forms.
 # test_idempotency_token checks the token a generated client fills an
 # unset idempotencyToken member with: a version 4 UUID as Python's
 # str(uuid.uuid4()) writes it, fresh on each call.
@@ -153,6 +166,7 @@ mojo_library(
     deps = [
         "//src/async_rt:async_rt",
         "//src/clock:clock",
+        "//src/containers:containers",
         "//src/crypto:crypto",
         "//src/encoding:encoding",
         "//src/fork_join:fork_join",
@@ -167,6 +181,8 @@ mojo_library(
     test_srcs = [
         "tests/test_aws_chunked.mojo",
         "tests/test_aws_codec.mojo",
+        "tests/test_aws_core_on_caller_reactor.mojo",
+        "tests/test_aws_core_on_work_stealing.mojo",
         "tests/test_aws_json.mojo",
         "tests/test_aws_query.mojo",
         "tests/test_aws_response.mojo",
@@ -175,6 +191,7 @@ mojo_library(
         "tests/test_aws_rest_xml_errors.mojo",
         "tests/test_aws_retry.mojo",
         "tests/test_aws_send.mojo",
+        "tests/test_aws_send_outcome.mojo",
         "tests/test_aws_send_unsigned.mojo",
         "tests/test_aws_streaming.mojo",
         "tests/test_aws_text.mojo",

@@ -201,7 +201,7 @@ def test_header_parse_refuses_a_schema_count_the_bytes_cannot_hold() raises:
     try:
         _ = parse_metadata_header_and_schema(_view(Span(out)))
     except e:
-        raised = String(e).find("list declares 500") >= 0
+        raised = String(e).find("list declares 500").or_else(-1) >= 0
     assert_true(raised)
 
 

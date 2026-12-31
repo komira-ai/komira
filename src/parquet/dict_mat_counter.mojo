@@ -23,13 +23,14 @@
 
 from atomic_alias import AtomicI64
 from std.ffi import _Global
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 
 def _init_dict_mat_counter() -> OwnedPointer[AtomicI64]:
     """`_Global` init_fn (non-raising): allocate the counter once per process,
     initialised to 0."""
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     # SAFETY: module-private init, concrete origin from `alloc`. `Atomic` is
     # not movable by value, so its scalar is initialised in place before the
     # `OwnedPointer` takes ownership; the raw pointer never leaves this

@@ -13,76 +13,86 @@ reads back exactly.
 
 Read a document and its fields:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from json import parse_json_value
 
-var doc = parse_json_value('{"name": "ada", "tags": ["x", "y"], "id": 9007199254740993}')
-assert_equal(doc.get("name").as_string(), "ada")
-assert_equal(doc.get("tags").array_len(), 2)
-assert_equal(doc.get("tags").element_at(1).as_string(), "y")
-assert_equal(doc.get("id").as_int64(), Int64(9007199254740993))
-assert_true(not doc.has("email"))
+
+def main() raises:
+    var doc = parse_json_value('{"name": "ada", "tags": ["x", "y"], "id": 9007199254740993}')
+    assert_equal(doc.get("name").as_string(), "ada")
+    assert_equal(doc.get("tags").array_len(), 2)
+    assert_equal(doc.get("tags").element_at(1).as_string(), "y")
+    assert_equal(doc.get("id").as_int64(), Int64(9007199254740993))
+    assert_true(not doc.has("email"))
 ```
 
 Build a value and write it as JSON:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from json import JsonValue
 
-var point = JsonValue.empty_object()
-point.set_member("x", JsonValue.from_i64(3))
-point.set_member("y", JsonValue.from_f64(0.25))
-var tags = JsonValue.empty_array()
-tags.push(JsonValue.from_string('say "hi"'))
-tags.push(JsonValue.null())
-point.set_member("tags", tags^)
-assert_equal(point.serialize(), '{"x":3,"y":0.25,"tags":["say \\"hi\\"",null]}')
+
+def main() raises:
+    var point = JsonValue.empty_object()
+    point.set_member("x", JsonValue.from_i64(3))
+    point.set_member("y", JsonValue.from_f64(0.25))
+    var tags = JsonValue.empty_array()
+    tags.push(JsonValue.from_string('say "hi"'))
+    tags.push(JsonValue.null())
+    point.set_member("tags", tags^)
+    assert_equal(point.serialize(), '{"x":3,"y":0.25,"tags":["say \\"hi\\"",null]}')
 ```
 
 Malformed input is refused, naming where:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from json import parse_json_value
 
-var message = String()
-try:
-    _ = parse_json_value("[1, 2,]")
-except e:
-    message = String(e)
-assert_equal(message, "JsonError: unexpected character at the start of a value at line 1, byte column 7")
+
+def main() raises:
+    var message = String()
+    try:
+        _ = parse_json_value("[1, 2,]")
+    except e:
+        message = String(e)
+    assert_equal(message, "JsonError: unexpected character at the start of a value at line 1, byte column 7")
 ```
 
 Walk an object's members in order:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from json import parse_json_value
 
-var obj = parse_json_value('{"b": 1, "a": 2}')
-var keys = String()
-for i in range(obj.num_members()):
-    keys += obj.key_at(i)
-assert_equal(keys, "ba")
+
+def main() raises:
+    var obj = parse_json_value('{"b": 1, "a": 2}')
+    var keys = String()
+    for i in range(obj.num_members()):
+        keys += obj.key_at(i)
+    assert_equal(keys, "ba")
 ```
 
 Refuse a document that names a member twice (the parser keeps both; formats
 such as JWS, JWT and JWK require a reader to refuse them). Names are compared
 after unescaping, at every depth:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from json import parse_json_value, refuse_duplicate_keys
 
-refuse_duplicate_keys(parse_json_value('{"a": {"x": 1}, "b": {"x": 2}}'))
-var message = String()
-try:
-    refuse_duplicate_keys(parse_json_value('{"a": 1,\n "\\u0061": 2}'))
-except e:
-    message = String(e)
-assert_equal(message, "JsonError: duplicate object key 'a' at line 2")
+
+def main() raises:
+    refuse_duplicate_keys(parse_json_value('{"a": {"x": 1}, "b": {"x": 2}}'))
+    var message = String()
+    try:
+        refuse_duplicate_keys(parse_json_value('{"a": 1,\n "\\u0061": 2}'))
+    except e:
+        message = String(e)
+    assert_equal(message, "JsonError: duplicate object key 'a' at line 2")
 ```
 
 ## Build files
@@ -106,5 +116,5 @@ writes, and build `komira//src/json:lib` on the farm. (The sync writes the toolc
 `tools/build/cells/toolchains/` here.)
 
 `:conda` is buildrules' `mojo_conda` over `:lib`: the `.conda` of the mopm package
-(`mojo-komira-ai.json-0.1.0-mojo1.1.0_0.conda`), which therefore exists only once the tests have passed.
+(`mojo-komira-ai.json-0.1.0-mojo1.3.0_0.conda`), which therefore exists only once the tests have passed.
 Publishing it (`mopm publish`) uploads, so it is a step of a CI job that takes that file, not a build action.

@@ -1,6 +1,6 @@
 # The Python lane of the benchmark runner
 
-The benchmark runner (`src/bench_runner`) times one corpus query on DuckDB and
+The benchmark runner (`src/sql_shell/bench_runner`) times one corpus query on DuckDB and
 on one arm. A lane adds arms that run in a worker process the runner starts.
 This directory is the Python lane: a worker that runs the corpus queries on
 **pandas**, **polars** or **komira's Python SDK**, the same queries as the
@@ -40,25 +40,28 @@ file descriptor 1 to stderr, so nothing a library prints reaches the runner.
 | --- | --- | --- | --- |
 | pandas | one: pandas computes on one thread, and the Parquet reader's pools are set to one | none | `values` |
 | polars | `POLARS_MAX_THREADS` is set to `--threads` in the worker's own process before polars is imported; the reply reports the pool's size | none | `values` |
-| komira | `Session(threads=N, memory_limit=B)`, the numbers of `prepare`; each table `register_parquet`ed | `memory_limit_bytes`, when given | `typed` |
+| komira | `Session(threads=N, memory_limit=B)`, the numbers of `prepare`; each table is the Parquet file its frame program reads | `memory_limit_bytes`, when given | `values` |
 
-`prepare` reads no data. pandas and polars read the columns a query needs from
-the Parquet files inside each `run`, with every DECIMAL column cast to float64
-at the read, which is what `compare: values` declares: the runner compares
-their decimals as floats and does not compare declared types. komira runs the
-SQL text of the request and returns SQL-typed columns (`typed`).
+`prepare` reads no data. pandas, polars and komira read the columns a query
+needs from the Parquet files inside each `run`, with every DECIMAL column cast
+to float64 at the read, which is what `compare: values` declares: the runner
+compares their decimals as floats and does not compare declared types. No
+library reads the `sql` field of a `run` request.
 
 A query is written once per library, in the library's own API: eager pandas
-(`queries_pandas.py`) and polars' lazy API over `scan_parquet`, collected
-(`queries_polars.py`). Each returns the SQL's columns, names and column order,
+(`queries_pandas.py`), polars' lazy API over `scan_parquet`, collected
+(`queries_polars.py`), and komira's polars-shaped lazy frame (`komira.pl`) over
+`scan_parquet`, collected (`queries_komira.py`; where `komira.pl` has no verb a
+program says the same with the operators it has). Each returns the SQL's columns, names and column order,
 the SQL's row order when it has an ORDER BY, and its LIMIT. Dates stay dates,
 counts and sums of integers are 64-bit integers, a sum over no rows is NULL.
 A key the lane has no implementation for is `refused` with `no_query`.
 
-A komira error is `refused` when the engine would not take the query (the step
+A komira error is `refused` when the engine would not take the frame (the step
 `parse`, `bind`, `optimize` or `lower`), named `<step>.<code>` in lower case
-(`lower.lowering_window_unserved`), and `exec_fail` when it failed while
-running it (out of memory, a failed read).
+(`lower.lowering_window_unserved`), or when the frame refused a construct by
+name without a step or code (`unsupported_operation`), and `exec_fail` when it
+failed while running it (out of memory, a failed read).
 
 ## The tiny reference and the comparison policy
 
@@ -95,7 +98,8 @@ start the worker as a child interpreter in isolated mode, as the runner does.
 | --- | --- |
 | `:arrow_test` | the types of every Arrow type the contract names, and the refusal `result_type_unsupported` for any other (timestamp, list, decimal256, ...); a dictionary column decoded first; every value form (shortest round-trip floats, `NaN`, `Infinity`, decimals as exact text, dates as text, NULL); one array of objects in column order; duplicate column names refused; the ORDER BY keys read from a query's text, and `ORDER_KEYS` equal to them for every corpus query |
 | `:compare_test` | the comparison policy accepts a multiset in any order, ties in any order and floats within tolerance, and refuses a wrong row, a wrong row count or column name, an order against the ORDER BY, an integer where a float is, NULL for NaN, a decimal off by a cent, and (typed) another declared type |
-| `:protocol_test` | a line that is not JSON, a request that is not an object, an unknown op, a malformed `prepare`, other threads than started, a `run` before `prepare`, a missing key and a bad command line are faults with exit status 1; the end of input is status 0; an unknown key is `refused` `no_query`; `prepare` says what each library was given; a timed run replies the row count only and a materialized one one more line; `close` then `prepare` again works; a library that raises is `exec_fail` and the worker goes on; komira refusals are named by step and code; stdout holds replies only |
-| `:answers_pandas_test`, `:answers_polars_test`, `:answers_komira_test` | the library's worker, driven through the protocol over the tiny reference, answers every corpus key equal to `answers.json` by the policy above; komira may refuse a query or fail while running it (each printed: the engine's coverage, which the runner records as UNSUPPORTED or EXEC_FAIL); a wrong answer, and any refusal or failure of pandas or polars, fails |
+| `:protocol_test` | a line that is not JSON, a request that is not an object, an unknown op, a malformed `prepare`, other threads than started, a `run` before `prepare`, a missing key and a bad command line are faults with exit status 1; the end of input is status 0; an unknown key is `refused` `no_query`; `prepare` says what each library was given; a timed run replies the row count only and a materialized one one more line; `close` then `prepare` again works; a library that raises is `exec_fail` and the worker goes on; a run needs no `sql` text; komira refusals are named by step and code, and a frame's refusal with none is `unsupported_operation`; stdout holds replies only |
+| `:komira_queries_test` | komira's programs in one process: exactly the corpus keys have one; the scan reads only the named columns under their new names and refuses an unregistered table; the calendar year is right on leap days and year ends; the country code is the first two characters when listed; a sum over no rows is NULL; a sum of all-NULL values is NULL while a count of the rows is not; a correlation is NULL with no pair, NaN for a constant column and 1 for equal ones; the two largest of a group are two rows with ties counted as rows and NULLs none; a key with no program is `no_query`; a frame's refusal is `refused` and a memory failure is raised; the frame refuses a decimal column's cast to float64 by name |
+| `:answers_pandas_test`, `:answers_polars_test`, `:answers_komira_test` | the library's worker, driven through the protocol over the tiny reference, answers every corpus key equal to `answers.json` by the policy above; komira may refuse a frame (the cast of a decimal column to float64 and a regular expression in `str.contains` are refused by the frame today) or fail while running it (each printed: the engine's coverage, which the runner records as UNSUPPORTED or EXEC_FAIL); a wrong answer, and any refusal or failure of pandas or polars, fails |
 | `:golden_test` | the checked-in `tiny_reference/` is the oracle's output, file for file and byte for byte; a missing, an extra and a changed file are each named |
 | `:tiny_reference` | (an action, not a test) two runs write the same tree, every answer has a row, and no ORDER BY with LIMIT is tied at its limit |

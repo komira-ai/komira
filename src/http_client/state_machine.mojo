@@ -32,7 +32,7 @@
 # against the concrete stream + runtime; zero fn-ptr table.
 #
 # Pointer discipline:
-#   * ZERO UnsafePointer in any signature.
+#   * ZERO Pointer in any signature.
 #   * ZERO wildcard origins.
 #   * ZERO `unsafe_from_address`.
 #   * The driver holds the stream by `mut self` ref through the run; no
@@ -45,7 +45,7 @@ from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.runtime_trait import Runtime
 from std.memory import ArcPointer
 from http_client.body import EmptyBody, RequestBody
-from http_client.error import HttpError
+from http_client.error import HTTP_ERROR_STALLED, HttpError
 from http_client.header_map import HeaderMap
 from http_client.response_body import (
     BufferedResponseBody,
@@ -485,6 +485,9 @@ struct OutboundDriver(Movable, Deinitable):
     shares a cell here and the head loop, the deadline arming and the body this
     driver builds all read that scripted time instead (`_clock_now_us`)."""
 
+    var _outcome_cell: Optional[ArcPointer[Int]]
+    """Where a stall is recorded (`set_outcome_cell`); None records nothing."""
+
     var _deadline_us: Int
     """The ABSOLUTE monotonic
     deadline (microseconds) for THIS ENTIRE REQUEST -- head AND body -- or 0
@@ -565,6 +568,7 @@ struct OutboundDriver(Movable, Deinitable):
         self._request_timeout_us = 0
         self._deadline_us = 0
         self._clock_cell = None
+        self._outcome_cell = None
 
     @staticmethod
     def new(var req_bytes: List[UInt8]) -> OutboundDriver:
@@ -579,6 +583,28 @@ struct OutboundDriver(Movable, Deinitable):
         the system clock). Call before the first drive; the body this driver
         builds inherits it."""
         self._clock_cell = clock_cell^
+
+    def set_outcome_cell(mut self, var cell: Optional[ArcPointer[Int]]):
+        """Record `HTTP_ERROR_STALLED` in `cell` when the request deadline
+        passes before any byte of an answer arrived (`_note_stall`). The
+        cell is written only then; None records nothing."""
+        self._outcome_cell = cell^
+
+    def _note_stall(mut self):
+        """Record a stall in the outcome cell when this deadline found no
+        byte of an answer: the request was being written or awaited its
+        head, nothing is in the receive buffer, and no 1xx was skipped.
+        Called before the deadline raise sets the ERROR state."""
+        if not self._outcome_cell:
+            return
+        # WRITING_REQUEST_HEADERS through READING_RESPONSE_HEAD: no head yet.
+        var waiting = (
+            self._state >= OUTBOUND_STATE_WRITING_REQUEST_HEADERS
+            and self._state <= OUTBOUND_STATE_READING_RESPONSE_HEAD
+        )
+        var answered = self._recv_buf.__len__() > 0 or self._interim_responses_seen > 0
+        if waiting and not answered:
+            self._outcome_cell.value()[] = Int(HTTP_ERROR_STALLED)
 
     def set_request_timeout_us(mut self, us: Int):
         """Set the wall-clock
@@ -1621,6 +1647,7 @@ struct OutboundDriver(Movable, Deinitable):
         is the one case the counter-gated check could not see."""
         var now_us = _clock_now_us(self._clock_cell)
         if now_us >= deadline_us:
+            self._note_stall()
             self._state = OUTBOUND_STATE_ERROR
             raise Error(
                 "HttpError[TIMEOUT]: request deadline exceeded while driving"
@@ -1673,6 +1700,7 @@ struct OutboundDriver(Movable, Deinitable):
             # within one park interval.
             var now_us = _clock_now_us(self._clock_cell)
             if now_us >= deadline_us:
+                self._note_stall()
                 self._state = OUTBOUND_STATE_ERROR
                 raise Error(
                     "HttpError[TIMEOUT]: request deadline exceeded waiting"

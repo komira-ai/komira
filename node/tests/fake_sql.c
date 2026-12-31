@@ -1,11 +1,13 @@
 // A stand-in for libkomira, of ABI 1.9 unless FAKE_VERSION says otherwise,
-// whose komira_sql_stream and komira_plan_stream answer a few fixed texts (a
-// plan's bytes are read as text), so the package's tests reach what the real
-// engine never hands back: a stream of two batches, one of none, a batch that
-// breaks the C Data Interface, a column of a format the package does not map,
-// a get_next that fails, and refusals whose code and step the test chooses.
-// komira_ctx_new_with_options makes the same context as komira_ctx_new, and
-// komira_register_parquet refuses with the bind step and no code.
+// whose komira_plan_stream and komira_plan_stream_run answer a few fixed texts
+// (a plan's bytes are read as text), so the package's tests reach what the
+// real engine never hands back: a stream of two batches, one of none, a batch
+// that breaks the C Data Interface, a column of a format the package does not
+// map, a get_next that fails, and refusals whose code and step the test
+// chooses. komira_ctx_new_with_options makes the same context as
+// komira_ctx_new, and komira_parquet_schema answers an empty schema, or
+// refuses with the bind step and no code for a path that holds
+// "stand-in:missing".
 //
 // The texts (exact):
 //   "SELECT rows"          a column n (int32, nullable): batches [1, 2] and [3]
@@ -22,9 +24,14 @@
 //                          then wait until the run is cancelled
 //   anything else          status -3, FAKE_UNKNOWN_QUERY, no code, no step
 //
-// A plan whose bytes hold "stand-in:wait" or "stand-in:rows" anywhere reads
-// as "wait" or "SELECT rows": a frame's plan names its marker in its scan's
-// path (tests/frame_run.test.ts).
+// A plan whose bytes hold a marker reads as the text beside it: a frame's
+// plan names its marker in its scan's path (tests/frame_run.test.ts,
+// tests/result.test.ts). The markers are "stand-in:wait" for "wait",
+// "stand-in:rows" for "SELECT rows", "stand-in:nothing" for "SELECT nothing",
+// "stand-in:bad batch" for "SELECT bad batch", "stand-in:fixed list" for
+// "SELECT fixed list", "stand-in:next fails" for "SELECT next fails", and
+// "stand-in:refuse <code> <step>" for "refuse <code> <step>", the marker's
+// text ending at the next "/" of the path.
 //
 // komira_csv_binding, komira_json_binding and komira_parquet_source (ABI
 // 1.11) answer with their arguments as text, `csv:<path>:<delimiter>:
@@ -35,7 +42,13 @@
 // From ABI 1.10 the credential calls write to the journal: `add <kind>
 // <name> <id>;`, `set <id> <field> <length>;` (never the value) and `seal
 // <id> <scope>;`. A name "refuse <code> <step>" refuses the add, field 99
-// the set, and kind 98 the seal. komira_add_sql_binding refuses every source.
+// the set, and kind 98 the seal.
+//
+// From ABI 1.14 komira_bind_source writes `bind <name> <length> <scope>;` to
+// the journal, and refuses a source whose bytes are the text "refuse <code>
+// <step>", writing nothing. From ABI 1.15 komira_bound_source answers
+// `bound:<name>` through the two-call protocol, and refuses a name "refuse
+// <code> <step>".
 //
 // From ABI 1.12 the run handle calls and komira_plan_stream_run. A run
 // handle is a cancel flag and the progress counts; the journal gets `run
@@ -44,9 +57,9 @@
 // code QUERY_CANCELLED) when its handle is cancelled, and otherwise answers
 // as komira_plan_stream does with the progress at 2 of 2.
 //
-// FAKE_OMIT_PLAN_STREAM, FAKE_OMIT_PARQUET_SOURCE and
-// FAKE_OMIT_PLAN_STREAM_RUN leave that call out, for a library whose version
-// promises a call it lacks.
+// FAKE_OMIT_PLAN_STREAM, FAKE_OMIT_PARQUET_SOURCE, FAKE_OMIT_PLAN_STREAM_RUN,
+// FAKE_OMIT_BIND_SOURCE and FAKE_OMIT_BOUND_SOURCE leave that call out, for a
+// library whose version promises a call it lacks.
 #define _GNU_SOURCE
 #include <pthread.h>
 #include <stdarg.h>
@@ -118,14 +131,13 @@ EXPORT int32_t komira_last_error_step(void *ctx) {
   (void)ctx;
   return last_step;
 }
-EXPORT int32_t komira_register_parquet(void *ctx, const char *name, const char *path) {
-  (void)ctx; (void)name; (void)path;
-  set_error("IO Error: the stand-in has no file", "", 2);
-  return -3;
-}
 EXPORT int32_t komira_parquet_schema(void *ctx, const char *path, uint8_t *b, uint64_t cap, uint64_t *n) {
-  (void)ctx; (void)path; (void)b; (void)cap;
+  (void)ctx; (void)b; (void)cap;
   *n = 0;
+  if (strstr(path, "stand-in:missing") != NULL) {
+    set_error("IO Error: the stand-in has no file", "", 2);
+    return -3;
+  }
   return 0;
 }
 EXPORT int32_t komira_plan_render(void *ctx, const uint8_t *p, uint64_t len, uint8_t *b, uint64_t cap, uint64_t *n) {
@@ -250,8 +262,9 @@ static void release_stream(struct ArrowArrayStream *s) {
 }
 
 // Fills `out` with the stream of `text`, or sets the last error and returns
-// -3.
-static int32_t answer(const char *text, struct ArrowArrayStream *out) {
+// -3. A library built with neither plan call (FAKE_OMIT_PLAN_STREAM below ABI
+// 1.12) has no caller of it, hence `unused`.
+__attribute__((unused)) static int32_t answer(const char *text, struct ArrowArrayStream *out) {
   static const struct {
     const char *query;
     Kind kind;
@@ -274,11 +287,6 @@ static int32_t answer(const char *text, struct ArrowArrayStream *out) {
   }
   if (!refused(text)) set_error(FAKE_UNKNOWN_QUERY, "", 0);
   return -3;
-}
-
-EXPORT int32_t komira_sql_stream(void *ctx, const char *sql, struct ArrowArrayStream *out) {
-  (void)ctx;
-  return answer(sql, out);
 }
 
 // ---- the journal ----------------------------------------------------------------
@@ -319,12 +327,30 @@ __attribute__((unused)) static int32_t read_journal(void) {
 
 // The plan's bytes as text, at most 255 of them, or the text of the marker they hold.
 __attribute__((unused)) static void plan_text(const uint8_t *p, uint64_t len, char *text, size_t cap) {
-  static const char *const markers[][2] = {{"stand-in:wait", "wait"}, {"stand-in:rows", "SELECT rows"}};
+  static const char *const markers[][2] = {
+      {"stand-in:wait", "wait"},
+      {"stand-in:rows", "SELECT rows"},
+      {"stand-in:nothing", "SELECT nothing"},
+      {"stand-in:bad batch", "SELECT bad batch"},
+      {"stand-in:fixed list", "SELECT fixed list"},
+      {"stand-in:next fails", "SELECT next fails"},
+  };
   for (size_t i = 0; i < sizeof markers / sizeof markers[0]; i++) {
     if (p != NULL && memmem(p, (size_t)len, markers[i][0], strlen(markers[i][0])) != NULL) {
       snprintf(text, cap, "%s", markers[i][1]);
       return;
     }
+  }
+  // "stand-in:refuse <code> <step>", up to the "/" that ends the path's directory.
+  static const char refuse[] = "stand-in:refuse ";
+  const uint8_t *at = p == NULL ? NULL : memmem(p, (size_t)len, refuse, sizeof refuse - 1);
+  if (at != NULL) {
+    const uint8_t *from = at + strlen("stand-in:");
+    size_t m = 0;
+    while (from + m < p + len && from[m] != '/' && from[m] != '\0' && m < cap - 1) m++;
+    memcpy(text, from, m);
+    text[m] = '\0';
+    return;
   }
   size_t m = len < cap - 1 ? (size_t)len : cap - 1;
   if (m > 0) memcpy(text, p, m);
@@ -408,11 +434,30 @@ EXPORT int32_t komira_credential_seal(void *ctx, int32_t id, int32_t scope) {
   note("seal %d %d;", (int)id, (int)scope);
   return 0;
 }
+#endif
 
-EXPORT int32_t komira_add_sql_binding(void *ctx, const char *name, const uint8_t *src, uint64_t len, int32_t scope) {
-  (void)ctx; (void)name; (void)src; (void)len; (void)scope;
-  set_error("bind: the stand-in binds nothing", "", 2);
-  return -3;
+// ---- the source binding (ABI 1.14 and 1.15) ---------------------------------------
+
+#if FAKE_VERSION >= 1014 && !defined(FAKE_OMIT_BIND_SOURCE)
+EXPORT int32_t komira_bind_source(void *ctx, const char *name, const uint8_t *src, uint64_t len, int32_t scope) {
+  (void)ctx;
+  set_error("", "", 0);
+  char text[256];
+  size_t m = len < sizeof text - 1 ? (size_t)len : sizeof text - 1;
+  if (m > 0) memcpy(text, src, m);
+  text[m] = '\0';
+  if (refused(text)) return -3;
+  note("bind %s %llu %d;", name, (unsigned long long)len, (int)scope);
+  return 0;
+}
+#endif
+
+#if FAKE_VERSION >= 1015 && !defined(FAKE_OMIT_BOUND_SOURCE)
+EXPORT int32_t komira_bound_source(void *ctx, const char *name, uint8_t *b, uint64_t cap, uint64_t *n) {
+  (void)ctx;
+  char text[512];
+  snprintf(text, sizeof text, "bound:%s", name);
+  return source_answer(name, text, b, cap, n);
 }
 #endif
 

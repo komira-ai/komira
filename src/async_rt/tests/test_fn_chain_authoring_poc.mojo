@@ -62,14 +62,17 @@
 # =============================================================================
 
 from std.testing import assert_equal, assert_true, assert_false
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from async_rt.ops.waker_sink import NoopSink, WakerSink
+from async_rt.reactor.per_core_reactor import per_core_reactor
 from async_rt.reactor.reactor import (
     BACKEND_MOCK,
     OP_ID_ALLOC_BASE,
     Reactor,
 )
+from async_rt.reactor.reactor_handle import ReactorHandle
 from async_rt.runtime.shared_erasure import (
     ErasedHandlerFrame,
     make_erased_handler_frame,
@@ -114,12 +117,12 @@ def _move_reinterpret[
     take_pointee, no double-free (the box is unsafe_leak()'d so it relinquishes its
     free). Same shape as `ErasedStepResult.take_response[Resp]`."""
     comptime assert (Src == Dst), "_move_reinterpret requires Src == Dst (a proven no-op reinterpret)"
-    var home = alloc[Src](1)
+    var home = unsafe_alloc[Src](1)
     # SAFETY: fresh allocation we own; in-place move-construct src into it.
-    UnsafePointer(to=home[]).unsafe_write(src^)
-    var box = OwnedPointer[UInt8](unsafe_from_raw_pointer=home.bitcast[UInt8]())
+    Pointer(to=home[]).unsafe_write(src^)
+    var box = OwnedPointer[UInt8](unsafe_from_raw_pointer=home.unsafe_bitcast[UInt8]())
     var raw = box^.unsafe_take_allocation().unsafe_leak()
-    var dst_owned = OwnedPointer[Dst](unsafe_from_raw_pointer=raw.bitcast[Dst]())
+    var dst_owned = OwnedPointer[Dst](unsafe_from_raw_pointer=raw.unsafe_bitcast[Dst]())
     return dst_owned^.into_inner()
 
 
@@ -508,14 +511,12 @@ struct Chain2[
         self._op0 = Optional[Self.S0.Op]()
         self._op1 = Optional[Self.S1.Op]()
 
-    def step[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> HandlerStepResult[ToyResp]:
-        comptime assert (S == Self.RS), "Chain2.step sink must match the chain's RS parameter (the server" " pins one sink everywhere — same as the production NoopSink pin)"
+    def step[RH: ReactorHandle](mut self, mut reactor: RH) raises -> HandlerStepResult[ToyResp]:
+        comptime assert (RH.Sink == Self.RS), "Chain2.step sink must match the chain's RS parameter (the server" " pins one sink everywhere — same as the production NoopSink pin)"
         if self._step == _CHAIN_STAGE0:
-            return self._drive_stage0[S](reactor)
+            return self._drive_stage0[RH.Sink](per_core_reactor(reactor))
         elif self._step == _CHAIN_STAGE1:
-            return self._drive_stage1[S](reactor)
+            return self._drive_stage1[RH.Sink](per_core_reactor(reactor))
         else:
             return HandlerStepResult[ToyResp].error(
                 String("chain: step() at unexpected step")
@@ -629,29 +630,29 @@ def test_fn_chain_two_stage_multipark_direct() raises:
     var h = _build_notif_handler(Int64(5))
 
     # step 1: stage0 START -> PARKED.
-    var sr = h.step[NoopSink](reactor)
+    var sr = h.step(reactor)
     assert_true(sr.is_parked(), "stage0 parks on the auth lookup")
     var op0_id = sr.op_id()
     assert_true(op0_id >= HANDLER_OP_ID_BIAS, "op0 op_id is biased")
 
     # step 2: stage0 RESUME poll (polls_left 2 -> 1) -> still PENDING -> re-park.
-    sr = h.step[NoopSink](reactor)
+    sr = h.step(reactor)
     assert_true(sr.is_parked(), "stage0 still pending after 1 poll")
 
     # step 3: stage0 RESUME poll (1 -> 0) -> READY -> advance to stage1 -> stage1
     #          START -> PARKED on op1.
-    sr = h.step[NoopSink](reactor)
+    sr = h.step(reactor)
     assert_true(sr.is_parked(), "stage1 parks on the list query (carry threaded)")
     var op1_id = sr.op_id()
     assert_true(op1_id >= HANDLER_OP_ID_BIAS, "op1 op_id is biased")
     assert_true(op1_id != op0_id, "op1 has a distinct op_id from op0")
 
     # step 4: stage1 RESUME poll (2 -> 1) -> PENDING -> re-park.
-    sr = h.step[NoopSink](reactor)
+    sr = h.step(reactor)
     assert_true(sr.is_parked(), "stage1 still pending after 1 poll")
 
     # step 5: stage1 RESUME poll (1 -> 0) -> READY -> render -> DONE.
-    sr = h.step[NoopSink](reactor)
+    sr = h.step(reactor)
     assert_true(sr.is_done(), "render produces the terminal response")
     var resp = sr.take_response()
     assert_equal(resp.status, 200)
@@ -685,10 +686,10 @@ def test_fn_chain_through_erased_frame() raises:
     # direct test (stage0 start+park, stage0 poll, stage0->stage1 advance+park,
     # stage1 poll, stage1 ready+render).
     var done = False
-    var guard = 0
+    var `guard` = 0
     var final_status = 0
     var final_body = String("")
-    while (not done) and guard < 100:
+    while (not done) and `guard` < 100:
         var sr = frames[0].step(reactor)
         if sr.is_parked():
             frames[0].set_parked_op_id(sr.op_id())
@@ -699,7 +700,7 @@ def test_fn_chain_through_erased_frame() raises:
             done = True
         elif sr.is_error():
             raise Error(String("unexpected ERR: ") + sr.err_text())
-        guard += 1
+        `guard` += 1
 
     assert_true(done, "the erased chain finished")
     assert_equal(final_status, 200)
@@ -722,11 +723,11 @@ def test_fn_chain_unauthorized_short_circuit() raises:
     var h = _build_notif_handler(Int64(0))  # token 0 -> invalid
 
     # stage0 START -> PARKED, then 2 polls to READY, then the guard fires.
-    var sr = h.step[NoopSink](reactor)
+    var sr = h.step(reactor)
     assert_true(sr.is_parked())
-    sr = h.step[NoopSink](reactor)  # poll 2->1
+    sr = h.step(reactor)  # poll 2->1
     assert_true(sr.is_parked())
-    sr = h.step[NoopSink](reactor)  # poll 1->0 -> READY -> guard -> 401 DONE
+    sr = h.step(reactor)  # poll 1->0 -> READY -> guard -> 401 DONE
     assert_true(sr.is_done(), "invalid auth short-circuits to a one-step DONE")
     var resp = sr.take_response()
     assert_equal(resp.status, 401)

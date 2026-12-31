@@ -60,7 +60,6 @@ from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbRows, DbValue, MigrationRunner, Uuid, from_hyphenated
-from db.blocking import db_blocking_execute, db_blocking_query
 from db_sqlite import SqliteDatabase
 from login_tokens import TokenEntropy, hash_token
 
@@ -136,7 +135,7 @@ def _id(n: Int) raises -> Uuid:
     """A fixed UUID whose last group ends in the decimal digits of `n`."""
     var tail = String(n)
     while tail.byte_length() < 12:
-        tail = "0" + tail
+        tail = "0" + tail.copy()
     return from_hyphenated("019a0000-0000-7000-8000-" + tail)
 
 
@@ -176,11 +175,11 @@ def _same(bytes: List[UInt8], text: String) -> Bool:
     return True
 
 
-def _stored_anywhere(mut store: Store, value: String) raises -> Bool:
+def _stored_anywhere(mut store: Store, mut reactor: Reactor[Rt.Sink], value: String) raises -> Bool:
     """True when any column of any row of the two tables holds `value`."""
     var tables = device_login_tables()
     for t in range(len(tables)):
-        var rows = db_blocking_query(store.database(), "SELECT * FROM " + tables[t], List[DbValue]())
+        var rows = store.database().query[Rt](reactor, "SELECT * FROM " + tables[t], List[DbValue]())
         for i in range(rows.__len__()):
             ref r = rows.row(i)
             for c in range(r.col_count()):
@@ -189,8 +188,8 @@ def _stored_anywhere(mut store: Store, value: String) raises -> Bool:
     return False
 
 
-def _count(mut store: Store, table: StaticString) raises -> Int:
-    var rows = db_blocking_query(store.database(), "SELECT * FROM " + String(table), List[DbValue]())
+def _count(mut store: Store, mut reactor: Reactor[Rt.Sink], table: StaticString) raises -> Int:
+    var rows = store.database().query[Rt](reactor, "SELECT * FROM " + String(table), List[DbValue]())
     return rows.__len__()
 
 
@@ -215,8 +214,8 @@ def test_migration_chain_applies_once() raises:
     assert_equal(runner.run[Rt](reactor, steps), len(steps), "every step applies on an empty database")
     assert_equal(runner.run[Rt](reactor, steps), 0, "a second run applies nothing")
     assert_equal(runner.current_version[Rt](reactor), len(steps))
-    var rows = db_blocking_query(
-        runner.db(),
+    var rows = runner.db().query[Rt](
+        reactor,
         String(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
             " AND name != '_komira_device_login_migrations' ORDER BY name"
@@ -265,9 +264,9 @@ def test_authorize_stores_only_hashes() raises:
     assert_equal(r.redeemed_at, Int64(0))
     assert_equal(r.family_revoked_at, Int64(0))
     assert_equal(a.request.user_code_hash, r.user_code_hash, "the request handed back is the one stored")
-    assert_false(_stored_anywhere(store, a.device_code), "no column holds the device code")
-    assert_false(_stored_anywhere(store, a.user_code), "no column holds the user code")
-    assert_true(_stored_anywhere(store, hash_token(a.user_code)), "the scan finds what is stored")
+    assert_false(_stored_anywhere(store, reactor, a.device_code), "no column holds the device code")
+    assert_false(_stored_anywhere(store, reactor, a.user_code), "no column holds the user code")
+    assert_true(_stored_anywhere(store, reactor, hash_token(a.user_code)), "the scan finds what is stored")
     assert_equal(
         a.response("https://login.example/device").render(),
         String('{"device_code":"')
@@ -394,10 +393,10 @@ def test_tokens_are_not_minted_at_approval() raises:
     var e = Script()
     var a = _auth(store, reactor, e, 1)
     _ = store.approve[Rt](reactor, a.user_code, _id(100), "", T0 + S)
-    assert_equal(_count(store, REFRESH_TOKENS), 0, "no refresh token at the approve")
+    assert_equal(_count(store, reactor, REFRESH_TOKENS), 0, "no refresh token at the approve")
     var got = store.poll[Rt](reactor, e, a.device_code, T0 + 2 * S)
     assert_equal(got.answer.name(), "issued")
-    assert_equal(_count(store, REFRESH_TOKENS), 1, "the poll minted the refresh token")
+    assert_equal(_count(store, reactor, REFRESH_TOKENS), 1, "the poll minted the refresh token")
 
 
 def test_user_code_collision_draws_again() raises:
@@ -427,7 +426,7 @@ def test_user_code_collision_draws_again() raises:
         refused = String(err)
     assert_equal(refused, String(ERR_USER_CODE_TAKEN))
     assert_equal(_state(store, reactor, 3), "none", "nothing was written")
-    assert_equal(_count(store, "device_request"), 2)
+    assert_equal(_count(store, reactor, "device_request"), 2)
 
     var g = Script()
     g.draws = 200
@@ -439,7 +438,7 @@ def test_user_code_collision_draws_again() raises:
         refused = String(err)
     assert_true(refused != String(OK), "a device id that exists is refused")
     assert_true(refused != String(ERR_USER_CODE_TAKEN), "by the key constraint, not as a taken user code")
-    assert_equal(_count(store, "device_request"), 2, "no second request was written")
+    assert_equal(_count(store, reactor, "device_request"), 2, "no second request was written")
     var kept = store.get_request[Rt](reactor, _id(1))
     assert_equal(kept.value().device_label, "device-1", "the stored request is unchanged")
 
@@ -522,10 +521,10 @@ def test_unknown_stored_status_is_an_error() raises:
     var a = _auth(store, reactor, e, 1)
     var params = List[DbValue]()
     params.append(DbValue.uuid(_id(1).bytes()))
-    _ = db_blocking_execute(store.database(), String("UPDATE device_request SET status = 7 WHERE device_id = ?1"), params^)
+    _ = store.database().execute[Rt](reactor, String("UPDATE device_request SET status = 7 WHERE device_id = ?1"), params^)
     for which in range(4):
         assert_equal(_raised(store, reactor, e, a, which), String(ERR_UNKNOWN_STATUS) + "7")
-    assert_equal(_count(store, REFRESH_TOKENS), 0, "nothing was issued")
+    assert_equal(_count(store, reactor, REFRESH_TOKENS), 0, "nothing was issued")
 
 
 def main() raises:

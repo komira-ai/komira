@@ -1,6 +1,16 @@
-"""The public surface of release 1 on the real libkomira: abi_version(),
-Session and register_parquet, and a session's close: a second close does
-nothing, and any other call on a closed session is a KomiraError.
+"""The public surface of release 1 on the real libkomira: abi_version(), Session
+and a Parquet file read as a frame on it (`komira.read_parquet(..., session=)`),
+and a session's close: a second close does nothing, and any other call on a
+closed session is a KomiraError.
+
+- a str, a pathlib.Path, a relative path and a path under `~` read the file's
+  two columns;
+- a file the engine cannot read raises KomiraError with the library's last
+  error as the message, status -3 and the bind step; a path that is not a str
+  or os.PathLike is a TypeError before the library is called;
+- a closed session refuses a reader with "the session is closed", `with` on
+  it again too; an exception inside the block still closes it; two sessions
+  are separate; a session never closed is freed when it is collected.
 
     test_session.py --lib-dir <dir> --runtime-dir <dir>
 
@@ -36,18 +46,20 @@ def main(args):
 
     with komira.Session() as s:
         assert not s.closed
-        # A str, a pathlib.Path, a name registered again, a relative path
-        # (resolved against the working directory) and a path under `~`.
-        assert s.register_parquet("t", parquet) is None
-        assert s.register_parquet("t", pathlib.Path(parquet)) is None
+        # A str, a pathlib.Path, a relative path (resolved against the
+        # working directory) and a path under `~` read the file's footer: its
+        # two columns.
+        for path in (parquet, pathlib.Path(parquet)):
+            frame = komira.read_parquet(path, session=s)
+            assert list(frame.columns) == ["i64", "s"], list(frame.columns)
         # The working directory and HOME are put back afterwards: the runner
         # writes its result to a path relative to where the action started.
         cwd, home = os.getcwd(), os.environ.get("HOME")
         try:
             os.chdir(lib_dir)
-            assert s.register_parquet("rel", "two_columns.parquet") is None
+            assert list(komira.read_parquet("two_columns.parquet", session=s).columns) == ["i64", "s"]
             os.environ["HOME"] = lib_dir
-            assert s.register_parquet("home", "~/two_columns.parquet") is None
+            assert list(komira.read_parquet("~/two_columns.parquet", session=s).columns) == ["i64", "s"]
         finally:
             os.chdir(cwd)
             if home is None:
@@ -55,28 +67,24 @@ def main(args):
             else:
                 os.environ["HOME"] = home
 
-        # A file the engine cannot read: its message, status -3, a BindError
-        # at the bind step with no code.
-        e = raised(lambda: s.register_parquet("gone", "no_such_file.parquet"))
-        assert type(e) is komira.BindError and e.status == -3 and str(e), repr(e)
+        # A file the engine cannot read: its message, status -3, at the bind
+        # step with no code.
+        e = raised(lambda: komira.read_parquet("no_such_file.parquet", session=s))
+        assert isinstance(e, KomiraError) and e.status == -3 and str(e), repr(e)
         assert (e.step, e.code) == ("bind", None), (e.step, e.code)
         assert str(e) == _native.load().last_error(s._ctx), str(e)
 
         # Arguments are checked before the library is called.
-        e = raised(lambda: s.register_parquet(b"t", parquet))
-        assert type(e) is TypeError and str(e) == "name must be a str, not bytes", repr(e)
-        e = raised(lambda: s.register_parquet("", parquet))
-        assert type(e) is ValueError and str(e) == "name is empty", repr(e)
-        e = raised(lambda: s.register_parquet("t", 3))
+        e = raised(lambda: komira.read_parquet(3, session=s))
         assert type(e) is TypeError and str(e) == "path must be a str or os.PathLike[str], not int", repr(e)
-        e = raised(lambda: s.register_parquet("t", parquet.encode()))
+        e = raised(lambda: komira.read_parquet(parquet.encode(), session=s))
         assert type(e) is TypeError and str(e) == "path must be a str or os.PathLike[str], not bytes", repr(e)
 
     # Leaving the block closed the session; closing again does nothing, and
     # every other use is a KomiraError, never a call on a freed context.
     assert s.closed
     assert s.close() is None
-    e = raised(lambda: s.register_parquet("t", parquet))
+    e = raised(lambda: komira.read_parquet(parquet, session=s))
     assert type(e) is KomiraError and str(e) == "the session is closed" and e.status is None, repr(e)
 
     def reenter():
@@ -99,7 +107,7 @@ def main(args):
     with komira.Session() as a, komira.Session() as b:
         a.close()
         assert a.closed and not b.closed
-        assert b.register_parquet("t", parquet) is None
+        assert list(komira.read_parquet(parquet, session=b).columns) == ["i64", "s"]
 
     # A session never closed is freed when it is collected.
     u = komira.Session()
@@ -108,7 +116,7 @@ def main(args):
     del u
     gc.collect()
     assert not free.alive
-    print("session: libkomira {} sessions open, register and close".format(komira.abi_version()))
+    print("session: libkomira {} sessions open, read and close".format(komira.abi_version()))
 
 
 if __name__ == "__main__":

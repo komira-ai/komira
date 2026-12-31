@@ -20,6 +20,7 @@
 #     another kind on a context that serves the stub is refused at `lower`
 #     (`LOWERING_UNCUTTABLE_NODE`, naming the kind) and the stub is never built
 #     or opened.
+
 from std.memory import ArcPointer
 from std.testing import TestSuite, assert_equal, assert_true
 
@@ -27,6 +28,8 @@ from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
 from arrow.record_batch import RecordBatch
 from arrow.schema import Field, Schema
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
 from containers.slab import Slab
 from plan_ir.logical_plan import LogicalPlan
 from scan_source.pushdown_gate import PushdownGate
@@ -122,7 +125,9 @@ struct _Stub(ScanMorselResolver, Movable, Deinitable):
         self._tally[].builds += 1
         return _binding(_KIND, params, _schema_ab())
 
-    def open_scan(self, req: ScanRequest) raises -> ScanOpened:
+    def open_scan(
+        self, req: ScanRequest, mut reactor: Reactor[NoopSink]
+    ) raises -> ScanOpened:
         self._tally[].opens += 1
         self._tally[].last_limit = req.limit
         var batches = Slab[RecordBatch]()

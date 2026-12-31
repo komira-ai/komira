@@ -13,7 +13,9 @@
 # PutObject or a CreateMultipartUpload are kept as the object's user
 # metadata, names in the case they were sent, answered on its GET and HEAD,
 # copied by CopyObject, and replaced by the next write;
-# `meta_headers(bucket, key)` gives them as they came. A body is checked against the
+# `meta_headers(bucket, key)` gives them as they came. The `Content-Type` of
+# a PutObject or a CreateMultipartUpload is kept the same way, and
+# `content_type(bucket, key)` gives it. A body is checked against the
 # `x-amz-checksum-sha256` or `x-amz-checksum-crc32` it carries
 # (fake_s3_writes.mojo says how, and how a copy and a batch delete are
 # answered). Its state (fake_s3_state.mojo) lives behind an Arc the connector
@@ -138,7 +140,7 @@ def _list(mut st: FakeS3State, bucket: String, query: String) raises -> List[UIn
         var group = String("")
         if delimiter.byte_length() > 0:
             var rest = _sub(key, prefix.byte_length(), key.byte_length())
-            var d = rest.find(delimiter)
+            var d = rest.find(delimiter).or_else(-1)
             if d >= 0:
                 group = prefix + _sub(rest, 0, d + delimiter.byte_length())
         if group.byte_length() > 0 and group == last_prefix:
@@ -177,7 +179,7 @@ def _is_directory_bucket(bucket: String) -> Bool:
 
 def _create_session(mut st: FakeS3State, authorization: String, session_token: String) -> List[UInt8]:
     """CreateSession (module header)."""
-    if authorization.find("/s3express/aws4_request") < 0 or session_token.byte_length() > 0:
+    if authorization.find("/s3express/aws4_request").or_else(-1) < 0 or session_token.byte_length() > 0:
         return _error(403, "Forbidden", "AccessDenied", False)
     st.sessions_made += 1
     var n = st.sessions_made
@@ -210,8 +212,8 @@ def _session_refusal(
         return _error(403, "Forbidden", "AccessDenied", head)
     var number = _sub(session_token, prefix.byte_length(), session_token.byte_length())
     if (
-        authorization.find("Credential=FAKEEXPRESSKEY" + number + "/") < 0
-        or authorization.find("/s3express/aws4_request") < 0
+        authorization.find("Credential=FAKEEXPRESSKEY" + number + "/").or_else(-1) < 0
+        or authorization.find("/s3express/aws4_request").or_else(-1) < 0
     ):
         return _error(403, "Forbidden", "AccessDenied", head)
     var n: Int
@@ -248,7 +250,7 @@ def _serve(mut st: FakeS3State, written: List[UInt8]) raises -> List[UInt8]:
     var is_head = method == "HEAD"
     if st.max_requests >= 0 and st.requests > st.max_requests:
         return _error(403, "Forbidden", "RequestBudgetSpent", is_head)
-    if st.trap.byte_length() > 0 and unquote_plus(target).find(st.trap) >= 0:
+    if st.trap.byte_length() > 0 and unquote_plus(target).find(st.trap).or_else(-1) >= 0:
         return _error(403, "Forbidden", "TrappedKeyRead", is_head)
     var if_match = String("")
     var if_none_match = String("")
@@ -261,9 +263,10 @@ def _serve(mut st: FakeS3State, written: List[UInt8]) raises -> List[UInt8]:
     var copy_source_if_match = String("")
     var copy_source_range = String("")
     var meta = String("")
+    var content_type = String("")
     for i in range(1, len(lines)):
         var line = String(lines[i])
-        var colon = line.find(":")
+        var colon = line.find(":").or_else(-1)
         if colon < 0:
             continue
         var name = _sub(line, 0, colon).lower()
@@ -294,41 +297,45 @@ def _serve(mut st: FakeS3State, written: List[UInt8]) raises -> List[UInt8]:
             copy_source_range = value
         elif name.startswith("x-amz-meta-"):
             meta += _sub(line, 0, colon) + ": " + value + "\r\n"
-    var q = target.find("?")
+        elif name == "content-type":
+            content_type = value
+    var q = target.find("?").or_else(-1)
     var path = target if q < 0 else _sub(target, 0, q)
     var query = String("") if q < 0 else _sub(target, q + 1, target.byte_length())
-    var slash = path.find("/", 1)
+    var slash = path.find("/", 1).or_else(-1)
     var directory = _is_directory_bucket(_sub(path, 1, slash if slash >= 0 else path.byte_length()))
     var create_session = directory and slash < 0 and method == "GET" and query == "session"
     var plain_directory = (
         directory and not create_session and st.directory_plain_auth and session_token.byte_length() == 0
     )
-    if plain_directory and authorization.find("/s3express/aws4_request") < 0:
+    if plain_directory and authorization.find("/s3express/aws4_request").or_else(-1) < 0:
         return _error(403, "Forbidden", "AccessDenied", is_head)
     if directory and not create_session and not plain_directory:
         var refused = _session_refusal(st, authorization, session_token, security_token, is_head)
         if refused:
             return refused.take()
-    elif st.key_id.byte_length() > 0 and authorization.find("Credential=" + st.key_id + "/") < 0:
+    elif st.key_id.byte_length() > 0 and authorization.find("Credential=" + st.key_id + "/").or_else(-1) < 0:
         return _error(403, "Forbidden", "InvalidAccessKeyId", is_head)
     if create_session:
         return _create_session(st, authorization, session_token)
     if slash < 0:
         var bucket = _sub(path, 1, path.byte_length())
-        if method == "GET" and query.find("list-type=2") >= 0:
+        if method == "GET" and query.find("list-type=2").or_else(-1) >= 0:
             return _list(st, bucket, query)
-        if method == "POST" and query.find("delete") >= 0:
+        if method == "POST" and query.find("delete").or_else(-1) >= 0:
             return delete_objects(st, bucket, body, sums)
         return _error(400, "Bad Request", "NotImplemented", is_head)
     var name = unquote_plus(_sub(path, 1, path.byte_length()))
     if method == "PUT" and copy_source.byte_length() > 0:
-        if query.find("uploadId=") >= 0:
+        if query.find("uploadId=").or_else(-1) >= 0:
             return upload_part_copy(st, name, query, copy_source, copy_source_if_match, copy_source_range)
         return copy_object(st, name, copy_source, copy_source_if_match)
-    if method == "POST" or (method == "PUT" and query.find("uploadId=") >= 0) or (
-        method == "DELETE" and query.find("uploadId=") >= 0
+    if method == "POST" or (method == "PUT" and query.find("uploadId=").or_else(-1) >= 0) or (
+        method == "DELETE" and query.find("uploadId=").or_else(-1) >= 0
     ):
-        var answer = _multipart(st, method, name, query, body^, if_match, if_none_match, sums, meta)
+        var answer = _multipart(
+            st, method, name, query, body^, if_match, if_none_match, sums, meta, content_type
+        )
         st.note_writes()
         return answer^
     var at = st.find(name)
@@ -348,7 +355,7 @@ def _serve(mut st: FakeS3State, written: List[UInt8]) raises -> List[UInt8]:
             if st.etags[at] != if_match:
                 return _error(412, "Precondition Failed", "PreconditionFailed", False)
         st.put_body_bytes += len(body)
-        var etag = st.put(name, body^, meta)
+        var etag = st.put(name, body^, meta, content_type)
         st.puts += 1
         st.note_writes()
         return _response(200, "OK", String("ETag: ") + etag + "\r\n", List[UInt8](), False)
@@ -365,7 +372,8 @@ def _serve(mut st: FakeS3State, written: List[UInt8]) raises -> List[UInt8]:
             var changed = st.bodies[at].copy()
             changed[0] = changed[0] ^ UInt8(0x20)
             var kept = st.metas[at]
-            _ = st.put(name, changed^, kept)
+            var kept_type = st.types[at]
+            _ = st.put(name, changed^, kept, kept_type)
         return answer^
     return _error(405, "Method Not Allowed", "MethodNotAllowed", is_head)
 
@@ -390,20 +398,22 @@ def _multipart(
     if_none_match: String,
     sums: FakeS3Sums,
     meta: String,
+    content_type: String,
 ) raises -> List[UInt8]:
     """CreateMultipartUpload (POST ?uploads), UploadPart (PUT ?partNumber
     &uploadId), CompleteMultipartUpload (POST ?uploadId, under `if_match`
     or `if_none_match` as a PutObject: a refused one leaves the upload
     open) and AbortMultipartUpload (DELETE ?uploadId) of the object
     `name`, each part checked against its checksums (fake_s3_writes.mojo).
-    The object a completion makes has the user metadata lines `meta` its
-    creation carried."""
-    if method == "POST" and query.find("uploads") >= 0:
+    The object a completion makes has the user metadata lines `meta` and
+    the `content_type` its creation carried."""
+    if method == "POST" and query.find("uploads").or_else(-1) >= 0:
         var id = len(st.upload_names)
         st.upload_names.append(name)
         st.upload_open.append(True)
         st.upload_sha256.append(sums.algorithm.upper() == "SHA256")
         st.upload_metas.append(meta)
+        st.upload_types.append(content_type)
         return _response(
             200,
             "OK",
@@ -473,7 +483,8 @@ def _multipart(
     st.upload_open[id] = False
     st.completed += 1
     var made_meta = st.upload_metas[id]
-    var etag = st.put(name, whole^, made_meta)
+    var made_type = st.upload_types[id]
+    var etag = st.put(name, whole^, made_meta, made_type)
     return _response(
         200,
         "OK",
@@ -494,7 +505,7 @@ def _read(st: FakeS3State, at: Int, range_: String, is_head: Bool) raises -> Lis
     var etag_header = String("ETag: ") + st.etags[at] + "\r\n" + st.metas[at]
     if range_.byte_length() > 0 and not is_head:
         var spec = _sub(range_, 6, range_.byte_length())
-        var dash = spec.find("-")
+        var dash = spec.find("-").or_else(-1)
         var first: Int
         var last: Int
         if dash == 0:
@@ -678,6 +689,16 @@ struct FakeS3Connector(Connector, Movable, Deinitable):
         st.lock.lock()
         var at = st.find(bucket + "/" + key)
         var out = String("") if at < 0 else st.metas[at]
+        st.lock.unlock()
+        return out^
+
+    def content_type(self, bucket: String, key: String) -> String:
+        """The `Content-Type` the write that made the object `key` of
+        `bucket` carried; "" for none or no object."""
+        ref st = self._state[]
+        st.lock.lock()
+        var at = st.find(bucket + "/" + key)
+        var out = String("") if at < 0 else st.types[at]
         st.lock.unlock()
         return out^
 

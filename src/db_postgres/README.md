@@ -13,7 +13,11 @@ The Postgres driver for `db`, over its own pgwire v3 client.
   binary-format `PgRows` result into `db`'s `DbRows`. These two are the
   bridge for callers that drive a query with the poll-shaped `PgQueryOp`
   instead of the blocking `PgDatabase.query`.
-- `PgPool` is `db`'s `Pool` over `PgDatabase`.
+- `PgPool` is `db`'s `Pool` over `PgDatabase`. `PgPool.connect[RT](reactor,
+  config, size)` opens its `size` connections, one after another, on the
+  reactor its caller passes. `PgDatabase.pooled_connect`, the factory of `db`'s
+  `PooledResource`, has no reactor, so it raises
+  `POOLED_CONNECT_NEEDS_REACTOR` and dials nothing.
 - `db_postgres.wire` is the client: `PgConfig`, `PgConnection`
   (TCP, the SSLRequest preamble and TLS, SCRAM-SHA-256 authentication,
   simple and extended-protocol queries), `PgRow` / `PgRows` / `PgValue` over
@@ -28,6 +32,17 @@ The Postgres driver for `db`, over its own pgwire v3 client.
   postgres extension reads it; a `text` or `varchar` value keeps them.
   `pg_cancel` cancels the statement a session runs, with the `PgCancelKey`
   its startup kept.
+- The binary COPY writer, for writing a table: `PgCopyRows` gathers tuples in
+  the binary COPY layout (`begin_row`, then one encoder per field: `null`,
+  `boolean`, `int2`, `int4`, `int8`, `float4`, `float8`, `text`, `jsonb`,
+  `bytea`, `numeric`, `date`, `time`, `timestamp`, `timestamptz`, `uuid`,
+  `interval`; dates and timestamps are taken from 1970 and sent from 2000,
+  with the infinite values as Postgres's own), and `pg_copy_in_start`,
+  `pg_copy_in_send`, `pg_copy_in_finish` and `pg_copy_in_abort` run
+  `COPY ... FROM STDIN (FORMAT binary)` on a `PgConnection`. Each reads on to
+  ReadyForQuery before it returns or raises. A server's refusal is raised as
+  `pg_refusal_text`: `PgError[<severity> <sqlstate>]` with the constraint and
+  column names when the server sent them, and never its message text.
 
 `PgConfig` uses TLS unless its mode says otherwise: under every mode that
 encrypts, a server that will not do TLS is refused (`DATABASE_TLS_REQUIRED`).
@@ -85,6 +100,21 @@ while True:
         ...  # heard.notice.value().channel, .payload
     elif heard.kind == PG_HEARD_LISTENING:
         ...  # look again at what the notices would have said
+```
+
+The driver never starts a runtime: every call that talks to a server
+runs on the reactor its caller passes. A synchronous caller passes the
+reactor of the `BlockingRuntime` its program built:
+
+```text
+var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+ref reactor = rt.reactor()
+var pool = PgPool.connect[BlockingRuntime[NoopSink]](reactor, config^, 4)
+var lease = pool.checkout()
+var db = pool.take(lease)
+db.begin[BlockingRuntime[NoopSink]](reactor)
+...
+pool.give_back(lease, db^)
 ```
 
 Talking to a server needs one, so the examples below run only the parts that
@@ -202,6 +232,41 @@ def main() raises:
     var batch = frame.take_batch()
     assert_equal(batch.row_count(), 1)
     assert_equal(batch.get_int64(0, 0), Int64(42))
+```
+
+Tuples for a binary COPY input, as the server reads them: a tuple of an int4
+and a text, a NULL, and a numeric (123.45 is the digit groups 123 and 4500
+with weight 0 and scale 2):
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from db_postgres.wire import PgCopyRows
+
+var rows = PgCopyRows()
+rows.begin_row(3)
+rows.int4(Int32(7))
+rows.text("ab")
+rows.null()
+rows.begin_row(1)
+rows.numeric(Scalar[DType.int128](12345), 2)
+assert_equal(rows.rows(), 2)
+
+var bytes = rows.take()
+assert_equal(rows.byte_length(), 0)
+# Tuple one: three fields; int4 7; text "ab"; NULL.
+var first: List[UInt8] = [
+    0, 3, 0, 0, 0, 4, 0, 0, 0, 7, 0, 0, 0, 2, 0x61, 0x62, 0xFF, 0xFF, 0xFF, 0xFF,
+]
+for i in range(len(first)):
+    assert_equal(bytes[i], first[i])
+# Tuple two: one field of 12 bytes: 2 digit groups, weight 0, positive,
+# scale 2, then 123 and 4500.
+var second: List[UInt8] = [
+    0, 1, 0, 0, 0, 12, 0, 2, 0, 0, 0, 0, 0, 2, 0, 123, 0x11, 0x94,
+]
+for i in range(len(second)):
+    assert_equal(bytes[len(first) + i], second[i])
+assert_equal(len(bytes), len(first) + len(second))
 ```
 
 The TLS modes, the statements a session runs once it is opened, the

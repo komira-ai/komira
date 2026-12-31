@@ -31,8 +31,9 @@ from arrow.arrow_types import ArrowType
 from arrow.schema import Field, Schema, SchemaBuilder
 from arrow.write_target import WFMT_CSV
 
+from file_binding.parquet_footer_reader import ParquetFooterReader
 from sql.sql_ast import STMT_COPY, STMT_CREATE_TABLE_AS, STMT_QUERY
-from sql.sql_bind_parquet import NoParquetFooters, SqlParquetFooters
+from sql.sql_bind_parquet import NoParquetFooters
 from sql.sql_catalog import SqlCatalog
 from scan_source.parquet_source import ParquetSource
 from sql.sql_frontend import (
@@ -61,7 +62,7 @@ def _catalog() -> SqlCatalog:
 
 
 @fieldwise_init
-struct _Footers(SqlParquetFooters):
+struct _Footers(ParquetFooterReader):
     """A footer reader with fixed answers: `p.parquet` has schema
     (a INT32, b STRING); every other path raises `no such file: <path>`."""
 
@@ -192,7 +193,7 @@ def test_bind_failures_raise_their_own_message() raises:
     )
     var over_agg = _plan_err("SELECT CAST(max(k) AS VARCHAR) AS mk FROM t")
     assert_true(over_agg.startswith("SQL not supported: scalar function '"), over_agg)
-    assert_true(over_agg.find("' applied to an aggregate result.") >= 0, over_agg)
+    assert_true(over_agg.find("' applied to an aggregate result.").or_else(-1) >= 0, over_agg)
 
 
 def test_the_footer_reader_is_the_callers() raises:
@@ -213,7 +214,7 @@ def test_the_footer_reader_is_the_callers() raises:
         )
     except e:
         missing = True
-        assert_true(String(e).find("no such file: q.parquet") >= 0, String(e))
+        assert_true(String(e).find("no such file: q.parquet").or_else(-1) >= 0, String(e))
     assert_true(missing, "a reader that raises gave a plan")
 
     var none = False
@@ -226,7 +227,7 @@ def test_the_footer_reader_is_the_callers() raises:
         assert_true(
             String(e).find(
                 "read_parquet('p.parquet') needs a parquet footer reader"
-            )
+            ).or_else(-1)
             >= 0,
             String(e),
         )

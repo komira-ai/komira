@@ -38,7 +38,7 @@
 #     verify the loop terminates without consuming anything; remainder
 #     drained cleanly.
 #
-# Pointer discipline: zero new public-API UnsafePointer;
+# Pointer discipline: zero new public-API Pointer;
 # zero wildcard origins.
 # =============================================================================
 

@@ -39,7 +39,7 @@
 # =============================================================================
 
 from std.ffi import OwnedDLHandle, RTLD
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 from std.sys import size_of
 from std.time import perf_counter_ns
 
@@ -55,7 +55,7 @@ from arrow_ipc.c_data_interface import CArrowArray, CArrowSchema
 from arrow_ipc.c_data_stream import consumer_release_c_array, consumer_release_c_schema
 from byte_buffer.heap_region import HeapRegion
 
-comptime Void = UnsafePointer[NoneType, MutUntrackedOrigin]
+comptime Void = Pointer[NoneType, MutUntrackedOrigin]
 """`void *`, and every other C pointer at this boundary."""
 
 comptime INIT_SYMBOL = "komira_udf_runtime_init_v1"
@@ -213,10 +213,10 @@ struct Handle(ImplicitlyCopyable, Movable):
 
 def _null() -> Void:
     """The NULL `void *`."""
-    # SAFETY: `Optional[UnsafePointer]` has the pointer's layout and `None`
+    # SAFETY: `Optional[Pointer]` has the pointer's layout and `None`
     # is its all-zero pattern; the result is compared or stored, never read.
     var none: Optional[Void] = None
-    return UnsafePointer(to=none).bitcast[Void]()[]
+    return Pointer(to=none).unsafe_bitcast[Void]()[]
 
 
 def _zeroed(n: Int) -> Void:
@@ -226,10 +226,10 @@ def _zeroed(n: Int) -> Void:
     # the pointer is returned. Its origin is untracked because it is handed
     # to the runtime and outlives every Mojo scope until `_free`.
     var words = (n + 7) // 8 if n > 0 else 1
-    var p = alloc[Int64](words).unsafe_origin_cast[MutUntrackedOrigin]()
+    var p = unsafe_alloc[Int64](words).unsafe_origin_cast[MutUntrackedOrigin]()
     for k in range(words):
         (p + k).unsafe_write(Int64(0))
-    return p.bitcast[NoneType]()
+    return p.unsafe_bitcast[NoneType]()
 
 
 def _free(p: Void):
@@ -237,7 +237,7 @@ def _free(p: Void):
     if Int(p) == 0:
         return
     # SAFETY: `p` came from `_zeroed` (an Int64 allocation) and is freed once.
-    p.bitcast[Int64]().free()
+    p.unsafe_bitcast[Int64]().unsafe_free()
 
 
 def _cstr(s: String) -> Void:
@@ -245,7 +245,7 @@ def _cstr(s: String) -> Void:
     var b = s.as_bytes()
     var p = _zeroed(len(b) + 1)
     # SAFETY: the block is len + 1 zeroed bytes; the copy writes len.
-    var d = p.bitcast[UInt8]()
+    var d = p.unsafe_bitcast[UInt8]()
     for k in range(len(b)):
         d[k] = b[k]
     return p
@@ -258,7 +258,7 @@ def _read_cstr(p: Void) -> String:
         return String("")
     # SAFETY: `p` is NULL or a NUL-terminated string its owner (the runtime)
     # keeps alive for this call; the read stops at the NUL or at 1 MiB.
-    var b = p.bitcast[UInt8]()
+    var b = p.unsafe_bitcast[UInt8]()
     var out = List[UInt8]()
     var k = 0
     while k < (1 << 20) and b[k] != 0:
@@ -313,7 +313,7 @@ def _new_error() -> Void:
     """A komira_udf_error for one call: code OK, row and group -2 (unset)."""
     var p = _zeroed(size_of[CUdfError]())
     # SAFETY: a zeroed block of the struct's size, written in place.
-    var e = p.bitcast[CUdfError]()
+    var e = p.unsafe_bitcast[CUdfError]()
     e[].struct_size = size_of[CUdfError]()
     e[].row = -2
     e[].group = -2
@@ -325,11 +325,11 @@ def _take_error(p: Void) -> ErrorText:
     set, and free the block."""
     # SAFETY: `p` is a block from `_new_error` the runtime may have filled;
     # its strings are the runtime's until `release`.
-    var e = p.bitcast[CUdfError]()
+    var e = p.unsafe_bitcast[CUdfError]()
     var out = ErrorText(e[].code, _read_cstr(e[].message), _read_cstr(e[].user_trace), e[].row)
     if Int(e[].release) != 0:
         var r = e[].release
-        UnsafePointer(to=r).bitcast[ReleaseFn]()[](p)
+        Pointer(to=r).unsafe_bitcast[ReleaseFn]()[](p)
     _free(p)
     return out^
 
@@ -361,11 +361,11 @@ def open_runtime(path: String, options: List[String]) raises -> Opened:
     # SAFETY: one heap slot for the handle, re-originated untracked because it
     # outlives every Mojo scope: it is never freed once written (the file
     # header says why). On a failed open the slot is freed unwritten.
-    var lib = alloc[OwnedDLHandle](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var lib = unsafe_alloc[OwnedDLHandle](1).unsafe_origin_cast[MutUntrackedOrigin]()
     try:
         lib.unsafe_write(OwnedDLHandle(path, RTLD.NOW | RTLD.LOCAL))
     except e:
-        lib.free()
+        lib.unsafe_free()
         raise Error("UDF_RUNTIME_OPEN_FAILED: " + path + ": " + String(e))
     if not lib[].check_symbol(INIT_SYMBOL):
         # The slot is kept (never freed): its handle stays open, as every
@@ -375,10 +375,10 @@ def open_runtime(path: String, options: List[String]) raises -> Opened:
     var opts = _zeroed(8 * n)
     for i in range(n):
         # SAFETY: `opts` holds n pointer slots; each gets its own string block.
-        opts.bitcast[Void]()[i] = _cstr(options[i])
+        opts.unsafe_bitcast[Void]()[i] = _cstr(options[i])
     var hp = _zeroed(size_of[CUdfHost]())
     # SAFETY: a zeroed block of the host struct's size, written in place.
-    var h = hp.bitcast[CUdfHost]()
+    var h = hp.unsafe_bitcast[CUdfHost]()
     h[].struct_size = size_of[CUdfHost]()
     h[].abi_major = ABI_MAJOR
     h[].abi_minor = ABI_MINOR
@@ -396,12 +396,12 @@ def open_runtime(path: String, options: List[String]) raises -> Opened:
     var t = lib[].call[INIT_SYMBOL, Void](hp, slot, err)
     var e = _take_error(err)  # released whatever init returned (design 4.4)
     # SAFETY: `slot` is an 8-byte block init wrote the rt into (or left 0).
-    var rt = slot.bitcast[Void]()[]
+    var rt = slot.unsafe_bitcast[Void]()[]
     _free(slot)
     if Int(t) == 0:
         free_host(Handle(hp))
         return Opened(Handle.null(), Handle.null(), Handle.null(), Handle.null(), Optional(e^))
-    return Opened(Handle(lib.bitcast[NoneType]()), Handle(t), Handle(rt), Handle(hp), None)
+    return Opened(Handle(lib.unsafe_bitcast[NoneType]()), Handle(t), Handle(rt), Handle(hp), None)
 
 
 def free_host(host: Handle):
@@ -411,10 +411,10 @@ def free_host(host: Handle):
         return
     # SAFETY: `host` is the block open_runtime made; its options block holds
     # n_options string blocks. Nothing reads it after this.
-    var h = host._p.bitcast[CUdfHost]()
+    var h = host._p.unsafe_bitcast[CUdfHost]()
     var opts = h[].options
     for i in range(h[].n_options):
-        _free(opts.bitcast[Void]()[i])
+        _free(opts.unsafe_bitcast[Void]()[i])
     _free(opts)
     _free(host._p)
 
@@ -424,8 +424,8 @@ def free_host(host: Handle):
 # its major and that it covers REQUIRED_TABLE_BYTES before any entry is read.
 
 
-def _tbl(t: Handle) -> UnsafePointer[CUdfRuntime, MutUntrackedOrigin]:
-    return t._p.bitcast[CUdfRuntime]()
+def _tbl(t: Handle) -> Pointer[CUdfRuntime, MutUntrackedOrigin]:
+    return t._p.unsafe_bitcast[CUdfRuntime]()
 
 
 def table_major(t: Handle) -> UInt32:
@@ -450,7 +450,7 @@ def describe(t: Handle, rt: Handle) -> Caps:
     var cp = _zeroed(size_of[CUdfCapabilities]())
     # SAFETY: a zeroed block of the struct's size; describe fills it and its
     # strings are static in the runtime.
-    var c = cp.bitcast[CUdfCapabilities]()
+    var c = cp.unsafe_bitcast[CUdfCapabilities]()
     c[].struct_size = size_of[CUdfCapabilities]()
     var f = _tbl(t)[].describe
     var rc = f(rt._p, cp)
@@ -493,33 +493,33 @@ struct _Spec:
     destroyed at its last use, before the runtime reads it)."""
 
     var block: Void
-    var args: UnsafePointer[CArrowSchema, MutUntrackedOrigin]
-    var result: UnsafePointer[CArrowSchema, MutUntrackedOrigin]
+    var args: Pointer[CArrowSchema, MutUntrackedOrigin]
+    var result: Pointer[CArrowSchema, MutUntrackedOrigin]
 
     def __init__(out self, ref v: SpecValues) raises:
         # SAFETY: two fresh one-slot allocations, untracked because the
         # runtime reads them through the spec; each is written once here
         # (an exported schema moved in) and released and freed in __del__,
         # or here on a failed export.
-        self.args = alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
-        self.result = alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
+        self.args = unsafe_alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
+        self.result = unsafe_alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
         try:
             self.args.unsafe_write(export_struct_schema(v.args))
         except e:
-            self.args.free()
-            self.result.free()
+            self.args.unsafe_free()
+            self.result.unsafe_free()
             raise e^
         try:
             self.result.unsafe_write(export_field_schema(v.result))
         except e:
             consumer_release_c_schema(self.args)
-            self.args.free()
-            self.result.free()
+            self.args.unsafe_free()
+            self.result.unsafe_free()
             raise e^
         self.block = _zeroed(size_of[CUdfSpec]())
         # SAFETY: a zeroed block of the struct's size, written in place; each
         # string and the digests are blocks of their own, freed in __del__.
-        var s = self.block.bitcast[CUdfSpec]()
+        var s = self.block.unsafe_bitcast[CUdfSpec]()
         s[].struct_size = size_of[CUdfSpec]()
         s[].shape = v.shape
         s[].form = v.form
@@ -527,11 +527,11 @@ struct _Spec:
         s[].descriptor_version = v.descriptor_version
         var d = _zeroed(len(v.descriptor))
         for i in range(len(v.descriptor)):
-            d.bitcast[UInt8]()[i] = v.descriptor[i]
+            d.unsafe_bitcast[UInt8]()[i] = v.descriptor[i]
         s[].descriptor = d
         s[].descriptor_len = len(v.descriptor)
-        s[].args = self.args.bitcast[NoneType]()
-        s[].result = self.result.bitcast[NoneType]()
+        s[].args = self.args.unsafe_bitcast[NoneType]()
+        s[].result = self.result.unsafe_bitcast[NoneType]()
         s[].state = _null()
         s[].null_mode = v.null_mode
         s[].stability = v.stability
@@ -541,29 +541,29 @@ struct _Spec:
         s[].code_roles = _zeroed(8 * n)
         s[].code_sha256 = _zeroed(32 * n)
         for i in range(n):
-            s[].code_roles.bitcast[Void]()[i] = _cstr(v.roles[i])
+            s[].code_roles.unsafe_bitcast[Void]()[i] = _cstr(v.roles[i])
             for k in range(32):
                 var byte = v.digests[i][k] if k < len(v.digests[i]) else UInt8(0)
-                s[].code_sha256.bitcast[UInt8]()[32 * i + k] = byte
+                s[].code_sha256.unsafe_bitcast[UInt8]()[32 * i + k] = byte
 
     def __del__(deinit self):
         # SAFETY: the block and every block it points at were made in
         # __init__ and are freed once; the schemas are this struct's own
         # exports, released once through their callbacks, then their slots
         # freed.
-        var s = self.block.bitcast[CUdfSpec]()
+        var s = self.block.unsafe_bitcast[CUdfSpec]()
         _free(s[].entry)
         _free(s[].descriptor)
         _free(s[].code_root)
         for i in range(s[].n_code):
-            _free(s[].code_roles.bitcast[Void]()[i])
+            _free(s[].code_roles.unsafe_bitcast[Void]()[i])
         _free(s[].code_roles)
         _free(s[].code_sha256)
         _free(self.block)
         consumer_release_c_schema(self.args)
         consumer_release_c_schema(self.result)
-        self.args.free()
-        self.result.free()
+        self.args.unsafe_free()
+        self.result.unsafe_free()
 
 
 @fieldwise_init
@@ -592,7 +592,7 @@ def load(t: Handle, rt: Handle, ref v: SpecValues) raises -> Status:
     var rc = f(rt._p, spec.block, slot, err)
     _ = spec^  # alive until load returned (see _Spec)
     # SAFETY: `slot` is an 8-byte block load wrote the UDF into (or left 0).
-    var made = Handle(slot.bitcast[Void]()[]) if rc == 0 else Handle.null()
+    var made = Handle(slot.unsafe_bitcast[Void]()[]) if rc == 0 else Handle.null()
     _free(slot)
     return Status(rc, _take_error(err), made)
 
@@ -608,7 +608,7 @@ def open_context(t: Handle, rt: Handle, slot_index: UInt32) -> Status:
     var f = _tbl(t)[].open_context
     var rc = f(rt._p, slot_index, slot, err)
     # SAFETY: as in `load`.
-    var made = Handle(slot.bitcast[Void]()[]) if rc == 0 else Handle.null()
+    var made = Handle(slot.unsafe_bitcast[Void]()[]) if rc == 0 else Handle.null()
     _free(slot)
     return Status(rc, _take_error(err), made)
 
@@ -624,7 +624,7 @@ def open_instance(t: Handle, ctx: Handle, udf: Handle) -> Status:
     var f = _tbl(t)[].open_instance
     var rc = f(ctx._p, udf._p, slot, err)
     # SAFETY: as in `load`.
-    var made = Handle(slot.bitcast[Void]()[]) if rc == 0 else Handle.null()
+    var made = Handle(slot.unsafe_bitcast[Void]()[]) if rc == 0 else Handle.null()
     _free(slot)
     return Status(rc, _take_error(err), made)
 
@@ -658,7 +658,7 @@ def _release_array_at(p: Void) -> Bool:
     """Release the ArrowArray at `p` once through its own callback, when it is
     set. False when the callback left its slot set (a broken release)."""
     # SAFETY: `p` is the first 80 bytes of a device-array block of this file.
-    var a = p.bitcast[CArrowArray]()
+    var a = p.unsafe_bitcast[CArrowArray]()
     if a[].is_released():
         return True
     consumer_release_c_array(a)
@@ -670,12 +670,12 @@ def _out_fault(p: Void, rows: Int, want: Field) -> String:
     `rows` rows the host can read; "" when it is."""
     # SAFETY: `p` is a zeroed device-array block of this file the runtime
     # filled; only its fixed fields are read.
-    var a = p.bitcast[CArrowArray]()
+    var a = p.unsafe_bitcast[CArrowArray]()
     if a[].is_released():
         return String("call_batch returned OK with no output array")
-    var dev_type = (p.bitcast[UInt8]() + 88).bitcast[Int32]()[]
-    var dev_id = (p.bitcast[UInt8]() + 80).bitcast[Int64]()[]
-    var sync = (p.bitcast[UInt8]() + 96).bitcast[Void]()[]
+    var dev_type = (p.unsafe_bitcast[UInt8]() + 88).unsafe_bitcast[Int32]()[]
+    var dev_id = (p.unsafe_bitcast[UInt8]() + 80).unsafe_bitcast[Int64]()[]
+    var sync = (p.unsafe_bitcast[UInt8]() + 96).unsafe_bitcast[Void]()[]
     if dev_type != ARROW_DEVICE_CPU or dev_id != -1 or Int(sync) != 0:
         return "the output is on device " + String(dev_type) + "/" + String(dev_id) + ", not the CPU"
     if a[].length != Int64(rows):
@@ -702,14 +702,14 @@ def call_batch(
     var d_args = _zeroed(_DEVICE_ARRAY_BYTES)
     # SAFETY: a zeroed device-array block; the exported ArrowArray (80 bytes)
     # is moved into its first words, so the block, not `arr`, holds it.
-    d_args.bitcast[CArrowArray]().unsafe_write(arr^)
-    (d_args.bitcast[UInt8]() + 80).bitcast[Int64]()[] = -1
-    (d_args.bitcast[UInt8]() + 88).bitcast[Int32]()[] = ARROW_DEVICE_CPU
+    d_args.unsafe_bitcast[CArrowArray]().unsafe_write(arr^)
+    (d_args.unsafe_bitcast[UInt8]() + 80).unsafe_bitcast[Int64]()[] = -1
+    (d_args.unsafe_bitcast[UInt8]() + 88).unsafe_bitcast[Int32]()[] = ARROW_DEVICE_CPU
     var d_out = _zeroed(_DEVICE_ARRAY_BYTES)
     var cp = _zeroed(size_of[CUdfCall]())
     # SAFETY: a zeroed block of the call struct's size; `cancel` stays NULL
     # (no host cancels a call yet).
-    var c = cp.bitcast[CUdfCall]()
+    var c = cp.unsafe_bitcast[CUdfCall]()
     c[].struct_size = size_of[CUdfCall]()
     c[].deadline_ns = deadline_ns
     c[].call_id = call_id
@@ -722,12 +722,12 @@ def call_batch(
     # slot released; one it did not move is still the host's: released here,
     # once, and reported.
     # SAFETY: `d_args` is the device-array block passed as `args`.
-    if not d_args.bitcast[CArrowArray]()[].is_released():
+    if not d_args.unsafe_bitcast[CArrowArray]()[].is_released():
         _ = _release_array_at(d_args)
         out.fault = String("call_batch did not move its args")
     if rc != 0:
         # SAFETY: `d_out` is the zeroed device-array block passed as `out`.
-        var set_on_failure = not d_out.bitcast[CArrowArray]()[].is_released()
+        var set_on_failure = not d_out.unsafe_bitcast[CArrowArray]()[].is_released()
         var released = _release_array_at(d_out)
         if out.fault == "" and set_on_failure:
             out.fault = String("call_batch set its output on a failure")
@@ -741,10 +741,10 @@ def call_batch(
         try:
             var schema = export_field_schema(want)
             try:
-                out.column = Optional(import_c_column(d_out.bitcast[CArrowArray]()[], schema))
+                out.column = Optional(import_c_column(d_out.unsafe_bitcast[CArrowArray]()[], schema))
             except e:
                 why = String(e)
-            consumer_release_c_schema(UnsafePointer(to=schema).unsafe_origin_cast[MutUntrackedOrigin]())
+            consumer_release_c_schema(Pointer(to=schema).unsafe_origin_cast[MutUntrackedOrigin]())
         except e:
             why = String(e)
     if not _release_array_at(d_out) and why == "":

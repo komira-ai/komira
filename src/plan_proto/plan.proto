@@ -357,6 +357,21 @@ message WireScalar {
   // use either.
   reserved 20;
   reserved "error_code";
+  // The logical type of a NULL that `null_dtype_code` cannot name: no DType
+  // code is a string. Absent means the NULL is typed by `null_dtype_code`,
+  // which is what every scalar written before this field carries and what a
+  // writer emits for every NULL but a string one. `optional`, so that the
+  // binary encoder, which writes every singular field it holds, writes
+  // nothing for an absent one and every existing plan keeps its bytes.
+  // SCALAR_KIND_STRING marks a NULL of type string, read with `kind` =
+  // SCALAR_KIND_DTYPE and no `dtype_code`. Any other value, SCALAR_KIND_DTYPE
+  // and an explicit WIRE_UNSPECIFIED included, is refused by name.
+  optional ScalarKind null_kind = 21;
+  // The zone tag of a TIMESTAMP scalar (`ScalarValue.ts_tz`, Arrow's
+  // `Field._tz`): absent or empty for a naive timestamp, which is what a plan
+  // written before this field meant. `ts_micros` holds UTC ticks either way.
+  // `optional`, so a naive scalar is written as before, byte for byte.
+  optional string ts_tz = 22;
 }
 
 // ===========================================================================
@@ -736,6 +751,83 @@ message WireDateAdd {
   int32 days = 3;
 }
 
+// `RowSampleData` — `EXPR_ROW_SAMPLE` (engine tag 31): the expansion of a row
+// sample over an INT64 id. `op` names the operation: the sample key of an id,
+// whether the hash of an id lies in `[lo, hi)`, or the mix of two ids. OPTIMIZED
+// plan only: the RAW plan refuses it by name.
+message WireRowSample {
+  // RSM_KEY is engine value 0; the wire is engine + 1, as for every enum
+  // here. UNSPECIFIED is refused at decode.
+  RowSampleOp op = 1;
+  // The sampling seed. Zero is a real seed, and proto3 omits it from the bytes.
+  uint64 seed = 2;
+  // Inclusive lower bound of the hash range. Zero is a real bound.
+  uint64 lo = 3;
+  // Exclusive upper bound of the hash range; meaningful only when `has_hi`.
+  // Zero is a real bound, so presence is `has_hi`, not a zero value.
+  uint64 hi = 4;
+  // False means no upper bound (the last split).
+  bool has_hi = 5;
+  // The sample version, 1. Any other value is refused, and zero (which proto3
+  // omits) is therefore an absent version and refused too.
+  uint32 sample_version = 6;
+  // KEY and IN_RANGE: [id]. MIX: [a, b].
+  repeated WireExpr args = 7;
+}
+
+// `ZoneConvertData` — `EXPR_ZONE_CONVERT`, a timestamp read or written in a
+// time zone (docs/design/time_zone_conversion.md, section 2). The child's
+// type and `result_tz` pick the shape: a naive child with `result_tz` set is
+// a LOCALIZE in `zone`; a zoned child with `result_tz` empty is a TO-LOCAL in
+// `zone`; a zoned child with `zone` empty is a RETAG to `result_tz`. Every
+// other combination is refused when the plan is checked. The codec checks
+// only the policies' vocabularies; an engine refuses a zone it does not
+// serve, by name, before it reads a row.
+message WireZoneConvert {
+  WireExpr child = 1;
+  // The zone whose wall clock is read or written; "" only for a retag.
+  string zone = 2;
+  // The result's `Field._tz`; "" for a naive result.
+  string result_tz = 3;
+  // Read by a localize only; a to-local or a retag carries GAP_ERROR.
+  ZoneGapPolicy gap = 4;
+  // Read by a localize only; a to-local or a retag carries FOLD_ERROR.
+  ZoneFoldPolicy fold = 5;
+}
+
+// How a localize settles a wall clock the zone's clock skipped. The engine's
+// `ZONE_GAP_*` (`plan_expr/zone_policy.mojo`), wire = engine + 1. Wire 0 is
+// refused.
+enum ZoneGapPolicy {
+  GAP_WIRE_UNSPECIFIED = 0;
+  // Raise, naming the zone and the local time.
+  GAP_ERROR = 1;
+  // The row is NULL.
+  GAP_NULL = 2;
+  // Read in the offset before the gap (DuckDB).
+  GAP_OFFSET_BEFORE = 3;
+  // The transition instant (pandas `shift_forward`).
+  GAP_TRANSITION = 4;
+  // One tick of the child's unit before the transition (pandas
+  // `shift_backward`).
+  GAP_BEFORE_TRANSITION = 5;
+}
+
+// How a localize settles a wall clock the zone's clock showed twice. The
+// engine's `ZONE_FOLD_*` (`plan_expr/zone_policy.mojo`), wire = engine + 1.
+// Wire 0 is refused.
+enum ZoneFoldPolicy {
+  FOLD_WIRE_UNSPECIFIED = 0;
+  // Raise, naming the zone and the local time.
+  FOLD_ERROR = 1;
+  // The row is NULL.
+  FOLD_NULL = 2;
+  // The earlier of the two instants.
+  FOLD_EARLIER = 3;
+  // The later of the two instants (DuckDB).
+  FOLD_LATER = 4;
+}
+
 // `MathFnData` — `EXPR_MATH_FN`, UNARY scalar math (sin / cos / sqrt / asin /
 // radians). Always FLOAT64 out, null in -> null out.
 message WireMathFn {
@@ -1032,6 +1124,17 @@ message WireMapGet {
   WireExpr key = 2;
 }
 
+// `ListGetData` — `EXPR_LIST_GET`, per-row `list[index]` subscript, 1-based
+// as DuckDB's (a negative index counts from the end; 0, out of range or NULL
+// gives NULL).
+message WireListGet {
+  // ⚠ TWO RECURSION BOXES IN A NON-INTERCHANGEABLE ORDER, as `WireMapGet`:
+  // a codec that swapped `parent` and `index` would emit a structurally valid
+  // message, so the corpus never gives this arm two equal children.
+  WireExpr parent = 1;
+  WireExpr index = 2;
+}
+
 // `JsonExtractData` — `EXPR_JSON_EXTRACT`, SQL `->` / `->>` over JSON text.
 message WireJsonExtract {
   WireExpr parent = 1;
@@ -1214,6 +1317,16 @@ message WireExpr {
     // Field 29, ARM 28. APPENDED: a reader that predates it skips the unknown
     // field and refuses the node as having no arm set.
     WireDateAdd date_add = 29;
+    // Field 30, ARM 29. APPENDED after date_add, so the field number and
+    // the arm ordinal stay one apart as every arm above does.
+    WireListGet list_get = 30;
+    // Field 31, ARM 30. APPENDED: a reader that predates it skips the unknown
+    // field and refuses the node as having no arm set. OPTIMIZED-plan only: the
+    // RAW plan refuses it by name.
+    WireRowSample row_sample = 31;
+    // Field 32, ARM 31. APPENDED after row_sample: a reader that predates it
+    // skips the unknown field and refuses the node as having no arm set.
+    WireZoneConvert zone_convert = 32;
   }
 }
 
@@ -2003,9 +2116,9 @@ message WireDatabaseTable {
   string table = 8;
   // Required.
   DatabaseWriteMode mode = 9;
-  // held: 10 access, the credential's NAME (WireSourceAccess, never a value),
-  // for the server kinds. It is not declared here because bound_source.proto
-  // is not among the files the Python plan modules are generated from.
+  // Server kinds only: the credential's NAME (`WireSourceAccess.credential`),
+  // never a value. Unset for SQLite.
+  WireSourceAccess access = 10;
 }
 
 // THE ENVELOPE. A bare `WirePlan` on the wire has no way to say which build

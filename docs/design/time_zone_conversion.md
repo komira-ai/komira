@@ -1,6 +1,8 @@
 # Time zone conversion
 
-Status: proposed. Nothing in this document is built. Slices (b1) and (b2) need no rule data, so they can land
+Status: proposed. Slice (b1) is built: a zoned timestamp value and `EXPR_ZONE_CONVERT` flow through both plan
+codecs, typing and the kernels, with `"UTC"` the one zone served and every other zone refused by name
+(`ZONE_CONVERT_NOT_SERVED`). Nothing else in this document is built. Slice (b2) needs no rule data, so it can land
 before or beside slice (a).
 
 This design covers converting a timestamp between IANA time zones: SQL `ts AT TIME ZONE zone` and
@@ -36,12 +38,12 @@ Read on main with `git grep` and `git show`. Paths are relative to the repositor
 | Rule data | None bundled. `load_zone(dir, name)` reads a zoneinfo directory that the caller names. `parse_tzif(bytes, name)` takes bytes. Neither caches anything. | `src/datetime/BUCK:4-12`; `src/datetime/src/datetime/zoneinfo.mojo:62`; `src/datetime/src/datetime/tzif.mojo:194` |
 | A pinned tz release | IANA tz 2026e as the compiled TZif tree of the PyPI `tzdata` 2026.5 sdist. The archive is fetched at build time and checked by sha256. It is test data of `//src/tests/conformance/komira_datetime_conformance` only: "no library or binary depends on this target". | `third_party/tzdata/BUCK:1-56` |
 | Conformance of the rules | Six named zones have every change equal to `zdump`'s over the release. Every zone of the release loads, and every footer agrees with its file. | `src/tests/conformance/komira_datetime_conformance/BUCK:1-25` |
-| Zone on a column | `Field._tz`, an IANA string. `""` means a naive timestamp. It is carried through column references, aliases, `date_trunc` and min/max, and is on the wire as `WireField.tz = 7`. The values are always UTC ticks, as in Arrow. | `src/arrow/schema.mojo:59-65`; `src/plan_expr/expr_walk.mojo:587-638`; `src/plan_proto/plan.proto:200` |
+| Zone on a column | `Field._tz`, an IANA string. `""` means a naive timestamp. It is carried through column references, aliases, `date_trunc` and min/max, and is on the wire as `WireField.tz = 7`. The values are always UTC ticks, as in Arrow. | `src/arrow/src/arrow/schema.mojo:59-65`; `src/plan_expr/expr_walk.mojo:587-638`; `src/plan_proto/plan.proto:200` |
 | Zone on a literal | None. `ScalarValue` has one timestamp member, `ts_micros`, with no unit and no zone, and every timestamp literal is typed `TIMESTAMP_US` with no zone. On the logical plan wire it is `WireScalar.ts_micros = 12`, also with no zone. The physical plan format writes it positionally, under a version its reader requires exactly. | `src/plan_expr/scalar_value.mojo:85-87`; `src/plan_expr/expr_walk.mojo:810-811`; `src/plan_proto/plan.proto:340`; `src/pplan_wire/pplan_wire_codec.mojo:130`, `:513`, `:546`, `:776` |
 | A zone expression | None. No expression takes a zone argument (`WireExtract` has a unit and a child only). | `src/plan_proto/plan.proto:688-700` |
 | Kernels | `batch_eval`, the extract and trunc kernels, sort, and join build and probe all read the int64 ticks and never the zone. So field extraction answers on the UTC wall clock, which is §6.9 of query semantics with the session zone fixed at UTC. | `src/kernels/temporal_extract.mojo:1-25`; `src/op_sort/sort_buffer_cells.mojo:139-151` (timestamps as 64-bit cells; the file has no zone code) |
 | Join keys | `join_key_params_equal` requires `a.tz == b.tz`, so a `UTC` column does not join an `America/New_York` one. §6.9 says two zoned timestamps compare as instants whatever their zones. The code and the rule disagree. | `src/kernels/join_key_envelope.mojo:415-419`; `docs/design/query_semantics.md:572` |
-| Readers and writers | The Parquet reader produces `"UTC"` or `""` only, from `isAdjustedToUTC`, and the writer writes `isAdjustedToUTC` for any zone, so a zone name collapses to UTC. The Arrow IPC reader and writer carry the string as it is, with no check. CSV gives naive columns. | `src/parquet/decode_helpers.mojo:507-515`; `src/parquet_writer/record_batch_schema.mojo:27`; `src/arrow_ipc/ipc_flatbuf.mojo:1895-1898` |
+| Readers and writers | The Parquet reader produces `"UTC"` or `""` only, from `isAdjustedToUTC`, and the writer writes `isAdjustedToUTC` for any zone, so a zone name collapses to UTC. The Arrow IPC reader and writer carry the string as it is, with no check. CSV gives naive columns. | `src/parquet/decode_helpers.mojo:507-515`; `src/parquet_writer/record_batch_schema.mojo:27`; `src/arrow_ipc/src/arrow_ipc/ipc_flatbuf.mojo:1896-1899` |
 | SQL | `AT TIME ZONE` is refused at parse time: "SQL not supported: AT TIME ZONE. `AT` is an operator on the expression before it, ...". `timezone`, `timezone_hour` and `timezone_minute` are refused by `_R_TZFN`. A `TIMESTAMPTZ '...'` literal binds to UTC micros when it has an offset, and is refused without one ("there is no session timezone here"). `to_timestamp` and `make_timestamptz` are refused by `_R_TSMINT`, which names the missing zone-aware value. There is no `SET` and no session settings store. | `src/sql/sql_parser.mojo:1692-1703`; `src/sql/sql_fn_table.mojo:1195-1276`, `:3965-3967`; `src/sql/sql_bind_timestamp.mojo:225-240`; `src/sql/sql_fn_table.mojo:2285-2300` |
 | Python | `.dt.tz`, `.dt.tz_localize` and `.dt.tz_convert` are refused with ".dt.{name} is not supported: a komira timestamp carries no time zone to convert". `.dt.floor` refuses `ambiguous=` and `nonexistent=`. The polars skin has no `expr.dt` at all. A `timestamp[us, tz=ZONE]` dtype does exist and its zone is carried through the plan. | `python/komira/_refusals.py:164-166`; `python/komira/_accessors.py:412-416`; `docs/design/dataframe_surface_verbs.md:58`; `python/komira/_ops/_dtype.py:260-274` |
 | Shipping data with a program | A bundle can ship files under `share/`, which `runtime_paths` finds from the executable. The wheel ships `.py` files and `komira/_lib` only. Inside the wheel, `runtime_paths` points at the Python interpreter's prefix, not the wheel. | `tools/build/package/README.md:1-40`; `src/runtime_paths/src/runtime_paths/paths.mojo:76-109`; `python/BUCK:149-166` |
@@ -75,15 +77,15 @@ the zone of `AT TIME ZONE` and `timezone()`. Neither is reached through an SDK `
 | Tests | hermetic: the table is in the library under test | the tree is staged as test data | not hermetic |
 
 **Recommendation: A, generated at build time.** It is the only option with no run-time failure mode and no new public
-interface, and it keeps the bundle, the wheel and the workers equal by construction. komira commits no generated
-file, so the table exists only as a build output: a Buck2 rule runs the generator on the pinned
+interface, and it keeps the bundle, the wheel and the workers equal by construction. komira commits no new
+generated source, so the table exists only as a build output: a Buck2 rule runs the generator on the pinned
 `//third_party/tzdata:files` and hands the Mojo module it writes to `src/tzdb`'s compile. The build already compiles a
-generator's output this way: a library in the transition ledger is built from its generator's output, not from a
-committed directory (`tools/build/gen/defs.bzl:24-27`, `generated_state`). The module spells each file as one hex
+generator's output this way: `aws_logs` is built from its generator's output, not from a committed directory
+(`tools/build/gen/defs.bzl`, `generated_target`). The module spells each file as one hex
 literal, as `src/crypto/src/crypto/cert/root_store_data.mojo` spells its certificates; that file's header measures
 the spelling against one statement per byte.
 
-B is the fallback only if Mojo cannot compile a library from a rule's output after all; the ledger path above says it
+B is the fallback only if Mojo cannot compile a library from a rule's output after all; `aws_logs` says it
 can. C is rejected: an answer that depends on the host is not the oracle's answer.
 
 ### Size, measured
@@ -526,7 +528,7 @@ Each slice is one pull request that a session can take cold. (a) does not depend
    `canonical_name`, `release`, the non-allocating resolve) over the rule's output, its README examples and tests
    (section 5 (a)); the `third_party/tzdata` visibility change; and the wheel licence notice. Library code only: no
    plan, SQL or Python change.
-2. **(b1) The zone-aware value through the plan.** `ScalarValue.ts_tz`, `WireScalar.ts_tz` and the physical plan
+2. **(b1) The zone-aware value through the plan.** Built. `ScalarValue.ts_tz`, `WireScalar.ts_tz` and the physical plan
    version 3; `EXPR_ZONE_CONVERT`, `WireZoneConvert` and the two policy enums; the typing arm; the three kernels for
    `"UTC"` (every other zone refused by name); every reader of `ts_micros` in section 2; the join key rule. Needs no
    rule data and changes no SQL or Python surface. **This slice unblocks `to_timestamp`** (komira-ai/komira#2344).

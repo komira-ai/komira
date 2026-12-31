@@ -156,44 +156,48 @@ The package root re-exports nothing; import from the modules.
 The decode grain of the cursor-grain route: half the L3 cache split across
 the workers, bounded by the morsel size, as a power of two:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from parquet_scan.cursor_grain_feed import cursor_grain_rows
 
-# 16-byte rows, 20 workers, a 16,384-row morsel, a 55 MiB L3.
-assert_equal(cursor_grain_rows(16, 20, 16_384, 55 << 20), 16_384)
-# No morsel bound: the cache bound, rounded down to a power of two.
-assert_equal(cursor_grain_rows(16, 20, 0, 55 << 20), 32_768)
+
+def main() raises:
+    # 16-byte rows, 20 workers, a 16,384-row morsel, a 55 MiB L3.
+    assert_equal(cursor_grain_rows(16, 20, 16_384, 55 << 20), 16_384)
+    # No morsel bound: the cache bound, rounded down to a power of two.
+    assert_equal(cursor_grain_rows(16, 20, 0, 55 << 20), 32_768)
 ```
 
 A filter's conjuncts, in the order the staged decode evaluates them, and the
 first one whose new column is worth decoding only for the rows still alive:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from parquet_scan.staged_filter import SelectionPlan, first_deferred_conjunct
 from parquet_scan.staged_filter import split_and_conjuncts, staged_filter_worthwhile
 from plan_expr.expr import BIN_AND, BIN_EQ, BIN_GT, Expr
 from plan_expr.scalar_value import ScalarValue
 
-# a > 10 AND (b = 'x' AND c > 0)
-var pred = Expr.binary(
-    BIN_AND,
-    Expr.binary(BIN_GT, Expr.col_ref("a"), Expr.literal(ScalarValue.from_int(10))),
-    Expr.binary(
-        BIN_AND,
-        Expr.binary(BIN_EQ, Expr.col_ref("b"), Expr.literal(ScalarValue.from_string("x"))),
-        Expr.binary(BIN_GT, Expr.col_ref("c"), Expr.literal(ScalarValue.from_int(0))),
-    ),
-)
-var conjuncts = List[Expr]()
-split_and_conjuncts(pred, conjuncts)
-assert_equal(len(conjuncts), 3)
 
-# Columns 0 (a), 1 (b, a string) and 2 (c); only b's selective decode pays.
-var cols: List[List[Int]] = [[0], [1], [2]]
-var plan = SelectionPlan([1])
-assert_equal(first_deferred_conjunct(cols, plan), 1)
-assert_true(staged_filter_worthwhile(cols, plan))
-assert_false(staged_filter_worthwhile(cols, SelectionPlan(List[Int]())))
+def main() raises:
+    # a > 10 AND (b = 'x' AND c > 0)
+    var pred = Expr.binary(
+        BIN_AND,
+        Expr.binary(BIN_GT, Expr.col_ref("a"), Expr.literal(ScalarValue.from_int(10))),
+        Expr.binary(
+            BIN_AND,
+            Expr.binary(BIN_EQ, Expr.col_ref("b"), Expr.literal(ScalarValue.from_string("x"))),
+            Expr.binary(BIN_GT, Expr.col_ref("c"), Expr.literal(ScalarValue.from_int(0))),
+        ),
+    )
+    var conjuncts = List[Expr]()
+    split_and_conjuncts(pred, conjuncts)
+    assert_equal(len(conjuncts), 3)
+
+    # Columns 0 (a), 1 (b, a string) and 2 (c); only b's selective decode pays.
+    var cols: List[List[Int]] = [[0], [1], [2]]
+    var plan = SelectionPlan([1])
+    assert_equal(first_deferred_conjunct(cols, plan), 1)
+    assert_true(staged_filter_worthwhile(cols, plan))
+    assert_false(staged_filter_worthwhile(cols, SelectionPlan(List[Int]())))
 ```

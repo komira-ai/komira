@@ -14,6 +14,9 @@
 # principal sets itself is a reserved name.
 # =============================================================================
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from http_auth.verifier import BearerVerifier
 from std.pathlib import Path
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
@@ -56,6 +59,18 @@ from http_auth.testing import (
     rsa_jwks_json,
     sign_rs256_compact,
 )
+
+
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _rt_verify[V: BearerVerifier](
+    mut verifier: V, token: String
+) raises -> VerifyOutcome:
+    """`verifier.verify` on the reactor of a BlockingRuntime built for the call."""
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    return verifier.verify[_RT](token, reactor)
 
 
 comptime ISSUER = "https://accounts.google.com"
@@ -152,7 +167,7 @@ def _verify(payload_json: String) raises -> VerifyOutcome:
     ).with_copy_claim(String("name")).with_copy_claim(String("absent")))
     rig.fetcher.add(200, rsa_jwks_json(key, KID))
     var tok = sign_rs256_compact(_header(KID), payload_json, key)
-    return rig.verifier.verify(tok)
+    return _rt_verify(rig.verifier, tok)
 
 
 def _expect(payload_json: String, want: String) raises:
@@ -181,7 +196,7 @@ def test_valid_token_yields_the_jwt_principal() raises:
         ),
         key,
     )
-    var out = rig.verifier.verify(tok)
+    var out = _rt_verify(rig.verifier, tok)
     assert_equal(out.reason, String(REASON_OK))
     assert_true(out.ok())
     var p = out.principal.value().copy()
@@ -228,7 +243,7 @@ def test_a_scheme_claim_never_reaches_the_principal() raises:
     # are not copied; the principal's scheme is jwt.
     var rig = _Rig(_config().with_copy_claim(String("email")))
     rig.fetcher.add(200, rsa_jwks_json(key, KID))
-    var out = rig.verifier.verify(tok)
+    var out = _rt_verify(rig.verifier, tok)
     assert_equal(out.reason, String(REASON_OK))
     var p = out.principal.value().copy()
     assert_equal(p.scheme, String("jwt"))
@@ -249,7 +264,7 @@ def test_a_scheme_claim_never_reaches_the_principal() raises:
         var r2 = _Rig(_config().with_copy_claim(String("scheme")))
         built = True
         r2.fetcher.add(200, rsa_jwks_json(key, KID))
-        var o2 = r2.verifier.verify(tok)
+        var o2 = _rt_verify(r2.verifier, tok)
         if o2.ok():
             var p2 = o2.principal.value().copy()
             assert_false(
@@ -275,7 +290,7 @@ def test_every_claim_the_principal_sets_is_reserved() raises:
     var key = _key()
     var rig = _Rig(_config())
     rig.fetcher.add(200, rsa_jwks_json(key, KID))
-    var out = rig.verifier.verify(
+    var out = _rt_verify(rig.verifier, 
         sign_rs256_compact(_header(KID), _std(String("")), key)
     )
     assert_equal(out.reason, String(REASON_OK))
@@ -447,7 +462,7 @@ def _verify_with(var cfg: BearerJwtConfig, payload_json: String) raises -> Strin
     var rig = _Rig(cfg^)
     rig.fetcher.add(200, rsa_jwks_json(key, KID))
     var tok = sign_rs256_compact(_header(KID), payload_json, key)
-    return rig.verifier.verify(tok).reason
+    return _rt_verify(rig.verifier, tok).reason
 
 
 def test_leeway_zero_refuses_at_exp_where_the_default_accepts() raises:
@@ -526,7 +541,7 @@ def test_a_smaller_max_ttl_is_honoured() raises:
     var rig = _Rig(BearerJwtConfig(anchor^))
     rig.fetcher.add(200, rsa_jwks_json(key, KID))
     var tok = sign_rs256_compact(_header(KID), _iat_exp(NOW, NOW + 301), key)
-    assert_equal(rig.verifier.verify(tok).reason, String(REASON_TTL))
+    assert_equal(_rt_verify(rig.verifier, tok).reason, String(REASON_TTL))
 
 
 def test_duplicate_payload_keys_are_refused() raises:
@@ -546,17 +561,17 @@ def test_a_tampered_payload_fails_the_signature() raises:
     var other = sign_rs256_compact(
         _header(KID), _std(String('"admin":true')), key
     )
-    var d1 = tok.find(String("."))
-    var d2 = tok.rfind(String("."))
-    var o1 = other.find(String("."))
-    var o2 = other.rfind(String("."))
+    var d1 = tok.find(String(".")).or_else(-1)
+    var d2 = tok.rfind(String(".")).or_else(-1)
+    var o1 = other.find(String(".")).or_else(-1)
+    var o2 = other.rfind(String(".")).or_else(-1)
     # other's payload under tok's header and signature.
     var spliced = (
         String(tok[byte=0:d1])
         + String(other[byte=o1:o2])
         + String(tok[byte=d2 : tok.byte_length()])
     )
-    assert_equal(rig.verifier.verify(spliced).reason, String(REASON_SIGNATURE))
+    assert_equal(_rt_verify(rig.verifier, spliced).reason, String(REASON_SIGNATURE))
 
 
 def main() raises:

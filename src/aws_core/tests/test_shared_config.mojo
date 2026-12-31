@@ -29,8 +29,8 @@ def _refused(text: String, is_config: Bool, needle: String) raises:
         _ = parse_profile_file(text, is_config, String("/cfg"))
     except e:
         var msg = String(e)
-        assert_true(msg.find(needle) >= 0, msg)
-        assert_true(msg.find(_SECRET) < 0, "a refusal quoted the secret")
+        assert_true(msg.find(needle).or_else(-1) >= 0, msg)
+        assert_true(msg.find(_SECRET).or_else(-1) < 0, "a refusal quoted the secret")
         return
     raise Error("expected a refusal containing: " + needle)
 

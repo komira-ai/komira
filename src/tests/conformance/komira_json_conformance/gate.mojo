@@ -134,7 +134,7 @@ def _wrong_marked(name: String, reason: String) -> Bool:
 
 def error_class(detail: String) -> String:
     """An error's class: its text up to the first ": " (all of it if none)."""
-    var at = detail.find(": ")
+    var at = detail.find(": ").or_else(-1)
     if at < 0:
         return detail.copy()
     return String(detail[byte=0:at])
@@ -153,7 +153,7 @@ struct AllowEntry(Copyable, Movable):
         """For an ABORTS: line, the text its child's output must contain: the
         reason after the mark, up to ` | `."""
         var rest = String(self.reason[byte = String(ABORTS_MARK).byte_length() :])
-        var bar = rest.find(" | ")
+        var bar = rest.find(" | ").or_else(-1)
         var end = bar if bar >= 0 else rest.byte_length()
         var text = String(rest[byte=0:end])
         return String(text.strip())
@@ -207,7 +207,7 @@ def parse_allowlist(text: String) raises -> List[AllowEntry]:
         var line = String(String(raw).strip())
         if line.byte_length() == 0 or line.startswith("#"):
             continue
-        var sp = line.find(" ")
+        var sp = line.find(" ").or_else(-1)
         if sp < 0:
             raise Error("allowlist line " + String(n) + ": '" + line + "' has no reason")
         var name = String(line[byte=0:sp])

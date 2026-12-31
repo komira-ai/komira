@@ -9,8 +9,12 @@
 # container are refused with SCAN_FS_UNSERVED, word for word, and a name
 # Azure would not accept as azure_fs_for refuses it. The fake keeps blobs in
 # memory: no socket.
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_false, assert_raises, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.runtime import PerCoreAsyncRuntime
 from azure_blob import AzureClientSpec, AzureConfig, AzureCredential, AzureScanFs
 from azure_core import AzureSharedKey
 from fs.scan_fs import ScanFsOpener
@@ -20,13 +24,20 @@ from komira_test_fake_azure import FakeAzureConnector
 
 comptime _ACCOUNT = "devstoreaccount1"
 comptime _FAKE_KEY = "VGhpcyBpcyBhIGZha2Uga2V5IGZvciB0ZXN0aW5nIDEyMzQ1Njc4OTAxMjMK"
-comptime _Opener = AzureScanFs[FakeAzureConnector]
+comptime _RT = PerCoreAsyncRuntime[NoopSink]
+comptime _Opener = AzureScanFs[_RT, FakeAzureConnector]
 
 
 def _bytes(s: String) -> List[UInt8]:
     var out = List[UInt8]()
     out.extend(Span(s.as_bytes()))
     return out^
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
 
 
 def _mk_box() raises -> FakeAzureConnector:
@@ -41,10 +52,11 @@ def _mk_refused() raises -> FakeAzureConnector:
 
 def _opener(mk: def () raises thin -> FakeAzureConnector) raises -> _Opener:
     return _Opener(
-        AzureClientSpec[FakeAzureConnector](
+        AzureClientSpec[_RT, FakeAzureConnector](
             AzureConfig.azurite(String(_ACCOUNT)),
             AzureCredential.shared_key(AzureSharedKey(String(_ACCOUNT), String(_FAKE_KEY))),
             mk,
+            _reactor,
         )
     )
 

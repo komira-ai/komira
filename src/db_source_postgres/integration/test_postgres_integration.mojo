@@ -47,7 +47,8 @@ from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db_postgres.wire.connection import PgConfig, PgConnection
 from db_postgres.wire.pg_config import PgTlsMode
 from db_postgres.wire.pg_copy_types import I128
-from db_source_postgres import PgLogin, PgLoginSource, PostgresScanResolver
+from db_source import DbLogin, DbLoginSource
+from db_source_postgres import PostgresScanResolver
 from morsel.scan_morsel_resolver import ScanOpened, ScanRequest
 from runtime_paths import data_path
 from scan_source.scan_params import ScanParams
@@ -90,7 +91,7 @@ comptime _QUERY = (
 )
 
 
-struct RunLogins(PgLoginSource):
+struct RunLogins(DbLoginSource):
     """The one login of the run: the superuser and this run's password."""
 
     var password: String
@@ -98,10 +99,10 @@ struct RunLogins(PgLoginSource):
     def __init__(out self, var password: String):
         self.password = password^
 
-    def login(self, credential: String, location: String) raises -> PgLogin:
+    def login(self, credential: String, location: String) raises -> DbLogin:
         if credential != String(_CRED):
             raise Error("CREDENTIAL_UNBOUND: credential=" + credential)
-        return PgLogin(String(PG_SUPERUSER), SecretValue.from_string(self.password))
+        return DbLogin(String(PG_SUPERUSER), SecretValue.from_string(self.password))
 
 
 # =============================================================================
@@ -127,17 +128,21 @@ def _read(
     server: PgServer, query: Bool, params: ScanParams, password: String = ""
 ) raises -> ScanOpened:
     var pw = password if len(password.as_bytes()) > 0 else server.password
-    var resolver = PostgresScanResolver[RunLogins](query, RunLogins(pw^))
-    var b = resolver.learn_binding(params, String(_CRED))
+    var resolver = PostgresScanResolver[RunLogins, BRT](query, RunLogins(pw^))
+    var rt = BRT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var b = resolver.learn_binding(params, String(_CRED), reactor)
     var req = ScanRequest(b^, None, None, Int64(-1))
-    return resolver.open_scan(req)
+    return resolver.open_scan(req, reactor)
 
 
 def _learn(server: PgServer, query: Bool, params: ScanParams) raises -> Schema:
-    var resolver = PostgresScanResolver[RunLogins](
+    var resolver = PostgresScanResolver[RunLogins, BRT](
         query, RunLogins(server.password.copy())
     )
-    return resolver.learn_binding(params, String(_CRED)).schema.copy()
+    var rt = BRT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    return resolver.learn_binding(params, String(_CRED), reactor).schema.copy()
 
 
 def _refusal(
@@ -229,7 +234,8 @@ def _decimal_text(unscaled: I128, scale: Int) -> String:
     var negative = unscaled < 0
     var digits = String(-unscaled if negative else unscaled)
     while len(digits.as_bytes()) <= scale:
-        digits = "0" + digits
+        var padded = "0" + digits
+        digits = padded^
     var n = len(digits.as_bytes())
     var text = String("-") if negative else String("")
     if scale == 0:

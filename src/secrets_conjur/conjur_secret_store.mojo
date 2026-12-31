@@ -1,15 +1,16 @@
 # =============================================================================
-# conjur_secret_store.mojo: `ConjurSecretStore`, a `SecretStore` over CyberArk
+# conjur_secret_store.mojo: `ConjurSecretStore`, a secret store over CyberArk
 #   Conjur's REST API.
 # =============================================================================
 #
-# `resolve(secret_ref)` parses the handle, takes an access token from the
-# `ConjurAuthSource`, and sends one
+# `resolve[RT](secret_ref, reactor)` parses the handle, takes an access token
+# from the `ConjurAuthSource`, and sends one
 #
 #     GET https://{appliance}/secrets/{account}/variable/{variable_id}
 #     Authorization: Token token="<base64 access token>"
 #
-# over a fresh connector. The 200 body IS the secret (no JSON envelope, no
+# over a fresh connector, on the reactor its caller passes in. The 200 body IS
+# the secret (no JSON envelope, no
 # base64); it goes straight into a zeroizing `SecretValue` and the transient
 # buffer is wiped. Any other status raises with the status and a hint, never the
 # response body or the token. A 200 with an empty body raises too, rather than
@@ -24,10 +25,17 @@
 #
 # The connector factory is a non-capturing `def () thin -> C`; production binds
 # a TLS connector factory and a test binds a `ScriptedConnector` factory.
+#
+# No runtime is started here (docs/design/work_stealing_runtime.md, "A library
+# never picks or starts a runtime"): `resolve` is generic over `[RT: Runtime]`
+# and drives the reactor its caller passes in, for the authn POST and the read.
+# A synchronous caller passes the reactor of the `BlockingRuntime` its program
+# built. secret_store's `SecretStore.resolve` takes the caller's reactor the
+# same way, so the store conforms to that trait.
 # =============================================================================
 
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 
 from http_client.body import EmptyBody
 from http_client.client import HttpClient, build_request_with_body
@@ -171,13 +179,13 @@ def build_read_request_headers(var token: String) raises -> HeaderMap:
 
 
 # =============================================================================
-# §1 — ConjurSecretStore[C, T] — the SecretStore conformer.
+# §1 — ConjurSecretStore[C, T] — the Conjur secret store.
 # =============================================================================
 struct ConjurSecretStore[C: Connector, T: ConjurAuthSource](
     SecretStore, Movable, Deinitable
 ):
-    """The CyberArk Conjur `SecretStore` conformer.
-    `resolve(secret_ref)` GETs `https://{appliance}/secrets/{account}/variable/
+    """The CyberArk Conjur secret store.
+    `resolve[RT](secret_ref, reactor)` GETs `https://{appliance}/secrets/{account}/variable/
     {variable_id}` with the Conjur `Token token="<base64>"` access token, and
     lands the RAW response body (the secret — NO JSON envelope, NO base64) in a
     zeroizing `SecretValue`. A non-200 status RAISES (fail fast and loud).
@@ -187,7 +195,7 @@ struct ConjurSecretStore[C: Connector, T: ConjurAuthSource](
 
     Fields are a `def () thin -> C` fn-ptr (a code pointer, no heap), the
     moved-in auth source `T`, and the flat-String appliance config. No
-    wildcard-origin field, no UnsafePointer field; no secret is ever a struct
+    wildcard-origin field, no Pointer field; no secret is ever a struct
     field (the resolved value is built in the frame and returned)."""
 
     # The connector factory for the secret READ — a `thin` (non-raising,
@@ -217,12 +225,16 @@ struct ConjurSecretStore[C: Connector, T: ConjurAuthSource](
         self._appliance_port = appliance_port
 
     # -------------------------------------------------------------------------
-    # The SecretStore trait method — handle in, zeroizing value out.
+    # Handle in, zeroizing value out.
     # -------------------------------------------------------------------------
-    def resolve(mut self, secret_ref: String) raises -> SecretValue:
+    def resolve[RT: Runtime](
+        mut self, secret_ref: String, mut reactor: Reactor[RT.Sink]
+    ) raises -> SecretValue:
         """Resolve `secret_ref` (a Conjur `{account}/{variable_id}` handle) to
         its value by GETting the Conjur secret-read endpoint with the
-        `Token token="<base64>"` access token. A non-200 status (404 missing /
+        `Token token="<base64>"` access token. The token's authn POST (for a
+        live source) and the read are driven on `reactor`, the reactor of the
+        caller's runtime `RT`; no runtime is started here. A non-200 status (404 missing /
         401 token rejected / 403 not permitted / any other) RAISES (fail fast and
         loud — never a silent stale / empty value). The RAW response body IS the
         secret — it lands DIRECTLY in a zeroizing `SecretValue` (no JSON
@@ -231,7 +243,7 @@ struct ConjurSecretStore[C: Connector, T: ConjurAuthSource](
         token."""
         # --- 1. Parse the ref + mint / fetch the access token (the auth seam). -
         var parsed = parse_conjur_ref(secret_ref)
-        var token = self._auth.access_token()
+        var token = self._auth.access_token[RT](reactor)
 
         # --- 2. Build the GET to /secrets/{account}/variable/{variable_id}. ---
         # The path + header construction are factored into pure helpers
@@ -252,14 +264,10 @@ struct ConjurSecretStore[C: Connector, T: ConjurAuthSource](
             EmptyBody.new(),
         )
 
-        # --- 3. Dial a fresh connector + drive one synchronous GET. ---
+        # --- 3. Dial a fresh connector + drive one GET on the caller's reactor.
         var connector = self._mk_connector()
         var client = HttpClient[Self.C].with_defaults(connector^)
-        var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
-        ref reactor = rt.reactor()
-        var cr = client.send_buffered[BlockingRuntime[NoopSink], EmptyBody](
-            req^, reactor
-        )
+        var cr = client.send_buffered[RT, EmptyBody](req^, reactor)
         var status = Int(cr.status)
         var resp_bytes = cr.body.take_bytes()
 
@@ -287,7 +295,7 @@ struct ConjurSecretStore[C: Connector, T: ConjurAuthSource](
                 + secret_ref
                 + String("' returned 200 with an empty body")
             )
-        var value = SecretValue(Span[UInt8, origin_of(resp_bytes)](resp_bytes))
+        var value = SecretValue(Span(resp_bytes))
 
         # --- 6. Wipe the transient that held the plaintext, then return. ---
         # The raw response bytes held the secret. The SecretValue has its own

@@ -38,13 +38,15 @@ credentials, and multi-level namespaces.
 
 A flat package, its own import root. It keeps the HTTP transport stack out
 of the Iceberg format package; it depends on komira_http (the REST
-transport), json (the JSON DOM), async_rt (`BlockingRuntime`), clock and uuid
-(the committer's production clock and ids), and, for the write sink, iceberg
-(data files, manifests), objectstore (the files' store), arrow (the batches),
+transport), json (the JSON DOM), async_rt (`Runtime` and `Reactor`: every
+call that can send a request is generic over `[RT: Runtime]` and takes the
+caller's `mut reactor: Reactor[RT.Sink]`; the package starts no runtime of its
+own), clock and uuid (the committer's production clock and ids), and, for
+the write sink, iceberg (data files, manifests), objectstore (the files' store), arrow (the batches),
 containers and parquet_api (the codec).
 
 Encapsulation: the public API exposes only typed values, owned
-`String`/`List[String]`, and the seam conformer structs. No UnsafePointer
+`String`/`List[String]`, and the seam conformer structs. No Pointer
 crosses the module boundary; no wildcard origins; no unsafe_from_address.
 """
 

@@ -78,7 +78,7 @@ A worker that finds the token already cancelled publishes a cancellation and nev
 
 ### How does a handler wait for I/O without async/await?
 
-A computation that waits is an explicit state machine. `SuspendableHandler.step` (`src/async_rt/runtime/suspendable_handler.mojo`) takes the reactor, resumes where the struct left off, and returns `HANDLER_PARKED` with the op id it now waits on, `HANDLER_DONE` with a response, or `HANDLER_ERR`. The reactor is passed in rather than stored, so a handler holds no borrow between steps and can be moved and type-erased. `SuspendableHandlerDriver` keeps parked handlers keyed by op id. The morsel-step form of the same pattern is `StepResult[T]` (`src/async_rt/runtime/step_result.mojo`): `MorselStepDriver` consumes it, and `prefetch_ring_park_step_result` returns the parked form for a `PrefetchRing`.
+A computation that waits is an explicit state machine. `SuspendableHandler.step` (`src/async_rt/runtime/suspendable_handler.mojo`) takes the reactor as a `ReactorHandle` (the worker's `Reactor`, or a work-stealing `HandlerTask`'s `TaskReactor`), resumes where the struct left off, and returns `HANDLER_PARKED` with the op id it now waits on, `HANDLER_DONE` with a response, or `HANDLER_ERR`. The reactor is passed in rather than stored, so a handler holds no borrow between steps and can be moved and type-erased. `SuspendableHandlerDriver` keeps parked handlers keyed by op id. The morsel-step form of the same pattern is `StepResult[T]` (`src/async_rt/runtime/step_result.mojo`): `MorselStepDriver` consumes it, and `prefetch_ring_park_step_result` returns the parked form for a `PrefetchRing`.
 
 In `Reactor` (`src/async_rt/reactor/reactor.mojo`), `register_read(fd, op_id, consumer_id)` and `register_write(fd, op_id, consumer_id)` watch a descriptor under an op id the caller supplies, normally from `alloc_op_id()`, and return nothing. `register_timer(deadline_ns)` allocates and returns an op id. `poll_completions(timeout_us)` returns what finished. Each timer is its own kernel object: a `timerfd` on Linux, a one-shot `EVFILT_TIMER` on macOS.
 
@@ -182,7 +182,7 @@ The cost is an indirect call and a heap allocation per entry, which a shard pays
 - **A wake handle must not outlive its runtime.** It is copyable and holds the wake descriptor as a plain `Int32`, so a late `wake()` writes to a closed, possibly reused descriptor. Not enforced.
 - **A task's error does not escape the worker.** The run functions catch it and publish it. If one escapes `run_until_shutdown`, the thread prints a warning and exits, its queue stays open, and a dispatch waiting on that worker hangs. Not tested.
 - **A queue has one consumer.** `MpscReceiver` is movable, not copyable.
-- **Public signatures carry no `UnsafePointer`, with a few exceptions** at the type-erasure and hook seams: the idle hook's `HookCtxPtr`, `ErasedHook` and `installable_hook_home` (`src/async_rt/runtime/installable_hook.mojo`); `single_consume_drop` and `make_borrowed_erased` (`src/async_rt/runtime/shared_erasure.mojo`); and `NestedBorrowBundle.new` and `__init__` (`src/async_rt/runtime/nested_borrow_bundle.mojo`).
+- **Public signatures carry no `Pointer`, with a few exceptions** at the type-erasure and hook seams: the idle hook's `HookCtxPtr`, `ErasedHook` and `installable_hook_home` (`src/async_rt/runtime/installable_hook.mojo`); `single_consume_drop` and `make_borrowed_erased` (`src/async_rt/runtime/shared_erasure.mojo`); and `NestedBorrowBundle.new` and `__init__` (`src/async_rt/runtime/nested_borrow_bundle.mojo`).
 
 ## Where is the code?
 

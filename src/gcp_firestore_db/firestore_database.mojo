@@ -104,7 +104,7 @@
 #
 # ENCAPSULATION. The surface is the `Database` trait's String /
 # List[DbValue] / structured value types in, DbRow / DbRows / typed scalar out —
-# ZERO UnsafePointer crosses any boundary; no wildcard origin; no
+# ZERO Pointer crosses any boundary; no wildcard origin; no
 # unsafe_from_address. The interior is a moved-in `FirestoreClient[T]` (single
 # owner) + owned String collection config. No byte-slab, no wildcard, no
 # heap-owning-inner-in-a-slab field. `def`-based, Mojo 1.0.0b2.
@@ -337,7 +337,6 @@ struct FirestoreDatabase[
         self._journal_doc_ids = List[String]()
 
     def rollback[RT: Runtime](mut self, mut reactor: Reactor[RT.Sink]) raises:
-        _ = reactor
         # Compensate: DELETE each doc created since `begin` (undo the uncommitted
         # writes — the SQL rollback's effect). Best-effort per doc (a 404 is fine —
         # the doc may already be gone). Snapshot the journal first (the delete does
@@ -348,7 +347,7 @@ struct FirestoreDatabase[
         self._journal_collections = List[String]()
         self._journal_doc_ids = List[String]()
         for i in range(len(ids)):
-            _ = self._best_effort_delete(String(cols[i]), String(ids[i]))
+            _ = self._best_effort_delete[RT](reactor, String(cols[i]), String(ids[i]))
 
     # =========================================================================
     # 1. get_by_key -> get_document (doc-id = _doc_id_for(key)) when key_col IS the
@@ -367,16 +366,15 @@ struct FirestoreDatabase[
         key_col: String,
         key_val: DbValue,
     ) raises -> Optional[DbRow]:
-        _ = reactor
         if _key_is_pk(self._table_keys, table, key_col):
             # The doc IS keyed by the PK value -> a direct GET (the fast path).
-            var doc_opt = self._get_doc_opt(table, _doc_id_for(key_val))
+            var doc_opt = self._get_doc_opt[RT](reactor, table, _doc_id_for(key_val))
             if not doc_opt:
                 return Optional[DbRow]()
             return Optional[DbRow](_doc_to_row(doc_opt.take(), cols))
         # A non-PK lookup key -> a single-field-equality query. The doc-id is the PK
         # value (not the lookup value), so we cannot GET it by name; find it by field.
-        var doc_opt = self._query_one_doc(table, key_col, key_val)
+        var doc_opt = self._query_one_doc[RT](reactor, table, key_col, key_val)
         if not doc_opt:
             return Optional[DbRow]()
         return Optional[DbRow](_doc_to_row(doc_opt.take(), cols))
@@ -391,7 +389,6 @@ struct FirestoreDatabase[
         cols: List[String],
         vals: List[DbValue],
     ) raises -> UInt64:
-        _ = reactor
         var pk = _pk_index(self._table_keys, table, cols)
         if pk < 0:
             _refuse_minted_doc_id_for_declared_table(
@@ -406,7 +403,7 @@ struct FirestoreDatabase[
             else _doc_id_for(vals[pk])
         )
         var fields = _encode_fields(cols, vals)
-        var _doc = self._client.create_document(table, doc=doc_id, fields=fields^)
+        var _doc = self._client.create_document[RT](reactor, table, doc=doc_id, fields=fields^)
         self._journal_write(table, doc_id)  # for a compensating rollback (dedup loss)
         return UInt64(1)
 
@@ -424,15 +421,14 @@ struct FirestoreDatabase[
         key_col: String,
         key_val: DbValue,
     ) raises -> UInt64:
-        _ = reactor
         if _key_is_pk(self._table_keys, table, key_col):
-            return self._best_effort_delete(table, _doc_id_for(key_val))
+            return self._best_effort_delete[RT](reactor, table, _doc_id_for(key_val))
         # A non-PK lookup key -> find the doc by field, delete it by its real doc-id.
-        var doc_opt = self._query_one_doc(table, key_col, key_val)
+        var doc_opt = self._query_one_doc[RT](reactor, table, key_col, key_val)
         if not doc_opt:
             return UInt64(0)  # no matching row
-        return self._best_effort_delete(
-            table, _last_name_segment(doc_opt.take().name)
+        return self._best_effort_delete[RT](
+            reactor, table, _last_name_segment(doc_opt.take().name)
         )
 
     # =========================================================================
@@ -447,7 +443,6 @@ struct FirestoreDatabase[
         order: List[Order],
         limit: Optional[UInt32],
     ) raises -> DbRows:
-        _ = reactor
         # An IN predicate rides on `filter` (e.g. a `status IN
         # (PROVISIONING, ACTIVE)` dedup read). Firestore's native `in` operator
         # caps at <=10 values; for a bigger set (or to stay backend-uniform under
@@ -462,7 +457,7 @@ struct FirestoreDatabase[
         var q = _build_structured_query(
             table, pushed, order, limit, self._declared_indexes
         )
-        var docs = self._client.run_query(q^)
+        var docs = self._client.run_query[RT](reactor, q^)
         var rows = List[DbRow]()
         var lim = Int(limit.value()) if limit else -1
         for i in range(len(docs)):
@@ -496,33 +491,32 @@ struct FirestoreDatabase[
         mut self,
         mut reactor: Reactor[RT.Sink],
         table: String,
-        guard: Filter,
+        `guard`: Filter,
         updates: List[DbColVal],
         coalesce: Bool,
         bump_version_col: Optional[String],
         now_cols: List[String],
     ) raises -> UInt64:
-        _ = reactor
         # ---------------------------------------------------------------------
         # (a) THE PK FAST PATH — the guard has an EQ pred on the table's PK
         #     column, so the doc-id IS that value: a direct GET + one CAS
         #     (`id=$`, or a declared key such as `owner_id=$`). NO query is
         #     issued; a point update must not become a collection query.
         # ---------------------------------------------------------------------
-        var pk_val_opt = _pk_pred_value(self._table_keys, guard, table)
+        var pk_val_opt = _pk_pred_value(self._table_keys, `guard`, table)
         if pk_val_opt:
             var pk_doc_id = _doc_id_for(pk_val_opt.value())
-            var pk_doc_opt = self._get_doc_opt(table, pk_doc_id)
+            var pk_doc_opt = self._get_doc_opt[RT](reactor, table, pk_doc_id)
             if not pk_doc_opt:
                 return UInt64(0)  # the doc does not exist -> nothing updated
             var pk_doc = pk_doc_opt.take()
-            if not _guard_matches(pk_doc, guard):
+            if not _guard_matches(pk_doc, `guard`):
                 return UInt64(0)  # a phase/version mismatch — the pre-check fails
             var pk_fields = _apply_updates(
                 pk_doc, updates, coalesce, bump_version_col, now_cols, _now_micros()
             )
-            var pk_committed = self._cas_write(
-                table, pk_doc_id, pk_fields^, String(pk_doc.update_time)
+            var pk_committed = self._cas_write[RT](
+                reactor, table, pk_doc_id, pk_fields^, String(pk_doc.update_time)
             )
             return UInt64(1) if pk_committed else UInt64(0)
         # ---------------------------------------------------------------------
@@ -556,7 +550,7 @@ struct FirestoreDatabase[
         # EVERY predicate is still evaluated CLIENT-SIDE against each candidate,
         # so the pushed filter is an optimisation and never the authority.
         # ---------------------------------------------------------------------
-        var pushed = _pushable_eq_filter(guard)
+        var pushed = _pushable_eq_filter(`guard`)
         if len(pushed.preds) == 0:
             # No EQ pred at all. REFUSE rather than scan the collection: a guard
             # made only of ranges would otherwise read every document in the
@@ -569,7 +563,7 @@ struct FirestoreDatabase[
             Optional[UInt32](),
             self._declared_indexes,
         )
-        var docs = self._client.run_query(q^)
+        var docs = self._client.run_query[RT](reactor, q^)
         # ONE clock reading for the whole statement, not one per document — SQL's
         # `now()` is stable within a statement, and rows written by a single
         # `UPDATE ... WHERE` must not carry timestamps that disagree.
@@ -579,7 +573,7 @@ struct FirestoreDatabase[
         for i in range(len(docs)):
             if attempted >= FS_DB_BATCH_MAX:
                 break  # CHUNK cap — never attempt a >500-doc unit of work
-            if not _guard_matches(docs[i], guard):
+            if not _guard_matches(docs[i], `guard`):
                 continue  # the CAS pre-check, per candidate document
             attempted += 1
             # PER-DOCUMENT CAS on THAT document's own observed updateTime. A
@@ -588,8 +582,8 @@ struct FirestoreDatabase[
             var fields = _apply_updates(
                 docs[i], updates, coalesce, bump_version_col, now_cols, stmt_now
             )
-            if self._cas_write(
-                table,
+            if self._cas_write[RT](
+                reactor, table,
                 _last_name_segment(docs[i].name),
                 fields^,
                 String(docs[i].update_time),
@@ -606,7 +600,6 @@ struct FirestoreDatabase[
         table: String,
         filter: Filter,
     ) raises -> UInt64:
-        _ = reactor
         # SPLIT the filter EXACTLY as query_rows does: an IN predicate (PRED_IN, op
         # 6) has NO single-field Firestore fieldFilter analog here — pushing it to
         # `_build_structured_query` raises "unsupported predicate op 6" (a live
@@ -625,7 +618,7 @@ struct FirestoreDatabase[
             Optional[UInt32](),
             self._declared_indexes,
         )
-        var docs = self._client.run_query(q^)
+        var docs = self._client.run_query[RT](reactor, q^)
         var deleted = UInt64(0)
         for i in range(len(docs)):
             if Int(deleted) >= FS_DB_BATCH_MAX:
@@ -633,7 +626,7 @@ struct FirestoreDatabase[
             if not _doc_matches_in_preds(docs[i], in_preds):
                 continue  # the load-and-filter IN evaluation, in Mojo
             var doc_id = _last_name_segment(docs[i].name)
-            _ = self._best_effort_delete(String(table), doc_id)
+            _ = self._best_effort_delete[RT](reactor, String(table), doc_id)
             deleted += 1
         return deleted
 
@@ -649,7 +642,6 @@ struct FirestoreDatabase[
         cols: List[String],
         vals: List[DbValue],
     ) raises -> Bool:
-        _ = reactor
         # THE DOC-ID = the table's PK value (so get_by_key / conditional_update /
         # delete_by_key — which all address the doc by its PK — find the row this
         # created). The dedup key (`unique_col`) may be a DIFFERENT column than the
@@ -673,7 +665,7 @@ struct FirestoreDatabase[
             # ARM (a): the atomic doc-id=unique_val exists-check.
             var doc_id = _doc_id_for(unique_val)
             try:
-                var _res = self._client.create_if_absent(table, doc_id, fields^)
+                var _res = self._client.create_if_absent[RT](reactor, table, doc_id, fields^)
                 self._journal_write(table, doc_id)  # won -> a later rollback compensates
                 return True  # we won the key
             except e:
@@ -688,11 +680,11 @@ struct FirestoreDatabase[
             Optional[UInt32](UInt32(1)),
             self._declared_indexes,
         )
-        var existing = self._client.run_query(probe^)
+        var existing = self._client.run_query[RT](reactor, probe^)
         if len(existing) > 0:
             return False  # a row with this unique value is already present (we lost)
         var pk_doc_id = _doc_id_for(vals[pk])
-        var _doc = self._client.create_document(table, doc=pk_doc_id, fields=fields^)
+        var _doc = self._client.create_document[RT](reactor, table, doc=pk_doc_id, fields=fields^)
         self._journal_write(table, pk_doc_id)  # won -> a later rollback compensates
         return True  # we won the key
 
@@ -708,7 +700,6 @@ struct FirestoreDatabase[
         cols: List[String],
         vals: List[DbValue],
     ) raises -> Bool:
-        _ = reactor
         if len(conflict_cols) == 0:
             raise Error(
                 "FirestoreDatabase.create_if_absent_composite: empty conflict_cols"
@@ -721,7 +712,7 @@ struct FirestoreDatabase[
         var doc_id = _composite_doc_id(conflict_cols, cols, vals)
         var fields = _encode_fields(cols, vals)
         try:
-            var _res = self._client.create_if_absent(table, doc_id, fields^)
+            var _res = self._client.create_if_absent[RT](reactor, table, doc_id, fields^)
             self._journal_write(table, doc_id)  # won -> a later rollback compensates it
             return True  # we won the composite key
         except e:
@@ -747,12 +738,11 @@ struct FirestoreDatabase[
         bump_version_col: Optional[String],
         now_cols: List[String],
     ) raises -> DbRows:
-        _ = reactor
         _ = filter  # the claim's pending predicate is owned here (phase==from_phase)
         _ = order  # the claim's FIFO order is owned here (ORDER BY created_at ASC)
         # 1. run_query WHERE phase_col == from_phase ORDER BY created_at ASC LIMIT n.
         var q = _build_claim_query(table, phase_col, from_phase, n)
-        var pending = self._client.run_query(q^)
+        var pending = self._client.run_query[RT](reactor, q^)
         var claimed_rows = List[DbRow]()
         var cols = List[String]()  # the claim result carries the full doc field set
         var now_us = _now_micros()
@@ -777,14 +767,14 @@ struct FirestoreDatabase[
             var fields = _apply_updates(
                 doc, updates, False, bump_version_col, now_cols, now_us
             )
-            var won = self._cas_write(
-                table, _last_name_segment(doc.name), fields^, String(doc.update_time)
+            var won = self._cas_write[RT](
+                reactor, table, _last_name_segment(doc.name), fields^, String(doc.update_time)
             )
             _ = observed_version
             if won:
                 # 4. Re-read the just-claimed doc so the returned row carries the
                 #    to_phase + the durable pod_name + the fresh updateTime.
-                var after = self._get_doc_opt(table, _last_name_segment(doc.name))
+                var after = self._get_doc_opt[RT](reactor, table, _last_name_segment(doc.name))
                 if after:
                     var after_doc = after.take()
                     if len(cols) == 0:
@@ -796,21 +786,25 @@ struct FirestoreDatabase[
     # =========================================================================
     # internals.
     # =========================================================================
-    def _get_doc_opt(
-        mut self, collection: String, doc_id: String
+    def _get_doc_opt[RT: Runtime](
+        mut self, mut reactor: Reactor[RT.Sink], collection: String, doc_id: String
     ) raises -> Optional[FirestoreDocument]:
         """GET one doc; None on 404 (the query_opt shape), the doc otherwise. Any
         OTHER error propagates (a real backend failure)."""
         try:
-            var doc = self._client.get_document(collection, doc_id)
+            var doc = self._client.get_document[RT](reactor, collection, doc_id)
             return Optional[FirestoreDocument](doc^)
         except e:
             if is_not_found_error(String(e)):
                 return Optional[FirestoreDocument]()
             raise e^
 
-    def _query_one_doc(
-        mut self, collection: String, key_col: String, key_val: DbValue
+    def _query_one_doc[RT: Runtime](
+        mut self,
+        mut reactor: Reactor[RT.Sink],
+        collection: String,
+        key_col: String,
+        key_val: DbValue,
     ) raises -> Optional[FirestoreDocument]:
         """Find AT MOST ONE doc by a single-field equality: run a structuredQuery
         `WHERE key_col == key_val LIMIT 1` and return its first result (None if the
@@ -828,13 +822,14 @@ struct FirestoreDatabase[
             Optional[UInt32](UInt32(1)),
             self._declared_indexes,
         )
-        var docs = self._client.run_query(q^)
+        var docs = self._client.run_query[RT](reactor, q^)
         if len(docs) == 0:
             return Optional[FirestoreDocument]()
         return Optional[FirestoreDocument](docs[0].copy())
 
-    def _cas_write(
+    def _cas_write[RT: Runtime](
         mut self,
+        mut reactor: Reactor[RT.Sink],
         collection: String,
         doc_id: String,
         var fields: FsValue,
@@ -845,8 +840,8 @@ struct FirestoreDatabase[
         version moved — a racing writer won) -> False (the caller re-reads / skips).
         Any OTHER error propagates."""
         try:
-            var _res = self._client.update_if_unchanged(
-                collection, doc_id, fields^, expected_update_time
+            var _res = self._client.update_if_unchanged[RT](
+                reactor, collection, doc_id, fields^, expected_update_time
             )
             return True
         except e:
@@ -854,13 +849,13 @@ struct FirestoreDatabase[
                 return False  # the version moved — the SKIP-LOCKED skip
             raise e^
 
-    def _best_effort_delete(
-        mut self, collection: String, doc_id: String
+    def _best_effort_delete[RT: Runtime](
+        mut self, mut reactor: Reactor[RT.Sink], collection: String, doc_id: String
     ) raises -> UInt64:
         """Delete a doc, swallowing a 404 (already gone) -> 0. A non-404 error
         propagates. Returns 1 iff a doc was actually deleted."""
         try:
-            self._client.delete_document(collection, doc_id)
+            self._client.delete_document[RT](reactor, collection, doc_id)
             return UInt64(1)
         except e:
             if is_not_found_error(String(e)):
@@ -1109,7 +1104,7 @@ def _key_is_pk(keys: TableKeys, table: String, key_col: String) -> Bool:
     return key_col == keys.pk_col(table)
 
 
-def _pushable_eq_filter(guard: Filter) raises -> Filter:
+def _pushable_eq_filter(`guard`: Filter) raises -> Filter:
     """The part of a CAS guard that may be PUSHED to a structuredQuery: every
     EQ predicate carrying a NON-NULL value, preserving the guard's combine mode.
 
@@ -1135,11 +1130,11 @@ def _pushable_eq_filter(guard: Filter) raises -> Filter:
     MULTIPLE EQUALITIES with no ordering and no range are served off Firestore's
     AUTOMATIC single-field indexes, so what this DOES push is index-free."""
     var kept = List[Pred]()
-    for i in range(len(guard.preds)):
-        ref p = guard.preds[i]
+    for i in range(len(`guard`.preds)):
+        ref p = `guard`.preds[i]
         if p.op == PRED_EQ and not p.val.is_null:
             kept.append(p.copy())
-    return Filter(kept^, guard.combine)
+    return Filter(kept^, `guard`.combine)
 
 
 def _refuse_minted_doc_id_for_declared_table(
@@ -1210,7 +1205,7 @@ def _pk_index(keys: TableKeys, table: String, cols: List[String]) -> Int:
 
 
 def _pk_pred_value(
-    keys: TableKeys, guard: Filter, table: String
+    keys: TableKeys, `guard`: Filter, table: String
 ) -> Optional[DbValue]:
     """Extract the PK predicate's value from a CAS guard Filter (the doc the
     conditional_update addresses). The PK column is resolved per-table via
@@ -1218,14 +1213,14 @@ def _pk_pred_value(
     `<declared key> = $`). The PK EQ pred names the doc; every other guard pred (phase/version) is a
     client-side pre-check on the read-back doc."""
     var pk_col = keys.pk_col(table)
-    for i in range(len(guard.preds)):
-        ref p = guard.preds[i]
+    for i in range(len(`guard`.preds)):
+        ref p = `guard`.preds[i]
         if p.op == PRED_EQ and pk_col.byte_length() > 0 and p.col == pk_col:
             return Optional[DbValue](p.val.copy())
     # Defensive fallback: if the table's PK column is not among the guard preds,
     # accept the conventional `id` / `key` EQ pred.
-    for i in range(len(guard.preds)):
-        ref p = guard.preds[i]
+    for i in range(len(`guard`.preds)):
+        ref p = `guard`.preds[i]
         if p.op == PRED_EQ and (p.col == String("id") or p.col == String("key")):
             return Optional[DbValue](p.val.copy())
     return Optional[DbValue]()
@@ -1236,7 +1231,7 @@ def _pk_pred_value(
 # =============================================================================
 
 
-def _guard_matches(doc: FirestoreDocument, guard: Filter) raises -> Bool:
+def _guard_matches(doc: FirestoreDocument, `guard`: Filter) raises -> Bool:
     """Evaluate every guard predicate CLIENT-SIDE against the read-back doc — the
     `... WHERE id=,phase=,version=` CAS pre-check. A mismatch -> False (the CAS
     loses without a write). Supports EQ / NE / LT / GTE / IS_NULL / IS_NOT_NULL
@@ -1250,8 +1245,8 @@ def _guard_matches(doc: FirestoreDocument, guard: Filter) raises -> Bool:
     EQ stays fail-closed. The predicate that CAN answer honestly is `PRED_NE`:
     "is the stored value distinct from `val`" is TRUE when there is no stored
     value, and that is how the restamp guard reaches a legacy row."""
-    for i in range(len(guard.preds)):
-        ref p = guard.preds[i]
+    for i in range(len(`guard`.preds)):
+        ref p = `guard`.preds[i]
         var present = doc.has_field(p.col)
         var is_null = (not present) or doc.get_field(p.col).is_null()
         if p.op == PRED_EQ:

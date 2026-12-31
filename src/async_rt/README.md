@@ -40,7 +40,7 @@ async code is built from, in one package:
 - `work_stealing`: `WorkStealingRuntime`, unpinned workers that steal work,
   for a service that shares its host
   ([design](https://github.com/komira-ai/komira/blob/main/docs/design/work_stealing_runtime.md)); its tasks
-  (`StealableTask`, `TaskRef`, `Notified`) only yield or finish yet. Also its
+  (`StealableTask`, `TaskRef`, `Notified`, `HandlerTask` for a `SuspendableHandler`),
   queues (`LocalQueue`, `Stealer`, `GlobalQueue`) and `WorkStealingMetrics`.
 - `errors`: `IoError`, `AsyncError`, `CancelledError`, `TimeoutError`,
   `ChannelClosed`.
@@ -841,8 +841,10 @@ reads the edge and wakes the task, and any worker may run its next step. A
 park that finds an edge came since the read refuses, and the step reads
 again. Each read that finds data spends one unit of the step's budget
 (`COOP_BUDGET`, 128); once it is spent, a read reports `IO_YIELD` and the
-step yields. A cancel ends a parked task; a full table refuses a
-registration by name:
+step yields. A listening socket's registration accepts the same way:
+`try_accept` gives the new descriptor (`accepted_fd`), non-blocking, and on
+EAGAIN the task parks with `park_read`. A cancel ends a parked task; a full
+table refuses a registration by name:
 
 ```mojo module
 from std.testing import assert_equal
@@ -938,6 +940,55 @@ def main() raises:
     _ = quiet^
 ```
 
+An accept, tried by hand with a `StepIo` of the caller's: an idle listener
+would block and spends no budget; once a client connects, `try_accept`
+gives the new descriptor, which the caller owns:
+
+```mojo module
+from std.testing import assert_equal, assert_true
+from async_rt.reactor.socket_io import try_io_connect
+from async_rt.reactor.socket_setup import (
+    inet_loopback_be,
+    sockaddr_in_bytes,
+    socket_tcp_nonblocking,
+)
+from async_rt.runtime.tcp_stream import TcpListener
+from async_rt.runtime.wake_primitives import cpu_pause
+from async_rt.work_stealing.shared_reactor import (
+    IO_READY,
+    IO_WOULD_BLOCK,
+    SharedReactor,
+)
+from async_rt.work_stealing.step_io import COOP_BUDGET, StepIo
+from libc.owned_fd import OwnedFd
+
+
+def main() raises:
+    var reactor = SharedReactor(max_registrations=2)
+    var listener = TcpListener.bind_loopback(UInt16(0), Int32(8))
+    var reg = reactor.register(listener.fd())
+    var io = StepIo()
+    var idle = reg.try_accept(io)
+    assert_equal(idle.kind(), IO_WOULD_BLOCK)  # a task would park_read here
+    assert_equal(idle.accepted_fd(), Int32(-1))
+    assert_equal(io.budget(), COOP_BUDGET)
+
+    var client = OwnedFd(socket_tcp_nonblocking())
+    var addr = sockaddr_in_bytes(inet_loopback_be(), listener.local_port())
+    _ = try_io_connect(client.raw(), Span[UInt8](addr))
+    while True:
+        var got = reg.try_accept(io)
+        if got.kind() == IO_READY:
+            var conn = OwnedFd(got.accepted_fd())  # the caller owns it
+            assert_true(conn.raw() >= 0)
+            break
+        io = StepIo()
+        cpu_pause()  # the connection is not queued yet
+    _ = reg^  # drop a registration before its descriptor closes
+    _ = listener^
+    _ = client^  # the client's end stays open until the accept is done
+```
+
 A task waits for a deadline on a `Timer` of the shared reactor: it takes an
 entry of the registration table, so timers and registrations share
 `max_registrations`. The task parks on the timer, and whichever worker holds
@@ -1012,6 +1063,106 @@ def main() raises:
     var woke = long^.join()
     assert_equal(woke.take_value(), 2)
     _ = rt^  # keep the runtime alive until the joins have returned
+```
+
+A `SuspendableHandler` runs as a work-stealing task through `HandlerTask`.
+Each step is handed a `ReactorHandle`: on the per-core runtime that is the
+worker's `Reactor`; in a `HandlerTask` it is the task's `TaskReactor`, which
+holds the registrations and timers the handler made through it and frees
+them with the task. The handler parks by returning PARKED with the op id of
+one of them, and whichever worker polls the shared reactor wakes the task.
+Code that needs more of the per-core `Reactor` than the handle's calls
+reaches it with `per_core_reactor`, and then compiles for the per-core
+runtime only:
+
+```mojo module
+from std.testing import assert_equal, assert_true
+from libc.unix_socket import unix_socketpair
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.per_core_reactor import per_core_reactor
+from async_rt.reactor.reactor import (
+    BACKEND_MOCK,
+    OP_ID_ALLOC_BASE,
+    Reactor,
+)
+from async_rt.reactor.reactor_handle import ReactorHandle
+from async_rt.reactor.socket_io import try_io_write
+from async_rt.runtime.suspendable_handler import (
+    HandlerStepResult,
+    PollPgRead,
+    SuspendableHandler,
+)
+from async_rt.work_stealing.handler_task import HandlerTask, TaskReactor
+from async_rt.work_stealing.runtime import (
+    WorkStealingConfig,
+    WorkStealingRuntime,
+)
+from async_rt.work_stealing.shared_reactor import (
+    RegistrationLimitError,
+    SharedReactor,
+)
+
+struct ReadThree(SuspendableHandler):
+    comptime Resp = Int
+    var read: PollPgRead
+    var started: Bool
+
+    def __init__(out self, fd: Int32):
+        self.read = PollPgRead(fd, 3)
+        self.started = False
+
+    def step[
+        RH: ReactorHandle
+    ](mut self, mut reactor: RH) raises -> HandlerStepResult[Int]:
+        if self.started:
+            _ = self.read.poll(reactor)
+        else:
+            self.started = True
+            _ = self.read.start(reactor)  # registers through the handle
+        if self.read.is_ready():
+            return HandlerStepResult[Int].done(len(self.read.take_result()))
+        return HandlerStepResult[Int].parked(self.read.op_id())
+
+
+def next_op_id[RH: ReactorHandle](mut reactor: RH) -> Int64:
+    return per_core_reactor(reactor).alloc_op_id()  # the per-core runtime only
+
+
+def main() raises:
+    var rt = WorkStealingRuntime[HandlerTask[ReadThree]](
+        WorkStealingConfig(
+            blocking_queue=1,
+            blocking_threads=1,
+            max_registrations=4, max_tasks=4, worker_threads=Optional[Int](2)
+        )
+    )
+    var pair = unix_socketpair()
+    var task = rt.spawn(
+        HandlerTask[ReadThree](ReadThree(pair.first.raw()), rt.reactor())
+    )
+    var bytes = List[UInt8](length=3, fill=UInt8(1))
+    _ = try_io_write(pair.second.raw(), Span(bytes))
+    var outcome = task^.join()
+    assert_equal(outcome.take_value(), 3)
+    _ = rt^
+
+    # A TaskReactor's waits are entries of the shared reactor's table.
+    var handle = TaskReactor(SharedReactor(max_registrations=1))
+    var timer = handle.register_timer(Int64(1_000_000))
+    var refused = String()
+    try:
+        _ = handle.register_read(pair.first.raw())
+    except e:
+        refused = String(e)
+    assert_equal(refused, String(RegistrationLimitError(1)))
+    handle.deregister(timer)
+
+    var per_core = Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK)
+    var read_id = per_core.register_read(pair.first.raw())
+    assert_true(read_id >= OP_ID_ALLOC_BASE)
+    assert_equal(next_op_id(per_core), read_id + 1)
+    per_core.deregister(read_id)
+    _ = pair^
 ```
 
 Blocking work (file I/O, file-system requests, hashing a large buffer) goes
@@ -1123,5 +1274,185 @@ def main() raises:
     _ = first^
     _ = second^
     _ = pool^
+    _ = rt^
+```
+
+A task never blocks its worker to wait for another task, a channel, a notify
+or a lock. Each of these waits takes a completion entry of the shared
+reactor (so they count against `max_registrations`), the task leaves its
+waiter token there and parks, and whoever finishes the wait, on any thread,
+signals the entry and the task is woken. A task waits for another task's
+outcome on the `TaskJoin` that `spawn_with_task_join` gives; it receives from
+a `task_channel` (an mpsc channel) with `try_recv` and `park`, as a socket
+read does; `TaskNotify` has tokio's `Notify` semantics; `TaskMutex` hands its
+lock to the waits in the order they came. The notify and the mutex queue at
+most `max_waiters` waits, a size fixed when they are made; past it
+`TaskNotify.notified()` and `TaskMutex.lock()` raise with
+`WaiterLimitError`'s message, `work-stealing runtime: waiter limit reached
+(max_waiters=N)`. A channel closes only on `close()`: a `TaskReceiver` whose
+senders are all dropped without one stays parked, so a program closes it
+from one sender when it sends its last value:
+
+```mojo module
+from std.testing import assert_equal
+from async_rt.channel.spsc import TRY_SEND_CLOSED, TRY_SEND_OK
+from async_rt.work_stealing.runtime import (
+    WorkStealingConfig,
+    WorkStealingRuntime,
+)
+from async_rt.work_stealing.step_io import StepIo
+from async_rt.work_stealing.task_cell import StealableTask, TaskStep
+from async_rt.work_stealing.task_channel import (
+    RECV_CLOSED,
+    RECV_VALUE,
+    RECV_YIELD,
+    TaskReceiver,
+    task_channel,
+)
+from async_rt.work_stealing.task_join import TaskJoin
+from async_rt.work_stealing.task_mutex import TaskLock, TaskMutex
+from async_rt.work_stealing.task_notify import TaskNotified, TaskNotify
+from async_rt.work_stealing.waits import WAIT_DONE, WAIT_PENDING, WAIT_YIELD
+
+struct Job(StealableTask):
+    comptime Output = Int
+    var rx: Optional[TaskReceiver[Int]]  # a summer: receives until closed,
+    var total: Optional[TaskMutex[Int]]  # then adds its sum under the lock
+    var lock: Optional[TaskLock[Int]]
+    var child: Optional[TaskJoin[Int]]  # a parent: joins its child
+    var notify: Optional[TaskNotify]  # a waiter: waits for a notification
+    var wait: Optional[TaskNotified]
+    var sum: Int
+
+    def __init__(out self):
+        self.rx = Optional[TaskReceiver[Int]]()
+        self.total = Optional[TaskMutex[Int]]()
+        self.lock = Optional[TaskLock[Int]]()
+        self.child = Optional[TaskJoin[Int]]()
+        self.notify = Optional[TaskNotify]()
+        self.wait = Optional[TaskNotified]()
+        self.sum = 0
+
+    @staticmethod
+    def summer(var rx: TaskReceiver[Int], total: TaskMutex[Int]) -> Self:
+        var job = Self()
+        job.rx = Optional[TaskReceiver[Int]](rx^)
+        job.total = Optional[TaskMutex[Int]](total.clone())
+        return job^
+
+    @staticmethod
+    def parent(var child: TaskJoin[Int]) -> Self:
+        var job = Self()
+        job.child = Optional[TaskJoin[Int]](child^)
+        return job^
+
+    @staticmethod
+    def waiter(notify: TaskNotify) -> Self:
+        var job = Self()
+        job.notify = Optional[TaskNotify](notify.clone())
+        return job^
+
+    def step(mut self, mut io: StepIo) -> TaskStep[Int]:
+        if self.child:
+            var joined = self.child.value().poll(io)
+            if joined.kind() == WAIT_PENDING:
+                return TaskStep[Int].parked()  # the child's end wakes it
+            if joined.kind() == WAIT_YIELD:
+                return TaskStep[Int].yielded()
+            var outcome = joined.take_value()
+            return TaskStep[Int].done(outcome.take_value() * 2)
+        if self.notify:
+            if not self.wait:
+                try:
+                    self.wait = Optional[TaskNotified](self.notify.value().notified())
+                except e:
+                    return TaskStep[Int].error(String(e))  # a limit was reached
+            var kind = self.wait.value().poll(io)
+            if kind == WAIT_PENDING:
+                return TaskStep[Int].parked()  # a notify_one wakes it
+            if kind == WAIT_YIELD:
+                return TaskStep[Int].yielded()
+            return TaskStep[Int].done(1)
+        while not self.lock:
+            var got = self.rx.value().try_recv(io)
+            if got.kind() == RECV_VALUE:
+                self.sum += got.take_value()
+                continue
+            if got.kind() == RECV_YIELD:
+                return TaskStep[Int].yielded()
+            if got.kind() == RECV_CLOSED:
+                try:
+                    self.lock = Optional[TaskLock[Int]](self.total.value().lock())
+                except e:
+                    return TaskStep[Int].error(String(e))
+                break
+            if self.rx.value().park(io, got):
+                return TaskStep[Int].parked()  # a send or a close wakes it
+        var locked = self.lock.value().poll(io)
+        if locked.kind() == WAIT_PENDING:
+            return TaskStep[Int].parked()  # the unlock before it wakes it
+        if locked.kind() == WAIT_YIELD:
+            return TaskStep[Int].yielded()
+        var `guard` = locked.take_value()
+        `guard`.set_data(`guard`.data() + self.sum)
+        return TaskStep[Int].done(self.sum)  # dropping the guard unlocks
+
+
+def main() raises:
+    var rt = WorkStealingRuntime[Job](
+        WorkStealingConfig(
+            blocking_queue=1,
+            blocking_threads=1,
+            max_registrations=8,
+            max_tasks=8,
+            worker_threads=Optional[Int](2),
+        )
+    )
+    var total = TaskMutex[Int](rt.reactor(), 0, max_waiters=4)
+    var ch = task_channel[Int](rt.reactor(), UInt(8))
+    var tx = ch.take_sender()  # any thread may send; `clone` for more
+    var child = rt.spawn_with_task_join(Job.summer(ch.take_receiver(), total))
+    assert_equal(child.is_finished(), False)  # it waits for the channel
+    var parent = rt.spawn(Job.parent(child^))  # no handle for the child
+    for i in range(1, 5):
+        assert_equal(tx.try_send(i), TRY_SEND_OK)
+    tx.close()
+    var doubled = parent^.join()
+    assert_equal(doubled.take_value(), 20)
+
+    var notify = TaskNotify(rt.reactor(), max_waiters=4)
+    var waiter = rt.spawn(Job.waiter(notify))
+    notify.notify_one()  # stored as a permit if the waiter has not come yet
+    var woke = waiter^.join()
+    assert_equal(woke.take_value(), 1)
+    # Waits made and polled by hand: the test's `StepIo` names no task.
+    var io = StepIo()
+    var first = notify.notified()
+    var second = notify.notified()
+    notify.notify_waiters()  # wakes the waits queued now; stores no permit
+    assert_equal(first.poll(io), WAIT_DONE)
+    assert_equal(second.poll(io), WAIT_DONE)
+    var later = notify.notified()
+    assert_equal(later.poll(io), WAIT_PENDING)
+    _ = first^
+    _ = second^
+    _ = later^
+
+    var spare = task_channel[Int](rt.reactor(), UInt(2))
+    var rx = spare.take_receiver()
+    var to_rx = spare.take_sender()
+    rx.close()  # a send after the receiver closed is refused
+    assert_equal(to_rx.try_send(1), TRY_SEND_CLOSED)
+    _ = rx^
+    _ = to_rx^
+
+    # The test's thread takes the lock by hand too.
+    var lock = total.lock()
+    var held = lock.poll(io)
+    var `guard` = held.take_value()
+    assert_equal(`guard`.data(), 10)
+    _ = `guard`^
+    _ = lock^
+    _ = tx^
     _ = rt^
 ```

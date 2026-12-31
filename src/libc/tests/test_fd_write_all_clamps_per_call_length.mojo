@@ -26,7 +26,7 @@
 # `max_call_bytes` and turn this test into a guaranteed pass — a checker whose
 # elements go false when the subject shrinks.
 #
-# ⚠ THE >2 GiB LEG lives in `test_large_writes.mojo` (a manual target). It is
+# ⚠ THE >2 GiB LEG lives in arrow_ipc's `large_writes_check.mojo` (a manual target). It is
 # NOT the falsifier: on linux it is green with the clamp and green without it,
 # because linux short-writes instead of refusing. Its value is that it drives a
 # genuinely >INT_MAX payload through the REAL function against a REAL fd.
@@ -122,7 +122,7 @@ def _set_buf(fd: Int32, optname: Int32) raises:
         _sol_socket(),
         optname,
         # SAFETY: `val` is a stack local read synchronously; nothing retains it.
-        UnsafePointer(to=val).bitcast[UInt8](),
+        Pointer(to=val).unsafe_bitcast[UInt8](),
         UInt32(4),
     )
     if rc < 0:
@@ -334,7 +334,7 @@ def test_non_positive_clamp_is_refused_not_looped_forever() raises:
     except e:
         raised = True
         assert_true(
-            String(e).find("max_call_bytes") >= 0,
+            String(e).find("max_call_bytes").or_else(-1) >= 0,
             "the refusal must name the argument: " + String(e),
         )
     assert_true(raised, "a zero clamp must raise")

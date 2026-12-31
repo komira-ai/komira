@@ -12,6 +12,11 @@ objectstore store, built on the generated `aws_s3` client.
   `s3_write_error` (a streamed write's refusals: ALREADY_EXISTS, CONFLICT),
   `s3_transport_error` and `store_error_kind_from_message`; a body refused
   for its checksum is BAD_DIGEST, a completion's refused part INVALID_PART.
+  A request that got no answer is NOT_SENT, STALLED or TRANSPORT by how far
+  it got (`s3_send_error`, `s3_send_kind`, not re-exported); one with no
+  credential is NOT_SENT (`s3_credentials`).
+- `request_headers.mojo` (not re-exported): `s3_request_headers`, the
+  headers both transports sign a request with.
 - `ranges.mojo`: `S3ByteRange`, the one place a half-open window becomes
   HTTP's closed Range, and the checks a 206's Content-Range must pass.
 - `store.mojo`: `S3Store[C, T, K]`, the object verbs (HEAD, GET, ranged and

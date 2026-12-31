@@ -41,7 +41,7 @@
 from std.testing import TestSuite, assert_equal, assert_true
 
 from plan_ir.logical_plan import PLAN_TAG_COUNT, plan_tag_is_retired
-from plan_expr.expr import EXPR_TAG_COUNT, RDG_OP_COUNT
+from plan_expr.expr import EXPR_TAG_COUNT, RDG_OP_COUNT, RSM_OP_COUNT
 from plan_wire.plan_wire_vocabulary import (
     PLAN_WIRE_SPACE_COUNT,
     PLAN_WIRE_VOCABULARY_MEMBERS,
@@ -51,6 +51,8 @@ from plan_wire.plan_wire_vocabulary import (
     EXPR_TAG_ENGINE_MAX,
     ROUND_DIGITS_OP_WIRE_MEMBERS,
     ROUND_DIGITS_OP_ENGINE_MAX,
+    ROW_SAMPLE_OP_WIRE_MEMBERS,
+    ROW_SAMPLE_OP_ENGINE_MAX,
     AGG_FN_WIRE_MEMBERS,
     ARROW_TYPE_WIRE_MEMBERS,
     JOIN_TYPE_WIRE_MEMBERS,
@@ -58,6 +60,7 @@ from plan_wire.plan_wire_vocabulary import (
     PLAN_WIRE_SPACE_PLAN_TAG,
     PLAN_WIRE_SPACE_EXPR_TAG,
     PLAN_WIRE_SPACE_JOIN_TYPE,
+    PLAN_WIRE_SPACE_ROW_SAMPLE_OP,
     PLAN_WIRE_SPACE_WINDOW_FN,
     PLAN_WIRE_SPACE_BINARY_OP,
     PLAN_WIRE_SPACE_UNARY_OP,
@@ -73,6 +76,7 @@ from plan_wire.plan_wire_vocabulary import (
     plan_tag_wire_name,
     expr_tag_wire_name,
     join_type_wire_name,
+    row_sample_op_wire_name,
     binary_op_wire_name,
     window_fn_wire_name,
     source_orientation_to_wire,
@@ -152,6 +156,30 @@ def test_round_digits_op_vocabulary_is_complete_against_engine_count() raises:
     )
 
 
+def test_row_sample_op_vocabulary_is_complete_against_engine_count() raises:
+    assert_equal(
+        ROW_SAMPLE_OP_WIRE_MEMBERS,
+        RSM_OP_COUNT,
+        "the wire vocabulary must publish exactly RSM_OP_COUNT sample ops",
+    )
+    assert_equal(
+        Int(ROW_SAMPLE_OP_ENGINE_MAX),
+        RSM_OP_COUNT - 1,
+        "the highest published sample op must be RSM_OP_COUNT - 1",
+    )
+    assert_equal(
+        plan_wire_space_name(PLAN_WIRE_SPACE_ROW_SAMPLE_OP),
+        "RowSampleOp",
+        "the sample op space is addressed by its own index",
+    )
+    assert_equal(row_sample_op_wire_name(0), "RSM_WIRE_UNSPECIFIED")
+    assert_equal(row_sample_op_wire_name(1), "RSM_KEY")
+    assert_equal(row_sample_op_wire_name(2), "RSM_IN_RANGE")
+    assert_equal(row_sample_op_wire_name(3), "RSM_MIX")
+    assert_equal(row_sample_op_wire_name(4), "RowSampleOp#4")
+    assert_equal(expr_tag_wire_name(32), "EXPR_ROW_SAMPLE")
+
+
 def test_countless_space_totals_are_pinned() raises:
     """A pin per space, and labelled as one.
 
@@ -195,7 +223,11 @@ def test_countless_space_totals_are_pinned() raises:
     # by test_plan_wire_vocabulary_names.mojo, which holds every space's
     # members to protoc's reading of the .proto.
     assert_equal(AGG_FN_WIRE_MEMBERS, 39, "AGG_* has no engine count constant")
-    assert_equal(PLAN_WIRE_SPACE_COUNT, 34, "enumerated tag spaces")
+    assert_equal(
+        PLAN_WIRE_SPACE_COUNT,
+        PLAN_WIRE_SPACE_ROW_SAMPLE_OP + 1,
+        "enumerated tag spaces: the last space is the highest index",
+    )
     # ArrowType has no engine count constant either, and it is the space LEG 2
     # of the round trip compares. Its members are declared in a shape a
     # module-level regex matches zero of — `    comptime NULL = ArrowType(0)`:
@@ -405,7 +437,7 @@ def test_the_sparse_gaps_are_refused() raises:
     """The specific gaps, named.
 
     `WindowFn` runs 0-5, 10-14, 20-24. `BinaryOp` runs 0-4, 10-15, 20-21.
-    `ExtractField` runs 0-14, 16-27. A membership test written as `t <= max`
+    `ExtractField` runs 0-14, 16-30. A membership test written as `t <= max`
     would accept PF 6, BIN 5 and EXTRACT 15 — none of which the engine declares
     — and encode plans that nothing can execute. A regression here is not "a
     test failed", it is "the vocabulary accepts a tag the engine never made".
@@ -425,9 +457,9 @@ def test_the_sparse_gaps_are_refused() raises:
     assert_true(
         not plan_wire_is_declared(PLAN_WIRE_SPACE_BINARY_OP, 16), "BIN 16 is a gap"
     )
-    # The extraction run is 0-14 and 16-27 (truncation 16-25, the calendar
-    # names 26-27); the reserved hole is the SINGLE value 15, and 28 is past
-    # the top.
+    # The extraction run is 0-14 and 16-30 (truncation 16-25, the calendar
+    # names 26-27, the epoch counts 28-30); the reserved hole is the SINGLE
+    # value 15, and 31 is past the top.
     # ⛔ THE POSITIVE ASSERTIONS ARE NOT DECORATION AND MUST NOT BE DROPPED WHEN
     # THIS MOVES AGAIN. A gap assertion on its own is satisfied by a space that
     # refuses EVERYTHING, so "re-point the gap until the test passes" is a real
@@ -454,12 +486,16 @@ def test_the_sparse_gaps_are_refused() raises:
         "EXTRACT_DAYNAME = 26",
     )
     assert_true(
-        plan_wire_is_declared(PLAN_WIRE_SPACE_EXTRACT_FIELD, 27),
-        "EXTRACT_MONTHNAME = 27 — the top of the space",
+        plan_wire_is_declared(PLAN_WIRE_SPACE_EXTRACT_FIELD, 28),
+        "EXTRACT_EPOCH = 28",
     )
     assert_true(
-        not plan_wire_is_declared(PLAN_WIRE_SPACE_EXTRACT_FIELD, 28),
-        "EXTRACT 28 is past the top of the space",
+        plan_wire_is_declared(PLAN_WIRE_SPACE_EXTRACT_FIELD, 30),
+        "EXTRACT_EPOCH_US = 30 — the top of the space",
+    )
+    assert_true(
+        not plan_wire_is_declared(PLAN_WIRE_SPACE_EXTRACT_FIELD, 31),
+        "EXTRACT 31 is past the top of the space",
     )
 
     # And the ones that ARE declared either side of a gap, so the assertions
@@ -557,6 +593,7 @@ def main() raises:
     suite.test[test_published_total_is_the_sum_of_every_space]()
     suite.test[test_expr_tag_vocabulary_is_complete_against_engine_count]()
     suite.test[test_round_digits_op_vocabulary_is_complete_against_engine_count]()
+    suite.test[test_row_sample_op_vocabulary_is_complete_against_engine_count]()
     suite.test[test_countless_space_totals_are_pinned]()
     suite.test[test_every_space_round_trips_every_declared_tag]()
     suite.test[test_every_space_refuses_the_four_bad_wire_values]()

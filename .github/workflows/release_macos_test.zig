@@ -118,13 +118,21 @@ const DARWIN_PROPS = "          darwin-properties: ${{ vars.FARM_DARWIN_ARM64_PR
 const DARWIN_HOSTS = "          darwin-macos-hosts: ${{ vars.FARM_DARWIN_MACOS_HOSTS }}";
 const QOS = "          farm-qos: batch";
 const MACOS_LIBS = "          macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}";
+const DARWIN_LOOPBACK = "          darwin-loopback-properties: ${{ vars.FARM_DARWIN_ARM64_LOOPBACK_PROPERTIES }}";
 const MAC_CONFIG_INPUT = "          darwin-config-file: ${{ runner.temp }}/darwin.buckconfig";
 const PACKAGES_BUILD = "          args: build --config-file ${{ runner.temp }}/darwin.buckconfig -c komira_release.mac_tree=true //release:mopm_release_artifacts --out ${{ runner.temp }}/mopm-publish/artifacts";
 /// The job of release.yml that stages and publishes the packages of both platforms, and the only lines of release.yml
 /// that may name macOS: its farm connection's macOS keys, written to a buckconfig of their own, and the build of the
 /// packages, the one step that names that file.
 const MOPM_STAGE = "mopm-stage";
-const MOPM_STAGE_MACOS = [_][]const u8{ DARWIN_PROPS, DARWIN_HOSTS, MACOS_LIBS, MAC_CONFIG_INPUT, PACKAGES_BUILD };
+const MOPM_STAGE_MACOS = [_][]const u8{
+    DARWIN_PROPS,
+    DARWIN_HOSTS,
+    MACOS_LIBS,
+    DARWIN_LOOPBACK,
+    MAC_CONFIG_INPUT,
+    PACKAGES_BUILD,
+};
 const BOUND = "    timeout-minutes: 185";
 const CONTINUE_ON_ERROR = "    continue-on-error: true";
 const RESULT_JOB = "release-macos-result";
@@ -1036,8 +1044,8 @@ test "each edit of the real release-macos.yml that breaks the macOS build's cont
     try expectRefused(ar, try replaced(ar, text, DARWIN_PROPS ++ "\n", ""), "darwin-properties");
     try expectRefused(ar, try replaced(ar, text, DARWIN_HOSTS ++ "\n", ""), "darwin-macos-hosts");
     try expectRefused(ar, try replaced(ar, text, DARWIN_PROPS ++ "\n" ++ DARWIN_HOSTS ++ "\n", ""), "darwin-properties");
-    try expectRefused(ar, try replaced(ar, text, "          macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}\n          tls: ${{ vars.FARM_TLS || 'false' }}\n          # writes x-kbf-qos: batch, a header the farm does not read today (docs/ci.md, Priority)\n          farm-qos: batch\n      # Without", "          macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}\n          tls: ${{ vars.FARM_TLS || 'false' }}\n      # Without"), "farm-qos: batch");
-    try expectRefused(ar, try replaced(ar, text, "          darwin-macos-hosts: ${{ vars.FARM_DARWIN_MACOS_HOSTS }}\n          macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}\n          tls: ${{ vars.FARM_TLS || 'false' }}\n", "          darwin-macos-hosts: ${{ vars.FARM_DARWIN_MACOS_HOSTS }}\n          macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}\n"), "tls from FARM_TLS");
+    try expectRefused(ar, try replaced(ar, text, "          macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}\n          darwin-loopback-properties: ${{ vars.FARM_DARWIN_ARM64_LOOPBACK_PROPERTIES }}\n          tls: ${{ vars.FARM_TLS || 'false' }}\n          # writes x-kbf-qos: batch, a header the farm does not read today (docs/ci.md, Priority)\n          farm-qos: batch\n      # Without", "          macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}\n          darwin-loopback-properties: ${{ vars.FARM_DARWIN_ARM64_LOOPBACK_PROPERTIES }}\n          tls: ${{ vars.FARM_TLS || 'false' }}\n      # Without"), "farm-qos: batch");
+    try expectRefused(ar, try replaced(ar, text, "          darwin-macos-hosts: ${{ vars.FARM_DARWIN_MACOS_HOSTS }}\n          macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}\n          darwin-loopback-properties: ${{ vars.FARM_DARWIN_ARM64_LOOPBACK_PROPERTIES }}\n          tls: ${{ vars.FARM_TLS || 'false' }}\n", "          darwin-macos-hosts: ${{ vars.FARM_DARWIN_MACOS_HOSTS }}\n          macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}\n          darwin-loopback-properties: ${{ vars.FARM_DARWIN_ARM64_LOOPBACK_PROPERTIES }}\n"), "tls from FARM_TLS");
     try expectRefused(ar, try replaced(ar, text, "linux_x86_64_properties darwin_arm64_properties darwin_macos_hosts", "linux_x86_64_properties"), "macOS set and the macOS hosts");
     // the report of a failed build: what buck2 said, the failed step, and no guess
     try expectRefused(ar, try replaced(ar, text, SAID_RUN ++ "\n", ""), "does not read the build's log with buck2_failure");
@@ -1122,7 +1130,7 @@ test "the reader of pull request workflows sees each macOS line added to the rea
         "          darwin-config: ${{ runner.temp }}/darwin.buckconfig",
         "    runs-on: macos-15",
         "          args: build komira//tools/build/mojo:act_darwin",
-        "          args: build toolchains//:mojo_compiler_1.1.0_osx-arm64",
+        "          args: build toolchains//:mojo_compiler_1.3.0_osx-arm64",
         // the analysis of the macOS set, written as release-macos.yml writes it or otherwise: a build of the
         // set, a target platform added to it, a test
         "          args: build --config-file release/darwin_analysis.buckconfig //release:mopm_darwin_libs",

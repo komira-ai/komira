@@ -94,7 +94,7 @@ def _field_values(head: String, name_lower: String) -> List[String]:
     var out = List[String]()
     for ref line in head.split("\r\n"):
         var line_s = String(line)
-        var colon = line_s.find(":")
+        var colon = line_s.find(":").or_else(-1)
         if colon < 0:
             continue
         if _to_lower(_trim(_substr(line_s, 0, colon))) == name_lower:

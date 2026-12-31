@@ -19,7 +19,7 @@
 # module before passing client-derived content here.
 #
 # Pointer discipline:
-#   * ZERO UnsafePointer in any signature.
+#   * ZERO Pointer in any signature.
 #   * ZERO wildcard origins.
 #   * ZERO `unsafe_from_address`.
 #   * `detail` is a String (owned). No borrowed-origin fields.
@@ -142,6 +142,13 @@ producer state is gone). 'fail-loud' guidance, the retry
 layer raises this typed error instead of silently sending an empty
 or partial body. Caller's recourse: use a BytesBody for retry-eligible
 requests, or accept the underlying error without retry."""
+
+comptime HTTP_ERROR_STALLED: UInt8 = 74
+"""The request was sent, or partly sent, and no byte of an answer arrived
+before the request deadline. The driver records it from its own deadline
+and its own count of answer bytes (`HttpClient.last_send_outcome`); the
+raised text stays `HttpError[TIMEOUT]`. A deadline that passes after any
+answer byte (a 1xx included) is not a stall."""
 
 # --- Parse-time (request build) --------------------------------------------
 
@@ -382,6 +389,9 @@ struct HttpError(Movable, Deinitable):
             return
         if k == HTTP_ERROR_TIMEOUT:
             writer.write(String("TIMEOUT"))
+            return
+        if k == HTTP_ERROR_STALLED:
+            writer.write(String("STALLED"))
             return
         if k == HTTP_ERROR_URL_INVALID:
             writer.write(String("URL_INVALID"))

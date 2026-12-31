@@ -24,7 +24,7 @@
 # RUN TO COMPLETION (not resumable): `run()` does the whole build and publish
 # in one shot. That is safe only because the L0 build is cheap and small.
 #
-# This module has no UnsafePointer in any signature. The views are an owned
+# This module has no Pointer in any signature. The views are an owned
 # `List[LogRecordView]` (never a byte-slab element); the store and the
 # metastore are owned by value; the split bytes are an owned List. The only
 # type erasure is the spawner's task-entry function pointer, which the spawner

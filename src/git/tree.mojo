@@ -54,7 +54,7 @@ def mode_text(mode: Int) -> String:
     var digits = String()
     var v = mode
     while v > 0:
-        digits = chr(48 + (v & 7)) + digits
+        digits = chr(48 + (v & 7)) + digits.copy()
         v >>= 3
     return digits^
 

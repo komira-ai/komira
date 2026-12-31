@@ -59,7 +59,6 @@ from db import (
     PodNameMinter,
     Pred,
 )
-from db.blocking import db_blocking_query
 from db_sqlite import SqliteDatabase
 
 from chat_store import (
@@ -184,14 +183,14 @@ struct RacingDb(Database, Movable, Deinitable):
         mut self,
         mut reactor: Reactor[RT.Sink],
         table: String,
-        guard: Filter,
+        `guard`: Filter,
         updates: List[DbColVal],
         coalesce: Bool,
         bump_version_col: Optional[String],
         now_cols: List[String],
     ) raises -> UInt64:
         return self.inner.conditional_update[RT](
-            reactor, table, guard, updates, coalesce, bump_version_col, now_cols
+            reactor, table, `guard`, updates, coalesce, bump_version_col, now_cols
         )
 
     def delete_where[
@@ -393,7 +392,9 @@ def _send(mut s: Store, body: StaticString) -> String:
 
 
 def _count(mut s: Store, sql: StaticString) raises -> Int64:
-    var rows = db_blocking_query(s.db().inner, String(sql), List[DbValue]())
+    var rt = _rt()
+    ref reactor = rt.reactor()
+    var rows = s.db().inner.query[Rt](reactor, String(sql), List[DbValue]())
     return rows.row(0).get_int8(0)
 
 
@@ -522,7 +523,7 @@ def test_subject_reclaimed() raises:
     assert_false(Bool(s.user_for_subject[Rt](reactor, String(ISS), String("sub-d"))))
     assert_equal(_count(s, "SELECT COUNT(*) FROM chat_subjects"), Int64(0))
     var db = s^.into_db()
-    var left = db_blocking_query(db.inner, String("SELECT COUNT(*) FROM chat_users"), List[DbValue]())
+    var left = db.inner.query[Rt](reactor, String("SELECT COUNT(*) FROM chat_users"), List[DbValue]())
     assert_equal(left.row(0).get_int8(0), Int64(0), "the handle the store gives back")
 
 

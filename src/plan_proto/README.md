@@ -134,8 +134,8 @@ assert_equal(inner.scan_pins[0].binding_key, "orders")
 ## Build files
 
 This package is built with buildrules' `mojo_package` and packaged for mopm as `plan_proto`, version 0.1.0
-(`mopm.toml`). Its library is the generator's output, committed at `generated/plan_proto/` and
-compiled as the module `plan_proto` (`[targets] lib` of `mopm.toml`); its tests are `tests/`. It depends on one
+(`mopm.toml`). Its library is the generator's output (`[generated.plan_proto]` of `mopm.toml`, whose `out` is the library
+directory `generated/plan_proto/`; nothing generated is committed) and compiled as the module `plan_proto` (`[targets] lib` of `mopm.toml`); its tests are `tests/`. It depends on one
 sibling package, `proto_codec` (`{ path = "../proto_codec", version = "0.1" }`), so the `.conda` of this
 package records `mojo-komira-ai.proto_codec >=0.1,<0.2` as its dependency and holds none of its files. The files that are
 not sources:
@@ -147,13 +147,24 @@ not sources:
 | `mopm-toolchain.toml` | the exact mopm and Mojo versions the build uses (written by hand) |
 | `buildrules.mojo.lock.bzl`, `buildrules.mojo.bzl` | written by `buildrules mojo sync` from the files above and from the manifests of the siblings; `buildrules mojo check` fails when they are stale |
 
-The `.proto` files are the inputs of the generator. `komira_plan_proto_generated_gen` writes the Mojo for them,
-`komira_plan_proto_generated_fresh` compares it with the committed directory and fails when they differ, and
-`:lib` is built only after that check has passed. Regenerate with
-`./buck2 run komira//tools/build/gen:regen -- komira//src/plan_proto:komira_plan_proto_generated`.
-`mojo_package` does not run that check itself, so the gate is a target beside it (`BUCK`).
+The `.proto` files are the inputs of the generator. `komira_plan_proto_generated_gen` writes the Mojo for them, and
+`mojo_package` gives that output to `:lib`, which compiles it as the library. `buildrules.mojo.lock.bzl` holds
+the sha256 of each input and the key of the generate unit; `buildrules mojo check` fails when they are stale.
 
-After any change to a `.proto` file, a test, or a manifest of this package or of a sibling, regenerate, run
+The generator writes a facade per `.proto` file and, under `_parts/`, two files per message and enum
+(`one_declaration_per_file` in `BUCK`, because Mojo needs each generated file small): `<module>__<Name>_decl.mojo` holds
+the declaration, and `<module>__<Name>_next.mojo` re-exports it and the declarations after it. Import from the
+facades, `plan_proto.plan` and its siblings, never from `_parts`. Nothing generated is committed, so changes of
+different messages or enums merge in the `.proto` files alone: `tests//functional/plan_proto_merge:merge` holds that
+with git. These still conflict:
+
+- two changes of the same message or enum, in its lines of the `.proto` file;
+- two changes that edit the same test of `tests/`, in that test's line of the lock.
+
+To resolve one, merge the `.proto` files and the tests by hand, take main's `buildrules.mojo.lock.bzl`, and run
+`buildrules mojo sync`.
+
+After any change to a `.proto` file, a test, or a manifest of this package or of a sibling, run
 `buildrules mojo sync` with the packages staged, commit what it writes, and build `komira//src/plan_proto:lib`
 on the farm.
 

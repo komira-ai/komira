@@ -5,7 +5,7 @@
 #
 # Every fixture here is an Arrow IPC File (ARROW1 magic, Schema, RecordBatch,
 # Footer, footer length, ARROW1) written by pyarrow 24.0.0 with
-# `fixtures/arrow_ipc/gen_pyarrow_interop_fixtures.py` (and `arrow_file.arrow`
+# `tools/fixture_gen/arrow_ipc/gen_pyarrow_interop_fixtures.py` (and `arrow_file.arrow`
 # with `gen_fixtures.py`). For each file the test:
 #
 #   1. checks the leading `ARROW1\0\0` and trailing `ARROW1` magic;
@@ -88,7 +88,7 @@ def _load(path: String) raises -> SharedAlignedBuffer[HeapRegion]:
     var n = Int(f.seek(0, 1))
     _ = f.seek(0, 0)
     var raw = f.read_bytes(n)
-    f.close()
+    f^.close()
     var out = SharedAlignedBuffer[HeapRegion].heap_owned(max(n, 1))
     out.copy_from_bytes_list(raw)
     return out^

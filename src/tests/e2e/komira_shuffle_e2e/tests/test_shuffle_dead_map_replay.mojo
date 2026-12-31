@@ -71,7 +71,7 @@ def _torn(bin: String, root: String, base: List[String]) raises:
     var pre = run.wait(run.start_driver())
     if pre.ok():
         raise fail(S, "the driver sealed a step whose producer 2 has no _entries entry\n" + pre.describe())
-    if pre.out.find("torn map phase") < 0:
+    if pre.out.find("torn map phase").or_else(-1) < 0:
         raise fail(S, "the driver failed, but not by refusing a torn map phase\n" + pre.describe())
     if run.seal_chunks() != 0:
         raise fail(S, "the refused driver left a seal behind (" + String(run.seal_chunks()) + " seal chunks)")

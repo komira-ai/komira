@@ -44,7 +44,7 @@
 # discriminating oracle (some rows match, some don't) cannot be satisfied by a
 # constant.
 #
-# Encapsulation: NO UnsafePointer / wildcard origins /
+# Encapsulation: NO Pointer / wildcard origins /
 # unsafe_from_address / take_pointee. eval surface only. `fn` style.
 # =============================================================================
 

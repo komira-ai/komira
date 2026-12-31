@@ -62,8 +62,9 @@ pins and one admission.
 ## 15.2 Wire summary
 
 Field and tag numbers are the next free numbers after `optimized_plan.md` §5.2 and `optimized_plan_udfs.md` §10.4,
-which take `WirePlan` fields 20-22, engine plan tags 18-20 and `WireExpr` field 27. None of these numbers was ever
-released. If they ship before the first release of `OptimizedPlan`, they are part of `format_version` 1; otherwise
+which take `WirePlan` fields 20-22, engine plan tags 18-20 and `WireExpr` field 27. Later expression arms have
+taken the `WireExpr` fields, engine tags and `ExprTag` values after those; an arm below takes the next free ones
+at the time it lands. None of these numbers was ever released. If they ship before the first release of `OptimizedPlan`, they are part of `format_version` 1; otherwise
 each is added under a new `format_version` (§9.2).
 
 | Message | Change | Context |
@@ -76,8 +77,8 @@ each is added under a new `format_version` (§9.2).
 | `WireScanNode` | `WireAccessPath access_path = 14` | required in OPTIMIZED; admitted in RAW |
 | `WirePlan` | arm `WireIndexLookupNode index_lookup = 23`: engine tag `PLAN_INDEX_LOOKUP = 21`, `PlanTag` 22 | both |
 | `WirePlan` | arm `WireExpandNode expand = 24`: engine tag `PLAN_EXPAND = 22`, `PlanTag` 23; `PLAN_TAG_COUNT` becomes 23 | both |
-| `WireExpr` | arm `WireVectorDistance vector_distance = 28`: engine tag `EXPR_VECTOR_DISTANCE = 28`, `ExprTag` 29; `EXPR_TAG_COUNT` becomes 29 | both |
-| `WireScalar` | `WireVector vector_val = 21`; `ScalarKind` `SCALAR_KIND_VECTOR = 12` (11 stays reserved) | both |
+| `WireExpr` | arm `WireVectorDistance vector_distance`: engine tag `EXPR_VECTOR_DISTANCE`, `ExprTag` and `WireExpr` field are the next free ones at the time it lands | both |
+| `WireScalar` | `WireVector vector_val = 23` (21 is `null_kind`, the STRING-typed NULL; 22 is `ts_tz`, a TIMESTAMP's zone); `ScalarKind` `SCALAR_KIND_VECTOR = 12` (11 stays reserved) | both |
 | `WireParam` | `bytes b = 6`; `PARAM_BYTES` moves to it; `s` carrying bytes is refused in OPTIMIZED | both |
 
 Arms admitted in both contexts follow §5.2's rule for UDF arms: a stored bound plan holds them too. The two new
@@ -412,7 +413,7 @@ result envelope.
 
 ```proto
 message WireVector { ArrowType element_type = 1; uint32 dim = 2; bytes values_le = 3; }  // FLOAT32|FLOAT16|INT8
-message WireVectorDistance { WireExpr left = 1; WireExpr right = 2; VectorMetric metric = 3; }  // WireExpr arm 28
+message WireVectorDistance { WireExpr left = 1; WireExpr right = 2; VectorMetric metric = 3; }  // WireExpr arm: the next free field
 ```
 
 - A vector literal is a `WireScalar` with `kind = SCALAR_KIND_VECTOR` and `vector_val` set. Its byte length must be

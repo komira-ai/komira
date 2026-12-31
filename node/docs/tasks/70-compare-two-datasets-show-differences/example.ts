@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { coalesce, col, concat, lit, scanCsv, when, type Result } from "@komira-ai/komira";
 
 // Two versions of a small stock table, keyed by id. Row 5's old qty is
 // missing: an empty field reads as NULL.
@@ -18,38 +18,57 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+// The key and the quantity of each version, named by the version, so the
+// joined frame says which side a row came from.
+const old = scanCsv("stock_old.csv").select(col("id").alias("old_id"), col("qty").alias("old_qty"));
+const next = scanCsv("stock_new.csv").select(col("id").alias("new_id"), col("qty").alias("new_qty"));
 
-// A FULL JOIN on the key lines the versions up. A row with no partner was
+// A full join on the key lines the versions up. A row with no partner was
 // removed or added; a row whose two values differ changed. The last two
-// tests catch a NULL against a number, which <> does not.
-await print(await s.sql(
-  "SELECT coalesce(o.id, n.id) AS key_id," +
-    " CASE WHEN n.id IS NULL THEN 'removed' WHEN o.id IS NULL THEN 'added' ELSE 'changed' END AS kind," +
-    " o.qty AS old_qty, n.qty AS new_qty" +
-    " FROM read_csv('stock_old.csv') AS o FULL JOIN read_csv('stock_new.csv') AS n ON o.id = n.id" +
-    " WHERE o.id IS NULL OR n.id IS NULL OR o.qty <> n.qty" +
-    " OR (o.qty IS NULL AND n.qty IS NOT NULL) OR (o.qty IS NOT NULL AND n.qty IS NULL)" +
-    " ORDER BY key_id",
-));
+// tests catch a null against a number, which neq does not.
+const both = old.join(next, { leftOn: "old_id", rightOn: "new_id", how: "full" });
+await print(await both
+  .filter(
+    col("old_id").isNull()
+      .or(col("new_id").isNull())
+      .or(col("old_qty").neq(col("new_qty")))
+      .or(col("old_qty").isNull().and(col("new_qty").isNotNull()))
+      .or(col("old_qty").isNotNull().and(col("new_qty").isNull())),
+  )
+  .select(
+    coalesce("old_id", "new_id").alias("key_id"),
+    when(col("new_id").isNull()).then(lit("removed"))
+      .when(col("old_id").isNull()).then(lit("added"))
+      .otherwise(lit("changed"))
+      .alias("kind"),
+    "old_qty",
+    "new_qty",
+  )
+  .sort("key_id")
+  .collect());
 
-// o.qty <> n.qty alone is NULL, not true, when one side is NULL: it finds
-// row 3 and misses row 5.
-await print(await s.sql(
-  "SELECT o.id AS id" +
-    " FROM read_csv('stock_old.csv') AS o JOIN read_csv('stock_new.csv') AS n ON o.id = n.id" +
-    " WHERE o.qty <> n.qty ORDER BY id",
-));
+// old_qty.neq(new_qty) alone is null, not true, when one side is null: it
+// finds row 3 and misses row 5.
+await print(await old
+  .join(next, { leftOn: "old_id", rightOn: "new_id" })
+  .filter(col("old_qty").neq(col("new_qty")))
+  .select(col("old_id").alias("id"))
+  .sort("id")
+  .collect());
 
-// EXCEPT compares whole rows: the rows of one version that the other does
-// not hold.
-await print(await s.sql(
-  "SELECT id, qty FROM read_csv('stock_old.csv')" +
-    " EXCEPT SELECT id, qty FROM read_csv('stock_new.csv') ORDER BY id",
-));
-await print(await s.sql(
-  "SELECT id, qty FROM read_csv('stock_new.csv')" +
-    " EXCEPT SELECT id, qty FROM read_csv('stock_old.csv') ORDER BY id",
-));
-
-s.close();
+// The rows of one version that the other does not hold, whole rows compared:
+// stack the two versions with a flag of the side each row came from, group by
+// the row, and keep the groups whose smallest flag is that of the first. A
+// null counts as equal to a null here.
+async function except(a: string, b: string): Promise<void> {
+  const side = (path: string, flag: number) => scanCsv(path).select("id", "qty", lit(flag).alias("side"));
+  await print(await concat([side(a, 1), side(b, 0)])
+    .groupBy(["id", "qty"])
+    .agg(col("side").min())
+    .filter(col("side").eq(1))
+    .select("id", "qty")
+    .sort("id")
+    .collect());
+}
+await except("stock_old.csv", "stock_new.csv");
+await except("stock_new.csv", "stock_old.csv");

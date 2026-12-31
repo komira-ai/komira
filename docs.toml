@@ -128,6 +128,7 @@ name = "Plans, SQL and the SDK"
 pages = [
     "src/bench_corpus/README.md",
     "src/decimal_literal/README.md",
+    "src/file_binding/README.md",
     "src/komira/README.md",
     "src/komira_error/README.md",
     "src/lowering/README.md",
@@ -142,7 +143,11 @@ pages = [
     "src/sdk/README.md",
     "src/sdk_exec/README.md",
     "src/sql/README.md",
+    "src/sql_parquet_catalog/README.md",
     "src/sql_shell/README.md",
+    "src/sql_shell/bench_plans/README.md",
+    "src/sql_shell/bench_q6_phases/README.md",
+    "src/sql_shell/bench_runner/README.md",
     "src/viewport/README.md",
 ]
 
@@ -207,6 +212,7 @@ pages = [
     "src/objectstore/README.md",
     "src/objectstore_gcs/README.md",
     "src/objectstore_s3/README.md",
+    "src/s3_server/README.md",
     "src/source_url/README.md",
     "src/table_store/README.md",
     "src/telemetry_read/README.md",
@@ -310,9 +316,7 @@ pages = [
 name = "Observability"
 pages = [
     "src/anomaly/README.md",
-    "src/bench_q6_phases/README.md",
     "src/bench_report/README.md",
-    "src/bench_runner/README.md",
     "src/log/README.md",
     "src/log_query/README.md",
     "src/metrics/README.md",

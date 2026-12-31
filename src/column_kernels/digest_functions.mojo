@@ -49,7 +49,7 @@
 # `EXPR_STRING_FN` arm) carries the input validity bitmap through for the whole
 # family, so these kernels never see a null and never construct one.
 #
-# Encapsulation: no `UnsafePointer` in any signature
+# Encapsulation: no `Pointer` in any signature
 # here, no wildcard origins, no `unsafe_from_address`.
 # =============================================================================
 

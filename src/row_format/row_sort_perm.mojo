@@ -33,7 +33,7 @@
 # input order (stability — byte-identical to the prior insertion-sort driver).
 #
 # Encapsulation invariants:
-#   * ZERO UnsafePointer in any signature — the comparator conformer reads
+#   * ZERO Pointer in any signature — the comparator conformer reads
 #     cells via its own encapsulated `RowBlock` accessors.
 #   * ZERO wildcard origin — the comparator is passed by borrow (`read`); its
 #     `compare` borrows `self` (concrete origin).

@@ -57,11 +57,11 @@
 # signature match) and conforms to `MultiColumnSink` directly. `MCB` stays a
 # METHOD-level type parameter so the builder's concrete pack arity is
 # monomorphized per call site; the trait bound just makes the builder's
-# surface visible inside `write_one`. No `UnsafePointer`, no wildcard origin
+# surface visible inside `write_one`. No `Pointer`, no wildcard origin
 # — the builder is a typed value passed by `mut` reference.
 #
 # Encapsulation invariants:
-#   - NO `UnsafePointer` in any method signature.
+#   - NO `Pointer` in any method signature.
 #   - NO wildcard origins — `bo: Origin[mut=False]` threads the per-batch
 #     lifetime witness.
 #

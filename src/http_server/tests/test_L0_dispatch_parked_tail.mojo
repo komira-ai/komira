@@ -127,10 +127,13 @@ struct _PassMiddleware(Deinitable, Middleware, Movable):
     def __init__(out self):
         pass
 
-    def before(
+    def before[
+        RT: Runtime
+    ](
         mut self,
         mut req: HttpRequest,
         mut ctx: RequestContext,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> Optional[HttpResponse]:
         return Optional[HttpResponse]()
 
@@ -176,7 +179,7 @@ def _set_sndbuf(fd: Int32, bytes: Int) raises:
         level,
         opt,
         # SAFETY: `val` is a stack local read synchronously; nothing retains it.
-        UnsafePointer(to=val).bitcast[UInt8](),
+        Pointer(to=val).unsafe_bitcast[UInt8](),
         UInt32(4),
     )
     if rc < 0:

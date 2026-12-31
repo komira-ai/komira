@@ -135,13 +135,13 @@ def cas[
 ) raises:
     """Apply `updates` and bump `version`, only to row `id` at
     `expected_version`; a miss is a version conflict."""
-    var guard = List[Pred]()
-    guard.append(Pred.eq(String("id"), text(id)))
-    guard.append(Pred.eq(String("version"), int8(expected_version)))
+    var `guard` = List[Pred]()
+    `guard`.append(Pred.eq(String("id"), text(id)))
+    `guard`.append(Pred.eq(String("version"), int8(expected_version)))
     var n = db.conditional_update[RT](
         reactor,
         String(table),
-        Filter.all_of(guard^),
+        Filter.all_of(`guard`^),
         updates^,
         False,
         Optional[String](String("version")),

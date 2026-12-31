@@ -31,8 +31,11 @@
 #     database is staged, and each TSV holds the five rows.
 
 from std.pathlib import Path
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from db_source_sqlite import sqlite_table_resolver
 from komira_plan_harness import (
     CanonPolicy,
@@ -87,12 +90,19 @@ def _komira_type_of(duckdb_type: String) -> String:
     return "duckdb:" + duckdb_type
 
 
+def _reactor() raises -> Reactor[NoopSink]:
+    """A reactor for the calling thread: epoll on Linux, kqueue on macOS."""
+    comptime backend = BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
+
+
 def _rendered(columns: List[String]) raises -> CanonText:
     """The canonical text of the table's rows, reading `columns` in order."""
     var r = sqlite_table_resolver(0)
     var binding = r.build_binding(_params())
+    var reactor = _reactor()
     var opened = r.open_scan(
-        ScanRequest(binding^, Optional[List[String]](columns.copy()))
+        ScanRequest(binding^, Optional[List[String]](columns.copy())), reactor
     )
     assert_equal(opened.num_batches(), 1)
     return render_batch(opened.batches[][0], CanonPolicy.total())
@@ -225,11 +235,11 @@ def test_every_case_is_staged() raises:
         if not l.startswith("COPY ("):
             continue
         assert_true(
-            l.find("sqlite_scan('types.db', 't')") >= 0,
+            l.find("sqlite_scan('types.db', 't')").or_else(-1) >= 0,
             "a case does not read types.db: " + l,
         )
-        var to = l.rfind(") TO '")
-        var tsv = l.rfind(".tsv'")
+        var to = l.rfind(") TO '").or_else(-1)
+        var tsv = l.rfind(".tsv'").or_else(-1)
         assert_true(to > 0 and tsv > to, "a COPY line of cases.sql: " + l)
         var name = String(l[byte = to + 6 : tsv])
         assert_true(

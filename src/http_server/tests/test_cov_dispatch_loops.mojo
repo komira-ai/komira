@@ -34,8 +34,9 @@ from std.ffi import external_call
 from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
-from async_rt.ops.waker_sink import NoopSink, WakerSink
+from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
+from async_rt.reactor.reactor_handle import ReactorHandle
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
 from async_rt.runtime.shared_erasure import (
@@ -134,9 +135,9 @@ struct _AnswerSM(SuspendableHandler):
         self.mode = mode
         self.parked = False
 
-    def step[
-        S: WakerSink & Movable & Deinitable,
-    ](mut self, mut reactor: Reactor[S]) raises -> HandlerStepResult[Self.Resp]:
+    def step[RH: ReactorHandle](
+        mut self, mut reactor: RH
+    ) raises -> HandlerStepResult[Self.Resp]:
         if self.mode == 2:
             raise Error("handler failed")
         if self.mode == 1 and not self.parked:
@@ -212,7 +213,7 @@ def _sockopt(fd: Int32, val: Array[Int32, 2], n: Int) raises:
         opt = Int32(0x80)
     # SAFETY: `val` is a stack local read synchronously; nothing retains it.
     var rc = external_call["setsockopt", Int32](
-        fd, level, opt, val.unsafe_ptr().bitcast[UInt8](), UInt32(4 * n)
+        fd, level, opt, val.unsafe_ptr().unsafe_bitcast[UInt8](), UInt32(4 * n)
     )
     if rc < 0:
         raise Error("setsockopt failed")
@@ -277,10 +278,10 @@ def _body(n: Int) -> List[UInt8]:
 
 def _count(hay: String, needle: String) -> Int:
     var n = 0
-    var at = hay.find(needle)
+    var at = hay.find(needle).or_else(-1)
     while at >= 0:
         n += 1
-        at = hay.find(needle, at + 1)
+        at = hay.find(needle, at + 1).or_else(-1)
     return n
 
 
@@ -378,7 +379,7 @@ struct _Client(Movable):
         for _ in range(200):
             self.step()
             self.drain()
-            if _text(self.got).find(needle) >= 0:
+            if _text(self.got).find(needle).or_else(-1) >= 0:
                 return
         raise Error("no '" + needle + "' in: " + _text(self.got))
 
@@ -578,10 +579,10 @@ def test_chained_pipelined_requests_are_answered_in_order() raises:
         c.drain()
     var t = _text(c.got)
     assert_equal(_count(t, "HTTP/1.1 200"), 3, t)
-    var first = t.find("len=0 sum=0")
-    var mid = t.find(_answer(_bytes("hello")))
+    var first = t.find("len=0 sum=0").or_else(-1)
+    var mid = t.find(_answer(_bytes("hello"))).or_else(-1)
     assert_true(first >= 0 and mid > first, t)
-    assert_true(t.find("len=0 sum=0", mid) > mid, t)
+    assert_true(t.find("len=0 sum=0", mid).or_else(-1) > mid, t)
     assert_equal(c.calls(), 3)
     assert_equal(c.server.live_conn_count(), 1)
 

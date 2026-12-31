@@ -18,15 +18,12 @@
 buck2	a thin wrapper: runs the pinned buck2 release
 python/bench_lane/**/*.py	the Python lane of the benchmark runner: it measures Python libraries (pandas, polars, komira's Python SDK), so its worker, its queries and its tests are Python, run in the pinned environment; its tiny reference is DuckDB's answers by the pinned DuckDB Python wheel, DuckDB being the benchmark's reference and never part of komira (python/bench_lane/README.md)
 python/docs/reference/**/*.py	the Python API reference's builder, its test and the fixture packages it documents: Sphinx autodoc is a Python library that imports the package it documents, so its driver runs in Python from the installed wheel beside the pinned Sphinx (python/docs/reference/README.md)
-python/docs/sql_tasks/run_sql.py	the Python run file of the SQL task pages: a reader saves it next to example.sql and runs it to pass each statement to Session.sql; every page shows it word for word, and the SQL tree's runs execute it from the installed wheel (docs/tasks/README.md)
 python/docs/task_tree_fixture/**/*.py	the probes of the two task trees of tools/build/ci/tasks_cases.bzl: a probe is found by its name, probe_<name>.py, so the fixture needs the file; the trees are analysed and never built, so nothing runs it
 python/docs/tasks/**/*.py	the Python examples and probes of the common tasks: each is the program a page shows, run from the installed wheel and compared with its recorded output (docs/tasks/README.md)
 python/examples/analysis_job.py	the Python package's analysis job example: run from the installed wheel and compared with DuckDB (python/examples/README.md)
 python/examples/quickstart.py	the Python package's quickstart: the example the README shows and the release smoke runs (python/examples/README.md)
 python/komira/**/*.py	the Python package and its UDF runtime: their sources are Python (docs/design/python_package.md)
 python/tests/**/*.py	the Python package's tests, drivers and fixtures: the SDK surface is tested in Python (AGENTS.md T11)
-src/arrow_ipc/tests/fixtures/arrow_ipc/gen_fixtures.py	fixture provenance: the pyarrow program that wrote the Arrow IPC fixtures beside it (a third-party writer is the point)
-src/arrow_ipc/tests/fixtures/arrow_ipc/gen_pyarrow_interop_fixtures.py	fixture provenance: the pyarrow program that wrote the Arrow IPC fixtures beside it (a third-party writer is the point)
 src/parquet_codec/tests/fixtures/parquet/gen_pyarrow_fixtures.py	fixture provenance: the pyarrow program that wrote the Parquet fixtures beside it (a third-party writer is the point)
 src/tests/conformance/komira_datetime_conformance/regen_goldens.sh	conformance fixture generator: to port to Zig
 src/tests/e2e/komira_formats_e2e/tests/fixtures/orc/gen_pyarrow_orc_fixtures.py	fixture provenance: the pyarrow program that wrote the ORC fixtures beside it (a third-party writer is the point)
@@ -74,4 +71,6 @@ tools/build/tests/run_tests.sh	build system self-tests: to port to Zig
 tools/build/tests/rust_tests.sh	build system self-tests: to port to Zig
 tools/build/tests/tool_lib.sh	build system self-tests: to port to Zig
 tools/build/third_party_srcs/upstream_versions.sh	toolchain or vendored-source builder or check: to port to Zig
+tools/fixture_gen/arrow_ipc/gen_fixtures.py	fixture provenance: the pyarrow program that wrote the Arrow IPC fixtures of src/arrow_ipc/tests/fixtures/arrow_ipc/ (a third-party writer is the point)
+tools/fixture_gen/arrow_ipc/gen_pyarrow_interop_fixtures.py	fixture provenance: the pyarrow program that wrote the Arrow IPC fixtures of src/arrow_ipc/tests/fixtures/arrow_ipc/ (a third-party writer is the point)
 tools/vendor/googleapis/upstream_version.sh	people run it to see how far the pin is behind upstream; no action does
