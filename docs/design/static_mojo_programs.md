@@ -6,10 +6,11 @@ and no shared library. Today `mojo_binary` cannot make that file. It links Modul
 library `libKGENCompilerRTShared.so` and glibc, and its runnable directory carries the runtime
 libraries in `lib/` (tools/build/mojo/README.md, "Outputs and the runnable directory").
 
-This page designs a static link mode for `mojo_binary`. Step 1 of section 9 is built: the static
-runtime (`third_party/mojo_compiler_rt`), `rt_entries`, `static_elf`, `mojo_binary(static = True)`
-on linux-x86_64 for closures with no C library, and the fixtures of `tools/build/examples/static`.
-The rest is design. Every package, target, tool and attribute it names that did not exist when it
+This page designs a static link mode for `mojo_binary`. Steps 1 and 2 of section 9 are built: the
+static runtime (`third_party/mojo_compiler_rt`), `rt_entries`, `static_elf`, `mojo_binary(static =
+True)` on linux-x86_64, the fixtures of `tools/build/examples/static`, and the C libraries of a
+static program's closure built for musl (the `static_zig_triple` column, section 4.1). The rest is
+design. Every package, target, tool and attribute it names that did not exist when it
 was written is marked (new) where it first appears.
 The page first gives the end state, then the measurements it rests on, then how each part works,
 then the order of work. Each step is one pull request, and each step writes its tests first.
@@ -30,6 +31,9 @@ mojo_binary(
     static = True,
 )
 ```
+
+(After step 2, `hk` is still refused: `http_client` reaches `async_rt`, whose closure declares
+`dlopen` of the codecs until they are linked into static programs, section 4.3.)
 
 `static` (new) is a boolean attribute of `mojo_binary`. Its default is `False`, so every existing
 target keeps its commands and its action keys.
@@ -59,6 +63,7 @@ target keeps its commands and its action keys.
 | a closure that declares `dlopen` (`mojo_library(dlopen = ...)`) | analysis | the library and the soname: a static program cannot load a shared library (section 4.3) |
 | a program that imports a Mojo runtime entry point the static runtime does not define | the link action | the entry point and the published source file that defines it (section 3.3) |
 | `static = True` for a macOS target | analysis | the target and the platform |
+| `static` given by a `select` | analysis | the target: `mojo_binary` configures the closure for musl at load, where a `select` is not known (section 4.1) |
 | `[shared]` of a static program | not made: a static program has no `[shared]` sub-target | |
 
 ## 2. What a Mojo program imports today
@@ -74,7 +79,7 @@ same `build_executable(..., emit_object = True)` call the README examples use
 |---|---|---|
 | empty | `def main(): pass` | 7 |
 | hello | `//tools/build/examples:hello.mojo` | 14 |
-| service | `//src/job_supervisor:job_supervisor_main`: a container entrypoint that spawns and reaps a job, forwards SIGTERM, speaks HTTP and TLS to an object store and writes JSON; its closure has `async_rt`, `json`, `http_client`, `http_core`, `crypto`, `objectstore`, `supervisor` and `libc` | 112 |
+| service | `//src/job_supervisor:job_supervisor_main`: a container entrypoint that spawns and reaps a job, forwards SIGTERM, speaks HTTP and TLS to an object store and writes JSON; its closure has `async_rt`, `json`, `http_client`, `http_core`, `crypto`, `objectstore`, `supervisor` and `libc`, and through them `compression` and `zlib` (section 4.3) | 112 |
 
 Build: `Commands: 4748 (cached: 4744, remote: 4, local: 0)`. The same programs were also built as
 ordinary `mojo_binary` targets, and each symbol was matched against the dynamic symbols that the
@@ -165,8 +170,10 @@ farm (section 4.4).
 
 - `static_rt.c`: the 12 entry points, in C. It is built by `mojo_static_runtime`
   (tools/build/mojo/static.bzl): the pinned zig compiles it for the musl triple of the platform
-  (section 4.1) and archives it. Not the prelude's `cxx_library`: `toolchains//:cxx` compiles for
-  the glibc triple until step 2 builds C for musl. It needs no C++ library.
+  (section 4.1) and archives it. Not the prelude's `cxx_library`: when step 1 was built,
+  `toolchains//:cxx` compiled for the glibc triple only, and the archive is a dependency of every
+  `mojo_binary`, ordinary ones included, which are not configured for musl. It needs no C++
+  library.
 - `BUCK`: the archive `:mojo_compiler_rt`, the entry-point list `entries.tsv` (section 3.3) and
   its golden, `:entries_golden`.
 - `README.md`: the table of section 3.2, the pinned tag the copied code comes from, and how to
@@ -255,15 +262,28 @@ changes the golden's line, and the reviewer reads the change.
    No run path and no `-rpath`: there is no library to find.
 4. Validate: `static_elf` (section 5).
 
-The musl triple is a new column of each Linux row of tools/build/platforms/table.bzl,
-`static_zig_triple` (new): `x86_64-linux-musl` and `aarch64-linux-musl`. musl is the copy zig ships, the
-one the build's tools already link (`unpack_triple`, `x86_64-linux-musl`). No new download is
-pinned.
+The musl triple is a column of each row of tools/build/platforms/table.bzl, `static_zig_triple`:
+`x86_64-linux-musl` and `aarch64-linux-musl`, and `none(...)` on darwin-arm64. The table refuses a
+Linux value that is not the musl triple of the row's CPU. musl is the copy zig ships, the one the
+build's tools already link (`unpack_triple`, `x86_64-linux-musl`). No new download is pinned.
 
 The C libraries of the closure are compiled a second time for the musl triple. A static program
-cannot use the archives built for `x86_64-linux-gnu.2.34`. MEASURED: the service's object and its
-glibc archives, linked with `-static` against musl, fail on 6 names, all from the glibc build of
-aws-lc and s2n-tls:
+cannot use the archives built for `x86_64-linux-gnu.2.34`. How (step 2, tools/build/mojo/static.bzl):
+`mojo_binary` gives a target with `static = True` a second copy of its `deps`, `_static_deps`,
+behind a configuration transition that adds the prelude's `abi` constraint at `musl`
+(`STATIC_ABI` of the table). The C/C++ toolchain selects on that configuration
+(`toolchains:is_linux_x86_64_static`: linux, x86_64 and musl together) and compiles and links for
+the row's `static_zig_triple` at the same CPU floor. Every `cxx_library` of the closure, and the
+archives of libraries built with buildrules (their `cxx_library` is configured the same way), is
+built in that configuration; the static link reads only the C link (`MojoInfo.c_link`, or a C
+library's `MergedLinkInfo`) from the copy. The program's Mojo packages are the `.mojoc` files of
+the ordinary `deps`, so a static program recompiles no Mojo package. `static` must be written
+`True`: a `select` is not known when `mojo_binary` sets `_static_deps`, and is refused at analysis
+for a program with `deps`.
+
+Why the glibc archives cannot be reused: MEASURED, the service's object and its glibc archives,
+linked with `-static` against musl, fail on 6 names, all from the glibc build of aws-lc and
+s2n-tls:
 
 | name | from | why |
 |---|---|---|
@@ -274,8 +294,22 @@ aws-lc and s2n-tls:
 The other glibc names in those archives (`__isoc99_sscanf`, `__ctype_tolower_loc`, `getauxval`)
 and the Mojo object's own `__xstat` and `__lxstat` resolved in musl (MEASURED: no error for them;
 musl defines `__xstat` for this reason, STATED in `lib/libc/musl/src/stat/__xstat.c` of zig 0.12.0).
-s2n-tls takes its features from probes (`third_party/s2n-tls/features.bzl`); a musl build runs
-them for musl, and the stack trace probe then fails (INFERRED).
+s2n-tls takes its features from probes (`third_party/s2n-tls/features.bzl`). Its musl build has a
+list of its own, `features_musl.bzl`, and the probes run for musl (MEASURED, step 2): every probe
+of the Linux list compiles except `S2N_EXECINFO_AVAILABLE` (musl has no `<execinfo.h>`), so s2n-tls
+is built without its stack traces for musl. `tests//functional/s2n_probes:musl` builds the probes
+of that list in the static configuration, and the selftest `red_builds_s2n_probes_musl` requires
+each other probe to fail there. `-D_FORTIFY_SOURCE=2` stays on the s2n-tls compile: musl's headers
+have no checked functions, so it names none (MEASURED: the static link of the handshake program,
+which takes `s2n_errno.c`, resolves every name).
+
+Two differences of musl in the service's own C, which step 2 does not link (section 4.3) and the
+step that links the service must answer (STATED, read in the sources, not run):
+`src/supervisor/_proc_shim.c` asks `posix_spawn_file_actions_addchdir_np` only when `__GLIBC__` is
+2.29 or later, so a child spawned with a working directory fails with `ENOSYS` under musl, which
+has the function; and `src/async_rt/reactor/_posix_shim.c` makes its CAS gate's rwlock prefer
+writers only where `PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP` is defined, which musl does not
+define, so under musl the gate keeps musl's default policy.
 
 ### 4.2 Thread-local storage and the stack
 
@@ -284,8 +318,9 @@ them for musl, and the stack trace probe then fails (INFERRED).
   of `async_rt` uses `__tls_get_addr`, the general-dynamic model of position-independent code. In
   a static executable the linker rewrites it to the local-exec model, and musl's start code sets up
   the one TLS block from `PT_TLS` (INFERRED from how lld and musl work). MEASURED: the musl link of the service reported no TLS name among
-  its errors; INFERRED that the C archives built for musl link the same way (step 2 runs the
-  program).
+  its errors; and step 2 runs a program whose C uses thread-local storage built for musl,
+  position-independent: s2n-tls's `s2n_errno` is a `__thread` variable, and
+  `//tools/build/examples/s2n_tls:test_s2n_handshake_static` completes a TLS 1.3 handshake.
 - **The main thread's stack** is the kernel's, sized by `RLIMIT_STACK`, as for a dynamic program.
 - **Other threads.** musl gives a thread 128 KiB unless told more (`DEFAULT_STACK_SIZE`,
   `src/internal/pthread_impl.h:197` of the musl zig 0.12.0 ships). It takes the `p_memsz` of
@@ -308,6 +343,14 @@ static. The closure's declarations say which libraries open one: `mojo_library(d
 naming each library and soname. `compression` and `zlib` declare `libz`, `libbz2` and `liblzma`
 today (docs/design/wheel_licence_audit.md); a static program that needs those codecs needs them
 linked in, which is that library's change, not this page's.
+
+This page first said the service of section 2 links static at step 2. It cannot: its closure
+reaches `compression` through `async_rt` and `arrow`, and `zlib` through `objectstore_s3`
+(STATED: the BUCK files, as `buck2 uquery "somepath(//src/job_supervisor:job_supervisor_main, //src/zlib:zlib)"`
+and the same for `//src/compression:compression`), so `job_supervisor_main_static` is refused here
+by name. Every library of the service that has C of its own reaches one of them except `libc`,
+`crypto`, `awslc` and `log`. `job_supervisor_main_static` is therefore the test of the change that
+links those codecs into a static program, not of step 2 (section 9).
 
 Name lookup: musl's `getaddrinfo` reads `/etc/hosts` and `/etc/resolv.conf` and has no NSS
 modules (INFERRED from musl's design; nothing here ran it). A static program in a root with no
@@ -336,7 +379,11 @@ touches the host's real files). Every target and fixture this table names is new
 | `maps` fixture | the running program reads `/proc/self/maps` and prints each file-backed mapping; its expected output is its own path only: no shared object is mapped, on a host that has `ld.so` and `libc.so.6` | 1 |
 | `rt_entries` negative fixtures | a program that uses the standard library's tasks is refused naming `KGEN_CompilerRT_AsyncRT_Execute` and its file (rule T15); a closure that declares `dlopen` is refused at analysis naming the soname | 1 |
 | `:entries_golden` | the defined names equal the fixtures' imports and the golden (section 3.3) | 1 |
-| `//src/job_supervisor:job_supervisor_main_static` | the service of section 2 links static with its C libraries built for musl, and `static_elf` passes | 2 |
+| `cadd` and `snappy` of `tools/build/examples/static`, with `[run_check]` | a C library reached through a Mojo package's `c_link` (compiled at the C floor, which `add.c` asserts), and a C++ library with `-lc++` (zig's libc++ for musl), link static, pass `static_elf` and run; `snappy_roundtrip.c` compiles only against musl's headers | 2 |
+| `//tools/build/examples/aws_lc:test_aws_lc_static` and `//tools/build/examples/s2n_tls:test_s2n_handshake_static` | aws-lc's self tests and known-answer vectors, and an s2n-tls TLS 1.3 handshake, pass in their musl build, linked static | 2 |
+| `tests//functional/s2n_probes:musl` and `red_builds_s2n_probes_musl` | each probe of `features_musl.bzl` compiles for musl, and each other probe fails there | 2 |
+| `static_select` of `tests//negative/static` | `static` given by a `select` that chooses True is refused at analysis, naming the target | 2 |
+| `//src/job_supervisor:job_supervisor_main_static` | the service of section 2 links static with its C libraries built for musl, and `static_elf` passes | the change that links the codecs (section 4.3) |
 | `static_pid1` | a Zig runner starts the program as PID 1 of a new PID namespace; the program starts a child that starts a grandchild and exits; the runner sends SIGTERM; the program reaps the orphan (no zombie is left in the namespace, read from `/proc`), forwards SIGTERM to its job and exits with its stated code | 3 |
 | `static_root_integration` | a farm job in an image that holds only the program (no `ld.so`, no `libc.so`, no shell) runs it, as PID 1 of the container, and the job's result is the program's output and exit status | 3 |
 | static `mojo_bundle`, `bundle_tarball`, `oci_image` of hello | the formats hold a static program with no `lib/`; the image runs it | 4 |
@@ -366,7 +413,9 @@ second CPU) has one test.
 Nothing, until a target sets `static = True`. The attribute defaults to `False`; ordinary
 programs keep Modular's runtime libraries, the runnable directory's `lib/`, and the loader
 checks of section 8 of tools/build/tests/README.md. The C libraries are compiled for musl only when a static
-program's closure holds them, so their glibc actions keep their keys.
+program's closure holds them, so their glibc actions keep their keys: an ordinary program's
+`_static_deps` is empty, so its graph has no musl configuration, and the glibc arms of the
+toolchain and of s2n-tls's feature `select` are as they were.
 
 ## 7. linux-arm64
 
@@ -405,7 +454,7 @@ compiles the same way (INFERRED); step 5 builds the service for arm64 as its tes
 | musl, from zig | MIT | the copyright notice and permission notice, in `NOTICE` |
 | zig's compiler runtime, linked into every zig link | MIT | same |
 | LLVM libc++ and libc++abi, when a closure library is C++ | Apache-2.0 with LLVM exceptions | already in `NOTICE`, item 3 |
-| the C libraries of the closure (aws-lc, s2n-tls, ...) | theirs | already in `NOTICE`, items 1 to 7 |
+| the C libraries of the closure (aws-lc, s2n-tls, ...) | theirs | already in `NOTICE`, in its numbered list |
 
 Nothing of Modular's binary package is in a static program: no file under the Modular Community
 License Terms. The repository's `LICENSE` at `mojo/v1.1.0` and `mojo/v1.2.0` states that the
@@ -425,7 +474,7 @@ that page asks komira to design) builds against step 1: its fixture program uses
 | step | what | where | tests (first) | what it proves |
 |---|---|---|---|---|
 | 1 | `static_rt.c`, `entries.tsv`, `rt_entries`, `static_elf`; `mojo_binary(static = ...)` on linux-x86_64 for closures with no C library (a closure with one is refused at analysis by name until step 2), the `dlopen` and macOS refusals; `NOTICE` and the audit | `third_party/mojo_compiler_rt`, `tools/build/mojo`, `tools/build/native`, `tools/build/examples/static` | the rows of section 5 marked 1 | a Mojo program is one static file that runs with no library mapped, and a pin bump that adds an entry point fails by name |
-| 2 | The `static_zig_triple` column; the C libraries of a static closure built for musl, with s2n-tls's probes run for musl; the C refusal of step 1 removed | `tools/build/platforms`, `tools/build/mojo`, `third_party/s2n-tls`, `third_party/aws-lc` | `job_supervisor_main_static` links and `static_elf` passes; the s2n-tls and aws-lc known-answer and handshake examples pass in their musl build | a service-size program with TLS, HTTP and processes is static |
+| 2 | The `static_zig_triple` column; the C libraries of a static closure built for musl, with s2n-tls's probes run for musl; the C refusal of step 1 removed | `tools/build/platforms`, `tools/build/toolchains`, `tools/build/mojo`, `third_party/s2n-tls` | the rows of section 5 marked 2: the s2n-tls and aws-lc known-answer and handshake examples pass in their musl build; C and C++ fixtures link and run | a program with C and C++ libraries, TLS among them, is static. The service's own test waits for the codecs (section 4.3) |
 | 3 | `static_pid1` and its Zig runner; `static_root_integration` | `tools/build/mojo/static`, `src/job_supervisor` | the two rows of section 5 | the program is a container's init and runs in a root with nothing else |
 | 4 | Static program bundles: `mojo_bundle`, `bundle_tarball` and `oci_image` accept a static binary and carry no `lib/` | `tools/build/package` | the package formats test (section 16 of tools/build/tests/README.md) for a static hello | a static program ships with the existing formats |
 | 5 | linux-arm64: the cross toolchain, the arm64 C libraries, the arm64 fixtures under `komira-limit:static-arm64-run` | `tools/build/toolchains`, `tools/build/platforms` | arm64 `static_elf` of every fixture and of the service | the arm64 file is right; its run waits for workers |
