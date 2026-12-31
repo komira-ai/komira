@@ -44,38 +44,42 @@ go stale.
 The program these examples build into declares no data, so every name is
 undeclared, and the error says how to declare it.
 
-```mojo
+```mojo module
 from resources import read_resource, resource_path
 from std.testing import assert_true
 
-var message = String()
-try:
-    _ = read_resource("komira_resources_example/settings.textproto")
-except e:
-    message = String(e)
-assert_true(message.startswith("resources: 'komira_resources_example/settings.textproto' is not a resource of this program"))
-assert_true("mojo_bundle lists it in data as 'share/komira_resources_example/settings.textproto'" in message)
 
-var refused = False
-try:
-    _ = resource_path("komira_resources_example")  # a directory name is looked up the same way
-except e:
-    refused = String(e).startswith("resources: ")
-assert_true(refused)
+def main() raises:
+    var message = String()
+    try:
+        _ = read_resource("komira_resources_example/settings.textproto")
+    except e:
+        message = String(e)
+    assert_true(message.startswith("resources: 'komira_resources_example/settings.textproto' is not a resource of this program"))
+    assert_true("mojo_bundle lists it in data as 'share/komira_resources_example/settings.textproto'" in message)
+
+    var refused = False
+    try:
+        _ = resource_path("komira_resources_example")  # a directory name is looked up the same way
+    except e:
+        refused = String(e).startswith("resources: ")
+    assert_true(refused)
 ```
 
 ## A name outside `share/`
 
-```mojo
+```mojo module
 from resources import resource_path
 from std.testing import assert_true
 
-var message = String()
-try:
-    _ = resource_path("../bin/program")
-except e:
-    message = String(e)
-assert_true("must not hold an empty, '.' or '..' segment" in message)
+
+def main() raises:
+    var message = String()
+    try:
+        _ = resource_path("../bin/program")
+    except e:
+        message = String(e)
+    assert_true("must not hold an empty, '.' or '..' segment" in message)
 ```
 
 ## Build files
