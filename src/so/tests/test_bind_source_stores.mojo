@@ -25,7 +25,9 @@
 #     an AzureSas, each answer the file's rows; an anonymous source whose
 #     location names no account is refused by azure_url, naming why.
 #   * test_one_session_reads_s3_and_azure: an S3 source and an Azure source
-#     bound on one session each answer their object's rows.
+#     bound on one session each answer their object's rows, and one plan that
+#     unions the two scans, run in one plan_result_with call, answers the rows
+#     of both stores.
 #   * test_the_value_sealed_now_is_the_one_read: re-sealing the credential's
 #     name with a key the store refuses makes the next plan refused at
 #     execute with the store's PERMISSION_DENIED, and sealing the right key
@@ -36,6 +38,9 @@
 #   * test_rebinding_a_name_replaces_its_source: a name bound to a local file
 #     and then to an S3 object answers the object's rows, then the local file
 #     again; a refused rebinding leaves the source it had.
+#   * test_binding_a_second_file_under_a_taken_name_answers_the_second_file:
+#     a local file bound under a name answers its 40 rows; binding a second
+#     local file under the same name makes the name answer that file's 3 rows.
 #   * test_each_refusal_is_named_word_for_word: every refusal of the module,
 #     exact text, and none binds the name.
 #   * test_csv_and_json_object_locations_are_refused_by_name: an object whose
@@ -56,6 +61,7 @@
 #     plan at step bind with CREDENTIALS_INVALID, recorded on the session.
 # =============================================================================
 
+from std.memory import OwnedPointer
 from std.os import makedirs
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
@@ -432,6 +438,17 @@ def test_one_session_reads_s3_and_azure() raises:
     _bind(s, "az_a", _az("az://box/t/a.parquet"))
     _same(_sorted(_ints(_read(s, "s3_b"))), _range(100, 9), "s3")
     _same(_sorted(_ints(_read(s, "az_a"))), _range(0, 40), "azure")
+    # One plan over both stores, run in one call.
+    var kids = List[OwnedPointer[LogicalPlan]]()
+    kids.append(OwnedPointer(_scan(s, "s3_b")))
+    kids.append(OwnedPointer(_scan(s, "az_a")))
+    var both = LogicalPlan.union(
+        kids^, _scan_schema(s.bound_sources.source_of("s3_b"))
+    )
+    var got = plan_result_with(s, plan_to_bytes(both), _connectors())
+    var want = _range(100, 9)
+    want.extend(_range(0, 40))
+    _same(_sorted(_ints(got)), _sorted(want^), "s3 union azure")
 
 
 def test_the_value_sealed_now_is_the_one_read() raises:

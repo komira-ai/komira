@@ -25,6 +25,11 @@
 #     under a cancelled control raises the named error and creates no file;
 #     a destination refused at `bind` (a URL) keeps its own refusal under a
 #     cancelled control; under a fresh control the write answers `Count` 2.
+#   * test_is_cancelled_error_reads_only_the_prefix: is_cancelled_error
+#     accepts a text only when it starts with exactly `QUERY_CANCELLED: `; it
+#     refuses the bare code, the code run into the next word, the engine's
+#     cancel text without the code, the code after another step's prefix, and
+#     the empty text.
 from std.os import remove
 from std.os.path import exists
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -53,6 +58,7 @@ from so import (
     KOMIRA_STEP_EXECUTE,
     KOMIRA_STEP_LOWER,
     KOMIRA_STEP_NONE,
+    QUERY_CANCELLED,
     STEP_DECODE,
     Session,
     is_cancelled_error,
@@ -234,6 +240,20 @@ def test_a_cancelled_write_writes_no_file() raises:
     assert_equal(control.snapshot().done, control.snapshot().total)
 
 
+def test_is_cancelled_error_reads_only_the_prefix() raises:
+    assert_equal(String(QUERY_CANCELLED), String("QUERY_CANCELLED"))
+    assert_true(is_cancelled_error(String("QUERY_CANCELLED: execute: x")))
+    assert_false(is_cancelled_error(String("QUERY_CANCELLED")))
+    assert_false(is_cancelled_error(String("QUERY_CANCELLEDexecute")))
+    assert_false(
+        is_cancelled_error(
+            String("execute: pipeline_exec: the query was cancelled")
+        )
+    )
+    assert_false(is_cancelled_error(String("bind: QUERY_CANCELLED: x")))
+    assert_false(is_cancelled_error(String("")))
+
+
 def main() raises:
     var suite = TestSuite()
     suite.test[test_a_fresh_control_answers_and_counts_every_segment]()
@@ -241,4 +261,5 @@ def main() raises:
     suite.test[test_a_decode_refusal_keeps_its_own_text]()
     suite.test[test_a_lower_refusal_keeps_its_own_text]()
     suite.test[test_a_cancelled_write_writes_no_file]()
+    suite.test[test_is_cancelled_error_reads_only_the_prefix]()
     suite^.run()
