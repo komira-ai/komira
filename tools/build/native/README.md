@@ -11,6 +11,7 @@ process can hold komira's copy of a library and any other copy (a system
 | s2n-tls | `//third_party/s2n-tls:s2n` | `komira_s2n_` (`s2n_init` becomes `komira_s2n_init`; any other global `X`, `komira_s2n__X`) |
 | snappy | `//third_party/snappy:snappy` | `komira_snappy_` on its C API (`komira_snappy_compress`); its C++ names stay |
 | brotli (the decoder) | `//third_party/brotli:brotlidec` | `komira_brotli_` (`BrotliDecoderDecompress` becomes `komira_brotli_DecoderDecompress`; any other global `X`, `komira_brotli__X`) |
+| bzip2 (the library) | `//third_party/bzip2:bzip2` | `komira_bz2_` (`BZ2_bzBuffToBuffCompress` becomes `komira_bz2_bzBuffToBuffCompress`; any other global `X`, `komira_bz2__X`) |
 | SQLite | `//third_party/sqlite:sqlite3` | `komira_sqlite3_` (`sqlite3_open_v2` becomes `komira_sqlite3_open_v2`) |
 | zlib | `//third_party/zlib:zlib` | `komira_zlib_` (every global `X`: `deflate` becomes `komira_zlib_deflate`) |
 | zstd | `//third_party/zstd:zstd` | `komira_zstd_` (`ZSTD_compress` becomes `komira_zstd_compress`; any other global `X`, `komira_zstd__X`) |

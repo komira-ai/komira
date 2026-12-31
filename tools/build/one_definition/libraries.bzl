@@ -63,6 +63,7 @@ SRC_C_LIBRARIES = [
 THIRD_PARTY_C_LIBRARIES = [
     "//third_party/aws-lc:crypto",
     "//third_party/brotli:brotlidec",
+    "//third_party/bzip2:bzip2",
     "//third_party/lz4:lz4",
     "//third_party/s2n-tls:s2n",
     "//third_party/sha1collisiondetection:sha1dc",
@@ -100,6 +101,7 @@ def one_definition_listed(name):
 THIRD_PARTY_OWNERS = {
     "third_party/aws-lc": struct(owner = "//src/awslc:awslc", prefix = "komira_awslc_"),
     "third_party/brotli": struct(owner = "//src/parquet_codec:parquet_codec", prefix = "komira_brotli_"),
+    "third_party/bzip2": struct(owner = "//src/compression:compression", prefix = "komira_bz2_"),
     "third_party/lz4": struct(owner = "//src/lz4:lz4", prefix = "komira_lz4_"),
     "third_party/s2n-tls": struct(owner = "//src/http_core:http_core", prefix = "komira_s2n_"),
     "third_party/sha1collisiondetection": struct(owner = None, prefix = ""),
@@ -132,6 +134,15 @@ THIRD_PARTY_PINS = {
         url = "https://github.com/google/brotli/archive/refs/tags/v1.1.0.tar.gz",
         sha256 = "e720a6ca29428b803f4ad165371771f5398faba397edf6778837a18599ea13ff",
         size = 511969,
+        built_in = [],
+    ),
+    "third_party/bzip2": struct(
+        name = "bzip2",
+        version = "1.0.8",
+        archive = "bzip2-1.0.8.tar.gz",
+        url = "https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz",
+        sha256 = "ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269",
+        size = 810029,
         built_in = [],
     ),
     "third_party/lz4": struct(
