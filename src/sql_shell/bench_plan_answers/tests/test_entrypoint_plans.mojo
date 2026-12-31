@@ -57,8 +57,8 @@ def _link(var target: String, var link: String) raises:
     # SAFETY: both NUL-terminated views are owned by locals held alive across
     # the synchronous syscall.
     var rc = external_call["symlink", Int32](
-        target.as_c_string_slice().unsafe_ptr(),
-        link.as_c_string_slice().unsafe_ptr(),
+        target.as_c_string_span().ptr(),
+        link.as_c_string_span().ptr(),
     )
     if Int(rc) != 0:
         raise Error("symlink " + link + " -> " + target + " failed")
