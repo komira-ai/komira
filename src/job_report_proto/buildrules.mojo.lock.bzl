@@ -11,7 +11,7 @@ MANIFEST_SHA256 = {
     "../protobuf/mopm.toml": "c559a670e9d669231750af7a5ef62d6ae5ab7817fc99cfffbf04310bbb5c8474",
     "mopm-toolchain.toml": "07eb59f654a43049397303068c67ab4151fa51402907cb0c79cc10ad69ecc955",
     "mopm.lock": "271aa63abe1f9b967c7fa761f9bd0fcca86d9e71158e087f3665443b279b3396",
-    "mopm.toml": "5681c8c729d3935b44f80441f01c1c6be09b07b9319de1acfa9617ca22382bd2",
+    "mopm.toml": "90418090c62355a5b2392fbf77c84347d8b031bc2304e04261b6f23f543465eb",
 }
 GRAPH_JSON = r'''{
   "unit_graph": 8,
@@ -36,14 +36,14 @@ GRAPH_JSON = r'''{
       "import": "job_report_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/job_report_proto/generated/job_report_proto",
       "srcs": [
         {"path": "src/job_report_proto/job_report.proto", "sha256": "4cb4d65a83d606b98d45d76c1e3dd20985a21bacf9cd6369acbd027d421febd2"}
       ],
       "deps": [],
       "natives": [],
-      "key": "3216289ecb5b5c2401031264e1f2b1174de38508acbaa8168d64a5c9a599cc38"
+      "key": "971c82b083811c70670b0ab72aebea745d4ba183b08d8f7c0c3fc11d60500dc5"
     },
     {
       "id": "komira-ai/encoding@0.1.0#mojo1.3.0/lib",
@@ -175,14 +175,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "import": "job_report_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/job_report_proto/generated/job_report_proto",
       "srcs": [
         {"path": "src/job_report_proto/job_report.proto", "sha256": "4cb4d65a83d606b98d45d76c1e3dd20985a21bacf9cd6369acbd027d421febd2"}
       ],
       "deps": [],
       "natives": [],
-      "key": "3216289ecb5b5c2401031264e1f2b1174de38508acbaa8168d64a5c9a599cc38"
+      "key": "971c82b083811c70670b0ab72aebea745d4ba183b08d8f7c0c3fc11d60500dc5"
     },
     {
       "id": "komira-ai/encoding@0.1.0#mojo1.3.0/lib",
@@ -311,14 +311,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "import": "job_report_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/job_report_proto/generated/job_report_proto",
       "srcs": [
         {"path": "src/job_report_proto/job_report.proto", "sha256": "4cb4d65a83d606b98d45d76c1e3dd20985a21bacf9cd6369acbd027d421febd2"}
       ],
       "deps": [],
       "natives": [],
-      "key": "3216289ecb5b5c2401031264e1f2b1174de38508acbaa8168d64a5c9a599cc38"
+      "key": "971c82b083811c70670b0ab72aebea745d4ba183b08d8f7c0c3fc11d60500dc5"
     },
     {
       "id": "komira-ai/encoding@0.1.0#mojo1.3.0/lib",
