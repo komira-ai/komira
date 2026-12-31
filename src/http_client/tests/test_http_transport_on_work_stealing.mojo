@@ -153,7 +153,7 @@ def _handshake(mut conn: TlsConnection, fd: Int32) raises -> Bool:
 def _content_length(head: String) -> Int:
     """The value of the `Content-Length` line of a request head, its name
     in any case, 0 when there is none."""
-    var at = head.lower().find("\r\ncontent-length: ")
+    var at = head.lower().find("\r\ncontent-length: ").or_else(-1)
     if at < 0:
         return 0
     var start = at + String("\r\ncontent-length: ").byte_length()
@@ -170,11 +170,11 @@ def _header_value(head: String, name: String) -> String:
     """The value of the line `<name>: <value>` of a request head, `name`
     given in lower case and matched in any case, or `<none>`."""
     var key = String("\r\n") + name + ": "
-    var at = head.lower().find(key)
+    var at = head.lower().find(key).or_else(-1)
     if at < 0:
         return String("<none>")
     var start = at + key.byte_length()
-    var end = head.find("\r\n", start)
+    var end = head.find("\r\n", start).or_else(head.byte_length())
     return String(head[byte=start:end])
 
 
@@ -184,12 +184,14 @@ def _read_request(mut conn: TlsConnection, fd: Int32) raises -> String:
     body."""
     var got = String()
     for _ in range(_WAIT_CAP):
-        var head_end = got.find("\r\n\r\n")
+        var head_end = got.find("\r\n\r\n").or_else(-1)
         if head_end >= 0:
             var head = String(got[byte=0 : head_end + 2])
             var want = head_end + 4 + _content_length(head)
             if got.byte_length() >= want:
-                var line = String(head[byte=0 : head.find("\r\n")])
+                var line = String(
+                    head[byte = 0 : head.find("\r\n").or_else(0)]
+                )
                 return (
                     line
                     + "|"
@@ -450,7 +452,7 @@ def test_an_untrusted_server_from_a_work_stealing_task_ends_with_the_handshake_e
     var outcome = handle^.join()
     assert_equal(outcome.kind(), OUTCOME_ERR)
     var msg = outcome.message()
-    assert_true(msg.find("handshake failed") >= 0, msg)
+    assert_true(msg.find("handshake failed").or_else(-1) >= 0, msg)
     assert_false("NestedRuntimeError" in msg, msg)
 
     var served = _finish(server^)
