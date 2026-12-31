@@ -11,6 +11,8 @@
 #
 #   * `SecretStore`       — a ONE-METHOD trait. `String` handle in, `SecretValue`
 #                           out, `raises` on an unknown / unresolvable ref.
+#                           `resolve[RT]` takes the reactor of the caller's
+#                           runtime `RT`, so a store need not start one.
 #   * `StaticSecretStore` — a scripted, network-free double for that trait.
 #   * `SecretValue`       — an `Array`-backed, move-only, redacted-`Display`
 #                           plaintext holder with a zeroizing destructor.
@@ -30,9 +32,10 @@
 # enter through the `SecretStore` trait. The SHAPE is shared; a particular store
 # is not.
 #
-# DEPENDENCIES. The whole dep closure is `crypto` (`zeroize_inline_array`
-# — the secure wipe that survives -O3). This package must not grow a dependency
-# on any store implementation: that would re-create the coupling it exists to
+# DEPENDENCIES. `async_rt` (the `Runtime` trait and the `Reactor` that
+# `resolve` takes from its caller) and `crypto` (`zeroize_inline_array` — the
+# secure wipe that survives -O3). This package must not grow a dependency on
+# any store implementation: that would re-create the coupling it exists to
 # remove.
 #
 # A package that re-exports these names must do so as a RE-EXPORT, never a

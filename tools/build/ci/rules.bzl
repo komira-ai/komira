@@ -98,8 +98,25 @@ DEFAULT = "komira//ci:pr_default"
 #   reason  why it is left off.
 # What a row costs: a change outside `own` that breaks the target is not found by the pull
 # request check. The release builds neither of these roots, so it is not found there either.
-# No row ships today: the mechanism stays, held by heavy_cases.bzl over rows written there.
-HEAVY = []
+HEAVY = [
+    (
+        "komira//src/so:libkomira_compile_threads_probe",
+        [
+            ".buckconfig",
+            "ci/**",
+            "src/so/BUCK",
+            "tools/build/ci/**",
+            "tools/build/mojo/compile.bzl",
+            "tools/build/mojo/threads_probe.bzl",
+            "tools/build/mojo/tools/threads_probe*",
+            "tools/build/platforms/table.bzl",
+            "tools/build/toolchains/BUCK",
+            "tools/build/toolchains/defs.bzl",
+        ],
+        ["komira//src/so:libkomira_compile_threads_probe"],
+        "one compile of libkomira's object on every thread (about 384 s of worker time) whose answer only a change to the Mojo compiler's pin (tools/build/platforms/table.bzl, the toolchains) or to the C-ABI compile rules can move",
+    ),
+]
 
 def twins_pattern(package):
     """The uquery expression of the macOS twins of the common-task examples of `package` and

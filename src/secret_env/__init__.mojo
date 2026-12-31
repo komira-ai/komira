@@ -10,7 +10,8 @@
 #   * `is_secret_env_name`, `check_secret_env_name`, `MAX_SECRET_NAME_LEN`
 #                          the handle grammar.
 #
-# DEPENDENCIES: secret_store, libc (getenv), crypto.
+# DEPENDENCIES: async_rt (the runtime and reactor `resolve` takes), secret_store,
+# libc (getenv), crypto.
 # =============================================================================
 
 from secret_env.env_name import (

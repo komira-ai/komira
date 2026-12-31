@@ -1603,9 +1603,9 @@ def collect_body[RT: Runtime, S: IoStream](
     "add an argument at the call sites" would have re-created the
     drop-at-the-boundary bug one layer up.
 
-    Caller pattern:
-        var bytes = collect_body[PerCoreAsyncRuntime[NoopSink],
-                                  ScriptedStream](
+    Caller pattern (`RT` is the caller's runtime; `reactor` is its
+    `Reactor[RT.Sink]`):
+        var bytes = collect_body[RT, ScriptedStream](
             resp.body, reactor, token,
         )
     """

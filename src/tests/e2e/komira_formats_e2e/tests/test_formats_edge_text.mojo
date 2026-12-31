@@ -84,11 +84,9 @@
 # spec expectation) as well as a further regression.
 #   _CSV_PARSE_ROWS: _try_parse_float64 rounds with a per-digit fraction
 #     sum: the largest subnormal and DBL_MIN read as 0x0010000000000003,
-#     DBL_MAX as 0x7FEFFFFFFFFFFFF9, and 2^54+4 (0x4350000000000001, written
-#     as its shortest round-trip text `1.8014398509481988e+16`) as
+#     DBL_MAX as 0x7FEFFFFFFFFFFFF9, and 2^54+4 (`1.8014398509481988e+16`,
+#     the text both writers emit and the JSONL reader reads exactly) as
 #     0x4350000000000003. Pinned.
-# Both writers and the JSONL reader hold every row to the spec expectation:
-# no row of theirs is held out.
 #   _CSV_NONFINITE_ROWS: CsvSink writes `inf`, `-inf`, `nan`; the reader
 #     parses none of them, so a column declared FLOAT64 reads each as NULL
 #     (asserted) and type inference makes the column STRING (not asserted).
@@ -315,7 +313,7 @@ def test_jsonl_edge_readback() raises:
     var fsb = SchemaBuilder()
     fsb.add_field(Field("f64", ArrowType.FLOAT64, True))
     var fr = materialize_jsonl_to_batch(Span(fb), fsb.build())
-    check_float_column_bits(m, fr, "f64", _finite_or_null(), "jsonl", List[Int]())
+    check_float_column_bits(m, fr, "f64", _finite_or_null(), "jsonl")
 
     # The same lines read with the dataset's schema (f64 NOT NULL): the
     # first `null` (row 8, line 9) is refused, so no NOT NULL column comes
