@@ -103,6 +103,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`csv`](../src/csv/) | depends on an unpublished library | imports `fs`, `row_format`, `scan_source` |
 | [`db_postgres`](../src/db_postgres/) | depends on an unpublished library | imports `net` |
 | [`db_source`](../src/db_source/) | depends on an unpublished library | imports `scan_source` |
+| [`db_source_mysql`](../src/db_source_mysql/) | depends on an unpublished library | imports `async_rt`, `db_source`, `morsel`, `mysql_wire`, `net`, `plan_expr`, `scan_source` |
 | [`db_source_postgres`](../src/db_source_postgres/) | depends on an unpublished library | imports `db_postgres`, `db_source`, `morsel`, `scan_source` |
 | [`db_source_sqlite`](../src/db_source_sqlite/) | depends on an unpublished library | imports `db_source`, `morsel`, `scan_source` |
 | [`decimal_literal`](../src/decimal_literal/) | no README example | its README.md holds no mojo example, which the release README gate refuses |

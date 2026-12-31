@@ -1,4 +1,5 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library", "mojo_shared_lib")
+load("@komira//tools/build/mojo:opt_level.bzl", "mojo_opt_level_check")
 load("@tests//functional/coverage:defs.bzl", "cov_report_check")
 load(":defs.bzl", "linked_runs_cases")
 
@@ -9,6 +10,9 @@ load(":defs.bzl", "linked_runs_cases")
 #   top:covtop   over covlow
 #   :covduo      a mojo_shared_lib of two exports over both; coverage builds
 #                forced
+#   :covlean     no code of its own: its test opens covduo and calls one of
+#                its exports; coverage builds forced, its coverage binary at
+#                the tests' level (`coverage_at_test_level`)
 #   :covload     opens covduo by its file name (`lib_dirs`) and calls one of its
 #                exports; coverage builds forced. It links :covaside, which
 #                covduo does not hold
@@ -31,6 +35,11 @@ mojo_shared_lib(
         "duo_unrun",
     ],
     gate_srcs = ["tests/covduo_driver.mojo"],
+    # The aggregate (this cell's default) and leanreadme, whose README loads it.
+    visibility = [
+        "//functional/coverage_linked/leanreadme:",
+        "komira//ci:",
+    ],
 )
 
 mojo_library(
@@ -38,6 +47,17 @@ mojo_library(
     srcs = ["covaside/__init__.mojo"],
     conda = False,
     readme = False,
+)
+
+mojo_library(
+    name = "covlean",
+    srcs = ["covlean/__init__.mojo"],
+    conda = False,
+    coverage_at_test_level = True,
+    coverage_debug = _COV_LINK,
+    lib_dirs = [":covduo[mojo_host_dist]"],
+    readme = False,
+    test_srcs = ["tests/test_lean_load.mojo"],
 )
 
 mojo_library(
@@ -84,3 +104,38 @@ cov_report_check(
 # Which loaders a change reaches and the records the census reads
 # (tools/build/coverage/linked_runs.bzl), at analysis.
 linked_runs_cases(name = "linked_runs_cases")
+
+# The level of each coverage binary, as its `mojo build` command line gives it
+# (MojoOptLevelInfo, tools/build/mojo/opt_level.bzl): covlean's test at the
+# level its plain build has, -O1, leanreadme's README (leanreadme/BUCK) at the
+# same level, and covload's, which measures its own code, at -O0. Fails
+# analysis when a linked test's coverage compile is at another level than its
+# plain one.
+mojo_opt_level_check(
+    name = "cov_levels",
+    rows = [
+        ("//functional/coverage_linked/leanreadme:leanreadme", "mojo_build_cov_test", "1"),
+        (":covlean", "mojo_build_cov_test", "1"),
+        (":covlean", "mojo_build_test", "1"),
+        (":covload", "mojo_build_cov_test", "0"),
+    ],
+)
+
+# covlean's test, its coverage binary built at -O1: its linked run gives covduo,
+# covtop and covlow the lines of linked_report's (what covduo's coverage build
+# measures does not depend on the test's level) and the test its own.
+cov_report_check(
+    name = "lean_linked_report",
+    goldens = ["golden/linked_test_lean_load.xml"],
+    mode = "golden",
+    reports = [":covlean[coverage][linked][test_lean_load]"],
+)
+
+# Its own run: a report of the test alone (covlean has no line), the run kcov
+# refuses when the test's binary names none of its lines.
+cov_report_check(
+    name = "lean_own_report",
+    goldens = ["golden/own_test_lean_load.xml"],
+    mode = "golden",
+    reports = [":covlean[coverage][tests][test_lean_load]"],
+)

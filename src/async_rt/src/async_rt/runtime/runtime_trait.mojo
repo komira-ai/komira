@@ -9,10 +9,12 @@
 #
 # What generic code uses today (docs/design/work_stealing_runtime.md, "The
 # Runtime trait"): outside `async_rt`, only `RT.Sink`, to name the
-# `Reactor[RT.Sink]` its caller passes in. No code outside tests branches on
-# `RT.RUNTIME_MODEL` or `RT.TASKS_ARE_THREAD_PINNED`, and none calls
-# `worker_count`, `poll_completions`, `timer_advance` or `timer_now_ns`
-# through the trait.
+# `Reactor[RT.Sink]` its caller passes in. One place outside tests branches
+# on `RT.RUNTIME_MODEL`: `HttpClient` (http_client/client.mojo,
+# `_note_h1_dial`) counts its h1 dials in a `SharedPool` on
+# MODEL_WORK_STEALING. None reads `RT.TASKS_ARE_THREAD_PINNED`, and none
+# calls `worker_count`, `poll_completions`, `timer_advance` or
+# `timer_now_ns` through the trait.
 #
 # DESIGN — delegating methods, not ref accessors
 # ----------------------------------------------------------------------------
@@ -162,8 +164,8 @@ trait Runtime(Movable, Deinitable):
     `RUNTIME_MODEL: UInt8`
         Comptime value: which model the conformer is, one of the `MODEL_*`
         values above. Code can branch on it with
-        `comptime if RT.RUNTIME_MODEL == ...`; no code outside tests does
-        today.
+        `comptime if RT.RUNTIME_MODEL == ...`, as `HttpClient` does to
+        pick its h1 pool.
 
     `TASKS_ARE_THREAD_PINNED: Bool`
         Comptime value. True iff a task started on worker i only ever

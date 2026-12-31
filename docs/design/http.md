@@ -258,8 +258,8 @@ The TLS layer is [s2n-tls](https://github.com/aws/s2n-tls), built by `third_part
 | `src/http_core/src/http_core/transport/grpc_metadata.mojo` | The request metadata a gRPC handler is given | `GrpcMetadata` |
 | `src/http_core/src/http_core/transport/io_stream.mojo`, `kernel_tcp.mojo`, `scripted.mojo` | Stream and connector traits and conformers | `IoStream`, `Connector`, `KernelTcpConnector`, `ScriptedConnector` |
 | `src/http_core/src/http_core/transport/stream_park.mojo` | The one park primitive for stream drivers | `park_on_pending` |
-| `src/http_core/codec/h1/` | HTTP/1.1 parser, limits, chunked codec | `parse_request_head`, `ParseLimits`, `ChunkedDecoder`, `append_chunked_body` |
-| `src/http_core/codec/h2/` | HTTP/2 frames, HPACK, flow control, streams | `H2ConnectionState`, `decode_frame` |
+| `src/http_core/src/http_core/codec/h1/` | HTTP/1.1 parser, limits, chunked codec | `parse_request_head`, `ParseLimits`, `ChunkedDecoder`, `append_chunked_body` |
+| `src/http_core/src/http_core/codec/h2/` | HTTP/2 frames, HPACK, flow control, streams | `H2ConnectionState`, `decode_frame` |
 | `src/http_core/src/http_core/codec/types.mojo`, `response_framing.mojo` | Request, response, framing decision | `HttpRequest`, `HttpResponse`, `response_may_be_chunked` |
 | `src/http_server/middleware/` | Chain and built-in middleware | `MiddlewareChain`, `Middleware`, `RequestContext`, `CorsMiddleware` |
 | `src/http_server/routing/` | Routers | `Router`, `AppRouter`, `Route` |
@@ -271,7 +271,7 @@ The TLS layer is [s2n-tls](https://github.com/aws/s2n-tls), built by `third_part
 | `src/http_client/retry.mojo`, `timeout.mojo`, `redirect.mojo`, `redirect_policy.mojo` | Layers and redirect rules | `RetryLayer`, `TimeoutLayer`, `RedirectLayer`, `resolve_redirect_location` |
 | `src/http_client/tls_connector.mojo` | TLS client connector | `TlsConnector`, `TlsClientStream` |
 | `src/http_client/header_simd.mojo` | SIMD byte helpers for headers | `case_fold_copy_span`, `ci_eq_span` |
-| `src/http_core/tls/` | s2n FFI and safe wrappers | `TlsConfig`, `TlsConnection`, `TlsStream`, `tls_init` |
+| `src/http_core/src/http_core/tls/` | s2n FFI and safe wrappers | `TlsConfig`, `TlsConnection`, `TlsStream`, `tls_init` |
 
 Entry points:
 

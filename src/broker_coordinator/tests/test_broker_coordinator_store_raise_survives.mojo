@@ -24,7 +24,7 @@
 # client heartbeat through the actual serve loop. The first heartbeat is a
 # membership change -> a parkable reassign -> `read_start` raises inside
 # `admit`.
-#   Without the catch: `service.run_for(...)` re-raises and the test's `main()`
+#   Without the catch: `service.run_for[_Rt](...)` re-raises and the test's `main()`
 #                   aborts.
 #   With it:        `run_for` returns normally (the conn was dropped); the
 #                   listener is STILL ALIVE — a fresh `GET /health` returns 200.
@@ -36,6 +36,7 @@ from std.sys.info import CompilationTarget
 from std.testing import assert_true, assert_false
 
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 
 from broker import ClusterAssignmentStore
 from broker_coordinator import BrokerHeartbeatCoordinator
@@ -57,6 +58,8 @@ from proto_codec import encode_proto
 
 
 comptime _Store = SharedInMemorySlowCasStore
+# The runtime this synchronous test passes to the coordinator's serve calls.
+comptime _Rt = BlockingRuntime[NoopSink]
 
 
 # =============================================================================
@@ -259,12 +262,12 @@ def test_store_raise_does_not_crash_serve() raises:
     # run_for returns normally.
     var c1 = _create_blocking_client_socket()
     _connect_blocking(c1, port)
-    service.run_for(6, Int32(300_000))  # drive accept
+    service.run_for[_Rt](6, Int32(300_000))  # drive accept
     _send_all(c1, _heartbeat_request(String("1")))
     # THE PROCESS-SURVIVAL ASSERTION: this call must NOT propagate a raise. If
     # the catch is absent the store's connect-refused raise escapes here and the
     # test crashes, exactly as the coordinator process would.
-    service.run_for(10, Int32(50_000))
+    service.run_for[_Rt](10, Int32(50_000))
     _close_socket(c1)
 
     # ── THE LISTENER IS STILL ALIVE: a FRESH connection + GET /health gets a
@@ -273,9 +276,9 @@ def test_store_raise_does_not_crash_serve() raises:
     # rather than the process having died.)
     var c2 = _create_blocking_client_socket()
     _connect_blocking(c2, port)
-    service.run_for(6, Int32(300_000))
+    service.run_for[_Rt](6, Int32(300_000))
     _send_all(c2, _health_request())
-    service.run_for(10, Int32(50_000))
+    service.run_for[_Rt](10, Int32(50_000))
     var resp = _recv_some(c2, 512)
     _close_socket(c2)
 

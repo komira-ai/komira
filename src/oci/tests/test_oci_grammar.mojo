@@ -23,6 +23,8 @@
 from std.os import getenv
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from oci.oci_auth import OciAuth
 from oci.oci_digest import validate_digest_format
 from oci.oci_fake_registry import FakeOciRegistry
@@ -39,6 +41,8 @@ from oci.oci_ref import parse_oci_ref
 from oci.oci_transport import OciRequest, OciResponse, ScriptedOciTransport
 from http_core.codec.types import HTTP_METHOD_HEAD
 
+# The runtime the test passes to every registry call: the program's own.
+comptime _RT = BlockingRuntime[NoopSink]
 comptime _HOST: String = "us-central1-docker.pkg.dev"
 comptime _HEX: String = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
@@ -194,13 +198,14 @@ def test_upload_location_with_empty_host_is_refused() raises:
 
 
 def test_scripted_transport_runs_out_and_header_lookup() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var t = ScriptedOciTransport()
     t.queue(OciResponse(200))
-    _ = t.send(OciRequest(HTTP_METHOD_HEAD, _HOST, String("/v2/a")))
+    _ = t.send[_RT](OciRequest(HTTP_METHOD_HEAD, _HOST, String("/v2/a")), rt.reactor())
     var raised = False
     var msg = String("")
     try:
-        _ = t.send(OciRequest(HTTP_METHOD_HEAD, _HOST, String("/v2/b")))
+        _ = t.send[_RT](OciRequest(HTTP_METHOD_HEAD, _HOST, String("/v2/b")), rt.reactor())
     except e:
         raised = True
         msg = String(e)
@@ -249,7 +254,8 @@ def _push_refused(
     var pusher = LayoutPusher[FakeOciRegistry](
         FakeOciRegistry(_HOST), OciAuth.bearer(String("tok")), False, 0
     )
-    var r = pusher.push(layout, registry, repository, String("v1"))
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    var r = pusher.push[_RT](layout, registry, repository, String("v1"), rt.reactor())
     assert_true(
         r.outcome == PUSH_REFUSED,
         repository + String(" @ ") + registry + String(": expected REFUSED, got ")

@@ -951,6 +951,22 @@ mojo_library(
     test_srcs = ["tests/test_one.mojo"],
 )
 
+# `coverage_at_test_level` on a library whose tests load no shared library:
+# its coverage binaries measure its own sources, at -O0. RED at analysis:
+# tests//negative/coverage:levelnoload, "this one loads none".
+mojo_library(
+    name = "levelnoload",
+    srcs = [
+        "noop/__init__.mojo",
+        "noop/value.mojo",
+    ],
+    conda = False,
+    coverage_at_test_level = True,
+    coverage_debug = _LINK,
+    import_name = "noop",
+    test_srcs = ["tests/test_one.mojo"],
+)
+
 # A copy of cov_branch's `link` (cov_branch_link.zig) whose zig line drops
 # `-lm`, built as the tool plants above are (without its unit tests, which
 # the defect would fail): the branch coverage link is no longer the release

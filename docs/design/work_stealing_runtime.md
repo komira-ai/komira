@@ -119,7 +119,10 @@ runtime panics with "Cannot start a runtime from within a runtime"
   when it takes the reactor from its caller. The engine's Postgres scan kinds took that step
   already (step 15, `db_source_postgres`): they drive their connections on the reactor the engine
   passes (`src/sdk_exec/engine_database.mojo`, `engine_database_reactor`, which `run_plan_batch`
-  builds on the thread that runs the plan) and start no runtime.
+  builds on the thread that runs the plan) and start no runtime. The MySQL scan kinds
+  (`src/db_source_mysql/mysql_scan_kind.mojo`) were written that way: they drive their one
+  connection on the same reactor (`test_mysql_scan_on_work_stealing` reads a table from a task on
+  `WorkStealingRuntime`).
 
 **The packages that break the rule today** (on main at the time of writing). These commands print
 them:
@@ -172,20 +175,23 @@ What generic code uses today:
 - **`RT.Sink` only.** Outside `async_rt`, generic code uses `RT` only to name `Reactor[RT.Sink]`.
   The caller passes the reactor in as a `mut reactor` argument (for example
   `IoStream.try_read[RT, o]` in `src/http_core/src/http_core/transport/io_stream.mojo`).
-- **No model branch.** No code outside tests reads `RT.RUNTIME_MODEL` or
-  `RT.TASKS_ARE_THREAD_PINNED`. The comment in `src/http_client/pool.mojo` (section 7, "the
-  comptime selection happens at the consumer call site via `@parameter if RT.RUNTIME_MODEL ==
-  MODEL_SHARE_NOTHING_PER_CORE`") describes a branch that does not exist. `HttpClient` always holds
-  a `PerCorePool` (`_h1_pool` in `src/http_client/client.mojo`).
+- **One model branch.** Before step 12 no code outside tests read `RT.RUNTIME_MODEL` or
+  `RT.TASKS_ARE_THREAD_PINNED`, and `HttpClient` always counted its h1 dials in a `PerCorePool`.
+  Since step 12 `HttpClient`'s `RT`-generic methods branch with `comptime if RT.RUNTIME_MODEL ==
+  MODEL_WORK_STEALING` (`_note_h1_dial` in `src/http_client/client.mojo`): on the new runtime the
+  dial is counted in a `SharedPool` (`src/http_client/shared_pool.mojo`), on every other model in
+  the `PerCorePool` as before. No other code reads either member.
 - **No trait method calls.** Outside tests, no code calls `worker_count()`, `poll_completions`,
   `timer_advance` or `timer_now_ns` through the trait.
 
 So the new runtime conforms to the trait without a change to any generic signature. These changes
 are still necessary:
 
-1. **The trait's docstrings.** They claim that the HTTP client branches on `RUNTIME_MODEL` and
-   sizes pools by `worker_count()`. It does not. They also write `poll_completions[worker_idx]` as
-   a compile-time parameter; it is a run-time argument. The conformer PR corrects them.
+1. **The trait's docstrings.** They claimed that the HTTP client branches on `RUNTIME_MODEL` and
+   sizes pools by `worker_count()`. It did not; since step 12 it branches on `RUNTIME_MODEL` to
+   pick its h1 pool, and it still does not size pools by `worker_count()`. They also write
+   `poll_completions[worker_idx]` as a compile-time parameter; it is a run-time argument. The
+   conformer PR corrects them.
 2. **`poll_completions` on the new runtime.** The workers drive the one reactor. A call from
    outside takes the driver only if it is free, takes one turn of it (the timers that are due
    fire, then it polls up to its timeout and no longer than the next deadline), and puts every task
@@ -804,9 +810,9 @@ change, or must stay off the new runtime, before a service uses it there.
 
 | Site | The assumption | On the new runtime |
 |---|---|---|
-| `src/http_client/pool.mojo`, `PerCorePool` ("per-pthread, lock-free"; "NO atomics. NO locks") | A connection checked out on one thread is checked back in on the same thread. | Add a `SharedPool` (named in the file but not built), and select it with a new `comptime if` on `RT.RUNTIME_MODEL` where the client declares `_h1_pool` (`src/http_client/client.mojo`). The comment in `pool.mojo` (section 7) says this branch exists; it does not. |
+| `src/http_client/pool.mojo`, `PerCorePool` ("per-pthread, lock-free"; "NO atomics. NO locks") | A connection checked out on one thread is checked back in on the same thread. | Done in step 12: `SharedPool` (`src/http_client/shared_pool.mojo`), a `ConnectionPool` under one spin lock whose clones share it, with `max_hosts` places of fixed size made at start. `HttpClient` selects it with `comptime if` on `RT.RUNTIME_MODEL` (`_note_h1_dial`); `share_h1_pool` gives it the program's pool. |
 | `src/http_client/session_cache.mojo` (per-pthread TLS session cache) and the HTTP/2 client pool in `src/http_client/client.mojo` | The same: one thread per cache and per pool. | Shared with a lock, or one per task. |
-| `src/http_server/server.mojo`, `HttpServer` (one `Reactor[NoopSink]`, the connection slab and the descriptor map, "per-pthread state") | One thread owns the reactor and every connection on it. Its generic dispatch also asserts `RT.Sink == NoopSink`. | A server shape on the shared reactor, with one task per connection. |
+| `src/http_server/server.mojo`, `HttpServer` (one `Reactor[NoopSink]`, the connection slab and the descriptor map, "per-pthread state") | One thread owns the reactor and every connection on it. Its generic dispatch also asserts `RT.Sink == NoopSink`. | Done in step 12, beside `HttpServer`: `HttpTask` (`src/http_server/task_server.mojo`), a stealable task that is an acceptor (`HttpTask.acceptor`, which finishes with its listener and the sockets it took) or one connection (`HttpTask.connection`), on the shared reactor. The program spawns the connections, since a library names no runtime; `max_tasks` bounds them. |
 | `src/async_rt/src/async_rt/runtime/tcp_stream.mojo` and `src/db_postgres/wire/pg_tls.mojo` (`poll_completions(-1)`), and `IoOp.wait` in `src/async_rt/src/async_rt/ops/io_op.mojo` (`run_once`) | A wait drives the thread's own reactor and blocks the thread until the descriptor is ready. | A blocked worker cannot run other tasks. Such calls run on the blocking pool until they are step machines. |
 | The `BlockingRuntime` per call or per client (for example `src/aws_core/aws_send.mojo`, `src/gcp_core/token_http.mojo`) | The call parks its own thread, and the library picks its own runtime. | Until its step in the order of work (step 15), the call runs on the blocking pool, whose threads are not marked, so `NestedRuntimeError` does not fire there. Then it takes the reactor handle from its caller. On the engine (`PerCoreAsyncRuntime`) there is no blocking pool: an S3 read builds the `aws_core` transport, and with it the `BlockingRuntime`, on the worker itself (`src/objectstore_s3/s3_fs.mojo`, `_ensure_stores`). So the engine's workers are not marked until the step for `aws_core`. |
 | `src/async_rt/src/async_rt/runtime/worker.mojo`, `Worker._ready_cache`; `src/async_rt/src/async_rt/runtime/morsel_step_driver.mojo`; `src/async_rt/src/async_rt/runtime/parked_morsel_slab.mojo` | A completion is routed only to the worker that owns the reactor. | Not used. The registration table replaces them. |
@@ -924,6 +930,10 @@ Each step is one pull request in this repository. Each lists its first tests fro
     and `src/async_rt/tests/test_work_stealing_task_notify_and_mutex.mojo`.
 12. **`http_client`: `SharedPool` and the model branch.** Then an HTTP server shape with one task
     per connection on the shared reactor.
+    Tests: `src/async_rt/tests/test_work_stealing_accept.mojo` (for `Registration.try_accept`,
+    which the acceptor uses), `src/http_client/tests/test_http_client_model_branch.mojo`,
+    `src/http_client/tests/test_shared_pool.mojo`, and
+    `src/http_server/tests/test_task_server.mojo`.
 
 13. **`//:runtime_choice_lint`, its known-uses file, and the run-time `NestedRuntimeError`
     check.** The file lists every package of the two lists in [A library never picks or starts a
@@ -999,6 +1009,7 @@ traffic runs on the shared reactor. After step 15 no library picks a runtime.
 - Whether the blocking pool needs a second lane, so long remote calls do not hold up short file work.
 - Whether a task in the LIFO slot of a worker that the OS holds off its CPU waits too long in practice (tokio does not steal the slot); the outside measurement shows it.
 - How the service publishes the metrics snapshot: series metrics, a log line, or both.
-- Whether the server shape on the shared reactor replaces `HttpServer` or sits beside it.
+- Whether the server shape on the shared reactor replaces `HttpServer`; since step 12 it sits
+  beside it.
 - Whether `service_worker_count` should follow a quota change while the service runs (it reads the quota on each call, and the runtime calls it once, at start).
 - Whether cgroup v1 quotas need support.

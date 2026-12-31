@@ -77,7 +77,7 @@ Every AWS-LC call site in `crypto` is in `internal/asm/`. Outside that directory
 
 ### How is a certificate chain validated?
 
-`cert/` is a Mojo X.509 stack. `asn1.mojo` parses DER, `x509.mojo` parses a certificate into `X509Certificate`, and `name_matcher.mojo`'s `match_hostname` checks a host name against a certificate per RFC 6125. `root_store.mojo`'s `mozilla_root_store` parses ten root certificates whose DER bytes live in the generated `root_store_data.mojo`.
+`cert/` is a Mojo X.509 stack. `asn1.mojo` parses DER, `x509.mojo` parses a certificate into `X509Certificate`, and `name_matcher.mojo`'s `match_hostname` checks a host name or an IPv4 or IPv6 address against a certificate per RFC 6125. `root_store.mojo`'s `mozilla_root_store` parses ten root certificates whose DER bytes live in the generated `root_store_data.mojo`.
 
 `chain_verify` in `chain.mojo` takes the chain leaf first, the trust anchors, and the current time from the caller. It runs three phases:
 

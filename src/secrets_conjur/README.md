@@ -11,7 +11,7 @@ Authorization: Token token="<base64 access token>"
 
 over a fresh connector, and the 200 body, which is the raw secret with no JSON
 envelope and no base64, goes into a zeroizing, redacted `SecretValue` (see
-[secret_store](https://github.com/komira-ai/komira/blob/main/src/secret_store/__init__.mojo)).
+[secret_store](https://github.com/komira-ai/komira/blob/main/src/secret_store/src/secret_store/__init__.mojo)).
 The package starts no runtime: `resolve` and `access_token` are generic over
 `[RT: Runtime]` and drive the `Reactor[RT.Sink]` their caller passes in, so they
 can be called from a task of any runtime. A synchronous program passes the

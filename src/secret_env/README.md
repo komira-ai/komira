@@ -2,7 +2,7 @@
 
 ## Responsibility
 
-A `SecretStore` (see [secret_store](https://github.com/komira-ai/komira/blob/main/src/secret_store/__init__.mojo))
+A `SecretStore` (see [secret_store](https://github.com/komira-ai/komira/blob/main/src/secret_store/src/secret_store/__init__.mojo))
 whose handle is the NAME of an environment variable. `resolve("PYPI_TOKEN")`
 returns the value of `PYPI_TOKEN` as a zeroizing, redacted `SecretValue`.
 It is the store a binary composes for local runs and for CI jobs that receive

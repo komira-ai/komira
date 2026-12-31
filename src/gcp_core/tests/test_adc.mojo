@@ -28,7 +28,8 @@
 # `application_default_token_source_from` is run with connector factories
 # that refuse, to show it makes only the connectors the search needs. The
 # production entry `application_default_token_source` is compiled here, not
-# run: it reads this process's environment.
+# run: it reads this process's environment. Every case that sends or fetches
+# passes a `BlockingRuntime` reactor in, one runtime per test function.
 # =============================================================================
 
 from std.memory import ArcPointer
@@ -62,6 +63,10 @@ from gcp_core import (
     gcloud_adc_path,
     resolve_adc,
 )
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from encoding import base64_url_decode_nopad
 from http_client.client import HttpClientConfig
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
@@ -87,6 +92,7 @@ comptime _USER = (
 # Doubles and helpers
 # =============================================================================
 
+comptime _RT = BlockingRuntime[NoopSink]
 comptime _PROBE_RAISES = 0
 comptime _PROBE_GOOGLE = 1
 comptime _PROBE_OTHER = 2
@@ -103,7 +109,9 @@ struct ScriptedProbe(GcpHttpTransport, Movable, Deinitable):
         self.mode = mode
         self.sent = List[TokenHttpRequest]()
 
-    def send(mut self, req: TokenHttpRequest) raises -> TokenHttpResponse:
+    def send[
+        R: Runtime
+    ](mut self, req: TokenHttpRequest, mut reactor: Reactor[R.Sink]) raises -> TokenHttpResponse:
         self.sent.append(req.copy())
         if self.mode == _PROBE_RAISES:
             raise Error("HttpError[CONNECT_FAILED]: no route")
@@ -163,19 +171,21 @@ struct Seen(Movable):
 
 def _resolve(
     mut seen: Seen,
+    mut reactor: Reactor[_RT.Sink],
     mut env: MapEnv,
     mut files: MapFiles,
     mut probe: ScriptedProbe,
     options: AdcOptions,
     windows: Bool = False,
 ) raises -> AdcCredentials:
-    var out = resolve_adc(env, files, probe, options, windows)
+    var out = resolve_adc[_RT](env, files, probe, options, reactor, windows)
     seen.check(env)
     return out^
 
 
 def _refusal(
     mut seen: Seen,
+    mut reactor: Reactor[_RT.Sink],
     mut env: MapEnv,
     mut files: MapFiles,
     mut probe: ScriptedProbe,
@@ -184,7 +194,7 @@ def _refusal(
 ) raises -> String:
     var msg = String("<no error>")
     try:
-        _ = resolve_adc(env, files, probe, options, windows)
+        _ = resolve_adc[_RT](env, files, probe, options, reactor, windows)
     except e:
         msg = String(e)
     seen.check(env)
@@ -197,6 +207,7 @@ def _refusal(
 
 
 def test_env_file_service_account(mut seen: Seen) raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var env = MapEnv()
     env.set(String(_GAC), String(_KEY_PATH))
     var files = MapFiles()
@@ -205,7 +216,7 @@ def test_env_file_service_account(mut seen: Seen) raises:
     env.set(String("HOME"), String(_HOME))
     files.put(String(_WELL_KNOWN), String(_USER))
     var probe = ScriptedProbe(_PROBE_GOOGLE)
-    var c = _resolve(seen, env, files, probe, AdcOptions(_scopes()))
+    var c = _resolve(seen, rt.reactor(), env, files, probe, AdcOptions(_scopes()))
     assert_equal(c.source, ADC_SOURCE_ENV_FILE)
     assert_equal(c.kind, ADC_KIND_SERVICE_ACCOUNT)
     assert_equal(c.origin, _KEY_PATH)
@@ -216,6 +227,7 @@ def test_env_file_service_account(mut seen: Seen) raises:
 
 
 def test_env_file_kinds(mut seen: Seen) raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     # No scopes, an audience: a self-signed JWT.
     var env = MapEnv()
     env.set(String(_GAC), String(_KEY_PATH))
@@ -223,7 +235,7 @@ def test_env_file_kinds(mut seen: Seen) raises:
     files.put(String(_KEY_PATH), _key_text())
     var probe = ScriptedProbe(_PROBE_RAISES)
     var c = _resolve(
-        seen, env, files, probe,
+        seen, rt.reactor(), env, files, probe,
         AdcOptions(List[String](), String("https://logging.googleapis.com/")),
     )
     assert_equal(c.kind, ADC_KIND_SELF_SIGNED_JWT)
@@ -231,7 +243,7 @@ def test_env_file_kinds(mut seen: Seen) raises:
     var env2 = MapEnv()
     env2.set(String(_GAC), String(_KEY_PATH))
     var c2 = _resolve(
-        seen, env2, files, probe, AdcOptions(_scopes(), String(""), True)
+        seen, rt.reactor(), env2, files, probe, AdcOptions(_scopes(), String(""), True)
     )
     assert_equal(c2.kind, ADC_KIND_SELF_SIGNED_JWT)
     # An authorized_user file.
@@ -239,7 +251,7 @@ def test_env_file_kinds(mut seen: Seen) raises:
     env3.set(String(_GAC), String(_KEY_PATH))
     var files3 = MapFiles()
     files3.put(String(_KEY_PATH), String(_USER))
-    var c3 = _resolve(seen, env3, files3, probe, AdcOptions())
+    var c3 = _resolve(seen, rt.reactor(), env3, files3, probe, AdcOptions())
     assert_equal(c3.kind, ADC_KIND_AUTHORIZED_USER)
     assert_equal(c3.source, ADC_SOURCE_ENV_FILE)
     assert_true(Bool(c3.user))
@@ -248,18 +260,24 @@ def test_env_file_kinds(mut seen: Seen) raises:
     assert_equal(len(probe.sent), 0)
 
 
-def _env_file_refusal(mut seen: Seen, contents: String, options: AdcOptions) raises -> String:
+def _env_file_refusal(
+    mut seen: Seen,
+    mut reactor: Reactor[_RT.Sink],
+    contents: String,
+    options: AdcOptions,
+) raises -> String:
     var env = MapEnv()
     env.set(String(_GAC), String(_KEY_PATH))
     var files = MapFiles()
     files.put(String(_KEY_PATH), contents)
     var probe = ScriptedProbe(_PROBE_GOOGLE)
-    var msg = _refusal(seen, env, files, probe, options)
+    var msg = _refusal(seen, reactor, env, files, probe, options)
     assert_equal(len(probe.sent), 0)
     return msg
 
 
 def test_env_file_refusals(mut seen: Seen) raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     # A missing file is an error, not a reason to look further.
     var env = MapEnv()
     env.set(String(_GAC), String("/nowhere.json"))
@@ -268,7 +286,7 @@ def test_env_file_refusals(mut seen: Seen) raises:
     files.put(String(_WELL_KNOWN), String(_USER))
     var probe = ScriptedProbe(_PROBE_GOOGLE)
     assert_equal(
-        _refusal(seen, env, files, probe, AdcOptions()),
+        _refusal(seen, rt.reactor(), env, files, probe, AdcOptions()),
         "ADC: GOOGLE_APPLICATION_CREDENTIALS names the file /nowhere.json,"
         " which does not exist",
     )
@@ -281,7 +299,7 @@ def test_env_file_refusals(mut seen: Seen) raises:
     var dfiles = MapFiles()
     dfiles.put_other(String("/secrets"))
     assert_equal(
-        _refusal(seen, denv, dfiles, probe, AdcOptions()),
+        _refusal(seen, rt.reactor(), denv, dfiles, probe, AdcOptions()),
         "ADC: GOOGLE_APPLICATION_CREDENTIALS names /secrets, which is not a"
         " regular file",
     )
@@ -290,6 +308,7 @@ def test_env_file_refusals(mut seen: Seen) raises:
     assert_equal(
         _env_file_refusal(
             seen,
+            rt.reactor(),
             _key_text().replace(
                 "https://oauth2.googleapis.com/token", "http://127.0.0.1:9/t"
             ),
@@ -301,6 +320,7 @@ def test_env_file_refusals(mut seen: Seen) raises:
     assert_equal(
         _env_file_refusal(
             seen,
+            rt.reactor(),
             String(
                 '{"type":"authorized_user","client_id":"cid",'
                 '"client_secret":"s","refresh_token":"r",'
@@ -315,6 +335,7 @@ def test_env_file_refusals(mut seen: Seen) raises:
     assert_equal(
         _env_file_refusal(
             seen,
+            rt.reactor(),
             String('{"type":"external_account","audience":"//iam.googleapis.com/x"}'),
             AdcOptions(_scopes()),
         ),
@@ -325,6 +346,7 @@ def test_env_file_refusals(mut seen: Seen) raises:
     assert_equal(
         _env_file_refusal(
             seen,
+            rt.reactor(),
             String('{"type":"impersonated_service_account"}'),
             AdcOptions(_scopes()),
         ),
@@ -334,6 +356,7 @@ def test_env_file_refusals(mut seen: Seen) raises:
     assert_equal(
         _env_file_refusal(
             seen,
+            rt.reactor(),
             String('{"type":"external_account_authorized_user"}'),
             AdcOptions(_scopes()),
         ),
@@ -343,7 +366,7 @@ def test_env_file_refusals(mut seen: Seen) raises:
     )
     # An unknown type is not repeated.
     var unknown = _env_file_refusal(
-        seen, String('{"type":"SOMETHING-ELSE"}'), AdcOptions(_scopes())
+        seen, rt.reactor(), String('{"type":"SOMETHING-ELSE"}'), AdcOptions(_scopes())
     )
     assert_equal(
         unknown,
@@ -351,29 +374,30 @@ def test_env_file_refusals(mut seen: Seen) raises:
         " expected service_account or authorized_user",
     )
     assert_equal(
-        _env_file_refusal(seen, String("not json"), AdcOptions(_scopes())),
+        _env_file_refusal(seen, rt.reactor(), String("not json"), AdcOptions(_scopes())),
         "the credentials file /secrets/sa.json is not JSON",
     )
     assert_equal(
-        _env_file_refusal(seen, _key_text(), AdcOptions()),
+        _env_file_refusal(seen, rt.reactor(), _key_text(), AdcOptions()),
         "ADC: the service-account key /secrets/sa.json needs scopes (for the"
         " JWT bearer grant) or a self-signed JWT audience",
     )
     assert_equal(
-        _env_file_refusal(seen, _key_text(), AdcOptions(List[String](), String(""), True)),
+        _env_file_refusal(seen, rt.reactor(), _key_text(), AdcOptions(List[String](), String(""), True)),
         "ADC: the service-account key /secrets/sa.json is set to always"
         " self-sign, and that needs scopes or an audience",
     )
 
 
 def test_empty_env_value_is_unset(mut seen: Seen) raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var env = MapEnv()
     env.set(String(_GAC), String(""))
     env.set(String("HOME"), String(_HOME))
     var files = MapFiles()
     files.put(String(_WELL_KNOWN), String(_USER))
     var probe = ScriptedProbe(_PROBE_RAISES)
-    var c = _resolve(seen, env, files, probe, AdcOptions())
+    var c = _resolve(seen, rt.reactor(), env, files, probe, AdcOptions())
     assert_equal(c.source, ADC_SOURCE_GCLOUD_FILE)
 
 
@@ -383,12 +407,13 @@ def test_empty_env_value_is_unset(mut seen: Seen) raises:
 
 
 def test_well_known_file(mut seen: Seen) raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var env = MapEnv()
     env.set(String("HOME"), String(_HOME))
     var files = MapFiles()
     files.put(String(_WELL_KNOWN), String(_USER))
     var probe = ScriptedProbe(_PROBE_GOOGLE)
-    var c = _resolve(seen, env, files, probe, AdcOptions())
+    var c = _resolve(seen, rt.reactor(), env, files, probe, AdcOptions())
     assert_equal(c.source, ADC_SOURCE_GCLOUD_FILE)
     assert_equal(c.kind, ADC_KIND_AUTHORIZED_USER)
     assert_equal(c.origin, _WELL_KNOWN)
@@ -400,6 +425,7 @@ def test_well_known_file(mut seen: Seen) raises:
 
 
 def test_well_known_paths(mut seen: Seen) raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var env = MapEnv()
     env.set(String("HOME"), String(_HOME))
     env.set(String("CLOUDSDK_CONFIG"), String("/cfg"))
@@ -407,7 +433,7 @@ def test_well_known_paths(mut seen: Seen) raises:
     var files = MapFiles()
     files.put(String("/cfg/application_default_credentials.json"), _key_text())
     var probe = ScriptedProbe(_PROBE_RAISES)
-    var c = _resolve(seen, env, files, probe, AdcOptions(_scopes()))
+    var c = _resolve(seen, rt.reactor(), env, files, probe, AdcOptions(_scopes()))
     assert_equal(c.source, ADC_SOURCE_GCLOUD_FILE)
     assert_equal(c.kind, ADC_KIND_SERVICE_ACCOUNT)
     assert_false(env.was_read(String("HOME")))
@@ -434,13 +460,13 @@ def test_well_known_paths(mut seen: Seen) raises:
     wenv.set(String("APPDATA"), String("C:\\A"))
     var wfiles = MapFiles()
     wfiles.put(String("C:\\A\\gcloud\\application_default_credentials.json"), String(_USER))
-    var c2 = _resolve(seen, wenv, wfiles, probe, AdcOptions(), True)
+    var c2 = _resolve(seen, rt.reactor(), wenv, wfiles, probe, AdcOptions(), True)
     assert_equal(c2.source, ADC_SOURCE_GCLOUD_FILE)
     var wenv2 = MapEnv()
     var wfiles2 = MapFiles()
     wfiles2.put(String(_DMI), String("Google Compute Engine\n"))
     assert_equal(
-        _refusal(seen, wenv2, wfiles2, probe, AdcOptions(), True),
+        _refusal(seen, rt.reactor(), wenv2, wfiles2, probe, AdcOptions(), True),
         String(ADC_NOT_FOUND),
     )
     assert_false(_contains(wfiles2.probes, String(_DMI)))
@@ -452,11 +478,12 @@ def test_well_known_paths(mut seen: Seen) raises:
 
 
 def test_metadata_host_env(mut seen: Seen) raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var env = MapEnv()
     env.set(String("GCE_METADATA_HOST"), String("127.0.0.1:8080"))
     var files = MapFiles()
     var probe = ScriptedProbe(_PROBE_RAISES)
-    var c = _resolve(seen, env, files, probe, AdcOptions())
+    var c = _resolve(seen, rt.reactor(), env, files, probe, AdcOptions())
     assert_equal(c.source, ADC_SOURCE_METADATA)
     assert_equal(c.kind, ADC_KIND_METADATA_SERVER)
     assert_equal(
@@ -468,10 +495,11 @@ def test_metadata_host_env(mut seen: Seen) raises:
 
 
 def test_metadata_probe(mut seen: Seen) raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var env = MapEnv()
     var files = MapFiles()
     var probe = ScriptedProbe(_PROBE_GOOGLE)
-    var c = _resolve(seen, env, files, probe, AdcOptions())
+    var c = _resolve(seen, rt.reactor(), env, files, probe, AdcOptions())
     assert_equal(c.source, ADC_SOURCE_METADATA)
     assert_equal(
         c.origin,
@@ -486,23 +514,25 @@ def test_metadata_probe(mut seen: Seen) raises:
 
 
 def test_metadata_dmi_fallback(mut seen: Seen) raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var env = MapEnv()
     var files = MapFiles()
     files.put(String(_DMI), String("Google Compute Engine\n"))
     var probe = ScriptedProbe(_PROBE_RAISES)
-    var c = _resolve(seen, env, files, probe, AdcOptions())
+    var c = _resolve(seen, rt.reactor(), env, files, probe, AdcOptions())
     assert_equal(c.source, ADC_SOURCE_METADATA)
     # The DMI file answers before the network: no probe is sent.
     assert_equal(len(probe.sent), 0)
 
 
 def test_nothing_found(mut seen: Seen) raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var env = MapEnv()
     env.set(String("HOME"), String(_HOME))
     var files = MapFiles()
     files.put(String(_DMI), String("Standard PC\n"))
     var probe = ScriptedProbe(_PROBE_OTHER)
-    assert_equal(_refusal(seen, env, files, probe, AdcOptions()), String(ADC_NOT_FOUND))
+    assert_equal(_refusal(seen, rt.reactor(), env, files, probe, AdcOptions()), String(ADC_NOT_FOUND))
     assert_equal(
         String(ADC_NOT_FOUND),
         "Your default credentials were not found. To set up Application"
@@ -514,7 +544,7 @@ def test_nothing_found(mut seen: Seen) raises:
     var bare_env = MapEnv()
     var bare = MapFiles()
     var down = ScriptedProbe(_PROBE_RAISES)
-    assert_equal(_refusal(seen, bare_env, bare, down, AdcOptions()), String(ADC_NOT_FOUND))
+    assert_equal(_refusal(seen, rt.reactor(), bare_env, bare, down, AdcOptions()), String(ADC_NOT_FOUND))
 
 
 def test_every_google_variable_and_no_other(seen: Seen) raises:
@@ -561,13 +591,14 @@ def _unused() raises -> Transport:
 
 
 def test_end_to_end_metadata(mut seen: Seen) raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var env = MapEnv()
     env.set(String("GCE_METADATA_HOST"), String("127.0.0.1:8080"))
     var files = MapFiles()
     var capture = ArcPointer(List[UInt8]())
     var plain = ScriptedConnector()
     plain.arm(ScriptedStream.from_read_script_with_capture(_answer(_OK_BODY), capture))
-    var src = application_default_token_source_with(
+    var src = application_default_token_source_with[_RT](
         env,
         files,
         _unused(),
@@ -576,9 +607,10 @@ def test_end_to_end_metadata(mut seen: Seen) raises:
         FixedWallClock(_T0),
         ManualClock(0),
         AdcOptions(),
+        rt.reactor(),
     )
     seen.check(env)
-    assert_equal(src.access_token(), "ya29.ADC")
+    assert_equal(src.access_token[_RT](rt.reactor()), "ya29.ADC")
     var wire = String(unsafe_from_utf8=Span(capture[]))
     assert_true(
         wire.startswith(
@@ -591,6 +623,7 @@ def test_end_to_end_metadata(mut seen: Seen) raises:
 
 
 def test_end_to_end_key_file(mut seen: Seen) raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var env = MapEnv()
     env.set(String(_GAC), String(_KEY_PATH))
     var files = MapFiles()
@@ -604,7 +637,7 @@ def test_end_to_end_key_file(mut seen: Seen) raises:
     var tls = ScriptedConnector.with_stream_tls(
         ScriptedStream.from_read_script_with_capture(_answer(_OK_BODY), capture)
     )
-    var src = application_default_token_source_with(
+    var src = application_default_token_source_with[_RT](
         env,
         files,
         _unused(),
@@ -613,9 +646,10 @@ def test_end_to_end_key_file(mut seen: Seen) raises:
         FixedWallClock(_T0),
         ManualClock(0),
         AdcOptions(_scopes()),
+        rt.reactor(),
     )
     seen.check(env)
-    assert_equal(src.access_token(), "ya29.ADC")
+    assert_equal(src.access_token[_RT](rt.reactor()), "ya29.ADC")
     var wire = String(unsafe_from_utf8=Span(capture[]))
     assert_true(wire.startswith("POST /token HTTP/1.1\r\n"), wire)
     assert_true(
@@ -626,6 +660,7 @@ def test_end_to_end_key_file(mut seen: Seen) raises:
 
 
 def test_end_to_end_authorized_user_sends_no_scope(mut seen: Seen) raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     # The caller asks for scopes; the refresh of a user's grant must not
     # carry them (google-auth's ADC never scopes authorized_user
     # credentials, and Go's refresh sends no `scope`).
@@ -646,7 +681,7 @@ def test_end_to_end_authorized_user_sends_no_scope(mut seen: Seen) raises:
     )
     var scopes = _scopes()
     scopes.append(String("https://www.googleapis.com/auth/datastore"))
-    var src = application_default_token_source_with(
+    var src = application_default_token_source_with[_RT](
         env,
         files,
         _unused(),
@@ -655,9 +690,10 @@ def test_end_to_end_authorized_user_sends_no_scope(mut seen: Seen) raises:
         FixedWallClock(_T0),
         ManualClock(0),
         AdcOptions(scopes^),
+        rt.reactor(),
     )
     seen.check(env)
-    assert_equal(src.access_token(), "ya29.ADC")
+    assert_equal(src.access_token[_RT](rt.reactor()), "ya29.ADC")
     var wire = String(unsafe_from_utf8=Span(capture[]))
     assert_true(wire.startswith("POST /token HTTP/1.1\r\n"), wire)
     assert_true(
@@ -673,11 +709,12 @@ def test_end_to_end_authorized_user_sends_no_scope(mut seen: Seen) raises:
 
 
 def test_end_to_end_always_self_signed(mut seen: Seen) raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var env = MapEnv()
     env.set(String(_GAC), String(_KEY_PATH))
     var files = MapFiles()
     files.put(String(_KEY_PATH), _key_text())
-    var src = application_default_token_source_with(
+    var src = application_default_token_source_with[_RT](
         env,
         files,
         _unused(),
@@ -686,9 +723,10 @@ def test_end_to_end_always_self_signed(mut seen: Seen) raises:
         FixedWallClock(_T0),
         ManualClock(0),
         AdcOptions(_scopes(), String("https://logging.googleapis.com/"), True),
+        rt.reactor(),
     )
     seen.check(env)
-    var jwt = src.access_token()
+    var jwt = src.access_token[_RT](rt.reactor())
     var parts = jwt.split(".")
     assert_equal(len(parts), 3)
     var claims = String(unsafe_from_utf8=Span(base64_url_decode_nopad(String(parts[1]))))
@@ -715,12 +753,13 @@ def _mk_refused() raises -> ScriptedConnector:
 
 
 def test_from_makes_only_the_needed_connector(mut seen: Seen) raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     # The metadata server through GCE_METADATA_HOST: no TLS connector is
     # made (a missing trust store must not fail ADC on Cloud Run).
     var env = MapEnv()
     env.set(String("GCE_METADATA_HOST"), String("127.0.0.1:8080"))
     var files = MapFiles()
-    var src = application_default_token_source_from(
+    var src = application_default_token_source_from[_RT](
         env,
         files,
         HttpClientConfig.defaults(),
@@ -729,9 +768,10 @@ def test_from_makes_only_the_needed_connector(mut seen: Seen) raises:
         FixedWallClock(_T0),
         ManualClock(0),
         AdcOptions(),
+        rt.reactor(),
     )
     seen.check(env)
-    assert_equal(src.access_token(), "ya29.ADC")
+    assert_equal(src.access_token[_RT](rt.reactor()), "ya29.ADC")
 
     # A key file: no plain connector is made, for the probe or otherwise.
     var kenv = MapEnv()
@@ -743,7 +783,7 @@ def test_from_makes_only_the_needed_connector(mut seen: Seen) raises:
             "https://oauth2.googleapis.com/token", "https://127.0.0.1:8443/token"
         ),
     )
-    var ksrc = application_default_token_source_from(
+    var ksrc = application_default_token_source_from[_RT](
         kenv,
         kfiles,
         HttpClientConfig.defaults(),
@@ -752,16 +792,17 @@ def test_from_makes_only_the_needed_connector(mut seen: Seen) raises:
         FixedWallClock(_T0),
         ManualClock(0),
         AdcOptions(_scopes()),
+        rt.reactor(),
     )
     seen.check(kenv)
-    assert_equal(ksrc.access_token(), "ya29.ADC")
+    assert_equal(ksrc.access_token[_RT](rt.reactor()), "ya29.ADC")
 
     # A self-signed JWT needs neither.
     var jenv = MapEnv()
     jenv.set(String(_GAC), String(_KEY_PATH))
     var jfiles = MapFiles()
     jfiles.put(String(_KEY_PATH), _key_text())
-    var jsrc = application_default_token_source_from(
+    var jsrc = application_default_token_source_from[_RT](
         jenv,
         jfiles,
         HttpClientConfig.defaults(),
@@ -770,9 +811,10 @@ def test_from_makes_only_the_needed_connector(mut seen: Seen) raises:
         FixedWallClock(_T0),
         ManualClock(0),
         AdcOptions(List[String](), String("https://logging.googleapis.com/")),
+        rt.reactor(),
     )
     seen.check(jenv)
-    assert_equal(len(jsrc.access_token().split(".")), 3)
+    assert_equal(len(jsrc.access_token[_RT](rt.reactor()).split(".")), 3)
 
     # Nothing found, and the probe's connector cannot be made: that is no
     # answer, so Google's text.
@@ -780,7 +822,7 @@ def test_from_makes_only_the_needed_connector(mut seen: Seen) raises:
     var nfiles = MapFiles()
     var msg = String("<no error>")
     try:
-        _ = application_default_token_source_from(
+        _ = application_default_token_source_from[_RT](
             nenv,
             nfiles,
             HttpClientConfig.defaults(),
@@ -789,6 +831,7 @@ def test_from_makes_only_the_needed_connector(mut seen: Seen) raises:
             FixedWallClock(_T0),
             ManualClock(0),
             AdcOptions(),
+            rt.reactor(),
         )
     except e:
         msg = String(e)
@@ -813,13 +856,14 @@ def _mk() raises -> ScriptedConnector:
 
 
 def test_production_entry_compiles() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     # Never true: the production entry reads this process's environment and
     # may probe the network. Calling it here makes the compiler build it.
     if len(argv()) > 1_000_000:
-        var src = application_default_token_source[ScriptedConnector, ScriptedConnector](
-            HttpClientConfig.defaults(), _mk, _mk, AdcOptions(_scopes())
+        var src = application_default_token_source[_RT](
+            HttpClientConfig.defaults(), _mk, _mk, AdcOptions(_scopes()), rt.reactor()
         )
-        _ = src.access_token()
+        _ = src.access_token[_RT](rt.reactor())
 
 
 def main() raises:
