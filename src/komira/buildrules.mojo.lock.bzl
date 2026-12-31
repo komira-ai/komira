@@ -19,7 +19,7 @@ MANIFEST_SHA256 = {
     "../komira_error/mopm.toml": "fca1db50e3c6b9591abf28827410df723dff7e8d1b4a4671d5df91b8b48891db",
     "../libc/mopm.toml": "881ef47772fb349f2d3d4f037bd892385edd1c8125fd81a81338569ab49f62a9",
     "../lz4/mopm.toml": "8a8386c11e8111d8808f7b15b06389c33682f875f1580b47d08270b40eeac822",
-    "../plan_proto/mopm.toml": "3e956ebf592e39fd973024e3cbbb707ed45a141a61e716b7367e29b175f642e5",
+    "../plan_proto/mopm.toml": "618fac0969c2f88bd50bdce5b8107b842e2f0fd0c73169b0b087bd5351e6fd83",
     "../proto_codec/mopm.toml": "b23f5c81b6ac96e9ec9bd1169964c5dbf4315c22a358b2b6e5e0e6139fe1a5aa",
     "../protobuf/mopm.toml": "c559a670e9d669231750af7a5ef62d6ae5ab7817fc99cfffbf04310bbb5c8474",
     "../simd_ops/mopm.toml": "6d59dc0d339b1c89dd56d1b8530399dfe3147e31f759ff5d9041ee0d909e6a08",
@@ -56,7 +56,7 @@ GRAPH_JSON = r'''{
       "import": "plan_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/plan_proto/generated/plan_proto",
       "deps": [],
       "natives": []
@@ -1190,7 +1190,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "import": "plan_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/plan_proto/generated/plan_proto",
       "deps": [],
       "natives": []
@@ -2321,7 +2321,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "import": "plan_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/plan_proto/generated/plan_proto",
       "deps": [],
       "natives": []
