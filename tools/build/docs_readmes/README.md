@@ -8,7 +8,7 @@ example passed.
 
 - **The target.** `//src/<package>:docs_readmes`, which mojo_library and mojo_adopted_library declare for a package of `src/`
   with an inline README (defs.bzl, `docs_readmes_for`). Its output, `agree.txt`, exists only when the two tools agree. It
-  names the README, its count of blocks, the count both ran, and each line the allow list waived.
+  names the README, its count of blocks, the count both ran, and each line its waivers waived.
 - **The manifest.** docblocks reads the pages and their settings from [docs.toml](../../../docs.toml) at the repository
   root. That file lists every package README, a section per area of [docs/architecture.md](../../../docs/architecture.md).
   `sh` and `sql` blocks are skipped with a reason (`[code] skip`) because the README examples tool does not run them either.
@@ -16,7 +16,8 @@ example passed.
   its library depends on) or to docs.toml, and for nothing else. A change to one package's README never reruns another
   package's comparison. `tools/build/ci/docs_readmes_cases.bzl` holds this, in `cases.bxl:run`
   (`unrelated_change_does_not_rerun_docs_readmes`). A change under `tools/build/` widens to every check, as any change to
-  the build does.
+  the build does, but for its Markdown and the data lists of `MAPPED` in `tools/build/ci/rules.bzl`. A change to a
+  package's waivers (`docs_readmes_allow.tsv`, below) selects that package's comparison alone.
 
 ## What is compared
 
@@ -78,12 +79,17 @@ in the fresh directory docblocks gives it, inside docblocks' sandbox: no network
 With `@share`, the gate's build of the block starts in the data's directory instead, as the gate starts an example in its
 `share/`, so it opens the data by the paths the gate's run does; its `TMPDIR` is still the block's directory.
 
-## The allow list
+## The waivers
 
-[allow.bzl](allow.bzl) waives the disagreements of a README line, each with its reason. A waived line is written to
-`agree.txt` as `<README>:<line>: allowed: <reason>`. An entry on a line where the two tools agree is itself a disagreement,
-so the list holds only what still differs. Each README is one entry and each line is one line of the file, in sorted
-order.
+A package's `docs_readmes_allow.tsv`, beside its README, waives the disagreements of README lines, each with its reason:
+one `<line>\t<reason>` per line, the README line in decimal, the reason everything after the first tab, the lines in
+README line order and each README line once. `docs_readmes_for` finds the file in the package and passes it as
+`--allow-file`; a package with no waiver has no file, and `page` refuses an empty one, a blank line, a line that is not
+`LINE<TAB>REASON`, a line that is not a number from 1, a waiver with no reason, a carriage return, and a line not after
+the one before it, naming the file and its line. A waived line is written to `agree.txt` as `<README>:<line>: allowed:
+<reason>`. A waiver of a line where the two tools agree is itself a disagreement, so the file holds only what still
+differs. The file is a source of the package's `:docs_readmes` alone, so the pull request check selects that comparison
+for a change to it, not every package's (tools/build/ci/mapped_cases.bxl).
 
 ## Where docblocks comes from
 
@@ -95,14 +101,14 @@ moves to that release's commit, and docblocks comes from the release's pins file
 ## Tests
 
 - **`:docs_readmes_unit`.** `zig test` of main.zig, the unit tests:
-  - agree_test.zig: the comparison, every kind of disagreement, the allow list, and the result of each class of row.
+  - agree_test.zig: the comparison, every kind of disagreement, the waivers, and the result of each class of row.
   - report_test.zig: reading docblocks' report.
   - shim_test.zig: the Mojo program's arguments file and its plan.
-  - cli_test.zig: the commands over a fake machine.
+  - cli_test.zig: the commands over a fake machine, and every form of waiver file `page` refuses.
 - **`:docblocks_agrees_with_readme_examples`.** driver_test.zig: `docs_readmes page` end to end. It runs the docblocks the
   build pins over the fixture READMEs in `fixtures/`, with a stand-in for the gate's build (fake_compile.zig):
   - a README both tools read the same way agrees;
   - the disagreement fixture (`fixtures/disagree.md`, an example the README examples tool passed and docblocks fails) is
     red, naming the README and line 9;
   - a fence with no language is red at its line;
-  - an allow entry waives its line, and an entry for a line where the two tools agree is red.
+  - a waiver of the `--allow-file` waives its line, and a waiver of a line where the two tools agree is red.

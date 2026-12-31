@@ -60,6 +60,9 @@
 //!    npm.yml (its build, test and macOS jobs) passes `farm-qos: batch`, and no step
 //!    of any other workflow passes `farm-qos` at all. The header is what the action
 //!    writes; the farm does not read it today (docs/ci.md, "Priority");
+//!  - the macOS loopback set: every workflow step that uses the action with
+//!    `darwin-properties` also passes the loopback set from its variable
+//!    (darwin_loopback_test.zig, imported below);
 //!  - the run token: what `run-token` writes, asks and prints has cases of its
 //!    own (run_token_test.zig, imported below). Every workflow step that uses the
 //!    action passes `run-token` only in pr.yml, and there exactly
@@ -671,6 +674,11 @@ test {
     _ = @import("probe_test.zig");
 }
 
+// The cases of the macOS loopback set that a workflow step passing the macOS worker set passes too.
+test {
+    _ = @import("darwin_loopback_test.zig");
+}
+
 // The cases of the run token, with a stand-in for curl.
 test {
     _ = @import("run_token_test.zig");
@@ -805,7 +813,7 @@ const RELEASE_QOS = "batch";
 const PR_WORKFLOW = "pr.yml";
 const RUN_TOKEN_VALUE = "${{ github.event_name == 'merge_group' }}";
 
-const Caller = struct {
+pub const Caller = struct {
     /// 1-based line of the step's `uses:`.
     line: usize,
     /// The value of `tls:` under the step's `with:`, or null when it has none.
@@ -814,9 +822,15 @@ const Caller = struct {
     qos: ?[]const u8 = null,
     /// The value of `run-token:` under the step's `with:`, or null when it has none.
     run_token: ?[]const u8 = null,
+    /// The value of `darwin-properties:` under the step's `with:`, or null when it has none.
+    darwin: ?[]const u8 = null,
+    /// The value of `darwin-loopback-properties:` under the step's `with:`, or null when it has none.
+    darwin_loopback: ?[]const u8 = null,
+    /// 1-based line of that `darwin-loopback-properties:`, or 0 when the step has none.
+    darwin_loopback_line: usize = 0,
 };
 
-const Callers = struct {
+pub const Callers = struct {
     callers: []const Caller,
     /// 1-based lines that name the action but are no step's `uses:` of it
     /// (comments excluded): a caller this reader cannot see.
@@ -860,7 +874,7 @@ fn unquoteAny(v: []const u8) []const u8 {
 /// block-style sequence item (`- `); its `uses:` is on the `- ` line or a key
 /// of the item; its `with:` is a key of the same item, a block mapping whose
 /// entries are one indent deeper.
-fn farmConnectCallers(ar: std.mem.Allocator, text: []const u8) !Callers {
+pub fn farmConnectCallers(ar: std.mem.Allocator, text: []const u8) !Callers {
     var lines = std.ArrayList([]const u8).empty;
     var it = std.mem.splitScalar(u8, text, '\n');
     while (it.next()) |l| try lines.append(ar, l);
@@ -911,6 +925,9 @@ fn farmConnectCallers(ar: std.mem.Allocator, text: []const u8) !Callers {
         var tls: ?[]const u8 = null;
         var qos: ?[]const u8 = null;
         var run_token: ?[]const u8 = null;
+        var darwin: ?[]const u8 = null;
+        var darwin_loopback: ?[]const u8 = null;
+        var darwin_loopback_line: usize = 0;
         var k = start;
         while (k < end) : (k += 1) {
             const kl = ls[k];
@@ -930,9 +947,14 @@ fn farmConnectCallers(ar: std.mem.Allocator, text: []const u8) !Callers {
                 if (std.mem.startsWith(u8, e, "tls: ")) tls = trimRight(e["tls: ".len..]);
                 if (std.mem.startsWith(u8, e, "farm-qos: ")) qos = trimRight(e["farm-qos: ".len..]);
                 if (std.mem.startsWith(u8, e, "run-token: ")) run_token = trimRight(e["run-token: ".len..]);
+                if (std.mem.startsWith(u8, e, "darwin-properties: ")) darwin = trimRight(e["darwin-properties: ".len..]);
+                if (std.mem.startsWith(u8, e, "darwin-loopback-properties: ")) {
+                    darwin_loopback = trimRight(e["darwin-loopback-properties: ".len..]);
+                    darwin_loopback_line = m + 1;
+                }
             }
         }
-        try callers.append(ar, .{ .line = i + 1, .tls = tls, .qos = qos, .run_token = run_token });
+        try callers.append(ar, .{ .line = i + 1, .tls = tls, .qos = qos, .run_token = run_token, .darwin = darwin, .darwin_loopback = darwin_loopback, .darwin_loopback_line = darwin_loopback_line });
     }
     return .{ .callers = callers.items, .unread = unread.items };
 }

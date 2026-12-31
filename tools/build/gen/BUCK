@@ -2,8 +2,9 @@ load("@komira//tools/build/mojo:toolchain.bzl", "zig_exe", "zig_test")
 load("@komira//tools/build/gen:built_checks.bzl", "built_from_generator")
 load("@komira//tools/build/gen:defs.bzl", "gen_transition")
 load("@komira//tools/build/gen:form_cases.bzl", "library_form_cases")
-load("@komira//tools/build/gen:generated_paths.bzl", "generated_paths")
+load("@komira//tools/build/gen:generated_paths.bzl", "form_fixtures", "generated_paths")
 load("@komira//tools/build/gen:mopm_generated.bzl", "mopm_generated_cases")
+load("@komira//tools/build/lint:doc_tree.bzl", "docs_checked")
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
 
 # Generated sources (README.md, defs.bzl): the checks of the libraries built from their
@@ -100,20 +101,25 @@ built_from_generator(
     zig = _ZIG,
 )
 
-# No file of the cell is under a directory named `generated`, but the directories of the
-# libraries transition.bzl lists: generated sources are build outputs, and a generated
-# directory committed again fails here, naming each file (no_committed_generated_test.zig).
-# The paths are read from the cell's root doc_tree, which only komira's own checkout declares.
+# No file of the cell, nor of the `tests` cell, is under a directory named `generated`,
+# but the directories of FORM_FIXTURES (transition.bzl), the fixtures that test the
+# committed form itself: generated sources are build outputs, and a generated directory
+# committed again fails here, naming each file (no_committed_generated_test.zig). The
+# paths are read from the root doc_trees of both cells, which only komira's own checkout
+# declares (a repository using komira as a cell has no `tests` cell to name).
 generated_paths(
     name = "generated_paths",
+    cells = {"tools/build/tests": "tests//:doc_tree"} if docs_checked() else {},
     tree = "//:doc_tree",
 )
+
+form_fixtures(name = "form_fixtures")
 
 zig_test(
     name = "no_committed_generated",
     exec_compatible_with = LINUX_X86_64,
     data = {
-        "committed.txt": ":transition",
+        "form_fixtures.txt": ":form_fixtures",
         "paths.txt": ":generated_paths",
     },
     src = "no_committed_generated_test.zig",
