@@ -69,6 +69,7 @@ THIRD_PARTY_C_LIBRARIES = [
     "//third_party/sha1collisiondetection:sha1dc",
     "//third_party/snappy:snappy",
     "//third_party/sqlite:sqlite3",
+    "//third_party/xz:lzma",
     "//third_party/zlib:zlib",
     "//third_party/zstd:zstd",
 ]
@@ -107,6 +108,7 @@ THIRD_PARTY_OWNERS = {
     "third_party/sha1collisiondetection": struct(owner = None, prefix = ""),
     "third_party/snappy": struct(owner = "//src/compression:compression", prefix = "komira_snappy_"),
     "third_party/sqlite": struct(owner = "//src/db_sqlite:db_sqlite", prefix = "komira_sqlite3_"),
+    "third_party/xz": struct(owner = "//src/compression:compression", prefix = "komira_lzma_"),
     "third_party/zlib": struct(owner = "//src/zlib:zlib", prefix = "komira_zlib_"),
     "third_party/zstd": struct(owner = "//src/compression:compression", prefix = "komira_zstd_"),
 }
@@ -188,6 +190,15 @@ THIRD_PARTY_PINS = {
         url = "https://www.sqlite.org/2026/sqlite-autoconf-3530400.tar.gz",
         sha256 = "0e9483900e92cd5de8fd48d16bf9200145a61f7fd5be542a5ac81d8a9516eb9c",
         size = 3283177,
+        built_in = [],
+    ),
+    "third_party/xz": struct(
+        name = "xz",
+        version = "5.8.5",
+        archive = "xz-5.8.5.tar.gz",
+        url = "https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.gz",
+        sha256 = "7393bd41ebac79c9817547f27b599a55db5574978f5902453f5a9e6665fec789",
+        size = 3086994,
         built_in = [],
     ),
     "third_party/zlib": struct(
