@@ -39,7 +39,7 @@ from async_rt.cancellation.token import CancellationToken
 from net.dns import parse_ip_literal, resolve_host_be
 from clock import now_ns as _mono_now_ns
 from async_rt.reactor.reactor import Reactor
-from async_rt.runtime.runtime_trait import Runtime
+from async_rt.runtime.runtime_trait import MODEL_WORK_STEALING, Runtime
 from http_client.body import BytesBody, EmptyBody, RequestBody
 from http_client.error import (
     HTTP_ERROR_CONNECT_FAILED,
@@ -106,6 +106,7 @@ from http_client.pool import (
     PoolSizingKnobs,
     VERIFY_PEER,
 )
+from http_client.shared_pool import SharedPool
 from http_client.state_machine import (
     ClientResponse,
     HTTP_NOTHING_WRITTEN_TOKEN,
@@ -457,6 +458,13 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
     # fallback if pool wiring is bypassed by a caller (preserves
     # existing test behavior).
     var _h1_pool: Optional[OwnedPointer[PerCorePool[Self.C.Stream]]]
+    # The h1 pool when the runtime's model is MODEL_WORK_STEALING, where a
+    # task's steps run on any worker and many tasks share one pool: the
+    # `SharedPool` given to `share_h1_pool`, or one of the client's own,
+    # made on its first h1 dial. The generic methods pick the field with
+    # `comptime if RT.RUNTIME_MODEL == MODEL_WORK_STEALING`
+    # (`_note_h1_dial`); `_h1_pool` is the pool of every other model.
+    var _h1_shared_pool: Optional[SharedPool[Self.C.Stream]]
     var _h2_pool: Optional[OwnedPointer[H2ClientPool[Self.C.Stream]]]
     #
     # Per-client read-head scratch buffer. The OutboundDriver's
@@ -586,6 +594,7 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
         self._config = config
         self._connector = connector^
         self._h1_pool = Optional[OwnedPointer[PerCorePool[Self.C.Stream]]]()
+        self._h1_shared_pool = Optional[SharedPool[Self.C.Stream]]()
         self._h2_pool = Optional[OwnedPointer[H2ClientPool[Self.C.Stream]]]()
         self._read_head_scratch = Optional[
             OwnedPointer[Array[UInt8, 4096]]
@@ -765,13 +774,34 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
     def h1_pool_is_init(self) -> Bool:
         return self._h1_pool.__bool__()
 
+    def share_h1_pool(mut self, var pool: SharedPool[Self.C.Stream]):
+        """Make `pool` this client's h1 pool when it runs on a runtime of the
+        model MODEL_WORK_STEALING, so the clients of many tasks count their
+        dials in one pool. A runtime of any other model keeps the client's
+        `PerCorePool`, and `pool` is not used."""
+        self._h1_shared_pool = Optional[SharedPool[Self.C.Stream]](pool^)
+
+    def h1_shared_pool_is_init(self) -> Bool:
+        """Whether the client holds a `SharedPool`: given to
+        `share_h1_pool`, or made on an h1 dial on a work-stealing runtime."""
+        return self._h1_shared_pool.__bool__()
+
     def h2_pool_is_init(self) -> Bool:
         return self._h2_pool.__bool__()
 
-    def _note_h1_dial(mut self):
+    def _note_h1_dial[RT: Runtime](mut self) raises:
         """Count one h1 dial performed OUTSIDE the pool's connection
         bookkeeping (the `call_pooled` keepalive path and the stale-conn redial
         arms), so `h1_pool_dials_total()` sees it.
+
+        The model branch: on a runtime of the model MODEL_WORK_STEALING the
+        dial is counted in the client's `SharedPool` (made here from the
+        config's pool sizing if it has none; raises when that sizing is not
+        one `SharedPool` takes), on every other model in its `PerCorePool`.
+        The shared pool counts the dial only (`note_dial`), and does not hold
+        it in use: this client never checks its connections in (it keeps
+        them in its own keep-alive cache), so a connection held in use would
+        keep a place of a pool other clients share for good.
 
         ⚠ THIS IS OBSERVABILITY, AND IT IS THE POINT OF THE WHOLE RETRY ARM.
         A transparent redial that nothing counts makes a pool that is churning
@@ -779,6 +809,15 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
         service can degrade for a long time inside exactly that
         blind spot. Go exposes it as `httptrace.GotConn{Reused, WasIdle}`,
         urllib3 as `Retry.history`; `dials_total` is this client's only seam."""
+        comptime if RT.RUNTIME_MODEL == MODEL_WORK_STEALING:
+            if not self._h1_shared_pool:
+                self._h1_shared_pool = Optional[SharedPool[Self.C.Stream]](
+                    SharedPool[Self.C.Stream](
+                        self._config.pool_sizing, max_hosts=1
+                    )
+                )
+            self._h1_shared_pool.value().note_dial()
+            return
         self.ensure_h1_pool()
         var pool_owned = self._h1_pool.take()
         pool_owned[].note_dial()
@@ -789,10 +828,16 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
     def h1_pool_dials_total(self) -> Int:
         """Diagnostic: total h1 dials performed (insert_dialed calls).
         Returns 0 if the h1 pool is not yet init.
-        Used by connection-reuse checks (e.g. ≥95% reuse warm)."""
+        Used by connection-reuse checks (e.g. ≥95% reuse warm).
+
+        With a `SharedPool` (a work-stealing runtime), its count is added:
+        the dials of every client that shares it."""
+        var total = 0
+        if self._h1_shared_pool:
+            total += self._h1_shared_pool.value().dials_total()
         if not self._h1_pool.__bool__():
-            return 0
-        return self._h1_pool.value()[].dials_total()
+            return total
+        return total + self._h1_pool.value()[].dials_total()
 
     def h2_pool_bucket_count(self) -> Int:
         """Diagnostic: how many distinct h2 PoolKeys this client has
@@ -1242,7 +1287,7 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
                     var retry_stream = connector.connect[RT](
                         reactor=reactor, ip_be=ip_be_dial1, port=port,
                     )
-                    self._note_h1_dial()
+                    self._note_h1_dial[RT]()
                     bundle = _drive_buffered_on_stream_bytes[
                         RT, Self.C.Stream
                     ](
@@ -1265,7 +1310,7 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
                 var stream_408 = connector.connect[RT](
                     reactor=reactor, ip_be=ip_be_408, port=port,
                 )
-                self._note_h1_dial()
+                self._note_h1_dial[RT]()
                 bundle = _drive_buffered_on_stream_bytes[RT, Self.C.Stream](
                     saved_req_bytes.copy(), stream_408^, reactor,
                     max_body, is_head, req_timeout,
@@ -1290,7 +1335,7 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
         # client's `_h1_idle_conn` slot, so the pool never learns of them by
         # itself — count the dial explicitly or `h1_pool_dials_total()` reads
         # ZERO for this entire entry point.
-        self._note_h1_dial()
+        self._note_h1_dial[RT]()
         var stash_key_dial = key.copy()
         var bundle_dial = _drive_buffered_on_stream_bytes[RT, Self.C.Stream](
             saved_req_bytes^, fresh_stream^, reactor, max_body, is_head,
@@ -1781,7 +1826,7 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
                     var retry_stream = connector.connect[RT](
                         reactor=reactor, ip_be=ip_be_dial1, port=port,
                     )
-                    self._note_h1_dial()
+                    self._note_h1_dial[RT]()
                     return _drive_streaming_get_on_stream_bytes[
                         RT, Self.C.Stream
                     ](
@@ -2263,7 +2308,7 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
                         var retry_stream = self._connector.connect[RT](
                             reactor=reactor, ip_be=ip_be, port=port,
                         )
-                        self._note_h1_dial()
+                        self._note_h1_dial[RT]()
                         bundle_cached = _drive_buffered_on_stream_bytes[
                             RT, Self.C.Stream
                         ](
@@ -2296,7 +2341,7 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
                     var stream_408 = self._connector.connect[RT](
                         reactor=reactor, ip_be=ip_be_408, port=port,
                     )
-                    self._note_h1_dial()
+                    self._note_h1_dial[RT]()
                     bundle_cached = _drive_buffered_on_stream_bytes[
                         RT, Self.C.Stream
                     ](
@@ -2367,17 +2412,20 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
         # reuse. NB: this is the DIAL path (cache miss above); only h1
         # plaintext currently populates the cache (h1-over-TLS is a
         # follow-up).
-        self.ensure_h1_pool()
-        var h1_key = PoolKey.http(
-            String(host_str), port
-        ) if is_http else PoolKey.https(
-            String(host_str), port, VERIFY_PEER
-        )
-        var h1_pool_owned = self._h1_pool.take()
-        h1_pool_owned[].insert_dialed(h1_key^)
-        self._h1_pool = Optional[
-            OwnedPointer[PerCorePool[Self.C.Stream]]
-        ](h1_pool_owned^)
+        comptime if RT.RUNTIME_MODEL == MODEL_WORK_STEALING:
+            self._note_h1_dial[RT]()
+        else:
+            self.ensure_h1_pool()
+            var h1_key = PoolKey.http(
+                String(host_str), port
+            ) if is_http else PoolKey.https(
+                String(host_str), port, VERIFY_PEER
+            )
+            var h1_pool_owned = self._h1_pool.take()
+            h1_pool_owned[].insert_dialed(h1_key^)
+            self._h1_pool = Optional[
+                OwnedPointer[PerCorePool[Self.C.Stream]]
+            ](h1_pool_owned^)
         # hot path uses
         # the per-HttpClient read-head scratch (one alloc per client
         # lifetime, reused across all send_buffered calls). lazy-init

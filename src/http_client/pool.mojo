@@ -7,13 +7,15 @@
 #   * `ClientConn[S: IoStream]` — per-connection state owned by the pool.
 #   * `ConnectionPool` — trait (associated `Stream` type) for the pool surface.
 #   * `PerCorePool[S: IoStream]` — per-pthread, lock-free conformer.
+#     The other conformer, `SharedPool`, is in shared_pool.mojo.
 #   * `PendingCheckout[S: IoStream]` — late-binding race handle.
 #   * `PoolSizingKnobs` — POD config (max_conns_per_host / max_idle_per_host /
 #     idle_threshold_us / recv_ring_size).
 #
 # Design:
 #   * The pool is runtime-model-dependent. PerCorePool is the
-#     critical path; a work-stealing SharedPool is a separate shape.
+#     critical path; on a work-stealing runtime the client holds a
+#     `SharedPool` (shared_pool.mojo: one lock, any thread) instead.
 #   * Per-pthread, lock-free — every operation is single-thread access
 #     under PerCoreAsync. ClientConn is non-Copyable (owns an fd via
 #     TcpStream / TlsStream), so the buckets are Slab-backed.
@@ -33,10 +35,11 @@
 #   A `trait ConnectionPool[RT: Runtime]` with a `PerCorePool` conformer
 #   was the starting point. Empirical Mojo 1.0.0b1 finding: the cleanest shape is a trait that carries
 #   the Stream as an associated type — single-pool-instance per Stream
-#   type, no RT parameter on the trait itself (the RT.RUNTIME_MODEL
-#   selection happens at the consumer call site via `@parameter if`).
-#   Adding `alias Pool: ConnectionPool` to the Runtime trait is deferred
-#   to when SharedPool also needs it.
+#   type, no RT parameter on the trait itself. The RT.RUNTIME_MODEL
+#   selection happens at the consumer: `HttpClient`'s generic methods pick
+#   its `SharedPool` with `comptime if RT.RUNTIME_MODEL ==
+#   MODEL_WORK_STEALING`, and its `PerCorePool` otherwise
+#   (client.mojo, `_note_h1_dial`).
 #
 # Pointer discipline:
 #   * ZERO UnsafePointer in any signature.
@@ -471,11 +474,12 @@ struct ClientConn[S: IoStream](Movable, Deinitable):
 # checkin (when waiters exist and conn is healthy), the bucket installs the
 # conn into the oldest waiter's shared slot + fires source 0.
 #
-# Source 1 (fresh-dial wins) is wired in's SharedPool, where the
-# dial-in-progress lives on a peer worker; for PerCorePool (single-thread
+# Source 1 (fresh-dial wins) is not wired: for PerCorePool (single-thread
 # access), the dial completion is synchronous on the same pthread, so
-# the consumer doesn't park on a race with itself. The SelectFirstNotify
-# API supports source 1 by construction; just calls fire_source_1.
+# the consumer doesn't park on a race with itself, and SharedPool has no
+# waiters (a checkout at capacity returns AT_CAPACITY). The
+# SelectFirstNotify API supports source 1 by construction; just calls
+# fire_source_1.
 #
 # Shared state lifecycle:
 #   * Constructor allocates _PendingCheckoutShared on the heap via
@@ -605,7 +609,7 @@ struct _PoolBucket[S: IoStream](Movable, Deinitable):
 
     `_in_use_count` is an Int (not Atomic) because PerCorePool is
     SINGLE-THREAD-ACCESS — every operation runs on the owning pthread.
-    SharedPool would use Atomic + sharded locks.
+    SharedPool keeps its counts under its one lock.
     """
 
     var _key: PoolKey
@@ -746,11 +750,10 @@ struct CheckoutOutcome[S: IoStream](Movable, Deinitable):
 # race API (`checkout_or_pending`) wraps the trait surface with the
 # SelectFirstNotify-backed PendingCheckout.
 #
-# Why not a parametric `[RT: Runtime]` on the trait: per the
-# preflight D1, the comptime selection happens at the consumer call
-# site via `@parameter if RT.RUNTIME_MODEL == MODEL_SHARE_NOTHING_PER_CORE`
-# — the trait itself stays minimal. Adding `alias Pool: ConnectionPool`
-# to Runtime is work (when SharedPool also needs it).
+# Why not a parametric `[RT: Runtime]` on the trait: the comptime
+# selection happens at the consumer, with `comptime if RT.RUNTIME_MODEL ==
+# MODEL_WORK_STEALING` in `HttpClient`'s generic methods (client.mojo,
+# `_note_h1_dial`) — the trait itself stays minimal.
 
 
 trait ConnectionPool(Movable, Deinitable):
@@ -762,8 +765,8 @@ trait ConnectionPool(Movable, Deinitable):
     second pool instance bound to TlsConnector[KernelTcpConnector].Stream.
 
     Methods are non-blocking (no parking — that's PendingCheckout's
-    job). Single-thread-access for PerCorePool; SharedPool will add
-    sharded locks under the same surface.
+    job). Single-thread-access for PerCorePool; SharedPool takes its one
+    lock under the same surface.
     """
 
     comptime Stream: IoStream & Movable & Deinitable
