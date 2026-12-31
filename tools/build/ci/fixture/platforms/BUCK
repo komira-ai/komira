@@ -1,7 +1,9 @@
 # Target platforms the C/C++ toolchain cases of tools/build/ci/cases.bxl configure
-# `toolchains//:cxx` for. Each is one os and one cpu that the toolchain must NOT admit:
-# macOS on another CPU, and arm64 on another OS. The platforms it does admit are the
-# platform table's (tools/build/platforms).
+# `toolchains//:cxx` for. `macos_x86_64` and `linux_arm64` are each one os and one cpu that
+# the toolchain must NOT admit: macOS on another CPU, and arm64 on another OS.
+# `linux_x86_64_static` is linux x86_64 as a static program's closure is configured (the
+# prelude's `abi` at musl, tools/build/mojo/static.bzl), which it admits and compiles for
+# musl. The other platforms it admits are the platform table's (tools/build/platforms).
 
 platform(
     name = "macos_x86_64",
@@ -17,6 +19,16 @@ platform(
     constraint_values = [
         "prelude//os/constraints:linux",
         "prelude//cpu/constraints:arm64",
+    ],
+    visibility = ["PUBLIC"],
+)
+
+platform(
+    name = "linux_x86_64_static",
+    constraint_values = [
+        "prelude//abi/constraints:musl",
+        "prelude//cpu/constraints:x86_64",
+        "prelude//os/constraints:linux",
     ],
     visibility = ["PUBLIC"],
 )

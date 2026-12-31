@@ -27,6 +27,9 @@
 # that retries only a lost precondition.
 from std.testing import assert_equal, assert_false, assert_raises, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, FixedClock, StaticCredsSource
 from byte_buffer.byte_view import ByteView
 from http_client.client import HttpClientConfig
@@ -103,7 +106,14 @@ def _creds() -> StaticCredsSource:
     )
 
 
-comptime _Fake = S3ConditionalStore[FakeS3Connector, StaticCredsSource, FixedClock]
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK)
+
+
+comptime _Fake = S3ConditionalStore[_RT, FakeS3Connector, StaticCredsSource, FixedClock]
 
 
 def _mk_fake() raises -> FakeS3Connector:
@@ -115,7 +125,7 @@ def _mk_fake_one_conflict() raises -> FakeS3Connector:
 
 
 def _fake() raises -> _Fake:
-    return _Fake.built("lake", _config(), _mk_fake, _http(), _creds(), FixedClock(1790000000))
+    return _Fake.built("lake", _config(), _mk_fake, _reactor, _http(), _creds(), FixedClock(1790000000))
 
 
 def _p(s: String) raises -> Path:
@@ -235,7 +245,7 @@ def _two_far_ranges() raises -> RangeSet:
 def test_a_range_fetch_reads_one_version() raises:
     # Two ranges too far apart to coalesce are two GETs. Untouched, both
     # land.
-    var b = _Fake.built("lake", _config(), _mk_fake_big, _http(), _creds(), FixedClock(1790000000))
+    var b = _Fake.built("lake", _config(), _mk_fake_big, _reactor, _http(), _creds(), FixedClock(1790000000))
     var dst = List[UInt8](length=6, fill=UInt8(0))
     var view = ByteView[type_of(Span(dst)).origin](dst.unsafe_ptr(), 6)
     _ = b.get_ranges(_p("r/big"), _two_far_ranges(), view)
@@ -245,7 +255,7 @@ def test_a_range_fetch_reads_one_version() raises:
     # ETag in If-Match, is answered 412, and the fetch raises rather than
     # return bytes of two versions.
     var g = _Fake.built(
-        "lake", _config(), _mk_fake_big_overwritten_after_get, _http(), _creds(), FixedClock(1790000000)
+        "lake", _config(), _mk_fake_big_overwritten_after_get, _reactor, _http(), _creds(), FixedClock(1790000000)
     )
     var dst2 = List[UInt8](length=6, fill=UInt8(0))
     var view2 = ByteView[type_of(Span(dst2)).origin](dst2.unsafe_ptr(), 6)
@@ -255,7 +265,7 @@ def test_a_range_fetch_reads_one_version() raises:
     # A suffix range sends a HEAD for the size first; overwritten after it,
     # the GET carries the HEAD's ETag and is answered 412.
     var h = _Fake.built(
-        "lake", _config(), _mk_fake_overwritten_after_head, _http(), _creds(), FixedClock(1790000000)
+        "lake", _config(), _mk_fake_overwritten_after_head, _reactor, _http(), _creds(), FixedClock(1790000000)
     )
     var ranges = RangeSet.empty()
     ranges.append(GetRange.suffix(2), 0)
@@ -294,8 +304,8 @@ def _mk_status[status: Int, code: StringLiteral]() raises -> ScriptedConnector:
 
 
 def _kind_of(mk: def () raises thin -> ScriptedConnector) raises -> UInt8:
-    var s = S3ConditionalStore[ScriptedConnector, StaticCredsSource, FixedClock].built(
-        "lake", _config(), mk, _http(), _creds(), FixedClock(1790000000)
+    var s = S3ConditionalStore[_RT, ScriptedConnector, StaticCredsSource, FixedClock].built(
+        "lake", _config(), mk, _reactor, _http(), _creds(), FixedClock(1790000000)
     )
     try:
         _ = s.conditional_put(_p("k"), _bytes("v"), WritePrecondition.if_match('"e"'))
@@ -322,7 +332,7 @@ def test_each_status_is_a_named_error() raises:
 
 def test_cas_append_retries_a_409_conflict() raises:
     var store = _Fake.built(
-        "lake", _config(), _mk_fake_one_conflict, _http(), _creds(), FixedClock(1790000000)
+        "lake", _config(), _mk_fake_one_conflict, _reactor, _http(), _creds(), FixedClock(1790000000)
     )
     var manifest = CasManifestStore[_Fake](
         store=store^, prefix=String("topic/p0"), retry=CasRetry.fast_test()

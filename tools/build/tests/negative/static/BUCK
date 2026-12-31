@@ -30,12 +30,15 @@ mojo_binary(
     static = True,
 )
 
-# At analysis: a C library in the closure (built for glibc only so far).
+# At analysis: `static` given by a `select` that chooses True, for a program
+# with a C library in its closure. mojo_binary configures a static program's
+# closure for musl when it reads `static = True` at load, which a `select` does
+# not let it do, so the C library would be linked as the glibc build made it.
 mojo_binary(
-    name = "c_library",
+    name = "static_select",
     srcs = ["hello.mojo"],
     deps = ["komira//tools/build/examples/cshim:add"],
-    static = True,
+    static = select({"DEFAULT": True}),
 )
 
 # At analysis: a target configured for macOS.

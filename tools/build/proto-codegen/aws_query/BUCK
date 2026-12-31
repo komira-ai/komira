@@ -58,7 +58,8 @@ mojo_aws_client(
 )
 
 # The same model in client mode, compiled against the real transport
-# (http_client and http_core) and gated by its layout probe and
+# (http_client and http_core), each call on the reactor of a BlockingRuntime
+# the test builds, and gated by its layout probe and
 # test_tiny_query_client: a call answered over a scripted connector, an
 # <ErrorResponse> raised under its code and message, and a request as it
 # reached the wire (aws_core's AwsEchoConnector), signed, and
@@ -80,6 +81,9 @@ mojo_aws_client(
     test_srcs = ["test_tiny_query_client.mojo"],
     visibility = ["PUBLIC"],
     deps = [
+        # The client's sends and operations take the caller's runtime and
+        # reactor.
+        "//src/async_rt:async_rt",
         "//src/aws_core:aws_core",
         "//src/http_client:http_client",
         "//src/http_core:http_core",

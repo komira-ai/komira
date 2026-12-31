@@ -3,7 +3,8 @@
 # sent to a custom endpoint: a Subscribe answered with its
 # <SubscribeResult>, and a DeleteTopic answered with an <ErrorResponse>,
 # raised under the error's code and message (a 404 naming no code botocore
-# retries, so nothing is retried).
+# retries, so nothing is retried). Each call is given the reactor of a
+# BlockingRuntime the test builds.
 #
 # Then the CreateTopic request as it reached the wire: the client is given
 # aws_core's AwsEchoConnector, whose answer is an XML error naming the
@@ -16,6 +17,8 @@ from aws_sns.aws_sns import (
     SNSClient,
     SNSSubscribeInput,
 )
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import (
     AWS_ECHO_CODE,
     AwsCredential,
@@ -28,6 +31,7 @@ from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from std.testing import assert_equal, assert_raises, assert_true
 
 
+comptime _Rt = BlockingRuntime[NoopSink]
 comptime _TOPIC = "arn:aws:sns:us-east-1:000000000000:bounces"
 
 
@@ -100,17 +104,19 @@ def _client[C: Connector](
 
 
 def test_subscribe() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_subscribed)
     var input = SNSSubscribeInput(String(_TOPIC), String("sqs"))
     input.set_endpoint(String("arn:aws:sqs:us-east-1:000000000000:bounces"))
-    var out = client.subscribe(input)
+    var out = client.subscribe[_Rt](input, rt.reactor())
     assert_equal(out.subscription_arn.value(), "arn:aws:sns:us-east-1:000000000000:bounces:4f6a0c1e")
 
 
 def test_a_missing_topic_is_raised_under_its_code() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_missing)
     with assert_raises(contains="SNS.DeleteTopic failed: HTTP 404 NotFound Topic does not exist"):
-        _ = client.delete_topic(SNSDeleteTopicInput(String(_TOPIC)))
+        _ = client.delete_topic[_Rt](SNSDeleteTopicInput(String(_TOPIC)), rt.reactor())
 
 
 def _mk_echo() raises -> AwsEchoConnector:
@@ -118,10 +124,11 @@ def _mk_echo() raises -> AwsEchoConnector:
 
 
 def test_create_topic_on_the_wire() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_echo)
     var wire = String("")
     try:
-        _ = client.create_topic(SNSCreateTopicInput(String("bounces")))
+        _ = client.create_topic[_Rt](SNSCreateTopicInput(String("bounces")), rt.reactor())
     except e:
         var text = String(e)
         var marker = String("CreateTopic failed: HTTP 400 ") + AWS_ECHO_CODE + " "

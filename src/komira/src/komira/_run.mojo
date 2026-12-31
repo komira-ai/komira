@@ -13,7 +13,15 @@ A write runs the plan with a write target: the library writes the file and
 answers one row of one column, `Count`, the number of rows written.
 
 Both run the plan under a run handle (`_lib.run_plan`), so a Ctrl-C cancels it,
-and `run_frame_reporting` gives its progress to a `Progress`.
+and `run_query_reporting` gives its progress to a `Progress`.
+
+A frame is a `Query`: its verbs over one scan, or over the join of two
+queries, or over the concat of several (`_join`). Its plan is built leaf
+first, left to right: the keywords of a join or a concat are checked before
+any of its inputs is read, then each scan's source is read from the library,
+then each input's verbs are built over it, then the join or the Union, then
+the frame's own verbs. Each `files` source among the leaves is bound on the
+session under a name of its own, in that order (`source_names`).
 """
 
 from komira_error import KomiraError, RESULT_NOT_READ, Stage
@@ -34,7 +42,9 @@ from ._lib import (
     run_plan_reporting,
 )
 from ._build import build_on
+from ._join import JoinOptions, check_concat, check_join, join, union_all
 from ._plan import Node, Verb, encode, scan, scan_binding
+from ._session import Session
 from .credentials import Credential
 from .files import Files
 from .progress import Progress
@@ -67,6 +77,62 @@ struct Scan(Copyable, Movable):
         self.separator = separator
         self.has_header = has_header
         self.source = source^
+
+
+struct Query(Copyable, Movable):
+    """A LazyFrame before it is run: `verbs` over the scan `scan`, or, with no
+    scan, over the join of the two `inputs` (`joined`) or the concat of the
+    `inputs` (its `how`)."""
+
+    var scan: Optional[Scan]
+    var inputs: List[Query]
+    var joined: Optional[JoinOptions]
+    var how: String
+    var verbs: List[Verb]
+
+    def __init__(out self, var scan: Scan):
+        """A query over `scan`, with no verbs yet."""
+        self.scan = scan^
+        self.inputs = List[Query]()
+        self.joined = None
+        self.how = String("")
+        self.verbs = List[Verb]()
+
+    def __init__(out self, var inputs: List[Query], var joined: Optional[JoinOptions], how: String = ""):
+        """The join of the two `inputs` as `joined` says, or, when it is None,
+        the concat of `inputs` by `how`; no verbs yet."""
+        self.scan = None
+        self.inputs = inputs^
+        self.joined = joined^
+        self.how = how
+        self.verbs = List[Verb]()
+
+    def __init__(out self, *, copy: Self):
+        self.scan = copy.scan.copy()
+        self.inputs = copy.inputs.copy()
+        self.joined = copy.joined.copy()
+        self.how = copy.how.copy()
+        self.verbs = copy.verbs.copy()
+
+    def __deinit__(deinit self):
+        pass
+
+
+def _name_leaves(query: Query, mut session: Session, mut names: List[String]):
+    if query.scan:
+        names.append(session._next_source_name() if query.scan.value().source else String(""))
+        return
+    for q in query.inputs:
+        _name_leaves(q, session, names)
+
+
+def source_names(query: Query, mut session: Session) -> List[String]:
+    """The name each scan of `query`, leaf by leaf from the left, is bound as
+    on `session`: the session's next name for a `files` source, "" for a scan
+    that binds nothing."""
+    var names = List[String]()
+    _name_leaves(query, session, names)
+    return names^
 
 
 def parquet_scan(var location: String) -> Scan:
@@ -139,6 +205,50 @@ def _scan_node(lib: Library, ctx: Int, scan_of: Scan, source_name: String) raise
     return scan_binding(binding^)
 
 
+def _query_node(lib: Library, ctx: Int, query: Query, names: List[String], mut leaf: Int) raises KomiraError -> Node:
+    """The plan of `query`, its scans' sources read from the library in
+    `ctx`, the `leaf`th scan from the left bound as `names[leaf]`."""
+    var node: Node
+    if query.scan:
+        node = _scan_node(lib, ctx, query.scan.value(), names[leaf])
+        leaf += 1
+    elif query.joined:
+        check_join(query.joined.value())
+        var left = _query_node(lib, ctx, query.inputs[0], names, leaf)
+        var right = _query_node(lib, ctx, query.inputs[1], names, leaf)
+        node = join(left^, right^, query.joined.value())
+    else:
+        check_concat(query.how, len(query.inputs))
+        var nodes = List[Node]()
+        for q in query.inputs:
+            nodes.append(_query_node(lib, ctx, q, names, leaf))
+        node = union_all(nodes^, query.how)
+    return build_on(node^, query.verbs)
+
+
+def _plan_bytes(
+    lib: Library, ctx: Int, query: Query, var target: Optional[WireWriteTarget], names: List[String]
+) raises KomiraError -> List[UInt8]:
+    var leaf = 0
+    var node = _query_node(lib, ctx, query, names, leaf)
+    try:
+        return encode(node^, target^)
+    except e:
+        raise KomiraError(Stage.SETUP, String("the plan could not be encoded: ") + String(e))
+
+
+def _leaf(scan_of: Scan, verbs: List[Verb]) -> Query:
+    var q = Query(scan_of.copy())
+    q.verbs = verbs.copy()
+    return q^
+
+
+def _one(source_name: String) -> List[String]:
+    var names = List[String]()
+    names.append(source_name)
+    return names^
+
+
 def _plan_bytes(
     lib: Library,
     ctx: Int,
@@ -147,11 +257,20 @@ def _plan_bytes(
     var target: Optional[WireWriteTarget],
     source_name: String = "#frame-source-1",
 ) raises KomiraError -> List[UInt8]:
-    var node = build_on(_scan_node(lib, ctx, scan_of, source_name), verbs)
-    try:
-        return encode(node^, target^)
-    except e:
-        raise KomiraError(Stage.SETUP, String("the plan could not be encoded: ") + String(e))
+    return _plan_bytes(lib, ctx, _leaf(scan_of, verbs), target^, _one(source_name))
+
+
+def run_query(lib: Library, ctx: Int, query: Query, names: List[String]) raises KomiraError -> Result:
+    """The Result of `query` in `ctx`, its `files` sources bound there as
+    `names` says (`source_names`)."""
+    return Result(run_plan(lib, ctx, _plan_bytes(lib, ctx, query, None, names)))
+
+
+def run_query_reporting[P: Progress](
+    lib: Library, ctx: Int, query: Query, names: List[String], mut progress: P
+) raises KomiraError -> Result:
+    """`run_query`, with the run's progress given to `progress`."""
+    return Result(run_plan_reporting(lib, ctx, _plan_bytes(lib, ctx, query, None, names), progress))
 
 
 def run_frame(
@@ -159,14 +278,7 @@ def run_frame(
 ) raises KomiraError -> Result:
     """The Result of `verbs` over the source `scan_of`, in `ctx`; a `files`
     source is bound there as `source_name`."""
-    return Result(run_plan(lib, ctx, _plan_bytes(lib, ctx, scan_of, verbs, None, source_name)))
-
-
-def run_frame_reporting[P: Progress](
-    lib: Library, ctx: Int, scan_of: Scan, verbs: List[Verb], mut progress: P, source_name: String = "#frame-source-1"
-) raises KomiraError -> Result:
-    """`run_frame`, with the run's progress given to `progress`."""
-    return Result(run_plan_reporting(lib, ctx, _plan_bytes(lib, ctx, scan_of, verbs, None, source_name), progress))
+    return run_query(lib, ctx, _leaf(scan_of, verbs), _one(source_name))
 
 
 def check_written(result: Result) raises KomiraError:
@@ -183,10 +295,8 @@ def check_written(result: Result) raises KomiraError:
         )
 
 
-def write_frame(
-    lib: Library, ctx: Int, scan_of: Scan, verbs: List[Verb], var target: WireWriteTarget, source_name: String = "#frame-source-1"
-) raises KomiraError:
-    """Runs `verbs` over the source `scan_of` in `ctx` and writes their rows
-    to `target`; returns once the file is complete."""
-    var plan = _plan_bytes(lib, ctx, scan_of, verbs, Optional[WireWriteTarget](target^), source_name)
+def write_query(lib: Library, ctx: Int, query: Query, var target: WireWriteTarget, names: List[String]) raises KomiraError:
+    """Runs `query` in `ctx` and writes its rows to `target`; returns once
+    the file is complete."""
+    var plan = _plan_bytes(lib, ctx, query, Optional[WireWriteTarget](target^), names)
     check_written(Result(run_plan(lib, ctx, plan)))

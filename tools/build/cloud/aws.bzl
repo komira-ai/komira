@@ -127,7 +127,7 @@ protocol is restXml.
 Runtime. `deps` is required and non-empty, and nothing is added to it: the
 generated code imports its runtime (aws_core; json for a JSON
 protocol, xml for restXml, awsQuery and ec2Query; and in client mode
-http_core, http_client and retry), which the caller
+async_rt, http_core, http_client and retry), which the caller
 names as `komira//` labels, or as stubs in a test. They are the library's
 `deps`, so they take what `mojo_library.deps` takes; `<name>_gen` sees only
 their count.
@@ -186,6 +186,7 @@ _ENV_BANNED_WITH_RULES = ["resolve_endpoint("]
 # other import is refused, so a read through a module the banned names do
 # not spell (std.pathlib's Path.home, `from std import os`) is refused too.
 _ENV_IMPORTS = [
+    "async_rt",
     "aws_core",
     "http_client",
     "http_core",
@@ -504,7 +505,7 @@ def _aws_client_gen_impl(ctx):
             fail("{}: `operations` names `{}` twice".format(ctx.label, op))
         seen[op] = True
     if ctx.attrs.runtime_dep_count == 0:
-        fail("{}: `deps` is empty. The generated code imports its runtime (aws_core; json for a JSON protocol, xml for restXml, awsQuery and ec2Query; and in client mode http_core, http_client and retry); name it, as komira// labels. No runtime is added by default.".format(ctx.label))
+        fail("{}: `deps` is empty. The generated code imports its runtime (aws_core; json for a JSON protocol, xml for restXml, awsQuery and ec2Query; and in client mode async_rt, http_core, http_client and retry); name it, as komira// labels. No runtime is added by default.".format(ctx.label))
     if ctx.attrs.overrides and not ctx.attrs.hand_srcs:
         fail("{}: `overrides` is set and `hand_srcs` is empty: the manifest names hand-written owners, and they are its `hand_srcs`".format(ctx.label))
     if ctx.attrs.hand_srcs and not ctx.attrs.overrides:

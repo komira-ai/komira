@@ -17,7 +17,9 @@ GetSchedule, UpdateSchedule and DeleteSchedule:
   (`aws_scheduler_endpoint_rules()`) over a `SchedulerEndpointConfig`;
 - `SchedulerClient`, which resolves each call's endpoint, signs it with SigV4
   (signing name `scheduler`) and sends it over the http_core
-  `Connector` it is given, retried as the AWS SDKs' standard mode retries.
+  `Connector` it is given, on the caller's runtime and reactor (each
+  operation is called as `<operation>[Rt](input, reactor)`), retried as the
+  AWS SDKs' standard mode retries.
 
 UpdateSchedule replaces the whole schedule (the service resets every field
 the request leaves out), so a caller sends the same shape it created with.

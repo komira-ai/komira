@@ -13,8 +13,14 @@ A LazyFrame is a value: each verb returns a new frame and reads nothing.
 `collect()` reads the files' schema, checks the names and types of every verb,
 builds the plan and runs it, and returns the `Result`. The verbs are polars':
 `filter`, `select`, `with_columns`, `group_by(...).agg(...)`, `sort`,
-`head`, `unique` and `drop_nulls`. As in komira's Python frames, there is no row order unless `sort`
+`head`, `unique`, `drop_nulls`, `join` and `join_where`, and the function
+`concat`. As in komira's Python frames, there is no row order unless `sort`
 gives one, so `head` on an unsorted frame returns some `n` rows.
+
+A frame is a `Query` (`_run`): its verbs over one scan, or over the join of
+two frames, or over the concat of several, each with verbs of its own. The
+join's and the concat's plans, their output columns and their refusals are
+komira's Python frames' (`_join.mojo`).
 
 `collect()` runs the plan under a run handle: Ctrl-C while it runs cancels it,
 and `collect(progress=p)` gives the run's plan segments to `p`, a `Progress`.
@@ -45,7 +51,19 @@ from ._plan import (
     WITH_COLUMNS,
     verb,
 )
-from ._run import CSV, NDJSON, Scan, files_scan, parquet_scan, run_frame, run_frame_reporting, write_frame
+from ._join import JoinOptions, where_options
+from ._run import (
+    CSV,
+    NDJSON,
+    Query,
+    Scan,
+    files_scan,
+    parquet_scan,
+    run_query,
+    run_query_reporting,
+    source_names,
+    write_query,
+)
 from ._sink import csv_options, parquet_codec, path_of, shown, text_codec, write_options
 from ._write_target import write_target
 from .expr import Expr, col
@@ -56,27 +74,24 @@ from ._session import Session
 
 
 struct LazyFrame(Copyable, Movable):
-    """A query over the files of one source, not run until `collect` or a
-    sink."""
+    """A query over the files of one source, or over the join or the concat
+    of other frames, not run until `collect` or a sink."""
 
-    var _scan: Scan
-    var _verbs: List[Verb]
+    var _query: Query
 
-    def __init__(out self, *, var _scan: Scan, var _verbs: List[Verb]):
-        self._scan = _scan^
-        self._verbs = _verbs^
-
-    def _source_name(self, mut session: Session) -> String:
-        """The name this frame's `files` source is bound as on `session`; "" for
-        a scan that binds nothing."""
-        if self._scan.source:
-            return session._next_source_name()
-        return String("")
+    def __init__(out self, *, var _query: Query):
+        self._query = _query^
 
     def _then(self, var v: Verb) -> LazyFrame:
-        var verbs = self._verbs.copy()
-        verbs.append(v^)
-        return LazyFrame(_scan=self._scan.copy(), _verbs=verbs^)
+        var query = self._query.copy()
+        query.verbs.append(v^)
+        return LazyFrame(_query=query^)
+
+    def _joined(self, other: LazyFrame, var options: JoinOptions) -> LazyFrame:
+        var inputs = List[Query]()
+        inputs.append(self._query.copy())
+        inputs.append(other._query.copy())
+        return LazyFrame(_query=Query(inputs^, Optional(options^)))
 
     def filter(self, *predicates: Expr) -> LazyFrame:
         """The rows where every predicate is true (a NULL is not true)."""
@@ -164,6 +179,166 @@ struct LazyFrame(Copyable, Movable):
         names.append(subset)
         return self.drop_nulls(names)
 
+    # The joins, with polars' names and defaults (komira's Python frames,
+    # python/komira/pl/_join.py, and `_join.mojo` here): `join` on the key
+    # columns `on`, or `left_on` and `right_on`, in four spellings, a name or
+    # a list of names; `join_where` on any predicates. Each frame is
+    # unordered. What polars' keywords ask that a plan cannot honour is
+    # refused by name when the frame is collected or written. Before any
+    # file is read: `how` other than "inner", "left", "right", "full",
+    # "semi", "anti" and "cross", an empty `suffix`, keys given twice over
+    # (`on` and `left_on`), keys missing and keys of a cross join
+    # (ARGUMENT_INVALID); `nulls_equal=True` (a NULL key matches nothing), a
+    # `validate` other than "m:m" and a `maintain_order` other than None and
+    # "none" (EXPRESSION_UNSUPPORTED). Once the frames' columns are read: a
+    # key the frame does not have (COLUMN_NOT_FOUND), `left_on` and
+    # `right_on` of two lengths (ARGUMENT_INVALID), a key of another type on
+    # each side and `how="right"` with `coalesce=False`
+    # (EXPRESSION_UNSUPPORTED). `allow_parallel` and `force_parallel` have no
+    # effect.
+
+    def join(
+        self,
+        other: LazyFrame,
+        on: String,
+        how: String = "inner",
+        *,
+        left_on: Optional[List[String]] = None,
+        right_on: Optional[List[String]] = None,
+        suffix: String = "_right",
+        validate: String = "m:m",
+        nulls_equal: Bool = False,
+        coalesce: Optional[Bool] = None,
+        maintain_order: Optional[String] = None,
+        allow_parallel: Bool = True,
+        force_parallel: Bool = False,
+    ) -> LazyFrame:
+        """This frame joined with `other` on the one key column `on`, with
+        polars' output columns: for `how="inner"` and `"left"`, this frame's
+        columns, then `other`'s but the key, a name this frame has named with
+        `suffix`; for `"full"`, both keys (one merged key with
+        `coalesce=True`); for `"right"`, this frame's columns but the key,
+        then `other`'s; for `"semi"` and `"anti"`, this frame's columns. A
+        NULL key matches nothing. The frame is unordered."""
+        var keys = List[String]()
+        keys.append(on)
+        return self.join(
+            other,
+            keys,
+            how,
+            left_on=left_on.copy(),
+            right_on=right_on.copy(),
+            suffix=suffix,
+            validate=validate,
+            nulls_equal=nulls_equal,
+            coalesce=coalesce,
+            maintain_order=maintain_order,
+            allow_parallel=allow_parallel,
+            force_parallel=force_parallel,
+        )
+
+    def join(
+        self,
+        other: LazyFrame,
+        on: List[String],
+        how: String = "inner",
+        *,
+        left_on: Optional[List[String]] = None,
+        right_on: Optional[List[String]] = None,
+        suffix: String = "_right",
+        validate: String = "m:m",
+        nulls_equal: Bool = False,
+        coalesce: Optional[Bool] = None,
+        maintain_order: Optional[String] = None,
+        allow_parallel: Bool = True,
+        force_parallel: Bool = False,
+    ) -> LazyFrame:
+        """`join` on the key columns `on`, the same names on both sides."""
+        return self._joined(
+            other,
+            JoinOptions(
+                "join", how, Optional(on.copy()), left_on.copy(), right_on.copy(), suffix, validate, nulls_equal, coalesce,
+                maintain_order, List[Expr](),
+            ),
+        )
+
+    def join(
+        self,
+        other: LazyFrame,
+        *,
+        how: String = "inner",
+        left_on: Optional[List[String]] = None,
+        right_on: Optional[List[String]] = None,
+        suffix: String = "_right",
+        validate: String = "m:m",
+        nulls_equal: Bool = False,
+        coalesce: Optional[Bool] = None,
+        maintain_order: Optional[String] = None,
+        allow_parallel: Bool = True,
+        force_parallel: Bool = False,
+    ) -> LazyFrame:
+        """`join` on this frame's columns `left_on` and `other`'s `right_on`,
+        pair by pair, or, with `how="cross"` and no keys, every row of this
+        frame with every row of `other`."""
+        return self._joined(
+            other,
+            JoinOptions(
+                "join", how, None, left_on.copy(), right_on.copy(), suffix, validate, nulls_equal, coalesce, maintain_order,
+                List[Expr](),
+            ),
+        )
+
+    def join(
+        self,
+        other: LazyFrame,
+        *,
+        left_on: String,
+        right_on: String,
+        how: String = "inner",
+        suffix: String = "_right",
+        validate: String = "m:m",
+        nulls_equal: Bool = False,
+        coalesce: Optional[Bool] = None,
+        maintain_order: Optional[String] = None,
+        allow_parallel: Bool = True,
+        force_parallel: Bool = False,
+    ) -> LazyFrame:
+        """`join` on this frame's one column `left_on` and `other`'s
+        `right_on`."""
+        var lk = List[String]()
+        lk.append(left_on)
+        var rk = List[String]()
+        rk.append(right_on)
+        return self.join(
+            other,
+            how=how,
+            left_on=Optional(lk^),
+            right_on=Optional(rk^),
+            suffix=suffix,
+            validate=validate,
+            nulls_equal=nulls_equal,
+            coalesce=coalesce,
+            maintain_order=maintain_order,
+            allow_parallel=allow_parallel,
+            force_parallel=force_parallel,
+        )
+
+    def join_where(self, other: LazyFrame, *predicates: Expr, suffix: String = "_right") -> LazyFrame:
+        """This frame joined with `other` on conditions that need not be
+        equalities: every row of this frame with every row of `other` for
+        which each predicate is true (a NULL is not true), as polars' inner
+        `join_where`. The columns are this frame's, then `other`'s, a name
+        this frame has named with `suffix`, as the predicates name it
+        (`col("id_right")`). It is the cross join of the two frames under a
+        filter of the predicates, so it compares every pair of rows. The
+        frame is unordered. `collect` refuses no predicate and an empty
+        `suffix` (ARGUMENT_INVALID), and an aggregate in a predicate
+        (EXPRESSION_UNSUPPORTED)."""
+        var exprs = List[Expr]()
+        for p in predicates:
+            exprs.append(p.copy())
+        return self._joined(other, where_options(exprs^, suffix))
+
     def collect(self) raises KomiraError -> Result:
         """Runs the query in a new Session and returns its answer.
 
@@ -174,8 +349,8 @@ struct LazyFrame(Copyable, Movable):
         plan runs and put back after; a program that ignores SIGINT keeps
         that, and its plan runs on."""
         var session = Session()
-        var name = self._source_name(session)
-        return run_frame(session._lib, session._ctx, self._scan, self._verbs, name)
+        var names = source_names(self._query, session)
+        return run_query(session._lib, session._ctx, self._query, names)
 
     def collect[P: Progress](self, mut progress: P) raises KomiraError -> Result:
         """`collect`, with `progress(done, total)` called with the plan
@@ -183,8 +358,8 @@ struct LazyFrame(Copyable, Movable):
         `Progress` trait says. A KomiraError `progress` raises cancels the
         run and is raised from here."""
         var session = Session()
-        var name = self._source_name(session)
-        return run_frame_reporting(session._lib, session._ctx, self._scan, self._verbs, progress, name)
+        var names = source_names(self._query, session)
+        return run_query_reporting(session._lib, session._ctx, self._query, names, progress)
 
     # Each sink runs the query in a new Session, as `collect` does, and the
     # library writes its rows to the file `path` (for `sink_parquet` with
@@ -304,8 +479,8 @@ struct LazyFrame(Copyable, Movable):
 
     def _write(self, var target: WireWriteTarget) raises KomiraError:
         var session = Session()
-        var name = self._source_name(session)
-        write_frame(session._lib, session._ctx, self._scan, self._verbs, target^, name)
+        var names = source_names(self._query, session)
+        write_query(session._lib, session._ctx, self._query, target^, names)
 
 
 struct LazyGroupBy(Copyable, Movable):
@@ -326,6 +501,23 @@ struct LazyGroupBy(Copyable, Movable):
         return self._frame._then(verb(AGG, items^, self._keys.copy()))
 
 
+def concat(items: List[LazyFrame], *, how: String = "vertical", rechunk: Bool = False, parallel: Bool = True) -> LazyFrame:
+    """The rows of every frame of `items`, one frame after another (a UNION
+    ALL), as polars' `concat`. With `how="vertical"`, the one supported,
+    every frame has the same column names in the same order and the same
+    types, which `collect` checks; the concat of several frames is
+    unordered, and of one frame it is that frame. `collect` refuses another
+    `how` (EXPRESSION_UNSUPPORTED) before any file is read, no frames
+    (ARGUMENT_INVALID), and frames whose names, order or types differ, or
+    whose columns differ in Arrow type or nullability, which the engine's
+    union needs to be one (EXPRESSION_UNSUPPORTED). `rechunk` and `parallel`
+    have no effect."""
+    var inputs = List[Query]()
+    for f in items:
+        inputs.append(f._query.copy())
+    return LazyFrame(_query=Query(inputs^, None, how))
+
+
 def scan_parquet(source: String) raises KomiraError -> LazyFrame:
     """A LazyFrame over the local Parquet files at `source`: a file, a
     directory's files or a glob, made absolute as `files` makes it. Nothing is
@@ -338,7 +530,7 @@ def scan_parquet(source: String) raises KomiraError -> LazyFrame:
             String("scan_parquet reads local files; ") + location + " is a URL",
             code=String(ARGUMENT_INVALID),
         )
-    return LazyFrame(_scan=parquet_scan(location^), _verbs=List[Verb]())
+    return LazyFrame(_query=Query(parquet_scan(location^)))
 
 
 def scan_parquet(source: Files) raises KomiraError -> LazyFrame:
@@ -351,7 +543,7 @@ def scan_parquet(source: Files) raises KomiraError -> LazyFrame:
     never the credential. A library that cannot read the source refuses it by
     name when it is bound (for example STORAGE_REGION_UNKNOWN, or
     STORAGE_URL_REFUSED for `https://`)."""
-    return LazyFrame(_scan=files_scan(source.copy()), _verbs=List[Verb]())
+    return LazyFrame(_query=Query(files_scan(source.copy())))
 
 
 def _refuse_url(reader: String, kind: String, source: Files) -> KomiraError:
@@ -423,11 +615,11 @@ def scan_csv(source: String, *, separator: String = ",", has_header: Bool = True
             String("scan_csv separator must be one ASCII character, not ") + shown(separator),
             code=String(ARGUMENT_INVALID),
         )
-    return LazyFrame(_scan=Scan(path_of(source), CSV, sep[0], has_header), _verbs=List[Verb]())
+    return LazyFrame(_query=Query(Scan(path_of(source), CSV, sep[0], has_header)))
 
 
 def scan_ndjson(source: String) raises KomiraError -> LazyFrame:
     """A LazyFrame over the local newline-delimited JSON file `source`, one
     object per line, each column of the type the library infers. `source` is
     read as `scan_csv` reads it, and refused as it refuses it."""
-    return LazyFrame(_scan=Scan(path_of(source), NDJSON, 0, False), _verbs=List[Verb]())
+    return LazyFrame(_query=Query(Scan(path_of(source), NDJSON, 0, False)))
