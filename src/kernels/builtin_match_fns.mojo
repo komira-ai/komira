@@ -51,7 +51,7 @@
 #
 # Mojo discipline
 # ---------------
-# - No `UnsafePointer` in any signature.
+# - No `Pointer` in any signature.
 # - No wildcard origins anywhere.
 # - File < 1000 LOC.
 # - Conformers are `@fieldwise_init struct ... (MatchFn)`; zero captures.

@@ -160,9 +160,9 @@ def test_a_cell_read_from_an_older_result_shows_dashes_for_its_first_run() raise
     cells.append(_cell(String("tpch/q01"), String("tpch"), StageOutcome.exec_ok(), k^, d^, ValueVerdict.identical()))
     r.cells = cells^
     var text = render_table(r)
-    assert_true(text.find(String(" tpch/q01        -        -        -     3.00     2.00    1.500      0.0      0.0          4  IDENT   FAIL(1.05)\n")) >= 0)
+    assert_true(text.find(String(" tpch/q01        -        -        -     3.00     2.00    1.500      0.0      0.0          4  IDENT   FAIL(1.05)\n")).or_else(-1) >= 0)
     # no first-run figure is stated for it
-    assert_true(text.find(String("first-run geomean")) < 0)
+    assert_true(text.find(String("first-run geomean")).or_else(-1) < 0)
 
 
 def test_an_unverified_cell_shows_the_time_of_its_check_runs() raises:
@@ -179,7 +179,7 @@ def test_an_unverified_cell_shows_the_time_of_its_check_runs() raises:
     r.cells = cells^
     var text = render_table(r)
     # first k and first d show the check runs; no ratio of either kind, no steady time
-    assert_true(text.find(String(" tpch/q09    50.00    40.00        -        -        -        -        -        -          -  UNVER   NO_RATIO(EXEC_FAIL)\n")) >= 0)
+    assert_true(text.find(String(" tpch/q09    50.00    40.00        -        -        -        -        -        -          -  UNVER   NO_RATIO(EXEC_FAIL)\n")).or_else(-1) >= 0)
 
 
 def test_ratio_is_shown_to_three_places() raises:
@@ -192,8 +192,8 @@ def test_ratio_is_shown_to_three_places() raises:
     r.cells[0] = Cell.build(String("tpch/q01"), String("tpch"), 4, StageOutcome.exec_ok(),
         _side(4, 1.504, 1.504), _side(4, 1.0, 1.0), ValueVerdict.identical(), 1.5)
     var text = render_table(r)
-    assert_true(text.find(String(" 1.504 ")) >= 0)
-    assert_true(text.find(String("FAIL(1.5)")) >= 0)
+    assert_true(text.find(String(" 1.504 ")).or_else(-1) >= 0)
+    assert_true(text.find(String("FAIL(1.5)")).or_else(-1) >= 0)
 
 
 def test_table_of_an_unpinned_scale_in_rows() raises:
@@ -202,7 +202,7 @@ def test_table_of_an_unpinned_scale_in_rows() raises:
     r.run.scale_value = 99997497
     r.env.duckdb.pin = String("UNPINNED:local build")
     var text = render_table(r)
-    var banner = String(text[byte=0:text.find(String("\n"))])
+    var banner = String(text[byte=0:text.find(String("\n")).or_else(-1)])
     assert_equal(
         banner,
         String("komira-bench  tpch,clickbench 99997497 rows  threads=20  duckdb v1.5.6 (UNPINNED:local build)  komira 1.2.3  dataset a1b2c3d4"),

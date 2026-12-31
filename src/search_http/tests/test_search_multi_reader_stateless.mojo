@@ -325,9 +325,9 @@ def test_multi_reader_match_score_identical() raises:
         splits, seeds, _q_score(), 0, 10, SORT_MODE_SCORE, True, 4
     )
     # All 6 `alpha` docs are present (sanity that the identical result is non-trivial).
-    assert_true(env.find('"total":{"value":6,"relation":"eq"}') >= 0)
-    assert_true(env.find('"total":3') >= 0)  # _shards.total = 3.
-    assert_true(env.find('"successful":3') >= 0)
+    assert_true(env.find('"total":{"value":6,"relation":"eq"}').or_else(-1) >= 0)
+    assert_true(env.find('"total":3').or_else(-1) >= 0)  # _shards.total = 3.
+    assert_true(env.find('"successful":3').or_else(-1) >= 0)
 
 
 # =============================================================================
@@ -340,13 +340,13 @@ def test_multi_reader_fastfield_sort_identical() raises:
         splits, seeds, _q_price(SORT_DESC), 0, 10, SORT_MODE_I64, False, 4
     )
     # Global price DESC: 70(A0),55(C0),40(B0),35(C1),20(B1),10(A1).
-    var pa0 = env.find('"A0"')
-    var pc0 = env.find('"C0"')
-    var pb0 = env.find('"B0"')
+    var pa0 = env.find('"A0"').or_else(-1)
+    var pc0 = env.find('"C0"').or_else(-1)
+    var pb0 = env.find('"B0"').or_else(-1)
     assert_true(pa0 >= 0 and pc0 >= 0 and pb0 >= 0)
     assert_true(pa0 < pc0)  # 70 before 55.
     assert_true(pc0 < pb0)  # 55 before 40.
-    assert_true(env.find('"max_score":null') >= 0)  # field sort -> null score.
+    assert_true(env.find('"max_score":null').or_else(-1) >= 0)  # field sort -> null score.
 
 
 # =============================================================================
@@ -360,12 +360,12 @@ def test_multi_reader_pagination_identical() raises:
     var env = _assert_n_readers_identical(
         splits, seeds, _q_price(SORT_ASC), 2, 2, SORT_MODE_I64, False, 4
     )
-    assert_true(env.find('"C1"') >= 0)
-    assert_true(env.find('"B0"') >= 0)
-    assert_true(env.find('"A1"') < 0)  # excluded by the page window.
-    assert_true(env.find('"A0"') < 0)
+    assert_true(env.find('"C1"').or_else(-1) >= 0)
+    assert_true(env.find('"B0"').or_else(-1) >= 0)
+    assert_true(env.find('"A1"').or_else(-1) < 0)  # excluded by the page window.
+    assert_true(env.find('"A0"').or_else(-1) < 0)
     # The true total is still the global 6 (not the page size).
-    assert_true(env.find('"total":{"value":6,"relation":"eq"}') >= 0)
+    assert_true(env.find('"total":{"value":6,"relation":"eq"}').or_else(-1) >= 0)
 
 
 # =============================================================================
@@ -385,13 +385,13 @@ def test_multi_reader_aggs_identical() raises:
         splits, seeds, q, 0, 0, SORT_MODE_SCORE, True, 4
     )
     # size:0 -> empty hits but the merged aggregations block present.
-    assert_true(env.find('"hits":[]') >= 0)
-    assert_true(env.find('"aggregations"') >= 0)
+    assert_true(env.find('"hits":[]').or_else(-1) >= 0)
+    assert_true(env.find('"aggregations"').or_else(-1) >= 0)
     # genre terms merged across splits: rock = 4 (A0 + B0 + C0 ... actually
     # rock docs: A0, B0, C0 = 3). Assert the merged terms key + a doc_count.
-    assert_true(env.find('"g"') >= 0)
-    assert_true(env.find('"rock"') >= 0)
-    assert_true(env.find('"ap"') >= 0)  # avg price metric present.
+    assert_true(env.find('"g"').or_else(-1) >= 0)
+    assert_true(env.find('"rock"').or_else(-1) >= 0)
+    assert_true(env.find('"ap"').or_else(-1) >= 0)  # avg price metric present.
 
 
 # =============================================================================
@@ -435,13 +435,13 @@ def test_multi_reader_zero_match_split_identical() raises:
         splits, seeds, _q_score(), 0, 10, SORT_MODE_SCORE, True, 4
     )
     # Only A + C `alpha` docs render (4 total); B contributes 0.
-    assert_true(env.find('"A0"') >= 0)
-    assert_true(env.find('"C0"') >= 0)
-    assert_true(env.find('"B0"') < 0)
-    assert_true(env.find('"total":{"value":4,"relation":"eq"}') >= 0)
+    assert_true(env.find('"A0"').or_else(-1) >= 0)
+    assert_true(env.find('"C0"').or_else(-1) >= 0)
+    assert_true(env.find('"B0"').or_else(-1) < 0)
+    assert_true(env.find('"total":{"value":4,"relation":"eq"}').or_else(-1) >= 0)
     # _shards still reports all 3 fanned-out splits (B counted though it matched 0).
-    assert_true(env.find('"total":3') >= 0)
-    assert_true(env.find('"successful":3') >= 0)
+    assert_true(env.find('"total":3').or_else(-1) >= 0)
+    assert_true(env.find('"successful":3').or_else(-1) >= 0)
 
 
 def main() raises:

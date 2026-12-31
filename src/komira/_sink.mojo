@@ -38,7 +38,7 @@ def path_of(path: String) raises KomiraError -> String:
     by name (STORAGE_URL_REFUSED), and a local path made absolute now as
     `files` makes it. An empty path and one holding a NUL byte are refused
     (ARGUMENT_INVALID)."""
-    if path.find("\0") < 0 and _scheme_length(path) > 0:
+    if path.find("\0").or_else(-1) < 0 and _scheme_length(path) > 0:
         return path.copy()
     return files(path).location()
 

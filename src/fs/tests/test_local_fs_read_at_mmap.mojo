@@ -24,7 +24,7 @@
 #     before exercising mmap. Teardown is implicit (Mojo's __del__ on
 #     LocalFile / MmapAlignedBuffer; the test does not unlink /tmp files —
 #     same convention as test_path_discovery.mojo).
-#   * ZERO UnsafePointer in test code. The test consumes
+#   * ZERO Pointer in test code. The test consumes
 #     MmapAlignedBuffer.view_ro().into_span() to read bytes safely.
 # =============================================================================
 
@@ -70,7 +70,7 @@ def _write_payload(path: String, n: Int) raises:
     for i in range(n):
         buf[i] = UInt8(i % 251)
     fh.write_bytes(buf)
-    fh.close()
+    fh^.close()
 
 
 def _read_byte_at(buf: SharedAlignedBuffer[HeapRegion], offset: Int) -> Int:

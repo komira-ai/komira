@@ -306,7 +306,7 @@ def test_schema_emitter_edges() raises:
         ),
         bad,
     )
-    assert_true(bad.find("has no Avro writer mapping") > 0, bad)
+    assert_true(bad.find("has no Avro writer mapping").or_else(-1) > 0, bad)
     var no_fields = SchemaBuilder()
     assert_equal(
         _schema_err(no_fields.build()),

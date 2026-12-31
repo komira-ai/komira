@@ -82,7 +82,7 @@ def _open_fd(path: String) -> Int32:
 def _read(path: String) raises -> String:
     var f = FileHandle(path, "r")
     var s = String(f.read())
-    f.close()
+    f^.close()
     return s^
 
 

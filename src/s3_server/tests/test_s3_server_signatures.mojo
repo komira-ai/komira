@@ -110,18 +110,18 @@ def _signed_get(fake: _Fake, target: String) raises -> String:
 
 def _changed_signature(wire: String) -> String:
     """`wire` with the last hex digit of its signature changed."""
-    var at = wire.find("Signature=") + 10 + 63
+    var at = wire.find("Signature=").or_else(-1) + 10 + 63
     var digit = String(wire[byte = at : at + 1])
     var other = "0" if digit != "0" else "1"
     return String(wire[byte=0:at]) + other + String(wire[byte = at + 1 :])
 
 
 def _status_line(answer: String) -> String:
-    return String(answer[byte = 0 : answer.find("\r\n")])
+    return String(answer[byte = 0 : answer.find("\r\n").or_else(-1)])
 
 
 def _body(answer: String) -> String:
-    return String(answer[byte = answer.find("\r\n\r\n") + 4 :])
+    return String(answer[byte = answer.find("\r\n\r\n").or_else(-1) + 4 :])
 
 
 def test_a_store_signing_with_another_secret_gets_signature_does_not_match() raises:
@@ -164,8 +164,8 @@ def test_one_changed_signature_digit_gets_the_s3_error_document() raises:
     _ = fake^.stop()
     assert_equal(_status_line(unchanged), "HTTP/1.1 404 Not Found")
     assert_equal(_status_line(changed), "HTTP/1.1 403 Forbidden")
-    assert_true(changed.find("x-amz-request-id: 0000000000000002\r\n") > 0, changed)
-    assert_true(changed.find("content-type: application/xml\r\n") > 0, changed)
+    assert_true(changed.find("x-amz-request-id: 0000000000000002\r\n").or_else(-1) > 0, changed)
+    assert_true(changed.find("content-type: application/xml\r\n").or_else(-1) > 0, changed)
     assert_equal(
         _body(changed),
         String('<?xml version="1.0" encoding="UTF-8"?>\n')

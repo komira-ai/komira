@@ -270,8 +270,8 @@ def _int_cell(cell: String, t: String, lo: String, hi: String) raises -> String:
 
 def _decimal_params(t: String) raises -> Tuple[Int, Int]:
     # decimal128(<p>,<s>)
-    var open = t.find("(")
-    var comma = t.find(",")
+    var open = t.find("(").or_else(-1)
+    var comma = t.find(",").or_else(-1)
     if open < 0 or comma < open or not t.endswith(")"):
         raise Error("duckdb_tsv: decimal type '" + t + "' has no (p,s)")
     var p = atol(String(t[byte = open + 1 : comma]))
@@ -283,7 +283,7 @@ def _decimal_cell(cell: String, p: Int, s: Int) raises -> String:
     var bs = cell.as_bytes()
     var negative = len(bs) > 0 and bs[0] == 45
     var start = 1 if negative else 0
-    var point = cell.find(".")
+    var point = cell.find(".").or_else(-1)
     var int_end = len(bs) if point < 0 else point
     if not _is_digits(bs, start, int_end):
         raise Error("'" + cell + "' is not a decimal")
@@ -371,7 +371,7 @@ def _timestamp_cell(cell: String, digits: Int) raises -> String:
         raise Error("'" + cell + "' is not read: an infinite timestamp")
     if " (BC)" in cell:
         raise Error("'" + cell + "' is not read: a timestamp before year 1")
-    var sp = cell.find(" ")
+    var sp = cell.find(" ").or_else(-1)
     if sp < 0:
         raise Error("'" + cell + "' is not a timestamp YYYY-MM-DD HH:MM:SS")
     var days = _date_days(String(cell[byte=0:sp]))
@@ -434,7 +434,7 @@ def _list_item_type(t: String) -> String:
     """The item type of `list<...>` or `large_list<...>`, else ""."""
     if not t.endswith(">"):
         return String("")
-    var open = t.find("<")
+    var open = t.find("<").or_else(-1)
     if open < 0:
         return String("")
     var base = String(t[byte=0:open])

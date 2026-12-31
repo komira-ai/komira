@@ -114,10 +114,10 @@ def test_repository_not_found() raises:
     assert_true(aws_is_error_status(resp.status))
     var info = aws_json_error_info(resp)
     assert_equal(info.code, "RepositoryNotFoundException")
-    assert_true(info.message.find("'team/gone' does not exist") >= 0)
+    assert_true(info.message.find("'team/gone' does not exist").or_else(-1) >= 0)
     assert_equal(info.request_id, "6f2c1d0e-0000-4000-8000-1234567890ab")
     var e = ECRRepositoryNotFoundException.from_aws_json(parse_json_value(resp.body_text()))
-    assert_true(e.message.value().find("team/gone") >= 0)
+    assert_true(e.message.value().find("team/gone").or_else(-1) >= 0)
 
 
 def test_repository_already_exists() raises:
@@ -132,7 +132,7 @@ def test_repository_already_exists() raises:
     )
     assert_equal(aws_json_error_info(resp).code, "RepositoryAlreadyExistsException")
     var e = ECRRepositoryAlreadyExistsException.from_aws_json(parse_json_value(resp.body_text()))
-    assert_true(e.message.value().find("already exists") >= 0)
+    assert_true(e.message.value().find("already exists").or_else(-1) >= 0)
 
 
 def main() raises:

@@ -13,7 +13,7 @@
 # handle, a string and a buffer are passed as the integer word of their address; NULL is the word 0.
 
 from std.ffi import OwnedDLHandle
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 from std.sys import CompilationTarget
 
 comptime LIB = "./libkomira.dylib" if CompilationTarget.is_macos() else "./libkomira.so"
@@ -33,7 +33,7 @@ def _cstr(s: String) -> Int:
     var b = s.as_bytes()
     # SAFETY: a fresh allocation of len(b) + 1 bytes, owned by this process
     # for its life; every write below is inside it.
-    var p = alloc[UInt8](len(b) + 1)
+    var p = unsafe_alloc[UInt8](len(b) + 1)
     for i in range(len(b)):
         p[i] = b[i]
     p[len(b)] = UInt8(0)
@@ -43,7 +43,7 @@ def _cstr(s: String) -> Int:
 def _not_utf8() -> Int:
     # Two bytes, the first 0xFF, which is never valid UTF-8.
     # SAFETY: a fresh allocation of 2 bytes, owned by this process for its life.
-    var p = alloc[UInt8](2)
+    var p = unsafe_alloc[UInt8](2)
     p[0] = UInt8(0xFF)
     p[1] = UInt8(ord("x"))
     return Int(p)
@@ -53,8 +53,8 @@ def _read(lib: OwnedDLHandle, ctx: Int, code: Bool) raises -> String:
     # The last error's text (or, with `code`, its code) by the two-call protocol.
     # SAFETY: allocated here and freed below; the library writes the 8 bytes of
     # `out_len` and at most CAP bytes of `buf`.
-    var out_len = alloc[UInt64](1)
-    var buf = alloc[UInt8](CAP)
+    var out_len = unsafe_alloc[UInt64](1)
+    var buf = unsafe_alloc[UInt8](CAP)
     var rc: Int32
     if code:
         rc = lib.call["komira_last_error_code", Int32](ctx, buf, UInt64(CAP), out_len)
@@ -64,8 +64,8 @@ def _read(lib: OwnedDLHandle, ctx: Int, code: Bool) raises -> String:
     var text = List[UInt8]()
     for i in range(Int(out_len[0])):
         text.append(buf[i])
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
     return String(unsafe_from_utf8=text)
 
 

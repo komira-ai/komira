@@ -88,5 +88,5 @@ def import_c_column(
     # nested type's children are reached the same way; it is `schema`, a
     # live local of the caller for the whole call (its origin is that
     # argument's), read and never written or kept.
-    var at = UnsafePointer(to=schema).unsafe_origin_cast[MutUntrackedOrigin]()
+    var at = Pointer(to=schema).unsafe_origin_cast[MutUntrackedOrigin]()
     return _import_child_column(array, at)

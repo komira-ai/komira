@@ -317,7 +317,7 @@ def test_recv_ring_eof_mid_body_yields_error() raises:
     var detail = f2.error_detail()
     # The detail string should mention EOF_MID_RESPONSE.
     assert_true(
-        detail.find(String("EOF_MID_RESPONSE")) >= 0,
+        detail.find(String("EOF_MID_RESPONSE")).or_else(-1) >= 0,
     )
 
 
@@ -351,7 +351,7 @@ def _append_hex_lower(mut out: List[UInt8], v: Int):
     var buf = List[UInt8]()
     var n = v
     while n > 0:
-        buf.append(UInt8(ord(digits[byte = n & 0xF])))
+        buf.append(digits.as_bytes()[n & 0xF])
         n = n >> 4
     var i = buf.__len__() - 1
     while i >= 0:

@@ -319,7 +319,7 @@ def _parse_report(body: Span[UInt8, _], mut status: PushStatus, framed: Bool) ra
             status.reasons.append(String())
         elif text.startswith("ng "):
             var rest = String(text[byte=3 : text.byte_length()])
-            var sp = rest.find(" ")
+            var sp = rest.find(" ").or_else(-1)
             if sp < 0:
                 status.ref_names.append(rest)
                 status.reasons.append(String("failed"))

@@ -133,9 +133,9 @@ def _send_on[
         String("job.failed"),
     )
     var ww = _wire(wake_wire)
-    var first = ww[byte = 0 : ww.find("\r\n")]
+    var first = ww[byte = 0 : ww.find("\r\n").or_else(-1)]
     var bearer = String("<none>")
-    if ww.lower().find("authorization: bearer tok-wns-7\r\n") >= 0:
+    if ww.lower().find("authorization: bearer tok-wns-7\r\n").or_else(-1) >= 0:
         bearer = String("bearer tok-wns-7")
     if not _wire(token_wire).startswith("POST /accesstoken.srf HTTP/1.1\r\n"):
         raise Error("the token request was not sent first")

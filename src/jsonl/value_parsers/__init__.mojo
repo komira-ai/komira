@@ -30,7 +30,7 @@
 #
 # Encapsulation discipline:
 #   - All public surfaces take `Span[UInt8, _]` for byte input and
-#     return typed values; no `UnsafePointer` in any public signature.
+#     return typed values; no `Pointer` in any public signature.
 #   - Internal SIMD usage stays inside each parser module behind
 #     `comptime if CompilationTarget.is_arm64()` arms.
 # =============================================================================

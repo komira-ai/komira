@@ -176,7 +176,7 @@ def test_describe_and_stop_tasks() raises:
     assert_equal(t.version.value(), Int64(4))
     var c = t.containers.value()[0].copy()
     assert_equal(c.exit_code.value(), Int32(3))
-    assert_true(c.reason.value().find("OutOfMemoryError") >= 0)
+    assert_true(c.reason.value().find("OutOfMemoryError").or_else(-1) >= 0)
     var s = parse_stop_task_response(_ok(String('{"task":') + _task(String("STOPPED")) + "}"))
     assert_equal(s.task.value().desired_status.value(), "STOPPED")
 

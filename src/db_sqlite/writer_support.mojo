@@ -7,7 +7,7 @@
 # table_writer.mojo.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from db_sqlite.ffi import (
     SqliteHandle,
@@ -225,7 +225,7 @@ def _check_location(path: String, table: String) raises:
             + ": a path that starts with 'file:' is a SQLite URI, which komira"
             + " does not write"
         )
-    if path.find("://") >= 0:
+    if path.find("://").or_else(-1) >= 0:
         raise Error(
             String("STORAGE_URL_REFUSED: ")
             + where
@@ -262,7 +262,7 @@ def _open_read_write(
         path_buf.unsafe_ptr().unsafe_mut_cast[False]().unsafe_origin_cast[
             _FFI_ORIGIN
         ](),
-        UnsafePointer(to=handle_local).unsafe_mut_cast[False]().unsafe_origin_cast[
+        Pointer(to=handle_local).unsafe_mut_cast[False]().unsafe_origin_cast[
             _FFI_ORIGIN
         ](),
         flags,

@@ -25,7 +25,7 @@
 # will fail this test under JIT or AOT.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.atomic import Atomic
 
 from engine_runtime.hardware_topology import HardwareTopology
@@ -80,7 +80,7 @@ struct NestedSegment(Segment, Deinitable):
     def execute[S: KeepAlive](
         mut self, mut state: S, worker_id: Int32, task_id: Int64
     ) raises:
-        var sp = UnsafePointer(to=state).bitcast[NestedState]()
+        var sp = Pointer(to=state).unsafe_bitcast[NestedState]()
         var tid = Int(task_id)
         if tid < len(sp[].slots):
             # Many appends = many _realloc calls. If ASAP has dropped

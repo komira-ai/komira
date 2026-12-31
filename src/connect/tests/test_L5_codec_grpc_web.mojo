@@ -169,7 +169,7 @@ def test_t8_trailer_missing_grpc_status() raises:
     var fake = List[UInt8]()
     var header = String("grpc-message: oops\r\n")
     for i in range(header.byte_length()):
-        fake.append(UInt8(ord(header[byte=i])))
+        fake.append(header.as_bytes()[i])
     write_envelope(body, ENVELOPE_FLAG_END_STREAM, Span(fake))
 
     var raised = False

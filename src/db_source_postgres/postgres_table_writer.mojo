@@ -195,14 +195,14 @@ def _write_error(
 def _text_between(text: String, marker: String, stop: String) -> String:
     """The part of `text` after the first `marker` up to the first `stop`
     after it (or the end); "" when there is no marker."""
-    var at = text.find(marker)
+    var at = text.find(marker).or_else(-1)
     if at < 0:
         return String("")
     var b = text.as_bytes()
     var start = at + marker.byte_length()
     var end = len(b)
     if stop.byte_length() > 0:
-        var s = text.find(stop, start)
+        var s = text.find(stop, start).or_else(-1)
         if s >= 0:
             end = s
     return String(StringSlice(unsafe_from_utf8=b[start:end]))

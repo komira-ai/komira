@@ -21,11 +21,12 @@
 # test_multi_worker_storage); the RAII ctor is just attach_workers +
 # start under the hood.
 #
-# Pointer discipline: ZERO new UnsafePointer in public sigs, ZERO new
+# Pointer discipline: ZERO new Pointer in public sigs, ZERO new
 # wildcard origins, ZERO new partial-move sites.
 # =============================================================================
 
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI64
 from std.testing import assert_equal, assert_true
 
@@ -54,7 +55,7 @@ struct _CounterState(KeepAlive, Movable, Deinitable):
     var counter: OwnedPointer[AtomicI64]
 
     def __init__(out self):
-        var raw = alloc[AtomicI64](1)
+        var raw = unsafe_alloc[AtomicI64](1)
         # SAFETY: fresh allocation we own; not aliased.
         raw[] = AtomicI64(Int64(0))
         self.counter = OwnedPointer[AtomicI64](
@@ -74,7 +75,7 @@ struct _CountSegment(Segment, Deinitable):
     def execute[S: KeepAlive](
         mut self, mut state: S, worker_id: Int32, task_id: Int64
     ) raises:
-        var sp = UnsafePointer(to=state).bitcast[_CounterState]()
+        var sp = Pointer(to=state).unsafe_bitcast[_CounterState]()
         _ = sp[].counter[].fetch_add(Int64(1))
         _ = worker_id
         _ = task_id

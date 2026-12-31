@@ -58,7 +58,7 @@ def _spec(var cwd: String, die: Bool, var env: List[EnvEntry]) -> ProcessSpec:
 
 
 def _raises_with(msg: String, e: Error) -> Bool:
-    return String(e).find(msg) >= 0
+    return String(e).find(msg).or_else(-1) >= 0
 
 
 # =============================================================================
@@ -79,7 +79,7 @@ def test_argv_runs_through_setpriv_in_the_cwd() raises:
     assert_equal(b[1], String('exec "$@"'))
     assert_equal(b[2], String("sh"))
     assert_equal(b[3], String("/opt/minio"))
-    assert_false(b[1].find(SETPRIV) >= 0, "setpriv without die_with_parent")
+    assert_false(b[1].find(SETPRIV).or_else(-1) >= 0, "setpriv without die_with_parent")
 
     # die_with_parent without a cwd: setpriv, no cd.
     var c = shell_argv_for(_spec(String(""), True, List[EnvEntry]()))

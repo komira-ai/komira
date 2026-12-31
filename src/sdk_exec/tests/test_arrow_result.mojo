@@ -123,7 +123,7 @@ def _answer(name: String, sql: String) raises -> ArrowResult:
     var bytes = write_record_batch_to_parquet_bytes(_table())
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     var catalog = SqlCatalog()
     var footers = ParquetFooters()
     register_parquet_table(catalog, "t", path, footers)

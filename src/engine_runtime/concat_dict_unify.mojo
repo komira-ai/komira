@@ -61,7 +61,8 @@ from atomic_alias import AtomicI8, AtomicI64
 from std.builtin.swap import swap
 from std.collections.optional import Optional
 from std.ffi import _Global
-from std.memory import alloc, OwnedPointer, Pointer, UnsafePointer
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from std.time import perf_counter_ns
 
 from arrow.arrow_types import ArrowType
@@ -107,7 +108,7 @@ comptime _UNIFY_MODE_REMAP: Int32 = 1
 
 
 def _init_unify_counter() -> OwnedPointer[AtomicI64]:
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](0))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 
@@ -207,13 +208,13 @@ def _classify(c: Column[HeapRegion]) -> Int:
 
 
 def _owned_li(var v: List[Int]) -> OwnedPointer[List[Int]]:
-    var raw = alloc[List[Int]](1)
+    var raw = unsafe_alloc[List[Int]](1)
     raw.unsafe_write(v^)
     return OwnedPointer[List[Int]](unsafe_from_raw_pointer=raw)
 
 
 def _owned_lli32(var v: List[List[Int32]]) -> OwnedPointer[List[List[Int32]]]:
-    var raw = alloc[List[List[Int32]]](1)
+    var raw = unsafe_alloc[List[List[Int32]]](1)
     raw.unsafe_write(v^)
     return OwnedPointer[List[List[Int32]]](unsafe_from_raw_pointer=raw)
 
@@ -255,13 +256,13 @@ struct _UnifyState(KeepAlive, Movable):
     ):
         var nb = len(batches)
         var nt = len(task_lo) - 1
-        var braw = alloc[Slab[RecordBatch]](1)
+        var braw = unsafe_alloc[Slab[RecordBatch]](1)
         braw.unsafe_write(batches^)
         self.batches = OwnedPointer[Slab[RecordBatch]](unsafe_from_raw_pointer=braw)
         var loc = Slab[DictInterner].create(nt)
         for _ in range(nt):
             loc.append(DictInterner())
-        var lraw = alloc[Slab[DictInterner]](1)
+        var lraw = unsafe_alloc[Slab[DictInterner]](1)
         lraw.unsafe_write(loc^)
         self.local = OwnedPointer[Slab[DictInterner]](unsafe_from_raw_pointer=lraw)
         var lr = List[List[Int32]](capacity=nb)
@@ -272,16 +273,16 @@ struct _UnifyState(KeepAlive, Movable):
         var oc = Slab[Column[HeapRegion]].create(nb)
         for _ in range(nb):
             oc.append(Column[HeapRegion]())
-        var oraw = alloc[Slab[Column[HeapRegion]]](1)
+        var oraw = unsafe_alloc[Slab[Column[HeapRegion]]](1)
         oraw.unsafe_write(oc^)
         self.out_cols = OwnedPointer[Slab[Column[HeapRegion]]](
             unsafe_from_raw_pointer=oraw
         )
         self.task_lo = _owned_li(task_lo^)
-        var fraw = alloc[AtomicI8](1)
+        var fraw = unsafe_alloc[AtomicI8](1)
         fraw.unsafe_bitcast[Scalar[DType.int8]]().unsafe_write(Scalar[DType.int8](0))
         self.err_flag = OwnedPointer[AtomicI8](unsafe_from_raw_pointer=fraw)
-        var smsg = alloc[String](1)
+        var smsg = unsafe_alloc[String](1)
         smsg.unsafe_write(String(""))
         self.err_msg = OwnedPointer[String](unsafe_from_raw_pointer=smsg)
         self.col_idx = col_idx
@@ -308,7 +309,7 @@ struct _UnifyTask(Segment):
         #     barrier.
         #   * No-realloc: every written container was pre-sized before this
         #     dispatch.
-        var sp = UnsafePointer(to=state).bitcast[_UnifyState]()
+        var sp = Pointer(to=state).unsafe_bitcast[_UnifyState]()
         try:
             if sp[].err_flag[].load() != Int8(0):
                 return
@@ -338,7 +339,7 @@ def _intern_task(mut st: _UnifyState, t: Int) raises:
         var d_size = c._dict_size
         var remap = List[Int32](capacity=d_size)
         var offs_view = c._offsets.value().view_ro()
-        var offs = offs_view._unsafe_ptr().bitcast[Int32]()
+        var offs = offs_view._unsafe_ptr().unsafe_bitcast[Int32]()
         ref dd = c._dict_data.value()
         var seed = b == st.seed_batch
         for d in range(d_size):
@@ -379,9 +380,9 @@ def _remap_task(mut st: _UnifyState, t: Int) raises:
         var buf = OwnedAlignedBuffer(max(n * 4, 1))
         buf.set_length(Int64(n * 4))
         var out_view = buf.view_mut()
-        var out = out_view._unsafe_ptr().bitcast[Int32]()
+        var out = out_view._unsafe_ptr().unsafe_bitcast[Int32]()
         var in_view = c._data.view_ro()
-        var codes = in_view._unsafe_ptr().bitcast[Int32]() + c._offset
+        var codes = in_view._unsafe_ptr().unsafe_bitcast[Int32]() + c._offset
         var gptr = gmap.unsafe_ptr()
         # Gated on the bitmap alone: a column whose `_null_count` is zero or
         # unknown can still carry cleared bits, and a NULL row's code is
@@ -477,11 +478,11 @@ def _densify(
     var n = c._length
     var d_size = c._dict_size
     var offs_view = c._offsets.value().view_ro()
-    var offs = offs_view._unsafe_ptr().bitcast[Int32]()
+    var offs = offs_view._unsafe_ptr().unsafe_bitcast[Int32]()
     var dd_view = c._dict_data.value().view_ro()
     var dd = dd_view._unsafe_ptr()
     var in_view = c._data.view_ro()
-    var codes = in_view._unsafe_ptr().bitcast[Int32]() + c._offset
+    var codes = in_view._unsafe_ptr().unsafe_bitcast[Int32]() + c._offset
     var has_nulls = Bool(c._validity)
     var total = 0
     for r in range(n):
@@ -502,7 +503,7 @@ def _densify(
     var out_offs = OwnedAlignedBuffer((n + 1) * 4)
     out_offs.set_length(Int64((n + 1) * 4))
     var oo_view = out_offs.view_mut()
-    var oo = oo_view._unsafe_ptr().bitcast[Int32]()
+    var oo = oo_view._unsafe_ptr().unsafe_bitcast[Int32]()
     var out_data = OwnedAlignedBuffer(max(total, 1))
     out_data.set_length(Int64(total))
     var od_view = out_data.view_mut()

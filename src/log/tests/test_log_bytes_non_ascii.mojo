@@ -487,7 +487,7 @@ def test_span_name_survives_json_escape_exactly() raises:
         )
         var line = _format_span_otlp(span)
         var needle = String("\"name\":\"") + ks[i] + String("\"")
-        if line.find(needle) < 0:
+        if line.find(needle).or_else(-1) < 0:
             raise Error(
                 "_format_span_otlp did not carry the span name byte-exactly."
                 " want substring [" + _hex(_bytes_of(needle)) + "] in ["

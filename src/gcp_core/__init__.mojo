@@ -25,7 +25,10 @@ Token sources: `application_default_token_source` resolves Application
 Default Credentials in Google's order (adc.mojo) and returns a
 `CachingTokenSource` over the fetcher it chose. The fetchers (metadata
 server, service-account key, self-signed JWT, authorized_user) send over
-http_client through the caller's connectors and `HttpClientConfig`.
+http_client through the caller's connectors and `HttpClientConfig`, on the
+reactor of the caller's runtime: each call that may send takes
+`mut reactor: Reactor[RT.Sink]` with the runtime `RT` named at the call, and
+the package starts no runtime of its own.
 Not read here: workload identity federation's `external_account` files,
 which the chain refuses by name.
 

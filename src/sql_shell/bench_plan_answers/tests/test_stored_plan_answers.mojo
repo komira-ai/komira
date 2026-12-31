@@ -43,7 +43,7 @@ def _gaps() raises -> Dict[String, String]:
         var text = String(line)
         if text.byte_length() == 0 or text.startswith("#"):
             continue
-        var tab = text.find("\t")
+        var tab = text.find("\t").or_else(-1)
         if tab < 0:
             raise Error(String(_GAPS) + ": a line has no tab: " + text)
         out[String(text[byte=0:tab])] = String(text[byte = tab + 1 : text.byte_length()])

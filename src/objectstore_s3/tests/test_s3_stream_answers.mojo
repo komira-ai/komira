@@ -250,7 +250,7 @@ def test_a_create_answer_without_an_upload_id_or_too_long_is_malformed() raises:
 
 def _aborted(wire: ArcPointer[List[UInt8]]) -> Bool:
     var sent = _text(wire[]).lower()
-    return sent.startswith("delete /b/k?") and sent.find("uploadid=u1") >= 0
+    return sent.startswith("delete /b/k?") and sent.find("uploadid=u1").or_else(-1) >= 0
 
 
 def test_a_failed_part_aborts_its_upload() raises:

@@ -325,7 +325,7 @@ struct _Parser(Movable):
         while not self._at_end() and self.tokens[self.pos].is_punct("."):
             _ = self._next(inside)
             name += "." + self._ident(inside).text
-        if name.find(".") < 0 and is_scalar(name):
+        if name.find(".").or_else(-1) < 0 and is_scalar(name):
             return
         self.out.refs.append(TypeRef(scope, name, token_range(first, self._last()), owner))
 

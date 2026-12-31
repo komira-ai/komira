@@ -136,7 +136,7 @@ def _plan(authoring: _Authoring, sql: String) raises -> LogicalPlan:
 def _write_bytes(path: String, bytes: List[UInt8]) raises:
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
 
 
 def _write_lineitem(name: String, ref t: LineitemTable) raises -> String:
@@ -277,7 +277,7 @@ def test_a_tiny_memory_budget_is_refused_at_execute() raises:
     var out = run_plan(ctx, _plan(authoring, _q6()))
     assert_false(out.ok(), "Q6 fit a budget of one byte")
     assert_equal(out.refusal.value().step, String(STEP_EXECUTE))
-    assert_true(out.refusal.value().reason.find("was denied") >= 0)
+    assert_true(out.refusal.value().reason.find("was denied").or_else(-1) >= 0)
     assert_true(
         out.refusal.value().reason.startswith(
             "[Processor] MEMORY_BUDGET_EXCEEDED: "
@@ -488,11 +488,11 @@ def test_the_same_budget_without_a_spill_directory_is_refused_at_execute() raise
     assert_true(
         out.refusal.value().reason.find(
             "the grouped aggregation sink of segment"
-        )
+        ).or_else(-1)
         >= 0,
         out.refusal.value().reason,
     )
-    assert_true(out.refusal.value().reason.find("was denied") >= 0)
+    assert_true(out.refusal.value().reason.find("was denied").or_else(-1) >= 0)
     assert_true(
         out.refusal.value().reason.startswith(
             "[Processor] MEMORY_BUDGET_EXCEEDED: "
@@ -523,7 +523,7 @@ def test_a_spill_directory_that_cannot_be_made_fails_the_plan_at_execute() raise
     var file = test_tmpdir() + "/run_plan_context_spill_a_file"
     var fh = open(file, "w")
     fh.write("not a directory")
-    fh.close()
+    fh^.close()
     var ctx = _spill_context(1, BUDGET, file + "/spill")
     var out = run_plan(ctx, _plan(authoring, GROUP_QUERY))
     assert_true(out.refusal, "a spill under a regular file succeeded")

@@ -12,7 +12,7 @@
 # a conformer behaves the same over it as over the live service. Listings come
 # back in name (byte) order and page as the service pages them.
 #
-# Storage is a plain owned `List` of value entries; no UnsafePointer.
+# Storage is a plain owned `List` of value entries; no Pointer.
 # =============================================================================
 
 from .backend import GcsStorageBackend, ListPageRaw, ObjectMetaRaw

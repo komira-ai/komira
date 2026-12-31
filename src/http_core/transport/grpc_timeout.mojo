@@ -49,7 +49,7 @@
 # are subject to it. gRPC-Web carries its status in the body and Connect uses
 # `connect-timeout-ms`; neither is enforced here.
 #
-# No UnsafePointer, no wildcard origin. Plain values only.
+# No Pointer, no wildcard origin. Plain values only.
 # =============================================================================
 
 from http_core.codec.h2.connection_state import H2ConnectionState

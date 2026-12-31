@@ -493,7 +493,7 @@ struct ThingsClient[C: Connector, T: GcpTokenSource](Movable, Deinitable):
         url.query = query^
         var headers = HeaderMap()
         self._rest_apply_default_headers(headers)
-        headers.append(String("Authorization"), String("Bearer ") + self._token_source.access_token())
+        headers.append(String("Authorization"), String("Bearer ") + self._token_source.access_token[RT](reactor))
         headers.append(String("Content-Type"), String("application/json"))
         var body_text = String("{}")
         if req.thing:

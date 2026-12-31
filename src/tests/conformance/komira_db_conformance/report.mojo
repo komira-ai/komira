@@ -131,7 +131,7 @@ struct ConformanceReport(Movable):
                 )
                 print(String("FAIL ") + line + String(": ") + printable(self.errors[i]))
                 continue
-            if self.errors[i].find(gaps[gi].must_contain) < 0:
+            if self.errors[i].find(gaps[gi].must_contain).or_else(-1) < 0:
                 problems.append(
                     String("known gap ")
                     + self.names[i]

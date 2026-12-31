@@ -96,7 +96,7 @@ struct _HeapKeys[o: Origin[mut=False]](Movable):
             # `Self.o`, and each is read only at rows < `n` (offsets: < n+1).
             if at == ArrowType.INT64:
                 var v = col._data.view_ro()
-                var p = v._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+                var p = v._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
                 self.kinds.append(_KEY_I64)
                 self.slots.append(len(self.i64))
                 self.i64.append(KeyColumnView[DType.int64, Self.o](
@@ -104,7 +104,7 @@ struct _HeapKeys[o: Origin[mut=False]](Movable):
                 ))
             elif at == ArrowType.FLOAT64:
                 var v = col._data.view_ro()
-                var p = v._unsafe_ptr().bitcast[Scalar[DType.float64]]()
+                var p = v._unsafe_ptr().unsafe_bitcast[Scalar[DType.float64]]()
                 self.kinds.append(_KEY_F64)
                 self.slots.append(len(self.f64))
                 self.f64.append(KeyColumnView[DType.float64, Self.o](
@@ -112,7 +112,7 @@ struct _HeapKeys[o: Origin[mut=False]](Movable):
                 ))
             elif at == ArrowType.INT32:
                 var v = col._data.view_ro()
-                var p = v._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+                var p = v._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
                 self.kinds.append(_KEY_I32)
                 self.slots.append(len(self.i32))
                 self.i32.append(KeyColumnView[DType.int32, Self.o](
@@ -125,7 +125,7 @@ struct _HeapKeys[o: Origin[mut=False]](Movable):
                         + "' has no offsets buffer"
                     )
                 var ov = col._offsets.value().view_ro()
-                var op = ov._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+                var op = ov._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
                 var dv = col._data.view_ro()
                 var dp = dv._unsafe_ptr()
                 self.kinds.append(_KEY_STR)

@@ -241,7 +241,7 @@ def test_the_announcement_is_EDGE_triggered_not_repeated_per_line() raises:
     _ = external_call["close", Int32](fd)
 
     var got = _read_file(path)
-    var first_at = got.find(String("DROPPED"))
+    var first_at = got.find(String("DROPPED")).or_else(-1)
     assert_true(first_at >= 0, "announced once, got <" + got + ">")
     assert_false(
         String("DROPPED") in String(got[byte = first_at + 1 :]),

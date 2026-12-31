@@ -13,7 +13,7 @@
 # too.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 
 # Sentinel: an entry slot is empty if its hash field is this value.
@@ -135,11 +135,11 @@ def _fib_hash_2(k0: Int64, k1: Int64) -> UInt64:
 # PERF-CORRECTNESS-CRITICAL: see the block above _fib_hash_2 -- both
 # functions MUST agree bit-for-bit on (k0, k1) inputs.
 @always_inline
-def _fib_hash_n[o: Origin](keys_ptr: UnsafePointer[UInt8, o], num_keys: Int) -> UInt64:
+def _fib_hash_n[o: Origin](keys_ptr: Pointer[UInt8, o], num_keys: Int) -> UInt64:
     """Hash N Int64 keys stored contiguously. Guarantees result != 0."""
     # SAFETY: keys_ptr points into the row buffer at offset _HASH_BYTES,
     # containing num_keys consecutive Int64 values. We cast to read them.
-    var kp = keys_ptr.bitcast[Int64]()
+    var kp = keys_ptr.unsafe_bitcast[Int64]()
     var h = UInt64(0)
     # Unrolled for first 8 keys using distinct primes
     if num_keys > 0:

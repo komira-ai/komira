@@ -84,9 +84,9 @@ def test_a_real_rename_failure_under_a_412_root_is_not_a_lost_cas() raises:
         _ = s.put(Path.parse(String("d")), _b("payload"))
     except e:
         msg = String(e)
-    assert_true(msg.find("atomic rename failed") >= 0, msg=msg)
+    assert_true(msg.find("atomic rename failed").or_else(-1) >= 0, msg=msg)
     assert_true(
-        msg.find("412") >= 0,
+        msg.find("412").or_else(-1) >= 0,
         msg="premise: the rename error carries `412`, in the root: " + msg,
     )
     assert_false(
@@ -102,7 +102,7 @@ def test_a_real_rename_failure_under_a_412_root_is_not_a_lost_cas() raises:
 def test_a_403_about_chunk_412_is_not_a_lost_cas() raises:
     var key = chunk_key(String(_PREFIX), Int64(412)).raw()
     assert_true(
-        key.find("412") >= 0,
+        key.find("412").or_else(-1) >= 0,
         msg="premise: the chunk-412 key spells `412`: " + key,
     )
     var kinds = List[String]()

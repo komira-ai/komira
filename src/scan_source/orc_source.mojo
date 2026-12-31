@@ -27,7 +27,7 @@
 # `ctx.read_orc_lazy(path)` on top of this struct routes through
 # `LogicalPlan.scan_from_source`.
 #
-# Encapsulation: no `UnsafePointer` in any public sig. Movable+Copyable +
+# Encapsulation: no `Pointer` in any public sig. Movable+Copyable +
 # Deinitable per SourceLike trait bound. Projection is a
 # `List[Int]` of OUTPUT column indices (into the top-level struct's direct
 # children, matching `read_orc_bytes_projected` semantics in `orc`).
@@ -55,7 +55,7 @@ def _orc_source_fnv1a_prime() -> UInt64:
 
 def _orc_source_hash_string(s: String) -> UInt64:
     """FNV-1a 64-bit hash over a String's bytes. Walks via `as_bytes()`
-    (no UnsafePointer in the public surface)."""
+    (no Pointer in the public surface)."""
     var h: UInt64 = _orc_source_fnv1a_offset_basis()
     var prime: UInt64 = _orc_source_fnv1a_prime()
     var b = s.as_bytes()

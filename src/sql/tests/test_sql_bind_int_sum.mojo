@@ -118,10 +118,10 @@ def test_every_integer_width_declares_decimal_38_0() raises:
         assert_equal(_type_of(plan, 0), "decimal128(38,0)?", sql)
         var text = String(plan)
         assert_true(
-            text.find("Cast(ColRef(" + cols[c] + ")") >= 0,
+            text.find("Cast(ColRef(" + cols[c] + ")").or_else(-1) >= 0,
             "the argument is not cast: " + text,
         )
-        assert_true(text.find("p=38, s=0") >= 0, "not DECIMAL(38,0): " + text)
+        assert_true(text.find("p=38, s=0").or_else(-1) >= 0, "not DECIMAL(38,0): " + text)
 
 
 def test_an_expression_a_case_and_a_literal_are_widened_too() raises:
@@ -150,8 +150,8 @@ def test_grouped_and_having_sums_are_widened() raises:
     assert_equal(_type_of(having, 1), "decimal128(38,0)?")
     var text = String(having)
     # The HAVING-only sum is a hidden aggregate, widened like the selected one.
-    assert_true(text.find("Cast(ColRef(i32)") >= 0, text)
-    assert_true(text.find("Cast(ColRef(i64)") >= 0, text)
+    assert_true(text.find("Cast(ColRef(i32)").or_else(-1) >= 0, text)
+    assert_true(text.find("Cast(ColRef(i64)").or_else(-1) >= 0, text)
     var ratio = _plan("SELECT k, sum(i64) / count(*) AS r FROM t GROUP BY k")
     assert_equal(ratio.output_schema.num_columns(), 2)
 
@@ -188,18 +188,18 @@ def test_division_over_a_sum_is_double_and_integer_division_is_refused() raises:
     var plan = _plan("SELECT sum(i32) / count(*) AS r FROM t")
     assert_equal(_type_of(plan, 0), "float64?")
     assert_true(
-        String(plan).find("DIV, Cast(ColRef(_agg_x0), float64), ColRef(_agg_x1)") >= 0,
+        String(plan).find("DIV, Cast(ColRef(_agg_x0), float64), ColRef(_agg_x1)").or_else(-1) >= 0,
         String(plan),
     )
     var right = _plan("SELECT count(*) / sum(i32) AS r FROM t")
     assert_equal(_type_of(right, 0), "float64?")
     assert_true(
-        String(right).find("Cast(ColRef(_agg_x1), float64)") >= 0, String(right)
+        String(right).find("Cast(ColRef(_agg_x1), float64)").or_else(-1) >= 0, String(right)
     )
     # A float or DECIMAL(p, s>0) sum keeps the plain division.
-    assert_true(String(_plan("SELECT sum(f) / count(*) FROM t")).find("Cast(") < 0)
+    assert_true(String(_plan("SELECT sum(f) / count(*) FROM t")).find("Cast(").or_else(-1) < 0)
     assert_true(
-        String(_plan("SELECT sum(dc) / count(*) FROM t")).find("float64") < 0
+        String(_plan("SELECT sum(dc) / count(*) FROM t")).find("float64").or_else(-1) < 0
     )
     # `//` over an integer sum has no 128-bit kernel and is
     # refused by name, not answered as a DECIMAL division.
@@ -213,7 +213,7 @@ def test_sum_distinct_is_still_refused() raises:
     try:
         _ = _plan("SELECT sum(DISTINCT i32) FROM t")
     except e:
-        refused = String(e).find("DISTINCT is only supported on COUNT") >= 0
+        refused = String(e).find("DISTINCT is only supported on COUNT").or_else(-1) >= 0
     assert_true(refused)
 
 

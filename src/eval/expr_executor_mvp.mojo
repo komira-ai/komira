@@ -128,7 +128,7 @@ def _q6_sum_revenue(
     # the body completes, `reduce_add()` collapses them to a scalar.
     # _typed_ptr_ro returns a typed pointer with origin tied to the
     # ref-borrow of the column; we wrap it in a Span for the safe
-    # `gather_f64xW` boundary (no UnsafePointer crosses the public API
+    # `gather_f64xW` boundary (no Pointer crosses the public API
     # of this function — the Span is the encapsulation primitive).
     var price_span = Span[Float64, origin_of(l_extendedprice)](
         unsafe_ptr=l_extendedprice._typed_ptr_ro(), length=l_extendedprice.length
