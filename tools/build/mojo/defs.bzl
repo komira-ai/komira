@@ -31,7 +31,7 @@ load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
 load(":access.bzl", "access_kwargs")
 load("@komira//tools/build/docs_readmes:defs.bzl", "docs_readmes_for")
 load("@komira//tools/build/package:conda.bzl", "conda_package")
-load(":coverage.bzl", "COVERAGE_ATTRS", "COVERAGE_SHARED_LIB_ATTRS", "COVERAGE_TEST_ATTRS", "coverage_gate", "coverage_kwargs", "coverage_link_dir", "coverage_readme", "coverage_run", "coverage_branch_of", "coverage_shared_lib", "coverage_shared_lib_macro", "coverage_sub_targets", "coverage_test", "coverage_test_kwargs")
+load(":coverage.bzl", "COVERAGE_ATTRS", "COVERAGE_SHARED_LIB_ATTRS", "COVERAGE_TEST_ATTRS", "coverage_gate", "coverage_kwargs", "coverage_level", "coverage_link_dir", "coverage_readme", "coverage_run", "coverage_branch_of", "coverage_shared_lib", "coverage_shared_lib_macro", "coverage_sub_targets", "coverage_test", "coverage_test_kwargs")
 load(":coverage_linked.bzl", "coverage_linked", "mojo_sources")
 load(":test_deps.bzl", "check_test_deps", "test_c_link", "test_closure")
 load(":mutation.bzl", "MUTATION_ATTRS", "mutation_kwargs", "mutation_sub_targets")
@@ -210,8 +210,9 @@ def _library_impl(ctx):
     levels = {}
     defines_seen = {}
     # A coverage build (coverage.bzl): per test, written or generated, a
-    # second binary at -O0 with line tables and its run under kcov, under
-    # cov/. None when coverage is off.
+    # second binary at -O0 with line tables (at the tests' level with
+    # `coverage_at_test_level`: coverage_level) and its run under kcov,
+    # under cov/. None when coverage is off.
     cov_link = coverage_link_dir(ctx)
     cov_bins, cov_runs, cov_branch = {}, {}, {}  # cov_branch: coverage_branch.bzl
     cov_tests = {}  # the tests with a coverage binary, for their linked runs (coverage_linked.bzl)
@@ -250,7 +251,7 @@ def _library_impl(ctx):
         markers.append(marker)
         if cov_link:
             cov_tests[stem] = (t, test_data.get(key, {}))
-            cov_bins[stem] = _build_executable(ctx, tc, "cov/tests/{}/{}".format(stem, stem), [t], t, tests_closure, "0", "mojo_build_cov_test", stem, tests_c_link, debug_link = cov_link, defines = test_defines)
+            cov_bins[stem] = _build_executable(ctx, tc, "cov/tests/{}/{}".format(stem, stem), [t], t, tests_closure, coverage_level(ctx), "mojo_build_cov_test", stem, tests_c_link, debug_link = cov_link, defines = test_defines, levels = levels)
             cov_runs[stem] = coverage_run(ctx, tc, t, stem, cov_bins[stem], src_dir, import_name, root, test_data.get(key, {}), env_args)
             cov_branch.update(coverage_branch_of(ctx, tc, t, stem, tests_closure, mojo_compile_cmd, _link_tail(tests_c_link), test_data.get(key, {}), env_args, src_dir, root, test_defines))
 
@@ -274,7 +275,7 @@ def _library_impl(ctx):
         test_subtargets["readme"] = [DefaultInfo(default_output = readme.marker, other_outputs = [readme.generated], sub_targets = readme.sub_targets)]
         markers.append(readme.marker)
         if cov_link:
-            coverage_readme(ctx, tc, _build_executable, readme, ungated_tset, _link_tail(c_link), src_dir, import_name, root, env_args, cov_bins, cov_runs)
+            coverage_readme(ctx, tc, _build_executable, readme, ungated_tset, _link_tail(c_link), src_dir, import_name, root, env_args, cov_bins, cov_runs, levels = levels)
 
     # The graph of the sources and of the test files (graph.bzl). No action of the build waits for either.
     lib_graph = library_graph(ctx, ctx.attrs.srcs, ctx.attrs.deps)

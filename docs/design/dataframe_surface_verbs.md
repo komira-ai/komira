@@ -735,31 +735,36 @@ Not a capability of the matrix yet, so no cell of it is filled; the section list
 Plan: SCAN, a binding-backed open kind: `komira.sqlite.table` (`path`, `table`) or `komira.sqlite.query`
 (`path`, `query`, `arg.<i>`, and with `partition_on` `partition_column`, `partition_num`,
 `partition_lo`, `partition_hi`), or `komira.postgres.table` (`host`, `port`, `database`, `tls`, `schema`,
-`table`) or `komira.postgres.query` (the same with `query`), with `SOURCE_VARIANT_BINDING` and the columns
-learned by a zero-row plan (on Postgres, Parse and Describe only). A Postgres scan names its credential in
-the binding's `access`.
+`table`) or `komira.postgres.query` (the same with `query`), or `komira.mysql.table` (`host`, `port`,
+`database`, `tls`, `table`) or `komira.mysql.query` (the same with `query`), with `SOURCE_VARIANT_BINDING`
+and the columns learned by a zero-row plan (on Postgres, Parse and Describe only; on MySQL, the
+`information_schema` rows of a table or a prepared and closed statement of a query). A Postgres or MySQL
+scan names its credential in the binding's `access`.
 
 Engine today: cut, for a local SQLite file: one read-only statement, so one snapshot and one split; with
 `partition_on`, one statement per range on one connection, read in order inside one read transaction,
 so still one snapshot and one split. The projection and a row limit with no filter are passed to the
 scan; the frame's filter is kept above it. For Postgres the read is one `REPEATABLE READ READ ONLY`
-transaction and one binary `COPY`, one split; the whole filter is kept above the scan.
+transaction and one binary `COPY`, one split; the whole filter is kept above the scan. For MySQL the read
+is one `START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY` at `REPEATABLE READ` and one text
+resultset, one split; a table read takes the projection, the comparisons the collation rule allows and a
+row limit with no filter, and a query read takes nothing pushed.
 
 pandas-shaped (`km`):
 
 - `km.read_sql(sql, con)`, a table name is a table read and any other string a query
-- `km.read_sql_query(sql, con, params=None)`, SQLite's own SQL with `?` placeholders; on Postgres the query is sent as written and `params` is refused
-- `km.read_sql_table(table_name, con, columns=None)`, a whole table; `schema` other than `None` refused on SQLite, read on Postgres (`public` when left out)
+- `km.read_sql_query(sql, con, params=None)`, SQLite's own SQL with `?` placeholders; on Postgres and MySQL the query is sent as written and `params` is refused
+- `km.read_sql_table(table_name, con, columns=None)`, a whole table; `schema` other than `None` refused on SQLite and MySQL, read on Postgres (`public` when left out)
 
 polars-shaped (`kpl`):
 
-- `kpl.read_database(query, connection, schema_overrides=None)`, a `LazyFrame` of the database's own SQL, over a SQLite file or a
-  Postgres database (the strings `km.read_sql_query` reads);
+- `kpl.read_database(query, connection, schema_overrides=None)`, a `LazyFrame` of the database's own SQL, over a SQLite file,
+  a Postgres database or a MySQL database (the strings `km.read_sql_query` reads);
   `iter_batches`, `batch_size`, `execute_options` and an `infer_schema_length` other than 100 refused
 - `kpl.read_database_uri(query, uri, partition_on=None, partition_range=None, partition_num=None,
   schema_overrides=None)`, the same, read in `partition_num` ranges of an integer column with
-  `partition_on` (on Postgres on several connections that share one exported snapshot); a list of
-  queries, `protocol`, `engine`, `execute_options` and `pre_execution_query` refused
+  `partition_on` (on Postgres on several connections that share one exported snapshot; refused on
+  MySQL); a list of queries, `protocol`, `engine`, `execute_options` and `pre_execution_query` refused
 
 ### `sort`
 

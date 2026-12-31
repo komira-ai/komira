@@ -1,9 +1,9 @@
 # Generated sources are build outputs
 
-Status: decided, and built for every generated library of `src/` that is not a mopm package. Generated source is
-produced by the build and is not committed. This reverses the earlier decision of this document, which committed the
-output beside a freshness check. "The migration" says which libraries still commit theirs.
-Reference for the mechanism: [tools/build/gen/README.md](../../tools/build/gen/README.md).
+Status: decided, and built for every generated library of `src/`, mopm packages included. Generated source is produced
+by the build and is not committed. "The fixtures that still commit" says which libraries are still built from a committed
+directory: the generators' own fixtures, none of them a library of `src/`. Reference for the mechanism:
+[tools/build/gen/README.md](../../tools/build/gen/README.md).
 
 ## What is a generated library built from?
 
@@ -94,12 +94,10 @@ matches the token on line 1 and nowhere else.
 Source files stay under 1000 lines (Mojo hangs on very large files). The generator splits a module that would reach
 the limit into a facade module and a `_parts/` directory.
 
-`src/plan_proto`, which still commits its sources, is split another way, because several changes of its `.proto` files
-are open at once: a facade per `.proto` file and two files per message or enum, `_decl` (the declaration) and `_next`
+`src/plan_proto` is split another way, because Mojo needs each generated file small: a facade per `.proto` file and two files per message or enum, `_decl` (the declaration) and `_next`
 (the re-export of it and of the declarations after it), with no digest of the input in the header
 (`one_declaration_per_file` of `mojo_proto_library`, [tools/build/mojo/README.md](../../tools/build/mojo/README.md),
-"Generated files under 1000 lines"). A changed declaration then rewrites its `_decl` file and that file's lock line; an
-added or removed one also rewrites the `_next` file before it, or the facade when it is the first.
+"Generated files under 1000 lines").
 
 ## Coverage
 
@@ -108,33 +106,46 @@ coverage gate. A committed one is set aside because its line 1 starts with `# @g
 [the coverage README](../../tools/build/coverage/README.md). The tests of a generated library are written by hand; the
 generated code is held by the layout probe (a client's first test) and by the generator's own tests.
 
-## The migration
+## What keeps a generated directory from being committed again?
 
-Two groups of libraries are still built from a committed `generated/<name>/` directory:
+`komira//tools/build/gen:no_committed_generated` reads every path of the cell `komira` and fails, naming each file, when
+a committed file is under a directory named `generated`: the directory of a library built from its generator, the
+`[generated.<id>]` `out` of a mopm package, or a `generated/` directory of a package with no generated library. The
+directories of the fixtures below are its one exception. Each generated library is also refused when its package loads
+if its own directory `generated/<name>/` holds a file (`library_form`, [defs.bzl](../../tools/build/gen/defs.bzl)).
+
+## Mopm packages
+
+The libraries of mopm packages (a `mopm.toml` beside the BUCK file: `plan_proto` and the other `*_proto` packages) are
+built from the generator like any other, and [built.bzl](../../tools/build/gen/built.bzl) lists each. Each `mopm.toml`
+has a `[generated.<id>]` table whose `out` is the whole library directory, and `mojo_package(generated = ...)` gives
+buildrules' `:lib` compile the output of the generator half of the package's `mojo_proto_library`.
+[mopm_generated.bzl](../../tools/build/gen/mopm_generated.bzl) refuses a mopm package whose library sits in a directory
+named `generated` unless its unit graph names a generate unit whose `out` is that directory and lists no committed
+source of it. The test fixtures of `proto_codec` and `wkt` are built from their generator and have no such table: they
+are test inputs, not the package's library. Each is a line of built.bzl.
+
+## The fixtures that still commit
+
+Some fixtures are still built from a committed `generated/<name>/` directory:
 
 1. **The libraries [transition.bzl](../../tools/build/gen/transition.bzl) lists**: the generators' own fixtures, under
    `tools/build/proto-codegen`. No library of `src/` is on the list, and one put there is refused when
    `//tools/build/gen` loads. Converting a fixture is a commit that deletes its line and its directory. The list only
-   shrinks: a new generated library commits nothing, and one of `src/` has its line in
-   [built.bzl](../../tools/build/gen/built.bzl) from the start.
-2. **The libraries of mopm packages** (a `mopm.toml` beside the BUCK file: `plan_proto` and the other `*_proto`
-   packages, and the test fixtures of `proto_codec` and `wkt`). mopm reads a package's sources from its committed files,
-   offline and without running a program, so these stay committed until mopm takes generated sources as an input of its
-   own. They need no line in the list.
+   shrinks: a new generated library commits nothing, and one of `src/` has its line in built.bzl from the start.
+2. **The fixtures of the `tests` cell** that have a `generated/<name>/` directory. In a cell other than `komira` the
+   directory decides: a library that has one is built from it, and one that has none from the generator. A repository
+   that uses komira as a cell chooses the same way, per library.
 
-A committed directory of any other library is refused when its package loads, so the old form cannot come back by
-accident. When both groups are empty, the committed form is deleted with its check and its command.
-
-Until a library is converted, its committed directory is its only source: `<name>_fresh`, a hidden input of its compile,
-regenerates, compares file by file and byte by byte, and on a difference fails with the command that rewrites the
-directory:
+Such a library's committed directory is its only source: `<name>_fresh`, a hidden input of its compile, regenerates,
+compares file by file and byte by byte, and on a difference fails with the command that rewrites the directory:
 
 ```text
 ./buck2 run komira//tools/build/gen:regen -- <library target>
 ```
 
-A repository that uses komira as a cell chooses per library: one with a committed directory is built from it, and one
-without is built from the generator.
+That check, the command and the line of the header that names it serve these libraries only, and go when no library
+is built from a committed directory.
 
 ## Third-party text
 

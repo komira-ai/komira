@@ -32,6 +32,10 @@ from std.os import remove, setenv
 from std.pathlib import Path as FsPath
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from libc.posix import _read_env
 from objectstore import InMemoryConditionalStore
 from secret_store import MAX_SECRET_LEN
@@ -106,7 +110,9 @@ struct CountingReporter(HeartbeatReporter):
     def __init__(out self):
         self.beats = 0
 
-    def report(mut self, hb: SupervisorHeartbeat) -> HeartbeatOutcome:
+    def report[RT: Runtime](
+        mut self, hb: SupervisorHeartbeat, mut reactor: Reactor[RT.Sink]
+    ) -> HeartbeatOutcome:
         self.beats += 1
         return HeartbeatOutcome(True, False, 200)
 
@@ -270,6 +276,8 @@ def test_the_token_length_cap_is_4096_bytes() raises:
 
 
 def test_a_file_gone_after_the_start_fails_the_beat_closed() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var path = _tmp(String("credential-vanishing"))
     _write(path, String("tok-vanishing"))
     var reporter = HttpHeartbeatReporter[BearerHeartbeatAuth](
@@ -284,7 +292,7 @@ def test_a_file_gone_after_the_start_fails_the_beat_closed() raises:
         None,
         None,
     )
-    var outcome = reporter.report(hb)
+    var outcome = reporter.report[BlockingRuntime[NoopSink]](hb, reactor)
     assert_false(outcome.ok, "no beat without the credential")
     assert_equal(
         outcome.status,

@@ -198,6 +198,21 @@ def test_03_comparators() raises:
     assert_equal(_ff_literal_i64(ScalarValue.from_int64(Int64(77))), Int64(77), "3: int")
 
 
+def test_zoned_timestamp_literal_reads_as_its_ticks() raises:
+    assert_equal(
+        _ff_literal_i64(
+            ScalarValue.timestamp_micros_tz(Int64(-1234567), String("UTC"))
+        ),
+        Int64(-1234567),
+    )
+    assert_equal(
+        _ff_literal_i64(
+            ScalarValue.timestamp_micros_tz(Int64(42), String("UTC"))
+        ),
+        _ff_literal_i64(ScalarValue.timestamp_micros(Int64(42))),
+    )
+
+
 def test_04_colref_literal_either_side() raises:
     var left = Expr.binary(
         BIN_LT, Expr.col_ref(String("price")),

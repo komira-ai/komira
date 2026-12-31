@@ -16,8 +16,8 @@ from arrow.arrow_types import ArrowType
 from arrow.schema import Field, Schema, SchemaBuilder
 from plan_expr.agg_expr import AggExpr, AGG_UDF
 from plan_expr.expr import (
-    EXPR_ROW_SAMPLE,
     EXPR_TAG_COUNT,
+    EXPR_ZONE_CONVERT,
     EXPR_UDF_APPLY,
     Expr,
     expr_tag_name,
@@ -228,7 +228,7 @@ def test_udf_apply_is_named_and_counted() raises:
     every walker that sizes itself from `EXPR_TAG_COUNT` skips it."""
     assert_equal(Int(EXPR_UDF_APPLY), 27, "the design's engine tag")
     assert_true(Int(EXPR_UDF_APPLY) < EXPR_TAG_COUNT, "the count covers the UDF tag")
-    assert_equal(Int(EXPR_ROW_SAMPLE), EXPR_TAG_COUNT - 1, "the count ends at the last tag")
+    assert_equal(Int(EXPR_ZONE_CONVERT), EXPR_TAG_COUNT - 1, "the count ends at the last tag")
     assert_equal(expr_tag_name(EXPR_UDF_APPLY), "EXPR_UDF_APPLY", "its name")
 
 

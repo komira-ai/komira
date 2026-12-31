@@ -182,15 +182,18 @@ struct WifTokenMinter[
         var path = sign_jwt_path(service_account)
         if jwt_audience.byte_length() == 0:
             raise Error("gcp_wif: the JWT audience is empty")
-        var bearer = self._tokens.access_token()
+        ref reactor = self._rt.reactor()
+        var bearer = self._tokens.access_token[BlockingRuntime[NoopSink]](
+            reactor
+        )
         if bearer.byte_length() == 0:
             raise Error("gcp_wif: the token source returned an empty token")
         var claims = sign_jwt_claims(
             service_account, jwt_audience, self._wall.now_unix_seconds()
         )
-        var reply = post(
+        var reply = post[BlockingRuntime[NoopSink]](
             self._iam,
-            self._rt,
+            reactor,
             self._iam_host,
             path,
             String(JSON_CONTENT_TYPE),

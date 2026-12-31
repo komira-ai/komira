@@ -14,9 +14,8 @@ The model, the `.proto` files, the rule's attributes and the generator are input
 of the generation action, so a change to one regenerates the output and rebuilds
 the library; there is no copy that can be out of date.
 
-Some libraries still commit the output (`library_form` says which: those listed in
-transition.bzl, and those of a mopm package, whose sources mopm reads from the
-checkout). Such a library is built from the directory `generated/<name>/` of its
+Some libraries still commit the output (`library_form` says which: in the cell
+`komira`, those listed in transition.bzl). Such a library is built from the directory `generated/<name>/` of its
 package (for a `mojo_proto_library` with `dir_is_import_name`,
 `generated/<import name>/`), and from nothing else:
 
@@ -132,21 +131,23 @@ _uncommitted = rule(
 def _label(name):
     return "{}//{}:{}".format(native.repository_name().lstrip("@"), native.package_name(), name)
 
-def library_form(target, has_files, mopm_package, listed = COMMITTED, built = BUILT):
+def library_form(target, has_files, listed = COMMITTED, built = BUILT):
     """What the generated library `target` is built from: (whether it is its committed directory, why the package is refused or None).
 
-    `has_files` is whether its directory `generated/<name>/` holds a file, and
-    `mopm_package` whether its package has a `mopm.toml`. In the cell `komira` a
-    library commits its sources only when `listed` (transition.bzl) names it or
-    its package is a mopm package, and a committed directory of any other is
-    refused. A library of `komira//src/` that commits nothing has a line in
-    `built` (built.bzl), which the checks over every library read, and one that
-    commits its sources has none. In every other cell (`tests`, and a repository that uses komira as
-    a cell) the directory decides: a library that has one is built from it.
+    `has_files` is whether its directory `generated/<name>/` holds a file. In the
+    cell `komira` a library commits its sources only when `listed` (transition.bzl)
+    names it, and a committed directory of any other is refused. A library of
+    `komira//src/` that commits nothing has a line in `built` (built.bzl), which
+    the checks over every library read, and one that commits its sources has none;
+    so has a library of a mopm package (its `[targets] lib`, the `out` of a
+    `[generated.<id>]` of its mopm.toml, or a fixture of its tests), which is built
+    from its generator like any other. In every other cell (`tests`, and a repository
+    that uses komira as a cell) the directory decides: a library that has one is
+    built from it.
     """
     if target.split("//")[0] != "komira":
         return has_files, None
-    committed = mopm_package or target in listed
+    committed = target in listed
     if has_files and not committed:
         return False, "generated sources are build outputs and are not committed: delete the directory (tools/build/gen/README.md)"
     if committed and target in built:
@@ -170,7 +171,7 @@ def generated_state(name, dir_name = None):
     target = _label(name)
     directory = GENERATED_DIR + "/" + (dir_name or name)
     files = sorted(glob([directory + "/**"]))
-    committed, refusal = library_form(target, bool(files), bool(glob(["mopm.toml"])))
+    committed, refusal = library_form(target, bool(files))
     if refusal:
         fail("{} (its committed directory would be `{}/`): {}".format(target, directory, refusal))
     return struct(committed = committed, dir = directory, files = files, target = target)

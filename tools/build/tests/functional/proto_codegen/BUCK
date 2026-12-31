@@ -583,7 +583,7 @@ proto_codegen_golden(
         "from gcp_core import GcpTokenSource, gcp_grpc_status_error",
         "struct TinyServiceClient[C: Connector, T: GcpTokenSource](Movable, Deinitable):",
         "comptime P = ProtocolGrpcProto",
-        "self._authorize(opts)",
+        "self._authorize[RT](opts, reactor)",
         "raise _gcp_grpc_error(String(\"/example.tiny.v1.TinyService/SyncThings\"), String(e))",
     ],
 )

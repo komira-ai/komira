@@ -53,10 +53,10 @@ def _field(e: Expr, id_nullable: Bool) raises -> Field:
 
 
 def test_row_sample_is_named_and_counted() raises:
-    """The tag is inside the counted space, last in it, and has its own name;
+    """The tag is inside the counted space and has its own name;
     the ops are the three the node answers."""
     assert_equal(Int(EXPR_ROW_SAMPLE), 31, "the engine tag")
-    assert_equal(Int(EXPR_ROW_SAMPLE), EXPR_TAG_COUNT - 1, "the last tag")
+    assert_true(Int(EXPR_ROW_SAMPLE) < EXPR_TAG_COUNT, "inside the count")
     assert_equal(expr_tag_name(EXPR_ROW_SAMPLE), "EXPR_ROW_SAMPLE", "its name")
     assert_equal(Int(RSM_KEY), 0, "key")
     assert_equal(Int(RSM_IN_RANGE), 1, "in range")

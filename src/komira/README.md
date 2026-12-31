@@ -94,68 +94,74 @@ columns) and an expression it builds no plan for (`EXPRESSION_UNSUPPORTED`,
 naming it): an operator over another type, or an expression over an aggregate
 in a `select` of aggregates.
 
-```mojo
+```mojo module
 import komira
 from komira import col, scan_csv
 from komira_error import Stage
 from std.testing import assert_equal, assert_true
 
-with open("n.csv", "w") as f:
-    f.write("n\n3\n4\n")
-var frame = scan_csv("n.csv")
-assert_equal(frame.select(col("n").sum(), komira.len()).collect().table().value_i64(1, 0), 2)
-var stage = Stage.SETUP
-var message = String("")
-try:
-    _ = frame.select("m").collect()
-except e:
-    stage = e.stage
-    message = String(e)
-assert_true(stage == Stage.BIND)
-assert_equal(message, 'column "m" not found; the columns are: n')
+
+def main() raises:
+    with open("n.csv", "w") as f:
+        f.write("n\n3\n4\n")
+    var frame = scan_csv("n.csv")
+    assert_equal(frame.select(col("n").sum(), komira.len()).collect().table().value_i64(1, 0), 2)
+    var stage = Stage.SETUP
+    var message = String("")
+    try:
+        _ = frame.select("m").collect()
+    except e:
+        stage = e.stage
+        message = String(e)
+    assert_true(stage == Stage.BIND)
+    assert_equal(message, 'column "m" not found; the columns are: n')
 ```
 
 Every verb in one frame, and the aggregates over a whole frame:
 
-```mojo
+```mojo module
 from komira import col, lit, scan_csv
 from std.testing import assert_equal
 
-with open("nw.csv", "w") as f:
-    f.write("n,w\n1,0.5\n2,1.5\n3,2.5\n")
-var nw = scan_csv("nw.csv")
-var top = (
-    nw.with_columns((col("n") * col("w")).alias("nw"), lit(True).alias("kept"))
-    .filter((col("n") > 1) & col("kept"))
-    .sort("nw", descending=True)
-    .head(1)
-    .collect()
-)
-assert_equal(top.num_rows(), 1)
-assert_equal(top.table().value_i64(0, 0), 3)
-var stats = nw.select(col("w").mean().alias("mean"), col("w").min().alias("low"), col("n").max().alias("high")).collect()
-assert_equal(stats.column_names()[2], "high")
-assert_equal(stats.table().value_i64(2, 0), 3)
+
+def main() raises:
+    with open("nw.csv", "w") as f:
+        f.write("n,w\n1,0.5\n2,1.5\n3,2.5\n")
+    var nw = scan_csv("nw.csv")
+    var top = (
+        nw.with_columns((col("n") * col("w")).alias("nw"), lit(True).alias("kept"))
+        .filter((col("n") > 1) & col("kept"))
+        .sort("nw", descending=True)
+        .head(1)
+        .collect()
+    )
+    assert_equal(top.num_rows(), 1)
+    assert_equal(top.table().value_i64(0, 0), 3)
+    var stats = nw.select(col("w").mean().alias("mean"), col("w").min().alias("low"), col("n").max().alias("high")).collect()
+    assert_equal(stats.column_names()[2], "high")
+    assert_equal(stats.table().value_i64(2, 0), 3)
 ```
 
 The median, the spread and a quantile of a column:
 
-```mojo
+```mojo module
 from komira import col, scan_csv
 from std.testing import assert_equal
 
-with open("prices.csv", "w") as f:
-    f.write("price\n10\n20\n20\n30\n50\n")
-var spread = scan_csv("prices.csv").select(
-    col("price").median().alias("median"),
-    col("price").var().alias("var"),
-    col("price").var(ddof=0).alias("var_pop"),
-    col("price").quantile(0.75, interpolation="linear").alias("q3"),
-).collect()
-assert_equal(spread.table().value_f64(0, 0), 20.0)
-assert_equal(spread.table().value_f64(1, 0), 230.0)
-assert_equal(spread.table().value_f64(2, 0), 184.0)
-assert_equal(spread.table().value_f64(3, 0), 30.0)
+
+def main() raises:
+    with open("prices.csv", "w") as f:
+        f.write("price\n10\n20\n20\n30\n50\n")
+    var spread = scan_csv("prices.csv").select(
+        col("price").median().alias("median"),
+        col("price").var().alias("var"),
+        col("price").var(ddof=0).alias("var_pop"),
+        col("price").quantile(0.75, interpolation="linear").alias("q3"),
+    ).collect()
+    assert_equal(spread.table().value_f64(0, 0), 20.0)
+    assert_equal(spread.table().value_f64(1, 0), 230.0)
+    assert_equal(spread.table().value_f64(2, 0), 184.0)
+    assert_equal(spread.table().value_f64(3, 0), 30.0)
 ```
 
 ### Ctrl-C and progress
@@ -228,18 +234,20 @@ existing file is replaced. Names and defaults are polars':
   read CSV or JSON from one yet; `STORAGE_URL_REFUSED` for any other URL; see
   [Sources](#sources)).
 
-```mojo
+```mojo module
 from komira import col, scan_csv, scan_parquet
 from std.testing import assert_equal
 
-with open("orders.csv", "w") as f:
-    f.write("order_id,customer,amount\n1,Ana,120\n2,Bo,40\n3,Ana,75\n")
-var orders = scan_csv("orders.csv")
-orders.filter(col("amount") > 50).sink_parquet("big_orders.parquet")
-var big = scan_parquet("big_orders.parquet").sort("order_id").collect()
-assert_equal(big.num_rows(), 2)
-assert_equal(big.table().value_str(1, 1), "Ana")
-assert_equal(big.table().value_i64(2, 1), 75)
+
+def main() raises:
+    with open("orders.csv", "w") as f:
+        f.write("order_id,customer,amount\n1,Ana,120\n2,Bo,40\n3,Ana,75\n")
+    var orders = scan_csv("orders.csv")
+    orders.filter(col("amount") > 50).sink_parquet("big_orders.parquet")
+    var big = scan_parquet("big_orders.parquet").sort("order_id").collect()
+    assert_equal(big.num_rows(), 2)
+    assert_equal(big.table().value_str(1, 1), "Ana")
+    assert_equal(big.table().value_i64(2, 1), 75)
 ```
 
 `sink_parquet(path, partition_by=[...])` (or one name as a string) writes a
@@ -254,44 +262,48 @@ name given twice and a list of every column
 (`PLAN_WIRE_UNSUPPORTED_WRITE_TARGET`), and a float or other partition column
 the directory names do not hold (`COPY_TYPE_UNSUPPORTED`).
 
-```mojo
+```mojo module
 from komira import scan_csv, scan_parquet
 from std.os.path import exists
 from std.testing import assert_equal, assert_true
 
-with open("monthly.csv", "w") as f:
-    f.write("order_id,amount,year,month\n1,120,2027,1\n2,40,2027,2\n3,75,2028,1\n4,200,2027,1\n")
-scan_csv("monthly.csv").sink_parquet("monthly", partition_by=["year", "month"])
-assert_true(exists("monthly/year=2027/month=2/data_0.parquet"))
-assert_true(exists("monthly/year=2028/month=1/data_0.parquet"))
-# Read back, the folders are the columns year and month again.
-var back = scan_parquet("monthly").select("order_id", "amount", "year", "month").sort("order_id").collect()
-assert_equal(back.num_rows(), 4)
-assert_equal(back.table().value_i64(2, 2), 2028)
-assert_equal(back.table().value_i64(3, 1), 2)
+
+def main() raises:
+    with open("monthly.csv", "w") as f:
+        f.write("order_id,amount,year,month\n1,120,2027,1\n2,40,2027,2\n3,75,2028,1\n4,200,2027,1\n")
+    scan_csv("monthly.csv").sink_parquet("monthly", partition_by=["year", "month"])
+    assert_true(exists("monthly/year=2027/month=2/data_0.parquet"))
+    assert_true(exists("monthly/year=2028/month=1/data_0.parquet"))
+    # Read back, the folders are the columns year and month again.
+    var back = scan_parquet("monthly").select("order_id", "amount", "year", "month").sort("order_id").collect()
+    assert_equal(back.num_rows(), 4)
+    assert_equal(back.table().value_i64(2, 2), 2028)
+    assert_equal(back.table().value_i64(3, 1), 2)
 ```
 
 JSON Lines in, CSV and compressed JSON Lines out, and a refused keyword:
 
-```mojo
+```mojo module
 from komira import col, scan_csv, scan_ndjson
 from std.testing import assert_equal
 
-with open("events.ndjson", "w") as f:
-    f.write('{"user":"ana","clicks":3}\n{"user":"bo","clicks":5}\n{"user":"ana","clicks":1}\n')
-var events = scan_ndjson("events.ndjson")
-events.group_by("user").agg(col("clicks").sum()).sink_csv("clicks.csv")
-events.sink_ndjson("events.ndjson.zst", compression="zstd")
-var clicks = scan_csv("clicks.csv").sort("user").collect()
-assert_equal(clicks.column_names()[1], "clicks")
-assert_equal(clicks.table().value_i64(1, 0), 4)
-assert_equal(scan_ndjson("events.ndjson.zst").collect().num_rows(), 3)
-var why = String("")
-try:
-    events.sink_csv("clicks.tsv", separator="\t")
-except e:
-    why = String(e)
-assert_equal(why, 'sink_csv(separator="\\t") is not supported: komira writes \',\' between cells')
+
+def main() raises:
+    with open("events.ndjson", "w") as f:
+        f.write('{"user":"ana","clicks":3}\n{"user":"bo","clicks":5}\n{"user":"ana","clicks":1}\n')
+    var events = scan_ndjson("events.ndjson")
+    events.group_by("user").agg(col("clicks").sum()).sink_csv("clicks.csv")
+    events.sink_ndjson("events.ndjson.zst", compression="zstd")
+    var clicks = scan_csv("clicks.csv").sort("user").collect()
+    assert_equal(clicks.column_names()[1], "clicks")
+    assert_equal(clicks.table().value_i64(1, 0), 4)
+    assert_equal(scan_ndjson("events.ndjson.zst").collect().num_rows(), 3)
+    var why = String("")
+    try:
+        events.sink_csv("clicks.tsv", separator="\t")
+    except e:
+        why = String(e)
+    assert_equal(why, 'sink_csv(separator="\\t") is not supported: komira writes \',\' between cells')
 ```
 
 ## Rows and NULLs
@@ -319,31 +331,33 @@ Python frames do:
   integer by truncation; a value that does not convert fails the query, or
   is NULL with `strict=False`.
 
-```mojo
+```mojo module
 from komira import col, scan_csv
 from std.testing import assert_equal
 
-with open("visits.csv", "w") as f:
-    f.write("user,page,secs\nana,home,30\nbo,home,\nana,home,30\nbo,cart,12.5\n")
-var visits = scan_csv("visits.csv")
-assert_equal(visits.unique().collect().num_rows(), 3)
-var once = visits.unique(["user", "page"], keep="none").sort("page").collect()
-assert_equal(once.num_rows(), 2)
-assert_equal(once.table().value_str(1, 0), "cart")
-assert_equal(visits.drop_nulls().collect().num_rows(), 3)
-assert_equal(visits.drop_nulls(["user", "page"]).collect().num_rows(), 4)
-assert_equal(visits.filter(col("secs").is_null()).collect().num_rows(), 1)
-assert_equal(visits.filter(col("secs").is_not_null()).collect().num_rows(), 3)
-assert_equal(visits.select(col("user").cast("int64", strict=False).is_null().alias("x")).filter(col("x")).collect().num_rows(), 4)
-var bo = visits.with_columns(col("secs").fill_null(0).cast("int64")).filter(col("user") == "bo").sort("page").collect()
-assert_equal(bo.table().value_i64(2, 0), 12)
-assert_equal(bo.table().value_i64(2, 1), 0)
-var why = String("")
-try:
-    _ = visits.unique(keep="first").collect()
-except e:
-    why = String(e)
-assert_equal(why, "unique: keep='first' picks a row by row order, which a plan does not have; use keep='any'")
+
+def main() raises:
+    with open("visits.csv", "w") as f:
+        f.write("user,page,secs\nana,home,30\nbo,home,\nana,home,30\nbo,cart,12.5\n")
+    var visits = scan_csv("visits.csv")
+    assert_equal(visits.unique().collect().num_rows(), 3)
+    var once = visits.unique(["user", "page"], keep="none").sort("page").collect()
+    assert_equal(once.num_rows(), 2)
+    assert_equal(once.table().value_str(1, 0), "cart")
+    assert_equal(visits.drop_nulls().collect().num_rows(), 3)
+    assert_equal(visits.drop_nulls(["user", "page"]).collect().num_rows(), 4)
+    assert_equal(visits.filter(col("secs").is_null()).collect().num_rows(), 1)
+    assert_equal(visits.filter(col("secs").is_not_null()).collect().num_rows(), 3)
+    assert_equal(visits.select(col("user").cast("int64", strict=False).is_null().alias("x")).filter(col("x")).collect().num_rows(), 4)
+    var bo = visits.with_columns(col("secs").fill_null(0).cast("int64")).filter(col("user") == "bo").sort("page").collect()
+    assert_equal(bo.table().value_i64(2, 0), 12)
+    assert_equal(bo.table().value_i64(2, 1), 0)
+    var why = String("")
+    try:
+        _ = visits.unique(keep="first").collect()
+    except e:
+        why = String(e)
+    assert_equal(why, "unique: keep='first' picks a row by row order, which a plan does not have; use keep='any'")
 ```
 
 ## Strings and dates
@@ -393,84 +407,88 @@ A string function of a column that is not a String, and a truncation of one
 that is not a Date or a Datetime, are refused when the frame is collected
 (`EXPRESSION_UNSUPPORTED`).
 
-```mojo
+```mojo module
 from komira import col, scan_csv, scan_ndjson
 from std.testing import assert_equal
 
-with open("people.ndjson", "w") as f:
-    f.write('{"name":"Ana"}\n{"name":"bo"}\n{"name":"Émile"}\n{"name":null}\n')
-var people = scan_ndjson("people.ndjson")
-var loud = people.select(col("name").str.to_uppercase(), col("name").str.len_chars().alias("letters")).sort("name").collect()
-assert_equal(loud.table().value_str(0, 1), "ANA")
-assert_equal(loud.table().value_i64(1, 3), 5)
-assert_equal(people.filter(col("name").str.contains("mi", literal=True)).collect().num_rows(), 1)
-assert_equal(people.filter(col("name").str.to_lowercase().str.starts_with("b")).collect().num_rows(), 1)
 
-with open("tags.ndjson", "w") as f:
-    f.write('{"tag":"  red\\t","kind":"color"}\n{"tag":"--blue--","kind":null}\n')
-var tags = (
-    scan_ndjson("tags.ndjson")
-    .select(
-        col("tag").str.strip_chars().alias("trimmed"),
-        col("tag").str.strip_chars("-").alias("dashless"),
-        col("tag").str.strip_chars_start("-").alias("start"),
-        col("tag").str.strip_chars_end("-").alias("end"),
-        (col("kind") + ": " + col("tag")).alias("labelled"),
+def main() raises:
+    with open("people.ndjson", "w") as f:
+        f.write('{"name":"Ana"}\n{"name":"bo"}\n{"name":"Émile"}\n{"name":null}\n')
+    var people = scan_ndjson("people.ndjson")
+    var loud = people.select(col("name").str.to_uppercase(), col("name").str.len_chars().alias("letters")).sort("name").collect()
+    assert_equal(loud.table().value_str(0, 1), "ANA")
+    assert_equal(loud.table().value_i64(1, 3), 5)
+    assert_equal(people.filter(col("name").str.contains("mi", literal=True)).collect().num_rows(), 1)
+    assert_equal(people.filter(col("name").str.to_lowercase().str.starts_with("b")).collect().num_rows(), 1)
+
+    with open("tags.ndjson", "w") as f:
+        f.write('{"tag":"  red\\t","kind":"color"}\n{"tag":"--blue--","kind":null}\n')
+    var tags = (
+        scan_ndjson("tags.ndjson")
+        .select(
+            col("tag").str.strip_chars().alias("trimmed"),
+            col("tag").str.strip_chars("-").alias("dashless"),
+            col("tag").str.strip_chars_start("-").alias("start"),
+            col("tag").str.strip_chars_end("-").alias("end"),
+            (col("kind") + ": " + col("tag")).alias("labelled"),
+        )
+        .sort("trimmed")
+        .collect()
     )
-    .sort("trimmed")
-    .collect()
-)
-assert_equal(tags.table().value_str(0, 1), "red")
-assert_equal(tags.table().value_str(1, 0), "blue")
-assert_equal(tags.table().value_str(2, 0), "blue--")
-assert_equal(tags.table().value_str(3, 0), "--blue")
-assert_equal(tags.table().value_str(4, 1), "color:   red\t")
-var unlabelled = scan_ndjson("tags.ndjson").filter((col("kind") + ": " + col("tag")).is_null())
-assert_equal(unlabelled.collect().num_rows(), 1)
+    assert_equal(tags.table().value_str(0, 1), "red")
+    assert_equal(tags.table().value_str(1, 0), "blue")
+    assert_equal(tags.table().value_str(2, 0), "blue--")
+    assert_equal(tags.table().value_str(3, 0), "--blue")
+    assert_equal(tags.table().value_str(4, 1), "color:   red\t")
+    var unlabelled = scan_ndjson("tags.ndjson").filter((col("kind") + ": " + col("tag")).is_null())
+    assert_equal(unlabelled.collect().num_rows(), 1)
 
-with open("sales.csv", "w") as f:
-    f.write("day,amount\n2026-11-04,10\n2026-11-08,5\n2026-11-09,7\n2026-12-01,3\n")
-var weekly = (
-    scan_csv("sales.csv")
-    .with_columns(col("day").dt.truncate("1w").alias("week"))
-    .group_by("week")
-    .agg(col("amount").sum())
-    .sort("week")
-    .select("amount")
-    .collect()
-)
-assert_equal(weekly.num_rows(), 3)
-assert_equal(weekly.table().value_i64(0, 0), 15)
-var why = String("")
-try:
-    _ = people.filter(col("name").str.contains("a.e")).collect()
-except e:
-    why = String(e)
-assert_equal(why, "str.contains: a regular expression pattern is not supported yet; match the text itself with str.contains(pattern, literal=True)")
+    with open("sales.csv", "w") as f:
+        f.write("day,amount\n2026-11-04,10\n2026-11-08,5\n2026-11-09,7\n2026-12-01,3\n")
+    var weekly = (
+        scan_csv("sales.csv")
+        .with_columns(col("day").dt.truncate("1w").alias("week"))
+        .group_by("week")
+        .agg(col("amount").sum())
+        .sort("week")
+        .select("amount")
+        .collect()
+    )
+    assert_equal(weekly.num_rows(), 3)
+    assert_equal(weekly.table().value_i64(0, 0), 15)
+    var why = String("")
+    try:
+        _ = people.filter(col("name").str.contains("a.e")).collect()
+    except e:
+        why = String(e)
+    assert_equal(why, "str.contains: a regular expression pattern is not supported yet; match the text itself with str.contains(pattern, literal=True)")
 ```
 
-```mojo
+```mojo module
 from komira import col, from_epoch, scan_csv
 from std.testing import assert_equal
 
-with open("stays.csv", "w") as f:
-    f.write("check_in,check_out,seen_ms,booked\n2026-11-04,2026-11-08,1794389400000,11/24/2026\n")
-var stays = (
-    scan_csv("stays.csv")
-    .select(
-        (col("check_out") - col("check_in")).dt.total_days().alias("nights"),
-        (col("check_out") - col("check_in")).dt.total_seconds().alias("seconds"),
-        from_epoch("seen_ms", "ms").dt.epoch("s").alias("seen_s"),
-        col("booked").str.to_date("%m/%d/%Y").dt.epoch("d").alias("booked_day"),
-        col("booked").str.to_datetime("%m/%d/%Y").dt.epoch("s").alias("booked_s"),
+
+def main() raises:
+    with open("stays.csv", "w") as f:
+        f.write("check_in,check_out,seen_ms,booked\n2026-11-04,2026-11-08,1794389400000,11/24/2026\n")
+    var stays = (
+        scan_csv("stays.csv")
+        .select(
+            (col("check_out") - col("check_in")).dt.total_days().alias("nights"),
+            (col("check_out") - col("check_in")).dt.total_seconds().alias("seconds"),
+            from_epoch("seen_ms", "ms").dt.epoch("s").alias("seen_s"),
+            col("booked").str.to_date("%m/%d/%Y").dt.epoch("d").alias("booked_day"),
+            col("booked").str.to_datetime("%m/%d/%Y").dt.epoch("s").alias("booked_s"),
+        )
+        .collect()
     )
-    .collect()
-)
-assert_equal(stays.table().value_i64(0, 0), 4)
-assert_equal(stays.table().value_i64(1, 0), 345600)
-assert_equal(stays.table().value_i64(2, 0), 1794389400)
-assert_equal(Int(stays.table().value_primitive[DType.int32](3, 0)), 20781)
-assert_equal(stays.table().value_i64(4, 0), 1795478400)
+    assert_equal(stays.table().value_i64(0, 0), 4)
+    assert_equal(stays.table().value_i64(1, 0), 345600)
+    assert_equal(stays.table().value_i64(2, 0), 1794389400)
+    assert_equal(Int(stays.table().value_primitive[DType.int32](3, 0)), 20781)
+    assert_equal(stays.table().value_i64(4, 0), 1795478400)
 ```
 
 ## Case logic and windows
@@ -507,49 +525,51 @@ and so are `median`, `std`, `var` and `quantile` over rows, inside `over` or
 beside a column, which no window function computes: aggregate them in
 `group_by(...).agg(...)` and join the result.
 
-```mojo
+```mojo module
 from komira import col, scan_csv, when
 from std.testing import assert_equal
 
-with open("orders.csv", "w") as f:
-    f.write("id,customer,amount\n1,ana,120\n2,bo,80\n3,cy,45\n4,ana,200\n5,bo,\n")
-var orders = scan_csv("orders.csv")
-var size = (
-    when(col("amount") >= 100).then("large")
-    .when(col("amount") >= 50).then("medium")
-    .when(col("amount").is_null()).then(None)
-    .otherwise("small")
-)
-var sized = orders.with_columns(size.alias("size")).sort("id").collect()
-assert_equal(sized.table().value_str(3, 0), "large")
-assert_equal(sized.table().value_str(3, 2), "small")
-assert_equal(orders.filter(size.is_null()).collect().num_rows(), 1)
 
-var ranked = (
-    orders.with_columns(
-        col("amount").sum().over("customer").alias("total"),
-        col("amount").rank("min", descending=True).over("customer").alias("place"),
+def main() raises:
+    with open("orders.csv", "w") as f:
+        f.write("id,customer,amount\n1,ana,120\n2,bo,80\n3,cy,45\n4,ana,200\n5,bo,\n")
+    var orders = scan_csv("orders.csv")
+    var size = (
+        when(col("amount") >= 100).then("large")
+        .when(col("amount") >= 50).then("medium")
+        .when(col("amount").is_null()).then(None)
+        .otherwise("small")
     )
-    .sort("id")
-    .select("id", "total", "place")
-    .collect()
-)
-assert_equal(ranked.table().value_i64(1, 0), 320)
-assert_equal(ranked.table().value_i64(2, 0), 2)
-assert_equal(ranked.table().value_i64(2, 3), 1)
-assert_equal(ranked.table().value_i64(1, 4), 80)
-# "ordinal" numbers tied values in the frame's order: ana's orders 1 and 4.
-var nth = orders.sort("id").with_columns(col("customer").rank("ordinal").alias("nth")).collect()
-assert_equal(nth.table().value_i64(3, 0), 1)
-assert_equal(nth.table().value_i64(3, 3), 2)
-assert_equal(nth.table().value_i64(3, 4), 4)
-assert_equal(orders.filter(col("amount") > col("amount").mean()).collect().num_rows(), 2)
-var why = String("")
-try:
-    _ = orders.group_by("customer").agg(col("amount").sum().over("id")).collect()
-except e:
-    why = String(e)
-assert_equal(why, "agg: over() is a window, which is not supported inside group_by().agg(); compute it with with_columns(...) first")
+    var sized = orders.with_columns(size.alias("size")).sort("id").collect()
+    assert_equal(sized.table().value_str(3, 0), "large")
+    assert_equal(sized.table().value_str(3, 2), "small")
+    assert_equal(orders.filter(size.is_null()).collect().num_rows(), 1)
+
+    var ranked = (
+        orders.with_columns(
+            col("amount").sum().over("customer").alias("total"),
+            col("amount").rank("min", descending=True).over("customer").alias("place"),
+        )
+        .sort("id")
+        .select("id", "total", "place")
+        .collect()
+    )
+    assert_equal(ranked.table().value_i64(1, 0), 320)
+    assert_equal(ranked.table().value_i64(2, 0), 2)
+    assert_equal(ranked.table().value_i64(2, 3), 1)
+    assert_equal(ranked.table().value_i64(1, 4), 80)
+    # "ordinal" numbers tied values in the frame's order: ana's orders 1 and 4.
+    var nth = orders.sort("id").with_columns(col("customer").rank("ordinal").alias("nth")).collect()
+    assert_equal(nth.table().value_i64(3, 0), 1)
+    assert_equal(nth.table().value_i64(3, 3), 2)
+    assert_equal(nth.table().value_i64(3, 4), 4)
+    assert_equal(orders.filter(col("amount") > col("amount").mean()).collect().num_rows(), 2)
+    var why = String("")
+    try:
+        _ = orders.group_by("customer").agg(col("amount").sum().over("id")).collect()
+    except e:
+        why = String(e)
+    assert_equal(why, "agg: over() is a window, which is not supported inside group_by().agg(); compute it with with_columns(...) first")
 ```
 
 ## Floor division, remainders and ranges
@@ -568,33 +588,35 @@ says which bounds count; the bounds are Expr, Int, Float64 or String (both of
 one type). Another `closed` is refused when the frame is collected
 (`ARGUMENT_INVALID`).
 
-```mojo
+```mojo module
 from komira import col, scan_csv
 from std.testing import assert_equal
 
-with open("nums.csv", "w") as f:
-    f.write("id,n,d\n1,7,2\n2,-7,2\n3,7,-2\n4,5,0\n")
-var nums = scan_csv("nums.csv")
-var floored = (
-    nums.select(col("id"), (col("n") // col("d")).alias("q"), (col("n") % col("d")).alias("r"))
-    .sort("id")
-    .collect()
-)
-assert_equal(floored.table().value_i64(1, 0), 3)
-assert_equal(floored.table().value_i64(1, 1), -4)
-assert_equal(floored.table().value_i64(1, 2), -4)
-assert_equal(floored.table().value_i64(2, 0), 1)
-assert_equal(floored.table().value_i64(2, 1), 1)
-assert_equal(floored.table().value_i64(2, 2), -1)
-assert_equal(nums.filter((col("n") // col("d")).is_null()).collect().num_rows(), 1)
-assert_equal(nums.filter(col("n").is_between(-7, 5, closed="left")).collect().num_rows(), 1)
-assert_equal(nums.filter(col("n").is_between(-7, 5)).collect().num_rows(), 2)
-var why = String("")
-try:
-    _ = nums.filter(col("n").is_between(0, 1, closed="inside")).collect()
-except e:
-    why = String(e)
-assert_equal(why, "is_between: closed 'inside' is not one of: both, left, right, none")
+
+def main() raises:
+    with open("nums.csv", "w") as f:
+        f.write("id,n,d\n1,7,2\n2,-7,2\n3,7,-2\n4,5,0\n")
+    var nums = scan_csv("nums.csv")
+    var floored = (
+        nums.select(col("id"), (col("n") // col("d")).alias("q"), (col("n") % col("d")).alias("r"))
+        .sort("id")
+        .collect()
+    )
+    assert_equal(floored.table().value_i64(1, 0), 3)
+    assert_equal(floored.table().value_i64(1, 1), -4)
+    assert_equal(floored.table().value_i64(1, 2), -4)
+    assert_equal(floored.table().value_i64(2, 0), 1)
+    assert_equal(floored.table().value_i64(2, 1), 1)
+    assert_equal(floored.table().value_i64(2, 2), -1)
+    assert_equal(nums.filter((col("n") // col("d")).is_null()).collect().num_rows(), 1)
+    assert_equal(nums.filter(col("n").is_between(-7, 5, closed="left")).collect().num_rows(), 1)
+    assert_equal(nums.filter(col("n").is_between(-7, 5)).collect().num_rows(), 2)
+    var why = String("")
+    try:
+        _ = nums.filter(col("n").is_between(0, 1, closed="inside")).collect()
+    except e:
+        why = String(e)
+    assert_equal(why, "is_between: closed 'inside' is not one of: both, left, right, none")
 ```
 
 ## Sources
@@ -610,13 +632,15 @@ refuses a URL; given a `files` value it reads local files and the Parquet
 files of an object store (`s3://` and `s3a://`, `az://`, `abfs://` and
 `abfss://`, `gs://` and `gcs://`).
 
-```mojo
+```mojo module
 from komira import files
 from std.testing import assert_equal, assert_true
 
-assert_true(files("trips.parquet").location().endswith("/trips.parquet"))
-assert_equal(files("/data/./2026/../trips/*.parquet").location(), "/data/trips/*.parquet")
-assert_equal(files("S3://bucket/trips.parquet").location(), "s3://bucket/trips.parquet")
+
+def main() raises:
+    assert_true(files("trips.parquet").location().endswith("/trips.parquet"))
+    assert_equal(files("/data/./2026/../trips/*.parquet").location(), "/data/trips/*.parquet")
+    assert_equal(files("S3://bucket/trips.parquet").location(), "s3://bucket/trips.parquet")
 ```
 
 `files(location, *, credential=..., endpoint=..., region=..., url_style=...)`
@@ -638,25 +662,27 @@ A local `files` source reads as the path does. An object-store source is
 refused by the library by name, here for lack of a region, with no request
 made and no key in the message:
 
-```mojo
+```mojo module
 from komira import aws_keys, files, scan_csv, scan_parquet
 from std.testing import assert_equal, assert_false, assert_true
 
-with open("lake.csv", "w") as f:
-    f.write("city,fare\nParis,8.5\nLyon,12.0\n")
-scan_csv("lake.csv").sink_parquet("lake.parquet")
-assert_equal(scan_parquet(files("lake.parquet")).collect().num_rows(), 2)
 
-var keys = aws_keys("lake", key_id="AKIDEXAMPLE", secret="EXAMPLESECRET")
-assert_equal(String(keys), "AwsKeys(lake, key_id=<set>, secret=<set>)")
-var why = String("")
-try:
-    _ = scan_parquet(files("s3://lake/trips.parquet", credential=keys.copy())).collect()
-except e:
-    assert_equal(e.code.value(), "STORAGE_REGION_UNKNOWN")
-    why = String(e)
-assert_true(why != "")
-assert_false("AKIDEXAMPLE" in why or "EXAMPLESECRET" in why)
+def main() raises:
+    with open("lake.csv", "w") as f:
+        f.write("city,fare\nParis,8.5\nLyon,12.0\n")
+    scan_csv("lake.csv").sink_parquet("lake.parquet")
+    assert_equal(scan_parquet(files("lake.parquet")).collect().num_rows(), 2)
+
+    var keys = aws_keys("lake", key_id="AKIDEXAMPLE", secret="EXAMPLESECRET")
+    assert_equal(String(keys), "AwsKeys(lake, key_id=<set>, secret=<set>)")
+    var why = String("")
+    try:
+        _ = scan_parquet(files("s3://lake/trips.parquet", credential=keys.copy())).collect()
+    except e:
+        assert_equal(e.code.value(), "STORAGE_REGION_UNKNOWN")
+        why = String(e)
+    assert_true(why != "")
+    assert_false("AKIDEXAMPLE" in why or "EXAMPLESECRET" in why)
 ```
 
 A frame reads CSV and newline-delimited JSON files with `scan_csv` and
@@ -671,15 +697,17 @@ over a table a program holds. Its text is made when the Result is made. A cell t
 stay readable through `table()`, and the result prints one line,
 `komira: the result could not be printed: <why>`.
 
-```mojo
+```mojo module
 from komira import Result, scan_csv
 from std.testing import assert_equal
 
-with open("counts.csv", "w") as f:
-    f.write("city,trips\nLyon,2\n")
-var result: Result = scan_csv("counts.csv").collect()
-assert_equal(result.table().value_i64(1, 0), 2)
-assert_equal(result.table().value_str(0, 0), "Lyon")
+
+def main() raises:
+    with open("counts.csv", "w") as f:
+        f.write("city,trips\nLyon,2\n")
+    var result: Result = scan_csv("counts.csv").collect()
+    assert_equal(result.table().value_i64(1, 0), 2)
+    assert_equal(result.table().value_str(0, 0), "Lyon")
 ```
 
 ## Errors
@@ -691,20 +719,22 @@ physical plan) or `RUNTIME`. `code`, `step` and `status` are the library's
 code, step and C status, and its text is the library's message; a refusal
 made before the library is called has no `step` or `status`.
 
-```mojo
+```mojo module
 from komira import scan_parquet
 from komira_error import Stage
 from std.testing import assert_equal, assert_true
 
-var stage = Stage.SETUP
-var step = String("")
-try:
-    _ = scan_parquet("nosuch.parquet").collect()
-except e:
-    stage = e.stage
-    step = e.step.value()
-assert_true(stage == Stage.BIND)
-assert_equal(step, "bind")
+
+def main() raises:
+    var stage = Stage.SETUP
+    var step = String("")
+    try:
+        _ = scan_parquet("nosuch.parquet").collect()
+    except e:
+        stage = e.stage
+        step = e.step.value()
+    assert_true(stage == Stage.BIND)
+    assert_equal(step, "bind")
 ```
 
 A `try` body that calls a komira function may call only functions that raise

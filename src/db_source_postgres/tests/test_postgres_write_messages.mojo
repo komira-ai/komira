@@ -27,9 +27,8 @@ from arrow.record_batch import RecordBatch, RecordBatchBuilder
 from arrow.schema import Field, Schema, SchemaBuilder
 from arrow.string_builder import ArrowStringBuilder
 from db_postgres.wire.pg_config import PgTlsMode
+from db_source import DbLogin, DbLoginSource
 from db_source_postgres import (
-    PgLogin,
-    PgLoginSource,
     PostgresTableWriter,
     PostgresWriteTarget,
 )
@@ -79,7 +78,7 @@ def _reactor() raises -> Reactor[NoopSink]:
     return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
 
 
-struct StaticPgLogins(PgLoginSource):
+struct StaticPgLogins(DbLoginSource):
     """The logins of a test: one sealed credential, the user and password it
     holds. Any other name is the message a session gives for a credential it
     holds no value for."""
@@ -95,14 +94,14 @@ struct StaticPgLogins(PgLoginSource):
         self.user = user^
         self.password = password^
 
-    def login(self, credential: String, location: String) raises -> PgLogin:
+    def login(self, credential: String, location: String) raises -> DbLogin:
         if credential != self.credential:
             raise Error(
                 "CREDENTIAL_UNBOUND: credential="
                 + credential
                 + " has no sealed value on this session"
             )
-        return PgLogin(self.user.copy(), SecretValue.from_string(self.password))
+        return DbLogin(self.user.copy(), SecretValue.from_string(self.password))
 
 
 def _schema() raises -> Schema:

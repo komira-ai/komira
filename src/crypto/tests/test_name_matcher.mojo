@@ -340,6 +340,69 @@ def test_empty_names_never_match() raises:
     assert_false(match_hostname(named, ""), "empty hostname")
 
 
+def _addresses(*addresses: List[UInt8]) -> List[List[UInt8]]:
+    var out = List[List[UInt8]]()
+    for i in range(len(addresses)):
+        out.append(addresses[i].copy())
+    return out^
+
+
+def _v4(a: Int, b: Int, c: Int, d: Int) -> List[UInt8]:
+    var out = List[UInt8]()
+    out.append(UInt8(a))
+    out.append(UInt8(b))
+    out.append(UInt8(c))
+    out.append(UInt8(d))
+    return out^
+
+
+def _v6_2001_db8_7() -> List[UInt8]:
+    """2001:db8::7 (RFC 3849 documentation range)."""
+    var out = List[UInt8](length=16, fill=0)
+    out[0] = 0x20
+    out[1] = 0x01
+    out[2] = 0x0D
+    out[3] = 0xB8
+    out[15] = 0x07
+    return out^
+
+
+def test_a_dns_name_spelled_as_an_address_matches_no_dialled_address() raises:
+    """RFC 6125 section 6.2.1: a dialled IP address is compared with the
+    iPAddress names only, never with a dNSName that reads like it."""
+    var pats = List[String]()
+    pats.append("192.0.2.7")
+    pats.append("2001:db8::7")
+    var cert = _cert_with_san(pats^, List[List[UInt8]]())
+    assert_false(match_hostname(cert, "192.0.2.7"))
+    assert_false(match_hostname(cert, "2001:db8::7"))
+    # With the iPAddress names too, the addresses match through them.
+    var pats2 = List[String]()
+    pats2.append("192.0.2.7")
+    pats2.append("2001:db8::7")
+    var both = _cert_with_san(pats2^, _addresses(_v4(192, 0, 2, 7), _v6_2001_db8_7()))
+    assert_true(match_hostname(both, "192.0.2.7"))
+    assert_true(match_hostname(both, "2001:db8::7"))
+
+
+def test_an_ip_address_name_matches_no_host_name() raises:
+    """An iPAddress name binds only a dialled address: a 4-byte name whose
+    bytes are the ASCII of "a.bc" does not match the host name "a.bc", and a
+    documentation address does not match a host name."""
+    var ascii = _cert_with_san(List[String](), _addresses(_v4(0x61, 0x2E, 0x62, 0x63)))
+    assert_false(match_hostname(ascii, "a.bc"))
+    var cert = _cert_with_san(List[String](), _addresses(_v4(192, 0, 2, 7)))
+    assert_false(match_hostname(cert, "coordinator.example"))
+    assert_true(match_hostname(cert, "192.0.2.7"))
+
+
+def test_a_common_name_spelled_as_an_address_matches_no_dialled_address() raises:
+    """With no subjectAltName the commonName stands in for a DNS name only
+    (RFC 6125 section 6.4.4), never for a dialled IP address."""
+    assert_false(match_hostname(_cert_with_cn(String("192.0.2.7")), "192.0.2.7"))
+    assert_false(match_hostname(_cert_with_cn(String("2001:db8::7")), "2001:db8::7"))
+
+
 def main() raises:
     test_san_dns_exact_match()
     test_san_dns_case_insensitive_match()
@@ -357,4 +420,7 @@ def main() raises:
     test_san_dns_naked_wildcard_rejected()
     test_san_dns_double_wildcard_rejected()
     test_empty_names_never_match()
-    print("All 16 name_matcher tests PASSED")
+    test_a_dns_name_spelled_as_an_address_matches_no_dialled_address()
+    test_an_ip_address_name_matches_no_host_name()
+    test_a_common_name_spelled_as_an_address_matches_no_dialled_address()
+    print("name_matcher tests PASSED")
