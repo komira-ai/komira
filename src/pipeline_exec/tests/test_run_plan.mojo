@@ -33,7 +33,7 @@
 #     served only without one (SINK_COLLECT with I64), an orientation a key
 #     type is not served in (SINK_AGG, I64, DICT_ENCODED), and a tag with no
 #     name (printed as its number). A plan with one segment for each row of
-#     the table passes the check. A segment that breaks a structural rule as
+#     the table (`sink_capability()`) passes the check. A segment that breaks a structural rule as
 #     well is refused for that rule first.
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -43,24 +43,16 @@ from physical_plan.physical_plan import (
     EDGE_E3_PUBLISH_WAIT,
     EDGE_E4_PARTITION_WISE,
     EDGE_E5_INDEPENDENT,
-    KEY_DTYPE_COMPOSITE,
-    KEY_DTYPE_DATE32,
     KEY_DTYPE_I64,
     KEY_DTYPE_NONE,
-    KEY_DTYPE_STRING,
     SINK_AGG,
-    SINK_ASOF_JOIN,
     SINK_COLLECT,
-    SINK_HASH_BUILD,
     SINK_ORIENT_COLUMNAR,
     SINK_ORIENT_DICT_ENCODED,
-    SINK_PARTITION_BY,
-    SINK_PARTITION_TOPN,
     SINK_SMJ_BUILD,
-    SINK_SORT,
-    SINK_TOPN,
     SegmentDescPod,
 )
+from physical_plan.sink_capability import sink_capability
 from pipeline_exec.fake_builder import (
     FROM_CURSOR,
     FROM_DEP,
@@ -419,27 +411,14 @@ def test_a_key_type_or_orientation_the_kind_is_not_served_in_is_refused() raises
     )
 
 
-def _append(
-    mut descs: List[SegmentDescPod], kind: UInt8, key: UInt8, orientation: UInt8
-):
-    descs.append(_with_sink(_desc(len(descs)), kind, key, orientation))
-
-
 def test_a_plan_of_every_served_triple_passes_the_check() raises:
+    var rows = sink_capability()
     var descs = List[SegmentDescPod]()
-    _append(descs, SINK_AGG, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)
-    _append(descs, SINK_AGG, KEY_DTYPE_I64, SINK_ORIENT_COLUMNAR)
-    _append(descs, SINK_AGG, KEY_DTYPE_STRING, SINK_ORIENT_DICT_ENCODED)
-    _append(descs, SINK_AGG, KEY_DTYPE_STRING, SINK_ORIENT_COLUMNAR)
-    _append(descs, SINK_AGG, KEY_DTYPE_DATE32, SINK_ORIENT_COLUMNAR)
-    _append(descs, SINK_AGG, KEY_DTYPE_COMPOSITE, SINK_ORIENT_COLUMNAR)
-    _append(descs, SINK_SORT, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)
-    _append(descs, SINK_TOPN, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)
-    _append(descs, SINK_PARTITION_BY, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)
-    _append(descs, SINK_PARTITION_TOPN, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)
-    _append(descs, SINK_COLLECT, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)
-    _append(descs, SINK_HASH_BUILD, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)
-    _append(descs, SINK_ASOF_JOIN, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)
+    for i in range(len(rows)):
+        descs.append(
+            _with_sink(_desc(i), rows[i].sink_kind, rows[i].key_dtype, rows[i].orientation)
+        )
+    assert_equal(len(descs), len(rows))
     assert_equal(_refusal_of(descs), "(no refusal)")
 
 

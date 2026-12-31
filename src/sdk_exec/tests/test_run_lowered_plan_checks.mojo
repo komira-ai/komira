@@ -26,12 +26,20 @@
 #   * test_a_result_another_segment_reads_is_refused_before_any_segment_runs:
 #     the result is the series, which the second segment reads:
 #     PHYSICAL_PLAN_RESULT_NOT_ROOT naming the result and its reader.
+#   * test_the_result_is_checked_before_the_sinks: a plan with a stray root
+#     and an unserved sink is refused for the root.
+#   * test_a_dependency_outside_the_plan_is_named_by_the_plan_check: a reader
+#     that also lists segment 5 of a plan of two passes the root check (a
+#     dependency outside the plan is not its to name) and is refused by
+#     `check_plan`, naming the segment and the dependency, before any segment
+#     runs.
 
 from std.testing import TestSuite, assert_equal
 
 from containers.slab import Slab
 from lowering.lowered_plan import LoweredPlan, ParamTable
 from physical_plan.physical_plan import (
+    EDGE_E3_PUBLISH_WAIT,
     KEY_DTYPE_NONE,
     SINK_ORIENT_COLUMNAR,
     SINK_SMJ_BUILD,
@@ -176,6 +184,32 @@ def test_a_result_another_segment_reads_is_refused_before_any_segment_runs() rai
             "the result, segment 0, is read by segment 1; the result must be"
             " the plan's only root"
         ),
+    )
+
+
+def test_the_result_is_checked_before_the_sinks() raises:
+    var ctx = EngineContext(EngineOptions(worker_count=2))
+    var segments = _series_and_reader()
+    segments[1].sink_kind = SINK_SMJ_BUILD
+    segments.append(_series(2))
+    assert_equal(
+        _refusal(ctx, segments^, 1),
+        _not_root(
+            "segment 2 is read by no segment and is not the result (segment"
+            " 1); the result must be the plan's only root"
+        ),
+    )
+
+
+def test_a_dependency_outside_the_plan_is_named_by_the_plan_check() raises:
+    var ctx = EngineContext(EngineOptions(worker_count=2))
+    var segments = _series_and_reader()
+    segments[1].deps.append(5)
+    segments[1].edge_tags.append(EDGE_E3_PUBLISH_WAIT)
+    assert_equal(
+        _refusal(ctx, segments^, 1),
+        "pipeline_exec: segment 1 depends on segment 5, which is not in the"
+        " plan",
     )
 
 

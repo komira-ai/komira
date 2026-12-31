@@ -318,9 +318,14 @@ the owner's stages.
 - The codes the Mojo packages raise themselves, as named constants: `ARGUMENT_INVALID`,
   `COLUMN_NOT_FOUND`, `CONTEXT_NOT_CREATED`, `CPU_UNSUPPORTED`, `EXPRESSION_UNSUPPORTED`,
   `LIBRARY_NOT_LOADED`, `LIBRARY_VERSION_UNSUPPORTED`, `NAME_DUPLICATED` and `RESULT_NOT_READ`.
-  **PROPOSED**, for `komira_direct` and the executor (slices 8 and 9):
-  `PHYSICAL_PLAN_SINK_UNSERVED`, `PHYSICAL_PLAN_RESULT_NOT_ROOT`, `PHYSICAL_PLAN_COLUMN_UNKNOWN` and
-  `PHYSICAL_PLAN_TYPE_MISMATCH`.
+  **PROPOSED**, for `komira_direct` (slice 9): `PHYSICAL_PLAN_COLUMN_UNKNOWN`,
+  `PHYSICAL_PLAN_RESULT_NOT_ROOT`, `PHYSICAL_PLAN_SINK_UNSERVED` and `PHYSICAL_PLAN_TYPE_MISMATCH`.
+  Two of them the executor raises already (slice 8, **EXISTS**), as the code that starts its error
+  text, the way the engine names every code (`PHYSICAL_PLAN_SINK_UNSERVED: segment 1 ends in ...`):
+  `physical_plan.sink_capability.PHYSICAL_PLAN_SINK_UNSERVED` and
+  `physical_plan.result_root.PHYSICAL_PLAN_RESULT_NOT_ROOT`. A plan `lower` built passes both
+  checks, so the library never reports them; `komira_error` gets their constants with
+  `komira_direct`, the first package to raise them as a `KomiraError`, at its checks at submit.
 
   The library's own codes keep their names.
 
@@ -688,9 +693,9 @@ executor does today with a broken plan and what the plan builder does.
 | IR version, ids equal positions, deps in range and acyclic, edge tags with a policy, the order key only on `SINK_AGG` | named, before any pipeline runs (`check_plan`) | by construction, and `check_plan` still runs |
 | the Parquet spec is total | a named refusal at build | by construction (one file, or a listed set) |
 | a sink's data index is in range for its sink kind | named, but late (at that pipeline's build) | by construction: the builder assigns the indices and feeds them in order |
-| the sink's (kind, key type, orientation) is one the executor serves | named, late. The capability table (`lowering.sink_capability.admit_plan`) is checked only inside `lower`, and `pipeline_exec` does not import it | checked at submit: `PHYSICAL_PLAN_SINK_UNSERVED` |
+| the sink's (kind, key type, orientation) is one the executor serves | named, before any pipeline runs: `check_plan` checks every segment against the capability table (`physical_plan.sink_capability`), `PHYSICAL_PLAN_SINK_UNSERVED` | checked at submit: `PHYSICAL_PLAN_SINK_UNSERVED` |
 | a join probe's build pipeline ends in `SINK_HASH_BUILD` | **not checked**: the probe takes whatever the build pipeline published | by construction (`hash_join` names both sides) |
-| the result pipeline is published and is the plan's only root | partly: a missing result is named; a stray root is not checked | checked at submit: `PHYSICAL_PLAN_RESULT_NOT_ROOT` |
+| the result pipeline is published and is the plan's only root | named, before any pipeline runs: `run_lowered_plan_with` refuses a result that is not in the plan, a result another pipeline reads, and a stray root (`physical_plan.result_root`), `PHYSICAL_PLAN_RESULT_NOT_ROOT` | checked at submit: `PHYSICAL_PLAN_RESULT_NOT_ROOT` |
 | a column named in an expression exists in the rows that reach it | named, but at the first morsel, inside a worker | checked at submit against the run-time schema: `PHYSICAL_PLAN_COLUMN_UNKNOWN` |
 | a column given by position is in range | **unchecked in a release build**: `Slab.__getitem__` is a `debug_assert` only, so an out-of-range ordinal reads out of bounds | the builder's expressions name columns by name and never by position |
 | expression types fit (a filter is boolean, a sum is over a number) | partly: aggregate output types at sink build (`check_declared_type`), the rest when a kernel meets the data | checked at submit: `PHYSICAL_PLAN_TYPE_MISMATCH` |
@@ -698,15 +703,19 @@ executor does today with a broken plan and what the plan builder does.
 | no logical plan or correlated subquery inside an expression | checked only inside `lower` (the purity gate). The evaluator returns NULL for that tag, so the result would be wrong | by construction: the builder's expressions have no subquery |
 | a float sum gives the same answer at any worker count | not checked; lowering sets `ORDER_ROW_RANGE` | by construction (the table above) |
 
-Two changes make this hold, both **PROPOSED**:
-- **In the executor.** The sink capability table moves from `lowering` to `physical_plan`, and
-  `check_plan` runs it for every plan before any pipeline runs. `check_plan` and `run_plan` take
-  only the segments, and the result segment's id lives in `LoweredPlan`, which `pipeline_exec`
-  does not depend on. So the check that the result pipeline exists and is the plan's only root
-  goes in `run_lowered_plan_with` in `sdk_exec`, before it calls `run_plan`. Today a missing
-  result is named only after the whole run (`out.take(lowered.result_seg_id)`). A lowered plan
-  passes both checks, and the table becomes the one list `lowering` and the executor share.
-- **In `komira_direct`.** The checks that need schemas: column names, types and output schemas.
+Two changes make this hold:
+- **In the executor (EXISTS, slice 8).** The sink capability table is in `physical_plan`
+  (`physical_plan.sink_capability`), and `check_plan` runs it on every segment before any pipeline
+  runs, after that segment's other checks. `check_plan` and `run_plan` take only the segments, and
+  the result segment's id lives in `LoweredPlan`, which `pipeline_exec` does not depend on. So the
+  check that the result pipeline exists and is the plan's only root
+  (`physical_plan.result_root.check_result_root`) runs first in `run_lowered_plan_with` in
+  `sdk_exec`, before anything of the run is set up. Before, a missing result was named only after
+  the whole run (`out.take(lowered.result_seg_id)`). A lowered plan passes both checks, and the
+  table is the one list `lowering` (which still refuses at `lower`, `LOWERING_SINK_UNSERVED`) and
+  the executor share. Each refusal's text starts with its code and names the segment: the triple
+  for a sink, the reader for a result another segment reads, the stray root beside the result.
+- **In `komira_direct` (PROPOSED).** The checks that need schemas: column names, types and output schemas.
   The builder holds the flowing schema of each pipeline when the plan is submitted, so it can run
   them.
 
@@ -786,8 +795,10 @@ would need an execution context outside `sdk_exec`. That is a later refactor, no
   - Each submit refusal of the table above is asserted by its exact message: an unknown column, a
     filter that is not boolean, a sum over a string, an unserved sink, a result pipeline that is
     not the root, and a pipeline that reads the output of a pipeline that does not exist.
-  - Under the executor change, a hand-made `LoweredPlan` with an unserved sink and one with a stray
-    root are refused before any pipeline runs.
+  - Under the executor change (**EXISTS**), a hand-made `LoweredPlan` with an unserved sink and one
+    with a stray root are refused before any pipeline runs:
+    `sdk_exec/tests/test_run_lowered_plan_checks.mojo`, by exact message with the run's progress at
+    0 of 0.
 
 ### The engine's closure
 
@@ -1241,6 +1252,7 @@ before slice 2a publishes anything.
 |---|---|---|---|
 | 1 | `komira_error` (`KomiraError`, `Stage`, `stage_of`, the codes); `komira`: `komira._lib` with its CPU and ABI checks and its row in `tests/pointer_lint_ffi.tsv`, the `LazyFrame` (`scan_parquet`, `filter`, `select`, `with_columns`, `group_by(...).agg(...)`, `sort`, `head`, `collect` over `komira_plan_stream`), `col`, `lit` and `len`, `Session` and `files`, `Result` and its printer, the welded tests of §10 and the README examples; the typed-raises proof; `mojo_library`'s `lib_dirs` and `libkomira[mojo_host_dist]`; both packages in `//release:darwin_src_libs`, built on the farm's Macs after merge | the README's first program prints its table, welded on Linux in the pull request check and on a farm Mac after merge | komira-ai/komira#2578 |
 | 3, readers and writers | `scan_csv` and `scan_ndjson` over `komira_csv_binding` and `komira_json_binding`, and `sink_parquet`, `sink_csv` and `sink_ndjson` through `komira_plan_stream` with a write target, with komira.pl's names, defaults and refusals; their welded tests and README examples | each reader's rows and types equal a committed table, and each writer's file read back equals its source frame, welded on Linux in the pull request check and on a farm Mac after merge | the frame's readers and writers |
+| 8, the executor's checks | the sink capability table in `physical_plan` (`physical_plan.sink_capability`), which `lowering` admits against and `check_plan` runs on every segment (`PHYSICAL_PLAN_SINK_UNSERVED`); `physical_plan.result_root.check_result_root`, which `run_lowered_plan_with` runs before anything of the run is set up (`PHYSICAL_PLAN_RESULT_NOT_ROOT`) | a hand-made `LoweredPlan` with an unserved sink, a result outside the plan, a result another segment reads or a stray root refused by name before any segment runs (`sdk_exec/tests/test_run_lowered_plan_checks.mojo`); every plan of the golden corpus runs unchanged | komira-ai/komira#3055 |
 
 **Still to do.** Each row says what lands, what ends it, what it needs, and the change that carries
 it.
@@ -1254,7 +1266,6 @@ it.
 | 5 | **The CPU-level variants**: the `VARIANTS` selector of [isa_variants.md](isa_variants.md) in `komira._lib`, as Python's loader has it, with every variant in the one shared native | `komira` runs on an x86-64-v2 CPU: a selector table test (a CPU feature set in, a variant out) that fails when a v2 feature set gets the v3 variant, and the install test on a host without AVX2 or with the CPU probe injected | slice 2a | the CPU variants |
 | 6 | **The engine's closure, prepared** (no behaviour change): `so`'s `error_code` rule (`src/so/session.mojo`), which reads a code from an engine error's text, moves into `sdk_exec`, so `komira_direct` names codes as libkomira does; `engine_iceberg.mojo` and its registration tests (those of `sdk_exec/tests/test_run_plan.mojo`) move to `sdk_exec_iceberg`, and `sdk_exec`'s `deps` drop `iceberg_catalog` and gain the 4 libraries of the 86 they lack (a library's `deps` list its full closure) | `sdk_exec`'s closure is the 86 of §5, re-derived by the command §5 names, and a test fails when `sdk_exec`'s `deps` differ from the closure buck2 computes | this design | the engine closure preparation |
 | 7 | **The engine's closure, published**: the 54 libraries left of it, in the waves of §5, then `sdk_exec` | the 54 libraries and `sdk_exec` published | slices 2a and 6 | a pull request per wave or less (§5) |
-| 8 | **The executor's own checks**: the sink capability table moves to `physical_plan` and `check_plan` refuses an unserved sink; `run_lowered_plan_with` refuses a missing result or a stray root, before any pipeline runs (§5) | a hand-made `LoweredPlan` with either fault refused by name (`PHYSICAL_PLAN_SINK_UNSERVED`, `PHYSICAL_PLAN_RESULT_NOT_ROOT`) before any operator runs; every plan of the golden corpus runs unchanged | this design | the executor checks |
 | 9 | **`komira_direct`**: `Engine`, `PhysicalPlan`, `parquet`, `filter`, `project`, `limit`, `hash_aggregate`, collect, the expressions and aggregates, the checks at submit, `run` and its README example. The `mojo_plan` tree and its first task examples land with task_examples_languages.md's slice 6, which owns the tree | the install test runs its README example; the same query through `komira` and `komira_direct` gives the same rows | slices 7 and 8 | the `komira_direct` design, [komira_direct.md](komira_direct.md), and the slices it sets |
 | 10 | `sort`, `top_n`, `output_of` and `hash_join` in `komira_direct` | a two-pipeline join plan run as written | slice 9 | as slice 9 |
 
