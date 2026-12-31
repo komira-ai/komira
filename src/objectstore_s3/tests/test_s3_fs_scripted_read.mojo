@@ -11,8 +11,12 @@
 # TLS form refuses a plaintext http:// endpoint on its first read
 # (test_s3_endpoint_scheme: `s3_prod_fs` picks the plaintext form for such an
 # endpoint).
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_raises, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, StaticCredsSource, SystemAwsClock
 from http_client import KernelSchemeConnector, kernel_tls_scheme_connector
 from http_client.client import HttpClientConfig
@@ -21,8 +25,17 @@ from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from objectstore_s3 import S3Config, S3Fs
 
 
-comptime _ScriptedFs = S3Fs[ScriptedConnector, StaticCredsSource, SystemAwsClock]
-comptime _ProdStaticFs = S3Fs[KernelSchemeConnector, StaticCredsSource, SystemAwsClock]
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+
+
+comptime _ScriptedFs = S3Fs[_RT, ScriptedConnector, StaticCredsSource, SystemAwsClock]
+comptime _ProdStaticFs = S3Fs[_RT, KernelSchemeConnector, StaticCredsSource, SystemAwsClock]
 
 
 def _bytes(s: String) -> List[UInt8]:
@@ -64,7 +77,7 @@ def _creds() -> StaticCredsSource:
 
 def _text[
     C: Connector
-](fs: S3Fs[C, StaticCredsSource, SystemAwsClock], key: String) raises -> String:
+](fs: S3Fs[_RT, C, StaticCredsSource, SystemAwsClock], key: String) raises -> String:
     var file = fs.open(key)
     var buf = fs.read_at(file, 0, 4)
     var view = buf.view_range_ro(0, buf.len())
@@ -76,6 +89,7 @@ def _scripted_fs() raises -> _ScriptedFs:
         "lake",
         S3Config.custom_endpoint("us-east-1", "http://127.0.0.1:9000"),
         _mk_one_range,
+        _reactor,
         _http(),
         _creds(),
         SystemAwsClock(),
@@ -99,6 +113,7 @@ def test_a_move_keeps_a_built_store() raises:
         "lake",
         S3Config.custom_endpoint("us-east-1", "http://127.0.0.1:9000"),
         _mk_one_range,
+        _reactor,
         _http(),
         _creds(),
         SystemAwsClock(),
@@ -119,6 +134,7 @@ def test_a_tls_connector_refuses_a_plaintext_endpoint() raises:
         "lake",
         S3Config.custom_endpoint("us-east-1", "http://127.0.0.1:9000"),
         _mk_tls,
+        _reactor,
         _http(),
         _creds(),
         SystemAwsClock(),

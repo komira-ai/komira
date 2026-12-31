@@ -267,6 +267,7 @@ The TLS layer is [s2n-tls](https://github.com/aws/s2n-tls), built by `third_part
 | `src/http_client/client.mojo` | The client | `HttpClient`, `HttpClientConfig` |
 | `src/http_client/state_machine.mojo`, `h2_client.mojo` | HTTP/1.1 and HTTP/2 drivers | `OutboundDriver`, `drive_h2_streams_to_completion` |
 | `src/http_client/pool.mojo`, `h2_pool.mojo`, `session_cache.mojo` | Pools and TLS session cache | `PerCorePool`, `PoolKey`, `H2ClientPool`, `SessionCache` |
+| `src/http_client/pool_conn.mojo`, `pool_key.mojo` | The h1 pool's connection, waiter, bucket and key types, imported by `pool.mojo` | `ClientConn`, `PendingCheckout`, `CheckoutOutcome`, `PoolKey`, `PoolSizingKnobs` |
 | `src/http_client/outbound_budget.mojo` | Budget rule | `outbound_budget_us`, `serving_request_ceiling_us` |
 | `src/http_client/retry.mojo`, `timeout.mojo`, `redirect.mojo`, `redirect_policy.mojo` | Layers and redirect rules | `RetryLayer`, `TimeoutLayer`, `RedirectLayer`, `resolve_redirect_location` |
 | `src/http_client/tls_connector.mojo` | TLS client connector | `TlsConnector`, `TlsClientStream` |

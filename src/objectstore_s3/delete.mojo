@@ -37,11 +37,13 @@ from aws_s3.aws_s3 import (
     resolve_delete_object_endpoint,
     resolve_delete_objects_endpoint,
 )
+from async_rt.runtime.runtime_trait import Runtime
 from http_core.transport.io_stream import Connector
 from objectstore.types import StoreError
 
 from .errors import s3_malformed
-from .store import S3Store, _failed
+from .store import S3Store
+from .store_types import _failed
 
 
 comptime S3_DELETE_OBJECTS_MAX_KEYS = 1000
@@ -61,8 +63,10 @@ struct S3DeleteFailure(Copyable, Movable, Writable):
         writer.write(self.key, ": ", self.code, " (", self.message, ")")
 
 
-def _delete_if_match[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitable](
-    mut store: S3Store[C, T, K], bucket: String, key: String, etag: String
+def _delete_if_match[
+    RT: Runtime, C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitable
+](
+    mut store: S3Store[RT, C, T, K], bucket: String, key: String, etag: String
 ) raises:
     """Delete `key` only if its ETag is `etag` (module header). Raises
     NOT_FOUND for no object and PRECONDITION for another ETag."""
@@ -83,8 +87,10 @@ def _delete_if_match[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & De
         raise store._fail(op, bucket, key, res)
 
 
-def _delete_objects[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitable](
-    mut store: S3Store[C, T, K], bucket: String, keys: List[String]
+def _delete_objects[
+    RT: Runtime, C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitable
+](
+    mut store: S3Store[RT, C, T, K], bucket: String, keys: List[String]
 ) raises -> List[S3DeleteFailure]:
     """Delete every key of `keys` (module header): the keys S3 did not
     delete, each with S3's code and message; none when all were."""
@@ -97,8 +103,10 @@ def _delete_objects[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Dei
     return failures^
 
 
-def _delete_batch[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitable](
-    mut store: S3Store[C, T, K],
+def _delete_batch[
+    RT: Runtime, C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitable
+](
+    mut store: S3Store[RT, C, T, K],
     bucket: String,
     keys: List[String],
     first: Int,

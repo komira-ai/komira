@@ -2,7 +2,7 @@
 # objectstore_s3/stream.mojo -- S3Streams, the streamed GET and PUT
 # =============================================================================
 #
-# `S3Streams[C, K]` sends the requests of objectstore's streamed verbs
+# `S3Streams[RT, C, K]` sends the requests of objectstore's streamed verbs
 # (`get_stream`, `put_stream`) over aws_core's `AwsStreamingTransport`, so
 # no body is ever held whole. Its memory is fixed by its
 # `S3StreamConfig` (config.mojo) when it is built, and nothing grows:
@@ -65,6 +65,12 @@
 # signed with its S3 Express session (`S3Store.stream_signing`); one S3
 # refuses as signed with an expired session is not resent here.
 #
+# THE RUNTIME. The streams take their caller's runtime type `RT` and a
+# reactor of it, which they keep: every request is sent on that reactor and
+# every answer's body read on it (aws_core's forms that take one), so they
+# start no runtime. The store each verb is given signs on its own reactor
+# (store.mojo).
+#
 # ALL REQUESTS OF ONE VERB GO OVER THE ONE TRANSPORT of this value (through
 # trust.mojo's `_S3Dial`: TLS trusting `S3Config.ca_file` when it names one),
 # which is not shared between threads: a store that is cloned for another thread
@@ -74,6 +80,8 @@
 
 from std.memory import ArcPointer
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from aws_core import (
     AwsClock,
     AwsCredsSource,
@@ -139,7 +147,8 @@ from .errors import s3_malformed, s3_send_error, s3_store_error, s3_transport_er
 from .ranges import s3_offset_range_header, s3_parse_content_range, s3_suffix_range_header
 from .request_headers import s3_request_headers
 from .s3_metadata import s3_content_type_field, s3_metadata_field
-from .store import S3Store, S3_MAX_PART_NUMBER
+from .store import S3Store
+from .store_types import S3_MAX_PART_NUMBER
 from .trust import _S3Dial
 
 
@@ -268,6 +277,7 @@ def _range_header(byte_range: Optional[GetRange]) raises -> String:
 
 
 def _send_streamed[
+    RT: Runtime,
     C: Connector,
     K: AwsClock & Movable & Deinitable,
     C2: Connector,
@@ -277,7 +287,8 @@ def _send_streamed[
 ](
     mut transport: AwsStreamingTransport[C],
     mut clock: K,
-    mut store: S3Store[C2, T, K2],
+    mut reactor: Reactor[RT.Sink],
+    mut store: S3Store[RT, C2, T, K2],
     op: String,
     bucket: String,
     key: String,
@@ -288,7 +299,7 @@ def _send_streamed[
     more: List[Header],
 ) raises -> AwsStreamingResponse[C.Stream]:
     """`req` with `body`, signed as `store` signs a request of `bucket` and
-    sent once through `transport` where `resolved` says. The headers are the
+    sent once through `transport`, on `reactor`, where `resolved` says. The headers are the
     endpoint's, the request's (Content-Type passed on its own;
     `s3_request_headers`), then `more`. No answer raises `s3_send_error`,
     NOT_SENT, STALLED or TRANSPORT by how far the request got. A free
@@ -301,7 +312,7 @@ def _send_streamed[
     for i in range(len(more)):
         extra.append(more[i].copy())
     try:
-        return send_sigv4_signed_streaming_request(
+        return send_sigv4_signed_streaming_request[RT](
             transport,
             clock,
             req.method.copy(),
@@ -314,6 +325,7 @@ def _send_streamed[
             body^,
             extra^,
             payload,
+            reactor,
             s3express_session=target.s3express_session,
         )
     except e:
@@ -321,16 +333,19 @@ def _send_streamed[
         raise s3_send_error(transport.last_outcome(), op, where, String(e))
 
 
-struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
+struct S3Streams[RT: Runtime, C: Connector, K: AwsClock & Movable & Deinitable](Movable):
     """The streamed GET and PUT of one store (module header). Built with a
-    connector of its own and the store's signing clock; it signs through
-    the `S3Store` each verb is given."""
+    connector and a reactor of the caller's runtime `RT` of its own and the
+    store's signing clock; it signs through the `S3Store` each verb is
+    given."""
 
     var _config: S3Config
     var _rules: EndpointRuleSet
     var _endpoint_config: S3EndpointConfig
     var _transport: AwsStreamingTransport[_S3Dial[Self.C]]
     var _clock: Self.K
+    # The reactor every request is sent, and every body read, on.
+    var _reactor: Reactor[Self.RT.Sink]
     var _window: BodyPieceWindow
     # The pieces a PUT is drawn into: none until the first PUT, then
     # `part_pieces` of `piece_bytes`, kept.
@@ -344,9 +359,10 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         config: S3Config,
         http_config: HttpClientConfig,
         var connector: Self.C,
+        var reactor: Reactor[Self.RT.Sink],
         var clock: Self.K,
     ) raises:
-        """The streams of a store with `config`, over `connector` (with TLS
+        """The streams of a store with `config`, sending on `reactor`, over `connector` (with TLS
         trusting `config.ca_file` over it when that names one), through an
         HTTP client built from `http_config` (its request deadline bounds
         each request, body included; its response cap bounds an error
@@ -361,6 +377,7 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
             http_config, _S3Dial[Self.C](config, connector^)
         )
         self._clock = clock^
+        self._reactor = reactor^
         self._window = BodyPieceWindow(
             config.streams.read_pieces, config.streams.piece_bytes
         )
@@ -393,7 +410,7 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         """The next piece of `resp`'s body, or None at its end. A failed
         read raises TRANSPORT."""
         try:
-            return self._transport.next_piece(resp, self._window)
+            return self._transport.next_piece[Self.RT](resp, self._window, self._reactor)
         except e:
             raise s3_transport_error(op, bucket, key, String(e))
 
@@ -438,7 +455,7 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         C2: Connector, T: AwsCredsSource, K2: AwsClock & Movable & Deinitable, SK: ChunkSink
     ](
         mut self,
-        mut store: S3Store[C2, T, K2],
+        mut store: S3Store[Self.RT, C2, T, K2],
         bucket: String,
         key: String,
         byte_range: Optional[GetRange],
@@ -460,6 +477,7 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         var resp = _send_streamed(
             self._transport,
             self._clock,
+            self._reactor,
             store,
             op,
             bucket,
@@ -571,7 +589,7 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         C2: Connector, T: AwsCredsSource, K2: AwsClock & Movable & Deinitable, B: ChunkSource
     ](
         mut self,
-        mut store: S3Store[C2, T, K2],
+        mut store: S3Store[Self.RT, C2, T, K2],
         bucket: String,
         key: String,
         precond: WritePrecondition,
@@ -635,7 +653,7 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         C2: Connector, T: AwsCredsSource, K2: AwsClock & Movable & Deinitable
     ](
         mut self,
-        mut store: S3Store[C2, T, K2],
+        mut store: S3Store[Self.RT, C2, T, K2],
         bucket: String,
         key: String,
         length: Int,
@@ -662,6 +680,7 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         var resp = _send_streamed(
             self._transport,
             self._clock,
+            self._reactor,
             store,
             op,
             bucket,
@@ -685,7 +704,7 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         C2: Connector, T: AwsCredsSource, K2: AwsClock & Movable & Deinitable
     ](
         mut self,
-        mut store: S3Store[C2, T, K2],
+        mut store: S3Store[Self.RT, C2, T, K2],
         bucket: String,
         key: String,
         precond: WritePrecondition,
@@ -704,6 +723,7 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         var resp = _send_streamed(
             self._transport,
             self._clock,
+            self._reactor,
             store,
             op,
             bucket,
@@ -724,7 +744,7 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         C2: Connector, T: AwsCredsSource, K2: AwsClock & Movable & Deinitable
     ](
         mut self,
-        mut store: S3Store[C2, T, K2],
+        mut store: S3Store[Self.RT, C2, T, K2],
         bucket: String,
         key: String,
         upload: String,
@@ -751,6 +771,7 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         var resp = _send_streamed(
             self._transport,
             self._clock,
+            self._reactor,
             store,
             op,
             bucket,
@@ -774,7 +795,7 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         C2: Connector, T: AwsCredsSource, K2: AwsClock & Movable & Deinitable
     ](
         mut self,
-        mut store: S3Store[C2, T, K2],
+        mut store: S3Store[Self.RT, C2, T, K2],
         bucket: String,
         key: String,
         upload: String,
@@ -795,6 +816,7 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         var resp = _send_streamed(
             self._transport,
             self._clock,
+            self._reactor,
             store,
             op,
             bucket,
@@ -816,7 +838,7 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         C2: Connector, T: AwsCredsSource, K2: AwsClock & Movable & Deinitable
     ](
         mut self,
-        mut store: S3Store[C2, T, K2],
+        mut store: S3Store[Self.RT, C2, T, K2],
         bucket: String,
         key: String,
         upload: String,
@@ -836,7 +858,7 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         C2: Connector, T: AwsCredsSource, K2: AwsClock & Movable & Deinitable, B: ChunkSource
     ](
         mut self,
-        mut store: S3Store[C2, T, K2],
+        mut store: S3Store[Self.RT, C2, T, K2],
         bucket: String,
         key: String,
         upload: String,
@@ -871,7 +893,7 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         C2: Connector, T: AwsCredsSource, K2: AwsClock & Movable & Deinitable
     ](
         mut self,
-        mut store: S3Store[C2, T, K2],
+        mut store: S3Store[Self.RT, C2, T, K2],
         bucket: String,
         key: String,
         upload: String,
@@ -900,7 +922,7 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         C2: Connector, T: AwsCredsSource, K2: AwsClock & Movable & Deinitable
     ](
         mut self,
-        mut store: S3Store[C2, T, K2],
+        mut store: S3Store[Self.RT, C2, T, K2],
         bucket: String,
         key: String,
         upload: String,
@@ -912,6 +934,7 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         var resp = _send_streamed(
             self._transport,
             self._clock,
+            self._reactor,
             store,
             op,
             bucket,

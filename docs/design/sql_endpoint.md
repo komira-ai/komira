@@ -480,7 +480,7 @@ another token's session is refused.
 | `ATTACH`, `DETACH`, `CREATE/DROP VIEW`, `CREATE/DROP SECRET`, `SET`, `RESET`, `USE` | `sql_session` only |
 | `SHOW TABLES`, `DESCRIBE`, `SHOW` | `sql_session`, answered from the catalog and the binder |
 | `EXPLAIN` | bind, then `komira_plan_render` |
-| `COPY ... TO` | a plan with a write target, through the plan door (the split design's slice 4 for `PARTITION_BY`) |
+| `COPY ... TO` | a plan with a write target (with its CSV options and `PARTITION_BY` columns), through the plan door |
 | `CREATE TABLE ... AS` | run the query, write a Parquet file under the process's scratch directory, and attach it as the table, as the split design's earlier draft proposed and its section 1.4 leaves to this design; the table lives as long as the process |
 
 ## 7. Tests, and how the corpus keeps its tests

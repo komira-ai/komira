@@ -265,7 +265,7 @@ struct TcpStream(Movable):
         connected fd.
 
         Algorithm (mirror of TcpListener.accept's spin-then-park shape):
-          1. socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK).
+          1. socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC).
           2. try_io_connect(fd, sockaddr_in_bytes(ip_be, port)).
           3. If Ready: connect completed eagerly (rare on cross-host
              TCP; common on loopback / AF_UNIX). Return TcpStream(fd).
@@ -793,7 +793,7 @@ struct TcpListener(Movable):
         """Construct a TcpListener bound to ip:port with the given backlog.
 
         Steps:
-          1. socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK).
+          1. socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC).
           2. setsockopt(SO_REUSEADDR=1) — avoid TIME_WAIT failures.
           3. bind(ip:port).
           4. listen(backlog).
@@ -853,7 +853,7 @@ struct TcpListener(Movable):
         client (ip, port) hash on Linux post-3.9).
 
         Steps:
-          1. socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK).
+          1. socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC).
           2. setsockopt(SO_REUSEADDR=1) — same as bind().
           3. setsockopt(SO_REUSEPORT=1) — enables port-sharing.
           4. bind(ip:port).
@@ -890,9 +890,9 @@ struct TcpListener(Movable):
           - WouldBlock if no pending connection.
           - Error(errno) on syscall failure.
 
-        On Linux, the accepted fd is born non-blocking (accept4
-        SOCK_NONBLOCK); on macOS, try_io_accept posts the follow-up
-        fcntl per
+        The accepted fd is non-blocking and close-on-exec. On Linux it is
+        born both (accept4 SOCK_NONBLOCK | SOCK_CLOEXEC); on macOS,
+        try_io_accept posts the follow-up fcntl calls.
         """
         return try_io_accept(self._fd[])
 

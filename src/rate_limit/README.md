@@ -25,20 +25,22 @@ request. Inside it the first `limit` requests are allowed. A refused request is 
 window, so a caller that keeps sending cannot keep its own window open: it gets a whole new budget when the window
 that refused it ends.
 
-```mojo
+```mojo module
 from rate_limit import FixedWindow, FixedWindowLimiter
 from std.testing import assert_equal, assert_false, assert_true
 
-var S = Int64(1_000_000)
-var t0 = Int64(5_000) * S  # a monotonic clock's microseconds
-var limiter = FixedWindowLimiter(FixedWindow(2, 10 * S), max_keys=1000, max_key_bytes=64)
-assert_true(limiter.allow("k", t0))
-assert_true(limiter.allow("k", t0 + 1 * S))
-assert_false(limiter.allow("k", t0 + 2 * S))  # over the limit
-assert_false(limiter.allow("k", t0 + 10 * S - 1))  # refused requests did not extend the window
-assert_true(limiter.allow("k", t0 + 10 * S))  # a new window, with its whole budget
-assert_true(limiter.allow("other", t0 + 10 * S))  # every key has its own budget
-assert_equal(limiter.held_keys(), 2)
+
+def main() raises:
+    var S = Int64(1_000_000)
+    var t0 = Int64(5_000) * S  # a monotonic clock's microseconds
+    var limiter = FixedWindowLimiter(FixedWindow(2, 10 * S), max_keys=1000, max_key_bytes=64)
+    assert_true(limiter.allow("k", t0))
+    assert_true(limiter.allow("k", t0 + 1 * S))
+    assert_false(limiter.allow("k", t0 + 2 * S))  # over the limit
+    assert_false(limiter.allow("k", t0 + 10 * S - 1))  # refused requests did not extend the window
+    assert_true(limiter.allow("k", t0 + 10 * S))  # a new window, with its whole budget
+    assert_true(limiter.allow("other", t0 + 10 * S))  # every key has its own budget
+    assert_equal(limiter.held_keys(), 2)
 ```
 
 A fixed window counts each window apart, so a caller can send `limit` requests at the end of one window and
@@ -127,51 +129,53 @@ within that bound times the number of tables. Requests from many addresses or /4
 budget's limit of them) can still fill a table: then the earliest-opened windows are dropped, and a dropped key,
 the attacker's or the person's, starts again from a whole budget.
 
-```mojo
+```mojo module
 from rate_limit import ClientAddress, FixedWindow, RateLimitConfig, RateLimiter, address_key, network_key
 from std.testing import assert_equal, assert_false, assert_true
 
-var now = Int64(5_000_000_000)
-var source = ClientAddress(1)  # one proxy the operator runs
-var limiter = RateLimiter(RateLimitConfig.defaults())
-assert_equal(limiter.config().address.limit(), 30)
-assert_equal(limiter.config().address_email.limit(), 8)
 
-for i in range(30):
-    var header = "198.51.100." + String(i) + ", 192.0.2.10"  # the client wrote the first hop
-    assert_true(limiter.allow_address(source.of("203.0.113.5", header), now))
-assert_false(limiter.allow_address(source.of("203.0.113.5", "203.0.113.99, 192.0.2.10"), now))
+def main() raises:
+    var now = Int64(5_000_000_000)
+    var source = ClientAddress(1)  # one proxy the operator runs
+    var limiter = RateLimiter(RateLimitConfig.defaults())
+    assert_equal(limiter.config().address.limit(), 30)
+    assert_equal(limiter.config().address_email.limit(), 8)
 
-for _ in range(8):
-    assert_true(limiter.allow_address_and_email("198.51.100.7", "person@mail.example", now))
-assert_false(limiter.allow_address_and_email("198.51.100.7", "person@mail.example", now))  # the 9th
-assert_true(limiter.allow_address_and_email("198.51.100.8", "person@mail.example", now))  # another address
-assert_true(limiter.allow_address_and_email("198.51.100.9", "person@mail.example", now))  # the email's 10th
-assert_true(limiter.allow_address_and_email("198.51.100.10", "person@mail.example", now))  # the network's one
-assert_false(limiter.allow_address_and_email("198.51.100.10", "person@mail.example", now))  # slowed
+    for i in range(30):
+        var header = "198.51.100." + String(i) + ", 192.0.2.10"  # the client wrote the first hop
+        assert_true(limiter.allow_address(source.of("203.0.113.5", header), now))
+    assert_false(limiter.allow_address(source.of("203.0.113.5", "203.0.113.99, 192.0.2.10"), now))
 
-assert_equal(address_key("2001:DB8:0:1::7"), "2001:db8:0:1::/64")  # one key for the whole /64
-assert_equal(network_key("2001:DB8:1:2::7"), "2001:db8:1::/48")  # and one network for the /48
-assert_equal(address_key("::ffff:192.0.2.10"), "192.0.2.10")
+    for _ in range(8):
+        assert_true(limiter.allow_address_and_email("198.51.100.7", "person@mail.example", now))
+    assert_false(limiter.allow_address_and_email("198.51.100.7", "person@mail.example", now))  # the 9th
+    assert_true(limiter.allow_address_and_email("198.51.100.8", "person@mail.example", now))  # another address
+    assert_true(limiter.allow_address_and_email("198.51.100.9", "person@mail.example", now))  # the email's 10th
+    assert_true(limiter.allow_address_and_email("198.51.100.10", "person@mail.example", now))  # the network's one
+    assert_false(limiter.allow_address_and_email("198.51.100.10", "person@mail.example", now))  # slowed
 
-# The startup check: a request sent from 192.0.2.10 through two proxies, the inner one the peer.
-assert_equal(ClientAddress(2).check("203.0.113.6", "192.0.2.10, 203.0.113.5", "192.0.2.10"), "")
-assert_equal(
-    ClientAddress(1).check("203.0.113.6", "192.0.2.10, 203.0.113.5", "192.0.2.10"),
-    "trusted_proxies is 1: a request from 192.0.2.10 is counted as 203.0.113.5; set trusted_proxies to 2",
-)
+    assert_equal(address_key("2001:DB8:0:1::7"), "2001:db8:0:1::/64")  # one key for the whole /64
+    assert_equal(network_key("2001:DB8:1:2::7"), "2001:db8:1::/48")  # and one network for the /48
+    assert_equal(address_key("::ffff:192.0.2.10"), "192.0.2.10")
 
-var strict = RateLimiter(
-    RateLimitConfig(
-        address=FixedWindow(100, 60_000_000),
-        network=FixedWindow(1_000, 60_000_000),
-        address_email=FixedWindow(3, 60_000_000),
-        email=FixedWindow(5, 60_000_000),
-        max_keys=10_000,
+    # The startup check: a request sent from 192.0.2.10 through two proxies, the inner one the peer.
+    assert_equal(ClientAddress(2).check("203.0.113.6", "192.0.2.10, 203.0.113.5", "192.0.2.10"), "")
+    assert_equal(
+        ClientAddress(1).check("203.0.113.6", "192.0.2.10, 203.0.113.5", "192.0.2.10"),
+        "trusted_proxies is 1: a request from 192.0.2.10 is counted as 203.0.113.5; set trusted_proxies to 2",
     )
-)
-assert_equal(strict.config().max_keys, 10_000)
-assert_equal(strict.held_keys(), 0)
+
+    var strict = RateLimiter(
+        RateLimitConfig(
+            address=FixedWindow(100, 60_000_000),
+            network=FixedWindow(1_000, 60_000_000),
+            address_email=FixedWindow(3, 60_000_000),
+            email=FixedWindow(5, 60_000_000),
+            max_keys=10_000,
+        )
+    )
+    assert_equal(strict.config().max_keys, 10_000)
+    assert_equal(strict.held_keys(), 0)
 ```
 
 ## Each process counts apart

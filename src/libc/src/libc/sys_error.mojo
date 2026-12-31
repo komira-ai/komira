@@ -3,7 +3,8 @@
 # =============================================================================
 #
 # Every call of `at_calls`, `file_calls`, `process_calls`, `namespaces`,
-# `mount_calls` and `xfs_quota` raises a `SysError`: `call`
+# `mount_calls` and `xfs_quota`, and `fd_calls.close_on_exec`, raises a
+# `SysError`: `call`
 # names the call and its arguments, `code` is the platform's errno and
 # `errno` its `Errno`, the same on every platform, which a caller compares
 # to tell the answers it acts on apart (a missing name, a link refused, a

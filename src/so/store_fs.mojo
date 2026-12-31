@@ -6,7 +6,7 @@
 # An engine run reads through ONE file system type (`ScanFsOpener.FS`), and
 # Mojo has no trait objects, so a run that may read S3, Azure and GCS holds
 # them in one concrete struct. `StoreFs[S3C, AZC, G, K]` is that struct: it
-# holds an `S3Fs[S3C, StaticCredsSource, K]`, an
+# holds an `S3Fs[EngineRuntime, S3C, StaticCredsSource, K]`, an
 # `AzureFs[EngineRuntime, AZC]` or a
 # `GcsFs[LazyGcsBackend[G]]` (exactly one) and every `FileSystem` verb goes to
 # the one it holds. `StoreFile` and `StoreWriteFile` hold the matching handle;
@@ -33,12 +33,12 @@
 # The factory an S3 or Azure bucket uses is picked once, when the bucket is
 # added, from its endpoint's scheme.
 #
-# THE RUNTIME. azure_blob is generic over its caller's runtime and takes the
-# factory of that runtime's reactor. libkomira is the program here: its reads
+# THE RUNTIME. azure_blob and objectstore_s3 are generic over their caller's
+# runtime and take the factory of that runtime's reactor. libkomira is the program here: its reads
 # run inside an engine run, so it passes the engine's runtime
 # (`EngineRuntime`, from engine_runtime, the type `build_engine_runtime`
 # builds) and `engine_reactor` (engine_reactor.mojo), which builds each Azure
-# client's reactor of that runtime's sink.
+# client's and each S3 store's reactor of that runtime's sink.
 #
 # A GCS bucket's backend is built from its `GcsAccess` (the endpoint's host
 # and port and the OAuth access token; `gcs_access.mojo`) by
@@ -292,7 +292,8 @@ struct StoreFs[
     G: GcsStorageBackend,
     K: AwsClock & Copyable & Deinitable,
 ](FileSystem, Movable, Deinitable):
-    """One object-store file system: an `S3Fs[S3C, StaticCredsSource, K]`,
+    """One object-store file system: an
+    `S3Fs[EngineRuntime, S3C, StaticCredsSource, K]`,
     an `AzureFs[EngineRuntime, AZC]` or a `GcsFs[LazyGcsBackend[G]]`
     (module header). Every
     verb goes to the one held."""
@@ -305,7 +306,9 @@ struct StoreFs[
     comptime IS_MMAP_BACKED: Bool = False
     comptime SUPPORTS_LAZY_HIVE: Bool = False
 
-    comptime S3Backend = S3Fs[Self.S3C, StaticCredsSource, Self.K]
+    comptime S3Backend = S3Fs[
+        EngineRuntime, Self.S3C, StaticCredsSource, Self.K
+    ]
     comptime AzureBackend = AzureFs[EngineRuntime, Self.AZC]
     comptime GcsBackend = GcsFs[LazyGcsBackend[Self.G]]
 
@@ -714,10 +717,11 @@ struct StoreScanFs[
             if at >= 0:
                 ref e = self._s3[at]
                 return Self.FS.of_s3(
-                    S3Fs[Self.S3C, StaticCredsSource, Self.K](
+                    S3Fs[EngineRuntime, Self.S3C, StaticCredsSource, Self.K](
                         bucket.copy(),
                         e.config.copy(),
                         e.mk_connector,
+                        engine_reactor,
                         HttpClientConfig.defaults(),
                         StaticCredsSource(e.credential.copy()),
                         self._connectors.clock.copy(),

@@ -17,7 +17,7 @@ HTTP/2 and TLS. The pieces:
   when the process is out of descriptors, for one) ends with no socket and
   `accept_errno()` set: the program reads it and decides, and does not
   spawn the next acceptor straight away, which would fail again at once and
-  spin. A connection parks on its socket's reads
+  spin. A connection makes its socket non-blocking and parks on its reads
   and writes, so it may resume on any worker. It answers keep-alive and
   pipelined requests in order with a `TaskDispatcher`, and `100-continue`.
   It refuses with the parser's status and closes (400, 413, 431, ...), and

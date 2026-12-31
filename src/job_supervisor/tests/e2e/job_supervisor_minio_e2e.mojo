@@ -31,8 +31,11 @@
 from std.ffi import external_call
 from std.os import remove
 from std.os.path import exists
+from std.sys.info import CompilationTarget
 
-from async_rt.reactor.reactor import Reactor
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
 from http_core.transport.kernel_tcp import KernelTcpConnector
 from libc.posix import _unset_env
@@ -156,13 +159,25 @@ def _mk_plain() raises -> KernelTcpConnector:
     return KernelTcpConnector.new()
 
 
-comptime E2eStore = SupervisorS3Store[KernelTcpConnector]
+def _mk_reactor() raises -> Reactor[NoopSink]:
+    """A reactor on the host's own backend: the store dials a real socket."""
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+
+
+comptime _RT = BlockingRuntime[NoopSink]
+comptime E2eStore = SupervisorS3Store[_RT, KernelTcpConnector]
 comptime E2eSupervisor = JobSupervisor[SilentReporter, E2eStore]
 
 
 def supervisor_store(bucket: JobSupervisorTestBucket) raises -> E2eStore:
     """The supervisor's own S3 store on the run's bucket, as
     `run_job_supervisor_on_s3` builds it."""
-    return make_s3_store[KernelTcpConnector](
-        _mk_plain, bucket.bucket(), bucket.region(), Optional[String](bucket.endpoint())
+    return make_s3_store[_RT, KernelTcpConnector](
+        _mk_plain,
+        _mk_reactor,
+        bucket.bucket(),
+        bucket.region(),
+        Optional[String](bucket.endpoint()),
     )

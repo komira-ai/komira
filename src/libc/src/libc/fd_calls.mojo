@@ -2,33 +2,40 @@
 # fd_calls.mojo: calls on an open file descriptor
 # =============================================================================
 #
-# `fdatasync`, `fallocate_keep_size`, `punch_hole`, and `flock` without
+# `fdatasync`, `fallocate_keep_size`, `punch_hole`, `flock` without
 # waiting, whose "another descriptor holds it" is an answer of its own and
-# not an error. Each takes the descriptor as a plain `Int32`, as
-# `write_all_fd` does, so any owner can lend it: `OwnedFd.raw()`,
-# `RawWriteFd.raw()`. None of them closes it.
+# not an error, and `close_on_exec`, which reads whether a program this
+# process starts with exec inherits the descriptor. Each takes the
+# descriptor as a plain `Int32`, as `write_all_fd` does, so any owner can
+# lend it: `OwnedFd.raw()`, `RawWriteFd.raw()`. None of them closes it.
 #
-# Each call is a fixed-arity C wrapper in native/komira_libc_posix.c that
-# returns 0 or the positive errno, read right after the call (a call
-# interrupted by a signal is made again there). A failure raises with the
-# call, the arguments and the errno's name: "punch_hole(fd 7, offset 0,
-# length 4096): ENOTSUP (errno 95)".
+# Each call is a fixed-arity C wrapper in native/komira_libc_posix.c. All but
+# `close_on_exec` return 0 or the positive errno, read right after the call
+# (a call interrupted by a signal is made again there). A failure raises
+# with the call, the arguments and the errno's name: "punch_hole(fd 7,
+# offset 0, length 4096): ENOTSUP (errno 95)".
 #
 # Platforms: Linux uses fdatasync(2) and fallocate(2). macOS has no
 # fdatasync and gets fsync(2); `fallocate_keep_size` is F_PREALLOCATE and
 # `punch_hole` is F_PUNCHHOLE, which wants ranges in whole blocks of the
 # file system. A file system that cannot do the call answers ENOTSUP.
 #
-# FFI-BOUNDARY: `komira_libc_fdatasync`, `komira_libc_fallocate_keep_size`,
-# `komira_libc_punch_hole`, `komira_libc_flock_try` and
-# `komira_libc_flock_unlock` (native/komira_libc_posix.c) take the
-# descriptor and plain integers only: no pointer crosses. The descriptor
-# stays the caller's; no call here opens or closes one.
+# `close_on_exec`'s wrapper answers 1 or 0, or the negative errno, and a
+# failure raises a `SysError`: "close_on_exec(fd 7): EBADF (errno 9)". The
+# platform's F_GETFD and FD_CLOEXEC are read in the C, from <fcntl.h>.
+#
+# FFI-BOUNDARY: `komira_libc_close_on_exec`, `komira_libc_fdatasync`,
+# `komira_libc_fallocate_keep_size`, `komira_libc_punch_hole`,
+# `komira_libc_flock_try` and `komira_libc_flock_unlock`
+# (native/komira_libc_posix.c) take the descriptor and plain integers only:
+# no pointer crosses. The descriptor stays the caller's; no call here opens
+# or closes one.
 # =============================================================================
 
 from std.ffi import external_call
 
 from libc.errno_text import _errno_text
+from libc.sys_error import SysError
 
 
 def _fd_text(fd: Int32) -> String:
@@ -51,6 +58,19 @@ def _raise_range(
         call + "(" + _fd_text(fd) + ", offset " + String(offset)
         + ", length " + String(length) + "): " + _errno_text(e)
     )
+
+
+def close_on_exec(fd: Int32) raises SysError -> Bool:
+    """Whether `fd` is close-on-exec (FD_CLOEXEC, read with fcntl F_GETFD):
+    True when a program this process starts with exec does not inherit it.
+
+    Raises a `SysError` with the errno when the flags cannot be read, EBADF
+    for a descriptor that is not open.
+    """
+    var rc = external_call["komira_libc_close_on_exec", Int32](fd)
+    if rc < 0:
+        raise SysError("close_on_exec(" + _fd_text(fd) + ")", -rc)
+    return rc == 1
 
 
 def fdatasync(fd: Int32) raises:
