@@ -173,9 +173,10 @@ def quantiles(column, how):
     return [kpl.col(column).quantile(q, interpolation=how).alias(f"q{i}") for i, q in enumerate(QS)]
 
 
-def cells(got):
-    """The rows of `got`'s columns q0, q1, ... as lists."""
-    rows = got.to_arrow().to_pylist()
+def cells(table):
+    """The rows of the Arrow table `table`'s columns q0, q1, ... as lists. A
+    collected result is read once, so each test takes its table first."""
+    rows = table.to_pylist()
     return [[row[f"q{i}"] for i in range(len(QS))] for row in rows]
 
 
@@ -183,11 +184,12 @@ def test_each_method_over_every_row(path):
     lf = kpl.scan_parquet(path)
     for how in METHODS:
         for column in ("x", "y"):
-            got = lf.select(quantiles(column, how)).collect()
-            types = [f.type for f in got.to_arrow().schema]
+            got = lf.select(quantiles(column, how)).collect().to_arrow()
+            types = [f.type for f in got.schema]
             assert types == [pa.float64()] * len(QS), types
             want = ANSWERS[how][column]["all"]
-            assert cells(got) == [want], (how, column, cells(got), want)
+            have = cells(got)
+            assert have == [want], (how, column, have, want)
 
 
 def test_each_method_per_group(path):
@@ -195,11 +197,12 @@ def test_each_method_per_group(path):
     for key, names in (("g", GROUPS), ("k", (1, 2, 3, 4))):
         for how in METHODS:
             for column in ("x", "y"):
-                got = lf.group_by(key).agg(quantiles(column, how)).sort(key).collect()
-                keys = got.to_arrow().column(key).to_pylist()
+                got = lf.group_by(key).agg(quantiles(column, how)).sort(key).collect().to_arrow()
+                keys = got.column(key).to_pylist()
                 assert keys == list(names), (key, keys)
                 want = [ANSWERS[how][column][g] for g in GROUPS]
-                assert cells(got) == want, (key, how, column, cells(got), want)
+                have = cells(got)
+                assert have == want, (key, how, column, have, want)
 
 
 def test_the_group_by_shortcut(path):
@@ -215,8 +218,9 @@ def test_the_group_by_shortcut(path):
 
 def test_the_default_is_nearest(path):
     lf = kpl.scan_parquet(path)
-    got = lf.select([kpl.col("x").quantile(q).alias(f"q{i}") for i, q in enumerate(QS)]).collect()
-    assert cells(got) == [ANSWERS["nearest"]["x"]["all"]], cells(got)
+    got = lf.select([kpl.col("x").quantile(q).alias(f"q{i}") for i, q in enumerate(QS)]).collect().to_arrow()
+    have = cells(got)
+    assert have == [ANSWERS["nearest"]["x"]["all"]], have
     for i, q in enumerate(QS):
         short = lf.select("g", "y").group_by("g").quantile(q).sort("g").collect().to_arrow().to_pylist()
         assert short == [{"g": g, "y": ANSWERS["nearest"]["y"][g][i]} for g in GROUPS], (q, short)
@@ -226,10 +230,8 @@ def test_polars_docstring_example(work):
     path = os.path.join(work, "a.parquet")
     pq.write_table(pa.table({"a": pa.array([0, 1, 2, 3, 4, 5], type=pa.int64())}), path)
     lf = kpl.scan_parquet(path)
-    got = lf.select([kpl.col("a").quantile(0.3, how).alias(how) for how in METHODS]).collect()
-    assert got.to_arrow().to_pylist() == [
-        {"nearest": 2.0, "lower": 1.0, "higher": 2.0, "midpoint": 1.5, "linear": 1.5}
-    ], got.to_arrow().to_pylist()
+    got = lf.select([kpl.col("a").quantile(0.3, how).alias(how) for how in METHODS]).collect().to_arrow().to_pylist()
+    assert got == [{"nearest": 2.0, "lower": 1.0, "higher": 2.0, "midpoint": 1.5, "linear": 1.5}], got
 
 
 def test_no_row_is_null(path):
