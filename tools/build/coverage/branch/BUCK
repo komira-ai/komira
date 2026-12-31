@@ -181,6 +181,9 @@ _CLASSIFY_CASE_INPUTS = [
     "fixtures/case.ll",
     "fixtures/d.src",
     "fixtures/gen.src",
+    "fixtures/r.golden.info",
+    "fixtures/r.ll",
+    "fixtures/r.src",
     "fixtures/rules.golden.info",
     "fixtures/rules.ll",
     "fixtures/t.src",
@@ -188,7 +191,7 @@ _CLASSIFY_CASE_INPUTS = [
     "fixtures/try.ll",
 ]
 
-_CLASSIFY_CASES = ["andor", "case", "files", "main", "rules", "try"]
+_CLASSIFY_CASES = ["andor", "case", "files", "main", "nested", "rules", "try"]
 
 [
     zig_test(

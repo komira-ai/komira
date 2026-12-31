@@ -84,7 +84,7 @@ def _open[
     var id = s.connect()
     _ = s.login(id, String(_BOB), String("pw"))
     var r = s.send(id, String("s1 SELECT ") + folder + "\r\n")
-    assert_true(r.find("s1 OK") >= 0, r)
+    assert_true(r.find("s1 OK").or_else(-1) >= 0, r)
     return id
 
 

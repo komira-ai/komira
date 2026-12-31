@@ -5,7 +5,7 @@
 # Guards the safe encapsulated batch swap added for OpChainAdapter (S5,
 # mojo-expert review). `replace_batch` must (a) install the new
 # batch, (b) drop the old one, (c) leave the POD id fields untouched. Body is
-# a plain field-assign — NOT a relocated UnsafePointer destroy/init dance.
+# a plain field-assign — NOT a relocated Pointer destroy/init dance.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_true

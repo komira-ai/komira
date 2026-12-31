@@ -154,11 +154,11 @@ def test_an_error_does_not_carry_the_body() raises:
     except e:
         text = String(e)
     assert_true(
-        text.find("GetServiceQuota failed: HTTP 400 IllegalArgumentException The quota code is not valid.") >= 0,
+        text.find("GetServiceQuota failed: HTTP 400 IllegalArgumentException The quota code is not valid.").or_else(-1) >= 0,
         text,
     )
-    assert_true(text.find("leak-canary") < 0, text)
-    assert_true(text.find("Detail") < 0, text)
+    assert_true(text.find("leak-canary").or_else(-1) < 0, text)
+    assert_true(text.find("Detail").or_else(-1) < 0, text)
 
 
 def test_an_empty_code_is_refused_before_a_send() raises:
@@ -179,7 +179,7 @@ def test_get_service_quota_on_the_wire() raises:
     except e:
         var text = String(e)
         var marker = String("GetServiceQuota failed: HTTP 400 ") + AWS_ECHO_CODE + " "
-        var at = text.find(marker)
+        var at = text.find(marker).or_else(-1)
         assert_true(at >= 0, text)
         wire = String(text[byte = at + marker.byte_length() : text.byte_length()]).lower()
     assert_true(wire.startswith("post / http/1.1 | "), wire)
@@ -189,9 +189,9 @@ def test_get_service_quota_on_the_wire() raises:
         "content-type: application/x-amz-json-1.1",
         "/us-east-1/servicequotas/aws4_request, signedheaders=",
     ]:
-        assert_true(wire.find(want) >= 0, String(want) + " is not in " + wire)
+        assert_true(wire.find(want).or_else(-1) >= 0, String(want) + " is not in " + wire)
     # awsJson 1.1 sends no query-mode header: only SQS asks for one.
-    assert_true(wire.find("x-amzn-query-mode") < 0, wire)
+    assert_true(wire.find("x-amzn-query-mode").or_else(-1) < 0, wire)
 
 
 struct _Clock(AwsClock, Movable):

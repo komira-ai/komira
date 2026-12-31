@@ -61,7 +61,8 @@ from async_rt.runtime.sched_trace import SITE_CD_STRENC
 from atomic_alias import AtomicI8, AtomicI64
 from std.ffi import _Global
 from std.builtin.swap import swap
-from std.memory import alloc, OwnedPointer, UnsafePointer
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from async_api.worker_pool_traits import KeepAlive, Segment
 from arrow.column import Column
@@ -93,7 +94,7 @@ comptime _DICTKEY_MODE_REMAP: Int32 = 1
 
 def _init_dictkey_counter() -> OwnedPointer[AtomicI64]:
     """`_Global` init_fn for the counter below."""
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](0))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 
@@ -132,20 +133,20 @@ def _dictkey_note() raises:
 
 def _owned_li(var v: List[Int]) -> OwnedPointer[List[Int]]:
     """Heap-stable home for a `List[Int]` State field."""
-    var raw = alloc[List[Int]](1)
+    var raw = unsafe_alloc[List[Int]](1)
     raw.unsafe_write(v^)
     return OwnedPointer[List[Int]](unsafe_from_raw_pointer=raw)
 
 
 def _owned_lli32(var v: List[List[Int32]]) -> OwnedPointer[List[List[Int32]]]:
     """Heap-stable home for a `List[List[Int32]]` State field."""
-    var raw = alloc[List[List[Int32]]](1)
+    var raw = unsafe_alloc[List[List[Int32]]](1)
     raw.unsafe_write(v^)
     return OwnedPointer[List[List[Int32]]](unsafe_from_raw_pointer=raw)
 
 
 def _owned_i8() -> OwnedPointer[AtomicI8]:
-    var raw = alloc[AtomicI8](1)
+    var raw = unsafe_alloc[AtomicI8](1)
     raw.unsafe_bitcast[Scalar[DType.int8]]().unsafe_write(Scalar[DType.int8](0))
     return OwnedPointer[AtomicI8](unsafe_from_raw_pointer=raw)
 
@@ -180,13 +181,13 @@ struct _DictKeyState[codes_origin: ImmOrigin](KeepAlive):
     var err_msg: OwnedPointer[String]
     var bad_code: OwnedPointer[AtomicI8]
 
-    var codes_ptr: UnsafePointer[Scalar[DType.int32], Self.codes_origin]
+    var codes_ptr: Pointer[Scalar[DType.int32], Self.codes_origin]
     var d_size: Int
 
     def __init__(
         out self,
         n_tasks: Int,
-        codes_ptr: UnsafePointer[Scalar[DType.int32], Self.codes_origin],
+        codes_ptr: Pointer[Scalar[DType.int32], Self.codes_origin],
         d_size: Int,
         var row_starts: List[Int],
         var encoded: List[Int],
@@ -200,7 +201,7 @@ struct _DictKeyState[codes_origin: ImmOrigin](KeepAlive):
         self.encoded = _owned_li(encoded^)
         self.err_flag = _owned_i8()
         self.bad_code = _owned_i8()
-        var smsg = alloc[String](1)
+        var smsg = unsafe_alloc[String](1)
         smsg.unsafe_write(String(""))
         self.err_msg = OwnedPointer[String](unsafe_from_raw_pointer=smsg)
         self.codes_ptr = codes_ptr
@@ -228,7 +229,7 @@ struct _DictKeyTask[codes_origin: ImmOrigin](Segment):
         #   * No-realloc: the OUTER `first_seen` List is pre-sized to T and not
         #     appended to during a dispatch, so no inner List ever moves;
         #     `encoded` was sized before the first dispatch.
-        var sp = UnsafePointer(to=state).bitcast[
+        var sp = Pointer(to=state).unsafe_bitcast[
             _DictKeyState[Self.codes_origin]
         ]()
         try:
@@ -356,7 +357,7 @@ def encode_dict_key_first_seen(
     # of the window is `codes_ptr[r]`.
     var idx_view = col._data.view_ro()
     var codes_ptr = (
-        idx_view._unsafe_ptr().bitcast[Scalar[DType.int32]]() + col._offset
+        idx_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]() + col._offset
     )
     _encode_codes(
         dispatcher,
@@ -376,7 +377,7 @@ def _encode_codes[
     codes_origin: ImmOrigin
 ](
     mut dispatcher: LocalDispatcher[NoopSink],
-    codes_ptr: UnsafePointer[Scalar[DType.int32], codes_origin],
+    codes_ptr: Pointer[Scalar[DType.int32], codes_origin],
     col: Column[HeapRegion],
     num_rows: Int,
     mut out_encoded: List[Int],
@@ -437,7 +438,7 @@ def _encode_codes[
     # interner's ordinal is the first-seen rank of the STRING, so a repeated
     # dictionary value (two codes, one string) lands on ONE id.
     var offs_view = col._offsets.value().view_ro()
-    var offs_src = offs_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var offs_src = offs_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     ref dict_buf = col._dict_data.value()
     var gid_of_code = List[Int](length=max(d_size, 1), fill=-1)
     var n_local = 0

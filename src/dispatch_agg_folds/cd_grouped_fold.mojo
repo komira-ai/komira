@@ -31,7 +31,7 @@
 #     INT32/INT64 DType (the exact-set accumulator keys on the int64 value bits);
 #   * the resident batch is within the serial-fold scale ceiling.
 #
-# No `UnsafePointer` in any public signature; no wildcard
+# No `Pointer` in any public signature; no wildcard
 # origins; the accumulators are POD `Set[Int64]` / `Dict`.
 # =============================================================================
 
@@ -83,7 +83,7 @@ from dispatch_agg_folds.agg_driver_witness import (
 # oracle keeps its ability to FAIL with no env probe in production.
 #
 # Encapsulation: the raw-buffer `memcmp` + the string-byte hash use
-# `Span.unsafe_ptr()` (a concrete-origin borrow, NOT `UnsafePointer` in any
+# `Span.unsafe_ptr()` (a concrete-origin borrow, NOT `Pointer` in any
 # public signature) — see `_CDNativeKeyCol.row_eq` / `_cd_hash_bytes`. No
 # wildcard origin, no `unsafe_from_address`.
 

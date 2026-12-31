@@ -26,7 +26,7 @@
 #    13. __setitem__ replaces a live slot (destroys the prior)
 #    14. append / pop / swap_remove compile and work on Slab[AtomicCounter]
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from atomic_alias import AtomicI64
 from std.testing import TestSuite, assert_equal, assert_false, assert_raises, assert_true
 
@@ -123,14 +123,14 @@ def _counter_accessor[
 
     `v.counter` inside an origin-generic accessor yields
     `ref [o.counter]`, which does NOT unify with the return type
-    `ref [o]`. We widen via UnsafePointer(to=...).unsafe_origin_cast[o]()[].
+    `ref [o]`. We widen via Pointer(to=...).unsafe_origin_cast[o]()[].
 
     SAFETY: sound because `v` has origin `o`; sub-field access through
     `v` inherits o-or-tighter liveness. The widen relaxes the origin
     for the compiler; runtime aliasing is unchanged.
     """
     ref inner = v.counter
-    return UnsafePointer(to=inner).unsafe_origin_cast[o]()[]
+    return Pointer(to=inner).unsafe_origin_cast[o]()[]
 
 
 # =============================================================================

@@ -347,10 +347,10 @@ def test_tagged_repeated_and_map_roundtrip() raises:
     var json = encode_json(orig)
     # The repeated field must render as a JSON array, the map as a JSON object.
     assert_true(
-        json.find('"labels":[') >= 0, "labels renders as a JSON array"
+        json.find('"labels":[').or_else(-1) >= 0, "labels renders as a JSON array"
     )
     assert_true(
-        json.find('"config":{') >= 0, "config renders as a JSON object"
+        json.find('"config":{').or_else(-1) >= 0, "config renders as a JSON object"
     )
     var jb = decode_json[Tagged](json)
     assert_equal(len(jb.labels), 2, "json: 2 labels")

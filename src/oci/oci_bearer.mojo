@@ -70,7 +70,7 @@ def parse_bearer_challenge(header: String) raises -> BearerChallenge:
     matched in any case; a value is `"quoted, with commas"` or runs to the
     next comma. Raises when the scheme is not Bearer or no realm is named."""
     var text = _trim(header)
-    var space = text.find(String(" "))
+    var space = text.find(String(" ")).or_else(-1)
     var scheme = text.copy()
     var rest = String("")
     if space >= 0:
@@ -87,20 +87,20 @@ def parse_bearer_challenge(header: String) raises -> BearerChallenge:
     var scope = Optional[String]()
     var at = _skip_separators(rest, 0)
     while at < rest.byte_length():
-        var eq = rest.find(String("="), at)
+        var eq = rest.find(String("="), at).or_else(-1)
         if eq < 0:
             break
         var key = _trim(String(rest[byte=at:eq])).lower()
         var value: String
         var next: Int
         if eq + 1 < rest.byte_length() and rest.as_bytes()[eq + 1] == 34:
-            var close = rest.find(String("\""), eq + 2)
+            var close = rest.find(String("\""), eq + 2).or_else(-1)
             if close < 0:
                 close = rest.byte_length()
             value = String(rest[byte = eq + 2 : close])
             next = close + 1
         else:
-            var comma = rest.find(String(","), eq + 1)
+            var comma = rest.find(String(","), eq + 1).or_else(-1)
             if comma < 0:
                 comma = rest.byte_length()
             value = _trim(String(rest[byte = eq + 1 : comma]))

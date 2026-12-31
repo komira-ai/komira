@@ -100,19 +100,19 @@ def test_t3_connect_json_server_streaming_round_trip() raises:
     var m1 = List[UInt8]()
     var m1s = String("{\"row\":1}")
     for i in range(m1s.byte_length()):
-        m1.append(UInt8(ord(m1s[byte=i])))
+        m1.append(m1s.as_bytes()[i])
     connect_json_append_message(body, Span(m1))
 
     var m2 = List[UInt8]()
     var m2s = String("{\"row\":2}")
     for i in range(m2s.byte_length()):
-        m2.append(UInt8(ord(m2s[byte=i])))
+        m2.append(m2s.as_bytes()[i])
     connect_json_append_message(body, Span(m2))
 
     var m3 = List[UInt8]()
     var m3s = String("{\"row\":3}")
     for i in range(m3s.byte_length()):
-        m3.append(UInt8(ord(m3s[byte=i])))
+        m3.append(m3s.as_bytes()[i])
     connect_json_append_message(body, Span(m3))
 
     var es = build_connect_end_stream_json(GRPC_STATUS_OK, String(""))

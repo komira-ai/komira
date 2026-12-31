@@ -73,7 +73,7 @@ struct _Rig(Movable):
         self.id = self.s.connect()
         _ = self.s.login(self.id, String("bob@example.com"), String("pw"))
         var r = self.s.send(self.id, String("s1 SELECT INBOX\r\n"))
-        assert_true(r.find("s1 OK") >= 0, r)
+        assert_true(r.find("s1 OK").or_else(-1) >= 0, r)
 
     def ask(mut self, line: String) -> String:
         return self.s.send(self.id, line)
@@ -120,7 +120,7 @@ def _message_chain(links: Int) -> String:
     a plain message inside the last."""
     var out = String("Subject: end\r\n\r\ntext\r\n")
     for _ in range(links):
-        out = String("Subject: link\r\nContent-Type: message/rfc822\r\n\r\n") + out
+        out = String("Subject: link\r\nContent-Type: message/rfc822\r\n\r\n") + out.copy()
     return out^
 
 
@@ -202,7 +202,7 @@ def test_what_needs_no_mime_parse_is_served_on_mail_that_is_refused() raises:
         assert_true(r.item(String("BODY.PEEK[HEADER]")).endswith(OK))
         assert_true(r.item(String("BODY.PEEK[TEXT]")).endswith(OK))
         assert_true(
-            r.item(String("BODY.PEEK[HEADER.FIELDS (SUBJECT)]")).find("Subject: ") > 0
+            r.item(String("BODY.PEEK[HEADER.FIELDS (SUBJECT)]")).find("Subject: ").or_else(-1) > 0
         )
         assert_true(r.item(String("ENVELOPE")).startswith("* 1 FETCH (ENVELOPE ("))
         assert_true(r.item(String("ENVELOPE")).endswith(OK))
@@ -243,7 +243,7 @@ def test_a_multipart_without_a_boundary_and_a_header_without_a_colon() raises:
         )
     # The line that is no field is still in the header bytes.
     var r = _one(raws[1])
-    assert_true(r.item(String("BODY.PEEK[HEADER]")).find("this line has no colon") > 0)
+    assert_true(r.item(String("BODY.PEEK[HEADER]")).find("this line has no colon").or_else(-1) > 0)
 
 
 def test_one_unreadable_message_among_readable_ones() raises:
@@ -262,14 +262,14 @@ def test_one_unreadable_message_among_readable_ones() raises:
     var good = 3 - bad
     var all = r.ask(String("f1 FETCH 1:2 (BODY[1] BODYSTRUCTURE)\r\n"))
     assert_true(all.endswith(UNAVAILABLE), all)
-    assert_true(all.find("* " + String(good) + " FETCH (") >= 0, all)
-    assert_true(all.find("* " + String(bad) + " FETCH (") < 0, all)
+    assert_true(all.find("* " + String(good) + " FETCH (").or_else(-1) >= 0, all)
+    assert_true(all.find("* " + String(bad) + " FETCH (").or_else(-1) < 0, all)
     # The readable one was marked \Seen, the refused one was not.
     var flags = r.ask(String("g1 FETCH 1:2 FLAGS\r\n"))
     var seen_line = "* " + String(good) + " FETCH (FLAGS (\\Seen))\r\n"
     var plain_line = "* " + String(bad) + " FETCH (FLAGS ())\r\n"
-    assert_true(flags.find(seen_line) >= 0, flags)
-    assert_true(flags.find(plain_line) >= 0, flags)
+    assert_true(flags.find(seen_line).or_else(-1) >= 0, flags)
+    assert_true(flags.find(plain_line).or_else(-1) >= 0, flags)
 
 
 def test_a_nested_message_with_a_transfer_encoding_cannot_be_opened() raises:
@@ -286,7 +286,7 @@ def test_a_nested_message_with_a_transfer_encoding_cannot_be_opened() raises:
     # bytes are served.
     var structure = r.item(String("BODYSTRUCTURE"))
     assert_true(
-        structure.find('("MESSAGE" "RFC822" NIL NIL NIL "BASE64" 24 NIL NIL NIL NIL)')
+        structure.find('("MESSAGE" "RFC822" NIL NIL NIL "BASE64" 24 NIL NIL NIL NIL)').or_else(-1)
         > 0,
         structure,
     )
@@ -356,7 +356,7 @@ def test_the_scan_limit_refuses_before_reading() raises:
     # Items that read nothing are not counted.
     var sizes = r.ask(String("f1 FETCH 1:2 (UID RFC822.SIZE)\r\n"))
     assert_true(sizes.endswith(OK), sizes)
-    assert_true(sizes.find("RFC822.SIZE " + String(big.byte_length())) > 0, sizes)
+    assert_true(sizes.find("RFC822.SIZE " + String(big.byte_length())).or_else(-1) > 0, sizes)
 
 
 def test_the_scan_limit_counts_items_that_scan_again() raises:

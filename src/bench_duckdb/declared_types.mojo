@@ -61,7 +61,7 @@ def _is_decimal_type(name: String) -> Bool:
     if not name.startswith(String("DECIMAL(")) or not name.endswith(String(")")):
         return False
     var inner = String(name[byte=8 : name.byte_length() - 1])
-    var comma = inner.find(String(","))
+    var comma = inner.find(String(",")).or_else(-1)
     if comma < 0:
         return False
     var p = _number(String(inner[byte=0:comma]))

@@ -88,11 +88,11 @@ def _make_2col_int64(
     var a0 = PrimitiveArray[DType.int64].allocate(n)
     var p0 = a0._typed_ptr_mut()
     for i in range(n):
-        p0.store[width=1](i, c0[i])
+        p0.unsafe_store[width=1](i, c0[i])
     var a1 = PrimitiveArray[DType.int64].allocate(n)
     var p1 = a1._typed_ptr_mut()
     for i in range(n):
-        p1.store[width=1](i, c1[i])
+        p1.unsafe_store[width=1](i, c1[i])
     var sb = SchemaBuilder()
     sb.add_field(Field(c0_name, ArrowType.INT64, False))
     sb.add_field(Field(c1_name, ArrowType.INT64, False))

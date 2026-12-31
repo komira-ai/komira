@@ -43,7 +43,8 @@
 
 from atomic_alias import AtomicI64
 from std.ffi import _Global
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from byte_buffer.byte_view import ByteView
 
@@ -98,7 +99,7 @@ struct DictInterner(Movable):
     dictionary buffers want (`offsets` has `size() + 1` entries, `offsets[0]`
     is 0), so a caller can build the merged column with two bulk memcpys.
 
-    SAFETY: every field is an owning stdlib `List`. No `UnsafePointer` field,
+    SAFETY: every field is an owning stdlib `List`. No `Pointer` field,
     no wildcard origin, and nothing raw crosses this module's boundary — the
     only pointer arithmetic is inside `List`/`ByteView`, both of which are
     origin-tracked.
@@ -313,7 +314,7 @@ struct DictInterner(Movable):
 
 def _init_dict_merge_probe_counter() -> OwnedPointer[AtomicI64]:
     """`_Global` init_fn (non-raising): allocate the counter once per process."""
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](0))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 

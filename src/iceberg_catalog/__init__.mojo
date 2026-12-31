@@ -46,7 +46,7 @@ the write sink, iceberg (data files, manifests), objectstore (the files' store),
 containers and parquet_api (the codec).
 
 Encapsulation: the public API exposes only typed values, owned
-`String`/`List[String]`, and the seam conformer structs. No UnsafePointer
+`String`/`List[String]`, and the seam conformer structs. No Pointer
 crosses the module boundary; no wildcard origins; no unsafe_from_address.
 """
 

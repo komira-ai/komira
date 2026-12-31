@@ -83,12 +83,12 @@ def _end_capture(saved: Int32, path: String) raises -> List[String]:
 
 def _site_of(line: String, key: String) raises -> Tuple[String, Int]:
     """The `<file>:<line>` after ` site=` (or a leading `site=`), as a pair."""
-    var at = line.find(key)
+    var at = line.find(key).or_else(-1)
     assert_true(at >= 0, String("no ") + key + String(" in: ") + line)
     var rest = String(line[byte=at + key.byte_length() :])
-    var sp = rest.find(" ")
+    var sp = rest.find(" ").or_else(-1)
     var site = String(rest[byte=:sp]) if sp >= 0 else rest
-    var colon = site.rfind(":")
+    var colon = site.rfind(":").or_else(-1)
     assert_true(colon > 0, String("no file:line in: ") + site)
     return (String(site[byte=:colon]), Int(String(site[byte=colon + 1 :])))
 

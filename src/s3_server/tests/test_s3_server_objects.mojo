@@ -69,21 +69,21 @@ def _h(name: String, value: String) -> List[Header]:
 
 
 def _status(answer: String) -> String:
-    return String(answer[byte = 9 : answer.find("\r\n")])
+    return String(answer[byte = 9 : answer.find("\r\n").or_else(-1)])
 
 
 def _body(answer: String) -> String:
-    return String(answer[byte = answer.find("\r\n\r\n") + 4 :])
+    return String(answer[byte = answer.find("\r\n\r\n").or_else(-1) + 4 :])
 
 
 def _header(answer: String, name: String) -> String:
     """The value of header `name` (lower case) of `answer`, or "<none>"."""
-    var head = String(answer[byte = 0 : answer.find("\r\n\r\n")])
-    var at = head.find("\r\n" + name + ": ")
+    var head = String(answer[byte = 0 : answer.find("\r\n\r\n").or_else(-1)])
+    var at = head.find("\r\n" + name + ": ").or_else(-1)
     if at < 0:
         return String("<none>")
     var start = at + 4 + name.byte_length()
-    var end = head.find("\r\n", start)
+    var end = head.find("\r\n", start).or_else(-1)
     if end < 0:
         end = head.byte_length()
     return String(head[byte=start:end])
@@ -91,10 +91,10 @@ def _header(answer: String, name: String) -> String:
 
 def _code(answer: String) -> String:
     var b = _body(answer)
-    var at = b.find("<Code>")
+    var at = b.find("<Code>").or_else(-1)
     if at < 0:
         return String("<none>")
-    return String(b[byte = at + 6 : b.find("</Code>")])
+    return String(b[byte = at + 6 : b.find("</Code>").or_else(-1)])
 
 
 def test_a_put_object_is_answered_by_get_and_head() raises:

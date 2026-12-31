@@ -167,15 +167,15 @@ def test_bug_repo_list_undeclared_composite_index_is_refused() raises:
     # shape, because the whole failure mode is that nobody could tell which of
     # ~181 store call sites needed a declaration.
     assert_true(
-        msg.find(String("repo")) >= 0,
+        msg.find(String("repo")).or_else(-1) >= 0,
         String("refusal must name the collection; got: ") + msg,
     )
     assert_true(
-        msg.find(String("workspace_id")) >= 0,
+        msg.find(String("workspace_id")).or_else(-1) >= 0,
         String("refusal must name the filter field; got: ") + msg,
     )
     assert_true(
-        msg.find(String("name")) >= 0,
+        msg.find(String("name")).or_else(-1) >= 0,
         String("refusal must name the ordered field; got: ") + msg,
     )
 
@@ -396,7 +396,7 @@ def test_table_parses_strictly_and_leniently_alike() raises:
         _ = DeclaredIndexSet.parse_table(bad)
     except e:
         raised = True
-        assert_true(String(e).find(String("unknown mode")) >= 0)
+        assert_true(String(e).find(String("unknown mode")).or_else(-1) >= 0)
     assert_true(raised, String("the strict parse must refuse an unknown mode"))
     # The lenient parse keeps the good line and drops the bad one, which is why
     # a caller that can raise must use the strict one.

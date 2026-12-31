@@ -31,7 +31,7 @@
 # query parameter names lowercased and their values URL-decoded.
 #
 # Encapsulation discipline:
-#   * ZERO UnsafePointer in any public signature.
+#   * ZERO Pointer in any public signature.
 #   * ZERO wildcard origins.
 # =============================================================================
 
@@ -562,7 +562,7 @@ def _body_offset(request_bytes: List[UInt8]) raises -> Int:
 # AzureSharedKey. The trait lives WITH the Storage signing, not in
 # azure_core: Shared Key is Storage-specific.
 #
-# Encapsulation: ZERO UnsafePointer / wildcard origins in the surface.
+# Encapsulation: ZERO Pointer / wildcard origins in the surface.
 
 
 trait AzureSharedKeyProvider(Movable, Deinitable):
@@ -644,7 +644,7 @@ struct StaticSharedKeyProvider(
 # including the head's blank line with the new head (Authorization added,
 # Content-Length the body's length) and keeps the bytes after it.
 #
-# No UnsafePointer in any signature, no wildcard origin, no
+# No Pointer in any signature, no wildcard origin, no
 # unsafe_from_address, no take_pointee.
 
 

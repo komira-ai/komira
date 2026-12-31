@@ -19,7 +19,7 @@
 # the heap-owning inner List.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.testing import assert_equal, assert_true
 
 from async_rt.cancellation.token import CancellationToken
@@ -97,7 +97,7 @@ struct _CsvRowEmit(ChunkWork):
         ref input: In,
         mut out_slot: Optional[O],
     ) raises:
-        var ip = UnsafePointer(to=input).bitcast[_FakeColumns]()
+        var ip = Pointer(to=input).unsafe_bitcast[_FakeColumns]()
         var lo = _chunk_lo(chunk_id, self.n_chunks_total, ip[].n_rows)
         var hi = _chunk_hi(chunk_id, self.n_chunks_total, ip[].n_rows)
         var buf = List[UInt8]()
@@ -108,7 +108,7 @@ struct _CsvRowEmit(ChunkWork):
                 buf.append(b)
             buf.append(10)
             r = r + 1
-        var op = UnsafePointer(to=out_slot).bitcast[Optional[List[UInt8]]]()
+        var op = Pointer(to=out_slot).unsafe_bitcast[Optional[List[UInt8]]]()
         op[] = Optional[List[UInt8]](buf^)
 
 
@@ -152,7 +152,7 @@ struct _IntDoubleEmit(ChunkWork):
         ref input: In,
         mut out_slot: Optional[O],
     ) raises:
-        var ip = UnsafePointer(to=input).bitcast[_FakeColumns]()
+        var ip = Pointer(to=input).unsafe_bitcast[_FakeColumns]()
         var lo = _chunk_lo(chunk_id, self.n_chunks_total, ip[].n_rows)
         var hi = _chunk_hi(chunk_id, self.n_chunks_total, ip[].n_rows)
         var v = List[Int]()
@@ -160,7 +160,7 @@ struct _IntDoubleEmit(ChunkWork):
         while r < hi:
             v.append(ip[].values[r] * 2)
             r = r + 1
-        var op = UnsafePointer(to=out_slot).bitcast[Optional[_IntListOut]]()
+        var op = Pointer(to=out_slot).unsafe_bitcast[Optional[_IntListOut]]()
         op[] = Optional[_IntListOut](_IntListOut(v^))
 
 

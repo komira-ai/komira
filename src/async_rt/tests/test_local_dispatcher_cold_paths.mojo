@@ -21,7 +21,8 @@
 # exactly which tasks ran and which a stop arm kept from running.
 # =============================================================================
 
-from std.memory import ArcPointer, OwnedPointer, alloc
+from std.memory import ArcPointer, OwnedPointer
+from std.memory.alloc import unsafe_alloc
 from std.sys import size_of
 from atomic_alias import AtomicI64
 from std.testing import assert_equal, assert_false, assert_true
@@ -63,7 +64,7 @@ from containers.slab import Slab
 
 
 def _new_counter() -> OwnedPointer[AtomicI64]:
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     # SAFETY: a fresh allocation we own; ownership moves to the OwnedPointer.
     raw[] = AtomicI64(Int64(0))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
@@ -136,7 +137,7 @@ struct _ArmSegment(Segment, Deinitable):
     ) raises:
         # SAFETY: every dispatch of this Segment passes an `_ArmState`; the
         # pointer is used only inside this call, while the state is borrowed.
-        var sp = UnsafePointer(to=state).bitcast[_ArmState]()
+        var sp = Pointer(to=state).unsafe_bitcast[_ArmState]()
         _ = sp[].ran[].fetch_add(Int64(1) << task_id)
         _ = worker_id
         if task_id == sp[].rescue_tid:
@@ -383,7 +384,7 @@ struct _EmptySegment(Segment, Deinitable):
     ) raises:
         # SAFETY: every dispatch of this Segment passes an `_ArmState`; the
         # pointer is used only inside this call, while the state is borrowed.
-        var sp = UnsafePointer(to=state).bitcast[_ArmState]()
+        var sp = Pointer(to=state).unsafe_bitcast[_ArmState]()
         _ = sp[].ran[].fetch_add(Int64(1) << task_id)
         _ = worker_id
 
@@ -594,8 +595,8 @@ struct _FailOnBody(MorselBody, Deinitable):
         # SAFETY: the tests dispatch this body over an `_ArmState` and `Int`
         # morsels (`for_each_index`); both pointers are used only inside this
         # call, while the state and the morsel are alive.
-        var sp = UnsafePointer(to=state).bitcast[_ArmState]()
-        var idx = UnsafePointer(to=morsel).bitcast[Int]()[]
+        var sp = Pointer(to=state).unsafe_bitcast[_ArmState]()
+        var idx = Pointer(to=morsel).unsafe_bitcast[Int]()[]
         _ = sp[].ran[].fetch_add(Int64(1) << Int64(idx))
         _ = wid
         _ = morsel^

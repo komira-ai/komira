@@ -80,12 +80,12 @@ def test_doubles() raises:
         _ = aws_f64_from_token(aws_token_string("1.5"))
         raise Error("accepted a string double")
     except e:
-        assert_true(String(e).find("NaN / Infinity") >= 0, String(e))
+        assert_true(String(e).find("NaN / Infinity").or_else(-1) >= 0, String(e))
     try:
         _ = aws_f64_from_token(AwsJsonToken(AWS_JSON_NUMBER, "1.5x"))
         raise Error("accepted a malformed number")
     except e:
-        assert_true(String(e).find("outside") >= 0, String(e))
+        assert_true(String(e).find("outside").or_else(-1) >= 0, String(e))
 
 
 def test_blobs() raises:
@@ -103,7 +103,7 @@ def test_blobs() raises:
         _ = aws_blob_from_text("not base64!")
         raise Error("accepted bad base64")
     except e:
-        assert_true(String(e).find("not valid base64") >= 0, String(e))
+        assert_true(String(e).find("not valid base64").or_else(-1) >= 0, String(e))
 
 
 def test_timestamps() raises:
@@ -159,14 +159,14 @@ def test_timestamps() raises:
             _ = aws_ts_from_token(aws_token_string(bad[i]))
             raise Error("accepted " + bad[i])
         except e:
-            assert_true(String(e).find("accepted") < 0, String(e))
+            assert_true(String(e).find("accepted").or_else(-1) < 0, String(e))
     # A date-time long enough for the ISO 8601 parser (>= 20 bytes) with no
     # zone is refused by that parser, not by the number fallback.
     try:
         _ = aws_ts_from_token(aws_token_string("2026-09-19T12:00:00.5"))
         raise Error("accepted a date-time with no zone")
     except e:
-        assert_true(String(e).find("no time zone") >= 0, String(e))
+        assert_true(String(e).find("no time zone").or_else(-1) >= 0, String(e))
     var z = Float64(0.0)
     var out_of_range: List[Float64] = [-1.0, 253402300800.0, 1e300]
     for i in range(len(out_of_range)):
@@ -174,12 +174,12 @@ def test_timestamps() raises:
             _ = aws_token_ts(out_of_range[i], AWS_TS_UNIX)
             raise Error("accepted " + String(out_of_range[i]))
         except e:
-            assert_true(String(e).find("1970..9999") >= 0, String(e))
+            assert_true(String(e).find("1970..9999").or_else(-1) >= 0, String(e))
     try:
         _ = aws_token_ts(z / z, AWS_TS_ISO8601)
         raise Error("accepted a NaN time")
     except e:
-        assert_true(String(e).find("is NaN") >= 0, String(e))
+        assert_true(String(e).find("is NaN").or_else(-1) >= 0, String(e))
     # Just under the bound, rounding to the millisecond would reach
     # 10000-01-01; the millisecond is clamped instead.
     _is(
@@ -191,7 +191,7 @@ def test_timestamps() raises:
         _ = aws_token_ts(0.0, 7)
         raise Error("accepted format 7")
     except e:
-        assert_true(String(e).find("unknown AWS timestamp format") >= 0, String(e))
+        assert_true(String(e).find("unknown AWS timestamp format").or_else(-1) >= 0, String(e))
     # The credential chain's expirations read through the same parser.
     assert_equal(expiration_unix_seconds(""), -1)
     assert_equal(expiration_unix_seconds("2026-09-19T12:00:00Z"), 1789819200)
@@ -236,7 +236,7 @@ def test_error_shape() raises:
     assert_equal(aws_error_code_from_body(body), "ResourceNotFoundException")
     var msg = aws_error_message_from_body(body)
     assert_equal(msg, "Secrets Manager cannot find the specified secret.")
-    assert_true(msg.find("SECRET") < 0)
+    assert_true(msg.find("SECRET").or_else(-1) < 0)
     # `code` when there is no `__type`; `message` / `errorMessage` spellings.
     assert_equal(
         aws_error_code_from_body('{"code":"ThrottlingException","message":"slow"}'),

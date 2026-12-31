@@ -85,29 +85,29 @@ def _send(
 
 
 def _status(answer: String) -> String:
-    return String(answer[byte = 9 : answer.find("\r\n")])
+    return String(answer[byte = 9 : answer.find("\r\n").or_else(-1)])
 
 
 def _body(answer: String) -> String:
-    return String(answer[byte = answer.find("\r\n\r\n") + 4 :])
+    return String(answer[byte = answer.find("\r\n\r\n").or_else(-1) + 4 :])
 
 
 def _header(answer: String, name: String) -> String:
-    var head = String(answer[byte = 0 : answer.find("\r\n\r\n")])
-    var at = head.find("\r\n" + name + ": ")
+    var head = String(answer[byte = 0 : answer.find("\r\n\r\n").or_else(-1)])
+    var at = head.find("\r\n" + name + ": ").or_else(-1)
     if at < 0:
         return String("<none>")
     var start = at + 4 + name.byte_length()
-    var end = head.find("\r\n", start)
+    var end = head.find("\r\n", start).or_else(-1)
     return String(head[byte = start : end if end >= 0 else head.byte_length()])
 
 
 def _code(answer: String) -> String:
     var b = _body(answer)
-    var at = b.find("<Code>")
+    var at = b.find("<Code>").or_else(-1)
     if at < 0:
         return String("<none>")
-    return String(b[byte = at + 6 : b.find("</Code>")])
+    return String(b[byte = at + 6 : b.find("</Code>").or_else(-1)])
 
 
 def _outcome(answer: String) -> String:

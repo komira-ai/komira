@@ -22,19 +22,19 @@
 # box passed twice is a use-after-free. Hand each box to exactly one consumer,
 # once. A box nobody takes is a leak of one resolver (its store included).
 #
-# ⚠ FFI CARVE-OUT, STATED. `ScanResolverCBox` is an `UnsafePointer` in a public
+# ⚠ FFI CARVE-OUT, STATED. `ScanResolverCBox` is a `Pointer` in a public
 # signature, which the encapsulation rule otherwise forbids. It is here only
 # because a C ABI can carry nothing else, the same claim
 # `komira_engine_operators.udf_registry.udf_thunk_symbol` makes for a UDF
 # kernel. No other public surface in this package takes or returns one.
 # =============================================================================
 
-from std.memory import OwnedPointer, UnsafePointer
+from std.memory import OwnedPointer, Pointer
 
 from morsel.scan_morsel_resolver import ErasedScanMorselResolver
 
 
-comptime ScanResolverCBox = UnsafePointer[NoneType, MutUntrackedOrigin]
+comptime ScanResolverCBox = Pointer[NoneType, MutUntrackedOrigin]
 """A C `void*` to ONE heap-boxed `ErasedScanMorselResolver`. Produced only by
 `scan_resolver_into_c_box`; consumed, exactly once, by
 `scan_resolver_from_c_box`."""
@@ -63,7 +63,7 @@ def scan_resolver_into_c_box(
     return (
         owned^.unsafe_take_allocation()
         .unsafe_leak()
-        .bitcast[NoneType]()
+        .unsafe_bitcast[NoneType]()
         .unsafe_origin_cast[MutUntrackedOrigin]()
     )
 
@@ -86,6 +86,6 @@ def scan_resolver_from_c_box(
             + String(": no scan resolver to take -- the box is NULL")
         )
     var owned = OwnedPointer[ErasedScanMorselResolver](
-        unsafe_from_raw_pointer=box.bitcast[ErasedScanMorselResolver]()
+        unsafe_from_raw_pointer=box.unsafe_bitcast[ErasedScanMorselResolver]()
     )
     return owned^.into_inner()

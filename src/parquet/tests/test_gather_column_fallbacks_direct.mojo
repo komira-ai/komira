@@ -378,7 +378,7 @@ def _raises_with(
         )
     except e:
         raised = True
-        assert_true(String(e).find(needle) >= 0, String(e))
+        assert_true(String(e).find(needle).or_else(-1) >= 0, String(e))
     assert_true(raised, "no error; wanted: " + needle)
 
 

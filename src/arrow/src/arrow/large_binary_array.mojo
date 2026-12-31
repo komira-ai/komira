@@ -13,7 +13,7 @@
 #   validity bitmap: optional, 1 bit per element (1=valid, 0=null).
 # =============================================================================
 
-from std.memory import alloc, unsafe_memcpy
+from std.memory import unsafe_memcpy
 from std.sys import size_of
 
 from byte_buffer.byte_view import ByteView

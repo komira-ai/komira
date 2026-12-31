@@ -68,7 +68,7 @@ def test_another_scheme_is_refused_and_sent_nowhere() raises:
         _ = t.send(_request("ftp", "example.com"))
     except e:
         raised = True
-        assert_true(String(e).find("neither http nor https") >= 0, String(e))
+        assert_true(String(e).find("neither http nor https").or_else(-1) >= 0, String(e))
     assert_true(raised, "a request with another scheme was sent")
     assert_equal(t._plain.calls + t._tls.calls, 0)
 

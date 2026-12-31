@@ -81,4 +81,4 @@ def loopback_client(port: UInt16, secret_access_key: String) raises -> LoopbackC
 
 def leaks(text: String, secret_value: String) -> Bool:
     """True when `text` holds `secret_value`'s bytes."""
-    return text.find(secret_value) >= 0
+    return text.find(secret_value).or_else(-1) >= 0

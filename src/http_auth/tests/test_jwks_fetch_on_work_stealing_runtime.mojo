@@ -146,7 +146,7 @@ def _handshake(mut conn: TlsConnection) raises:
 def _read_request_head(mut conn: TlsConnection) raises -> String:
     var got = String()
     for _ in range(_SPIN_CAP):
-        if got.find("\r\n\r\n") >= 0:
+        if got.find("\r\n\r\n").or_else(-1) >= 0:
             return got
         var buf = List[UInt8](capacity=4096)
         var r = conn.recv(buf, 4096)
@@ -195,7 +195,7 @@ def _serve_one(listener: TcpListener) raises -> String:
     _ = conn.shutdown()
     _ = conn^
     _ = socket^
-    return String(head[byte = 0 : head.find("\r\n")])
+    return String(head[byte = 0 : head.find("\r\n").or_else(-1)])
 
 
 # -----------------------------------------------------------------------------

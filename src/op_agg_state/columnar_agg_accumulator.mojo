@@ -256,9 +256,9 @@ struct ColumnarAccumulator(Movable):
             var simd_end = (n // W) * W
             var i = 0
             while i < simd_end:
-                var d = dst_ptr.load[width=W](i)
-                var s = src_ptr.load[width=W](i)
-                dst_ptr.store[width=W](i, d + s)
+                var d = dst_ptr.unsafe_load[width=W](i)
+                var s = src_ptr.unsafe_load[width=W](i)
+                dst_ptr.unsafe_store[width=W](i, d + s)
                 i += W
             while i < n:
                 self.int64_values[i] = (

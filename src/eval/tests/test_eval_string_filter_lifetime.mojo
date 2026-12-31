@@ -179,7 +179,7 @@ def _build_mktsegment_dict_array() raises -> StringDictionaryArray:
         var s_copy = strings[i]
         var s_len = s_copy.byte_length()
         if s_len > 0:
-            var s_ptr = s_copy.as_c_string_span().ptr().bitcast[UInt8]()
+            var s_ptr = s_copy.as_c_string_span().ptr().unsafe_bitcast[UInt8]()
             unsafe_memcpy(
                 dest=dict_data.view_typed_mut[DType.uint8]() + write_pos,
                 src=s_ptr,

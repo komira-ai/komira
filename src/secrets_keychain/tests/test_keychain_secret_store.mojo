@@ -110,10 +110,10 @@ def test_resolve_missing_entry_raises() raises:
         raised = True
         var msg = String(e)
         assert_true(
-            msg.find(String("absent-svc")) >= 0, "the error names the ref"
+            msg.find(String("absent-svc")).or_else(-1) >= 0, "the error names the ref"
         )
         assert_false(
-            msg.find(String(_SECRET)) >= 0, "the error carries NO secret"
+            msg.find(String(_SECRET)).or_else(-1) >= 0, "the error carries NO secret"
         )
     assert_true(raised, "a missing entry raises (fail fast and loud)")
     _ = store^
@@ -135,7 +135,7 @@ def test_resolve_backend_error_raises() raises:
         raised = True
         var msg = String(e)
         assert_true(
-            msg.find(String("keychain is locked")) >= 0,
+            msg.find(String("keychain is locked")).or_else(-1) >= 0,
             "the error carries the backend reason",
         )
     assert_true(raised, "a backend error raises")
@@ -436,7 +436,7 @@ def test_map_security_result_exit_codes() raises:
         String("/usr/bin/security exited 36: User interaction is not allowed."),
         "code and stderr tail",
     )
-    assert_true(locked.error_reason.find(String("SECRET")) < 0, "no stdout in the error")
+    assert_true(locked.error_reason.find(String("SECRET")).or_else(-1) < 0, "no stdout in the error")
 
     var out128 = String("SECRET-IN-STDOUT")
     var err128 = String("")
@@ -446,7 +446,7 @@ def test_map_security_result_exit_codes() raises:
         String("/usr/bin/security exited 128"),
         "no stderr, no colon",
     )
-    assert_true(cancelled.error_reason.find(String("SECRET")) < 0, "no stdout")
+    assert_true(cancelled.error_reason.find(String("SECRET")).or_else(-1) < 0, "no stdout")
 
     var out1 = String("pw")
     var err1 = String("x")
@@ -464,7 +464,7 @@ def test_macos_backend_is_gated_by_platform() raises:
         var lookup = b.fetch(String("svc"), String("acct"))
         assert_true(lookup.is_error(), "not macOS: an error, no spawn")
         assert_true(
-            lookup.error_reason.find(String("only available on macOS")) >= 0,
+            lookup.error_reason.find(String("only available on macOS")).or_else(-1) >= 0,
             "the reason says why",
         )
         var store = KeychainSecretStore[MacosSecurityKeychainBackend](b^)
@@ -475,7 +475,7 @@ def test_macos_backend_is_gated_by_platform() raises:
         except e:
             raised = True
             assert_true(
-                String(e).find(String("keychain backend failed")) >= 0,
+                String(e).find(String("keychain backend failed")).or_else(-1) >= 0,
                 "the store reports a backend failure",
             )
         assert_true(raised, "resolve through the gated backend raises")

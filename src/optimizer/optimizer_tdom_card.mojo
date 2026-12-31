@@ -57,7 +57,7 @@
 # lives on the `CardinalityEstimator` and is rebuilt per join-order
 # optimization pass; this cache is the equivalent.
 #
-# Encapsulation: no UnsafePointer crosses any
+# Encapsulation: no Pointer crosses any
 # boundary. Trait-bound `P: ColumnStatsProvider` matches the rest of
 # the cost module so test SyntheticColumnStatsProvider feeds through
 # one surface.

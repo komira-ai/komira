@@ -37,7 +37,7 @@
 # not silently reuse a slot.
 #
 # Encapsulation: `Array` of POD entries + one Atomic. No
-# `UnsafePointer`, no wildcard origin, no heap-owning field.
+# `Pointer`, no wildcard origin, no heap-owning field.
 # =============================================================================
 
 from atomic_alias import AtomicI32

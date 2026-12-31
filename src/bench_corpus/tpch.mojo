@@ -731,10 +731,10 @@ def tpch_q11_at_scale(scale_factor: Int) raises -> String:
     var units = 1000000 // scale_factor  # units of 1e-10
     var digits = String(units)
     while digits.byte_length() < 10:
-        digits = String("0") + digits
+        digits = String("0") + digits.copy()
     var fraction = String("0.") + digits
     var text = String(_Q11)
-    var at = text.find(String(TPCH_Q11_FRACTION_SF1))
+    var at = text.find(String(TPCH_Q11_FRACTION_SF1)).or_else(-1)
     if at < 0:
         raise Error("bench_corpus: query 11 has no fraction literal")
     return (

@@ -13,7 +13,7 @@
 #   - All-DESC single-key sort.
 #   - Stable preservation of original order on equal keys.
 #
-# Encapsulation: tests use ONLY the public surface — no UnsafePointer,
+# Encapsulation: tests use ONLY the public surface — no Pointer,
 # no wildcard origin, no unsafe_from_address.
 # =============================================================================
 

@@ -93,7 +93,7 @@ def _sym(path: String) -> String:
 
 def _span(text: String, line: Int, needle: String) raises -> List[Int32]:
     var lines = text.split("\n")
-    var col = String(lines[line]).find(needle)
+    var col = String(lines[line]).find(needle).or_else(-1)
     assert_true(col >= 0, "no " + needle + " on line " + String(line))
     return [Int32(line), Int32(col), Int32(col + needle.byte_length())]
 

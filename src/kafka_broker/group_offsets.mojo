@@ -122,7 +122,7 @@ def _find_key(s: String, key: String, start: Int) -> Int:
     """Return the byte index just past `"<key>":` in `s` at/after `start`, or
     -1 if not found."""
     var needle = String('"') + key + String('":')
-    var idx = s.find(needle, start)
+    var idx = s.find(needle, start).or_else(-1)
     if idx < 0:
         return -1
     return idx + len(needle.as_bytes())

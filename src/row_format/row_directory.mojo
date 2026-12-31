@@ -20,7 +20,7 @@
 # hash/eq callbacks through the hot loop, re-introducing the wildcard-origin /
 # fn-ptr hazard).
 #
-# Encapsulation: this struct owns only `List[Int]` + `Int` (no UnsafePointer,
+# Encapsulation: this struct owns only `List[Int]` + `Int` (no Pointer,
 # no wildcard origin). The rehash hashes rows via the existing free function
 # `_hash_row_bytes[ro](ref [ro] RowBlock, row, key_stride)` — a concrete
 # origin-poly accessor — so the byte-arena pointer never crosses a module

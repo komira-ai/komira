@@ -258,7 +258,7 @@ def _sliced_batch() raises -> RecordBatch:
         var rank = (i * 37) % 96
         var digits = String(rank)
         while digits.byte_length() < 3:
-            digits = String("0") + digits
+            digits = String("0") + digits.copy()
         labels.append(String("w") + digits)
         g.set_typed[Scalar[DType.int64]](i, Int64(i % 8))
         v.set_typed[Scalar[DType.int64]](i, Int64(i + 1))

@@ -577,7 +577,7 @@ def test_a_drain_lets_a_parked_answer_finish_and_serves_nothing_behind_it() rais
     assert_true(r.eof, "the connection was not closed after its answer")
     var t = _text(r.got)
     assert_true(t.startswith("HTTP/1.1 200 OK\r\n"), "no answer")
-    assert_equal(t.find("/behind"), -1)
+    assert_equal(t.find("/behind").or_else(-1), -1)
     assert_true(len(r.got) > _BIG, "the parked answer was cut short")
     assert_true(server.is_drained())
     _close(fd)

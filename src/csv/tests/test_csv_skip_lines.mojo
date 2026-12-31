@@ -314,7 +314,7 @@ def test_quote_violation_after_a_skip_names_the_files_line_and_offset() raises:
     except e:
         msg = String(e)
     assert_true(msg.startswith("CSV record 2 (line 3, byte offset 9), field 2"), msg)
-    assert_true(msg.find("at byte offset 14 follows the field's closing quote") >= 0, msg)
+    assert_true(msg.find("at byte offset 14 follows the field's closing quote").or_else(-1) >= 0, msg)
 
 
 # ---- parallel reader ---------------------------------------------------------
@@ -411,8 +411,8 @@ def _assert_late_refusal(msg: String, bad_row: Int) raises:
         + String(_bad_offset(bad_row))
         + ")"
     )
-    assert_true(msg.find(where) >= 0, "expected `" + where + "` in: " + msg)
-    assert_true(msg.find("has 4 fields but the header has 3") >= 0, msg)
+    assert_true(msg.find(where).or_else(-1) >= 0, "expected `" + where + "` in: " + msg)
+    assert_true(msg.find("has 4 fields but the header has 3").or_else(-1) >= 0, msg)
 
 
 def test_late_worker_refusal_after_a_skip_names_the_files_line() raises:
@@ -425,7 +425,7 @@ def test_late_worker_refusal_after_a_skip_names_the_files_line() raises:
         _ = read_csv_bytes_to_batch_parallel[Rfc4180](Span(data), o, 4)
     except e:
         msg = String(e)
-    assert_true(msg.find("csv.parallel_reader: worker ") >= 0, msg)
+    assert_true(msg.find("csv.parallel_reader: worker ").or_else(-1) >= 0, msg)
     _assert_late_refusal(msg, bad_row)
 
     var runtime = PerCoreAsyncRuntime[NoopSink](
@@ -444,7 +444,7 @@ def test_late_worker_refusal_after_a_skip_names_the_files_line() raises:
     except e:
         msg2 = String(e)
     _ = ct^
-    assert_true(msg2.find("csv.parallel_reader: worker ") >= 0, msg2)
+    assert_true(msg2.find("csv.parallel_reader: worker ").or_else(-1) >= 0, msg2)
     _assert_late_refusal(msg2, bad_row)
 
 

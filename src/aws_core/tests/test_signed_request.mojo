@@ -69,7 +69,7 @@ def _golden(req: CredentialHttpRequest, name: String) raises:
     var want: String
     with open(String(_FIX) + name, "r") as f:
         want = f.read()
-    assert_true(want.find("\r\n") >= 0, name + " lost its CRLF line ends")
+    assert_true(want.find("\r\n").or_else(-1) >= 0, name + " lost its CRLF line ends")
     var got = _wire(req)
     if got != want:
         raise Error(
@@ -119,10 +119,10 @@ def test_aws_json_sqs() raises:
     assert_equal(req.port, 443)
     var auth = req.header("Authorization")
     assert_true(
-        auth.find("SignedHeaders=content-type;host;x-amz-date;x-amz-target,") > 0,
+        auth.find("SignedHeaders=content-type;host;x-amz-date;x-amz-target,").or_else(-1) > 0,
         "X-Amz-Target is not signed: " + auth,
     )
-    assert_true(_wire(req).find(_SECRET) < 0, "the secret is on the wire")
+    assert_true(_wire(req).find(_SECRET).or_else(-1) < 0, "the secret is on the wire")
 
 
 def test_localstack_temporary_credential() raises:
@@ -311,15 +311,15 @@ def test_content_length_on_bodyless_requests() raises:
     var with_zero: List[String] = ["POST", "PUT", "PATCH"]
     for i in range(len(with_zero)):
         var w = _signed(with_zero[i], String(""))
-        assert_true(w.find("\r\nContent-Length: 0\r\n") >= 0, w)
-        assert_true(w.find("content-length;") < 0, w)
+        assert_true(w.find("\r\nContent-Length: 0\r\n").or_else(-1) >= 0, w)
+        assert_true(w.find("content-length;").or_else(-1) < 0, w)
     var without: List[String] = ["GET", "DELETE", "HEAD"]
     for i in range(len(without)):
         var w = _signed(without[i], String(""))
-        assert_true(w.find("Content-Length") < 0, w)
+        assert_true(w.find("Content-Length").or_else(-1) < 0, w)
     # A body on any method carries its length.
     var w = _signed(String("DELETE"), String("{}"))
-    assert_true(w.find("\r\nContent-Length: 2\r\n") >= 0, w)
+    assert_true(w.find("\r\nContent-Length: 2\r\n").or_else(-1) >= 0, w)
 
 
 # ---- payload signing ---------------------------------------------------------
@@ -375,7 +375,7 @@ def _s3_put_example(
 
 def _expect_signature(req: CredentialHttpRequest, sig: String) raises:
     var auth = req.header("Authorization")
-    assert_true(auth.find(_S3_EXAMPLE_SIGNED) > 0, auth)
+    assert_true(auth.find(_S3_EXAMPLE_SIGNED).or_else(-1) > 0, auth)
     assert_true(auth.endswith("Signature=" + sig), auth)
 
 
@@ -424,7 +424,7 @@ def test_payload_precomputed() raises:
             raise Error("precomputed accepted: " + bad[i])
         except e:
             assert_true(
-                String(e).find("not 64 lowercase hex digits") >= 0, String(e)
+                String(e).find("not 64 lowercase hex digits").or_else(-1) >= 0, String(e)
             )
     # A value built directly, past `precomputed`, is checked by the builder:
     # a kind that is none of the three, or a hash that does not fit its kind.
@@ -445,7 +445,7 @@ def test_payload_precomputed() raises:
             _ = _s3_put_example(body, direct[i])
             raise Error("the builder accepted payload " + String(i))
         except e:
-            assert_true(String(e).find(why[i]) >= 0, String(e))
+            assert_true(String(e).find(why[i]).or_else(-1) >= 0, String(e))
 
 
 def test_payload_unsigned() raises:
@@ -491,12 +491,12 @@ def test_payload_header_outside_s3() raises:
         assert_equal(req.header("x-amz-content-sha256"), want[i])
         var auth = req.header("Authorization")
         if i == 0:
-            assert_true(auth.find("x-amz-content-sha256") < 0, auth)
+            assert_true(auth.find("x-amz-content-sha256").or_else(-1) < 0, auth)
         else:
             assert_true(
                 auth.find(
                     "SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date,"
-                )
+                ).or_else(-1)
                 > 0,
                 auth,
             )
@@ -533,7 +533,7 @@ def test_binary_body() raises:
         _ = req.body_text()
         raise Error("body_text accepted bytes that are not UTF-8")
     except e:
-        assert_true(String(e).find("not well-formed UTF-8") >= 0, String(e))
+        assert_true(String(e).find("not well-formed UTF-8").or_else(-1) >= 0, String(e))
 
 
 # ---- aws-c-auth query vectors through the builder ----------------------------
@@ -550,7 +550,7 @@ def _context_string(text: String, key: String) raises -> String:
     """The string value of `"key":` in a case's context.json (flat reading:
     each key the cases use is unique in the file, and no value is
     escaped)."""
-    var at = text.find('"' + key + '"')
+    var at = text.find('"' + key + '"').or_else(-1)
     if at < 0:
         raise Error("context.json has no " + key)
     var b = text.as_bytes()
@@ -573,7 +573,7 @@ def _context_string(text: String, key: String) raises -> String:
 
 
 def _request_target(request_txt: String) raises -> String:
-    var nl = request_txt.find("\n")
+    var nl = request_txt.find("\n").or_else(-1)
     var first = String(StringSlice(unsafe_from_utf8=request_txt.as_bytes()[0:nl]))
     if not first.startswith("GET ") or not first.endswith(" HTTP/1.1"):
         raise Error("unexpected request line: " + first)
@@ -603,7 +603,7 @@ def test_query_vectors_through_the_builder() raises:
         var dir = String(_SUITE) + cases[i] + "/"
         var target = _request_target(_read_text(dir + "request.txt"))
         var context = _read_text(dir + "context.json")
-        assert_true(context.find('"token"') < 0, cases[i])
+        assert_true(context.find('"token"').or_else(-1) < 0, cases[i])
         var clock = FixedClock(
             Int(aws_ts_from_token(aws_token_string(
                 _context_string(context, "timestamp")
@@ -650,7 +650,7 @@ def _refused(extra: List[Header], method: String, uri: String, want: String) rai
             clock,
         )
     except e:
-        assert_true(String(e).find(want) >= 0, String(e))
+        assert_true(String(e).find(want).or_else(-1) >= 0, String(e))
         return
     raise Error("not refused: " + want)
 
@@ -675,7 +675,7 @@ def test_refusals() raises:
         op.set_header(String("X-Amz-Target"), String("a\nb"))
         raise Error("AwsRequest accepted LF")
     except e:
-        assert_true(String(e).find("CR or LF") >= 0, String(e))
+        assert_true(String(e).find("CR or LF").or_else(-1) >= 0, String(e))
     # set_header replaces case-insensitively.
     op.set_header(String("x-amz-target"), String("one"))
     op.set_header(String("X-Amz-Target"), String("two"))

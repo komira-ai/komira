@@ -150,7 +150,7 @@ struct _MarkThenBuild(Segment, Deinitable):
         # SAFETY: the one call site binds S to _Slots (run_with_state[_Slots,
         # _MarkThenBuild]); `state` is the caller's _Slots, alive for the
         # dispatch, and this shard writes only the slots of its own task_id.
-        var slots = UnsafePointer(to=state).bitcast[_Slots]()
+        var slots = Pointer(to=state).unsafe_bitcast[_Slots]()
         slots[].thread[Int(task_id)] = _thread_self()
         slots[].before[Int(task_id)] = _try_build()
         mark_thread_drives_runtime()
@@ -170,7 +170,7 @@ struct _MarkThenRefuse(Segment, Deinitable):
         # SAFETY: the one call site binds S to _Slots (run_with_state[_Slots,
         # _MarkThenRefuse]); `state` is the caller's _Slots, alive for the
         # dispatch, and this shard writes only the slots of its own task_id.
-        var slots = UnsafePointer(to=state).bitcast[_Slots]()
+        var slots = Pointer(to=state).unsafe_bitcast[_Slots]()
         slots[].before[Int(task_id)] = _try_refuse()
         mark_thread_drives_runtime()
         slots[].after[Int(task_id)] = _try_refuse()
@@ -208,7 +208,7 @@ struct _MarkThenBlockOn(Segment, Deinitable):
         # SAFETY: the one call site binds S to _BlockOnState
         # (run_with_state[_BlockOnState, _MarkThenBlockOn]) with one task, so
         # one shard reaches the caller's state, which outlives the dispatch.
-        var st = UnsafePointer(to=state).bitcast[_BlockOnState]()
+        var st = Pointer(to=state).unsafe_bitcast[_BlockOnState]()
         mark_thread_drives_runtime()
         try:
             var got = block_on[NoopSink, Int64](st[].rt, _work_ran)

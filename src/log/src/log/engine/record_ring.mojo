@@ -19,13 +19,14 @@
 # the ring: the slot store holds only POD records; the heap-owning arena is the
 # ring's own List field.
 #
-# Encapsulation: no `UnsafePointer` appears in this module's API, and there is
+# Encapsulation: no `Pointer` appears in this module's API, and there is
 # no wildcard-origin field. The ring is Movable, so the engine builds its N
 # rings by appending values to a slab, with no in-place initialisation.
 # =============================================================================
 
 from atomic_alias import AtomicI64
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 
 from spsc_ring.spsc_ring import (
     DEFAULT_RING_CAPACITY,
@@ -95,7 +96,7 @@ def _new_drain_counters() -> OwnedPointer[_DrainCounters]:
     by field before it is wrapped; it is never stored or returned raw, and
     after the wrap the `OwnedPointer` is its only owner (it frees the block).
     """
-    var raw = alloc[_DrainCounters](1)
+    var raw = unsafe_alloc[_DrainCounters](1)
     raw[].unknown_kind = AtomicI64(Int64(0))
     raw[].span_record = AtomicI64(Int64(0))
     raw[].metric_record = AtomicI64(Int64(0))

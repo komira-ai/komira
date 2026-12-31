@@ -119,10 +119,10 @@ def _check_one[
 
     # --- Under test.
     fast_copy_bytes[variant=variant](
-        Span[UInt8, origin_of(mine)](
+        Span(
             unsafe_ptr=mine.unsafe_ptr() + dst_base, length=n
         ),
-        Span[UInt8, origin_of(src)](
+        Span(
             unsafe_ptr=src.unsafe_ptr() + src_off, length=n
         ),
     )
@@ -143,7 +143,7 @@ def _move_overlapping(
     this test helper; it is not a pattern for production code.
     """
     var base = buf.unsafe_ptr()
-    var src_span = Span[UInt8, origin_of(buf)](
+    var src_span = Span(
         unsafe_ptr=base + src_off, length=n
     )
     var src_ptr = src_span.as_imm().unsafe_ptr().unsafe_origin_cast[
@@ -221,10 +221,10 @@ def test_size_zero_and_one() raises -> None:
             var arena_len = PAD + di + 0 + PAD
             var mine = List[UInt8](length=arena_len, fill=GUARD)
             fast_copy_bytes(
-                Span[UInt8, origin_of(mine)](
+                Span(
                     unsafe_ptr=mine.unsafe_ptr() + PAD + di, length=0
                 ),
-                Span[UInt8, origin_of(src)](
+                Span(
                     unsafe_ptr=src.unsafe_ptr() + sj, length=0
                 ),
             )

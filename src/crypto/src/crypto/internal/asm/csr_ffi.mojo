@@ -21,7 +21,6 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
 
 from crypto.cert.pki_types import (
     CertificateRequest,
@@ -332,7 +331,7 @@ def _signature_der(
     var n = UInt(0)
     # SAFETY: `n` is this frame's, alive across the call, which writes it.
     var n_ptr = (
-        UnsafePointer(to=n)
+        Pointer(to=n)
         .unsafe_mut_cast[False]()
         .unsafe_origin_cast[ImmStaticOrigin]()
     )
@@ -342,7 +341,7 @@ def _signature_der(
         "komira_awslc_ECDSA_SIG_to_bytes",
         Int32,
         _FfiBytePtr,
-        UnsafePointer[UInt, ImmStaticOrigin],
+        Pointer[UInt, ImmStaticOrigin],
         _FfiHandle,
     ](_addr_of(out.p), n_ptr, sig.p)
     _ = sig.p  # `sig` is alive across the call (pki_ffi.mojo, Ownership)
@@ -362,7 +361,7 @@ def _sign_request(
         "komira_awslc_i2d_re_X509_REQ_tbs", Int32, _FfiHandle, _FfiBytePtr
     ](req.p, _addr_of(tbs.p))
     _ = _need(
-        tbs.p.bitcast[NoneType](),
+        tbs.p.unsafe_bitcast[NoneType](),
         PKI_LIBRARY,
         function,
         "i2d_re_X509_REQ_tbs failed",
@@ -422,7 +421,7 @@ def _sign_request(
         "komira_awslc_i2d_X509_REQ", Int32, _FfiHandle, _FfiBytePtr
     ](req.p, _addr_of(out.p))
     _ = _need(
-        out.p.bitcast[NoneType](), PKI_LIBRARY, function, "i2d_X509_REQ failed"
+        out.p.unsafe_bitcast[NoneType](), PKI_LIBRARY, function, "i2d_X509_REQ failed"
     )
     return _copy_out(out, Int(m))
 

@@ -182,7 +182,7 @@ def _encode(var entries: List[ListEntry]) raises -> List[UInt8]:
 def _pad3(i: Int) -> String:
     var s = String(i)
     while s.byte_length() < 3:
-        s = "0" + s
+        s = "0" + s.copy()
     return s^
 
 

@@ -43,7 +43,7 @@
 # history, and `rehydrate` reports how many points it actually replayed so a
 # caller can tell the difference rather than assume.
 #
-# Encapsulation: value types only, ZERO UnsafePointer, no wildcard origins.
+# Encapsulation: value types only, ZERO Pointer, no wildcard origins.
 # =============================================================================
 
 from std.collections.dict import Dict

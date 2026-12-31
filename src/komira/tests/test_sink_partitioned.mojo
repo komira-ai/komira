@@ -236,7 +236,7 @@ def test_a_missing_column_fails_by_name_and_writes_nothing() raises:
             "PLAN_WIRE_PARTITION_COLUMN_MISSING: '" + out + "' (FORMAT 'parquet', COMPRESSION 'zstd', PARTITION_BY"
             " (year, day)): the partition column 'day' is not a column of the plan's output (order_id, amount,"
             " year, month, region)"
-        )
+        ).or_else(-1)
         >= 0,
         String(e),
     )
@@ -249,14 +249,14 @@ def test_unwritable_partition_lists_are_refused() raises:
     var twice = _sink_refusal(frame, out, ["year", "month", "year"])
     assert_true(twice.stage == Stage.PARSE, String(twice))
     assert_equal(twice.code.value(), "PLAN_WIRE_UNSUPPORTED_WRITE_TARGET")
-    assert_true(String(twice).find("the partition column 'year' is named twice") >= 0, String(twice))
+    assert_true(String(twice).find("the partition column 'year' is named twice").or_else(-1) >= 0, String(twice))
     var every = _sink_refusal(frame.select("year", "month"), out, ["month", "year"])
     assert_equal(every.code.value(), "PLAN_WIRE_UNSUPPORTED_WRITE_TARGET")
     assert_true(
         String(every).find(
             "the partition columns name every column of the plan's output (year, month): no column is left to"
             " write in the files"
-        )
+        ).or_else(-1)
         >= 0,
         String(every),
     )
@@ -275,7 +275,7 @@ def test_a_target_that_holds_a_file_is_refused_at_bind() raises:
         String(e).find(
             "COPY_TARGET_EXISTS: COPY ... TO '" + out + "' (PARTITION_BY (year)): the directory is not empty;"
             " OVERWRITE, OVERWRITE_OR_IGNORE and APPEND are not supported"
-        )
+        ).or_else(-1)
         >= 0,
         String(e),
     )

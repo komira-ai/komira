@@ -15,10 +15,10 @@
 #
 # Encapsulation rule:
 #   The trait declares only Span/ByteView/typed-scalar surface — concrete
-#   origin, lifetime-bound to receiver. NO wildcard `UnsafePointer`
+#   origin, lifetime-bound to receiver. NO wildcard `Pointer`
 #   accessors on the trait. The two origin-tied typed pointer methods
 #   (`view_typed_ro`, `view_typed_mut`) use `Origin[mut=_mut]` parameters
-#   so the returned `UnsafePointer[Scalar[T], o]` carries a tracked
+#   so the returned `Pointer[Scalar[T], o]` carries a tracked
 #   origin tied to the receiver — NOT a wildcard. Adding any
 #   wildcard-origin accessor to a conformer is a HARD FAIL at code
 #   review.
@@ -56,7 +56,7 @@
 #     trait declares only `capacity()`.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.sys import size_of
 
 from byte_buffer.byte_view import ByteView
@@ -167,7 +167,7 @@ trait AlignedBufferTrait(Movable, Deinitable):
         o: Origin[mut=_mut],
         //,
         T: DType,
-    ](ref [o] self) -> UnsafePointer[Scalar[T], o]:
+    ](ref [o] self) -> Pointer[Scalar[T], o]:
         """Return a read-only typed pointer with origin tied to `self`.
 
         `T` is positional/explicit; `_mut` + `o` are inferred from the
@@ -181,7 +181,7 @@ trait AlignedBufferTrait(Movable, Deinitable):
         o: Origin[mut=True],
         //,
         T: DType,
-    ](ref [o] self) -> UnsafePointer[Scalar[T], o]:
+    ](ref [o] self) -> Pointer[Scalar[T], o]:
         """Return a mutable typed pointer with origin tied to `self`.
 
         Receiver `ref [o] self` with `o: Origin[mut=True]` enforces a
