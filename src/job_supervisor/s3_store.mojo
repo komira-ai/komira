@@ -96,6 +96,7 @@ struct S3CredentialTransport(CredentialTransport, Movable, Deinitable):
     def send(
         mut self, req: CredentialHttpRequest
     ) raises -> CredentialHttpResponse:
+        """Sends `req` on a runtime the chosen transport builds for it."""
         if req.scheme == "https":
             var tls = AwsConnectorTransport[TlsConnector[KernelTcpConnector]](
                 build_unpinned_public_ca_tls_connector()
@@ -108,11 +109,36 @@ struct S3CredentialTransport(CredentialTransport, Movable, Deinitable):
             )
             var res = plain.send(req)
             return CredentialHttpResponse.of_bytes(res.status, Span(res.body))
-        raise Error(
-            "job supervisor credentials: a provider asked for scheme "
-            + req.scheme
-            + ", not http or https"
-        )
+        raise Error(_refused_scheme(req.scheme))
+
+    def send[
+        RT: Runtime
+    ](
+        mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]
+    ) raises -> CredentialHttpResponse:
+        """Sends `req` on `reactor`, the reactor of the caller's runtime
+        `RT`; it starts no runtime."""
+        if req.scheme == "https":
+            var tls = AwsConnectorTransport[TlsConnector[KernelTcpConnector]](
+                build_unpinned_public_ca_tls_connector()
+            )
+            var res = tls.send[RT](req, reactor)
+            return CredentialHttpResponse.of_bytes(res.status, Span(res.body))
+        if req.scheme == "http":
+            var plain = AwsConnectorTransport[KernelTcpConnector](
+                KernelTcpConnector.new()
+            )
+            var res = plain.send[RT](req, reactor)
+            return CredentialHttpResponse.of_bytes(res.status, Span(res.body))
+        raise Error(_refused_scheme(req.scheme))
+
+
+def _refused_scheme(scheme: String) -> String:
+    return (
+        "job supervisor credentials: a provider asked for scheme "
+        + scheme
+        + ", not http or https"
+    )
 
 
 comptime ChainCredsSource = DefaultChainCredsSource[
@@ -131,6 +157,13 @@ struct SharedChainCreds(AwsCredsSource, Copyable, Movable, Deinitable):
 
     def credentials(mut self) raises -> AwsCredential:
         return self._chain[].credentials()
+
+    def credentials[
+        RT: Runtime
+    ](mut self, mut reactor: Reactor[RT.Sink]) raises -> AwsCredential:
+        """The shared chain's credential, a refresh's requests sent on
+        `reactor`, the reactor of the caller's runtime `RT`."""
+        return self._chain[].credentials[RT](reactor)
 
 
 def shared_chain_creds(region: String) raises -> SharedChainCreds:
