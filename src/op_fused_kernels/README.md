@@ -46,8 +46,8 @@ package root re-exports nothing; import from the modules.
 
 ## Examples
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true, assert_false
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
@@ -62,62 +62,64 @@ from op_fused_kernels.join_fused_gather import assemble_inner_join_fused_project
 from op_fused_kernels.join_fused_route import fused_join_cannot_carry_output
 from op_fused_kernels.parallel_gate import should_parallelize
 
-# orders(id, qty) joined to items(id, price) on id, selecting (qty, price).
-var oid: List[Int64] = [1, 2, 2, 3]
-var qty: List[Int64] = [10, 20, 30, 40]
-var iid: List[Int64] = [2, 3]
-var price: List[Int64] = [500, 700]
-var ob = RecordBatchBuilder()
-ob.add_column(Column.from_primitive[DType.int64](PrimitiveArray[DType.int64].from_list(oid)))
-ob.add_column(Column.from_primitive[DType.int64](PrimitiveArray[DType.int64].from_list(qty)))
-var os = SchemaBuilder()
-os.add_field(Field("id", ArrowType.INT64, False))
-os.add_field(Field("qty", ArrowType.INT64, False))
-var orders = ob.build(os.build())
-var ib = RecordBatchBuilder()
-ib.add_column(Column.from_primitive[DType.int64](PrimitiveArray[DType.int64].from_list(iid)))
-ib.add_column(Column.from_primitive[DType.int64](PrimitiveArray[DType.int64].from_list(price)))
-var isb = SchemaBuilder()
-isb.add_field(Field("id", ArrowType.INT64, False))
-isb.add_field(Field("price", ArrowType.INT64, False))
-var items = ib.build(isb.build())
 
-var names: List[String] = ["qty", "price"]
-# Fixed-width and NULL-free: the fused kernel can carry these columns.
-assert_false(fused_join_cannot_carry_output(orders, items, names))
-var probe = PrimitiveArray[DType.int64].from_list(oid)
-var table = HashJoinBuilder.build(PrimitiveArray[DType.int64].from_list(iid))
-var joined = assemble_inner_join_fused_projected(
-    orders, items, table, probe, names, orders, items, True,
-    ProbeNullMask(probe, probe.length),
-)
-assert_equal(joined.num_rows(), 3)  # order 1 has no item
-assert_equal(Int(joined.column_value(0, 0)), 20)
-assert_equal(Int(joined.column_value(1, 0)), 500)
-assert_equal(Int(joined.column_value(1, 2)), 700)
-assert_false(should_parallelize(joined.num_rows(), 4))
+def main() raises:
+    # orders(id, qty) joined to items(id, price) on id, selecting (qty, price).
+    var oid: List[Int64] = [1, 2, 2, 3]
+    var qty: List[Int64] = [10, 20, 30, 40]
+    var iid: List[Int64] = [2, 3]
+    var price: List[Int64] = [500, 700]
+    var ob = RecordBatchBuilder()
+    ob.add_column(Column.from_primitive[DType.int64](PrimitiveArray[DType.int64].from_list(oid)))
+    ob.add_column(Column.from_primitive[DType.int64](PrimitiveArray[DType.int64].from_list(qty)))
+    var os = SchemaBuilder()
+    os.add_field(Field("id", ArrowType.INT64, False))
+    os.add_field(Field("qty", ArrowType.INT64, False))
+    var orders = ob.build(os.build())
+    var ib = RecordBatchBuilder()
+    ib.add_column(Column.from_primitive[DType.int64](PrimitiveArray[DType.int64].from_list(iid)))
+    ib.add_column(Column.from_primitive[DType.int64](PrimitiveArray[DType.int64].from_list(price)))
+    var isb = SchemaBuilder()
+    isb.add_field(Field("id", ArrowType.INT64, False))
+    isb.add_field(Field("price", ArrowType.INT64, False))
+    var items = ib.build(isb.build())
 
-# SUM(qty) and COUNT(*) per item id, from a hand-fed aggregator.
-var agg = FlatHashAggregator(num_keys=1, num_aggs=2, initial_capacity=16)
-for r in range(joined.num_rows()):
-    var e = agg.find_or_create_1(Int64(joined.column_value(1, r)))
-    agg._update_agg(e, 0, Float64(joined.column_value(0, r)))
-    agg._update_count_only(e, 1)
-var aggs = Slab[AggExpr]()
-aggs.append(AggExpr(AGG_SUM, None, None))
-aggs.append(AggExpr(AGG_COUNT, None, None))
-var out_schema = SchemaBuilder()
-out_schema.add_field(Field("price", ArrowType.INT64, False))
-out_schema.add_field(Field("sum_qty", ArrowType.INT64, False))
-out_schema.add_field(Field("n", ArrowType.INT64, False))
-var key_types: List[UInt8] = [ArrowType.INT64.type_id]
-var groups = build_flat_agg_output(agg, aggs, out_schema.build(), 1, key_types)
-assert_equal(groups.num_rows(), 2)
-for r in range(2):
-    if groups.column_value(0, r) == 500:
-        assert_equal(Int(groups.column_value(1, r)), 50)
-        assert_equal(Int(groups.column_value(2, r)), 2)
-    else:
-        assert_equal(Int(groups.column_value(1, r)), 40)
-        assert_equal(Int(groups.column_value(2, r)), 1)
+    var names: List[String] = ["qty", "price"]
+    # Fixed-width and NULL-free: the fused kernel can carry these columns.
+    assert_false(fused_join_cannot_carry_output(orders, items, names))
+    var probe = PrimitiveArray[DType.int64].from_list(oid)
+    var table = HashJoinBuilder.build(PrimitiveArray[DType.int64].from_list(iid))
+    var joined = assemble_inner_join_fused_projected(
+        orders, items, table, probe, names, orders, items, True,
+        ProbeNullMask(probe, probe.length),
+    )
+    assert_equal(joined.num_rows(), 3)  # order 1 has no item
+    assert_equal(Int(joined.column_value(0, 0)), 20)
+    assert_equal(Int(joined.column_value(1, 0)), 500)
+    assert_equal(Int(joined.column_value(1, 2)), 700)
+    assert_false(should_parallelize(joined.num_rows(), 4))
+
+    # SUM(qty) and COUNT(*) per item id, from a hand-fed aggregator.
+    var agg = FlatHashAggregator(num_keys=1, num_aggs=2, initial_capacity=16)
+    for r in range(joined.num_rows()):
+        var e = agg.find_or_create_1(Int64(joined.column_value(1, r)))
+        agg._update_agg(e, 0, Float64(joined.column_value(0, r)))
+        agg._update_count_only(e, 1)
+    var aggs = Slab[AggExpr]()
+    aggs.append(AggExpr(AGG_SUM, None, None))
+    aggs.append(AggExpr(AGG_COUNT, None, None))
+    var out_schema = SchemaBuilder()
+    out_schema.add_field(Field("price", ArrowType.INT64, False))
+    out_schema.add_field(Field("sum_qty", ArrowType.INT64, False))
+    out_schema.add_field(Field("n", ArrowType.INT64, False))
+    var key_types: List[UInt8] = [ArrowType.INT64.type_id]
+    var groups = build_flat_agg_output(agg, aggs, out_schema.build(), 1, key_types)
+    assert_equal(groups.num_rows(), 2)
+    for r in range(2):
+        if groups.column_value(0, r) == 500:
+            assert_equal(Int(groups.column_value(1, r)), 50)
+            assert_equal(Int(groups.column_value(2, r)), 2)
+        else:
+            assert_equal(Int(groups.column_value(1, r)), 40)
+            assert_equal(Int(groups.column_value(2, r)), 1)
 ```

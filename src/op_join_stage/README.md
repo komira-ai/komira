@@ -44,39 +44,41 @@ package root re-exports nothing; import from the modules.
 
 ## Examples
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true, assert_false
 from op_join_stage.join_build_table import JoinBuildTable
 from op_join_stage.join_build_table_fns import join_build_insert_slot_1, join_build_probe_1, join_build_probe_all_slots_1
 from op_join_stage.join_key_bundle import KeyBundle1, make_key_bundle_1
 from op_join_stage.join_payload_column import PayloadBlock, PayloadSlot, payload_slot
 
-# A FLOAT64-keyed build table with one INT64 payload, starting at 8 slots.
-var t = JoinBuildTable[KeyBundle1[DType.float64], PayloadSlot[DType.int64]](
-    make_key_bundle_1[DType.float64](8),
-    PayloadBlock[PayloadSlot[DType.int64]](payload_slot[DType.int64](8)),
-    initial_capacity=8,
-)
-var keys: List[Float64] = [-1.0, -0.0, 2.5, 2.5]
-for i in range(len(keys)):
-    var slot = join_build_insert_slot_1(t, keys[i])
-    t.payload[0].write_slot(slot, Int64(100 + i))
-assert_true(t.has_duplicate_keys)  # 2.5 twice
 
-# -1.0 is a key like any other; +0.0 finds the -0.0 row (the float model).
-assert_equal(t.payload[0].read_slot(join_build_probe_1(t, Float64(-1.0))), 100)
-assert_equal(t.payload[0].read_slot(join_build_probe_1(t, Float64(0.0))), 101)
-assert_equal(join_build_probe_1(t, Float64(7.0)), -1)
+def main() raises:
+    # A FLOAT64-keyed build table with one INT64 payload, starting at 8 slots.
+    var t = JoinBuildTable[KeyBundle1[DType.float64], PayloadSlot[DType.int64]](
+        make_key_bundle_1[DType.float64](8),
+        PayloadBlock[PayloadSlot[DType.int64]](payload_slot[DType.int64](8)),
+        initial_capacity=8,
+    )
+    var keys: List[Float64] = [-1.0, -0.0, 2.5, 2.5]
+    for i in range(len(keys)):
+        var slot = join_build_insert_slot_1(t, keys[i])
+        t.payload[0].write_slot(slot, Int64(100 + i))
+    assert_true(t.has_duplicate_keys)  # 2.5 twice
 
-# Every match of 2.5, before and after the table grows.
-var hits = List[Int]()
-join_build_probe_all_slots_1(t, Float64(2.5), hits)
-assert_equal(len(hits), 2)
-for k in range(20):
-    _ = join_build_insert_slot_1(t, Float64(10 + k))
-assert_true(t.capacity() > 8)
-hits.clear()
-join_build_probe_all_slots_1(t, Float64(2.5), hits)
-assert_equal(len(hits), 2)
-assert_equal(t.n_rows(), 24)
+    # -1.0 is a key like any other; +0.0 finds the -0.0 row (the float model).
+    assert_equal(t.payload[0].read_slot(join_build_probe_1(t, Float64(-1.0))), 100)
+    assert_equal(t.payload[0].read_slot(join_build_probe_1(t, Float64(0.0))), 101)
+    assert_equal(join_build_probe_1(t, Float64(7.0)), -1)
+
+    # Every match of 2.5, before and after the table grows.
+    var hits = List[Int]()
+    join_build_probe_all_slots_1(t, Float64(2.5), hits)
+    assert_equal(len(hits), 2)
+    for k in range(20):
+        _ = join_build_insert_slot_1(t, Float64(10 + k))
+    assert_true(t.capacity() > 8)
+    hits.clear()
+    join_build_probe_all_slots_1(t, Float64(2.5), hits)
+    assert_equal(len(hits), 2)
+    assert_equal(t.n_rows(), 24)
 ```
