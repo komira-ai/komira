@@ -102,6 +102,9 @@ the limit into a facade module and a `_parts/` directory.
 ## Coverage
 
 Generated files are not measured. A generated source is a build output and is not staged for the coverage gate. The
+reports of a package built with `mojo_package` still name the generated library's files, at the directory the build
+writes them to (`<package>/generated/<name>/`, which the checkout never holds): covcheck counts a record of a file there
+as outside the repository, as it counts the Mojo standard library, and a missing file anywhere else stays an error. The
 gate also sets aside a file of the checkout whose line 1 starts with `# @generated`. See "Generated sources" in
 [the coverage README](../../tools/build/coverage/README.md). The tests of a generated library are written by hand; the
 generated code is held by the layout probe (a client's first test) and by the generator's own tests.

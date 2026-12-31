@@ -410,6 +410,7 @@ mojo_shared_lib(
         "komira//ci:",
         "komira//release:",
         "komira//tools/build/package/libkomira:",
+        "tests//negative/adopt_deps:",
         "//node:",
         "//python:",
         "//python/tests:",

@@ -2,11 +2,15 @@
 //!
 //!     readme_e2e verify --package P --version V --mojo M --staged DIR --work DIR
 //!                       --marker FILE --mopm CMD --readme-tool CMD --compile CMD --run CMD
+//!                       (--scenario NAME PROGRAM EXPECTED)...
 //!         Installs P from the staged set DIR into a fresh project, compiles and
 //!         runs the examples of the README the set holds (verify.zig). Each CMD is
 //!         a file holding one word of a command per line; the e2e adds the
-//!         arguments. Writes --marker, and only then, when every phase passed.
-//!         Exit 0 when the package passed, 1 when it did not.
+//!         arguments. Each --scenario (repeatable, NAME of letters, digits and
+//!         underscores, once) is a Mojo program PROGRAM that is compiled and run
+//!         after the examples, and the file EXPECTED is what it must print to
+//!         stdout, byte for byte. Writes --marker, and only then, when every phase
+//!         passed. Exit 0 when the package passed, 1 when it did not.
 //!     readme_e2e assemble --out DIR --mojo M (--member NAME VERSION CONDA README)...
 //!         Writes the staged set of the packages (assemble.zig). Exit 0, or 1
 //!         when a member is refused (nothing is written then).
@@ -25,7 +29,7 @@ const assemble = @import("assemble.zig");
 const take = @import("take.zig");
 
 const USAGE =
-    "usage: readme_e2e verify --package P --version V --mojo M --staged DIR --work DIR --marker FILE --mopm CMD --readme-tool CMD --compile CMD --run CMD\n" ++
+    "usage: readme_e2e verify --package P --version V --mojo M --staged DIR --work DIR --marker FILE --mopm CMD --readme-tool CMD --compile CMD --run CMD [--scenario NAME PROGRAM EXPECTED]...\n" ++
     "       readme_e2e assemble --out DIR --mojo M (--member NAME VERSION CONDA README)...\n" ++
     "       readme_e2e take --staged DIR --out DIR\n";
 
@@ -44,6 +48,15 @@ fn words(a: Allocator, path: []const u8) ![]const []const u8 {
     return list.items;
 }
 
+/// A scenario's name is a file name of the work directory: letters, digits and underscores.
+fn scenarioName(name: []const u8) bool {
+    if (name.len == 0) return false;
+    for (name) |ch| {
+        if (!std.ascii.isAlphanumeric(ch) and ch != '_') return false;
+    }
+    return true;
+}
+
 const verify_flags = [_][]const u8{ "--package", "--version", "--mojo", "--staged", "--work", "--marker", "--mopm", "--readme-tool", "--compile", "--run" };
 
 /// Runs the command in `args` (argv without the program name), writing what
@@ -58,8 +71,21 @@ pub fn execute(a: Allocator, args: []const []const u8, out: *std.ArrayList(u8)) 
 
 fn verifyCommand(a: Allocator, args: []const []const u8, out: *std.ArrayList(u8)) !u8 {
     var values: [verify_flags.len]?[]const u8 = .{null} ** verify_flags.len;
+    var scenarios: std.ArrayList(verify.Scenario) = .empty;
     var i: usize = 0;
     while (i < args.len) : (i += 2) {
+        if (std.mem.eql(u8, args[i], "--scenario")) {
+            if (i + 3 >= args.len) return usage(a, out, "--scenario takes NAME PROGRAM EXPECTED", .{});
+            const name = args[i + 1];
+            if (!scenarioName(name)) return usage(a, out, "--scenario name '{s}' is not letters, digits and underscores", .{name});
+            for (scenarios.items) |s| {
+                if (std.mem.eql(u8, s.name, name)) return usage(a, out, "--scenario {s} is given twice", .{name});
+            }
+            if (args[i + 2].len == 0 or args[i + 3].len == 0) return usage(a, out, "--scenario {s} names an empty file", .{name});
+            try scenarios.append(a, .{ .name = name, .program = args[i + 2], .expected = args[i + 3] });
+            i += 2;
+            continue;
+        }
         var matched = false;
         for (verify_flags, 0..) |f, k| {
             if (!std.mem.eql(u8, args[i], f)) continue;
@@ -91,6 +117,7 @@ fn verifyCommand(a: Allocator, args: []const []const u8, out: *std.ArrayList(u8)
         .readme_tool = words(a, v(&values, "--readme-tool")) catch |e| return usage(a, out, "cannot read --readme-tool: {s}", .{@errorName(e)}),
         .compile = words(a, v(&values, "--compile")) catch |e| return usage(a, out, "cannot read --compile: {s}", .{@errorName(e)}),
         .run = words(a, v(&values, "--run")) catch |e| return usage(a, out, "cannot read --run: {s}", .{@errorName(e)}),
+        .scenarios = scenarios.items,
     };
     for ([_][]const []const u8{ opts.mopm, opts.readme_tool, opts.compile, opts.run }) |cmd| {
         if (cmd.len == 0) return usage(a, out, "a command file holds no word", .{});

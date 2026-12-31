@@ -1,7 +1,7 @@
 # aws_act (aws_act.zig): the action of the `mojo_aws_client` generation rule
 # (aws.bzl) in place of its busybox script. Built behind its unit tests; its
 # process cases are tests//functional/aws_act.
-load("@komira//tools/build/mojo:toolchain.bzl", "zig_exe", "zig_test")
+load("@komira//tools/build/mojo:toolchain.bzl", "zig_exe", "zig_module", "zig_test")
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
 
 zig_test(
@@ -14,12 +14,26 @@ zig_test(
     zig = "komira//tools/build/toolchains:zig_next",
 )
 
+# aws_act.zig as a module, for the test that holds its `__init__.mojo` headers
+# to the form of proto-codegen's src/header.rs (//tools/build/proto-codegen:header_text_agreement).
+zig_module(
+    name = "aws_act_module",
+    src = "aws_act.zig",
+    deps = ["//tools/build/act_util:act_util"],
+    unit_tests = [":aws_act_unit"],
+    visibility = ["//tools/build/proto-codegen:"],
+)
+
 zig_exe(
     name = "aws_act",
     exec_compatible_with = LINUX_X86_64,
     src = "aws_act.zig",
     deps = ["//tools/build/act_util:act_util"],
-    unit_tests = [":aws_act_unit", "komira//tools/build/toolchains:zig_next_version"],
+    unit_tests = [
+        "//tools/build/proto-codegen:header_text_agreement",
+        ":aws_act_unit",
+        "komira//tools/build/toolchains:zig_next_version",
+    ],
     busybox = "komira//tools/build/toolchains:busybox",
     zig = "komira//tools/build/toolchains:zig_next",
     visibility = ["PUBLIC"],
