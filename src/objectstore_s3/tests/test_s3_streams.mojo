@@ -100,7 +100,7 @@ def _mk_plain() raises -> FakeS3Connector:
 
 
 def _store(bucket: String, mk: def () raises thin -> FakeS3Connector) raises -> _Cond:
-    return _Cond.built(bucket, _config(), mk, _reactor(), HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
+    return _Cond.built(bucket, _config(), mk, _reactor, HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
 
 
 def _pattern(n: Int, seed: Int) -> List[UInt8]:
@@ -209,7 +209,7 @@ def _same(got: List[UInt8], want: List[UInt8]) -> Bool:
 
 
 def test_a_get_larger_than_the_window_passes_through_its_pieces() raises:
-    var store = _Store(_config(), _mk_shared, _reactor(), HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
+    var store = _Store(_config(), _mk_shared, _reactor, HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
     var data = _pattern(3 * _MIB + 4321, 1)
     var put = store.conditional_put("window", "big", data, WritePrecondition.none())
     var streams = _Streams(
@@ -229,7 +229,7 @@ def test_a_get_larger_than_the_window_passes_through_its_pieces() raises:
 
 
 def test_a_put_larger_than_the_pieces_holds_at_most_n_pieces() raises:
-    var store = _Store(_config(), _mk_shared, _reactor(), HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
+    var store = _Store(_config(), _mk_shared, _reactor, HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
     var streams = _Streams(
         _config(), HttpClientConfig.defaults(), FakeS3Connector.shared(), _reactor(), FixedClock(_T0)
     )
@@ -250,7 +250,7 @@ def test_a_put_larger_than_the_pieces_holds_at_most_n_pieces() raises:
 
 
 def test_a_sink_error_is_raised_unchanged_and_its_piece_given_back() raises:
-    var store = _Store(_config(), _mk_shared, _reactor(), HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
+    var store = _Store(_config(), _mk_shared, _reactor, HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
     var data = _pattern(2 * _MIB + 10, 3)
     _ = store.conditional_put("sink", "obj", data, WritePrecondition.none())
     var streams = _Streams(
@@ -423,7 +423,7 @@ def test_a_precondition_s3_cannot_take_is_refused_before_sending() raises:
         "lake",
         S3Config.aws("us-east-1"),
         _mk_recording,
-        _reactor(),
+        _reactor,
         HttpClientConfig.defaults(),
         _creds(),
         FixedClock(_T0),

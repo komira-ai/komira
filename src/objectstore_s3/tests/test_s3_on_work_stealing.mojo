@@ -15,10 +15,11 @@
 # `RT` the runtime it runs on, and reads:
 #
 #   * a whole object through `S3Store.get`;
-#   * three ranges too far apart to coalesce through
-#     `S3Fs.read_ranges_prefetched` with three in flight: three stores, each
-#     with a reactor of its own from the factory, two of them driven by
-#     fork_join's helper threads;
+#   * four ranges too far apart to coalesce through
+#     `S3Fs.read_ranges_prefetched` with three in flight: the first request
+#     is sent alone (it pins the handle's ETag), then the other three at
+#     once on fork_join's helper threads, over three stores, each with a
+#     reactor of its own from the factory;
 #   * a footer through the `S3Fs` an `S3ScanFs` opens;
 #   * an object written and read back through `S3ConditionalStore`'s
 #     streamed verbs (`put_stream`, `get_stream`), whose `S3Streams` sends on
@@ -35,7 +36,7 @@
 #
 # The fake: komira_test_fake_s3's `FakeS3Connector` (S3's answers from an
 # in-memory bucket, no socket). The ranged read's stores dial the process's
-# one shared fake (`FakeS3Connector.shared()`), so all three read the same
+# one shared fake (`FakeS3Connector.shared()`), so all of them read the same
 # version of the object. The reactor: the factory makes a BACKEND_MOCK
 # reactor of the runtime's sink (`NoopSink`), which opens no descriptor,
 # since the fake has no socket to wait on.
@@ -96,7 +97,7 @@ comptime _T0 = 1790000000
 comptime _DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"  # 36 bytes
 # The ranged read's object: byte i is 'a' + i % 26. Its ranges start
 # _FAR apart, too far for S3Fs to coalesce two into one request.
-comptime _BIG = 2_300_000
+comptime _BIG = 3_400_000
 comptime _FAR = 1_100_000
 comptime _BUCKET_FAR = "far"
 
@@ -251,6 +252,7 @@ def _prefetch() raises -> String:
     ranges.append((Int64(0), Int64(3)))
     ranges.append((Int64(_FAR), Int64(3)))
     ranges.append((Int64(2 * _FAR), Int64(3)))
+    ranges.append((Int64(3 * _FAR), Int64(3)))
     var out = fs.read_ranges_prefetched(f, ranges)
     return (
         _buf_text(out[0])
@@ -258,6 +260,8 @@ def _prefetch() raises -> String:
         + _buf_text(out[1])
         + " "
         + _buf_text(out[2])
+        + " "
+        + _buf_text(out[3])
         + " stores="
         + String(fs.stores_built())
     )
@@ -393,6 +397,8 @@ def test_a_prefetch_from_a_task_runs_on_a_store_and_reactor_per_worker() raises:
         + _letters(_FAR, 3)
         + " "
         + _letters(2 * _FAR, 3)
+        + " "
+        + _letters(3 * _FAR, 3)
         + " stores=3",
     )
 

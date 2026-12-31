@@ -95,7 +95,7 @@ def _mk_idle() raises -> ScriptedConnector:
 
 
 def _store(bucket: String, mk: def () raises thin -> FakeS3Connector) raises -> _Cond:
-    return _Cond.built(bucket, _config(), mk, _reactor(), HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
+    return _Cond.built(bucket, _config(), mk, _reactor, HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
 
 
 def _pattern(n: Int, seed: Int) -> List[UInt8]:
@@ -197,7 +197,7 @@ def test_a_streamed_put_object_carries_the_sha256_of_its_body_and_no_crc32() rai
     and no CRC-32 of a body the request was built without."""
     var wire = ArcPointer(List[UInt8]())
     var c = ScriptedConnector.with_stream(_captured(_answer(200, "OK", "", 'ETag: "e1"\r\n'), wire))
-    var store = _Scripted(_config(), _mk_idle, _reactor(), HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
+    var store = _Scripted(_config(), _mk_idle, _reactor, HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
     var streams = _Streams(_config(), HttpClientConfig.defaults(), c^, _reactor(), FixedClock(_T0))
     var data = _pattern(_MIB + 17, 1)
     var body = _Source(data.copy())
@@ -223,7 +223,7 @@ def test_a_streamed_upload_names_sha256_and_each_part_carries_its_own() raises:
             completed,
         )
     )
-    var store = _Scripted(_config(), _mk_idle, _reactor(), HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
+    var store = _Scripted(_config(), _mk_idle, _reactor, HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
     var streams = _Streams(_config(), HttpClientConfig.defaults(), c^, _reactor(), FixedClock(_T0))
     var data = _pattern(_PART + 3, 2)
     var body = _Source(data.copy())
@@ -250,7 +250,7 @@ def test_a_trait_upload_part_carries_no_checksum_header() raises:
     it sends no checksum header, so none can name bytes it does not send."""
     var wire = ArcPointer(List[UInt8]())
     var c = ScriptedConnector.with_stream(_captured(_answer(200, "OK", "", 'ETag: "p1"\r\n'), wire))
-    var store = _Scripted(_config(), _mk_idle, _reactor(), HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
+    var store = _Scripted(_config(), _mk_idle, _reactor, HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
     var streams = _Streams(_config(), HttpClientConfig.defaults(), c^, _reactor(), FixedClock(_T0))
     var body = _Source(_pattern(1000, 3))
     assert_equal(streams.upload_part(store, "b", "k", "u1", 1, 4096, body), '"p1"')

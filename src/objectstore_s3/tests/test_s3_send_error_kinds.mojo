@@ -240,7 +240,7 @@ def _head_error(mut store: _Store) raises -> String:
 
 
 def _store(mk: def () raises thin -> ScriptedConnector) raises -> _Store:
-    return _Store(_config(), mk, _reactor(), _http(), _creds(), FixedClock(_T0))
+    return _Store(_config(), mk, _reactor, _http(), _creds(), FixedClock(_T0))
 
 
 def _signer() raises -> _Store:
@@ -288,7 +288,7 @@ def test_a_connect_to_a_closed_loopback_port_is_not_sent() raises:
     var listener = TcpListener.bind(inet_loopback_be(), UInt16(0), Int32(1))
     var endpoint = String("http://127.0.0.1:") + String(Int(listener.local_port()))
     _ = listener^
-    var store = _TcpStore(_config(endpoint), _mk_tcp, _reactor(), _http(), _creds(), FixedClock(_T0))
+    var store = _TcpStore(_config(endpoint), _mk_tcp, _reactor, _http(), _creds(), FixedClock(_T0))
     try:
         _ = store.head("b", "k")
         raise Error("a HEAD to a closed port was answered")
@@ -324,7 +324,7 @@ def test_a_url_the_connector_cannot_dial_is_not_sent() raises:
 def test_no_credential_is_not_sent_and_dials_nothing() raises:
     """The connector raises on any dial; the exact message is the credential
     source's refusal, so nothing was dialed."""
-    var store = _NoCredStore(_config(), _mk_unarmed, _reactor(), _http(), _NoCreds(), FixedClock(_T0))
+    var store = _NoCredStore(_config(), _mk_unarmed, _reactor, _http(), _NoCreds(), FixedClock(_T0))
     var want = "StoreError[NOT_SENT] no credential for s3://b: no credential is configured"
     try:
         _ = store.head("b", "k")

@@ -134,8 +134,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # test_s3_on_work_stealing reads from tasks on async_rt's WorkStealingRuntime,
 # whose workers drive a runtime, with the runtime it runs on as the stores'
 # runtime and a factory of its reactors: an object through S3Store, three
-# ranges in flight through S3Fs (a store and a reactor per worker, two
-# driven by fork_join's helper threads), a footer through the S3Fs an
+# ranges in flight through S3Fs on fork_join's helper threads (a store and
+# a reactor per worker), a footer through the S3Fs an
 # S3ScanFs opens, a write and a read through S3ConditionalStore's streamed
 # verbs, an absent key (NOT_FOUND) and a refused dial (NOT_SENT); each ends
 # without NestedRuntimeError. A reactor factory that fails fails the store.

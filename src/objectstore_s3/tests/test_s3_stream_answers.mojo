@@ -73,7 +73,7 @@ def _mk_idle() raises -> ScriptedConnector:
 
 
 def _signer() raises -> _Store:
-    return _Store(_config(), _mk_idle, _reactor(), HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
+    return _Store(_config(), _mk_idle, _reactor, HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
 
 
 def _bytes(s: String) -> List[UInt8]:
@@ -326,7 +326,7 @@ def _mk_truncated() raises -> ScriptedConnector:
 
 def test_a_truncated_page_without_a_token_is_malformed() raises:
     var store = S3ConditionalStore[_RT, ScriptedConnector, StaticCredsSource, FixedClock](
-        "b", _config(), _mk_truncated, _reactor(), HttpClientConfig.defaults(), _creds(), FixedClock(_T0)
+        "b", _config(), _mk_truncated, _reactor, HttpClientConfig.defaults(), _creds(), FixedClock(_T0)
     )
     try:
         _ = store.list_page(Path.parse("p/"), None, 5)
