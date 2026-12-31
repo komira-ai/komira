@@ -10,6 +10,7 @@ A package of the list needs its `load` below and its row; `mopm_artifacts` refus
 """
 
 load("//src/anomaly:buildrules.mojo.lock.bzl", anomaly = "GRAPH")
+load("//src/app_record:buildrules.mojo.lock.bzl", app_record = "GRAPH")
 load("//src/arrow:buildrules.mojo.lock.bzl", arrow = "GRAPH")
 load("//src/arrow_ipc:buildrules.mojo.lock.bzl", arrow_ipc = "GRAPH")
 load("//src/async_api:buildrules.mojo.lock.bzl", async_api = "GRAPH")
@@ -37,6 +38,7 @@ load("//src/datetime:buildrules.mojo.lock.bzl", datetime = "GRAPH")
 load("//src/dynamic_filter:buildrules.mojo.lock.bzl", dynamic_filter = "GRAPH")
 load("//src/encoding:buildrules.mojo.lock.bzl", encoding = "GRAPH")
 load("//src/fork_join:buildrules.mojo.lock.bzl", fork_join = "GRAPH")
+load("//src/group_ratchet:buildrules.mojo.lock.bzl", group_ratchet = "GRAPH")
 load("//src/hashing:buildrules.mojo.lock.bzl", hashing = "GRAPH")
 load("//src/host_probe:buildrules.mojo.lock.bzl", host_probe = "GRAPH")
 load("//src/job_report_proto:buildrules.mojo.lock.bzl", job_report_proto = "GRAPH")
@@ -49,15 +51,19 @@ load("//src/libc:buildrules.mojo.lock.bzl", libc = "GRAPH")
 load("//src/log:buildrules.mojo.lock.bzl", log = "GRAPH")
 load("//src/lz4:buildrules.mojo.lock.bzl", lz4 = "GRAPH")
 load("//src/mail_address:buildrules.mojo.lock.bzl", mail_address = "GRAPH")
+load("//src/mail_auth:buildrules.mojo.lock.bzl", mail_auth = "GRAPH")
 load("//src/mail_message:buildrules.mojo.lock.bzl", mail_message = "GRAPH")
 load("//src/managed_mail_proto:buildrules.mojo.lock.bzl", managed_mail_proto = "GRAPH")
 load("//src/mcp_server:buildrules.mojo.lock.bzl", mcp_server = "GRAPH")
 load("//src/metrics:buildrules.mojo.lock.bzl", metrics = "GRAPH")
 load("//src/name_registry:buildrules.mojo.lock.bzl", name_registry = "GRAPH")
+load("//src/oci_runtime:buildrules.mojo.lock.bzl", oci_runtime = "GRAPH")
 load("//src/parquet_api:buildrules.mojo.lock.bzl", parquet_api = "GRAPH")
 load("//src/plan_proto:buildrules.mojo.lock.bzl", plan_proto = "GRAPH")
+load("//src/plist:buildrules.mojo.lock.bzl", plist = "GRAPH")
 load("//src/proto_codec:buildrules.mojo.lock.bzl", proto_codec = "GRAPH")
 load("//src/protobuf:buildrules.mojo.lock.bzl", protobuf = "GRAPH")
+load("//src/push_provider:buildrules.mojo.lock.bzl", push_provider = "GRAPH")
 load("//src/resources:buildrules.mojo.lock.bzl", resources = "GRAPH")
 load("//src/retry:buildrules.mojo.lock.bzl", retry = "GRAPH")
 load("//src/rowcell:buildrules.mojo.lock.bzl", rowcell = "GRAPH")
@@ -66,15 +72,19 @@ load("//src/scalar_arithmetic:buildrules.mojo.lock.bzl", scalar_arithmetic = "GR
 load("//src/simd_ops:buildrules.mojo.lock.bzl", simd_ops = "GRAPH")
 load("//src/snapshotter:buildrules.mojo.lock.bzl", snapshotter = "GRAPH")
 load("//src/spsc_ring:buildrules.mojo.lock.bzl", spsc_ring = "GRAPH")
+load("//src/ssh_keys:buildrules.mojo.lock.bzl", ssh_keys = "GRAPH")
 load("//src/supervisor_proto:buildrules.mojo.lock.bzl", supervisor_proto = "GRAPH")
 load("//src/sync:buildrules.mojo.lock.bzl", sync = "GRAPH")
 load("//src/test_run_id:buildrules.mojo.lock.bzl", test_run_id = "GRAPH")
 load("//src/test_verdict:buildrules.mojo.lock.bzl", test_verdict = "GRAPH")
 load("//src/textproto:buildrules.mojo.lock.bzl", textproto = "GRAPH")
+load("//src/toml:buildrules.mojo.lock.bzl", toml = "GRAPH")
 load("//src/trace:buildrules.mojo.lock.bzl", trace = "GRAPH")
+load("//src/unicode_norm:buildrules.mojo.lock.bzl", unicode_norm = "GRAPH")
 load("//src/uuid:buildrules.mojo.lock.bzl", uuid = "GRAPH")
 load("//src/validation_run:buildrules.mojo.lock.bzl", validation_run = "GRAPH")
 load("//src/vcard:buildrules.mojo.lock.bzl", vcard = "GRAPH")
+load("//src/websocket:buildrules.mojo.lock.bzl", websocket = "GRAPH")
 load("//src/wkt:buildrules.mojo.lock.bzl", wkt = "GRAPH")
 load("//src/xml:buildrules.mojo.lock.bzl", xml = "GRAPH")
 load("//src/zlib:buildrules.mojo.lock.bzl", zlib = "GRAPH")
@@ -96,6 +106,7 @@ def declared_natives(graph):
 
 _GRAPHS = {
     "anomaly": anomaly,
+    "app_record": app_record,
     "arrow": arrow,
     "arrow_ipc": arrow_ipc,
     "async_api": async_api,
@@ -123,6 +134,7 @@ _GRAPHS = {
     "dynamic_filter": dynamic_filter,
     "encoding": encoding,
     "fork_join": fork_join,
+    "group_ratchet": group_ratchet,
     "hashing": hashing,
     "host_probe": host_probe,
     "job_report_proto": job_report_proto,
@@ -135,15 +147,19 @@ _GRAPHS = {
     "log": log,
     "lz4": lz4,
     "mail_address": mail_address,
+    "mail_auth": mail_auth,
     "mail_message": mail_message,
     "managed_mail_proto": managed_mail_proto,
     "mcp_server": mcp_server,
     "metrics": metrics,
     "name_registry": name_registry,
+    "oci_runtime": oci_runtime,
     "parquet_api": parquet_api,
     "plan_proto": plan_proto,
+    "plist": plist,
     "proto_codec": proto_codec,
     "protobuf": protobuf,
+    "push_provider": push_provider,
     "resources": resources,
     "retry": retry,
     "rowcell": rowcell,
@@ -152,15 +168,19 @@ _GRAPHS = {
     "simd_ops": simd_ops,
     "snapshotter": snapshotter,
     "spsc_ring": spsc_ring,
+    "ssh_keys": ssh_keys,
     "supervisor_proto": supervisor_proto,
     "sync": sync,
     "test_run_id": test_run_id,
     "test_verdict": test_verdict,
     "textproto": textproto,
+    "toml": toml,
     "trace": trace,
+    "unicode_norm": unicode_norm,
     "uuid": uuid,
     "validation_run": validation_run,
     "vcard": vcard,
+    "websocket": websocket,
     "wkt": wkt,
     "xml": xml,
     "zlib": zlib,
