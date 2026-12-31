@@ -109,7 +109,7 @@ def _batch(rows: Int, base: Int, shape: Int = _NORMAL) raises -> RecordBatch:
 def _put(path: String, data: List[UInt8]) raises:
     var fh = open(path, "w")
     fh.write_bytes(Span(data))
-    fh.close()
+    fh^.close()
 
 
 def _root(name: String) raises -> String:

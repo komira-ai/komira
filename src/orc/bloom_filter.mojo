@@ -24,7 +24,7 @@
 #
 # Encapsulation: the public surface (OrcBloomFilter) takes/returns typed values
 # (Int64 / Span[UInt8] / List[UInt8]) only. Internal byte<->word packing uses
-# plain index arithmetic on List[UInt8]; no UnsafePointer crosses the module
+# plain index arithmetic on List[UInt8]; no Pointer crosses the module
 # boundary, no wildcard origins. Hash kernels are pure scalar arithmetic.
 #
 # Substrate note: Parquet's SBBF (XXH64 + 256-bit blocks) is wire-incompatible

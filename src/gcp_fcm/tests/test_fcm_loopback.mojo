@@ -260,7 +260,9 @@ struct _RefusingMetadata(GcpHttpTransport, Movable, Deinitable):
     def __init__(out self):
         pass
 
-    def send(mut self, req: TokenHttpRequest) raises -> TokenHttpResponse:
+    def send[RT: Runtime](
+        mut self, req: TokenHttpRequest, mut reactor: Reactor[RT.Sink]
+    ) raises -> TokenHttpResponse:
         var body = List[UInt8]()
         body.extend(
             Span(
@@ -313,7 +315,7 @@ struct _FcmLeg(ClientLeg):
         var env = MapEnv()
         env.set(String("GCE_METADATA_HOST"), String("127.0.0.1:8080"))
         var files = MapFiles()
-        var adc = application_default_token_source_with(
+        var adc = application_default_token_source_with[_RT](
             env,
             files,
             _RefusingMetadata(),
@@ -322,6 +324,7 @@ struct _FcmLeg(ClientLeg):
             FixedWallClock(1_790_000_000),
             ManualClock(0),
             fcm_adc_options(),
+            reactor,
         )
         var minting = _MintingClient(
             _http(), adc^, String(_PROJECT), FcmEndpoint.loopback_plaintext(self.port)
@@ -363,7 +366,7 @@ struct _FcmLeg(ClientLeg):
             String("127.0.0.1:") + String(Int(self.port)),
         )
         var ffiles = MapFiles()
-        var fcm_adc = fcm_application_default_token_source_from(
+        var fcm_adc = fcm_application_default_token_source_from[_RT](
             fenv,
             ffiles,
             HttpClientConfig.defaults(),
@@ -371,6 +374,7 @@ struct _FcmLeg(ClientLeg):
             _mk_tcp,
             FixedWallClock(1_790_000_000),
             ManualClock(0),
+            reactor,
         )
         var adc_client = _FcmAdcClient(
             _http(), fcm_adc^, String(_PROJECT), FcmEndpoint.loopback_plaintext(self.port)
@@ -462,7 +466,7 @@ def test_send_over_loopback() raises:
     assert_equal(wrong.http_status, 401)
 
     for o in leg.outcomes:
-        assert_true(o.detail.find("SECRET") < 0, "a detail quoted the body")
+        assert_true(o.detail.find("SECRET").or_else(-1) < 0, "a detail quoted the body")
 
     ref closed = leg.closed[0]
     assert_equal(_kind(closed), fcm_outcome_name(FCM_TRANSIENT), "closed port")

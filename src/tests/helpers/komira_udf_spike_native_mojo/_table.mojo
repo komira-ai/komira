@@ -160,10 +160,10 @@ bits are shifted too)."""
 
 
 def _describe(rt: Void, c: Void) abi("C") -> Int32:
-    var p = c.bitcast[CUdfCapabilities]()
+    var p = c.unsafe_bitcast[CUdfCapabilities]()
     if is_null(c) or p[].struct_size < size_of[CUdfCapabilities]():
         return ERR_ABI
-    var r = rt.bitcast[_Rt]()
+    var r = rt.unsafe_bitcast[_Rt]()
     p[].runtime_id = r[].id
     p[].runtime_abi = r[].abi
     p[].max_descriptor_version = 1
@@ -191,32 +191,32 @@ def _load(rt: Void, s: Void, out_p: Void, e: Void) abi("C") -> Int32:
     # flags_probe: the flags of the argument struct's schema, of its first
     # field and of the result schema, as load sees them.
     # SAFETY: check_spec read the spec's struct_size, args and result.
-    var sp = s.bitcast[CUdfSpec]()
+    var sp = s.unsafe_bitcast[CUdfSpec]()
     var args_s = sp[].args
     var first = schema_child(args_s, 0) if schema_children(args_s) > 0 else null_void()
     var flags: List[Int64] = [schema_flags(args_s), schema_flags(first), schema_flags(sp[].result)]
-    var host = rt.bitcast[_Rt]()[].host
+    var host = rt.unsafe_bitcast[_Rt]()[].host
     var n_args = schema_children(args_s)
     _set_out_slot(out_p, _box(host, _Udf(host, fx^, fields^, flags^, n_args)))
     return OK
 
 
 def _unload(u: Void) abi("C"):
-    _unbox[_Udf](u.bitcast[_Udf]()[].host, u)
+    _unbox[_Udf](u.unsafe_bitcast[_Udf]()[].host, u)
 
 
 def _open_context(rt: Void, slot: UInt32, out_p: Void, e: Void) abi("C") -> Int32:
-    _set_out_slot(out_p, _box(rt.bitcast[_Rt]()[].host, _Ctx(rt, slot)))
+    _set_out_slot(out_p, _box(rt.unsafe_bitcast[_Rt]()[].host, _Ctx(rt, slot)))
     return OK
 
 
 def _close_context(c: Void) abi("C"):
-    _unbox[_Ctx](c.bitcast[_Ctx]()[].rt.bitcast[_Rt]()[].host, c)
+    _unbox[_Ctx](c.unsafe_bitcast[_Ctx]()[].rt.unsafe_bitcast[_Rt]()[].host, c)
 
 
 def _open_instance(c: Void, u: Void, out_p: Void, e: Void) abi("C") -> Int32:
-    var udf = u.bitcast[_Udf]()
-    var host = c.bitcast[_Ctx]()[].rt.bitcast[_Rt]()[].host
+    var udf = u.unsafe_bitcast[_Udf]()
+    var host = c.unsafe_bitcast[_Ctx]()[].rt.unsafe_bitcast[_Rt]()[].host
     var scratch = _scratch(host, _DEVICE_ARRAY)
     _set_out_slot(
         out_p,
@@ -226,8 +226,8 @@ def _open_instance(c: Void, u: Void, out_p: Void, e: Void) abi("C") -> Int32:
 
 
 def _close_instance(i: Void) abi("C"):
-    var host = i.bitcast[_Inst]()[].host
-    _free_scratch(host, i.bitcast[_Inst]()[].scratch, _DEVICE_ARRAY)
+    var host = i.unsafe_bitcast[_Inst]()[].host
+    _free_scratch(host, i.unsafe_bitcast[_Inst]()[].scratch, _DEVICE_ARRAY)
     _unbox[_Inst](host, i)
 
 
@@ -235,7 +235,7 @@ def _close_instance(i: Void) abi("C"):
 
 
 def _call_batch(i: Void, call: Void, args: Void, out_p: Void, e: Void) abi("C") -> Int32:
-    var inst = i.bitcast[_Inst]()
+    var inst = i.unsafe_bitcast[_Inst]()
     var fx = inst[].fx.id
     var shape = inst[].fx.shape
     arr(out_p)[].release = null_void()
@@ -250,7 +250,7 @@ def _call_batch(i: Void, call: Void, args: Void, out_p: Void, e: Void) abi("C") 
     # What the host owes this library (design 4.5, ERR_HOST_CONTRACT): CPU
     # arrays, an argument struct at offset 0 without a bitmap, one child per
     # argument bound at load.
-    var dev = mine.bitcast[CArrowDeviceArray]()
+    var dev = mine.unsafe_bitcast[CArrowDeviceArray]()
     if rc == OK and (dev[].device_type != ARROW_DEVICE_CPU or dev[].device_id != -1 or not is_null(dev[].sync_event)):
         rc = fail(e, ERR_HOST_CONTRACT, "an argument array on another device than the CPU (design 4.4)")
     if rc == OK and (arr(mine)[].offset != 0 or not is_null(word_at(arr(mine)[].buffers, 0))):
@@ -282,7 +282,7 @@ def _call_batch(i: Void, call: Void, args: Void, out_p: Void, e: Void) abi("C") 
         else:
             var d = make_col(out_p, length(mine))
             for r in range(length(mine)):
-                d.bitcast[Int64]()[r] = inst[].runs
+                d.unsafe_bitcast[Int64]()[r] = inst[].runs
             set_cpu(out_p)
             release_array(mine)
             return OK
@@ -298,7 +298,7 @@ def _call_batch(i: Void, call: Void, args: Void, out_p: Void, e: Void) abi("C") 
         elif fx == F_OK_WITHOUT_OUTPUT:
             release_array(out_p)
         elif fx == F_DEVICE_NOT_CPU:
-            out_p.bitcast[CArrowDeviceArray]()[].device_type = 2  # ARROW_DEVICE_CUDA
+            out_p.unsafe_bitcast[CArrowDeviceArray]()[].device_type = 2  # ARROW_DEVICE_CUDA
         elif fx == F_NULL_COUNT_LIES:
             arr(out_p)[].null_count += 1
         # A batch function raising naming no row (legal: row -1).
@@ -313,12 +313,12 @@ def _call_batch(i: Void, call: Void, args: Void, out_p: Void, e: Void) abi("C") 
         elif fx == F_LEAF_EMPTY_DATA_NULL and length(out_p) == 0:
             # SAFETY: make_col's two-entry buffer list; the block stays
             # private_data, which the release frees.
-            arr(out_p)[].buffers.bitcast[Void]()[1] = null_void()
+            arr(out_p)[].buffers.unsafe_bitcast[Void]()[1] = null_void()
         # Each row r: the flags load saw, row 2 on the result schema's.
         elif fx == F_FLAGS_PROBE:
             for r in range(length(out_p)):
                 # SAFETY: make_col's values block of length rows.
-                word_at(arr(out_p)[].buffers, 1).bitcast[Int64]()[r] = inst[].flags[r if r < 2 else 2]
+                word_at(arr(out_p)[].buffers, 1).unsafe_bitcast[Int64]()[r] = inst[].flags[r if r < 2 else 2]
         # Code and message set, the row left as the host set it.
         elif fx == F_RAISE_ROW_UNSET:
             release_array(out_p)
@@ -331,7 +331,7 @@ def _call_batch(i: Void, call: Void, args: Void, out_p: Void, e: Void) abi("C") 
         # SAFETY: `slot` is a struct ArrowArray (10 words) of the moved-in
         # argument struct; `kid` a 128-byte scratch block.
         for w in range(10):
-            kid.bitcast[Int64]()[w] = slot.bitcast[Int64]()[w]
+            kid.unsafe_bitcast[Int64]()[w] = slot.unsafe_bitcast[Int64]()[w]
         arr(slot)[].release = null_void()
         release_array(kid)
         _free_scratch(inst[].host, kid, _DEVICE_ARRAY)
@@ -343,7 +343,7 @@ def _call_batch(i: Void, call: Void, args: Void, out_p: Void, e: Void) abi("C") 
 
 
 def _agg_open(i: Void, out_p: Void, e: Void) abi("C") -> Int32:
-    var inst = i.bitcast[_Inst]()
+    var inst = i.unsafe_bitcast[_Inst]()
     if inst[].fx.shape != SHAPE_AGG_MERGEABLE:
         return fail(e, ERR_UNSUPPORTED, "agg_open on a fixture of another shape")
     if inst[].fx.id == F_SUM_ONE_SET:
@@ -359,9 +359,9 @@ def _agg_open(i: Void, out_p: Void, e: Void) abi("C") -> Int32:
 def _fold(g: Void, call: Void, values: Void, gids: Void, n_groups: UInt32, e: Void, merge: Bool) -> Int32:
     """agg_update (`merge` False: the values are the argument struct's first
     child) and agg_merge (True: the values are the state column)."""
-    var gr = g.bitcast[_Groups]()
+    var gr = g.unsafe_bitcast[_Groups]()
     var v = gr[].scratch
-    var ids = (gr[].scratch.bitcast[UInt8]() + _DEVICE_ARRAY).bitcast[NoneType]()
+    var ids = (gr[].scratch.unsafe_bitcast[UInt8]() + _DEVICE_ARRAY).unsafe_bitcast[NoneType]()
     move_array(v, values)  # both moved in
     move_array(ids, gids)
     var rc = OK
@@ -392,8 +392,8 @@ def _fold(g: Void, call: Void, values: Void, gids: Void, n_groups: UInt32, e: Vo
 
 
 def _agg_update(g: Void, call: Void, args: Void, gids: Void, n: UInt32, e: Void) abi("C") -> Int32:
-    var host = g.bitcast[_Groups]()[].host
-    if g.bitcast[_Groups]()[].fx == F_SUM_ARGS_KEPT:  # the bug: args read in place, never moved
+    var host = g.unsafe_bitcast[_Groups]()[].host
+    if g.unsafe_bitcast[_Groups]()[].fx == F_SUM_ARGS_KEPT:  # the bug: args read in place, never moved
         var view = _scratch(host, _DEVICE_ARRAY)
         move_array(view, args)
         # Put the host's release back: the host still owns `args`.
@@ -414,14 +414,14 @@ def _emit(g: Void, n: UInt32, extra: Int, out_p: Void, e: Void) -> Int32:
     move down by `n`, as the reference runtime's do. The column has n +
     `extra` rows (a fixture's bug when not 0): the sums, then zeros."""
     arr(out_p)[].release = null_void()
-    var gr = g.bitcast[_Groups]()
+    var gr = g.unsafe_bitcast[_Groups]()
     var k = Int(n)
     if k > len(gr[].st):
         return fail(e, ERR_INTERNAL, "emit_first_n is above the group count")
     var rows = k + extra if k + extra > 0 else 0
     var d = make_col(out_p, rows)
     for i in range(rows):
-        d.bitcast[Int64]()[i] = gr[].st[i] if i < k else 0
+        d.unsafe_bitcast[Int64]()[i] = gr[].st[i] if i < k else 0
     var rest = List[Int64]()
     for i in range(k, len(gr[].st)):
         rest.append(gr[].st[i])
@@ -431,16 +431,16 @@ def _emit(g: Void, n: UInt32, extra: Int, out_p: Void, e: Void) -> Int32:
 
 
 def _agg_state(g: Void, n: UInt32, out_p: Void, e: Void) abi("C") -> Int32:
-    return _emit(g, n, 1 if g.bitcast[_Groups]()[].fx == F_SUM_STATE_LONG else 0, out_p, e)
+    return _emit(g, n, 1 if g.unsafe_bitcast[_Groups]()[].fx == F_SUM_STATE_LONG else 0, out_p, e)
 
 
 def _agg_finish(g: Void, n: UInt32, out_p: Void, e: Void) abi("C") -> Int32:
-    return _emit(g, n, -1 if g.bitcast[_Groups]()[].fx == F_SUM_FINISH_SHORT else 0, out_p, e)
+    return _emit(g, n, -1 if g.unsafe_bitcast[_Groups]()[].fx == F_SUM_FINISH_SHORT else 0, out_p, e)
 
 
 def _agg_close(g: Void) abi("C"):
-    var host = g.bitcast[_Groups]()[].host
-    _free_scratch(host, g.bitcast[_Groups]()[].scratch, 2 * _DEVICE_ARRAY)
+    var host = g.unsafe_bitcast[_Groups]()[].host
+    _free_scratch(host, g.unsafe_bitcast[_Groups]()[].scratch, 2 * _DEVICE_ARRAY)
     _unbox[_Groups](host, g)
 
 
@@ -453,7 +453,7 @@ comptime _ABI = "abi1"
 
 
 def _shutdown(rt: Void) abi("C"):
-    var r = rt.bitcast[_Rt]()
+    var r = rt.unsafe_bitcast[_Rt]()
     var host = r[].host
     _free_scratch(host, r[].table, size_of[CUdfRuntime]())
     _free_scratch(host, r[].id, _ID.byte_length() + 1)
@@ -465,14 +465,14 @@ def native_init(host: Void, rt_slot: Void, e: Void) -> Void:
     """komira_udf_native_init_v1: this library's table, with its runtime
     handle written to `rt_slot`; NULL with `e` filled for a host of another
     ABI major."""
-    var h = host.bitcast[CUdfHost]()
+    var h = host.unsafe_bitcast[CUdfHost]()
     if is_null(host) or h[].struct_size < size_of[CUdfHost]() or h[].abi_major != ABI_MAJOR:
         _ = fail(e, ERR_ABI, "this library speaks ABI major 1")
         return null_void()
     var block = _scratch(host, size_of[CUdfRuntime]())
     # SAFETY: a zeroed block of the table's size; every entry is written below
     # except memory_report, which stays NULL (no MEMORY_REPORT feature).
-    var t = block.bitcast[CUdfRuntime]()
+    var t = block.unsafe_bitcast[CUdfRuntime]()
     t[].struct_size = size_of[CUdfRuntime]()
     t[].abi_major = ABI_MAJOR
     t[].abi_minor = ABI_MINOR

@@ -49,7 +49,8 @@
 # =============================================================================
 
 from atomic_alias import AtomicI64
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from std.testing import assert_equal, assert_false, assert_true
 
 from async_rt.cancellation.token import CancellationToken
@@ -99,7 +100,7 @@ struct _MarkState(KeepAlive, Movable, Deinitable):
         for _ in range(n):
             self.marks.append(Int64(0))
             self.widof.append(Int64(-1))
-        var raw = alloc[AtomicI64](1)
+        var raw = unsafe_alloc[AtomicI64](1)
         # SAFETY: fresh allocation we own; ownership moves to OwnedPointer.
         raw[] = AtomicI64(Int64(0))
         self.total = OwnedPointer[AtomicI64](
@@ -120,7 +121,7 @@ struct _MarkSegment(Segment, Deinitable):
         # is `_MarkState` at the dispatch site. Index `task_id` is written by
         # exactly the shard that claimed it, so the two List writes are
         # disjoint; `total` is atomic.
-        var sp = UnsafePointer(to=state).bitcast[_MarkState]()
+        var sp = Pointer(to=state).unsafe_bitcast[_MarkState]()
         var i = Int(task_id)
         sp[].marks[i] = sp[].marks[i] + Int64(1)
         sp[].widof[i] = Int64(worker_id)
@@ -138,7 +139,7 @@ struct _BlockState(KeepAlive, Movable, Deinitable):
     var need: Int64
 
     def __init__(out self, need: Int64):
-        var d = alloc[AtomicI64](1)
+        var d = unsafe_alloc[AtomicI64](1)
         # SAFETY: fresh allocation we own.
         d[] = AtomicI64(Int64(0))
         self.done = OwnedPointer[AtomicI64](
@@ -157,7 +158,7 @@ struct _BlockSegment(Segment, Deinitable):
         mut self, mut state: S, worker_id: Int32, task_id: Int64
     ) raises:
         # SAFETY: as above — concrete State is `_BlockState`.
-        var sp = UnsafePointer(to=state).bitcast[_BlockState]()
+        var sp = Pointer(to=state).unsafe_bitcast[_BlockState]()
         _ = worker_id
         if task_id != Int64(0):
             _ = sp[].done[].fetch_add(Int64(1))

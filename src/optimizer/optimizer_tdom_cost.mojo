@@ -56,7 +56,7 @@
 #   that still fits Int64. To admit larger products, saturate at
 #   `REORDER_CARDINALITY_MAX` here the way `optimizer_reorder` does.
 #
-# Encapsulation rule: package-internal module; no UnsafePointer
+# Encapsulation rule: package-internal module; no Pointer
 # crosses any boundary. The trait-bound `P: ColumnStatsProvider` keeps the
 # leftover-composite path closed under the same dispatch surface that
 # `build_tdom_graph` uses, so test injection works through one interface.

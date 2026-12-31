@@ -32,7 +32,7 @@
 # -----------------------------------------------------------------------------
 # Encapsulation / stale-reuse discipline (the repository pointer rules)
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in any signature. The store flows as a typed value /
+#   * ZERO Pointer in any signature. The store flows as a typed value /
 #     `ref [origin] T`; the WAL is owned by value (`CasManifestStore[Store]`).
 #   * `Txn` has NO store-pointer field — the store is passed `mut`/`ref` per
 #     method (avoids a borrowed pointer field nulled between uses, which the
@@ -153,14 +153,14 @@ def is_unique_violation(msg: String) -> Bool:
     unique_violation. Unlike `is_occ_conflict` / `is_commit_retryable`, a 23505
     is NEVER retried — observing the competing value is the terminal condition
     that structurally prevents a perpetual 40001 loop."""
-    return msg.find(UNIQUE_VIOLATION_TOKEN) >= 0
+    return msg.find(UNIQUE_VIOLATION_TOKEN).or_else(-1) >= 0
 
 
 @always_inline
 def is_occ_conflict(msg: String) -> Bool:
     """True iff `msg` is the first-committer-wins OCC abort (SQLSTATE 40001).
     The discriminable signal the SQL face maps to serialization_failure."""
-    return msg.find(OCC_CONFLICT_TOKEN) >= 0
+    return msg.find(OCC_CONFLICT_TOKEN).or_else(-1) >= 0
 
 
 @always_inline
@@ -170,8 +170,8 @@ def is_commit_retryable(msg: String) -> Bool:
     own retry-budget-exhausted error). The caller re-drives the txn; NOT a
     correctness failure (the create-CAS slot is still the sole arbiter)."""
     return (
-        msg.find(COMMIT_RETRYABLE_TOKEN) >= 0
-        or (msg.find("(retryable)") >= 0 and msg.find("exhausted") >= 0)
+        msg.find(COMMIT_RETRYABLE_TOKEN).or_else(-1) >= 0
+        or (msg.find("(retryable)").or_else(-1) >= 0 and msg.find("exhausted").or_else(-1) >= 0)
     )
 
 
@@ -185,11 +185,11 @@ def _is_transient_chunk_read(msg: String) -> Bool:
     land — sub-ms window), NOT corruption: the create-CAS slot is the sole
     arbiter and a torn body is never a committed conflict."""
     return (
-        msg.find("truncated") >= 0
-        or msg.find("not_found") >= 0
-        or msg.find("404") >= 0
-        or msg.find("chunk body length") >= 0
-        or msg.find("bad commit-chunk magic") >= 0
+        msg.find("truncated").or_else(-1) >= 0
+        or msg.find("not_found").or_else(-1) >= 0
+        or msg.find("404").or_else(-1) >= 0
+        or msg.find("chunk body length").or_else(-1) >= 0
+        or msg.find("bad commit-chunk magic").or_else(-1) >= 0
     )
 
 
@@ -221,9 +221,9 @@ def _is_lost_slot_412(msg: String) -> Bool:
     classify_append_error`) does the same create-CAS and calls this function,
     so both paths agree on what a lost slot is."""
     return (
-        msg.find("status=412") >= 0
-        or msg.find("precondition") >= 0
-        or msg.find("If-None-Match") >= 0
+        msg.find("status=412").or_else(-1) >= 0
+        or msg.find("precondition").or_else(-1) >= 0
+        or msg.find("If-None-Match").or_else(-1) >= 0
     )
 
 
@@ -608,7 +608,7 @@ struct TableStore[Store: ConditionalWriteStore](Movable, Deinitable):
     #
     # REUSE-SAFETY: the unified `Slab[T]` (`containers/slab.mojo`)
     # is REUSE-SAFE by construction — it stores T BY VALUE in CONCRETE-ORIGIN byte
-    # storage (`self._bytes.unsafe_ptr().bitcast[T]()`, origin tied to `self`,
+    # storage (`self._bytes.unsafe_ptr().unsafe_bitcast[T]()`, origin tied to `self`,
     # NO wildcard) with a hand-written `__del__` that destroys each live slot. It
     # is NOT the engine's separate wildcard byte-arena; element T here is the POD
     # 8-byte `OwnedPointer[KeyIndex]` handle (the KeyIndex's heap-owning
@@ -655,7 +655,7 @@ struct TableStore[Store: ConditionalWriteStore](Movable, Deinitable):
     # caught by the 412 -> re-LIST -> re-OCC against the now-visible competitor.
     #
     # stale-reuse: PLAIN VALUE FIELDS (Bool + Int64) — NO byte-slab element, NO heap-
-    # owning inner field, NO wildcard origin, NO UnsafePointer. reuse-safe (no heap fields), by the
+    # owning inner field, NO wildcard origin, NO Pointer. reuse-safe (no heap fields), by the
     # same reasoning the `_LocalHeadCache` header gives (cas_manifest.mojo:546).
     #
     #   * `_lease_fastpath_enabled` — the DEFAULT-ON flag (was
@@ -2064,7 +2064,7 @@ def _sort_kv(mut xs: List[KeyValue]):
 # is on the caller's `AsyncCommitOp` (a concrete owned value, reuse-safe on a
 # caller's `Slab` by the concrete-origin Slab access) — plain owned/POD fields,
 # NO byte-slab + wildcard cast. The transient `AsyncManifestAppendOp[Store]` each
-# poll reconstructs holds only POD + borrows the WAL per call. ZERO UnsafePointer
+# poll reconstructs holds only POD + borrows the WAL per call. ZERO Pointer
 # / wildcard origin / unsafe_from_address; the reactor is a per-call `mut` borrow.
 
 

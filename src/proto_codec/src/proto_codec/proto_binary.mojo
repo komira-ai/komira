@@ -31,7 +31,7 @@
 # struct field, which needs an explicit lifetime design).
 #
 # Encapsulation: `PbEncoder` / `PbDecoder` expose only owned values, typed
-# scalars, and the `FieldKey` handle. No UnsafePointer crosses the module
+# scalars, and the `FieldKey` handle. No Pointer crosses the module
 # boundary; the decoder walks a `Span` view with pure index arithmetic.
 # =============================================================================
 

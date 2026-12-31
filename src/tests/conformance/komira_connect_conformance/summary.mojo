@@ -113,12 +113,12 @@ def parse_report(stdout: String) raises -> RunReport:
         var t = String(line.strip())
         if t.startswith("Total cases: "):
             total = _leading_int(String(t[byte = String("Total cases: ").byte_length() :]))
-        elif t.endswith(" failed") and t.find(" passed, ") > 0:
+        elif t.endswith(" failed") and t.find(" passed, ").or_else(-1) > 0:
             passed = _leading_int(t)
-            failed = _leading_int(String(t[byte = t.find(" passed, ") + String(" passed, ").byte_length() :]))
-        elif t.startswith("Another ") and t.find(" could not be run") > 0:
+            failed = _leading_int(String(t[byte = t.find(" passed, ").or_else(-1) + String(" passed, ").byte_length() :]))
+        elif t.startswith("Another ") and t.find(" could not be run").or_else(-1) > 0:
             could_not_run = _leading_int(String(t[byte = String("Another ").byte_length() :]))
-        elif t.startswith("(Another ") and t.find(" failed as expected") > 0:
+        elif t.startswith("(Another ") and t.find(" failed as expected").or_else(-1) > 0:
             known_failing = _leading_int(String(t[byte = String("(Another ").byte_length() :]))
     if total < 0 or passed < 0 or failed < 0:
         raise Error("the runner printed no 'Total cases' / 'passed, failed' summary")

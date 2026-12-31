@@ -19,7 +19,7 @@
 # Encapsulation:
 #   * H2PooledConn holds OwnedPointer[ClientConn[S]] + H2ClientConnectionState
 #     by value (heap-Movable + safe in Optional/Slab).
-#   * No UnsafePointer in any sig. No wildcard. No additive parallel API
+#   * No Pointer in any sig. No wildcard. No additive parallel API
 #     (this is a sibling pool, not a parallel "h1+h2 fast-path" on the
 #     existing PerCorePool — they serve different protocols).
 # =============================================================================
@@ -512,7 +512,7 @@ struct H2ClientPool[S: IoStream](Movable, Deinitable):
     # client problem where two simultaneous refs through `pool_owned[]`
     # would collide at the HttpClient.send call site.
     #
-    # Encapsulation: no UnsafePointer in sig; no wildcard origins; the
+    # Encapsulation: no Pointer in sig; no wildcard origins; the
     # method takes a `var await_stream_ids` for forward-compat with future
     # multi-stream concurrent driving (today callers pass a single-id
     # list).
@@ -604,7 +604,7 @@ struct H2ClientPool[S: IoStream](Movable, Deinitable):
 #   * ArcPointer is justified per the pointer rules — genuine
 #     multi-owner state (pool's clone + waiter's clone). Matches
 #     `_PendingCheckoutShared` precedent.
-#   * No new UnsafePointer, no wildcard origins, no unsafe_from_address.
+#   * No new Pointer, no wildcard origins, no unsafe_from_address.
 
 
 struct _H2PendingCheckoutShared(

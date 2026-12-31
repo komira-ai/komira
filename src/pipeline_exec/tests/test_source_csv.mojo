@@ -119,7 +119,7 @@ def _write_text(name: String, text: String) raises -> String:
     var path = test_tmpdir() + "/" + name
     var fh = open(path, "w")
     fh.write(text)
-    fh.close()
+    fh^.close()
     return path^
 
 
@@ -127,7 +127,7 @@ def _write_bytes(name: String, bytes: List[UInt8]) raises -> String:
     var path = test_tmpdir() + "/" + name
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     return path^
 
 

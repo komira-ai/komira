@@ -358,7 +358,7 @@ def drop_lines(mut f: FileCov, lines: Dict[Int, Bool]) -> Dropped:
     f.hits = kept_lines^
     var kept = Dict[String, Int]()
     for e in f.branches.items():
-        var comma = e.key.find(",")
+        var comma = e.key.find(",").or_else(-1)
         var line = parse_count(substr(e.key, 0, comma)) if comma > 0 else -1
         if line in lines:
             d.arms += 1

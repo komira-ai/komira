@@ -57,7 +57,7 @@
 # # Encapsulation rule
 #
 # - Public API takes / returns `String`, `Int64`, `ChunkId`,
-#   `SharedAlignedBuffer[HeapRegion]`. NO `UnsafePointer` at the boundary.
+#   `SharedAlignedBuffer[HeapRegion]`. NO `Pointer` at the boundary.
 # - NO wildcard origins on any struct field. The `_live_chunks` Dict holds
 #   POD `UInt64 -> Int64`; `_fs` is the FS value (Movable); `_root_prefix`
 #   is a String. None is a gap6 hazard (no heap-owning inner field inside a

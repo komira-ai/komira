@@ -24,7 +24,7 @@
 # for adjacent worker_ids.
 #
 # Encapsulation:
-# - No UnsafePointer in any public signature.
+# - No Pointer in any public signature.
 # - The 8-byte `state` field is the entire heap footprint (POD).
 # - Movable + Deinitable + ImplicitlyCopyable — fits in
 #   any `Slab[T]` storage.

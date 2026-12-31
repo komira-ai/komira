@@ -190,7 +190,7 @@ def test_gate_entry_is_the_report_entry() raises:
     var cdir = _tmp(String("gate_census"))
     assert_equal(run(_gate(cdir, String("census"))), EXIT_OK)
     var census = read_text(cdir + "/summary.md")
-    assert_true(census.find("- **BelowTarget** (not held) `src/alpha`: line 25.00%") >= 0, census)
+    assert_true(census.find("- **BelowTarget** (not held) `src/alpha`: line 25.00%").or_else(-1) >= 0, census)
     assert_equal(parse_json_value(read_text(cdir + "/result.json")).get(String("conclusion")).as_string(), "neutral")
 
 
@@ -239,7 +239,7 @@ def test_annotation_cap_and_full_list() raises:
     for i in range(3):
         assert_equal(sent.element_at(i).get(String("path")).as_string(), "src/alpha/a.mojo")
     var summary = read_text(dir + "/summary.md")
-    assert_true(summary.find(CAP_NOTE_WRITTEN) >= 0, summary)
+    assert_true(summary.find(CAP_NOTE_WRITTEN).or_else(-1) >= 0, summary)
     assert_equal(post.get(String("output")).get(String("summary")).as_string(), summary)
     var full = parse_json_value(read_text(dir + "/anns.json"))
     assert_equal(full.array_len(), 8)
@@ -250,13 +250,13 @@ def test_annotation_cap_and_full_list() raises:
     var nd = _tmp(String("cap3_nofile"))
     assert_equal(run(_with(_report(nd), String("--max-annotations"), String("3"))), EXIT_OK)
     assert_equal(_sent(nd), 3)
-    assert_true(read_text(nd + "/summary.md").find(CAP_NOTE_NOT_WRITTEN) >= 0)
+    assert_true(read_text(nd + "/summary.md").find(CAP_NOTE_NOT_WRITTEN).or_else(-1) >= 0)
     # A cap equal to the count: nothing omitted, no line, the file still full.
     var eq = _tmp(String("cap8"))
     var b = _with(_with(_report(eq), String("--max-annotations"), String("8")), String("--annotations-out"), eq + "/anns.json")
     assert_equal(run(b), EXIT_OK)
     assert_equal(_sent(eq), 8)
-    assert_true(read_text(eq + "/summary.md").find("**Annotations**") < 0)
+    assert_true(read_text(eq + "/summary.md").find("**Annotations**").or_else(-1) < 0)
     assert_equal(read_text(eq + "/summary.md"), read_text(String(E2E) + "summary.md"))
     assert_equal(parse_json_value(read_text(eq + "/anns.json")).array_len(), 8)
     # The default is 1000.
@@ -377,7 +377,7 @@ def test_gate_with_no_report() raises:
     for i in range(findings.array_len()):
         kinds += findings.element_at(i).get(String("kind")).as_string() + String(" ")
     assert_equal(kinds, "BelowTarget NotMeasured UnmeasuredFile UnmeasuredFile ")
-    assert_true(read_text(dir + "/summary.md").find("- **NotMeasured** `src/alpha`: ") >= 0)
+    assert_true(read_text(dir + "/summary.md").find("- **NotMeasured** `src/alpha`: ").or_else(-1) >= 0)
     var cdir = _tmp(String("gate_none_census"))
     var c = _without(_without(_without(_gate(cdir, String("census")), String("--cobertura")), String("--cobertura")), String("--mutants"))
     assert_equal(run(c), EXIT_OK)
@@ -496,7 +496,7 @@ def test_gate_hold_fails_in_every_mode() raises:
         var result = parse_json_value(read_text(r + "/result.json"))
         assert_equal(result.get(String("conclusion")).as_string(), "failure", mode)
         var summary = read_text(r + "/summary.md")
-        assert_true(summary.find("- **Regression** `src/alpha`: line 25.00% is below the target 100.00%, which coverage_held holds it at") >= 0, summary)
+        assert_true(summary.find("- **Regression** `src/alpha`: line 25.00% is below the target 100.00%, which coverage_held holds it at").or_else(-1) >= 0, summary)
         var g = dir + "/" + mode + "_green"
         makedirs(g, exist_ok=True)
         assert_equal(run(_with(_gate(g, mode), String("--held"), nothing)), EXIT_OK, mode)
@@ -543,7 +543,7 @@ def test_info_package() raises:
     # level) for `info_findings`, and its annotations are notices.
     var base = _tmp(String("info_none"))
     assert_equal(run(_with(_with(_report(base), String("--mode"), String("enforce")), String("--annotations-out"), base + "/anns.json")), EXIT_OK)
-    assert_true(_levels(base, String("src/alpha/")).find("failure") >= 0)
+    assert_true(_levels(base, String("src/alpha/")).find("failure").or_else(-1) >= 0)
     var dir = _tmp(String("info_alpha"))
     var a = _with(_with(_report(dir), String("--mode"), String("enforce")), String("--annotations-out"), dir + "/anns.json")
     assert_equal(run(_with(a^, String("--info-package"), String("src/alpha/"))), EXIT_OK)
@@ -553,13 +553,13 @@ def test_info_package() raises:
     assert_equal(r.get(String("info_packages")).serialize(), String('["src/alpha"]'))
     var f = _package_kinds(r, String("findings"))
     var i = _package_kinds(r, String("info_findings"))
-    assert_true(f.find("src/alpha:") < 0 and f.find("src/beta:BranchNotMeasured") >= 0, f)
-    assert_true(i.find("src/alpha:BelowTarget") >= 0 and i.find("src/beta:") < 0, i)
+    assert_true(f.find("src/alpha:").or_else(-1) < 0 and f.find("src/beta:BranchNotMeasured").or_else(-1) >= 0, f)
+    assert_true(i.find("src/alpha:BelowTarget").or_else(-1) >= 0 and i.find("src/beta:").or_else(-1) < 0, i)
     assert_equal(_levels(dir, String("src/alpha/")), "notice ")
     var summary = read_text(dir + "/summary.md")
-    assert_true(summary.find("### Info: test-only packages, metrics to hold, declaration-only files (") >= 0, summary)
-    assert_true(summary.find(" | info: BelowTarget") >= 0, summary)
-    assert_true(summary.find("except a test-only package (`src/alpha` and under)") >= 0, summary)
+    assert_true(summary.find("### Info: test-only packages, metrics to hold, declaration-only files (").or_else(-1) >= 0, summary)
+    assert_true(summary.find(" | info: BelowTarget").or_else(-1) >= 0, summary)
+    assert_true(summary.find("except a test-only package (`src/alpha` and under)").or_else(-1) >= 0, summary)
     # Every package under `src`: nothing fails, no annotation is a failure,
     # and the last body concludes success.
     var all = _tmp(String("info_all"))
@@ -571,7 +571,7 @@ def test_info_package() raises:
     assert_equal(ra.get(String("findings")).array_len(), 0)
     assert_equal(_levels(all, String("src/")), "notice ")
     assert_equal(parse_json_value(read_text(all + "/checkrun/001.json")).get(String("conclusion")).as_string(), "success")
-    assert_true(read_text(all + "/checkrun/000.json").find('"annotation_level":"failure"') < 0)
+    assert_true(read_text(all + "/checkrun/000.json").find('"annotation_level":"failure"').or_else(-1) < 0)
     # The gate: src/alpha below the target is exit 3 in enforce mode, and 0
     # as a test-only package; a prefix that is not a whole segment
     # (`src/alph`) covers nothing.
@@ -579,7 +579,7 @@ def test_info_package() raises:
     assert_equal(run(_with(_gate(g, String("enforce")), String("--info-package"), String("src/alpha"))), EXIT_OK)
     var rg = parse_json_value(read_text(g + "/result.json"))
     assert_equal(rg.get(String("conclusion")).as_string(), "success")
-    assert_true(_package_kinds(rg, String("info_findings")).find("src/alpha:BelowTarget") >= 0)
+    assert_true(_package_kinds(rg, String("info_findings")).find("src/alpha:BelowTarget").or_else(-1) >= 0)
     assert_equal(run(_with(_gate(_tmp(String("info_gate_seg")), String("enforce")), String("--info-package"), String("src/alph"))), EXIT_GATE)
     assert_equal(run(_with(_gate(_tmp(String("info_gate_abs")), String("enforce")), String("--info-package"), String("/src/alpha"))), EXIT_USAGE)
     assert_equal(run(_with(_gate(_tmp(String("info_gate_slash")), String("enforce")), String("--info-package"), String("///"))), EXIT_USAGE)

@@ -39,7 +39,7 @@
 # -----------------------------------------------------------------------------
 # Encapsulation discipline
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in any signature — `store` is passed by `ref` (the
+#   * ZERO Pointer in any signature — `store` is passed by `ref` (the
 #     concrete conformer's value), the claim body flows as an owned `List[UInt8]`,
 #     and the result is a plain `Bool`.
 #   * ZERO wildcard origins. ZERO `unsafe_from_address=Int`. ZERO `take_pointee`.

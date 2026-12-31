@@ -10,7 +10,7 @@
 #   * RecvFlowController — receive-side; emits WINDOW_UPDATE at ring-drain
 #     time.
 #
-# No UnsafePointer in any public sig. No wildcard origin.
+# No Pointer in any public sig. No wildcard origin.
 # =============================================================================
 
 from http_core.codec.h2.frame import (

@@ -178,7 +178,7 @@ def _handshake(mut conn: TlsConnection, fd: Int32) raises -> Bool:
 def _read_request_head(mut conn: TlsConnection, fd: Int32) raises:
     var got = String()
     for _ in range(_WAIT_CAP):
-        if got.find("\r\n\r\n") >= 0:
+        if got.find("\r\n\r\n").or_else(-1) >= 0:
             return
         var buf = List[UInt8](capacity=4096)
         var r = conn.recv(buf, 4096)
@@ -360,7 +360,7 @@ def test_a_server_certificate_from_another_ca_is_refused() raises:
         _ = _get(given, url)
     except e:
         refused = String(e)
-    assert_true(refused.find("handshake failed") >= 0, refused)
+    assert_true(refused.find("handshake failed").or_else(-1) >= 0, refused)
 
     # The bundled roots do not hold a test CA either.
     var bundled = HttpClient[
@@ -375,7 +375,7 @@ def test_a_server_certificate_from_another_ca_is_refused() raises:
         _ = _get(bundled, url)
     except e:
         refused_bundled = String(e)
-    assert_true(refused_bundled.find("handshake failed") >= 0, refused_bundled)
+    assert_true(refused_bundled.find("handshake failed").or_else(-1) >= 0, refused_bundled)
 
     # Trusting the CA that did sign it lets the same server through.
     var other = HttpClient[ClientTlsConnector[KernelTcpConnector]].with_defaults(
@@ -423,7 +423,7 @@ def test_a_judged_address_is_dialled_under_the_urls_name() raises:
         _ = _get(client, "https://judged.invalid:" + String(port) + "/")
     except e:
         refused = String(e)
-    assert_true(refused.find("handshake failed") >= 0, refused)
+    assert_true(refused.find("handshake failed").or_else(-1) >= 0, refused)
 
     var served = _finish(server^)
     lane.shutdown()

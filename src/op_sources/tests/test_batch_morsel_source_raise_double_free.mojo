@@ -230,7 +230,7 @@ def test_raise_in_drain_loop_does_not_double_free_the_input() raises:
         ),
     )
     assert_true(
-        msg.find("ArrowFixedWidthFallthrough") >= 0,
+        msg.find("ArrowFixedWidthFallthrough").or_else(-1) >= 0,
         String(
             "PREMISE: the refusal must be `morsel._slice_column`'s"
             " fixed-width fallthrough — that is the raise whose unwind is"
@@ -239,7 +239,7 @@ def test_raise_in_drain_loop_does_not_double_free_the_input() raises:
         + msg,
     )
     assert_true(
-        msg.find("_slice_column") >= 0,
+        msg.find("_slice_column").or_else(-1) >= 0,
         String("PREMISE: the refusal must name the site. Got: ") + msg,
     )
 

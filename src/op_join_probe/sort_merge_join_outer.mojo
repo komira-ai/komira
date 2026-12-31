@@ -121,9 +121,9 @@ def _sort_merge_join_outer_impl(
     # SAFETY: read-only views of the two key buffers, borrowed for this call;
     # the `_view` locals pin them across the merge loop.
     var left_view = left_keys.view_ro()
-    var left_ptr = left_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var left_ptr = left_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
     var right_view = right_keys.view_ro()
-    var right_ptr = right_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var right_ptr = right_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
 
     var l_has_nulls = left_null.__bool__()
     var r_has_nulls = right_null.__bool__()

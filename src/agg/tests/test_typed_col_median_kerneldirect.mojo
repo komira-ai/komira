@@ -40,7 +40,7 @@
 # consistency with the sibling stddev/corr pins (abs(a-b)/max(abs(b),1e-300) <
 # 1e-12); an exact compare would also pass for these cases.
 #
-# Encapsulation invariants: NO UnsafePointer / wildcard
+# Encapsulation invariants: NO Pointer / wildcard
 # origins / unsafe_from_address / take_pointee in THIS test. Kernel surface only.
 # =============================================================================
 

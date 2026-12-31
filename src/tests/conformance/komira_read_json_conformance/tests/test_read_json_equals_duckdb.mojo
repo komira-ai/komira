@@ -55,7 +55,7 @@ from runtime_paths import data_path
 def _read(name: String) raises -> String:
     var fh = open(data_path(name), "r")
     var text = fh.read()
-    fh.close()
+    fh^.close()
     return text^
 
 

@@ -30,7 +30,7 @@ def _at(ix: MojoIndex, text: String, line: Int, word: String, nth: Int = 0) -> L
     var from_ = 0
     var col = -1
     for _ in range(nth + 1):
-        col = s.find(word, from_)
+        col = s.find(word, from_).or_else(-1)
         from_ = col + 1
     return [Int32(line), Int32(col), Int32(col + word.byte_length())]
 

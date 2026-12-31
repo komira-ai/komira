@@ -40,7 +40,7 @@
 #   compile-time config flags.
 #
 # Pointer discipline:
-#   * ZERO UnsafePointer in any method signature.
+#   * ZERO Pointer in any method signature.
 #   * Bytes carrier is `List[UInt8]`; ByteRange is the existing POD.
 #   * `Self.Schema` / `Self.ColumnBatch` / `Self.Row` / `Self.RowIter`
 #     bind to typed Movable+Deinitable values; conformers
@@ -98,7 +98,7 @@ trait FileFormat(Movable, Deinitable):
       `@parameter if FMT.HAS_X` to compile the right arm.
 
     Pointer discipline:
-      * No UnsafePointer in any method signature.
+      * No Pointer in any method signature.
       * Bytes carrier is `List[UInt8]`.
     """
 

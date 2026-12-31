@@ -31,7 +31,7 @@
 # typed-state, trampoline-free shape (RFC §5.2 — NO byte-erased fn-ptr).
 #
 # Encapsulation invariants:
-#   - NO `UnsafePointer` in any public method signature.
+#   - NO `Pointer` in any public method signature.
 #   - NO wildcard origins.
 #   - `List[POD]` storage (RFC §7.1 — NOT MmapAlignedBuffer; gap6-safe).
 #   - StateTy is parametric over AggOp.StateTy (POD); each conformer picks its

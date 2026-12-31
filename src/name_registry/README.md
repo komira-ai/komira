@@ -29,14 +29,16 @@ go stale.
 
 ## Ids
 
-```mojo
+```mojo module
 from name_registry import name_id, name_id_of
 from std.testing import assert_equal, assert_true
 
-assert_equal(name_id["a"](), UInt32(0xE40C292C))  # the FNV-1a 32-bit test vector
-assert_equal(name_id["foobar"](), UInt32(0xBF9CF968))
-assert_equal(name_id["scan.rows"](), name_id_of(String("scan.rows")))
-assert_true(name_id["scan.rows"]() != name_id["scan.bytes"]())
+
+def main() raises:
+    assert_equal(name_id["a"](), UInt32(0xE40C292C))  # the FNV-1a 32-bit test vector
+    assert_equal(name_id["foobar"](), UInt32(0xBF9CF968))
+    assert_equal(name_id["scan.rows"](), name_id_of(String("scan.rows")))
+    assert_true(name_id["scan.rows"]() != name_id["scan.bytes"]())
 ```
 
 ## Registering and looking up
@@ -46,21 +48,23 @@ assert_true(name_id["scan.rows"]() != name_id["scan.bytes"]())
 returns the name for an id, or `None` for an id nobody registered;
 `contains` answers the same question without allocating a `String`.
 
-```mojo
+```mojo module
 from name_registry import NameRegistry, name_id, name_id_of
 from std.testing import assert_equal, assert_false, assert_true
 
-var reg = NameRegistry()
-assert_true(reg.try_register["scan.rows"]())
-assert_false(reg.try_register["scan.rows"]())  # already there: a no-op
-assert_true(reg.try_register["scan.bytes"]())
-assert_equal(reg.count(), 2)
 
-assert_equal(reg.lookup(name_id["scan.rows"]()).value(), "scan.rows")
-assert_true(reg.contains(name_id_of(String("scan.bytes"))))
-assert_false(reg.contains(name_id["never.registered"]()))
-assert_false(Bool(reg.lookup(name_id["never.registered"]())))
-assert_false(Bool(reg.lookup(UInt32(0))))  # 0 is the empty-slot marker
+def main() raises:
+    var reg = NameRegistry()
+    assert_true(reg.try_register["scan.rows"]())
+    assert_false(reg.try_register["scan.rows"]())  # already there: a no-op
+    assert_true(reg.try_register["scan.bytes"]())
+    assert_equal(reg.count(), 2)
+
+    assert_equal(reg.lookup(name_id["scan.rows"]()).value(), "scan.rows")
+    assert_true(reg.contains(name_id_of(String("scan.bytes"))))
+    assert_false(reg.contains(name_id["never.registered"]()))
+    assert_false(Bool(reg.lookup(name_id["never.registered"]())))
+    assert_false(Bool(reg.lookup(UInt32(0))))  # 0 is the empty-slot marker
 ```
 
 ## Build files
@@ -84,7 +88,7 @@ After any change to a source, a test, or a manifest of this package or of the si
 with both packages staged, commit what it writes, and build `komira//src/name_registry:lib` on the farm.
 
 `:conda` is buildrules' `mojo_conda` over `:lib`: the `.conda` of the mopm package
-(`mojo-komira-ai.name_registry-0.1.0-mojo1.1.0_0.conda`), packed with the sibling's manifest beside its own
+(`mojo-komira-ai.name_registry-0.1.0-mojo1.3.0_0.conda`), packed with the sibling's manifest beside its own
 (`members`). Publishing it (`mopm publish`) uploads, so it is a step of a CI job, not a build action.
 
 `:name_registry` is `:lib` as komira's Mojo rules take it (`mojo_adopted_library`): its `deps` are the adopted

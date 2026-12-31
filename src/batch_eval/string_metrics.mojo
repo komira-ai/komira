@@ -97,7 +97,7 @@ def _utf8_char_count(b: Span[UInt8, _]) -> Int:
         var cont = SIMD[DType.uint8, W](0x80)
         var mask_c0 = SIMD[DType.uint8, W](0xC0)
         while i < simd_end:
-            var v = p.load[width=W](i)
+            var v = p.unsafe_load[width=W](i)
             count += Int((v & mask_c0).ne(cont).cast[DType.uint8]().reduce_add())
             i += W
     while i < n:

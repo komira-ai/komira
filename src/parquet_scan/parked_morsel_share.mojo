@@ -33,7 +33,7 @@
 # that is tasks already running on a thread, and a producer waits on nothing.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from async_rt.runtime.wake_primitives import cpu_pause, pause_intrinsic
 from atomic_alias import AtomicI64
@@ -121,7 +121,7 @@ struct ParkedMorselShare(Movable):
         # SAFETY: slot 0 was zero-filled by `create_prefilled`, and no worker
         # exists yet; the pointer is to the whole slot and stays in this
         # function.
-        var cptr = UnsafePointer(to=self._ctl.get_mut_interior(0))
+        var cptr = Pointer(to=self._ctl.get_mut_interior(0))
         cptr[].lock = AtomicI64(0)
         cptr[].inflight = AtomicI64(0)
         cptr[].parked = AtomicI64(0)

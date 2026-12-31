@@ -33,7 +33,7 @@ def _check_header(name: String, value: String) raises:
         raise Error("an AWS request header has an empty name")
     if has_crlf(name) or has_crlf(value):
         raise Error("the AWS request header " + name + " holds CR or LF")
-    if name.find(":") >= 0 or name.find(" ") >= 0:
+    if name.find(":").or_else(-1) >= 0 or name.find(" ").or_else(-1) >= 0:
         raise Error("the AWS request header name " + name + " is malformed")
 
 

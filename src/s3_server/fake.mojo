@@ -142,10 +142,10 @@ def _answer_end(got: List[UInt8], bodyless: Bool) raises -> Int:
         return -1
     # The head with its last line's CRLF, so every header line ends in one.
     var head = String(unsafe_from_utf8=Span(got)[0 : end + 2]).lower()
-    var at = head.find("\r\ncontent-length:")
+    var at = head.find("\r\ncontent-length:").or_else(-1)
     if at < 0:
         raise Error("FakeS3.exchange: an answer without Content-Length")
-    var line_end = head.find("\r\n", at + 2)
+    var line_end = head.find("\r\n", at + 2).or_else(-1)
     var length = Int(String(String(head[byte = at + 17 : line_end]).strip()))
     if bodyless:
         length = 0

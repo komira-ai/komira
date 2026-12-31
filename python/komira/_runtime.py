@@ -33,8 +33,23 @@ from collections.abc import Callable, Sequence
 from ._errors import LibraryLoadError
 
 # The Mojo runtime libraries, as libkomira's NEEDED entries and their own name
-# them: libkomira needs the first, which needs the other two.
-RUNTIME_LIBRARIES = ("libKGENCompilerRTShared.so", "libAsyncRTRuntimeGlobals.so", "libMSupportGlobals.so")
+# them: libkomira needs the first, which needs the next two, and all three need
+# the last.
+RUNTIME_LIBRARIES = (
+    "libKGENCompilerRTShared.so",
+    "libAsyncRTRuntimeGlobals.so",
+    "libMSupportGlobals.so",
+    "libLLVMSupport.so",
+)
+
+# The same libraries as the macOS package names them: `.dylib`, but for the
+# AsyncRT one, which Modular's package names `.so` on macOS too.
+RUNTIME_LIBRARIES_MACOS = (
+    "libKGENCompilerRTShared.dylib",
+    "libAsyncRTRuntimeGlobals.so",
+    "libMSupportGlobals.dylib",
+    "libLLVMSupport.dylib",
+)
 
 # dlinfo(3) request for the directory a loaded library came from.
 _RTLD_DI_ORIGIN = 6

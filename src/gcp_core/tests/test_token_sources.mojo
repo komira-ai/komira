@@ -3,10 +3,11 @@
 # =============================================================================
 #
 # Every fetcher sends through `GcpConnectorTransport` — the production
-# transport, http_client's `HttpClient` on a `BlockingRuntime` — over
-# a http_core `ScriptedConnector`: canned HTTP/1.1 answers, every
+# transport, http_client's `HttpClient` — over a http_core
+# `ScriptedConnector`: canned HTTP/1.1 answers, every
 # written byte captured, no socket and no name resolution (every host is an
-# IP literal). Each case checks:
+# IP literal). Each case makes one `BlockingRuntime` and passes its reactor to
+# the fetcher. Each case checks:
 #
 #   * the request on the wire, byte for byte, as http_client sends
 #     it: it puts `User-Agent` and `Content-Length` first, then the
@@ -28,6 +29,8 @@
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from gcp_core import (
     DEFAULT_REFRESH_BEFORE_MS,
     AuthorizedUserFetcher,
@@ -54,6 +57,7 @@ comptime _CLOUD = "https://www.googleapis.com/auth/cloud-platform"
 comptime _TOKEN_PATH = "/computeMetadata/v1/instance/service-accounts/default/token"
 comptime _OK_BODY = '{"access_token":"ya29.FROM-SERVER","expires_in":3599,"token_type":"Bearer"}'
 
+comptime _RT = BlockingRuntime[NoopSink]
 comptime Transport = GcpConnectorTransport[ScriptedConnector]
 
 
@@ -129,13 +133,14 @@ def _wire_get(target: String, host: String, extra: String) -> String:
 
 
 def test_metadata_fetch() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var capture = ArcPointer(List[UInt8]())
     var f = MetadataServerFetcher(
         _plain(_answer(200, "OK", _OK_BODY), capture),
         metadata_endpoint(String("127.0.0.1:8080")),
         _scopes(_CLOUD),
     )
-    var tok = f.fetch(10_000)
+    var tok = f.fetch[_RT](10_000, rt.reactor())
     assert_equal(tok.token, "ya29.FROM-SERVER")
     assert_equal(tok.expires_at_ms, 10_000 + 3_599_000)
     assert_equal(
@@ -150,6 +155,7 @@ def test_metadata_fetch() raises:
 
 
 def test_metadata_errors() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var url = String("http://127.0.0.1:8080") + _TOKEN_PATH
     var capture = ArcPointer(List[UInt8]())
     var f = MetadataServerFetcher(
@@ -159,7 +165,7 @@ def test_metadata_errors() raises:
     )
     var msg = String("")
     try:
-        _ = f.fetch(0)
+        _ = f.fetch[_RT](0, rt.reactor())
     except e:
         msg = String(e)
     assert_equal(msg, "the metadata server at " + url + " answered HTTP 404")
@@ -169,7 +175,7 @@ def test_metadata_errors() raises:
     )
     msg = String("")
     try:
-        _ = g.fetch(0)
+        _ = g.fetch[_RT](0, rt.reactor())
     except e:
         msg = String(e)
     assert_true(
@@ -179,6 +185,7 @@ def test_metadata_errors() raises:
 
 
 def test_caching_source_wraps_a_fetcher() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var first = ArcPointer(List[UInt8]())
     var second = ArcPointer(List[UInt8]())
     var c = ScriptedConnector()
@@ -197,13 +204,13 @@ def test_caching_source_wraps_a_fetcher() raises:
         ),
         ManualClock(0),
     )
-    assert_equal(src.access_token(), "ya29.FROM-SERVER")
-    assert_equal(src.access_token(), "ya29.FROM-SERVER")
+    assert_equal(src.access_token[_RT](rt.reactor()), "ya29.FROM-SERVER")
+    assert_equal(src.access_token[_RT](rt.reactor()), "ya29.FROM-SERVER")
     assert_equal(src.fetches(), 1)
     assert_equal(len(second[]), 0)
     # 3599 s on, less the refresh margin: the next request dials again.
     src.clock().now = 3_599_000 - DEFAULT_REFRESH_BEFORE_MS
-    assert_equal(src.access_token(), "ya29.SECOND")
+    assert_equal(src.access_token[_RT](rt.reactor()), "ya29.SECOND")
     assert_equal(src.fetches(), 2)
     assert_true(len(second[]) > 0)
 
@@ -223,6 +230,7 @@ def _local_key_text() raises -> String:
 
 
 def test_service_account_fetch() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var key = parse_service_account_key(_local_key_text(), String("k.json"))
     var expected_jwt = jwt_grant_assertion(key, _scopes(_CLOUD), String(""), _T0)
     var capture = ArcPointer(List[UInt8]())
@@ -232,7 +240,7 @@ def test_service_account_fetch() raises:
         key^,
         _scopes(_CLOUD),
     )
-    var tok = f.fetch(7)
+    var tok = f.fetch[_RT](7, rt.reactor())
     assert_equal(tok.token, "ya29.FROM-SERVER")
     assert_equal(tok.expires_at_ms, 7 + 3_599_000)
     var body = (
@@ -252,6 +260,7 @@ def test_service_account_fetch() raises:
 
 
 def test_service_account_errors() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var key = parse_service_account_key(_local_key_text(), String("k.json"))
     var capture = ArcPointer(List[UInt8]())
     var f = ServiceAccountKeyFetcher(
@@ -269,7 +278,7 @@ def test_service_account_errors() raises:
     )
     var msg = String("")
     try:
-        _ = f.fetch(0)
+        _ = f.fetch[_RT](0, rt.reactor())
     except e:
         msg = String(e)
     assert_equal(
@@ -294,7 +303,7 @@ def test_service_account_errors() raises:
     )
     msg = String("")
     try:
-        _ = g.fetch(0)
+        _ = g.fetch[_RT](0, rt.reactor())
     except e:
         msg = String(e)
     assert_true(
@@ -307,11 +316,12 @@ def test_service_account_errors() raises:
 
 
 def test_self_signed_jwt_fetch() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var key = parse_service_account_key(_local_key_text(), String("k.json"))
     var f = SelfSignedJwtFetcher(
         FixedWallClock(_T0), key^, String("https://logging.googleapis.com/"), List[String]()
     )
-    var tok = f.fetch(1_000)
+    var tok = f.fetch[_RT](1_000, rt.reactor())
     assert_true(tok.token.startswith("eyJ"), "a JWT")
     assert_equal(len(tok.token.split(".")), 3)
     assert_equal(tok.expires_at_ms, 1_000 + 3_600_000)
@@ -328,6 +338,7 @@ comptime _USER = (
 
 
 def test_authorized_user_fetch() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var user = authorized_user_from_json(
         parse_credentials_json(String(_USER), String("u.json")), String("u.json")
     )
@@ -335,7 +346,7 @@ def test_authorized_user_fetch() raises:
     var f = AuthorizedUserFetcher(
         _tls(_answer(200, "OK", _OK_BODY), capture), user^, List[String]()
     )
-    var tok = f.fetch(3)
+    var tok = f.fetch[_RT](3, rt.reactor())
     assert_equal(tok.token, "ya29.FROM-SERVER")
     assert_equal(tok.expires_at_ms, 3 + 3_599_000)
     var body = String(
@@ -355,6 +366,7 @@ def test_authorized_user_fetch() raises:
 
 
 def test_authorized_user_errors() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var user = authorized_user_from_json(
         parse_credentials_json(String(_USER), String("u.json")), String("u.json")
     )
@@ -373,7 +385,7 @@ def test_authorized_user_errors() raises:
     )
     var msg = String("")
     try:
-        _ = f.fetch(0)
+        _ = f.fetch[_RT](0, rt.reactor())
     except e:
         msg = String(e)
     assert_equal(

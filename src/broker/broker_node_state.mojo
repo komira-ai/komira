@@ -35,7 +35,7 @@
 # -----------------------------------------------------------------------------
 # ENCAPSULATION: the job supervisor holds a borrowed `ref BrokerNodeState`
 # that rides the per-dispatch heartbeat value (a borrowed ref threaded through
-# the dispatch API, NOT a long-lived wildcard field). ZERO UnsafePointer crosses
+# the dispatch API, NOT a long-lived wildcard field). ZERO Pointer crosses
 # any boundary; no wildcard origin; no unsafe_from_address. BrokerNodeState is
 # a stack value (a String + two List[UInt32]), never a byte-slab element.
 # =============================================================================

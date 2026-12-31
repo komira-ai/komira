@@ -255,19 +255,19 @@ struct TinyServiceClient[C: Connector, T: GcpTokenSource](Movable, Deinitable):
             raised UNAUTHENTICATED (`parse_grpc_status_code(String(e)) == 16`)."""
         return self._token_source
 
-    def _authorize(mut self, mut opts: CallOptions) raises:
+    def _authorize[RT: Runtime](mut self, mut opts: CallOptions, mut reactor: Reactor[RT.Sink]) raises:
         """The token hook: one token per call, set as the `authorization` entry
             of `opts.raw_metadata`. grpc sends that entry verbatim and once,
             so a replayed attempt carries the same header, not a second one. An
             empty token is refused rather than sent as `Bearer `."""
-        var bearer = self._token_source.access_token()
+        var bearer = self._token_source.access_token[RT](reactor)
         if bearer.byte_length() == 0:
             raise Error("the token source returned an empty access token")
         opts.raw_metadata.set(String("authorization"), String("Bearer ") + bearer)
 
     def get_thing[RT: Runtime](mut self, req: GetThingRequest, var opts: CallOptions, now_us: Int, mut reactor: Reactor[RT.Sink], ref token: CancellationToken) raises -> Thing:
         """Unary RPC — `/example.tiny.v1.TinyService/GetThing`."""
-        self._authorize(opts)
+        self._authorize[RT](opts, reactor)
         var enc = PbEncoder()
         req.encode(enc)
         var req_bytes = enc.into_buf()
@@ -295,7 +295,7 @@ struct TinyServiceClient[C: Connector, T: GcpTokenSource](Movable, Deinitable):
             Returns a loaded ServerStreamDecoder[P]; drive `try_next_message()` and
             decode each message via `Thing.decode(PbDecoder(bytes^))`.
             """
-        self._authorize(opts)
+        self._authorize[RT](opts, reactor)
         var enc = PbEncoder()
         req.encode(enc)
         var req_bytes = enc.into_buf()
@@ -318,7 +318,7 @@ struct TinyServiceClient[C: Connector, T: GcpTokenSource](Movable, Deinitable):
             `enc = PbEncoder(); req.encode(enc); encoder.encode_message(Span(enc.into_buf()))`) then
             `encoder.mark_close()` before calling. Returns the single response.
             """
-        self._authorize(opts)
+        self._authorize[RT](opts, reactor)
         var resp_bytes = List[UInt8]()
         try:
             var result = self._client.client_stream[RT, Self.P](
@@ -341,7 +341,7 @@ struct TinyServiceClient[C: Connector, T: GcpTokenSource](Movable, Deinitable):
             The caller buffers N request messages into `codec.encoder` + `mark_close()`
             before calling; returns the response decoder (decode each via `Thing.decode`).
             """
-        self._authorize(opts)
+        self._authorize[RT](opts, reactor)
         try:
             return self._client.bidi_stream[RT, Self.P](
                 String("/example.tiny.v1.TinyService/SyncThings"),

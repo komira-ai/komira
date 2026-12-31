@@ -44,7 +44,7 @@
 # slots indexed by the hash.
 #
 # Encapsulation invariants:
-#   - NO `UnsafePointer` in any public method signature.
+#   - NO `Pointer` in any public method signature.
 #   - NO wildcard origins.
 #   - Parallel SoA Lists (gap6-safe per H2O spike §6 comment lines 400-403).
 #   - StateTy parametric over AggOp.StateTy.

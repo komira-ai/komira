@@ -152,7 +152,7 @@ def _measure(inputs: List[Input], repo: RepoFiles, sources: Sources) raises -> A
 
 def _names_any(text: String, paths: List[String]) -> Bool:
     for i in range(len(paths)):
-        if text.find(String('filename="') + paths[i] + String('"')) >= 0:
+        if text.find(String('filename="') + paths[i] + String('"')).or_else(-1) >= 0:
             return True
     return False
 

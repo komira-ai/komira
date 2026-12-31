@@ -30,7 +30,7 @@ comptime _FIXTURES = "src/http_core/tests/fixtures/tls/"
 
 def _expect_raise_has(e: Error, needle: String, what: String) raises:
     var msg = String(e)
-    if msg.find(needle) < 0:
+    if msg.find(needle).or_else(-1) < 0:
         raise Error(what + ": raised '" + msg + "', expected it to contain '" + needle + "'")
 
 

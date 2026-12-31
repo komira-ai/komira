@@ -53,11 +53,11 @@ def _put_f64(mut out: List[UInt8], vals: List[Float64]):
 
 def _view[
     o: Origin[mut=False]
-](ref [o] raw: List[UInt8], start: Int, length: Int) -> ByteView[o]:
-    """A view over `raw[start, start + length)` under the list's borrow."""
+](raw: Span[UInt8, o], start: Int, length: Int) -> ByteView[o]:
+    """A view over `raw[start, start + length)` under the span's origin."""
     # SAFETY: ByteView's constructor takes a pointer; the pointer is derived
     # from `raw` (origin `o`), and start + length is within `len(raw)` at every
-    # call site, so the view cannot outlive or overrun the list.
+    # call site, so the view cannot outlive or overrun the span.
     return ByteView[o](raw.unsafe_ptr() + start, length)
 
 
@@ -73,7 +73,7 @@ def _text[o: Origin[mut=False]](v: ByteView[o]) -> String:
 # ---------------------------------------------------------------------------
 
 
-def _check_shape[o: Origin[mut=False]](ref [o] raw: List[UInt8]) raises:
+def _check_shape[o: Origin[mut=False]](raw: Span[UInt8, o]) raises:
     var band = BandView[o](7, 3)
     assert_equal(band.n_rows(), 7)
     assert_equal(band.n_cols(), 3)
@@ -86,7 +86,7 @@ def test_n_rows_and_n_cols_report_constructor_arguments() raises:
     """n_rows and n_cols return the constructor arguments, whatever is pushed."""
     var raw = List[UInt8]()
     _put_i64(raw, [Int64(1), Int64(2), Int64(3), Int64(4), Int64(5), Int64(6), Int64(7)])
-    _check_shape(raw)
+    _check_shape(Span(raw))
 
 
 # ---------------------------------------------------------------------------
@@ -94,7 +94,7 @@ def test_n_rows_and_n_cols_report_constructor_arguments() raises:
 # ---------------------------------------------------------------------------
 
 
-def _check_flat[o: Origin[mut=False]](ref [o] raw: List[UInt8]) raises:
+def _check_flat[o: Origin[mut=False]](raw: Span[UInt8, o]) raises:
     # Layout: col 0 i64 x3 @0, col 1 f64 x3 @24, col 2 i32 x3 @48.
     var band = BandView[o](3, 3)
     band.push_flat_col(_view(raw, 0, 24))
@@ -132,11 +132,11 @@ def test_flat_columns_read_back_at_their_dtype() raises:
     _put_i64(raw, [Int64(3), Int64(-1), Int64(10)])
     _put_f64(raw, [Float64(0.5), Float64(-2.25), Float64(1000.0)])
     _put_i32(raw, [Int32(7), Int32(-8), Int32(2147483647)])
-    _check_flat(raw)
+    _check_flat(Span(raw))
 
 
 def _check_flat_has_no_dictionary[o: Origin[mut=False]](
-    ref [o] raw: List[UInt8]
+    raw: Span[UInt8, o]
 ) raises:
     var band = BandView[o](2, 1)
     band.push_flat_col(_view(raw, 0, 16))
@@ -148,10 +148,10 @@ def test_flat_column_has_empty_dictionary_views() raises:
     """A flat column exposes an empty dictionary offsets span and bytes view."""
     var raw = List[UInt8]()
     _put_i64(raw, [Int64(1), Int64(2)])
-    _check_flat_has_no_dictionary(raw)
+    _check_flat_has_no_dictionary(Span(raw))
 
 
-def _check_page_view[o: Origin[mut=False]](ref [o] raw: List[UInt8]) raises:
+def _check_page_view[o: Origin[mut=False]](raw: Span[UInt8, o]) raises:
     # The page window holds 5 i64 values; the band covers only the first 3.
     var band = BandView[o](3, 2)
     band.push_flat_col_page_view(_view(raw, 0, 40), 8)
@@ -173,7 +173,7 @@ def test_page_view_exposes_only_n_rows_values() raises:
     var raw = List[UInt8]()
     _put_i64(raw, [Int64(100), Int64(101), Int64(102), Int64(103), Int64(104)])
     _put_i32(raw, [Int32(9), Int32(10), Int32(11), Int32(12)])
-    _check_page_view(raw)
+    _check_page_view(Span(raw))
 
 
 # ---------------------------------------------------------------------------
@@ -181,7 +181,7 @@ def test_page_view_exposes_only_n_rows_values() raises:
 # ---------------------------------------------------------------------------
 
 
-def _check_dict[o: Origin[mut=False]](ref [o] raw: List[UInt8]) raises:
+def _check_dict[o: Origin[mut=False]](raw: Span[UInt8, o]) raises:
     # Layout: codes i32 x4 @0, dict offsets i32 x4 @16, dict bytes @32 (6),
     # two bytes of padding @38,
     # flat i64 x4 @40.
@@ -228,11 +228,11 @@ def test_dictionary_column_resolves_codes_to_strings() raises:
     raw.append(0)
     raw.append(0)
     _put_i64(raw, [Int64(10), Int64(20), Int64(30), Int64(40)])
-    _check_dict(raw)
+    _check_dict(Span(raw))
 
 
 def _check_dict_empty_entry[o: Origin[mut=False]](
-    ref [o] raw: List[UInt8]
+    raw: Span[UInt8, o]
 ) raises:
     # Dictionary ["", "ab"]: offsets [0, 0, 2], bytes "ab"; codes [0, 1].
     var band = BandView[o](2, 1)
@@ -250,7 +250,7 @@ def test_dictionary_empty_entry_resolves_to_empty_string() raises:
     _put_i32(raw, [Int32(0), Int32(0), Int32(2)])
     raw.append(UInt8(ord("a")))
     raw.append(UInt8(ord("b")))
-    _check_dict_empty_entry(raw)
+    _check_dict_empty_entry(Span(raw))
 
 
 # ---------------------------------------------------------------------------
@@ -258,7 +258,7 @@ def test_dictionary_empty_entry_resolves_to_empty_string() raises:
 # ---------------------------------------------------------------------------
 
 
-def _check_no_filter[o: Origin[mut=False]](ref [o] raw: List[UInt8]) raises:
+def _check_no_filter[o: Origin[mut=False]](raw: Span[UInt8, o]) raises:
     var band = BandView[o](3, 1)
     band.push_flat_col(_view(raw, 0, 12))
     assert_false(band.has_selection_mask())
@@ -270,10 +270,10 @@ def test_selection_without_filter_keeps_every_row_live() raises:
     """With no filter and no mask every row is live."""
     var raw = List[UInt8]()
     _put_i32(raw, [Int32(1), Int32(2), Int32(3)])
-    _check_no_filter(raw)
+    _check_no_filter(Span(raw))
 
 
-def _check_inline_filter[o: Origin[mut=False]](ref [o] raw: List[UInt8]) raises:
+def _check_inline_filter[o: Origin[mut=False]](raw: Span[UInt8, o]) raises:
     var band = BandView[o](5, 1)
     band.push_flat_col(_view(raw, 0, 20))
     band.set_inline_filter_i32_le(0, Int32(10))
@@ -295,11 +295,11 @@ def test_inline_filter_is_less_or_equal_on_the_filter_column() raises:
     """The inline filter keeps rows whose i32 value is <= the cutoff."""
     var raw = List[UInt8]()
     _put_i32(raw, [Int32(5), Int32(10), Int32(15), Int32(10), Int32(-3)])
-    _check_inline_filter(raw)
+    _check_inline_filter(Span(raw))
 
 
 def _check_filter_on_second_column[o: Origin[mut=False]](
-    ref [o] raw: List[UInt8]
+    raw: Span[UInt8, o]
 ) raises:
     var band = BandView[o](2, 2)
     band.push_flat_col(_view(raw, 0, 16))
@@ -314,10 +314,10 @@ def test_inline_filter_reads_the_named_column() raises:
     var raw = List[UInt8]()
     _put_i64(raw, [Int64(1000), Int64(1000)])
     _put_i32(raw, [Int32(0), Int32(1)])
-    _check_filter_on_second_column(raw)
+    _check_filter_on_second_column(Span(raw))
 
 
-def _check_mask[o: Origin[mut=False]](ref [o] raw: List[UInt8]) raises:
+def _check_mask[o: Origin[mut=False]](raw: Span[UInt8, o]) raises:
     # Mask bytes @0: 0b00000101, 0b00000010 -> rows 0, 2 and 9 live over 10 rows.
     var band = BandView[o](10, 0)
     band.set_selection_mask(_view(raw, 0, 2))
@@ -337,10 +337,10 @@ def test_selection_mask_is_lsb_first_bit_packed() raises:
     var raw = List[UInt8]()
     raw.append(UInt8(5))
     raw.append(UInt8(2))
-    _check_mask(raw)
+    _check_mask(Span(raw))
 
 
-def _check_mask_wins[o: Origin[mut=False]](ref [o] raw: List[UInt8]) raises:
+def _check_mask_wins[o: Origin[mut=False]](raw: Span[UInt8, o]) raises:
     # Column i32 x2 @0 = [1, 1]; mask @8 = 0b00000010 (only row 1 live).
     var band = BandView[o](2, 1)
     band.push_flat_col(_view(raw, 0, 8))
@@ -357,7 +357,7 @@ def test_mask_takes_precedence_over_inline_filter() raises:
     var raw = List[UInt8]()
     _put_i32(raw, [Int32(1), Int32(1)])
     raw.append(UInt8(2))
-    _check_mask_wins(raw)
+    _check_mask_wins(Span(raw))
 
 
 # ---------------------------------------------------------------------------
@@ -365,7 +365,7 @@ def test_mask_takes_precedence_over_inline_filter() raises:
 # ---------------------------------------------------------------------------
 
 
-def _check_zero_rows[o: Origin[mut=False]](ref [o] raw: List[UInt8]) raises:
+def _check_zero_rows[o: Origin[mut=False]](raw: Span[UInt8, o]) raises:
     var band = BandView[o](0, 2)
     band.push_flat_col(ByteView[o]())
     band.push_dict_string_col(ByteView[o](), ByteView[o](), ByteView[o]())
@@ -382,7 +382,7 @@ def _check_zero_rows[o: Origin[mut=False]](ref [o] raw: List[UInt8]) raises:
 def test_zero_row_band_has_empty_spans() raises:
     """A band of 0 rows hands out empty spans and empty dictionary views."""
     var raw = List[UInt8]()
-    _check_zero_rows(raw)
+    _check_zero_rows(Span(raw))
 
 
 def main() raises:

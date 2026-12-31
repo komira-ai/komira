@@ -26,7 +26,7 @@
 #
 # Encapsulation: the PUBLIC API takes a borrowed `Span[Bool, _]` (or
 # `Span[UInt8, _]`) source view and a mutable `Span[UInt8, _]` destination
-# bitmap view — NO raw UnsafePointer crosses this module boundary. Internal
+# bitmap view — NO raw Pointer crosses this module boundary. Internal
 # SIMD load/store uses concrete-origin pointers obtained from those spans with
 # `# SAFETY:` notes; they never escape.
 #
@@ -85,7 +85,7 @@ def pack_validity_from_null_flags[
     var dp = bitmap_bytes.unsafe_ptr()
     # Zero the destination first so partial trailing bytes have clean high bits.
     for b in range(num_bytes):
-        dp.store(b, UInt8(0))
+        dp.unsafe_store(b, UInt8(0))
     if n == 0:
         return 0
 
@@ -93,7 +93,7 @@ def pack_validity_from_null_flags[
     # `null_flags` span (origin `fo`); it is used only for bounded SIMD loads
     # inside this function and never escapes. Bool is 1 byte; bitcast to UInt8
     # reads the raw flag byte (0 = present, nonzero = null).
-    var src = null_flags.unsafe_ptr().bitcast[UInt8]()
+    var src = null_flags.unsafe_ptr().unsafe_bitcast[UInt8]()
     var null_count = 0
 
     var simd_chunks = n >> 4  # number of full 16-row groups
@@ -102,13 +102,13 @@ def pack_validity_from_null_flags[
     while i < simd_chunks:
         var off = i << 4
         # Load 16 raw flag bytes.
-        var flags = src.load[width=16](off)
+        var flags = src.unsafe_load[width=16](off)
         # "present" byte-mask: lane == 0 -> 0xFF (valid), else 0x00 (null).
         var present_mask = byte_eq_to_bytemask_u8x16(flags, UInt8(0))
         # movemask: bit k = 1 iff lane k present (valid). LSB-first == Arrow.
         var valid_bits = movemask_to_uint_u8x16(present_mask)
-        dp.store(byte_idx, UInt8(valid_bits & 0xFF))
-        dp.store(byte_idx + 1, UInt8((valid_bits >> 8) & 0xFF))
+        dp.unsafe_store(byte_idx, UInt8(valid_bits & 0xFF))
+        dp.unsafe_store(byte_idx + 1, UInt8((valid_bits >> 8) & 0xFF))
         # null count for this group = 16 - popcount(valid_bits low 16 bits).
         var valid_in_group = Int(pop_count(UInt32(valid_bits & 0xFFFF)))
         null_count += 16 - valid_in_group
@@ -123,5 +123,5 @@ def pack_validity_from_null_flags[
         else:
             # Set validity bit r (LSB-first within byte r//8).
             var b = r >> 3
-            dp.store(b, dp.load(b) | (UInt8(1) << UInt8(r & 7)))
+            dp.unsafe_store(b, dp.unsafe_load(b) | (UInt8(1) << UInt8(r & 7)))
     return null_count

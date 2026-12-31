@@ -28,7 +28,7 @@
 # `install_sighup_handler()`; until then its default action ends the process.
 #
 # ENCAPSULATION + destroy-recreate: every `external_call` here is scalar-only
-# (() -> Int). NO UnsafePointer crosses the
+# (() -> Int). NO Pointer crosses the
 # boundary; NO wildcard origins; NO unsafe_from_address; NO heap; NO Mojo struct
 # field. The signal state is process-resident C static scalars, never a Mojo
 # struct field — so it is outside the destroy-recreate byte-slab/wildcard trap

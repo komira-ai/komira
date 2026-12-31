@@ -19,7 +19,7 @@
 #   6. interpreter.build_batch() → one RecordBatch for the whole file.
 #
 # Encapsulation: the public entry `read_avro_bytes(bytes)` takes a borrowed
-# `Span[UInt8]` and returns an owned RecordBatch. No UnsafePointer crosses any
+# `Span[UInt8]` and returns an owned RecordBatch. No Pointer crosses any
 # module boundary.
 # =============================================================================
 

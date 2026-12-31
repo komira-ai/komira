@@ -147,7 +147,7 @@ def _frame(
 def _store(path: String, bytes: List[UInt8]) raises:
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
 
 
 struct _FileBytes(Movable):

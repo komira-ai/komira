@@ -225,7 +225,7 @@ struct WebPushEndpoints(ImplicitlyCopyable, Movable):
                 raise Error(
                     "webpush: the endpoint holds a byte outside visible ASCII"
                 )
-        if endpoint.find("#") >= 0:
+        if endpoint.find("#").or_else(-1) >= 0:
             raise Error("webpush: the endpoint carries a fragment")
         var url: Url
         try:
@@ -439,7 +439,7 @@ struct WebPushProvider[C: Connector, K: VapidClock](Movable, Deinitable):
             var resp = self._http.send_buffered[RT, BytesBody](req^, reactor)
             return webpush_outcome(Int(resp.status))
         except e:
-            if String(e).find(_URL_INVALID) >= 0:
+            if String(e).find(_URL_INVALID).or_else(-1) >= 0:
                 raise Error(
                     "webpush: http_client refused the request URL"
                     " (HttpError[URL_INVALID]: the endpoints' scheme and the"

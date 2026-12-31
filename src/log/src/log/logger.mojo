@@ -4,7 +4,7 @@
 # =============================================================================
 #
 # WHY A TYPED HANDLE. The bare module-level `log.info(...)` reaches the engine
-# through the process-global holder → an `UnsafePointer[SharedEngine]` with an
+# through the process-global holder → a `Pointer[SharedEngine]` with an
 # UNTRACKED origin, rebuilt from an integer address. The compiler cannot prove
 # non-aliasing across an untracked `eng[]`, so the gate/encode sequence does NOT
 # inline cleanly, and that shows up as a per-call DISPATCH penalty.
@@ -40,7 +40,7 @@
 #
 # `Logger[origin]` holds a `Pointer[SharedEngine, Self.origin]` — a CONCRETE
 # origin (NOT a wildcard), constructed from a live `ref [origin] SharedEngine`
-# (Pointer-of-a-referent, never `unsafe_from_address=Int`). No `UnsafePointer`
+# (Pointer-of-a-referent, never `unsafe_from_address=Int`). No `Pointer`
 # crosses the public API. The `*ArgTs: LogArg` variadic passes TYPED values,
 # never pointers. The borrow's origin == the forever-root's `_log_engine` field,
 # whose lifetime the compiler tracks for the duration the `Logger` is alive (the

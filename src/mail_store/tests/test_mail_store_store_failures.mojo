@@ -198,7 +198,7 @@ def _needle(code: Int, style: Int) -> String:
 
 
 def _has(msg: String, needle: String) -> Bool:
-    return msg.find(needle) >= 0
+    return msg.find(needle).or_else(-1) >= 0
 
 
 def _both_raise(

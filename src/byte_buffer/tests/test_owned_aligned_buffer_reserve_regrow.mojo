@@ -16,7 +16,7 @@
 # THE BUG (Mojo 1.0.0, fixed in `owned_aligned_buffer.mojo`). `reserve` copies
 # the surviving bytes with
 #     memcpy(dest=aligned, src=self._ptr, count=keep)
-# where `_ptr` is `UnsafePointer[UInt8, MutExternalOrigin]` -- a WILDCARD
+# where `_ptr` is `Pointer[UInt8, MutExternalOrigin]` -- a WILDCARD
 # origin. The compiler therefore cannot see that the copy reads THROUGH
 # `self._bytes`. Nothing else in the function touched `self._bytes` between
 # entry and `self._bytes = fresh^`, so under 1.0.0's destruction timing the old

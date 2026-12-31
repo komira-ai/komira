@@ -101,7 +101,7 @@ def test_the_key_alphabet_claim_holds() raises:
     bracket. Both halves are checked against the REAL key builders."""
     var k = chunk_key(String(_PREFIX), Int64(404)).raw()
     assert_true(
-        k.find(String("404")) >= 0,
+        k.find(String("404")).or_else(-1) >= 0,
         msg=(
             "the chunk-404 key must literally contain `404` — that is the whole"
             " hazard: "
@@ -109,7 +109,7 @@ def test_the_key_alphabet_claim_holds() raises:
         ),
     )
     assert_true(
-        k.find(String("=")) < 0 and k.find(String("[")) < 0,
+        k.find(String("=")).or_else(-1) < 0 and k.find(String("[")).or_else(-1) < 0,
         msg="a manifest key admits no `=` and no bracket: " + k,
     )
 
@@ -128,7 +128,7 @@ def test_a_403_about_chunk_404_is_NOT_absence() raises:
         chunk_key(String(_PREFIX), Int64(404)).raw(),
     )
     assert_true(
-        msg.find(String("404")) >= 0,
+        msg.find(String("404")).or_else(-1) >= 0,
         msg="precondition: the message DOES carry `404`, inside the key",
     )
     assert_false(
@@ -196,7 +196,7 @@ def test_the_log_start_and_catalog_sidecar_keys_collide_too() raises:
     keys.append(catalog_key(prefix).raw())
     for i in range(len(keys)):
         assert_true(
-            keys[i].find(String("404")) >= 0,
+            keys[i].find(String("404")).or_else(-1) >= 0,
             msg="precondition: this sidecar key carries `404`: " + keys[i],
         )
         var msg = _s3_error(String("PERMISSION_DENIED"), 403, keys[i])

@@ -16,7 +16,6 @@
 #     where a remap bug lives (a disjoint merge never takes the `found` branch)
 # =============================================================================
 
-from std.memory import alloc
 from std.sys import size_of
 from std.testing import TestSuite, assert_equal, assert_true
 
@@ -24,6 +23,7 @@ from arrow.arrow_types import ArrowType
 from arrow.boolean_array import BooleanArray
 from arrow.column import Column
 from byte_buffer.owned_aligned_buffer import OwnedAlignedBuffer
+from std.memory.alloc import unsafe_alloc
 from arrow.primitive_array import PrimitiveArray
 from arrow.dictionary_array import StringDictionaryArray
 from arrow.schema import Field, RecordBatch, Schema, SchemaBuilder
@@ -149,7 +149,7 @@ def _expected_all() raises -> List[String]:
 def _run_position_case(dict_pos: Int) raises:
     """3-column batches; the DICTIONARY column sits at `dict_pos`, the other
     two are STRING. Every column must survive the fold with correct values."""
-    var staging = alloc[Optional[RecordBatch]](N_B)
+    var staging = unsafe_alloc[Optional[RecordBatch]](N_B)
     for k in range(N_B):
         var rows = _rows(k)
         var n = len(rows)
@@ -188,7 +188,7 @@ def _run_position_case(dict_pos: Int) raises:
         (staging + k).unsafe_write(Optional[RecordBatch](batch^))
 
     var out = _concat_variable_width_batches(staging, N_B)
-    staging.free()
+    staging.unsafe_free()
 
     var expect = _expected_all()
     assert_equal(out.num_rows(), len(expect), "row count")
@@ -246,7 +246,7 @@ def test_dict_column_last() raises:
 def test_two_dictionary_columns_merge_independently() raises:
     """Each dictionary column must get its OWN merged dictionary. A merge that
     shared interner state across columns would cross-contaminate ordinals."""
-    var staging = alloc[Optional[RecordBatch]](N_B)
+    var staging = unsafe_alloc[Optional[RecordBatch]](N_B)
     for k in range(N_B):
         # Second dictionary column: same INDEX stream, disjoint VALUES, so a
         # cross-column leak shows up as a value from the other column.
@@ -267,7 +267,7 @@ def test_two_dictionary_columns_merge_independently() raises:
         (staging + k).unsafe_write(Optional[RecordBatch](batch^))
 
     var out = _concat_variable_width_batches(staging, N_B)
-    staging.free()
+    staging.unsafe_free()
 
     var expect = _expected_all()
     var g1 = _resolve_dict(out.column_at(0))
@@ -303,7 +303,7 @@ def _bools(k: Int) raises -> List[Bool]:
 def test_bool_column_triggers_slow_path_and_stays_correct() raises:
     """BOOL alone trips `any_slow`. The bit-packed fold must still produce the
     right bits -- this arm has no dictionary in it at all."""
-    var staging = alloc[Optional[RecordBatch]](N_B)
+    var staging = unsafe_alloc[Optional[RecordBatch]](N_B)
     for k in range(N_B):
         var sb = SchemaBuilder()
         sb.add_field(Field("b", ArrowType.BOOL, False))
@@ -314,7 +314,7 @@ def test_bool_column_triggers_slow_path_and_stays_correct() raises:
         (staging + k).unsafe_write(Optional[RecordBatch](batch^))
 
     var out = _concat_variable_width_batches(staging, N_B)
-    staging.free()
+    staging.unsafe_free()
 
     var expect = _expected_all()
     var ba = out.column_at(0).as_boolean()
@@ -331,7 +331,7 @@ def test_bool_column_triggers_slow_path_and_stays_correct() raises:
 
 def test_bool_and_dictionary_in_one_batch() raises:
     """Both `any_slow` triggers at once, dictionary LAST."""
-    var staging = alloc[Optional[RecordBatch]](N_B)
+    var staging = unsafe_alloc[Optional[RecordBatch]](N_B)
     for k in range(N_B):
         var batch = RecordBatch.from_typed_columns_3(
             _schema3(
@@ -345,7 +345,7 @@ def test_bool_and_dictionary_in_one_batch() raises:
         (staging + k).unsafe_write(Optional[RecordBatch](batch^))
 
     var out = _concat_variable_width_batches(staging, N_B)
-    staging.free()
+    staging.unsafe_free()
 
     var expect = _expected_all()
     var ba = out.column_at(0).as_boolean()
@@ -373,8 +373,8 @@ def test_overlapping_dicts_match_plain_string_path() raises:
     dictionaries every hit exercises the remap, which is the branch a
     hash-map rewrite gets wrong silently.
     """
-    var dict_staging = alloc[Optional[RecordBatch]](N_B)
-    var plain_staging = alloc[Optional[RecordBatch]](N_B)
+    var dict_staging = unsafe_alloc[Optional[RecordBatch]](N_B)
+    var plain_staging = unsafe_alloc[Optional[RecordBatch]](N_B)
     for k in range(N_B):
         var sbd = SchemaBuilder()
         sbd.add_field(Field("v", ArrowType.DICTIONARY, False))
@@ -397,8 +397,8 @@ def test_overlapping_dicts_match_plain_string_path() raises:
 
     var dout = _concat_variable_width_batches(dict_staging, N_B)
     var pout = _concat_variable_width_batches(plain_staging, N_B)
-    dict_staging.free()
-    plain_staging.free()
+    dict_staging.unsafe_free()
+    plain_staging.unsafe_free()
 
     var gd = _resolve_dict(dout.column_at(0))
     var gp = _resolve_str(pout.column_at(0))

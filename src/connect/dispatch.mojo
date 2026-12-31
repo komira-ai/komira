@@ -10,7 +10,7 @@
 # dispatch pipeline that needs no generated per-service code; a registration
 # layer built on generated message types could use the same pipeline.
 #
-# Encapsulation: NO UnsafePointer in any public sig. The fn-value `ConnectHandlerFn`
+# Encapsulation: NO Pointer in any public sig. The fn-value `ConnectHandlerFn`
 # IS a code pointer (a non-owning value), so it's safe — a code pointer
 # with no heap, value-semantically POD, like an FFI function-pointer field.
 # =============================================================================

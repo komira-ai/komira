@@ -22,7 +22,7 @@
 # appears.
 #
 # Pointer discipline:
-#   * ZERO UnsafePointer in any public signature.
+#   * ZERO Pointer in any public signature.
 #   * ZERO wildcard origins.
 #   * ZERO `unsafe_from_address`.
 #   * Span-based input — caller's frame origin propagates.
