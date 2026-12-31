@@ -57,12 +57,12 @@ library.
 
 ## Libraries that still commit
 
-The libraries that [`transition.bzl`](transition.bzl) lists, the generators' own
-fixtures, are built from the directory `generated/<name>/` of their package.
-The list only shrinks: never add a line, and one of a library of `src/` is
-refused when this package loads. Converting a library is one commit that
-deletes its line and its directory. Either half alone is refused: a committed directory of a library that is not listed fails at load,
-and a listed library with no directory fails when it is built. `:transition_lint` holds the list sorted and free of
+None does. A library that [`transition.bzl`](transition.bzl) lists would be
+built from the directory `generated/<name>/` of its package. The list is empty:
+every fixture of the generators and of the `tests` cell is built from its
+generator, and `:no_committed_generated` refuses a directory of a library the
+list would name. Never add a line; one of a library of `src/` is also refused
+when this package loads. `:transition_lint` holds the list sorted and free of
 duplicates, and `:transition` is the list as a file.
 
 A library of a package with a `mopm.toml` is built from the generator like any
@@ -77,12 +77,13 @@ repository that uses komira as a cell, the directory decides: a library that has
 one is built from it, and one that has none from the generator.
 
 `:no_committed_generated` ([`no_committed_generated_test.zig`](no_committed_generated_test.zig))
-reads every path of the cell `komira` (the root `doc_tree`, through
-[`generated_paths.bzl`](generated_paths.bzl)) and fails, naming each file, when a
-committed file is under a directory named `generated`: a library built from its
-generator, the `[generated.<id>]` `out` of a mopm package, or a package with no
-generated library at all. The directories of the libraries `transition.bzl`
-lists are the one exception.
+reads every path of the cell `komira` and of the cell `tests` (their root
+`doc_tree`s, through [`generated_paths.bzl`](generated_paths.bzl)) and fails,
+naming each file, when a committed file is under a directory named `generated`:
+a library built from its generator, a library `transition.bzl` lists, a fixture
+of the `tests` cell, the `[generated.<id>]` `out` of a mopm package, or a package
+with no generated library at all. The one exception is a directory of
+`FORM_FIXTURES` in `transition.bzl`, a fixture that tests the committed form itself.
 
 [`mopm_generated.bzl`](mopm_generated.bzl) runs when this package loads too. It
 refuses a mopm package whose library sits in a directory named `generated`
@@ -128,7 +129,7 @@ The check fails for each of these, and its message says which:
 The message ends with the command:
 
 ```text
-./buck2 run komira//tools/build/gen:regen -- komira//tools/build/proto-codegen/aws_query:komira_aws_tiny_query
+./buck2 run komira//tools/build/gen:regen -- <library target>
 ```
 
 ### Regenerating

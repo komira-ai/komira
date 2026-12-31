@@ -6,7 +6,7 @@
 //! program of the example, which the Mojo program runs the gate's build of: a README both read the same way agrees and
 //! writes the agreement; the disagreement fixture, an example the README examples tool passed and docblocks fails, is red
 //! naming the README and the line; a block whose program the gate did not build is red at its line; a fence docblocks
-//! refuses is red at its line; an allow entry waives its line and an entry that waives nothing is red.
+//! refuses is red at its line; a waiver of the --allow-file waives its line and one that waives nothing is red.
 //!
 //! The tools are `exec_tools` of the test (BUCK): DOCBLOCKS, DOCS_READMES, FAKE_COMPILE and README_EXAMPLES; the fixtures
 //! are in KOMIRA_TEST_WORK/fixtures.
@@ -102,6 +102,13 @@ const Case = struct {
         }, .stdout = r.stdout, .stderr = r.stderr };
     }
 
+    /// Writes `data` to `name` in this case's directory.
+    fn write(c: *Case, name: []const u8, data: []const u8) !void {
+        var d = try std.fs.cwd().openDir(c.dir, .{});
+        defer d.close();
+        try d.writeFile(.{ .sub_path = name, .data = data });
+    }
+
     fn read(c: *Case, name: []const u8) ![]const u8 {
         var d = try std.fs.cwd().openDir(c.dir, .{});
         defer d.close();
@@ -170,7 +177,8 @@ test "a block whose program the README gate did not build is red at its line, sa
 test "an allow entry waives its line and writes why with the agreement" {
     var c = try Case.init("allowed", "disagree.md");
     defer c.deinit();
-    const r = try c.page(&.{ "--allow", "9=the fixture's block fails under docblocks alone" });
+    try c.write("src/x/docs_readmes_allow.tsv", "9\tthe fixture's block fails under docblocks alone\n");
+    const r = try c.page(&.{ "--allow-file", "src/x/docs_readmes_allow.tsv" });
     if (r.code != 0) show(r);
     try t.expectEqual(@as(u8, 0), r.code);
     try t.expectEqualStrings("src/x/README.md: 3 blocks, 1 run by both, agree\nsrc/x/README.md:9: allowed: the fixture's block fails under docblocks alone\n", try c.read("agree.txt"));
@@ -179,7 +187,8 @@ test "an allow entry waives its line and writes why with the agreement" {
 test "an allow entry for a line the two agree on is red: the list holds only what still differs" {
     var c = try Case.init("stale", "agree.md");
     defer c.deinit();
-    const r = try c.page(&.{ "--allow", "5=a reason that no longer holds" });
+    try c.write("src/x/docs_readmes_allow.tsv", "5\ta reason that no longer holds\n");
+    const r = try c.page(&.{ "--allow-file", "src/x/docs_readmes_allow.tsv" });
     if (r.code != 1) show(r);
     try t.expectEqual(@as(u8, 1), r.code);
     try t.expect(startsWith(r.stdout, "src/x/README.md:5: the allow list waives this line, and nothing here disagrees: delete its entry\n"));
