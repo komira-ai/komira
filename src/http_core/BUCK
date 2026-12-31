@@ -53,6 +53,7 @@ mojo_library(
         "tests/test_L1_tls_partial_send_resumption.mojo",
         "tests/test_L1_tls_reactor_mapping.mojo",
         "tests/test_L1_tls_s2n_shim_coverage.mojo",
+        "tests/test_L1_tls_server_cert_chain.mojo",
         "tests/test_L1_tls_session_resumption.mojo",
         "tests/test_L1_tls_smoke.mojo",
         "tests/test_L2_chunked_response_encoding.mojo",
