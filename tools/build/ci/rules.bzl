@@ -8,6 +8,14 @@ configuration).
   WIDEN   a changed file matching the pattern affects EVERY target of the
           check set: a change to it cannot be mapped to the targets it
           reaches, so none is left out. Each row is (pattern, reason).
+  MAPPED  a changed file under a WIDEN row that cannot change how every
+          target builds (Markdown, the data list of one check): the selector
+          maps it through the graph like any other file, to the targets that
+          own it and everything that depends on them (affected.bxl,
+          `answer_config`). Each row is (patterns, reason); a file matching
+          every pattern of a row is mapped. A rule, toolchain, platform,
+          third-party pin or tool is never a row: mapped_cases.bxl holds that
+          they still widen.
   INERT   a changed file matching the pattern that no target owns is not a
           reason to widen: it builds nothing. A change made only of such
           files reaches no target, and the selector refuses it (VACUOUS).
@@ -19,8 +27,8 @@ configuration).
           the rest of that cell fails by design.
 
 A pattern is a path, `dir/**` (everything under dir), `text*` (a path
-starting with text) or `*text` (a path ending with text). WIDEN wins over
-INERT. A file no target owns and no INERT row names widens too, so the
+starting with text) or `*text` (a path ending with text). MAPPED wins over
+WIDEN, and WIDEN over INERT. A file no target owns and no INERT row names widens too, so the
 list never has to be complete to be safe.
 
 This file lives under tools/build/, so changing it widens too.
@@ -34,6 +42,20 @@ WIDEN = [
     ("prelude/**", "the rules every target is declared with"),
     ("tools/build/**", "the Mojo rules, platforms, toolchains and build tooling are loaded by every target"),
     ("third_party/**", "a pinned third-party source or crate version reaches every target that links it"),
+]
+
+# Each is read only as a declared input of the targets that own it (a source of a check, a
+# file of a package's `:doc_tree`), so the graph names what a change to it reaches.
+# Markdown is never loaded by a rule. A Markdown file no target owns (under tools/build/cells/,
+# outside UNIVERSE, say) falls to INERT: alone it is VACUOUS, never dropped from a widening.
+# One row per line, in sorted order.
+MAPPED = [
+    (["third_party/**", "*.md"], "documentation: the package's `:doc_tree` and any target that reads the page own it"),
+    (["tools/build/**", "*.md"], "documentation: the package's `:doc_tree` and any target that reads the page own it"),
+    (["tools/build/lint/interpreter_allowlist.tsv"], "the data of `//tools/build/lint:interpreter_budget` (`allowlist`), read through `//:doc_tree`"),
+    (["tools/build/package/release_set.txt"], "the data of `//tools/build/package:release_set_check` and `//release:release_checks_cases`, a source of each"),
+    (["tools/build/platforms/limits.tsv"], "the data of `//:limits` (`limits`), read through `//:doc_tree`; no platform or rule reads it"),
+    (["tools/build/selftest/graph/libkomira_engine_allowed.tsv"], "the data of the graph check `//tools/build/selftest/graph:libkomira_engine_free` (`allow`), a source of it"),
 ]
 
 INERT = [

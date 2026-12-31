@@ -163,7 +163,9 @@ depends on it, in any branch of a `select`
 
 The package is the declared check `build_selftests`
 (`release/artifacts.textproto`): a change to `tools/build/**` widens the check
-to every unit, this one included. On a 28-core client the 14 scenarios of that
+to every unit, this one included, but for its Markdown and the data lists of
+`MAPPED` in `tools/build/ci/rules.bzl`, which the selector maps through the
+graph. On a 28-core client the 14 scenarios of that
 measurement ran in 3.5 s of wall time, all 14 at once, each with its own inner daemon (3.0 GiB
 of resident memory together at the peak). How many run at once on a runner is
 its local test concurrency. `planted_red_builds_node` took
