@@ -14,7 +14,7 @@ A sealed credential's values live in the session's `SessionSecretStore`, one
 `secret_ref` per field, bound by node id in a `SecretBindings` table. Nothing
 here hands a value back: a consumer reads one through
 `SecretCapability(node_id_of(name, field)).open_connection_for(
-secret_bindings(), secret_store(), consumer)`, or a `SecretRegistry` reveal
+secret_bindings(), secret_store(), consumer, reactor)`, or a `SecretRegistry` reveal
 over the same bindings and store, which mint a zeroizing `SecretValue` for the
 call. Values are wiped when they are replaced, when a definition is
 discarded, and when the session is dropped.

@@ -1,0 +1,34 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# Test-only: gcp_secret_store's GcpSecretManagerStore, secrets_azure's
+# AzureKeyVaultStore and secrets_conjur's ConjurSecretStore, with
+# secret_store's StaticSecretStore, each resolved by code generic over
+# `[S: SecretStore]`, over http_core's ScriptedConnector (no socket, no DNS,
+# no service). The test cannot be one of secret_store's: a package's tests may
+# not depend on a package that depends on it. Nothing ships with this
+# package.
+#
+#   tests/test_stores_through_the_trait  each store answers a handle through
+#                                        the trait, and its error for a
+#                                        missing one unchanged; each does so
+#                                        from a task on WorkStealingRuntime,
+#                                        with no NestedRuntimeError.
+mojo_library(
+    name = "komira_secret_store_conformance",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    deps = [
+        "//src/async_rt:async_rt",
+        "//src/containers:containers",
+        "//src/gcp_core:gcp_core",
+        "//src/gcp_secret_store:gcp_secret_store",
+        "//src/gcp_secretmanager:gcp_secretmanager",
+        "//src/http_client:http_client",
+        "//src/http_core:http_core",
+        "//src/secret_store:secret_store",
+        "//src/secrets_azure:secrets_azure",
+        "//src/secrets_conjur:secrets_conjur",
+    ],
+    conda = False,
+    test_srcs = ["tests/test_stores_through_the_trait.mojo"],
+    visibility = ["PUBLIC"],
+)

@@ -6,7 +6,9 @@
 # No test starts a process or reads a keychain. The macOS backend's `fetch` is
 # called only where it cannot spawn: on a platform other than macOS it answers an
 # error lookup, which the test asserts; on macOS the test does not call it, so
-# the `security` tool never runs.
+# the `security` tool never runs. Every resolve runs as a synchronous program
+# calls it: on the reactor of a `BlockingRuntime` the test built
+# (`_blocking_resolve`).
 #
 #   * resolve returns the scripted bytes exactly (and a service-only ref
 #     resolves with an empty account);
@@ -22,6 +24,10 @@ from std.sys.info import CompilationTarget
 
 from std.testing import assert_equal, assert_true, assert_false
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from secret_store.secret_store import SecretStore
+from secret_store.secret_value import SecretValue
 
 from secrets_keychain.keychain_backend import (
     StaticKeychainBackend,
@@ -38,6 +44,18 @@ from secrets_keychain.macos_security_backend import (
     map_security_result,
     _stdout_to_secret_bytes,
 )
+
+
+comptime _Blocking = BlockingRuntime[NoopSink]
+
+
+def _blocking_resolve[
+    S: SecretStore
+](mut store: S, secret_ref: String) raises -> SecretValue:
+    """`store.resolve` as a synchronous program calls it: on the reactor of
+    the `BlockingRuntime` it built."""
+    var rt = _Blocking.new(NoopSink(_placeholder=UInt8(0)))
+    return store.resolve[_Blocking](secret_ref, rt.reactor())
 
 
 # =============================================================================
@@ -69,7 +87,7 @@ def test_resolve_returns_canned_bytes() raises:
     var store = KeychainSecretStore[StaticKeychainBackend](
         _backend_with_canned()
     )
-    var sv = store.resolve(String(_REF))
+    var sv = _blocking_resolve(store, String(_REF))
 
     var expected = String(_SECRET).as_bytes()
     assert_equal(sv.len(), len(expected), "resolved length == secret length")
@@ -86,7 +104,7 @@ def test_resolve_service_only_ref() raises:
     var b = StaticKeychainBackend()
     b.put(String("svc-only"), String(""), String("the-value"))
     var store = KeychainSecretStore[StaticKeychainBackend](b^)
-    var sv = store.resolve(String("svc-only"))
+    var sv = _blocking_resolve(store, String("svc-only"))
     assert_equal(sv.len(), len(String("the-value").as_bytes()), "len matches")
     _ = sv^
     _ = store^
@@ -104,7 +122,7 @@ def test_resolve_missing_entry_raises() raises:
     )
     var raised = False
     try:
-        var sv = store.resolve(String("absent-svc/absent-acct"))
+        var sv = _blocking_resolve(store, String("absent-svc/absent-acct"))
         _ = sv^
     except e:
         raised = True
@@ -129,7 +147,7 @@ def test_resolve_backend_error_raises() raises:
     var store = KeychainSecretStore[StaticKeychainBackend](b^)
     var raised = False
     try:
-        var sv = store.resolve(String("locked-svc/acct"))
+        var sv = _blocking_resolve(store, String("locked-svc/acct"))
         _ = sv^
     except e:
         raised = True
@@ -150,7 +168,7 @@ def test_resolve_empty_service_raises() raises:
     )
     var raised = False
     try:
-        var sv = store.resolve(String("/just-account"))
+        var sv = _blocking_resolve(store, String("/just-account"))
         _ = sv^
     except e:
         raised = True
@@ -181,7 +199,7 @@ def test_backend_queried_with_parsed_service_account() raises:
     var store = KeychainSecretStore[StaticKeychainBackend](
         _backend_with_canned()
     )
-    var sv = store.resolve(String(_REF))
+    var sv = _blocking_resolve(store, String(_REF))
     assert_true(sv.len() > 0, "the resolve found the scripted entry")
     _ = sv^
     _ = store^
@@ -253,7 +271,7 @@ def test_parse_keeps_non_ascii_names() raises:
     var b = StaticKeychainBackend()
     b.put(String("café"), String("àccount"), String("v"))
     var store = KeychainSecretStore[StaticKeychainBackend](b^)
-    var sv = store.resolve(String("café/àccount"))
+    var sv = _blocking_resolve(store, String("café/àccount"))
     assert_equal(sv.len(), 1, "resolved through the non-ASCII names")
     _ = sv^
     _ = store^
@@ -470,7 +488,7 @@ def test_macos_backend_is_gated_by_platform() raises:
         var store = KeychainSecretStore[MacosSecurityKeychainBackend](b^)
         var raised = False
         try:
-            var sv = store.resolve(String("svc/acct"))
+            var sv = _blocking_resolve(store, String("svc/acct"))
             _ = sv^
         except e:
             raised = True

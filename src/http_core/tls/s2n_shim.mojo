@@ -1003,9 +1003,9 @@ struct TlsConfig(Copyable, Movable, Deinitable):
         side. Used for self-signed test fixtures or other test paths
         where verification is intentionally skipped.
 
-        DO NOT use in production. There is no s2n symbol to re-enable
-        verification on the same config after this call — it is
-        one-way.
+        Outside tests, only `UnverifiedChainProbe`'s own config (which can
+        send no application data) uses it. It is one-way: no s2n symbol
+        re-enables verification on the same config.
 
         Raises on s2n FFI failure (S2N_FAILURE rc).
         """

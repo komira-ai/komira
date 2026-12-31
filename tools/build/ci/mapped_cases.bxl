@@ -11,7 +11,7 @@
 # Each data list's case first holds that its check reads the file at that path, so a case
 # cannot pass over a path no check reads.
 
-load("@buildrules//rules/affected:defs.bzl", "AFFECTED", "WIDENED", "make_graph", "without_left_out")
+load("@buildrules//rules/affected:defs.bzl", "AFFECTED", "WIDENED", "heavy_split", "make_graph", "without_left_out")
 load(":affected.bxl", "CONFIG", "selector_answer")
 load(":rules.bzl", "UNIVERSE")
 
@@ -138,12 +138,15 @@ def mapped_cases(ctx):
             out.append("mapped: {} beside {} must select each one's answer, once each: got {}, wanted {}".format(md, data, sorted(both), union))
 
     # A file that can change how every target builds widens, alone and beside a mapped file,
-    # and the answer names it.
+    # and the answer names it: the aggregate when the change owns a HEAVY row's paths (or no
+    # row ships), the default aggregate without the heavy roots otherwise.
     for path in _STILL_WIDEN:
         for changed in ([path], [_MARKDOWN[2], _DATA[0][0], path]):
+            owned, _ = heavy_split(CONFIG, changed)
+            want = CONFIG.aggregate if owned or not CONFIG.heavy else CONFIG.default
             r = selector_answer(changed, g, drop, [], "HEAD", CONFIG.aggregate)
-            if r.kind != WIDENED or r.labels != [CONFIG.aggregate]:
-                out.append("mapped: {} must widen to {}, got {} {} ({})".format(changed, CONFIG.aggregate, r.kind, r.labels, r.reason))
+            if r.kind != WIDENED or r.labels != [want]:
+                out.append("mapped: {} must widen to {}, got {} {} ({})".format(changed, want, r.kind, r.labels, r.reason))
             elif not r.reason.startswith("'{}' matches widen rule ".format(path)):
                 out.append("mapped: {} must widen naming {}, the reason is: {}".format(changed, path, r.reason))
 

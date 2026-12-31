@@ -26,7 +26,8 @@
 #   two-digit minimum exponent with an explicit sign, `.0` on an integral
 #   value), spelled here by hand, not produced by komira. Row 15 (2^54 + 4)
 #   is the case a formatter that treats the rounding boundary as inclusive
-#   gets wrong: `1.801439850948199e+16` is the exact midpoint to 2^54 + 8.
+#   gets wrong: it would write `1.801439850948199e+16`, the exact midpoint
+#   to 2^54 + 8, which reads back as 2^54 + 8.
 #
 # Comparisons in the tests are on the bit pattern (`bits_of`), so -0.0 and
 # 0.0 differ and each NaN payload is its own value.
