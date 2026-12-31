@@ -5,7 +5,7 @@ MOPM = {"version": "0.0.173", "origin": "builtin", "workspace_root": True}
 MOJO = "1.3.0"
 CLOSURE_SHA256 = "e8ee6069fcb4d59e98b1d9476bb9fdedfc621731f93b00412c4e1963931f24f6"
 MANIFEST_SHA256 = {
-    "../calendar_proto/mopm.toml": "bfbe03021d8bad61a8061a3219e84ce445ced77786dd43498fc16d0bacf18f12",
+    "../calendar_proto/mopm.toml": "5ccca76b7e172b44e2d068fbd3b1f33185b39edf7280036f1ce1e9709755c730",
     "../datetime/mopm.toml": "fbd6957e8244b1670c9fb9bd2828e632a8d1a45ed79fa310ec384801628c4c6b",
     "../encoding/mopm.toml": "b49409cabdf1a429e06440137ac703ee84d9bf5e3a613faf1f2fc6a78b932478",
     "../json/mopm.toml": "9ab99334e5eddfc68e4e96ff855ad4d6ad7986294b4cbb1e0a2cb70c61476626",
@@ -39,7 +39,7 @@ GRAPH_JSON = r'''{
       "import": "calendar_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/calendar_proto/generated/calendar_proto",
       "deps": [],
       "natives": []
@@ -248,7 +248,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "import": "calendar_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/calendar_proto/generated/calendar_proto",
       "deps": [],
       "natives": []
@@ -454,7 +454,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "import": "calendar_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/calendar_proto/generated/calendar_proto",
       "deps": [],
       "natives": []

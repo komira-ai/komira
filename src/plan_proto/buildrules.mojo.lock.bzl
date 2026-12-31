@@ -11,7 +11,7 @@ MANIFEST_SHA256 = {
     "../protobuf/mopm.toml": "c559a670e9d669231750af7a5ef62d6ae5ab7817fc99cfffbf04310bbb5c8474",
     "mopm-toolchain.toml": "07eb59f654a43049397303068c67ab4151fa51402907cb0c79cc10ad69ecc955",
     "mopm.lock": "271aa63abe1f9b967c7fa761f9bd0fcca86d9e71158e087f3665443b279b3396",
-    "mopm.toml": "3e956ebf592e39fd973024e3cbbb707ed45a141a61e716b7367e29b175f642e5",
+    "mopm.toml": "618fac0969c2f88bd50bdce5b8107b842e2f0fd0c73169b0b087bd5351e6fd83",
 }
 GRAPH_JSON = r'''{
   "unit_graph": 8,
@@ -36,7 +36,7 @@ GRAPH_JSON = r'''{
       "import": "plan_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/plan_proto/generated/plan_proto",
       "srcs": [
         {"path": "src/plan_proto/bound_source.proto", "sha256": "aaae802ff57753a503ff4621f64a7b8b424fb085869de9d2687d6c2a72d8ff29"},
@@ -46,7 +46,7 @@ GRAPH_JSON = r'''{
       ],
       "deps": [],
       "natives": [],
-      "key": "038adc7c3f50d1165ff772e81ba096e76417dd63e7311a18b99253d8890d9dc3"
+      "key": "61055d7b5743dba975e9b7082d70e4e807224ca90b3718f0df89917440fde697"
     },
     {
       "id": "komira-ai/encoding@0.1.0#mojo1.3.0/lib",
@@ -290,7 +290,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "import": "plan_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/plan_proto/generated/plan_proto",
       "srcs": [
         {"path": "src/plan_proto/bound_source.proto", "sha256": "aaae802ff57753a503ff4621f64a7b8b424fb085869de9d2687d6c2a72d8ff29"},
@@ -300,7 +300,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": [],
       "natives": [],
-      "key": "038adc7c3f50d1165ff772e81ba096e76417dd63e7311a18b99253d8890d9dc3"
+      "key": "61055d7b5743dba975e9b7082d70e4e807224ca90b3718f0df89917440fde697"
     },
     {
       "id": "komira-ai/encoding@0.1.0#mojo1.3.0/lib",
@@ -541,7 +541,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "import": "plan_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/plan_proto/generated/plan_proto",
       "srcs": [
         {"path": "src/plan_proto/bound_source.proto", "sha256": "aaae802ff57753a503ff4621f64a7b8b424fb085869de9d2687d6c2a72d8ff29"},
@@ -551,7 +551,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": [],
       "natives": [],
-      "key": "038adc7c3f50d1165ff772e81ba096e76417dd63e7311a18b99253d8890d9dc3"
+      "key": "61055d7b5743dba975e9b7082d70e4e807224ca90b3718f0df89917440fde697"
     },
     {
       "id": "komira-ai/encoding@0.1.0#mojo1.3.0/lib",
