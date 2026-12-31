@@ -83,7 +83,8 @@ mojo_library(
         # unmeasured file whose arms ran said so, and their annotations
         "tests/test_branch_lcov.mojo",
         # path mapping in its documented order (strip prefix, buck-out hash,
-        # PKGDIR, outside vs unmapped) and a file's package
+        # PKGDIR, outside vs unmapped), a package's generated library the
+        # build wrote outside and its near misses unmapped, and a file's package
         "tests/test_paths.mojo",
         # a test's generated main (a client's layout probe, named at its
         # output path in the package) set aside as a test source, and every
@@ -149,7 +150,9 @@ mojo_library(
         # hold read against those numbers, tests counted only with --include-tests;
         # and its per-test branch records (--branch-lcov): summed across tests,
         # library sources only, the held branch met, below it, and with no
-        # records at all
+        # records at all; a library its generator wrote into the package's
+        # generated/<name>/ outside the repository, and a missing hand-written
+        # file beside it still the one unmapped path
         "tests/test_package_reports.mojo",
         # buildrules' report of the code no test compiled (uncompiled.cobertura.xml,
         # uncompiled.branches.info): a plain function counted, an always_inline or
