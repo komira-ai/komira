@@ -2,7 +2,7 @@
 
 Status: design; slices 1 and 2 are built (section 8), slice 4 is landing in batches of tasks in rank
 order (the catalogue's records say which tasks each form shows), slice 5's tree, runner and
-refusals are built with no Mojo example yet (rank 75 waits for the Mojo frames' joins), and slices
+refusals are built with no Mojo example yet (rank 75 waits for the Mojo SDK's join), and slices
 3 and 6 are not. The owner has answered every
 question it put to him. This document adds SQL,
 TypeScript and Mojo examples to the task pages of [docs/tasks/README.md](../tasks/README.md). It
@@ -755,9 +755,13 @@ would pass the pull request's check and fail for every reader.
    Mojo examples of the tasks it can show, rank 75 among them. Built: the tree, the runner (each
    example compiled against `//src/komira:komira` and run through the gate from an empty folder,
    with a macOS twin that release-macos.yml builds after the merge) and its refusals, and the
-   catalogue's `mojo` reasons. Rank 75 joins two files, and komira's Mojo frames have no join yet
-   (the Mojo SDK design's slice 3), so its record stays `not-shown` and the tree holds no task
-   directory until then.
+   catalogue's `mojo` reasons. Rank 75 joins two files, and komira's Mojo SDK has no join yet
+   ([mojo_sdk.md](mojo_sdk.md): `join` and `concat` are next), so its record stays `not-shown`
+   and the tree holds no task directory until then. The change that adds the join shows rank 75
+   with two edits and nothing else: rank 75's `mojo` record in docs/tasks/catalogue.json becomes
+   `{"status": "works"}`, and `src/komira/docs/tasks/75-join-value-falls-two-bounds/` gets its
+   `example.mojo`, `expected_output.txt` and `page.md`. `:pages` then requires that directory, and
+   `:examples` runs it (and `:examples_macos_arm64` its twin), with no BUCK, root or list edit.
 6. **The Mojo direct tree** (`mojo_plan`), after `komira_direct` is published
    ([komira_direct.md](komira_direct.md), slice 5): its profile row, tree, records and examples, run by the runner of slice 5. Its examples link the engine's
    Mojo libraries, so each pays the engine's compile, which the `mojo` examples do not; that

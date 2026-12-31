@@ -6,6 +6,13 @@ load("@komira//tools/build/readme_examples:task_pages.bzl", "task_pages_check")
 # `mojo` form works or is partial, each holding example.mojo,
 # expected_output.txt and page.md. Each example imports `komira`, the untyped
 # Mojo SDK of src/komira, and nothing else of the repository.
+#
+# A task joins the tree with two edits and nothing else: its `mojo` record in
+# docs/tasks/catalogue.json becomes `{"status": "works"}` (or `partial`), and
+# its directory gets its three files. `:pages` then requires the directory and
+# `:examples` runs it; no target, root file or list here changes. Rank 75
+# (`75-join-value-falls-two-bounds`) is the first, once komira's Mojo SDK has
+# its join: its record is `not-shown` until then, with that reason.
 
 # Every file of every task directory, at its path below this package: the
 # directory the checks below read. Not tests/, the fixtures of the refusals
