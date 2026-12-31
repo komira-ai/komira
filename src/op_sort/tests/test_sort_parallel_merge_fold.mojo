@@ -108,7 +108,7 @@ def _key_name(i: Int) -> String:
     order."""
     var s = String(i)
     while s.byte_length() < 5:
-        s = String("0") + s
+        s = String("0") + s.copy()
     return String("aaa_key_") + s
 
 

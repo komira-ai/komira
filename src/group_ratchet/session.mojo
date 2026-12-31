@@ -37,7 +37,7 @@
 # given derived key. Because derive_message_keys is per-INDEX (the ratchet
 # advances every message), the (key,nonce) pair never repeats within a session.
 #
-# ENCAPSULATION + gap6 (safety gate): ZERO UnsafePointer in any signature;
+# ENCAPSULATION + gap6 (safety gate): ZERO Pointer in any signature;
 # ZERO wildcard origins (Spans are origin_of(local)); ZERO unsafe_from_address;
 # ZERO take_pointee. The Ed25519 signing seed + ratchet are SECRET: zeroized on
 # drop. gap6 N/A: every field is Array / a Movable GroupRatchet (itself
@@ -258,20 +258,20 @@ struct OutboundGroupSession(Movable, Deinitable):
         `room_id` is bound into every message's AEAD AAD (cross-room replay
         defense). It is copied in (the session owns its room_id)."""
         var session_id = Array[UInt8, SESSION_ID_SIZE](fill=UInt8(0))
-        system_entropy(Span[UInt8, origin_of(session_id)](session_id))
+        system_entropy(Span(session_id))
 
         var seed = Array[UInt8, RATCHET_SIZE](fill=UInt8(0))
-        system_entropy(Span[UInt8, origin_of(seed)](seed))
+        system_entropy(Span(seed))
 
         var signing_seed = Array[UInt8, ED25519_SEED_SIZE](fill=UInt8(0))
-        system_entropy(Span[UInt8, origin_of(signing_seed)](signing_seed))
+        system_entropy(Span(signing_seed))
         var signing_pub = ed25519_pubkey_from_seed(
-            Span[UInt8, origin_of(signing_seed)](signing_seed)
+            Span(signing_seed)
         )
 
         self._session_id = session_id^
         self._ratchet = GroupRatchet(
-            Span[UInt8, origin_of(seed)](seed), UInt32(0)
+            Span(seed), UInt32(0)
         )
         # R1 transfer, not copy: `signing_seed` is the Ed25519 SECRET. b2's
         # implicit copy left an unzeroized duplicate on the stack (note the
@@ -352,15 +352,15 @@ struct OutboundGroupSession(Movable, Deinitable):
         var cipher = ChaCha20Poly1305(keys.aead_key)
         cipher.seal_in_place(
             nonce,
-            Span[UInt8, origin_of(aad)](aad),
-            Span[UInt8, origin_of(buf)](buf),
+            Span(aad),
+            Span(buf),
         )
 
         # Sign session_id || index || ciphertext_then_tag.
         var signed = envelope_signed_region(self._session_id, index, buf)
         var sig = ed25519_sign(
-            Span[UInt8, origin_of(self._signing_seed)](self._signing_seed),
-            Span[UInt8, origin_of(signed)](signed),
+            Span(self._signing_seed),
+            Span(signed),
         )
 
         # Advance the ratchet so this index's key is never reused.
@@ -397,7 +397,7 @@ struct InboundGroupSession(Movable, Deinitable):
         only."""
         self._session_id = share.session_id.copy()
         self._ratchet = GroupRatchet(
-            Span[UInt8, origin_of(share.ratchet)](share.ratchet), share.index
+            Span(share.ratchet), share.index
         )
         self._base_index = share.index
         self._ed25519_pub = share.ed25519_pub.copy()
@@ -462,9 +462,9 @@ struct InboundGroupSession(Movable, Deinitable):
             env.session_id, env.index, env.ciphertext_then_tag
         )
         var sig_ok = ed25519_verify(
-            Span[UInt8, origin_of(self._ed25519_pub)](self._ed25519_pub),
-            Span[UInt8, origin_of(signed)](signed),
-            Span[UInt8, origin_of(env.sig)](env.sig),
+            Span(self._ed25519_pub),
+            Span(signed),
+            Span(env.sig),
         )
         if not sig_ok:
             raise Error(
@@ -493,8 +493,8 @@ struct InboundGroupSession(Movable, Deinitable):
         try:
             cipher.open_in_place(
                 nonce,
-                Span[UInt8, origin_of(aad)](aad),
-                Span[UInt8, origin_of(buf)](buf),
+                Span(aad),
+                Span(buf),
             )
         except e:
             # Whatever the failed open left in the buffer is not returned
@@ -595,14 +595,14 @@ def _derive_wrap_key(
     not uniformly random); HKDF-Extract conditions it first (RFC 5869)."""
     var empty_salt = List[UInt8]()
     var prk = Hkdf[Sha256].extract(
-        Span[UInt8, origin_of(empty_salt)](empty_salt),
-        Span[UInt8, origin_of(shared)](shared),
+        Span(empty_salt),
+        Span(shared),
     )
     var wrap_key = Array[UInt8, AEAD_KEY_SIZE](fill=UInt8(0))
     Hkdf[Sha256].expand(
-        Span[UInt8, origin_of(prk)](prk),
+        Span(prk),
         KEYSHARE_WRAP_INFO.as_bytes(),
-        Span[UInt8, origin_of(wrap_key)](wrap_key),
+        Span(wrap_key),
     )
     # MIGRATION FIX (1.0.0): this read `var prk_copy = prk` +
     # `zeroize(prk_copy)`, which wiped a COPY and left the real PRK live on
@@ -627,14 +627,14 @@ def seal_session_key(
     This is O(N devices) at session-start / re-key ONLY — NOT per message."""
     # Fresh ephemeral X25519 keypair.
     var eph_priv = Array[UInt8, X25519_KEY_SIZE](fill=UInt8(0))
-    system_entropy(Span[UInt8, origin_of(eph_priv)](eph_priv))
+    system_entropy(Span(eph_priv))
     var eph_pub = x25519_base_mult(
-        Span[UInt8, origin_of(eph_priv)](eph_priv)
+        Span(eph_priv)
     )
 
     var shared = x25519(
-        Span[UInt8, origin_of(eph_priv)](eph_priv),
-        Span[UInt8, origin_of(recipient_x25519_pub)](recipient_x25519_pub),
+        Span(eph_priv),
+        Span(recipient_x25519_pub),
     )
     # Reject the all-zero shared secret (small-order point — RFC 7748 §6.1).
     var nonzero = UInt8(0)
@@ -659,8 +659,8 @@ def seal_session_key(
     var cipher = ChaCha20Poly1305(wrap_key)
     cipher.seal_in_place(
         zero_nonce,
-        Span[UInt8, origin_of(empty_aad)](empty_aad),
-        Span[UInt8, origin_of(buf)](buf),
+        Span(empty_aad),
+        Span(buf),
     )
 
     # Zeroize secret transients.
@@ -678,8 +678,8 @@ def open_session_key(
     (the inverse of seal_session_key). Raises on tag failure (tampered / wrong
     recipient). Returns the decrypted SessionKeyShare."""
     var shared = x25519(
-        Span[UInt8, origin_of(recipient_x25519_priv)](recipient_x25519_priv),
-        Span[UInt8, origin_of(sealed.eph_pub)](sealed.eph_pub),
+        Span(recipient_x25519_priv),
+        Span(sealed.eph_pub),
     )
     var nonzero = UInt8(0)
     for i in range(X25519_KEY_SIZE):
@@ -699,8 +699,8 @@ def open_session_key(
     var cipher = ChaCha20Poly1305(wrap_key)
     cipher.open_in_place(
         zero_nonce,
-        Span[UInt8, origin_of(empty_aad)](empty_aad),
-        Span[UInt8, origin_of(buf)](buf),
+        Span(empty_aad),
+        Span(buf),
     )
 
     var plain_len = len(buf) - AEAD_TAG_SIZE
@@ -722,11 +722,11 @@ def x25519_prekey_generate() -> Tuple[
     The CALLER must treat priv as SECRET and zeroize it after use."""
     var priv = Array[UInt8, X25519_KEY_SIZE](fill=UInt8(0))
     try:
-        system_entropy(Span[UInt8, origin_of(priv)](priv))
+        system_entropy(Span(priv))
     except:
         # system_entropy only fails on catastrophic entropy-source failure.
         # Re-raise as a fatal would be ideal but this fn is non-raising to match
         # the keypair-generate shape; a zero priv is detectably wrong downstream.
         pass
-    var pub = x25519_base_mult(Span[UInt8, origin_of(priv)](priv))
+    var pub = x25519_base_mult(Span(priv))
     return (priv^, pub^)

@@ -443,11 +443,11 @@ def test_split_part() raises:
     does; the arity, the separator and the position type are refused by
     name."""
     var got = "ListGet(Regexp(op=4, ColRef(s), pattern=\"\\\\,\"), Literal(ScalarValue(int64, 2)))"
-    var guard = "BinaryOp(AND, UnaryOp(IS_NOT_NULL, ColRef(s)), UnaryOp(IS_NOT_NULL, Literal(ScalarValue(int64, 2))))"
+    var `guard` = "BinaryOp(AND, UnaryOp(IS_NOT_NULL, ColRef(s)), UnaryOp(IS_NOT_NULL, Literal(ScalarValue(int64, 2))))"
     var filled = "When(WHEN UnaryOp(IS_NOT_NULL, " + got + ") THEN " + got + ", ELSE Literal(ScalarValue(utf8, \"\")))"
     _check(
         "SELECT split_part(s, ',', 2) AS p FROM t",
-        "Project(exprs=[Alias(When(WHEN " + guard + " THEN " + filled + ", ELSE " + got + "), \"p\")])\n"
+        "Project(exprs=[Alias(When(WHEN " + `guard` + " THEN " + filled + ", ELSE " + got + "), \"p\")])\n"
         "  Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
     )
     _check(

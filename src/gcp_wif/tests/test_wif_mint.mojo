@@ -29,6 +29,8 @@ from std.testing import assert_equal, assert_false, assert_raises, assert_true
 
 from aws_core import AwsCredential, FixedClock, StaticCredsSource
 from gcp_core import CachingTokenSource
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from http_client.client import HttpClient
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from retry import ManualClock
@@ -42,6 +44,7 @@ from gcp_wif import (
 
 
 comptime TIMEOUT_US: Int = 5_000_000
+comptime _RT = BlockingRuntime[NoopSink]
 comptime REGION = "us-east-1"
 comptime NOW_S: Int = 1_790_856_000  # 20261001T120000Z
 comptime AMZ_DATE = "20261001T120000Z"
@@ -132,6 +135,13 @@ def _minter(var sts: ScriptedConnector, var iam: ScriptedConnector) raises -> Mi
     )
 
 
+def _mint(mut m: Minter, service_account: String, jwt_audience: String) raises -> String:
+    """`m.mint_jwt` on the reactor of a `BlockingRuntime` this test builds,
+    as a synchronous caller passes the reactor of the runtime it built."""
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    return m.mint_jwt[_RT](service_account, jwt_audience, rt.reactor())
+
+
 # =============================================================================
 # Readers of what the client wrote. Strict on purpose.
 # =============================================================================
@@ -159,7 +169,7 @@ def _header_names(req: String) raises -> String:
     var lines = _head_lines(req)
     var names = List[String]()
     for i in range(1, len(lines)):
-        var colon = lines[i].find(":")
+        var colon = lines[i].find(":").or_else(-1)
         if colon <= 0:
             raise Error("a head line with no name: " + lines[i])
         names.append(String(lines[i][byte=0:colon]).lower())
@@ -176,7 +186,7 @@ def _header_value(req: String, name: String) raises -> String:
     var lines = _head_lines(req)
     var found = List[String]()
     for i in range(1, len(lines)):
-        var colon = lines[i].find(":")
+        var colon = lines[i].find(":").or_else(-1)
         if colon > 0 and String(lines[i][byte=0:colon]).lower() == name:
             found.append(String(String(lines[i][byte=colon + 1 :]).strip()))
     if len(found) != 1:
@@ -185,7 +195,7 @@ def _header_value(req: String, name: String) raises -> String:
 
 
 def _body_of(req: String) -> String:
-    var at = req.find("\r\n\r\n")
+    var at = req.find("\r\n\r\n").or_else(-1)
     if at < 0:
         return String("")
     return String(req[byte = at + 4 :])
@@ -194,14 +204,14 @@ def _body_of(req: String) -> String:
 def _form_fields(body: String) -> List[String]:
     var out = List[String]()
     for part in body.split("&"):
-        var eq = part.find("=")
+        var eq = part.find("=").or_else(-1)
         out.append(String(part[byte=0:eq]) if eq >= 0 else String(part))
     return out^
 
 
 def _form_value(body: String, key: String) raises -> String:
     for part in body.split("&"):
-        var eq = part.find("=")
+        var eq = part.find("=").or_else(-1)
         if eq >= 0 and String(part[byte=0:eq]) == key:
             return String(part[byte = eq + 1 :])
     raise Error("no form field " + key)
@@ -231,10 +241,10 @@ def _percent_decode(s: String) raises -> String:
 
 def _count(hay: String, needle: String) -> Int:
     var n = 0
-    var at = hay.find(needle)
+    var at = hay.find(needle).or_else(-1)
     while at >= 0:
         n += 1
-        at = hay.find(needle, at + needle.byte_length())
+        at = hay.find(needle, at + needle.byte_length()).or_else(-1)
     return n
 
 
@@ -257,7 +267,7 @@ def test_leg1_presents_no_credential_header_of_its_own() raises:
     user-agent}: the subject token in the body IS the credential."""
     var sts_cap = _capture()
     var m = _minter(_armed(_sts_ok(), sts_cap), _armed(_signjwt_ok(), _capture()))
-    _ = m.mint_jwt(String(SA), String(JWT_AUD))
+    _ = _mint(m, String(SA), String(JWT_AUD))
     var req = _text(sts_cap)
     assert_true(req.startswith("POST /v1/token HTTP/1.1\r\n"), req)
     assert_equal(_header_value(req, String("host")), "sts.googleapis.com")
@@ -275,7 +285,7 @@ def test_leg1_body_is_the_references_form() raises:
     same credential, region, audience and signing time."""
     var sts_cap = _capture()
     var m = _minter(_armed(_sts_ok(), sts_cap), _armed(_signjwt_ok(), _capture()))
-    _ = m.mint_jwt(String(SA), String(JWT_AUD))
+    _ = _mint(m, String(SA), String(JWT_AUD))
     var body = _body_of(_text(sts_cap))
     assert_equal(
         _joined(_form_fields(body)),
@@ -322,7 +332,7 @@ def test_leg2_presents_exactly_one_credential_and_it_is_leg1s() raises:
     in the path: the bearer authorizes, the path names who signs."""
     var iam_cap = _capture()
     var m = _minter(_armed(_sts_ok(), _capture()), _armed(_signjwt_ok(), iam_cap))
-    _ = m.mint_jwt(String(SA), String(JWT_AUD))
+    _ = _mint(m, String(SA), String(JWT_AUD))
     var req = _text(iam_cap)
     assert_true(
         req.startswith(
@@ -347,7 +357,7 @@ def test_the_signed_claims_are_iss_sub_aud_iat_exp() raises:
     `exp` would be a token that never expires."""
     var iam_cap = _capture()
     var m = _minter(_armed(_sts_ok(), _capture()), _armed(_signjwt_ok(), iam_cap))
-    _ = m.mint_jwt(String(SA), String(JWT_AUD))
+    _ = _mint(m, String(SA), String(JWT_AUD))
     assert_equal(SIGNED_JWT_TTL_SECONDS, 600)
     var want = (
         String('{"payload":"{\\"iss\\":\\"') + SA
@@ -365,7 +375,7 @@ def test_the_positive_control_both_legs_dial_and_the_jwt_is_returned() raises:
     var sts_cap = _capture()
     var iam_cap = _capture()
     var m = _minter(_armed(_sts_ok(), sts_cap), _armed(_signjwt_ok(), iam_cap))
-    var jwt = m.mint_jwt(String(SA), String(JWT_AUD))
+    var jwt = _mint(m, String(SA), String(JWT_AUD))
     assert_equal(jwt, SIGNED)
     assert_true(len(sts_cap[]) > 0)
     assert_true(len(iam_cap[]) > 0)
@@ -400,7 +410,7 @@ def test_a_refused_leg1_never_dials_signjwt() raises:
     )
     var msg = String("")
     try:
-        _ = m.mint_jwt(String(SA), String(JWT_AUD))
+        _ = _mint(m, String(SA), String(JWT_AUD))
     except e:
         msg = String(e)
     assert_true("federation refused" in msg, msg)
@@ -413,9 +423,10 @@ def test_a_refused_leg1_never_dials_signjwt() raises:
 
 
 def _leg1_failure_message(var leg1: List[UInt8]) raises -> String:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var f = _fetcher(_armed(leg1^, _capture()))
     try:
-        _ = f.fetch(0)
+        _ = f.fetch[_RT](0, rt.reactor())
     except e:
         return String(e)
     raise Error("leg 1 did not fail")
@@ -463,7 +474,7 @@ def test_a_2xx_leg1_with_no_token_never_dials_signjwt() raises:
         _armed(_signjwt_ok(), iam_cap),
     )
     with assert_raises(contains="no access_token"):
-        _ = m.mint_jwt(String(SA), String(JWT_AUD))
+        _ = _mint(m, String(SA), String(JWT_AUD))
     assert_equal(len(iam_cap[]), 0)
 
 
@@ -496,11 +507,11 @@ def test_a_missing_config_never_dials_at_all() raises:
     var iam_cap = _capture()
     var m = _minter(_armed(_sts_ok(), sts_cap), _armed(_signjwt_ok(), iam_cap))
     with assert_raises(contains="service account is empty"):
-        _ = m.mint_jwt(String(""), String(JWT_AUD))
+        _ = _mint(m, String(""), String(JWT_AUD))
     with assert_raises(contains="outside"):
-        _ = m.mint_jwt(String("sa/../x"), String(JWT_AUD))
+        _ = _mint(m, String("sa/../x"), String(JWT_AUD))
     with assert_raises(contains="JWT audience is empty"):
-        _ = m.mint_jwt(String(SA), String(""))
+        _ = _mint(m, String(SA), String(""))
     assert_equal(len(sts_cap[]), 0)
     assert_equal(len(iam_cap[]), 0)
 
@@ -513,7 +524,7 @@ def test_a_missing_config_never_dials_at_all() raises:
 def _leg2_failure_message(var leg2: List[UInt8]) raises -> String:
     var m = _minter(_armed(_sts_ok(), _capture()), _armed(leg2^, _capture()))
     try:
-        _ = m.mint_jwt(String(SA), String(JWT_AUD))
+        _ = _mint(m, String(SA), String(JWT_AUD))
     except e:
         return String(e)
     raise Error("leg 2 did not fail")
@@ -572,14 +583,14 @@ def test_the_federated_token_is_cached_then_refreshed() raises:
     iam.arm_next(ScriptedStream.from_read_script_with_capture(_signjwt_ok(), iam_cap))
     var m = _minter(sts^, iam^)
 
-    assert_equal(m.mint_jwt(String(SA), String(JWT_AUD)), SIGNED)
-    assert_equal(m.mint_jwt(String(SA), String(JWT_AUD)), SIGNED)
+    assert_equal(_mint(m, String(SA), String(JWT_AUD)), SIGNED)
+    assert_equal(_mint(m, String(SA), String(JWT_AUD)), SIGNED)
     assert_equal(_count(_text(sts_cap), "POST /v1/token "), 1)
     assert_equal(m.tokens().fetches(), 1)
 
     # 3600 s token, 225 s default refresh margin: at 3400 s it is stale.
     m.tokens().clock().advance(3_400_000)
-    assert_equal(m.mint_jwt(String(SA), String(JWT_AUD)), SIGNED)
+    assert_equal(_mint(m, String(SA), String(JWT_AUD)), SIGNED)
     assert_equal(_count(_text(sts_cap), "POST /v1/token "), 2)
     assert_equal(m.tokens().fetches(), 2)
     assert_equal(_count(_text(iam_cap), ":signJwt "), 3)
@@ -645,7 +656,7 @@ def test_a_host_override_must_be_a_bare_host() raises:
             iam_msg = String(e)
         assert_equal(iam_msg, _host_refusal(String("IAM Credentials")), msg=bad[i])
 
-    assert_equal(m.mint_jwt(String(SA), String(JWT_AUD)), SIGNED)
+    assert_equal(_mint(m, String(SA), String(JWT_AUD)), SIGNED)
     assert_equal(_header_value(_text(sts_cap), String("host")), "127.0.0.1")
     assert_equal(_header_value(_text(iam_cap), String("host")), "127.0.0.2")
 

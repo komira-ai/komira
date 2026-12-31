@@ -1,8 +1,8 @@
 # Generated sources are build outputs
 
 Status: decided, and built for every generated library of `src/`, mopm packages included. Generated source is produced
-by the build and is not committed. "The fixtures that still commit" says which libraries are still built from a committed
-directory: the generators' own fixtures, none of them a library of `src/`. Reference for the mechanism:
+by the build and is not committed, by the generators' own fixtures and the fixtures of the `tests` cell too. "The fixtures
+that still commit" says what is left of the committed form. Reference for the mechanism:
 [tools/build/gen/README.md](../../tools/build/gen/README.md).
 
 ## What is a generated library built from?
@@ -108,10 +108,12 @@ generated code is held by the layout probe (a client's first test) and by the ge
 
 ## What keeps a generated directory from being committed again?
 
-`komira//tools/build/gen:no_committed_generated` reads every path of the cell `komira` and fails, naming each file, when
-a committed file is under a directory named `generated`: the directory of a library built from its generator, the
-`[generated.<id>]` `out` of a mopm package, or a `generated/` directory of a package with no generated library. The
-directories of the fixtures below are its one exception. Each generated library is also refused when its package loads
+`komira//tools/build/gen:no_committed_generated` reads every path of the cells `komira` and `tests` and fails, naming
+each file, when a committed file is under a directory named `generated`: the directory of a library built from its
+generator, of a library [transition.bzl](../../tools/build/gen/transition.bzl) lists, or of a fixture of the `tests`
+cell, the `[generated.<id>]` `out` of a mopm package, or a `generated/` directory of a package with no generated
+library. Its one exception is a directory of `FORM_FIXTURES` in transition.bzl, a fixture that tests the committed form
+itself. Each generated library is also refused when its package loads
 if its own directory `generated/<name>/` holds a file (`library_form`, [defs.bzl](../../tools/build/gen/defs.bzl)).
 
 ## Mopm packages
@@ -127,15 +129,16 @@ are test inputs, not the package's library. Each is a line of built.bzl.
 
 ## The fixtures that still commit
 
-Some fixtures are still built from a committed `generated/<name>/` directory:
+No library of komira is built from a committed `generated/<name>/` directory: every fixture of the generators (under
+`tools/build/proto-codegen`) and of the `tests` cell is built from its generator, and
+`komira//tools/build/gen:no_committed_generated` refuses a committed file under a `generated/` directory of either cell.
+What is left is the committed form itself, which a repository that uses komira as a cell may still choose per library
+(in a cell other than `komira` the directory decides: a library that has one is built from it):
 
-1. **The libraries [transition.bzl](../../tools/build/gen/transition.bzl) lists**: the generators' own fixtures, under
-   `tools/build/proto-codegen`. No library of `src/` is on the list, and one put there is refused when
-   `//tools/build/gen` loads. Converting a fixture is a commit that deletes its line and its directory. The list only
-   shrinks: a new generated library commits nothing, and one of `src/` has its line in built.bzl from the start.
-2. **The fixtures of the `tests` cell** that have a `generated/<name>/` directory. In a cell other than `komira` the
-   directory decides: a library that has one is built from it, and one that has none from the generator. A repository
-   that uses komira as a cell chooses the same way, per library.
+1. **The list [transition.bzl](../../tools/build/gen/transition.bzl)**, empty. A line of a library of `src/` is refused
+   when `//tools/build/gen` loads, and a directory of a listed library by `:no_committed_generated`.
+2. **`FORM_FIXTURES`** in transition.bzl: the fixtures that test the committed form itself (the plain files that
+   `tests//functional/gen_tools:committed_data` stages), the one exception of `:no_committed_generated`.
 
 Such a library's committed directory is its only source: `<name>_fresh`, a hidden input of its compile, regenerates,
 compares file by file and byte by byte, and on a difference fails with the command that rewrites the directory:
@@ -144,14 +147,13 @@ compares file by file and byte by byte, and on a difference fails with the comma
 ./buck2 run komira//tools/build/gen:regen -- <library target>
 ```
 
-That check, the command and the line of the header that names it serve these libraries only, and go when no library
-is built from a committed directory.
+That check, the command and the line of the header that names it serve the committed form only, and go with it.
 
 ## Third-party text
 
 The outputs are derived from third-party inputs: the AWS service models of botocore for the AWS clients, and googleapis
 `.proto` files for the Google Cloud clients. Both are Apache-2.0. The root [NOTICE](../../NOTICE) records the
-attribution, for the generated text that is still committed and for the text compiled into the packages.
+attribution for the text compiled into the packages.
 
 ## Links
 

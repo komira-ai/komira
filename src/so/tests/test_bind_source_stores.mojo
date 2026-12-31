@@ -161,7 +161,7 @@ def _write(dir: String, name: String, bytes: List[UInt8]) raises -> String:
     var path = dir + "/" + name
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     return path^
 
 
@@ -470,7 +470,7 @@ def test_a_refused_key_is_refused_at_the_binding() raises:
     var refused = _refused(s, "remote_a", _s3("s3://lake/t/a.parquet", "wrong"))
     assert_true("StoreError[PERMISSION_DENIED]" in refused, refused)
     assert_true("s3://lake/t/a.parquet" in refused, refused)
-    assert_true(refused.find(_WRONG_KEY) < 0, refused)
+    assert_true(refused.find(_WRONG_KEY).or_else(-1) < 0, refused)
     assert_false(s.bound_sources.has("remote_a"))
 
 
@@ -763,7 +763,7 @@ def test_no_refusal_carries_a_secret() raises:
             String(_SAS),
             String("c2VjcmV0LXNpZ25hdHVyZQ"),
         ]:
-            assert_true(r.find(secret) < 0, "refusal " + String(i) + " holds a secret")
+            assert_true(r.find(secret).or_else(-1) < 0, "refusal " + String(i) + " holds a secret")
 
 
 def test_a_bucket_is_read_one_way_per_session() raises:
@@ -794,7 +794,7 @@ def test_a_credential_that_no_longer_fits_refuses_the_plan_at_bind() raises:
     assert_true(refused.startswith("bind: CREDENTIALS_INVALID: "), refused)
     assert_equal(s.last_error_step(), KOMIRA_STEP_BIND)
     assert_equal(s.last_error_code(), String("CREDENTIALS_INVALID"))
-    assert_true(refused.find(_AZURE_KEY) < 0, refused)
+    assert_true(refused.find(_AZURE_KEY).or_else(-1) < 0, refused)
 
 
 def main() raises:

@@ -171,7 +171,7 @@
 #     which is a strictly different claim from a tick having arrived.
 #
 # ENCAPSULATION: every function here takes and returns owned values —
-# `String`, `HttpRequest`. No `UnsafePointer` crosses any boundary, no wildcard
+# `String`, `HttpRequest`. No `Pointer` crosses any boundary, no wildcard
 # origin, no `unsafe_from_address`.
 # =============================================================================
 

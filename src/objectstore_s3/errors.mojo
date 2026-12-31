@@ -270,11 +270,11 @@ def store_error_kind_from_message(msg: String) -> UInt8:
     never write (ALREADY_EXISTS, CONFLICT, TOO_LARGE, INVALID_KEY: read
     those with `StoreError.kind_of`). Only the first counts: the key follows the kind, and
     a key may itself hold `StoreError[...]`."""
-    var at = msg.find("StoreError[")
+    var at = msg.find("StoreError[").or_else(-1)
     if at < 0:
         return UInt8(0)
     var start = at + String("StoreError[").byte_length()
-    var end = msg.find("]", start)
+    var end = msg.find("]", start).or_else(-1)
     if end < 0:
         return UInt8(0)
     var name = String(StringSlice(unsafe_from_utf8=msg.as_bytes()[start:end]))

@@ -145,7 +145,7 @@ def _assert_a_500_result(transport: _Transport) raises:
     assert_equal(v.get(String("statusCode")).text, String("500"))
     var body = v.get(String("body")).as_string()
     assert_equal(body, String('{"error": "internal"}'))
-    assert_true(body.find(String("orders-internal")) < 0)
+    assert_true(body.find(String("orders-internal")).or_else(-1) < 0)
     var hdrs = v.get(String("headers"))
     assert_equal(
         hdrs.get(String("content-type")).as_string(),
@@ -230,8 +230,8 @@ def test_an_unknown_verb_and_a_slashless_path_report_the_verb() raises:
         )
     except e:
         msg = String(e)
-    assert_true(msg.find(String("`httpMethod` = 'FROB'")) >= 0)
-    assert_true(msg.find(String("does not start with '/'")) < 0)
+    assert_true(msg.find(String("`httpMethod` = 'FROB'")).or_else(-1) >= 0)
+    assert_true(msg.find(String("does not start with '/'")).or_else(-1) < 0)
     # The baseline: the slashless path alone, with a known verb, IS refused,
     # and by the path check, so the assertion above is about order.
     var alone = String("")
@@ -241,7 +241,7 @@ def test_an_unknown_verb_and_a_slashless_path_report_the_verb() raises:
         )
     except e:
         alone = String(e)
-    assert_true(alone.find(String("`path` = 'x?/' does not start with '/'")) >= 0)
+    assert_true(alone.find(String("`path` = 'x?/' does not start with '/'")).or_else(-1) >= 0)
 
 
 def main() raises:

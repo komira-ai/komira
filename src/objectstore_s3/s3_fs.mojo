@@ -93,7 +93,7 @@
 # the chain is resolved once for every clone. `ProcessCredsSource` is that
 # source over the process's environment and files.
 #
-# No UnsafePointer in any public signature, no wildcard-origin field.
+# No Pointer in any public signature, no wildcard-origin field.
 # =============================================================================
 
 

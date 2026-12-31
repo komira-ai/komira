@@ -136,7 +136,7 @@ def test_shared_store_unknown_ref_raises() raises:
     _ = s.put(String("known"), String("canary-value"))
     var msg = _resolve_error(s, String("missing"))
     assert_equal(msg, String("SharedMemorySecretStore: no secret for missing"))
-    assert_false(msg.find(String("canary-value")) >= 0, "no value in the error")
+    assert_false(msg.find(String("canary-value")).or_else(-1) >= 0, "no value in the error")
     assert_equal(s.resolve_count(), 1, "a failed resolve is counted")
     assert_false(s.has(String("missing")), "the failed resolve stored nothing")
 

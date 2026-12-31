@@ -89,7 +89,7 @@
 # not be collapsed into one Bool at that boundary.
 #
 # Encapsulation: the builders take a POD `MetricPoint` by value and
-# return a POD `LogEventRecord` by value. No `UnsafePointer` crosses any API, no
+# return a POD `LogEventRecord` by value. No `Pointer` crosses any API, no
 # wildcard origin, no heap-owning field — the payload lives inline in the
 # record's fixed `arg_blob`.
 # =============================================================================

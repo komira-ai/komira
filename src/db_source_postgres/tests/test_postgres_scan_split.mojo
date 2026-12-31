@@ -25,10 +25,9 @@ from arrow.schema import Schema
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
+from db_source import DbLogin, DbLoginSource
 from db_source_postgres import (
     POSTGRES_SCAN_MAX_CONNECTIONS,
-    PgLogin,
-    PgLoginSource,
     PgPartition,
     PostgresScanResolver,
     postgres_binding_from_params,
@@ -84,7 +83,7 @@ comptime _QUERY = "SELECT id, v FROM t"
 comptime _BOUNDS = 'SELECT MIN("id"), MAX("id") FROM (SELECT id, v FROM t\n) AS p'
 
 
-struct _Logins(PgLoginSource):
+struct _Logins(DbLoginSource):
     """One sealed credential and the login it holds."""
 
     var credential: String
@@ -92,14 +91,14 @@ struct _Logins(PgLoginSource):
     def __init__(out self, var credential: String):
         self.credential = credential^
 
-    def login(self, credential: String, location: String) raises -> PgLogin:
+    def login(self, credential: String, location: String) raises -> DbLogin:
         if credential != self.credential:
             raise Error(
                 "CREDENTIAL_UNBOUND: credential="
                 + credential
                 + " has no sealed value on this session"
             )
-        return PgLogin(String(_USER), SecretValue.from_string(String(_PASSWORD)))
+        return DbLogin(String(_USER), SecretValue.from_string(String(_PASSWORD)))
 
 
 struct _Read(FakePgClient):
@@ -776,7 +775,7 @@ def test_a_partition_range_places_the_cuts_and_reads_no_bounds() raises:
     read.hi = Int64(99)
     var log = run_fake_postgres(script^, read)
     assert_equal(read.error, "")
-    assert_true(copies[1].find('"id" >= 50') >= 0)
+    assert_true(copies[1].find('"id" >= 50').or_else(-1) >= 0)
     _expect(
         log.statements(1),
         [
@@ -834,7 +833,7 @@ def test_negative_bounds_are_cut_between_them() raises:
     var read = _Read(query=True, partition_column="id", partition_num=2)
     var log = run_fake_postgres(script^, read)
     assert_equal(read.error, "")
-    assert_true(copies[0].find('"id" < 0 OR "id" IS NULL') >= 0)
+    assert_true(copies[0].find('"id" < 0 OR "id" IS NULL').or_else(-1) >= 0)
     for i in range(2):
         _expect(
             log.statements(log.connection_of(copies[i])),

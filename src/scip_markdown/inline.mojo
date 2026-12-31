@@ -241,8 +241,8 @@ def scan_inline(line: String, mut spans: List[Piece], mut links: List[Piece]):
                 e -= 1
             spans.append(Piece(s, e))
             i = close + run
-        elif c == _LT and line.find("<!--", i) == i:
-            var end = line.find("-->", i + 4)
+        elif c == _LT and line.find("<!--", i).or_else(-1) == i:
+            var end = line.find("-->", i + 4).or_else(-1)
             i = n if end < 0 else end + 3
         elif c == _LT:
             var end = _autolink_end(b, i)

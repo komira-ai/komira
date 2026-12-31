@@ -155,7 +155,7 @@ def _write_parquet(
     )
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
 
 
 def _new_context() raises -> SqlEngine:
@@ -314,8 +314,8 @@ def _cases() raises -> List[_Case]:
         var l = String(line)
         if not l.startswith("COPY ("):
             continue
-        var to = l.rfind(") TO '")
-        var tsv = l.rfind(".tsv'")
+        var to = l.rfind(") TO '").or_else(-1)
+        var tsv = l.rfind(".tsv'").or_else(-1)
         assert_true(to > 0 and tsv > to, "a COPY line of cases.sql: " + l)
         out.append(
             _Case(String(l[byte = to + 6 : tsv]), String(l[byte=6:to]))
@@ -486,7 +486,7 @@ comptime _METADATA: String = (
 def _put(path: String, text: String) raises:
     var fh = open(path, "w")
     fh.write(text)
-    fh.close()
+    fh^.close()
 
 
 def _table(name: String, with_hint: Bool = True) raises -> String:
@@ -787,7 +787,7 @@ def test_a_spill_directory_that_cannot_be_made_fails_the_query_at_execute() rais
     var file = test_tmpdir() + "/sql_spill_a_file"
     var fh = open(file, "w")
     fh.write("not a directory")
-    fh.close()
+    fh^.close()
     var ctx = _context("bad_dir", 1, BUDGET, file + "/spill")
     var out = run_sql(ctx, QUERY)
     assert_true(out.refusal, "a spill under a regular file succeeded")

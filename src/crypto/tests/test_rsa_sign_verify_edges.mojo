@@ -210,14 +210,14 @@ def test_sign_refuses_keys_it_cannot_use() raises:
         "302e020100300506032b657004220420000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
     )
     var e = _sign_err(_hex(_p256_pkcs8_hex()))
-    assert_true(e.find("the key is not an RSA key") >= 0, "P-256 key: " + e)
+    assert_true(e.find("the key is not an RSA key").or_else(-1) >= 0, "P-256 key: " + e)
     e = _sign_err(ed)
-    assert_true(e.find("the key is not an RSA key") >= 0, "Ed25519 key: " + e)
+    assert_true(e.find("the key is not an RSA key").or_else(-1) >= 0, "Ed25519 key: " + e)
     e = _sign_err(_hex(_rsa488_pkcs8_hex()))
-    assert_true(e.find("EVP_DigestSign final emit failed") >= 0, "488-bit key: " + e)
+    assert_true(e.find("EVP_DigestSign final emit failed").or_else(-1) >= 0, "488-bit key: " + e)
     assert_true(_rsa488_pkcs8_hex().startswith(_RSA488_HEAD), "rsaEncryption head")
     e = _sign_err(_hex(_rsa488_pss_pkcs8_hex()))
-    assert_true(e.find("the key is not an RSA key") >= 0, "RSA-PSS key: " + e)
+    assert_true(e.find("the key is not an RSA key").or_else(-1) >= 0, "RSA-PSS key: " + e)
 
 
 # -----------------------------------------------------------------------------
@@ -247,7 +247,7 @@ def test_public_key_length_is_checked() raises:
         _ = rsa_public_key_from_bytes[32](Span(short), UInt64(65537))
     except err:
         e = String(err)
-    assert_true(e.find("n_be length mismatch") >= 0, e)
+    assert_true(e.find("n_be length mismatch").or_else(-1) >= 0, e)
 
 
 # -----------------------------------------------------------------------------
@@ -318,12 +318,12 @@ def _envelope_err(der: List[UInt8]) -> String:
 
 def test_private_key_info_envelope_edges() raises:
     var e = _envelope_err(List[UInt8]())
-    assert_true(e.find("not a PKCS#8 PrivateKeyInfo: no DER") >= 0, "empty: " + e)
+    assert_true(e.find("not a PKCS#8 PrivateKeyInfo: no DER").or_else(-1) >= 0, "empty: " + e)
     # SEQUENCE { INTEGER 0, SEQUENCE(len 2) { OID(len 9 ... } , OCTET STRING }:
     # the OID's value runs past the 2-byte AlgorithmIdentifier.
     var der = _hex("3013020100300206092a864886f70d010101040100")
     e = _envelope_err(der)
-    assert_true(e.find("no algorithm OBJECT IDENTIFIER") >= 0, "OID past its SEQUENCE: " + e)
+    assert_true(e.find("no algorithm OBJECT IDENTIFIER").or_else(-1) >= 0, "OID past its SEQUENCE: " + e)
     # The same bytes with a correct AlgorithmIdentifier length pass the envelope.
     var ok = _hex("3013020100300b06092a864886f70d010101040100")
     assert_equal(_envelope_err(ok), String("no error"), "well-formed envelope")

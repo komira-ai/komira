@@ -101,7 +101,7 @@ struct _FaultStore(ConditionalWriteStore, ObjectStore, Movable, Deinitable):
             ref rule = r.rules[i]
             if rule.verb != verb or rule.times == 0:
                 continue
-            if key.find(rule.key_sub) < 0:
+            if key.find(rule.key_sub).or_else(-1) < 0:
                 continue
             if rule.skip > 0:
                 rule.skip -= 1
@@ -391,7 +391,7 @@ def test_claim_transport_error_is_raised() raises:
         _ = _append(f.m, Int64(5), Int64(0), Int64(1))
     except e:
         msg = String(e)
-    assert_true(msg.find("status=503") >= 0, msg)
+    assert_true(msg.find("status=503").or_else(-1) >= 0, msg)
     assert_equal(f.n_chunks(), 0)
     # A sentinel read error is raised by the public read too.
     _ = _append(f.m, Int64(5), Int64(0), Int64(1))
@@ -401,7 +401,7 @@ def test_claim_transport_error_is_raised() raises:
         _ = f.m.read_dedup_sentinel(Int64(5), Int64(0))
     except e:
         rmsg = String(e)
-    assert_true(rmsg.find("status=503") >= 0, rmsg)
+    assert_true(rmsg.find("status=503").or_else(-1) >= 0, rmsg)
     # And by the retry's resolution: never a guessed outcome.
     f.add(_rule(V_GET, String("/_meta/dedup/"), String(TRANSPORT)))
     var amsg = String("")
@@ -409,7 +409,7 @@ def test_claim_transport_error_is_raised() raises:
         _ = _append(f.m, Int64(5), Int64(0), Int64(1))
     except e:
         amsg = String(e)
-    assert_true(amsg.find("status=503") >= 0, amsg)
+    assert_true(amsg.find("status=503").or_else(-1) >= 0, amsg)
 
 
 def test_lost_append_response_is_committed() raises:
@@ -433,7 +433,7 @@ def test_lost_append_response_is_committed() raises:
         _ = _append(f.m, Int64(6), Int64(5), Int64(1))
     except e:
         msg = String(e)
-    assert_true(msg.find("status=503") >= 0, msg)
+    assert_true(msg.find("status=503").or_else(-1) >= 0, msg)
     assert_false(Bool(f.m.read_dedup_sentinel(Int64(6), Int64(5))))
 
 
@@ -447,7 +447,7 @@ def test_scan_transport_error_is_raised() raises:
         _ = _append(f.m, Int64(8), Int64(1), Int64(1))
     except e:
         msg = String(e)
-    assert_true(msg.find("status=503") >= 0, msg)
+    assert_true(msg.find("status=503").or_else(-1) >= 0, msg)
 
 
 def test_finalize_is_best_effort() raises:

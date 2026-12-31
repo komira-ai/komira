@@ -20,7 +20,7 @@
 # async appender is P2b. The drain is a PURE function of (ring, dict, anchor)
 # → decoded lines, which is exactly what the round-trip test asserts.
 #
-# Encapsulation: pure value/ref flow; no `UnsafePointer`, no wildcard
+# Encapsulation: pure value/ref flow; no `Pointer`, no wildcard
 # origin. The arg-blob walk reads owned `List[UInt8]` (inline copy or arena
 # slice). The dictionary + anchor are borrowed by ref.
 # =============================================================================
@@ -346,7 +346,7 @@ def _decode_args_kv(
 # The arena-copy guard: the arg-blob is materialized into an OWNED
 # `List[UInt8]` (inline copy or `arena_slice` COPY) BEFORE decode; every String
 # the view carries is built fresh (owned). So the view holds ZERO reference into
-# the ring arena — it is safe across `reset_arena`. NO `UnsafePointer` crosses the
+# the ring arena — it is safe across `reset_arena`. NO `Pointer` crosses the
 # seam. `message` is byte-identical to `decode_one`'s `interpolate(fmt, positionals)`
 # (the unit test asserts this round-trip), so the inverted TEXT the consumer
 # indexes matches the human-rendered line's message exactly.

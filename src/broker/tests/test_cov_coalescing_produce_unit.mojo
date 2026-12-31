@@ -109,7 +109,7 @@ def _batch(base_val: Int64, n: Int) raises -> RecordBatch:
     var arr = PrimitiveArray[DType.int64].allocate(n)
     var p = arr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, base_val + Int64(i))
+        p.unsafe_store[width=1](i, base_val + Int64(i))
     var col = Column.from_primitive[DType.int64](arr^)
     return RecordBatch.from_typed_columns_1(schema^, col^)
 
@@ -128,13 +128,13 @@ def _driver(slow: _Slow) raises -> BrokerCoalescingProduce[_Slow]:
 
 
 def _drive(mut win: BrokerCoalescingProduce[_Slow], mut reactor: Reactor[NoopSink]) raises:
-    var guard = 0
-    while win.is_inflight() and guard < 256:
+    var `guard` = 0
+    while win.is_inflight() and `guard` < 256:
         var ready = reactor.poll_completions(-1)
         for k in range(len(ready)):
             if ready[k].op_id == win.parked_op_id():
                 _ = win.poll[NoopSink](reactor)
-        guard += 1
+        `guard` += 1
 
 
 def _meta(slow: _Slow) -> CasManifestStore[_Shared]:
@@ -191,14 +191,14 @@ def test_eos_outcomes_without_commit() raises:
     var fenced = _eos(s1, Int64(0), Int64(1), Int64(0), Int64(0))
     assert_equal(Int(fenced.last_eos_kind()), Int(BPO_EOS_FENCED))
     assert_true(fenced.has_error())
-    assert_true(fenced.err_text().find("FENCED (stale producer-epoch zombie)") >= 0)
+    assert_true(fenced.err_text().find("FENCED (stale producer-epoch zombie)").or_else(-1) >= 0)
     assert_equal(fenced.last_eos_base_offset(), Int64(-1))
     assert_equal(_chunks(s1), Int64(0))
 
     var s2 = _Slow(slow_ticks=0)
     var lease = _eos(s2, Int64(1), Int64(1), Int64(3), Int64(4))
     assert_equal(Int(lease.last_eos_kind()), Int(BPO_EOS_LEASE_FENCED))
-    assert_true(lease.err_text().find("LEASE_FENCED (stale partition-ownership writer)") >= 0)
+    assert_true(lease.err_text().find("LEASE_FENCED (stale partition-ownership writer)").or_else(-1) >= 0)
     assert_equal(_chunks(s2), Int64(0))
 
     # Another writer's claim on (5, 0) is staged and never committed.
@@ -211,7 +211,7 @@ def test_eos_outcomes_without_commit() raises:
     )
     var retry = _eos(s3, Int64(1), Int64(1), Int64(0), Int64(0))
     assert_equal(Int(retry.last_eos_kind()), Int(BPO_EOS_RETRYABLE))
-    assert_true(retry.err_text().find("RETRYABLE (in-flight winner / no commit)") >= 0)
+    assert_true(retry.err_text().find("RETRYABLE (in-flight winner / no commit)").or_else(-1) >= 0)
     assert_equal(retry.last_eos_last_offset(), Int64(-1))
     assert_equal(_chunks(s3), Int64(0))
 

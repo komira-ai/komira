@@ -38,7 +38,7 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import OwnedPointer, UnsafePointer
+from std.memory import OwnedPointer
 from std.sys.info import CompilationTarget
 
 from clock import Clock
@@ -110,27 +110,27 @@ struct Condvar(Movable, Deinitable):
         # variable with no attributes, or with only a clock set, are what
         # glibc and macOS document these calls to accept.
         _ = external_call["pthread_mutex_init", Int32](
-            UnsafePointer(to=self._p[].mutex), Int(0)
+            Pointer(to=self._p[].mutex), Int(0)
         )
         comptime if CompilationTarget.is_macos():
             _ = external_call["pthread_cond_init", Int32](
-                UnsafePointer(to=self._p[].cond), Int(0)
+                Pointer(to=self._p[].cond), Int(0)
             )
         else:
             var attr = _Opaque()
             # SAFETY: `attr` is stack-local and outlives these synchronous
             # calls; `pthread_cond_init` copies what it needs from it.
             _ = external_call["pthread_condattr_init", Int32](
-                UnsafePointer(to=attr)
+                Pointer(to=attr)
             )
             _ = external_call["pthread_condattr_setclock", Int32](
-                UnsafePointer(to=attr), _CLOCK_MONOTONIC_LINUX
+                Pointer(to=attr), _CLOCK_MONOTONIC_LINUX
             )
             _ = external_call["pthread_cond_init", Int32](
-                UnsafePointer(to=self._p[].cond), UnsafePointer(to=attr)
+                Pointer(to=self._p[].cond), Pointer(to=attr)
             )
             _ = external_call["pthread_condattr_destroy", Int32](
-                UnsafePointer(to=attr)
+                Pointer(to=attr)
             )
 
     def __del__(deinit self):
@@ -138,10 +138,10 @@ struct Condvar(Movable, Deinitable):
         # being destroyed: the waiters reach it through the handle that keeps
         # it alive.
         _ = external_call["pthread_cond_destroy", Int32](
-            UnsafePointer(to=self._p[].cond)
+            Pointer(to=self._p[].cond)
         )
         _ = external_call["pthread_mutex_destroy", Int32](
-            UnsafePointer(to=self._p[].mutex)
+            Pointer(to=self._p[].mutex)
         )
 
     def notify(mut self):
@@ -151,7 +151,7 @@ struct Condvar(Movable, Deinitable):
         self._p[].pending = True
         # SAFETY: as in `__init__`.
         _ = external_call["pthread_cond_signal", Int32](
-            UnsafePointer(to=self._p[].cond)
+            Pointer(to=self._p[].cond)
         )
         self._unlock()
 
@@ -196,28 +196,28 @@ struct Condvar(Movable, Deinitable):
             # SAFETY: as in `__init__`; `relative` is stack-local and
             # outlives the call.
             _ = external_call["pthread_cond_timedwait_relative_np", Int32](
-                UnsafePointer(to=self._p[].cond),
-                UnsafePointer(to=self._p[].mutex),
-                UnsafePointer(to=relative),
+                Pointer(to=self._p[].cond),
+                Pointer(to=self._p[].mutex),
+                Pointer(to=relative),
             )
         else:
             var until = _Timespec(_machine_now_ns() + for_ns)
             # SAFETY: as in `__init__`; `until` is stack-local and outlives
             # the call.
             _ = external_call["pthread_cond_timedwait", Int32](
-                UnsafePointer(to=self._p[].cond),
-                UnsafePointer(to=self._p[].mutex),
-                UnsafePointer(to=until),
+                Pointer(to=self._p[].cond),
+                Pointer(to=self._p[].mutex),
+                Pointer(to=until),
             )
 
     def _lock(mut self):
         # SAFETY: as in `__init__`.
         _ = external_call["pthread_mutex_lock", Int32](
-            UnsafePointer(to=self._p[].mutex)
+            Pointer(to=self._p[].mutex)
         )
 
     def _unlock(mut self):
         # SAFETY: as in `__init__`.
         _ = external_call["pthread_mutex_unlock", Int32](
-            UnsafePointer(to=self._p[].mutex)
+            Pointer(to=self._p[].mutex)
         )

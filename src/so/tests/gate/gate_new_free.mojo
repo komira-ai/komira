@@ -12,7 +12,7 @@
 # passed the same way on both supported targets); NULL is the word 0.
 
 from std.ffi import OwnedDLHandle
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 from std.sys import CompilationTarget
 
 comptime LIB = "./libkomira.dylib" if CompilationTarget.is_macos() else "./libkomira.so"
@@ -33,8 +33,8 @@ def main() raises:
     if rc != -2:
         raise Error("NULL out_len on a live context returned " + String(rc) + ", want -2")
     # SAFETY: allocated here, freed below; out_len is one UInt64 slot.
-    var len_a = alloc[UInt64](1)
-    var len_b = alloc[UInt64](1)
+    var len_a = unsafe_alloc[UInt64](1)
+    var len_b = unsafe_alloc[UInt64](1)
     len_a[0] = UInt64(99)
     len_b[0] = UInt64(99)
     rc = lib.call["komira_last_error", Int32](a, Int(0), UInt64(0), len_a)
@@ -43,8 +43,8 @@ def main() raises:
     rc = lib.call["komira_last_error", Int32](b, Int(0), UInt64(0), len_b)
     if rc != 0 or len_b[0] != 0:
         raise Error("a refusal on one context showed in the other")
-    len_a.free()
-    len_b.free()
+    len_a.unsafe_free()
+    len_b.unsafe_free()
     lib.call["komira_ctx_free", NoneType](a)
     lib.call["komira_ctx_free", NoneType](b)
     # NULL is a no-op, not a crash.

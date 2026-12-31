@@ -28,9 +28,10 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # UTF-8 validation) from json; retry policy, backoff, loop and the
 # clock seam from retry; SHA-256, RSA and the PEM-to-PKCS#8 step for a
 # key file's `private_key` from crypto (AWS-LC; the PEM armor under it
-# is encoding's, as is base64url); the HTTP client, its runtime and
-# the Connector seam from http_client, async_rt and
-# http_core. It never imports a generated module.
+# is encoding's, as is base64url); the HTTP client, the Runtime trait and
+# Reactor of the caller's runtime, and the Connector seam from http_client,
+# async_rt and http_core. It starts no runtime: each call that may send
+# takes its caller's reactor. It never imports a generated module.
 #
 # test_v4_sign_conformance runs Google's published V4 signing vectors and
 # signs with their published dummy key. Neither is copied here: both are read
@@ -55,6 +56,7 @@ mojo_library(
     deps = [
         "//src/async_rt:async_rt",
         "//src/clock:clock",
+        "//src/containers:containers",
         "//src/crypto:crypto",
         "//src/datetime:datetime",
         "//src/encoding:encoding",
@@ -74,6 +76,7 @@ mojo_library(
         "tests/test_token_wire.mojo",
         "tests/test_token_sources.mojo",
         "tests/test_token_info.mojo",
+        "tests/test_token_on_work_stealing.mojo",
         "tests/test_adc.mojo",
         "tests/test_rest_stream.mojo",
     ],

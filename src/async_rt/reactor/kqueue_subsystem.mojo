@@ -18,7 +18,7 @@
 #
 # Pointer discipline (FFI carve-out):
 #   - All public functions return Int32 / Int / void (typed scalars).
-#   - UnsafePointer is INTERNAL TO THIS MODULE only — confined to the FFI
+#   - Pointer is INTERNAL TO THIS MODULE only — confined to the FFI
 #     thunks below; each thunk carries a # SAFETY: comment.
 #   - No wildcard origins on any public surface.
 #   - Wrong-OS branches (Linux) raise an explicit "Darwin only" Error per
@@ -30,16 +30,16 @@ from std.ffi import external_call
 
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a concrete origin (replaces the b2-removed
     `_null_ptr[T, o]()` null ctor).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer (modular/mojo/proposals/non-null-pointer.md); `None` is the all-zero
     # (NULL) bit pattern. Used only for NULL syscall arguments below.
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 # -----------------------------------------------------------------------------
@@ -175,11 +175,11 @@ def kqueue_close(kq_fd: Int32):
 
 def _kevent_call(
     kq_fd: Int32,
-    changelist_ptr: UnsafePointer[UInt8, MutUntrackedOrigin],
+    changelist_ptr: Pointer[UInt8, MutUntrackedOrigin],
     nchanges: Int32,
-    eventlist_ptr: UnsafePointer[UInt8, MutUntrackedOrigin],
+    eventlist_ptr: Pointer[UInt8, MutUntrackedOrigin],
     nevents: Int32,
-    timeout_ptr: UnsafePointer[UInt8, MutUntrackedOrigin],
+    timeout_ptr: Pointer[UInt8, MutUntrackedOrigin],
 ) -> Int32:
     """Single FFI thunk over kevent(2) — combined submit + retrieve.
     Internal-to-this-module helper; never escapes a typed boundary.
@@ -191,11 +191,11 @@ def _kevent_call(
     pointers are not retained past the syscall return.
 
     Note: an earlier attempt typed the
-    null-permitting parameters as `Optional[UnsafePointer[...]]`,
+    null-permitting parameters as `Optional[Pointer[...]]`,
     but the Mojo 1.0.0-b1 AOT compiler cannot lower
-    `Optional[UnsafePointer]` arguments to `pop.external_call` (struct
+    `Optional[Pointer]` arguments to `pop.external_call` (struct
     layout `kgen.struct<(struct<(struct<(struct<(pointer<none>) memoryOnly>)>)>)>`
-    fails LowerToLLVMPipeline). Reverted to the raw `UnsafePointer` shape
+    fails LowerToLLVMPipeline). Reverted to the raw `Pointer` shape
     with `_unsafe_null=()` at NULL call sites — non-deprecated AND
     AOT-compatible.
 
@@ -827,7 +827,7 @@ struct KqueueSubsystem(Deinitable):
     def fd(self) -> Int32:
         """Underlying kqueue fd. Used by Reactor[S] for the kevent_*
         free-fn calls. Typed-scalar return preserves the encapsulation
-        rule (no UnsafePointer crosses)."""
+        rule (no Pointer crosses)."""
         return self._kq_fd
 
     def wake_ident(self) -> UInt64:

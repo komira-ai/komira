@@ -57,10 +57,10 @@ def _captured_str(shared: ArcPointer[List[UInt8]]) -> String:
 
 def _count(haystack: String, needle: String) -> Int:
     var n = 0
-    var at = haystack.find(needle)
+    var at = haystack.find(needle).or_else(-1)
     while at >= 0:
         n = n + 1
-        at = haystack.find(needle, at + needle.byte_length())
+        at = haystack.find(needle, at + needle.byte_length()).or_else(-1)
     return n
 
 
@@ -224,7 +224,7 @@ def _range_get_wire(config: HttpClientConfig) raises -> String:
 def test_get_range_writes_the_config_user_agent() raises:
     var bare = _range_get_wire(_config_with_user_agent(None))
     assert_true(bare.startswith(String("GET /file HTTP/1.1\r\n")))
-    assert_true(bare.find(String("range: bytes=0-4\r\n")) >= 0)
+    assert_true(bare.find(String("range: bytes=0-4\r\n")).or_else(-1) >= 0)
     assert_equal(_count(bare.lower(), String("user-agent")), 0)
 
     var default = _range_get_wire(HttpClientConfig.defaults())

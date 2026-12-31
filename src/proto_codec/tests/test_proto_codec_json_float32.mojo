@@ -149,7 +149,7 @@ def _expect_refused(doc: String, needle: String, what: String) raises:
     except e:
         refused = True
         assert_true(
-            String(e).find(needle) >= 0,
+            String(e).find(needle).or_else(-1) >= 0,
             what + ": refusal names '" + needle + "', got: " + String(e),
         )
     assert_true(refused, what + ": " + doc + " must be refused")
@@ -295,7 +295,7 @@ def test_r2_past_max_refused() raises:
         _ = decode_json[F32List]('{"vs":[1.0,3.4028236e38]}')
     except e:
         refused = True
-        assert_true(String(e).find(RANGE) >= 0, "repeated: " + String(e))
+        assert_true(String(e).find(RANGE).or_else(-1) >= 0, "repeated: " + String(e))
     assert_true(refused, "a repeated element past max must be refused")
     print("  test_r2_past_max_refused: PASS")
 

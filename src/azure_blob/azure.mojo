@@ -37,7 +37,7 @@
 # ABFS file path. The hierarchical-namespace operations (rename, ACLs)
 # are NOT exposed; flat range-GET reads are identical on the wire.
 #
-# No UnsafePointer in any signature, no wildcard origin, no
+# No Pointer in any signature, no wildcard origin, no
 # unsafe_from_address, no take_pointee.
 # =============================================================================
 
@@ -648,16 +648,16 @@ comptime AZURE_ERR_MALFORMED: UInt8 = 6
 def azure_store_error_kind_from_message(msg: String) -> UInt8:
     """Recover the StoreError kind from the message prefix
     "StoreError[<KIND>]". Returns AZURE_ERR_NONE if no match."""
-    if msg.find(String("StoreError[NOT_FOUND]")) >= 0:
+    if msg.find(String("StoreError[NOT_FOUND]")).or_else(-1) >= 0:
         return AZURE_ERR_NOT_FOUND
-    if msg.find(String("StoreError[PERMISSION_DENIED]")) >= 0:
+    if msg.find(String("StoreError[PERMISSION_DENIED]")).or_else(-1) >= 0:
         return AZURE_ERR_PERMISSION_DENIED
-    if msg.find(String("StoreError[THROTTLED]")) >= 0:
+    if msg.find(String("StoreError[THROTTLED]")).or_else(-1) >= 0:
         return AZURE_ERR_THROTTLED
-    if msg.find(String("StoreError[PRECONDITION]")) >= 0:
+    if msg.find(String("StoreError[PRECONDITION]")).or_else(-1) >= 0:
         return AZURE_ERR_PRECONDITION
-    if msg.find(String("StoreError[TRANSPORT]")) >= 0:
+    if msg.find(String("StoreError[TRANSPORT]")).or_else(-1) >= 0:
         return AZURE_ERR_TRANSPORT
-    if msg.find(String("StoreError[MALFORMED]")) >= 0:
+    if msg.find(String("StoreError[MALFORMED]")).or_else(-1) >= 0:
         return AZURE_ERR_MALFORMED
     return AZURE_ERR_NONE

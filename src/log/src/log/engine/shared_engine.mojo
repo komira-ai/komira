@@ -60,14 +60,15 @@
 # Every field is either a `Slab` (the obs ring pattern), a plain owned
 # struct/`List`-backed dictionary (the List is the owner, NEVER byte-slab-
 # stored), a POD scalar, or an `OwnedPointer[Atomic]` (the non-Movable-payload
-# pattern). NO `UnsafePointer` field, NO wildcard-origin field, NO heap-owning
+# pattern). NO `Pointer` field, NO wildcard-origin field, NO heap-owning
 # field inside a byte-slab. The `LogEventRecord`s on the rings are POD
 # (see log_event_record.mojo).
 # =============================================================================
 
 from atomic_alias import AtomicI64, AtomicU8
 from std.builtin.swap import swap
-from std.memory import alloc, UnsafePointer, OwnedPointer
+from std.memory import Pointer, OwnedPointer
+from std.memory.alloc import unsafe_alloc
 
 from containers.slab import Slab
 
@@ -283,13 +284,13 @@ struct SharedEngine(Movable):
 
         self._dict = SiteDictionary()
 
-        var raw_anchor = alloc[CalibrationAnchor](1)
+        var raw_anchor = unsafe_alloc[CalibrationAnchor](1)
         raw_anchor.unsafe_write(capture_anchor())
         self._anchor = OwnedPointer[CalibrationAnchor](
             unsafe_from_raw_pointer=raw_anchor
         )
 
-        var raw_lvl = alloc[AtomicU8](1)
+        var raw_lvl = unsafe_alloc[AtomicU8](1)
         raw_lvl[] = AtomicU8(filter.global_level)
         self._global_level = OwnedPointer[AtomicU8](
             unsafe_from_raw_pointer=raw_lvl
@@ -316,12 +317,12 @@ struct SharedEngine(Movable):
         self._metric_buf_max = _METRIC_BUF_MAX
         self._last_anchor_ms = now_unix_ms()
 
-        var raw_drop = alloc[AtomicI64](1)
+        var raw_drop = unsafe_alloc[AtomicI64](1)
         raw_drop[] = AtomicI64(Int64(0))
         self._sink_dropped = OwnedPointer[AtomicI64](
             unsafe_from_raw_pointer=raw_drop
         )
-        var raw_flush = alloc[AtomicI64](1)
+        var raw_flush = unsafe_alloc[AtomicI64](1)
         raw_flush[] = AtomicI64(Int64(0))
         self._sink_flush_failures = OwnedPointer[AtomicI64](
             unsafe_from_raw_pointer=raw_flush
@@ -508,7 +509,7 @@ struct SharedEngine(Movable):
 
     def set_global_level(mut self, level: UInt8):
         AtomicU8.store(
-            UnsafePointer(to=self._global_level[]).unsafe_bitcast[
+            Pointer(to=self._global_level[]).unsafe_bitcast[
                 Scalar[DType.uint8]
             ](), level
         )
@@ -1192,7 +1193,7 @@ struct SharedEngine(Movable):
         Arena-copy guard: `decode_one_to_view` materializes the arg-blob
         into OWNED bytes and builds owned Strings BEFORE returning, so the views
         hold ZERO reference into the ring arena and remain valid after the
-        `reset_arena` below. NO `UnsafePointer` crosses this boundary.
+        `reset_arena` below. NO `Pointer` crosses this boundary.
 
         NOT WIRED INTO THE HOT DRAIN. The worker loop uses `drain_worker` (→ text
         sink). This twin is for the off-core native-indexing consumer and for

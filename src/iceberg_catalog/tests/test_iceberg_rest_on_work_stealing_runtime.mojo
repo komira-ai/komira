@@ -117,7 +117,7 @@ def _answer(path: String) -> List[UInt8]:
     if path.startswith(String("/v1/config")):
         body = String('{"defaults":{},"overrides":{}}')
     else:
-        var table = String(path[byte = path.rfind("/") + 1 :])
+        var table = String(path[byte = path.rfind("/").or_else(-1) + 1 :])
         if table == String("gone"):
             status = 404
             body = String(_GONE_BODY)

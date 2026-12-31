@@ -18,15 +18,16 @@
 # x86_64 through this package's own tests and the engine's runs.
 #
 # Pointer discipline:
-#   - Public API takes `ref [_] Atomic[Int32] word` — no UnsafePointer
+#   - Public API takes `ref [_] Atomic[Int32] word` — no Pointer
 #     in public signatures.
-#   - FFI carve-out: `UnsafePointer[Int32, MutExternalOrigin](unsafe_from_address=
+#   - FFI carve-out: `Pointer[Int32, MutExternalOrigin](unsafe_from_address=
 #     Int(typed_ptr))` is the documented FFI laundering pattern, confined to
 #     this file. SAFETY block annotates the kernel-call boundary.
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import ArcPointer, OwnedPointer, UnsafePointer, alloc
+from std.memory import ArcPointer, OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI32
 from std.sys.intrinsics import llvm_intrinsic
 from std.sys.info import CompilationTarget
@@ -38,16 +39,16 @@ from async_rt.reactor.kqueue_subsystem import kevent_user_wake
 
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a concrete origin (replaces the b2-removed
     `_null_ptr[T, o]()` null ctor).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer (modular/mojo/proposals/non-null-pointer.md); `None` is the all-zero
     # (NULL) bit pattern. Used only for NULL syscall arguments below.
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 # Linux syscall numbers, comptime-selected per arch.
@@ -89,14 +90,14 @@ def wake_all_by_address(ref [_] word: AtomicI32) -> Int32:
     SAFETY: `word` is borrowed for the syscall's duration only. The kernel
     does not retain the address; once the syscall returns, every reference
     is gone. The Atomic-storage pointer is laundered into MutExternalOrigin
-    via UnsafePointer(unsafe_from_address=Int(typed_ptr)) for the FFI
+    via Pointer(unsafe_from_address=Int(typed_ptr)) for the FFI
     carve-out (the documented FFI pattern).
     """
     # SAFETY: launder typed Atomic-storage pointer into the FFI carve-out.
     # The kernel reads (does not write) the address; the Atomic's storage
     # outlives the syscall by the lifetime of the borrow.
-    var typed_ptr = UnsafePointer(to=word).unsafe_bitcast[Scalar[DType.int32]]()
-    var addr = UnsafePointer[Int32, MutUntrackedOrigin](
+    var typed_ptr = Pointer(to=word).unsafe_bitcast[Scalar[DType.int32]]()
+    var addr = Pointer[Int32, MutUntrackedOrigin](
         unsafe_from_address=Int(typed_ptr)
     )
 
@@ -134,8 +135,8 @@ def wake_one_by_address(ref [_] word: AtomicI32) -> Int32:
 
     Same SAFETY rationale as wake_all_by_address.
     """
-    var typed_ptr = UnsafePointer(to=word).unsafe_bitcast[Scalar[DType.int32]]()
-    var addr = UnsafePointer[Int32, MutUntrackedOrigin](
+    var typed_ptr = Pointer(to=word).unsafe_bitcast[Scalar[DType.int32]]()
+    var addr = Pointer[Int32, MutUntrackedOrigin](
         unsafe_from_address=Int(typed_ptr)
     )
 
@@ -211,8 +212,8 @@ def wait_on_address(
 
     SAFETY: same as wake_all_by_address.
     """
-    var typed_ptr = UnsafePointer(to=word).unsafe_bitcast[Scalar[DType.int32]]()
-    var addr = UnsafePointer[Int32, MutUntrackedOrigin](
+    var typed_ptr = Pointer(to=word).unsafe_bitcast[Scalar[DType.int32]]()
+    var addr = Pointer[Int32, MutUntrackedOrigin](
         unsafe_from_address=Int(typed_ptr)
     )
 
@@ -242,7 +243,7 @@ def wait_on_address(
                 timeout_ns % Int64(1_000_000_000),
             )
             # SAFETY: arg5 points at the
-            # stack-local `ts`. It is formed with `UnsafePointer(to=ts)` — the
+            # stack-local `ts`. It is formed with `Pointer(to=ts)` — the
             # NATURAL origin, deliberately NOT an erased/FFI origin — because an
             # erased origin lets ASAP-destruction reuse the stack slot while the
             # syscall is still reading it (see
@@ -253,7 +254,7 @@ def wait_on_address(
                 addr,
                 FUTEX_WAIT_PRIVATE,
                 expected,
-                UnsafePointer(to=ts).bitcast[UInt8](),
+                Pointer(to=ts).unsafe_bitcast[UInt8](),
                 _null_ptr[UInt8, MutUntrackedOrigin](),
                 Int32(0),
             ))
@@ -316,7 +317,7 @@ def pause_intrinsic() -> None:
 # _SleepingFlag + WorkerWakeHandle — typed wake elision
 # =============================================================================
 # The sleeping flag is a typed ArcPointer<_SleepingFlag>, NOT a
-# `_sleeping_addr: Int` + `UnsafePointer[Atomic[..], MutExternalOrigin](
+# `_sleeping_addr: Int` + `Pointer[Atomic[..], MutExternalOrigin](
 # unsafe_from_address=...)` shape (the pointer rules ban both the wildcard
 # origin and the Int laundering).
 #
@@ -373,7 +374,7 @@ struct _SleepingFlag(Movable, Deinitable):
     var _atomic: OwnedPointer[AtomicI32]
 
     def __init__(out self):
-        var raw = alloc[AtomicI32](1)
+        var raw = unsafe_alloc[AtomicI32](1)
         # SAFETY: raw is a fresh allocation we own. Atomic ctor accepts a
         # Scalar value. Ownership transfers to OwnedPointer; __del__ runs
         # free.
@@ -393,7 +394,7 @@ struct _SleepingFlag(Movable, Deinitable):
         """Bare-form atomic store per Mojo 0.26.3 stdlib (same precedent
         as load())."""
         AtomicI32.store(
-            UnsafePointer(to=self._atomic[]).unsafe_bitcast[Scalar[DType.int32]](), value,
+            Pointer(to=self._atomic[]).unsafe_bitcast[Scalar[DType.int32]](), value,
         )
 
 
@@ -517,7 +518,7 @@ struct WorkerWakeHandle(Copyable, Movable, Deinitable):
         Inlines libc's eventfd_write helper to avoid an extra function-call
         layer on the producer hot path. eventfd_write takes the 8-byte
         value BY VALUE so the FFI signature is trivially typed-scalar —
-        no UnsafePointer at this site.
+        no Pointer at this site.
 
         NOTE: this is the unconditional wake (always writes eventfd). Use
         `wake_with_elision()` to skip the write when the worker is awake.
@@ -630,7 +631,7 @@ struct WorkerWakeHandle(Copyable, Movable, Deinitable):
 # =============================================================================
 # Eventfd FFI primitives — Linux only.
 # =============================================================================
-# All take/return typed scalars; UnsafePointer is internal to this module
+# All take/return typed scalars; Pointer is internal to this module
 # only (confined to the FFI thunks below). No module-boundary crossing.
 
 
@@ -669,7 +670,7 @@ def drain_eventfd(fd: Int32):
     a counter that's already zero returns -1/EAGAIN, which is benign).
 
     SAFETY: val is a stack-local 8-byte buffer; the libc helper writes 8
-    bytes via the kernel (or -1 + EAGAIN with no write). UnsafePointer
+    bytes via the kernel (or -1 + EAGAIN with no write). Pointer
     never crosses the module boundary.
 
     Uses libc's `eventfd_read(int fd, uint64_t *value)` helper (glibc
@@ -679,10 +680,10 @@ def drain_eventfd(fd: Int32):
     comptime if CompilationTarget.is_linux():
         if fd >= 0:
             var val: UInt64 = 0
-            var typed_ptr = UnsafePointer(to=val)
+            var typed_ptr = Pointer(to=val)
             # SAFETY: launder typed pointer through MutExternalOrigin
             # FFI carve-out (matches existing wake_primitives futex shim).
-            var raw_ptr = UnsafePointer[UInt64, MutUntrackedOrigin](
+            var raw_ptr = Pointer[UInt64, MutUntrackedOrigin](
                 unsafe_from_address=Int(typed_ptr)
             )
             var rc = external_call["eventfd_read", Int32](fd, raw_ptr)
@@ -698,7 +699,7 @@ def write_eventfd(fd: Int32):
     ≥ 2.7) — sidesteps the Mojo stdlib's builtin `write` symbol that
     collides with the generic external_call shape. eventfd_write takes
     the 8-byte value BY VALUE (not by pointer), making the FFI
-    signature trivially typed-scalar — no UnsafePointer in this thunk.
+    signature trivially typed-scalar — no Pointer in this thunk.
     """
     comptime if CompilationTarget.is_linux():
         if fd >= 0:

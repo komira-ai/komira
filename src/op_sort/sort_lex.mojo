@@ -30,7 +30,8 @@
 # supported key types (same lexicographic order, same stable tie-break).
 # =============================================================================
 
-from std.memory import alloc, unsafe_memcpy
+from std.memory import unsafe_memcpy
+from std.memory.alloc import unsafe_alloc
 
 from counters.keyeq_census import keyeq_record, KEYEQ_SORTLEX_VERIFY
 
@@ -115,7 +116,7 @@ def _sorted_perm_from_distinct(distinct: List[String]) raises -> List[Int]:
 def _encode_int_key[
     o_enc: Origin[mut=True], o_col: Origin
 ](
-    enc_flat: UnsafePointer[Scalar[DType.int64], o_enc],
+    enc_flat: Pointer[Scalar[DType.int64], o_enc],
     base: Int,
     col: Pointer[Column[HeapRegion], o_col],
     num_rows: Int,
@@ -125,12 +126,12 @@ def _encode_int_key[
     var off = col[]._offset
     if col[].arrow_type == ArrowType.INT64:
         var p_view = col[]._data.view_ro()
-        var p = p_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+        var p = p_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
         for row in range(num_rows):
             (enc_flat + base + row)[] = Int64((p + off + row)[])
     else:
         var p_view = col[]._data.view_ro()
-        var p = p_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+        var p = p_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
         for row in range(num_rows):
             (enc_flat + base + row)[] = Int64(Int((p + off + row)[]))
 
@@ -138,7 +139,7 @@ def _encode_int_key[
 def _encode_string_key[
     o_enc: Origin[mut=True], o_col: Origin
 ](
-    enc_flat: UnsafePointer[Scalar[DType.int64], o_enc],
+    enc_flat: Pointer[Scalar[DType.int64], o_enc],
     base: Int,
     col: Pointer[Column[HeapRegion], o_col],
     num_rows: Int,
@@ -147,9 +148,9 @@ def _encode_string_key[
     lexicographic order of the column's distinct values, into enc_flat."""
     var off = col[]._offset
     var offs_view = col[]._offsets.value().view_ro()
-    var offs_ptr = offs_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var offs_ptr = offs_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     var data_view = col[]._data.view_ro()
-    var data_ptr = data_view._unsafe_ptr().bitcast[Scalar[DType.uint8]]()
+    var data_ptr = data_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]]()
 
     # Hash-keyed dict of distinct values (verify-on-hit), mirroring the
     # COUNT(DISTINCT) agg's STRING-encode shape.
@@ -185,12 +186,12 @@ def _encode_string_key[
                 prov.append(cand)
                 continue
             # Hash collision (rare): String-keyed fallback.
-            var tmp = alloc[UInt8](slen + 1)
+            var tmp = unsafe_alloc[UInt8](slen + 1)
             if slen > 0:
                 unsafe_memcpy(dest=tmp, src=data_ptr + start, count=slen)
             (tmp + slen).unsafe_write(copy=UInt8(0))
             var s = String(unsafe_from_utf8_ptr=tmp)
-            tmp.free()
+            tmp.unsafe_free()
             if s in collision_dict:
                 prov.append(Int(collision_dict[s]))
             else:
@@ -206,11 +207,11 @@ def _encode_string_key[
             if slen == 0:
                 distinct.append(String(""))
             else:
-                var tmp = alloc[UInt8](slen + 1)
+                var tmp = unsafe_alloc[UInt8](slen + 1)
                 unsafe_memcpy(dest=tmp, src=data_ptr + start, count=slen)
                 (tmp + slen).unsafe_write(copy=UInt8(0))
                 distinct.append(String(unsafe_from_utf8_ptr=tmp))
-                tmp.free()
+                tmp.unsafe_free()
             rev_starts.append(start)
             rev_lens.append(slen)
             prov.append(nid)
@@ -223,7 +224,7 @@ def _encode_string_key[
 def _encode_dictionary_key[
     o_enc: Origin[mut=True], o_col: Origin
 ](
-    enc_flat: UnsafePointer[Scalar[DType.int64], o_enc],
+    enc_flat: Pointer[Scalar[DType.int64], o_enc],
     base: Int,
     col: Pointer[Column[HeapRegion], o_col],
     num_rows: Int,
@@ -241,9 +242,9 @@ def _encode_dictionary_key[
     var d_size = col[]._dict_size
     var distinct = List[String]()
     var offs_src_view = col[]._offsets.value().view_ro()
-    var offs_src = offs_src_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var offs_src = offs_src_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     var data_src_view = col[]._dict_data.value().view_ro()
-    var data_src = data_src_view._unsafe_ptr().bitcast[Scalar[DType.uint8]]()
+    var data_src = data_src_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]]()
     for d in range(d_size):
         var s = Int((offs_src + d)[])
         var e = Int((offs_src + d + 1)[])
@@ -251,15 +252,15 @@ def _encode_dictionary_key[
         if slen == 0:
             distinct.append(String(""))
         else:
-            var tmp = alloc[UInt8](slen + 1)
+            var tmp = unsafe_alloc[UInt8](slen + 1)
             unsafe_memcpy(dest=tmp, src=data_src + s, count=slen)
             (tmp + slen).unsafe_write(copy=UInt8(0))
             distinct.append(String(unsafe_from_utf8_ptr=tmp))
-            tmp.free()
+            tmp.unsafe_free()
     var perm = _sorted_perm_from_distinct(distinct)
     var off = col[]._offset
     var idx_src_view = col[]._data.view_ro()
-    var idx_src = idx_src_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var idx_src = idx_src_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     for row in range(num_rows):
         var di = Int((idx_src + off + row)[])
         if di < 0 or di >= len(perm):
@@ -277,9 +278,9 @@ def _encode_dictionary_key[
 def _row_lt[
     o_enc: Origin, o_desc: Origin
 ](
-    enc_flat: UnsafePointer[Scalar[DType.int64], o_enc],
+    enc_flat: Pointer[Scalar[DType.int64], o_enc],
     num_rows: Int,
-    desc_ptr: UnsafePointer[Scalar[DType.bool], o_desc],
+    desc_ptr: Pointer[Scalar[DType.bool], o_desc],
     num_keys: Int,
     a: Int,
     b: Int,
@@ -300,10 +301,10 @@ def _row_lt[
 def _insertion_sort_idx[
     o_idx: Origin[mut=True], o_enc: Origin, o_desc: Origin
 ](
-    idx_ptr: UnsafePointer[Scalar[DType.int32], o_idx],
-    enc_flat: UnsafePointer[Scalar[DType.int64], o_enc],
+    idx_ptr: Pointer[Scalar[DType.int32], o_idx],
+    enc_flat: Pointer[Scalar[DType.int64], o_enc],
     num_rows: Int,
-    desc_ptr: UnsafePointer[Scalar[DType.bool], o_desc],
+    desc_ptr: Pointer[Scalar[DType.bool], o_desc],
     num_keys: Int,
     lo: Int,
     hi: Int,
@@ -312,9 +313,9 @@ def _insertion_sort_idx[
         var key_idx = (idx_ptr + i)[]
         var j = i
         while j > lo and _row_lt(
-            enc_flat, num_rows, desc_ptr, num_keys, Int(key_idx), Int((idx_ptr + j - 1)[])
+            enc_flat, num_rows, desc_ptr, num_keys, Int(key_idx), Int((idx_ptr + (j - 1))[])
         ):
-            (idx_ptr + j)[] = (idx_ptr + j - 1)[]
+            (idx_ptr + j)[] = (idx_ptr + (j - 1))[]
             j -= 1
         (idx_ptr + j)[] = key_idx
 
@@ -322,11 +323,11 @@ def _insertion_sort_idx[
 def _merge_idx[
     o_idx: Origin[mut=True], o_tmp: Origin[mut=True], o_enc: Origin, o_desc: Origin
 ](
-    idx_ptr: UnsafePointer[Scalar[DType.int32], o_idx],
-    tmp: UnsafePointer[Scalar[DType.int32], o_tmp],
-    enc_flat: UnsafePointer[Scalar[DType.int64], o_enc],
+    idx_ptr: Pointer[Scalar[DType.int32], o_idx],
+    tmp: Pointer[Scalar[DType.int32], o_tmp],
+    enc_flat: Pointer[Scalar[DType.int64], o_enc],
     num_rows: Int,
-    desc_ptr: UnsafePointer[Scalar[DType.bool], o_desc],
+    desc_ptr: Pointer[Scalar[DType.bool], o_desc],
     num_keys: Int,
     lo: Int,
     mid: Int,
@@ -359,11 +360,11 @@ def _merge_idx[
 def _merge_sort_idx[
     o_idx: Origin[mut=True], o_tmp: Origin[mut=True], o_enc: Origin, o_desc: Origin
 ](
-    idx_ptr: UnsafePointer[Scalar[DType.int32], o_idx],
-    tmp: UnsafePointer[Scalar[DType.int32], o_tmp],
-    enc_flat: UnsafePointer[Scalar[DType.int64], o_enc],
+    idx_ptr: Pointer[Scalar[DType.int32], o_idx],
+    tmp: Pointer[Scalar[DType.int32], o_tmp],
+    enc_flat: Pointer[Scalar[DType.int64], o_enc],
     num_rows: Int,
-    desc_ptr: UnsafePointer[Scalar[DType.bool], o_desc],
+    desc_ptr: Pointer[Scalar[DType.bool], o_desc],
     num_keys: Int,
     lo: Int,
     hi: Int,
@@ -468,7 +469,7 @@ def sort_batch_lex(
             key_shift.append(acc)
         var packed = PrimitiveArray[DType.int64].allocate(num_rows)
         var packed_view = packed.view_mut()
-        var packed_ptr = packed_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+        var packed_ptr = packed_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
         for row in range(num_rows):
             var composite = UInt64(0)
             for k in range(num_keys):
@@ -497,7 +498,7 @@ def sort_batch_lex(
     # Iota index array.
     var indices = PrimitiveArray[DType.int32].allocate(num_rows)
     var idx_view = indices.view_mut()
-    var idx_ptr = idx_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var idx_ptr = idx_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     for i in range(num_rows):
         (idx_ptr + i)[] = Scalar[DType.int32](i)
 

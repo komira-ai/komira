@@ -339,7 +339,7 @@ def test_a_server_that_takes_the_request_and_never_answers_is_stalled() raises:
     var g = _get_error(ScriptedConnector.with_stream(_stuck()))
     _assert_kind(g, STORE_ERR_STALLED, "StoreError[STALLED] GetObject s3://b/k: ")
     # The streams send once, so their text is the one attempt's: a timeout.
-    assert_true(g.find("HttpError[TIMEOUT]") >= 0, g)
+    assert_true(g.find("HttpError[TIMEOUT]").or_else(-1) >= 0, g)
     var p = _put_error(ScriptedConnector.with_stream(_stuck()))
     _assert_kind(p, STORE_ERR_STALLED, "StoreError[STALLED] PutObject s3://b/k: ")
 
@@ -354,7 +354,7 @@ def test_part_of_a_head_then_the_deadline_is_transport() raises:
     _assert_kind(e, STORE_ERR_TRANSPORT, "StoreError[TRANSPORT] HEAD s3://b/k: ")
     var g = _get_error(ScriptedConnector.with_stream(_half_head()))
     _assert_kind(g, STORE_ERR_TRANSPORT, "StoreError[TRANSPORT] GetObject s3://b/k: ")
-    assert_true(g.find("HttpError[TIMEOUT]") >= 0, g)
+    assert_true(g.find("HttpError[TIMEOUT]").or_else(-1) >= 0, g)
 
 
 def test_an_answer_cut_short_is_transport() raises:

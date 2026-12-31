@@ -80,7 +80,7 @@ def _in_order(plan: String, parts: List[String]) raises:
     """Each of `parts` is in `plan`, each after the one before it."""
     var at = 0
     for i in range(len(parts)):
-        var found = plan.find(parts[i], at)
+        var found = plan.find(parts[i], at).or_else(-1)
         assert_true(found >= 0, "missing, in order: " + parts[i] + "\n" + plan)
         at = found + parts[i].byte_length()
 

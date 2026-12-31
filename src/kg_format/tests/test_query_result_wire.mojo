@@ -77,7 +77,7 @@ def test_empty_result_text() raises:
 def test_short_escapes_and_raw_utf8() raises:
     var r = KgQueryResult("m", 'q"\\\n\r\t§日')
     var text = r.serialize()
-    assert_true(text.find(String('"query_label":"q\\"\\\\\\n\\r\\t§日"')) >= 0)
+    assert_true(text.find(String('"query_label":"q\\"\\\\\\n\\r\\t§日"')).or_else(-1) >= 0)
     assert_equal(KgQueryResult.deserialize(text).query_label, r.query_label)
 
 
@@ -93,10 +93,10 @@ def test_control_characters_are_escaped_and_survive() raises:
         assert_true(
             text.as_bytes()[i] >= UInt8(0x20), "no raw control byte in the text"
         )
-    assert_true(text.find(String("\\u0001")) >= 0)
-    assert_true(text.find(String("\\u001f")) >= 0)
-    assert_true(text.find(String("\\b")) >= 0)
-    assert_true(text.find(String("\\f")) >= 0)
+    assert_true(text.find(String("\\u0001")).or_else(-1) >= 0)
+    assert_true(text.find(String("\\u001f")).or_else(-1) >= 0)
+    assert_true(text.find(String("\\b")).or_else(-1) >= 0)
+    assert_true(text.find(String("\\f")).or_else(-1) >= 0)
     var back = KgQueryResult.deserialize(text)
     assert_equal(back.query_label, label)
     assert_equal(back.serialize(), text)

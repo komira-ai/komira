@@ -180,7 +180,7 @@ struct PausingDb(Database, Movable, Deinitable):
         mut self,
         mut reactor: Reactor[RT.Sink],
         table: String,
-        guard: Filter,
+        `guard`: Filter,
         updates: List[DbColVal],
         coalesce: Bool,
         bump_version_col: Optional[String],
@@ -188,7 +188,7 @@ struct PausingDb(Database, Movable, Deinitable):
     ) raises -> UInt64:
         if self.pause == AT_FINISH and table == String(T_CALENDARS) and updates[0].col == String("modseq"):
             self._run_peer[RT](reactor)
-        return self.inner.conditional_update[RT](reactor, table, guard, updates, coalesce, bump_version_col, now_cols)
+        return self.inner.conditional_update[RT](reactor, table, `guard`, updates, coalesce, bump_version_col, now_cols)
 
     def delete_where[
         RT: Runtime,

@@ -41,7 +41,8 @@ check runs in `pr / check`, and nothing runs on a schedule.
    `cquery`, `audit`, `log what-ran`). Each scenario is **one Zig
    test target**, named, runnable alone, under `//tools/build/selftest/`. They share one small helper
    library. Scenarios run in `pr / check`, like every other test, whenever a pull request touches
-   `tools/build/**`: their package is one declared check, and such a change widens the check to every
+   `tools/build/**` (but for its Markdown and the data lists of `MAPPED` in `tools/build/ci/rules.bzl`,
+   which build no scenario): their package is one declared check, and such a change widens the check to every
    unit (see "Scenarios run in pr / check" and "How a scenario runs").
 
 This follows the build-architecture ruling:
@@ -457,7 +458,8 @@ passed through an attribute, say) is not caught on that pull request; every list
 
 ## Scenarios run in pr / check
 
-The scenarios run in `pr / check` whenever a pull request touches `tools/build/**`. They are selected
+The scenarios run in `pr / check` whenever a pull request touches `tools/build/**` (but for its Markdown
+and the data lists of `MAPPED` in `tools/build/ci/rules.bzl`). They are selected
 by the derivation that already exists. Nothing in `pr.yml` or the derive_checks tool changes, and nothing
 filters them. The one change to `build_targets.sh` is for the graph checks, not for the scenarios (see
 "Graph checks in the gate").
@@ -481,7 +483,8 @@ filters them. The one change to `build_targets.sh` is for the graph checks, not 
   file to the targets that own it and takes their reverse dependencies. A scenario target depends
   only on its Zig binary, the helper library, the pinned buck2 and tools from `tools/build` and the
   toolchains cell. It names every target its inner builds build as a string argument, never as a
-  dependency or as `data`. So no file outside those reaches it. A change to `tools/build/**` answers
+  dependency or as `data`. So no file outside those reaches it. A change to `tools/build/**` (but for
+  its Markdown and the data lists of `MAPPED`, which the selector maps through the graph) answers
   `WIDENED` (`rules.txt`, since replaced by [`rules.bzl`](../../tools/build/ci/rules.bzl)): every unit, `build_selftests` included,
   and the scenarios' own code is under `tools/build`, so changing a scenario runs the scenarios. The
   same rules widen on `.buckconfig`, the buck2 pin and wrapper, `prelude/**` and `third_party/**`, so
@@ -710,8 +713,8 @@ scenarios use them.
 
 All three buckets run in `pr / check`. Bucket 1 and bucket 2 run in whichever unit holds their target.
 The graph checks run in the BXL step of `build_targets.sh` for the unit `build_selftests`.
-Bucket 3 runs in the declared check `build_selftests`, which every change to `tools/build/**` reaches
-(see "Scenarios run in pr / check"). Slice 3 declares that check. No workflow gains a step.
+Bucket 3 runs in the declared check `build_selftests`, which every change to `tools/build/**` reaches,
+but for its Markdown and the data lists of `MAPPED` (see "Scenarios run in pr / check"). Slice 3 declares that check. No workflow gains a step.
 
 The scheduled build-system self-test workflow keeps calling `run_tests.sh` for the rows that are not
 converted yet. Slice 10 removes its pixi step, because the conda install scenario takes

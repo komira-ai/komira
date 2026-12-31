@@ -14,7 +14,7 @@
 # files the driver writes under $TEST_TMPDIR.
 
 from std.ffi import OwnedDLHandle
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 from std.os import getenv
 from std.sys import CompilationTarget
 
@@ -40,7 +40,7 @@ def _cstr(s: String) -> Int:
     var b = s.as_bytes()
     # SAFETY: a fresh allocation of len(b) + 1 bytes, owned by this process
     # for its life; every write below is inside it.
-    var p = alloc[UInt8](len(b) + 1)
+    var p = unsafe_alloc[UInt8](len(b) + 1)
     for i in range(len(b)):
         p[i] = b[i]
     p[len(b)] = UInt8(0)
@@ -57,15 +57,15 @@ def _write_text(name: String, text: String) raises -> String:
 def _last_error(lib: OwnedDLHandle, ctx: Int) raises -> String:
     # SAFETY: allocated here and freed below; the library writes the 8 bytes of
     # `out_len` and at most CAP bytes of `buf`.
-    var out_len = alloc[UInt64](1)
-    var buf = alloc[UInt8](CAP)
+    var out_len = unsafe_alloc[UInt64](1)
+    var buf = unsafe_alloc[UInt8](CAP)
     var rc = lib.call["komira_last_error", Int32](ctx, buf, UInt64(CAP), out_len)
     _expect(rc == 0, "komira_last_error returned " + String(rc))
     var text = List[UInt8]()
     for i in range(Int(out_len[0])):
         text.append(buf[i])
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
     return String(unsafe_from_utf8=text)
 
 
@@ -83,8 +83,8 @@ def _binding(
 
 
 def _bytes_with_skip(lib: OwnedDLHandle, ctx: Int, path: Int, skip: Int64) raises -> List[UInt8]:
-    var out_len = alloc[UInt64](1)
-    var buf = alloc[UInt8](CAP)
+    var out_len = unsafe_alloc[UInt64](1)
+    var buf = unsafe_alloc[UInt8](CAP)
     var rc = lib.call["komira_csv_binding_with_skip", Int32](
         ctx, path, UInt8(ord(",")), Int32(1), Int32(0), skip, Int(buf), UInt64(CAP), Int(out_len)
     )
@@ -92,14 +92,14 @@ def _bytes_with_skip(lib: OwnedDLHandle, ctx: Int, path: Int, skip: Int64) raise
     var out = List[UInt8]()
     for i in range(Int(out_len[0])):
         out.append(buf[i])
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
     return out^
 
 
 def _bytes_plain(lib: OwnedDLHandle, ctx: Int, path: Int) raises -> List[UInt8]:
-    var out_len = alloc[UInt64](1)
-    var buf = alloc[UInt8](CAP)
+    var out_len = unsafe_alloc[UInt64](1)
+    var buf = unsafe_alloc[UInt8](CAP)
     var rc = lib.call["komira_csv_binding", Int32](
         ctx, path, UInt8(ord(",")), Int32(1), Int32(0), Int(buf), UInt64(CAP), Int(out_len)
     )
@@ -107,8 +107,8 @@ def _bytes_plain(lib: OwnedDLHandle, ctx: Int, path: Int) raises -> List[UInt8]:
     var out = List[UInt8]()
     for i in range(Int(out_len[0])):
         out.append(buf[i])
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
     return out^
 
 
@@ -158,7 +158,7 @@ def main() raises:
     _expect(_bytes_with_skip(lib, ctx, note_c, Int64(1)) == noted, "the binding of skip 1 is not repeatable")
     _expect(_bytes_with_skip(lib, ctx, plain_c, Int64(1)) != plain, "skip 1 did not change the binding")
 
-    var out_len = alloc[UInt64](1)
+    var out_len = unsafe_alloc[UInt64](1)
     out_len[0] = UInt64(77)
     _expect(_binding(lib, 0, note_c, Int64(1), Int(out_len)) == -1, "NULL ctx is not -1")
     _expect(_binding(lib, ctx, 0, Int64(1), Int(out_len)) == -2, "NULL path is not -2")
@@ -171,6 +171,6 @@ def main() raises:
     _expect(_binding(lib, ctx, note_c, Int64(3), Int(out_len)) == -3, "a skip past the end is not -3")
     _expect_error(lib, ctx, past_end, "a skip past the end")
     _expect(out_len[0] == 77, "a refused call set the length")
-    out_len.free()
+    out_len.unsafe_free()
     lib.call["komira_ctx_free", NoneType](ctx)
     print("ok")

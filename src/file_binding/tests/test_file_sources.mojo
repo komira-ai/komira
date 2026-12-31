@@ -108,7 +108,7 @@ def _write(name: String, bytes: Span[UInt8, _]) raises -> String:
     var path = _scratch_path(name)
     var handle = open(path, "w")
     write_chunked(handle, bytes)
-    handle.close()
+    handle^.close()
     return path^
 
 
@@ -183,7 +183,7 @@ def _expect_bind_error(
         raised = True
         var msg = String(e)
         for n in needles:
-            assert_true(msg.find(n) >= 0, "missing '" + n + "' in: " + msg)
+            assert_true(msg.find(n).or_else(-1) >= 0, "missing '" + n + "' in: " + msg)
     assert_true(raised, "the bind must raise")
 
 
@@ -267,8 +267,8 @@ def test_csv_blank_file_raises_zero_columns() raises:
     except e:
         raised = True
         var msg = String(e)
-        assert_true(msg.find("inferred ZERO columns") >= 0, msg)
-        assert_true(msg.find("read_csv('") >= 0, msg)
+        assert_true(msg.find("inferred ZERO columns").or_else(-1) >= 0, msg)
+        assert_true(msg.find("read_csv('").or_else(-1) >= 0, msg)
     assert_true(raised, "a CSV file of blank lines must raise")
 
 
@@ -305,8 +305,8 @@ def test_json_blank_file_raises_zero_columns() raises:
     except e:
         raised = True
         var msg = String(e)
-        assert_true(msg.find("inferred ZERO columns") >= 0, msg)
-        assert_true(msg.find("read_json('") >= 0, msg)
+        assert_true(msg.find("inferred ZERO columns").or_else(-1) >= 0, msg)
+        assert_true(msg.find("read_json('").or_else(-1) >= 0, msg)
     assert_true(raised, "a JSONL file of blank lines must raise")
 
 
@@ -541,8 +541,8 @@ def test_json_files_bind_refuses_two_types_no_type_holds() raises:
     assert_true(
         msg.startswith("JSON_FILES_SCHEMA_MISMATCH: column 'id' is "), msg
     )
-    assert_true(msg.find("in '" + b + "' and ") >= 0, msg)
-    assert_true(msg.find(", from '" + a + "'") >= 0, msg)
+    assert_true(msg.find("in '" + b + "' and ").or_else(-1) >= 0, msg)
+    assert_true(msg.find(", from '" + a + "'").or_else(-1) >= 0, msg)
 
 
 def test_json_struct_field_null_in_one_file_takes_the_other_files_type() raises:

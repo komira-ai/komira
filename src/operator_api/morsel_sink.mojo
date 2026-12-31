@@ -10,7 +10,7 @@
 #
 # WHY THIS LANDS — gap6 fix-by-design
 # ---------------------------------------------------------------
-# The 18 Bucket A `UnsafePointer(to=struct.field).take_pointee()`
+# The 18 Bucket A `Pointer(to=struct.field).unsafe_take_pointee()`
 # partial-move sites institutionalized in the engine during Waves 2-4
 # all stem from the v3 trait shape, where the driver had to extract
 # Locals from a `_StreamingState` field via partial-move recovery and

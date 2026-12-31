@@ -95,9 +95,9 @@ def _minimal() -> Spec:
 def _between(text: String, start: String, end: String) raises -> String:
     """The part of `text` from the first `start` to the first `end` after
     it, both included."""
-    var at = text.find(start)
+    var at = text.find(start).or_else(-1)
     assert_true(at >= 0, String("no ", start, " in:\n", text))
-    var stop = text.find(end, at + start.byte_length())
+    var stop = text.find(end, at + start.byte_length()).or_else(-1)
     assert_true(stop >= 0, String("no ", end, " after ", start, " in:\n", text))
     return String(text[byte=at : stop + end.byte_length()])
 
@@ -152,7 +152,7 @@ def test_an_empty_map_and_empty_resources_are_written_as_empty_objects() raises:
     spec.annotations = StringMap()
     var text = config_json(spec)
     assert_true(text.startswith('{\n  "annotations": {},\n'), text)
-    assert_true(text.find('    "resources": {}\n') >= 0, text)
+    assert_true(text.find('    "resources": {}\n').or_else(-1) >= 0, text)
     # An empty `unified` map is an empty object inside its section.
     var files = StringMap()
     var only = _spec(
@@ -160,7 +160,7 @@ def test_an_empty_map_and_empty_resources_are_written_as_empty_objects() raises:
         _linux(Resources(unified=files^)),
     )
     assert_true(
-        config_json(only).find('    "resources": {\n      "unified": {}\n    }') >= 0
+        config_json(only).find('    "resources": {\n      "unified": {}\n    }').or_else(-1) >= 0
     )
 
 
@@ -219,8 +219,8 @@ def test_a_capability_set_is_written_in_name_order_each_once() raises:
         ),
     )
     # The other four sets were given empty and stay so.
-    assert_true(text.find('      "ambient": [],\n') >= 0, text)
-    assert_true(text.find('      "permitted": []\n') >= 0, text)
+    assert_true(text.find('      "ambient": [],\n').or_else(-1) >= 0, text)
+    assert_true(text.find('      "permitted": []\n').or_else(-1) >= 0, text)
 
 
 def test_strings_are_escaped_as_serde_json_escapes_them() raises:
@@ -228,7 +228,7 @@ def test_strings_are_escaped_as_serde_json_escapes_them() raises:
     spec.process.cwd = String('q"b\\n\nt\t', chr(1), "é/x")
     var text = config_json(spec)
     assert_true(
-        text.find('    "cwd": "q\\"b\\\\n\\nt\\t\\u0001é/x",\n') >= 0, text
+        text.find('    "cwd": "q\\"b\\\\n\\nt\\t\\u0001é/x",\n').or_else(-1) >= 0, text
     )
 
 
@@ -245,15 +245,15 @@ def test_the_extremes_of_each_number_are_written_exactly() raises:
     maps.append(IdMapping(0, UInt32.MAX, 1))
     spec.linux.uid_mappings = maps^
     var text = config_json(spec)
-    assert_true(text.find('"hard": 18446744073709551615,\n') >= 0, text)
-    assert_true(text.find('"soft": 0,\n') >= 0, text)
-    assert_true(text.find('"limit": -9223372036854775808\n') >= 0, text)
-    assert_true(text.find('    "oomScoreAdj": -1000,\n') >= 0, text)
-    assert_true(text.find('"uid": 4294967295\n') >= 0, text)
-    assert_true(text.find('"hostID": 4294967295,\n') >= 0, text)
-    assert_true(text.find('"type": "RLIMIT_NOFILE"\n') >= 0, text)
+    assert_true(text.find('"hard": 18446744073709551615,\n').or_else(-1) >= 0, text)
+    assert_true(text.find('"soft": 0,\n').or_else(-1) >= 0, text)
+    assert_true(text.find('"limit": -9223372036854775808\n').or_else(-1) >= 0, text)
+    assert_true(text.find('    "oomScoreAdj": -1000,\n').or_else(-1) >= 0, text)
+    assert_true(text.find('"uid": 4294967295\n').or_else(-1) >= 0, text)
+    assert_true(text.find('"hostID": 4294967295,\n').or_else(-1) >= 0, text)
+    assert_true(text.find('"type": "RLIMIT_NOFILE"\n').or_else(-1) >= 0, text)
     # Only the uid mapping was given.
-    assert_equal(text.find("gidMappings"), -1)
+    assert_equal(text.find("gidMappings").or_else(-1), -1)
 
 
 def test_the_shapes_of_seccomp_entries() raises:

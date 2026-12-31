@@ -3,7 +3,7 @@
 # unique INT64 build keys
 # =============================================================================
 
-from std.memory import unsafe_memset, UnsafePointer
+from std.memory import unsafe_memset, Pointer
 
 from arrow.primitive_array import PrimitiveArray
 
@@ -52,7 +52,7 @@ struct PerfectHashJoin(Movable):
         self.num_rows = num_rows
 
     @always_inline
-    def _entries_mut_ptr(mut self) -> UnsafePointer[Int, origin_of(self)]:
+    def _entries_mut_ptr(mut self) -> Pointer[Int, origin_of(self)]:
         """Mutable-origin pointer to the entries buffer.
 
         SAFETY: Two-step cast widens the immutable-origin pointer
@@ -66,7 +66,7 @@ struct PerfectHashJoin(Movable):
         ]()
 
     @always_inline
-    def _unsafe_entries_ptr(mut self) -> UnsafePointer[Int, origin_of(self)]:
+    def _unsafe_entries_ptr(mut self) -> Pointer[Int, origin_of(self)]:
         """Raw entries-array pointer. SAFETY: valid for the lifetime of self."""
         return self._entries_mut_ptr()
 
@@ -94,7 +94,7 @@ struct PerfectHashJoin(Movable):
         # Origin-tied view of the key buffer (`view_ro`), bitcast to Int64.
         # `key_view` keeps the key buffer alive until the loop below ends.
         var key_view = keys.view_ro()
-        var key_ptr = key_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+        var key_ptr = key_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
         var mn = Int((key_ptr + 0)[])
         var mx = mn
         for i in range(1, n):
@@ -111,7 +111,7 @@ struct PerfectHashJoin(Movable):
 
         var entries = List[Int](capacity=rng)
         entries.resize(unsafe_uninit_length=rng)
-        unsafe_memset(entries.unsafe_ptr().bitcast[UInt8](), 0xFF, rng * 8)  # fill with -1
+        unsafe_memset(entries.unsafe_ptr().unsafe_bitcast[UInt8](), 0xFF, rng * 8)  # fill with -1
 
         # Check uniqueness during insertion.
         # SAFETY: Mutable raw pointer into the local `entries` List.
@@ -172,7 +172,7 @@ struct PerfectHashJoin(Movable):
         # Origin-tied view of the key buffer (`view_ro`), bitcast to Int64.
         # `pk_view` keepalive holds the borrow through the probe loop.
         var pk_view = probe_keys.view_ro()
-        var pk_ptr = pk_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+        var pk_ptr = pk_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
         var mn = self.min_key
         var rng = self.range_size
         # Hoist the entries pointer once — loop body reads through it.

@@ -627,13 +627,13 @@ def test_a_connection_object_and_a_string_komira_does_not_read_are_refused_at_ev
                     lambda: call(connection),
                     f"{name}(con=<sqlite3.Connection>) reads through komira's own driver: {SPELLING}",
                 )
-                string = "mysql://app:secret@db.example.com:3306/crm"
+                string = "mssql://app:secret@db.example.com:1433/crm"
                 e = failed(
                     lambda: call(string),
                     komira.UnsupportedOperation,
                     "DATABASE_LOCATION_REFUSED",
                     "bind",
-                    f"DATABASE_LOCATION_REFUSED: {name}(con=...) is a mysql URL, which komira does not read yet: {SPELLING}",
+                    f"DATABASE_LOCATION_REFUSED: {name}(con=...) is a mssql URL, which komira does not read: {SPELLING}",
                 )
                 assert string not in str(e) and "secret" not in str(e), str(e)
                 failed(

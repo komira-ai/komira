@@ -69,7 +69,7 @@
 # -----------------------------------------------------------------------------
 # Encapsulation discipline
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in any signature — surface is value / RecordBatch /
+#   * ZERO Pointer in any signature — surface is value / RecordBatch /
 #     List / Slab / CasManifestStore (by mut ref) / POD.
 #   * ZERO wildcard origins / `unsafe_from_address` / `take_pointee`.
 #   * Every type here is a stack value, never a byte-slab element. The
@@ -127,8 +127,8 @@ def cleanup_policy_from_name(s: String) -> Int64:
     """Parse a Kafka `cleanup.policy` string. Unknown / empty → `delete` (the
     Kafka default). `compact` and `delete` may be combined (`compact,delete` /
     `delete,compact`)."""
-    var has_compact = s.find("compact") >= 0
-    var has_delete = s.find("delete") >= 0
+    var has_compact = s.find("compact").or_else(-1) >= 0
+    var has_delete = s.find("delete").or_else(-1) >= 0
     if has_compact and has_delete:
         return CLEANUP_POLICY_COMPACT_DELETE
     if has_compact:

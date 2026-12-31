@@ -17,10 +17,9 @@ from std.testing import TestSuite, assert_equal, assert_true
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
+from db_source import DbLogin, DbLoginSource
 from db_source_postgres import (
     POSTGRES_SCAN_MAX_CONNECTIONS,
-    PgLogin,
-    PgLoginSource,
     PostgresScanResolver,
 )
 from db_source_postgres.postgres_sql import (
@@ -59,7 +58,7 @@ comptime _QUERY = "SELECT id, v FROM t"
 comptime _BOUNDS = 'SELECT MIN("id"), MAX("id") FROM (SELECT id, v FROM t\n) AS p'
 
 
-struct _Logins(PgLoginSource):
+struct _Logins(DbLoginSource):
     """One sealed credential and the login it holds."""
 
     var credential: String
@@ -67,14 +66,14 @@ struct _Logins(PgLoginSource):
     def __init__(out self, var credential: String):
         self.credential = credential^
 
-    def login(self, credential: String, location: String) raises -> PgLogin:
+    def login(self, credential: String, location: String) raises -> DbLogin:
         if credential != self.credential:
             raise Error(
                 "CREDENTIAL_UNBOUND: credential="
                 + credential
                 + " has no sealed value on this session"
             )
-        return PgLogin(String(_USER), SecretValue.from_string(String(_PASSWORD)))
+        return DbLogin(String(_USER), SecretValue.from_string(String(_PASSWORD)))
 
 
 struct _Read(FakePgClient):

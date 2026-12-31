@@ -68,6 +68,8 @@ from std.os import remove
 from std.pathlib import Path
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from http_core.codec import HttpMethod
 from http_server.connection import REQ_BUF_BYTES
 from http_server.routing import Router
@@ -140,13 +142,18 @@ struct _SupervisorLeg(ClientLeg):
             heartbeat_interval_secs=1,
             max_stderr_lines=_MAX_STDERR_LINES,
         )
+        var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+        ref reactor = rt.reactor()
         self.phase = run_job_supervisor[
-            HttpHeartbeatReporter[NoHeartbeatAuth], InMemoryConditionalStore
+            BlockingRuntime[NoopSink],
+            HttpHeartbeatReporter[NoHeartbeatAuth],
+            InMemoryConditionalStore,
         ](
             cfg^,
             HttpHeartbeatReporter[NoHeartbeatAuth](self.url, NoHeartbeatAuth()),
             None,
             None,
+            reactor,
         )
 
 
@@ -221,7 +228,7 @@ def _assert_history(r: HeartbeatReceiver, expected: List[Int]) raises:
 def _tail_line(i: Int) -> String:
     var n = String(i)
     while n.byte_length() < 3:
-        n = String("0") + n
+        n = String("0") + n.copy()
     return String("tail-") + n + String(" ") + String(_PAD) + String(" ") + n
 
 

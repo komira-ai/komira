@@ -32,11 +32,11 @@ def _ref_byte_walk[
     oa_off: Origin[mut=False], oa_data: Origin[mut=False],
     ob_off: Origin[mut=False], ob_data: Origin[mut=False],
 ](
-    a_offsets: UnsafePointer[Scalar[DType.int32], oa_off],
-    a_data: UnsafePointer[Scalar[DType.uint8], oa_data],
+    a_offsets: Pointer[Scalar[DType.int32], oa_off],
+    a_data: Pointer[Scalar[DType.uint8], oa_data],
     a_idx: Int,
-    b_offsets: UnsafePointer[Scalar[DType.int32], ob_off],
-    b_data: UnsafePointer[Scalar[DType.uint8], ob_data],
+    b_offsets: Pointer[Scalar[DType.int32], ob_off],
+    b_data: Pointer[Scalar[DType.uint8], ob_data],
     b_idx: Int,
 ) -> Bool:
     """Byte-at-a-time equality, the reference `_string_bytes_equal` is checked
@@ -97,7 +97,7 @@ def _make_string_array_from_bytes(
 
 def _bytes(s: String) -> List[UInt8]:
     var out = List[UInt8]()
-    var p = s.unsafe_ptr().bitcast[UInt8]()
+    var p = s.unsafe_ptr().unsafe_bitcast[UInt8]()
     for i in range(s.byte_length()):
         out.append((p + i)[])
     return out^
@@ -146,13 +146,13 @@ def _assert_matrix(
     var sb = _make_string_array_from_bytes(b_vals)
 
     var a_off_view = sa.offsets.view_ro()
-    var a_off = a_off_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var a_off = a_off_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     var a_dat_view = sa.data.view_ro()
-    var a_dat = a_dat_view._unsafe_ptr().bitcast[Scalar[DType.uint8]]()
+    var a_dat = a_dat_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]]()
     var b_off_view = sb.offsets.view_ro()
-    var b_off = b_off_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var b_off = b_off_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     var b_dat_view = sb.data.view_ro()
-    var b_dat = b_dat_view._unsafe_ptr().bitcast[Scalar[DType.uint8]]()
+    var b_dat = b_dat_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]]()
 
     var pairs = 0
     for i in range(len(a_vals)):

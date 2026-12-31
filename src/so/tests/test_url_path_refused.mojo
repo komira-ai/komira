@@ -140,8 +140,8 @@ def test_a_path_with_a_scheme_after_a_slash_is_a_path() raises:
     var s = Session()
     var odd = test_tmpdir() + "/dir/a://b.parquet"
     var refused = _schema(odd)
-    assert_true(refused.find("STORAGE_URL_REFUSED") < 0, refused)
-    assert_true(_source(s, odd, 0).find("STORAGE_URL_REFUSED") < 0)
+    assert_true(refused.find("STORAGE_URL_REFUSED").or_else(-1) < 0, refused)
+    assert_true(_source(s, odd, 0).find("STORAGE_URL_REFUSED").or_else(-1) < 0)
 
 
 def main() raises:

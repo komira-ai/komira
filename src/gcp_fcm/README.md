@@ -52,8 +52,10 @@ Everything is exported from `gcp_fcm`:
   `FcmEndpoint.public()`,
   `FcmEndpoint.https(host, port)` and `FcmEndpoint.loopback_plaintext(port)`
   (a fake FCM in a test).
-- `fcm_application_default_token_source(...)`, and `fcm_adc_options()`,
-  which asks for `FCM_SCOPE` and nothing else.
+- `fcm_application_default_token_source[RT](http_config, mk_plain, mk_tls,
+  reactor)` and its seamed `fcm_application_default_token_source_from[RT]`,
+  which take the reactor of the caller's runtime `RT` for the metadata probe;
+  and `fcm_adc_options()`, which asks for `FCM_SCOPE` and nothing else.
 
 ## Examples
 

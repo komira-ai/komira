@@ -25,7 +25,7 @@
 # Single-threaded: hooks run once before the first `next_morsel`, by contract.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from atomic_alias import AtomicI8
@@ -87,7 +87,7 @@ struct RecordingSource(MorselSourceImpl):
 
     def set_cancel_flag[
         origin: Origin[mut=True]
-    ](mut self, flag: UnsafePointer[AtomicI8, origin],) -> None:
+    ](mut self, flag: Pointer[AtomicI8, origin],) -> None:
         self.log.append("cancel@" + String(Int(flag)))
 
     def set_projection(mut self, cols: List[Int]) -> None:
@@ -107,7 +107,7 @@ struct RecordingSource(MorselSourceImpl):
 
     def set_expr_pool[
         origin: Origin[mut=True]
-    ](mut self, pool: UnsafePointer[ExprPool, origin],) -> None:
+    ](mut self, pool: Pointer[ExprPool, origin],) -> None:
         self.log.append("pool@" + String(Int(pool)))
 
     def set_morsel_rows(mut self, rows: Int) -> None:
@@ -123,7 +123,7 @@ struct RecordingSource(MorselSourceImpl):
         origin: Origin[mut=True]
     ](
         mut self,
-        df: UnsafePointer[DynamicJoinFilter, origin],
+        df: Pointer[DynamicJoinFilter, origin],
         key_name: String,
     ) -> None:
         self.log.append("dyn@" + String(Int(df)) + ":" + key_name)
@@ -229,12 +229,12 @@ def test_setters_fill_their_own_field() raises:
     h.set_pushed_predicate(ExprId(id=11))
     h.set_bypass_columns([1, 3])
     h.set_dict_preservation(True)
-    h.set_cancel_flag(UnsafePointer(to=flag))
-    h.set_expr_pool(UnsafePointer(to=pool))
+    h.set_cancel_flag(Pointer(to=flag))
+    h.set_expr_pool(Pointer(to=pool))
     h.set_morsel_rows(8192)
     h.set_prefetch_enabled(True)
     h.set_count_only(True)
-    h.set_dynamic_filter(UnsafePointer(to=df), "o_custkey")
+    h.set_dynamic_filter(Pointer(to=df), "o_custkey")
     h.set_hash_agg_decode_fused(6, [1, 4, 2])
 
     assert_equal(_ints(h.projection), "[2,0,5]")
@@ -242,12 +242,12 @@ def test_setters_fill_their_own_field() raises:
     assert_equal(Int(h.pushed_predicate.value().id), 11)
     assert_equal(_ints(h.bypass_columns), "[1,3]")
     assert_true(h.dict_preservation)
-    assert_equal(Int(h.cancel_flag_ptr.value()), Int(UnsafePointer(to=flag)))
-    assert_equal(Int(h.expr_pool.value()), Int(UnsafePointer(to=pool)))
+    assert_equal(Int(h.cancel_flag_ptr.value()), Int(Pointer(to=flag)))
+    assert_equal(Int(h.expr_pool.value()), Int(Pointer(to=pool)))
     assert_equal(h.morsel_rows, 8192)
     assert_true(h.prefetch_enabled)
     assert_true(h.count_only)
-    assert_equal(Int(h.dynamic_filter_ptr.value()), Int(UnsafePointer(to=df)))
+    assert_equal(Int(h.dynamic_filter_ptr.value()), Int(Pointer(to=df)))
     assert_equal(h.dynamic_filter_key_name, "o_custkey")
     assert_equal(h.hash_agg_key_col_idx.value(), 6)
     # Order of the agg-input columns is preserved (docstring contract).
@@ -267,14 +267,14 @@ def test_full_payload_applies_in_documented_order() raises:
     var flag = AtomicI8(Int8(0))
     var pool = ExprPool()
     var df = _df([Int64(7)])
-    var flag_at = String(Int(UnsafePointer(to=flag)))
-    var pool_at = String(Int(UnsafePointer(to=pool)))
-    var df_at = String(Int(UnsafePointer(to=df)))
+    var flag_at = String(Int(Pointer(to=flag)))
+    var pool_at = String(Int(Pointer(to=pool)))
+    var df_at = String(Int(Pointer(to=df)))
 
     var h = LoweredSourceHooks()
     # Set in an order unlike the apply order, so the log order can only come
     # from `apply_source_hooks`.
-    h.set_dynamic_filter(UnsafePointer(to=df), "k")
+    h.set_dynamic_filter(Pointer(to=df), "k")
     h.set_count_only(True)
     h.set_prefetch_enabled(True)
     h.set_morsel_rows(4096)
@@ -283,8 +283,8 @@ def test_full_payload_applies_in_documented_order() raises:
     h.set_pushed_predicate(ExprId(id=1))
     h.set_bypass_columns([4])
     h.set_projection([0, 2])
-    h.set_cancel_flag(UnsafePointer(to=flag))
-    h.set_expr_pool(UnsafePointer(to=pool))
+    h.set_cancel_flag(Pointer(to=flag))
+    h.set_expr_pool(Pointer(to=pool))
 
     var src = RecordingSource()
     apply_source_hooks(src, h)
@@ -328,22 +328,22 @@ def test_each_hook_alone() raises:
     var df = _df([Int64(1)])
 
     var h1 = LoweredSourceHooks()
-    h1.set_expr_pool(UnsafePointer(to=pool))
+    h1.set_expr_pool(Pointer(to=pool))
     var s1 = RecordingSource()
     apply_source_hooks(s1, h1)
     _expect_log(
         s1.log,
-        ["pool@" + String(Int(UnsafePointer(to=pool))), "dictFalse"],
+        ["pool@" + String(Int(Pointer(to=pool))), "dictFalse"],
         "pool only",
     )
 
     var h2 = LoweredSourceHooks()
-    h2.set_cancel_flag(UnsafePointer(to=flag))
+    h2.set_cancel_flag(Pointer(to=flag))
     var s2 = RecordingSource()
     apply_source_hooks(s2, h2)
     _expect_log(
         s2.log,
-        ["cancel@" + String(Int(UnsafePointer(to=flag))), "dictFalse"],
+        ["cancel@" + String(Int(Pointer(to=flag))), "dictFalse"],
         "cancel only",
     )
 
@@ -385,12 +385,12 @@ def test_each_hook_alone() raises:
     _expect_log(s8.log, ["dictFalse", "count_onlyTrue"], "count-only only")
 
     var h9 = LoweredSourceHooks()
-    h9.set_dynamic_filter(UnsafePointer(to=df), "id")
+    h9.set_dynamic_filter(Pointer(to=df), "id")
     var s9 = RecordingSource()
     apply_source_hooks(s9, h9)
     _expect_log(
         s9.log,
-        ["dictFalse", "dyn@" + String(Int(UnsafePointer(to=df))) + ":id"],
+        ["dictFalse", "dyn@" + String(Int(Pointer(to=df))) + ":id"],
         "dynamic filter only",
     )
     _ = flag.load()
@@ -455,20 +455,20 @@ def test_trait_defaults() raises:
     assert_false(src.has_decode_filter())
     # Every optional setter is a no-op default: driving them all (directly
     # and through the applier) raises nothing and changes nothing visible.
-    src.set_cancel_flag(UnsafePointer(to=flag))
+    src.set_cancel_flag(Pointer(to=flag))
     src.set_projection([0])
     src.set_decode_filter([ExprId(id=1)])
     src.set_pushed_predicate(ExprId(id=2))
     src.set_bypass_columns([0])
     src.set_dict_preservation(True)
-    src.set_expr_pool(UnsafePointer(to=pool))
+    src.set_expr_pool(Pointer(to=pool))
     src.set_morsel_rows(10)
     src.set_prefetch_enabled(True)
     src.set_count_only(True)
-    src.set_dynamic_filter(UnsafePointer(to=df), "k")
+    src.set_dynamic_filter(Pointer(to=df), "k")
     var h = LoweredSourceHooks()
-    h.set_expr_pool(UnsafePointer(to=pool))
-    h.set_cancel_flag(UnsafePointer(to=flag))
+    h.set_expr_pool(Pointer(to=pool))
+    h.set_cancel_flag(Pointer(to=flag))
     h.set_projection([0])
     h.set_bypass_columns([0])
     h.set_pushed_predicate(ExprId(id=2))
@@ -476,7 +476,7 @@ def test_trait_defaults() raises:
     h.set_morsel_rows(10)
     h.set_prefetch_enabled(True)
     h.set_count_only(True)
-    h.set_dynamic_filter(UnsafePointer(to=df), "k")
+    h.set_dynamic_filter(Pointer(to=df), "k")
     apply_source_hooks(src, h)
     assert_false(src.has_decode_filter())
     assert_equal(flag.load(), Int8(0))

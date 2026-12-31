@@ -87,7 +87,7 @@ def test_a_literal_over_a_parquet_table() raises:
     )
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     door.register_parquet("t", path)
     var batch = _run(door, "select 1 as one from t")
     assert_equal(batch.num_rows(), 5)

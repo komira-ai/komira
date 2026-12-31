@@ -55,7 +55,7 @@ mojo_conda(
     lib = ":lib",
     manifest = "mopm.toml",
     members = {"../json": "//src/json:mopm.toml"},
-    mojo = "1.1.0",
+    mojo = "1.3.0",
     mopm = "toolchains//:mopm_0_0_173",
     package = "komira-ai/bench_report",
     version = "0.1.0",

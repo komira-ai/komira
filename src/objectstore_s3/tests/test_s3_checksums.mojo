@@ -169,11 +169,11 @@ def _header(wire: ArcPointer[List[UInt8]], name: String) -> String:
     """The value of the request header `name` (lower case) in `wire`, ""
     when the request does not carry it."""
     var sent = _text(wire[])
-    var head = sent[byte = 0 : sent.find("\r\n\r\n")]
+    var head = sent[byte = 0 : sent.find("\r\n\r\n").or_else(-1)]
     var lines = head.split("\r\n")
     for i in range(1, len(lines)):
         var line = String(lines[i])
-        var colon = line.find(":")
+        var colon = line.find(":").or_else(-1)
         if colon > 0 and String(line[byte=0:colon]).lower() == name:
             return String(String(line[byte = colon + 1 :]).strip())
     return String("")
@@ -225,10 +225,10 @@ def test_a_streamed_upload_names_sha256_and_each_part_carries_its_own() raises:
     assert_equal(_header(first, "x-amz-checksum-crc32"), "")
     var doc = _text(completed[])
     assert_true(
-        doc.find(String("<ChecksumSHA256>") + base64_sha256(head_bytes) + "</ChecksumSHA256>") >= 0, doc
+        doc.find(String("<ChecksumSHA256>") + base64_sha256(head_bytes) + "</ChecksumSHA256>").or_else(-1) >= 0, doc
     )
     assert_true(
-        doc.find(String("<ChecksumSHA256>") + base64_sha256(tail_bytes) + "</ChecksumSHA256>") >= 0, doc
+        doc.find(String("<ChecksumSHA256>") + base64_sha256(tail_bytes) + "</ChecksumSHA256>").or_else(-1) >= 0, doc
     )
 
 
@@ -316,7 +316,7 @@ def test_a_wrong_sha256_on_an_upload_is_bad_digest_and_the_upload_aborted() rais
             + ", not the " + hex_named + " it was named by; nothing was stored status=400",
         )
     var writes = _text(_read(store, "~fake/writes"))
-    assert_true(writes.find("completed=0 aborted=1") >= 0, writes)
+    assert_true(writes.find("completed=0 aborted=1").or_else(-1) >= 0, writes)
     try:
         _ = _read(store, "k")
         raise Error("a refused body left an object")

@@ -134,7 +134,7 @@ def _scan(args: List[String]) raises -> _Flags:
                 + a
                 + String("' (flags are --name=value)")
             )
-        var eq = a.find(String("="))
+        var eq = a.find(String("=")).or_else(-1)
         if eq < 0:
             raise Error(
                 String("http_auth: flag ")
@@ -245,7 +245,7 @@ def parse_trust_anchor(spec: String) raises -> TrustAnchor:
     var parts = spec.split(",")
     for i in range(len(parts)):
         var part = String(parts[i])
-        var eq = part.find(String("="))
+        var eq = part.find(String("=")).or_else(-1)
         if eq <= 0:
             raise Error(
                 String("http_auth: --trust-anchor part '")

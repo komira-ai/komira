@@ -289,7 +289,7 @@ def test_accumulator_guards() raises:
         _check_acc_capacity(-1)
     except e:
         got = String(e)
-    assert_true(got.find("asked for -1 accumulator elements") > 0, got)
+    assert_true(got.find("asked for -1 accumulator elements").or_else(-1) > 0, got)
     got = String("(accepted)")
     try:
         _check_acc_capacity(1 << 34)

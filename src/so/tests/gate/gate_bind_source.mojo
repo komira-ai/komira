@@ -20,7 +20,7 @@
 # WireBoundSource { files { location = <path> } } written by hand.
 
 from std.ffi import OwnedDLHandle
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 from std.os import getenv
 from std.sys import CompilationTarget
 
@@ -49,7 +49,7 @@ def _cstr(s: String) -> Int:
     var b = s.as_bytes()
     # SAFETY: a fresh allocation of len(b) + 1 bytes, owned by this process
     # for its life; every write below is inside it.
-    var p = alloc[UInt8](len(b) + 1)
+    var p = unsafe_alloc[UInt8](len(b) + 1)
     for i in range(len(b)):
         p[i] = b[i]
     p[len(b)] = UInt8(0)
@@ -60,7 +60,7 @@ def _not_utf8_text() -> Int:
     # A NUL-terminated string whose second byte, 0xFF, is never valid UTF-8.
     # SAFETY: a fresh allocation of 4 bytes, owned by this process for its
     # life; the four writes below are inside it.
-    var p = alloc[UInt8](4)
+    var p = unsafe_alloc[UInt8](4)
     p[0] = UInt8(ord("t"))
     p[1] = UInt8(0xFF)
     p[2] = UInt8(ord("x"))
@@ -119,7 +119,7 @@ def _bytes_ptr(bytes: List[UInt8]) -> Int:
     # still a non-NULL pointer). It is not freed: the driver is a short-lived process.
     # SAFETY: a fresh allocation of max(len, 1) bytes, owned by this process for its life; every
     # write below is inside it.
-    var p = alloc[UInt8](max(len(bytes), 1))
+    var p = unsafe_alloc[UInt8](max(len(bytes), 1))
     p[0] = UInt8(0)
     for i in range(len(bytes)):
         p[i] = bytes[i]
@@ -130,8 +130,8 @@ def _read(lib: OwnedDLHandle, ctx: Int, code: Bool) raises -> String:
     # The last error's text (or, with `code`, its code) by the two-call protocol.
     # SAFETY: allocated here and freed below; the library writes the 8 bytes of
     # `out_len` and at most CAP bytes of `buf`.
-    var out_len = alloc[UInt64](1)
-    var buf = alloc[UInt8](CAP)
+    var out_len = unsafe_alloc[UInt64](1)
+    var buf = unsafe_alloc[UInt8](CAP)
     var rc: Int32
     if code:
         rc = lib.call["komira_last_error_code", Int32](ctx, buf, UInt64(CAP), out_len)
@@ -141,8 +141,8 @@ def _read(lib: OwnedDLHandle, ctx: Int, code: Bool) raises -> String:
     var text = List[UInt8]()
     for i in range(Int(out_len[0])):
         text.append(buf[i])
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
     return String(unsafe_from_utf8=text)
 
 

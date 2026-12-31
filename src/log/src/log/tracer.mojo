@@ -42,7 +42,7 @@
 # # Encapsulation
 #
 # `Tracer[origin]` holds a `Pointer[SharedEngine, origin]` — a CONCRETE origin.
-# No `UnsafePointer` crosses the public API; `start_span` takes the comptime
+# No `Pointer` crosses the public API; `start_span` takes the comptime
 # `name` + a typed `worker_id`, `end_span` takes typed scalars. The field is a
 # concrete-origin Pointer, not a wildcard.
 # =============================================================================

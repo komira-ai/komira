@@ -56,7 +56,7 @@
 # =============================================================================
 
 from std.collections import List
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from async_api.fork_join_shared import fork_join_shared
 from async_api.parallel_dispatch import NoDispatch, ParallelDispatch
@@ -264,7 +264,7 @@ struct _ResolvedCol[o_off: ImmOrigin](ImplicitlyCopyable, Copyable, Movable):
     # source batch (`view_ro()._unsafe_ptr()` carries the origin of the
     # underlying `_offsets` BUFFER, not of the view local). Read-only; never
     # escapes this module.
-    var off_ptr: UnsafePointer[Scalar[DType.int32], Self.o_off]
+    var off_ptr: Pointer[Scalar[DType.int32], Self.o_off]
     var col_offset: Int
 
     @always_inline
@@ -330,7 +330,7 @@ def _resolve_priced_cols[
         # fork-join barrier the driver joins before returning.
         var off_ptr = (
             off_view._unsafe_ptr()
-            .bitcast[Scalar[DType.int32]]()
+            .unsafe_bitcast[Scalar[DType.int32]]()
             .unsafe_origin_cast[o]()
         )
         out.append(_ResolvedCol[o](off_ptr, c._offset))
@@ -415,8 +415,8 @@ struct _TilePriceWork[o_off: ImmOrigin](SharedChunkWork):
         # SAFETY: the driver instantiates this with In=List[Int] (the caller's
         # borrowed index list) and P=List[Int] (the per-tile totals) at the one
         # dispatch site in `_run_tile_price_wave` below.
-        var ip = UnsafePointer(to=input).bitcast[List[Int]]()
-        var tp = UnsafePointer(to=payload).bitcast[List[Int]]()
+        var ip = Pointer(to=input).unsafe_bitcast[List[Int]]()
+        var tp = Pointer(to=payload).unsafe_bitcast[List[Int]]()
         var idx_ptr = ip[].unsafe_ptr()
         var lo = self.tile_lo[chunk_id]
         var hi = self.tile_lo[chunk_id + 1]

@@ -50,7 +50,11 @@ from db_postgres.wire.pg_copy_types import (
     PG_COL_SMALLINT,
     PgCopyColumn,
 )
-from db_source import DATABASE_PARTITION_UNSUPPORTED
+from db_source import (
+    DATABASE_PARTITION_UNSUPPORTED,
+    DbLogin,
+    DbLoginSource,
+)
 
 from db_source_postgres.postgres_arrow import pg_batch_to_record_batch
 from db_source_postgres.postgres_connect import (
@@ -60,7 +64,6 @@ from db_source_postgres.postgres_connect import (
     _keep_last,
 )
 from db_source_postgres.postgres_errors import pg_remap_error, pg_sqlstate_of
-from db_source_postgres.postgres_login import PgLogin, PgLoginSource
 from db_source_postgres.postgres_split import (
     PG_PAGES_PER_SPLIT,
     PgPartition,
@@ -337,15 +340,15 @@ struct _SplitConn(Movable):
     reads split `split` (then `split` plus the connection count, ...);
     `stage` names the step a failure happened at."""
 
-    var login: Optional[PgLogin]
+    var login: Optional[DbLogin]
     var conn: Optional[PgConnection]
     var op: Optional[PgCopyOutOp]
     var status: UInt8
     var split: Int
     var stage: String
 
-    def __init__(out self, var login: PgLogin, split: Int):
-        self.login = Optional[PgLogin](login^)
+    def __init__(out self, var login: DbLogin, split: Int):
+        self.login = Optional[DbLogin](login^)
         self.conn = None
         self.op = None
         self.status = PG_COPY_PENDING
@@ -442,7 +445,7 @@ def _fail(
 
 
 def _read_splits[
-    L: PgLoginSource, RT: Runtime
+    L: DbLoginSource, RT: Runtime
 ](
     logins: L,
     connections: Int,

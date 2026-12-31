@@ -101,8 +101,8 @@ def _error_text(
     # SAFETY: `buf` is the caller's buffer of `cap` bytes (NULL when `cap` is
     # 0) and `out_len` its one UInt64 slot, both alive for the export's call;
     # `buf` is written only when `cap` holds all the text. None is kept.
-    ctx: Int, text: StaticString, buf: UnsafePointer[UInt8, MutUntrackedOrigin], cap: UInt64,
-    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+    ctx: Int, text: StaticString, buf: Pointer[UInt8, MutUntrackedOrigin], cap: UInt64,
+    out_len: Pointer[UInt64, MutUntrackedOrigin],
 ) -> Int32:
     """The text by the two-call protocol; none unless the context refuses."""
     if ctx != _REFUSES:
@@ -120,8 +120,8 @@ def _error_text(
 @export
 def komira_last_error(
     # SAFETY: as _error_text, which this forwards to.
-    ctx: Int, buf: UnsafePointer[UInt8, MutUntrackedOrigin], cap: UInt64,
-    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+    ctx: Int, buf: Pointer[UInt8, MutUntrackedOrigin], cap: UInt64,
+    out_len: Pointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     return _error_text(ctx, "WRONG_REFUSAL: everything is refused", buf, cap, out_len)
 
@@ -129,8 +129,8 @@ def komira_last_error(
 @export
 def komira_last_error_code(
     # SAFETY: as _error_text, which this forwards to.
-    ctx: Int, buf: UnsafePointer[UInt8, MutUntrackedOrigin], cap: UInt64,
-    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+    ctx: Int, buf: Pointer[UInt8, MutUntrackedOrigin], cap: UInt64,
+    out_len: Pointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     return _error_text(ctx, "WRONG_REFUSAL", buf, cap, out_len)
 
@@ -144,8 +144,8 @@ def _describe(
     # SAFETY: `buf` is the caller's buffer of `cap` bytes (NULL when `cap` is
     # 0) and `out_len` its one UInt64 slot, both alive for the export's call;
     # `buf` is written only when `cap` holds all the bytes. None is kept.
-    ctx: Int, buf: UnsafePointer[UInt8, MutUntrackedOrigin], cap: UInt64,
-    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+    ctx: Int, buf: Pointer[UInt8, MutUntrackedOrigin], cap: UInt64,
+    out_len: Pointer[UInt64, MutUntrackedOrigin],
 ) -> Int32:
     if ctx == _REFUSES:
         return -3
@@ -168,8 +168,8 @@ def _describe(
 @export
 def komira_arrow_binding(
     # SAFETY: as _describe, which this forwards to.
-    ctx: Int, path: Int, buf: UnsafePointer[UInt8, MutUntrackedOrigin], cap: UInt64,
-    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+    ctx: Int, path: Int, buf: Pointer[UInt8, MutUntrackedOrigin], cap: UInt64,
+    out_len: Pointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     return _describe(ctx, buf, cap, out_len)
 
@@ -177,8 +177,8 @@ def komira_arrow_binding(
 @export
 def komira_orc_binding(
     # SAFETY: as _describe, which this forwards to.
-    ctx: Int, path: Int, buf: UnsafePointer[UInt8, MutUntrackedOrigin], cap: UInt64,
-    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+    ctx: Int, path: Int, buf: Pointer[UInt8, MutUntrackedOrigin], cap: UInt64,
+    out_len: Pointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     return _describe(ctx, buf, cap, out_len)
 
@@ -186,8 +186,8 @@ def komira_orc_binding(
 @export
 def komira_parquet_schema(
     # SAFETY: as _describe, which this forwards to.
-    ctx: Int, path: Int, buf: UnsafePointer[UInt8, MutUntrackedOrigin], cap: UInt64,
-    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+    ctx: Int, path: Int, buf: Pointer[UInt8, MutUntrackedOrigin], cap: UInt64,
+    out_len: Pointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     return _describe(ctx, buf, cap, out_len)
 
@@ -195,8 +195,8 @@ def komira_parquet_schema(
 @export
 def komira_parquet_source(
     # SAFETY: as _describe, which this forwards to.
-    ctx: Int, path: Int, mode: Int32, buf: UnsafePointer[UInt8, MutUntrackedOrigin], cap: UInt64,
-    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+    ctx: Int, path: Int, mode: Int32, buf: Pointer[UInt8, MutUntrackedOrigin], cap: UInt64,
+    out_len: Pointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     return _describe(ctx, buf, cap, out_len)
 
@@ -205,7 +205,7 @@ def komira_parquet_source(
 def komira_plan_stream(
     # SAFETY: `out_stream` is the caller's ArrowArrayStream, writable for this
     # call; build_record_batch_stream fills it whole and keeps no pointer to it.
-    ctx: Int, plan: Int, plan_len: UInt64, out_stream: UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]
+    ctx: Int, plan: Int, plan_len: UInt64, out_stream: Pointer[CArrowArrayStream, MutUntrackedOrigin]
 ) abi("C") -> Int32:
     if ctx == _REFUSES:
         return -3
@@ -227,7 +227,7 @@ def komira_plan_stream(
 @export
 def komira_plan_stream_run(
     # SAFETY: as komira_plan_stream, which this forwards to.
-    ctx: Int, plan: Int, plan_len: UInt64, run: Int, out_stream: UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]
+    ctx: Int, plan: Int, plan_len: UInt64, run: Int, out_stream: Pointer[CArrowArrayStream, MutUntrackedOrigin]
 ) abi("C") -> Int32:
     return komira_plan_stream(ctx, plan, plan_len, out_stream)
 
@@ -251,7 +251,7 @@ def komira_run_cancel(run: Int) abi("C") -> Int32:
 def komira_run_progress(
     # SAFETY: `done` and `total` are the caller's one UInt64 slot each, alive for
     # this call and written once; no pointer is kept.
-    run: Int, done: UnsafePointer[UInt64, MutUntrackedOrigin], total: UnsafePointer[UInt64, MutUntrackedOrigin]
+    run: Int, done: Pointer[UInt64, MutUntrackedOrigin], total: Pointer[UInt64, MutUntrackedOrigin]
 ) abi("C") -> Int32:
     done[] = 0
     total[] = 0

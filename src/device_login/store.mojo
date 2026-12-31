@@ -344,16 +344,16 @@ struct DeviceLoginStore[DB: Database](Movable):
 
     def _stamp_poll[RT: Runtime](mut self, mut reactor: Reactor[RT.Sink], device_id: Uuid, now_us: Int64):
         """`last_polled_at` = now on a pending request, best effort."""
-        var guard = List[Pred]()
-        guard.append(Pred.eq(String("device_id"), _uuid(device_id)))
-        guard.append(Pred.eq(String("status"), _i64(Int64(DEVICE_PENDING))))
+        var `guard` = List[Pred]()
+        `guard`.append(Pred.eq(String("device_id"), _uuid(device_id)))
+        `guard`.append(Pred.eq(String("status"), _i64(Int64(DEVICE_PENDING))))
         var updates = List[DbColVal]()
         updates.append(DbColVal.bind(String("last_polled_at"), _i64(now_us)))
         try:
             _ = self._db.conditional_update[RT](
                 reactor,
                 String(DEVICE_REQUESTS),
-                Filter.all_of(guard^),
+                Filter.all_of(`guard`^),
                 updates^,
                 False,
                 Optional[String](),
@@ -391,10 +391,10 @@ struct DeviceLoginStore[DB: Database](Movable):
         """Redeem an authorized request; None when another poll redeemed it
         first."""
         var tokens = self._tokens(entropy, request, now_us)
-        var guard = List[Pred]()
-        guard.append(Pred.eq(String("device_id"), _uuid(request.device_id)))
-        guard.append(Pred.eq(String("status"), _i64(Int64(DEVICE_AUTHORIZED))))
-        guard.append(Pred.eq(String("redeemed_at"), _i64(Int64(0))))
+        var `guard` = List[Pred]()
+        `guard`.append(Pred.eq(String("device_id"), _uuid(request.device_id)))
+        `guard`.append(Pred.eq(String("status"), _i64(Int64(DEVICE_AUTHORIZED))))
+        `guard`.append(Pred.eq(String("redeemed_at"), _i64(Int64(0))))
         var updates = List[DbColVal]()
         updates.append(DbColVal.bind(String("redeemed_at"), _i64(now_us)))
         var won = False
@@ -404,7 +404,7 @@ struct DeviceLoginStore[DB: Database](Movable):
                 self._db.conditional_update[RT](
                     reactor,
                     String(DEVICE_REQUESTS),
-                    Filter.all_of(guard^),
+                    Filter.all_of(`guard`^),
                     updates^,
                     False,
                     Optional[String](),
@@ -472,9 +472,9 @@ struct DeviceLoginStore[DB: Database](Movable):
         if answer != DecisionAnswer.done():
             return _result(answer, request^)
         var device_id = request.value().device_id
-        var guard = List[Pred]()
-        guard.append(Pred.eq(String("device_id"), _uuid(device_id)))
-        guard.append(Pred.eq(String("status"), _i64(Int64(DEVICE_PENDING))))
+        var `guard` = List[Pred]()
+        `guard`.append(Pred.eq(String("device_id"), _uuid(device_id)))
+        `guard`.append(Pred.eq(String("status"), _i64(Int64(DEVICE_PENDING))))
         var updates = List[DbColVal]()
         updates.append(DbColVal.bind(String("decided_at"), _i64(now_us)))
         if approving:
@@ -486,7 +486,7 @@ struct DeviceLoginStore[DB: Database](Movable):
         var n = self._db.conditional_update[RT](
             reactor,
             String(DEVICE_REQUESTS),
-            Filter.all_of(guard^),
+            Filter.all_of(`guard`^),
             updates^,
             False,
             Optional[String](),
@@ -531,9 +531,9 @@ struct DeviceLoginStore[DB: Database](Movable):
             self._revoke_family[RT](reactor, row.device_id, now_us)
             return _refresh_result(RefreshAnswer.reused(), Optional[Uuid](row.device_id))
         var tokens = self._tokens(entropy, request, now_us)
-        var guard = List[Pred]()
-        guard.append(Pred.eq(String("token_hash"), DbValue.text(String(token_hash))))
-        guard.append(Pred.eq(String("used_at"), _i64(Int64(0))))
+        var `guard` = List[Pred]()
+        `guard`.append(Pred.eq(String("token_hash"), DbValue.text(String(token_hash))))
+        `guard`.append(Pred.eq(String("used_at"), _i64(Int64(0))))
         var updates = List[DbColVal]()
         updates.append(DbColVal.bind(String("used_at"), _i64(now_us)))
         var won = False
@@ -543,7 +543,7 @@ struct DeviceLoginStore[DB: Database](Movable):
                 self._db.conditional_update[RT](
                     reactor,
                     String(REFRESH_TOKENS),
-                    Filter.all_of(guard^),
+                    Filter.all_of(`guard`^),
                     updates^,
                     False,
                     Optional[String](),
@@ -570,15 +570,15 @@ struct DeviceLoginStore[DB: Database](Movable):
 
     def _revoke_family[RT: Runtime](mut self, mut reactor: Reactor[RT.Sink], device_id: Uuid, now_us: Int64) raises:
         """`family_revoked_at` = now, unless the family is revoked already."""
-        var guard = List[Pred]()
-        guard.append(Pred.eq(String("device_id"), _uuid(device_id)))
-        guard.append(Pred.eq(String("family_revoked_at"), _i64(Int64(0))))
+        var `guard` = List[Pred]()
+        `guard`.append(Pred.eq(String("device_id"), _uuid(device_id)))
+        `guard`.append(Pred.eq(String("family_revoked_at"), _i64(Int64(0))))
         var updates = List[DbColVal]()
         updates.append(DbColVal.bind(String("family_revoked_at"), _i64(now_us)))
         _ = self._db.conditional_update[RT](
             reactor,
             String(DEVICE_REQUESTS),
-            Filter.all_of(guard^),
+            Filter.all_of(`guard`^),
             updates^,
             False,
             Optional[String](),

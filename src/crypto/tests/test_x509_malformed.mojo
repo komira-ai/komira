@@ -195,7 +195,7 @@ def _err(der: List[UInt8]) -> String:
 
 def _refused(der: List[UInt8], needle: String, what: String) raises:
     var e = _err(der)
-    assert_true(e.find(needle) >= 0, what + ": got '" + e + "'")
+    assert_true(e.find(needle).or_else(-1) >= 0, what + ": got '" + e + "'")
 
 
 # -----------------------------------------------------------------------------

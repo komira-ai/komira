@@ -25,7 +25,7 @@
 # but harmless.
 #
 # Pointer discipline:
-#   * ZERO `UnsafePointer` in any public method signature.
+#   * ZERO `Pointer` in any public method signature.
 #   * `LocalFile._fd: Int32` is a POSIX file descriptor scalar (no heap).
 #   * `LocalFile._mmap: Optional[ArcPointer[MmapRegion]]` is the
 #     compiler-tracked shared-ownership wrapper around the mmap region.
@@ -206,11 +206,11 @@ def _local_fs_list_recursive(var root: String) raises -> List[String]:
     # malloc'd buffer's ownership transfers to this frame and is freed via
     # `komira_free` below. `c_root` is NUL-terminated and held alive by the
     # `var root` parameter across the call. Single-syscall FFI carve-out.
-    var buf_pp = UnsafePointer(to=buf_slot).bitcast[UInt8]()
-    var len_pp = UnsafePointer(to=len_slot).bitcast[UInt8]()
+    var buf_pp = Pointer(to=buf_slot).unsafe_bitcast[UInt8]()
+    var len_pp = Pointer(to=len_slot).unsafe_bitcast[UInt8]()
     # SAFETY: `err_path` is a stack-local 4096-byte buffer the shim writes a
     # NUL-terminated (truncated) failing path into; it outlives the call.
-    var err_pp = UnsafePointer(to=err_path).bitcast[UInt8]()
+    var err_pp = Pointer(to=err_path).unsafe_bitcast[UInt8]()
     var rc = external_call["komira_walk_dir_recursive", Int32](
         c_root, buf_pp, len_pp, err_pp, UInt64(4096),
     )
@@ -238,10 +238,10 @@ def _local_fs_list_recursive(var root: String) raises -> List[String]:
     # origin), so `buf_slot` is kept alive until the last use of `out_buf`,
     # which is the `komira_free` call below; the pointer is a local that never
     # leaves this function.
-    var out_buf = buf_pp.bitcast[
-        UnsafePointer[UInt8, origin_of(buf_slot)]
+    var out_buf = buf_pp.unsafe_bitcast[
+        Pointer[UInt8, origin_of(buf_slot)]
     ]()[0]
-    var out_len = len_pp.bitcast[Int64]()[0]
+    var out_len = len_pp.unsafe_bitcast[Int64]()[0]
     var paths = List[String]()
     var n = Int(out_len)
     var i = 0
@@ -311,8 +311,8 @@ def _local_fs_list_dir_shallow(var dir: String) raises -> List[ShallowDirEntry]:
     # SAFETY: out-param slots outlive the synchronous syscall; the shim is
     # write-only and returns before this frame destroys them. `c_dir` is held
     # alive by the `var dir` parameter across the call.
-    var buf_pp = UnsafePointer(to=buf_slot).bitcast[UInt8]()
-    var len_pp = UnsafePointer(to=len_slot).bitcast[UInt8]()
+    var buf_pp = Pointer(to=buf_slot).unsafe_bitcast[UInt8]()
+    var len_pp = Pointer(to=len_slot).unsafe_bitcast[UInt8]()
     var rc = external_call["komira_list_dir_shallow", Int32](
         c_dir, buf_pp, len_pp,
     )
@@ -328,10 +328,10 @@ def _local_fs_list_dir_shallow(var dir: String) raises -> List[ShallowDirEntry]:
     # origin), so `buf_slot` is kept alive until the last use of `out_buf`,
     # which is the `komira_free` call below; the pointer is a local that never
     # leaves this function.
-    var out_buf = buf_pp.bitcast[
-        UnsafePointer[UInt8, origin_of(buf_slot)]
+    var out_buf = buf_pp.unsafe_bitcast[
+        Pointer[UInt8, origin_of(buf_slot)]
     ]()[0]
-    var out_len = len_pp.bitcast[Int64]()[0]
+    var out_len = len_pp.unsafe_bitcast[Int64]()[0]
     var entries = List[ShallowDirEntry]()
     var n = Int(out_len)
     var i = 0
@@ -365,7 +365,7 @@ def _local_fs_list_dir_shallow(var dir: String) raises -> List[ShallowDirEntry]:
 
 def _local_fs_pread(
     fd: Int32,
-    buf: UnsafePointer[UInt8, _],
+    buf: Pointer[UInt8, _],
     count: Int,
     offset: Int,
 ) -> Int:

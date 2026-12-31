@@ -71,11 +71,11 @@ def ts(ms: Int64) -> Timestamp:
 
 def update_rows[
     RT: Runtime, DB: Database
-](mut db: DB, mut reactor: Reactor[RT.Sink], table: StaticString, guard: Filter, var updates: List[DbColVal]) raises -> Int:
+](mut db: DB, mut reactor: Reactor[RT.Sink], table: StaticString, `guard`: Filter, var updates: List[DbColVal]) raises -> Int:
     """`UPDATE table SET updates WHERE guard`; the rows updated."""
     return Int(
         db.conditional_update[RT](
-            reactor, String(table), guard, updates^, False, Optional[String](), List[String]()
+            reactor, String(table), `guard`, updates^, False, Optional[String](), List[String]()
         )
     )
 

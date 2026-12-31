@@ -102,7 +102,7 @@
 # instead of the child Field gets wrong in the mirror direction). §4 is also
 # green pre-fix: COUNT's declared INT64 must not acquire a zone.
 #
-# Encapsulation: NO UnsafePointer / wildcard origins /
+# Encapsulation: NO Pointer / wildcard origins /
 #   unsafe_from_address / take_pointee in THIS test.
 # =============================================================================
 

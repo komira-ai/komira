@@ -235,7 +235,7 @@ def test_explain_contains_source_kind_columnar() raises:
     var plan = _build_parquet_plan()
     var s = String("")
     s.write(plan)
-    assert_true(s.find("source_kind=COLUMNAR") >= 0)
+    assert_true(s.find("source_kind=COLUMNAR").or_else(-1) >= 0)
 
 
 def test_explain_contains_source_kind_row() raises:
@@ -243,7 +243,7 @@ def test_explain_contains_source_kind_row() raises:
     var plan = _build_csv_plan()
     var s = String("")
     s.write(plan)
-    assert_true(s.find("source_kind=ROW") >= 0)
+    assert_true(s.find("source_kind=ROW").or_else(-1) >= 0)
 
 
 # ---------------------------------------------------------------------------

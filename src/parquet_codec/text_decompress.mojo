@@ -236,7 +236,7 @@ def _decompress_text_bytes(
             # zstd are wrapped the same way here. Their ceiling message now
             # carries `last decoder error:` so the failure is at least named.
             var msg = String(e)
-            if is_lz4_frame and msg.find(_LZ4F_TOO_SMALL_MARKER) < 0:
+            if is_lz4_frame and msg.find(_LZ4F_TOO_SMALL_MARKER).or_else(-1) < 0:
                 raise Error(
                     String(
                         "text_decompress: LZ4 FRAME decode failed for path '"

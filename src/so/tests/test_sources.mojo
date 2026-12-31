@@ -229,7 +229,7 @@ def _three_row_parquet(path: String) raises -> String:
     var bytes = write_record_batch_to_parquet_bytes(rbb.build(sb.build()))
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     return path
 
 
@@ -370,7 +370,7 @@ def test_a_malformed_array_file_is_refused_naming_the_problem() raises:
         _ = json_binding_bytes(bad)
     except e:
         raised = True
-        assert_true(String(e).find("json array:") >= 0, String(e))
+        assert_true(String(e).find("json array:").or_else(-1) >= 0, String(e))
     assert_true(raised)
 
 
@@ -480,7 +480,7 @@ def _assert_count(result: ArrowResult, rows: Int) raises:
 def _read_bytes(path: String) raises -> List[UInt8]:
     var fh = open(path, "r")
     var bytes = fh.read_bytes()
-    fh.close()
+    fh^.close()
     return bytes^
 
 

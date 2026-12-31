@@ -77,7 +77,7 @@ def _make_int64_batch(base_val: Int64, n: Int) raises -> RecordBatch:
     var arr = PrimitiveArray[DType.int64].allocate(n)
     var p = arr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, base_val + Int64(i))
+        p.unsafe_store[width=1](i, base_val + Int64(i))
     var col = Column.from_primitive[DType.int64](arr^)
     return RecordBatch.from_typed_columns_1(schema^, col^)
 
@@ -507,7 +507,7 @@ def test_reap_grace_and_failloud() raises:
     except e:
         raised = True
         assert_true(
-            String(e).find("ScheduledForDelete") >= 0,
+            String(e).find("ScheduledForDelete").or_else(-1) >= 0,
             "fail-loud message names tombstone-first",
         )
     assert_true(raised, "reap of non-tombstoned chunk must raise")

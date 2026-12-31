@@ -11,6 +11,7 @@ from counters.keyeq_census import (
     KEYEQ_CENSUS_ENABLED,
     KEYEQ_N_SITES,
     KEYEQ_SLAB_STRIDE16,
+    _keyeq_bucket,
     keyeq_read,
     keyeq_record,
     keyeq_reset,
@@ -42,6 +43,28 @@ def test_unrecorded_sites_read_zero_and_have_names() raises:
         assert_true(keyeq_site_name(s) != String(""))
         # An in-range site has its own name, never the numbered fallback.
         assert_true(not keyeq_site_name(s).startswith("site_"))
+
+
+def test_bucket_edges() raises:
+    # A width falls in one of eight fixed buckets, 0 / 1-3 / 4-7 / 8-15 /
+    # 16-31 / 32-63 / 64-255 / 256+: each edge, either side of it, and a
+    # negative width (bucket 0).
+    assert_equal(_keyeq_bucket(-1), 0)
+    assert_equal(_keyeq_bucket(0), 0)
+    assert_equal(_keyeq_bucket(1), 1)
+    assert_equal(_keyeq_bucket(3), 1)
+    assert_equal(_keyeq_bucket(4), 2)
+    assert_equal(_keyeq_bucket(7), 2)
+    assert_equal(_keyeq_bucket(8), 3)
+    assert_equal(_keyeq_bucket(15), 3)
+    assert_equal(_keyeq_bucket(16), 4)
+    assert_equal(_keyeq_bucket(31), 4)
+    assert_equal(_keyeq_bucket(32), 5)
+    assert_equal(_keyeq_bucket(63), 5)
+    assert_equal(_keyeq_bucket(64), 6)
+    assert_equal(_keyeq_bucket(255), 6)
+    assert_equal(_keyeq_bucket(256), 7)
+    assert_equal(_keyeq_bucket(1 << 20), 7)
 
 
 def test_out_of_range_site_falls_back_to_its_number() raises:
