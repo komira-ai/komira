@@ -13,12 +13,28 @@ mojo_binary(
     expected_stdout = "BORINGSSL_self_test: ok\nSHA-256: ok\nAES-128: ok\nChaCha20: ok\n",
 )
 
-# test_aws_lc overrides the binary default: its compiles are at -O1 (read at
-# analysis from its `mojo build` command line, mojo/opt_level.bzl).
+# The same program static (`static = True`, tools/build/mojo/static.bzl):
+# aws-lc compiled for musl and linked into one ELF file with no interpreter
+# and no shared library, which `static_elf` checks; `[run_check]` runs it
+# from a directory that holds the program only, so the self tests and the
+# vectors run against the musl build.
+mojo_binary(
+    name = "test_aws_lc_static",
+    srcs = ["test_aws_lc.mojo"],
+    deps = ["//third_party/aws-lc:crypto"],
+    optimization_level = "1",
+    expected_stdout = "BORINGSSL_self_test: ok\nSHA-256: ok\nAES-128: ok\nChaCha20: ok\n",
+    static = True,
+)
+
+# test_aws_lc and test_aws_lc_static override the binary default: their
+# compiles are at -O1 (read at analysis from their `mojo build` command
+# lines, mojo/opt_level.bzl).
 mojo_opt_level_check(
     name = "opt_levels",
     rows = [
         (":test_aws_lc", "mojo_build", "1"),
         (":test_aws_lc", "mojo_build_shared", "1"),
+        (":test_aws_lc_static", "mojo_build_static", "1"),
     ],
 )

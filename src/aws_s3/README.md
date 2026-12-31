@@ -20,7 +20,9 @@ the multipart upload operations among them):
   as a custom endpoint such as MinIO or LocalStack needs);
 - `S3Client`, which resolves each call's endpoint, signs it with SigV4 per
   attempt and sends it over the http_core `Connector` it is given,
-  retried as the AWS SDKs' standard mode retries.
+  retried as the AWS SDKs' standard mode retries. Each send and operation
+  takes the caller's runtime type `RT` and its reactor, as in
+  `client.get_object[Rt](input, rt.reactor())`.
 
 Some of the multipart upload operations serve an upload that is resumed,
 cleaned up or assembled from existing objects: ListParts (the parts of one

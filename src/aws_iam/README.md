@@ -20,7 +20,9 @@ with SigV4 for the region the ruleset states (IAM is global: in the `aws`
 partition every region reaches `https://iam.amazonaws.com`, signed for
 `us-east-1`), sends over the `http_core` `Connector` `C` it is given,
 retries as botocore's standard mode does, and returns the decoded result or
-raises `IAM.<Operation> failed: HTTP <status> <code> <message>`.
+raises `IAM.<Operation> failed: HTTP <status> <code> <message>`. Each call
+takes the caller's runtime type and its reactor:
+`client.get_role[Rt](input, rt.reactor())`.
 
 A policy document in a response is returned as IAM sends it,
 percent-encoded; this package does not decode it. It reads no environment
@@ -125,10 +127,15 @@ memory. A real program passes a connector that dials the network instead.
 
 ```mojo module
 from std.testing import assert_equal, assert_raises
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, StaticCredsSource
 from aws_iam.aws_iam import IAMClient, IAMEndpointConfig, IAMGetRoleRequest
 from http_client.client import HttpClientConfig
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
+
+
+comptime Rt = BlockingRuntime[NoopSink]
 
 
 def _answer(status: Int, reason: String, body: String) -> ScriptedStream:
@@ -183,11 +190,12 @@ def _iam(mk: def () raises thin -> ScriptedConnector) raises -> IAMClient[Script
 
 
 def main() raises:
+    var rt = Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _iam(_role_answer)
-    var out = client.get_role(IAMGetRoleRequest(String("deploy")))
+    var out = client.get_role[Rt](IAMGetRoleRequest(String("deploy")), rt.reactor())
     assert_equal(out.role.arn, "arn:aws:iam::123456789012:role/deploy")
 
     var missing = _iam(_missing_answer)
     with assert_raises(contains="IAM.GetRole failed: HTTP 404 NoSuchEntity The role with name gone cannot be found."):
-        _ = missing.get_role(IAMGetRoleRequest(String("gone")))
+        _ = missing.get_role[Rt](IAMGetRoleRequest(String("gone")), rt.reactor())
 ```

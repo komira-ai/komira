@@ -15,7 +15,7 @@ The program is [example.py](example.py). komira's tests run it against the built
 
 ## Related
 
-- [How do I read a whole table from Postgres, MySQL or SQLite?](../86-read-whole-table-postgres-mysql-sqlite/page.md) (rank 86, partial)
+- [How do I read a whole table from Postgres, MySQL or SQLite?](../86-read-whole-table-postgres-mysql-sqlite/page.md) (rank 86, works)
 - [How do I read a JSON file and write the records to a database?](../22-read-json-file-write-records-database/page.md) (rank 22, partial)
 - [How do I write a DataFrame to a database table?](../21-write-dataframe-database-table/page.md) (rank 21, partial)
 - [How do I append rows to an existing database table?](../88-append-rows-existing-database-table/page.md) (rank 88, partial)

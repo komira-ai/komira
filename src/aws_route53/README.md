@@ -16,7 +16,9 @@ ListResourceRecordSets and ChangeResourceRecordSets:
 - `Route53Client`, which resolves each call's endpoint, signs it with SigV4
   (signing name `route53`) and sends it over the http_core `Connector`
   it is given, retried as botocore's standard mode retries
-  (`PriorRequestNotComplete` counts as a throttle).
+  (`PriorRequestNotComplete` counts as a throttle). Each send and operation
+  takes the caller's runtime type `RT` and its reactor, as in
+  `client.list_hosted_zones_by_name[Rt](input, rt.reactor())`.
 
 Route 53 is a global service: every call goes to one endpoint per partition
 (`https://route53.amazonaws.com` in `aws`) and is signed in the region the

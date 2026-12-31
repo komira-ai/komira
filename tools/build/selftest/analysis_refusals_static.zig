@@ -6,8 +6,9 @@
 //!   - a closure that declares `dlopen`: catches the closure's `opens` not
 //!     read, so a static program is linked that fails at run time when it
 //!     opens the library (musl's static dlopen returns null);
-//!   - a C library in the closure: catches C archives built for glibc linked
-//!     into a musl program;
+//!   - `static` given by a `select` that chooses True: catches a closure not
+//!     configured for musl (mojo_binary reads `static` at load), whose C
+//!     archives, built for glibc, would be linked into a musl program;
 //!   - a target configured for macOS: catches a static program attempted
 //!     with the macOS toolchain, which links no ELF file.
 //!
@@ -19,18 +20,13 @@
 //!     point the static runtime lacks, or a link that runs while it fails.
 //!
 //! What works is //tools/build/examples/static, whose programs build, pass
-//! `static_elf` and run.
+//! `static_elf` and run, two of them with C and C++ libraries built for musl.
 const std = @import("std");
 const lib = @import("lib/lib.zig");
 
 const N = "tests//negative/static:";
 
 const REFUSALS = [_]lib.Row{
-    .{
-        .name = "static_c_library_refused",
-        .target = N ++ "c_library",
-        .text = N ++ "c_library: static = True: C libraries reach the program through komira//tools/build/examples/cshim:add, and they are built for glibc only; a static program's closure holds no C library until they are built for musl (docs/design/static_mojo_programs.md, step 2)",
-    },
     .{
         .name = "static_dlopen_refused",
         .target = N ++ "dlopen",
@@ -40,6 +36,11 @@ const REFUSALS = [_]lib.Row{
         .name = "static_macos_refused",
         .target = N ++ "macos",
         .text = N ++ "macos: static = True: a static program is a Linux ELF file, and this target is configured for darwin",
+    },
+    .{
+        .name = "static_select_refused",
+        .target = N ++ "static_select",
+        .text = N ++ "static_select: static = True comes from a `select`, so mojo_binary could not configure its closure for musl at load; write `static = True` in the BUCK file",
     },
 };
 

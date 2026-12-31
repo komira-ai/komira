@@ -39,8 +39,9 @@
 #                          CONSISTENT SNAPSHOT, READ ONLY`, then a table's
 #                          metadata again (compared with the binding's columns:
 #                          DATABASE_SCHEMA_CHANGED) and its SELECT of the
-#                          projected columns with the conditions and limit the
-#                          pushdown writes (mysql_pushdown.mojo); or the query
+#                          projected columns (a FLOAT cast to DOUBLE, whose
+#                          text is not rounded) with the conditions and limit
+#                          the pushdown writes (mysql_pushdown.mojo); or the query
 #                          as written, whose own column definitions are
 #                          compared with the binding's. Then COMMIT and
 #                          COM_QUIT. One open is one connection and one
@@ -115,11 +116,13 @@ from db_source_mysql.mysql_sql import (
     MY_ISOLATION,
     MY_SET_SESSION,
     MY_SNAPSHOT,
+    _select_item,
+    _select_sql,
     my_columns_sql,
-    my_select_sql,
     my_tables_sql,
 )
 from db_source_mysql.mysql_types import (
+    MY_COL_FLOAT32,
     MysqlColumnInfo,
     mysql_column_from_definition,
     mysql_column_from_information_schema,
@@ -650,9 +653,11 @@ struct MysqlScanResolver[L: DbLoginSource](ScanMorselResolver, Movable, Deinitab
                 req.binding.schema, mysql_columns_schema(now), target.location()
             )
             var read = _projected(now, req.projection, target.location())
-            var names = List[String]()
+            var items = List[String]()
             for i in range(len(read)):
-                names.append(read[i].name.copy())
+                items.append(
+                    _select_item(read[i].name, read[i].kind == MY_COL_FLOAT32)
+                )
             var conditions = List[String]()
             var limit = -1
             if self._pushdown:
@@ -665,7 +670,7 @@ struct MysqlScanResolver[L: DbLoginSource](ScanMorselResolver, Movable, Deinitab
                 conn,
                 reactor,
                 target,
-                my_select_sql(name, names, conditions, limit),
+                _select_sql(name, items, conditions, limit),
                 read^,
                 req.binding.schema,
                 batches,

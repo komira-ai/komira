@@ -50,6 +50,7 @@
 # =============================================================================
 
 from std.os import makedirs
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
@@ -63,6 +64,9 @@ from arrow.schema import (
     SchemaBuilder,
 )
 from arrow.string_array import StringArray
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.runtime import PerCoreAsyncRuntime
 from aws_core import AwsCredential, FixedClock, StaticCredsSource
 from http_client.client import HttpClientConfig
 from objectstore_s3 import S3Config, S3ScanFs
@@ -89,7 +93,14 @@ from sql_run.sql_run import (
 
 from komira_test_fake_s3 import FakeS3Connector
 
-comptime _Opener = S3ScanFs[FakeS3Connector, StaticCredsSource, FixedClock]
+comptime _RT = PerCoreAsyncRuntime[NoopSink]
+comptime _Opener = S3ScanFs[_RT, FakeS3Connector, StaticCredsSource, FixedClock]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
 
 
 # ---- the data: two files, the same bytes on disk and in the store ----------
@@ -169,6 +180,7 @@ def _opener(mk: def () raises thin -> FakeS3Connector) raises -> _Opener:
     return _Opener(
         S3Config.custom_endpoint("us-east-1", "http://127.0.0.1:9000"),
         mk,
+        _reactor,
         HttpClientConfig.defaults(),
         _creds(),
         FixedClock(1790000000),

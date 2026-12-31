@@ -1,13 +1,15 @@
 # The send the generated S3 client makes, over seams a test controls: the
 # request built by aws_s3, resolved by S3's ruleset to a local
 # endpoint (path style), and sent by aws_core's
-# `send_sigv4_signed_request_with` over http_client and a scripted
+# `send_sigv4_signed_request_with` (the form that takes a reactor) over
+# http_client and a scripted
 # connector, with a signing clock that moves on each read, a manual
 # monotonic clock and a sleeper that records. A recording transport keeps
 # each attempt's signed request as it reached the HTTP client.
 #
 # `Wire.send` does what the generated client's `send` does with a resolved
-# target, `s3_200_error` included: the client passes it for the operations
+# target, `s3_200_error` included, on the reactor of a BlockingRuntime it
+# builds for the call: the client passes it for the operations
 # that can answer a 200 with an <Error> (aws-client-gen's s3
 # customization), here CopyObject and CompleteMultipartUpload.
 # test_s3_client drives the generated client itself.
@@ -23,6 +25,8 @@
 # on CreateMultipartUpload (a POST) is resent too. A PutObject with
 # If-None-Match: * (a conditional write) is sent once after a 500, the 500
 # returned, and resent after a throttle.
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_s3.aws_s3 import (
     S3CompleteMultipartUploadRequest,
     S3CopyObjectRequest,
@@ -65,6 +69,7 @@ from retry import ManualClock, NoBudget, RecordingSleeper, RetryLoop, SplitMix64
 from std.testing import assert_equal, assert_raises, assert_true
 
 
+comptime _Rt = BlockingRuntime[NoopSink]
 comptime _T0 = 1_790_000_000  # 2026-09-21T14:13:20Z
 
 
@@ -162,7 +167,8 @@ struct Wire(Movable):
             else:
                 extra.append(Header(req.header_names[i].copy(), req.header_values[i].copy()))
         var budget = NoBudget()
-        return send_sigv4_signed_request_with(
+        var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+        return send_sigv4_signed_request_with[_Rt](
             self.t,
             self.clock,
             self.loop,
@@ -180,6 +186,7 @@ struct Wire(Movable):
             content_type,
             req.body,
             extra,
+            rt.reactor(),
             s3_200_error=s3_200_error,
         )
 

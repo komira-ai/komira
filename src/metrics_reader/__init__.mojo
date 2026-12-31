@@ -23,10 +23,10 @@
 #                checks, the reader's refusal, the read, the JSON render.
 #
 # ── THE READERS ─────────────────────────────────────────────────────────────
-# None ships here. `aws_metrics` reads CloudWatch; a reader over metric
-# files a service writes to an object store conforms to the same trait.
-# `gcp_monitoring` reads Cloud Monitoring with the trait's contract, but its
-# `read` takes its caller's reactor, so it does not conform. Each reader is
+# None ships here. A reader over metric files a service writes to an object
+# store conforms to the same trait. `aws_metrics` reads CloudWatch and
+# `gcp_monitoring` reads Cloud Monitoring, each with the trait's contract, but
+# their `read` takes the caller's reactor, so they do not conform. Each reader is
 # its own package, so a service that mounts the route links only the reader
 # it wires.
 #

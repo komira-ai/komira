@@ -234,8 +234,8 @@ def test_plan_wire_database_target_version() raises:
     )
     assert_equal(
         plan_wire_supported_versions().render(),
-        "{4, 5, 6, 7, 8}",
-        "this release reads {4, 5, 6, 7, 8}",
+        "{4, 5, 6, 7, 8, 9}",
+        "this release reads {4, 5, 6, 7, 8, 9}",
     )
     assert_equal(Int(PLAN_WIRE_DATABASE_WRITE_MIN_VERSION), 8, "the database version")
 
@@ -554,8 +554,9 @@ def test_a_database_target_with_no_mode_or_an_unknown_one_is_refused() raises:
 def test_a_database_target_with_a_file_format_codec_or_partition_by_is_refused() raises:
     var message = (
         PLAN_WIRE_DATABASE_FORMAT_NOT_ALLOWED
-        + ": the database write target sets a file `format`, `codec` or"
-        " `partition_by`; each belongs to the file arm and must be unset here."
+        + ": the database write target sets a file `format`, `codec`,"
+        " `partition_by` or `csv`; each belongs to the file arm and must be"
+        " unset here."
     )
     var with_format = _len_field(14, _sqlite_record())
     with_format.extend(_varint_field(2, UInt64(1)))
@@ -573,6 +574,13 @@ def test_a_database_target_with_a_file_format_codec_or_partition_by_is_refused()
         _refusal_of(_envelope(UInt64(8), with_partition^)),
         message,
         "partition_by set",
+    )
+    # CSV options (field 6, even empty) under version 9, the floor they
+    # declare.
+    var with_csv = _len_field(14, _sqlite_record())
+    with_csv.extend(_len_field(6, List[UInt8]()))
+    assert_equal(
+        _refusal_of(_envelope(UInt64(9), with_csv^)), message, "csv set"
     )
 
 

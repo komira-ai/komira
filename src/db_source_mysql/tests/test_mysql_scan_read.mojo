@@ -353,7 +353,7 @@ def test_a_table_probe_then_open_reads_every_type_value_by_value() raises:
     assert_equal(body.learned.field_at_unchecked(2).decimal_scale, 2)
     assert_true(body.learned.field_arrow_type(3) == ArrowType.DATE32)
     assert_true(body.learned.field_arrow_type(4) == ArrowType.TIMESTAMP_US)
-    assert_equal(body.learned.field_at_unchecked(4).timezone(), "UTC")
+    assert_equal(body.learned.field_at_unchecked(4).timezone(), "")
     assert_true(body.learned.field_arrow_type(5) == ArrowType.BOOL)
 
     # The connections: a probe, then an open, each over verified TLS.
@@ -732,6 +732,35 @@ def test_more_rows_than_one_batch_come_in_batches_of_the_batch_size() raises:
     assert_equal(
         opened.batches[][1].column_as_primitive[DType.int64](0).get(0),
         Int64(MYSQL_SCAN_BATCH_ROWS),
+    )
+
+
+def test_a_float_column_is_selected_as_double_and_read_as_the_float() raises:
+    # The text resultset writes a FLOAT rounded to 6 significant digits, so a
+    # table's FLOAT column is selected widened to DOUBLE, whose text is whole,
+    # and read back as the FLOAT it was: 1.2345678 and not 1.23457.
+    var info = List[FakeMyRow]()
+    info.append(_info_row("id", "bigint", "bigint", "19", "0"))
+    info.append(_info_row("f", "float", "float"))
+    var s = _base(info^)
+    var rows = List[FakeMyRow]()
+    var r = FakeMyRow()
+    r.add_text("1")
+    r.add_text("1.2345677614212036")
+    rows.append(r^)
+    s.add_query(
+        "SELECT `id`, CAST(`f` AS DOUBLE) FROM `t`",
+        FakeMyAnswer.rows(_names("id", "CAST(`f` AS DOUBLE)"), rows^),
+    )
+    var body = _Body()
+    _ = run_fake_mysql(s^, body)
+    assert_equal(body.error, "")
+    assert_true(body.learned.field_arrow_type(1) == ArrowType.FLOAT32)
+    var opened = body.opened.take()
+    assert_equal(opened.num_rows(), 1)
+    assert_equal(
+        opened.batches[][0].column_as_primitive[DType.float32](1).get(0),
+        Float32(1.2345678),
     )
 
 

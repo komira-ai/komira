@@ -13,6 +13,13 @@ the generated `aws_s3` client:
   `S3ConditionalStore` presents one bucket as objectstore's
   `CloneableConditionalWriteStore`; `S3Fs` presents one as fs's
   `FileSystem` (each open file reads one object version).
+- The runtime: `S3Store`, `S3ConditionalStore`, `S3Fs`, `S3ScanFs` and
+  `S3Streams` are generic over `[RT: Runtime]`, and each takes a factory of
+  that runtime's reactors (`mk_reactor`) beside its connector factory. The
+  package names no runtime and builds none: every store sends, and
+  refreshes its credential, on a reactor of its own from the factory (one
+  per worker of a concurrent read, fork_join's helper threads included), so
+  a task of the caller's runtime reads S3 without `NestedRuntimeError`.
 - `S3ConditionalStore.get_stream` and `put_stream`: objectstore's
   `StreamingStore` on S3. A GET is read in pieces of a fixed window and handed
   on in chunks; a PUT is drawn into a fixed set of pieces and sent as one
@@ -352,21 +359,37 @@ def main() raises:
 ```
 
 The file system a scan of a bucket reads, opened from the plan's scheme code
-and bucket; nothing is dialed until the first read:
+and bucket, on the program's runtime and a factory of its reactors; nothing
+is dialed, and no reactor made, until the first read:
 
 ```mojo module
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_raises
+
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, StaticCredsSource, SystemAwsClock
 from http_client.client import HttpClientConfig
 from http_client.scheme_connector import KernelSchemeConnector, kernel_plain_scheme_connector
 from objectstore_s3 import S3Config, S3ScanFs
 from plan_expr.fs_descriptor_pod import FS_SCHEME_GCS, FS_SCHEME_S3
 
+# The program's runtime: a synchronous caller's.
+comptime RT = BlockingRuntime[NoopSink]
+
+
+def mk_reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+
 
 def main() raises:
-    var opener = S3ScanFs[KernelSchemeConnector, StaticCredsSource, SystemAwsClock](
+    var opener = S3ScanFs[RT, KernelSchemeConnector, StaticCredsSource, SystemAwsClock](
         S3Config.custom_endpoint("us-east-1", "http://127.0.0.1:9000"),
         kernel_plain_scheme_connector,
+        mk_reactor,
         HttpClientConfig.defaults(),
         StaticCredsSource(AwsCredential("AKIDEXAMPLE", "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY", "")),
         SystemAwsClock(),

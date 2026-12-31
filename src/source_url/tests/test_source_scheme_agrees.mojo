@@ -38,8 +38,8 @@ def test_local() raises:
 
 
 def test_s3() raises:
-    comptime prod = S3Fs[KernelSchemeConnector, ProcessCredsSource, SystemAwsClock].SCHEME
-    comptime scripted = S3Fs[ScriptedConnector, StaticCredsSource, SystemAwsClock].SCHEME
+    comptime prod = S3Fs[PerCoreAsyncRuntime[NoopSink], KernelSchemeConnector, ProcessCredsSource, SystemAwsClock].SCHEME
+    comptime scripted = S3Fs[PerCoreAsyncRuntime[NoopSink], ScriptedConnector, StaticCredsSource, SystemAwsClock].SCHEME
     assert_equal(source_scheme_for_url("s3://lake/a.parquet"), prod)
     assert_equal(source_scheme_for_url("s3a://lake/a.parquet"), prod)
     assert_equal(scripted, prod)
@@ -69,7 +69,7 @@ def test_the_codes_are_distinct_wire_codes() raises:
     assert_equal(Int(FS_SCHEME_AZURE), 3)
     var codes: List[UInt8] = [
         LocalFs[NoopSink].SCHEME,
-        S3Fs[KernelSchemeConnector, ProcessCredsSource, SystemAwsClock].SCHEME,
+        S3Fs[PerCoreAsyncRuntime[NoopSink], KernelSchemeConnector, ProcessCredsSource, SystemAwsClock].SCHEME,
         GcsFs[FakeGcsStorageBackend].SCHEME,
         AzureFs[PerCoreAsyncRuntime[NoopSink], KernelSchemeConnector].SCHEME,
     ]

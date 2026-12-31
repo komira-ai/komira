@@ -490,5 +490,9 @@ package: none of the Mojo runtime libraries of the section above.
 The program's own code is compiled from komira's Mojo and the Mojo standard
 library, which Modular publishes under the Apache License v2.0 with LLVM
 Exceptions (the exception above applies to what the compiler embeds of it).
-A static program's closure holds no C library of the earlier sections yet: a
-closure that links one is refused when it is built.
+A static program whose closure holds C libraries also carries them, compiled
+for musl and linked into the one file: each library of the section "Third-party
+code inside the native files" that its closure links (aws-lc and s2n-tls for a
+program that speaks TLS, snappy for one that uses it), under the notice that
+section gives it, and, when one of them is C++, LLVM libc++ and libc++abi
+(item 3 of that section), built by the Zig toolchain for musl.

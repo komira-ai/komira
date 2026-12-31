@@ -12,7 +12,7 @@
 //! authenticates the request it builds.
 
 use super::proto::SIGV4_AUTH;
-use super::{AwsEmitter, AWS_CORE};
+use super::{AwsEmitter, AWS_CORE, REACTOR_ARG};
 use crate::aws_in::AwsOperationFacts;
 
 /// The `auth` value of an anonymous operation.
@@ -116,22 +116,25 @@ impl AwsEmitter<'_> {
     pub(super) fn emit_unsigned_sends(&mut self, ruleset: bool, p: &str, s3_flag: &str) {
         let target_arg = if ruleset { ", target: AwsSigningTarget" } else { "" };
         self.line(&format!(
-            "def send_unsigned(mut self, var req: AwsRequest{target_arg}{s3_flag}) raises -> HttpResult:"
+            "def send_unsigned[RT: Runtime](mut self, var req: AwsRequest{target_arg}, {REACTOR_ARG}{s3_flag}) raises -> HttpResult:"
         ));
         self.push();
         self.line("\"\"\"Send `req` UNSIGNED: no signature and no access key, as botocore");
         self.line("    sends an operation the model marks anonymous (`authtype` `none`,");
         self.line(&format!("    `auth` `{NO_AUTH}`). A call into the hand-written"));
         self.line(&format!(
-            "    `{AWS_CORE}.send_unsigned_request`, retried as `send` is.\"\"\""
+            "    `{AWS_CORE}.send_unsigned_request`, retried as `send` is and sent"
         ));
+        self.line("    on `reactor`, the reactor of the caller's runtime `RT`, as `send`'s");
+        self.line("    attempts are. It starts no runtime.\"\"\"");
         self.emit_send_assembly(ruleset, false);
-        self.line("return send_unsigned_request[Self.C](");
+        self.line("return send_unsigned_request[RT](");
         self.push();
         self.line("self._mk_connector,");
         self.line("self._http_config.copy(),");
         self.line("self._retry_quota,");
         self.emit_send_args(ruleset, p, false);
+        self.line("reactor,");
         if self.options.s3 {
             self.line("s3_200_error=s3_200_error,");
         }
@@ -140,8 +143,8 @@ impl AwsEmitter<'_> {
         self.pop();
         self.blank();
 
-        let seams = "X: AwsHttpTransport, L: MonotonicClock, S: Sleeper, R: RetryRng, B: RetryBudget";
-        let seam_args = "mut transport: X, mut retry: RetryLoop[L, S, R], mut budget: B";
+        let seams = "X: AwsHttpTransport, L: MonotonicClock, S: Sleeper, R: RetryRng, B: RetryBudget, //, RT: Runtime";
+        let seam_args = format!("mut transport: X, mut retry: RetryLoop[L, S, R], mut budget: B, {REACTOR_ARG}");
         self.line(&format!(
             "def send_unsigned_with[{seams}](mut self, var req: AwsRequest{target_arg}, {seam_args}{s3_flag}) raises -> HttpResult:"
         ));
@@ -151,12 +154,13 @@ impl AwsEmitter<'_> {
             "    (`{AWS_CORE}.send_unsigned_request_with`), as `send_with` is.\"\"\""
         ));
         self.emit_send_assembly(ruleset, false);
-        self.line("return send_unsigned_request_with(");
+        self.line("return send_unsigned_request_with[RT](");
         self.push();
         self.line("transport,");
         self.line("retry,");
         self.line("budget,");
         self.emit_send_args(ruleset, p, false);
+        self.line("reactor,");
         if self.options.s3 {
             self.line("s3_200_error=s3_200_error,");
         }
@@ -252,10 +256,10 @@ mod tests {
     fn sends_signed(src: &str, name: &str) -> bool {
         let verb = method(src, name);
         let with = method(src, &format!("{name}_with"));
-        let signed = verb.contains("var res = self.send(req^)")
-            && with.contains("return self.send_with(req^, transport, clock, retry, budget)");
-        let unsigned = verb.contains("var res = self.send_unsigned(req^)")
-            && with.contains("return self.send_unsigned_with(req^, transport, retry, budget)");
+        let signed = verb.contains("var res = self.send[RT](req^, reactor)")
+            && with.contains("return self.send_with[RT](req^, transport, clock, retry, budget, reactor)");
+        let unsigned = verb.contains("var res = self.send_unsigned[RT](req^, reactor)")
+            && with.contains("return self.send_unsigned_with[RT](req^, transport, retry, budget, reactor)");
         assert!(signed != unsigned, "`{name}` is neither or both:\n{verb}\n{with}");
         signed
     }
@@ -269,11 +273,11 @@ mod tests {
         // The unsigned send reads no credential and calls the core's
         // unsigned send, which signs nothing.
         let send = method(&src, "send_unsigned");
-        assert!(send.contains("return send_unsigned_request[Self.C]("), "{send}");
+        assert!(send.contains("return send_unsigned_request[RT]("), "{send}");
         assert!(!send.contains("_creds_source"), "{send}");
         assert!(!send.contains("cred"), "{send}");
         let send_with = method(&src, "send_unsigned_with");
-        assert!(send_with.contains("return send_unsigned_request_with("), "{send_with}");
+        assert!(send_with.contains("return send_unsigned_request_with[RT]("), "{send_with}");
         assert!(!send_with.contains("cred"), "{send_with}");
         assert!(!send_with.contains("clock"), "{send_with}");
         assert!(
@@ -284,7 +288,7 @@ mod tests {
             "{src}"
         );
         // The signed send is unchanged.
-        assert!(method(&src, "send").contains("return send_sigv4_signed_request[Self.C]("));
+        assert!(method(&src, "send").contains("return send_sigv4_signed_request[RT]("));
     }
 
     #[test]
@@ -347,6 +351,68 @@ mod tests {
             assert!(e.contains(&format!("operation `{op}`")), "{e}");
             assert!(e.contains(what), "{e}");
             assert!(emit(&[op], true).is_ok(), "{op}");
+        }
+    }
+
+    #[test]
+    fn every_client_send_and_verb_takes_its_callers_runtime_and_reactor() {
+        let src = emit(&["Signed", "Anon"], false).unwrap();
+        // Every method a caller sends through takes `[RT: Runtime]` (after
+        // the inferred seams, in a `_with` form) and the reactor.
+        let entry_points = [
+            "send",
+            "send_with",
+            "send_unsigned",
+            "send_unsigned_with",
+            "signed",
+            "signed_with",
+            "anon",
+            "anon_with",
+        ];
+        for name in entry_points {
+            let m = method(&src, name);
+            let head = &m[..m.find(") raises").unwrap_or(m.len())];
+            let rt = if name.ends_with("_with") { ", //, RT: Runtime]" } else { "[RT: Runtime]" };
+            assert!(head.contains(rt), "`{name}`: {head}");
+            assert!(head.contains(", mut reactor: Reactor[RT.Sink]"), "`{name}`: {head}");
+        }
+        // Each hands that reactor on: the credential source refreshes on it
+        // and every aws_core send is the form that takes it.
+        assert!(method(&src, "send").contains("var cred = self._creds_source.credentials[RT](reactor)\n"));
+        assert!(method(&src, "send_with").contains("var cred = self._creds_source.credentials[RT](reactor)\n"));
+        assert!(!src.contains("credentials()"), "{src}");
+        for (name, call) in [
+            ("send", "return send_sigv4_signed_request[RT]("),
+            ("send_with", "return send_sigv4_signed_request_with[RT]("),
+            ("send_unsigned", "return send_unsigned_request[RT]("),
+            ("send_unsigned_with", "return send_unsigned_request_with[RT]("),
+        ] {
+            let m = method(&src, name);
+            assert!(m.contains(call), "`{name}`: {m}");
+            assert!(m.contains("            extra^,\n            reactor,\n        )\n"), "`{name}`: {m}");
+        }
+        // No form that would start a runtime of its own is called.
+        for old in [
+            "send_sigv4_signed_request(",
+            "send_sigv4_signed_request_with(",
+            "send_unsigned_request(",
+            "send_unsigned_request_with(",
+            "self.send(",
+            "self.send_with(",
+            "self.send_unsigned(",
+            "self.send_unsigned_with(",
+        ] {
+            assert!(!src.contains(old), "`{old}` in:\n{src}");
+        }
+        assert!(src.contains("from async_rt.reactor.reactor import Reactor\n"), "{src}");
+        assert!(src.contains("from async_rt.runtime.runtime_trait import Runtime\n"), "{src}");
+    }
+
+    #[test]
+    fn a_pure_module_names_no_runtime_or_reactor() {
+        let src = emit(&["Signed", "Anon"], true).unwrap();
+        for absent in ["async_rt", "Reactor", "Runtime", "reactor"] {
+            assert!(!src.contains(absent), "`{absent}` in:\n{src}");
         }
     }
 }

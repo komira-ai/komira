@@ -24,6 +24,11 @@
 # resend as the same call, and the next call draws a new one. On
 # DeleteSchedule the token is bound to the query (`clientToken`), and is
 # filled there. A token the caller set rides on both attempts, unchanged.
+#
+# Each call is made on a BlockingRuntime the test builds, naming its type and
+# passing its reactor.
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_scheduler.aws_scheduler import (
     SchedulerCreateScheduleInput,
     SchedulerDeleteScheduleInput,
@@ -53,6 +58,8 @@ from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from retry import ManualClock, RecordingSleeper, RetryLoop, SplitMix64Rng
 from std.testing import assert_equal, assert_raises, assert_true
 
+
+comptime _Rt = BlockingRuntime[NoopSink]
 
 comptime _FN = "arn:aws:lambda:us-east-1:123456789012:function:reaper"
 comptime _ROLE = "arn:aws:iam::123456789012:role/scheduler-invoke"
@@ -200,13 +207,15 @@ def _delete() -> SchedulerDeleteScheduleInput:
 
 
 def test_create_schedule_answered() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_created)
-    assert_equal(client.create_schedule(_create()).schedule_arn, _ARN)
+    assert_equal(client.create_schedule[_Rt](_create(), rt.reactor()).schedule_arn, _ARN)
 
 
 def test_get_schedule_answered() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_found)
-    var out = client.get_schedule(_get())
+    var out = client.get_schedule[_Rt](_get(), rt.reactor())
     assert_equal(out.arn.value(), _ARN)
     assert_equal(out.state.value(), "ENABLED")
     assert_equal(out.target.value().role_arn, _ROLE)
@@ -216,22 +225,25 @@ def test_get_schedule_answered() raises:
 
 
 def test_create_schedule_conflict() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_conflict)
     with assert_raises(
         contains="CreateSchedule failed: HTTP 409 ConflictException Schedule nightly-reap already exists."
     ):
-        _ = client.create_schedule(_create())
+        _ = client.create_schedule[_Rt](_create(), rt.reactor())
 
 
 def test_get_schedule_not_found() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_not_found)
     with assert_raises(
         contains="GetSchedule failed: HTTP 404 ResourceNotFoundException Schedule nightly-reap does not exist."
     ):
-        _ = client.get_schedule(_get())
+        _ = client.get_schedule[_Rt](_get(), rt.reactor())
 
 
 def test_update_schedule_invalid() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_invalid)
     with assert_raises(
         contains=(
@@ -239,15 +251,16 @@ def test_update_schedule_invalid() raises:
             " FlexibleTimeWindow is required."
         )
     ):
-        _ = client.update_schedule(_update())
+        _ = client.update_schedule[_Rt](_update(), rt.reactor())
 
 
 def test_delete_schedule_not_found() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_not_found)
     with assert_raises(
         contains="DeleteSchedule failed: HTTP 404 ResourceNotFoundException Schedule nightly-reap does not exist."
     ):
-        _ = client.delete_schedule(_delete())
+        _ = client.delete_schedule[_Rt](_delete(), rt.reactor())
 
 
 # ---- each verb on the wire ---------------------------------------------------
@@ -275,38 +288,42 @@ def _check(wire: String, line: String, has_body: Bool) raises:
 
 
 def test_create_schedule_on_the_wire() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_echo)
     try:
-        _ = client.create_schedule(_create())
+        _ = client.create_schedule[_Rt](_create(), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "CreateSchedule"), "post /schedules/nightly-reap", True)
 
 
 def test_get_schedule_on_the_wire() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_echo)
     try:
-        _ = client.get_schedule(_get())
+        _ = client.get_schedule[_Rt](_get(), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "GetSchedule"), "get /schedules/nightly-reap?groupname=apps", False)
 
 
 def test_update_schedule_on_the_wire() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_echo)
     try:
-        _ = client.update_schedule(_update())
+        _ = client.update_schedule[_Rt](_update(), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "UpdateSchedule"), "put /schedules/nightly-reap", True)
 
 
 def test_delete_schedule_on_the_wire() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     # The unset `ClientToken` is filled, and rides on the query ahead of
     # `groupName`, as the builder adds them; its value is a fresh UUID.
     var client = _client(_mk_echo)
     try:
-        _ = client.delete_schedule(_delete())
+        _ = client.delete_schedule[_Rt](_delete(), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         var wire = _wire_of(String(e), "DeleteSchedule")
@@ -410,34 +427,37 @@ def _attempts(transport: Recording[AwsConnectorTransport[ScriptedConnector]]) ra
 
 
 def _resent_create(input: SchedulerCreateScheduleInput) raises -> List[CredentialHttpRequest]:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var transport = _resent(String('{"ScheduleArn":"') + _ARN + '"}')
     var clock = FixedClock(1790812800)
     var loop = _loop()
     var budget = AwsRetryQuota()
     var client = _client(_never)
-    var res = client.create_schedule_with(input, transport, clock, loop, budget)
+    var res = client.create_schedule_with[_Rt](input, transport, clock, loop, budget, rt.reactor())
     assert_equal(res.status, 200)
     return _attempts(transport)
 
 
 def _resent_update(input: SchedulerUpdateScheduleInput) raises -> List[CredentialHttpRequest]:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var transport = _resent(String('{"ScheduleArn":"') + _ARN + '"}')
     var clock = FixedClock(1790812800)
     var loop = _loop()
     var budget = AwsRetryQuota()
     var client = _client(_never)
-    var res = client.update_schedule_with(input, transport, clock, loop, budget)
+    var res = client.update_schedule_with[_Rt](input, transport, clock, loop, budget, rt.reactor())
     assert_equal(res.status, 200)
     return _attempts(transport)
 
 
 def _resent_delete(input: SchedulerDeleteScheduleInput) raises -> List[CredentialHttpRequest]:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var transport = _resent(String("{}"))
     var clock = FixedClock(1790812800)
     var loop = _loop()
     var budget = AwsRetryQuota()
     var client = _client(_never)
-    var res = client.delete_schedule_with(input, transport, clock, loop, budget)
+    var res = client.delete_schedule_with[_Rt](input, transport, clock, loop, budget, rt.reactor())
     assert_equal(res.status, 200)
     return _attempts(transport)
 

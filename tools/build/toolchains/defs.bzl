@@ -15,7 +15,7 @@ runs an action is the service's choice.
 
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
 load("@komira//tools/build/platforms:isa_variants.bzl", "extra_variants", "floor_variant", "variant_label_name")
-load("@komira//tools/build/platforms:table.bzl", "row")
+load("@komira//tools/build/platforms:table.bzl", "row", "static_setting_name")
 
 load("@komira//tools/build/mojo:cxx.bzl", "no_python_bootstrap_toolchain", "zig_cxx_toolchain")
 load("@komira//tools/build/mojo:proto.bzl", "mojo_proto_toolchain")
@@ -128,6 +128,9 @@ CXX_TOOLCHAIN_ATTRS = dict(
     # binaries. The CPU is the row's floor variant (x86-64-v2), not the Mojo
     # `target_cpu`: the C a Mojo link embeds, libkomira's C archives among it,
     # is in every variant, so C must run on the lowest CPU the row ships for.
+    # The closure of a static program (tools/build/mojo/static.bzl) compiles for the row's musl
+    # triple instead, at the same CPU.
+    static_target = row("linux-x86_64")["static_zig_triple"],
     target = MOJO_TOOLCHAIN_ATTRS["cc_target"],
     target_cpu = floor_variant(row("linux-x86_64"))["target_cpu"],
     zig = _TOOLCHAINS + "zig",
@@ -157,6 +160,13 @@ def komira_cxx_toolchains(**overrides):
         # builds for linux x86_64 only (see _LINUX_X86_64).
         macos = select({
             _TOOLCHAINS + "is_macos_arm64": True,
+            "DEFAULT": False,
+        }),
+        # The closure of a static program: linux x86_64 with the prelude's `abi` at musl, which
+        # only the transition of tools/build/mojo/static.bzl sets (`STATIC_ABI` of the platform
+        # table). Every other configuration keeps the glibc `target`.
+        static = select({
+            _TOOLCHAINS + static_setting_name("linux-x86_64"): True,
             "DEFAULT": False,
         }),
         target_compatible_with = select({  # komira-limit:cxx-toolchain-x86-64

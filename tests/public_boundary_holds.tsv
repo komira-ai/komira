@@ -32,6 +32,8 @@ date	src/http_client/tests/test_objectstore_http.mojo	2	a Last-Modified header v
 date	src/mcp_server/src/mcp_server/protocol.mojo	2	the MCP protocol revision identifiers this server speaks, not history dates
 date	src/mcp_server/tests/test_mcp_spec_examples.mojo	3	the MCP specification examples: a revision identifier and an example tool error text (test data)
 date	src/plan_ir/tests/test_scan_binding_substrate.mojo	1	a partition key literal (test data)
+date	third_party/mysql/BUCK	1	the upstream version of the pinned abseil package, a date-shaped release number, not a history date
+date	third_party/mysql/README.md	1	the upstream version of the pinned abseil package, a date-shaped release number, not a history date
 email	src/jose/tests/test_rs256_third_party.mojo	1	a made-up service account or address (test data)
 email	src/gcp_apigateway/tests/test_apigateway_requests.mojo	2	a made-up service account or address (test data)
 email	src/gcp_cloudresourcemanager/tests/test_crm_projects.mojo	1	a made-up service account or address (test data)

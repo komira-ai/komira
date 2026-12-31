@@ -5,7 +5,7 @@
 # `SecretCapability.open_connection_for` takes; `node_id_of(name, field)` is
 # the capability's node. The S3 tests compose what the run call does once
 # libkomira links the engine: reveal an AwsKeys credential's two fields into
-# an `AwsCredential`, give it to an `S3ScanFs` over a fake S3 (no socket) that
+# an `AwsCredential`, give it to an `S3ScanFs` (on the engine runtime) over a fake S3 (no socket) that
 # accepts only the access key id `AKIDRIGHT`, and run SQL over a table in the
 # bucket.
 #
@@ -72,7 +72,7 @@ from so import (
 )
 from so.engine_reactor import engine_reactor
 
-comptime _Opener = S3ScanFs[FakeS3Connector, StaticCredsSource, FixedClock]
+comptime _Opener = S3ScanFs[EngineRuntime, FakeS3Connector, StaticCredsSource, FixedClock]
 comptime _RIGHT_KEY = "AKIDRIGHT"
 comptime _WRONG_KEY = "AKIDWRONG"
 comptime _SECRET = "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"
@@ -148,6 +148,7 @@ def _opener(credential: AwsCredential) raises -> _Opener:
     return _Opener(
         S3Config.custom_endpoint("us-east-1", "http://127.0.0.1:9000"),
         _mk_store,
+        engine_reactor,
         HttpClientConfig.defaults(),
         StaticCredsSource(credential),
         FixedClock(1790000000),
