@@ -14,8 +14,9 @@
 # The key. `--credential-key-ref` names a secret in the app's secret store;
 # the secret is the 32-byte P-256 private scalar in base64url without padding
 # (the spelling the login service uses for its own signing key).
-# `credential_key` resolves it and decodes it; nothing here reads the
-# environment or a file. A refusal names the flag and never the secret.
+# `credential_key` resolves it on the caller's reactor and decodes it;
+# nothing here reads the environment or a file, and nothing here starts a
+# runtime. A refusal names the flag and never the secret.
 #
 # The token. `identity_token.RefreshingIdentityTokenSource` signs it, so a
 # credential is reused until 60 s before it expires, like every identity
@@ -29,13 +30,15 @@
 #             login service reads the credential's `sub`, `aud` and
 #             signature only (it checks the key registered for `sub`)
 #
-# ENCAPSULATION: `AppFlags` and a `SecretStore` in; `SecretValue` and
+# ENCAPSULATION: `AppFlags`, a `SecretStore` and the caller's `Reactor` in; `SecretValue` and
 # `RefreshingIdentityTokenSource` out. No pointer crosses this file's API. The
 # decoded key bytes are zeroed once they are in the `SecretValue`.
 # =============================================================================
 
 from encoding import base64_url_decode_nopad
 from identity_token import RefreshingIdentityTokenSource
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from secret_store import SecretStore, SecretValue
 from uuid import Uuid
 from uuid.uuid import from_hyphenated
@@ -50,10 +53,14 @@ comptime CREDENTIAL_ORG: String = "00000000-0000-0000-0000-000000000000"
 
 
 def credential_key[
-    S: SecretStore
-](flags: AppFlags, mut store: S) raises -> SecretValue:
+    S: SecretStore, RT: Runtime
+](
+    flags: AppFlags, mut store: S, mut reactor: Reactor[RT.Sink]
+) raises -> SecretValue:
     """The app credential's private key: the secret `--credential-key-ref`
-    names in `store`, decoded from base64url to the 32-byte P-256 scalar.
+    names in `store`, resolved on `reactor` (the caller's runtime `RT`
+    owns it; this starts no runtime), decoded from base64url to the 32-byte
+    P-256 scalar.
     Raises `app_framework: ...` naming the flag when it is missing, when
     the store cannot resolve it, and when the secret is not 32 bytes of
     base64url; no message holds the secret, and none repeats the store's
@@ -61,7 +68,7 @@ def credential_key[
     var ref_ = flags.credential_key_ref()
     var secret: SecretValue
     try:
-        secret = store.resolve(ref_)
+        secret = store.resolve[RT](ref_, reactor)
     except:
         raise Error(
             String("app_framework: the secret store could not resolve ")
