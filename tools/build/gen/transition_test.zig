@@ -1,7 +1,7 @@
 //! The list of the generated libraries whose sources are still committed
 //! (transition.bzl, built as `:transition`), held sorted, with no repeat, and made
 //! of library labels. The first cases run `check` over made-up lists; the last test
-//! runs it over the real one and prints what is left to convert.
+//! runs it over the real one, which is empty.
 const std = @import("std");
 const t = std.testing;
 
@@ -51,13 +51,12 @@ test "a list out of order, with a repeat, or with something that is not a librar
     try t.expectError(error.GeneratedTarget, check("komira//src/a:a_fresh\n"));
 }
 
-test "the real list is well formed; what it names is still to convert" {
+test "the real list is well formed" {
     const work = try std.process.getEnvVarOwned(t.allocator, "KOMIRA_TEST_WORK");
     defer t.allocator.free(work);
     var dir = try std.fs.openDirAbsolute(work, .{});
     defer dir.close();
     const listing = try dir.readFileAlloc(t.allocator, "committed.txt", 1 << 20);
     defer t.allocator.free(listing);
-    std.debug.print("generated libraries whose sources are still committed:\n{s}", .{listing});
     try check(listing);
 }
