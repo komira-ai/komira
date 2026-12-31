@@ -35,7 +35,7 @@
 #     started.
 #
 # Fixtures: the test certificates of http_core (root_ca signs leaf_cert;
-# other_ca signs other_leaf_cert). No clock assertion: each case joins its
+# other_leaf_cert chains to a CA the client does not trust). No clock assertion: each case joins its
 # task and then its server.
 # =============================================================================
 
@@ -149,9 +149,9 @@ def _handshake(mut conn: TlsConnection, fd: Int32) raises -> Bool:
 
 
 def _content_length(head: String) -> Int:
-    """The value of the `content-length` line of a request head (the client
-    writes header names in lower case), 0 when there is none."""
-    var at = head.find("\r\ncontent-length: ")
+    """The value of the `Content-Length` line of a request head, its name
+    in any case, 0 when there is none."""
+    var at = head.lower().find("\r\ncontent-length: ")
     if at < 0:
         return 0
     var start = at + String("\r\ncontent-length: ").byte_length()
@@ -165,10 +165,10 @@ def _content_length(head: String) -> Int:
 
 
 def _header_value(head: String, name: String) -> String:
-    """The value of the line `<name>: <value>` of a request head, or
-    `<none>`."""
+    """The value of the line `<name>: <value>` of a request head, `name`
+    given in lower case and matched in any case, or `<none>`."""
     var key = String("\r\n") + name + ": "
-    var at = head.find(key)
+    var at = head.lower().find(key)
     if at < 0:
         return String("<none>")
     var start = at + key.byte_length()
@@ -333,13 +333,17 @@ struct _Request(StealableTask):
             "unmarked "
         )
         try:
+            var reactor = Reactor[NoopSink](
+                NoopSink(_placeholder=UInt8(0)), _backend()
+            )
             var transport = TlsHttpTransport(_loopback_tls)
-            var resp = transport.request(
+            var resp = transport.request[_Rt](
                 self.method,
                 self.url,
                 String("Authorization"),
                 String(_TOKEN),
                 self.body,
+                reactor,
             )
             return TaskStep[String].done(
                 mark + String(resp.status) + " " + resp.body

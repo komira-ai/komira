@@ -280,6 +280,37 @@ except:
 assert_equal(client.last_send_outcome(), HTTP_ERROR_CONNECT_FAILED)
 ```
 
+The `HttpTransport` seam (`http_client.http_transport`): one request with
+one auth header and a string body, on the reactor of the caller's runtime.
+No conformer starts a runtime; a synchronous program passes the reactor of
+the `BlockingRuntime` it built. `ScriptedTransport` answers from canned rows
+and records each call:
+
+<!-- mojo-hidden
+from std.testing import assert_equal
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+-->
+```mojo
+from http_client.http_transport import PM_METHOD_GET, ScriptedTransport
+
+var transport = ScriptedTransport()
+transport.add(String("/v1/items"), 200, String('{"items":[]}'))
+var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+ref reactor = rt.reactor()
+var resp = transport.request[BlockingRuntime[NoopSink]](
+    PM_METHOD_GET,
+    String("https://api.example.com/v1/items"),
+    String("Authorization"),
+    String("Bearer t-1"),
+    String(""),
+    reactor,
+)
+assert_equal(resp.status, 200)
+assert_equal(resp.body, '{"items":[]}')
+assert_equal(transport.calls[0].header_value, "Bearer t-1")
+```
+
 A `SharedPool` that the clients of many tasks share. Each task's client is
 given a clone of the program's pool; a send on the work-stealing runtime
 counts its dial there:

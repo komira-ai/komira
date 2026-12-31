@@ -12,6 +12,13 @@
 # client built on it is tested against `ScriptedTransport` and runs in
 # production over `TlsHttpTransport` (public-CA TLS, HTTP/1.1).
 #
+# THE CALLER'S RUNTIME. `request` runs on the reactor its caller passes in
+# (`Reactor[RT.Sink]` of the caller's runtime `RT`); no conformer here starts
+# a runtime of its own (docs/design/work_stealing_runtime.md, "A library never
+# picks or starts a runtime"). A task on `WorkStealingRuntime` passes a
+# reactor of its step; a synchronous caller passes the reactor of the
+# `BlockingRuntime` its program built.
+#
 # ⚠ WHY `TransportResponse` AND NOT `HttpResponse`. `HttpResponse` is the
 # SERVER-side response type in `http_core/codec/types.mojo`, and a client
 # that also serves HTTP holds both types at once. `TransportResponse` says
@@ -24,8 +31,8 @@
 # recording state.
 # =============================================================================
 
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 
 from http_client.body import BytesBody, EmptyBody
 from http_client.client import (
@@ -84,24 +91,29 @@ struct TransportResponse(Copyable, Movable, Deinitable):
 # =============================================================================
 # §3 — HttpTransport trait — the seam every HTTP client in this repo drives.
 #
-# ONE method: `request(method, url, header_name, header_value, body)` ->
-# TransportResponse. The single auth header is passed IN, not owned by the
-# transport, so the same transport serves every API and a test fake never needs
-# to know the token. `raises` so a real transport surfaces transport failures.
+# ONE method: `request[RT](method, url, header_name, header_value, body,
+# reactor)` -> TransportResponse. The single auth header is passed IN, not
+# owned by the transport, so the same transport serves every API and a test
+# fake never needs to know the token. `reactor` is the caller's: the request
+# runs on it. `raises` so a real transport surfaces transport failures.
 # =============================================================================
 trait HttpTransport(Movable, Deinitable):
     """The HTTP round-trip seam. Conformers: `TlsHttpTransport`
     (production, komira_http + public-CA TLS) and `ScriptedTransport` /
     `SharedScriptedTransport` (test fakes). The single auth header is passed per
-    request; the transport is auth-agnostic."""
+    request; the transport is auth-agnostic. The request runs on
+    `reactor`, the reactor of the caller's runtime `RT`."""
 
-    def request(
+    def request[
+        RT: Runtime
+    ](
         mut self,
         method: Int,
         url: String,
         header_name: String,
         header_value: String,
         body: String,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> TransportResponse:
         ...
 
@@ -147,7 +159,8 @@ struct ScriptedTransport(
     """A recording test fake for `HttpTransport`. `add(match, status, body)`
     registers a canned reply; `request` returns the first row whose `match` is
     a substring of url+body and RECORDS the call for later assertion. A
-    non-matching request raises (loud). No sockets, no live backend."""
+    non-matching request raises (loud). No sockets, no live backend; the
+    caller's reactor is not touched."""
 
     var _rows: List[_ScriptedRow]
     var calls: List[RecordedCall]
@@ -164,13 +177,16 @@ struct ScriptedTransport(
     def call_count(self) -> Int:
         return len(self.calls)
 
-    def request(
+    def request[
+        RT: Runtime
+    ](
         mut self,
         method: Int,
         url: String,
         header_name: String,
         header_value: String,
         body: String,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> TransportResponse:
         self.calls.append(
             RecordedCall(method, url, header_name, header_value, body)
@@ -281,13 +297,16 @@ struct SharedScriptedTransport(
         """The HTTP method ordinal of the i-th recorded request (`PM_METHOD_*`)."""
         return self._p[].calls[i].method
 
-    def request(
+    def request[
+        RT: Runtime
+    ](
         mut self,
         method: Int,
         url: String,
         header_name: String,
         header_value: String,
         body: String,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> TransportResponse:
         self._p[].calls.append(
             RecordedCall(method, url, header_name, header_value, body)
@@ -356,16 +375,17 @@ def default_tls_factory(
 #
 # The SAME composition as GoogleHttpClient: a `def (host) raises thin ->
 # TlsConnector[KernelTcpConnector]` factory field (the FFI-POD carve-out),
-# a fresh connector + BlockingRuntime per request, the borrowed reactor
-# threaded through `send_buffered` and never stored.
+# a fresh connector per request, and the caller's reactor threaded through
+# `send_buffered` and never stored.
 # =============================================================================
 struct TlsHttpTransport(
     HttpTransport, Defaultable, Movable, Deinitable
 ):
     """Production `HttpTransport` over komira_http: dials a public-CA TLS
-    connector (SNI = the request host) per request, runs one synchronous
-    request on a BlockingRuntime, returns {status, body}. Only transport errors
-    raise; HTTP error statuses (401/422/5xx) are returned for the client."""
+    connector (SNI = the request host) per request, runs one request on the
+    reactor its caller passes in, returns {status, body}. It starts no
+    runtime. Only transport errors raise; HTTP error statuses (401/422/5xx)
+    are returned for the client."""
 
     # # SAFETY: FFI-POD code pointer (the sanctioned wildcard carve-out,
     # the pointer rules). Holds a code address, NO heap, NO wildcard origin
@@ -411,13 +431,16 @@ struct TlsHttpTransport(
         the `/email` send fails FAST rather than wedging the serve loop."""
         return Self(default_tls_factory, request_timeout_us)
 
-    def request(
+    def request[
+        RT: Runtime
+    ](
         mut self,
         method: Int,
         url: String,
         header_name: String,
         header_value: String,
         body: String,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> TransportResponse:
         var parsed = Url.parse(url)
         var host = parsed.host_copy()
@@ -427,12 +450,12 @@ struct TlsHttpTransport(
         headers.append(header_name, header_value)
         if method == PM_METHOD_GET:
             var req = build_get_request(parsed^, headers^)
-            return self._run_get(req^, host^)
+            return self._run_get[RT](req^, host^, reactor)
         if method == PM_METHOD_DELETE:
             # A bodyless DELETE (the external-reap resource deletes). Reuses the
             # EmptyBody `_run_get` path (same bodyless round-trip shape).
             var reqd = build_delete_request(parsed^, headers^)
-            return self._run_get(reqd^, host^)
+            return self._run_get[RT](reqd^, host^, reactor)
         # POST (create domain / create server) or PUT (verifyDkim) — both carry
         # a JSON body (verifyDkim takes an empty `{}`). The HTTP verb differs.
         headers.append(String("Content-Type"), String("application/json"))
@@ -449,37 +472,39 @@ struct TlsHttpTransport(
             headers^,
             BytesBody.from_bytes(body_bytes^),
         )
-        return self._run_post(req2^, host^)
+        return self._run_post[RT](req2^, host^, reactor)
 
-    def _run_get(
-        self, var req: ClientRequest[EmptyBody], var host: String
+    def _run_get[
+        RT: Runtime
+    ](
+        self,
+        var req: ClientRequest[EmptyBody],
+        var host: String,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> TransportResponse:
         var connector = self._mk_connector(host)
         var client = HttpClient[
             TlsConnector[KernelTcpConnector]
         ].with_request_timeout_us(connector^, self._request_timeout_us)
-        var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
-        ref reactor = rt.reactor()
-        var cr = client.send_buffered[BlockingRuntime[NoopSink], EmptyBody](
-            req^, reactor
-        )
+        var cr = client.send_buffered[RT, EmptyBody](req^, reactor)
         var status = Int(cr.status)
         var resp_bytes = cr.body.take_bytes()
         var text = String(unsafe_from_utf8=Span(resp_bytes))
         return TransportResponse(status, text^)
 
-    def _run_post(
-        self, var req: ClientRequest[BytesBody], var host: String
+    def _run_post[
+        RT: Runtime
+    ](
+        self,
+        var req: ClientRequest[BytesBody],
+        var host: String,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> TransportResponse:
         var connector = self._mk_connector(host)
         var client = HttpClient[
             TlsConnector[KernelTcpConnector]
         ].with_request_timeout_us(connector^, self._request_timeout_us)
-        var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
-        ref reactor = rt.reactor()
-        var cr = client.send_buffered[BlockingRuntime[NoopSink], BytesBody](
-            req^, reactor
-        )
+        var cr = client.send_buffered[RT, BytesBody](req^, reactor)
         var status = Int(cr.status)
         var resp_bytes = cr.body.take_bytes()
         var text = String(unsafe_from_utf8=Span(resp_bytes))
