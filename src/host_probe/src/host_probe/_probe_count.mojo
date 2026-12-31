@@ -10,7 +10,8 @@
 # =============================================================================
 
 from std.ffi import _Global
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 
 # The counter of `CpuTopology`'s uncached derivation.
 comptime PROBE_TOPOLOGY: Int = 0

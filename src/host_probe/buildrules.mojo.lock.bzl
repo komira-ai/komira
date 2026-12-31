@@ -48,7 +48,7 @@ GRAPH_JSON = r'''{
       "root": "src/host_probe/src/host_probe",
       "srcs": [
         {"path": "src/host_probe/src/host_probe/__init__.mojo", "sha256": "68cb9c9fa114665d4a127e1701188599fd11815a18178fa3bac40831ed217698"},
-        {"path": "src/host_probe/src/host_probe/_probe_count.mojo", "sha256": "d9cb42b10aea10cd997c65c5de2915c95862b95c11bbababdd16b96505490c2a"},
+        {"path": "src/host_probe/src/host_probe/_probe_count.mojo", "sha256": "470b097a13f7cc2e2c327fbe27c2432ed0fd4665d7f54202179a869437c7afe9"},
         {"path": "src/host_probe/src/host_probe/cpu_max.mojo", "sha256": "e7dedf9bc06901c36542c7cddcc1cc06e4f25c799efc7b19d9d7d804e5e95d1d"},
         {"path": "src/host_probe/src/host_probe/cpu_topology.mojo", "sha256": "33254ab240f968bddc8e13cf8faebed7b1479e363b96072bd3f153ae7c0d69c5"},
         {"path": "src/host_probe/src/host_probe/engine_placement.mojo", "sha256": "af427e86253bd1b7897acf01721335f380685fd8acf2d35bbb5321fa2bf9c3f9"},
@@ -313,7 +313,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "root": "src/host_probe/src/host_probe",
       "srcs": [
         {"path": "src/host_probe/src/host_probe/__init__.mojo", "sha256": "68cb9c9fa114665d4a127e1701188599fd11815a18178fa3bac40831ed217698"},
-        {"path": "src/host_probe/src/host_probe/_probe_count.mojo", "sha256": "d9cb42b10aea10cd997c65c5de2915c95862b95c11bbababdd16b96505490c2a"},
+        {"path": "src/host_probe/src/host_probe/_probe_count.mojo", "sha256": "470b097a13f7cc2e2c327fbe27c2432ed0fd4665d7f54202179a869437c7afe9"},
         {"path": "src/host_probe/src/host_probe/cpu_max.mojo", "sha256": "e7dedf9bc06901c36542c7cddcc1cc06e4f25c799efc7b19d9d7d804e5e95d1d"},
         {"path": "src/host_probe/src/host_probe/cpu_topology.mojo", "sha256": "33254ab240f968bddc8e13cf8faebed7b1479e363b96072bd3f153ae7c0d69c5"},
         {"path": "src/host_probe/src/host_probe/engine_placement.mojo", "sha256": "af427e86253bd1b7897acf01721335f380685fd8acf2d35bbb5321fa2bf9c3f9"},
@@ -575,7 +575,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "root": "src/host_probe/src/host_probe",
       "srcs": [
         {"path": "src/host_probe/src/host_probe/__init__.mojo", "sha256": "68cb9c9fa114665d4a127e1701188599fd11815a18178fa3bac40831ed217698"},
-        {"path": "src/host_probe/src/host_probe/_probe_count.mojo", "sha256": "d9cb42b10aea10cd997c65c5de2915c95862b95c11bbababdd16b96505490c2a"},
+        {"path": "src/host_probe/src/host_probe/_probe_count.mojo", "sha256": "470b097a13f7cc2e2c327fbe27c2432ed0fd4665d7f54202179a869437c7afe9"},
         {"path": "src/host_probe/src/host_probe/cpu_max.mojo", "sha256": "e7dedf9bc06901c36542c7cddcc1cc06e4f25c799efc7b19d9d7d804e5e95d1d"},
         {"path": "src/host_probe/src/host_probe/cpu_topology.mojo", "sha256": "33254ab240f968bddc8e13cf8faebed7b1479e363b96072bd3f153ae7c0d69c5"},
         {"path": "src/host_probe/src/host_probe/engine_placement.mojo", "sha256": "af427e86253bd1b7897acf01721335f380685fd8acf2d35bbb5321fa2bf9c3f9"},
