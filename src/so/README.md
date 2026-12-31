@@ -385,11 +385,17 @@ computed by the caller. A NULL `ctx` is -1 for all of them.
 `komira_register_parquet` replaces the table of a taken name (any kind, any
 case), as `komira_add_sql_binding` and `komira_register_arrow_stream` do; a
 registration it refuses leaves that table as it was. `register_csv` and
-`register_json` are the calls on values:
+`register_json` are the calls on values. The example registers both and binds
+a query over each, as `sql_result` binds it, without running it; the queries
+are run through libkomira by the C driver's `text_source_cases`
+([`tests/c/abi_driver.c`](tests/c/abi_driver.c)): a `|`-delimited file with a
+header filtered on a string column, a JSON Lines file filtered and counted, and
+`TABLE_ALREADY_REGISTERED` for a name taken in another case.
 
 ```mojo
 from std.tempfile import mkdtemp
-from so import Session, register_csv, register_json, sql_result
+from so import Session, register_csv, register_json
+from sql.sql_frontend import plan_from_sql
 from std.testing import assert_equal, assert_true
 
 var dir = mkdtemp()
@@ -403,10 +409,14 @@ with open(jsonl, "w") as f:
 var session = Session()
 register_csv(session, "people", csv, UInt8(ord("|")), True, False)
 register_json(session, "events", jsonl)
-var answer = sql_result(session, "select id from people where name = 'bob'")
-assert_equal(answer.batches[0].column_at(0).as_primitive[DType.int64]().get(0), Int64(2))
-var counted = sql_result(session, "select count(*) from events where v = 'y'")
-assert_equal(counted.batches[0].column_at(0).as_primitive[DType.int64]().get(0), Int64(1))
+var people = plan_from_sql(
+    "select id from people where name = 'bob'", session.engine.catalog, session.engine.footers
+)
+assert_equal(people.output_schema.field_name(0), String("id"))
+var counted = plan_from_sql(
+    "select count(*) as n from events where v = 'y'", session.engine.catalog, session.engine.footers
+)
+assert_equal(counted.output_schema.field_name(0), String("n"))
 var refused = String()
 try:
     register_json(session, "People", jsonl)
@@ -492,21 +502,31 @@ returns.
 `sql_result` is the call on values: SQL text in, the answer's batches and
 schema out (an `sdk_exec` `ArrowResult`, every batch checked to cross the
 stream), or a raise with the `<step>: <reason>` text (with its position for `parse`).
+The example binds a statement as `sql_result` does before its plan runs, and
+records a bind refusal on the session as `sql_result` records it, without
+running anything. Statements are run through libkomira by the C driver's
+`sql_stream_cases` ([`tests/c/abi_driver.c`](tests/c/abi_driver.c)): `SELECT 1
+AS n` answers one row, `count(*) AS n` a column named `n`, and `SELECT * FROM
+nosuch` the last error `bind: SQL bind error: unknown table 'nosuch'` at
+`KOMIRA_STEP_BIND`.
 
 ```mojo
-from so import Session, sql_result
+from so import KOMIRA_STEP_BIND, Session
+from sql.sql_frontend import plan_from_sql
 from std.testing import assert_equal, assert_true
 
 var session = Session()
-var answer = sql_result(session, "select 1 as n")
-assert_equal(answer.schema.field_name(0), String("n"))
-assert_equal(answer.batches[0].num_rows(), 1)
-var refused = String()
+var plan = plan_from_sql("select 1 as n", session.engine.catalog, session.engine.footers)
+assert_equal(plan.output_schema.field_name(0), String("n"))
+var reason = String()
 try:
-    _ = sql_result(session, "select * from nosuch")
+    _ = plan_from_sql("select * from nosuch", session.engine.catalog, session.engine.footers)
 except e:
-    refused = String(e)
-assert_true(refused.startswith("bind: "))
+    reason = String(e)
+# `sql_result` raises the refusal it records: `<step>: <reason>`.
+session.set_refusal(String("bind"), reason)
+assert_true(session.last_error().startswith("bind: SQL bind error: "))
+assert_equal(session.last_error_step(), KOMIRA_STEP_BIND)
 ```
 
 **Running a plan.** `komira_plan_stream(ctx, plan, plan_len, out)` decodes
@@ -590,22 +610,33 @@ with a write target takes `sdk_exec.engine_plan.run_plan_write`, the route
 `sdk_exec.engine_plan_sink.run_plan_into_sink` into a
 `db_source_sqlite.SqliteTableSink`. `plan_result_with` is the same call over
 connectors of the caller's (the tests' fake stores).
+Bytes that are not a plan are refused when they are decoded, before anything
+runs. The example decodes them with `plan_render_text`, which decodes as
+`plan_result` does and runs nothing, and records the refusal as `plan_result`
+records it. `plan_result` itself is run through libkomira on such bytes by
+`test_refusals_name_their_step`
+([`komira_so_door`'s `test_plan_result`](../tests/helpers/komira_so_door/tests/test_plan_result.mojo))
+and the C driver's `plan_stream_cases` ([`tests/c/plan_cases.h`](tests/c/plan_cases.h)):
+the last error starts `decode: `, at `KOMIRA_STEP_NONE`.
 
 ```mojo
-from so import KOMIRA_STEP_NONE, STEP_DECODE, Session, plan_result
+from so import KOMIRA_STEP_NONE, STEP_DECODE, Session, plan_render_text
 from std.testing import assert_equal, assert_true
 
 var session = Session()
 var not_a_plan = List[UInt8]()
 not_a_plan.append(UInt8(0xFF))
 not_a_plan.append(UInt8(0x00))
-var refused = String()
+var reason = String()
 try:
-    _ = plan_result(session, not_a_plan^)
+    _ = plan_render_text(not_a_plan^)
 except e:
-    refused = String(e)
-assert_true(refused.startswith(String(STEP_DECODE) + ": "))
-assert_equal(session.last_error(), refused)
+    reason = String(e)
+assert_true(reason.byte_length() > 0)
+# `plan_result` raises the refusal it records: `decode: <reason>`, a step
+# with no `KOMIRA_STEP_*` number.
+session.set_refusal(String(STEP_DECODE), reason)
+assert_true(session.last_error().startswith(String(STEP_DECODE) + ": "))
 assert_equal(session.last_error_step(), KOMIRA_STEP_NONE)
 ```
 
@@ -658,30 +689,39 @@ its other refusals are those of `komira_plan_stream`. An envelope with a write
 target whose run was cancelled writes no file. A run nobody cancels answers
 what `komira_plan_stream` answers.
 
+On values a run handle is a `RunControl` (`sdk_exec.run_control`):
+`sql_result(session, sql, control)` runs under it, and `is_cancelled_error`
+tells its cancelled error from every other. The example makes a control and
+cancels it through a share, as another thread does, without running a
+statement. Statements are run under a handle through libkomira by the C
+driver's `run_cases` ([`tests/c/abi_driver.c`](tests/c/abi_driver.c)): the
+progress of a run nobody cancels, then -6 and the last error
+`QUERY_CANCELLED: execute: ...` once it is cancelled.
+
 ```mojo
 from sdk_exec.run_control import RunControl
-from so import Session, is_cancelled_error, sql_result
-from std.testing import assert_equal, assert_true
+from so import is_cancelled_error
+from std.testing import assert_equal, assert_false, assert_true
 
-var session = Session()
 var control = RunControl()
-var answer = sql_result(session, "select 1 as n", control)
-assert_equal(answer.batches[0].num_rows(), 1)
-assert_true(control.snapshot().total > 0)
-assert_equal(control.snapshot().done, control.snapshot().total)
-
-control.cancel()
-var refused = String()
-try:
-    _ = sql_result(session, "select 1 as n", control)
-except e:
-    refused = String(e)
-assert_true(is_cancelled_error(refused))
-assert_true(refused.startswith("QUERY_CANCELLED: execute: "))
+assert_equal(control.snapshot().done, 0)
+assert_equal(control.snapshot().total, 0)
+var share = control.share()
+share.cancel()
+assert_true(control.is_cancelled())
+assert_true(is_cancelled_error("QUERY_CANCELLED: execute: the caller cancelled the run"))
+assert_false(is_cancelled_error("bind: SQL bind error: unknown table 'nosuch'"))
 ```
 
 `plan_result` takes a control the same way (a plan's scan reads a file: a
-plan over no table holds its rows in memory, which the wire refuses):
+plan over no table holds its rows in memory, which the wire refuses). The
+example builds the bytes `plan_result(session, bytes, control)` runs and
+decodes them with `plan_render_text`, without running them; they are run under
+a control through libkomira by
+[`test_run_plan_control`](../tests/conformance/komira_engine_linked_conformance/tests/test_run_plan_control.mojo)
+(`test_a_plan_under_a_fresh_control_counts_every_segment`,
+`test_a_cancelled_control_refuses_the_plan_at_execute`: refused at
+`KOMIRA_STEP_EXECUTE`):
 
 ```mojo
 from std.tempfile import mkdtemp
@@ -692,7 +732,7 @@ from arrow.schema import Field, RecordBatchBuilder, SchemaBuilder
 from parquet_writer.record_batch_writer import write_record_batch_to_parquet_bytes
 from plan_wire import plan_to_bytes
 from sdk_exec.run_control import RunControl
-from so import KOMIRA_STEP_EXECUTE, Session, is_cancelled_error, plan_result, register_parquet
+from so import KOMIRA_STEP_EXECUTE, Session, plan_render_text, register_parquet, step_number
 from sql.sql_frontend import plan_from_sql
 from std.testing import assert_equal, assert_true
 
@@ -711,19 +751,12 @@ register_parquet(session, "one", path)
 var bytes = plan_to_bytes(
     plan_from_sql("select n from one", session.engine.catalog, session.engine.footers)
 )
+assert_true("Scan(" in plan_render_text(bytes^))
 var control = RunControl()
-var answer = plan_result(session, bytes.copy(), control)
-assert_equal(answer.batches[0].num_rows(), 1)
-assert_equal(control.snapshot().done, control.snapshot().total)
-
 control.cancel()
-var refused = String()
-try:
-    _ = plan_result(session, bytes^, control)
-except e:
-    refused = String(e)
-assert_true(is_cancelled_error(refused))
-assert_equal(session.last_error_step(), KOMIRA_STEP_EXECUTE)
+assert_true(control.is_cancelled())
+# A cancelled run is refused at `execute`, the step its last error names.
+assert_equal(step_number(String("execute")), KOMIRA_STEP_EXECUTE)
 ```
 
 **Credentials.** A credential is defined in three calls and then belongs to
@@ -828,7 +861,12 @@ of a nested type (list, struct, map) or a union
 (`TABLE_TYPE_UNSUPPORTED: column '<c>' has type <t>; only flat columns are
 registered`). Nothing is registered or replaced on a refusal.
 
-On values, the call is `register_arrow` over the table the drain built:
+On values, the call is `register_arrow` over the table the drain built. The
+example registers a table and binds a query over it, the name found without
+regard to case, without running it; queries over a registered stream are run
+through libkomira by the C driver's `arrow_stream_cases`
+([`tests/c/abi_driver.c`](tests/c/abi_driver.c)): `ROWS` for `rows`, a filter,
+and `count(*)`.
 
 ```mojo
 from arrow.arrow_types import ArrowType
@@ -837,7 +875,8 @@ from arrow.primitive_array import PrimitiveArray
 from arrow.record_batch import RecordBatchBuilder
 from arrow.schema import Field, SchemaBuilder
 from arrow.table import Table
-from so import Session, register_arrow, sql_result
+from so import Session, register_arrow
+from sql.sql_frontend import plan_from_sql
 from std.testing import assert_equal
 
 var sb = SchemaBuilder()
@@ -850,8 +889,10 @@ rows.add_column(
 )
 var session = Session()
 register_arrow(session, String("t"), Table.from_batch(rows.build(sb.build())))
-var answer = sql_result(session, String("select count(*) as n from T where k > 1"))
-assert_equal(answer.batches[0].column_at(0).as_primitive[DType.int64]().get(0), Int64(2))
+var plan = plan_from_sql(
+    String("select count(*) as n from T where k > 1"), session.engine.catalog, session.engine.footers
+)
+assert_equal(plan.output_schema.field_name(0), String("n"))
 ```
 
 **The binding of an Arrow IPC file.** `arrow_binding_bytes(path)` is what
