@@ -29,43 +29,45 @@ types live in other packages.
 
 ## Examples
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from column_format.column_format_storage import DT_DATE64, DT_I32, DT_I64, DT_U32
 from op_agg_row_api.agg_chunk_rows import AGG_KBUF_CHUNK_DEFAULT_KIB, agg_kbuf_chunk_rows
 from op_agg_row_api.agg_key_class import IKM_I64, IKM_NONE, ingest_key_mono_class
 from op_agg_row_api.agg_spec import AGG_AVG_F64, AGG_COUNT, AGG_MAX_U64, AGG_STDDEV_SAMP_F64, AGG_SUM_I128, AGG_SUM_I64, AggSpec, dtype_is_integer, is_exact_sum_op, is_minmax_i64_family, merge_cell_class
 from op_agg_row_api.combine_agg_plan import MC_ADD_U64, MC_AVG_F64, MC_MAX_I64, MC_NONE, merge_cell_class_bytes
 
-# How two partial states of each aggregate are merged, and how wide they are.
-assert_equal(merge_cell_class(AGG_SUM_I64), MC_ADD_U64)
-assert_equal(merge_cell_class(AGG_COUNT), MC_ADD_U64)
-assert_equal(merge_cell_class(AGG_MAX_U64), MC_MAX_I64)  # unsigned max is stored biased
-assert_equal(merge_cell_class(AGG_AVG_F64), MC_AVG_F64)
-assert_equal(merge_cell_class(AGG_STDDEV_SAMP_F64), MC_NONE)
-assert_equal(merge_cell_class_bytes(MC_ADD_U64), 8)
-assert_equal(merge_cell_class_bytes(MC_AVG_F64), 16)  # sum and count
-assert_true(is_exact_sum_op(AGG_SUM_I128))
-assert_true(is_minmax_i64_family(AGG_MAX_U64))
-assert_true(dtype_is_integer(DType.uint16))
-assert_true(not dtype_is_integer(DType.float64))
 
-# A descriptor whose declared width matches what its merge reads.
-var avg = AggSpec(op_tag=AGG_AVG_F64, src_col_idx=2, state_byte_width=16, state_offset_in_slot=0)
-assert_equal(Int(avg.state_byte_width), merge_cell_class_bytes(merge_cell_class(avg.op_tag)))
+def main() raises:
+    # How two partial states of each aggregate are merged, and how wide they are.
+    assert_equal(merge_cell_class(AGG_SUM_I64), MC_ADD_U64)
+    assert_equal(merge_cell_class(AGG_COUNT), MC_ADD_U64)
+    assert_equal(merge_cell_class(AGG_MAX_U64), MC_MAX_I64)  # unsigned max is stored biased
+    assert_equal(merge_cell_class(AGG_AVG_F64), MC_AVG_F64)
+    assert_equal(merge_cell_class(AGG_STDDEV_SAMP_F64), MC_NONE)
+    assert_equal(merge_cell_class_bytes(MC_ADD_U64), 8)
+    assert_equal(merge_cell_class_bytes(MC_AVG_F64), 16)  # sum and count
+    assert_true(is_exact_sum_op(AGG_SUM_I128))
+    assert_true(is_minmax_i64_family(AGG_MAX_U64))
+    assert_true(dtype_is_integer(DType.uint16))
+    assert_true(not dtype_is_integer(DType.float64))
 
-# One key class for the batch only when every key type shares it.
-var keys: List[UInt8] = [DT_I64, DT_DATE64]
-assert_equal(ingest_key_mono_class(keys), IKM_I64)
-var mixed: List[UInt8] = [DT_I64, DT_I32]
-assert_equal(ingest_key_mono_class(mixed), IKM_NONE)
-var unsigned_keys: List[UInt8] = [DT_U32]
-assert_true(ingest_key_mono_class(unsigned_keys) != IKM_NONE)
+    # A descriptor whose declared width matches what its merge reads.
+    var avg = AggSpec(op_tag=AGG_AVG_F64, src_col_idx=2, state_byte_width=16, state_offset_in_slot=0)
+    assert_equal(Int(avg.state_byte_width), merge_cell_class_bytes(merge_cell_class(avg.op_tag)))
 
-# Staging windows: (keys + 1) * 8 bytes per row against a 256 KiB budget.
-assert_equal(agg_kbuf_chunk_rows(AGG_KBUF_CHUNK_DEFAULT_KIB, 1, 122_880), 16_384)
-assert_equal(agg_kbuf_chunk_rows(AGG_KBUF_CHUNK_DEFAULT_KIB, 6, 122_880), 4_681)
-assert_equal(agg_kbuf_chunk_rows(AGG_KBUF_CHUNK_DEFAULT_KIB, 1, 1_000), 1_000)  # fits: one window
-assert_equal(agg_kbuf_chunk_rows(0, 1, 122_880), 122_880)  # a zero budget turns windows off
-assert_equal(agg_kbuf_chunk_rows(1, 1, 122_880), 4_096)  # the floor
+    # One key class for the batch only when every key type shares it.
+    var keys: List[UInt8] = [DT_I64, DT_DATE64]
+    assert_equal(ingest_key_mono_class(keys), IKM_I64)
+    var mixed: List[UInt8] = [DT_I64, DT_I32]
+    assert_equal(ingest_key_mono_class(mixed), IKM_NONE)
+    var unsigned_keys: List[UInt8] = [DT_U32]
+    assert_true(ingest_key_mono_class(unsigned_keys) != IKM_NONE)
+
+    # Staging windows: (keys + 1) * 8 bytes per row against a 256 KiB budget.
+    assert_equal(agg_kbuf_chunk_rows(AGG_KBUF_CHUNK_DEFAULT_KIB, 1, 122_880), 16_384)
+    assert_equal(agg_kbuf_chunk_rows(AGG_KBUF_CHUNK_DEFAULT_KIB, 6, 122_880), 4_681)
+    assert_equal(agg_kbuf_chunk_rows(AGG_KBUF_CHUNK_DEFAULT_KIB, 1, 1_000), 1_000)  # fits: one window
+    assert_equal(agg_kbuf_chunk_rows(0, 1, 122_880), 122_880)  # a zero budget turns windows off
+    assert_equal(agg_kbuf_chunk_rows(1, 1, 122_880), 4_096)  # the floor
 ```
