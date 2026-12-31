@@ -83,9 +83,13 @@ mojo_library(
         "tests/test_route_pack.mojo",
         "tests/test_serverless_entry.mojo",
         "tests/test_streamed_request_body.mojo",
+        "tests/test_task_server.mojo",
         "tests/test_unix_socket_listener.mojo",
     ],
-    test_deps = ["//src/tests/helpers/komira_test_vocabulary:komira_test_vocabulary"],
+    test_deps = [
+        "//src/atomic_alias:atomic_alias",
+        "//src/tests/helpers/komira_test_vocabulary:komira_test_vocabulary",
+    ],
     test_data = {
         "tests/test_L0_accept_loop_tls.mojo": {
             "src/http_core/tests/fixtures/tls/leaf_cert.pem": "//src/http_core:tests/fixtures/tls/leaf_cert.pem",

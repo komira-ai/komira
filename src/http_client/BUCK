@@ -28,6 +28,7 @@ mojo_library(
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
     deps = [
         "//src/async_rt:async_rt",
+        "//src/atomic_alias:atomic_alias",
         "//src/clock:clock",
         "//src/containers:containers",
         "//src/crypto:crypto",
@@ -35,6 +36,7 @@ mojo_library(
         "//src/http_core:http_core",
         "//src/libc:libc",
         "//src/net:net",
+        "//src/sync:sync",
         "//tools/build/mojo/runtime_paths:runtime_paths",
     ],
     test_srcs = [
@@ -110,6 +112,7 @@ mojo_library(
         "tests/test_http_client_call_pooled_keepalive.mojo",
         "tests/test_http_client_fdcount_structural.mojo",
         "tests/test_http_client_h1_keepalive_reuse.mojo",
+        "tests/test_http_client_model_branch.mojo",
         "tests/test_http_client_pool_fields.mojo",
         "tests/test_http_client_pool_wiring.mojo",
         "tests/test_http_client_read_head_scratch.mojo",
@@ -148,6 +151,7 @@ mojo_library(
         "tests/test_scripted_under_tls_connector.mojo",
         "tests/test_send_outcome.mojo",
         "tests/test_session_cache.mojo",
+        "tests/test_shared_pool.mojo",
         "tests/test_slow_dial_phase_breadcrumb.mojo",
         "tests/test_state_machine.mojo",
         "tests/test_streaming_body.mojo",

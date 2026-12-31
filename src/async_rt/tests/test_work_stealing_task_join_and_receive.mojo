@@ -668,17 +668,18 @@ def test_send_to_a_dropped_receiver_does_not_reach_a_reused_entry() raises:
     var old = task_channel[Int](reactor, UInt(2))
     var old_tx = old.take_sender()
     _ = old.take_receiver()
-    var twice = String()
+    var sender_twice = String()
     try:
         _ = old.take_sender()
     except e:
-        twice = String(e)
-    assert_equal(twice, String("TaskChannel: sender already taken"))
+        sender_twice = String(e)
+    assert_equal(sender_twice, String("TaskChannel: sender already taken"))
+    var receiver_twice = String()
     try:
         _ = old.take_receiver()
     except e:
-        twice = String(e)
-    assert_equal(twice, String("TaskChannel: receiver already taken"))
+        receiver_twice = String(e)
+    assert_equal(receiver_twice, String("TaskChannel: receiver already taken"))
     var refused = String()
     try:
         _ = task_channel[Int](reactor, UInt(3))
