@@ -36,9 +36,11 @@
 //!     fake mopm_old add ...
 //!         A mopm that predates `--overlay`: refuses the option as unknown.
 //!     fake mopm build --print-cmd --prefix DIR PROGRAM -o EXE
-//!         What `mopm build --print-cmd` writes for an installed closure that ships static
-//!         natives: the `mojo build` command line, with `-Xlinker <archive>` for the archive each
-//!         `lib/mojo/<name>.mopm.json` of DIR declares. An archive that is not on disk is refused
+//!         What `mopm build --print-cmd` writes for an installed closure that ships natives: the
+//!         `mojo build` command line, with `-Xlinker <archive>` for the archive each
+//!         `lib/mojo/<name>.mopm.json` of DIR declares, and `-L<DIR>/lib -l<name>` for each shared
+//!         library of mode `link` (mopm's link planner: a library of mode `load` is the package's to
+//!         open, and is left off the line). A library that is not on disk is refused
 //!         with mopm's wording (`refused (missing_file)`), exit 1. A stand-in of the printing only:
 //!         the plan itself is mopm's (a target runs the real one).
 //!     fake mopm_nolink build ...
@@ -50,10 +52,17 @@
 //!         native symbol: refused (`undefined symbol`) unless a linked archive holds the symbol's
 //!         name. Not a Mojo compiler: the real one is the toolchain's, and a target runs it over
 //!         a real package.
-//!     fake gate mojo ... --label L --test T --marker M
+//!     fake gate mojo ... --label L --test T --marker M [--stdout FILE] [--lib-dir DIR]...
 //!         Fails a test whose file contains RUN_ERROR; otherwise writes
 //!         `PASS <label>` to the marker. The test must sit in `bin/` beside a
-//!         `share/` directory, the root `gate mojo` runs it from.
+//!         `share/` directory, the root `gate mojo` runs it from. The program is its source
+//!         (the fake compiler copies it) and "runs" by its comment lines: `# PRINT <text>` prints
+//!         <text> and a line feed to stdout (the file of --stdout when given, and else the
+//!         gate's own stdout), and `# NEEDS_LIB <file>` is a program that opens the shared library
+//!         <file> by its bare name: it fails (`cannot open shared object file`) unless one of the
+//!         --lib-dir directories holds it, as the dynamic loader would not find it. A --lib-dir
+//!         that is not a directory is refused, as the real gate refuses one it cannot use. A line
+//!         `# NO_STDOUT` is a program that exits 0 and leaves the file of --stdout unwritten.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -205,7 +214,13 @@ fn projectMojo(manifest: []const u8) ?[]const u8 {
 }
 
 const MetaFile = struct {
-    native: []const struct { kind: []const u8 = "shared", static_file: []const u8 = "" } = &.{},
+    native: []const struct {
+        kind: []const u8 = "shared",
+        mode: []const u8 = "link",
+        soname: []const u8 = "",
+        file: []const u8 = "",
+        static_file: []const u8 = "",
+    } = &.{},
 };
 
 /// `mopm build --print-cmd --prefix DIR PROGRAM -o EXE`, as far as static natives go.
@@ -229,12 +244,25 @@ fn mopmBuild(a: Allocator, args: []const []const u8, links: bool) void {
         }
     }.less);
     var archives: std.ArrayList([]const u8) = .empty;
+    var shared: std.ArrayList([]const u8) = .empty;
     var refused = false;
     for (names.items) |n| {
         const text = fileOrDie(a, dir, n);
         const meta = std.json.parseFromSliceLeaky(MetaFile, a, text, .{ .ignore_unknown_fields = true }) catch |e| die("mopm build: {s}: {s}", .{ n, @errorName(e) });
         for (meta.native) |nat| {
-            if (!std.mem.eql(u8, nat.kind, "static")) continue;
+            if (!std.mem.eql(u8, nat.kind, "static")) {
+                // A shared library the package opens itself is not on the link line.
+                if (std.mem.eql(u8, nat.mode, "load")) continue;
+                const so_path = std.fmt.allocPrint(a, "{s}/{s}", .{ metadata_dir, nat.file }) catch die("mopm: out of memory", .{});
+                std.fs.cwd().access(so_path, .{}) catch {
+                    std.fs.File.stderr().writeAll(std.fmt.allocPrint(a, "mopm build: refused (missing_file): {s} is named by the installed metadata but is not on disk\n", .{so_path}) catch "") catch {};
+                    refused = true;
+                    continue;
+                };
+                const stem_end = std.mem.indexOfScalar(u8, nat.soname["lib".len..], '.') orelse nat.soname.len - "lib".len;
+                if (links) shared.append(a, a.dupe(u8, nat.soname["lib".len..][0..stem_end]) catch die("mopm: out of memory", .{})) catch die("mopm: out of memory", .{});
+                continue;
+            }
             const path = std.fmt.allocPrint(a, "{s}/{s}", .{ metadata_dir, nat.static_file }) catch die("mopm: out of memory", .{});
             std.fs.cwd().access(path, .{}) catch {
                 std.fs.File.stderr().writeAll(std.fmt.allocPrint(a, "mopm build: refused (missing_file): {s} is named by the installed metadata but is not on disk\n", .{path}) catch "") catch {};
@@ -253,6 +281,8 @@ fn mopmBuild(a: Allocator, args: []const []const u8, links: bool) void {
         }
     }.word;
     line.appendSlice(a, std.fmt.allocPrint(a, "MODULAR_HOME={s}/share/max {s}/bin/mojo build", .{ prefix, prefix }) catch "") catch {};
+    if (shared.items.len != 0) put(&line, a, std.fmt.allocPrint(a, "-L{s}/lib", .{prefix}) catch "");
+    for (shared.items) |stem| put(&line, a, std.fmt.allocPrint(a, "-l{s}", .{stem}) catch "");
     if (archives.items.len != 0) {
         for ([_][]const u8{ "-Xlinker", "--push-state", "-Xlinker", "--no-as-needed" }) |w| put(&line, a, w);
         for (archives.items) |p| {
@@ -330,11 +360,19 @@ fn gate(a: Allocator, args: []const []const u8) void {
     var label: ?[]const u8 = null;
     var test_path: ?[]const u8 = null;
     var marker: ?[]const u8 = null;
+    var stdout_file: ?[]const u8 = null;
+    var lib_dirs: std.ArrayList([]const u8) = .empty;
     var i: usize = 0;
     while (i + 1 < args.len) : (i += 1) {
         if (std.mem.eql(u8, args[i], "--label")) label = args[i + 1];
         if (std.mem.eql(u8, args[i], "--test")) test_path = args[i + 1];
         if (std.mem.eql(u8, args[i], "--marker")) marker = args[i + 1];
+        if (std.mem.eql(u8, args[i], "--stdout")) stdout_file = args[i + 1];
+        if (std.mem.eql(u8, args[i], "--lib-dir")) lib_dirs.append(a, args[i + 1]) catch die("gate: out of memory", .{});
+    }
+    for (lib_dirs.items) |d| {
+        var dir = std.fs.cwd().openDir(d, .{}) catch die("gate: --lib-dir {s} is not a directory", .{d});
+        dir.close();
     }
     const t = test_path orelse die("gate: no --test", .{});
     const l = label orelse die("gate: no --label", .{});
@@ -344,6 +382,31 @@ fn gate(a: Allocator, args: []const []const u8) void {
     std.fs.cwd().access(share, .{}) catch die("gate: {s} has no share/ beside its bin/", .{t});
     const body = fileOrDie(a, std.fs.cwd(), t);
     if (std.mem.indexOf(u8, body, "RUN_ERROR") != null) die("FAIL {s}: the test raised RUN_ERROR", .{l});
+    var printed: std.ArrayList(u8) = .empty;
+    var writes_stdout = true;
+    var src_lines = std.mem.splitScalar(u8, body, '\n');
+    while (src_lines.next()) |raw| {
+        const line = std.mem.trim(u8, raw, " \t\r");
+        if (std.mem.eql(u8, line, "# PRINT") or std.mem.startsWith(u8, line, "# PRINT ")) {
+            printed.appendSlice(a, if (line.len > "# PRINT ".len) line["# PRINT ".len..] else "") catch die("gate: out of memory", .{});
+            printed.append(a, '\n') catch die("gate: out of memory", .{});
+        } else if (std.mem.eql(u8, line, "# NO_STDOUT")) {
+            writes_stdout = false;
+        } else if (std.mem.startsWith(u8, line, "# NEEDS_LIB ")) {
+            const file = std.mem.trim(u8, line["# NEEDS_LIB ".len..], " ");
+            var found = false;
+            for (lib_dirs.items) |d| {
+                const p = std.fs.path.join(a, &.{ d, file }) catch die("gate: out of memory", .{});
+                if (std.fs.cwd().access(p, .{})) |_| found = true else |_| {}
+            }
+            if (!found) die("FAIL {s}: error while loading shared libraries: {s}: cannot open shared object file: no such file in any --lib-dir ({d} given)", .{ l, file, lib_dirs.items.len });
+        }
+    }
+    if (stdout_file) |f| {
+        if (writes_stdout) std.fs.cwd().writeFile(.{ .sub_path = f, .data = printed.items }) catch |e| die("gate: cannot write {s}: {s}", .{ f, @errorName(e) });
+    } else {
+        std.fs.File.stdout().writeAll(printed.items) catch {};
+    }
     const text = std.fmt.allocPrint(a, "PASS {s}\n", .{l}) catch die("gate: out of memory", .{});
     std.fs.cwd().writeFile(.{ .sub_path = m, .data = text }) catch |e| die("gate: cannot write {s}: {s}", .{ m, @errorName(e) });
 }

@@ -8,7 +8,7 @@
 load("//release:libkomira_tests.bxl", "library_tests")
 load(":rules.bzl", "UNIVERSE")
 
-_LOADER = "komira//src/komira:komira"
+_LOADER = "komira//src/tests/helpers/komira_so_door:komira_so_door"
 
 def libkomira_tests_cases(ctx):
     scope = " + ".join(["(" + p + ")" for p in UNIVERSE])

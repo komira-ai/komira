@@ -9,6 +9,9 @@
 //! links the C and no library ships it) and analyses with it; the same library with the C stated as unshipped
 //! analyses, so the refusal is about the library's attribute and not about the check. Catches `native_static`
 //! not reaching the closure facts of an adopted library.
+//! The `shared_native*` cases adopt komira's `:lib`, which carries libkomira as a provided shared native: with no
+//! `lib_dirs` the label is refused, naming the library, and with `lib_dirs` it analyses. Catches a shared library
+//! handed to a dependent's static link, or dropped with no directory that a run could load it from.
 const std = @import("std");
 const lib = @import("lib/lib.zig");
 
@@ -31,6 +34,12 @@ const ROWS = [_]lib.Row{
         .text = "that no library of its closure ships; the test states []",
         .cfg = &.{"adopt_deps.case=native_unshipped"},
     },
+    .{
+        .name = "shared_native_no_lib_dirs",
+        .target = "tests//negative/adopt_deps:adopted",
+        .text = "komira//src/komira:lib carries the shared library libkomira.so, which a dependent's link does not take; name the directory that holds it in `lib_dirs`",
+        .cfg = &.{"adopt_deps.case=shared_native_no_lib_dirs"},
+    },
 };
 
 fn body(c: *lib.Ctx) !void {
@@ -46,9 +55,9 @@ fn body(c: *lib.Ctx) !void {
     }
     // The controls of the `native_*` refusal: with the C stated as unshipped the check holds (the closure does
     // link it), and with `native_static = True` the check that states none holds (the library ships it).
-    const native_controls = [_][]const u8{ "native_unshipped_stated", "native_static" };
+    const native_controls = [_][]const u8{ "native_unshipped_stated", "native_static", "shared_native" };
     for (native_controls) |case| {
-        const check = "tests//negative/adopt_deps:native_closure";
+        const check = if (std.mem.eql(u8, case, "shared_native")) "tests//negative/adopt_deps:adopted" else "tests//negative/adopt_deps:native_closure";
         var buf: [64]u8 = undefined;
         const cfg = try std.fmt.bufPrint(&buf, "adopt_deps.case={s}", .{case});
         const r = try c.run(&.{ "audit", "providers", check }, .{ .cfg = &.{cfg} });

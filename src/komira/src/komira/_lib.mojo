@@ -59,8 +59,8 @@
 take and return Mojo values, and the checks made before the library is used.
 
 The library is opened by name, `libkomira.so` on Linux and `libkomira.dylib`
-on macOS, from the loader's search path; the native libraries it needs on
-Linux are found through its own run path. Before it is opened, on Linux x86_64,
+on macOS, from the loader's search path: one file on both platforms, which
+the installed package puts in the environment's `lib/`. Before it is opened, on Linux x86_64,
 the CPU is checked against x86-64-v3, the level the library is built for. After
 it is opened, its ABI version must be 1.11 or a later 1.x (`komira_parquet_source`
 is 1.11; `komira_csv_binding` and `komira_json_binding` are 1.1), and every call
