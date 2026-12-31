@@ -1,5 +1,7 @@
 load("@komira//third_party/s2n-tls:features.bzl", "S2N_FEATURES")
+load("@komira//third_party/s2n-tls:features_musl.bzl", "S2N_FEATURES_MUSL")
 load("@komira//third_party/s2n-tls:srcs.bzl", "PROBES")
+load("@komira//tools/build/mojo:static.bzl", "static_built")
 load("//functional/s2n_probes:defs.bzl", "s2n_probe")
 
 # The s2n-tls feature probes that do not compile on linux x86_64 (glibc, the
@@ -11,4 +13,25 @@ load("//functional/s2n_probes:defs.bzl", "s2n_probe")
     cxx_library(**s2n_probe(name, flags))
     for name, flags in PROBES.items()
     if name not in S2N_FEATURES
+]
+
+# The probes that do not compile for the closure of a static program (musl,
+# tools/build/mojo/static.bzl): every probe third_party/s2n-tls/features_musl.bzl
+# leaves out. `:musl_<name>` builds the probe in that configuration and must
+# fail; tools/build/selftest/s2n_probes_musl.zig builds each. A probe that
+# passes for linux (one features.bzl names) is compiled here a second time, as
+# `:musl_probe_<name>`, since only the configuration differs.
+[
+    cxx_library(**s2n_probe(name, flags, target = "musl_probe_" + name))
+    for name, flags in PROBES.items()
+    if name in S2N_FEATURES and name not in S2N_FEATURES_MUSL
+]
+
+[
+    static_built(
+        name = "musl_" + name,
+        deps = [(":musl_probe_" if name in S2N_FEATURES else ":probe_") + name],
+    )
+    for name in PROBES
+    if name not in S2N_FEATURES_MUSL
 ]
