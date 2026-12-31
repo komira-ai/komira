@@ -25,7 +25,6 @@ src/arrow_ipc/tests/test_c_data_interface_release_nested.mojo	the Arrow C Data I
 src/arrow_ipc/tests/test_ipc_body_compression_edges.mojo	the codec trait's opaque decompression-context ABI, as a stand-in conformer forwarding LZ4's context to Lz4Frame
 src/byte_buffer/src/byte_buffer/mmap_region.mojo	mmap and the komira_open_ro C shim
 src/compression/src/compression/bzip2_buffer.mojo	libbz2's buffer-to-buffer calls
-src/compression/src/compression/codec_libraries.mojo	the process-lifetime handles of libbz2 and liblzma
 src/compression/src/compression/compression_codecs.mojo	the C codec libraries, and memcpy into caller-owned buffers
 src/compression/src/compression/snappy_block.mojo	the snappy C API (statically linked)
 src/compression/src/compression/xz_buffer.mojo	liblzma's single-call buffer encode and decode

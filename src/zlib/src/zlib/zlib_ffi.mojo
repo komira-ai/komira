@@ -15,12 +15,18 @@
 # buffer or dynamic-Huffman tree construction. Delegating to libz meets the
 # performance bar deterministically, because libz IS the reference.
 #
-# # Approach: runtime dlopen via OwnedDLHandle
+# # Approach: zlib linked statically
 #
-# The same pattern as the other compression-codec FFI shims: the library is
-# RUNTIME-loaded with OwnedDLHandle (`libz.dylib` / `libz.so.1` from the
-# environment), so there is no static archive to link and no build-toolchain
-# wiring for consumers.
+# FFI-BOUNDARY: zlib 1.3.1, statically linked from //third_party/zlib with
+# every symbol renamed komira_zlib_* (deflate is komira_zlib_deflate), and
+# declared here with `external_call`. No library is opened at run time, so no
+# host needs a libz and a static program (musl, where `dlopen` returns null)
+# can use this package. The renaming keeps this copy apart from any other
+# zlib in the process: Mojo's runtime loads libLLVMSupport, which exports a
+# zlib whose stream state is laid out differently, and a Python process holds
+# its own libz. libz keeps no pointer to a caller buffer past a call; the
+# z_stream each entry allocates is ended (`deflateEnd` / `inflateEnd`) and
+# freed by that entry.
 #
 # # API
 #
@@ -45,12 +51,6 @@
 #   * 15 + 16 = 31    : gzip wrapper (RFC 1952 — CRC-32 trailer)
 #   * 15 + 32 = 47    : inflate only — zlib or gzip, whichever the stream has
 #
-# # OwnedDLHandle singleton (process-lifetime, ~220us first-call cost)
-#
-# Process-lifetime libz handle via the stdlib `_Global` runtime slot (dlopen
-# once, init-once, cross-compile-unit-coherent). No env var and no
-# `unsafe_from_address`.
-#
 # # Encapsulation discipline
 #
 # Public API: the Span entries at the bottom of the file (`zlib_inflate_into`,
@@ -62,48 +62,22 @@
 #   * The `_zlib_*_ffi` entries take Pointer with CALLER-CHOSEN origins
 #     (Origin / MutOrigin generic params), NOT wildcards; only the Span
 #     entries call them, with pointers taken from their Spans.
-#   * The handle singleton is a stdlib `_Global` slot; `get_or_create_ptr()`
-#     returns `MutUntrackedOrigin` into process-lifetime static storage (no env
-#     var, no `unsafe_from_address`) — the documented FFI-BOUNDARY carve-out.
 #   * Caller pointers are cast to an untracked origin ONLY at the
-#     `handle.call[...]` site. The cast is local to the call body.
+#     `external_call[...]` site. The cast is local to the call body.
 #   * The z_stream scratch buffer is allocated, used, and freed inside the
 #     function — never escapes. `init_zero` zeroes the 112-byte region
 #     (sets zalloc/zfree/opaque to NULL so libz uses its default allocator).
 #   * ZERO `unsafe_from_address=Int(...)`.
 #   * ZERO `take_pointee`.
 #   * ZERO ArcPointer.
-#   * Every `external_call` / `handle.call` site carries a multi-line
+#   * Every `external_call` site carries a multi-line
 #     `# SAFETY:` comment.
 # =============================================================================
 
-from std.ffi import OwnedDLHandle, _Global, default_rtld
+from std.ffi import external_call
 from std.memory import unsafe_memset
 from std.memory.alloc import unsafe_alloc
-from std.os import abort
-from std.sys.info import CompilationTarget
 
-
-# -----------------------------------------------------------------------------
-# Per-OS soname. Both branches type-check on
-# every host; comptime if elides the non-host branch at codegen.
-# -----------------------------------------------------------------------------
-
-comptime LIBZ_SONAME: StaticString = (
-    "libz.dylib" if CompilationTarget.is_macos() else "libz.so.1"
-)
-
-# How libz is opened: <dlfcn.h>'s RTLD_DEEPBIND (8 in glibc) on Linux, so the
-# calls libz makes to its own exported functions (`deflateInit_` calls
-# `deflateInit2_`, `deflateReset` calls `deflateResetKeep`) bind to libz, not
-# to another copy of zlib already in the process. Mojo 1.3's runtime loads the
-# compiler's libLLVMSupport.so, which exports a zlib of its own whose stream
-# state is laid out differently: bound through it, libz's own `deflateBound`
-# and `deflateEnd` refuse the stream `deflateInit_` made, and `inflate` writes
-# past the state it allocated. macOS needs no flag: a dylib's calls to its own
-# functions bind to itself (two-level namespace).
-comptime _RTLD_DEEPBIND = 0 if CompilationTarget.is_macos() else 8
-comptime _LIBZ_RTLD = default_rtld | _RTLD_DEEPBIND
 
 # -----------------------------------------------------------------------------
 # libz constants (zlib.h)
@@ -137,48 +111,6 @@ comptime _SKIP_MAX_ROUNDS: Int = 262144
 # skip loop treats it as "keep going" and relies on the avail_in==0 truncation
 # check to terminate.
 comptime _Z_BUF_ERROR: Int32 = -5
-
-
-# -----------------------------------------------------------------------------
-# Process-lifetime OwnedDLHandle singleton via the stdlib `_Global` runtime slot.
-#
-# `_Global[name, init_fn]` provides a name-keyed, process-global, init-once,
-# cross-compile-unit-coherent slot managed by the KGEN runtime, so the handle
-# needs no env var, no address round-trip and no wildcard-origin pointer. The
-# distinct `_Global` name keeps this libz handle independent of any other
-# library's libz singleton.
-# -----------------------------------------------------------------------------
-
-
-def _init_zlib_ffi_handle() -> OwnedDLHandle:
-    """`_Global` init_fn: dlopen libz exactly once per process (KGEN-serialized).
-
-    SAFETY: `_Global`'s init_fn must be non-raising. The OwnedDLHandle ctor
-    raises only when the pinned dylib is unresolvable (a fatal provisioning
-    error), so we `abort`: an unloadable libz cannot serve any later call.
-    """
-    try:
-        return OwnedDLHandle(LIBZ_SONAME, _LIBZ_RTLD)  # cov: unreachable libz is a declared native dependency every test loads; a host without it cannot run them
-    except e:
-        abort("libz dlopen failed (zlib FFI handle init)")  # cov: unreachable libz is a declared native dependency every test loads; a host without it cannot run them
-
-
-comptime _ZLIB_FFI_GLOBAL = _Global[
-    "komira_zlib_ffi_handle", _init_zlib_ffi_handle
-]
-
-
-@always_inline
-def _default_zlib_ffi_handle() raises -> Pointer[
-    OwnedDLHandle, MutUntrackedOrigin
-]:
-    """Return the process-lifetime libz handle slot (init-once via `_Global`).
-
-    SAFETY: FFI carve-out. Targets KGEN-runtime-managed static storage
-    (process-lifetime); `MutUntrackedOrigin` is the stdlib `_Global` API's own
-    return type, confined to this FFI helper. No env var, no `unsafe_from_address`.
-    """
-    return _ZLIB_FFI_GLOBAL.get_or_create_ptr()
 
 
 # -----------------------------------------------------------------------------
@@ -314,16 +246,14 @@ def _zlib_deflate_ffi[
     `dst_capacity` bytes to `dst` (it never reads or writes past the
     `avail_in` / `avail_out` this loop offers, which sum to those sizes). Both
     buffers are caller-owned for the duration of this synchronous call; libz
-    retains no pointer past `deflateEnd`. The handle is a
-    process-lifetime singleton (never freed). Origins are cast to
-    an untracked origin ONLY at the call site.
+    retains no pointer past `deflateEnd`. Origins are cast to an untracked
+    origin ONLY at the call site.
     """
-    var handle_ptr = _default_zlib_ffi_handle()
 
     # Fetch zlib version string — `deflateInit2_` validates that the caller
     # compiled against a compatible zlib ABI (Z_VERSION_ERROR = -6 otherwise).
-    var version = handle_ptr[].call[
-        "zlibVersion", Pointer[UInt8, MutUntrackedOrigin]
+    var version = external_call[
+        "komira_zlib_zlibVersion", Pointer[UInt8, MutUntrackedOrigin]
     ]()
 
     # Allocate the opaque z_stream scratch buffer (112 bytes, zero-init).
@@ -342,7 +272,7 @@ def _zlib_deflate_ffi[
     # deflateInit2_(stream, level, method=Z_DEFLATED, windowBits,
     #               memLevel=8, strategy=Z_DEFAULT_STRATEGY,
     #               version, sizeof(z_stream))
-    var init_rc = handle_ptr[].call["deflateInit2_", Int32](
+    var init_rc = external_call["komira_zlib_deflateInit2_", Int32](
         strm, level, _Z_DEFLATED, window_bits, _Z_DEFAULT_MEM_LEVEL,
         _Z_DEFAULT_STRATEGY, version, Int32(_Z_STREAM_BYTES),
     )
@@ -370,11 +300,11 @@ def _zlib_deflate_ffi[
         # made and the loop goes on, anything else ends it (Z_STREAM_END:
         # done; Z_BUF_ERROR: the output space ran out).
         var flush = _Z_FINISH if left_in == 0 else _Z_NO_FLUSH
-        rc = handle_ptr[].call["deflate", Int32](strm, flush)
+        rc = external_call["komira_zlib_deflate", Int32](strm, flush)
         if Int(rc) != Int(_Z_OK):
             break
     if Int(rc) != Int(_Z_STREAM_END):
-        _ = handle_ptr[].call["deflateEnd", Int32](strm)
+        _ = external_call["komira_zlib_deflateEnd", Int32](strm)
         strm.unsafe_free()
         raise Error(
             "libz deflate(Z_FINISH) failed (rc=" + String(Int(rc))
@@ -383,7 +313,7 @@ def _zlib_deflate_ffi[
         )
 
     var written = _z_stream_total_out(strm)
-    var _end_rc = handle_ptr[].call["deflateEnd", Int32](strm)
+    var _end_rc = external_call["komira_zlib_deflateEnd", Int32](strm)
     strm.unsafe_free()
     return written
 
@@ -403,10 +333,9 @@ def _zlib_compress_bound_ffi(src_size: Int, window_bits: Int32) raises -> Int:
     SAFETY: stream allocated, used in two sequential calls
     (deflateInit2_ + deflateBound + deflateEnd), then freed before return.
     """
-    var handle_ptr = _default_zlib_ffi_handle()
 
-    var version = handle_ptr[].call[
-        "zlibVersion", Pointer[UInt8, MutUntrackedOrigin]
+    var version = external_call[
+        "komira_zlib_zlibVersion", Pointer[UInt8, MutUntrackedOrigin]
     ]()
 
     var strm = unsafe_alloc[UInt8](_Z_STREAM_BYTES)
@@ -415,7 +344,7 @@ def _zlib_compress_bound_ffi(src_size: Int, window_bits: Int32) raises -> Int:
     # Use level 6 (libz default) for the bound; the bound is conservative
     # enough that level variance doesn't matter — we want the max-possible
     # output, which deflateBound computes from memLevel/windowBits alone.
-    var init_rc = handle_ptr[].call["deflateInit2_", Int32](
+    var init_rc = external_call["komira_zlib_deflateInit2_", Int32](
         strm, Int32(6), _Z_DEFLATED, window_bits, _Z_DEFAULT_MEM_LEVEL,
         _Z_DEFAULT_STRATEGY, version, Int32(_Z_STREAM_BYTES),
     )
@@ -426,18 +355,17 @@ def _zlib_compress_bound_ffi(src_size: Int, window_bits: Int32) raises -> Int:
             + String(Int(init_rc)) + ")"
         )
 
-    var bound = handle_ptr[].call["deflateBound", Int64](
+    var bound = external_call["komira_zlib_deflateBound", Int64](
         strm, Int64(src_size)
     )
-    var _end_rc = handle_ptr[].call["deflateEnd", Int32](strm)
+    var _end_rc = external_call["komira_zlib_deflateEnd", Int32](strm)
     strm.unsafe_free()
     return Int(bound)
 
 
 # -----------------------------------------------------------------------------
 # Inflate side. The shim mirrors the deflate side: one-shot inflateInit2_ /
-# inflate(Z_NO_FLUSH) / inflateEnd lifecycle via the same OwnedDLHandle
-# singleton.
+# inflate(Z_NO_FLUSH) / inflateEnd lifecycle over the same linked zlib.
 # -----------------------------------------------------------------------------
 
 
@@ -483,15 +411,13 @@ def _zlib_inflate_once[
     SAFETY: libz's `inflate(Z_NO_FLUSH)` reads up to `src_size` bytes from
     `src` and writes up to `dst_capacity` bytes to `dst`. Both buffers are
     caller-owned for the synchronous call; libz retains no pointer past
-    `inflateEnd`. The handle is a process-lifetime singleton (never freed).
-    Origins are cast to an untracked origin ONLY at the call site (same
-    pattern as the deflate side of this file).
+    `inflateEnd`. Origins are cast to an untracked origin ONLY at the call
+    site (same pattern as the deflate side of this file).
     """
-    var handle_ptr = _default_zlib_ffi_handle()
 
     # Fetch zlib version string for the inflateInit2_ ABI handshake.
-    var version = handle_ptr[].call[
-        "zlibVersion", Pointer[UInt8, MutUntrackedOrigin]
+    var version = external_call[
+        "komira_zlib_zlibVersion", Pointer[UInt8, MutUntrackedOrigin]
     ]()
 
     # Allocate the opaque z_stream scratch buffer (112 bytes, zero-init).
@@ -506,7 +432,7 @@ def _zlib_inflate_once[
         dst_capacity,
     )
 
-    var init_rc = handle_ptr[].call["inflateInit2_", Int32](
+    var init_rc = external_call["komira_zlib_inflateInit2_", Int32](
         strm, window_bits, version, Int32(_Z_STREAM_BYTES),
     )
     if Int(init_rc) != Int(_Z_OK):
@@ -516,12 +442,12 @@ def _zlib_inflate_once[
             + ", window_bits=" + String(Int(window_bits)) + ")"
         )
 
-    var rc = handle_ptr[].call["inflate", Int32](strm, _Z_NO_FLUSH)
+    var rc = external_call["komira_zlib_inflate", Int32](strm, _Z_NO_FLUSH)
     # total_out at offset 40 (read via _z_stream_total_out).
     var written = _z_stream_total_out(strm)
     var unread = _z_stream_avail_in(strm)
     var unwritten = _z_stream_avail_out(strm)
-    var _end_rc = handle_ptr[].call["inflateEnd", Int32](strm)
+    var _end_rc = external_call["komira_zlib_inflateEnd", Int32](strm)
     strm.unsafe_free()
     return ZlibInflateOutcome(rc, written, unread, unwritten)
 
@@ -562,9 +488,8 @@ def _zlib_skip_stream_ffi[
     `inflateEnd`. Origins are cast to an untracked origin only at the call site —
     the same pattern as `_zlib_inflate_once` above.
     """
-    var handle_ptr = _default_zlib_ffi_handle()
-    var version = handle_ptr[].call[
-        "zlibVersion", Pointer[UInt8, MutUntrackedOrigin]
+    var version = external_call[
+        "komira_zlib_zlibVersion", Pointer[UInt8, MutUntrackedOrigin]
     ]()
 
     var scratch = unsafe_alloc[UInt8](_SKIP_SCRATCH_BYTES)
@@ -578,7 +503,7 @@ def _zlib_skip_stream_ffi[
         _SKIP_SCRATCH_BYTES,
     )
 
-    var init_rc = handle_ptr[].call["inflateInit2_", Int32](
+    var init_rc = external_call["komira_zlib_inflateInit2_", Int32](
         strm, window_bits, version, Int32(_Z_STREAM_BYTES),
     )
     if Int(init_rc) != Int(_Z_OK):
@@ -595,12 +520,12 @@ def _zlib_skip_stream_ffi[
         # Re-point the output at the scratch head each round: we are throwing
         # the bytes away, so the same 64 KiB serves the whole stream.
         _z_stream_set_out(strm, scratch, _SKIP_SCRATCH_BYTES)
-        rc = handle_ptr[].call["inflate", Int32](strm, _Z_NO_FLUSH)
+        rc = external_call["komira_zlib_inflate", Int32](strm, _Z_NO_FLUSH)
         if Int(rc) == Int(_Z_STREAM_END):
             break
         if Int(rc) != Int(_Z_OK) and Int(rc) != Int(_Z_BUF_ERROR):  # cov: unreachable libz returns Z_BUF_ERROR only from a call that made no progress, and every round offers fresh output room and input is left (the loop ends when it runs out)
             var consumed_err = _z_stream_total_in(strm)
-            _ = handle_ptr[].call["inflateEnd", Int32](strm)
+            _ = external_call["komira_zlib_inflateEnd", Int32](strm)
             strm.unsafe_free()
             scratch.unsafe_free()
             raise Error(
@@ -613,7 +538,7 @@ def _zlib_skip_stream_ffi[
         # progress. (avail_out hitting 0 with input remaining is the normal case
         # and is handled by re-pointing the scratch at the top of the loop.)
         if _z_stream_avail_in(strm) == 0:
-            _ = handle_ptr[].call["inflateEnd", Int32](strm)
+            _ = external_call["komira_zlib_inflateEnd", Int32](strm)
             strm.unsafe_free()
             scratch.unsafe_free()
             raise Error(
@@ -622,7 +547,7 @@ def _zlib_skip_stream_ffi[
             )
         `guard` += 1
         if `guard` > _SKIP_MAX_ROUNDS:  # cov: unreachable only a stream that decodes to more than 16 GiB gets here, too slow for a unit test
-            _ = handle_ptr[].call["inflateEnd", Int32](strm)  # cov: unreachable only a stream that decodes to more than 16 GiB gets here, too slow for a unit test
+            _ = external_call["komira_zlib_inflateEnd", Int32](strm)  # cov: unreachable only a stream that decodes to more than 16 GiB gets here, too slow for a unit test
             strm.unsafe_free()  # cov: unreachable only a stream that decodes to more than 16 GiB gets here, too slow for a unit test
             scratch.unsafe_free()  # cov: unreachable only a stream that decodes to more than 16 GiB gets here, too slow for a unit test
             raise Error(  # cov: unreachable only a stream that decodes to more than 16 GiB gets here, too slow for a unit test
@@ -632,7 +557,7 @@ def _zlib_skip_stream_ffi[
             )
 
     var consumed = _z_stream_total_in(strm)
-    _ = handle_ptr[].call["inflateEnd", Int32](strm)
+    _ = external_call["komira_zlib_inflateEnd", Int32](strm)
     strm.unsafe_free()
     scratch.unsafe_free()
     return consumed
@@ -907,7 +832,6 @@ def zlib_crc32(data: Span[UInt8, _], crc: UInt32 = 0) raises -> UInt32:
     """The CRC-32 of RFC 1952 (the gzip trailer's checksum) of `data`,
     continuing from `crc` (0 to start; pass a previous result to extend it over
     the next piece). libz's `crc32`."""
-    var handle_ptr = _default_zlib_ffi_handle()
     var acc = UInt64(crc)
     var off = 0
     var n = len(data)
@@ -916,7 +840,7 @@ def zlib_crc32(data: Span[UInt8, _], crc: UInt32 = 0) raises -> UInt32:
         # SAFETY: `data` holds `n` readable bytes, alive across this
         # synchronous call through its Span origin; libz reads exactly `take`
         # bytes from `off` (in bounds: `off + take <= n`) and keeps no pointer.
-        acc = handle_ptr[].call["crc32", UInt64](
+        acc = external_call["komira_zlib_crc32", UInt64](
             acc,
             (data.unsafe_ptr() + off)
             .unsafe_mut_cast[True]()

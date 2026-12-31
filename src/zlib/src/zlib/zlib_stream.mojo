@@ -22,12 +22,12 @@
 # (`inflateStateCheck`), so it is a heap allocation the inflater points to, and
 # moving the inflater moves only the pointer. The caller's buffers are lent to
 # libz for one `inflate` call: `next_in` / `next_out` are set at the start of
-# each call and libz dereferences them only during it. The libz handle is the
-# process-lifetime slot of `zlib_ffi.mojo`, never freed. No public signature
-# holds a pointer.
+# each call and libz dereferences them only during it. libz is zlib 1.3.1
+# linked into the program (`zlib_ffi.mojo`), so no library is opened. No
+# public signature holds a pointer.
 # =============================================================================
 
-from std.ffi import OwnedDLHandle
+from std.ffi import external_call
 from std.memory.alloc import unsafe_alloc
 
 from .zlib_ffi import (
@@ -38,7 +38,6 @@ from .zlib_ffi import (
     _Z_OK,
     _Z_STREAM_BYTES,
     _Z_STREAM_END,
-    _default_zlib_ffi_handle,
     _z_stream_avail_in,
     _z_stream_avail_out,
     _z_stream_init_zero,
@@ -86,23 +85,16 @@ struct ZlibInflater(Movable):
     # and frees it exactly once. Only libz and the `_z_stream_*` field
     # accessors of zlib_ffi.mojo dereference it.
     var _strm: Pointer[UInt8, MutUntrackedOrigin]
-    # SAFETY: the process-lifetime libz handle (`zlib_ffi.mojo`'s `_Global`
-    # slot), never freed, so valid for the life of every inflater.
-    var _libz: Pointer[OwnedDLHandle, MutUntrackedOrigin]
     var _ended: Bool
 
     def __init__(out self, window_bits: Int32 = ZLIB_WINDOW_BITS_AUTO) raises:
         """An inflater of one stream framed by `window_bits`
         (`ZLIB_WINDOW_BITS_ZLIB` / `_RAW` / `_GZIP` / `_AUTO`). Raises when
         libz refuses the framing."""
-        # SAFETY: `libz` points at the process-lifetime handle slot of
-        # zlib_ffi.mojo (`_Global` storage, never freed): valid for as long as
-        # this inflater, which keeps it.
-        var libz = _default_zlib_ffi_handle()
         # SAFETY: `version` is libz's static version string, read once by
         # `inflateInit2_` below and never written or kept.
-        var version = libz[].call[
-            "zlibVersion", Pointer[UInt8, MutUntrackedOrigin]
+        var version = external_call[
+            "komira_zlib_zlibVersion", Pointer[UInt8, MutUntrackedOrigin]
         ]()
         # SAFETY: a fresh 112-byte allocation, zeroed before libz reads it
         # (NULL zalloc / zfree / opaque: libz's own allocator); owned by this
@@ -111,7 +103,7 @@ struct ZlibInflater(Movable):
             MutUntrackedOrigin
         ]()
         _z_stream_init_zero(strm)
-        var rc = libz[].call["inflateInit2_", Int32](
+        var rc = external_call["komira_zlib_inflateInit2_", Int32](
             strm, window_bits, version, Int32(_Z_STREAM_BYTES)
         )
         if Int(rc) != Int(_Z_OK):
@@ -124,13 +116,12 @@ struct ZlibInflater(Movable):
                 + ")"
             )
         self._strm = strm
-        self._libz = libz
         self._ended = False
 
     def __del__(deinit self):
         # SAFETY: `_strm` was initialised by `inflateInit2_` and is ended and
         # freed here, once; libz keeps no pointer to it after `inflateEnd`.
-        _ = self._libz[].call["inflateEnd", Int32](self._strm)
+        _ = external_call["komira_zlib_inflateEnd", Int32](self._strm)
         self._strm.unsafe_free()
 
     def inflate[
@@ -233,4 +224,6 @@ struct ZlibInflater(Movable):
             dst.unsafe_origin_cast[MutUntrackedOrigin](),
             cap,
         )
-        return self._libz[].call["inflate", Int32](self._strm, _Z_NO_FLUSH)
+        return external_call["komira_zlib_inflate", Int32](
+            self._strm, _Z_NO_FLUSH
+        )

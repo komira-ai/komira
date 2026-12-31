@@ -21,7 +21,11 @@ library-only package for lz4 (`liblz4`), zstd (`libzstd`) or bzip2
 (`libbzip2`), so those rows keep `lz4-c`, `zstd` and `bzip2`, which also
 install command-line tools. For `liblzma.so.5` it publishes the library-only
 `liblzma` (from 5.6.3 on linux-64), which `xz` itself now requires; the row
-still says `xz` until its library (compression) declares it.
+still says `xz`.
+
+No komira library declares a soname today: zlib, bzip2, liblzma, zstd, snappy
+and lz4 are linked statically, so these rows serve a library that declares one
+again.
 """
 
 SYSTEM_LIBS = {
@@ -40,9 +44,8 @@ SYSTEM_LIBS = {
 # sonames are the Linux spellings `dlopen` declares; the code opens the same
 # library under the platform's own name (`libzstd.dylib` on macOS).
 #
-# linux-x86_64: every row, as the wheel's audit
-# (docs/design/wheel_licence_audit.md) takes every library it opens from the
-# host; a soname the closure no longer opens is judged nowhere.
+# linux-x86_64: every row; a soname the closure no longer opens is judged
+# nowhere.
 #
 # darwin-arm64: libz, libbz2 and liblzma, the macOS system libraries under
 # /usr/lib (libz.1.dylib, libbz2.1.0.dylib, liblzma.5.dylib, in the dyld shared

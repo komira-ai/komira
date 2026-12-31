@@ -63,6 +63,8 @@ _dist_opens_check = rule(
 
 dist_opens_check = declares_docs(_dist_opens_check)
 
+# The cases below use made-up declarations that name real sonames and libraries;
+# no komira library declares a soname today.
 _HOSTS = {
     "darwin-arm64": ["libz.so.1"],
     "linux-x86_64": ["libz.so.1", "libzstd.so.1"],

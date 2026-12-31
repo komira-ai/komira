@@ -115,8 +115,7 @@ This package is built with buildrules' `mojo_package` and packaged for mopm as `
 (`[dependencies]` of `mopm.toml`): `atomic_alias`, `byte_buffer`, `compression`, `containers`, `counters` and
 `simd_ops`, each as `{ path = "../<name>", version = "0.1" }`. The `.conda` of this package records each as
 `mojo-komira-ai.<name> >=0.1,<0.2` and holds none of their files: installing `arrow` installs them with it.
-`compression` links snappy and zstd and opens bzip2 and xz at run time, and `zlib` opens libz; a dependent's link
-and its runs take those from the closure, and `mopm.lock` pins the system libraries for each platform. This
+`compression` links snappy, zstd, bzip2 and liblzma, and `zlib` links zlib; a dependent's link and its runs take those from the closure, and no library is opened at run time. This
 package owns no C. The files that are not sources:
 
 | file | what |

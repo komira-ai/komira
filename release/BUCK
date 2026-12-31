@@ -49,6 +49,8 @@ RELEASE_NATIVES = {
     "async_api": {"komira_concurrency_pool_depth": "//src/async_api:native_komira_concurrency_pool_depth"},
     "awslc": {"awslc": "//src/awslc:awslc_native"},
     "compression": {
+        "komira_bz2": "//third_party/bzip2:bzip2_native",
+        "komira_lzma": "//third_party/xz:lzma_native",
         "komira_zstd": "//third_party/zstd:zstd_native",
         "snappy": "//third_party/snappy:snappy_native",
     },
@@ -64,6 +66,7 @@ RELEASE_NATIVES = {
     "log": {"komira_log_holder": "//src/log:native_komira_log_holder"},
     "lz4": {"komira_lz4": "//third_party/lz4:lz4_native"},
     "metrics": {"komira_metrics_ea_flag": "//src/metrics:native_komira_metrics_ea_flag"},
+    "zlib": {"komira_zlib": "//third_party/zlib:zlib_native"},
 }
 
 # The packages of the release and those of them that ship a native archive (the keys of RELEASE_NATIVES), as

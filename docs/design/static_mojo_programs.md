@@ -32,8 +32,8 @@ mojo_binary(
 )
 ```
 
-(After step 2, `hk` is still refused: `http_client` reaches `async_rt`, whose closure declares
-`dlopen` of the codecs until they are linked into static programs, section 4.3.)
+(`http_client` reaches `async_rt`, and through it `compression` and `zlib`, whose codec libraries
+are linked into every build, so the closure declares no `dlopen`: section 4.3.)
 
 `static` (new) is a boolean attribute of `mojo_binary`. Its default is `False`, so every existing
 target keeps its commands and its action keys.
@@ -340,17 +340,38 @@ musl's `dlopen` in a static program returns null with "Dynamic loading not suppo
 static. The closure's declarations say which libraries open one: `mojo_library(dlopen = [...])`
 (tools/build/mojo/dlopen.bzl), and the packer holds the sources to them. `static = True` reads
 `dlopen_closure` of the program's closure at analysis and refuses a closure that declares any,
-naming each library and soname. `compression` and `zlib` declare `libz`, `libbz2` and `liblzma`
-today (docs/design/wheel_licence_audit.md); a static program that needs those codecs needs them
-linked in, which is that library's change, not this page's.
+naming each library and soname. No library of komira declares one; the refusal is held by the
+negative fixture `tests//negative/static:dlopen`.
 
-This page first said the service of section 2 links static at step 2. It cannot: its closure
-reaches `compression` through `async_rt` and `arrow`, and `zlib` through `objectstore_s3`
-(STATED: the BUCK files, as `buck2 uquery "somepath(//src/job_supervisor:job_supervisor_main, //src/zlib:zlib)"`
-and the same for `//src/compression:compression`), so `job_supervisor_main_static` is refused here
-by name. Every library of the service that has C of its own reaches one of them except `libc`,
-`crypto`, `awslc` and `log`. `job_supervisor_main_static` is therefore the test of the change that
-links those codecs into a static program, not of step 2 (section 9).
+**The codecs are linked into every build (decided).** `zlib` and `compression` used to open
+`libz`, `libbz2` and `liblzma` from the host, which kept every closure holding them from being
+static. Now `zlib` links zlib 1.3.1 (`//third_party/zlib:zlib`), and `compression` links bzip2
+1.0.8 (`//third_party/bzip2:bzip2`) and the liblzma of xz 5.8.5 (`//third_party/xz:lzma`), as it
+already linked zstd and snappy and as `lz4` links lz4. Each is built from its pinned tarball by
+komira's C rules, with every global renamed `komira_<library>_`, and it is linked the same way in
+every build, shared or static. The other choice was to link a codec only into a static closure and
+keep opening the host's library elsewhere. It was not taken, for these reasons:
+
+- It is two ways to reach one library. Each codec call would have two call sites, a handle call
+  and a direct call, and each would need its own tests.
+- The host's library is not pinned, so a codec's answers followed the host's version. A truncated
+  .xz stream came back as a short destination with a liblzma older than 5.8.4, and as a data error
+  from 5.8.4 on. Linked, every build answers as the pinned version does.
+- The prefix keeps the linked copy apart from any other copy in the process. Mojo's runtime loads
+  libLLVMSupport, which exports its own zlib, which is why `zlib` opened libz with `RTLD_DEEPBIND`.
+  A process that embeds libkomira may also load the system's libz, libbz2 or liblzma.
+- The wheel and the conda packages need no codec library from the host, and libkomira no longer
+  probes for one.
+
+The cost is that the codec code is in every program and library that holds `compression` or
+`zlib`, whether or not it uses that codec.
+
+The service of section 2 reaches `compression` through `async_rt` and `arrow`, and `zlib` through
+`compression` and through `objectstore_s3` (STATED: the BUCK files, as
+`buck2 uquery "somepath(//src/job_supervisor:job_supervisor_main, //src/compression:compression)"`,
+the same from `//src/compression:compression` to `//src/zlib:zlib`, and the same from the service
+to `//src/zlib:zlib`, whose path runs through `objectstore_s3`). With the codecs linked, `job_supervisor_main_static` links
+static and is the test of that change (section 5).
 
 Name lookup: musl's `getaddrinfo` reads `/etc/hosts` and `/etc/resolv.conf` and has no NSS
 modules (INFERRED from musl's design; nothing here ran it). A static program in a root with no
@@ -383,6 +404,7 @@ touches the host's real files). Every target and fixture this table names is new
 | `//tools/build/examples/aws_lc:test_aws_lc_static` and `//tools/build/examples/s2n_tls:test_s2n_handshake_static` | aws-lc's self tests and known-answer vectors, and an s2n-tls TLS 1.3 handshake, pass in their musl build, linked static | 2 |
 | `tests//functional/s2n_probes:musl` and `red_builds_s2n_probes_musl` | each probe of `features_musl.bzl` compiles for musl, and each other probe fails there | 2 |
 | `static_select` of `tests//negative/static` | `static` given by a `select` that chooses True is refused at analysis, naming the target | 2 |
+| `zlib` and `codecs` of `tools/build/examples/static`, with `[run_check]` | a static program inflates the pinned zlib tarball to its trailer's length and extracts `zlib.h` equal to the archive's own; another round trips one input through zstd, the LZ4 frame, gzip, snappy, bzip2 and xz; both pass `static_elf` | the change that links the codecs (section 4.3) |
 | `//src/job_supervisor:job_supervisor_main_static` | the service of section 2 links static with its C libraries built for musl, and `static_elf` passes | the change that links the codecs (section 4.3) |
 | `static_pid1` | a Zig runner starts the program as PID 1 of a new PID namespace; the program starts a child that starts a grandchild and exits; the runner sends SIGTERM; the program reaps the orphan (no zombie is left in the namespace, read from `/proc`), forwards SIGTERM to its job and exits with its stated code | 3 |
 | `static_root_integration` | a farm job in an image that holds only the program (no `ld.so`, no `libc.so`, no shell) runs it, as PID 1 of the container, and the job's result is the program's output and exit status | 3 |

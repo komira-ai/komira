@@ -436,19 +436,9 @@ otherwise fail fast. The port keeps that answer and makes it explicit:
      variable-length payload aborts in its payload stage.
    - It adds a C driver case per reachable site, which asserts a status rather than
      a crash.
-   - The codec libraries are among those sites. `compression` (`_open_or_abort`)
-     and `zlib` open their system libraries in `_Global` initializers, which cannot
-     raise. Those run lazily, at the first use of a codec, so a missing library
-     aborts in the middle of a query (for example at the first compressed Parquet
-     page).
-   - **EXISTS:** every call that can reach a codec (the Parquet, CSV and JSON
-     register calls, `komira_add_sql_binding`, the four describe calls (the Arrow IPC binding among them), `komira_sql_stream`,
-     `komira_sql_stream_run`, `komira_plan_stream` and `komira_plan_stream_run`; not
-     `komira_register_arrow_stream`, which reads no file) first opens libz through a
-     raising probe (`probe_codec_libraries` in `compression.codec_libraries`),
-     so a missing library is -3 at that call. Today the engine is built by `komira_ctx_new`, and the probe runs
-     per call instead of there: a context on a host
-     without one of them still describes plans and defines credentials.
+   - The codec libraries are not among those sites. zlib, bzip2, liblzma, zstd,
+     snappy and lz4 are linked into libkomira, so no library is opened at the first
+     use of a codec and none can be missing from the host.
 4. **Fail-fast for the rest, and say so.** Whatever still aborts ends the host
    process. The `src/so` README and the Python package docs state this, along with
    the assert level the published library is built at.
@@ -479,13 +469,9 @@ call paths from the exports; nothing here was measured unless it says so.
 | `lpad` / `rpad` with a count such as 2^63 - 1 | `_pad_bytes` (`batch_eval/string_bytes.mojo`) appended the pad with no ceiling | refused over the 64 MiB per-row ceiling `repeat` already had (`STRING_FN_N_REPEAT_MAX_BYTES`) |
 | `repeat` with a count such as 2^31 - 1 | not an abort: refused before the change too; kept as a case | the same refusal |
 
-**Refused, without a C driver case:** libz missing on the host.
-`zlib/zlib_ffi.mojo` opens it in a `_Global` initializer, which cannot raise,
-at the first gzip page or file, at a Parquet
-page CRC (libz's `crc32`), or at a `COPY ... TO` with that compression. The
-probe above makes it -3 first. A C driver cannot hide a host library without
-an environment variable or a container, so the probe's refusal is a welded test
-of `compression` over a soname that does not exist.
+**Gone, with no case needed:** a codec library missing on the host. libkomira
+links zlib, bzip2, liblzma, zstd, snappy and lz4, so a host without them reads
+and writes every codec, and a context on it needs no probe.
 
 **Not reachable from an export** (each site stays as it is):
 
@@ -493,7 +479,6 @@ of `compression` over a soname that does not exist.
 |---|---|
 | `op_sort/sort_stage_string_key.mojo`, `op_sort/sort_stage_payloads.mojo` (19 `abort(`) | the typed sort stage (`SortBuffer`, `SortKeyColumn_String`, `PayloadCol_String`) has no caller outside `op_sort`'s and `op_window`'s tests; SQL sorts run in `pipeline_exec/sink_sort.mojo` through `op_sort.sort_multi` and `sort_topn_sink`, which hold no `abort(` |
 | `agg/aggregator.mojo` (2), `op_agg_state/dyn_accumulator.mojo` (2) | no file of `sdk_exec`, `pipeline_exec`, `lowering` or `so` imports `agg` or `op_agg_state`; SQL aggregates run in `pipeline_exec/sink_agg.mojo`, which raises on a type or tag it does not serve |
-| `compression/codec_libraries.mojo` for libbz2 and liblzma | only the Avro block codecs open them, and no export reads Avro |
 | `aws_core/aws_retry.mojo` (1) | the token bucket is built from two positive constants it never refuses |
 
 The other matches of `abort` in the closure are comments, an unused import

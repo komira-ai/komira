@@ -49,7 +49,6 @@ from azure_blob import (
     parse_azure_url,
 )
 from azure_core import AzureSas, AzureSharedKey
-from compression.codec_libraries import probe_codec_libraries
 from file_binding.read_options import HIVE_PARTITIONING_AUTO
 from fs.glob import glob_match_path, has_glob, split_static_prefix
 from http_core.transport.io_stream import Connector
@@ -863,7 +862,6 @@ def add_sql_binding_with[
             BIND_SOURCE_UNSUPPORTED, name, "a file source takes no signing service"
         )
     _check_endpoint(name, access.endpoint)
-    probe_codec_libraries()
     if scheme.byte_length() == 0:
         _check_local_access(name, access)
         var local = resolve_parquet_source(

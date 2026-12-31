@@ -355,12 +355,103 @@ binary form, with the notices their licenses require.
    The archive's LICENSE is staged unmodified by
    `//src/crypto:sodium_native_upstream`; it is the text above.
 
+10. zlib 1.3.1 (the deflate and inflate library, without its gz* file
+    functions), statically linked into libkomira itself with its symbols
+    prefixed `komira_zlib_`. zlib License. Pinned in third_party/zlib/BUCK.
+
+        (C) 1995-2022 Jean-loup Gailly and Mark Adler
+
+        This software is provided 'as-is', without any express or implied
+        warranty.  In no event will the authors be held liable for any damages
+        arising from the use of this software.
+
+        Permission is granted to anyone to use this software for any purpose,
+        including commercial applications, and to alter it and redistribute it
+        freely, subject to the following restrictions:
+
+        1. The origin of this software must not be misrepresented; you must not
+           claim that you wrote the original software. If you use this software
+           in a product, an acknowledgment in the product documentation would be
+           appreciated but is not required.
+        2. Altered source versions must be plainly marked as such, and must not be
+           misrepresented as being the original software.
+        3. This notice may not be removed or altered from any source distribution.
+
+    The archive's LICENSE is extracted unmodified as
+    `//third_party/zlib:src[LICENSE]`; it is the text above, followed by the
+    authors' names and addresses.
+
+11. bzip2 1.0.8 (the library libbzip2, without the bzip2 and bzip2recover
+    programs), statically linked into `libkomira_compression_native.so.1`
+    with its symbols prefixed `komira_bz2_`. A BSD-style
+    licence. Pinned in third_party/bzip2/BUCK.
+
+        This program, "bzip2", the associated library "libbzip2", and all
+        documentation, are copyright (C) 1996-2019 Julian R Seward.  All
+        rights reserved.
+
+        Redistribution and use in source and binary forms, with or without
+        modification, are permitted provided that the following conditions
+        are met:
+
+        1. Redistributions of source code must retain the above copyright
+           notice, this list of conditions and the following disclaimer.
+
+        2. The origin of this software must not be misrepresented; you must
+           not claim that you wrote the original software.  If you use this
+           software in a product, an acknowledgment in the product
+           documentation would be appreciated but is not required.
+
+        3. Altered source versions must be plainly marked as such, and must
+           not be misrepresented as being the original software.
+
+        4. The name of the author may not be used to endorse or promote
+           products derived from this software without specific prior written
+           permission.
+
+        THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS
+        OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+        WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+        ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY
+        DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+        DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE
+        GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+        INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+        WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+        NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+        SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+    The archive's LICENSE is extracted unmodified as
+    `//third_party/bzip2:src[LICENSE]`; it is the text above, between rules
+    of dashes and followed by the author's address and the release line.
+
+12. liblzma of xz 5.8.5 (the library only: none of the xz programs, scripts
+    or build files), statically linked into
+    `libkomira_compression_native.so.1` with its symbols prefixed
+    `komira_lzma_`. 0BSD (BSD Zero Clause License), which requires
+    no notice; it is reproduced anyway. Pinned in third_party/xz/BUCK.
+
+        Permission to use, copy, modify, and/or distribute this
+        software for any purpose with or without fee is hereby granted.
+
+        THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL
+        WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED
+        WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL
+        THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR
+        CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+        LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT,
+        NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN
+        CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+    The archive's COPYING.0BSD is extracted unmodified as
+    `//third_party/xz:src[COPYING.0BSD]`; it is the text above. The
+    archive's COPYING says liblzma is under 0BSD.
+
 None of the other libraries the wheel's files need at run time is carried: not
 the C++ runtime the Mojo runtime libraries need (libstdc++.so.6, libgcc_s.so.1),
-not the system's glibc (`libc.so.6`, `libpthread.so.0`), and not the codec
-libraries libz, libbz2 and liblzma, which komira opens by name from the host
-when a file uses that codec. No wheel carries an owner library: libkomira.so
-and libkomira.dylib link the C archives of their closure (the libraries above
+and not the system's glibc (`libc.so.6`, `libpthread.so.0`). No codec
+library is taken from the host: every codec komira uses is linked in. No
+wheel carries an owner library: libkomira.so and libkomira.dylib link the C archives of their closure (the libraries above
 among them) statically, so whatever of that third-party code it calls is
 inside libkomira, under the same notices.
 

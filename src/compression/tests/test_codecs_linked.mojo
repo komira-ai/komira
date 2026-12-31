@@ -10,10 +10,8 @@
 # conformer loads no liblz4 either. Whether a library is loaded is asked of
 # the loader itself: `dlopen(soname, RTLD_NOW | RTLD_NOLOAD)` returns a
 # handle only for a library the process already holds. The C library, which
-# every process holds, is the probe's positive case. (libz, which gzip opens
-# at run time by the bare name libz.dylib, is not one on macOS: on the macOS
-# workers a no-load open of that name gave no handle after a gzip round
-# trip, so it cannot show that the probe sees a loaded library there.)
+# every process holds, is the probe's positive case. zlib (gzip), bzip2 and
+# liblzma (xz) are linked as well, so they open no shared library either.
 #
 # What it catches: a codec that opens libzstd or liblz4 at run time again (on
 # a host without them, the first zstd or lz4 Parquet page ends the process),

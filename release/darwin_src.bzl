@@ -60,7 +60,8 @@ DARWIN_SRC_EXCLUDED = {
 }
 
 # One library of each kind the query names (kind -> label), so a query that stopped finding one fails
-# release/darwin_src.bxl's `real_cases`.
+# release/darwin_src.bxl's `real_cases`. No library of //src is a mojo_system_lib_rule: no package
+# declares a system library (`[native-dependencies]`), so that kind has no row.
 DARWIN_SRC_ONE_OF_EACH = {
     "_c_shared_lib": "komira//src/udf_python:komira_udf_python",
     "_native_shared_library": "komira//src/async_rt:komira_async_native",
@@ -68,7 +69,6 @@ DARWIN_SRC_ONE_OF_EACH = {
     "mojo_gated_lib_rule": "komira//src/atomic_alias:lib",
     "mojo_library_rule": "komira//src/agg:agg",
     "mojo_shared_lib_rule": "komira//src/so:libkomira",
-    "mojo_system_lib_rule": "komira//src/compression:syslib_bzip2",
     "native_archive": "komira//src/awslc:awslc_native_archive",
     "native_library_rule": "komira//src/awslc:awslc_native",
 }

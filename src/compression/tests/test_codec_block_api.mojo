@@ -532,11 +532,11 @@ def test_xz_corrupt_stream_names_rc() raises:
 
 
 def test_xz_truncated_stream_is_none_or_data_error_and_empty_is_data_error() raises:
-    # What liblzma returns for a non-empty stream cut short depends on its
-    # version (liblzma.so.5 is the system's): before xz 5.8.4 (and the same
-    # fix on the v5.2, v5.4 and v5.6 branches) LZMA_BUF_ERROR, so None, the
-    # same as a short destination; from 5.8.4 on LZMA_DATA_ERROR (9), which
-    # raises. Either is accepted, but nothing else: no byte count, no other
+    # The pinned liblzma (xz 5.8.5, linked) answers a non-empty stream cut
+    # short with LZMA_DATA_ERROR (9), which raises. Before xz 5.8.4 (and the
+    # same fix on the v5.2, v5.4 and v5.6 branches) it answered
+    # LZMA_BUF_ERROR, so None, the same as a short destination. The test
+    # still accepts either, but nothing else: no byte count, no other
     # rc, no write past the destination. An empty input is LZMA_DATA_ERROR
     # in every version.
     var data = _incompressible(4096)

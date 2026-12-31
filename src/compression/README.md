@@ -5,14 +5,14 @@ API the file formats call.
 
 This package is meant to be the one owner of the codec libraries: the snappy
 C API (statically linked from `//third_party/snappy`), zstd (statically linked
-from `//third_party/zstd`, every symbol renamed `komira_zstd_*`) and the
-sonames of libbz2 and liblzma, each opened once per process
-(`codec_libraries.mojo`). libz is opened by its implementation layer `zlib`,
-and lz4 is linked by its implementation layer `lz4`; it re-exports both. No
-host needs a libzstd or a liblz4. avro,
+from `//third_party/zstd`, every symbol renamed `komira_zstd_*`), bzip2 1.0.8
+(`//third_party/bzip2`, `komira_bz2_*`) and liblzma of xz 5.8.5
+(`//third_party/xz:lzma`, `komira_lzma_*`), both statically linked too. zlib is
+linked by its implementation layer `zlib` (`komira_zlib_*`), and lz4 by its
+implementation layer `lz4`; it re-exports both. No codec library is opened at
+run time, and no host needs a libz, libbz2, liblzma, libzstd or liblz4. avro,
 orc and parquet_codec still declare their own copies of the
-snappy symbols and open some of these sonames themselves; they move onto
-this package's API in follow-up changes.
+snappy symbols; they move onto this package's API in follow-up changes.
 
 - `compression` / `compression_codecs`: the `Compression` and
   `ArrowIpcCompression` traits and their conformers (`Snappy`, `Zstd`, `Gzip`,
@@ -29,21 +29,16 @@ this package's API in follow-up changes.
 - `bzip2_buffer`: `bzip2_compress_into`, `bzip2_decompress_into` (None when
   the destination is too small).
 - `xz_buffer`: `xz_compress_into`, `xz_decompress_into` (None on
-  `LZMA_BUF_ERROR`; a truncated stream is None before xz 5.8.4 and a raise
-  with rc=9 from 5.8.4 on).
+  `LZMA_BUF_ERROR`; a truncated stream is a raise with rc=9,
+  `LZMA_DATA_ERROR`).
 - `zlib`: zlib's deflate API, with `zlib_inflate_once` for a
   grow-and-retry caller.
 - `lz4`: lz4's raw block and frame API, with
   `lz4_frames_decompress_into` for concatenated frames.
 
 Every entry takes Spans: the destination's length is its capacity, and no
-signature holds a pointer. When libbz2 or liblzma cannot be loaded, every
-bzip2 or xz call raises
-`compression: cannot load <soname>: <the loader's error>`, and the process
-goes on. libz is opened by
-`zlib`, which aborts with its own message
-(`libz dlopen failed (zlib FFI handle init)`), naming neither the soname nor
-the loader's error.
+signature holds a pointer. No codec library is opened, so none can fail to
+load.
 
 ## Examples
 
@@ -70,11 +65,10 @@ def main() raises:
         assert_equal(out[i], src[i])
 ```
 
-The other codecs, each a round trip: zstd and the LZ4 frame (both linked into
-the program) and gzip (libz, opened at run time) through their conformers,
-bzip2 (libbz2) and xz (liblzma), both opened at run time, through the block
-API. From an installed package, each library opened at run time is the one
-its conda dependency put in the environment:
+The other codecs, each a round trip: zstd, the LZ4 frame and gzip (zlib), all
+linked into the program, through their conformers, and bzip2 and xz (liblzma),
+also linked, through the block API. From an installed package, each is the
+code the package's static archives hold:
 
 ```mojo module
 from std.testing import assert_equal
@@ -119,36 +113,11 @@ def main() raises:
             assert_equal(decoded[d][i], src[i])
 ```
 
-A library missing from the host ends the process at its first use, because
-the handle is opened in an initializer that cannot raise. A caller that must
-not die (libkomira) probes libz first, the one library a Parquet, CSV or JSON
-read or write opens; a missing library is a raise naming it:
-
-```mojo module
-from std.testing import assert_equal, assert_true
-from compression.codec_libraries import (
-    codec_probe_sonames,
-    probe_codec_libraries,
-    probe_libraries,
-)
-
-
-def main() raises:
-    assert_equal(len(codec_probe_sonames()), 1)  # libz
-    probe_codec_libraries()
-    var refused = String("")
-    try:
-        probe_libraries([String("libkomira-no-such-codec.so.0")])
-    except e:
-        refused = String(e)
-    assert_true(refused.startswith("compression: cannot load libkomira-no-such-codec.so.0: "))
-```
-
 ## Build files
 
 This package is built with buildrules' `mojo_package` and packaged for mopm as `compression`, version 0.1.0
 (`mopm.toml`). The library is `src/compression/`, its tests are `tests/`. It depends on `lz4` and
-`zlib`, and it has two native libraries of its own and two it opens at run time:
+`zlib`, and it has four native libraries of its own, all linked:
 
 - snappy is linked: `[native.snappy]` of `mopm.toml`, whose archive `libsnappy.a` is built by the `native_library`
   target `//third_party/snappy:snappy_native` (snappy 1.3.1 from its pinned release archive, C++17, the C API renamed
@@ -161,14 +130,19 @@ This package is built with buildrules' `mojo_package` and packaged for mopm as `
   `native_library` target `//third_party/zstd:zstd_native` (zstd 1.5.7 from its pinned release archive, C, every
   symbol renamed `komira_zstd_*`, so the copy can share a process with any other libzstd) and named in `natives` of
   `BUCK`, `provided = true` as snappy's is. `:conda` holds it at `lib/libkomira_zstd.a`.
-- libbz2 and liblzma are opened by name when a codec is first used, so `mopm.toml` declares them under
-  `[native-dependencies]` with `mode = "load"` and the conda package records `bzip2` and `liblzma` as
-  dependencies; `mopm.lock` pins them for each platform.
+- bzip2 is linked: `[native.komira_bz2]` of `mopm.toml`, whose archive `libkomira_bz2.a` is built by the
+  `native_library` target `//third_party/bzip2:bzip2_native` (bzip2 1.0.8 from its pinned release archive, C, every
+  symbol renamed `komira_bz2_*`) and named in `natives` of `BUCK`, `provided = true` as snappy's is. `:conda` holds
+  it at `lib/libkomira_bz2.a`.
+- liblzma is linked: `[native.komira_lzma]` of `mopm.toml`, whose archive `libkomira_lzma.a` is built by the
+  `native_library` target `//third_party/xz:lzma_native` (liblzma of xz 5.8.5 from its pinned release archive, C,
+  every symbol renamed `komira_lzma_*`) and named in `natives` of `BUCK`, `provided = true` as snappy's is.
+  `:conda` holds it at `lib/libkomira_lzma.a`.
 
 | file | what |
 |---|---|
-| `mopm.toml` | the mopm manifest: name, version, the Mojo version, the two Mojo dependencies, the two libraries opened at run time, snappy and zstd, where the library and its tests are |
-| `mopm.lock` | what `mopm lock` writes (with no registry reachable): the path dependencies and, under `system_libs`, the conda packages of the libraries opened at run time, for each platform |
+| `mopm.toml` | the mopm manifest: name, version, the Mojo version, the two Mojo dependencies, the four native libraries (snappy, zstd, bzip2 and liblzma), where the library and its tests are |
+| `mopm.lock` | what `mopm lock` writes (with no registry reachable): the path dependencies, and no system library |
 | `mopm-toolchain.toml` | the exact mopm and Mojo versions the build uses (written by hand) |
 | `buildrules.mojo.lock.bzl`, `buildrules.mojo.bzl` | written by `buildrules mojo sync` from the files above; `buildrules mojo check` fails when they are stale |
 | `coverage_floor.txt` | the line and branch coverage the package's tests must keep (`:coverage_floor`) |
@@ -178,8 +152,7 @@ This package is built with buildrules' `mojo_package` and packaged for mopm as `
 `komira//src/compression:lib` on the farm.
 
 `:conda` is the `.conda` of the mopm package (`mojo-komira-ai.compression-0.1.0-mojo1.3.0_0.conda`): the `.mojoc` and
-`lib/libsnappy.a` and `lib/libkomira_zstd.a`, requiring `lz4`, `zlib` and the two conda packages above;
+`lib/libsnappy.a`, `lib/libkomira_zstd.a`, `lib/libkomira_bz2.a` and `lib/libkomira_lzma.a`, requiring `lz4` and `zlib`;
 `:conda_holds` reads it back. `:compression` is `:lib` as komira's Mojo rules take it (`mojo_adopted_library`); it
-declares the two sonames in `dlopen`, which `:compression_conda` (the release set's packaging) turns into the same
-requirements, and it names `:komira_compression_native`, the shared library of the release set that links the older
-`//third_party/snappy:snappy` and `//third_party/zstd:zstd`. It also compiles and runs the README's examples above (`[tests][readme]`) against `:lib`.
+declares no `dlopen`, and it names `:komira_compression_native`, the shared library of the release set that links the older
+packaging of the four codec libraries (`//third_party/snappy:snappy`, `//third_party/zstd:zstd`, `//third_party/bzip2:bzip2` and `//third_party/xz:lzma`). It also compiles and runs the README's examples above (`[tests][readme]`) against `:lib`.
