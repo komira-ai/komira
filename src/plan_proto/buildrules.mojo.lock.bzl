@@ -46,7 +46,7 @@ GRAPH_JSON = r'''{
       ],
       "deps": [],
       "natives": [],
-      "key": "2a52079a3435a890a727e6fb58cc1920e7049ce95b403d1fc5badb5b76753b04"
+      "key": "9af89947043ffcdac080e8e5dc0a59977940d5c2f528c79fd659656a8564a6d3"
     },
     {
       "id": "komira-ai/encoding@0.1.0#mojo1.1.0/lib",
@@ -300,7 +300,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": [],
       "natives": [],
-      "key": "2a52079a3435a890a727e6fb58cc1920e7049ce95b403d1fc5badb5b76753b04"
+      "key": "9af89947043ffcdac080e8e5dc0a59977940d5c2f528c79fd659656a8564a6d3"
     },
     {
       "id": "komira-ai/encoding@0.1.0#mojo1.1.0/lib",
@@ -551,7 +551,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": [],
       "natives": [],
-      "key": "2a52079a3435a890a727e6fb58cc1920e7049ce95b403d1fc5badb5b76753b04"
+      "key": "9af89947043ffcdac080e8e5dc0a59977940d5c2f528c79fd659656a8564a6d3"
     },
     {
       "id": "komira-ai/encoding@0.1.0#mojo1.1.0/lib",
