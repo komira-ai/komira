@@ -23,7 +23,9 @@ from std.memory import ArcPointer
 from std.testing import assert_equal, assert_true
 
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from gcp_core import GcpTokenSource, StaticTokenSource
 from gcp_secretmanager.service import (
     AccessSecretVersionRequest,
@@ -45,7 +47,7 @@ struct CountingTokenSource(GcpTokenSource, Movable, Deinitable):
     def __init__(out self, calls: ArcPointer[Int]):
         self.calls = calls
 
-    def access_token(mut self) raises -> String:
+    def access_token[R: Runtime](mut self, mut reactor: Reactor[R.Sink]) raises -> String:
         self.calls[] += 1
         return String("test-access-token")
 

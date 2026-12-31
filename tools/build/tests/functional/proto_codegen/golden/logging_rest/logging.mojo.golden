@@ -801,7 +801,7 @@ struct LoggingServiceV2Client[C: Connector, T: GcpTokenSource](Movable, Deinitab
             url = Url.https(self._rest_host.copy(), self._rest_port, path^)
         var headers = HeaderMap()
         self._rest_apply_default_headers(headers)
-        headers.append(String("Authorization"), String("Bearer ") + self._token_source.access_token())
+        headers.append(String("Authorization"), String("Bearer ") + self._token_source.access_token[RT](reactor))
         headers.append(String("Content-Type"), String("application/json"))
         var body_text = encode_json(req)
         var body = BytesBody.from_str(body_text)
@@ -847,7 +847,7 @@ struct LoggingServiceV2Client[C: Connector, T: GcpTokenSource](Movable, Deinitab
         url.query = query^
         var headers = HeaderMap()
         self._rest_apply_default_headers(headers)
-        headers.append(String("Authorization"), String("Bearer ") + self._token_source.access_token())
+        headers.append(String("Authorization"), String("Bearer ") + self._token_source.access_token[RT](reactor))
         var req_http = build_get_request(url^, headers^)
         var resp = self._client.send_buffered[RT, EmptyBody](req_http^, reactor)
         var status_int = Int(resp.status)

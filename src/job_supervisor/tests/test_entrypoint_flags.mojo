@@ -50,7 +50,6 @@ from job_supervisor import (
 )
 from job_supervisor.job_supervisor_state import JobSupervisorPhase
 
-
 comptime _RT = BlockingRuntime[NoopSink]
 """The runtime the test is the caller of: a synchronous caller's."""
 
@@ -289,6 +288,8 @@ def test_a_bare_job_binary_is_found_on_path() raises:
 
 
 def test_the_start_is_refused_before_anything_runs() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var token = _tmp(String("start-token"))
     FsPath(token).write_text(String("tok-start"))
     var http_args = _without(
@@ -303,7 +304,7 @@ def test_the_start_is_refused_before_anything_runs() raises:
     http_args.append(String("--job-binary=/bin/sh"))
     var r = String("")
     try:
-        _ = start_and_run[_RT](http_args)
+        _ = start_and_run[_RT](http_args, reactor)
     except e:
         r = String(e)
     assert_true(r.find(String("REFUSED heartbeat auth")) >= 0, "http: " + r)
@@ -317,13 +318,17 @@ def test_the_start_is_refused_before_anything_runs() raises:
     env_args.append(String("--job-binary=/bin/sh"))
     r = String("")
     try:
-        _ = start_and_run[_RT](env_args)
+        _ = start_and_run[_RT](env_args, reactor)
     except e:
         r = String(e)
     assert_true(r.find(String("is not set")) >= 0, "unset variable: " + r)
 
     # The binary maps a refusal to exit status 2.
-    assert_equal(run_entrypoint[_RT](_args("--job-name=x")), 2, "refused: exit 2")
+    assert_equal(
+        run_entrypoint[_RT](_args("--job-name=x"), reactor),
+        2,
+        "refused: exit 2",
+    )
     print("  test_the_start_is_refused_before_anything_runs: PASS")
 
 

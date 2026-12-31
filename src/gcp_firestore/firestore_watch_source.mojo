@@ -147,7 +147,7 @@ struct _LiveListenSessions[RT: Runtime, S: GcpTokenSource](
     def dial_bearer(mut self) raises -> String:
         """The bearer for the NEXT dial: the token source is asked every time,
         never a token held from construction."""
-        return self._tokens.access_token()
+        return self._tokens.access_token[Self.RT](self._reactor)
 
     def listen_is_open(self) -> Bool:
         return self._slot.is_open()

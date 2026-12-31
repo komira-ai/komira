@@ -12,8 +12,8 @@ from arrow.arrow_types import ArrowType
 from arrow.schema import Field, Schema, SchemaBuilder
 from plan_expr.expr import (
     EXPR_ROUND_DIGITS,
-    EXPR_ROW_SAMPLE,
     EXPR_TAG_COUNT,
+    EXPR_ZONE_CONVERT,
     Expr,
     RDG_OP_COUNT,
     RDG_ROUND,
@@ -68,7 +68,7 @@ def _field(op: UInt8, col: String, digits: Int) raises -> Field:
 def test_tag_value_count_and_name() raises:
     assert_equal(Int(EXPR_ROUND_DIGITS), 28)
     assert_true(Int(EXPR_ROUND_DIGITS) < EXPR_TAG_COUNT, "inside the count")
-    assert_equal(Int(EXPR_ROW_SAMPLE), EXPR_TAG_COUNT - 1, "the count ends at the last tag")
+    assert_equal(Int(EXPR_ZONE_CONVERT), EXPR_TAG_COUNT - 1, "the count ends at the last tag")
     assert_equal(expr_tag_name(EXPR_ROUND_DIGITS), "EXPR_ROUND_DIGITS")
     assert_equal(RDG_OP_COUNT, 3)
 
