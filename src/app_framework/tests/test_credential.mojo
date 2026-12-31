@@ -25,9 +25,11 @@ from app_framework import (
     credential_key,
     credential_source,
 )
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from identity_token import IdentityTokenVerifier, SubjectKind, identity_signer
 from jwks import Jwk, parse_jwk_set, render_jwk_set
-from secret_store import SecretValue, StaticSecretStore
+from secret_store import SecretStore, SecretValue, StaticSecretStore
 from uuid.uuid import from_hyphenated
 
 comptime APP = "8c2d7e41-6a95-4f0b-b3d8-1e9a5c7f2b06"
@@ -35,6 +37,16 @@ comptime KEY_REF = "store:ledger/credential-key"
 # The 32-byte scalar 31 zero bytes then 0x41, in base64url without padding.
 comptime KEY_B64 = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEE"
 comptime NOW: Int64 = 1800000000
+comptime _Blocking = BlockingRuntime[NoopSink]
+
+
+def _blocking_credential_key[
+    S: SecretStore
+](flags: AppFlags, mut store: S) raises -> SecretValue:
+    """`credential_key` as a synchronous program calls it: on the reactor of
+    the `BlockingRuntime` it built."""
+    var rt = _Blocking.new(NoopSink(_placeholder=UInt8(0)))
+    return credential_key[S, _Blocking](flags, store, rt.reactor())
 
 
 def _scalar(last: Int) -> List[UInt8]:
@@ -66,7 +78,7 @@ def _store(value: String) -> StaticSecretStore:
 def _key_err(flags: AppFlags, value: String) -> String:
     var store = _store(value)
     try:
-        _ = credential_key(flags, store)
+        _ = _blocking_credential_key(flags, store)
     except e:
         return String(e)
     return String("")
@@ -85,7 +97,7 @@ def _verifier() raises -> IdentityTokenVerifier:
 def test_the_key_signs_a_credential_naming_the_app() raises:
     var flags = _flags(True, True)
     var store = _store(KEY_B64)
-    var key = credential_key(flags, store)
+    var key = _blocking_credential_key(flags, store)
     assert_equal(key.len(), 32)
     assert_equal(store.resolve_count(), 1)
     var source = credential_source(flags, key^)
@@ -110,7 +122,7 @@ def test_an_unresolved_reference_names_the_flag_only() raises:
     var store = StaticSecretStore()
     var err = String("")
     try:
-        _ = credential_key(_flags(True, True), store)
+        _ = _blocking_credential_key(_flags(True, True), store)
     except e:
         err = String(e)
     assert_equal(

@@ -94,7 +94,7 @@ and holds none of their files. The files that are not sources:
 | `buildrules.mojo.lock.bzl`, `buildrules.mojo.bzl` | written by `buildrules mojo sync` from the files above and from the manifests of the siblings; `buildrules mojo check` fails when they are stale |
 
 The `.proto` files are the inputs of the generator. `[generated.contacts_proto]` of `mopm.toml` names the generator
-(`protoc-gen-mojo 1`), the `.proto` files it reads and `out`, which is the whole library directory.
+(`protoc-gen-mojo 2`), the `.proto` files it reads and `out`, which is the whole library directory.
 `komira_contacts_proto_generated_gen` runs it, and `mojo_package` gives `:lib` that target's output as the
 library's source (`BUCK`). No generated file is committed, so there is nothing to regenerate by hand.
 
