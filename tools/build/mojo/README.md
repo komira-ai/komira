@@ -25,6 +25,7 @@ where to read the environment the compiler sees) and
 | `komira_c_abi_check(driver, lib, native_owners, data)` ([`c_abi_check.bzl`](c_abi_check.bzl)) | `<name>.passed`: the marker of a C program (`driver`, a `cxx_binary` that includes the generated header, or a `mojo_binary` where no C program links, as on macOS arm64) run against the `mojo_shared_lib` `lib` from a staged tree, with the `data` files beside it; it exists only if the program exited 0. | [`c_abi_check`](../../../src/so/BUCK) |
 | `mojo_doc_json(lib, golden, symbols)` ([`doc.bzl`](doc.bzl)) | `<name>.json`: the `mojo doc` JSON of the `mojo_library` `lib`, optionally checked against a golden file and for named declarations (see [API JSON](doc.md)). | [`hellopkg_doc`](../examples/BUCK) |
 | `mojo_compile_refusals(fixtures, srcs, deps)` ([`compile_refusals.bzl`](compile_refusals.bzl)) | a directory per fixture holding `refused.txt`, built only if the compiler refuses each fixture with its message (see [Compile refusals](#compile-refusals-mojo_compile_refusals)). | [`probe`](compile_refusals_testdata/BUCK) |
+| `mojo_compile_threads_probe(srcs, main, deps, functions, expect, optimization_level)` ([`threads_probe.bzl`](threads_probe.bzl)) | `<name>.threads_probe.txt`: the state of each of `functions` in the object of a C-ABI library compiled on every thread, built only if it is what `expect` says (see [The compile threads probe](#the-compile-threads-probe)). | [`libkomira_compile_threads_probe`](../../../src/so/BUCK) |
 
 ## Libraries and the `test_srcs` gate
 
@@ -44,13 +45,6 @@ mojo_library(
 - **`gen`** (optional) names the target that generated `srcs`; its
   DefaultInfo, sub-targets included, is re-exported as the `[gen]`
   sub-target, so a reader or an IDE finds the generated code (see [mojo_gcp_client](#generated-google-cloud-clients-mojo_gcp_client)).
-  A library that still commits its generated sources has none.
-- **`fresh_gate`** (optional) names the freshness check of a library built from
-  committed generated sources (`<name>_fresh`, see
-  [`../gen/README.md`](../gen/README.md)). Its marker is the library's first
-  gate: a hidden input of the compile and of the join that makes the public
-  package, so nothing is compiled, no test is built, and no `.mojoc` exists
-  while the committed sources are not what the generator writes now.
 - **`deps`** carries the full transitive closure of packages to the compiler,
   one `-I` directory per package, each holding exactly one `.mojoc`, so a
   staged source directory can never shadow a package. A package reaches the
@@ -996,19 +990,11 @@ an `__init__.mojo`, into `<name>.mojoc`.
 **Generated sources are not committed.** A library of `mojo_proto_library`,
 `mojo_db_proto_library`, `mojo_gcp_client` or `mojo_aws_client` is built from
 what its generator writes in the build, the form this section describes. A
-library that still commits its sources (one listed in
-[`../gen/transition.bzl`](../gen/transition.bzl)) is built
-from `generated/<name>/` of its package and from nothing else: `<name>_gen` is
-then only the input of `<name>_fresh`, which regenerates, compares with the
-committed directory and fails with
-`./buck2 run komira//tools/build/gen:regen -- <target>`, the command that
-rewrites it; `<name>_fresh` is the library's first gate, whatever `test_srcs`
-say. There the welded form also takes `bundle_proto_deps` and `bundle_only`, and
-a `mojo_proto_library` takes `dir_is_import_name = True`, which moves its
-committed directory to `generated/<import_name>/`: the `[targets] lib` of a mopm
-package must be a directory named like the module Mojo imports, and the target
-cannot always have that name. A library built from the generator refuses the
-keyword.
+package that holds `generated/<name>/` fails at load. A `mojo_proto_library`
+takes `dir_is_import_name = True`, which names `generated/<import_name>/` as the
+directory that must not be committed: the `[targets] lib` of a mopm package must
+be a directory named like the module Mojo imports, and the target cannot always
+have that name.
 The library of a mopm package that `built.bzl` lists is generator output too:
 its `mopm.toml` has a `[generated.<id>]` table whose `out` is the library's
 directory, nothing of it is committed, and `mojo_package(generated = ...)` hands
@@ -1188,8 +1174,7 @@ methods, messages_only, proto_deps, import_prefix, protocol, test_srcs,
 **kwargs)`
 (`kwargs`: `test_data`, `test_env`, passed to the
 `mojo_library`) generates a Google Cloud client at build
-time (one that still commits its generated sources is built from
-`generated/<name>/`, see above). It is the generation half of the rules
+time; nothing generated is committed. It is the generation half of the rules
 above (`<name>_gen`: protoc-gen-mojo writes the package and its layout probe,
 nothing is compiled) plus an ordinary `mojo_library` over the generated
 files, so the client is welded like any library: the generated
@@ -1287,8 +1272,7 @@ load("@komira//tools/build/cloud:aws.bzl", "mojo_aws_client")
 `mojo_aws_client(name, model, model_sha256, operations, deps, mode, service,
 endpoint_rules, partitions, overrides, hand_srcs, test_srcs, **kwargs)` (`kwargs`: `test_data`,
 `test_env`, passed to the `mojo_library`) generates an AWS client from one
-botocore service model (one that still commits its generated sources is
-built from `generated/<name>/`: see [Protobuf](#protobuf-mojo_proto_library)).
+botocore service model; nothing generated is committed.
 `<name>_gen` runs `komira//tools/build/proto-codegen:aws-client-gen`, which
 writes the package `<name>`: `__init__.mojo`, the module `<name>.mojo`
 (imported as `<name>.<name>`), `_layout_probe.mojo` and the parts directory
@@ -1388,6 +1372,18 @@ generated entry file and no `komira_main`; that is `mojo_binary[shared]`.
   lets `--emit shared-lib` through only when the link names itself with `-install_name`; the
   bundle's `-soname` library stays refused (bundles are Linux only).
 - **Run path.** `$ORIGIN/lib:$ORIGIN` on Linux (macOS: `@loader_path/lib`): the `lib/` the gate stages the runtime libraries and `native_owners` in, and the library's own directory, where an installed package has the runtime libraries beside it (`<prefix>/lib`). A run path with only `$ORIGIN/lib` finds nothing there (the install check of the libkomira package goes red on it). **`extra_runpath`** appends entries after those, in the platform's spelling: a CPU-level variant of libkomira installed at `variants/<level>/` of its native directory takes `$ORIGIN/../../lib` ([`../package/libkomira`](../package/libkomira/README.md)).
+- **Compile threads.** Above -O0 the library is compiled with `--num-threads <n>`, where `n` is
+  `ABI_LIB_COMPILE_THREADS` in [`compile.bzl`](compile.bzl), the one place it is set: 1 today. 0 would pass
+  no flag, so the compiler would take its own default, every thread. The -O0 builds (coverage) always keep
+  every thread. Built on several threads, Mojo 1.3.0 leaves the call from `lowering::cut_walk::cut_plan` to
+  `_walk` in libkomira's object with no definition of `_walk`, `_walk_node`, `_walk_range` or `_resolve` (at
+  -O1, -O2 and -O3), so the library links and then fails its gate's `RTLD_NOW` open. One thread costs that compile
+  worker time: libkomira's `-O3` build on one thread took 1365 s of worker execute time, and the probe's
+  compile of the same file to an object on every thread 384 s (each from its build's event log). `//src/so:libkomira_compile_threads_probe`
+  (`mojo_compile_threads_probe`, [below](#the-compile-threads-probe)) holds the fault: it compiles libkomira's
+  object on every thread and is green while the object references `_walk` and defines none of the four.
+  It goes red, saying what to change, when a Mojo release defines all four: then the count goes to 0 and
+  the probe's `expect` to `"defined"`, and the `RTLD_NOW` gates guard the new value.
 - **`toolchain`** names the Mojo toolchain, `toolchains//:mojo` by default. The variant links of libkomira (`src/so/BUCK`) name a toolchain with another `target_cpu` (`toolchains//:mojo_linux_x86_64_x86_64_v2`): the library and its drivers are built for that CPU, and the `.mojoc` of `deps` are the default configuration's, since a `.mojoc` holds no machine code.
 - **`[runnable]`** (Linux x86_64 and macOS arm64): the gated library with `lib/` beside it, holding the Mojo runtime libraries (the platform row's `runtime_libs`) and the closure of each `native_owners` library. It is the directory a host loads the library from with no library path set (a Node test hands it to `load()`, [`node`](../../../node/README.md); a Python test finds it through `DYLD_LIBRARY_PATH` on macOS); a copy, since the Linux loader expands `$ORIGIN` from the resolved path. On macOS arm64 it is the same directory as `[dist]`, because libc++ and libSystem are the system's. Like the public file it exists only if the gate passed.
 - **`[dist]`** (Linux x86_64 and macOS arm64). On Linux: `[runnable]` without the C++ runtime (`libstdc++.so.6` and `libgcc_s.so.1`, `HOST_CXX_RUNTIME` in [shared_lib.bzl](shared_lib.bzl)): the library, its `native_owners` closure and the Mojo runtime libraries in `lib/`, taken from the toolchain's `mojo_runtime`, the pinned download that compiled the library. On macOS arm64 it is `libkomira.dylib` (install name `@rpath/libkomira.dylib`, run path `@loader_path/lib`) and, in `lib/`, the Mojo runtime libraries of the darwin row (`libAsyncRTRuntimeGlobals.dylib`, `libKGENCompilerRTShared.dylib`, `libMSupportGlobals.dylib`) and the closure of each `native_owners` library (`libkomira` has none: its C archives are linked in on both platforms), with no C++ runtime (libc++ and libSystem are the system's). It is the directory a language package carries as it is (the Python wheel copies it to `komira/_lib/`, on Linux and macOS arm64, [python/BUCK](../../../python/BUCK)); a host provides the C++ runtime, as it provides glibc. On Linux, `[runnable]` keeps the C++ runtime because a build worker has none. `komira//tools/build/package/libkomira:libkomira_dist_load` copies it elsewhere and loads it from a C caller with no library path.
@@ -1396,6 +1392,34 @@ generated entry file and no `komira_main`; that is `mojo_binary[shared]`.
 - **Consuming one.** A test, or a library, opens the `.so` by its file name when it runs, from a directory named in `lib_dirs`
   (`lib_dirs = ["//src/so:libkomira[mojo_host_dist]"]`; [above](#libraries-built-with-buildrules) and `tests//functional/lib_dirs`).
 - **Not yet:** consuming a `.so` from a `deps` edge at link time (a consumer linking it, or generating its `@extern` declarations).
+
+### The compile threads probe
+
+`mojo_compile_threads_probe(srcs, main, deps, functions, expect, optimization_level)`
+([`threads_probe.bzl`](threads_probe.bzl)) compiles `main` over the closure of `deps` as `mojo_shared_lib`
+compiles its library (`--emit object` of the same file, at `optimization_level`, default `-O3`, with no
+`-D` defines: a library with a `runs_on` setting has some) but with no `--num-threads`, so the compiler takes its
+default, every thread. [`tools/threads_probe.zig`](tools/threads_probe.zig) then reads the object's symbol
+table and gives each of `functions` (a Mojo symbol path such as `lowering::cut_walk::_walk`; a symbol of it
+is that path alone or followed by its signature or parameters) one state: `defined`, `referenced` (an
+undefined symbol only) or `absent`.
+
+- **`expect = "dropped"`** is green while no function is defined and at least one is referenced: the
+  object calls into the group and holds no body for it. It is red when every function is defined, with
+  what to change (`ABI_LIB_COMPILE_THREADS` to 0, `expect` to `"defined"`), and red when only part of the
+  group is defined.
+- **`expect = "defined"`** is green when every function is defined.
+- Either is red when no function is defined or referenced at all, so a renamed function cannot leave the
+  probe green over nothing.
+
+The default output is the report, one `<function>\t<state>` line per function; `[object]` is the object.
+`//src/so:libkomira_compile_threads_probe` is libkomira's: `_c_abi.mojo` over `:so`, `expect = "dropped"`
+for `_walk`, `_walk_node`, `_walk_range` and `_resolve` of `lowering::cut_walk`. It holds no compiler fix to come:
+it says only whether this compiler, on every thread, drops the group from this object. It is a heavy check (`HEAVY` in [`../ci/rules.bzl`](../ci/rules.bzl)): the pull request check builds it only
+for a change to the Mojo compiler's pin, the toolchains, the C-ABI compile rules, the probe or `src/so/BUCK`.
+A change to libkomira's sources can move its answer too (whether the group is dropped depends on what
+else the module holds), and such a change does not build it. The tool's cases
+are `//tools/build/mojo:threads_probe_unit`.
 
 ### The ABI golden and the C header
 

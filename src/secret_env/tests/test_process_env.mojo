@@ -14,9 +14,24 @@
 
 from std.testing import assert_equal, assert_true, assert_false
 
-from secret_store import MAX_SECRET_LEN, SecretValue
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+
+from secret_store import MAX_SECRET_LEN, SecretStore, SecretValue
 
 from secret_env import EnvSecretStore, ProcessEnv
+
+
+comptime _Blocking = BlockingRuntime[NoopSink]
+
+
+def _blocking_resolve[
+    S: SecretStore
+](mut store: S, secret_ref: String) raises -> SecretValue:
+    """`store.resolve` as a synchronous program calls it: on the reactor of
+    the `BlockingRuntime` it built."""
+    var rt = _Blocking.new(NoopSink(_placeholder=UInt8(0)))
+    return store.resolve[_Blocking](secret_ref, rt.reactor())
 
 
 def _bytes_equal(v: SecretValue, want: String) -> Bool:
@@ -32,7 +47,7 @@ def _bytes_equal(v: SecretValue, want: String) -> Bool:
 
 def _refusal(mut store: EnvSecretStore[ProcessEnv], handle: String) -> String:
     try:
-        _ = store.resolve(handle)
+        _ = _blocking_resolve(store, handle)
     except e:
         return String(e)
     return String("<resolved>")
@@ -101,7 +116,7 @@ def test_lookup_refuses_a_bad_name() raises:
 
 def test_store_over_the_process_env() raises:
     var store = EnvSecretStore[ProcessEnv](ProcessEnv())
-    var v = store.resolve("KOMIRA_SECRET_ENV_TEST_SET")
+    var v = _blocking_resolve(store, "KOMIRA_SECRET_ENV_TEST_SET")
     assert_true(_bytes_equal(v, "s3cr3t-value"))
     assert_equal(String(v), "SecretValue(<redacted:12B>)")
     assert_equal(

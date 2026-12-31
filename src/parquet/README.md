@@ -284,177 +284,199 @@ Every example below runs as a test when the package is built.
 
 ## The footer
 
-```mojo
+```mojo module
 from byte_buffer.owned_aligned_buffer import OwnedAlignedBuffer
 from parquet.metadata_parser import parse_full_metadata
 from std.testing import assert_equal
 
-# FileMetaData with version 2 (field 1, i32) and num_rows 3 (field 3, i64):
-# each field header is `delta << 4 | type`, each integer a zigzag varint.
-var footer: List[UInt8] = [0x15, 0x04, 0x26, 0x06, 0x00]
-var buf = OwnedAlignedBuffer(len(footer))
-buf.copy_from_bytes_list(footer)
-var md = parse_full_metadata(buf.view_ro())
-assert_equal(md.version, 2)
-assert_equal(md.num_rows, 3)
+
+def main() raises:
+    # FileMetaData with version 2 (field 1, i32) and num_rows 3 (field 3, i64):
+    # each field header is `delta << 4 | type`, each integer a zigzag varint.
+    var footer: List[UInt8] = [0x15, 0x04, 0x26, 0x06, 0x00]
+    var buf = OwnedAlignedBuffer(len(footer))
+    buf.copy_from_bytes_list(footer)
+    var md = parse_full_metadata(buf.view_ro())
+    assert_equal(md.version, 2)
+    assert_equal(md.num_rows, 3)
 ```
 
 ## RLE / Bit-Packing Hybrid
 
-```mojo
+```mojo module
 from parquet.rle import RleDecoder
 from std.testing import assert_equal
 
-# An RLE run of 3 copies of 5, then one bit-packed group of 8 values 0..7,
-# at a bit width of 3.
-var data: List[UInt8] = [0x06, 0x05, 0x03, 0x88, 0xC6, 0xFA]
-var out = List[Int32](length=11, fill=0)
-var dec = RleDecoder(Span(data), 3)
-assert_equal(dec.decode_int32(11, Span(out)), 11)
-assert_equal(out[2], 5)
-assert_equal(out[10], 7)
+
+def main() raises:
+    # An RLE run of 3 copies of 5, then one bit-packed group of 8 values 0..7,
+    # at a bit width of 3.
+    var data: List[UInt8] = [0x06, 0x05, 0x03, 0x88, 0xC6, 0xFA]
+    var out = List[Int32](length=11, fill=0)
+    var dec = RleDecoder(Span(data), 3)
+    assert_equal(dec.decode_int32(11, Span(out)), 11)
+    assert_equal(out[2], 5)
+    assert_equal(out[10], 7)
 ```
 
 ## DELTA_BINARY_PACKED
 
-```mojo
+```mojo module
 from parquet.delta import DeltaDecoder
 from std.testing import assert_equal
 
-# Block size 128, 4 miniblocks, 3 values, first value 10; then one block with
-# a minimum delta of 2 and width-0 miniblocks: 10, 12, 14.
-var data: List[UInt8] = [0x80, 0x01, 0x04, 0x03, 0x14, 0x04, 0, 0, 0, 0]
-var out = List[Int64](length=3, fill=0)
-var dec = DeltaDecoder(Span(data))
-assert_equal(dec.decode_int64(3, Span(out)), 3)
-assert_equal(out[2], 14)
+
+def main() raises:
+    # Block size 128, 4 miniblocks, 3 values, first value 10; then one block with
+    # a minimum delta of 2 and width-0 miniblocks: 10, 12, 14.
+    var data: List[UInt8] = [0x80, 0x01, 0x04, 0x03, 0x14, 0x04, 0, 0, 0, 0]
+    var out = List[Int64](length=3, fill=0)
+    var dec = DeltaDecoder(Span(data))
+    assert_equal(dec.decode_int64(3, Span(out)), 3)
+    assert_equal(out[2], 14)
 ```
 
 ## BYTE_STREAM_SPLIT
 
-```mojo
+```mojo module
 from parquet.byte_stream_split import decode_byte_stream_split_float32
 from std.testing import assert_equal
 
-# Two floats, 1.0 (0x3F800000) and 2.0 (0x40000000): byte 0 of each, then
-# byte 1 of each, and so on.
-var data: List[UInt8] = [0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x3F, 0x40]
-var arr = decode_byte_stream_split_float32(Span(data), 2)
-assert_equal(arr.get(1), 2.0)
+
+def main() raises:
+    # Two floats, 1.0 (0x3F800000) and 2.0 (0x40000000): byte 0 of each, then
+    # byte 1 of each, and so on.
+    var data: List[UInt8] = [0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x3F, 0x40]
+    var arr = decode_byte_stream_split_float32(Span(data), 2)
+    assert_equal(arr.get(1), 2.0)
 ```
 
 ## PLAIN
 
-```mojo
+```mojo module
 from parquet.plain import decode_plain_byte_array, decode_plain_int32
 from std.testing import assert_equal
 
-# Two Int32s, 1 and -2, little-endian.
-var ints: List[UInt8] = [0x01, 0, 0, 0, 0xFE, 0xFF, 0xFF, 0xFF]
-assert_equal(decode_plain_int32(Span(ints), 2).get(1), -2)
-# BYTE_ARRAY: a 4-byte little-endian length, then the bytes.
-var strs: List[UInt8] = [2, 0, 0, 0, 0x68, 0x69, 0, 0, 0, 0]
-var arr = decode_plain_byte_array(Span(strs), 2)
-assert_equal(arr.get(0), "hi")
-assert_equal(arr.get(1), "")
+
+def main() raises:
+    # Two Int32s, 1 and -2, little-endian.
+    var ints: List[UInt8] = [0x01, 0, 0, 0, 0xFE, 0xFF, 0xFF, 0xFF]
+    assert_equal(decode_plain_int32(Span(ints), 2).get(1), -2)
+    # BYTE_ARRAY: a 4-byte little-endian length, then the bytes.
+    var strs: List[UInt8] = [2, 0, 0, 0, 0x68, 0x69, 0, 0, 0, 0]
+    var arr = decode_plain_byte_array(Span(strs), 2)
+    assert_equal(arr.get(0), "hi")
+    assert_equal(arr.get(1), "")
 ```
 
 ## DECIMAL
 
-```mojo
+```mojo module
 from parquet.decimal_decode import decode_plain_flba_decimal_to_i128
 from std.testing import assert_equal
 
-# FLBA(2) DECIMAL(4, 2): -1.29 is the unscaled -129, big-endian 0xFF7F.
-var data: List[UInt8] = [0xFF, 0x7F]
-var arr = decode_plain_flba_decimal_to_i128(Span(data), 1, 2, 2)
-assert_equal(arr.get_low(0), -129)
-assert_equal(arr.precision, 4)
+
+def main() raises:
+    # FLBA(2) DECIMAL(4, 2): -1.29 is the unscaled -129, big-endian 0xFF7F.
+    var data: List[UInt8] = [0xFF, 0x7F]
+    var arr = decode_plain_flba_decimal_to_i128(Span(data), 1, 2, 2)
+    assert_equal(arr.get_low(0), -129)
+    assert_equal(arr.precision, 4)
 ```
 
 ## RLE_DICTIONARY
 
-```mojo
+```mojo module
 from parquet.dictionary import DictionaryDecoder
 from std.testing import assert_equal
 
-# A dictionary page of three Int64s (10, 20, 30), then a data page: bit width
-# 2, one bit-packed group of 8 codes 2, 0, 1, 2, 0, 0, 0, 0.
-var entries: List[Int] = [10, 20, 30]
-var dict_page = List[UInt8]()
-for i in range(3):
-    for k in range(8):
-        dict_page.append(UInt8((entries[i] >> (8 * k)) & 0xFF))
-var data_page: List[UInt8] = [0x02, 0x03, 0x92, 0x00]
-var dec = DictionaryDecoder()
-dec.init_dict_int64(Span(dict_page), 3)
-var codes = dec.decode_indices(Span(data_page), 4)
-var values = dec.resolve_int64(codes)
-assert_equal(values.get(0), 30)
-assert_equal(values.get(1), 10)
-assert_equal(values.get(3), 30)
+
+def main() raises:
+    # A dictionary page of three Int64s (10, 20, 30), then a data page: bit width
+    # 2, one bit-packed group of 8 codes 2, 0, 1, 2, 0, 0, 0, 0.
+    var entries: List[Int] = [10, 20, 30]
+    var dict_page = List[UInt8]()
+    for i in range(3):
+        for k in range(8):
+            dict_page.append(UInt8((entries[i] >> (8 * k)) & 0xFF))
+    var data_page: List[UInt8] = [0x02, 0x03, 0x92, 0x00]
+    var dec = DictionaryDecoder()
+    dec.init_dict_int64(Span(dict_page), 3)
+    var codes = dec.decode_indices(Span(data_page), 4)
+    var values = dec.resolve_int64(codes)
+    assert_equal(values.get(0), 30)
+    assert_equal(values.get(1), 10)
+    assert_equal(values.get(3), 30)
 ```
 
 ## Nested levels
 
-```mojo
+```mojo module
 from parquet.nested import reconstruct_list_column
 from std.testing import assert_equal
 
-# A required list of required elements: [[a, b, c], [d, e]] has definition
-# level 1 at every element and repetition level 0 where a row starts.
-var def_levels: List[Int32] = [1, 1, 1, 1, 1]
-var rep_levels: List[Int32] = [0, 1, 1, 0, 1]
-var col = reconstruct_list_column(def_levels, rep_levels, False, 0, 2)
-var offsets = col._offsets.value().view_ro()
-assert_equal(offsets.read_i32_le_at(4), 3)
-assert_equal(offsets.read_i32_le_at(8), 5)
+
+def main() raises:
+    # A required list of required elements: [[a, b, c], [d, e]] has definition
+    # level 1 at every element and repetition level 0 where a row starts.
+    var def_levels: List[Int32] = [1, 1, 1, 1, 1]
+    var rep_levels: List[Int32] = [0, 1, 1, 0, 1]
+    var col = reconstruct_list_column(def_levels, rep_levels, False, 0, 2)
+    var offsets = col._offsets.value().view_ro()
+    assert_equal(offsets.read_i32_le_at(4), 3)
+    assert_equal(offsets.read_i32_le_at(8), 5)
 ```
 
 ## Selection intervals
 
-```mojo
+```mojo module
 from arrow.boolean_array import BooleanArray
 from parquet.selection_vector import SelectionInterval
 from std.testing import assert_equal
 
-# Rows 2, 3 and 6 of 8 pass a filter: skip 2, select 2, then skip 2, select 1.
-var mask = BooleanArray.allocate(8)
-mask.data.set(2)
-mask.data.set(3)
-mask.data.set(6)
-var runs = SelectionInterval.from_bool_mask(mask)
-assert_equal(len(runs), 2)
-assert_equal(Int(runs[1].skip), 2)
-assert_equal(Int(runs[1].select), 1)
+
+def main() raises:
+    # Rows 2, 3 and 6 of 8 pass a filter: skip 2, select 2, then skip 2, select 1.
+    var mask = BooleanArray.allocate(8)
+    mask.data.set(2)
+    mask.data.set(3)
+    mask.data.set(6)
+    var runs = SelectionInterval.from_bool_mask(mask)
+    assert_equal(len(runs), 2)
+    assert_equal(Int(runs[1].skip), 2)
+    assert_equal(Int(runs[1].select), 1)
 ```
 
 ## Row windows
 
-```mojo
+```mojo module
 from parquet.row_window import resolve_row_group_window
 from std.testing import assert_equal
 
-# Row groups of 4, 4 and 4 rows; rows 5 to 8 lie in row groups 1 and 2.
-var counts: List[Int] = [4, 4, 4]
-var w = resolve_row_group_window(counts, 5, 4)
-assert_equal(w.first_rg, 1)
-assert_equal(w.last_rg, 2)
-assert_equal(w.local_skip, 1)  # row 5 is the second row of row group 1
-assert_equal(w.keep, 4)
+
+def main() raises:
+    # Row groups of 4, 4 and 4 rows; rows 5 to 8 lie in row groups 1 and 2.
+    var counts: List[Int] = [4, 4, 4]
+    var w = resolve_row_group_window(counts, 5, 4)
+    assert_equal(w.first_rg, 1)
+    assert_equal(w.last_rg, 2)
+    assert_equal(w.local_skip, 1)  # row 5 is the second row of row group 1
+    assert_equal(w.keep, 4)
 ```
 
 ## The decode arms
 
-```mojo
+```mojo module
 from parquet.decode_arm_trace import delta_page_memcpy_enabled, reset_decode_arm_gates
 from parquet.decode_arm_trace import set_delta_page_memcpy_enabled
 from std.testing import assert_false, assert_true
 
-assert_true(delta_page_memcpy_enabled())
-set_delta_page_memcpy_enabled(False)  # e.g. from a program's own flag
-assert_false(delta_page_memcpy_enabled())
-reset_decode_arm_gates()
+
+def main() raises:
+    assert_true(delta_page_memcpy_enabled())
+    set_delta_page_memcpy_enabled(False)  # e.g. from a program's own flag
+    assert_false(delta_page_memcpy_enabled())
+    reset_decode_arm_gates()
 ```
 
 ## Tests

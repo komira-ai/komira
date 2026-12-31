@@ -28,7 +28,9 @@
 # client's own deadline (the `HttpClientConfig` the caller built it with). A
 # synchronous program passes the reactor of the `BlockingRuntime` it built.
 # The generated client drives the per-core `Reactor` (the `ReactorHandle`
-# that `HttpClient` sends on), so that is what a resolve takes.
+# that `HttpClient` sends on), so that is what a resolve takes, and it is the
+# reactor secret_store's `SecretStore.resolve` takes: the store conforms to
+# that trait.
 #
 # Custody: the adapter wipes the payload buffer it reads the value from
 # (`zeroize_list`) once the `SecretValue` holds it. The client's response
@@ -45,7 +47,7 @@ from gcp_secretmanager.service import (
     SecretManagerServiceClient,
 )
 from http_core.transport.io_stream import Connector
-from secret_store import SecretValue
+from secret_store import SecretStore, SecretValue
 
 from .gcp_secret_ref import GcpSecretRef, crc32c, parse_gcp_secret_ref
 
@@ -53,9 +55,9 @@ comptime _STORE = "GcpSecretManagerStore: "
 
 
 struct GcpSecretManagerStore[C: Connector, T: GcpTokenSource](
-    Movable, Deinitable
+    SecretStore, Movable, Deinitable
 ):
-    """A store whose handle is a Secret Manager secret or version name
+    """A `SecretStore` whose handle is a Secret Manager secret or version name
     (module header). It owns the generated client it sends through; the
     client carries the endpoint, the token source and the HTTP time budget.
     It owns no runtime: each resolve sends on the caller's reactor."""

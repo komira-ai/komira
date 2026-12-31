@@ -15,13 +15,18 @@
 # secrets wires a store conformer for a real secret service instead.
 #
 # The surface is value-typed: a `String` name and `String` value in on `put`; a
-# name in and a zeroizing move-only `SecretValue` out on `resolve`. The store
+# name in and a zeroizing move-only `SecretValue` out on `resolve`. `resolve`
+# takes the caller's reactor, as every `SecretStore` does, and leaves it
+# untouched: the store answers from memory and sends nothing. The store
 # retains the plaintext as raw `List[UInt8]` bytes (a dev double only) and mints
 # a FRESH `SecretValue` on every `resolve`. No pointer type crosses any
 # boundary; no wildcard origin; no `unsafe_from_address`.
 # =============================================================================
 
 from std.memory import ArcPointer
+
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 
 from secret_store import SecretStore, SecretValue
 
@@ -47,7 +52,7 @@ struct SharedMemorySecretStore(
     SecretStore, SecretWriteStore, Movable, Deinitable
 ):
     """A process-lifetime in-memory `SecretStore` + `SecretWriteStore`. A value
-    written via `put(name, value)` is readable via `resolve(name)` on this handle
+    written via `put(name, value)` is readable via `resolve[RT](name, reactor)` on this handle
     or any `share()`d one."""
 
     var _p: ArcPointer[_SharedSecretState]
@@ -79,10 +84,15 @@ struct SharedMemorySecretStore(
         return name.copy()
 
     # ---- SecretStore ----
-    def resolve(mut self, secret_ref: String) raises -> SecretValue:
+    def resolve[
+        RT: Runtime
+    ](
+        mut self, secret_ref: String, mut reactor: Reactor[RT.Sink]
+    ) raises -> SecretValue:
         """Resolve `secret_ref` (a name) to its value, minting a FRESH zeroizing
         `SecretValue` from the stored bytes. An unknown or never-written ref
-        RAISES, never a silent stale or empty value."""
+        RAISES, never a silent stale or empty value. The store sends nothing:
+        `reactor` is left untouched."""
         self._p[].resolve_count += 1
         if not self._p[].scripted.__contains__(secret_ref):
             raise Error(

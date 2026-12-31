@@ -19,9 +19,24 @@
 
 from std.testing import assert_equal, assert_true, assert_false
 
-from secret_store import MAX_SECRET_LEN, SecretValue
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+
+from secret_store import MAX_SECRET_LEN, SecretStore, SecretValue
 
 from secret_env import EnvSecretStore, MapEnv
+
+
+comptime _Blocking = BlockingRuntime[NoopSink]
+
+
+def _blocking_resolve[
+    S: SecretStore
+](mut store: S, secret_ref: String) raises -> SecretValue:
+    """`store.resolve` as a synchronous program calls it: on the reactor of
+    the `BlockingRuntime` it built."""
+    var rt = _Blocking.new(NoopSink(_placeholder=UInt8(0)))
+    return store.resolve[_Blocking](secret_ref, rt.reactor())
 
 
 def _value_equals(v: SecretValue, want: String) -> Bool:
@@ -50,9 +65,9 @@ def _lookup(mut env: MapEnv, name: String) -> String:
 
 
 def _resolve(mut store: EnvSecretStore[MapEnv], name: String) -> String:
-    """`store.resolve(name)` as text: "=<bytes>" or "!<message>"."""
+    """`_blocking_resolve(store, name)` as text: "=<bytes>" or "!<message>"."""
     try:
-        var v = store.resolve(name)
+        var v = _blocking_resolve(store, name)
         var b = v.revealed_bytes()
         return String("=") + String(unsafe_from_utf8=b)
     except e:
@@ -104,7 +119,7 @@ def test_whole_value_is_returned() raises:
     var env = MapEnv()
     env.set("K", "données=1")
     var store = EnvSecretStore[MapEnv](env^)
-    var v = store.resolve("K")
+    var v = _blocking_resolve(store, "K")
     assert_equal(v.len(), 10)
     assert_true(_value_equals(v, "données=1"))
     assert_false(_value_equals(v, "données=2"))
