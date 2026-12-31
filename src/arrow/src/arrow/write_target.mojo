@@ -2,8 +2,8 @@
 # arrow/write_target.mojo — WHERE A QUERY'S ROWS GO.
 # =============================================================================
 #
-# `(path, format, compression, partition columns)`. Four fields, one struct,
-# and the two enumerations they name.
+# `(path, format, compression, partition columns, CSV options)`. Five fields,
+# one struct, and the two enumerations they name.
 #
 # ★ WHY THIS IS IN `arrow` AND NOT BESIDE THE SQL PARSER THAT USES IT.
 # `WFMT_*` and `WCOMP_*` are not a SQL-frontend detail: `komira.plan.v1.WirePlanEnvelope`
@@ -35,6 +35,8 @@
 # another language binds to. Reaching for the wrong one produces a diagnostic
 # that reads fine and names the wrong space.
 # =============================================================================
+
+from .csv_write_dialect import CsvWriteDialect
 
 
 # --- Write formats (on `SqlStatement.fmt`, `WriteTarget.fmt`) ----------------
@@ -168,12 +170,16 @@ struct WriteTarget(Copyable, Movable, Deinitable):
                level each, in this order, named as the plan's output names
                them (`WireWriteTarget.partition_by`). Empty: one file at
                `path`. Not empty: `path` is a directory.
+        csv:   the CSV options a CSV file is written with
+               (`WireWriteTarget.csv`); DuckDB's defaults,
+               `CsvWriteDialect()`, for every other target.
     """
 
     var path: String
     var fmt: UInt8
     var codec: UInt8
     var partition_by: List[String]
+    var csv: CsvWriteDialect
 
     def __init__(out self, var path: String, fmt: UInt8, codec: UInt8):
         """One file at `path`: no partition columns."""
@@ -181,6 +187,7 @@ struct WriteTarget(Copyable, Movable, Deinitable):
         self.fmt = fmt
         self.codec = codec
         self.partition_by = List[String]()
+        self.csv = CsvWriteDialect()
 
     def __init__(
         out self,
@@ -195,14 +202,37 @@ struct WriteTarget(Copyable, Movable, Deinitable):
         self.fmt = fmt
         self.codec = codec
         self.partition_by = partition_by^
+        self.csv = CsvWriteDialect()
+
+    def __init__(
+        out self,
+        var path: String,
+        fmt: UInt8,
+        codec: UInt8,
+        var partition_by: List[String],
+        var csv: CsvWriteDialect,
+    ):
+        """As the four-argument form, with the CSV options `csv` (a COPY's
+        DELIMITER, QUOTE, ESCAPE, NULL, HEADER, DATEFORMAT and
+        TIMESTAMPFORMAT)."""
+        self.path = path^
+        self.fmt = fmt
+        self.codec = codec
+        self.partition_by = partition_by^
+        self.csv = csv^
 
     def copy(self) -> Self:
-        return Self(self.path, self.fmt, self.codec, self.partition_by.copy())
+        return Self(
+            self.path, self.fmt, self.codec, self.partition_by.copy(),
+            self.csv.copy(),
+        )
 
     def describe(self) -> String:
         """`'/tmp/x.parquet' (FORMAT 'parquet', COMPRESSION 'uncompressed')` —
-        the SQL spelling, for diagnostics, with `, PARTITION_BY (a, b)` before
-        the closing parenthesis when the write is partitioned. Reads back as
+        the SQL spelling, for diagnostics, with the CSV options that are not
+        DuckDB's defaults (`, DELIMITER ';', HEADER false`) and then
+        `, PARTITION_BY (a, b)` when the write is partitioned, before the
+        closing parenthesis. Reads back as
         the COPY that would have produced it, which is what a reader needs
         when a refusal names a destination."""
         var s = (
@@ -212,6 +242,9 @@ struct WriteTarget(Copyable, Movable, Deinitable):
             + String(write_codec_name(self.codec))
             + String("'")
         )
+        var options = self.csv.options()
+        if options.byte_length() > 0:
+            s += ", " + options
         if len(self.partition_by) > 0:
             s += ", PARTITION_BY ("
             for i in range(len(self.partition_by)):
