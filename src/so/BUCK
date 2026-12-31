@@ -2,6 +2,7 @@ load("@komira//tools/build/mojo:abi_golden.bzl", "komira_abi_golden")
 load("@komira//tools/build/mojo:c_abi_check.bzl", "komira_c_abi_check")
 load("@komira//tools/build/mojo:cxx.bzl", "staged_files")
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library", "mojo_shared_lib")
+load("@komira//tools/build/mojo:threads_probe.bzl", "mojo_compile_threads_probe")
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
 load("@komira//tools/build/platforms:isa_variants.bzl", "floor_variant", "variant_label_name")
 load("@komira//tools/build/platforms:table.bzl", "row")
@@ -503,6 +504,29 @@ mojo_shared_lib(
     )
     for v in row("linux-x86_64")["isa_variants"]
 ]
+
+# libkomira's object compiled on every thread (`mojo_compile_threads_probe`,
+# tools/build/mojo/threads_probe.bzl): the fault ABI_LIB_COMPILE_THREADS
+# (tools/build/mojo/compile.bzl) works around. Built on every thread, Mojo
+# 1.3.0 keeps the call from `lowering::cut_walk::cut_plan` to `_walk` and
+# drops the definitions of `_walk`, `_walk_node`, `_walk_range` and
+# `_resolve` (their mutually recursive group), so this is green while the
+# object references them and defines none. It goes red, saying what to
+# change, when a Mojo release defines all four: then the count
+# goes to 0 and `expect` to "defined", and the RTLD_NOW gates of :libkomira
+# hold the new value.
+mojo_compile_threads_probe(
+    name = "libkomira_compile_threads_probe",
+    srcs = _LIBKOMIRA["srcs"],
+    deps = _LIBKOMIRA["deps"],
+    expect = "dropped",
+    functions = [
+        "lowering::cut_walk::_resolve",
+        "lowering::cut_walk::_walk",
+        "lowering::cut_walk::_walk_node",
+        "lowering::cut_walk::_walk_range",
+    ],
+)
 
 # The Parquet file the C-ABI gates and the Node and Python bindings' tests read.
 export_file(
