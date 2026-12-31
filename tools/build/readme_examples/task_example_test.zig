@@ -360,3 +360,38 @@ test "finish writes the pass marker on a pass, and prints the detail and the lin
     try t.expectEqual(@as(u8, 2), unwritable.code);
     try t.expectEqualStrings("readme-examples: cannot write no/such/dir/d.pass: FileNotFound\n", unwritable.stdout);
 }
+
+test "after a compile that succeeds, a gate that exits 0 and writes no stdout file is refused by name, exit 2, with no pass marker" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = try Scratch.init(a, "gate_stdout");
+    defer tmp.done();
+    try tmp.dir.makePath("tree/1-a");
+    try tmp.dir.writeFile(.{ .sub_path = "tree/1-a/example.mojo", .data = "def main():\n    print(1)\n" });
+    try tmp.dir.writeFile(.{ .sub_path = "tree/1-a/expected_output.txt", .data = "1\n" });
+    // `true` (the busybox applet on the test's PATH) is a compiler that
+    // succeeds and a gate that exits 0 without running anything.
+    try tmp.dir.writeFile(.{ .sub_path = "compile.cmd", .data = "true\n--\nbuild\n" });
+    try tmp.dir.writeFile(.{ .sub_path = "ok.cmd", .data = "true\n" });
+    try tmp.dir.writeFile(.{ .sub_path = "fail.cmd", .data = "false\n" });
+
+    const silent = cli.run(a, tmp.dir, &.{ "tool", "run-task-example", "--tree", "tree", "--display", "src/d", "--task", "1-a", "--compile", "compile.cmd", "--run", "ok.cmd", "--work", "w1", "--out", "w1.pass" });
+    try t.expectEqual(@as(u8, 2), silent.code);
+    try t.expectEqualStrings("readme-examples: the gate exited 0 and wrote no w1/stdout.txt\n", silent.stdout);
+    try t.expectError(error.FileNotFound, tmp.dir.access("w1.pass", .{}));
+
+    // A gate that fails before the program runs writes no stdout file
+    // either: its exit status is the verdict, not the missing file.
+    const failed = cli.run(a, tmp.dir, &.{ "tool", "run-task-example", "--tree", "tree", "--display", "src/d", "--task", "1-a", "--compile", "compile.cmd", "--run", "fail.cmd", "--work", "w2", "--out", "w2.pass", "--expect-failure", "src/d/1-a/example.mojo: exited 1" });
+    try t.expectEqualStrings("", failed.stdout);
+    try t.expectEqual(@as(u8, 0), failed.code);
+    try t.expectEqualStrings("PASS (failed as expected: src/d/1-a/example.mojo: exited 1)\n", try tmp.dir.readFileAlloc(a, "w2.pass", 1 << 10));
+
+    // A stdout path it cannot read as a file is refused, naming it.
+    try tmp.dir.makePath("w3/stdout.txt");
+    const unreadable = cli.run(a, tmp.dir, &.{ "tool", "run-task-example", "--tree", "tree", "--display", "src/d", "--task", "1-a", "--compile", "compile.cmd", "--run", "ok.cmd", "--work", "w3", "--out", "w3.pass" });
+    try t.expectEqual(@as(u8, 2), unreadable.code);
+    try t.expectEqualStrings("readme-examples: cannot read w3/stdout.txt: IsDir\n", unreadable.stdout);
+    try t.expectError(error.FileNotFound, tmp.dir.access("w3.pass", .{}));
+}
