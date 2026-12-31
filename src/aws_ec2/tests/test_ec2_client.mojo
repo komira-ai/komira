@@ -35,6 +35,9 @@
 # - PurchaseCapacityBlock, which has no idempotency token: the request
 #   carries no ClientToken, the reservation is read from the answer, and a
 #   refusal (400 InsufficientInstanceCapacity) is raised under its code.
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_ec2.aws_ec2 import (
     EC2DescribeCapacityBlockOfferingsRequest,
     EC2DescribeCapacityReservationsRequest,
@@ -73,6 +76,9 @@ from http_core.transport.io_stream import Connector
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from retry import ManualClock, NoBudget, RecordingSleeper, RetryLoop, SplitMix64Rng
 from std.testing import assert_equal, assert_false, assert_raises, assert_true
+
+
+comptime _Rt = BlockingRuntime[NoopSink]
 
 
 def _bytes(s: String) -> List[UInt8]:
@@ -146,7 +152,8 @@ def _client[C: Connector](
 
 def test_describe_instances() raises:
     var client = _client(_mk_found)
-    var out = client.describe_instances(EC2DescribeInstancesRequest())
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    var out = client.describe_instances[_Rt](EC2DescribeInstancesRequest(), rt.reactor())
     var reservations = out.reservations.value().copy()
     assert_equal(len(reservations), 1)
     var instances = reservations[0].instances.value().copy()
@@ -156,6 +163,7 @@ def test_describe_instances() raises:
 
 def test_a_missing_instance_is_raised_under_its_code() raises:
     var client = _client(_mk_missing)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var ids: List[String] = ["i-0fedcba9876543210"]
     with assert_raises(
         contains=(
@@ -163,7 +171,7 @@ def test_a_missing_instance_is_raised_under_its_code() raises:
             " The instance ID 'i-0fedcba9876543210' does not exist"
         )
     ):
-        _ = client.terminate_instances(EC2TerminateInstancesRequest(ids^))
+        _ = client.terminate_instances[_Rt](EC2TerminateInstancesRequest(ids^), rt.reactor())
 
 
 def _mk_echo() raises -> AwsEchoConnector:
@@ -172,9 +180,10 @@ def _mk_echo() raises -> AwsEchoConnector:
 
 def test_describe_vpcs_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var wire = String("")
     try:
-        _ = client.describe_vpcs(EC2DescribeVpcsRequest())
+        _ = client.describe_vpcs[_Rt](EC2DescribeVpcsRequest(), rt.reactor())
     except e:
         var text = String(e)
         var marker = String("DescribeVpcs failed: HTTP 400 ") + AWS_ECHO_CODE + " "
@@ -262,13 +271,14 @@ def _launch(
     mut client: EC2Client[ScriptedConnector, StaticCredsSource],
     input: EC2RunInstancesRequest,
     mut transport: Script,
+    mut reactor: Reactor[NoopSink],
 ) raises:
     """One RunInstances call over `transport`, which must end in a launch."""
     # 2026-10-01T00:00:00Z.
     var clock = FixedClock(1790812800)
     var retry = _loop()
     var budget = NoBudget()
-    var res = client.run_instances_with(input, transport, clock, retry, budget)
+    var res = client.run_instances_with[_Rt](input, transport, clock, retry, budget, reactor)
     assert_equal(res.status, 200)
     var out = parse_run_instances_response(res^.into_response())
     assert_equal(out.reservation_id.value(), "r-0a1b2c3d4e5f60718")
@@ -290,13 +300,14 @@ def _is_uuid4(t: String) -> Bool:
 
 def test_an_unset_client_token_is_filled_once_per_call() raises:
     var client = _client(_mk_found)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var transport = Script()
     transport.answer(503, String(_UNAVAILABLE))
     transport.answer(200, String(_LAUNCHED))
     transport.answer(200, String(_LAUNCHED))
     var input = EC2RunInstancesRequest(Int32(1), Int32(1))
     input.set_image_id(String("ami-0abcdef1234567890"))
-    _launch(client, input, transport)
+    _launch(client, input, transport, rt.reactor())
     assert_equal(len(transport.sent), 2)
     var token = transport.form_value(0, String("ClientToken"))
     assert_true(_is_uuid4(token), token)
@@ -305,7 +316,7 @@ def test_an_unset_client_token_is_filled_once_per_call() raises:
     assert_equal(transport.sent[1].body_text(), transport.sent[0].body_text())
     # The caller's input is not changed, and a second call is a new launch.
     assert_false(Bool(input.client_token))
-    _launch(client, input, transport)
+    _launch(client, input, transport, rt.reactor())
     assert_equal(len(transport.sent), 3)
     var second = transport.form_value(2, String("ClientToken"))
     assert_true(_is_uuid4(second), second)
@@ -314,12 +325,13 @@ def test_an_unset_client_token_is_filled_once_per_call() raises:
 
 def test_a_client_token_the_caller_sets_is_sent_as_given() raises:
     var client = _client(_mk_found)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var transport = Script()
     transport.answer(503, String(_UNAVAILABLE))
     transport.answer(200, String(_LAUNCHED))
     var input = EC2RunInstancesRequest(Int32(1), Int32(1))
     input.set_client_token(String("launch-0001"))
-    _launch(client, input, transport)
+    _launch(client, input, transport, rt.reactor())
     assert_equal(len(transport.sent), 2)
     assert_equal(transport.form_value(0, String("ClientToken")), "launch-0001")
     assert_equal(transport.form_value(1, String("ClientToken")), "launch-0001")
@@ -327,6 +339,7 @@ def test_a_client_token_the_caller_sets_is_sent_as_given() raises:
 
 def test_a_throttled_call_is_resent_after_a_backoff() raises:
     var client = _client(_mk_found)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var transport = Script()
     transport.answer(503, String(_THROTTLED))
     transport.answer(200, String(_FOUND))
@@ -334,8 +347,9 @@ def test_a_throttled_call_is_resent_after_a_backoff() raises:
     var clock = FixedClock(1790812800)
     var retry = _loop()
     var budget = NoBudget()
-    var res = client.describe_instances_with(
-        EC2DescribeInstancesRequest(), transport, clock, retry, budget
+    var res = client.describe_instances_with[_Rt](
+        EC2DescribeInstancesRequest(), transport, clock, retry, budget,
+        rt.reactor(),
     )
     assert_equal(res.status, 200)
     _ = parse_describe_instances_response(res^.into_response())
@@ -402,6 +416,7 @@ def _check_walk(
 
 def test_describe_instance_types_reads_every_page() raises:
     var client = _client(_mk_found)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var want: List[String] = ["m5.large", "m5.xlarge", "c6i.large", "c6i.xlarge", "r6i.large", "r6i.xlarge"]
     var transport = _three_pages(String("DescribeInstanceTypes"), String("instanceTypeSet"), String("instanceType"), want)
     # 2026-10-01T00:00:00Z.
@@ -412,7 +427,7 @@ def test_describe_instance_types_reads_every_page() raises:
     input.set_max_results(Int32(5))
     var seen = List[String]()
     while True:
-        var res = client.describe_instance_types_with(input, transport, clock, retry, budget)
+        var res = client.describe_instance_types_with[_Rt](input, transport, clock, retry, budget, rt.reactor())
         assert_equal(res.status, 200)
         var out = parse_describe_instance_types_response(res^.into_response())
         var rows = out.instance_types.value().copy()
@@ -426,6 +441,7 @@ def test_describe_instance_types_reads_every_page() raises:
 
 def test_describe_instance_type_offerings_reads_every_page() raises:
     var client = _client(_mk_found)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var want: List[String] = ["us-east-1a", "us-east-1b", "us-east-1c", "us-east-1d", "us-east-1e", "us-east-1f"]
     var transport = _three_pages(
         String("DescribeInstanceTypeOfferings"), String("instanceTypeOfferingSet"), String("location"), want
@@ -438,7 +454,7 @@ def test_describe_instance_type_offerings_reads_every_page() raises:
     input.set_max_results(Int32(5))
     var seen = List[String]()
     while True:
-        var res = client.describe_instance_type_offerings_with(input, transport, clock, retry, budget)
+        var res = client.describe_instance_type_offerings_with[_Rt](input, transport, clock, retry, budget, rt.reactor())
         assert_equal(res.status, 200)
         var out = parse_describe_instance_type_offerings_response(res^.into_response())
         var rows = out.instance_type_offerings.value().copy()
@@ -452,6 +468,7 @@ def test_describe_instance_type_offerings_reads_every_page() raises:
 
 def test_describe_spot_price_history_reads_every_page() raises:
     var client = _client(_mk_found)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var want: List[String] = ["0.0310", "0.0320", "0.0330", "0.0340", "0.0350", "0.0360"]
     var transport = _three_pages(String("DescribeSpotPriceHistory"), String("spotPriceHistorySet"), String("spotPrice"), want)
     # 2026-10-01T00:00:00Z.
@@ -462,7 +479,7 @@ def test_describe_spot_price_history_reads_every_page() raises:
     input.set_max_results(Int32(5))
     var seen = List[String]()
     while True:
-        var res = client.describe_spot_price_history_with(input, transport, clock, retry, budget)
+        var res = client.describe_spot_price_history_with[_Rt](input, transport, clock, retry, budget, rt.reactor())
         assert_equal(res.status, 200)
         var out = parse_describe_spot_price_history_response(res^.into_response())
         var rows = out.spot_price_history.value().copy()
@@ -476,6 +493,7 @@ def test_describe_spot_price_history_reads_every_page() raises:
 
 def test_describe_capacity_block_offerings_reads_every_page() raises:
     var client = _client(_mk_found)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var want: List[String] = [
         "cbr-0123456789abcdef0",
         "cbr-0123456789abcdef1",
@@ -498,7 +516,7 @@ def test_describe_capacity_block_offerings_reads_every_page() raises:
     input.set_max_results(Int32(5))
     var seen = List[String]()
     while True:
-        var res = client.describe_capacity_block_offerings_with(input, transport, clock, retry, budget)
+        var res = client.describe_capacity_block_offerings_with[_Rt](input, transport, clock, retry, budget, rt.reactor())
         assert_equal(res.status, 200)
         var out = parse_describe_capacity_block_offerings_response(res^.into_response())
         var rows = out.capacity_block_offerings.value().copy()
@@ -515,6 +533,7 @@ def test_describe_capacity_block_offerings_reads_every_page() raises:
 
 def test_describe_capacity_reservations_reads_every_page() raises:
     var client = _client(_mk_found)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var want: List[String] = [
         "cr-0123456789abcdef0",
         "cr-0123456789abcdef1",
@@ -534,7 +553,7 @@ def test_describe_capacity_reservations_reads_every_page() raises:
     input.set_max_results(Int32(5))
     var seen = List[String]()
     while True:
-        var res = client.describe_capacity_reservations_with(input, transport, clock, retry, budget)
+        var res = client.describe_capacity_reservations_with[_Rt](input, transport, clock, retry, budget, rt.reactor())
         assert_equal(res.status, 200)
         var out = parse_describe_capacity_reservations_response(res^.into_response())
         var rows = out.capacity_reservations.value().copy()
@@ -548,6 +567,7 @@ def test_describe_capacity_reservations_reads_every_page() raises:
 
 def test_an_empty_page_without_a_token_ends_the_walk() raises:
     var client = _client(_mk_found)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var transport = Script()
     transport.answer(200, _page(String("DescribeInstanceTypes"), String("instanceTypeSet"), List[String](), String("")))
     # 2026-10-01T00:00:00Z.
@@ -559,7 +579,7 @@ def test_an_empty_page_without_a_token_ends_the_walk() raises:
     var rows = 0
     var pages = 0
     while True:
-        var res = client.describe_instance_types_with(input, transport, clock, retry, budget)
+        var res = client.describe_instance_types_with[_Rt](input, transport, clock, retry, budget, rt.reactor())
         assert_equal(res.status, 200)
         var out = parse_describe_instance_types_response(res^.into_response())
         pages += 1
@@ -575,6 +595,7 @@ def test_an_empty_page_without_a_token_ends_the_walk() raises:
 
 def test_an_empty_capacity_reservation_page_ends_the_walk() raises:
     var client = _client(_mk_found)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var transport = Script()
     transport.answer(
         200, _page(String("DescribeCapacityReservations"), String("capacityReservationSet"), List[String](), String(""))
@@ -583,8 +604,9 @@ def test_an_empty_capacity_reservation_page_ends_the_walk() raises:
     var clock = FixedClock(1790812800)
     var retry = _loop()
     var budget = NoBudget()
-    var res = client.describe_capacity_reservations_with(
-        EC2DescribeCapacityReservationsRequest(), transport, clock, retry, budget
+    var res = client.describe_capacity_reservations_with[_Rt](
+        EC2DescribeCapacityReservationsRequest(), transport, clock, retry, budget,
+        rt.reactor(),
     )
     assert_equal(res.status, 200)
     var out = parse_describe_capacity_reservations_response(res^.into_response())
@@ -595,6 +617,7 @@ def test_an_empty_capacity_reservation_page_ends_the_walk() raises:
 
 def test_a_throttled_page_is_resent_and_the_walk_reads_every_page() raises:
     var client = _client(_mk_found)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var want: List[String] = ["0.0310", "0.0320", "0.0330", "0.0340", "0.0350", "0.0360"]
     var pages = _three_pages(String("DescribeSpotPriceHistory"), String("spotPriceHistorySet"), String("spotPrice"), want)
     # The second page is answered with the throttle first.
@@ -611,7 +634,7 @@ def test_a_throttled_page_is_resent_and_the_walk_reads_every_page() raises:
     input.set_max_results(Int32(5))
     var seen = List[String]()
     while True:
-        var res = client.describe_spot_price_history_with(input, transport, clock, retry, budget)
+        var res = client.describe_spot_price_history_with[_Rt](input, transport, clock, retry, budget, rt.reactor())
         assert_equal(res.status, 200)
         var out = parse_describe_spot_price_history_response(res^.into_response())
         var rows = out.spot_price_history.value().copy()
@@ -646,6 +669,7 @@ comptime _PURCHASED = (
 
 def test_a_capacity_block_purchase_returns_the_reservation() raises:
     var client = _client(_mk_found)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var transport = Script()
     transport.answer(200, String(_PURCHASED))
     # 2026-10-01T00:00:00Z.
@@ -653,7 +677,7 @@ def test_a_capacity_block_purchase_returns_the_reservation() raises:
     var retry = _loop()
     var budget = NoBudget()
     var input = EC2PurchaseCapacityBlockRequest(String("cbr-0123456789abcdef0"), String("Windows"))
-    var res = client.purchase_capacity_block_with(input, transport, clock, retry, budget)
+    var res = client.purchase_capacity_block_with[_Rt](input, transport, clock, retry, budget, rt.reactor())
     assert_equal(res.status, 200)
     var out = parse_purchase_capacity_block_response(res^.into_response())
     var reservation = out.capacity_reservation.value().copy()
@@ -684,14 +708,16 @@ def _mk_no_capacity() raises -> ScriptedConnector:
 
 def test_a_refused_capacity_block_purchase_is_raised_under_its_code() raises:
     var client = _client(_mk_no_capacity)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(
         contains=(
             "EC2.PurchaseCapacityBlock failed: HTTP 400 InsufficientInstanceCapacity"
             " There is no capacity for the offering."
         )
     ):
-        _ = client.purchase_capacity_block(
-            EC2PurchaseCapacityBlockRequest(String("cbr-0123456789abcdef0"), String("Windows"))
+        _ = client.purchase_capacity_block[_Rt](
+            EC2PurchaseCapacityBlockRequest(String("cbr-0123456789abcdef0"), String("Windows")),
+            rt.reactor(),
         )
 
 

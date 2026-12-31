@@ -13,7 +13,8 @@ load("@komira//tools/build/cloud:aws.bzl", "mojo_aws_client")
 # published endpoint ruleset and partition table, embedded in the module,
 # and `Route53Client`, which resolves each call's endpoint and sends
 # through aws_core's send_sigv4_signed_request (signing name
-# `route53`) over the http_core Connector it is given, retried as
+# `route53`) over the http_core Connector it is given, on the runtime
+# and reactor its caller passes to each call, retried as
 # botocore's standard mode retries (PriorRequestNotComplete, Route 53's
 # answer while an earlier change to a zone is being applied, is a throttle).
 #
@@ -90,6 +91,8 @@ mojo_aws_client(
     ],
     visibility = ["PUBLIC"],
     deps = [
+        # The client's sends and operations take the caller's runtime and reactor.
+        "//src/async_rt:async_rt",
         "//src/aws_core:aws_core",
         "//src/http_client:http_client",
         "//src/http_core:http_core",

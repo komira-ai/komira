@@ -19,8 +19,12 @@
 # resent while an unconditional one is, If-None-Match with an ETag refused);
 # and a 503 SlowDown retried. Retries wait 1 ms (the config's
 # policy), so no row waits long.
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_false, assert_raises, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, FixedClock, StaticCredsSource
 from http_client.client import HttpClientConfig
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
@@ -36,7 +40,16 @@ from retry import Backoff, Jitter, RetryPolicy
 
 # S3's XML namespace: a fixed protocol constant, named in every S3 response.
 comptime _NS = 'xmlns="http://s3.amazonaws.com/doc/2006-03-01/"'
-comptime _Store = S3Store[ScriptedConnector, StaticCredsSource, FixedClock]
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+
+
+comptime _Store = S3Store[_RT, ScriptedConnector, StaticCredsSource, FixedClock]
 
 
 def _bytes(s: String) -> List[UInt8]:
@@ -93,6 +106,7 @@ def _store(
     return _Store(
         config^,
         mk,
+        _reactor,
         HttpClientConfig.defaults(),
         StaticCredsSource(
             AwsCredential(

@@ -3,7 +3,7 @@
 # generated S3 client
 # =============================================================================
 #
-# `S3Store[C, T, K]` is the bucket-agnostic object layer: HEAD, GET (whole,
+# `S3Store[RT, C, T, K]` is the bucket-agnostic object layer: HEAD, GET (whole,
 # ranged, suffix), ListObjectsV2 (one page, or every page), DELETE, the
 # conditional PUT, the multipart upload, and a coalesced range fetch. Every
 # request is built by the generated aws_s3 client's request builder, sent
@@ -26,13 +26,24 @@
 # credential, as before. A directory bucket lists keys in no particular
 # order (`list`).
 #
-# The parameters: `C` the http_core connector (TCP, TLS, a scripted one in tests; with
+# The parameters: `RT` the caller's runtime (async_rt's `Runtime`), `C` the http_core connector (TCP, TLS, a scripted one in tests; with
 # `S3Config.ca_file`, TLS trusting it over `C`, trust.mojo), `T` the credential source (aws_core's
 # `AwsCredsSource`: a static one, the default chain, or the shared refreshing chain a cloned
 # client needs, `SharedCredsSource`), `K` the signing clock (`AwsClock`: the system clock, a
 # fixed one in tests). A store holds ONE transport over one connector, so its requests share a
 # kept-alive connection, and it is not shared between threads: a second thread takes its own
 # store (S3ConditionalStore.clone).
+#
+# THE RUNTIME. A store builds no runtime and picks none
+# (docs/design/work_stealing_runtime.md, "A library never picks or starts a
+# runtime"): it takes its caller's runtime type `RT` and a factory of that
+# runtime's reactors (`mk_reactor`, a thin function like `mk_connector`),
+# calls it once as it is built, and sends every request, and refreshes its
+# credential, on that reactor (aws_core's forms that take one). A store
+# built by a task of a runtime reads from that task without
+# `NestedRuntimeError`; a synchronous program passes a factory of the
+# reactors of the runtime it built. Each store holds a reactor of its own,
+# as it holds a connector of its own.
 #
 # Each request runs aws_core's retry loop under `S3Config.retry`,
 # paying for each retry from the store's own `AwsRetryQuota` (botocore's
@@ -51,8 +62,8 @@
 # first answer gave, so an object overwritten between two requests is
 # answered 412 and raises PRECONDITION instead of mixing two versions.
 #
-# THE SENDS BLOCK THEIR THREAD. aws_core's send runs the HTTP client
-# on a blocking runtime. So `get_ranges_into` issues its coalesced requests
+# THE SENDS BLOCK THEIR THREAD. aws_core's send drives the store's reactor
+# until the answer arrives. So `get_ranges_into` issues its coalesced requests
 # one after another over the store's one connection. Concurrency is one
 # store per thread: `plan_range_fetch` plans a fetch and `fetch_span_into`
 # sends one of its requests, which S3Fs runs on stores of its own, up to its
@@ -63,6 +74,8 @@
 
 from std.memory import ArcPointer
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from aws_core import (
     AwsClock,
     AwsConnectorTransport,
@@ -77,7 +90,6 @@ from aws_core import (
     ResolvedEndpoint,
     aws_is_error_status,
     aws_signing_target,
-    aws_xml_body_is_error,
     aws_xml_error_info,
     send_sigv4_signed_request_with,
 )
@@ -127,7 +139,7 @@ from aws_s3.aws_s3 import (
 from byte_buffer.byte_view import ByteView
 from http_client.client import HttpClientConfig
 from http_core.transport.io_stream import Connector
-from objectstore.coalesce import CoalescePlan, CoalescedRange, plan_coalesce
+from objectstore.coalesce import CoalescedRange, plan_coalesce
 from objectstore.user_metadata import ContentType, UserMetadata
 from objectstore.types import (
     CoalescePolicy,
@@ -159,87 +171,28 @@ from .s3express import (
     s3express_session_from_xml,
 )
 from .trust import _S3Dial
+from .store_types import (
+    S3ListPage,
+    S3RangePlan,
+    S3RangeRead,
+    S3SuffixRead,
+    S3UploadedPart,
+    S3_MAX_PART_NUMBER,
+    _failed,
+    _unix_ms,
+)
 from .url_decode import s3_url_decode
 
 
-comptime S3_MAX_PART_NUMBER = 10000
-"""S3's highest multipart part number; part numbers start at 1."""
-
-
-@fieldwise_init
-struct S3UploadedPart(Copyable, Movable, Deinitable):
-    """One uploaded part of a multipart upload: its number and the ETag
-    UploadPart answered."""
-
-    var part_number: Int
-    var etag: String
-
-
-@fieldwise_init
-struct S3ListPage(Movable, Deinitable):
-    """One ListObjectsV2 page, keys decoded: its objects, its common
-    prefixes, and the token of the next page ("" on the last)."""
-
-    var objects: List[ObjectMeta]
-    var common_prefixes: List[String]
-    var truncated: Bool
-    var next_token: String
-
-
-@fieldwise_init
-struct S3RangeRead(Movable, Deinitable):
-    """The bytes of one ranged GetObject and the ETag it answered with ("" when
-    the answer carried none)."""
-
-    var bytes: List[UInt8]
-    var etag: String
-
-
-@fieldwise_init
-struct S3RangePlan(Movable, Deinitable):
-    """The coalesced requests of one range fetch and the ETag a HEAD answered
-    while planning it ("" when no HEAD was sent)."""
-
-    var plan: CoalescePlan
-    var etag: String
-
-
-@fieldwise_init
-struct S3SuffixRead(Movable, Deinitable):
-    """The last bytes of an object, where they start, its size, and the ETag
-    the answer carried ("" when it had none)."""
-
-    var bytes: List[UInt8]
-    var offset: Int64
-    var total: Int64
-    var etag: String
-
-    def into_bytes(deinit self) -> List[UInt8]:
-        """The bytes, moved out (a footer window is not copied again)."""
-        return self.bytes^
-
-
-def _unix_ms(seconds: Optional[Float64]) -> Int64:
-    if not seconds:
-        return Int64(-1)
-    return Int64(seconds.value() * 1000.0)
-
-
-def _failed(res: HttpResult) -> Bool:
-    """A failed answer: an error status, or (for every operation but
-    GetObject, whose body is the object) S3's 200 whose body is an <Error>,
-    which the generated send has already retried as the 500 it is."""
-    return aws_is_error_status(res.status) or aws_xml_body_is_error(res.to_response())
-
-
-struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitable](
-    Movable, S3ExpressSessionMaker
-):
+struct S3Store[
+    RT: Runtime, C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitable
+](Movable, S3ExpressSessionMaker):
     """The object verbs over the generated S3 client (module header).
 
-        var store = S3Store[KernelTcpConnector, ProcessCredsSource, SystemAwsClock](
+        var store = S3Store[MyRuntime, KernelTcpConnector, ProcessCredsSource, SystemAwsClock](
             S3Config.custom_endpoint("us-east-1", "http://127.0.0.1:9000"),
-            mk_connector, HttpClientConfig.defaults(), creds^, SystemAwsClock(),
+            mk_connector, mk_reactor, HttpClientConfig.defaults(), creds^,
+            SystemAwsClock(),
         )
         var meta = store.conditional_put(
             "lake", "manifest.json", bytes, WritePrecondition.if_none_match_star()
@@ -253,6 +206,9 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
     var _endpoint_config: S3EndpointConfig
     var _transport: AwsConnectorTransport[_S3Dial[Self.C]]
     var _clock: Self.K
+    # The reactor of the caller's runtime every request of this store, and
+    # every refresh of its credential, is sent on (module header).
+    var _reactor: Reactor[Self.RT.Sink]
     # The retry quota every request of this store spends from.
     var _retry_quota: AwsRetryQuota
     # The S3 Express sessions of directory buckets, shared with the stores
@@ -263,6 +219,7 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
         out self,
         var config: S3Config,
         mk_connector: def () raises thin -> Self.C,
+        mk_reactor: def () raises thin -> Reactor[Self.RT.Sink],
         http_config: HttpClientConfig,
         var creds: Self.T,
         var clock: Self.K,
@@ -270,12 +227,15 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
     ) raises:
         """A store over a connector `mk_connector` makes now, through an
         HTTP client built from `http_config` (the caller's; it has no
-        default). S3's endpoint ruleset is loaded once, here. `sessions`
+        default), sending on a reactor of the caller's runtime `RT` that
+        `mk_reactor` makes now; its error is raised as it is. S3's endpoint
+        ruleset is loaded once, here. `sessions`
         holds the S3 Express sessions of directory buckets: a copy of the
         handle another store holds shares that store's sessions."""
         self._transport = AwsConnectorTransport[_S3Dial[Self.C]](
             http_config, _S3Dial[Self.C](config, mk_connector())
         )
+        self._reactor = mk_reactor()
         self._creds = creds^
         self._rules = aws_s3_endpoint_rules()
         self._endpoint_config = config.endpoint_config()
@@ -319,7 +279,7 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
             String(S3_SERVICE),
             allow_s3express_session=True,
         )
-        var account = s3_credentials(self._creds, bucket)
+        var account = s3_credentials[Self.RT](self._creds, self._reactor, bucket)
         if not target.s3express_session:
             return self._send_signed(bucket, req, target, account, False, s3_200_error)
         var session = self._s3express_session(bucket, account)
@@ -348,7 +308,7 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
         var loop = system_retry_loop(self._config.retry.copy())
         self._transport.begin_request()
         try:
-            return send_sigv4_signed_request_with(
+            return send_sigv4_signed_request_with[Self.RT](
                 self._transport,
                 self._clock,
                 loop,
@@ -362,6 +322,7 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
                 content_type^,
                 req.body.copy(),
                 extra^,
+                self._reactor,
                 s3_200_error=s3_200_error,
                 s3express_session=s3express_session,
             )
@@ -378,7 +339,7 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
         var target = aws_signing_target(
             resolved, self._config.region, String(S3_SERVICE), allow_s3express_session=True
         )
-        var cred = s3_credentials(self._creds, bucket)
+        var cred = s3_credentials[Self.RT](self._creds, self._reactor, bucket)
         if target.s3express_session:
             cred = self._s3express_session(bucket, cred)
         return (target^, cred^)

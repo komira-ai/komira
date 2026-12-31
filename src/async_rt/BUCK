@@ -179,6 +179,7 @@ mojo_library(
         "tests/test_task_scope_smoke.mojo",
         "tests/test_task_state.mojo",
         "tests/test_tcp_connect_dial_deadline.mojo",
+        "tests/test_tcp_sockets_close_on_exec.mojo",
         "tests/test_tcp_stream_long_lived.mojo",
         "tests/test_tcp_stream_smoke.mojo",
         "tests/test_tcp_stream_v6.mojo",

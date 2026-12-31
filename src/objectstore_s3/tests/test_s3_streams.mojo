@@ -10,8 +10,12 @@
 # (`record_writes`, read back as `~fake/writes` through `get_stream`).
 
 from std.builtin.swap import swap
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, FixedClock, StaticCredsSource
 from http_client.client import HttpClientConfig
 from komira_test_fake_s3 import FakeS3Connector
@@ -41,9 +45,18 @@ from retry import Backoff, Jitter, RetryPolicy
 comptime _T0 = 1790000000
 comptime _MIB = 1024 * 1024
 comptime _PART = 5 * _MIB
-comptime _Cond = S3ConditionalStore[FakeS3Connector, StaticCredsSource, FixedClock]
-comptime _Store = S3Store[FakeS3Connector, StaticCredsSource, FixedClock]
-comptime _Streams = S3Streams[FakeS3Connector, FixedClock]
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+
+
+comptime _Cond = S3ConditionalStore[_RT, FakeS3Connector, StaticCredsSource, FixedClock]
+comptime _Store = S3Store[_RT, FakeS3Connector, StaticCredsSource, FixedClock]
+comptime _Streams = S3Streams[_RT, FakeS3Connector, FixedClock]
 
 
 def _retry() raises -> RetryPolicy:
@@ -87,7 +100,7 @@ def _mk_plain() raises -> FakeS3Connector:
 
 
 def _store(bucket: String, mk: def () raises thin -> FakeS3Connector) raises -> _Cond:
-    return _Cond.built(bucket, _config(), mk, HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
+    return _Cond.built(bucket, _config(), mk, _reactor, HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
 
 
 def _pattern(n: Int, seed: Int) -> List[UInt8]:
@@ -196,10 +209,12 @@ def _same(got: List[UInt8], want: List[UInt8]) -> Bool:
 
 
 def test_a_get_larger_than_the_window_passes_through_its_pieces() raises:
-    var store = _Store(_config(), _mk_shared, HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
+    var store = _Store(_config(), _mk_shared, _reactor, HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
     var data = _pattern(3 * _MIB + 4321, 1)
     var put = store.conditional_put("window", "big", data, WritePrecondition.none())
-    var streams = _Streams(_config(), HttpClientConfig.defaults(), FakeS3Connector.shared(), FixedClock(_T0))
+    var streams = _Streams(
+        _config(), HttpClientConfig.defaults(), FakeS3Connector.shared(), _reactor(), FixedClock(_T0)
+    )
     var sink = _Sink()
     var meta = streams.get(store, "window", "big", None, 65536, sink)
     assert_true(_same(sink.bytes, data), "the body came through changed")
@@ -214,8 +229,10 @@ def test_a_get_larger_than_the_window_passes_through_its_pieces() raises:
 
 
 def test_a_put_larger_than_the_pieces_holds_at_most_n_pieces() raises:
-    var store = _Store(_config(), _mk_shared, HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
-    var streams = _Streams(_config(), HttpClientConfig.defaults(), FakeS3Connector.shared(), FixedClock(_T0))
+    var store = _Store(_config(), _mk_shared, _reactor, HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
+    var streams = _Streams(
+        _config(), HttpClientConfig.defaults(), FakeS3Connector.shared(), _reactor(), FixedClock(_T0)
+    )
     var data = _pattern(2 * _PART + 777, 2)
     var body = _Source(data.copy()).watched(FakeS3Connector.shared())
     var meta = streams.put(store, "parts", "big", WritePrecondition.none(), 65536, body)
@@ -233,10 +250,12 @@ def test_a_put_larger_than_the_pieces_holds_at_most_n_pieces() raises:
 
 
 def test_a_sink_error_is_raised_unchanged_and_its_piece_given_back() raises:
-    var store = _Store(_config(), _mk_shared, HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
+    var store = _Store(_config(), _mk_shared, _reactor, HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
     var data = _pattern(2 * _MIB + 10, 3)
     _ = store.conditional_put("sink", "obj", data, WritePrecondition.none())
-    var streams = _Streams(_config(), HttpClientConfig.defaults(), FakeS3Connector.shared(), FixedClock(_T0))
+    var streams = _Streams(
+        _config(), HttpClientConfig.defaults(), FakeS3Connector.shared(), _reactor(), FixedClock(_T0)
+    )
     var refusing = _Sink(fail_at=20)
     try:
         _ = streams.get(store, "sink", "obj", None, 65536, refusing)
@@ -401,7 +420,13 @@ def test_a_precondition_s3_cannot_take_is_refused_before_sending() raises:
     except e:
         assert_equal(String(e), "StoreError[MALFORMED] PutObject s3://lake/k: If-None-Match with an empty ETag")
     var aws = _Cond(
-        "lake", S3Config.aws("us-east-1"), _mk_recording, HttpClientConfig.defaults(), _creds(), FixedClock(_T0)
+        "lake",
+        S3Config.aws("us-east-1"),
+        _mk_recording,
+        _reactor,
+        HttpClientConfig.defaults(),
+        _creds(),
+        FixedClock(_T0),
     )
     try:
         _ = aws.put_stream(Path.parse("k"), WritePrecondition.if_none_match('"e1"'), 8, body)

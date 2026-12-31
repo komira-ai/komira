@@ -13,7 +13,8 @@ load("@komira//tools/build/cloud:aws.bzl", "mojo_aws_client")
 # published endpoint ruleset and partition table, embedded in the module,
 # and `SecretsManagerClient`, which resolves each call's
 # endpoint and sends through aws_core's send_sigv4_signed_request
-# (signing name `secretsmanager`) over the http_core Connector it is
+# (signing name `secretsmanager`) on the runtime and reactor the caller
+# passes to each operation, over the http_core Connector it is
 # given, retrying as botocore's standard mode does (aws_core's
 # aws_retry.mojo). The client's errors carry the HTTP status, the error
 # code and the service's message, never the response body.
@@ -90,6 +91,8 @@ mojo_aws_client(
     ],
     visibility = ["PUBLIC"],
     deps = [
+        # The client's sends and operations take the caller's runtime and reactor.
+        "//src/async_rt:async_rt",
         "//src/aws_core:aws_core",
         "//src/http_client:http_client",
         "//src/http_core:http_core",

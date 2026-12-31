@@ -14,6 +14,8 @@
 # attempt: a RunTask sent without a clientToken carries one the client made,
 # and its retry after a 500 carries the same one, so the service starts the
 # task once; a token the caller set is sent as set.
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_ecs.aws_ecs import (
     ECSClient,
     ECSEndpointConfig,
@@ -39,6 +41,8 @@ from http_core.transport.io_stream import Connector
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from retry import ManualClock, RecordingSleeper, RetryLoop, SplitMix64Rng
 from std.testing import assert_equal, assert_raises, assert_true
+
+comptime _Rt = BlockingRuntime[NoopSink]
 
 
 def _stop(cluster: String) -> ECSStopTaskRequest:
@@ -114,7 +118,8 @@ def _client[C: Connector](
 
 def test_list_clusters() raises:
     var client = _client(_mk_ok)
-    var out = client.list_clusters(ECSListClustersRequest())
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    var out = client.list_clusters[_Rt](ECSListClustersRequest(), rt.reactor())
     var arns = out.cluster_arns.value().copy()
     assert_equal(len(arns), 1)
     assert_equal(arns[0], "arn:aws:ecs:us-east-1:000000000000:cluster/jobs")
@@ -123,8 +128,9 @@ def test_list_clusters() raises:
 
 def test_an_error_is_raised_under_its_code() raises:
     var client = _client(_mk_err)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(contains="ECS.StopTask failed: HTTP 400 ClusterNotFoundException Cluster not found."):
-        _ = client.stop_task(_stop(String("gone")))
+        _ = client.stop_task[_Rt](_stop(String("gone")), rt.reactor())
 
 
 def _mk_echo() raises -> AwsEchoConnector:
@@ -133,9 +139,10 @@ def _mk_echo() raises -> AwsEchoConnector:
 
 def test_run_task_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var wire = String("")
     try:
-        _ = client.run_task(ECSRunTaskRequest(String("jobs:3")))
+        _ = client.run_task[_Rt](ECSRunTaskRequest(String("jobs:3")), rt.reactor())
     except e:
         var text = String(e)
         var marker = String("RunTask failed: HTTP 400 ") + AWS_ECHO_CODE + " "
@@ -215,7 +222,8 @@ def _run_task(var input: ECSRunTaskRequest, var c: ScriptedConnector) raises -> 
     )
     var quota = AwsRetryQuota()
     var client = _client(_mk_ok)
-    var res = client.run_task_with(input, t, clock, loop, quota)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    var res = client.run_task_with[_Rt](input, t, clock, loop, quota, rt.reactor())
     assert_equal(res.status, 200)
     var out = List[String]()
     for i in range(len(t.sent)):

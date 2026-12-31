@@ -10,6 +10,8 @@
 # naming the request head, so the row asserts the request line, the Host the
 # endpoint ruleset resolved, the awsJson target and content type and the
 # SigV4 scope, through the generated client.
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_dynamodbstreams.aws_dynamodbstreams import (
     DynamoDBStreamsDescribeStreamInput,
     DynamoDBStreamsClient,
@@ -27,6 +29,9 @@ from http_client.client import HttpClientConfig
 from http_core.transport.io_stream import Connector
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from std.testing import assert_equal, assert_raises, assert_true
+
+
+comptime _Rt = BlockingRuntime[NoopSink]
 
 comptime _ARN = "arn:aws:dynamodb:us-east-1:123456789012:table/jobs/stream/2026-10-01T00:00:00.000"
 comptime _SHARD = "shardId-00000001790812800000-0a1b2c3d"
@@ -99,14 +104,16 @@ def _client[C: Connector](
 
 def test_get_shard_iterator() raises:
     var client = _client(_mk_ok)
-    var out = client.get_shard_iterator(DynamoDBStreamsGetShardIteratorInput(String(_ARN), String(_SHARD), String("TRIM_HORIZON")))
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    var out = client.get_shard_iterator[_Rt](DynamoDBStreamsGetShardIteratorInput(String(_ARN), String(_SHARD), String("TRIM_HORIZON")), rt.reactor())
     assert_equal(out.shard_iterator.value(), "arn:aws:dynamodb:us-east-1:000000000000:iterator/AAAA")
 
 
 def test_an_error_is_raised_under_its_code() raises:
     var client = _client(_mk_err)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(contains="DynamoDBStreams.GetRecords failed: HTTP 400 ExpiredIteratorException Iterator expired"):
-        _ = client.get_records(DynamoDBStreamsGetRecordsInput(String("arn:aws:dynamodb:us-east-1:000000000000:iterator/OLD")))
+        _ = client.get_records[_Rt](DynamoDBStreamsGetRecordsInput(String("arn:aws:dynamodb:us-east-1:000000000000:iterator/OLD")), rt.reactor())
 
 
 def _mk_echo() raises -> AwsEchoConnector:
@@ -115,9 +122,10 @@ def _mk_echo() raises -> AwsEchoConnector:
 
 def test_describe_stream_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var wire = String("")
     try:
-        _ = client.describe_stream(DynamoDBStreamsDescribeStreamInput(String(_ARN)))
+        _ = client.describe_stream[_Rt](DynamoDBStreamsDescribeStreamInput(String(_ARN)), rt.reactor())
     except e:
         var text = String(e)
         var marker = String("DescribeStream failed: HTTP 400 ") + AWS_ECHO_CODE + " "

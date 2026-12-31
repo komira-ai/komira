@@ -10,8 +10,12 @@
 # The signing clock is the store's `K` parameter, a FixedClock here; nothing
 # reads the date from the environment. Two stores on two fixed clocks sign
 # at the two dates and no other.
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, AwsEchoConnector, FixedClock, StaticCredsSource
 from http_client.client import HttpClientConfig
 from objectstore.types import WritePrecondition
@@ -19,7 +23,16 @@ from objectstore_s3 import AddressingStyle, S3Config, S3Store
 from retry import Backoff, Jitter, RetryPolicy
 
 
-comptime _Store = S3Store[AwsEchoConnector, StaticCredsSource, FixedClock]
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+
+
+comptime _Store = S3Store[_RT, AwsEchoConnector, StaticCredsSource, FixedClock]
 
 
 def _mk_echo() raises -> AwsEchoConnector:
@@ -40,6 +53,7 @@ def _store(unix_seconds: Int = 1790000000) raises -> _Store:
     return _Store(
         config^,
         _mk_echo,
+        _reactor,
         HttpClientConfig.defaults(),
         StaticCredsSource(
             AwsCredential(
