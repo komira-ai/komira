@@ -35,6 +35,19 @@
 # NaN is above every other value, +inf included, and is counted, so a group
 # whose upper half is NaN answers NaN.
 #
+# A QUANTILE_CONT whose third argument names one of polars' other
+# interpolation methods (the dataframe frontends send it; SQL never does)
+# answers by that method from the same sorted values and the same RN, FRN and
+# CRN:
+#
+#   nearest    the value at RN rounded half away from zero (FRN + 1 when
+#              RN - FRN >= 0.5, else FRN), as polars rounds it
+#   lower      the value at FRN
+#   higher     the value at CRN
+#   midpoint   the value at FRN when FRN == CRN, else (lo + hi) / 2
+#
+# With no third argument it is linear, the interpolation above.
+#
 # Memory is charged before it is used: 16 bytes a value to the worker's
 # reservation as it is kept (the sink returns it once the worker is merged),
 # 16 bytes a value to the merge's own reservation as it is moved, and 8 bytes
@@ -75,6 +88,62 @@ from .segment_pool import (
 comptime VALUE_BYTES = 16
 """The bytes a kept value is charged: its group index and its double."""
 
+comptime QUANTILE_LINEAR: UInt8 = 0
+"""A QUANTILE_CONT with no third argument, and MEDIAN: DuckDB's continuous
+interpolation."""
+comptime QUANTILE_NEAREST: UInt8 = 1
+"""polars' "nearest": the value at (n - 1) * q rounded half away from zero."""
+comptime QUANTILE_LOWER: UInt8 = 2
+"""polars' "lower": the value at the floor of (n - 1) * q."""
+comptime QUANTILE_HIGHER: UInt8 = 3
+"""polars' "higher": the value at the ceiling of (n - 1) * q."""
+comptime QUANTILE_MIDPOINT: UInt8 = 4
+"""polars' "midpoint": the mean of the values at the floor and the ceiling."""
+
+comptime QUANTILE_METHODS = (
+    '"nearest", "lower", "higher" or "midpoint" (linear has none)'
+)
+"""The names a QUANTILE_CONT's third argument may hold, as a refusal names
+them."""
+
+
+def quantile_method_of(name: String) -> Int:
+    """The method a QUANTILE_CONT's third argument names, as one of the
+    `QUANTILE_*` codes; -1 for a name that is none of them."""
+    if name == "nearest":
+        return Int(QUANTILE_NEAREST)
+    if name == "lower":
+        return Int(QUANTILE_LOWER)
+    if name == "higher":
+        return Int(QUANTILE_HIGHER)
+    if name == "midpoint":
+        return Int(QUANTILE_MIDPOINT)
+    return -1
+
+
+def check_quantile_method(
+    ref agg: AggExpr, ref where_: String, ref label: String
+) raises -> UInt8:
+    """The interpolation method of an aggregate `check_agg_args` admitted:
+    for a QUANTILE_CONT with a third argument, the method it names, which
+    must be a string constant of `QUANTILE_METHODS` (refused by name
+    otherwise); `QUANTILE_LINEAR` for a QUANTILE_CONT with none and for every
+    other aggregate."""
+    if agg.func != AGG_QUANTILE_CONT or not agg.child2:
+        return QUANTILE_LINEAR
+    ref method = agg.child2.value()
+    if method.is_literal() and method.literal_value().is_string():
+        var code = quantile_method_of(method.literal_value().string_val)
+        if code >= 0:
+            return UInt8(code)
+    raise Error(
+        where_
+        + ": "
+        + label
+        + " takes its interpolation method as a constant string: "
+        + QUANTILE_METHODS
+    )
+
 
 def values_denied(
     ref where_: String, bytes: Int, ref pool: SegmentPool
@@ -102,7 +171,9 @@ def check_agg_args(
     """Refuse by name, when a sink is built, an aggregate the sinks do not
     serve or one without the arguments it takes. The fraction of a MEDIAN
     (0.5) or a QUANTILE_CONT (its second argument, a FLOAT64 constant in
-    [0, 1]); 0.0 for any other aggregate."""
+    [0, 1]); 0.0 for any other aggregate. A QUANTILE_CONT may have a third
+    argument, its interpolation method (`check_quantile_method` reads it),
+    and has no fourth."""
     var func = agg.func
     if not sink_serves(func):
         raise Error(
@@ -114,12 +185,15 @@ def check_agg_args(
             + ")"
         )
     if func == AGG_QUANTILE_CONT:
-        if agg.num_children() != 2:
+        # By field: `num_children` stops at the first empty slot, so it would
+        # not see a fourth argument behind an empty third.
+        if not agg.child or not agg.child1 or agg.child3:
             raise Error(
                 where_
                 + ": "
                 + label
-                + " takes two arguments, a value and a constant fraction"
+                + " takes two arguments, a value and a constant fraction,"
+                " and a third, its interpolation method, for any but linear"
             )
         ref fraction = agg.child1.value()
         if not fraction.is_literal():
@@ -284,15 +358,22 @@ def _value_at(ref sorted: List[Float64], i: Int) -> Float64:
     return nan[DType.float64]()
 
 
+def _float_order(ref values: List[Float64]) -> List[Float64]:
+    """The values of `values` that are not NaN, sorted: with `_value_at`,
+    DuckDB's order of floats."""
+    var sorted = List[Float64](capacity=len(values))
+    for i in range(len(values)):
+        if values[i] == values[i]:
+            sorted.append(values[i])
+    sort(sorted)
+    return sorted^
+
+
 def quantile_cont(var values: List[Float64], q: Float64) -> Float64:
     """DuckDB's quantile_cont of `values` (not empty) at the fraction `q`, in
     [0, 1]."""
     var n = len(values)
-    var sorted = List[Float64](capacity=n)
-    for i in range(n):
-        if values[i] == values[i]:
-            sorted.append(values[i])
-    sort(sorted)
+    var sorted = _float_order(values)
     var rn = Float64(n - 1) * q
     var frn = floor(rn)
     var crn = ceil(rn)
@@ -303,6 +384,32 @@ def quantile_cont(var values: List[Float64], q: Float64) -> Float64:
     var d = rn - frn
     # Each product rounded on its own, as DuckDB's build rounds them.
     return unfused_product(lo, 1.0 - d) + unfused_product(hi, d)
+
+
+def quantile_pick(var values: List[Float64], q: Float64, method: UInt8) -> Float64:
+    """The quantile of `values` (not empty) at the fraction `q`, in [0, 1],
+    by `method`, one of the `QUANTILE_*` codes: `QUANTILE_LINEAR` is
+    `quantile_cont`, and the others polars' methods of that name."""
+    if method == QUANTILE_LINEAR:
+        return quantile_cont(values^, q)
+    var n = len(values)
+    var sorted = _float_order(values)
+    var rn = Float64(n - 1) * q
+    var frn = floor(rn)
+    var crn = ceil(rn)
+    if method == QUANTILE_NEAREST:
+        # Half away from zero, Rust's f64::round, which polars applies; RN is
+        # never negative, and RN - FRN is exact.
+        var at = frn + 1.0 if rn - frn >= 0.5 else frn
+        return _value_at(sorted, Int(at))
+    if method == QUANTILE_LOWER:
+        return _value_at(sorted, Int(frn))
+    if method == QUANTILE_HIGHER:
+        return _value_at(sorted, Int(crn))
+    var lo = _value_at(sorted, Int(frn))
+    if frn == crn:
+        return lo
+    return (lo + _value_at(sorted, Int(crn))) / 2.0
 
 
 struct ValueMerge(Movable):
@@ -341,13 +448,15 @@ struct ValueMerge(Movable):
         mut cells: List[AggCell],
         ref funcs: List[UInt8],
         ref fractions: List[Float64],
+        ref methods: List[UInt8],
         n_groups: Int,
         ref where_: String,
         ref pool: SegmentPool,
     ) raises:
         """Write the answer of every MEDIAN and QUANTILE_CONT of every group
-        into its cell (`cells[g * len(funcs) + agg]`), then free the values and
-        return their memory."""
+        into its cell (`cells[g * len(funcs) + agg]`), by the aggregate's
+        fraction and interpolation method (`check_quantile_method`), then
+        free the values and return their memory."""
         var na = len(funcs)
         for agg in range(na):
             if not keeps_values(funcs[agg]):
@@ -386,6 +495,6 @@ struct ValueMerge(Movable):
                 for k in range(lo, hi):
                     run.append(by_group[k])
                 ref cell = cells[g * na + agg]
-                cell.fvalue = quantile_cont(run^, fractions[agg])
+                cell.fvalue = quantile_pick(run^, fractions[agg], methods[agg])
                 cell.count = hi - lo
         self.reservation.give_back_all()

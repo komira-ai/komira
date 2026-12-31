@@ -18,6 +18,7 @@ from ._vocab import (
     AGG_FUNCS,
     AGG_K_ARG,
     AGG_TWO_ARG,
+    AGG_TWO_OR_THREE_ARG,
     AGG_ZERO_OR_ONE_ARG,
     DATABASE_TLS_MODES,
     DATABASE_WRITE_MODES,
@@ -198,7 +199,8 @@ class SortKey:
 
 @dataclass(frozen=True, slots=True)
 class Agg:
-    """An aggregate function over zero, one or two argument expressions."""
+    """An aggregate function over zero, one, two or (quantile_cont with an
+    interpolation method) three argument expressions."""
 
     func: str
     args: tuple[Node, ...] = ()
@@ -213,6 +215,8 @@ class Agg:
             expected, ok = "0 or 1", len(self.args) in (0, 1)
         elif self.func in AGG_TWO_ARG:
             expected, ok = "2", len(self.args) == 2
+        elif self.func in AGG_TWO_OR_THREE_ARG:
+            expected, ok = "2 or 3", len(self.args) in (2, 3)
         else:
             expected, ok = "1", len(self.args) == 1
         if not ok:

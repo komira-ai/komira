@@ -89,6 +89,7 @@ from .agg_values import (
     ValueMerge,
     ValueSlot,
     check_agg_args,
+    check_quantile_method,
     keep_column_values,
 )
 from .agg_output import agg_result_column, check_declared_type
@@ -196,6 +197,9 @@ struct AggSink(MorselSinkImpl):
     var _funcs: List[UInt8]
     # The fraction of each MEDIAN or QUANTILE_CONT (0.0 for the others).
     var _fractions: List[Float64]
+    # The interpolation method of each QUANTILE_CONT (`QUANTILE_LINEAR` for
+    # the others).
+    var _methods: List[UInt8]
     var _arg_col: List[Int]
     var _labels: List[String]
     var _schema: Schema
@@ -249,6 +253,7 @@ struct AggSink(MorselSinkImpl):
         self._where = where_
         self._funcs = List[UInt8]()
         self._fractions = List[Float64]()
+        self._methods = List[UInt8]()
         self._arg_col = List[Int]()
         self._labels = List[String]()
         self._expr_ids = List[ExprId]()
@@ -259,6 +264,7 @@ struct AggSink(MorselSinkImpl):
             var func = agg.func
             var label = agg_name(func) + " (output column " + String(i) + ")"
             self._fractions.append(check_agg_args(agg, where_, label))
+            self._methods.append(check_quantile_method(agg, where_, label))
             if not agg.child:
                 self._arg_col.append(-1)
             else:
@@ -441,7 +447,13 @@ struct AggSink(MorselSinkImpl):
             slot.reservation.give_back_all()
         distinct.finish()
         values.finish(
-            merged, self._funcs, self._fractions, 1, self._where, self._pool
+            merged,
+            self._funcs,
+            self._fractions,
+            self._methods,
+            1,
+            self._where,
+            self._pool,
         )
         self._merged = merged^
         self._combined = True

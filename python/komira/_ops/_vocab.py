@@ -268,7 +268,6 @@ AGG_FUNCS = frozenset(
 )
 AGG_TWO_ARG = frozenset(
     {
-        "quantile_cont",
         "corr",
         "covar_pop",
         "covar_samp",
@@ -281,6 +280,17 @@ AGG_TWO_ARG = frozenset(
         "regr_slope",
         "regr_intercept",
         "regr_r2",
+    }
+)
+# quantile_cont: its value and its fraction, then, for any interpolation but
+# linear (SQL's quantile_cont), the name of the method (QUANTILE_METHODS).
+AGG_TWO_OR_THREE_ARG = frozenset({"quantile_cont"})
+QUANTILE_METHODS = frozenset(
+    {
+        "higher",
+        "lower",
+        "midpoint",
+        "nearest",
     }
 )
 AGG_ZERO_OR_ONE_ARG = frozenset({"count"})

@@ -3663,12 +3663,12 @@ def test_a_four_slot_agg_expr_round_trips() raises:
 
 
 def test_the_two_unread_agg_slots_are_carried_and_refused() raises:
-    """★★ SLOTS 2 AND 3 ARE CARRIED BY THE CODEC AND READ BY NOTHING.
+    """★★ SLOTS 2 AND 3 ARE CARRIED BY THE CODEC; COUNT READS NEITHER.
 
-    The format declares four `AggExpr` argument slots for a multi-argument
-    aggregate this build does not have; the bivariate aggregates read slot 1
-    and no member of the vocabulary reads 2 or 3. An expression in one of them
-    is therefore DISCARDED — the engine answers the query without it and
+    The format declares four `AggExpr` argument slots; the bivariate
+    aggregates read slot 1, only `quantile_cont` reads slot 2 and no member
+    reads slot 3. An expression in a slot its aggregate does not read is
+    DISCARDED — the engine answers the query without it and
     reports nothing, which is the silent wrong answer
     `PLAN_WIRE_AGG_ARG_DROPPED` names.
 

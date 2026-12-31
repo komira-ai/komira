@@ -637,7 +637,8 @@ def test_what_the_sink_refuses_when_it_is_built() raises:
         _built_with(_one(_agg(AGG_QUANTILE_CONT)), _doubles(1)),
         where_
         + ": QUANTILE_CONT (output column 0) takes two arguments, a value"
-        " and a constant fraction",
+        " and a constant fraction, and a third, its interpolation method, for"
+        " any but linear",
     )
     var two = AggExpr(
         AGG_MEDIAN,

@@ -4,12 +4,15 @@ build them (python/komira/pl/_expr.py).
 
 Each is a nullable float64 aggregate over Int64 and Float64: `median` is
 MEDIAN, `std` STDDEV_SAMP (ddof=1, the default) or STDDEV_POP (ddof=0), `var`
-VAR_SAMP or VAR_POP, and `quantile` QUANTILE_CONT, linear interpolation, its
-fraction the aggregate's second slot (`_plan`).
+VAR_SAMP or VAR_POP, and `quantile` QUANTILE_CONT, its fraction the
+aggregate's second slot and, for each of polars' methods but "linear"
+("nearest", polars' default, "lower", "higher" and "midpoint"), the method's
+name its third slot, a string literal (`_plan`). "linear" has no third slot:
+it is SQL's quantile_cont.
 
 Refused by name, with the message Python's komira.pl gives: a `ddof` that is
-neither 0 nor 1 and an interpolation other than "linear", polars' default
-"nearest" included (EXPRESSION_UNSUPPORTED); a fraction outside 0 to 1
+neither 0 nor 1 and an interpolation that is none of polars' five methods
+(EXPRESSION_UNSUPPORTED); a fraction outside 0 to 1
 (ARGUMENT_INVALID); and a statistic over rows, inside `over` or beside a
 column, which no window function of the engine computes
 (EXPRESSION_UNSUPPORTED).
@@ -62,6 +65,21 @@ def quantile_fraction(e: Expr) -> List[WireExpr]:
     return fraction^
 
 
+def quantile_method(e: Expr) -> List[WireExpr]:
+    """The aggregate's third slot: for `quantile` by a method other than
+    "linear", the method's name as a string literal; for "linear" and every
+    other aggregate, nothing."""
+    var method = List[WireExpr]()
+    if e._op == AggFn.AGG_QUANTILE_CONT and e._text != "linear":
+        method.append(_literal(_scalar(ScalarKind.SCALAR_KIND_STRING, 0, 0, 0, e._text, False)))
+    return method^
+
+
+def _is_interpolation(how: String) -> Bool:
+    """Whether `how` is one of polars' methods the engine computes."""
+    return how == "nearest" or how == "lower" or how == "higher" or how == "midpoint" or how == "linear"
+
+
 def check_statistic(e: Expr) raises KomiraError:
     """The arguments of `std`, `var` and `quantile`, refused as the library
     would not serve them."""
@@ -69,9 +87,9 @@ def check_statistic(e: Expr) raises KomiraError:
     if op == AggFn.AGG_QUANTILE_CONT:
         if not (e._float >= 0.0 and e._float <= 1.0):
             raise invalid(describe(e) + ": the quantile is a number from 0 to 1, not " + String(e._float))
-        if e._text != "linear":
+        if not _is_interpolation(e._text):
             raise unsupported(
-                describe(e) + ": interpolation=\"" + e._text + "\" is not supported; only \"linear\" is, SQL's quantile_cont: write quantile(q, interpolation=\"linear\")"
+                describe(e) + ": interpolation=\"" + e._text + "\" is not supported; use \"nearest\", \"lower\", \"higher\", \"midpoint\" or \"linear\""
             )
     elif _agg_name(op) == "std" or _agg_name(op) == "var":
         if e._int != 0 and e._int != 1:

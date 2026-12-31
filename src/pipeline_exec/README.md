@@ -317,7 +317,12 @@ Import each module by name; the package root exports nothing.
   `floor((n - 1) * q)` and `ceil((n - 1) * q)`, `lo * (1 - d) + hi * d`
   between them, NaN above every value and counted. MEDIAN is QUANTILE_CONT at
   0.5; the fraction of QUANTILE_CONT is its second argument, a FLOAT64
-  constant in [0, 1], checked when the sink is built.
+  constant in [0, 1], checked when the sink is built. A QUANTILE_CONT's third
+  argument, when it has one, is a string constant naming one of polars' other
+  interpolation methods (`check_quantile_method`), and `quantile_pick` answers
+  by it from the same sorted values: "nearest" the value at `(n - 1) * q`
+  rounded half away from zero, "lower" and "higher" the values at its floor
+  and its ceiling, "midpoint" their mean.
 - `group_positions`: the grouped sinks' float folds by source position. A
   FLOAT32 or FLOAT64 argument folds into a double as in the ungrouped sink
   (SUM from +0.0, MIN and MAX in DuckDB's order of floats). Folded into each
@@ -693,7 +698,14 @@ from pipeline_exec.agg_fold import (
     welford_step,
 )
 from pipeline_exec.agg_output import welford_answer
-from pipeline_exec.agg_values import quantile_cont
+from pipeline_exec.agg_values import (
+    QUANTILE_HIGHER,
+    QUANTILE_LOWER,
+    QUANTILE_MIDPOINT,
+    QUANTILE_NEAREST,
+    quantile_cont,
+    quantile_pick,
+)
 from plan_expr.agg_expr import (
     AGG_CORR,
     AGG_MEDIAN,
@@ -735,6 +747,13 @@ values.append(20.0)
 assert_equal(quantile_cont(values.copy(), 0.25), 20.0)
 assert_equal(quantile_cont(values.copy(), 0.5), 20.0)
 assert_equal(quantile_cont(values.copy(), 0.875), 40.0)
+
+# polars' other methods at the same index, (5 - 1) * 0.875 = 3.5, half way
+# between 30 and 50.
+assert_equal(quantile_pick(values.copy(), 0.875, QUANTILE_NEAREST), 50.0)
+assert_equal(quantile_pick(values.copy(), 0.875, QUANTILE_LOWER), 30.0)
+assert_equal(quantile_pick(values.copy(), 0.875, QUANTILE_HIGHER), 50.0)
+assert_equal(quantile_pick(values.copy(), 0.875, QUANTILE_MIDPOINT), 40.0)
 ```
 
 A SOURCE_CSV spec through `source_csv` and `plan_harness`; reading a file is

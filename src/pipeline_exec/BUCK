@@ -294,6 +294,10 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 #                                 exact past INT64 in both signs, equal to the
 #                                 DECIMAL fold of the cast form, NULL and empty,
 #                                 grouped, another declared scale refused.
+# test_sink_quantile_methods      QUANTILE_CONT by polars' nearest, lower, higher
+#                                 and midpoint (and linear) in the ungrouped and
+#                                 both grouped sinks, held to polars' rule worked
+#                                 by hand; NaN; the third argument's refusals.
 # test_sink_group_agg             the grouped sink against a dict oracle: one and
 #                                 two keys with NULLs, workers and dealing,
 #                                 the merge's overflow, float keys, refusals,
@@ -512,6 +516,7 @@ mojo_library(
         "tests/test_sink_group_float_agg_edges.mojo",
         "tests/test_sink_group_stat_agg.mojo",
         "tests/test_sink_int_sum_decimal.mojo",
+        "tests/test_sink_quantile_methods.mojo",
         "tests/test_sink_sort.mojo",
         "tests/test_sink_stat_agg.mojo",
         "tests/test_sink_string_group_agg.mojo",

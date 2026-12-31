@@ -17,9 +17,9 @@ literal beside an Int32 column gives an Int32, and a bare int literal is an
 Int32. A count, `len()` and `str.len_chars()` are Int64 where polars gives
 UInt32, as is the sum of a boolean or a UInt32 column. The sum of no values
 is 0 (ruling 10). `/` is true division, and `//` and `%` floor as Python does
-(ruling 9). `quantile` interpolates linearly, SQL's `quantile_cont`, and
-takes only `interpolation="linear"`: polars' default, "nearest", and its
-other methods are refused by name.
+(ruling 9). `quantile` takes polars' methods "nearest" (polars' default),
+"lower", "higher", "midpoint" and "linear", and answers as polars does; any
+other interpolation is refused by name.
 """
 
 from __future__ import annotations
@@ -558,16 +558,21 @@ class Expr:
         return self._statistic("var", ddof)
 
     def quantile(self, quantile: float, interpolation: str = "nearest") -> Expr:
-        """The `quantile` quantile, by linear interpolation between the two
-        nearest values (SQL's `quantile_cont`); null over no values.
-        `quantile` is a number from 0 to 1. Only `interpolation="linear"` is
-        supported: polars' default, "nearest", and its other methods are
-        refused by name, so write `quantile(q, interpolation="linear")`."""
+        """The `quantile` quantile, as polars computes it; null over no
+        values. `quantile` is a number from 0 to 1. Over the n values that
+        are not null, sorted, the index is (n - 1) * quantile, and
+        `interpolation` is polars' method: "nearest" (the default) takes the
+        value at that index rounded half away from zero, "lower" the value at
+        its floor, "higher" the value at its ceiling, "midpoint" the mean of
+        those two, and "linear" interpolates between them (SQL's
+        `quantile_cont`). Any other method is refused by name."""
         fraction = Lit(check_fraction(quantile, interpolation))
+        # linear is SQL's quantile_cont, with no method argument.
+        tail = (fraction,) if interpolation == "linear" else (fraction, Lit(interpolation))
 
         def build(arg, found):
             finish = (lambda ref: Cast(ref, "float32")) if found == "float32" else _same
-            return Agg("quantile_cont", (_wide(arg, found), fraction)), finish
+            return Agg("quantile_cont", (_wide(arg, found), *tail)), finish
 
         return self._aggregate("quantile", build)
 
@@ -1086,9 +1091,13 @@ def _need_text(verb: str, what: str, value: object) -> None:
         raise TypeError(f"{verb}: {what} must be a str, not {type(value).__name__}")
 
 
+# polars' interpolation methods that komira serves, as the refusal names them.
+QUANTILE_INTERPOLATIONS = ("nearest", "lower", "higher", "midpoint", "linear")
+
+
 def check_fraction(quantile: object, interpolation: object) -> float:
     """`quantile`'s fraction once checked, as a float: a number from 0 to 1,
-    interpolated linearly (SQL's `quantile_cont`), the one method served."""
+    with `interpolation` one of polars' methods komira serves."""
     if isinstance(quantile, Expr):
         raise UnsupportedOperation(
             "quantile: a fraction given as an expression is not supported; give a number from 0 to 1"
@@ -1097,10 +1106,10 @@ def check_fraction(quantile: object, interpolation: object) -> float:
         raise TypeError(f"quantile: the fraction must be a number from 0 to 1, not {type(quantile).__name__}")
     if not 0 <= quantile <= 1:
         raise ValueError(f"quantile should be between 0.0 and 1.0, not {quantile!r}")
-    if interpolation != "linear":
+    if not (isinstance(interpolation, builtins.str) and interpolation in QUANTILE_INTERPOLATIONS):
         raise UnsupportedOperation(
-            f"quantile: interpolation={interpolation!r} is not supported; only 'linear' is, SQL's "
-            f"quantile_cont: write quantile({quantile!r}, interpolation='linear')"
+            f"quantile: interpolation={interpolation!r} is not supported; use 'nearest', 'lower', "
+            f"'higher', 'midpoint' or 'linear'"
         )
     return float(quantile)
 
