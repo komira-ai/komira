@@ -47,7 +47,11 @@ and a deadline on every phase. What it offers:
   as on `WorkStealingRuntime`. Its clones share one pool under a lock, so a
   connection checked out on one thread may be checked in on another. It
   holds `max_hosts` hosts, each sized by `PoolSizingKnobs`, all fixed when
-  it is made; a new host past them raises `PoolHostLimitError`. A client on
+  it is made; a new host past them raises `PoolHostLimitError`. A checkout
+  told to dial (NEEDS_DIAL) reserves its place at once, so tasks that ask
+  at the same time are never told to dial more than `max_conns_per_host`
+  connections of a host; the caller gives the place to `insert_dialed`
+  when the dial succeeds and back with `cancel_dial` when it fails. A client on
   a runtime of the work-stealing model counts its h1 dials in the pool
   `share_h1_pool` gave it (or one of its own), on any other model in its
   `PerCorePool`;
@@ -339,7 +343,7 @@ struct Fetch(StealableTask):
 
 def main() raises:
     var pool = Pool(PoolSizingKnobs.defaults(), max_hosts=16)
-    assert_true(pool.try_checkout(PoolKey.http(String("127.0.0.1"), UInt16(8080)), 0).is_needs_dial())
+    assert_equal(pool.total_for(PoolKey.http(String("127.0.0.1"), UInt16(8080))), 0)
     var rt = WorkStealingRuntime[Fetch](
         WorkStealingConfig(
             blocking_queue=1, blocking_threads=1, max_registrations=8, max_tasks=4
@@ -368,10 +372,12 @@ def main() raises:
     assert_true(client.h1_shared_pool_is_init())
 ```
 
-A connection's way through a `SharedPool`, by hand: a dial the caller made
-is counted in use, the connection is checked in idle, checked out again,
-and dropped once it has been idle longer than the eviction threshold. Time
-is a number the caller passes, in microseconds:
+A connection's way through a `SharedPool`, by hand: a checkout told to dial
+reserves the host's place, so a second one is at capacity; a dial that
+fails gives the place back with `cancel_dial`; a dial that succeeds is
+counted in use, the connection is checked in idle, checked out again, and
+dropped once it has been idle longer than the eviction threshold. Time is a
+number the caller passes, in microseconds:
 
 ```mojo module
 from std.memory import OwnedPointer
@@ -386,6 +392,14 @@ def main() raises:
     sizing.max_conns_per_host = 1
     var pool = SharedPool[ScriptedStream](sizing, max_hosts=4)
     var key = PoolKey.http(String("api.example.com"), UInt16(80))
+
+    assert_true(pool.try_checkout(key, 0).is_needs_dial())  # place reserved
+    assert_true(pool.try_checkout(key, 0).is_at_capacity())  # one per host
+    try:
+        raise Error("connect refused")  # the caller's dial fails
+    except:
+        pool.cancel_dial(key)  # so its place is given back
+    assert_equal(pool.total_for(key), 0)
 
     assert_true(pool.try_checkout(key, 0).is_needs_dial())
     pool.insert_dialed(key)  # the caller dialed one; it is in use

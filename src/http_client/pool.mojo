@@ -9,6 +9,8 @@
 #   * `PerCorePool[S: IoStream]` — per-pthread, lock-free conformer.
 #     The other conformer, `SharedPool`, is in shared_pool.mojo.
 #   * `PendingCheckout[S: IoStream]` — late-binding race handle.
+#   * `DialCancelledError` — what a waiter's `await_conn` raises when a
+#     cancelled dial freed a place instead of a connection.
 #   * `PoolSizingKnobs` — POD config (max_conns_per_host / max_idle_per_host /
 #     idle_threshold_us / recv_ring_size).
 #
@@ -315,8 +317,9 @@ struct PoolSizingKnobs(
     """Pool sizing tunables.
 
     Fields:
-      max_conns_per_host    — hard cap on total in-use+idle conns per
-                              PoolKey. Default 32. Beyond this, checkouts
+      max_conns_per_host    — hard cap on total in-use+idle+dialing
+                              conns per PoolKey (a place NEEDS_DIAL
+                              hands out counts). Default 32. Beyond this, checkouts
                               queue via PendingCheckout. (Production
                               loads may want 256.)
       max_idle_per_host     — cap on idle (reusable) conns kept in the
@@ -474,12 +477,11 @@ struct ClientConn[S: IoStream](Movable, Deinitable):
 # checkin (when waiters exist and conn is healthy), the bucket installs the
 # conn into the oldest waiter's shared slot + fires source 0.
 #
-# Source 1 (fresh-dial wins) is not wired: for PerCorePool (single-thread
-# access), the dial completion is synchronous on the same pthread, so
-# the consumer doesn't park on a race with itself, and SharedPool has no
-# waiters (a checkout at capacity returns AT_CAPACITY). The
-# SelectFirstNotify API supports source 1 by construction; just calls
-# fire_source_1.
+# Source 1 is a place freed with no connection in it: `cancel_dial` on a
+# key with waiters fires the oldest one's source 1 with its slot empty, and
+# its `await_conn` raises with `DialCancelledError`'s message, so it asks
+# again instead of waiting for a checkin that may never come. SharedPool
+# has no waiters (a checkout at capacity returns AT_CAPACITY).
 #
 # Shared state lifecycle:
 #   * Constructor allocates _PendingCheckoutShared on the heap via
@@ -503,8 +505,9 @@ struct _PendingCheckoutShared[S: IoStream](
 
     Fields:
       _race      — SelectFirstNotify handle for the two-source first-fires
-                   gate (source 0 = freed-from-checkin; source 1 = fresh
-                   dial wins —). Tracks the wake-by-address protocol.
+                   gate (source 0 = freed-from-checkin; source 1 = a dial
+                   of the key was cancelled, no conn). Tracks the
+                   wake-by-address protocol.
       _slot      — the resolved ClientConn slot. The bucket writes into
                    this via swap when checkin fires source 0; the awaiter
                    takes it after await_first returns.
@@ -522,13 +525,28 @@ struct _PendingCheckoutShared[S: IoStream](
         self._key = _key^
 
 
+struct DialCancelledError(Copyable, Movable, Writable):
+    """A pending checkout was woken because a dial of its key failed and
+    gave its place back: no connection is handed over, and the caller asks
+    again (`try_checkout` or `checkout_or_pending`)."""
+
+    def __init__(out self):
+        pass
+
+    def write_to(self, mut writer: Some[Writer]):
+        writer.write(
+            "http_client: a dial of this key failed and freed a place;"
+            " check out again"
+        )
+
+
 struct PendingCheckout[S: IoStream](Movable, Deinitable):
     """Late-binding checkout handle.
 
     Returned by `PerCorePool.checkout_or_pending` when the bucket is at
     capacity. The caller awaits via `await_conn(mut self)`; the bucket
-    fulfills via its checkin path (source 0) or its peer-dial completion
-    in (source 1).
+    fulfills via its checkin path (source 0), or wakes it with no
+    connection from `cancel_dial` (source 1).
 
     Construction is pool-internal. Movable; NOT Copyable. The handle
     holds an ArcPointer to shared state; the bucket holds another
@@ -536,8 +554,8 @@ struct PendingCheckout[S: IoStream](Movable, Deinitable):
 
     Methods:
       * `await_conn(mut self) raises -> OwnedPointer[ClientConn[Self.S]]`
-        — park until source 0 (or source 1) fires; then take the
-        conn from the shared slot.
+        — park until source 0 fires, then take the conn from the
+        shared slot; raises when source 1 fires (a cancelled dial).
       * `key(self) -> PoolKey` — diagnostic.
     """
 
@@ -562,14 +580,18 @@ struct PendingCheckout[S: IoStream](Movable, Deinitable):
 
     def await_conn(mut self) raises -> OwnedPointer[ClientConn[Self.S]]:
         """Park until the race fires (source 0 = freed-from-checkin,
-        source 1 = fresh-dial). Returns the OwnedPointer to the
-        ClientConn that was installed.
+        source 1 = a dial of the key was cancelled). On source 0,
+        returns the OwnedPointer to the ClientConn that was installed.
 
-        Raises if the slot is empty after the wake (should not happen
-        in correct usage — the firing context fills the slot BEFORE
-        fire_source_*).
+        Raises with `DialCancelledError`'s message when source 1 fired:
+        a dial of the key failed and freed a place (`cancel_dial`), and no
+        connection comes. Raises if the slot is empty after a source-0
+        wake (should not happen in correct usage — checkin fills the slot
+        BEFORE fire_source_0).
         """
-        var _winner = self._shared[]._race.await_first()
+        var winner = self._shared[]._race.await_first()
+        if winner == UInt8(1):
+            raise Error(String(DialCancelledError()))
         if not self._shared[]._slot.__bool__():
             raise Error(
                 "PendingCheckout.await_conn: race fired but slot empty"
@@ -607,6 +629,9 @@ struct _PoolBucket[S: IoStream](Movable, Deinitable):
     The idle slab stores OwnedPointer-wrapped ClientConn so the
     parent slab is pointer-safe.
 
+    `_dialing_count` holds the places NEEDS_DIAL handed out whose dial
+    is not inserted or cancelled yet; it counts toward max_conns.
+
     `_in_use_count` is an Int (not Atomic) because PerCorePool is
     SINGLE-THREAD-ACCESS — every operation runs on the owning pthread.
     SharedPool keeps its counts under its one lock.
@@ -615,18 +640,22 @@ struct _PoolBucket[S: IoStream](Movable, Deinitable):
     var _key: PoolKey
     var _idle: Slab[OwnedPointer[ClientConn[Self.S]]]
     var _in_use_count: Int
+    # Places handed out by NEEDS_DIAL whose dial is neither inserted
+    # (`insert_dialed`) nor cancelled (`cancel_dial`) yet.
+    var _dialing_count: Int
     # FIFO queue of pending checkouts. Each entry is a shared
     # `_PendingCheckoutShared[S]` handle (ArcPointer-backed) that
     # both the bucket (writer of the resolved conn slot + fire_source_0
     # caller) and the awaiting PendingCheckout (reader of the conn
     # slot + await_first caller) hold. Drained by checkin when a
-    # conn is freed.
+    # conn is freed, and by cancel_dial when a dial fails.
     var _waiters: Slab[ArcPointer[_PendingCheckoutShared[Self.S]]]
 
     def __init__(out self, var _key: PoolKey):
         self._key = _key^
         self._idle = Slab[OwnedPointer[ClientConn[Self.S]]]()
         self._in_use_count = 0
+        self._dialing_count = 0
         self._waiters = Slab[ArcPointer[_PendingCheckoutShared[Self.S]]]()
 
     def key(self) -> PoolKey:
@@ -641,8 +670,11 @@ struct _PoolBucket[S: IoStream](Movable, Deinitable):
     def waiter_count(self) -> Int:
         return self._waiters.len()
 
+    def dialing(self) -> Int:
+        return self._dialing_count
+
     def total_count(self) -> Int:
-        return self._in_use_count + self._idle.len()
+        return self._in_use_count + self._idle.len() + self._dialing_count
 
 
 # =============================================================================
@@ -651,8 +683,9 @@ struct _PoolBucket[S: IoStream](Movable, Deinitable):
 #
 # `PerCorePool.try_checkout` returns ONE of:
 #   * Ready(conn)    — an idle conn is available; consumer drives it.
-#   * NeedsDial      — bucket is below max_conns; caller should dial
-#                      via the Connector and call `insert_dialed`.
+#   * NeedsDial      — bucket is below max_conns; a place is reserved for
+#                      the caller, who dials via the Connector and calls
+#                      `insert_dialed`, or `cancel_dial` if the dial fails.
 #   * AtCapacity     — bucket is at max_conns_per_host; caller must
 #                      wait via PendingCheckout.
 #
@@ -663,8 +696,8 @@ comptime CHECKOUT_READY: UInt8 = 0
 """Idle connection available; conn returned by value."""
 
 comptime CHECKOUT_NEEDS_DIAL: UInt8 = 1
-"""No idle conn but bucket has capacity; caller dials + calls
-insert_dialed."""
+"""No idle conn but bucket has capacity; a place is reserved for the
+caller, who dials and calls insert_dialed (or cancel_dial on failure)."""
 
 comptime CHECKOUT_AT_CAPACITY: UInt8 = 2
 """Bucket at max_conns_per_host; caller must wait via
@@ -778,10 +811,14 @@ trait ConnectionPool(Movable, Deinitable):
 
         Returns:
           * CheckoutOutcome.ready(conn)  — idle conn available.
-          * CheckoutOutcome.needs_dial() — caller should dial via
-            Connector and call insert_dialed.
-          * CheckoutOutcome.at_capacity() — bucket at
-            max_conns_per_host; caller must wait via PendingCheckout
+          * CheckoutOutcome.needs_dial() — a place of `key` is reserved
+            for the caller: it counts toward max_conns_per_host from now.
+            The caller dials via Connector and calls insert_dialed when
+            the dial succeeds, or cancel_dial on every path on which it
+            does not (a raised error included).
+          * CheckoutOutcome.at_capacity() — the key's connections in
+            use, idle and being dialed are max_conns_per_host; caller
+            must wait via PendingCheckout
 
 
         `now_us` is passed in so the caller's clock controls the
@@ -804,16 +841,31 @@ trait ConnectionPool(Movable, Deinitable):
         """Record a freshly-dialed connection in the pool's in-use
         counter for `key`. The caller HOLDS the conn (the pool
         doesn't take ownership at dial time — only at checkin).
-        This bumps `_in_use_count` and `_dials_total`.
+        A place of `key` that NEEDS_DIAL reserved becomes this
+        connection; with none reserved it is one more in use, past
+        max_conns_per_host if the key is at it. Counts one dial.
 
         Call flow:
-          1. try_checkout(key) -> NEEDS_DIAL.
-          2. var stream = connector.connect(...).
+          1. try_checkout(key) -> NEEDS_DIAL (a place is reserved).
+          2. var stream = connector.connect(...); if it raises,
+             pool.cancel_dial(key) and stop.
           3. var conn = OwnedPointer(ClientConn.new(stream, key, now)).
           4. pool.insert_dialed(key).
           5. ... caller uses conn ...
           6. pool.checkin(conn, now) when done.
+
+        A caller that dials a key without asking (no step 1) must not
+        share the key with callers that ask: its insert takes one of
+        their reservations.
         """
+        ...
+
+    def cancel_dial(mut self, var key: PoolKey):
+        """Give back the place NEEDS_DIAL reserved for a dial of `key`
+        that failed, so the next checkout may be told to dial again. The
+        caller makes this call on every path on which the dial did not
+        reach insert_dialed, a raised error included. With no place of
+        `key` reserved it changes nothing. Never raises."""
         ...
 
     def evict_idle(mut self, now_us: Int, idle_threshold_us: Int) -> Int:
@@ -845,6 +897,14 @@ struct PerCorePool[S: IoStream](
 
     Single-thread-access by design. NO atomics. NO locks. Every
     operation is single-thread-access under PerCoreAsync.
+
+    NEEDS_DIAL reserves the place it hands out, as in SharedPool, so a
+    key never has more than max_conns_per_host connections in use, idle
+    and being dialed while every dial is asked for. Under PerCoreAsync a
+    dial parks its own thread inside `connect` (the reactor's
+    poll_completions runs no other task), so no other task on the core
+    runs between NEEDS_DIAL and insert_dialed; one caller can still ask
+    again before it inserts, and the reservation holds the cap then too.
 
     Parametric on `S: IoStream` — one pool instance per IoStream type
     (production HTTPS path constructs a separate PerCorePool[TlsStream
@@ -931,7 +991,8 @@ struct PerCorePool[S: IoStream](
           2. If idle has any conn (and the conn is healthy), pop the
              newest one (LIFO — cache-warm), bump in_use, mark used,
              return READY.
-          3. Else if (in_use + 0) < max_conns_per_host, return NEEDS_DIAL.
+          3. Else if in_use + idle + dialing < max_conns_per_host,
+             reserve a place (dialing += 1) and return NEEDS_DIAL.
           4. Else return AT_CAPACITY (caller waits via PendingCheckout).
         """
         var idx = self._ensure_bucket(key^)
@@ -956,6 +1017,7 @@ struct PerCorePool[S: IoStream](
         # No idle conn; check capacity.
         var total = self._buckets[idx].total_count()
         if total < self._sizing.max_conns_per_host:
+            self._buckets[idx]._dialing_count += 1
             return CheckoutOutcome[Self.Stream].needs_dial()
         return CheckoutOutcome[Self.Stream].at_capacity()
 
@@ -966,9 +1028,12 @@ struct PerCorePool[S: IoStream](
 
         This records the dial in `dials_total` for the reuse-ratio
         diagnostic + bumps the bucket's in_use counter so the bucket's
-        capacity math is correct.
+        capacity math is correct. A place NEEDS_DIAL reserved becomes
+        this connection; with none reserved it is one more in use.
         """
         var idx = self._ensure_bucket(key^)
+        if self._buckets[idx]._dialing_count > 0:
+            self._buckets[idx]._dialing_count -= 1
         self._buckets[idx]._in_use_count = (
             self._buckets[idx]._in_use_count + 1
         )
@@ -1053,6 +1118,21 @@ struct PerCorePool[S: IoStream](
         conn[].mark_used(now_us)
         self._buckets[idx]._idle.append(conn^)
 
+    def cancel_dial(mut self, var key: PoolKey):
+        """A dial of `key` that NEEDS_DIAL reserved a place for failed:
+        give the place back. When the key has waiters, the oldest is
+        woken with no connection (source 1): its `await_conn` raises with
+        `DialCancelledError`'s message, and it asks again. With no place
+        of `key` reserved it changes nothing. Never raises."""
+        var idx = self._find_bucket_idx(key)
+        if idx < 0 or self._buckets[idx]._dialing_count == 0:
+            return
+        self._buckets[idx]._dialing_count -= 1
+        if self._buckets[idx]._waiters.len() > 0:
+            var waiter = self._buckets[idx]._waiters.take_at(0)
+            waiter[]._race.fire_source_1()
+            _ = waiter^
+
     def release_in_use(mut self, var key: PoolKey):
         """Decrement in_use without inserting a conn. Used when the
         caller intentionally drops a checked-out conn (e.g. response
@@ -1112,8 +1192,17 @@ struct PerCorePool[S: IoStream](
             return 0
         return self._buckets[idx]._in_use_count
 
+    def dialing_for(self, key: PoolKey) -> Int:
+        """Diagnostic: the places of `key` that NEEDS_DIAL reserved and
+        no insert_dialed or cancel_dial has given back yet."""
+        var idx = self._find_bucket_idx(key)
+        if idx < 0:
+            return 0
+        return self._buckets[idx].dialing()
+
     def total_for(self, key: PoolKey) -> Int:
-        """Diagnostic: total conns (in-use + idle) for `key`."""
+        """Diagnostic: total conns (in-use + idle + being dialed) for
+        `key`."""
         var idx = self._find_bucket_idx(key)
         if idx < 0:
             return 0
@@ -1134,8 +1223,9 @@ struct PerCorePool[S: IoStream](
 
         Algorithm:
           * try_checkout(key) -> READY  -> return ready(conn).
-          * try_checkout(key) -> NEEDS_DIAL -> return needs_dial();
-            caller dials + calls insert_dialed.
+          * try_checkout(key) -> NEEDS_DIAL -> return needs_dial(); a
+            place is reserved, and the caller dials + calls
+            insert_dialed, or cancel_dial if the dial fails.
           * try_checkout(key) -> AT_CAPACITY -> create a PendingCheckout,
             push the bucket-side clone of its shared ArcPointer to the
             bucket's FIFO waiter queue, and return pending(handle).
@@ -1169,7 +1259,9 @@ struct PerCorePool[S: IoStream](
 #
 # Three states:
 #   * READY(conn)         -> consumer drives the conn.
-#   * NEEDS_DIAL          -> consumer dials via Connector + insert_dialed.
+#   * NEEDS_DIAL          -> a place is reserved; consumer dials via
+#                            Connector + insert_dialed (cancel_dial on a
+#                            failed dial).
 #   * PENDING(handle)     -> consumer awaits via PendingCheckout.await_conn.
 #
 # Tests use the discriminator + appropriate take_* to extract payloads.

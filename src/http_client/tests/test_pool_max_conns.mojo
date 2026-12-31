@@ -11,6 +11,7 @@ from std.testing import assert_equal, assert_true
 
 from http_client.pool import (
     ClientConn,
+    DialCancelledError,
     PerCorePool,
     PoolKey,
     PoolSizingKnobs,
@@ -175,6 +176,85 @@ def test_a_second_ask_before_the_first_dial_is_inserted_is_at_capacity() raises:
     _ = conn^
 
 
+def _refused_dial() raises -> OwnedPointer[ClientConn[ScriptedStream]]:
+    """A dial whose connect is refused."""
+    raise Error("connect refused")
+
+
+def test_a_failed_dial_gives_its_place_back() raises:
+    """At `max_conns_per_host = 1`, a dial told to go ahead that raises
+    gives its place back with `cancel_dial` on the error path: twice in a
+    row the next checkout is told to dial again, not AT_CAPACITY. With
+    nothing reserved, `cancel_dial` frees no connection in use, and for a
+    key the pool has no bucket for it changes nothing."""
+    var pool = _make_pool(max_conns=1)
+    var key = PoolKey.http(String("127.0.0.1"), UInt16(80))
+    for _ in range(2):
+        assert_true(pool.try_checkout(key.copy(), 100).is_needs_dial())
+        assert_equal(pool.dialing_for(key.copy()), 1)
+        var got = String()
+        try:
+            var conn = _refused_dial()
+            pool.insert_dialed(key.copy())
+            pool.checkin(conn^, 100)
+        except e:
+            pool.cancel_dial(key.copy())
+            got = String(e)
+        assert_equal(got, "connect refused")
+        assert_equal(pool.dialing_for(key.copy()), 0)
+        assert_equal(pool.total_for(key.copy()), 0)
+    assert_true(pool.try_checkout(key.copy(), 100).is_needs_dial())
+    pool.insert_dialed(key.copy())
+    assert_equal(pool.in_use_for(key.copy()), 1)
+    assert_equal(pool.dialing_for(key.copy()), 0)
+    pool.cancel_dial(key.copy())  # nothing reserved: the one in use stays
+    assert_equal(pool.in_use_for(key.copy()), 1)
+    assert_true(pool.try_checkout(key.copy(), 100).is_at_capacity())
+    var other = PoolKey.http(String("127.0.0.2"), UInt16(80))
+    pool.cancel_dial(other.copy())
+    assert_equal(pool.total_for(other.copy()), 0)
+    assert_equal(pool.dialing_for(other.copy()), 0)
+
+
+def test_a_failed_dial_wakes_the_oldest_waiter_to_ask_again() raises:
+    """At `max_conns_per_host = 1`, two checkouts queue behind a dial told
+    to go ahead. When that dial fails, `cancel_dial` wakes the oldest
+    waiter with no connection: its `await_conn` raises with
+    `DialCancelledError`'s full message, and asking again it is told to
+    dial. The other waiter stays queued and gets the connection that dial
+    checks in."""
+    var pool = _make_pool(max_conns=1)
+    var key = PoolKey.http(String("127.0.0.1"), UInt16(80))
+    assert_true(pool.try_checkout(key.copy(), 100).is_needs_dial())
+    var oa = pool.checkout_or_pending(key.copy(), 100)
+    var ob = pool.checkout_or_pending(key.copy(), 100)
+    assert_true(oa.is_pending())
+    assert_true(ob.is_pending())
+    var pa = oa.take_pending()
+    var pb = ob.take_pending()
+    pool.cancel_dial(key.copy())
+    assert_equal(pool.waiter_count_for(key.copy()), 1)
+    var got = String()
+    try:
+        _ = pa.await_conn()
+    except e:
+        got = String(e)
+    assert_equal(
+        got,
+        "http_client: a dial of this key failed and freed a place;"
+        + " check out again",
+    )
+    assert_equal(got, String(DialCancelledError()))
+    assert_true(pool.try_checkout(key.copy(), 200).is_needs_dial())
+    pool.insert_dialed(key.copy())
+    pool.checkin(_make_conn(key.copy(), 300), 300)
+    assert_equal(pool.waiter_count_for(key.copy()), 0)
+    var conn = pb.await_conn()
+    assert_equal(conn[].last_used_us(), 300)
+    assert_equal(pool.in_use_for(key.copy()), 1)
+    assert_equal(pool.total_for(key.copy()), 1)
+
+
 def test_reuse_ratio_warm_pool_no_extra_dials() raises:
     """ACCEPTANCE GATE (a) test-level: a warm pool (single conn, many
     checkout-checkin cycles) results in dials_total = 1, not N.
@@ -208,5 +288,7 @@ def main() raises:
     test_max_conns_independent_per_host()
     test_max_conns_capacity_check_includes_in_flight_dials()
     test_a_second_ask_before_the_first_dial_is_inserted_is_at_capacity()
+    test_a_failed_dial_gives_its_place_back()
+    test_a_failed_dial_wakes_the_oldest_waiter_to_ask_again()
     test_reuse_ratio_warm_pool_no_extra_dials()
     print("OK: test_pool_max_conns")
