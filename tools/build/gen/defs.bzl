@@ -41,18 +41,29 @@ def library_form(target, has_files, built = BUILT):
         return "the library is built from its generator's output and has no line in BUILT (tools/build/gen/built.bzl), so the checks over every library would not see it: add the line, in sorted order"
     return None
 
+def generated_refusal(target, directory, has_files, built = BUILT):
+    """The message a generating macro fails with when it loads the library `target`, or None.
+
+    `directory` is the package-relative directory that must hold no file
+    (`generated/<name>/` without the slash) and `has_files` whether it holds
+    one; the reason is `library_form`'s.
+    """
+    refusal = library_form(target, has_files, built)
+    if not refusal:
+        return None
+    return "{}: {}{}".format(target, "`{}/` holds files: ".format(directory) if has_files else "", refusal)
+
 def generated_target(name, dir_name = None):
     """The label of the generated library `name` of this package, once `library_form` accepts it.
 
     The directory that must hold no file is `generated/<dir_name>/`, `dir_name`
     being `name` unless given (`mojo_proto_library`'s `dir_is_import_name` gives
-    the import name). Fails, naming the directory, when `library_form` refuses
-    the library.
+    the import name). Fails with `generated_refusal`'s message when the library
+    is refused.
     """
     target = _label(name)
     directory = GENERATED_DIR + "/" + (dir_name or name)
-    has_files = bool(glob([directory + "/**"]))
-    refusal = library_form(target, has_files)
+    refusal = generated_refusal(target, directory, bool(glob([directory + "/**"])))
     if refusal:
-        fail("{}: {}{}".format(target, "`{}/` holds files: ".format(directory) if has_files else "", refusal))
+        fail(refusal)
     return target

@@ -8,7 +8,7 @@ twice, and every library it lists accepted.
 """
 
 load(":built.bzl", "BUILT", "built_outputs")
-load(":defs.bzl", "library_form")
+load(":defs.bzl", "generated_refusal", "library_form")
 
 _BUILT = ["komira//src/built:built"]
 
@@ -32,11 +32,43 @@ _CASES = [
     ("a library of a repository that uses komira as a cell, with no directory, is accepted", "consumer//src/x:x", False, None),
 ]
 
+# (what the case holds, label, the directory that must hold no file, has files, the whole message or None):
+# the message a generating macro fails with when its package loads (`generated_target`).
+_MESSAGES = [
+    (
+        "a committed directory is named, with the library, in the message",
+        "consumer//src/x:x",
+        "generated/x",
+        True,
+        "consumer//src/x:x: `generated/x/` holds files: " + _COMMITTED,
+    ),
+    (
+        "the directory named by the import name (`dir_is_import_name`) is the one named",
+        "komira//src/plan_proto:komira_plan_proto_generated",
+        "generated/plan_proto",
+        True,
+        "komira//src/plan_proto:komira_plan_proto_generated: `generated/plan_proto/` holds files: " + _COMMITTED,
+    ),
+    (
+        "a library with no line in BUILT is told so, with no directory named",
+        "komira//src/new:new",
+        "generated/new",
+        False,
+        "komira//src/new:new: " + _NO_LINE,
+    ),
+    ("an accepted library has no message", "komira//src/built:built", "generated/built", False, None),
+]
+
 def library_cases():
     for name, target, has_files, want in _CASES:
         got = library_form(target, has_files, built = _BUILT)
         if got != want:
             fail("library_form, case '{}': got {}, want {}".format(name, repr(got), repr(want)))
+
+    for name, target, directory, has_files, want in _MESSAGES:
+        got = generated_refusal(target, directory, has_files, built = _BUILT)
+        if got != want:
+            fail("generated_refusal, case '{}': got {}, want {}".format(name, repr(got), repr(want)))
 
     # Each library of BUILT is accepted, and a committed directory of it is refused.
     for l in BUILT:
