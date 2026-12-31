@@ -269,7 +269,7 @@ def test_json_refusals() raises:
     var big = _refusal(
         '{"type":"fixed","name":"F","size":9223372036854775807}'
     )
-    assert_true(big.find("FIXED_SIZE_OUT_OF_RANGE") >= 0, big)
+    assert_true(big.find("FIXED_SIZE_OUT_OF_RANGE").or_else(-1) >= 0, big)
 
 
 def main() raises:

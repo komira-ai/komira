@@ -62,7 +62,7 @@ def with_page_token(url: String, token: String) -> String:
     unchanged for an empty token (the first page)."""
     if token.byte_length() == 0:
         return url.copy()
-    var sep = "&" if url.find("?") >= 0 else "?"
+    var sep = "&" if url.find("?").or_else(-1) >= 0 else "?"
     return url + sep + "pageToken=" + _percent_encode(token, keep_slash=False)
 
 

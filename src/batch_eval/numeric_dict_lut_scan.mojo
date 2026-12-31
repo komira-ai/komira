@@ -36,7 +36,7 @@
 #
 # Hard-rule audit: the raw pointers below are derived INSIDE `_pack_codes` from
 # the column's own code buffer and a local List and never leave it — no
-# UnsafePointer appears in any signature. No wildcard origin.
+# Pointer appears in any signature. No wildcard origin.
 # =============================================================================
 
 from arrow.boolean_array import BooleanArray
@@ -64,7 +64,7 @@ def _pack_codes[
     # bytes and every index is clamped to `<= d`. Both pointers are derived and
     # dropped inside this function.
     var code_view = col_ptr._data.view_ro()
-    var codes = code_view._unsafe_ptr().bitcast[Scalar[code_dtype]]() + col_ptr._offset
+    var codes = code_view._unsafe_ptr().unsafe_bitcast[Scalar[code_dtype]]() + col_ptr._offset
     var lp = lut.unsafe_ptr()
     var bm_view = bm.buffer.view_mut()
     var full_bytes = num_rows >> 3

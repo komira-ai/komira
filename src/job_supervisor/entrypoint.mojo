@@ -68,6 +68,7 @@
 # =============================================================================
 
 from std.builtin.rebind import rebind_var
+from std.sys import stderr
 from std.sys.info import CompilationTarget
 
 from async_rt.ops.waker_sink import NoopSink
@@ -206,7 +207,7 @@ def resolve_job_binary(binary: String, search_path: String) raises -> String:
     var flag = String(FLAG_JOB_BINARY)
     if binary.byte_length() == 0:
         raise Error(String("job supervisor: ") + flag + String(" is empty"))
-    if binary.find(String("/")) >= 0:
+    if binary.find(String("/")).or_else(-1) >= 0:
         if not _path_is_executable(binary):
             raise Error(
                 String("job supervisor: ")
@@ -361,15 +362,17 @@ def _gcs_reactor[RT: Runtime]() raises -> Reactor[RT.Sink]:
 
 def _make_gcs_backend[RT: Runtime]() raises -> EntrypointGcsBackend[RT]:
     """A backend over public-CA TLS whose token comes from Application
-    Default Credentials, searched now, on the caller's runtime `RT`."""
+    Default Credentials, searched now, on the reactor the backend then
+    drives (of the caller's runtime `RT`)."""
     var scopes = List[String]()
     scopes.append(String(GCS_READ_WRITE_SCOPE))
     var http = HttpClientConfig.defaults()
-    var tokens = application_default_token_source[
-        KernelTcpConnector, TlsConnector[KernelTcpConnector]
-    ](http, _mk_plain, _mk_token_tls, AdcOptions(scopes^))
+    var reactor = _gcs_reactor[RT]()
+    var tokens = application_default_token_source[RT](
+        http, _mk_plain, _mk_token_tls, AdcOptions(scopes^), reactor
+    )
     return EntrypointGcsBackend[RT](
-        build_gcs_tls_connector(), tokens^, SystemClock(), _gcs_reactor[RT](), http
+        build_gcs_tls_connector(), tokens^, SystemClock(), reactor^, http
     )
 
 
@@ -436,5 +439,5 @@ def run_entrypoint[
     try:
         return exit_status_of(start_and_run[RT](args, reactor))
     except e:
-        print(String(e), file=FileDescriptor(2))
+        print(String(e), file=stderr)
         return EXIT_REFUSED

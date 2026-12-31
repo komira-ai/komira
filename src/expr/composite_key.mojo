@@ -21,7 +21,7 @@
 # `canonical_bits_f64`, the bit pattern of the canonical representative.
 #
 # Encapsulation invariants:
-#   - NO `UnsafePointer` in any public method signature.
+#   - NO `Pointer` in any public method signature.
 #   - NO wildcard origins.
 #   - `KeyValueN` is a fixed-arity struct (no List). The String component
 #     holds a heap String; the other components are inline scalars.

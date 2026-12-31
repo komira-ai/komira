@@ -5,7 +5,7 @@
 #
 # `_build_col_encoders` resolves each column's Arrow type to a write-action tag
 # and fetches its typed array once per batch; `_encode_one_cell` encodes one
-# cell from that pre-fetched array. No UnsafePointer crosses the module
+# cell from that pre-fetched array. No Pointer crosses the module
 # boundary.
 # =============================================================================
 

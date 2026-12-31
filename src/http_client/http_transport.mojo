@@ -18,7 +18,7 @@
 # exactly what it is — the `HttpTransport` seam's return value — and collides
 # with nothing.
 #
-# POINTER DISCIPLINE: ZERO UnsafePointer in any signature;
+# POINTER DISCIPLINE: ZERO Pointer in any signature;
 # NO wildcard origin; NO `unsafe_from_address`; NO take_pointee. The only
 # pointer here is `SharedScriptedTransport._p`, an `ArcPointer` over TEST-DOUBLE
 # recording state.

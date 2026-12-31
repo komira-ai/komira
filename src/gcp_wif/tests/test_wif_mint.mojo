@@ -29,6 +29,8 @@ from std.testing import assert_equal, assert_false, assert_raises, assert_true
 
 from aws_core import AwsCredential, FixedClock, StaticCredsSource
 from gcp_core import CachingTokenSource
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from http_client.client import HttpClient
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from retry import ManualClock
@@ -42,6 +44,7 @@ from gcp_wif import (
 
 
 comptime TIMEOUT_US: Int = 5_000_000
+comptime _RT = BlockingRuntime[NoopSink]
 comptime REGION = "us-east-1"
 comptime NOW_S: Int = 1_790_856_000  # 20261001T120000Z
 comptime AMZ_DATE = "20261001T120000Z"
@@ -159,7 +162,7 @@ def _header_names(req: String) raises -> String:
     var lines = _head_lines(req)
     var names = List[String]()
     for i in range(1, len(lines)):
-        var colon = lines[i].find(":")
+        var colon = lines[i].find(":").or_else(-1)
         if colon <= 0:
             raise Error("a head line with no name: " + lines[i])
         names.append(String(lines[i][byte=0:colon]).lower())
@@ -176,7 +179,7 @@ def _header_value(req: String, name: String) raises -> String:
     var lines = _head_lines(req)
     var found = List[String]()
     for i in range(1, len(lines)):
-        var colon = lines[i].find(":")
+        var colon = lines[i].find(":").or_else(-1)
         if colon > 0 and String(lines[i][byte=0:colon]).lower() == name:
             found.append(String(String(lines[i][byte=colon + 1 :]).strip()))
     if len(found) != 1:
@@ -185,7 +188,7 @@ def _header_value(req: String, name: String) raises -> String:
 
 
 def _body_of(req: String) -> String:
-    var at = req.find("\r\n\r\n")
+    var at = req.find("\r\n\r\n").or_else(-1)
     if at < 0:
         return String("")
     return String(req[byte = at + 4 :])
@@ -194,14 +197,14 @@ def _body_of(req: String) -> String:
 def _form_fields(body: String) -> List[String]:
     var out = List[String]()
     for part in body.split("&"):
-        var eq = part.find("=")
+        var eq = part.find("=").or_else(-1)
         out.append(String(part[byte=0:eq]) if eq >= 0 else String(part))
     return out^
 
 
 def _form_value(body: String, key: String) raises -> String:
     for part in body.split("&"):
-        var eq = part.find("=")
+        var eq = part.find("=").or_else(-1)
         if eq >= 0 and String(part[byte=0:eq]) == key:
             return String(part[byte = eq + 1 :])
     raise Error("no form field " + key)
@@ -231,10 +234,10 @@ def _percent_decode(s: String) raises -> String:
 
 def _count(hay: String, needle: String) -> Int:
     var n = 0
-    var at = hay.find(needle)
+    var at = hay.find(needle).or_else(-1)
     while at >= 0:
         n += 1
-        at = hay.find(needle, at + needle.byte_length())
+        at = hay.find(needle, at + needle.byte_length()).or_else(-1)
     return n
 
 
@@ -413,9 +416,10 @@ def test_a_refused_leg1_never_dials_signjwt() raises:
 
 
 def _leg1_failure_message(var leg1: List[UInt8]) raises -> String:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var f = _fetcher(_armed(leg1^, _capture()))
     try:
-        _ = f.fetch(0)
+        _ = f.fetch[_RT](0, rt.reactor())
     except e:
         return String(e)
     raise Error("leg 1 did not fail")

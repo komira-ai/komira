@@ -104,13 +104,13 @@ def _needs_quoting(s: String) -> Bool:
     # We cannot iterate bytes of a String directly and portably, but we can
     # use `.find` which is O(n) per character.  Four O(n) scans is O(4n) --
     # still O(n), and result strings are short.  `find` returns -1 on miss.
-    if s.find(",") >= 0:
+    if s.find(",").or_else(-1) >= 0:
         return True
-    if s.find('"') >= 0:
+    if s.find('"').or_else(-1) >= 0:
         return True
-    if s.find("\n") >= 0:
+    if s.find("\n").or_else(-1) >= 0:
         return True
-    if s.find("\r") >= 0:
+    if s.find("\r").or_else(-1) >= 0:
         return True
     return False
 
@@ -124,7 +124,7 @@ def _write_string_cell(mut sink: String, s: String):
     # `String.replace` produces a new String; for short result strings this
     # is an acceptable allocation.  A streaming char-by-char escape would
     # avoid the allocation but would require byte-level iteration that is
-    # awkward in Mojo 0.26 without UnsafePointer gymnastics.
+    # awkward in Mojo 0.26 without Pointer gymnastics.
     var escaped = s.replace('"', '""')
     sink.write(escaped)
     sink.write('"')

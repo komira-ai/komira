@@ -244,7 +244,7 @@ def test_d_malformed_dictionary_is_refused() raises:
         _ = _gather(b1, idx, False)
     except e:
         raised = True
-        assert_true(String(e).find("missing _offsets") >= 0, "§D msg " + String(e))
+        assert_true(String(e).find("missing _offsets").or_else(-1) >= 0, "§D msg " + String(e))
     assert_true(raised, "§D no _offsets must raise")
 
     var no_dict = _dict_col(False, _dict_words())
@@ -255,7 +255,7 @@ def test_d_malformed_dictionary_is_refused() raises:
         _ = _gather(b2, idx, False)
     except e:
         raised = True
-        assert_true(String(e).find("missing _dict_data") >= 0, "§D msg " + String(e))
+        assert_true(String(e).find("missing _dict_data").or_else(-1) >= 0, "§D msg " + String(e))
     assert_true(raised, "§D no _dict_data must raise")
 
 

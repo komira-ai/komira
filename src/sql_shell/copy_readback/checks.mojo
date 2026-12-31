@@ -21,15 +21,15 @@ def case_files(cases_sql: String) -> List[String]:
     for raw in cases_sql.split("\n"):
         var line = String(raw)
         if line.startswith("COPY ("):
-            var start = line.rfind(") TO '") + 6
-            out.append(String(line[byte = start : line.find("'", start)]))
+            var start = line.rfind(") TO '").or_else(-1) + 6
+            out.append(String(line[byte = start : line.find("'", start).or_else(-1)]))
     return out^
 
 
 def case_name(file: String) -> String:
     """The case a destination file name is for: the name up to its first
     `.` (`typed_csv.csv.gz` is `typed_csv`), or all of it with no `.`."""
-    var dot = file.find(".")
+    var dot = file.find(".").or_else(-1)
     return String(file[byte = 0:dot]) if dot >= 0 else file
 
 

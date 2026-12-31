@@ -224,7 +224,7 @@ def test_a_retry_is_signed_again() raises:
         assert_equal(r.target, "/lake/data/a.parquet")
         assert_equal(_header(r, "Host"), "127.0.0.1:9000")
         assert_equal(_header(r, "x-amz-checksum-crc32"), _header(w.t.sent[0], "x-amz-checksum-crc32"))
-        assert_true(_header(r, "Authorization").find("/us-east-1/s3/aws4_request") > 0)
+        assert_true(_header(r, "Authorization").find("/us-east-1/s3/aws4_request").or_else(-1) > 0)
     assert_equal(_header(w.t.sent[0], "X-Amz-Date"), "20260921T141320Z")
     assert_equal(_header(w.t.sent[1], "X-Amz-Date"), "20260921T141325Z")
     assert_true(

@@ -150,7 +150,7 @@ def _join(var l: LogicalPlan, var r: LogicalPlan, jt: UInt8) -> LogicalPlan:
 
 
 def _pushed_into_scan(p: LogicalPlan, needle: String) -> Bool:
-    return _scan_filter(p).find(needle) >= 0
+    return _scan_filter(p).find(needle).or_else(-1) >= 0
 
 
 # -----------------------------------------------------------------------------
@@ -164,7 +164,7 @@ def test_row_kind_scan_keeps_the_filter_above() raises:
     assert_equal(Int(scan._scan.value()[].source_kind), Int(SOURCE_KIND_ROW))
     var out = push_predicates_down(LogicalPlan.filter(_gt("a", 1), scan^))
     assert_equal(Int(out.tag), Int(PLAN_FILTER))
-    assert_true(_render(out._filter.value()[].predicate).find("ColRef(a)") >= 0)
+    assert_true(_render(out._filter.value()[].predicate).find("ColRef(a)").or_else(-1) >= 0)
     ref child = out._filter.value()[].child[]
     assert_equal(Int(child.tag), Int(PLAN_SCAN))
     assert_false(Bool(child._scan.value()[].filter))
@@ -177,7 +177,7 @@ def test_nothing_pushable_keeps_every_conjunct_above() raises:
     var out = push_predicates_down(LogicalPlan.filter(pred^, _t()))
     assert_equal(Int(out.tag), Int(PLAN_FILTER))
     var r = _render(out._filter.value()[].predicate)
-    assert_true(r.find("ColRef(s)") >= 0 and r.find("ColRef(b)") >= 0, r)
+    assert_true(r.find("ColRef(s)").or_else(-1) >= 0 and r.find("ColRef(b)").or_else(-1) >= 0, r)
     assert_equal(_scan_filter(out._filter.value()[].child[]), "")
 
 
@@ -206,8 +206,8 @@ def test_all_pushable_merges_into_the_scan_and_keeps_its_metadata() raises:
     )
     assert_equal(Int(out.tag), Int(PLAN_SCAN), "nothing left to keep above")
     var f = _scan_filter(out)
-    assert_true(f.find("ColRef(c)") >= 0, "old scan filter kept: " + f)
-    assert_true(f.find("ColRef(a)") >= 0 and f.find("ColRef(b)") >= 0, f)
+    assert_true(f.find("ColRef(c)").or_else(-1) >= 0, "old scan filter kept: " + f)
+    assert_true(f.find("ColRef(a)").or_else(-1) >= 0 and f.find("ColRef(b)").or_else(-1) >= 0, f)
     ref sd = out._scan.value()[]
     assert_true(Bool(sd.projection))
     assert_equal(len(sd.projection.value()), 3)
@@ -226,13 +226,13 @@ def test_a_split_pushes_some_and_keeps_the_rest_above() raises:
     var out = push_predicates_down(LogicalPlan.filter(pred^, _t()))
     assert_equal(Int(out.tag), Int(PLAN_FILTER))
     var kept = _render(out._filter.value()[].predicate)
-    assert_true(kept.find("ColRef(s)") >= 0, kept)
+    assert_true(kept.find("ColRef(s)").or_else(-1) >= 0, kept)
     # ColRef(b) above can only come from the OR-tree (b > 2 was pushed).
-    assert_true(kept.find("ColRef(b)") >= 0, kept)
+    assert_true(kept.find("ColRef(b)").or_else(-1) >= 0, kept)
     ref scan = out._filter.value()[].child[]
     var f = _scan_filter(scan)
-    assert_true(f.find("ColRef(a)") >= 0 and f.find("ColRef(b)") >= 0, f)
-    assert_false(f.find("ColRef(s)") >= 0, f)
+    assert_true(f.find("ColRef(a)").or_else(-1) >= 0 and f.find("ColRef(b)").or_else(-1) >= 0, f)
+    assert_false(f.find("ColRef(s)").or_else(-1) >= 0, f)
 
 
 # -----------------------------------------------------------------------------
@@ -280,10 +280,10 @@ def test_two_parked_filters_keep_their_order_and_terminate() raises:
     var inner = LogicalPlan.filter(_eq("b", "rb"), cross^)
     var out = push_predicates_down(LogicalPlan.filter(_eq("a", "ra"), inner^))
     assert_equal(Int(out.tag), Int(PLAN_FILTER))
-    assert_true(_render(out._filter.value()[].predicate).find("ColRef(ra)") >= 0)
+    assert_true(_render(out._filter.value()[].predicate).find("ColRef(ra)").or_else(-1) >= 0)
     ref f2 = out._filter.value()[].child[]
     assert_equal(Int(f2.tag), Int(PLAN_FILTER))
-    assert_true(_render(f2._filter.value()[].predicate).find("ColRef(rb)") >= 0)
+    assert_true(_render(f2._filter.value()[].predicate).find("ColRef(rb)").or_else(-1) >= 0)
     assert_equal(Int(f2._filter.value()[].child[].tag), Int(PLAN_JOIN))
 
 
@@ -295,7 +295,7 @@ def test_outer_filter_descends_past_a_parked_inner_one() raises:
     var inner = LogicalPlan.filter(_eq("b", "rb"), cross^)
     var out = push_predicates_down(LogicalPlan.filter(_gt("a", 1), inner^))
     assert_equal(Int(out.tag), Int(PLAN_FILTER))
-    assert_true(_render(out._filter.value()[].predicate).find("ColRef(rb)") >= 0)
+    assert_true(_render(out._filter.value()[].predicate).find("ColRef(rb)").or_else(-1) >= 0)
     ref j = out._filter.value()[].child[]
     assert_equal(Int(j.tag), Int(PLAN_JOIN))
     assert_true(_pushed_into_scan(j._join.value()[].left[], "ColRef(a)"))
@@ -444,8 +444,8 @@ def _fused(p: LogicalPlan) -> Bool:
     if pred.tag != EXPR_BINARY_OP or pred.binary_op() != BIN_AND:
         return False
     return (
-        _render(pred.binary_left_ref()).find("ColRef(b)") >= 0
-        and _render(pred.binary_right_ref()).find("ColRef(a)") >= 0
+        _render(pred.binary_left_ref()).find("ColRef(b)").or_else(-1) >= 0
+        and _render(pred.binary_right_ref()).find("ColRef(a)").or_else(-1) >= 0
     )
 
 
@@ -461,8 +461,8 @@ def test_fuse_three_filters_bottom_up() raises:
     assert_equal(Int(out.tag), Int(PLAN_FILTER))
     assert_equal(Int(out._filter.value()[].child[].tag), Int(PLAN_SCAN))
     var r = _render(out._filter.value()[].predicate)
-    assert_true(r.find("ColRef(a)") >= 0 and r.find("ColRef(b)") >= 0)
-    assert_true(r.find("ColRef(c)") >= 0)
+    assert_true(r.find("ColRef(a)").or_else(-1) >= 0 and r.find("ColRef(b)").or_else(-1) >= 0)
+    assert_true(r.find("ColRef(c)").or_else(-1) >= 0)
 
 
 def test_a_single_filter_is_not_fused() raises:

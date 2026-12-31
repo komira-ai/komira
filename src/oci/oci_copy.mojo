@@ -84,7 +84,7 @@
 # with an upload session instead of 201 — which this code treats as the ordinary
 # fallback path, not as an error.
 #
-# Encapsulation: owned Strings / Lists across every boundary; no UnsafePointer,
+# Encapsulation: owned Strings / Lists across every boundary; no Pointer,
 # no wildcard origin.
 # =============================================================================
 

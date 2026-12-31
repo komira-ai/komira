@@ -107,7 +107,7 @@ trait Compression(Copyable, Movable, ImplicitlyCopyable):
         or whole-file size metadata); used to pre-allocate the output buffer.
 
     Encapsulation: the trait surface is in terms of `Span[UInt8, _]` (origin-
-    polymorphic, safe). Conformer bodies are free to use UnsafePointer
+    polymorphic, safe). Conformer bodies are free to use Pointer
     internally for FFI; see `# FFI-BOUNDARY:` comments in conformer files.
     """
 
@@ -206,7 +206,7 @@ trait ArrowIpcCompression(Compression):
     prefix scan).
 
     The cached-dctx decompress path:
-      - `create_dctx() -> UnsafePointer[UInt8, MutUntrackedOrigin]`
+      - `create_dctx() -> Pointer[UInt8, MutUntrackedOrigin]`
         creates one decompression context per worker (mirrors
         arrow-cpp's per-thread dctx cache).
       - `free_dctx(dctx)` releases it (called by `_CodecDctxHandle`'s
@@ -228,7 +228,7 @@ trait ArrowIpcCompression(Compression):
     The dctx opaque-pointer type crosses the trait-method boundary but
     is encapsulated by `_CodecDctxHandle[C]` (declared in
     `compression_codecs.mojo`) — the handle's destructor calls
-    `C.free_dctx(...)`, so the raw `UnsafePointer` is never visible to
+    `C.free_dctx(...)`, so the raw `Pointer` is never visible to
     the dispatch driver in `ipc_body_compression.mojo`.
     """
 
@@ -239,7 +239,7 @@ trait ArrowIpcCompression(Compression):
         o: Origin[mut=True], //,
     ](
         src: Span[UInt8, _],
-        dst: UnsafePointer[UInt8, o],
+        dst: Pointer[UInt8, o],
         dst_capacity: Int,
     ) raises -> Int:
         """Decompress `src` directly into the `dst_capacity` bytes at
@@ -297,7 +297,7 @@ trait ArrowIpcCompression(Compression):
         o: Origin[mut=True], //,
     ](
         src: Span[UInt8, _],
-        dst: UnsafePointer[UInt8, o],
+        dst: Pointer[UInt8, o],
         dst_capacity: Int,
     ) raises -> Int:
         """Compress `src` directly into the `dst_capacity` bytes at
@@ -338,7 +338,7 @@ trait ArrowIpcCompression(Compression):
         ...
 
     @staticmethod
-    def create_dctx() raises -> UnsafePointer[UInt8, MutUntrackedOrigin]:
+    def create_dctx() raises -> Pointer[UInt8, MutUntrackedOrigin]:
         """Allocate one decompression context for use by
         `decompress_into_with_dctx`. Returns an opaque, codec-specific
         pointer that MUST be freed via `free_dctx` exactly once.
@@ -362,7 +362,7 @@ trait ArrowIpcCompression(Compression):
         ...
 
     @staticmethod
-    def free_dctx(var dctx: UnsafePointer[UInt8, MutUntrackedOrigin]):
+    def free_dctx(var dctx: Pointer[UInt8, MutUntrackedOrigin]):
         """Free a decompression context previously returned by
         `create_dctx`. Null sentinel is a no-op.
 
@@ -376,9 +376,9 @@ trait ArrowIpcCompression(Compression):
     def decompress_into_with_dctx[
         o: Origin[mut=True], //,
     ](
-        dctx: UnsafePointer[UInt8, MutUntrackedOrigin],
+        dctx: Pointer[UInt8, MutUntrackedOrigin],
         src: Span[UInt8, _],
-        dst: UnsafePointer[UInt8, o],
+        dst: Pointer[UInt8, o],
         dst_capacity: Int,
     ) raises -> Int:
         """Decompress `src` into `dst` using a caller-supplied dctx.

@@ -8,7 +8,7 @@
 # DataFrame[S] as a type parameter, and monomorphized into a concrete
 # executor by the Mojo compiler.
 #
-# There is NO vtable, NO bitcast, NO UnsafePointer in the user-facing path.
+# There is NO vtable, NO bitcast, NO Pointer in the user-facing path.
 # Dispatch cost is zero -- every call is a direct, inlinable function call
 # after monomorphization. Rev 3.4's MorselSourceVTable / MorselSource /
 # wrap[T] apparatus has been pruned in favor of this trait.
@@ -57,7 +57,7 @@ trait MorselSourceImpl(Movable, Deinitable):
     behind `Atomic[...]` so the immutable borrow is sound -- Atomic
     read-modify-write is the only mutation allowed through `self`.
     `ParquetMorselSource` owns a heap `_Counters` slab reached through
-    an `UnsafePointer` field; `alloc`+`free` keeps the source Movable
+    a `Pointer` field; `alloc`+`free` keeps the source Movable
     without making Atomic itself Movable (Mojo disallows that).
 
     Single-pass contract (§4.3): `next_morsel` returns each row exactly
@@ -136,11 +136,11 @@ trait MorselSourceImpl(Movable, Deinitable):
     # corresponding bit in `capabilities()` override.
 
     # F4 migration: `flag` is now an origin-parameterized
-    # reference, not a wildcard `UnsafePointer[_, MutExternalOrigin]`. The
+    # reference, not a wildcard `Pointer[_, MutExternalOrigin]`. The
     # trait method signature carries the concrete origin through
     # monomorphization; concrete source impls widen once at the stash
     # field boundary (private, with `# SAFETY:` comment per safety model
-    # §5.1 "one legitimate UnsafePointer in a PRIVATE field"). Callers
+    # §5.1 "one legitimate Pointer in a PRIVATE field"). Callers
     # no longer need to widen — they pass a `ref [caller_origin] Atomic[int8]`
     # and the trait binds `origin` to the caller's concrete origin.
     # Lifetime contract (caller MUST uphold):
@@ -160,7 +160,7 @@ trait MorselSourceImpl(Movable, Deinitable):
         origin: Origin[mut=True]
     ](
         mut self,
-        flag: UnsafePointer[AtomicI8, origin],
+        flag: Pointer[AtomicI8, origin],
     ) -> None:
         """Install a cooperative cancel-flag pointer.
 
@@ -214,7 +214,7 @@ trait MorselSourceImpl(Movable, Deinitable):
         origin: Origin[mut=True]
     ](
         mut self,
-        pool: UnsafePointer[ExprPool, origin],
+        pool: Pointer[ExprPool, origin],
     ) -> None:
         """Install a non-owning ExprPool pointer.
 
@@ -269,7 +269,7 @@ trait MorselSourceImpl(Movable, Deinitable):
         origin: Origin[mut=True]
     ](
         mut self,
-        df: UnsafePointer[DynamicJoinFilter, origin],
+        df: Pointer[DynamicJoinFilter, origin],
         key_name: String,
     ) -> None:
         """Install a dynamic join filter for probe-side scan reduction.

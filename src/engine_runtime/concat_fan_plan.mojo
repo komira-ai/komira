@@ -106,7 +106,7 @@ def _string_col_total_bytes(
             continue
         var off = col_ref._offset
         var v = col_ref._offsets.value().view_ro()
-        var p = v._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+        var p = v._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
         total += Int((p + off + rows)[]) - Int((p + off)[])
     return total
 

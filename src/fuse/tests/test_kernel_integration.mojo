@@ -152,14 +152,14 @@ def test_a_mount_hands_back_its_connection_and_the_unmount_ends_every_clone() ra
     if not made:
         return
     var mounted = made.take()
-    var guard = _Unmounting(mounted.mount.copy())
+    var `guard` = _Unmounting(mounted.mount.copy())
     assert_equal(mounted.mount.mountpoint(), mp)
     _answer_init(mounted.device)
     var a = mounted.device.clone_reader()
     var b = mounted.device.clone_reader()
     assert_true(a.raw() != b.raw())
 
-    guard.unmount()
+    `guard`.unmount()
     _ = _drain(mounted.device)
     var buf = List[UInt8](length=_READ_BUFFER, fill=0)
     assert_equal(mounted.device.read_frame(Span(buf)), 0)
@@ -173,14 +173,14 @@ def test_the_connection_is_the_device_number_of_the_mount_point() raises:
     if not made:
         return
     var mounted = made.take()
-    var guard = _Unmounting(mounted.mount.copy())
+    var `guard` = _Unmounting(mounted.mount.copy())
     _answer_init(mounted.device)
     var id = mounted.mount.connection()
     var dev = lstat(mp).value().device
     var major = ((dev >> 8) & 0xFFF) | ((dev >> 32) & ~0xFFF)
     var minor = (dev & 0xFF) | ((dev >> 12) & ~0xFF)
     assert_equal(id.value, UInt32((major << 20) | (minor & 0xFFFFF)))
-    guard.unmount()
+    `guard`.unmount()
     _ = _drain(mounted.device)
 
 

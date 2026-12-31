@@ -493,9 +493,9 @@ def _varied_list(a: List[UInt8], b: List[UInt8]) raises -> TreeList:
 
 def _sidecar(
     bytes: List[UInt8], tree_id: TreeDigest
-) raises TstreeError -> TreeListL2[origin_of(bytes)]:
+) raises TstreeError -> TreeListL2[type_of(Span(bytes)).origin]:
     return open_sidecar(
-        Optional[Span[UInt8, origin_of(bytes)]](Span(bytes)), tree_id
+        Optional(Span(bytes)), tree_id
     )
 
 

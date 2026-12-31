@@ -151,7 +151,7 @@ struct StoredPlanArm(EngineArm):
             return ArmAnswer.refused(String(REFUSAL_STORED_PLAN_STALE))
         if self._index[at].refusal:
             var message = self._index[at].refusal.value()
-            var colon = message.find(String(": "))
+            var colon = message.find(String(": ")).or_else(-1)
             if colon < 0:
                 return answer_of_refusal(String(""), message, self.last_refusal)
             return answer_of_refusal(

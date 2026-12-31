@@ -313,7 +313,7 @@ def _blob_path(blob: String) -> String:
 def test_blob_key_space_wire_matches_canonical() raises:
     var wire_path = _blob_path(String("dt=2026 10/part 0.parquet"))
     assert_equal(wire_path, String("/my-container/dt%3D2026%2010/part%200.parquet"))
-    assert_false(wire_path.find(String(" ")) >= 0, wire_path)
+    assert_false(wire_path.find(String(" ")).or_else(-1) >= 0, wire_path)
     var canon = canonicalize_resource(
         String("mystoraccount"), wire_path, List[Header]()
     )

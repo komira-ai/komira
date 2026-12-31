@@ -146,7 +146,7 @@ def test_merge_rejects() raises:
     except e:
         fixed_raised = True
         assert_true(
-            String(e).find("fixed") >= 0 or String(e).find("AUTO") >= 0,
+            String(e).find("fixed").or_else(-1) >= 0 or String(e).find("AUTO").or_else(-1) >= 0,
             "fixed-mode merge error mentions fixed/AUTO",
         )
     assert_true(fixed_raised, "fixed-mode merge must raise")
@@ -162,7 +162,7 @@ def test_merge_rejects() raises:
     except e:
         nonadj_raised = True
         assert_true(
-            String(e).find("ADJACENT") >= 0 or String(e).find("adjacent") >= 0,
+            String(e).find("ADJACENT").or_else(-1) >= 0 or String(e).find("adjacent").or_else(-1) >= 0,
             "non-adjacent merge error mentions adjacency",
         )
     assert_true(nonadj_raised, "non-adjacent merge must raise")

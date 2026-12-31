@@ -109,9 +109,9 @@ def _encode(imm batch: RecordBatch, var hashes: List[Int64]) raises -> _Encoded:
     var n = batch.num_rows()
     ref col_ptr = batch.column_at(0)
     var data_view = col_ptr._data.view_ro()
-    var data_ptr = data_view._unsafe_ptr().bitcast[Scalar[DType.uint8]]()
+    var data_ptr = data_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]]()
     var offs_view = col_ptr._offsets.value().view_ro()
-    var offs_ptr = offs_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var offs_ptr = offs_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
 
     var encoded = List[Int]()
     var rev_bytes = List[UInt8]()

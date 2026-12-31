@@ -39,7 +39,8 @@
 # =============================================================================
 
 from atomic_alias import AtomicI64
-from std.memory import alloc, UnsafePointer
+from std.memory import Pointer
+from std.memory.alloc import unsafe_alloc
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
@@ -116,14 +117,14 @@ struct _ConnState:
     # heap-owning-element shape. Non-null from construction to teardown; the
     # wildcard origin is load-bearing because these buffers are handed ACROSS
     # an `abi("C")` boundary, where no Mojo origin can be named.
-    var data: UnsafePointer[Int64, MutUntrackedOrigin]
-    var colp: UnsafePointer[CScanI64Ptr, MutUntrackedOrigin]
+    var data: Pointer[Int64, MutUntrackedOrigin]
+    var colp: Pointer[CScanI64Ptr, MutUntrackedOrigin]
     var declares_mt_safe: Int64
     var declares_proj: Int64
     var declares_pred: Int64
 
 
-comptime _ConnPtr = UnsafePointer[_ConnState, MutUntrackedOrigin]
+comptime _ConnPtr = Pointer[_ConnState, MutUntrackedOrigin]
 
 
 @always_inline
@@ -131,7 +132,7 @@ def _vtp_state(h: CScanOpaque) -> _ConnPtr:
     # SAFETY: the handle is the `_ConnState*` this test minted and handed to
     # `VTableMorselSource`; it outlives the source by construction (the test
     # frees it after the source is dropped).
-    return h.bitcast[_ConnState]()
+    return h.unsafe_bitcast[_ConnState]()
 
 
 @export
@@ -255,7 +256,7 @@ def _vtp_make_state(
     mt_safe: Bool, proj: Bool, pred: Bool
 ) -> _ConnPtr:
     """Mint the connector's state. The customer's `sqs_source_new(...)`."""
-    var s = alloc[_ConnState](1)
+    var s = unsafe_alloc[_ConnState](1)
     s[].cursor = AtomicI64(0)
     s[].next_calls = AtomicI64(0)
     s[].release_calls = AtomicI64(0)
@@ -269,8 +270,8 @@ def _vtp_make_state(
     s[].pred_op = Int32(0)
     s[].pred_val = Int64(0)
     s[].pred_on = Int64(0)
-    s[].data = alloc[Int64](_VTP_MAXW * _VTP_NCOLS * Int(_VTP_BATCH))
-    s[].colp = alloc[CScanI64Ptr](_VTP_MAXW * _VTP_NCOLS)
+    s[].data = unsafe_alloc[Int64](_VTP_MAXW * _VTP_NCOLS * Int(_VTP_BATCH))
+    s[].colp = unsafe_alloc[CScanI64Ptr](_VTP_MAXW * _VTP_NCOLS)
     s[].declares_mt_safe = KOMIRA_SCAN_CAP_MT_SAFE if mt_safe else Int64(0)
     s[].declares_proj = KOMIRA_SCAN_CAP_PROJECTION if proj else Int64(0)
     s[].declares_pred = KOMIRA_SCAN_CAP_PREDICATE if pred else Int64(0)
@@ -278,16 +279,16 @@ def _vtp_make_state(
 
 
 def _vtp_free_state(s: _ConnPtr):
-    s[].data.free()
-    s[].colp.free()
-    s.free()
+    s[].data.unsafe_free()
+    s[].colp.unsafe_free()
+    s.unsafe_free()
 
 
 def _vtp_vtable(s: _ConnPtr) -> KomiraScanVTable:
     """⭐ THE WHOLE REGISTRATION. This is the customer's entire integration."""
     return KomiraScanVTable(
         KOMIRA_SCAN_VTABLE_ABI_VERSION,
-        s.bitcast[NoneType](),
+        s.unsafe_bitcast[NoneType](),
         _vtp_open,
         _vtp_next,
         _vtp_release,
@@ -327,19 +328,19 @@ struct _DirectSource(MorselSourceImpl):
     # never aliased outside it. Same shape as `MockMorselSource._counters`
     # and `ParquetMorselSource`'s `_Counters`. Non-null for the struct's whole
     # life; the element holds only Atomics -- no nested heap, so not gap6.
-    var _c: UnsafePointer[_DirectCounters, MutUntrackedOrigin]
+    var _c: Pointer[_DirectCounters, MutUntrackedOrigin]
     var _schema: Schema
 
     def __init__(out self):
         # SAFETY: heap slab for the non-Movable Atomics; freed in __del__.
-        self._c = alloc[_DirectCounters](1)
+        self._c = unsafe_alloc[_DirectCounters](1)
         self._c[].cursor = AtomicI64(0)
         self._c[].next_id = AtomicI64(0)
         self._schema = _vtp_schema()
 
     def __deinit__(deinit self):
         if Int(self._c) != 0:
-            self._c.free()
+            self._c.unsafe_free()
 
     def next_morsel(self, worker_id: Int) raises -> Optional[Morsel]:
         var base = self._c[].cursor.fetch_add(_VTP_BATCH)
@@ -533,7 +534,7 @@ def test_predicate_pushdown_crosses_the_seam() raises:
     # directly so the assertion is about the SEAM, not about expression
     # lowering (which `test_vtable_predicate_lowering_envelope` owns).
     var rc = _vtp_set_predicate(
-        st.bitcast[NoneType](), Int32(0), KOMIRA_SCAN_CMP_GE, Int64(4000)
+        st.unsafe_bitcast[NoneType](), Int32(0), KOMIRA_SCAN_CMP_GE, Int64(4000)
     )
     assert_equal(Int(rc), Int(KOMIRA_SCAN_OK))
     assert_equal(Int(st[].pred_calls.load()), 1)
@@ -580,7 +581,7 @@ def test_abi_version_mismatch_is_refused_by_name() raises:
         _ = bad^
     except e:
         raised = True
-        assert_true(String(e).find(String("vtable ABI")) >= 0)
+        assert_true(String(e).find(String("vtable ABI")).or_else(-1) >= 0)
     assert_true(raised)
     # ⭐ AND THE CONNECTOR WAS NEVER OPENED -- the refusal is before the first
     # side effect, not after it.

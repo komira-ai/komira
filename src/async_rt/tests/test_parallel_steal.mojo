@@ -30,7 +30,7 @@
 # ASAP-destruction fires on the inner heap List across the barrier.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.testing import assert_equal, assert_true
 
 from async_rt.cancellation.token import CancellationToken
@@ -105,7 +105,7 @@ struct _StealDouble(StealWork):
         # Fill out_slot (None on entry) with a fresh _WorkerAcc via a
         # typed bitcast (out_slot resolves to Optional[_WorkerAcc] at the
         # call site). No opaque-WS default-ctor needed.
-        var op = UnsafePointer(to=out_slot).bitcast[Optional[_WorkerAcc]]()
+        var op = Pointer(to=out_slot).unsafe_bitcast[Optional[_WorkerAcc]]()
         op[] = Optional[_WorkerAcc](_WorkerAcc())
 
     def process_item[
@@ -117,8 +117,8 @@ struct _StealDouble(StealWork):
         ref input: In,
         mut ws: WS,
     ) raises:
-        var ip = UnsafePointer(to=input).bitcast[_Weights]()
-        var wp = UnsafePointer(to=ws).bitcast[_WorkerAcc]()
+        var ip = Pointer(to=input).unsafe_bitcast[_Weights]()
+        var wp = Pointer(to=ws).unsafe_bitcast[_WorkerAcc]()
         var weight = ip[].w[item_idx]
         # Simulate per-item cost proportional to weight (heavy items
         # genuinely take longer -> real work-stealing imbalance).

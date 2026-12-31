@@ -74,6 +74,8 @@
 # `x-goog-user-project`; sending it is the client's.
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from http_client.client import HttpClientConfig
 from http_core.transport.io_stream import Connector
 from retry import MonotonicClock, SystemClock
@@ -340,12 +342,14 @@ def _metadata_credentials(var endpoint: TokenEndpoint) -> AdcCredentials:
     return out^
 
 
-def _probe_metadata[X: GcpHttpTransport](mut probe: X) -> Bool:
-    """Whether 169.254.169.254 answers as a metadata server. A transport
-    failure is "no"."""
+def _probe_metadata[
+    X: GcpHttpTransport, //, RT: Runtime
+](mut probe: X, mut reactor: Reactor[RT.Sink]) -> Bool:
+    """Whether 169.254.169.254 answers as a metadata server, asked on
+    `reactor`. A transport failure is "no"."""
     try:
         var ep = TokenEndpoint(String("http"), String(METADATA_IP), 80, String("/"))
-        var res = probe.send(metadata_ping_request(ep))
+        var res = probe.send[RT](metadata_ping_request(ep), reactor)
         return metadata_ping_answered(res)
     except:
         return False
@@ -401,23 +405,27 @@ def _resolve_after_probe(answered: Bool) raises -> AdcCredentials:
     raise Error(String(ADC_NOT_FOUND))
 
 
-def resolve_adc[E: EnvSource, F: FileSource, X: GcpHttpTransport](
+def resolve_adc[
+    E: EnvSource, F: FileSource, X: GcpHttpTransport, //, RT: Runtime
+](
     mut env: E,
     mut files: F,
     mut probe: X,
     options: AdcOptions,
+    mut reactor: Reactor[RT.Sink],
     windows: Bool = False,
 ) raises -> AdcCredentials:
     """Search for Application Default Credentials in Google's order (the
-    module header). `probe` carries the one metadata-server probe; it is
-    used only when every other step finds nothing. `windows` picks the
+    module header). `probe` carries the one metadata-server probe, sent on
+    `reactor`, the reactor of the caller's runtime `RT`; it is used only
+    when every other step finds nothing. `windows` picks the
     well-known file's Windows location and skips the Linux DMI check.
     Raises a named refusal for a file it cannot use, and Google's own text
     when it finds nothing."""
     var found = _resolve_before_probe(env, files, options, windows)
     if found:
         return found.take()
-    return _resolve_after_probe(_probe_metadata(probe))
+    return _resolve_after_probe(_probe_metadata[RT](probe, reactor))
 
 
 struct AdcFetcher[XP: GcpHttpTransport, XT: GcpHttpTransport, W: WallClock](
@@ -496,14 +504,16 @@ struct AdcFetcher[XP: GcpHttpTransport, XT: GcpHttpTransport, W: WallClock](
         user credentials that carry none."""
         return self._quota_project_id.copy()
 
-    def fetch(mut self, now_ms: Int64) raises -> AccessToken:
+    def fetch[
+        RT: Runtime
+    ](mut self, now_ms: Int64, mut reactor: Reactor[RT.Sink]) raises -> AccessToken:
         if self._metadata:
-            return self._metadata.value().fetch(now_ms)
+            return self._metadata.value().fetch[RT](now_ms, reactor)
         if self._key:
-            return self._key.value().fetch(now_ms)
+            return self._key.value().fetch[RT](now_ms, reactor)
         if self._jwt:
-            return self._jwt.value().fetch(now_ms)
-        return self._user.value().fetch(now_ms)
+            return self._jwt.value().fetch[RT](now_ms, reactor)
+        return self._user.value().fetch[RT](now_ms, reactor)
 
 
 def adc_probe_config(http_config: HttpClientConfig) -> HttpClientConfig:
@@ -522,6 +532,8 @@ def application_default_token_source_with[
     XT: GcpHttpTransport,
     W: WallClock,
     K: MonotonicClock,
+    //,
+    RT: Runtime,
 ](
     mut env: E,
     mut files: F,
@@ -531,12 +543,14 @@ def application_default_token_source_with[
     var clock: W,
     var monotonic: K,
     options: AdcOptions,
+    mut reactor: Reactor[RT.Sink],
     windows: Bool = False,
 ) raises -> CachingTokenSource[AdcFetcher[XP, XT, W], K]:
     """`application_default_token_source` over injected seams: the chain
-    runs now (`resolve_adc`), and the source fetches its first token on its
-    first request."""
-    var creds = resolve_adc(env, files, probe, options, windows)
+    runs now (`resolve_adc`, its probe on `reactor`), and the source fetches
+    its first token on its first request, on the reactor that request
+    passes."""
+    var creds = resolve_adc[RT](env, files, probe, options, reactor, windows)
     return CachingTokenSource[AdcFetcher[XP, XT, W], K](
         AdcFetcher[XP, XT, W](
             creds^, Optional[XP](plain^), Optional[XT](tls^), clock^, options
@@ -552,6 +566,8 @@ def application_default_token_source_from[
     T: Connector,
     W: WallClock,
     K: MonotonicClock,
+    //,
+    RT: Runtime,
 ](
     mut env: E,
     mut files: F,
@@ -561,6 +577,7 @@ def application_default_token_source_from[
     var clock: W,
     var monotonic: K,
     options: AdcOptions,
+    mut reactor: Reactor[RT.Sink],
     windows: Bool = False,
 ) raises -> CachingTokenSource[
     AdcFetcher[GcpConnectorTransport[P], GcpConnectorTransport[T], W], K
@@ -571,7 +588,8 @@ def application_default_token_source_from[
     made counts as no answer, as a failed probe does), then the plain one
     for the metadata server OR the TLS one for a token endpoint, never
     both. So a missing trust store cannot fail ADC on Cloud Run, where only
-    the metadata server is used."""
+    the metadata server is used. The probe runs on `reactor`, the reactor of
+    the caller's runtime `RT`."""
     var found = _resolve_before_probe(env, files, options, windows)
     var creds: AdcCredentials
     if found:
@@ -582,7 +600,7 @@ def application_default_token_source_from[
             var probe = GcpConnectorTransport[P](
                 adc_probe_config(http_config), mk_plain()
             )
-            answered = _probe_metadata(probe)
+            answered = _probe_metadata[RT](probe, reactor)
         except:
             answered = False
         creds = _resolve_after_probe(answered)
@@ -605,11 +623,14 @@ def application_default_token_source_from[
     )
 
 
-def application_default_token_source[P: Connector, T: Connector](
+def application_default_token_source[
+    P: Connector, T: Connector, //, RT: Runtime
+](
     http_config: HttpClientConfig,
     mk_plain: def () raises thin -> P,
     mk_tls: def () raises thin -> T,
     options: AdcOptions,
+    mut reactor: Reactor[RT.Sink],
 ) raises -> CachingTokenSource[
     AdcFetcher[GcpConnectorTransport[P], GcpConnectorTransport[T], SystemWallClock],
     SystemClock,
@@ -621,13 +642,15 @@ def application_default_token_source[P: Connector, T: Connector](
     token endpoint — each with an HTTP client built from `http_config` (the
     caller's; the metadata probe is further bounded by `PROBE_TIMEOUT_US`).
     A connector is made only when the search needs it
-    (`application_default_token_source_from`). Raises when the chain finds
-    nothing it can use."""
+    (`application_default_token_source_from`). The metadata probe, when the
+    search gets to it, runs now on `reactor`, the reactor of the caller's
+    runtime `RT`; each token fetch later runs on the reactor its request
+    passes. Raises when the chain finds nothing it can use."""
     var env = ProcessEnv()
     var files = ProcessFiles()
     # Mojo builds no Windows target: the Windows arm of the search is tested,
     # and unreachable from here.
-    return application_default_token_source_from(
+    return application_default_token_source_from[RT](
         env,
         files,
         http_config,
@@ -636,5 +659,6 @@ def application_default_token_source[P: Connector, T: Connector](
         SystemWallClock(),
         SystemClock(),
         options,
+        reactor,
         False,
     )

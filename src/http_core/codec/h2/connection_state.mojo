@@ -16,7 +16,7 @@
 #     the Optional carries the destructor-safe partial-move shape per
 #     the pointer rules (use Optional.take to extract).
 #
-# No UnsafePointer in any public sig. No wildcard origin. No
+# No Pointer in any public sig. No wildcard origin. No
 # unsafe_from_address. Heap-Movable single-owner; not Copyable (the inner
 # Dict is heap-owning + Movable-only; copy would alias).
 # =============================================================================

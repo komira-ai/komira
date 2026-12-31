@@ -34,7 +34,8 @@
 
 from atomic_alias import AtomicI64
 from std.ffi import _Global
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 
 
 def _init_semi_count_only_route_counter() -> OwnedPointer[AtomicI64]:
@@ -49,7 +50,7 @@ def _init_semi_count_only_route_counter() -> OwnedPointer[AtomicI64]:
     # holds one int64). From then on the returned `OwnedPointer` owns the
     # slot and frees it when it is destroyed; `_Global` keeps that
     # `OwnedPointer` in its process-global slot.
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](0))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 

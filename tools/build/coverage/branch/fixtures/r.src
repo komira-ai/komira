@@ -1,0 +1,121 @@
+"""A library source for cov_branch_classify's cases (README.md), staged as r.mojo: fixtures/r.ll is what Mojo 1.3.0 made of three of its functions, in which a struct holding a String dies."""
+
+
+struct Kind(Equatable, ImplicitlyCopyable, Movable):
+    var code: Int
+
+    comptime FILE = Kind(0)
+    comptime LINK = Kind(1)
+    comptime DIR = Kind(2)
+
+    def __init__(out self, code: Int):
+        self.code = code
+
+    def __eq__(self, other: Self) -> Bool:
+        return self.code == other.code
+
+
+@fieldwise_init
+struct Entry(Copyable, Movable):
+    var name: String
+    var kind: Kind
+    var end: Int
+
+
+struct Slot(Movable):
+    var level: Int
+
+    def __init__(out self):
+        self.level = 0
+
+
+def entry_at(text: String, at: Int) -> Entry:
+    return Entry(text + "/" + String(at), Kind(at % 4), at + 1)
+
+
+def checked(text: String, at: Int) raises -> Entry:
+    if at > 5:
+        raise Error("past the end of " + text)
+    return entry_at(text, at)
+
+
+def name_of(entry: Entry) raises -> String:
+    if entry.end > 3:
+        raise Error("no name for " + entry.name)
+    return entry.name
+
+
+def bytes_of(text: String) raises -> List[UInt8]:
+    if text.byte_length() > 3:
+        raise Error("too long: " + text)
+    return List(text.as_bytes())
+
+
+def field_read(text: String, at: Int) -> Int:
+    var end = 0
+    var e = entry_at(text, at)
+    if e.end > 2:
+        end = 1
+    end += len(e.name.as_bytes())
+    end = e.end
+    return end
+
+
+def kind_of(text: String, at: Int) -> Int:
+    var e = entry_at(text, at)
+    var n = 0
+    if e.kind == Kind.FILE:
+        n = 1
+    elif e.kind == Kind.LINK:
+        n = 2
+    elif e.kind == Kind.DIR:
+        n = 3
+    else:
+        n = 4
+    return n
+
+
+def field_write(mut slot: Slot, text: String, at: Int):
+    var e = entry_at(text, at)
+    slot.level = e.end
+
+
+def big(text: String, at: Int) -> Bool:
+    var e = entry_at(text, at)
+    if e.end > 3:
+        return True
+    return False
+
+
+def try_name(text: String, at: Int) -> Int:
+    var out = 0
+    try:
+        out = name_of(entry_at(text, at)).byte_length()
+    except:
+        out = -1
+    return out
+
+
+def try_entry(text: String, at: Int) -> Int:
+    var found = Optional[Entry](None)
+    try:
+        found = checked(text, at)
+    except:
+        return -1
+    if not found:
+        return 0
+    return found.value().end
+
+
+def try_bytes(text: String) -> Optional[List[UInt8]]:
+    try:
+        return bytes_of(text)
+    except:
+        return None
+
+
+def try_optional(text: String, at: Int) -> Optional[Entry]:
+    try:
+        return checked(text + "x", at)
+    except:
+        return None

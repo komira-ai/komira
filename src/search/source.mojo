@@ -34,7 +34,7 @@
 # -----------------------------------------------------------------------------
 # ENCAPSULATION / SAFETY (owner self-audit)
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in ANY public (or private) signature.
+#   * ZERO Pointer in ANY public (or private) signature.
 #   * ZERO wildcard origins (MutAnyOrigin / ImmutAnyOrigin / MutExternalOrigin).
 #   * ZERO unsafe_from_address, ZERO take_pointee.
 #   * SearchCore is MOVE-ONLY (owns a SplitView + a TermDictionary, both
@@ -46,7 +46,7 @@
 #     established idiom; the doc-store reader returns a Span tied to the SAME
 #     origin.
 #   * _decode_posting_list + _read_docstore_blob stay INTRA-package (search)
-#     — no UnsafePointer crosses a module boundary.
+#     — no Pointer crosses a module boundary.
 #
 # NOTE: the scan-resolver conformance (`SearchScanResolver`, `SearchSplitReader`)
 # lives in the HIGHER package search_scan, NOT here.

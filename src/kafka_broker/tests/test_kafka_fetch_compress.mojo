@@ -227,7 +227,7 @@ def test_unknown_codec_id_is_refused() raises:
             message = String(e)
         assert_true(raised, "unknown codec accepted")
         assert_true(
-            message.find("unsupported codec id " + String(ids[i])) >= 0, message
+            message.find("unsupported codec id " + String(ids[i])).or_else(-1) >= 0, message
         )
 
 

@@ -307,7 +307,7 @@ def test_a_compaction_landing_mid_scan_never_drops_the_prefix() raises:
         )
     except e:
         assert_true(
-            String(e).find("BROKER_SCAN_COMPACTED_TIER_UNREAD") >= 0,
+            String(e).find("BROKER_SCAN_COMPACTED_TIER_UNREAD").or_else(-1) >= 0,
             String("a refusal must name the compacted tier; got: ") + String(e),
         )
         refused = True
@@ -352,7 +352,7 @@ def test_a_compaction_between_plan_and_open_is_refused_at_open() raises:
     except e:
         refused = True
         assert_true(
-            String(e).find("BROKER_SCAN_COMPACTED_TIER_UNREAD") >= 0,
+            String(e).find("BROKER_SCAN_COMPACTED_TIER_UNREAD").or_else(-1) >= 0,
             String("the reader names the compacted tier; got: ") + String(e),
         )
     assert_true(refused, "a split planned before the compaction is not opened")
@@ -374,7 +374,7 @@ def test_a_compaction_between_two_polls_is_refused_before_the_next_segment() rai
     except e:
         refused = True
         assert_true(
-            String(e).find("BROKER_SCAN_COMPACTED_TIER_UNREAD") >= 0,
+            String(e).find("BROKER_SCAN_COMPACTED_TIER_UNREAD").or_else(-1) >= 0,
             String("the next poll names the compacted tier; got: ") + String(e),
         )
     assert_true(refused, "offsets 2-3 moved to the Parquet tier mid-read")
@@ -399,7 +399,7 @@ def test_retention_between_plan_and_open_is_refused_not_clamped() raises:
     except e:
         refused = True
         assert_true(
-            String(e).find("BROKER_SCAN_LOG_START_MOVED") >= 0,
+            String(e).find("BROKER_SCAN_LOG_START_MOVED").or_else(-1) >= 0,
             String("the reader names the moved log_start; got: ") + String(e),
         )
     assert_true(refused, "a split planned from offset 0 is not opened at 4")

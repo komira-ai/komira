@@ -98,7 +98,7 @@ def _kind(text: String, what: String) raises -> String:
 
 def _detail(text: String) -> String:
     var status = first_line(text)
-    return String(status[byte = status.find(" ") + 1 : status.byte_length()])
+    return String(status[byte = status.find(" ").or_else(-1) + 1 : status.byte_length()])
 
 
 def verdict(precompile: String, tests: List[TestSteps]) raises -> Verdict:

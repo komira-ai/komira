@@ -102,7 +102,7 @@
 #
 # -----------------------------------------------------------------------------
 # Encapsulation / slab safety.
-#   * ZERO UnsafePointer in any signature; surface is value / List / POD / the
+#   * ZERO Pointer in any signature; surface is value / List / POD / the
 #     Movable substrate structs held by value. ZERO wildcard origins. ZERO
 #     unsafe_from_address. ZERO take_pointee.
 #   * The substrate (`Store` + the `<part>` single-manifest + the `_base` /

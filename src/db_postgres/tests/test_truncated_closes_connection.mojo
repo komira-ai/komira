@@ -357,7 +357,7 @@ def _run(
         assert_false(conn.closed(), what + ": connection left open")
     elif server_error:
         assert_true(
-            raised.find(expect_err) >= 0,
+            raised.find(expect_err).or_else(-1) >= 0,
             what + ": expected '" + expect_err + "', got '" + raised + "'",
         )
         assert_false(
@@ -378,7 +378,7 @@ def _run(
         assert_equal(first, String("next"), what + ": next query row")
     else:
         assert_true(
-            raised.find(expect_err) >= 0,
+            raised.find(expect_err).or_else(-1) >= 0,
             what + ": expected '" + expect_err + "', got '" + raised + "'",
         )
         assert_true(
@@ -392,7 +392,7 @@ def _run(
             again = String(e)
         assert_equal(stale_rows, -1, what + ": next query returned rows")
         assert_true(
-            again.find("connection is closed") >= 0,
+            again.find("connection is closed").or_else(-1) >= 0,
             what + ": next query: " + again,
         )
 

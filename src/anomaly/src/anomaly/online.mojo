@@ -66,7 +66,7 @@
 # over the full series are ruling on DIFFERENT DATA and may legitimately differ.
 # The equivalence test therefore stays inside the window on purpose, and says so.
 #
-# Encapsulation: value types only, ZERO UnsafePointer, no wildcard origins.
+# Encapsulation: value types only, ZERO Pointer, no wildcard origins.
 # =============================================================================
 
 from std.collections.dict import Dict

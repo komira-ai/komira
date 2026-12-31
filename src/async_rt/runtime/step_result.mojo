@@ -44,7 +44,7 @@
 #     callers that need the full set, e.g. parked-morsel slab indexing).
 #
 # Pointer discipline:
-#   * ZERO `UnsafePointer` in any public method signature.
+#   * ZERO `Pointer` in any public method signature.
 #   * ZERO new wildcard origins.
 #   * ZERO new `unsafe_from_address=Int(...)` sites.
 #   * Optional[T] + String + List[Int64] fields are stack/SSO; no manual
@@ -264,7 +264,7 @@ struct StepResult[
 
         Mojo 0.26.3 cannot synthesize a partial-move-out-of-`var self`
         for a single field while the rest of the struct still drops
-        normally (the pointer rules / partial-move-via-UnsafePointer ban),
+        normally (the pointer rules / partial-move-via-Pointer ban),
         so the multi-op accessor copies. Int64 List copy on N<=64
         elements is single-digit-microseconds and dominated by the
         StepResult drop itself."""

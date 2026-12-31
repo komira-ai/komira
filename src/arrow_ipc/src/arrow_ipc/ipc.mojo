@@ -26,7 +26,7 @@
 # recommended buffer alignment for SIMD operations.
 # =============================================================================
 
-from std.memory import unsafe_memcpy, unsafe_memset, alloc
+from std.memory import unsafe_memcpy, unsafe_memset
 from std.sys import size_of
 
 from byte_buffer.owned_aligned_buffer import OwnedAlignedBuffer

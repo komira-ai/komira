@@ -25,7 +25,7 @@
 # 0.
 
 from std.ffi import OwnedDLHandle
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 from std.sys import CompilationTarget
 
 comptime LIB = "./libkomira.dylib" if CompilationTarget.is_macos() else "./libkomira.so"
@@ -50,7 +50,7 @@ def _cstr(s: String) -> Int:
     # The address of a NUL-terminated copy of `s`. It is not freed: the driver
     # is a short-lived process and holds a handful of these.
     var b = s.as_bytes()
-    var p = alloc[UInt8](len(b) + 1)
+    var p = unsafe_alloc[UInt8](len(b) + 1)
     for i in range(len(b)):
         p[i] = b[i]
     p[len(b)] = UInt8(0)
@@ -60,15 +60,15 @@ def _cstr(s: String) -> Int:
 def _last_error(lib: OwnedDLHandle, ctx: Int) raises -> String:
     # SAFETY: allocated here and freed below; the library writes the 8 bytes of
     # `out_len` and at most CAP bytes of `buf`.
-    var out_len = alloc[UInt64](1)
-    var buf = alloc[UInt8](CAP)
+    var out_len = unsafe_alloc[UInt64](1)
+    var buf = unsafe_alloc[UInt8](CAP)
     var rc = lib.call["komira_last_error", Int32](ctx, buf, UInt64(CAP), out_len)
     _expect(rc == 0, "komira_last_error returned " + String(rc))
     var text = List[UInt8]()
     for i in range(Int(out_len[0])):
         text.append(buf[i])
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
     return String(unsafe_from_utf8=Span(text))
 
 
@@ -93,7 +93,7 @@ def main() raises:
     var ctx = lib.call["komira_ctx_new", Int]()
     _expect(ctx != 0, "komira_ctx_new returned NULL")
     var name_c = _cstr(String("raw-etl"))
-    var id_slot = alloc[Int32](1)
+    var id_slot = unsafe_alloc[Int32](1)
     var id_p = Int(id_slot)
 
     # A good definition: add, set both fields, seal.
@@ -155,7 +155,7 @@ def main() raises:
         "a malformed name gave: " + bad_name,
     )
 
-    var not_utf8 = alloc[UInt8](3)
+    var not_utf8 = unsafe_alloc[UInt8](3)
     not_utf8[0] = UInt8(0x61)
     not_utf8[1] = UInt8(0xFF)
     not_utf8[2] = UInt8(0)
@@ -218,6 +218,6 @@ def main() raises:
     _expect(_add(lib, ctx, CRED_AWS_KEYS, name_c, id_p) == 0, "an add after a refusal was refused")
     _expect(_last_error(lib, ctx) == "", "the earlier error was not cleared")
 
-    id_slot.free()
+    id_slot.unsafe_free()
     lib.call["komira_ctx_free", NoneType](ctx)
     print("ok")

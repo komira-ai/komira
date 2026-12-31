@@ -45,7 +45,7 @@
 # S3/GCS/Azure, unchanged.
 #
 # Encapsulation: the store is taken by value (the conformers are cheap handles);
-# every byte buffer is an owned `List[UInt8]`; ZERO UnsafePointer in any
+# every byte buffer is an owned `List[UInt8]`; ZERO Pointer in any
 # signature; ZERO wildcard origins; the Parquet/Avro byte production is
 # delegated to the already-encapsulated writers.
 # =============================================================================

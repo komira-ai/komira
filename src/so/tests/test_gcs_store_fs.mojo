@@ -59,6 +59,8 @@ from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
 from arrow.schema import Field, RecordBatch, RecordBatchBuilder, SchemaBuilder
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, FixedClock, SystemAwsClock
 from byte_buffer.heap_region import HeapRegion
 from byte_buffer.shared_aligned_buffer import SharedAlignedBuffer
@@ -544,8 +546,12 @@ def test_the_backend_is_built_on_its_first_verb() raises:
 
 
 def test_the_production_backend_is_built_without_dialing() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
     var backend = kernel_gcs_backend(GcsAccess.at(_EMU, "ya29.a-production-token"))
-    assert_equal(backend.token_source().access_token(), "ya29.a-production-token")
+    assert_equal(
+        backend.token_source().access_token[BlockingRuntime[NoopSink]](rt.reactor()),
+        "ya29.a-production-token",
+    )
     assert_equal(
         backend.request_timeout_us(), HttpClientConfig.defaults().request_timeout_us
     )

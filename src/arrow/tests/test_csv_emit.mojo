@@ -346,9 +346,9 @@ def test_parity_sentinels_present() raises:
     assert_true(expected.startswith("#PARITY_BEGIN\n"))
     assert_true(expected.endswith("#PARITY_END\n"))
     # Header row survives in the middle.
-    assert_true(expected.find("\nx\n") >= 0)
+    assert_true(expected.find("\nx\n").or_else(-1) >= 0)
     # Data row survives.
-    assert_true(expected.find("\n42\n") >= 0)
+    assert_true(expected.find("\n42\n").or_else(-1) >= 0)
 
 
 # -----------------------------------------------------------------------------

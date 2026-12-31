@@ -27,7 +27,7 @@
 # `.seg` body is a PLAIN disjoint-key PUT (no CAS); only the `_entries` append
 # rides the CAS manifest.
 #
-# Pointer discipline: ZERO UnsafePointer. Rows / bodies flow as owned
+# Pointer discipline: ZERO Pointer. Rows / bodies flow as owned
 # `List[UInt8]`; the store is held by value (clone-shared handle). heap-reuse
 # N/A (transient values + by-value store handle, no wildcard origins).
 # =============================================================================

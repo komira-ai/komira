@@ -74,15 +74,15 @@ def _class_of(a: Int, b: Int, c: Int, d: Int) raises -> String:
 
 
 def _refusal(
-    mut guard: AddressGuard[ScriptedConnector],
+    mut ag: AddressGuard[ScriptedConnector],
     mut reactor: Reactor[NoopSink],
     ip_be: UInt32,
     port: UInt16,
 ) raises -> String:
-    """The message `guard.connect` raised, or "" when it dialled."""
-    guard.inner().arm(ScriptedStream())
+    """The message `ag.connect` raised, or "" when it dialled."""
+    ag.inner().arm(ScriptedStream())
     try:
-        var stream = guard.connect[_RT](reactor, ip_be, port)
+        var stream = ag.connect[_RT](reactor, ip_be, port)
         _ = stream^
     except e:
         return String(e)
@@ -176,89 +176,89 @@ def test_an_address_that_is_not_ipv4_is_refused() raises:
 
 def test_a_refused_address_never_reaches_the_inner_connect() raises:
     var reactor = _reactor()
-    var guard = AddressGuard[ScriptedConnector](ScriptedConnector())
-    guard.set_dial_host("registry.example")
+    var ag = AddressGuard[ScriptedConnector](ScriptedConnector())
+    ag.set_dial_host("registry.example")
     assert_equal(
-        _refusal(guard, reactor, _ip(10, 0, 0, 5), 443),
+        _refusal(ag, reactor, _ip(10, 0, 0, 5), 443),
         "AddressGuard: registry.example resolves to " + _text(10, 0, 0, 5)
         + ", a private address",
     )
     assert_equal(
-        _refusal(guard, reactor, _ip(169, 254, 169, 254), 443),
+        _refusal(ag, reactor, _ip(169, 254, 169, 254), 443),
         "AddressGuard: registry.example resolves to 169.254.169.254, a"
         " cloud-metadata address",
     )
-    assert_equal(guard.inner().connect_call_count(), 0)
-    assert_equal(_refusal(guard, reactor, _ip(8, 8, 4, 4), 443), "")
-    assert_equal(guard.inner().connect_call_count(), 1)
+    assert_equal(ag.inner().connect_call_count(), 0)
+    assert_equal(_refusal(ag, reactor, _ip(8, 8, 4, 4), 443), "")
+    assert_equal(ag.inner().connect_call_count(), 1)
 
 
 def test_allow_private_exempts_one_host_and_port() raises:
     var reactor = _reactor()
-    var guard = AddressGuard[ScriptedConnector](ScriptedConnector())
-    guard.allow_private("Registry.Internal", 5000)
-    guard.set_dial_host("registry.internal")
-    assert_equal(_refusal(guard, reactor, _ip(10, 1, 2, 3), 5000), "")
-    assert_equal(_refusal(guard, reactor, _ip(100, 64, 0, 9), 5000), "")
-    guard.set_dial_host("REGISTRY.internal")
-    assert_equal(_refusal(guard, reactor, _ip(10, 1, 2, 3), 5000), "")
-    guard.set_dial_host("registry.internal")
+    var ag = AddressGuard[ScriptedConnector](ScriptedConnector())
+    ag.allow_private("Registry.Internal", 5000)
+    ag.set_dial_host("registry.internal")
+    assert_equal(_refusal(ag, reactor, _ip(10, 1, 2, 3), 5000), "")
+    assert_equal(_refusal(ag, reactor, _ip(100, 64, 0, 9), 5000), "")
+    ag.set_dial_host("REGISTRY.internal")
+    assert_equal(_refusal(ag, reactor, _ip(10, 1, 2, 3), 5000), "")
+    ag.set_dial_host("registry.internal")
     assert_equal(
-        _refusal(guard, reactor, _ip(10, 1, 2, 3), 5001),
+        _refusal(ag, reactor, _ip(10, 1, 2, 3), 5001),
         "AddressGuard: registry.internal resolves to " + _text(10, 1, 2, 3)
         + ", a private address",
     )
     assert_equal(
-        _refusal(guard, reactor, _ip(127, 0, 0, 1), 5000),
+        _refusal(ag, reactor, _ip(127, 0, 0, 1), 5000),
         "AddressGuard: registry.internal resolves to 127.0.0.1, a loopback"
         " address",
     )
-    guard.set_dial_host("other.internal")
+    ag.set_dial_host("other.internal")
     assert_equal(
-        _refusal(guard, reactor, _ip(100, 64, 0, 9), 5000),
+        _refusal(ag, reactor, _ip(100, 64, 0, 9), 5000),
         "AddressGuard: other.internal resolves to " + _text(100, 64, 0, 9)
         + ", a shared-range address",
     )
-    assert_equal(guard.inner().connect_call_count(), 3)
+    assert_equal(ag.inner().connect_call_count(), 3)
 
 
 def test_allow_loopback_exempts_loopback_and_nothing_else_is_ever_exempt() raises:
     var reactor = _reactor()
-    var guard = AddressGuard[ScriptedConnector](ScriptedConnector())
-    guard.allow_loopback("registry.local", 5000)
-    guard.allow_private("registry.local", 5000)
-    guard.set_dial_host("registry.local")
-    assert_equal(_refusal(guard, reactor, _ip(127, 0, 0, 1), 5000), "")
+    var ag = AddressGuard[ScriptedConnector](ScriptedConnector())
+    ag.allow_loopback("registry.local", 5000)
+    ag.allow_private("registry.local", 5000)
+    ag.set_dial_host("registry.local")
+    assert_equal(_refusal(ag, reactor, _ip(127, 0, 0, 1), 5000), "")
     assert_equal(
-        _refusal(guard, reactor, _ip(169, 254, 169, 254), 5000),
+        _refusal(ag, reactor, _ip(169, 254, 169, 254), 5000),
         "AddressGuard: registry.local resolves to 169.254.169.254, a"
         " cloud-metadata address",
     )
     assert_equal(
-        _refusal(guard, reactor, _ip(169, 254, 1, 1), 5000),
+        _refusal(ag, reactor, _ip(169, 254, 1, 1), 5000),
         "AddressGuard: registry.local resolves to " + _text(169, 254, 1, 1)
         + ", a link-local address",
     )
     assert_equal(
-        _refusal(guard, reactor, _ip(0, 0, 0, 0), 5000),
+        _refusal(ag, reactor, _ip(0, 0, 0, 0), 5000),
         "AddressGuard: registry.local resolves to 0.0.0.0, a unspecified"
         " address",
     )
     assert_equal(
-        _refusal(guard, reactor, _ip(239, 1, 1, 1), 5000),
+        _refusal(ag, reactor, _ip(239, 1, 1, 1), 5000),
         "AddressGuard: registry.local resolves to 239.1.1.1, a multicast or"
         " reserved address",
     )
-    assert_equal(guard.inner().connect_call_count(), 1)
+    assert_equal(ag.inner().connect_call_count(), 1)
 
 
 def test_the_host_is_forwarded_and_the_answers_are_the_inner_connectors() raises:
-    var guard = AddressGuard[ScriptedConnector](ScriptedConnector())
-    guard.set_dial_host("registry.example")
-    assert_equal(guard.inner().dial_hosts_len(), 1)
-    assert_equal(guard.inner().dial_host_at(0), "registry.example")
-    assert_equal(guard.transport_kind(), TRANSPORT_KIND_KERNEL_TCP)
-    assert_false(guard.is_tls())
+    var ag = AddressGuard[ScriptedConnector](ScriptedConnector())
+    ag.set_dial_host("registry.example")
+    assert_equal(ag.inner().dial_hosts_len(), 1)
+    assert_equal(ag.inner().dial_host_at(0), "registry.example")
+    assert_equal(ag.transport_kind(), TRANSPORT_KIND_KERNEL_TCP)
+    assert_false(ag.is_tls())
 
 
 def test_on_loopback_a_refused_request_never_connects() raises:
@@ -279,7 +279,7 @@ def test_on_loopback_a_refused_request_never_connects() raises:
     assert_true(
         message.find(
             "AddressGuard: 127.0.0.1 resolves to 127.0.0.1, a loopback address"
-        )
+        ).or_else(-1)
         >= 0,
         message,
     )

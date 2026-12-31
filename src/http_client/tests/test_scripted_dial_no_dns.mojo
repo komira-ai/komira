@@ -62,7 +62,7 @@ def _scripted(written: ArcPointer[List[UInt8]]) raises -> ScriptedConnector:
 
 def _wire_has_host(written: ArcPointer[List[UInt8]], line: String) -> Bool:
     var wire = String(unsafe_from_utf8=Span(written[].copy()))
-    return wire.lower().find(line) >= 0
+    return wire.lower().find(line).or_else(-1) >= 0
 
 
 def test_send_buffered_to_a_name_resolves_nothing() raises:

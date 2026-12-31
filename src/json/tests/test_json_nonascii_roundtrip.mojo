@@ -235,10 +235,10 @@ def test_ascii_and_escapes_preserved() raises:
     var v = JsonValue.from_string(_s(special))
     var text = v.serialize()
     assert_true(
-        text.find(String("\\\"")) >= 0, "serialize keeps \\\" escape"
+        text.find(String("\\\"")).or_else(-1) >= 0, "serialize keeps \\\" escape"
     )
-    assert_true(text.find(String("\\n")) >= 0, "serialize keeps \\n escape")
-    assert_true(text.find(String("\\t")) >= 0, "serialize keeps \\t escape")
+    assert_true(text.find(String("\\n")).or_else(-1) >= 0, "serialize keeps \\n escape")
+    assert_true(text.find(String("\\t")).or_else(-1) >= 0, "serialize keeps \\t escape")
     _roundtrip_field(special, "escape-lattice")
 
 

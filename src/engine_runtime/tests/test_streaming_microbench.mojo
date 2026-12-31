@@ -21,7 +21,7 @@
 # =============================================================================
 
 from atomic_alias import AtomicI64
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.time import perf_counter_ns
 
 from containers.slab import Slab
@@ -61,7 +61,7 @@ struct EmptyTask(Segment, Deinitable):
     def execute[S: KeepAlive](
         mut self, mut state: S, worker_id: Int32, task_id: Int64
     ) raises:
-        var s = UnsafePointer(to=state).bitcast[EmptyState]()
+        var s = Pointer(to=state).unsafe_bitcast[EmptyState]()
         _ = s[].counter.fetch_add(Int64(1))
 
 

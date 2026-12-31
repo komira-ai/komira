@@ -88,7 +88,7 @@ def test_generated_secret() raises:
     # Twenty bytes are 32 base32 characters with no padding.
     var b32 = totp_secret_b32(Span(a))
     assert_equal(b32.byte_length(), 32)
-    assert_true(b32.find("=") < 0)
+    assert_true(b32.find("=").or_else(-1) < 0)
 
 
 def main() raises:

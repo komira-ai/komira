@@ -55,7 +55,7 @@ def _wire(req: CredentialHttpRequest) -> String:
 def _golden(req: CredentialHttpRequest, name: String) raises:
     var want = _read(name)
     # The goldens are CRLF on disk; nothing normalizes line ends.
-    assert_true(want.find("\r\n") >= 0, name + " lost its CRLF line ends")
+    assert_true(want.find("\r\n").or_else(-1) >= 0, name + " lost its CRLF line ends")
     var got = _wire(req)
     if got != want:
         raise Error(
@@ -69,7 +69,7 @@ def _refused_parse_sts(action: String, status: Int, body: String, needle: String
         _ = parse_sts_credentials(action, CredentialHttpResponse(status, body))
     except e:
         var msg = String(e)
-        assert_true(msg.find(needle) >= 0, msg)
+        assert_true(msg.find(needle).or_else(-1) >= 0, msg)
         return
     raise Error("expected an STS refusal containing: " + needle)
 
@@ -137,7 +137,7 @@ def test_sts_assume_role_signed() raises:
         String("20260915T120000Z"),
     )
     _golden(req, "sts_assume_role.request")
-    assert_true(_wire(req).find(_SECRET) < 0, "the secret is on the wire")
+    assert_true(_wire(req).find(_SECRET).or_else(-1) < 0, "the secret is on the wire")
 
     var t = parse_sts_credentials(
         String("AssumeRole"),
@@ -160,7 +160,7 @@ def test_sts_assume_role_signed() raises:
         )
         raise Error("a one-character session name was accepted")
     except e:
-        assert_true(String(e).find("role session name") >= 0, String(e))
+        assert_true(String(e).find("role session name").or_else(-1) >= 0, String(e))
     try:
         _ = build_assume_role(
             String("arn:aws:iam::123456789012:role/r"),
@@ -173,7 +173,7 @@ def test_sts_assume_role_signed() raises:
         )
         raise Error("a non-numeric duration was accepted")
     except e:
-        assert_true(String(e).find("duration_seconds") >= 0, String(e))
+        assert_true(String(e).find("duration_seconds").or_else(-1) >= 0, String(e))
     try:
         _ = build_assume_role_with_web_identity(
             String("arn:aws:iam::123456789012:role/r"),
@@ -183,7 +183,7 @@ def test_sts_assume_role_signed() raises:
         )
         raise Error("a region with a dot and slash was accepted")
     except e:
-        assert_true(String(e).find("not a valid AWS region") >= 0, String(e))
+        assert_true(String(e).find("not a valid AWS region").or_else(-1) >= 0, String(e))
 
 
 def test_container() raises:
@@ -225,7 +225,7 @@ def test_container() raises:
             raise Error("accepted " + String(bad))
         except e:
             assert_true(
-                String(e).find("AWS_CONTAINER_CREDENTIALS_FULL_URI") >= 0,
+                String(e).find("AWS_CONTAINER_CREDENTIALS_FULL_URI").or_else(-1) >= 0,
                 String(e),
             )
     try:
@@ -233,7 +233,7 @@ def test_container() raises:
         raise Error("accepted a relative URI without '/'")
     except e:
         assert_true(
-            String(e).find("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI") >= 0, String(e)
+            String(e).find("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI").or_else(-1) >= 0, String(e)
         )
     try:
         _ = build_container_request(
@@ -242,8 +242,8 @@ def test_container() raises:
         )
         raise Error("accepted a token with CRLF")
     except e:
-        assert_true(String(e).find("control bytes") >= 0, String(e))
-        assert_true(String(e).find("X-Injected") < 0, String(e))
+        assert_true(String(e).find("control bytes").or_else(-1) >= 0, String(e))
+        assert_true(String(e).find("X-Injected").or_else(-1) < 0, String(e))
 
     var t = parse_container_credentials(
         CredentialHttpResponse(200, _read("container.response.json"))
@@ -261,14 +261,14 @@ def test_container() raises:
         )
         raise Error("accepted a 403")
     except e:
-        assert_true(String(e).find("HTTP 403: AccessDenied") >= 0, String(e))
+        assert_true(String(e).find("HTTP 403: AccessDenied").or_else(-1) >= 0, String(e))
     try:
         _ = parse_container_credentials(
             CredentialHttpResponse(200, String('{"AccessKeyId": {"nested": 1}}'))
         )
         raise Error("accepted a nested document")
     except e:
-        assert_true(String(e).find("not a flat JSON object") >= 0, String(e))
+        assert_true(String(e).find("not a flat JSON object").or_else(-1) >= 0, String(e))
 
 
 def test_imds() raises:
@@ -296,7 +296,7 @@ def test_imds() raises:
         raise Error("accepted mode IPv5")
     except e:
         assert_true(
-            String(e).find("AWS_EC2_METADATA_SERVICE_ENDPOINT_MODE") >= 0, String(e)
+            String(e).find("AWS_EC2_METADATA_SERVICE_ENDPOINT_MODE").or_else(-1) >= 0, String(e)
         )
 
     assert_equal(
@@ -313,7 +313,7 @@ def test_imds() raises:
         _ = parse_imds_role(CredentialHttpResponse(404, String("")))
         raise Error("accepted a 404 role list")
     except e:
-        assert_true(String(e).find("no IAM role attached") >= 0, String(e))
+        assert_true(String(e).find("no IAM role attached").or_else(-1) >= 0, String(e))
     var t = parse_imds_credentials(
         CredentialHttpResponse(200, _read("imds_credentials.response.json"))
     )
@@ -327,7 +327,7 @@ def test_imds() raises:
         raise Error("accepted a non-Success Code")
     except e:
         assert_true(
-            String(e).find("Code 'AssumeRoleUnauthorizedAccess'") >= 0, String(e)
+            String(e).find("Code 'AssumeRoleUnauthorizedAccess'").or_else(-1) >= 0, String(e)
         )
     try:
         _ = build_imds_credentials_request(
@@ -335,7 +335,7 @@ def test_imds() raises:
         )
         raise Error("accepted a role name with a path")
     except e:
-        assert_true(String(e).find("not an IAM role name") >= 0, String(e))
+        assert_true(String(e).find("not an IAM role name").or_else(-1) >= 0, String(e))
 
 
 
@@ -343,7 +343,7 @@ def _date_refused(unix_seconds: Int) raises:
     try:
         _ = amz_date_from_unix(unix_seconds)
     except e:
-        assert_true(String(e).find("outside 1970..9999") >= 0, String(e))
+        assert_true(String(e).find("outside 1970..9999").or_else(-1) >= 0, String(e))
         return
     raise Error("amz_date_from_unix accepted " + String(unix_seconds))
 
@@ -381,8 +381,8 @@ def _sts_region_refused(region: String) raises:
         )
     except e:
         var msg = String(e)
-        assert_true(msg.find(region) >= 0, msg)
-        assert_true(msg.find("partition") >= 0, msg)
+        assert_true(msg.find(region).or_else(-1) >= 0, msg)
+        assert_true(msg.find("partition").or_else(-1) >= 0, msg)
         return
     raise Error("an STS request was built for " + region)
 

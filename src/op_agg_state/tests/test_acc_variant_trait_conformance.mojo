@@ -68,7 +68,7 @@ def _f64_vals_to_byte_ptr(
     """
     return Span[UInt8, MutUntrackedOrigin](
         unsafe_ptr=vals.unsafe_ptr()
-        .bitcast[UInt8]()
+        .unsafe_bitcast[UInt8]()
         .unsafe_origin_cast[MutUntrackedOrigin](),
         length=len(vals) * 8,
     )

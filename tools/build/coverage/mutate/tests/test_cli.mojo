@@ -135,7 +135,7 @@ def test_score_planted_survivor() raises:
         + "src/p/a.mojo\t2\tkilled\tconst_dec\tcol 16: 3 -> 2; test_x: failed (exit 1)\n",
     )
     var md = read_text(d + "/summary.md")
-    var survivors = String(md[byte = md.find("## Survivors") : md.find("## Timeouts")])
+    var survivors = String(md[byte = md.find("## Survivors").or_else(-1) : md.find("## Timeouts").or_else(-1)])
     assert_equal(survivors, "## Survivors\n\n- `src/p/a.mojo:2:16` const_inc: 3 -> 4\n\n")
 
 

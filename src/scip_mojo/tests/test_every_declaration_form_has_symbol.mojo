@@ -228,7 +228,7 @@ def _expected(name: String) raises -> List[_Expected]:
         var l = String(lines[i])
         if l.byte_length() == 0 or l.startswith("#"):
             continue
-        var tab = l.find("\t")
+        var tab = l.find("\t").or_else(-1)
         assert_true(tab > 0, name + ".expected line " + String(i + 1) + " has no form")
         out.append(_Expected(String(l[byte=0:tab]), String(l[byte = tab + 1 : l.byte_length()])))
     return out^

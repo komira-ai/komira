@@ -151,14 +151,14 @@ def test_starttls_auth_and_a_message() raises:
     assert_true(greeting.startswith("220 mx.example.com"), greeting)
 
     var clear = _command(rig, peer, String("EHLO client.test"))
-    assert_true(clear.find("STARTTLS") >= 0, clear)
-    assert_false(clear.find("AUTH") >= 0, clear)
+    assert_true(clear.find("STARTTLS").or_else(-1) >= 0, clear)
+    assert_false(clear.find("AUTH").or_else(-1) >= 0, clear)
 
     _upgrade(rig, peer)
 
     var secure = _command(rig, peer, String("EHLO client.test"))
-    assert_true(secure.find("AUTH PLAIN") >= 0, secure)
-    assert_false(secure.find("STARTTLS") >= 0, secure)
+    assert_true(secure.find("AUTH PLAIN").or_else(-1) >= 0, secure)
+    assert_false(secure.find("STARTTLS").or_else(-1) >= 0, secure)
 
     var auth = _command(rig, peer, String("AUTH PLAIN ") + _plain_payload())
     assert_true(auth.startswith("235"), auth)
@@ -168,7 +168,7 @@ def test_starttls_auth_and_a_message() raises:
     var done = _command(rig, peer, String("Subject: t\r\n\r\nline one\r\n."))
     assert_true(done.startswith("250"), done)
     var marker = String("queued as ")
-    var at = done.find(marker)
+    var at = done.find(marker).or_else(-1)
     assert_true(at >= 0, done)
     var id = String(unsafe_from_utf8=done.as_bytes()[at + marker.byte_length() :]).strip()
     assert_true(id.byte_length() > 0, done)

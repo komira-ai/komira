@@ -111,7 +111,7 @@ def _canonical_float(text: String, width: Int) raises -> FloatCell:
         return FloatCell(True, False, 0)
     if text == "NaN":
         return FloatCell(False, True, 0)
-    var bar = text.find("|")
+    var bar = text.find("|").or_else(-1)
     if bar < 0:
         raise Error("canon: float cell '" + text + "' is not canonical")
     var bs = text.as_bytes()

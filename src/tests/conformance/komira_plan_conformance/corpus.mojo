@@ -111,7 +111,7 @@ def check_partition(regs: List[Registered], shards: List[String]) -> List[String
                 "partition: " + r.entry.label() + " is registered in shard '"
                 + r.registered_in + "' but names shard '" + r.entry.shard + "'"
             )
-        if r.entry.id.byte_length() == 0 or r.entry.id.find("/") >= 0:
+        if r.entry.id.byte_length() == 0 or r.entry.id.find("/").or_else(-1) >= 0:
             problems.append(
                 "partition: case id '" + r.entry.id + "' in shard '"
                 + r.registered_in + "' is empty or holds a '/'"
@@ -317,7 +317,7 @@ def _derivation_cites(comments: List[String]) -> Bool:
     for line in comments:
         if line.startswith("# derivation:"):
             inside = True
-        if inside and line.find("§") >= 0:
+        if inside and line.find("§").or_else(-1) >= 0:
             return True
     return False
 

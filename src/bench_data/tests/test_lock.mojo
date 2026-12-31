@@ -85,7 +85,7 @@ def _refuses(text: String, contains: String) raises:
         _ = decode_lock(text)
     except e:
         refused = True
-        assert_true(String(e).find(contains) >= 0, "error '" + String(e) + "' lacks '" + contains + "'")
+        assert_true(String(e).find(contains).or_else(-1) >= 0, "error '" + String(e) + "' lacks '" + contains + "'")
     assert_true(refused, "accepted: " + text)
 
 

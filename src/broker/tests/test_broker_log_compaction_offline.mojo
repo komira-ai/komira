@@ -95,7 +95,7 @@ def _make_kv_batch(
     var karr = PrimitiveArray[DType.int64].allocate(n)
     var p = karr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, keys[i])
+        p.unsafe_store[width=1](i, keys[i])
     var kcol = Column.from_primitive[DType.int64](karr^)
     var varr = StringArray.from_strings_with_validity(values, valids)
     var vcol = Column.from_string(varr^)

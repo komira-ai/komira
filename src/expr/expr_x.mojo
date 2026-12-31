@@ -40,7 +40,7 @@
 #      tracks the BatchView's parent RecordBatch lifetime end-to-end.
 #
 # Encapsulation invariants:
-#   - NO `UnsafePointer` in any public method signature.
+#   - NO `Pointer` in any public method signature.
 #   - NO wildcard origins (`MutAnyOrigin` / `MutExternalOrigin` /
 #     `ImmutAnyOrigin`).
 #   - All BatchView references threaded via `BatchView[bo: Origin[mut=False]]`.

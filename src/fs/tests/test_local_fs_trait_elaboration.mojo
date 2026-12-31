@@ -57,7 +57,7 @@ def _write_payload(path: String, n: Int) raises:
     var buf = List[UInt8]()
     buf.resize(n, UInt8(0xAA))
     fh.write_bytes(buf)
-    fh.close()
+    fh^.close()
 
 
 def test_local_file_placeholder_has_minus_one_fd() raises:

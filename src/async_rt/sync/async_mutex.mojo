@@ -22,11 +22,11 @@
 # wake_one_by_address). Drep lost-wakeup-safe protocol.
 #
 # Pointer discipline:
-#   - ZERO UnsafePointer in any public method signature.
+#   - ZERO Pointer in any public method signature.
 #   - ZERO wildcard origins on public surface.
 #   - ArcPointer encapsulated as `_shared:` internal field.
-#   - UnsafePointer ONLY for in-module Atomic-storage pointer arithmetic
-#     (`UnsafePointer(to=...)` the canonical shape). Each site has SAFETY block.
+#   - Pointer ONLY for in-module Atomic-storage pointer arithmetic
+#     (`Pointer(to=...)` the canonical shape). Each site has SAFETY block.
 #
 # Memory ordering: Mojo 0.26.3's compare_exchange / load / store appear to
 # default to SeqCst (the bare-2-arg / no-ordering form is what stdlib
@@ -52,7 +52,8 @@
 #   Arc-clone shape, and the same shape Semaphore's permit uses.
 # =============================================================================
 
-from std.memory import ArcPointer, OwnedPointer, UnsafePointer, alloc
+from std.memory import ArcPointer, OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI32
 
 from async_rt.runtime.wake_primitives import (
@@ -91,7 +92,7 @@ struct _MutexShared[
     var _data: Self.T
 
     def __init__(out self, var data: Self.T):
-        var raw = alloc[AtomicI32](1)
+        var raw = unsafe_alloc[AtomicI32](1)
         # SAFETY: raw is a fresh allocation we own. Atomic ctor accepts a
         # Scalar value. Ownership transfers to OwnedPointer.
         raw[] = AtomicI32(_MUTEX_UNLOCKED)
@@ -289,7 +290,7 @@ struct MutexGuard[
         is guaranteed alive by our own ArcPointer.
         """
         AtomicI32.store(
-            UnsafePointer(to=self._shared[]._state[]).unsafe_bitcast[Scalar[DType.int32]](),
+            Pointer(to=self._shared[]._state[]).unsafe_bitcast[Scalar[DType.int32]](),
             _MUTEX_UNLOCKED,
         )
         _ = wake_one_by_address(self._shared[]._state[])

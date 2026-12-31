@@ -82,7 +82,7 @@ def _write(name: String, bytes: Span[UInt8, _]) raises -> String:
     var path = _scratch_path(name)
     var handle = open(path, "w")
     write_chunked(handle, bytes)
-    handle.close()
+    handle^.close()
     return path^
 
 
@@ -292,7 +292,7 @@ def test_json_relation_schema_honours_the_format_option() raises:
         _ = tvf_relation_schema(FromRelation.tvf_of(lines, TVF_JSON, o^))
     except e:
         raised = True
-        assert_true(String(e).find("format='array'") >= 0, String(e))
+        assert_true(String(e).find("format='array'").or_else(-1) >= 0, String(e))
     assert_true(raised, "format='array' on a lines file must be refused")
 
 

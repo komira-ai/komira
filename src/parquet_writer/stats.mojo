@@ -159,7 +159,7 @@ struct IntStatsAccumulator[dtype: DType](Movable):
         var vec_max = SIMD[Self.dtype, simd_width](hi)
         var i = 0
         while i < simd_end:
-            var chunk = data_ptr.load[width=simd_width](i)
+            var chunk = data_ptr.unsafe_load[width=simd_width](i)
             vec_min = _simd_min(vec_min, chunk)
             vec_max = _simd_max(vec_max, chunk)
             i += simd_width

@@ -13,7 +13,7 @@
 
 from std.testing import TestSuite, assert_equal, assert_true
 from atomic_alias import AtomicI64
-from std.memory import UnsafePointer, alloc
+from std.memory import Pointer
 
 from containers.slab import Slab
 
@@ -84,7 +84,7 @@ def test_slot_with_list_slab() raises:
 
     for i in range(3):
         ref slot = slab.get_mut_interior(i)
-        UnsafePointer(to=slot.items).unsafe_write(
+        Pointer(to=slot.items).unsafe_write(
             List[Int](capacity=8)
         )
         slot.tag = i
@@ -115,7 +115,7 @@ def test_destructor_runs_without_crash() raises:
     var slab = Slab[SlotWithList].create_prefilled(5)
     for i in range(5):
         ref slot = slab.get_mut_interior(i)
-        UnsafePointer(to=slot.items).unsafe_write(List[Int]())
+        Pointer(to=slot.items).unsafe_write(List[Int]())
         slot.tag = i
         # Add some heap data to make destructors non-trivial.
         slot.items.append(i)

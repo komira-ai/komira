@@ -97,7 +97,7 @@ def _trimmed(dest: String) -> String:
 def _parent(dir: String) -> String:
     """The directory `dir` is made in: what comes before its last `/` (`/`
     for a name at the root), and `.` for a bare name."""
-    var slash = dir.rfind("/")
+    var slash = dir.rfind("/").or_else(-1)
     if slash < 0:
         return String(".")
     return String(dir[byte = 0 : max(slash, 1)])

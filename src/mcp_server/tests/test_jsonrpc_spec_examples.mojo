@@ -220,6 +220,28 @@ def test_response_from_peer_is_not_answered() raises:
     print("  test_response_from_peer_is_not_answered: PASS")
 
 
+def test_response_shaped_objects_that_are_not_responses() raises:
+    # Without a method, an object is a response only when it has a valid
+    # version, an id and exactly one of result and error; any other is an
+    # invalid request, answered with the id it carries.
+    var s = _server()
+    var both = '{"jsonrpc": "2.0", "result": 1, "error": {"code": 1, "message": "m"}, "id": 1}'
+    assert_equal(parse_jsonrpc_message(both).kind, JSONRPC_INVALID)
+    assert_reply(
+        s.handle(both),
+        '{"jsonrpc": "2.0", "error": {"code": -32600, "message": "Invalid Request"}, "id": 1}',
+        "result and error together",
+    )
+    var no_id = '{"jsonrpc": "2.0", "result": 1}'
+    assert_equal(parse_jsonrpc_message(no_id).kind, JSONRPC_INVALID)
+    assert_reply(
+        s.handle(no_id),
+        '{"jsonrpc": "2.0", "error": {"code": -32600, "message": "Invalid Request"}, "id": null}',
+        "a result without an id",
+    )
+    print("  test_response_shaped_objects_that_are_not_responses: PASS")
+
+
 def main() raises:
     print("test_jsonrpc_spec_examples")
     test_positional_and_named_params_frame_as_requests()
@@ -231,4 +253,5 @@ def main() raises:
     test_empty_array()
     test_batches_are_one_invalid_request()
     test_response_from_peer_is_not_answered()
+    test_response_shaped_objects_that_are_not_responses()
     print("test_jsonrpc_spec_examples: ALL PASS")

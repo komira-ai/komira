@@ -46,8 +46,8 @@ connector trusts.
 The default connector, and a backend over it (built, not called: nothing is
 dialed until a verb runs):
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from std.sys.info import CompilationTarget
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
@@ -58,18 +58,20 @@ from retry import SystemClock
 from objectstore_gcs import GcsTlsConnector, StorageGrpcBackend
 from objectstore_gcs import build_gcs_tls_connector
 
-comptime RT = BlockingRuntime[NoopSink]
-var io = BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
-var connector = build_gcs_tls_connector()
-assert_true(connector.is_tls())
-var backend = StorageGrpcBackend[RT, GcsTlsConnector, StaticTokenSource, SystemClock](
-    connector^,
-    StaticTokenSource(String("a-token")),
-    SystemClock(),
-    Reactor[RT.Sink](NoopSink(_placeholder=UInt8(0)), io),
-    HttpClientConfig.defaults(),
-)
-assert_equal(backend.request_timeout_us(), HttpClientConfig.defaults().request_timeout_us)
+
+def main() raises:
+    comptime RT = BlockingRuntime[NoopSink]
+    var io = BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    var connector = build_gcs_tls_connector()
+    assert_true(connector.is_tls())
+    var backend = StorageGrpcBackend[RT, GcsTlsConnector, StaticTokenSource, SystemClock](
+        connector^,
+        StaticTokenSource(String("a-token")),
+        SystemClock(),
+        Reactor[RT.Sink](NoopSink(_placeholder=UInt8(0)), io),
+        HttpClientConfig.defaults(),
+    )
+    assert_equal(backend.request_timeout_us(), HttpClientConfig.defaults().request_timeout_us)
 ```
 
 A connector trusting one private root, here for an endpoint that presents
@@ -77,22 +79,24 @@ the name `localhost`. A trust root that is not a PEM certificate, and an empty
 server name, are refused when the connector is built, before anything is
 dialed:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from objectstore_gcs import build_gcs_tls_connector_trusting
 
-var refused = String("")
-try:
-    _ = build_gcs_tls_connector_trusting(String("not a certificate"), String("localhost"))
-except e:
-    refused = String(e)
-assert_equal(refused.startswith(String("TlsConfig.add_trust_pem: ")), True)
+
+def main() raises:
+    var refused = String("")
+    try:
+        _ = build_gcs_tls_connector_trusting(String("not a certificate"), String("localhost"))
+    except e:
+        refused = String(e)
+    assert_equal(refused.startswith(String("TlsConfig.add_trust_pem: ")), True)
 ```
 
 With the emulator's CA certificate in hand (`root_pem`), a backend that
 reaches it at `127.0.0.1:<port>`, verifying the name `localhost`:
 
-```text
+```text ignore (a fragment: it needs a TLS gRPC emulator; tests/test_gcs_grpc_trust.mojo runs it against one)
 var connector = build_gcs_tls_connector_trusting(root_pem, String("localhost"))
 var backend = StorageGrpcBackend[RT, GcsTlsConnector, T, K](
     connector^, token_source^, clock^, reactor^, HttpClientConfig.defaults(),

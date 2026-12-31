@@ -103,88 +103,96 @@ nothing.
 
 Configuration is checked when it is built:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false, assert_raises -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true, assert_false, assert_raises
 from objectstore_s3 import AddressingStyle, S3Config, s3_standard_retry_policy
 
-var c = S3Config.aws("eu-west-1")
-assert_equal(c.region, "eu-west-1")
-assert_false(c.addressing.is_path())  # virtual-hosted by default
-assert_equal(c.max_inflight, 64)
-assert_equal(c.list_page_size, 1000)
 
-var compatible = S3Config("us-east-1", addressing=AddressingStyle.path(), max_inflight=4, retry=s3_standard_retry_policy())
-assert_true(compatible.endpoint_config().force_path_style.value())
+def main() raises:
+    var c = S3Config.aws("eu-west-1")
+    assert_equal(c.region, "eu-west-1")
+    assert_false(c.addressing.is_path())  # virtual-hosted by default
+    assert_equal(c.max_inflight, 64)
+    assert_equal(c.list_page_size, 1000)
 
-with assert_raises(contains="the region is empty"):
-    _ = S3Config("", retry=s3_standard_retry_policy())
-with assert_raises(contains="list_page_size must be 1 to 1000"):
-    _ = S3Config("us-east-1", list_page_size=1001, retry=s3_standard_retry_policy())
+    var compatible = S3Config("us-east-1", addressing=AddressingStyle.path(), max_inflight=4, retry=s3_standard_retry_policy())
+    assert_true(compatible.endpoint_config().force_path_style.value())
+
+    with assert_raises(contains="the region is empty"):
+        _ = S3Config("", retry=s3_standard_retry_policy())
+    with assert_raises(contains="list_page_size must be 1 to 1000"):
+        _ = S3Config("us-east-1", list_page_size=1001, retry=s3_standard_retry_policy())
 ```
 
 The pieces of the streamed verbs: 1 MiB pieces, a read in 2 of them, and a
 part of 8 by default; a part must be one S3 takes (5 MiB to 5 GiB):
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_raises -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_raises
 from objectstore_s3 import S3Config, S3StreamConfig, s3_standard_retry_policy
 
-var streams = S3StreamConfig.defaults()
-assert_equal(streams.piece_bytes, 1024 * 1024)
-assert_equal(streams.read_pieces, 2)
-assert_equal(streams.part_bytes(), 8 * 1024 * 1024)
 
-var small = S3StreamConfig(piece_bytes=1024 * 1024, read_pieces=1, part_pieces=5)
-var streamed = S3Config("us-east-1", retry=s3_standard_retry_policy(), streams=small)
-assert_equal(streamed.streams.part_bytes(), 5 * 1024 * 1024)
+def main() raises:
+    var streams = S3StreamConfig.defaults()
+    assert_equal(streams.piece_bytes, 1024 * 1024)
+    assert_equal(streams.read_pieces, 2)
+    assert_equal(streams.part_bytes(), 8 * 1024 * 1024)
 
-with assert_raises(contains="part_pieces * piece_bytes must be 5242880 to 5368709120 bytes, got 4 * 1048576"):
-    _ = S3StreamConfig(piece_bytes=1024 * 1024, part_pieces=4)
+    var small = S3StreamConfig(piece_bytes=1024 * 1024, read_pieces=1, part_pieces=5)
+    var streamed = S3Config("us-east-1", retry=s3_standard_retry_policy(), streams=small)
+    assert_equal(streamed.streams.part_bytes(), 5 * 1024 * 1024)
+
+    with assert_raises(contains="part_pieces * piece_bytes must be 5242880 to 5368709120 bytes, got 4 * 1048576"):
+        _ = S3StreamConfig(piece_bytes=1024 * 1024, part_pieces=4)
 ```
 
 An S3 answer as an object-store error:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true, assert_false
 from objectstore import STORE_ERR_NOT_FOUND, STORE_ERR_PRECONDITION, STORE_ERR_THROTTLED
 from objectstore_s3 import classify_http_status, s3_store_error, store_error_kind_from_message
 
-assert_equal(classify_http_status(404, "NoSuchKey", "").kind, STORE_ERR_NOT_FOUND)
-assert_equal(classify_http_status(409, "ConditionalRequestConflict", "").kind, STORE_ERR_PRECONDITION)
-assert_true(classify_http_status(503, "SlowDown", "").is_retryable())
-assert_equal(classify_http_status(503, "SlowDown", "").kind, STORE_ERR_THROTTLED)
-assert_false(classify_http_status(412, "PreconditionFailed", "").is_retryable())
 
-var message = String(s3_store_error("HeadObject", "lake", "k", 404, "404", ""))
-assert_equal(message, "StoreError[NOT_FOUND] HeadObject s3://lake/k status=404 s3_code=404")
-assert_equal(store_error_kind_from_message(message), STORE_ERR_NOT_FOUND)
+def main() raises:
+    assert_equal(classify_http_status(404, "NoSuchKey", "").kind, STORE_ERR_NOT_FOUND)
+    assert_equal(classify_http_status(409, "ConditionalRequestConflict", "").kind, STORE_ERR_PRECONDITION)
+    assert_true(classify_http_status(503, "SlowDown", "").is_retryable())
+    assert_equal(classify_http_status(503, "SlowDown", "").kind, STORE_ERR_THROTTLED)
+    assert_false(classify_http_status(412, "PreconditionFailed", "").is_retryable())
+
+    var message = String(s3_store_error("HeadObject", "lake", "k", 404, "404", ""))
+    assert_equal(message, "StoreError[NOT_FOUND] HeadObject s3://lake/k status=404 s3_code=404")
+    assert_equal(store_error_kind_from_message(message), STORE_ERR_NOT_FOUND)
 ```
 
 A request that got no answer: its kind from how far the HTTP client
 recorded it got:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from http_client.error import HTTP_ERROR_CONNECT_FAILED, HTTP_ERROR_NONE, HTTP_ERROR_STALLED
 from objectstore import STORE_ERR_NOT_SENT, STORE_ERR_STALLED, STORE_ERR_TRANSPORT
 from objectstore_s3 import store_error_kind_from_message
 from objectstore_s3.errors import s3_send_error
 
-var unsent = String(s3_send_error(HTTP_ERROR_CONNECT_FAILED, "GetObject", "s3://lake/k", "connect refused"))
-assert_equal(unsent, "StoreError[NOT_SENT] GetObject s3://lake/k: connect refused")
-assert_equal(store_error_kind_from_message(unsent), STORE_ERR_NOT_SENT)
-var stalled = String(s3_send_error(HTTP_ERROR_STALLED, "GetObject", "s3://lake/k", "deadline"))
-assert_equal(store_error_kind_from_message(stalled), STORE_ERR_STALLED)
-var cut = String(s3_send_error(HTTP_ERROR_NONE, "GetObject", "s3://lake/k", "peer closed"))
-assert_equal(store_error_kind_from_message(cut), STORE_ERR_TRANSPORT)
+
+def main() raises:
+    var unsent = String(s3_send_error(HTTP_ERROR_CONNECT_FAILED, "GetObject", "s3://lake/k", "connect refused"))
+    assert_equal(unsent, "StoreError[NOT_SENT] GetObject s3://lake/k: connect refused")
+    assert_equal(store_error_kind_from_message(unsent), STORE_ERR_NOT_SENT)
+    var stalled = String(s3_send_error(HTTP_ERROR_STALLED, "GetObject", "s3://lake/k", "deadline"))
+    assert_equal(store_error_kind_from_message(stalled), STORE_ERR_STALLED)
+    var cut = String(s3_send_error(HTTP_ERROR_NONE, "GetObject", "s3://lake/k", "peer closed"))
+    assert_equal(store_error_kind_from_message(cut), STORE_ERR_TRANSPORT)
 ```
 
 A refused checksum and a refused part are kinds of their own; the size of
 one copy request and a private CA are settings, checked when they are
 built; a key a batch delete did not delete is named with S3's code:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_raises -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_raises
 from objectstore import STORE_ERR_BAD_DIGEST, STORE_ERR_INVALID_PART
 from objectstore_s3 import (
     S3Config,
@@ -195,92 +203,100 @@ from objectstore_s3 import (
     s3_standard_retry_policy,
 )
 
-assert_equal(classify_http_status(400, "BadDigest", "").kind, STORE_ERR_BAD_DIGEST)
-assert_equal(classify_http_status(400, "InvalidPart", "").kind, STORE_ERR_INVALID_PART)
 
-var c = S3Config("us-east-1", retry=s3_standard_retry_policy())
-assert_equal(c.copy_part_bytes, S3_DEFAULT_COPY_PART_BYTES)
-with assert_raises(contains="copy_part_bytes must be 5242880 to 5368709120"):
-    _ = S3Config("us-east-1", retry=s3_standard_retry_policy(), copy_part_bytes=1024)
-with assert_raises(contains="ca_file is for a custom https:// endpoint"):
-    _ = S3Config("us-east-1", endpoint="http://127.0.0.1:9000", retry=s3_standard_retry_policy(), ca_file="ca.pem")
-var private = S3Config(
-    "us-east-1", endpoint="https://objects.example:9000", retry=s3_standard_retry_policy(), ca_file="ca.pem"
-)
-assert_equal(private.ca_file, "ca.pem")
+def main() raises:
+    assert_equal(classify_http_status(400, "BadDigest", "").kind, STORE_ERR_BAD_DIGEST)
+    assert_equal(classify_http_status(400, "InvalidPart", "").kind, STORE_ERR_INVALID_PART)
 
-assert_equal(S3_DELETE_OBJECTS_MAX_KEYS, 1000)
-var failed = S3DeleteFailure("logs/a", "AccessDenied", "Access Denied")
-assert_equal(String(failed), "logs/a: AccessDenied (Access Denied)")
+    var c = S3Config("us-east-1", retry=s3_standard_retry_policy())
+    assert_equal(c.copy_part_bytes, S3_DEFAULT_COPY_PART_BYTES)
+    with assert_raises(contains="copy_part_bytes must be 5242880 to 5368709120"):
+        _ = S3Config("us-east-1", retry=s3_standard_retry_policy(), copy_part_bytes=1024)
+    with assert_raises(contains="ca_file is for a custom https:// endpoint"):
+        _ = S3Config("us-east-1", endpoint="http://127.0.0.1:9000", retry=s3_standard_retry_policy(), ca_file="ca.pem")
+    var private = S3Config(
+        "us-east-1", endpoint="https://objects.example:9000", retry=s3_standard_retry_policy(), ca_file="ca.pem"
+    )
+    assert_equal(private.ca_file, "ca.pem")
+
+    assert_equal(S3_DELETE_OBJECTS_MAX_KEYS, 1000)
+    var failed = S3DeleteFailure("logs/a", "AccessDenied", "Access Denied")
+    assert_equal(String(failed), "logs/a: AccessDenied (Access Denied)")
 ```
 
 Byte ranges, and the check a 206 answer must pass:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_raises -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_raises
 from objectstore_s3 import S3ByteRange, s3_check_partial, s3_parse_content_range, s3_suffix_range_header
 
-var asked = S3ByteRange.of_length(10, 4)  # bytes [10, 14)
-assert_equal(asked.header(), "bytes=10-13")
-assert_equal(s3_suffix_range_header(8), "bytes=-8")
 
-var answered = s3_parse_content_range("bytes 10-13/100")
-assert_equal(answered.total, 100)
-s3_check_partial(asked, answered, 4)  # the 206 matches what was asked
-with assert_raises(contains="starts at byte 9"):
-    s3_check_partial(asked, s3_parse_content_range("bytes 9-12/100"), 4)
+def main() raises:
+    var asked = S3ByteRange.of_length(10, 4)  # bytes [10, 14)
+    assert_equal(asked.header(), "bytes=10-13")
+    assert_equal(s3_suffix_range_header(8), "bytes=-8")
+
+    var answered = s3_parse_content_range("bytes 10-13/100")
+    assert_equal(answered.total, 100)
+    s3_check_partial(asked, answered, 4)  # the 206 matches what was asked
+    with assert_raises(contains="starts at byte 9"):
+        s3_check_partial(asked, s3_parse_content_range("bytes 9-12/100"), 4)
 ```
 
 A presigned download URL, signed with a fixed clock and the documentation's
 example key, so the signature is reproducible:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from aws_core import AwsCredential, FixedClock, StaticCredsSource
 from objectstore_s3 import S3Config, S3PresignSigner
 
-var now = 1790000000  # 20260921T141320Z
-var signer = S3PresignSigner[StaticCredsSource, FixedClock](
-    "examplebucket",
-    S3Config.aws("us-east-1"),
-    StaticCredsSource(AwsCredential("AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "")),
-    FixedClock(now),
-)
-var url = signer.presign_download("test.txt", 3600)
-assert_equal(url.method, "GET")
-assert_equal(url.expires_unix_seconds, Int64(now + 3600))
-assert_true("&X-Amz-Credential=AKIAIOSFODNN7EXAMPLE%2F20260921%2Fus-east-1%2Fs3%2Faws4_request" in url.url)
-assert_true("&X-Amz-SignedHeaders=host&X-Amz-Expires=3600" in url.url)
-assert_true(url.url.endswith("&X-Amz-Signature=6798df2c76303ed78e600fe26fee836b2fc1bbe2eb7209fd5c778b0d47d8a347"))
+
+def main() raises:
+    var now = 1790000000  # 20260921T141320Z
+    var signer = S3PresignSigner[StaticCredsSource, FixedClock](
+        "examplebucket",
+        S3Config.aws("us-east-1"),
+        StaticCredsSource(AwsCredential("AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "")),
+        FixedClock(now),
+    )
+    var url = signer.presign_download("test.txt", 3600)
+    assert_equal(url.method, "GET")
+    assert_equal(url.expires_unix_seconds, Int64(now + 3600))
+    assert_true("&X-Amz-Credential=AKIAIOSFODNN7EXAMPLE%2F20260921%2Fus-east-1%2Fs3%2Faws4_request" in url.url)
+    assert_true("&X-Amz-SignedHeaders=host&X-Amz-Expires=3600" in url.url)
+    assert_true(url.url.endswith("&X-Amz-Signature=6798df2c76303ed78e600fe26fee836b2fc1bbe2eb7209fd5c778b0d47d8a347"))
 ```
 
 A directory bucket's zonal endpoint, and its CreateSession answer read as a
 session (`S3Store` sends the request; passing an `S3ExpressSessions` to
 several stores shares their sessions):
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false
 from aws_s3.aws_s3 import aws_s3_endpoint_rules
 from objectstore_s3 import S3Config, S3ExpressSessions, s3express_create_session_target, s3express_session_from_xml
 
-var target = s3express_create_session_target(
-    aws_s3_endpoint_rules(), S3Config.aws("us-west-2").endpoint_config(), "mybucket--usw2-az1--x-s3", "us-west-2"
-)
-assert_equal(target.endpoint.host, "mybucket--usw2-az1--x-s3.s3express-usw2-az1.us-west-2.amazonaws.com")
-assert_equal(target.signing_name, "s3express")
-assert_false(target.s3express_session)  # CreateSession itself is plain SigV4
 
-var answer = String(
-    "<CreateSessionResult><Credentials><SessionToken>tok</SessionToken>"
-    + "<SecretAccessKey>secret</SecretAccessKey><AccessKeyId>key</AccessKeyId>"
-    + "<Expiration>2026-09-21T14:18:20Z</Expiration></Credentials></CreateSessionResult>"
-)
-var body = List[UInt8]()
-body.extend(Span(answer.as_bytes()))
-var session = s3express_session_from_xml(body, "AKIDEXAMPLE")
-assert_equal(session.credential.session_token, "tok")
-assert_equal(session.expiry_unix_seconds, 1790000300)
-var shared = S3ExpressSessions()  # hand a copy to each store that shares
+def main() raises:
+    var target = s3express_create_session_target(
+        aws_s3_endpoint_rules(), S3Config.aws("us-west-2").endpoint_config(), "mybucket--usw2-az1--x-s3", "us-west-2"
+    )
+    assert_equal(target.endpoint.host, "mybucket--usw2-az1--x-s3.s3express-usw2-az1.us-west-2.amazonaws.com")
+    assert_equal(target.signing_name, "s3express")
+    assert_false(target.s3express_session)  # CreateSession itself is plain SigV4
+
+    var answer = String(
+        "<CreateSessionResult><Credentials><SessionToken>tok</SessionToken>"
+        + "<SecretAccessKey>secret</SecretAccessKey><AccessKeyId>key</AccessKeyId>"
+        + "<Expiration>2026-09-21T14:18:20Z</Expiration></Credentials></CreateSessionResult>"
+    )
+    var body = List[UInt8]()
+    body.extend(Span(answer.as_bytes()))
+    var session = s3express_session_from_xml(body, "AKIDEXAMPLE")
+    assert_equal(session.credential.session_token, "tok")
+    assert_equal(session.expiry_unix_seconds, 1790000300)
+    var shared = S3ExpressSessions()  # hand a copy to each store that shares
 ```
 
 The cache on its own, with a maker that answers offline (`S3Store` is the
@@ -289,8 +305,8 @@ maker a store passes): a fresh session is reused, one within
 drops a session S3 refused as expired, but only if it is still the cached
 one:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
 ```mojo module
+from std.testing import assert_equal
 from aws_core import AwsCredential
 from objectstore_s3 import S3ExpressSession, S3ExpressSessionMaker, S3ExpressSessions
 
@@ -338,25 +354,27 @@ def main() raises:
 The file system a scan of a bucket reads, opened from the plan's scheme code
 and bucket; nothing is dialed until the first read:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_raises -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_raises
 from aws_core import AwsCredential, StaticCredsSource, SystemAwsClock
 from http_client.client import HttpClientConfig
 from http_client.scheme_connector import KernelSchemeConnector, kernel_plain_scheme_connector
 from objectstore_s3 import S3Config, S3ScanFs
 from plan_expr.fs_descriptor_pod import FS_SCHEME_GCS, FS_SCHEME_S3
 
-var opener = S3ScanFs[KernelSchemeConnector, StaticCredsSource, SystemAwsClock](
-    S3Config.custom_endpoint("us-east-1", "http://127.0.0.1:9000"),
-    kernel_plain_scheme_connector,
-    HttpClientConfig.defaults(),
-    StaticCredsSource(AwsCredential("AKIDEXAMPLE", "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY", "")),
-    SystemAwsClock(),
-)
-var fs = opener.open_scan_fs(FS_SCHEME_S3, "lake")
-assert_equal(fs.bucket(), "lake")
-assert_equal(fs.key_prefix(), "s3://lake/")
-assert_equal(fs.stores_built(), 0)
-with assert_raises(contains="SCAN_FS_UNSERVED: no file system of this run reads gs://raw"):
-    _ = opener.open_scan_fs(FS_SCHEME_GCS, "raw")
+
+def main() raises:
+    var opener = S3ScanFs[KernelSchemeConnector, StaticCredsSource, SystemAwsClock](
+        S3Config.custom_endpoint("us-east-1", "http://127.0.0.1:9000"),
+        kernel_plain_scheme_connector,
+        HttpClientConfig.defaults(),
+        StaticCredsSource(AwsCredential("AKIDEXAMPLE", "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY", "")),
+        SystemAwsClock(),
+    )
+    var fs = opener.open_scan_fs(FS_SCHEME_S3, "lake")
+    assert_equal(fs.bucket(), "lake")
+    assert_equal(fs.key_prefix(), "s3://lake/")
+    assert_equal(fs.stores_built(), 0)
+    with assert_raises(contains="SCAN_FS_UNSERVED: no file system of this run reads gs://raw"):
+        _ = opener.open_scan_fs(FS_SCHEME_GCS, "raw")
 ```

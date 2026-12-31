@@ -206,7 +206,7 @@ def test_chunks_whose_column_types_disagree_raise() raises:
     except e:
         raised = True
         assert_true(
-            String(e).find("ArrowConcatLayoutDisagreement") >= 0, String(e)
+            String(e).find("ArrowConcatLayoutDisagreement").or_else(-1) >= 0, String(e)
         )
     assert_true(raised, "an INT64 chunk against a STRING chunk raises")
 

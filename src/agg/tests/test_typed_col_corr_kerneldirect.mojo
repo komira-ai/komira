@@ -36,7 +36,7 @@
 # differs from DuckDB's internal aggregate, so a last-ULP divergence is expected).
 # We assert abs(a-b)/max(abs(b),1e-300) < 1e-12, the float-aggregate standard.
 #
-# Encapsulation invariants: NO UnsafePointer / wildcard
+# Encapsulation invariants: NO Pointer / wildcard
 # origins / unsafe_from_address / take_pointee in THIS test. Kernel surface only.
 # =============================================================================
 

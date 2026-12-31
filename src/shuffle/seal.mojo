@@ -47,7 +47,7 @@
 # `seal_driver.seal_step`.
 # =============================================================================
 #
-# Pointer discipline: ZERO UnsafePointer. `StepComplete` is a transient value
+# Pointer discipline: ZERO Pointer. `StepComplete` is a transient value
 # (Copyable/Movable; its `List`/`String` fields are owned-heap, but it is never
 # a byte-slab element, never a long-lived or wildcard-origin field) ->
 # heap-reuse N/A. The struct exists only on the stack during encode/decode + the

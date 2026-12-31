@@ -618,15 +618,20 @@ mojo_library(
 
 # Test 47: the counters of `quarter` after test_threads's run are exact:
 # 8 threads x 1000000 calls, 2000000 returning 2 (i % 4 == 0), 2000000
-# returning 1, and 6000000 on the path where `r != 0`; 0 is a
-# counter Mojo's lowering of `%` adds for a negative `i`, which the test
-# never passes. The link asks for atomic counter updates
-# (tools/build/coverage/branch/README.md, "Atomic counters"); without them
+# returning 1, and 4000000 on the path where `r` is neither (the arm that
+# returns 0); 0 is a counter Mojo's lowering of `%` adds for a negative `i`,
+# which the test never passes. The profile counts the edges outside a spanning
+# tree of the function's control flow, so which three arms' edges it holds
+# follows the layout the compiler gave the blocks: Mojo 1.1.0 counted the edge
+# of `r != 0` (6000000, the two arms after it summed), Mojo 1.3.0 the edge of
+# the last arm; every count is exact either way. The link asks for atomic
+# counter updates (tools/build/coverage/branch/README.md, "Atomic counters");
+# without them
 # the threads lose increments to each other, and the sorted counts read like
 # 0,268986,270087,801750 (tests//negative/coverage:branchnonatomic).
 cov_branch_check(
     name = "branch_counts_threads",
-    counts = [0, 2000000, 2000000, 6000000],
+    counts = [0, 2000000, 2000000, 4000000],
     exec_compatible_with = LINUX_X86_64,
     function = "quarter",
     profdata = ":branchmt[coverage][branch][test_threads]",
@@ -651,11 +656,11 @@ cov_branch_check(
 
 # Test 47: the branch records of test_score_arms's run
 # ([coverage][branch_info], cov_branch_classify) are its golden file byte for
-# byte. classify_score's `if` and both `elif`s are three branches Mojo puts
-# on the `if`'s line and column (4,5): 0/3 is the `if` (0 taken: the test
-# never asks for "invalid"), 1/3 the first `elif` (1 of 4), 2/3 the second
-# (1 of 3). The `or` (4,18) is a select whose right operand never decides
-# true (rhs 0,4), and the `and` (6,22) one whose right operand, `bonus`,
+# byte. classify_score's `if` and both `elif`s are three branches, each at
+# its own line and column: 4,5 is the `if` (0 taken: the test never asks for
+# "invalid"), 6,5 the first `elif` (1 of 4), 8,5 the second (1 of 3). The
+# `or` (4,18) is a select whose right operand never decides true (rhs 0,4),
+# and the `and` (6,22) one whose right operand, `bonus`,
 # decides both ways once (rhs 1,1). shapes.mojo: the plain @always_inline
 # `pick`'s `if` is a select at its own line (9,5: 1,1), not at its call;
 # in `a > 0 or b > 0 or c > 0` (15) the first `or`'s result is the second's

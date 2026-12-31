@@ -245,11 +245,11 @@ def test_write_arrow_logicals_emit() raises:
     # The emitted schema must carry the arrow.* annotations.
     var header = decode_ocf_header(Span(bytes))
     assert_true(
-        header.schema_json.find("arrow.date64") >= 0,
+        header.schema_json.find("arrow.date64").or_else(-1) >= 0,
         "schema carries arrow.date64 annotation",
     )
     assert_true(
-        header.schema_json.find("arrow.uint16") >= 0,
+        header.schema_json.find("arrow.uint16").or_else(-1) >= 0,
         "schema carries arrow.uint16 annotation",
     )
 
@@ -307,7 +307,7 @@ def test_write_strict_mode_raise() raises:
     except e:
         raised = True
         assert_true(
-            String(e).find("UNSUPPORTED_TYPE") >= 0,
+            String(e).find("UNSUPPORTED_TYPE").or_else(-1) >= 0,
             "raises AvroWriteError.UNSUPPORTED_TYPE",
         )
     assert_true(raised, "strict-mode write of an unsupported type must raise")
