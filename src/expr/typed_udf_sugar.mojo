@@ -516,7 +516,7 @@ def _read_one_string_field[
     # appears in a signature and never escapes) and carries `row`'s concrete
     # origin. `.copy()` produces an independent String, so ownership of the
     # original stays with `row`.
-    var base = UnsafePointer(to=row).unsafe_bitcast[UInt8]()
+    var base = Pointer(to=row).unsafe_bitcast[UInt8]()
     return base.unsafe_offset(off).unsafe_bitcast[String]()[].copy()
 
 

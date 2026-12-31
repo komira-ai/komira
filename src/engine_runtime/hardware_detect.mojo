@@ -79,7 +79,8 @@
 # =============================================================================
 
 from std.ffi import external_call, c_int
-from std.memory import UnsafePointer, alloc
+from std.memory import Pointer
+from std.memory.alloc import unsafe_alloc
 from std.sys.info import CompilationTarget
 
 from host_profile.hardware import (
@@ -161,15 +162,15 @@ comptime _FFI_ORIGIN = ImmStaticOrigin
 
 
 @always_inline
-def _ffi_null_byte() -> UnsafePointer[UInt8, _FFI_ORIGIN]:
+def _ffi_null_byte() -> Pointer[UInt8, _FFI_ORIGIN]:
     """Raw NULL byte pointer (replaces the b2-removed null ctor).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer; `None` is the all-zero NULL bit pattern. No removed null ctor, no
     # banned `unsafe_from_address=Int(0)`.
     """
-    var none: Optional[UnsafePointer[UInt8, _FFI_ORIGIN]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[UInt8, _FFI_ORIGIN]]()[]
+    var none: Optional[Pointer[UInt8, _FFI_ORIGIN]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[UInt8, _FFI_ORIGIN]]()[]
 
 
 
@@ -530,7 +531,7 @@ def _sysctl_u64(var name: String) -> Int:
     `as_c_string_span()` is local to this frame.
 
     SAFETY:
-      (a) `val_buf` and `len_buf` are heap-allocated via `alloc[UInt8]` and
+      (a) `val_buf` and `len_buf` are heap-allocated via `unsafe_alloc[UInt8]` and
           freed before this function returns. Their pointers stay valid for
           the entire `external_call`. Pattern mirrors
           `ffi_external_call.mojo::get_hostname` and
@@ -552,8 +553,8 @@ def _sysctl_u64(var name: String) -> Int:
           remains valid until `name` is destroyed (end of this frame, after
           the call returns).
     """
-    var val_buf = alloc[UInt8](8)
-    var len_buf = alloc[UInt8](8)
+    var val_buf = unsafe_alloc[UInt8](8)
+    var len_buf = unsafe_alloc[UInt8](8)
     # Initialize value buffer to zero so a short-write by sysctl leaves
     # deterministic bytes in the unwritten region.
     for i in range(8):
@@ -597,8 +598,8 @@ def _sysctl_u64(var name: String) -> Int:
         # Linux / other: existing fallback contract -- function returns 0
         # on probe failure, and `detect()` falls back to `defaults()`.
         result = 0
-    val_buf.free()
-    len_buf.free()
+    val_buf.unsafe_free()
+    len_buf.unsafe_free()
     return result
 
 

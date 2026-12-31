@@ -52,7 +52,7 @@ def _put_i32(mut b: List[UInt8], v: Int):
 
 
 def _put_field(mut body: List[UInt8], tag: String, value: String):
-    body.append(UInt8(ord(tag)))
+    body.append(tag.as_bytes()[0])
     for c in value.as_bytes():
         body.append(c)
     body.append(0)

@@ -19,7 +19,7 @@
 # Bit-for-bit the live untyped `StddevSampF64` oracle
 # (`komira_engine_operators.agg.agg_state_slab`).
 #
-# Mojo discipline: no UnsafePointer in signatures, no wildcard origins,
+# Mojo discipline: no Pointer in signatures, no wildcard origins,
 # file < 1000 LOC.
 # =============================================================================
 

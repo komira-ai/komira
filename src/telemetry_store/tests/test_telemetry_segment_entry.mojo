@@ -212,7 +212,7 @@ def test_05_an_unknown_body_version_is_refused() raises:
     except err:
         v1_message = String(err)
     assert_true(
-        v1_message.find(String("REFUSING body version 1")) >= 0,
+        v1_message.find(String("REFUSING body version 1")).or_else(-1) >= 0,
         "5: version 1 is reserved and is refused by name."
         " Got: " + v1_message,
     )
@@ -262,7 +262,7 @@ def test_06_a_partial_merge_uuid_is_refused() raises:
         " read",
     )
     assert_true(
-        msg.find(String("multiple of")) >= 0,
+        msg.find(String("multiple of")).or_else(-1) >= 0,
         "6: ...and it must raise AT THE GROUPING CHECK, not at the truncation"
         " check. A raise from the wrong branch means this case is not testing"
         " what it is named for. Got: " + msg,

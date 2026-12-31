@@ -244,7 +244,7 @@ def test_a_computed_aggregate_input_in_a_union_branch_is_materialized() raises:
         assert_true(
             kid._aggregate.value()[].child[].tag == PLAN_PROJECT, _render(kid)
         )
-        assert_true(_render(kid).find("__agg_in_0") >= 0, _render(kid))
+        assert_true(_render(kid).find("__agg_in_0").or_else(-1) >= 0, _render(kid))
 
 
 def test_a_union_under_every_single_child_node_has_its_branches_optimized() raises:

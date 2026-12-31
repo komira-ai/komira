@@ -431,7 +431,7 @@ def test_the_message_of_a_failed_row_holds_no_value_of_the_row() raises:
         "DATABASE_CONSTRAINT_VIOLATED: write sqlite:" + path
         + " table=t: row 2 violates a UNIQUE constraint",
     )
-    assert_false(msg.find("MARKER") >= 0)
+    assert_false(msg.find("MARKER").or_else(-1) >= 0)
 
 
 # --- the pure mapping -----------------------------------------------------------

@@ -105,7 +105,7 @@ def test_an_io_error_whose_path_spells_412_is_not_a_lost_slot() raises:
     var errs = _io_errors()
     for i in range(len(errs)):
         var m = errs[i]
-        assert_true(m.find("412") >= 0, msg="premise: carries 412: " + m)
+        assert_true(m.find("412").or_else(-1) >= 0, msg="premise: carries 412: " + m)
         assert_false(_is_lost_slot_412(m), msg="_is_lost_slot_412: " + m)
         assert_equal(
             Int(reader.classify_read_error(m)), Int(READ_ERR_FATAL), m

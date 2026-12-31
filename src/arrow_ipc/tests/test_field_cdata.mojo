@@ -146,7 +146,9 @@ def test_export_schema_format_string_int32() raises:
     var schema = export_schema(field)
 
     # Read the format string from the C pointer
-    var fmt = String(unsafe_from_utf8_ptr=schema.format)
+    # SAFETY: `schema` owns this NUL-terminated C string while it is alive,
+    # past this copy; read as bytes (Mojo 1.3 does not take Int8 as c_char).
+    var fmt = String(unsafe_from_utf8_ptr=schema.format.unsafe_bitcast[UInt8]())
     assert_equal(fmt, "i")
 
 
@@ -155,7 +157,9 @@ def test_export_schema_format_string_float64() raises:
     var field = Field("y", ArrowType.FLOAT64, nullable=True)
     var schema = export_schema(field)
 
-    var fmt = String(unsafe_from_utf8_ptr=schema.format)
+    # SAFETY: `schema` owns this NUL-terminated C string while it is alive,
+    # past this copy; read as bytes (Mojo 1.3 does not take Int8 as c_char).
+    var fmt = String(unsafe_from_utf8_ptr=schema.format.unsafe_bitcast[UInt8]())
     assert_equal(fmt, "g")
 
 
@@ -164,7 +168,9 @@ def test_export_schema_name() raises:
     var field = Field("my_column", ArrowType.INT64, nullable=False)
     var schema = export_schema(field)
 
-    var name = String(unsafe_from_utf8_ptr=schema.name)
+    # SAFETY: `schema` owns this NUL-terminated C string while it is alive,
+    # past this copy; read as bytes (Mojo 1.3 does not take Int8 as c_char).
+    var name = String(unsafe_from_utf8_ptr=schema.name.unsafe_bitcast[UInt8]())
     assert_equal(name, "my_column")
 
 
@@ -232,7 +238,7 @@ def test_export_primitive_nonnullable_validity_ptr_null() raises:
     var exported = export_primitive[DType.float64](arr)
 
     # buffers[0] should be null for non-nullable.
-    # UnsafePointer does not conform to Boolable;
+    # Pointer does not conform to Boolable;
     # null-check via Int address comparison.
     var validity_ptr = (exported.buffers + 0)[]
     assert_equal(Int(validity_ptr), 0)
@@ -244,7 +250,7 @@ def test_export_primitive_data_ptr_nonnull() raises:
     var exported = export_primitive[DType.int32](arr)
 
     # buffers[1] should be non-null (points to data).
-    # UnsafePointer does not conform to Boolable;
+    # Pointer does not conform to Boolable;
     # null-check via Int address comparison.
     var data_ptr = (exported.buffers + 1)[]
     assert_true(Int(data_ptr) != 0)

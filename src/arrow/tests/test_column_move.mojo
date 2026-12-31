@@ -171,6 +171,7 @@ def test_column_move_string() raises:
 
 
 from byte_buffer.owned_aligned_buffer import OwnedAlignedBuffer
+from std.memory.alloc import unsafe_alloc
 from byte_buffer.heap_region import HeapRegion
 
 
@@ -186,8 +187,7 @@ def test_column_direct_move() raises:
     assert_equal(pre.get(1), Int32(99))
 
     # Move into heap slot (simulates what RecordBatchBuilder does).
-    from std.memory import alloc
-    var ptr = alloc[Column[HeapRegion]](1)
+    var ptr = unsafe_alloc[Column[HeapRegion]](1)
     (ptr + 0).unsafe_write(col^)
 
     # Read back from heap.
@@ -197,7 +197,7 @@ def test_column_direct_move() raises:
 
     # Clean up.
     (ptr + 0).unsafe_deinit_pointee()
-    ptr.free()
+    ptr.unsafe_free()
 
 
 def test_column_move_with_optional_offsets() raises:

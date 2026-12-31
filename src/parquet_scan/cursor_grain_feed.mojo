@@ -39,7 +39,8 @@
 
 from atomic_alias import AtomicI64
 from std.ffi import _Global
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 
 from arrow.column import Column
 from arrow.record_batch import RecordBatch, RecordBatchBuilder
@@ -371,7 +372,7 @@ def _note_copy_arm_col(is_dict: Bool, n_rows: Int, ptype: ParquetType) raises:
 
 def _init_cursor_grain_slot() -> OwnedPointer[AtomicI64]:
     """`_Global` init function: one zeroed counter per process."""
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     # SAFETY: `raw` is the one fresh allocation above; the scalar is written
     # in place before `OwnedPointer` takes ownership, and `raw` never leaves
     # this function.

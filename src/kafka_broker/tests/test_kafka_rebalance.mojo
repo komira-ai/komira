@@ -181,7 +181,7 @@ def test_join_mints_member_id_and_first_generation() raises:
         Int32(0),  # rebalance_timeout 0 -> window closes immediately
     )
     _check(r.member_id.byte_length() > 0, "join: minted non-empty member_id")
-    _check(r.member_id.find("client-x") >= 0, "join: member_id carries client")
+    _check(r.member_id.find("client-x").or_else(-1) >= 0, "join: member_id carries client")
     _check(r.generation_id == Int32(1), "join: first generation 1")
     _check(r.leader_id == r.member_id, "join: sole member is leader")
     _check(r.error_code == Int16(0), "join: error NONE")

@@ -163,7 +163,7 @@ struct Ids(AppIdSource):
         self.drawn += 1
         var n = String(self.drawn)
         while n.byte_length() < 12:
-            n = "0" + n
+            n = "0" + n.copy()
         return from_hyphenated(String("019a0000-0000-7000-8000-") + n)
 
 

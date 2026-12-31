@@ -625,12 +625,12 @@ def test_the_corpus_reaches_every_gated_pass() raises:
     would leave the idempotence and schema properties above vacuous for it."""
     var r11 = _render(_run(_corpus(11), OptimizerConfig()))
     assert_true(r11.startswith("TopN(n=10"), r11)
-    assert_true(r11.find("filter=BinaryOp(AND") >= 0, r11)
+    assert_true(r11.find("filter=BinaryOp(AND").or_else(-1) >= 0, r11)
     var r10 = _render(_run(_corpus(10), OptimizerConfig()))
-    assert_true(r10.find("PartitionTopN(k=5") >= 0, r10)
+    assert_true(r10.find("PartitionTopN(k=5").or_else(-1) >= 0, r10)
     assert_false("PartitionBy(" in r10, r10)
     var r1 = _render(_run(_corpus(1), OptimizerConfig()))
-    assert_true(r1.find("Filter(predicate=BinaryOp(GT, BinaryOp(ADD") >= 0, r1)
+    assert_true(r1.find("Filter(predicate=BinaryOp(GT, BinaryOp(ADD").or_else(-1) >= 0, r1)
     var r9 = _render(_run(_corpus(9), OptimizerConfig()))
     assert_true(r9.startswith("Join(type=SEMI"), r9)
 

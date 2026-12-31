@@ -107,7 +107,7 @@ def test_alphabet() raises:
     var left_out = String("0O1IL")
     for i in range(left_out.byte_length()):
         var banned = String(chr(Int(left_out.as_bytes()[i])))
-        assert_true(text.find(banned) < 0, "the alphabet leaves out " + banned)
+        assert_true(text.find(banned).or_else(-1) < 0, "the alphabet leaves out " + banned)
     for i in range(31):
         for j in range(i + 1, 31):
             assert_true(_char(i) != _char(j), "the characters are distinct")

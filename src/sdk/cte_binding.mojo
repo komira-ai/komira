@@ -27,7 +27,7 @@
 #     parallel to the view registry work, which shipped the view registry + handle but
 #     deferred the `LogicalViewRef` compiler sub-pass.
 #
-# Encapsulation: no `UnsafePointer` in any signature here. `Slab[LogicalPlan]`
+# Encapsulation: no `Pointer` in any signature here. `Slab[LogicalPlan]`
 # encapsulates its own byte-backed storage internally.
 # =============================================================================
 

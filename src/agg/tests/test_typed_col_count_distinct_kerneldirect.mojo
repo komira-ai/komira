@@ -37,7 +37,7 @@
 #
 # COMPARE MODE = EXACT (COUNT_DISTINCT is an integer count — no float epsilon).
 #
-# Encapsulation invariants: NO UnsafePointer / wildcard
+# Encapsulation invariants: NO Pointer / wildcard
 # origins / unsafe_from_address / take_pointee in THIS test. Kernel surface only.
 # =============================================================================
 

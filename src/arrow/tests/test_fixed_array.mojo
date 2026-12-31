@@ -7,7 +7,8 @@
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_true, assert_false
-from std.memory import UnsafePointer, alloc
+from std.memory import Pointer
+from std.memory.alloc import unsafe_alloc
 
 from containers.slab import Slab
 from arrow.column import Column
@@ -29,9 +30,9 @@ struct TrackedValue(Movable):
     This is only used in tests where the counter lives in the test function scope.
     """
     var _id: Int
-    var _counter: UnsafePointer[Int, MutUntrackedOrigin]
+    var _counter: Pointer[Int, MutUntrackedOrigin]
 
-    def __init__(out self, id: Int, counter: UnsafePointer[Int, MutUntrackedOrigin]):
+    def __init__(out self, id: Int, counter: Pointer[Int, MutUntrackedOrigin]):
         self._id = id
         self._counter = counter
 
@@ -54,12 +55,12 @@ struct TrackedValue(Movable):
 # Helper: create a counter pointer for TrackedValue tests
 # =============================================================================
 
-def _alloc_counter() -> UnsafePointer[Int, MutUntrackedOrigin]:
+def _alloc_counter() -> Pointer[Int, MutUntrackedOrigin]:
     """Allocate a counter on the heap, initialized to 0.
 
     Returns: pointer to Int. Caller must free it.
     """
-    var ptr = alloc[Int](1)
+    var ptr = unsafe_alloc[Int](1)
     # SAFETY: ptr points to one Int slot. Initialize to 0.
     ptr.unsafe_write(0)
     return ptr
@@ -195,7 +196,7 @@ def test_fixed_array_destructor_on_drop() raises:
     arr.append(TrackedValue(3, ctr))
     _ = arr^  # explicit drop
     assert_equal(ctr[], 3)
-    ctr.free()
+    ctr.unsafe_free()
 
 def test_fixed_array_destructor_on_clear() raises:
     """Clear destroys all elements, then dropping destroys nothing extra."""
@@ -209,7 +210,7 @@ def test_fixed_array_destructor_on_clear() raises:
     assert_equal(ctr[], 3)  # all 3 destroyed by clear
     _ = arr^  # drop -- destructor runs but _size == 0
     assert_equal(ctr[], 3)  # no additional destructions
-    ctr.free()
+    ctr.unsafe_free()
 
 def test_fixed_array_destructor_on_set() raises:
     """Set destroys the old element."""
@@ -223,7 +224,7 @@ def test_fixed_array_destructor_on_set() raises:
     assert_equal(ctr[], 1)  # one destruction from set
     _ = arr^  # drop -- 2 remaining elements destroyed
     assert_equal(ctr[], 3)  # 1 from set + 2 from drop
-    ctr.free()
+    ctr.unsafe_free()
 
 def test_fixed_array_destructor_empty_array() raises:
     """Dropping an empty Slab calls no destructors."""
@@ -231,7 +232,7 @@ def test_fixed_array_destructor_empty_array() raises:
     var arr = Slab[TrackedValue].create(10)
     _ = arr^  # drop
     assert_equal(ctr[], 0)
-    ctr.free()
+    ctr.unsafe_free()
 
 def test_fixed_array_destructor_zero_capacity() raises:
     """Dropping a zero-capacity Slab is a no-op."""
@@ -239,7 +240,7 @@ def test_fixed_array_destructor_zero_capacity() raises:
     var arr = Slab[TrackedValue]()
     _ = arr^
     assert_equal(ctr[], 0)
-    ctr.free()
+    ctr.unsafe_free()
 
 
 # =============================================================================
@@ -268,7 +269,7 @@ def test_fixed_array_steal_slab() raises:
     # Drop stolen -- destroys the 2 elements
     _ = stolen^
     assert_equal(ctr[], 2)
-    ctr.free()
+    ctr.unsafe_free()
 
 
 # =============================================================================
@@ -388,7 +389,7 @@ def test_fixed_array_nested_destructor() raises:
 
     _ = outer^  # drop -- destroys 2 inner arrays, each destroys elements
     assert_equal(ctr[], 5)
-    ctr.free()
+    ctr.unsafe_free()
 
 
 # =============================================================================

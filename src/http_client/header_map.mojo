@@ -34,7 +34,7 @@
 #   underlying primitive type changed.
 #
 # Pointer discipline:
-#   * ZERO UnsafePointer in any signature (HeaderBytes carries the bytes
+#   * ZERO Pointer in any signature (HeaderBytes carries the bytes
 #     via ArcPointer[List[UInt8]] — a fully-typed standard library value).
 #   * ZERO wildcard origins.
 #   * ZERO `unsafe_from_address`.

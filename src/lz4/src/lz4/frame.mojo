@@ -53,7 +53,7 @@ from std.ffi import external_call
 # LZ4F_createDecompressionContext for its ABI version check.
 comptime _LZ4F_VERSION: UInt32 = 100
 
-comptime _UntrackedBytes = UnsafePointer[UInt8, MutUntrackedOrigin]
+comptime _UntrackedBytes = Pointer[UInt8, MutUntrackedOrigin]
 
 
 @always_inline
@@ -61,12 +61,12 @@ def _null_bytes() -> _UntrackedBytes:
     """A NULL `UInt8` pointer, for liblz4's NULL preferences / options /
     context arguments (NULL selects the documented defaults).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer (the non-null-pointer layout guarantee) and `None` is the all-zero
     # bit pattern, so the bitcast yields NULL without `unsafe_from_address`.
     """
     var none: Optional[_UntrackedBytes] = None
-    return UnsafePointer(to=none).bitcast[_UntrackedBytes]()[]
+    return Pointer(to=none).unsafe_bitcast[_UntrackedBytes]()[]
 
 
 def _lz4f_is_error(code: Int) raises -> Bool:
@@ -84,7 +84,7 @@ def _lz4f_create_dctx() raises -> _UntrackedBytes:
     # the slot. The context itself is liblz4's allocation, owned by the caller
     # from here on.
     var rc = external_call["komira_lz4__LZ4F_createDecompressionContext", Int](
-        UnsafePointer(to=dctx).unsafe_origin_cast[MutUntrackedOrigin](),
+        Pointer(to=dctx).unsafe_origin_cast[MutUntrackedOrigin](),
         _LZ4F_VERSION,
     )
     if _lz4f_is_error(rc):
@@ -139,11 +139,11 @@ def _lz4f_decode_once[
     var result = external_call["komira_lz4__LZ4F_decompress", Int](
         dctx,
         dst_ptr,
-        UnsafePointer(to=dst_size).unsafe_origin_cast[MutUntrackedOrigin](),
+        Pointer(to=dst_size).unsafe_origin_cast[MutUntrackedOrigin](),
         src.unsafe_ptr()
         .unsafe_mut_cast[True]()
         .unsafe_origin_cast[MutUntrackedOrigin](),
-        UnsafePointer(to=src_size).unsafe_origin_cast[MutUntrackedOrigin](),
+        Pointer(to=src_size).unsafe_origin_cast[MutUntrackedOrigin](),
         _null_bytes(),
     )
     if _lz4f_is_error(result):
@@ -311,9 +311,9 @@ def lz4_frames_decompress_into[
         var hint = external_call["komira_lz4__LZ4F_decompress", Int](
             decoder._dctx,
             dst_ptr,
-            UnsafePointer(to=dst_size).unsafe_origin_cast[MutUntrackedOrigin](),
+            Pointer(to=dst_size).unsafe_origin_cast[MutUntrackedOrigin](),
             src_ptr,
-            UnsafePointer(to=src_left).unsafe_origin_cast[MutUntrackedOrigin](),
+            Pointer(to=src_left).unsafe_origin_cast[MutUntrackedOrigin](),
             _null_bytes(),
         )
         if _lz4f_is_error(hint):
@@ -355,7 +355,7 @@ struct Lz4FrameDecoder(Movable):
     behind. The destructor frees the context.
     """
 
-    var _dctx: UnsafePointer[UInt8, MutUntrackedOrigin]
+    var _dctx: Pointer[UInt8, MutUntrackedOrigin]
 
     def __init__(out self) raises:
         self._dctx = _lz4f_create_dctx()

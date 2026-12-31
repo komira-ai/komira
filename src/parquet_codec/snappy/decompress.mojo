@@ -26,7 +26,7 @@
 # Every function here is package-private: `snappy_ffi.mojo` builds the
 # ByteViews from the caller's Spans and calls the two entries. The
 # signatures take `ByteView[_]` / `ByteView[mut=True, _]` plus `Int` byte
-# indices — NO `UnsafePointer` and NO wildcard origins escape
+# indices — NO `Pointer` and NO wildcard origins escape
 # this module. All pointer arithmetic is confined inside ByteView's
 # `@always_inline` accessors (bounds-checked via `debug_assert`, elided under
 # `-O` so the release codegen is a bare unaligned load/store).

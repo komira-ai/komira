@@ -30,7 +30,7 @@
 # The production transport still rides the full `komira_http` spine underneath
 # (NOTHING about transport is reinvented).
 #
-# ENCAPSULATION. ZERO UnsafePointer in any signature; ZERO wildcard
+# ENCAPSULATION. ZERO Pointer in any signature; ZERO wildcard
 # origins; ZERO unsafe_from_address. The scripted double holds owned
 # `List[String]` queues. `def`-based, Mojo 1.0.0.
 # =============================================================================
@@ -205,7 +205,7 @@ trait IcebergRestTransport(Movable, Deinitable):
     """The transport the Iceberg REST catalog client sends a request through.
     One method: `send[RT](reactor, request) -> IcebergRestResponse`.
     Production sends over HTTP on the caller's `reactor`; the test doubles
-    answer in memory. No UnsafePointer crosses the boundary — the caller's
+    answer in memory. No Pointer crosses the boundary — the caller's
     reactor and an `IcebergRestRequest` in, an `IcebergRestResponse` out."""
 
     def send[RT: Runtime](

@@ -13,7 +13,7 @@
 #   - User metadata — VERBATIM keys on the classic-gRPC arm, `grpc-metadata-`
 #     prefixed on the Connect arm. See `_drain_user_metadata`.
 #
-# Encapsulation: NO UnsafePointer in any public sig. The runtime clock value
+# Encapsulation: NO Pointer in any public sig. The runtime clock value
 # (`now_us`) is passed in by the caller — this module is clock-agnostic.
 # =============================================================================
 

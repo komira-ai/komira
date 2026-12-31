@@ -31,7 +31,7 @@
 # (StaticTokenSource) returns the same value each call for fixed-token callers.
 #
 # Pointer discipline:
-#   * ZERO UnsafePointer in any signature.
+#   * ZERO Pointer in any signature.
 #   * ZERO wildcard origins.
 #   * ZERO `unsafe_from_address`.
 #   * ZERO take_pointee / ArcPointer / additive-parallel-API.

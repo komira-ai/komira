@@ -20,7 +20,7 @@
 #   - SpscSender / SpscReceiver public API uses ONLY typed scalars + Result
 #     codes + List[T] (for batched recv).
 #   - `_shared: ArcPointer[_SpscShared[T]]` is the encapsulated internal field.
-#   - Zero UnsafePointer in public signatures; zero wildcard origins.
+#   - Zero Pointer in public signatures; zero wildcard origins.
 #
 # Try-API + close + drain. Park-on-Mechanism-D wake-by-address
 # integration is deferred (until channels integrate with the IoOp
@@ -53,8 +53,9 @@
 # the move-out `take_value()` / `try_recv()` path instead.
 # =============================================================================
 
-from std.memory import ArcPointer, OwnedPointer, alloc
-from std.memory import UnsafePointer
+from std.memory import ArcPointer, OwnedPointer
+from std.memory import Pointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI32, AtomicU64
 
 from containers.slab import Slab
@@ -242,31 +243,31 @@ struct _SpscShared[
 
         var cap_u64 = UInt64(capacity)
 
-        var head_raw = alloc[AtomicU64](1)
+        var head_raw = unsafe_alloc[AtomicU64](1)
         head_raw[] = AtomicU64(UInt64(0))
         self._head = OwnedPointer[AtomicU64](
             unsafe_from_raw_pointer=head_raw
         )
 
-        var tail_raw = alloc[AtomicU64](1)
+        var tail_raw = unsafe_alloc[AtomicU64](1)
         tail_raw[] = AtomicU64(UInt64(0))
         self._tail = OwnedPointer[AtomicU64](
             unsafe_from_raw_pointer=tail_raw
         )
 
-        var s_raw = alloc[AtomicI32](1)
+        var s_raw = unsafe_alloc[AtomicI32](1)
         s_raw[] = AtomicI32(Int32(0))
         self._sender_closed = OwnedPointer[AtomicI32](
             unsafe_from_raw_pointer=s_raw
         )
 
-        var r_raw = alloc[AtomicI32](1)
+        var r_raw = unsafe_alloc[AtomicI32](1)
         r_raw[] = AtomicI32(Int32(0))
         self._receiver_closed = OwnedPointer[AtomicI32](
             unsafe_from_raw_pointer=r_raw
         )
 
-        var wake_raw = alloc[AtomicI32](1)
+        var wake_raw = unsafe_alloc[AtomicI32](1)
         wake_raw[] = AtomicI32(Int32(0))
         self._wake_word = OwnedPointer[AtomicI32](
             unsafe_from_raw_pointer=wake_raw
@@ -355,7 +356,7 @@ struct SpscSender[
         # Release-store head (pair with consumer's acquire-load).
         # Mojo 0.26.3: use the static-method form Atomic[D].store(unsafe_ptr, value).
         AtomicU64.store(
-            UnsafePointer(to=self._shared[]._head[]).unsafe_bitcast[Scalar[DType.uint64]](),
+            Pointer(to=self._shared[]._head[]).unsafe_bitcast[Scalar[DType.uint64]](),
             head + UInt64(1),
         )
         return TRY_SEND_OK
@@ -365,7 +366,7 @@ struct SpscSender[
         can still drain remaining items, then sees TRY_RECV_CLOSED.
         Idempotent."""
         AtomicI32.store(
-            UnsafePointer(to=self._shared[]._sender_closed[]).unsafe_bitcast[Scalar[DType.int32]](),
+            Pointer(to=self._shared[]._sender_closed[]).unsafe_bitcast[Scalar[DType.int32]](),
             Int32(1),
         )
 
@@ -421,7 +422,7 @@ struct SpscReceiver[
         var taken_opt = self._shared[]._slots.replace(idx, Optional[Self.T]())
         # Release-store tail (pair with producer's acquire-load).
         AtomicU64.store(
-            UnsafePointer(to=self._shared[]._tail[]).unsafe_bitcast[Scalar[DType.uint64]](),
+            Pointer(to=self._shared[]._tail[]).unsafe_bitcast[Scalar[DType.uint64]](),
             tail + UInt64(1),
         )
         return TryRecvOutcome[Self.T].ok(taken_opt.take())
@@ -470,7 +471,7 @@ struct SpscReceiver[
             out.append(taken_opt.take())
         # Single release-store of tail at end.
         AtomicU64.store(
-            UnsafePointer(to=self._shared[]._tail[]).unsafe_bitcast[Scalar[DType.uint64]](),
+            Pointer(to=self._shared[]._tail[]).unsafe_bitcast[Scalar[DType.uint64]](),
             tail + to_drain,
         )
         return out^
@@ -479,7 +480,7 @@ struct SpscReceiver[
         """Mark receiver-side closed; subsequent sender try_send returns
         TRY_SEND_CLOSED. Idempotent."""
         AtomicI32.store(
-            UnsafePointer(to=self._shared[]._receiver_closed[]).unsafe_bitcast[Scalar[DType.int32]](),
+            Pointer(to=self._shared[]._receiver_closed[]).unsafe_bitcast[Scalar[DType.int32]](),
             Int32(1),
         )
 

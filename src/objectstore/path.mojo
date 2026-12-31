@@ -25,7 +25,7 @@
 # `/` OR the path is the root (`""`).
 #
 # Encapsulation discipline:
-#   * ZERO UnsafePointer in any public method signature.
+#   * ZERO Pointer in any public method signature.
 #   * ZERO wildcard origins.
 #   * Backing store is a single owned `String`; no raw pointer fields.
 #   * Internal byte ops use `s.as_bytes()` (`Span[Byte, _]`) — never

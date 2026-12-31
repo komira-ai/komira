@@ -91,9 +91,9 @@ assert_equal(parsed.items[1].client_id, String("b"))
 assert_equal(parsed.items[2].client_id, String("c"))
 
 var response = bulk_response_envelope_items(String("docs"), parsed.items, parsed.any_error)
-assert_true(response.find('"errors":true') >= 0)
-assert_true(response.find('"create":{') >= 0)
-assert_true(response.find('"type":"action_not_supported"') >= 0)
+assert_true(response.find('"errors":true').or_else(-1) >= 0)
+assert_true(response.find('"create":{').or_else(-1) >= 0)
+assert_true(response.find('"type":"action_not_supported"').or_else(-1) >= 0)
 
 var dangling = String('{"index":{"_id":"1"}}\n{"body":"x"}\n{"index":{"_id":"2"}}\n')
 with assert_raises():

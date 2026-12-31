@@ -13,7 +13,7 @@
 #   validity bitmap: optional, 1 bit per element (1=valid, 0=null).
 # =============================================================================
 
-from std.memory import alloc, unsafe_memcpy
+from std.memory import unsafe_memcpy
 from std.sys import size_of
 
 from byte_buffer.byte_view import ByteView
@@ -121,7 +121,7 @@ struct BinaryArray[K: MemoryRegion = HeapRegion](Movable, Sized):
         )
 
         # Allocate offsets buffer (N+1 entries of Int32)
-        # Migrated `_unsafe_data_ptr().bitcast[Int32]()` +
+        # Migrated `_unsafe_data_ptr().unsafe_bitcast[Int32]()` +
         # init_pointee_copy onto `MmapAlignedBuffer.set_typed[Int32]`.
         comptime int32_size = size_of[Int32]()
         var offsets_buf = OwnedAlignedBuffer((num_elements + 1) * int32_size)

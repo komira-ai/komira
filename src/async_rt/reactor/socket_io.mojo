@@ -11,7 +11,7 @@
 # Pointer discipline (FFI carve-out):
 #   - All public functions return Int64 (bytes-read / bytes-written / negative
 #     on error) and accept Span[UInt8] / Int32 / UInt32 (typed scalars).
-#   - UnsafePointer is INTERNAL TO THIS MODULE only — confined to the FFI
+#   - Pointer is INTERNAL TO THIS MODULE only — confined to the FFI
 #     thunks below.
 #   - NO wildcard origins on the public surface.
 # =============================================================================
@@ -21,16 +21,16 @@ from std.ffi import external_call
 
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a concrete origin (replaces the b2-removed
     `_null_ptr[T, o]()` null ctor).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer (modular/mojo/proposals/non-null-pointer.md); `None` is the all-zero
     # (NULL) bit pattern. Used only for NULL syscall arguments below.
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 # Standard POSIX flag for non-blocking recv/send. Values DIFFER between
@@ -170,13 +170,13 @@ def errno_get() -> Int32:
     comptime if CompilationTarget.is_macos():
         # Darwin: __error() returns int*.
         var errno_ptr = external_call[
-            "__error", UnsafePointer[Int32, MutUntrackedOrigin],
+            "__error", Pointer[Int32, MutUntrackedOrigin],
         ]()
         return errno_ptr[]
     else:
         # Linux glibc: __errno_location() returns int*.
         var errno_ptr = external_call[
-            "__errno_location", UnsafePointer[Int32, MutUntrackedOrigin],
+            "__errno_location", Pointer[Int32, MutUntrackedOrigin],
         ]()
         return errno_ptr[]
 
@@ -307,7 +307,7 @@ struct TryIoResult(
       - errno (positive Int64) when state == TRY_IO_ERROR.
       - 0 sentinel for TRY_IO_WOULD_BLOCK / TRY_IO_IN_PROGRESS.
 
-    POD: trivially Movable + Copyable. No UnsafePointer in fields. Mirrors
+    POD: trivially Movable + Copyable. No Pointer in fields. Mirrors
     the OpHandle pattern from
     """
 

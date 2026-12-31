@@ -37,7 +37,8 @@
 # released, because dropping it closes its socket.
 # =============================================================================
 
-from std.memory import ArcPointer, OwnedPointer, alloc
+from std.memory import ArcPointer, OwnedPointer
+from std.memory.alloc import unsafe_alloc
 
 from atomic_alias import AtomicI64
 from containers.slab import Slab
@@ -71,11 +72,12 @@ struct PoolHostLimitError(Copyable, Movable, Writable):
 
 
 def _new_counter() -> OwnedPointer[AtomicI64]:
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     # SAFETY: `raw` is a fresh allocation of one AtomicI64 that this function
     # alone holds; it is initialised once here and handed to the
-    # OwnedPointer, which frees it.
-    raw[] = AtomicI64(Int64(0))
+    # OwnedPointer, which frees it. The cell is zeroed through its integer
+    # storage, as the atomic is not movable.
+    raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](0))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 
 

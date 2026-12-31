@@ -39,7 +39,7 @@
 # escape hatch if perf demands it.
 #
 # Pointer discipline:
-#   * ZERO UnsafePointer in any signature.
+#   * ZERO Pointer in any signature.
 #   * ZERO wildcard origins.
 #   * ZERO unsafe_from_address.
 #   * BodyFrame owns its `_data_chunk: List[UInt8]` and `_trailers: HeaderMap`

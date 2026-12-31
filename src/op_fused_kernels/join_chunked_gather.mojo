@@ -24,7 +24,7 @@
 # matches nothing.
 # =============================================================================
 
-from std.memory import unsafe_memcpy, UnsafePointer
+from std.memory import unsafe_memcpy, Pointer
 from std.sys.intrinsics import prefetch, PrefetchOptions
 
 from arrow.primitive_array import PrimitiveArray
@@ -60,7 +60,7 @@ def _gather_column[
 ](
     mut dst: OwnedAlignedBuffer,
     dst_start: Int,
-    src: UnsafePointer[UInt8, so],
+    src: Pointer[UInt8, so],
     src_rows: List[Int],
     es: Int,
 ):
@@ -74,13 +74,13 @@ def _gather_column[
     var n = len(src_rows)
     var r = src_rows.unsafe_ptr()
     if es == 8:
-        var d8 = d.bitcast[Int64]() + dst_start
-        var s8 = src.bitcast[Int64]()
+        var d8 = d.unsafe_bitcast[Int64]() + dst_start
+        var s8 = src.unsafe_bitcast[Int64]()
         for i in range(n):
             (d8 + i)[] = (s8 + (r + i)[])[]
     elif es == 4:
-        var d4 = d.bitcast[Int32]() + dst_start
-        var s4 = src.bitcast[Int32]()
+        var d4 = d.unsafe_bitcast[Int32]() + dst_start
+        var s4 = src.unsafe_bitcast[Int32]()
         for i in range(n):
             (d4 + i)[] = (s4 + (r + i)[])[]
     else:
@@ -149,8 +149,8 @@ def assemble_inner_join_chunked(
     var elem_sizes = List[Int](capacity=total_out)
     comptime lo = origin_of(left)
     comptime ro = origin_of(right)
-    var left_src = List[UnsafePointer[UInt8, lo]](capacity=n_left_out)
-    var right_src = List[UnsafePointer[UInt8, ro]](capacity=total_out - n_left_out)
+    var left_src = List[Pointer[UInt8, lo]](capacity=n_left_out)
+    var right_src = List[Pointer[UInt8, ro]](capacity=total_out - n_left_out)
     for c in range(total_out):
         if c < left_ncols:
             require_null_free_column(left, c, "assemble_inner_join_chunked")
@@ -194,7 +194,7 @@ def assemble_inner_join_chunked(
     var use_bloom = join_builder._use_bloom and flat.non_empty * 3 < ht_cap
 
     var probe_key_view = probe_keys.view_ro()
-    var probe_key_ptr = probe_key_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var probe_key_ptr = probe_key_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
     # SAFETY: pointers into `flat`'s lists, which are not resized below.
     var start_ptr = flat.start.unsafe_ptr()
     var len_ptr = flat.length.unsafe_ptr()
@@ -213,16 +213,16 @@ def assemble_inner_join_chunked(
                 var fk = Int64((probe_key_ptr + probe_idx + _PREFETCH_DISTANCE)[])
                 var fs = Int(_hash_join_key(fk) & mask)
                 prefetch[params = PrefetchOptions().for_read().high_locality()](
-                    (start_ptr + fs).bitcast[Scalar[DType.int64]]()
+                    (start_ptr + fs).unsafe_bitcast[Scalar[DType.int64]]()
                 )
                 prefetch[params = PrefetchOptions().for_read().high_locality()](
-                    (len_ptr + fs).bitcast[Scalar[DType.int64]]()
+                    (len_ptr + fs).unsafe_bitcast[Scalar[DType.int64]]()
                 )
             if probe_idx + _PREFETCH_DISTANCE // 2 < num_probe:
                 var mk = Int64((probe_key_ptr + probe_idx + _PREFETCH_DISTANCE // 2)[])
                 var ms = Int(_hash_join_key(mk) & mask)
                 prefetch[params = PrefetchOptions().for_read().high_locality()](
-                    (keys_ptr + (start_ptr + ms)[]).bitcast[Scalar[DType.int64]]()
+                    (keys_ptr + (start_ptr + ms)[]).unsafe_bitcast[Scalar[DType.int64]]()
                 )
             var pk = Int64((probe_key_ptr + probe_idx)[])
             # The cursor is advanced by hand (the loop breaks on a full

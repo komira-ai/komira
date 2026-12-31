@@ -115,7 +115,7 @@ def _refused(body: String, contains: String) raises:
     except e:
         raised = True
         var msg = String(e)
-        assert_true(msg.find(contains) >= 0, msg)
+        assert_true(msg.find(contains).or_else(-1) >= 0, msg)
         assert_true("SECRET" not in msg, msg)
     assert_true(raised, body)
 

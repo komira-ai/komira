@@ -58,7 +58,7 @@
 # the bytes die when the LAST holder releases. The real cost is accounting, not
 # lifetime: see `_total_bytes` over-reporting in `lookup_copy`'s body.
 # `_ScanDedupEntry` is a Movable value in a `Slab` (NO wildcard origins, NO
-# UnsafePointer in any signature), the shape `clear()` relies on to drop every
+# Pointer in any signature), the shape `clear()` relies on to drop every
 # batch at once; eviction reuses that teardown (a single-entry `take_at`).
 #
 # DuckDB reference pattern: `external_file_cache` on `Database` /

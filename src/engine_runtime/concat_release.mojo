@@ -11,7 +11,7 @@
 
 from async_rt.runtime.sched_trace import SITE_CONCAT_RELEASE
 from std.collections.optional import Optional
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from arrow.schema import RecordBatch
 from containers.slab import Slab
 from async_api.worker_pool_traits import (
@@ -107,7 +107,7 @@ struct _ConcatReleaseTask(Segment):
         # container header is never concurrently written. The driver restores
         # the destructor contract with `set_len_unchecked(0)` AFTER the barrier.
         comptime ConcreteState = _ConcatReleaseState
-        var sp = UnsafePointer(to=state).bitcast[ConcreteState]()
+        var sp = Pointer(to=state).unsafe_bitcast[ConcreteState]()
         var t = Int(task_id)
         var n = sp[].n
         var nw = sp[].nw

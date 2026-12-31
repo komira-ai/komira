@@ -26,7 +26,7 @@
 # This reuses the existing integer-handler-ID dispatch mechanism — it does
 # NOT invent a new one.
 #
-# Encapsulation: NO UnsafePointer in any public sig; ZERO wildcard origins;
+# Encapsulation: NO Pointer in any public sig; ZERO wildcard origins;
 # ZERO `unsafe_from_address`; ZERO new ArcPointer. The `ref [origin]`
 # bindings carry concrete origins.
 # =============================================================================

@@ -55,7 +55,7 @@
 # / `MaxF32` from `agg.builtin_agg_fns_minmax` and calls `init` /
 # `update_scalar` / `merge` / `finalize`. Nothing is transcribed.
 #
-# Encapsulation invariants: NO UnsafePointer / wildcard
+# Encapsulation invariants: NO Pointer / wildcard
 # origins / unsafe_from_address / take_pointee in THIS test.
 # =============================================================================
 

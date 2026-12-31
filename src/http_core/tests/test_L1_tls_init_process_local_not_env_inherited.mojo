@@ -88,7 +88,7 @@ def _waitpid_status(pid: Int32) raises -> Int32:
     We pass options=0 (block until the child terminates).
     """
     var status = Int32(0)
-    var status_ptr = UnsafePointer(to=status).unsafe_origin_cast[
+    var status_ptr = Pointer(to=status).unsafe_origin_cast[
         MutUntrackedOrigin
     ]()
     var rc = external_call["waitpid", Int32](pid, status_ptr, Int32(0))

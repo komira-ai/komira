@@ -101,7 +101,7 @@ def _refused(body: String, reason: String) raises:
         msg = String(e)
     _check(raised, "decode refuses: " + reason + " in " + body)
     _check(
-        msg.find(reason) >= 0,
+        msg.find(reason).or_else(-1) >= 0,
         "refusal names '" + reason + "', got: " + msg,
     )
 
@@ -271,7 +271,7 @@ def test_bytes_that_are_not_utf8_are_refused() raises:
         raised = True
         msg = String(e)
     _check(raised, "invalid UTF-8 is refused")
-    _check(msg.find("not valid UTF-8") >= 0, "names UTF-8, got: " + msg)
+    _check(msg.find("not valid UTF-8").or_else(-1) >= 0, "names UTF-8, got: " + msg)
     print("PASS test_bytes_that_are_not_utf8_are_refused")
 
 
@@ -304,7 +304,7 @@ def _names() -> List[String]:
 
 def _raises_unreadable(var op_name: String, err: String, raised: Bool) raises:
     _check(raised, op_name + " raises over an unreadable object")
-    _check(err.find("unreadable") >= 0, op_name + " names the unreadable state, got: " + err)
+    _check(err.find("unreadable").or_else(-1) >= 0, op_name + " names the unreadable state, got: " + err)
 
 
 def test_coordinator_raises_and_leaves_an_unreadable_object_alone() raises:

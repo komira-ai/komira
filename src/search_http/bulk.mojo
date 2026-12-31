@@ -340,7 +340,7 @@ def ndjson_bulk_to_docbatch(
     MAX_BATCH_CELLS); a document that would pass it fails as an item.
 
     Bounds-safe: every line range comes from _split_records; the JSON
-    reads go through the unescaping JsonValue API (no UnsafePointer, no
+    reads go through the unescaping JsonValue API (no Pointer, no
     substring byte-arith)."""
     var starts = List[Int]()
     var ends = List[Int]()

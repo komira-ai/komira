@@ -303,7 +303,7 @@ def test_a_timed_run_reads_the_count_alone() raises:
     assert_equal(a.kind, ARM_ROWS)
     assert_equal(a.row_count, Int64(7))
     assert_equal(a.rows.row_count(), 0)
-    assert_true(sent[][1].find('"materialize":false') >= 0)
+    assert_true(sent[][1].find('"materialize":false').or_else(-1) >= 0)
     # nothing was left unread: the next reply is the next run's
     var b = arm.run(_query(), False)
     assert_equal(b.row_count, Int64(7))
@@ -541,13 +541,13 @@ struct FakeDuckDb(DuckDbTransport):
     def _statement(mut self):
         var s = self.statement.copy()
         self.statement = String("")
-        if s.find(String("current_setting('threads')")) >= 0:
+        if s.find(String("current_setting('threads')")).or_else(-1) >= 0:
             self.chunks.append(
                 String('[{"threads":4,"memory_limit":"16.0 KiB","version":"v1.5.6","source_id":"069cc9f9b5"}]\n')
             )
             self.advances.append(0)
             return
-        if s.find(String("revenue")) < 0:
+        if s.find(String("revenue")).or_else(-1) < 0:
             return
         if s.startswith(String("DESCRIBE ")):
             if self.mode == "json":
@@ -562,7 +562,7 @@ struct FakeDuckDb(DuckDbTransport):
     def send(mut self, text: String) raises:
         var rest = text
         while rest.byte_length() > 0:
-            var nl = rest.find(String("\n"))
+            var nl = rest.find(String("\n")).or_else(-1)
             var line = rest
             if nl >= 0:
                 line = String(rest[byte=0:nl])
@@ -658,13 +658,13 @@ def test_a_values_only_arm_meets_duckdb_decimals_as_floats() raises:
             String("arm python pandas 3.0.6 | threads 1 (pandas runs on one thread) | memory limit none (pandas has no memory limit)\n")
         )
     )
-    assert_true(report.find(String("; decimals as floats, declared types not compared\n")) >= 0)
+    assert_true(report.find(String("; decimals as floats, declared types not compared\n")).or_else(-1) >= 0)
     var dir = test_tmpdir() + String("/worker_arm_run")
     makedirs(dir, exist_ok=True)
     write_run(out, dir)
     var comparison = Path(dir + String("/comparison.txt")).read_text()
-    assert_true(comparison.find(String("decimals compared as floats; declared column types not compared\n")) >= 0)
-    assert_false(comparison.find(String("exact declared column types")) >= 0)
+    assert_true(comparison.find(String("decimals compared as floats; declared column types not compared\n")).or_else(-1) >= 0)
+    assert_false(comparison.find(String("exact declared column types")).or_else(-1) >= 0)
     var written = parse_json_value(Path(dir + String("/arm.json")).read_text())
     assert_equal(written.get(String("compare")).as_string(), String("values"))
 

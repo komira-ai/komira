@@ -79,7 +79,7 @@ def _exists(
         _ = db.client_ref().get_document[_Rt](reactor, _TABLE, doc_id)
         return True
     except e:
-        if String(e).find(String("FirestoreNotFound")) >= 0:
+        if String(e).find(String("FirestoreNotFound")).or_else(-1) >= 0:
             return False
         raise e^
 

@@ -278,8 +278,8 @@ struct JsonlFileExporter(Deinitable):
     def shutdown(mut self) raises:
         """Close the file. Idempotent."""
         if self._file:
-            self._file.value().close()
-            self._file = Optional[FileHandle]()
+            var f = self._file.take()
+            f^.close()
 
 
 # -----------------------------------------------------------------------------

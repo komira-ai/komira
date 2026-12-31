@@ -146,8 +146,8 @@ def test_take_and_clone() raises:
 
 
 def _raises_already_taken(what: String, msg: String) raises:
-    assert_true(msg.find(what) >= 0, msg)
-    assert_true(msg.find("already taken") >= 0, msg)
+    assert_true(msg.find(what).or_else(-1) >= 0, msg)
+    assert_true(msg.find("already taken").or_else(-1) >= 0, msg)
 
 
 def test_use_after_take_raises() raises:
@@ -226,7 +226,7 @@ def test_the_parquet_leaves_raise() raises:
         )
     except e:
         raised = True
-        assert_true(String(e).find("in-memory terminal") >= 0, String(e))
+        assert_true(String(e).find("in-memory terminal").or_else(-1) >= 0, String(e))
     assert_true(raised, "materialize_into_source raises")
     raised = False
     try:
@@ -243,7 +243,7 @@ def test_the_parquet_leaves_raise() raises:
         )
     except e:
         raised = True
-        assert_true(String(e).find("in-memory terminal") >= 0, String(e))
+        assert_true(String(e).find("in-memory terminal").or_else(-1) >= 0, String(e))
     assert_true(raised, "materialize_agg_into_source raises")
 
 
@@ -300,7 +300,7 @@ def test_batches_with_different_schemas_raise() raises:
         _ = build_inmem_scan_plan_batches(renamed^)
     except e:
         raised = True
-        assert_true(String(e).find("schemas disagree") >= 0, String(e))
+        assert_true(String(e).find("schemas disagree").or_else(-1) >= 0, String(e))
     assert_true(raised, "a renamed column raises")
     var counts = Slab[RecordBatch].create(0)
     counts.append(_chunk(0, 2))
@@ -310,7 +310,7 @@ def test_batches_with_different_schemas_raise() raises:
         _ = build_inmem_scan_plan_batches(counts^)
     except e:
         raised = True
-        assert_true(String(e).find("schemas disagree") >= 0, String(e))
+        assert_true(String(e).find("schemas disagree").or_else(-1) >= 0, String(e))
     assert_true(raised, "a different column count raises")
 
 
@@ -320,7 +320,7 @@ def test_zero_batches_raise() raises:
         _ = build_inmem_scan_plan_batches(Slab[RecordBatch].create(0))
     except e:
         raised = True
-        assert_true(String(e).find("zero batches") >= 0, String(e))
+        assert_true(String(e).find("zero batches").or_else(-1) >= 0, String(e))
     assert_true(raised)
 
 

@@ -31,7 +31,7 @@
 # embedder that needs identity or authorization writes a `Middleware` that
 # fills `ctx.principal` / `ctx.attributes`, and a dispatcher that reads them.
 #
-# No UnsafePointer in public signatures. No wildcard origin. Value semantics.
+# No Pointer in public signatures. No wildcard origin. Value semantics.
 # =============================================================================
 
 from async_rt.reactor.reactor import Reactor

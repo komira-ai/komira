@@ -730,8 +730,8 @@ def test_a_denied_position_entry_is_refused_by_name() raises:
             refused = String(e)
             if "for its float folds by source position" in refused:
                 # "... was denied <bytes> bytes ...": the charge denied.
-                var at = refused.find(" was denied ") + 12
-                var bytes = Int(refused[byte = at : refused.find(" bytes", at)])
+                var at = refused.find(" was denied ").or_else(-1) + 12
+                var bytes = Int(refused[byte = at : refused.find(" bytes", at).or_else(-1)])
                 if len(denied) == 0 or denied[len(denied) - 1] != bytes:
                     denied.append(bytes)
     # The list of grains (4 grains), the per-group index (64 groups of two

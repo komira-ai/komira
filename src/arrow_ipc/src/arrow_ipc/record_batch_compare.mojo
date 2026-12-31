@@ -18,7 +18,7 @@
 #      float-equality fuzz would silently pass a re-association regression.
 #
 # Why typed accessors, not raw buffers:
-#   Per the encapsulation rule, `UnsafePointer` must never
+#   Per the encapsulation rule, `Pointer` must never
 #   cross a module boundary. This module compares via the public typed-array
 #   accessors (`column_as_primitive_*`, `column_as_string`, `column_as_boolean`,
 #   `as_decimal128`) + `.get(i)` / `.is_null(i)`. No raw pointer arithmetic, no

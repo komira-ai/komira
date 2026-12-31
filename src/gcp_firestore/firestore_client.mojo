@@ -53,7 +53,7 @@
 # runtime"): a synchronous caller passes the reactor of the `BlockingRuntime`
 # its program built.
 #
-# ENCAPSULATION. ZERO UnsafePointer in any signature; ZERO wildcard origins;
+# ENCAPSULATION. ZERO Pointer in any signature; ZERO wildcard origins;
 # ZERO unsafe_from_address. The client owns the generated client (which owns
 # its HttpClient, connector and token source) and two Strings.
 # =============================================================================

@@ -34,7 +34,7 @@
 # The production `FirestoreListenSource` (firestore_watch_source.mojo) wires the
 # real client's `poll` output into the SAME buffer.
 #
-# ENCAPSULATION. ZERO UnsafePointer in any signature; ZERO wildcard
+# ENCAPSULATION. ZERO Pointer in any signature; ZERO wildcard
 # origins; ZERO unsafe_from_address. `WatermarkBuffer` holds one owned
 # `List[ListenEvent]` (the pending tail) — no pointer field, no byte-slab.
 # `def`-based, Mojo 1.0.0b2.

@@ -18,7 +18,7 @@
 # CAN import `SqlDatabase` because it sits ABOVE `database.mojo`).
 #
 # Encapsulation: every field / accessor is String / typed scalar /
-# single-heap DbValue / List — ZERO UnsafePointer crosses any boundary.
+# single-heap DbValue / List — ZERO Pointer crosses any boundary.
 # =============================================================================
 
 from db.db_value import (
