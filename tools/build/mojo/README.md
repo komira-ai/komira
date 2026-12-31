@@ -1432,7 +1432,10 @@ undefined symbol only) or `absent`.
 The default output is the report, one `<function>\t<state>` line per function; `[object]` is the object.
 `//src/so:libkomira_compile_threads_probe` is libkomira's: `_c_abi.mojo` over `:so`, `expect = "dropped"`
 for `_walk`, `_walk_node`, `_walk_range` and `_resolve` of `lowering::cut_walk`. It holds no compiler fix to come:
-it says only whether this compiler, on every thread, drops the group from this object. The tool's cases
+it says only whether this compiler, on every thread, drops the group from this object. It is a heavy check (`HEAVY` in [`../ci/rules.bzl`](../ci/rules.bzl)): the pull request check builds it only
+for a change to the Mojo compiler's pin, the toolchains, the C-ABI compile rules, the probe or `src/so/BUCK`.
+A change to libkomira's sources can move its answer too (whether the group is dropped depends on what
+else the module holds), and such a change does not build it. The tool's cases
 are `//tools/build/mojo:threads_probe_unit`.
 
 ### The ABI golden and the C header

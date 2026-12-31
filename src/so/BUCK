@@ -515,6 +515,8 @@ mojo_shared_lib(
 # change, when a Mojo release defines all four: then the count
 # goes to 0 and `expect` to "defined", and the RTLD_NOW gates of :libkomira
 # hold the new value.
+# A heavy check (HEAVY, tools/build/ci/rules.bzl): the pull request check
+# builds it only for a change to what that row owns.
 mojo_compile_threads_probe(
     name = "libkomira_compile_threads_probe",
     srcs = _LIBKOMIRA["srcs"],
