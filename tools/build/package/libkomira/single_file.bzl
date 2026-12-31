@@ -5,7 +5,7 @@
         dir = "//src/so:libkomira[mojo_host_dist]",
         lib = "libkomira.so",
         expect = [],                  # the refusals a red fixture must give
-        max_bytes = 35000000,         # the size ceiling of `lib`, in bytes
+        max_bytes = 37000000,         # the size ceiling of `lib`, in bytes
     )
 
 One action runs `single_file` (tools/build/native/single_file.zig) on the

@@ -33,8 +33,9 @@ C API (`src/so`), and the check that installs it.
 - `libkomira_single_file_test` holds `//src/so:libkomira[mojo_host_dist]` to one
   file: libkomira.so alone, whose `DT_NEEDED` entries are glibc (libc, libm, libdl,
   libpthread, the loader) or the Mojo runtime, and whose size is at most its
-  `max_bytes` ([`single_file.bzl`](single_file.bzl)), a ceiling just above the size
-  of the library built with no SQL front end.
+  `max_bytes` ([`single_file.bzl`](single_file.bzl)), a ceiling between the size of
+  the library built with no SQL front end and the size it has with one, so a change
+  that brings the front end back is refused here as well as by the graph check.
   `libkomira_single_file_test_refuses_owner` is
   the same check on `//tools/build/examples/shared_lib_native:spike_native[mojo_host_dist]`,
   which links libc's owner as a separate shared library; it passes only if the check

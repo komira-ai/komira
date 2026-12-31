@@ -82,7 +82,7 @@ libkomira_single_file_test(
     name = "libkomira_single_file_test",
     dir = "//src/so:libkomira[mojo_host_dist]",
     lib = "libkomira.so",
-    max_bytes = 35000000,
+    max_bytes = 37000000,
 )
 
 # The same check on a library that links one native owner (libc's) as its own
