@@ -320,9 +320,11 @@ def _take(mut end: OwnedFd) -> OwnedFd:
 
 
 def _status_flags(fd: Int32) raises -> Int32:
-    """`fd`'s file status flags, through async_rt's fixed-arity shim of
-    `fcntl(fd, F_GETFL)`."""
-    var flags = external_call["komira_fcntl_get_flags", Int32](fd)
+    """`fd`'s file status flags: `fcntl(fd, F_GETFL)` (F_GETFL is 3 on Linux
+    and on macOS). The call passes no variadic argument, so the Apple arm64
+    variadic convention that the `komira_fcntl_*` shims exist for does not
+    apply."""
+    var flags = external_call["fcntl", Int32](fd, Int32(3))
     assert_true(flags >= Int32(0), "fcntl(F_GETFL) must not fail")
     return flags
 
