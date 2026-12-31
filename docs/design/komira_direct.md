@@ -383,7 +383,7 @@ at stage `PHYSICAL_PLAN` naming the file, the column and both types:
 |---|---|
 | a Parquet file's footer schema has each field of `S` by name, with that Arrow type (`parquet_footers.ParquetFooters.footer_schema`, **EXISTS**) | `PHYSICAL_PLAN_SCHEMA_MISMATCH` |
 | a CSV file's header names `S`'s fields in order. The reader refuses that today with `CSV_SOURCE_SCHEMA_MISMATCH` (`pipeline_exec/source_csv.mojo`, **EXISTS**) | that code, at stage `RUNTIME`, because the CSV reader finds it while reading |
-| the sink of each pipeline is one the executor serves (the capability table, which the Mojo SDK design's slice 8 moves into `physical_plan` and makes `check_plan` run) | `PHYSICAL_PLAN_SINK_UNSERVED` |
+| the sink of each pipeline is one the executor serves (the capability table, `physical_plan.sink_capability`, which `check_plan` runs on every segment since the Mojo SDK design's slice 8) | `PHYSICAL_PLAN_SINK_UNSERVED` |
 | the result pipeline is the plan's one root | `PHYSICAL_PLAN_RESULT_NOT_ROOT` |
 | a schema field of type `Int128` reads a Parquet `DECIMAL(38, 0)` column; a decimal column with another precision or a scale has no field type in this design, and reading one is refused by name | `PHYSICAL_PLAN_SCHEMA_MISMATCH` |
 
