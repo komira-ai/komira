@@ -10,7 +10,9 @@
 # environment. The connector is a type parameter and its factory a value, so
 # the welded tests drive every verb over http_core's
 # `ScriptedConnector`; `minio_object_store()` is the real one, over
-# `KernelTcpConnector`.
+# `KernelTcpConnector`. The store sends its requests on a reactor of the
+# caller's runtime `RT`, made by a factory value beside the connector's;
+# `minio_object_store()` runs them on a `BlockingRuntime`'s reactor.
 #
 # The bucket is created with one signed `PUT /<bucket>` (aws_s3
 # generates no CreateBucket): 200 is created, a 409 whose body says
@@ -20,6 +22,12 @@
 # `<endpoint>`, so a deployment fact never reaches a log.
 # =============================================================================
 
+from std.sys.info import CompilationTarget
+
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from aws_core import (
     AwsCredential,
     AwsEndpoint,
@@ -89,19 +97,26 @@ def _contains(hay: Span[UInt8, _], needle: StaticString) -> Bool:
     return False
 
 
-struct MinioObjectStore[C: Connector](ObjectStoreClient):
+struct MinioObjectStore[RT: Runtime, C: Connector](ObjectStoreClient):
     """komira_test_bucket's object-store seam over `S3Store` (module header).
     Unbound until `bind`."""
 
-    comptime Store = S3Store[Self.C, StaticCredsSource, SystemAwsClock]
+    comptime Store = S3Store[Self.RT, Self.C, StaticCredsSource, SystemAwsClock]
 
     var _mk_connector: def () raises thin -> Self.C
+    var _mk_reactor: def () raises thin -> Reactor[Self.RT.Sink]
     var _store: Optional[Self.Store]
     var _target: Optional[StoreTarget]
 
-    def __init__(out self, mk_connector: def () raises thin -> Self.C):
-        """A store whose connections come from `mk_connector`."""
+    def __init__(
+        out self,
+        mk_connector: def () raises thin -> Self.C,
+        mk_reactor: def () raises thin -> Reactor[Self.RT.Sink],
+    ):
+        """A store whose connections come from `mk_connector` and whose
+        requests are sent on a reactor `mk_reactor` makes."""
         self._mk_connector = mk_connector
+        self._mk_reactor = mk_reactor
         self._store = None
         self._target = None
 
@@ -124,6 +139,7 @@ struct MinioObjectStore[C: Connector](ObjectStoreClient):
         self._store = Self.Store(
             S3Config.custom_endpoint(target.region, target.endpoint),
             self._mk_connector,
+            self._mk_reactor,
             HttpClientConfig.defaults(),
             StaticCredsSource(cred),
             SystemAwsClock(),
@@ -138,7 +154,8 @@ struct MinioObjectStore[C: Connector](ObjectStoreClient):
             ref t = self._target.value()
             var cred = read_credential_file(t.credentials_file)
             var quota = AwsRetryQuota()
-            var res = send_sigv4_signed_request[Self.C](
+            var reactor = self._mk_reactor()
+            var res = send_sigv4_signed_request[Self.RT](
                 self._mk_connector,
                 HttpClientConfig.defaults(),
                 quota,
@@ -151,6 +168,7 @@ struct MinioObjectStore[C: Connector](ObjectStoreClient):
                 String(""),
                 List[UInt8](),
                 List[Header](),
+                reactor,
             )
             status = res.status
             ok = create_bucket_status_ok(res.status, Span(res.body))
@@ -199,10 +217,20 @@ def _mk_kernel_tcp() raises -> KernelTcpConnector:
     return KernelTcpConnector.new()
 
 
-comptime KernelMinioObjectStore = MinioObjectStore[KernelTcpConnector]
-"""The real store: plaintext TCP to the target's endpoint."""
+def _mk_host_reactor() raises -> Reactor[NoopSink]:
+    """A reactor on the host's own backend: the real store dials a socket."""
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+
+
+comptime KernelMinioObjectStore = MinioObjectStore[
+    BlockingRuntime[NoopSink], KernelTcpConnector
+]
+"""The real store: plaintext TCP to the target's endpoint, its requests on a
+`BlockingRuntime`'s reactor."""
 
 
 def minio_object_store() -> KernelMinioObjectStore:
     """An unbound store over `KernelTcpConnector`."""
-    return KernelMinioObjectStore(_mk_kernel_tcp)
+    return KernelMinioObjectStore(_mk_kernel_tcp, _mk_host_reactor)

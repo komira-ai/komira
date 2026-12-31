@@ -51,6 +51,9 @@
 # requests its caller asks for.
 from std.testing import assert_equal, assert_false, assert_raises, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, FixedClock, StaticCredsSource
 from arrow.arrow_types import ArrowType
 from byte_buffer.shared_aligned_buffer import SharedAlignedBuffer
@@ -102,7 +105,14 @@ def _buf_text(b: SharedAlignedBuffer[HeapRegion]) -> String:
 # =============================================================================
 
 
-comptime _Fs = S3Fs[FakeS3Connector, StaticCredsSource, FixedClock]
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK)
+
+
+comptime _Fs = S3Fs[_RT, FakeS3Connector, StaticCredsSource, FixedClock]
 
 comptime _DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"  # 36 bytes
 
@@ -136,7 +146,7 @@ def _creds() -> StaticCredsSource:
 
 
 def _fs(mk: def () raises thin -> FakeS3Connector) raises -> _Fs:
-    return _Fs.built("lake", _config(), mk, _http(), _creds(), FixedClock(1790000000))
+    return _Fs.built("lake", _config(), mk, _reactor, _http(), _creds(), FixedClock(1790000000))
 
 
 def _seed_tree(mut c: FakeS3Connector):
@@ -183,13 +193,13 @@ def _mk_refused() raises -> FakeS3Connector:
 def test_construction_dials_nothing() raises:
     # The store is built on the first verb, so a factory that cannot make a
     # connector is not called until then.
-    var fs = _Fs("lake", _config(), _mk_refused, _http(), _creds(), FixedClock(1790000000))
+    var fs = _Fs("lake", _config(), _mk_refused, _reactor, _http(), _creds(), FixedClock(1790000000))
     assert_equal(fs.bucket(), "lake")
     with assert_raises(contains="no connector here"):
         _ = fs.file_size("d/digits")
     # `built` builds it now.
     with assert_raises(contains="no connector here"):
-        _ = _Fs.built("lake", _config(), _mk_refused, _http(), _creds(), FixedClock(1790000000))
+        _ = _Fs.built("lake", _config(), _mk_refused, _reactor, _http(), _creds(), FixedClock(1790000000))
 
 
 def test_accessors() raises:
@@ -213,6 +223,7 @@ def test_accessors() raises:
         "lake",
         _config(),
         _mk_tree_budget_0,
+        _reactor,
         _http(),
         _creds(),
         FixedClock(1790000000),
@@ -369,6 +380,7 @@ def test_a_prefetch_reads_one_version() raises:
         "lake",
         _config(),
         _mk_big,
+        _reactor,
         _http(),
         _creds(),
         FixedClock(1790000000),
@@ -484,7 +496,7 @@ def _small_parts() raises -> S3FsOptions:
 
 
 def _fs_parts(mk: def () raises thin -> FakeS3Connector) raises -> _Fs:
-    return _Fs.built("lake", _config(), mk, _http(), _creds(), FixedClock(1790000000), _small_parts())
+    return _Fs.built("lake", _config(), mk, _reactor, _http(), _creds(), FixedClock(1790000000), _small_parts())
 
 
 def _writes(fs: _Fs) raises -> String:
