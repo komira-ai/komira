@@ -25,8 +25,12 @@
 #    (ProcessCredsSource) and a factory that raises if called keeps its
 #    bucket through a clone, a clone of the clone and two moves, and builds
 #    no store.
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_false, assert_raises, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import (
     AwsCredential,
     AwsCredentialParams,
@@ -53,7 +57,14 @@ from objectstore_s3 import (
 
 
 comptime _Split = SchemeConnector[ScriptedConnector, ScriptedConnector]
-comptime _Fs = S3Fs[_Split, StaticCredsSource, SystemAwsClock]
+comptime _RT = BlockingRuntime[NoopSink]
+comptime _Fs = S3Fs[_RT, _Split, StaticCredsSource, SystemAwsClock]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
 
 
 def _bytes(s: String) -> List[UInt8]:
@@ -93,7 +104,9 @@ def _creds() -> StaticCredsSource:
 def _read(endpoint: String) raises -> String:
     var config = S3Config.custom_endpoint("us-east-1", endpoint)
     var mk = s3_connector_factory[_Split](config.endpoint, _mk_plain, _mk_tls)
-    var fs = _Fs("lake", config^, mk, HttpClientConfig.defaults(), _creds(), SystemAwsClock())
+    var fs = _Fs(
+        "lake", config^, mk, _reactor, HttpClientConfig.defaults(), _creds(), SystemAwsClock()
+    )
     var file = fs.open("data/a.parquet")
     var buf = fs.read_at(file, 0, 4)
     var view = buf.view_range_ro(0, buf.len())
@@ -145,9 +158,10 @@ def test_the_production_factory() raises:
 def _prod_fs_is_tls(var config: S3Config) raises -> Bool:
     """Whether the connectors s3_prod_fs's file system dials with, for
     `config`'s endpoint, are TLS; nothing is dialed."""
-    var fs = s3_prod_fs(
+    var fs = s3_prod_fs[_RT](
         "lake",
         config^,
+        _reactor,
         HttpClientConfig.defaults(),
         _creds(),
     )
@@ -199,10 +213,11 @@ def _shared_creds() raises -> ProcessCredsSource:
 
 
 def test_the_production_type_clones_without_dialing() raises:
-    var fs = S3Fs[KernelSchemeConnector, ProcessCredsSource, SystemAwsClock](
+    var fs = S3Fs[_RT, KernelSchemeConnector, ProcessCredsSource, SystemAwsClock](
         "lake",
         S3Config.aws("us-east-1"),
         _never_dial,
+        _reactor,
         HttpClientConfig.defaults(),
         _shared_creds(),
         SystemAwsClock(),

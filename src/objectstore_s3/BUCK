@@ -29,10 +29,12 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # (or under the store's own TLS when S3Config names a CA file).
 #
 # the core packages supplies the ByteView of objectstore's RangeFetchStore
-# signature, and S3Fs's buffers, Slab and FS_SCHEME_S3. async_rt is the
-# tests': the fake connectors of test_s3_fs_inflight and
-# test_s3_fs_one_version implement http_core's Connector over its
-# reactor and runtime.
+# signature, and S3Fs's buffers, Slab and FS_SCHEME_S3. async_rt gives the
+# `Runtime` trait and the `Reactor` every store, file system, scan opener
+# and the streams take from their caller (a runtime type `RT` and a factory
+# of its reactors; the library builds and picks no runtime); the fake
+# connectors of test_s3_fs_inflight and test_s3_fs_one_version implement
+# http_core's Connector over its reactor and runtime.
 #
 # The tests are hermetic, no socket: http_core's ScriptedConnector
 # (S3's answers, one stream per request), komira_test_fake_s3's fake S3

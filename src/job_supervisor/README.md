@@ -18,7 +18,9 @@ The embedding binary supplies:
   `HeartbeatAuth` conformer `A` (`NoHeartbeatAuth` ships);
 - optionally, a binary store and a log store: any objectstore
   `ConditionalWriteStore`. `make_s3_store` and `run_job_supervisor_on_s3`
-  build S3 or S3-compatible ones from flags.
+  build S3 or S3-compatible ones from flags; a store sends its requests on a
+  reactor of the caller's runtime `RT`, from a factory passed to
+  `make_s3_store`.
 
 Every call that sends a heartbeat (`run_job_supervisor` and its variants,
 `JobSupervisor.do_heartbeat`, `HeartbeatReporter.report`) is generic over

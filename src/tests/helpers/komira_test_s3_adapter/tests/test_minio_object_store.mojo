@@ -32,7 +32,9 @@
 
 from std.testing import assert_equal, assert_false, assert_true
 
-from async_rt.reactor.reactor import Reactor
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
 from libc.posix import _read_env
 from http_core.transport.io_stream import (
@@ -54,7 +56,13 @@ from komira_test_s3_adapter import (
 
 comptime _ENDPOINT = "http://127.0.0.1:9000"
 comptime _BUCKET = "kt-adapter-bucket-7f3a"
-comptime Scripted = MinioObjectStore[ScriptedConnector]
+comptime _RT = BlockingRuntime[NoopSink]
+comptime Scripted = MinioObjectStore[_RT, ScriptedConnector]
+
+
+def _mock_reactor() raises -> Reactor[NoopSink]:
+    """A reactor that opens no descriptor: both connectors have no socket."""
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK)
 
 
 # =============================================================================
@@ -277,7 +285,7 @@ struct RecordingConnector(Connector, Movable, Deinitable):
         _ = host^
 
 
-comptime Recorded = MinioObjectStore[RecordingConnector]
+comptime Recorded = MinioObjectStore[_RT, RecordingConnector]
 
 
 def _log_path(name: String) raises -> String:
@@ -426,18 +434,18 @@ def test_create_bucket_answers() raises:
     assert_false(create_bucket_status_ok(409, Span(empty)), "an empty 409 body")
 
     # Over the wire: 200 and 409 owned return, 409 exists and 403 raise.
-    var ca = Scripted(_mk_ok_empty)
+    var ca = Scripted(_mk_ok_empty, _mock_reactor)
     ca.bind(_target())
     ca.create_bucket_if_absent()
-    var cb = Scripted(_mk_owned)
+    var cb = Scripted(_mk_owned, _mock_reactor)
     cb.bind(_target())
     cb.create_bucket_if_absent()
-    var cu = Scripted(_mk_owned_not_utf8)
+    var cu = Scripted(_mk_owned_not_utf8, _mock_reactor)
     cu.bind(_target())
     cu.create_bucket_if_absent()
 
     # CONTROL: the refusals raise, with the status and without the bucket.
-    var cc = Scripted(_mk_exists)
+    var cc = Scripted(_mk_exists, _mock_reactor)
     cc.bind(_target())
     var raised = False
     try:
@@ -445,7 +453,7 @@ def test_create_bucket_answers() raises:
     except e:
         raised = String(e).find("status 409").or_else(-1) >= 0 and String(e).find(_BUCKET).or_else(-1) < 0
     assert_true(raised, "BucketAlreadyExists must raise")
-    var cd = Scripted(_mk_denied)
+    var cd = Scripted(_mk_denied, _mock_reactor)
     cd.bind(_target())
     raised = False
     try:
@@ -455,7 +463,7 @@ def test_create_bucket_answers() raises:
     assert_true(raised, "a 403 CreateBucket must raise")
 
     # A transport failure names the operation and not the bucket.
-    var ce = Scripted(_mk_unarmed)
+    var ce = Scripted(_mk_unarmed, _mock_reactor)
     ce.bind(_target())
     var msg = String("")
     try:
@@ -471,7 +479,7 @@ def test_create_bucket_answers() raises:
 # ARM 3: binding.
 # =============================================================================
 def test_binding_is_required_and_once() raises:
-    var s = Scripted(_mk_get)
+    var s = Scripted(_mk_get, _mock_reactor)
     var raised = False
     try:
         _ = s.get(String("k"))
@@ -552,7 +560,7 @@ def test_the_verbs() raises:
 # =============================================================================
 def test_the_wire() raises:
     _ = _fresh_log(String("create"))
-    var c = Recorded(_rec_create)
+    var c = Recorded(_rec_create, _mock_reactor)
     c.bind(_target())
     c.create_bucket_if_absent()
     var w = _read_log(String("create"))
@@ -560,7 +568,7 @@ def test_the_wire() raises:
     _check_signed(w, String("CreateBucket"))
 
     _ = _fresh_log(String("put"))
-    var p = Recorded(_rec_put)
+    var p = Recorded(_rec_put, _mock_reactor)
     p.bind(_target())
     var body = _bytes(String("payload-7"))
     p.put(String("run/a"), Span(body))
@@ -570,7 +578,7 @@ def test_the_wire() raises:
     _check_signed(w, String("PutObject"))
 
     _ = _fresh_log(String("get"))
-    var g = Recorded(_rec_get)
+    var g = Recorded(_rec_get, _mock_reactor)
     g.bind(_target())
     assert_equal(_text(g.get(String("run/b/c"))), String("BODY"))
     w = _read_log(String("get"))
@@ -578,7 +586,7 @@ def test_the_wire() raises:
     _check_signed(w, String("GetObject"))
 
     _ = _fresh_log(String("list"))
-    var l = Recorded(_rec_list)
+    var l = Recorded(_rec_list, _mock_reactor)
     l.bind(_target())
     var keys = List[String]()
     l.list_keys(String("run/"), keys)
@@ -590,7 +598,7 @@ def test_the_wire() raises:
     _check_signed(_read_log(String("list")), String("ListObjectsV2"))
 
     _ = _fresh_log(String("delete"))
-    var d = Recorded(_rec_delete)
+    var d = Recorded(_rec_delete, _mock_reactor)
     d.bind(_target())
     var gone: List[String] = [String("run/a")]
     var failed = List[String]()
@@ -603,7 +611,7 @@ def test_the_wire() raises:
     # CONTROL: a store that never sent leaves its log empty, so a log read
     # above is that verb's request and not a leftover.
     _ = _fresh_log(String("create"))
-    var idle = Recorded(_rec_create)
+    var idle = Recorded(_rec_create, _mock_reactor)
     idle.bind(_target())
     assert_equal(_read_log(String("create")).byte_length(), 0)
     print("  test_the_wire: PASS")

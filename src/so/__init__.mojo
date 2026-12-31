@@ -42,7 +42,7 @@
   reveal of `secret_bindings` over `secret_store`. `sealed_kinds` is a handle
   on the kind of each sealed name that sees later seals.
 - `engine_reactor.mojo`: `engine_reactor`, a reactor of the engine runtime
-  on the host's backend: the GCS and Azure clients are built with one, and a
+  on the host's backend: the GCS and Azure clients and the S3 file systems are built with one, and a
   session hands one to its in-memory secret store with each resolve; the store
   leaves it untouched.
 - `session_logins.mojo`: `SessionLogins`, the login source the session's

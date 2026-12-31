@@ -18,9 +18,13 @@
 
 from std.ffi import _Global
 from std.memory import ArcPointer
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.reactor.socket_setup import inet_loopback_be
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.tcp_stream import TcpListener
 from aws_core import AwsCredential, AwsCredsSource, FixedClock, StaticCredsSource
 from http_client.client import HttpClientConfig
@@ -56,11 +60,20 @@ from retry import Backoff, Jitter, RetryPolicy
 
 comptime _T0 = 1790000000
 comptime _MIB = 1024 * 1024
-comptime _Store = S3Store[ScriptedConnector, StaticCredsSource, FixedClock]
-comptime _Streams = S3Streams[ScriptedConnector, FixedClock]
-comptime _NoCredStore = S3Store[ScriptedConnector, _NoCreds, FixedClock]
-comptime _TcpStore = S3Store[KernelTcpConnector, StaticCredsSource, FixedClock]
-comptime _TcpStreams = S3Streams[KernelTcpConnector, FixedClock]
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+
+
+comptime _Store = S3Store[_RT, ScriptedConnector, StaticCredsSource, FixedClock]
+comptime _Streams = S3Streams[_RT, ScriptedConnector, FixedClock]
+comptime _NoCredStore = S3Store[_RT, ScriptedConnector, _NoCreds, FixedClock]
+comptime _TcpStore = S3Store[_RT, KernelTcpConnector, StaticCredsSource, FixedClock]
+comptime _TcpStreams = S3Streams[_RT, KernelTcpConnector, FixedClock]
 
 comptime _BUDGET_US: Int = 150_000
 """The request timeout of the deadline rows (150 ms)."""
@@ -227,7 +240,7 @@ def _head_error(mut store: _Store) raises -> String:
 
 
 def _store(mk: def () raises thin -> ScriptedConnector) raises -> _Store:
-    return _Store(_config(), mk, _http(), _creds(), FixedClock(_T0))
+    return _Store(_config(), mk, _reactor(), _http(), _creds(), FixedClock(_T0))
 
 
 def _signer() raises -> _Store:
@@ -235,7 +248,7 @@ def _signer() raises -> _Store:
 
 
 def _streams(var c: ScriptedConnector, endpoint: String = _ENDPOINT) raises -> _Streams:
-    var s = _Streams(_config(endpoint), _http(), c^, FixedClock(_T0))
+    var s = _Streams(_config(endpoint), _http(), c^, _reactor(), FixedClock(_T0))
     _clock()[] = _CLOCK_START_US
     s.set_test_clock(_clock())
     return s^
@@ -275,13 +288,13 @@ def test_a_connect_to_a_closed_loopback_port_is_not_sent() raises:
     var listener = TcpListener.bind(inet_loopback_be(), UInt16(0), Int32(1))
     var endpoint = String("http://127.0.0.1:") + String(Int(listener.local_port()))
     _ = listener^
-    var store = _TcpStore(_config(endpoint), _mk_tcp, _http(), _creds(), FixedClock(_T0))
+    var store = _TcpStore(_config(endpoint), _mk_tcp, _reactor(), _http(), _creds(), FixedClock(_T0))
     try:
         _ = store.head("b", "k")
         raise Error("a HEAD to a closed port was answered")
     except e:
         _assert_kind(String(e), STORE_ERR_NOT_SENT, "StoreError[NOT_SENT] HEAD s3://b/k: ")
-    var streams = _TcpStreams(_config(endpoint), _http(), KernelTcpConnector.new(), FixedClock(_T0))
+    var streams = _TcpStreams(_config(endpoint), _http(), KernelTcpConnector.new(), _reactor(), FixedClock(_T0))
     var sink = _Sink()
     try:
         _ = streams.get(store, "b", "k", None, 4096, sink)
@@ -311,7 +324,7 @@ def test_a_url_the_connector_cannot_dial_is_not_sent() raises:
 def test_no_credential_is_not_sent_and_dials_nothing() raises:
     """The connector raises on any dial; the exact message is the credential
     source's refusal, so nothing was dialed."""
-    var store = _NoCredStore(_config(), _mk_unarmed, _http(), _NoCreds(), FixedClock(_T0))
+    var store = _NoCredStore(_config(), _mk_unarmed, _reactor(), _http(), _NoCreds(), FixedClock(_T0))
     var want = "StoreError[NOT_SENT] no credential for s3://b: no credential is configured"
     try:
         _ = store.head("b", "k")
