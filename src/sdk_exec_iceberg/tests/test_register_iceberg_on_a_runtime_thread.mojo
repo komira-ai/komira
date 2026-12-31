@@ -33,8 +33,8 @@ from async_rt.runtime.nested_runtime import (
 )
 from iceberg_catalog import StorageBasedCatalog
 from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_iceberg import register_iceberg_table
 from sdk_exec.engine_options import EngineOptions
+from sdk_exec_iceberg.engine_iceberg import register_iceberg_table
 
 
 comptime _REFUSED = (

@@ -298,6 +298,7 @@ Run by nobody:
 | [`scip_zig`](../src/scip_zig/README.md) | no | no | mojo_library | yes | build gate |
 | [`sdk`](../src/sdk/README.md) | no | no | mojo_library | yes | build gate |
 | [`sdk_exec`](../src/sdk_exec/README.md) | no | no | mojo_library | yes | build gate |
+| [`sdk_exec_iceberg`](../src/sdk_exec_iceberg/README.md) | no | no | mojo_library | yes | build gate |
 | [`search`](../src/search/README.md) | no | no | mojo_library | yes | build gate |
 | [`search_catalog`](../src/search_catalog/README.md) | no | no | mojo_library | yes | build gate |
 | [`search_compaction`](../src/search_compaction/README.md) | no | no | mojo_library | yes | build gate |

@@ -241,7 +241,6 @@ from so import (
     KOMIRA_STEP_BIND,
     KOMIRA_STEP_NONE,
     Session,
-    error_code,
     session_options,
     step_number,
     try_new_session,
@@ -262,7 +261,6 @@ assert_equal(session.last_error(), String("bind: SQL bind error: unknown table '
 assert_equal(session.last_error_step(), KOMIRA_STEP_BIND)
 assert_equal(session.last_error_code(), String("SQL_BIND_ERROR"))
 assert_equal(step_number(String("bind")), KOMIRA_STEP_BIND)
-assert_equal(error_code(String("ERR: x")), String(""))
 session.clear_error()
 # The engine started with the host's own worker count and holds no table yet.
 assert_true(session.engine.host_profile.thread_count >= 1)
@@ -328,7 +326,7 @@ of the SQL pipeline); a `KOMIRA_ERR_ENGINE` of `komira_register_parquet`,
 `komira_csv_binding_with_skip`, `komira_json_binding`, `komira_arrow_binding` or a credential call has `KOMIRA_STEP_BIND`; every other error (a NULL argument, a
 too-long input, a text that is not UTF-8 for `komira_sql_stream`, a column the
 stream cannot carry, `komira_plan_render`) has `KOMIRA_STEP_NONE`. The code is
-computed from the reason by `error_code` (`session.mojo`): `SQL syntax error: `
+computed from the reason by `sdk_exec`'s `error_code` (`src/sdk_exec/error_code.mojo`): `SQL syntax error: `
 is `SQL_SYNTAX_ERROR`, `SQL bind error: ` is `SQL_BIND_ERROR`, `SQL not
 supported: ` is `SQL_NOT_SUPPORTED`; any other reason that starts with an
 upper-case word of two or more underscore-joined parts and `: `

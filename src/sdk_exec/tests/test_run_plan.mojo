@@ -13,10 +13,10 @@
 # test_sql_run_beside_run_plan. Here are: run_plan over a plan authored
 # elsewhere and the statements_parsed count; what optimize_for_run and
 # lower_for_context make of a plan; a registered directory whose file changes
-# schema, which only a context's registered table checks; the registration of
-# an Iceberg table on a context; a query with no FROM beside them; the plans
-# whose bytes plan_wire refuses (an in-memory source and a NULL literal of
-# make_date); a TIME column, which only an in-memory table holds; and a full
+# schema, which only a context's registered table checks; a query with no
+# FROM beside them; the plans whose bytes plan_wire refuses (an in-memory
+# source and a NULL literal of make_date); a TIME column, which only an
+# in-memory table holds; and a full
 # disk, injected through the file system's test seam of this binary.
 #
 # What each test proves:
@@ -38,10 +38,6 @@
 #   * test_a_replaced_file_of_another_schema_is_refused_at_lower: a registered
 #     directory whose file is replaced by one with another schema after the
 #     plan is bound is refused at `lower` naming the file.
-#   * test_an_iceberg_table_registers_on_the_context_catalog_only: a table
-#     registered on a context's catalog is a name in it and not one of the
-#     context's checked tables, and a plan bound against it answers its
-#     schema with no row on a fresh context.
 #   * test_a_from_less_plan_runs_on_its_one_row: SELECT 1 AS n is one
 #     INT32 row, 7 / 2 is the DOUBLE 3.5, count(*) is the BIGINT 1 and a false
 #     WHERE is no row with the column kept.
@@ -80,7 +76,6 @@ from arrow.write_target import (
 )
 from containers.slab import Slab
 from fs.atomic_write import STORAGE_IO
-from iceberg_catalog import StorageBasedCatalog
 from parquet_footers.parquet_footers import ParquetFooters
 from parquet_writer.record_batch_writer import (
     write_record_batch_to_parquet_bytes,
@@ -94,7 +89,6 @@ from scan_source.source_variant import SourceVariant
 from sdk_exec.engine_catalog import register_parquet
 from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_execute import run_lowered_plan
-from sdk_exec.engine_iceberg import register_iceberg_table
 from sdk_exec.engine_lower import lower_for_context
 from sdk_exec.engine_options import EngineOptions
 from sdk_exec.engine_plan import (
@@ -114,33 +108,6 @@ from sql_parquet_catalog.catalog_tables import register_parquet_table
 # KOMIRA_FS_INJECT_* in src/fs/_fs_shim.c.
 comptime _INJECT_NONE: Int32 = 0
 comptime _INJECT_WRITE: Int32 = 2
-
-comptime _ICEBERG_METADATA: String = (
-    '{\n'
-    '  "format-version": 2,\n'
-    '  "table-uuid": "7d3c2f6e-0000-4000-8000-000000000002",\n'
-    '  "location": "file:///warehouse/db/orders",\n'
-    '  "last-sequence-number": 0,\n'
-    '  "last-updated-ms": 1790000000000,\n'
-    '  "last-column-id": 3,\n'
-    '  "current-schema-id": 0,\n'
-    '  "schemas": [{"type": "struct", "schema-id": 0, "fields": [\n'
-    '    {"id": 1, "name": "id", "required": true, "type": "long"},\n'
-    '    {"id": 2, "name": "name", "required": false, "type": "string"},\n'
-    '    {"id": 3, "name": "amount", "required": false, "type": "double"}]}],\n'
-    '  "default-spec-id": 0,\n'
-    '  "partition-specs": [{"spec-id": 0, "fields": []}],\n'
-    '  "last-partition-id": 999,\n'
-    '  "default-sort-order-id": 0,\n'
-    '  "sort-orders": [{"order-id": 0, "fields": []}],\n'
-    '  "properties": {},\n'
-    '  "current-snapshot-id": -1,\n'
-    '  "snapshots": [],\n'
-    '  "snapshot-log": [],\n'
-    '  "metadata-log": []\n'
-    '}\n'
-)
-
 
 def _options() -> EngineOptions:
     return EngineOptions(worker_count=2)
@@ -221,12 +188,6 @@ def _dir(name: String) raises -> String:
     var dir = test_tmpdir() + "/run_plan_" + name
     makedirs(dir, exist_ok=True)
     return dir^
-
-
-def _write_text(path: String, text: String) raises:
-    var fh = open(path, "w")
-    fh.write(text)
-    fh^.close()
 
 
 def _i64_schema(name: String) -> Schema:
@@ -414,32 +375,6 @@ def test_a_replaced_file_of_another_schema_is_refused_at_lower() raises:
     ref r = refused.refusal.value()
     assert_equal(r.step, String(STEP_LOWER))
     assert_true("part-1.parquet" in r.reason, r.reason)
-
-
-def _iceberg_table(name: String) raises -> String:
-    """A table directory with metadata of format version 2, three columns (id
-    BIGINT, name VARCHAR, amount DOUBLE) and no snapshot; its path."""
-    var dir = _dir("ice_" + name)
-    makedirs(dir + "/metadata", exist_ok=True)
-    _write_text(dir + "/metadata/v1.metadata.json", String(_ICEBERG_METADATA))
-    _write_text(dir + "/metadata/version-hint.text", "1")
-    return dir^
-
-
-def test_an_iceberg_table_registers_on_the_context_catalog_only() raises:
-    var dir = _iceberg_table("context")
-    var catalog = StorageBasedCatalog()
-    catalog.register("db", "bare", dir + "/metadata/v1.metadata.json")
-    var ctx = EngineContext(_options())
-    register_iceberg_table(ctx, "Orders", catalog, "db", "bare")
-    assert_true(ctx.catalog.has("orders"))
-    assert_equal(len(ctx.tables), 0)
-    var fresh = EngineContext(_options())
-    var answer = _answer(fresh, _context_plan(ctx, "select id from orders"))
-    assert_equal(answer.num_rows(), 0)
-    assert_equal(answer.schema.num_columns(), 1)
-    assert_equal(answer.schema.field_name(0), "id")
-    assert_true(answer.schema.field_arrow_type(0) == ArrowType.INT64)
 
 
 # ---------------------------------------------------------------------------

@@ -26,10 +26,11 @@
 # subtree stands.
 #
 # An Iceberg table scan (a binding of kind `komira.iceberg.table`, from
-# `iceberg_scan(...)` or a table registered through `register_iceberg_table`)
-# is planned here: `plan_iceberg_scan` reads the table's metadata, manifest
-# list and manifests, prunes by the filter the optimizer pushed into the scan,
-# and matches the delete files to the data files that remain; the resulting
+# `iceberg_scan(...)` or a table registered through `sdk_exec_iceberg`'s
+# `register_iceberg_table`) is planned here: `plan_iceberg_scan` reads the
+# table's metadata, manifest list and manifests, prunes by the filter the
+# optimizer pushed into the scan, and matches the delete files to the data
+# files that remain; the resulting
 # `IcebergScanSpec` is the scan's fact. It reads no Parquet footer and records
 # no row estimate. A table whose metadata cannot be planned (a delete form the
 # reader lacks, a path off the local file system) refuses here, at step

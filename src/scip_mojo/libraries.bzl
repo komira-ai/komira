@@ -301,6 +301,7 @@ LIBRARIES = [
     "//src/scip_zig:scip_zig",
     "//src/sdk:sdk",
     "//src/sdk_exec:sdk_exec",
+    "//src/sdk_exec_iceberg:sdk_exec_iceberg",
     "//src/search:search",
     "//src/search_catalog:search_catalog",
     "//src/search_compaction:search_compaction",

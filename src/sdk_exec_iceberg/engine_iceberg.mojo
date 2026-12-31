@@ -28,8 +28,7 @@ from async_rt.runtime.blocking_runtime import BlockingRuntime
 from iceberg_catalog import IcebergCatalog
 from iceberg_scan.table_ref import iceberg_scan_binding, resolve_iceberg_table
 from scan_source.source_variant import SourceVariant
-
-from .engine_context import EngineContext
+from sdk_exec.engine_context import EngineContext
 
 
 def register_iceberg_table[

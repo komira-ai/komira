@@ -254,7 +254,8 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`scip_proto`](../src/scip_proto/) | depends on an unpublished library | imports `kg_scip` |
 | [`scip_zig`](../src/scip_zig/) | depends on an unpublished library | imports `kg_scip` |
 | [`sdk`](../src/sdk/) | depends on an unpublished library | imports `async_rt`, `fs`, `parquet`, `plan_expr`, `plan_ir`, `scan_source`, `udf` |
-| [`sdk_exec`](../src/sdk_exec/) | depends on an unpublished library | imports `async_rt`, `column_kernels`, `engine_runtime`, `fs`, `host_profile`, `iceberg_catalog`, `iceberg_scan`, `lowering`, `optimizer`, `parquet`, `parquet_footers`, `parquet_writer`, `phase_timers`, `physical_plan`, `pipeline_exec`, `plan_expr`, `plan_ir`, `plan_wire`, `scan_source`, `sdk`, `secret_registry`, `secret_store`, `sql` |
+| [`sdk_exec`](../src/sdk_exec/) | depends on an unpublished library | imports `async_rt`, `column_kernels`, `engine_runtime`, `fs`, `host_profile`, `iceberg_scan`, `lowering`, `optimizer`, `parquet`, `parquet_footers`, `parquet_writer`, `phase_timers`, `physical_plan`, `pipeline_exec`, `plan_expr`, `plan_ir`, `plan_wire`, `scan_source`, `sdk`, `secret_registry`, `secret_store`, `sql` |
+| [`sdk_exec_iceberg`](../src/sdk_exec_iceberg/) | depends on an unpublished library | imports `async_rt`, `iceberg_catalog`, `iceberg_scan`, `scan_source`, `sdk_exec` |
 | [`search`](../src/search/) | depends on an unpublished library | imports `plan_expr`, `scan_source` |
 | [`search_catalog`](../src/search_catalog/) | depends on an unpublished library | imports `objectstore` |
 | [`search_compaction`](../src/search_compaction/) | depends on an unpublished library | imports `objectstore`, `search`, `search_catalog` |

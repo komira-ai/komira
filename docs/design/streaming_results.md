@@ -1838,8 +1838,8 @@ array.
   `komira_run_free` (`src/so/_c_abi.mojo`). The fourth pull request adds a shared cell (an `ArcPointer`,
   like the claim cell) that holds the failed run's error text and the engine's step string. The code and
   the `KOMIRA_STEP_*` number are derived from them in `so` when `komira_run_error_code` and
-  `komira_run_error_step` are called, by `error_code` and `step_number` (`src/so/session.mojo:25`,
-  `:72`), because `sdk_exec` cannot import `so`. The cell is shared so the stream's share of the control
+  `komira_run_error_step` are called, by `error_code` (`src/sdk_exec/error_code.mojo`) and `step_number`
+  (`src/so/session.mojo`), the second in `so` because `sdk_exec` cannot import `so`. The cell is shared so the stream's share of the control
   can set them after the caller has freed the handle, and the fifth pull request's two calls read it.
   From then on today's run calls given a handle set them as well, so one way of reading a run's error
   serves both kinds of call.

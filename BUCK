@@ -607,6 +607,7 @@ _RUNTIME_ENTRY_POINTS = [
     "async_rt",
     "engine_runtime",
     "sdk_exec",
+    "sdk_exec_iceberg",
 ]
 
 [runtime_choice_lint(
