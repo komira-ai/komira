@@ -196,6 +196,7 @@ mojo_library(
         "tests/test_wake_elision_typed.mojo",
         "tests/test_wake_primitives_smoke.mojo",
         "tests/test_wheel_sleeper.mojo",
+        "tests/test_work_stealing_accept.mojo",
         "tests/test_work_stealing_blocking_pool.mojo",
         "tests/test_work_stealing_driver.mojo",
         "tests/test_work_stealing_handler_task.mojo",
