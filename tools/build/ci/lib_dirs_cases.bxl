@@ -15,7 +15,7 @@ load(":affected.bxl", "CONFIG", "selector_answer")
 load(":rules.bzl", "UNIVERSE")
 
 _LIBKOMIRA = "komira//src/so:libkomira"
-_LOADER = "komira//src/komira:komira"
+_LOADER = "komira//src/tests/helpers/komira_so_door:komira_so_door"
 
 # What `_LOADER` must reach through `lib_dirs` alone.
 _ENGINE = [
@@ -30,7 +30,7 @@ _ENGINE_FILES = [
 ]
 
 # A file of a package that depends on `_LOADER`: nothing of `_LOADER` is built from it.
-_UNRELATED = "src/sql_shell/script.mojo"
+_UNRELATED = "src/tests/helpers/komira_so_door/komira_sql_door/sql_door.mojo"
 
 def _labels(targets):
     return sorted([str(t.label) for t in targets])

@@ -54,7 +54,7 @@ const out = await k.scanParquet("trips.parquet")
   .collect();
 ```
 
-Mojo. `LazyFrame` (`src/komira/frame.mojo`), as today, with the missing verbs added. Today it has
+Mojo. `LazyFrame` (`src/komira/src/komira/frame.mojo`), as today, with the missing verbs added. Today it has
 `filter`, `select`, `with_columns`, `group_by`, `sort`, `head` and `collect`.
 
 ```mojo

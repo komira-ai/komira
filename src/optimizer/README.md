@@ -80,8 +80,8 @@ Tests live in `tests/` and are welded into the library build.
 
 `optimize` runs the rules over one plan in their fixed order: constant folding turns `a > 1 + 2` into `a > 3`, and predicate pushdown moves the Filter into the scan. `optimize_status` returns the same plan in an `OptimizeResult` instead of raising:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
 ```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, SchemaBuilder
 from optimizer.optimizer_config import OptimizerConfig
@@ -133,21 +133,23 @@ def main() raises:
 
 `OptimizerConfig` is the options as one value, and a non-positive row ceiling means the default. `OptimizeResult.err` carries a failure status and the refusing pass's message, never a plan:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from optimizer.optimizer_config import AGG_INMEM_MAX_ROWS_DEFAULT, OptimizerConfig
 from optimizer.optimizer_result import OPTIMIZE_ERR_PASS_REFUSED, OptimizeResult
 
-var config = OptimizerConfig()
-assert_true(config.eager_agg)
-config.agg_inmem_max_rows = 0
-assert_equal(config.agg_inmem_ceiling_rows(), AGG_INMEM_MAX_ROWS_DEFAULT)
-config.agg_inmem_max_rows = 123
-assert_equal(config.agg_inmem_ceiling_rows(), 123)
 
-var failed = OptimizeResult.err(OPTIMIZE_ERR_PASS_REFUSED, String("pass q refused"))
-assert_false(failed.is_ok())
-assert_equal(failed.status(), OPTIMIZE_ERR_PASS_REFUSED)
-assert_equal(failed.message(), String("pass q refused"))
-assert_false(failed.has_plan())
+def main() raises:
+    var config = OptimizerConfig()
+    assert_true(config.eager_agg)
+    config.agg_inmem_max_rows = 0
+    assert_equal(config.agg_inmem_ceiling_rows(), AGG_INMEM_MAX_ROWS_DEFAULT)
+    config.agg_inmem_max_rows = 123
+    assert_equal(config.agg_inmem_ceiling_rows(), 123)
+
+    var failed = OptimizeResult.err(OPTIMIZE_ERR_PASS_REFUSED, String("pass q refused"))
+    assert_false(failed.is_ok())
+    assert_equal(failed.status(), OPTIMIZE_ERR_PASS_REFUSED)
+    assert_equal(failed.message(), String("pass q refused"))
+    assert_false(failed.has_plan())
 ```
