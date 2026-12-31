@@ -4,8 +4,10 @@
 //! library the package builds on, directly or through another. The facts come from
 //! `mojo_closure_facts` (closure_facts.bzl): sdk_exec's `deps` and the closure the build computes of
 //! them, by import name. What it refuses, each with a message naming the library and the fix:
-//!  - a library of the closure that is not in `deps` (a dependency dropped from the list while
-//!    another one still brings it in, or one never listed);
+//!  - a library of the closure that is not in `deps`: a dependency dropped from the list while
+//!    another one still brings it in. (A library that no dependency brings in is not in the
+//!    closure, so its import fails to compile instead; a library in `deps` is always in their
+//!    closure, so an entry nothing imports is not seen.)
 //!  - a library in `deps` that is not in the closure, which the build never computes: the facts are
 //!    then wrong;
 //!  - facts that do not parse: a line that is not `<kind>\t<name>`, a kind other than `library`,
