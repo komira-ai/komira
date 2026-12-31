@@ -701,7 +701,8 @@ struct _Running(Movable):
     def step(mut self, lib: Library, ms: Int32 = POLL_MS) -> Bool:
         """Waits at most `ms` milliseconds for the call. True when it
         returned, or when the run was stopped now (a SIGINT came; never without
-        the latch), its handle cancelled; else the run's progress is in `seen` and `changed`."""
+        the latch), its handle cancelled; else the run's progress is in `seen`
+        and `changed`."""
         if external_call["komira_mojo_run_wait", Int32](self.job, ms) != 0:
             return True
         var now = _reading(lib, self.run)
