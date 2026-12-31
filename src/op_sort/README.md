@@ -150,78 +150,86 @@ told otherwise). Import from the sub-modules; there is no facade.
 
 A float column with a NaN and an infinity, ascending and descending:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from arrow.primitive_array import PrimitiveArray
 from op_sort.sort import sort_indices_float64
 
-var nan = Float64(0.0) / Float64(0.0)
-var keys = PrimitiveArray[DType.float64].from_list([2.5, nan, -1.0, Float64.MAX])
-var asc = sort_indices_float64(keys)
-assert_equal(Int(asc.get(0)), 2)   # -1.0
-assert_equal(Int(asc.get(3)), 1)   # NaN sorts last ascending
-var desc = sort_indices_float64(keys, descending=True)
-assert_equal(Int(desc.get(0)), 1)  # and first descending
+
+def main() raises:
+    var nan = Float64(0.0) / Float64(0.0)
+    var keys = PrimitiveArray[DType.float64].from_list([2.5, nan, -1.0, Float64.MAX])
+    var asc = sort_indices_float64(keys)
+    assert_equal(Int(asc.get(0)), 2)   # -1.0
+    assert_equal(Int(asc.get(3)), 1)   # NaN sorts last ascending
+    var desc = sort_indices_float64(keys, descending=True)
+    assert_equal(Int(desc.get(0)), 1)  # and first descending
 ```
 
 Radix sort of signed keys, and the top two of a column:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from arrow.primitive_array import PrimitiveArray
 from op_sort.sort_radix import radix_sort_int64
 from op_sort.sort_topn import topn_indices_int64
 
-var keys = PrimitiveArray[DType.int64].from_list([Int64(7), -3, 7, 0])
-var perm = radix_sort_int64(keys)
-assert_equal(Int(perm.get(0)), 1)  # -3
-assert_equal(Int(perm.get(2)), 0)  # the two 7s keep their input order
-assert_equal(Int(perm.get(3)), 2)
 
-var top = topn_indices_int64(keys, 2, descending=True)
-assert_equal(top.length, 2)
-assert_equal(Int(keys.get(Int(top.get(0)))), 7)
+def main() raises:
+    var keys = PrimitiveArray[DType.int64].from_list([Int64(7), -3, 7, 0])
+    var perm = radix_sort_int64(keys)
+    assert_equal(Int(perm.get(0)), 1)  # -3
+    assert_equal(Int(perm.get(2)), 0)  # the two 7s keep their input order
+    assert_equal(Int(perm.get(3)), 2)
+
+    var top = topn_indices_int64(keys, 2, descending=True)
+    assert_equal(top.length, 2)
+    assert_equal(Int(keys.get(Int(top.get(0)))), 7)
 ```
 
 The parallel sort of a FLOAT64 column, cut into three slices, gives the
 serial sort's rows, NaN last:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
 from arrow.record_batch import RecordBatch
 from arrow.schema import Field, Schema
 from op_sort.sort_parallel import parallel_sort_single_key_serial
 
-var nan = Float64(0.0) / Float64(0.0)
-var keys = PrimitiveArray[DType.float64].from_list([2.0, nan, -1.0, 2.0, 0.5])
-var schema = Schema.from_fields_1(Field("x", DType.float64, True))
-var batch = RecordBatch.from_typed_columns_1(
-    schema^, Column.from_primitive[DType.float64](keys^)
-)
-var out = parallel_sort_single_key_serial(batch^, "x", False, num_workers=3)
-var col = out.column_at(0).as_primitive[DType.float64]()
-assert_equal(col.get(0), -1.0)
-assert_equal(col.get(3), 2.0)
-assert_true(col.get(4) != col.get(4))  # NaN sorts last
+
+def main() raises:
+    var nan = Float64(0.0) / Float64(0.0)
+    var keys = PrimitiveArray[DType.float64].from_list([2.0, nan, -1.0, 2.0, 0.5])
+    var schema = Schema.from_fields_1(Field("x", DType.float64, True))
+    var batch = RecordBatch.from_typed_columns_1(
+        schema^, Column.from_primitive[DType.float64](keys^)
+    )
+    var out = parallel_sort_single_key_serial(batch^, "x", False, num_workers=3)
+    var col = out.column_at(0).as_primitive[DType.float64]()
+    assert_equal(col.get(0), -1.0)
+    assert_equal(col.get(3), 2.0)
+    assert_true(col.get(4) != col.get(4))  # NaN sorts last
 ```
 
 A string column ascending, and the two string algorithms agreeing:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from arrow.column import Column
 from arrow.string_array import StringArray
 from op_sort.sort_string import sort_indices_string
 
-var words: List[String] = ["pear", "apple", "pea", "apple"]
-var col = Column.from_string(StringArray.from_strings(words))
-var asc = sort_indices_string(col)
-assert_equal(Int(asc.get(0)), 1)  # "apple" (row 1 before row 3: stable)
-assert_equal(Int(asc.get(1)), 3)
-assert_equal(Int(asc.get(2)), 2)  # "pea" before "pear": a prefix sorts first
-var oracle = sort_indices_string(col, prefix_key=False)
-for i in range(4):
-    assert_equal(Int(asc.get(i)), Int(oracle.get(i)))
+
+def main() raises:
+    var words: List[String] = ["pear", "apple", "pea", "apple"]
+    var col = Column.from_string(StringArray.from_strings(words))
+    var asc = sort_indices_string(col)
+    assert_equal(Int(asc.get(0)), 1)  # "apple" (row 1 before row 3: stable)
+    assert_equal(Int(asc.get(1)), 3)
+    assert_equal(Int(asc.get(2)), 2)  # "pea" before "pear": a prefix sorts first
+    var oracle = sort_indices_string(col, prefix_key=False)
+    for i in range(4):
+        assert_equal(Int(asc.get(i)), Int(oracle.get(i)))
 ```

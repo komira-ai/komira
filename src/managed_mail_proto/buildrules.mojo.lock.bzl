@@ -11,7 +11,7 @@ MANIFEST_SHA256 = {
     "../protobuf/mopm.toml": "c559a670e9d669231750af7a5ef62d6ae5ab7817fc99cfffbf04310bbb5c8474",
     "mopm-toolchain.toml": "07eb59f654a43049397303068c67ab4151fa51402907cb0c79cc10ad69ecc955",
     "mopm.lock": "271aa63abe1f9b967c7fa761f9bd0fcca86d9e71158e087f3665443b279b3396",
-    "mopm.toml": "0cf7a17a4bdad1d0a3c120895d630fdbc874b6811b7326306cabc7c2f13ac3ee",
+    "mopm.toml": "beda773d1f702fa572ede80af843583de6e3e5e91db4e25953b4f3168ef12d6b",
 }
 GRAPH_JSON = r'''{
   "unit_graph": 8,
@@ -36,14 +36,14 @@ GRAPH_JSON = r'''{
       "import": "managed_mail_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/managed_mail_proto/generated/managed_mail_proto",
       "srcs": [
         {"path": "src/managed_mail_proto/mail.proto", "sha256": "97b13abbda5fa37593350e7ce436a26caa1b8eac68d84bae33367fd083a53e5d"}
       ],
       "deps": [],
       "natives": [],
-      "key": "f08cb4caa59d95b31f6f2a0e505871ba65d97bfce413d2cdbceeb25cc7df0467"
+      "key": "cc76253a9b4852aa9c1d7f8105dc10af5fee7e96cdc29db33591f9fe291884ed"
     },
     {
       "id": "komira-ai/encoding@0.1.0#mojo1.3.0/lib",
@@ -161,14 +161,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "import": "managed_mail_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/managed_mail_proto/generated/managed_mail_proto",
       "srcs": [
         {"path": "src/managed_mail_proto/mail.proto", "sha256": "97b13abbda5fa37593350e7ce436a26caa1b8eac68d84bae33367fd083a53e5d"}
       ],
       "deps": [],
       "natives": [],
-      "key": "f08cb4caa59d95b31f6f2a0e505871ba65d97bfce413d2cdbceeb25cc7df0467"
+      "key": "cc76253a9b4852aa9c1d7f8105dc10af5fee7e96cdc29db33591f9fe291884ed"
     },
     {
       "id": "komira-ai/encoding@0.1.0#mojo1.3.0/lib",
@@ -283,14 +283,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "import": "managed_mail_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/managed_mail_proto/generated/managed_mail_proto",
       "srcs": [
         {"path": "src/managed_mail_proto/mail.proto", "sha256": "97b13abbda5fa37593350e7ce436a26caa1b8eac68d84bae33367fd083a53e5d"}
       ],
       "deps": [],
       "natives": [],
-      "key": "f08cb4caa59d95b31f6f2a0e505871ba65d97bfce413d2cdbceeb25cc7df0467"
+      "key": "cc76253a9b4852aa9c1d7f8105dc10af5fee7e96cdc29db33591f9fe291884ed"
     },
     {
       "id": "komira-ai/encoding@0.1.0#mojo1.3.0/lib",

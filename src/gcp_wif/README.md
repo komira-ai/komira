@@ -28,9 +28,12 @@ name.
 Both legs send through http_client over the http_core
 `Connector` the caller binds, and report a non-2xx answer through
 gcp_core's `parse_gcp_status`, which never echoes a body; a refused
-token exchange names only an allow-listed OAuth error code. The two fetchers start no runtime: `fetch[RT](now_ms, reactor)` sends on the
-reactor its caller gives. `WifTokenMinter` still drives its sends on a runtime
-of its own. The pure parts
+token exchange names only an allow-listed OAuth error code. The package
+starts no runtime: the two fetchers' `fetch[RT](now_ms, reactor)` and
+`WifTokenMinter.mint_jwt[RT](service_account, jwt_audience, reactor)` send
+on the reactor of their caller's runtime `RT`, so a task on any runtime can
+call them. A synchronous caller passes the reactor of the `BlockingRuntime`
+its program built. The pure parts
 are public: `aws1_signed_request` / `aws1_subject_token`, `sts_exchange_form`
 and `parse_sts_token_response`, `sign_jwt_path`, `sign_jwt_claims`,
 `sign_jwt_request_body` and `parse_sign_jwt_response`.
@@ -42,7 +45,7 @@ flow (no service-account key, no metadata server).
 
 ## Examples
 
-These examples run the pure parts with AWS's documentation key pair and a
+The first examples run the pure parts with AWS's documentation key pair and a
 fixed signing time; nothing is sent.
 
 The subject token. The signed request is the empty-body `POST` AWS
@@ -205,4 +208,52 @@ def main() raises:
             + '"token_url":"https://sts.googleapis.com/v1/token",'
             + '"credential_source":{"file":"/f"}}'
         ))
+```
+
+A mint, end to end, by a synchronous program: it builds a `BlockingRuntime`
+and passes its reactor to `mint_jwt`. The bearer comes from a gcp_core
+`StaticTokenSource`, and IAM Credentials is a http_core `ScriptedConnector`
+holding one canned answer, so no socket is opened:
+
+```mojo module
+from std.memory import ArcPointer
+from std.testing import assert_equal, assert_true
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from aws_core import FixedClock
+from gcp_core import StaticTokenSource
+from http_client.client import HttpClient
+from http_core.transport.scripted import ScriptedConnector, ScriptedStream
+from gcp_wif import WifTokenMinter
+
+
+comptime RT = BlockingRuntime[NoopSink]
+
+
+def main() raises:
+    var body = String('{"keyId":"k1","signedJwt":"aaa.bbb.ccc"}')
+    var answer = List[UInt8]()
+    answer.extend(Span((
+        String("HTTP/1.1 200 OK\r\nContent-Length: ") + String(body.byte_length())
+        + "\r\nConnection: close\r\n\r\n" + body
+    ).as_bytes()))
+    var sent = ArcPointer[List[UInt8]](List[UInt8]())
+    var iam = ScriptedConnector.with_stream_tls(
+        ScriptedStream.from_read_script_with_capture(answer^, sent)
+    )
+    var minter = WifTokenMinter[ScriptedConnector, StaticTokenSource, FixedClock](
+        HttpClient[ScriptedConnector].with_request_timeout_us(iam^, 5_000_000),
+        StaticTokenSource(String("ya29.example")),
+        FixedClock(1790769600),
+    )
+    var rt = RT.new(NoopSink(_placeholder=UInt8(0)))
+    var jwt = minter.mint_jwt[RT](
+        String("minter@demo-project.example"), String("https://example.com"), rt.reactor()
+    )
+    assert_equal(jwt, "aaa.bbb.ccc")
+    var request = String(unsafe_from_utf8=Span(sent[]))
+    assert_true(request.startswith(
+        "POST /v1/projects/-/serviceAccounts/minter@demo-project.example:signJwt HTTP/1.1\r\n"
+    ))
+    assert_true("\r\nauthorization: Bearer ya29.example\r\n" in request)
 ```
