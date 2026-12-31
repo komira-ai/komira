@@ -32,6 +32,9 @@ mojo_binary(
 )
 ```
 
+(After step 2, `hk` is still refused: `http_client` reaches `async_rt`, whose closure declares
+`dlopen` of the codecs until they are linked into static programs, section 4.3.)
+
 `static` (new) is a boolean attribute of `mojo_binary`. Its default is `False`, so every existing
 target keeps its commands and its action keys.
 
@@ -60,6 +63,7 @@ target keeps its commands and its action keys.
 | a closure that declares `dlopen` (`mojo_library(dlopen = ...)`) | analysis | the library and the soname: a static program cannot load a shared library (section 4.3) |
 | a program that imports a Mojo runtime entry point the static runtime does not define | the link action | the entry point and the published source file that defines it (section 3.3) |
 | `static = True` for a macOS target | analysis | the target and the platform |
+| `static` given by a `select` | analysis | the target: `mojo_binary` configures the closure for musl at load, where a `select` is not known (section 4.1) |
 | `[shared]` of a static program | not made: a static program has no `[shared]` sub-target | |
 
 ## 2. What a Mojo program imports today
@@ -300,7 +304,7 @@ have no checked functions, so it names none (MEASURED: the static link of the ha
 which takes `s2n_errno.c`, resolves every name).
 
 Two differences of musl in the service's own C, which step 2 does not link (section 4.3) and the
-step that links the service must answer (MEASURED by reading the sources, not run):
+step that links the service must answer (STATED, read in the sources, not run):
 `src/supervisor/_proc_shim.c` asks `posix_spawn_file_actions_addchdir_np` only when `__GLIBC__` is
 2.29 or later, so a child spawned with a working directory fails with `ENOSYS` under musl, which
 has the function; and `src/async_rt/reactor/_posix_shim.c` makes its CAS gate's rwlock prefer
@@ -342,7 +346,7 @@ linked in, which is that library's change, not this page's.
 
 This page first said the service of section 2 links static at step 2. It cannot: its closure
 reaches `compression` through `async_rt` and `arrow`, and `zlib` through `objectstore_s3`
-(MEASURED, `buck2 uquery "somepath(//src/job_supervisor:job_supervisor_main, //src/zlib:zlib)"`
+(STATED: the BUCK files, as `buck2 uquery "somepath(//src/job_supervisor:job_supervisor_main, //src/zlib:zlib)"`
 and the same for `//src/compression:compression`), so `job_supervisor_main_static` is refused here
 by name. Every library of the service that has C of its own reaches one of them except `libc`,
 `crypto`, `awslc` and `log`. `job_supervisor_main_static` is therefore the test of the change that
@@ -450,7 +454,7 @@ compiles the same way (INFERRED); step 5 builds the service for arm64 as its tes
 | musl, from zig | MIT | the copyright notice and permission notice, in `NOTICE` |
 | zig's compiler runtime, linked into every zig link | MIT | same |
 | LLVM libc++ and libc++abi, when a closure library is C++ | Apache-2.0 with LLVM exceptions | already in `NOTICE`, item 3 |
-| the C libraries of the closure (aws-lc, s2n-tls, ...) | theirs | already in `NOTICE`, items 1 to 7 |
+| the C libraries of the closure (aws-lc, s2n-tls, ...) | theirs | already in `NOTICE`, in its numbered list |
 
 Nothing of Modular's binary package is in a static program: no file under the Modular Community
 License Terms. The repository's `LICENSE` at `mojo/v1.1.0` and `mojo/v1.2.0` states that the

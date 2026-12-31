@@ -8,7 +8,7 @@
 #
 # tests//functional/s2n_probes:musl compiles the probe of each name here in
 # that configuration, and tests//negative/s2n_probes:musl_<name> each other
-# probe, which must fail (tools/build/selftest/s2n_probes_musl.zig);
+# probe, which must fail (tools/build/selftest/red_builds_s2n_probes_musl.zig);
 # third_party/s2n-tls/BUCK refuses a name with no probe at load.
 S2N_FEATURES_MUSL = [
     "S2N_ATOMIC_SUPPORTED",

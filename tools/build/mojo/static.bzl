@@ -38,7 +38,8 @@ cannot load a shared library); and `static` given by a `select`, for which
 
 `static` defaults to False: an ordinary target keeps its commands and action
 keys. The attributes below that start with `_` are the tools and the static
-runtime; they are dependencies of every mojo_binary, used only by a static one.
+runtime, dependencies of every mojo_binary used only by a static one, and
+`_static_deps`, which is empty for an ordinary program.
 """
 
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
@@ -107,8 +108,6 @@ def with_static_deps(rule):
     by a `select` is not known here: `static_refusal` refuses it when it
     selects True for a program with deps."""
     def call(**kwargs):
-        if "_static_deps" in kwargs:
-            fail("{}: `_static_deps` is set by mojo_binary from `deps`; a BUCK file sets `static`".format(kwargs.get("name", "?")))
         static = kwargs.get("static", False)
         if type(static) == "bool" and static:
             kwargs["_static_deps"] = kwargs.get("deps", [])

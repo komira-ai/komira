@@ -18,7 +18,7 @@ load("//functional/s2n_probes:defs.bzl", "s2n_probe")
 # The probes that do not compile for the closure of a static program (musl,
 # tools/build/mojo/static.bzl): every probe third_party/s2n-tls/features_musl.bzl
 # leaves out. `:musl_<name>` builds the probe in that configuration and must
-# fail; tools/build/selftest/s2n_probes_musl.zig builds each. A probe that
+# fail; tools/build/selftest/red_builds_s2n_probes_musl.zig builds each. A probe that
 # passes for linux (one features.bzl names) is compiled here a second time, as
 # `:musl_probe_<name>`, since only the configuration differs.
 [

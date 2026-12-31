@@ -78,8 +78,6 @@ def _zig_cxx_toolchain_impl(ctx):
     # compiles for `macos_target` at zig's generic arm64 CPU; the closure of a static program
     # (`static`) for `static_target`, the row's musl triple, at the same CPU as the glibc
     # build; every other target is the linux one, as it was.
-    if ctx.attrs.static and not ctx.attrs.static_target:
-        fail("{}: configured for a static program's closure, but `static_target` (the row's `static_zig_triple`) is not set".format(ctx.label.raw_target()))
     target = ctx.attrs.macos_target if ctx.attrs.macos else (ctx.attrs.static_target if ctx.attrs.static else ctx.attrs.target)
     cpu = "generic" if ctx.attrs.macos else ctx.attrs.target_cpu.replace("-", "_")
     base = ["-target", target, "-mcpu=" + cpu, "-fPIC", "-g0"]
