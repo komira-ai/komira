@@ -23,15 +23,15 @@
 # dropped on a worker, so no reference count changes off the calling thread.
 # The output column is built once, by the gather after the barrier.
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 
 @always_inline
 def _str_lt_idx[
     o_off: Origin[mut=False], o_data: Origin[mut=False]
 ](
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int,
     a: Int,
     b: Int,
@@ -62,8 +62,8 @@ def _str_lt_idx[
 def _str_before_flatvalid[
     o_off: Origin[mut=False], o_data: Origin[mut=False]
 ](
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int,
     imm valid: List[Bool],
     has_validity: Bool,
@@ -100,8 +100,8 @@ comptime _PREFIX_RADIX_MIN: Int = 64
 def _pack_prefix8[
     o_off: Origin[mut=False], o_data: Origin[mut=False]
 ](
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int,
     row: Int,
     chunk_no: Int,
@@ -129,8 +129,8 @@ def _pack_prefix8[
 def _prefix_radix_sort_slice[
     o_off: Origin[mut=False], o_data: Origin[mut=False]
 ](
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int,
     imm valid: List[Bool],
     has_validity: Bool,
@@ -273,8 +273,8 @@ def _prefix_radix_sort_slice[
 def _sort_slice_string_full[
     o_off: Origin[mut=False], o_data: Origin[mut=False]
 ](
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int,
     imm valid: List[Bool],
     has_validity: Bool,
@@ -349,8 +349,8 @@ def _sort_slice_string_full[
 def _stable_msort_slice_string[
     o_off: Origin[mut=False], o_data: Origin[mut=False]
 ](
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int,
     imm valid: List[Bool],
     has_validity: Bool,
@@ -412,8 +412,8 @@ def _str_run_head_before[
     o_off: Origin[mut=False], o_data: Origin[mut=False]
 ](
     run_a: Int, run_b: Int, imm cur: List[Int], imm runs: List[List[Int]],
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int, imm valid: List[Bool], has_validity: Bool, descending: Bool,
 ) -> Bool:
     """True iff run_a's current slice head sorts STRICTLY BEFORE run_b's, with a
@@ -438,8 +438,8 @@ def _str_sift[
 ](
     mut heap: List[Int], root: Int, hn: Int, imm cur: List[Int],
     imm runs: List[List[Int]],
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int, imm valid: List[Bool], has_validity: Bool, descending: Bool,
 ):
     """Min-heap sift-down over run ids, ordered by (current-head key, run id)."""
@@ -472,8 +472,8 @@ def _pk_head_before[
 ](
     run_a: Int, run_b: Int, imm cur: List[Int], imm runs: List[List[Int]],
     imm pk: List[UInt64],
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int, imm valid: List[Bool], has_validity: Bool, descending: Bool,
 ) -> Bool:
     """PREFIX-KEY-ACCELERATED head comparator: compare the precomputed
@@ -522,8 +522,8 @@ def _pk_sift[
 ](
     mut heap: List[Int], root: Int, hn: Int, imm cur: List[Int],
     imm runs: List[List[Int]], imm pk: List[UInt64],
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int, imm valid: List[Bool], has_validity: Bool, descending: Bool,
 ):
     """Min-heap sift-down using the prefix-key-accelerated head comparator."""

@@ -38,7 +38,7 @@
 #   * `ExpressionExecutor._eval_bool_from_source[RowCellSource]`
 # over a `RowCellSource` borrowing a hand-built `RowBlock`.
 #
-# Encapsulation: NO UnsafePointer / wildcard origins /
+# Encapsulation: NO Pointer / wildcard origins /
 # unsafe_from_address / take_pointee. eval surface only. `fn` style.
 # =============================================================================
 

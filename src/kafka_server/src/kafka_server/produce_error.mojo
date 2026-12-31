@@ -79,14 +79,14 @@ def is_log_start_unread_text(msg: String) -> Bool:
 
 def is_lease_fenced_text(msg: String) -> Bool:
     """True iff `msg` contains the lease-fence marker (module header)."""
-    return msg.find(LEASE_FENCED_MARKER) >= 0
+    return msg.find(LEASE_FENCED_MARKER).or_else(-1) >= 0
 
 
 def is_retries_exhausted_text(msg: String) -> Bool:
     """True iff `msg` contains both retry-exhaustion markers (module header)."""
     return (
-        msg.find(CONTENTION_RETRYABLE_MARKER) >= 0
-        and msg.find(CONTENTION_EXHAUSTED_MARKER) >= 0
+        msg.find(CONTENTION_RETRYABLE_MARKER).or_else(-1) >= 0
+        and msg.find(CONTENTION_EXHAUSTED_MARKER).or_else(-1) >= 0
     )
 
 

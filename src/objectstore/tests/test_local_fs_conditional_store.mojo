@@ -179,7 +179,7 @@ def test_get_missing_raises_not_found() raises:
     except e:
         raised = True
         var msg = String(e)
-        assert_true(msg.find(String("not_found")) >= 0 or msg.find(String("404")) >= 0)
+        assert_true(msg.find(String("not_found")).or_else(-1) >= 0 or msg.find(String("404")).or_else(-1) >= 0)
     assert_true(raised)
     _ = store^
     _cleanup(root)
@@ -206,7 +206,7 @@ def test_create_if_absent_then_412() raises:
         raised = True
         var msg = String(e)
         assert_true(
-            msg.find(String("precondition")) >= 0 or msg.find(String("412")) >= 0
+            msg.find(String("precondition")).or_else(-1) >= 0 or msg.find(String("412")).or_else(-1) >= 0
         )
     assert_true(raised)
     # The original bytes survive the rejected second create.
@@ -236,7 +236,7 @@ def test_if_match_cas_advance_and_stale_412() raises:
         raised = True
         var msg = String(e)
         assert_true(
-            msg.find(String("precondition")) >= 0 or msg.find(String("412")) >= 0
+            msg.find(String("precondition")).or_else(-1) >= 0 or msg.find(String("412")).or_else(-1) >= 0
         )
     assert_true(raised)
     # The v1 bytes survive the rejected stale CAS.

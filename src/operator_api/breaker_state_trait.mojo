@@ -23,7 +23,7 @@
 # + breaker_state_trait. No cycle.
 #
 # # Encapsulation invariants (the internal development notes hard bans)
-#   - NO UnsafePointer / wildcard origins / unsafe_from_address / partial-move /
+#   - NO Pointer / wildcard origins / unsafe_from_address / partial-move /
 #     ArcPointer. Trait + POD only.
 # =============================================================================
 

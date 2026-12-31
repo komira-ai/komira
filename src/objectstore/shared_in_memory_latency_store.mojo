@@ -27,7 +27,7 @@
 # RTTs (the model of K in-flight object-store GETs).
 #
 # Encapsulation discipline:
-#   * ZERO UnsafePointer in any public signature.
+#   * ZERO Pointer in any public signature.
 #   * ZERO wildcard origins / `unsafe_from_address`.
 #   * Shared state behind the inner store's `ArcPointer` (it owns the map +
 #     the spinlock); this wrapper holds only a POD `rtt_seconds` + the inner

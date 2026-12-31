@@ -13,7 +13,7 @@
 #     simple Content-Length slice for the non-chunked case (caller
 #     concern; see `serve_read_round` integration).
 #
-# No UnsafePointer in any public sig. No wildcard origin. No
+# No Pointer in any public sig. No wildcard origin. No
 # `unsafe_from_address`. Pure value semantics.
 #
 # =============================================================================
@@ -765,7 +765,7 @@ def parse_request_head(
             return out^
 
         # Extract name + value via stdlib swap (the pointer rules
-        # replacement — partial move via UnsafePointer is banned).
+        # replacement — partial move via Pointer is banned).
         var name = String()
         var value = String()
         swap(name, hlp.name_lower)

@@ -57,7 +57,7 @@ def _build_test_dict_array() raises -> StringDictionaryArray:
             var s_ptr = s.as_c_string_span().ptr()
             unsafe_memcpy(
                 dest=dict_data.view_typed_mut[DType.uint8]() + write_pos,
-                src=UnsafePointer[UInt8, MutUntrackedOrigin](unsafe_from_address=Int(s_ptr)),
+                src=Pointer[UInt8, MutUntrackedOrigin](unsafe_from_address=Int(s_ptr)),
                 count=s_len,
             )
         write_pos += s_len

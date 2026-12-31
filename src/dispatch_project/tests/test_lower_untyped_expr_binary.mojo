@@ -168,7 +168,7 @@ def _kind(k: Int) -> String:
 def _expect(op: UInt8, l: StaticString, r: StaticString, want: String) raises:
     var got = _outcome(op, l, r)
     assert_true(
-        got == want or (not want.startswith("kind=") and got.find(want) >= 0),
+        got == want or (not want.startswith("kind=") and got.find(want).or_else(-1) >= 0),
         String(l) + " op " + String(Int(op)) + " " + String(r) + ": want `"
         + want + "`, got `" + got + "`",
     )
@@ -331,7 +331,7 @@ def test_every_other_family_mismatch_is_refused() raises:
     except err:
         msg = String(err)
     assert_true(
-        msg.find("operand has unsupported runtime-dtype-family") >= 0,
+        msg.find("operand has unsupported runtime-dtype-family").or_else(-1) >= 0,
         "an operand with no family is refused: " + msg,
     )
     msg = String("")
@@ -342,7 +342,7 @@ def test_every_other_family_mismatch_is_refused() raises:
     except err:
         msg = String(err)
     assert_true(
-        msg.find("operand has unsupported runtime-dtype-family") >= 0,
+        msg.find("operand has unsupported runtime-dtype-family").or_else(-1) >= 0,
         "a left operand with no family is refused: " + msg,
     )
 

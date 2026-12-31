@@ -20,7 +20,7 @@
 # PLAIN decode (`plain.mojo`), so a corrupt page cannot decode differently on
 # the two paths.
 #
-# Pointer discipline: every `UnsafePointer` below is a module-internal byte
+# Pointer discipline: every `Pointer` below is a module-internal byte
 # cursor derived from an origin-tied `view_ro()`/`view_mut()` that is alive for
 # the whole loop that uses it; none crosses a function boundary.
 # =============================================================================
@@ -123,7 +123,7 @@ def _gather_plain_byte_array(
         max((num_selected + 1) * int32_size, 1)
     )
     var str_offsets_view = str_offsets_buf.view_mut()
-    var str_offsets_ptr = str_offsets_view._unsafe_ptr().bitcast[Int32]()
+    var str_offsets_ptr = str_offsets_view._unsafe_ptr().unsafe_bitcast[Int32]()
     str_offsets_ptr[0] = Int32(0)
 
     # Source byte offset of each selected body, and the selected-row index at
@@ -178,7 +178,7 @@ def _gather_plain_byte_array(
             while cur_row < row_in_page:
                 if byte_pos + 4 > page_len:
                     _raise_plain_ba_truncated_prefix(cur_row, byte_pos, page_len)
-                var n_skip = Int((page_ptr + byte_pos).bitcast[Int32]()[])
+                var n_skip = Int((page_ptr + byte_pos).unsafe_bitcast[Int32]()[])
                 if n_skip < 0:
                     _raise_plain_ba_negative_length(cur_row, n_skip)
                 if n_skip > page_len - byte_pos - 4:
@@ -192,7 +192,7 @@ def _gather_plain_byte_array(
             for _ in range(take):
                 if byte_pos + 4 > page_len:
                     _raise_plain_ba_truncated_prefix(cur_row, byte_pos, page_len)
-                var n = Int((page_ptr + byte_pos).bitcast[Int32]()[])
+                var n = Int((page_ptr + byte_pos).unsafe_bitcast[Int32]()[])
                 if n < 0:
                     _raise_plain_ba_negative_length(cur_row, n)
                 if n > page_len - byte_pos - 4:
@@ -257,7 +257,7 @@ def _copy_selected_bodies(
         var off_view = str_offsets.view_ro()
         # SAFETY: read cursor over the finished offsets buffer; `off_view`
         # holds the borrow for the loop, indices are `< len(src_off) + 1`.
-        var off_ptr = off_view._unsafe_ptr().bitcast[Int32]()
+        var off_ptr = off_view._unsafe_ptr().unsafe_bitcast[Int32]()
         var data_view = data_buf.view_range_mut(0, total_bytes)
         # SAFETY: destination cursor into `data_buf` (exactly `total_bytes`
         # long, the sum of every selected length); `data_view` holds the
@@ -331,7 +331,7 @@ def _gather_plain_byte_array_nullable(
         max((num_selected + 1) * int32_size, 1)
     )
     var str_offsets_view = str_offsets_buf.view_mut()
-    var str_offsets_ptr = str_offsets_view._unsafe_ptr().bitcast[Int32]()
+    var str_offsets_ptr = str_offsets_view._unsafe_ptr().unsafe_bitcast[Int32]()
     str_offsets_ptr[0] = Int32(0)
 
     var src_off = List[Int](capacity=max(num_selected, 1))
@@ -397,7 +397,7 @@ def _gather_plain_byte_array_nullable(
                         _raise_plain_ba_truncated_prefix(
                             cur_val, byte_pos, page_len
                         )
-                    var n_skip = Int((page_ptr + byte_pos).bitcast[Int32]()[])
+                    var n_skip = Int((page_ptr + byte_pos).unsafe_bitcast[Int32]()[])
                     if n_skip < 0:
                         _raise_plain_ba_negative_length(cur_val, n_skip)
                     if n_skip > page_len - byte_pos - 4:
@@ -414,7 +414,7 @@ def _gather_plain_byte_array_nullable(
                         _raise_plain_ba_truncated_prefix(
                             cur_val, byte_pos, page_len
                         )
-                    var n = Int((page_ptr + byte_pos).bitcast[Int32]()[])
+                    var n = Int((page_ptr + byte_pos).unsafe_bitcast[Int32]()[])
                     if n < 0:
                         _raise_plain_ba_negative_length(cur_val, n)
                     if n > page_len - byte_pos - 4:

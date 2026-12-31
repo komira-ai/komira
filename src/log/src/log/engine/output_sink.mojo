@@ -45,13 +45,14 @@
 # + the base-path `String` (the OWNER of its bytes, never byte-slab-stored).
 # `LogSink._segments` is a `Slab[SegmentFile]` (the rings/Tracer pattern — a
 # non-Copyable fd-owning struct cannot live in a `List`). The stderr lock is the
-# P1 `OwnedPointer[Atomic]` pattern. NO `UnsafePointer` field, NO wildcard
+# P1 `OwnedPointer[Atomic]` pattern. NO `Pointer` field, NO wildcard
 # origin, NO heap-owning field inside a byte-slab. The only raw pointer is the
 # Slab's interior arithmetic (`get_mut_interior`) — confined to the slab.
 # =============================================================================
 
 from atomic_alias import AtomicU8
-from std.memory import alloc, UnsafePointer, OwnedPointer
+from std.memory import Pointer, OwnedPointer
+from std.memory.alloc import unsafe_alloc
 
 from containers.slab import Slab
 from libc.posix_io import RawWriteFd
@@ -245,7 +246,7 @@ struct LogSink(Movable):
     def __init__(out self):
         """STDERR sink — the dev default (matches the P1 StderrSink behavior)."""
         self._kind = SINK_STDERR
-        var raw = alloc[AtomicU8](1)
+        var raw = unsafe_alloc[AtomicU8](1)
         raw[] = AtomicU8(UInt8(0))
         self._lock = OwnedPointer[AtomicU8](
             unsafe_from_raw_pointer=raw
@@ -307,7 +308,7 @@ struct LogSink(Movable):
         self._write_all_fd(_STDERR_FD, out)
         # release
         AtomicU8.store(
-            UnsafePointer(to=self._lock[]).unsafe_bitcast[Scalar[DType.uint8]](), UInt8(0)
+            Pointer(to=self._lock[]).unsafe_bitcast[Scalar[DType.uint8]](), UInt8(0)
         )
 
     def _write_all_fd(mut self, fd: Int32, s: String):

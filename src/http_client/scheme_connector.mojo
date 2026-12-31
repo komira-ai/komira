@@ -19,7 +19,7 @@
 # `s3_connector_factory` and azure_blob's `azure_connector_factory`
 # pick the plaintext form only for an `http://` endpoint.
 #
-# No UnsafePointer, no wildcard origin; both sums are value fields.
+# No Pointer, no wildcard origin; both sums are value fields.
 # =============================================================================
 
 from async_rt.reactor.reactor import Reactor

@@ -405,7 +405,7 @@ struct Held[D: Document](Movable):
             name != ""
             and name != "."
             and name != ".."
-            and name.find("/") < 0
+            and name.find("/").or_else(-1) < 0
             and name != RECORD_FILE
             and name != TEMP_FILE
             and name != LOCK_FILE

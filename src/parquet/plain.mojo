@@ -125,7 +125,7 @@ def _require_plain_extent(
 def _decode_plain_fixed[
     dtype: DType, o: Origin
 ](
-    data: UnsafePointer[UInt8, o], data_len: Int, num_values: Int
+    data: Pointer[UInt8, o], data_len: Int, num_values: Int
 ) raises -> PrimitiveArray[dtype]:
     """Decode PLAIN-encoded fixed-width values via memcpy.
 
@@ -659,7 +659,7 @@ def _raise_plain_ba_overruns_reserve(
 def _decode_plain_ba_two_pass[
     o: Origin
 ](
-    data: UnsafePointer[UInt8, o], data_len: Int, num_values: Int
+    data: Pointer[UInt8, o], data_len: Int, num_values: Int
 ) raises -> StringArray[HeapRegion]:
     """TWO-PASS arm: walk the page TWICE — pass 1 validates + sizes, pass 2
     copies.
@@ -712,7 +712,7 @@ def _decode_plain_ba_two_pass[
         # lengths, so it inherits this pass's proof.
         if pos + 4 > data_len:
             _raise_plain_ba_truncated_prefix(i, pos, data_len)
-        var str_len = Int((data + pos).bitcast[Int32]()[])
+        var str_len = Int((data + pos).unsafe_bitcast[Int32]()[])
         pos += 4
         if str_len < 0:
             _raise_plain_ba_negative_length(i, str_len)
@@ -735,7 +735,7 @@ def _decode_plain_ba_two_pass[
     var dest_pos = 0
     var src_pos = 0
     for _ in range(num_values):
-        var str_len = Int((data + src_pos).bitcast[Int32]()[])
+        var str_len = Int((data + src_pos).unsafe_bitcast[Int32]()[])
         src_pos += 4
         if str_len > 0:
             # `fast_copy_bytes`, NOT stdlib `memcpy`: the per-string byte
@@ -769,7 +769,7 @@ def _decode_plain_ba_two_pass[
 def _decode_plain_ba_fused[
     o: Origin
 ](
-    data: UnsafePointer[UInt8, o], data_len: Int, num_values: Int
+    data: Pointer[UInt8, o], data_len: Int, num_values: Int
 ) raises -> StringArray[HeapRegion]:
     """FUSED arm: ONE walk that validates, writes offsets AND copies bodies.
 
@@ -858,7 +858,7 @@ def _decode_plain_ba_fused[
     for i in range(num_values):
         if pos + 4 > data_len:
             _raise_plain_ba_truncated_prefix(i, pos, data_len)  # cov: unreachable the up-front check and the prefix reserve leave 4 bytes for every prefix
-        var str_len = Int((data + pos).bitcast[Int32]()[])
+        var str_len = Int((data + pos).unsafe_bitcast[Int32]()[])
         pos += 4
         if str_len < 0:
             _raise_plain_ba_negative_length(i, str_len)
@@ -966,9 +966,9 @@ def decode_plain_int96_to_int64(
     for i in range(num_values):
         var offset = i * 12
         # Read nanos_within_day as Int64 LE from bytes [0:8].
-        var nanos_within_day = (src + offset).bitcast[Int64]()[]
+        var nanos_within_day = (src + offset).unsafe_bitcast[Int64]()[]
         # Read julian_day as Int32 LE from bytes [8:12].
-        var julian_day = Int64((src + offset + 8).bitcast[Int32]()[])
+        var julian_day = Int64((src + offset + 8).unsafe_bitcast[Int32]()[])
         # Convert to nanoseconds since Unix epoch.
         var result_ns = (julian_day - JULIAN_UNIX_EPOCH) * NANOS_PER_DAY + nanos_within_day
         buf.set_typed[Int64](i, result_ns)

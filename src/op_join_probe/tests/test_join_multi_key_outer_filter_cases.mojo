@@ -61,20 +61,20 @@ def _make_col(
         var p = arr._typed_ptr_mut()
         for i in range(n):
             if cls[i] < 0:
-                p.store[width=1](i, Int64(777))
+                p.unsafe_store[width=1](i, Int64(777))
                 arr._set_null(i)
             else:
-                p.store[width=1](i, Int64(cls[i]) + 1)
+                p.unsafe_store[width=1](i, Int64(cls[i]) + 1)
         return Column.from_primitive[DType.int64](arr^)
     if kind == K_INT32:
         var arr = PrimitiveArray[DType.int32].allocate_nullable(n)
         var p = arr._typed_ptr_mut()
         for i in range(n):
             if cls[i] < 0:
-                p.store[width=1](i, Int32(777))
+                p.unsafe_store[width=1](i, Int32(777))
                 arr._set_null(i)
             else:
-                p.store[width=1](i, Int32(cls[i]) + 1)
+                p.unsafe_store[width=1](i, Int32(cls[i]) + 1)
         return Column.from_primitive[DType.int32](arr^)
     if kind == K_STRING:
         var vals = List[String]()
@@ -102,14 +102,14 @@ def _make_col(
         dl.append(String("extra"))
     for i in range(n):
         if cls[i] < 0:
-            p.store[width=1](i, Int32(0))
+            p.unsafe_store[width=1](i, Int32(0))
             idx._set_null(i)
         else:
             var t = min(cls[i], 3)
             if reversed_dict:
-                p.store[width=1](i, Int32(3 - t))
+                p.unsafe_store[width=1](i, Int32(3 - t))
             else:
-                p.store[width=1](i, Int32(t))
+                p.unsafe_store[width=1](i, Int32(t))
     var dsa = StringArray.from_strings(dl)
     var da = StringDictionaryArray.from_parts(idx^, dsa^)
     return Column.from_dictionary(da)

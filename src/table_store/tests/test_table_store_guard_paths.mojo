@@ -100,26 +100,26 @@ def test_closed_txn_guards() raises:
         t.insert(_b("k"), _b("v"))
     except e:
         e1 = String(e)
-    assert_true(e1.find("Txn.insert: transaction is not open") >= 0, e1)
+    assert_true(e1.find("Txn.insert: transaction is not open").or_else(-1) >= 0, e1)
     var e2 = String("")
     try:
         t.update(_b("k"), _b("v"))
     except e:
         e2 = String(e)
-    assert_true(e2.find("Txn.update: transaction is not open") >= 0, e2)
+    assert_true(e2.find("Txn.update: transaction is not open").or_else(-1) >= 0, e2)
     var e3 = String("")
     try:
         t.delete(_b("k"))
     except e:
         e3 = String(e)
-    assert_true(e3.find("Txn.delete: transaction is not open") >= 0, e3)
+    assert_true(e3.find("Txn.delete: transaction is not open").or_else(-1) >= 0, e3)
     assert_equal(len(t.write_set), 0, "nothing was buffered")
     var e4 = String("")
     try:
         _ = ts.commit(t^)
     except e:
         e4 = String(e)
-    assert_true(e4.find("TableStore.commit: transaction is not open") >= 0, e4)
+    assert_true(e4.find("TableStore.commit: transaction is not open").or_else(-1) >= 0, e4)
     var t2 = ts.begin()
     t2.is_open = False
     var e5 = String("")
@@ -127,7 +127,7 @@ def test_closed_txn_guards() raises:
         _ = AsyncCommitOp.from_txn(t2^)
     except e:
         e5 = String(e)
-    assert_true(e5.find("AsyncCommitOp.from_txn: transaction is not open") >= 0, e5)
+    assert_true(e5.find("AsyncCommitOp.from_txn: transaction is not open").or_else(-1) >= 0, e5)
 
 
 def test_async_op_state_guards() raises:
@@ -142,10 +142,10 @@ def test_async_op_state_guards() raises:
         _ = op.take_result()
     except e:
         e1 = String(e)
-    assert_true(e1.find("AsyncCommitOp.take_result: not done") >= 0, e1)
+    assert_true(e1.find("AsyncCommitOp.take_result: not done").or_else(-1) >= 0, e1)
     assert_equal(commit_async_poll[_Store, NoopSink](ts, op, reactor), Int64(0))
     assert_true(op.is_error(), "a poll with no create-CAS in flight errors the op")
-    assert_true(op.err_text().find("no create-CAS in flight") >= 0, op.err_text())
+    assert_true(op.err_text().find("no create-CAS in flight").or_else(-1) >= 0, op.err_text())
 
     # A finished (read-only) op: a stray poll leaves it DONE.
     var ro = AsyncCommitOp.from_txn(ts.begin())
@@ -188,7 +188,7 @@ def test_register_index_catch_up_and_idempotent() raises:
     except e:
         err = String(e)
     assert_true(
-        err.find("lineage ordinal 4 is not a registered index") >= 0,
+        err.find("lineage ordinal 4 is not a registered index").or_else(-1) >= 0,
         "an unregistered lineage scan is refused: " + err,
     )
 
@@ -204,7 +204,7 @@ def test_commit_index_shard_v3() raises:
         _ = ts.commit_index_shard(t0^, Int64(7))
     except e:
         e0 = String(e)
-    assert_true(e0.find("DISABLED by default") >= 0, "the gate is shut: " + e0)
+    assert_true(e0.find("DISABLED by default").or_else(-1) >= 0, "the gate is shut: " + e0)
     var t1 = ts.begin()
     t1.insert(_b("k"), _b("v"))
     var e1 = String("")
@@ -212,7 +212,7 @@ def test_commit_index_shard_v3() raises:
         _ = ts.commit_index_shard(t1^, Int64(-1), True)
     except e:
         e1 = String(e)
-    assert_true(e1.find("dml_lsn must be >= 0") >= 0, "negative DML-LSN: " + e1)
+    assert_true(e1.find("dml_lsn must be >= 0").or_else(-1) >= 0, "negative DML-LSN: " + e1)
 
     var t2 = ts.begin()
     t2.insert(_b("k"), _b("v"))
@@ -290,7 +290,7 @@ def test_async_refuses_nonzero_lease_epoch() raises:
         assert_equal(commit_async_start[_Store, NoopSink](ts, op, reactor), Int64(0))
         assert_true(op.is_error(), "epoch case " + String(which) + " errors")
         assert_true(
-            op.err_text().find("non-zero writer-lease epochs are not supported") >= 0,
+            op.err_text().find("non-zero writer-lease epochs are not supported").or_else(-1) >= 0,
             op.err_text(),
         )
 

@@ -144,7 +144,7 @@ def _load_goldens() raises -> Goldens:
         start = i + 1
         if line.byte_length() == 0 or line.startswith("#"):
             continue
-        var sp = line.find(" ")
+        var sp = line.find(" ").or_else(-1)
         if sp <= 0:
             raise Error("mail golden: a line without `<name> <json>`: " + line)
         g.names.append(String(line[byte=0:sp]))

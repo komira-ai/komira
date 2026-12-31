@@ -13,7 +13,7 @@
 #     run_one_iteration on BACKEND_MOCK is sub-microsecond and never stalls).
 #   - imbalance_metrics work_completed counter increments when n_ready > 0.
 #
-# Pointer discipline: ZERO new UnsafePointer in public sigs; ZERO
+# Pointer discipline: ZERO new Pointer in public sigs; ZERO
 # new wildcard origins; ZERO new unsafe_from_address. The new Worker fields
 # (stall_detector, imbalance_metrics) are direct value-typed members —
 # single-owner, no Arc.

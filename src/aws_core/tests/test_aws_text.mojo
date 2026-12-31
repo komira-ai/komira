@@ -169,7 +169,7 @@ def test_blobs_and_media() raises:
         _ = aws_blob_from_base64("aGk")
         raise Error("unpadded base64 was read")
     except e:
-        assert_true(String(e).find("not valid base64") >= 0, String(e))
+        assert_true(String(e).find("not valid base64").or_else(-1) >= 0, String(e))
     # [B] a @mediaType / @jsonValue string in a header is base64 of its
     # UTF-8 bytes.
     assert_equal(aws_text_media('{"a":1}'), "eyJhIjoxfQ==")
@@ -180,7 +180,7 @@ def test_blobs_and_media() raises:
         _ = aws_media_from_text("/w==")
         raise Error("a non-UTF-8 media value was read")
     except e:
-        assert_true(String(e).find("UTF-8") >= 0, String(e))
+        assert_true(String(e).find("UTF-8").or_else(-1) >= 0, String(e))
 
 
 def test_timestamp_text() raises:
@@ -213,12 +213,12 @@ def test_timestamp_text() raises:
             _ = aws_text_ts(bad[i], AWS_TS_ISO8601)
             raise Error("timestamp " + String(bad[i]) + " was written")
         except e:
-            assert_true(String(e).find("AWS timestamp") >= 0, String(e))
+            assert_true(String(e).find("AWS timestamp").or_else(-1) >= 0, String(e))
     try:
         _ = aws_text_ts(0.0, 7)
         raise Error("format 7 was written")
     except e:
-        assert_true(String(e).find("unknown AWS timestamp format") >= 0)
+        assert_true(String(e).find("unknown AWS timestamp format").or_else(-1) >= 0)
 
 
 def test_timestamp_read() raises:

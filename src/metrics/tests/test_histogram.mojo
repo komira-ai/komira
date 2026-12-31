@@ -33,7 +33,7 @@
 #      nothing more.
 #
 # Encapsulation: POD values and a `Slab`-owning table. No
-# `UnsafePointer` anywhere in this file.
+# `Pointer` anywhere in this file.
 # =============================================================================
 
 from std.sys import size_of

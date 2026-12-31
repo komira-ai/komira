@@ -96,8 +96,8 @@ def test_lossy_bytes_and_digit_parsing() raises:
     bad.append(UInt8(0xFF))
     bad.append(UInt8(ord("b")))
     var s = bytes_to_str(bad)
-    assert_true(s.find("a") == 0)
-    assert_true(s.find("b") > 0)
+    assert_true(s.find("a").or_else(-1) == 0)
+    assert_true(s.find("b").or_else(-1) > 0)
     assert_equal(parse_ascii_int(List[UInt8](String("17\n").as_bytes())), 17)
     assert_equal(parse_ascii_int(List[UInt8](String("  8x9").as_bytes())), 8)
     with assert_raises():

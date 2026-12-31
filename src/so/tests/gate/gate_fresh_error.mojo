@@ -7,7 +7,7 @@
 # passed the same way on both supported targets); NULL is the word 0.
 
 from std.ffi import OwnedDLHandle
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 from std.sys import CompilationTarget
 
 comptime LIB = "./libkomira.dylib" if CompilationTarget.is_macos() else "./libkomira.so"
@@ -21,8 +21,8 @@ def main() raises:
         raise Error("komira_ctx_new returned NULL")
     # SAFETY: both blocks are allocated here, freed below, and the library
     # writes at most the 8 bytes of `out_len` and, never, the buffer.
-    var out_len = alloc[UInt64](1)
-    var buf = alloc[UInt8](8)
+    var out_len = unsafe_alloc[UInt64](1)
+    var buf = unsafe_alloc[UInt8](8)
     for i in range(8):
         buf[i] = SENTINEL
 
@@ -43,6 +43,6 @@ def main() raises:
         raise Error("zero-capacity probe: rc " + String(rc) + ", len " + String(out_len[0]))
 
     lib.call["komira_ctx_free", NoneType](ctx)
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
     print("ok")

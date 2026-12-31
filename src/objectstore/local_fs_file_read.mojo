@@ -64,7 +64,7 @@ def _errno_name(e: Int32) -> String:
     # synchronous call; the shim writes at most 32 bytes (NUL included) and
     # does not retain the pointer.
     var n = external_call["komira_objstore_errno_name", Int64](
-        e, UnsafePointer(to=nb).bitcast[UInt8](), Int64(32)
+        e, Pointer(to=nb).unsafe_bitcast[UInt8](), Int64(32)
     )
     var out = List[UInt8]()
     for i in range(Int(n)):
@@ -121,9 +121,9 @@ def _read_whole_file(path: String) raises -> List[UInt8]:
     # the shim writes through during the synchronous call only.
     var rc = external_call["komira_objstore_open_for_read", Int32](
         p.as_c_string_span().ptr(),
-        UnsafePointer(to=fd),
-        UnsafePointer(to=size),
-        UnsafePointer(to=stage),
+        Pointer(to=fd),
+        Pointer(to=size),
+        Pointer(to=stage),
     )
     if rc != 0:
         if stage == _STAGE_OPEN and rc == _enoent():
@@ -138,7 +138,7 @@ def _read_whole_file(path: String) raises -> List[UInt8]:
     # bytes into its buffer and closes `fd` (owned here since the open) on
     # every path. `got` is a local out-param. Nothing is retained by C.
     var rrc = external_call["komira_objstore_read_exact_close", Int32](
-        fd, buf.unsafe_ptr(), Int64(n), UnsafePointer(to=got)
+        fd, buf.unsafe_ptr(), Int64(n), Pointer(to=got)
     )
     if rrc != 0:
         raise _io_error(path, _STAGE_READ, rrc)  # cov: unreachable read(2) on an open regular file fails only on a device fault
@@ -158,7 +158,7 @@ def _path_kind(path: String) raises -> Int32:
     # SAFETY: `p` pins the path; `kind` is a local out-param written during the
     # synchronous call only.
     var rc = external_call["komira_objstore_path_kind", Int32](
-        p.as_c_string_span().ptr(), UnsafePointer(to=kind)
+        p.as_c_string_span().ptr(), Pointer(to=kind)
     )
     if rc != 0:
         if rc == _enoent():

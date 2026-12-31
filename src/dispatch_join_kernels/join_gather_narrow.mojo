@@ -76,7 +76,7 @@
 # `Scalar[DType.index]`), so two bodies here cover four kernels x two widths.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.sys.intrinsics import prefetch, PrefetchOptions
 
 from arrow.column import Column
@@ -122,14 +122,14 @@ def gather_narrow_rolled[IT: DType, VT: DType, nt: Bool](
     # idiom, and same argument, as `_gather_fixed_into_range`'s.
     var ip = idx.unsafe_ptr() + idx_start
     var src_view = src_col._data.view_ro()
-    var sp = src_view._unsafe_ptr().bitcast[Scalar[VT]]() + src_col._offset
+    var sp = src_view._unsafe_ptr().unsafe_bitcast[Scalar[VT]]() + src_col._offset
     var dst_view = dst.view_mut()
-    var dp = dst_view._unsafe_ptr().bitcast[Scalar[VT]]() + dst_row
+    var dp = dst_view._unsafe_ptr().unsafe_bitcast[Scalar[VT]]() + dst_row
 
     for i in range(num):
         if i + GATHER_PF < num:
             prefetch[params=_RO](
-                (sp + Int(ip[i + GATHER_PF])).bitcast[Scalar[DType.int64]]()
+                (sp + Int(ip[i + GATHER_PF])).unsafe_bitcast[Scalar[DType.int64]]()
             )
         comptime if nt:
             (dp + i).unsafe_store[non_temporal=True](sp[Int(ip[i])])
@@ -162,19 +162,19 @@ def gather_pair_narrow_rolled[IT: DType, VT: DType, nt: Bool](
     # SAFETY: module-internal pointer arithmetic; see `gather_narrow_rolled`.
     var ip = idx.unsafe_ptr() + idx_start
     var va = src_a._data.view_ro()
-    var sa = va._unsafe_ptr().bitcast[Scalar[VT]]() + src_a._offset
+    var sa = va._unsafe_ptr().unsafe_bitcast[Scalar[VT]]() + src_a._offset
     var vb = src_b._data.view_ro()
-    var sb = vb._unsafe_ptr().bitcast[Scalar[VT]]() + src_b._offset
+    var sb = vb._unsafe_ptr().unsafe_bitcast[Scalar[VT]]() + src_b._offset
     var vda = dst_a.view_mut()
-    var da = vda._unsafe_ptr().bitcast[Scalar[VT]]() + dst_row
+    var da = vda._unsafe_ptr().unsafe_bitcast[Scalar[VT]]() + dst_row
     var vdb = dst_b.view_mut()
-    var db = vdb._unsafe_ptr().bitcast[Scalar[VT]]() + dst_row
+    var db = vdb._unsafe_ptr().unsafe_bitcast[Scalar[VT]]() + dst_row
 
     for i in range(num):
         if i + GATHER_PF < num:
             var p = Int(ip[i + GATHER_PF])
-            prefetch[params=_RO]((sa + p).bitcast[Scalar[DType.int64]]())
-            prefetch[params=_RO]((sb + p).bitcast[Scalar[DType.int64]]())
+            prefetch[params=_RO]((sa + p).unsafe_bitcast[Scalar[DType.int64]]())
+            prefetch[params=_RO]((sb + p).unsafe_bitcast[Scalar[DType.int64]]())
         var ix = Int(ip[i])
         comptime if nt:
             (da + i).unsafe_store[non_temporal=True](sa[ix])

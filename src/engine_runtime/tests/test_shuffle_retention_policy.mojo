@@ -115,7 +115,7 @@ def _epoch_objects(store: LocalFsConditionalStore, epoch: Int) raises -> Int:
     var res = store.list_with_delimiter(Path.parse(String("")))
     var n = 0
     for i in range(len(res.objects)):
-        if res.objects[i].location.find(prefix) == 0:
+        if res.objects[i].location.find(prefix).or_else(-1) == 0:
             n += 1
     return n
 

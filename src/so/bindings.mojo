@@ -156,7 +156,7 @@ def _ascii_lower(s: String) -> String:
 
 def _scheme_of(location: String) -> String:
     """The lower-cased scheme of `location` ("" when it has none)."""
-    var sep = location.find("://")
+    var sep = location.find("://").or_else(-1)
     if sep <= 0:
         return String("")
     return _ascii_lower(String(location[byte=0:sep]))
@@ -167,20 +167,20 @@ def _has_user_info(location: String, container_at: Bool = False) -> Bool:
     holds user information: an `@`, or, when `container_at` (Azure's
     `container@account.<svc>.core.windows.net` form, where the `@` ends the
     container), an `@` with a `:` before it (`user:password@`)."""
-    var sep = location.find("://")
+    var sep = location.find("://").or_else(-1)
     if sep < 0:
         return False
     var rest = String(location[byte = sep + 3 : location.byte_length()])
-    var slash = rest.find("/")
+    var slash = rest.find("/").or_else(-1)
     var authority = rest.copy()
     if slash >= 0:
         authority = String(rest[byte=0:slash])
-    var at = authority.find("@")
+    var at = authority.find("@").or_else(-1)
     if at < 0:
         return False
     if not container_at:
         return True
-    return String(authority[byte=0:at]).find(":") >= 0
+    return String(authority[byte=0:at]).find(":").or_else(-1) >= 0
 
 
 def _text_format(location: String) -> String:
@@ -189,9 +189,9 @@ def _text_format(location: String) -> String:
     `.csv`, or in `.json`, `.jsonl` or `.ndjson`, without regard to case;
     empty otherwise. A segment with no extension (`*`, `part-*`) is read as
     Parquet, as is a location with no path after its bucket."""
-    var sep = location.find("://")
+    var sep = location.find("://").or_else(-1)
     var rest = String(location[byte = sep + 3 : location.byte_length()])
-    var slash = rest.rfind(String("/"))
+    var slash = rest.rfind(String("/")).or_else(-1)
     if slash < 0:
         return String()
     var segment = String(rest[byte = slash + 1 : rest.byte_length()]).lower()
@@ -225,7 +225,7 @@ def _check_endpoint(name: String, endpoint: String) raises:
         raise _refuse(
             STORAGE_URL_REFUSED, name, "an endpoint must not carry user information"
         )
-    if endpoint.find("?") >= 0 or endpoint.find("#") >= 0:
+    if endpoint.find("?").or_else(-1) >= 0 or endpoint.find("#").or_else(-1) >= 0:
         raise _refuse(
             STORAGE_URL_REFUSED,
             name,
@@ -528,9 +528,9 @@ def _bucket_and_key(
         `STORAGE_URL_REFUSED` when the location names no bucket, and
         `BIND_SCOPE_NOT_A_TABLE` when it names no key or ends in `/`.
     """
-    var sep = location.find("://")
+    var sep = location.find("://").or_else(-1)
     var rest = String(location[byte = sep + 3 : location.byte_length()])
-    var slash = rest.find("/")
+    var slash = rest.find("/").or_else(-1)
     var bucket = rest.copy()
     var key = String("")
     if slash >= 0:
@@ -891,7 +891,7 @@ def add_sql_binding_with[
             "no store of this library reads '" + scheme + "://' locations;"
             " s3://, gs:// and az:// (abfs://, abfss://) are read",
         )
-    if location.find("?") >= 0 or location.find("#") >= 0:
+    if location.find("?").or_else(-1) >= 0 or location.find("#").or_else(-1) >= 0:
         raise _refuse(
             STORAGE_URL_REFUSED,
             name,

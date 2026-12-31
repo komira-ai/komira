@@ -97,7 +97,7 @@ def test_rsa_pss_2048_sha256_valid() raises:
     """Valid RSA-PSS-SHA-256 signature -> verify True."""
     var n_bytes = _hex_decode_inline256(_kat_modulus_n_hex())
     var pk = rsa_public_key_from_bytes[32](
-        Span[UInt8, origin_of(n_bytes)](n_bytes), UInt64(65537)
+        Span(n_bytes), UInt64(65537)
     )
     assert_equal(pk.bit_len, 2048)
 
@@ -108,7 +108,7 @@ def test_rsa_pss_2048_sha256_valid() raises:
     var ok = rsa_pss_verify[32, Sha256](
         pk,
         msg,
-        Span[UInt8, origin_of(sig_bytes)](sig_bytes),
+        Span(sig_bytes),
         32,  # salt_length
     )
     assert_true(ok, "valid PSS-SHA-256 signature should verify")
@@ -118,14 +118,14 @@ def test_rsa_pss_2048_sha256_modified_message() raises:
     """Modified message -> verify False."""
     var n_bytes = _hex_decode_inline256(_kat_modulus_n_hex())
     var pk = rsa_public_key_from_bytes[32](
-        Span[UInt8, origin_of(n_bytes)](n_bytes), UInt64(65537)
+        Span(n_bytes), UInt64(65537)
     )
     var sig_bytes = _hex_decode_inline256(_kat_sig_hex())
     var bad_msg = String("DIFFERENT MESSAGE")
     var ok = rsa_pss_verify[32, Sha256](
         pk,
         bad_msg.as_bytes(),
-        Span[UInt8, origin_of(sig_bytes)](sig_bytes),
+        Span(sig_bytes),
         32,
     )
     assert_false(ok, "modified message MUST NOT verify")
@@ -135,7 +135,7 @@ def test_rsa_pss_2048_sha256_modified_signature() raises:
     """Single-bit signature modification -> verify False."""
     var n_bytes = _hex_decode_inline256(_kat_modulus_n_hex())
     var pk = rsa_public_key_from_bytes[32](
-        Span[UInt8, origin_of(n_bytes)](n_bytes), UInt64(65537)
+        Span(n_bytes), UInt64(65537)
     )
     var sig_bytes = _hex_decode_inline256(_kat_sig_hex())
     # Flip one bit of the signature.
@@ -144,7 +144,7 @@ def test_rsa_pss_2048_sha256_modified_signature() raises:
     var ok = rsa_pss_verify[32, Sha256](
         pk,
         msg_str.as_bytes(),
-        Span[UInt8, origin_of(sig_bytes)](sig_bytes),
+        Span(sig_bytes),
         32,
     )
     assert_false(ok, "modified signature MUST NOT verify")
@@ -154,10 +154,10 @@ def test_rsa_pss_2048_sha256_wrong_length_sig() raises:
     """Signature with wrong length (255 instead of 256) -> verify False."""
     var n_bytes = _hex_decode_inline256(_kat_modulus_n_hex())
     var pk = rsa_public_key_from_bytes[32](
-        Span[UInt8, origin_of(n_bytes)](n_bytes), UInt64(65537)
+        Span(n_bytes), UInt64(65537)
     )
     var sig_bytes = _hex_decode_inline256(_kat_sig_hex())
-    var truncated = Span[UInt8, origin_of(sig_bytes)](sig_bytes)[0:255]
+    var truncated = Span(sig_bytes)[0:255]
     var msg_str = _kat_message_str()
     var ok = rsa_pss_verify[32, Sha256](pk, msg_str.as_bytes(), truncated, 32)
     assert_false(ok, "wrong-length signature MUST NOT verify")

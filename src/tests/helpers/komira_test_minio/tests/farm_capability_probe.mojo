@@ -170,7 +170,7 @@ def _read_file(path: String) -> String:
 
 
 def _first_line(s: String) -> String:
-    var i = s.find("\n")
+    var i = s.find("\n").or_else(-1)
     if i < 0:
         return s.copy()
     return String(s[byte=0:i])
@@ -285,7 +285,7 @@ def _proc_state(pid: Int) -> String:
     """The state letter of /proc/<pid>/stat ("R", "S", "Z", ...); "" when
     the process is gone."""
     var s = _read_file(String("/proc/") + String(pid) + String("/stat"))
-    var i = s.rfind(")")
+    var i = s.rfind(")").or_else(-1)
     if i < 0 or i + 3 > s.byte_length():
         return String("")
     return String(s[byte = i + 2 : i + 3])
@@ -319,7 +319,7 @@ def _orphan(prefix: String) -> OrphanOutcome:
     for _ in range(250):
         var chunk = sup.read_available(sup.stdout_fd())
         text += chunk.text
-        if text.find("\n") >= 0 or chunk.eof or chunk.error:
+        if text.find("\n").or_else(-1) >= 0 or chunk.eof or chunk.error:
             break
         sleep(0.02)
     var child = 0
@@ -436,7 +436,7 @@ def probe_uid(tmp: String):
     var r = _run(spec, 5000)
     # The uid the shell reads back is the proof; `rc` is the inner shell's.
     var dropped = _first_line(r.out) == String(tuid)
-    var writable = r.out.find("writable") >= 0
+    var writable = r.out.find("writable").or_else(-1) >= 0
     var probe_file = tmp + String("/uid_probe")
     if exists(probe_file):
         try:
@@ -559,7 +559,7 @@ def probe_tmpdir(tmp: String):
             break
         if d == String("/"):
             break
-        var i = d.rfind("/")
+        var i = d.rfind("/").or_else(-1)
         d = String("/") if i <= 0 else String(d[byte=0:i])
         levels += 1
     print("TEST_TMPDIR real path:", real)

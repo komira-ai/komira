@@ -20,7 +20,7 @@ This is a SIBLING package under the `komira` namespace root (parent-claims-
 namespace-safe — one `-I` root, never split).
 
 Encapsulation: the public API exposes only typed values — small
-result structs, scalars, String, List, Span, raised Error. No UnsafePointer
+result structs, scalars, String, List, Span, raised Error. No Pointer
 crosses the module boundary; the reader walks Span views with pure index
 arithmetic; the writer appends to owned List[UInt8].
 """

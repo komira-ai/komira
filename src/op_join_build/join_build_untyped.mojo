@@ -117,7 +117,7 @@ struct JoinBuildTable_Untyped(Movable, Deinitable):
     # slot, restoring full M:N fan-out (one match per build row sharing
     # the probe key) instead of the prior FIRST-match-only behavior.
     #
-    # This is an OWNED `List[Int32]` (no UnsafePointer, no wildcard
+    # This is an OWNED `List[Int32]` (no Pointer, no wildcard
     # origin) parallel to the storage slots; `_chain_next.__len__()`
     # tracks 1:1 with `storage.n_slots` (each new slot appends one entry).
     var _chain_next: List[Int32]

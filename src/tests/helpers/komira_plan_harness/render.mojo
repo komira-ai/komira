@@ -173,7 +173,7 @@ def _decimal_cell(col: Column[HeapRegion], pos: Int, nbytes: Int, scale: Int) ->
             carry = v >> 32
     var s = BigNat.from_u32_limbs(limbs^).to_decimal()
     if negative:
-        s = "-" + s
+        s = "-" + s.copy()
     return s + "e" + String(-scale)
 
 

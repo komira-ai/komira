@@ -169,7 +169,7 @@ def test_dribbling_peer_cannot_defeat_the_request_deadline() raises:
     # THE CLASS ASSERTION — the one that catches the deadline never being
     # evaluated. Pre-fix this reads EOF_MID_RESPONSE (the dribble ran out).
     assert_true(
-        detail.find(String("TIMEOUT")) >= 0,
+        detail.find(String("TIMEOUT")).or_else(-1) >= 0,
         msg=(
             "a dribbling peer must fail via the wall-clock deadline; got: "
             + detail

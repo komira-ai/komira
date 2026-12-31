@@ -94,11 +94,11 @@ def test_escaping_every_control_byte_round_trips() raises:
     raw.append(0x7F)  # DEL (not escaped)
     var text = _jstr(_str(raw))
     # The named escapes and a \u00XX form appear; no raw control byte does.
-    assert_true(text.find(String("\\b\\t\\n")) >= 0, "named escapes")
-    assert_true(text.find(String("\\f\\r")) >= 0, "named escapes 2")
-    assert_true(text.find(String("\\u0000\\u0001")) >= 0, "\\u00XX for NUL")
-    assert_true(text.find(String("\\u001f")) >= 0, "lowercase hex")
-    assert_true(text.find(String('\\"\\\\/')) >= 0, "quote, backslash, slash")
+    assert_true(text.find(String("\\b\\t\\n")).or_else(-1) >= 0, "named escapes")
+    assert_true(text.find(String("\\f\\r")).or_else(-1) >= 0, "named escapes 2")
+    assert_true(text.find(String("\\u0000\\u0001")).or_else(-1) >= 0, "\\u00XX for NUL")
+    assert_true(text.find(String("\\u001f")).or_else(-1) >= 0, "lowercase hex")
+    assert_true(text.find(String('\\"\\\\/')).or_else(-1) >= 0, "quote, backslash, slash")
     var tb = text.as_bytes()
     for i in range(len(tb)):
         assert_true(tb[i] >= 0x20, "no raw control byte in the output")
@@ -144,7 +144,7 @@ def test_f64_special_values() raises:
     assert_equal(_f64(Float64(0.0)), String("0.0"))
     var neg_zero = _f64(-zero)
     assert_equal(neg_zero, String(-zero))
-    assert_true(neg_zero.find(String("-")) == 0, "-0.0 keeps its sign")
+    assert_true(neg_zero.find(String("-")).or_else(-1) == 0, "-0.0 keeps its sign")
     print("  test_f64_special_values: PASS")
 
 

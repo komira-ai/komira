@@ -56,7 +56,7 @@
 # -----------------------------------------------------------------------------
 # ENCAPSULATION / SAFETY (owner self-audit)
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in ANY public (or private) signature.
+#   * ZERO Pointer in ANY public (or private) signature.
 #   * ZERO wildcard origins (MutAnyOrigin / ImmutAnyOrigin / MutExternalOrigin).
 #   * ZERO unsafe_from_address, ZERO take_pointee.
 #   * The builders are all-POD List substrate (List[Int]/List[Bool]/

@@ -27,7 +27,7 @@
 # re-exported here, so drivers keep importing every `sql_op_*` from this module.
 #
 # Encapsulation: String / List[DbValue] / structured value types in,
-# DbRows / DbRow / UInt64 / Bool out. ZERO UnsafePointer crosses any boundary.
+# DbRows / DbRow / UInt64 / Bool out. ZERO Pointer crosses any boundary.
 # =============================================================================
 
 from std.collections.dict import Dict
@@ -349,7 +349,7 @@ def render_query_rows_locked[DB: SqlDatabase](
 
 def render_conditional_update[DB: SqlDatabase](
     table: String,
-    guard: Filter,
+    `guard`: Filter,
     updates: List[DbColVal],
     coalesce: Bool,
     bump_version_col: Optional[String],
@@ -415,7 +415,7 @@ def render_conditional_update[DB: SqlDatabase](
         sql += now_cols[i] + String(" = ") + DB.now_expr()
     # The guard binds start after the SET's bound update terms.
     var guard_bind = bind
-    var where = render_where[DB](guard, DB.dialect(), guard_bind)
+    var where = render_where[DB](`guard`, DB.dialect(), guard_bind)
     if where.byte_length() > 0:
         sql += String(" WHERE ") + where
     return sql^
@@ -625,14 +625,14 @@ def sql_op_conditional_update[RT: Runtime, DB: SqlDatabase](
     mut db: DB,
     mut reactor: Reactor[RT.Sink],
     table: String,
-    guard: Filter,
+    `guard`: Filter,
     updates: List[DbColVal],
     coalesce: Bool,
     bump_version_col: Optional[String],
     now_cols: List[String],
 ) raises -> UInt64:
     var sql = render_conditional_update[DB](
-        table, guard, updates, coalesce, bump_version_col, now_cols
+        table, `guard`, updates, coalesce, bump_version_col, now_cols
     )
     var params = List[DbValue]()
     # SET binds first (in update order — only the value-binding terms; RAW_EXPR
@@ -640,7 +640,7 @@ def sql_op_conditional_update[RT: Runtime, DB: SqlDatabase](
     for i in range(len(updates)):
         if updates[i].binds_a_param():
             params.append(updates[i].val.copy())
-    _append_filter_binds(guard, params)
+    _append_filter_binds(`guard`, params)
     return db.execute[RT](reactor, sql, params)
 
 

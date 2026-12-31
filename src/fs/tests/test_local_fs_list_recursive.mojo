@@ -25,7 +25,7 @@
 #
 # Discipline:
 #   * Tree is built under the runner's private TEST_TMPDIR (never /tmp).
-#   * ZERO UnsafePointer in test code (setup via `system()`; assertions over
+#   * ZERO Pointer in test code (setup via `system()`; assertions over
 #     owned List[String] / String).
 #   * ZERO new wildcard origins in test code.
 # =============================================================================

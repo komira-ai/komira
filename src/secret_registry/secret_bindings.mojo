@@ -33,7 +33,7 @@
 #
 # ENCAPSULATION: `bind` (Int + two Strings in) + read-only probes
 # (`num_entries` / `has_binding` / `name_handle_for` / `secret_ref_for`). ZERO
-# UnsafePointer crosses any boundary; NO `SecretValue` is ever stored; no wildcard
+# Pointer crosses any boundary; NO `SecretValue` is ever stored; no wildcard
 # origin; no unsafe_from_address.
 # =============================================================================
 

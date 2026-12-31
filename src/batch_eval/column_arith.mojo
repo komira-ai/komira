@@ -118,15 +118,15 @@ def _fmod_cc[
     var lv = la.view_ro()
     var rv = ra.view_ro()
     var ov = out.view_mut()
-    var lp = lv._unsafe_ptr().bitcast[Scalar[dt]]()
-    var rp = rv._unsafe_ptr().bitcast[Scalar[dt]]()
-    var op_ = ov._unsafe_ptr().bitcast[Scalar[dt]]()
+    var lp = lv._unsafe_ptr().unsafe_bitcast[Scalar[dt]]()
+    var rp = rv._unsafe_ptr().unsafe_bitcast[Scalar[dt]]()
+    var op_ = ov._unsafe_ptr().unsafe_bitcast[Scalar[dt]]()
     for i in range(n):
         var r = _fmod_f64(
-            lp.load[width=1](i).cast[DType.float64](),
-            rp.load[width=1](i).cast[DType.float64](),
+            lp.unsafe_load[width=1](i).cast[DType.float64](),
+            rp.unsafe_load[width=1](i).cast[DType.float64](),
         )
-        op_.store[width=1](i, r.cast[dt]())
+        op_.unsafe_store[width=1](i, r.cast[dt]())
     return out^
 
 
@@ -139,12 +139,12 @@ def _fmod_cs[
     # SAFETY: as `_fmod_cc`.
     var av = arr.view_ro()
     var ov = out.view_mut()
-    var ap = av._unsafe_ptr().bitcast[Scalar[dt]]()
-    var op_ = ov._unsafe_ptr().bitcast[Scalar[dt]]()
+    var ap = av._unsafe_ptr().unsafe_bitcast[Scalar[dt]]()
+    var op_ = ov._unsafe_ptr().unsafe_bitcast[Scalar[dt]]()
     var b = scalar.cast[DType.float64]()
     for i in range(n):
-        var r = _fmod_f64(ap.load[width=1](i).cast[DType.float64](), b)
-        op_.store[width=1](i, r.cast[dt]())
+        var r = _fmod_f64(ap.unsafe_load[width=1](i).cast[DType.float64](), b)
+        op_.unsafe_store[width=1](i, r.cast[dt]())
     return out^
 
 

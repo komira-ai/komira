@@ -128,7 +128,7 @@ def test_json_escaping_of_a_path_with_a_quote() raises:
     var a = List[Annotation]()
     a.append(Annotation(String("src/a/q\"x\\y.mojo"), 1, 1, String("warning"), String("Line not covered"), String("m\nn")))
     var bodies = checkrun_bodies(String("cov\"erage"), String(SHA), String("t"), String("s"), String("neutral"), a)
-    assert_true(bodies[0].find("src/a/q\\\"x\\\\y.mojo") >= 0, bodies[0])
+    assert_true(bodies[0].find("src/a/q\\\"x\\\\y.mojo").or_else(-1) >= 0, bodies[0])
     var v = parse_json_value(bodies[0])
     var ann = v.get(String("output")).get(String("annotations")).element_at(0)
     assert_equal(ann.get(String("path")).as_string(), "src/a/q\"x\\y.mojo")
@@ -374,7 +374,7 @@ def test_summary_limit_is_exactly_65535() raises:
     var over = fits + String("y")
     var t = truncate_summary(over)
     assert_true(t.byte_length() <= 65535)
-    assert_true(t.find("**Summary truncated**") >= 0)
+    assert_true(t.find("**Summary truncated**").or_else(-1) >= 0)
 
 
 def test_md_code_spans() raises:
@@ -386,8 +386,8 @@ def test_md_code_spans() raises:
 def test_summary_of_a_run_that_measured_nothing() raises:
     var s = render_summary(Analysis(), List[String](), DiffCoverage(), False, String(""))
     assert_true(s.startswith("## Coverage: line n/a, branch not measured\n\n"), s)
-    assert_true(s.find("### Packages\n\nNo package was measured.\n\n") >= 0, s)
-    assert_true(s.find("### Findings (0)\n\nNone.\n\n") >= 0, s)
+    assert_true(s.find("### Packages\n\nNo package was measured.\n\n").or_else(-1) >= 0, s)
+    assert_true(s.find("### Findings (0)\n\nNone.\n\n").or_else(-1) >= 0, s)
 
 
 def test_summary_names_every_test_only_package() raises:
@@ -395,7 +395,7 @@ def test_summary_names_every_test_only_package() raises:
     a.info_dirs.append(String("src/a/tests"))
     a.info_dirs.append(String("src/b/tests"))
     var s = render_summary(a, List[String](), DiffCoverage(), False, String(""))
-    assert_true(s.find("except a test-only package (`src/a/tests`, `src/b/tests` and under): measured and shown") >= 0, s)
+    assert_true(s.find("except a test-only package (`src/a/tests`, `src/b/tests` and under): measured and shown").or_else(-1) >= 0, s)
 
 
 def test_summary_writes_uncovered_changed_lines_as_ranges() raises:
@@ -405,7 +405,7 @@ def test_summary_writes_uncovered_changed_lines_as_ranges() raises:
     d.ranges.append(PathRange(String("src/a/x.mojo"), 6, 6))
     d.ranges.append(PathRange(String("src/a/y.mojo"), 1, 1))
     var s = render_summary(Analysis(), List[String](), d, True, String(""))
-    assert_true(s.find("Uncovered changed lines:\n\n- `src/a/x.mojo`: 2-3, 6\n- `src/a/y.mojo`: 1\n\n") >= 0, s)
+    assert_true(s.find("Uncovered changed lines:\n\n- `src/a/x.mojo`: 2-3, 6\n- `src/a/y.mojo`: 1\n\n").or_else(-1) >= 0, s)
 
 
 def test_summary_counts_the_ranges_it_leaves_out() raises:
@@ -413,8 +413,8 @@ def test_summary_counts_the_ranges_it_leaves_out() raises:
     for i in range(201):
         d.ranges.append(PathRange(String("src/a/x.mojo"), 2 * i + 1, 2 * i + 1))
     var s = render_summary(Analysis(), List[String](), d, True, String(""))
-    assert_true(s.find(", 399\n- and 1 more ranges, omitted here (the --annotations-out file lists every one)\n\n") >= 0, s)
-    assert_true(s.find("401") < 0, s)
+    assert_true(s.find(", 399\n- and 1 more ranges, omitted here (the --annotations-out file lists every one)\n\n").or_else(-1) >= 0, s)
+    assert_true(s.find("401").or_else(-1) < 0, s)
 
 
 def test_summary_names_at_most_ten_uncompiled_files() raises:
@@ -425,10 +425,10 @@ def test_summary_names_at_most_ten_uncompiled_files() raises:
         x.arms = 2
         a.excluded.append(x^)
     var s = render_summary(a, List[String](), DiffCoverage(), False, String(""))
-    assert_true(s.find("- 11 lines and 22 branch arms of the code no test compiled") >= 0, s)
-    assert_true(s.find("`src/a/f0.mojo` (1 lines, 2 arms), `src/a/f1.mojo` (1 lines, 2 arms)") >= 0, s)
-    assert_true(s.find("`src/a/f9.mojo` (1 lines, 2 arms), and 1 more files (the result JSON names every one)\n") >= 0, s)
-    assert_true(s.find("f10.mojo") < 0, s)
+    assert_true(s.find("- 11 lines and 22 branch arms of the code no test compiled").or_else(-1) >= 0, s)
+    assert_true(s.find("`src/a/f0.mojo` (1 lines, 2 arms), `src/a/f1.mojo` (1 lines, 2 arms)").or_else(-1) >= 0, s)
+    assert_true(s.find("`src/a/f9.mojo` (1 lines, 2 arms), and 1 more files (the result JSON names every one)\n").or_else(-1) >= 0, s)
+    assert_true(s.find("f10.mojo").or_else(-1) < 0, s)
 
 
 def test_summary_truncation_without_a_line_end_keeps_utf8_whole() raises:

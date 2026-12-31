@@ -53,7 +53,7 @@
 #     parameter — same idiom as `try_read`.
 #
 # Pointer discipline:
-#   * ZERO UnsafePointer in any signature.
+#   * ZERO Pointer in any signature.
 #   * ZERO wildcard origins.
 #   * BytesBody owns a `List[UInt8]`; no borrowed-Span fields. The
 #     read cursor is an Int — value-typed.
@@ -237,7 +237,7 @@ struct BytesBody(RequestBody, Movable, Deinitable):
         # The source bytes live in self._buf (List[UInt8]) at offsets
         # [_cursor, _cursor + n_to_copy). Both pointers are valid for
         # the duration of this method frame, never stored. Internal
-        # UnsafePointer use is allowed (not in a public signature) per
+        # Pointer use is allowed (not in a public signature) per
         # pointer-hierarchy item 4. The bounds checks above
         # ensure n_to_copy <= min(dst.len, buf-remaining).
         var dst_ptr = dst.unsafe_ptr()
@@ -288,7 +288,7 @@ struct BytesBody(RequestBody, Movable, Deinitable):
 # trait-based ChunkSource that lets callers plug their own iterator).
 #
 # Pointer audit:
-#   * ZERO UnsafePointer in any signature.
+#   * ZERO Pointer in any signature.
 #   * ZERO wildcard origins.
 #   * Internal storage: 3 Ints (cursor + total + byte_value). No heap
 #     allocation; RSS stays flat.

@@ -44,7 +44,7 @@
 # builds the output Column ONCE on the main thread after the fork-join barrier —
 # it NEVER constructs a StringArray / Column / ArcPointer on a worker.
 #
-# Encapsulation: tests use ONLY the public assemble surface — no UnsafePointer,
+# Encapsulation: tests use ONLY the public assemble surface — no Pointer,
 # no wildcard origin, no unsafe_from_address.
 # =============================================================================
 

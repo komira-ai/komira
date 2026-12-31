@@ -21,7 +21,7 @@
 # store PARKS on the caller's own reactor rather than standing up an internal
 # runtime.
 #
-# Encapsulation: no UnsafePointer crosses any boundary; no wildcard origins; no
+# Encapsulation: no Pointer crosses any boundary; no wildcard origins; no
 # unsafe_from_address. `AuthzAction` / `AuthzResource` are value types
 # (Strings and a `Claims` map), with no pointer field and no heap-owning
 # element stored in a byte-backed slab.

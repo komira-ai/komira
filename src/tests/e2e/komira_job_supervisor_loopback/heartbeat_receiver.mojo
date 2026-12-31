@@ -297,7 +297,7 @@ struct HeartbeatReceiver(RequestDispatcher):
         last poll: the probe was asked for."""
         if self.pid_file.byte_length() == 0:
             return
-        var slash = self.pid_file.rfind(String("/"))
+        var slash = self.pid_file.rfind(String("/")).or_else(-1)
         var directory = String(".")
         if slash >= 0:
             directory = String(self.pid_file[byte=0:slash])

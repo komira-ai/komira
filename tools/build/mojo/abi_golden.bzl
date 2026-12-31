@@ -19,10 +19,10 @@ finding, on:
 - a symbol listed twice, and
 - a type outside the type map (Int8..Int64, UInt8..UInt64, Int, UInt, Float32,
   Float64, OpaquePointer, Handle, CStr, ConstBytes, ArrowStream, and
-  `UnsafePointer[...]` of those). `CStr` is `const char *`, `ConstBytes` is
+  `Pointer[...]` of those). `CStr` is `const char *`, `ConstBytes` is
   `const uint8_t *` and `ArrowStream` is `struct ArrowArrayStream *`; the source
-  must declare each it uses as `comptime CStr = UnsafePointer[UInt8, ...]` (for
-  `ArrowStream`, `comptime ArrowStream = UnsafePointer[CArrowArrayStream, ...]`),
+  must declare each it uses as `comptime CStr = Pointer[UInt8, ...]` (for
+  `ArrowStream`, `comptime ArrowStream = Pointer[CArrowArrayStream, ...]`),
   and a declaration of any other type is a finding.
 
 Constants are golden rows too, `constant<TAB>NAME<TAB>VALUE<TAB>since`, with NAME
