@@ -336,6 +336,7 @@ def _nonblock_bit() raises -> Int32:
     var before = _status_flags(probe.first.raw())
     set_nonblocking(probe.first.raw())
     var bit = _status_flags(probe.first.raw()) & ~before
+    _ = probe^  # the pair lives until its flags are read
     assert_not_equal(bit, Int32(0))
     return bit
 
