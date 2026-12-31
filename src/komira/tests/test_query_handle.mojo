@@ -74,7 +74,7 @@ def _plan() -> List[UInt8]:
     return [UInt8(1), UInt8(2), UInt8(3)]
 
 
-def _query(path: String, ctx_word: Int) raises -> InProcessQuery:
+def _query(path: String, ctx_word: Int) raises KomiraError -> InProcessQuery:
     """A query handle over the plan bytes `_plan()` in a stand-in's context."""
     var lib = open_library(path)
     var ctx = new_context(lib, ctx_word, 0)
