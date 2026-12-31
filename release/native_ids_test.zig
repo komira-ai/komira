@@ -10,6 +10,8 @@
 //!  - every member's ids are its manifest's `[native.<id>]` tables (the real files);
 //!  - an id that still holds the package's name, an id the manifest does not declare, and a declared id
 //!    that is missing are each refused, naming the package and the id;
+//!  - a member that declares a shared native beside a static one (komira: `[native.komira]` and
+//!    `[native.komira_mojo_run]`) has both ids, and one missing is refused by name;
 //!  - a member with no native and no table is accepted; a table with nothing in it, and a member whose
 //!    manifest is not given, are refused, so the check is never vacuous.
 
@@ -157,4 +159,19 @@ test "an empty table, and a member whose manifest is not given, are refused" {
     const ar = arena.allocator();
     try expectRefused(ar, "{}", &.{}, "native_ids.json holds no package: the check would be vacuous");
     try expectRefused(ar, "{\"json\": []}", &.{}, "json has native ids and no mopm.toml was given for it");
+}
+
+const KOMIRA = "[package]\nname = \"komira-ai/komira\"\n\n[native.komira]\nkind = \"shared\"\nmode = \"load\"\nprovided = true\n\n[native.komira_mojo_run]\nkind = \"static\"\nsrcs = [\"native/komira_mojo_run.c\"]\n";
+
+test "a member's shared native and its static native are both ids, and a missing one is refused by name" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    try t.expect((try check(ar, "{\"komira\": [\"komira\", \"komira_mojo_run\"]}", &.{.{ .package = "komira", .text = KOMIRA }})) == null);
+    try expectRefused(
+        ar,
+        "{\"komira\": [\"komira_mojo_run\"]}",
+        &.{.{ .package = "komira", .text = KOMIRA }},
+        "komira: its mopm.toml declares [native.komira], and the ids read from its graph lack it",
+    );
 }

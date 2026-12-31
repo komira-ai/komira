@@ -10,9 +10,14 @@
 # the same rules (the `ConnectionPool` trait) behind one lock:
 #
 #   try_checkout   an idle connection of the key, newest first (READY); else
-#                  NEEDS_DIAL while the key's connections, in use and idle,
-#                  are fewer than `max_conns_per_host`; else AT_CAPACITY.
-#   insert_dialed  the caller dialed one: it counts as in use, and as a dial.
+#                  NEEDS_DIAL while the key's connections, in use, idle and
+#                  being dialed, are fewer than `max_conns_per_host`; else
+#                  AT_CAPACITY. NEEDS_DIAL reserves the place it hands out:
+#                  from that moment it counts as being dialed.
+#   insert_dialed  the caller's dial succeeded: the reservation becomes a
+#                  connection in use, and a dial is counted. With no
+#                  reservation of the key it counts one more in use.
+#   cancel_dial    the caller's dial failed: the reservation is given back.
 #   checkin        back to the idle list; dropped when it is unhealthy or the
 #                  key already has `max_idle_per_host` idle.
 #   release_in_use the caller dropped a checked-out connection.
@@ -25,8 +30,12 @@
 #
 # Bounds. The pool holds the connections of at most `max_hosts` keys at a
 # time, with at most `max_idle_per_host` idle each; every key's place and
-# its idle list are made when the pool is made, and never grow. A key's
-# place is free again once it has no connection in use or idle. A
+# its idle list are made when the pool is made, and never grow. A key has
+# at most `max_conns_per_host` connections in use, idle and being dialed
+# while every dial is asked for with `try_checkout`: a reservation is taken
+# under the lock, so two tasks that ask at once cannot both be told to dial
+# the last one. A key's place is free again once it has no connection in
+# use, idle or being dialed. A
 # checkout or a dial for a new key when every place is taken raises with
 # `PoolHostLimitError`'s message. There is no queue of waiters: a checkout
 # at capacity returns AT_CAPACITY, and the caller decides.
@@ -87,17 +96,24 @@ struct _Place[S: IoStream](Movable, Deinitable):
     var key: Optional[PoolKey]
     var idle: Slab[OwnedPointer[ClientConn[Self.S]]]
     var in_use: Int
+    # Places handed out by NEEDS_DIAL whose dial is neither inserted nor
+    # cancelled yet.
+    var dialing: Int
 
     def __init__(out self, max_idle: Int):
         self.key = Optional[PoolKey]()
         self.idle = Slab[OwnedPointer[ClientConn[Self.S]]].with_capacity(max_idle)
         self.in_use = 0
+        self.dialing = 0
 
     def holds(self, key: PoolKey) -> Bool:
         return Bool(self.key) and self.key.value() == key
 
+    def total(self) -> Int:
+        return self.in_use + self.idle.len() + self.dialing
+
     def is_empty(self) -> Bool:
-        return self.in_use == 0 and self.idle.len() == 0
+        return self.total() == 0
 
 
 struct _SharedPoolState[S: IoStream](Movable, Deinitable):
@@ -155,7 +171,8 @@ struct SharedPool[S: IoStream](ConnectionPool, Movable):
 
     def __init__(out self, sizing: PoolSizingKnobs, *, max_hosts: Int) raises:
         """A pool for the connections of at most `max_hosts` keys at a time,
-        each with at most `sizing.max_conns_per_host` connections and
+        each with at most `sizing.max_conns_per_host` connections (in use,
+        idle and being dialed) and
         `sizing.max_idle_per_host` of them idle, made now. Raises for a
         `max_hosts` below 1, a `max_conns_per_host` below 1, or a
         `max_idle_per_host` below 0."""
@@ -198,9 +215,12 @@ struct SharedPool[S: IoStream](ConnectionPool, Movable):
     ) raises -> CheckoutOutcome[Self.Stream]:
         """An idle connection of `key`, newest first (READY); else
         NEEDS_DIAL while the key has fewer than `max_conns_per_host`
-        connections in use and idle; else AT_CAPACITY. Raises with
-        `PoolHostLimitError`'s message when `key` has no place and none is
-        free."""
+        connections in use, idle and being dialed; else AT_CAPACITY.
+        NEEDS_DIAL reserves the place it hands out, under the lock: it
+        counts as being dialed until the caller gives it to `insert_dialed`
+        (the dial succeeded) or to `cancel_dial` (it failed, on every
+        failure path). Raises with `PoolHostLimitError`'s message when `key`
+        has no place and none is free."""
         var dropped = Slab[OwnedPointer[ClientConn[Self.S]]]()
         var outcome = CheckoutOutcome[Self.S].at_capacity()
         var max_conns = self._state[].sizing.max_conns_per_host
@@ -222,7 +242,8 @@ struct SharedPool[S: IoStream](ConnectionPool, Movable):
             else:
                 dropped.append(conn^)
         if not found:
-            if place.in_use + place.idle.len() < max_conns:
+            if place.total() < max_conns:
+                place.dialing += 1
                 outcome = CheckoutOutcome[Self.S].needs_dial()
         self._state[].lock.unlock()
         _ = dropped^
@@ -230,14 +251,19 @@ struct SharedPool[S: IoStream](ConnectionPool, Movable):
 
     def insert_dialed(mut self, var key: PoolKey) raises:
         """Count a connection of `key` that the caller dialed and holds: it
-        is in use, and one more dial. Raises as `try_checkout` does when
-        `key` has no place and none is free."""
+        is in use, and one more dial. A place of `key` that NEEDS_DIAL
+        reserved becomes this connection; with none reserved, it is one
+        more in use, past `max_conns_per_host` if the key is at it. Raises
+        as `try_checkout` does when `key` has no place and none is free."""
         self._state[].lock.lock()
         var i = _claim(self._state, key)
         if i < 0:
             self._state[].lock.unlock()
             raise Error(String(PoolHostLimitError(self._state[].max_hosts)))
-        self._state[].places[i].in_use += 1
+        ref place = self._state[].places[i]
+        if place.dialing > 0:
+            place.dialing -= 1
+        place.in_use += 1
         self._state[].lock.unlock()
         _ = self._state[].dials[].fetch_add(Int64(1))
 
@@ -270,6 +296,18 @@ struct SharedPool[S: IoStream](ConnectionPool, Movable):
                 place.idle.append(conn^)
         self._state[].lock.unlock()
         _ = dropped^
+
+    def cancel_dial(mut self, var key: PoolKey):
+        """The dial of `key` that NEEDS_DIAL reserved a place for failed:
+        give the place back, so the next `try_checkout` may be told to dial
+        again. Call it on every path on which the dial did not reach
+        `insert_dialed`, a raised error included. With no place of `key`
+        reserved it changes nothing; it never raises."""
+        self._state[].lock.lock()
+        var i = _find(self._state, key)
+        if i >= 0 and self._state[].places[i].dialing > 0:
+            self._state[].places[i].dialing -= 1
+        self._state[].lock.unlock()
 
     def release_in_use(mut self, var key: PoolKey):
         """A connection of `key` checked out or dialed was dropped by its
@@ -311,18 +349,24 @@ struct SharedPool[S: IoStream](ConnectionPool, Movable):
 
     def idle_count_for(self, key: PoolKey) -> Int:
         """The idle connections of `key`; 0 when the pool holds none."""
-        return self._count(key, idle=True, in_use=False)
+        return self._count(key, idle=True, in_use=False, dialing=False)
 
     def in_use_for(self, key: PoolKey) -> Int:
         """The connections of `key` in use; 0 when the pool holds none."""
-        return self._count(key, idle=False, in_use=True)
+        return self._count(key, idle=False, in_use=True, dialing=False)
+
+    def dialing_for(self, key: PoolKey) -> Int:
+        """The places of `key` that NEEDS_DIAL reserved and no
+        `insert_dialed` or `cancel_dial` has given back yet."""
+        return self._count(key, idle=False, in_use=False, dialing=True)
 
     def total_for(self, key: PoolKey) -> Int:
-        """The connections of `key`, in use and idle."""
-        return self._count(key, idle=True, in_use=True)
+        """The connections of `key`, in use, idle and being dialed."""
+        return self._count(key, idle=True, in_use=True, dialing=True)
 
     def hosts_held(self) -> Int:
-        """The places that hold the connections of a key now."""
+        """The places that hold a key now: connections of it in use, idle
+        or being dialed."""
         var state = ArcPointer[_SharedPoolState[Self.S]](copy=self._state)
         var n = 0
         state[].lock.lock()
@@ -332,7 +376,9 @@ struct SharedPool[S: IoStream](ConnectionPool, Movable):
         state[].lock.unlock()
         return n
 
-    def _count(self, key: PoolKey, *, idle: Bool, in_use: Bool) -> Int:
+    def _count(
+        self, key: PoolKey, *, idle: Bool, in_use: Bool, dialing: Bool
+    ) -> Int:
         var state = ArcPointer[_SharedPoolState[Self.S]](copy=self._state)
         var n = 0
         state[].lock.lock()
@@ -342,5 +388,7 @@ struct SharedPool[S: IoStream](ConnectionPool, Movable):
                 n += state[].places[i].idle.len()
             if in_use:
                 n += state[].places[i].in_use
+            if dialing:
+                n += state[].places[i].dialing
         state[].lock.unlock()
         return n

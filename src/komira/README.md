@@ -775,12 +775,44 @@ A `try` body that calls a komira function may call only functions that raise
   runtime is the one the library binds to.
 - Linux on x86_64 with an x86-64-v3 CPU (Haswell or newer), refused by name
   (`CPU_UNSUPPORTED`) otherwise, or macOS on Apple silicon.
-- `libkomira` on the loader's search path: `libkomira.so` on Linux,
-  with the Mojo runtime libraries in `lib/` beside it, or `libkomira.dylib` on macOS. Each `collect` and each sink
+- `libkomira`, one file: `libkomira.so` on Linux, `libkomira.dylib` on macOS.
+  The package carries it, and `mopm add komira-ai/komira` installs it in the
+  environment's `lib/`, where a program `mopm build` links finds it by name. Each `collect` and each sink
   opens the library and an engine of its own; the library is never closed.
 
 ## Build files
 
-`BUCK` declares the library `komira`, its welded tests and the stand-in
-libraries one of them opens. The tests and these examples run against
-`//src/so:libkomira[mojo_host_dist]`, given as `lib_dirs`.
+This package is built with buildrules' `mojo_package` and packaged for mopm as `komira`, version 0.1.0
+(`mopm.toml`). The library is `src/komira/` (the modules above), its tests are `tests/`. It depends on
+`arrow`, `arrow_ipc`, `komira_error`, `plan_proto` and `proto_codec`, sibling directories (`[dependencies]` of
+`mopm.toml`), so the `.conda` of this package records each as a dependency and holds none of their files. It
+has two native libraries of its own (`[native.<id>]` in `mopm.toml`):
+
+- `komira_mojo_run`: `mojo_package` compiles `native/komira_mojo_run.c` (the helper thread a plan runs on and
+  the SIGINT latch) into `libkomira_mojo_run.a`, links it into every test and every program that imports the
+  package, and packs it into the package under `lib/`.
+- `komira`: libkomira itself, `kind = "shared"`, `mode = "load"`, `provided = true`. The build makes it
+  (`//src/so:libkomira`, the `natives` entry of `BUCK`) and the package opens it by its bare name. Each test
+  finds it in `lib/` beside its binary, and the package holds it as `lib/libkomira.so` (`lib/libkomira.dylib`
+  on macOS).
+
+The files that are not sources:
+
+| file | what |
+|---|---|
+| `mopm.toml` | the mopm manifest: name, version, the Mojo version, the dependencies, the two native libraries, where the library and its tests are |
+| `mopm.lock` | the toolchain pins and the path dependencies, as `mopm lock` writes them (no registry is reached: every dependency is a sibling) |
+| `mopm-toolchain.toml` | the exact mopm and Mojo versions the build uses (written by hand) |
+| `buildrules.mojo.lock.bzl`, `buildrules.mojo.bzl` | written by `buildrules mojo sync` from the files above and from the workspace of the siblings; `buildrules mojo check` fails when they are stale |
+
+`:lib` is the library file and exists only once every test of `tests/` has passed. After any change to a source, a test,
+the C file, a manifest of this package or of a sibling, run `buildrules mojo sync` with the packages staged, commit
+what it writes, and build `komira//src/komira:lib` on the farm.
+
+`:conda` is the `.conda` of the mopm package: the `.mojoc`, `lib/libkomira_mojo_run.a` and the shared library.
+`:komira` is `:lib` as komira's Mojo rules take it (`mojo_adopted_library`): a package that lists it in `deps`
+links the same archive, and its runs, like the README's examples above (`[tests][readme]`), are given
+`//src/so:libkomira[mojo_host_dist]` (`lib_dirs`) as a library directory. `BUCK` also declares the stand-in
+libraries `test_library` and `test_run_handle` open. The release's install test (`//release/readme_e2e/verify:komira`)
+installs the staged package into an empty project, runs these examples against it, and runs two `LazyFrame`
+queries whose printed output it holds byte for byte.

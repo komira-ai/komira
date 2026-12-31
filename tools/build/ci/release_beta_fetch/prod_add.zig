@@ -14,7 +14,7 @@
 //!   mopm init --name release-check/prod_add
 //!   (set `[toolchain] mojo` of the mopm.toml init wrote to the Mojo this release was built for)
 //!   mopm add komira-ai/<name> --registry prod      (once for each name of `add_set`: json, uuid and every
-//!                                                   package that ships a native archive)
+//!                                                   package that ships a native)
 //!   mopm sync --registry prod --cache <work>/cache
 //!
 //! `mopm init` writes the Mojo of its own default (`mojo = "1.0.0"` for mopm 0.0.138), and `mopm add` resolves the
@@ -60,6 +60,7 @@ pub const add_set = [_][]const u8{
     "komira-ai/awslc",
     "komira-ai/compression",
     "komira-ai/crypto",
+    "komira-ai/komira",
     "komira-ai/libc",
     "komira-ai/log",
     "komira-ai/lz4",
