@@ -82,7 +82,7 @@ GRAPH_JSON = r'''{
         {"path": "src/websocket/src/websocket/__init__.mojo", "sha256": "a431f24244b4536614e909f8314439aff45bce61dc0331d5668c5ed0b61c7d52"},
         {"path": "src/websocket/src/websocket/frame.mojo", "sha256": "edfcb305d8bfe07a04378946da9dccee9474a82f3a1677326f6e189df0c2450d"},
         {"path": "src/websocket/src/websocket/handshake.mojo", "sha256": "91c165342a001ae939e457b36d55d6334b108d2bb4f28a5a5e5251125d10452e"},
-        {"path": "src/websocket/src/websocket/message.mojo", "sha256": "67ff503c675eeed804b662f3010312c860e395181fb226ab4606bc6ab25d67ec"}
+        {"path": "src/websocket/src/websocket/message.mojo", "sha256": "2fb5f5e24b1da7541955c7d431bbeedcd00279640203d25336459c36953a2c36"}
       ],
       "deps": ["komira-ai/crypto@0.1.0#mojo1.3.0/lib", "komira-ai/encoding@0.1.0#mojo1.3.0/lib"],
       "natives": [
@@ -265,7 +265,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"path": "src/websocket/src/websocket/__init__.mojo", "sha256": "a431f24244b4536614e909f8314439aff45bce61dc0331d5668c5ed0b61c7d52"},
         {"path": "src/websocket/src/websocket/frame.mojo", "sha256": "edfcb305d8bfe07a04378946da9dccee9474a82f3a1677326f6e189df0c2450d"},
         {"path": "src/websocket/src/websocket/handshake.mojo", "sha256": "91c165342a001ae939e457b36d55d6334b108d2bb4f28a5a5e5251125d10452e"},
-        {"path": "src/websocket/src/websocket/message.mojo", "sha256": "67ff503c675eeed804b662f3010312c860e395181fb226ab4606bc6ab25d67ec"}
+        {"path": "src/websocket/src/websocket/message.mojo", "sha256": "2fb5f5e24b1da7541955c7d431bbeedcd00279640203d25336459c36953a2c36"}
       ],
       "deps": ["komira-ai/crypto@0.1.0#mojo1.3.0/lib", "komira-ai/encoding@0.1.0#mojo1.3.0/lib"],
       "natives": [
@@ -445,7 +445,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"path": "src/websocket/src/websocket/__init__.mojo", "sha256": "a431f24244b4536614e909f8314439aff45bce61dc0331d5668c5ed0b61c7d52"},
         {"path": "src/websocket/src/websocket/frame.mojo", "sha256": "edfcb305d8bfe07a04378946da9dccee9474a82f3a1677326f6e189df0c2450d"},
         {"path": "src/websocket/src/websocket/handshake.mojo", "sha256": "91c165342a001ae939e457b36d55d6334b108d2bb4f28a5a5e5251125d10452e"},
-        {"path": "src/websocket/src/websocket/message.mojo", "sha256": "67ff503c675eeed804b662f3010312c860e395181fb226ab4606bc6ab25d67ec"}
+        {"path": "src/websocket/src/websocket/message.mojo", "sha256": "2fb5f5e24b1da7541955c7d431bbeedcd00279640203d25336459c36953a2c36"}
       ],
       "deps": ["komira-ai/crypto@0.1.0#mojo1.3.0/lib", "komira-ai/encoding@0.1.0#mojo1.3.0/lib"],
       "natives": [

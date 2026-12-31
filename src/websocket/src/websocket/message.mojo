@@ -87,6 +87,14 @@ def _read(consumed: Int, var message: WsMessage) -> WsMessageResult:
     )
 
 
+@no_inline
+def _decode_utf8(payload: List[UInt8]) raises -> String:
+    """`payload` as text; raises when it is not UTF-8. Kept out of line so the
+    `try:` body of `decode_message` holds one call, whose error flag is the
+    branch the branch-coverage classifier reads there."""
+    return String(StringSlice(from_utf8=Span(payload)))
+
+
 def decode_message(buf: Span[UInt8, _], limit: Int) -> WsMessageResult:
     """Read the message at the front of `buf`, a connection's accumulated
     receive buffer: a text or binary message of at most `limit` payload bytes
@@ -120,7 +128,7 @@ def decode_message(buf: Span[UInt8, _], limit: Int) -> WsMessageResult:
 
     if opcode == WS_OP_TEXT:
         try:
-            var text = String(StringSlice(from_utf8=Span(payload)))
+            var text = _decode_utf8(payload)
             return _read(consumed, WsMessage(WS_OP_TEXT, text^, List[UInt8]()))
         except:
             return _refused(WsRefusal.NOT_UTF8)

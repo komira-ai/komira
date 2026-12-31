@@ -64,7 +64,7 @@ GRAPH_JSON = r'''{
       "root": "src/plist/src/plist",
       "srcs": [
         {"path": "src/plist/src/plist/__init__.mojo", "sha256": "7def5896c98b54a1ddb1f6ccdea600f2a102ababe4464a1fc820b01037b315bf"},
-        {"path": "src/plist/src/plist/binary_read.mojo", "sha256": "84d459843a7f2c7ea0ed2c107b83e7ea6e27f42dc70ae7dd39ba3928598b3c45"},
+        {"path": "src/plist/src/plist/binary_read.mojo", "sha256": "b3a19e620dc61cfd0234636cd4874f99707cc48ec700fd61be6a4f1091442a28"},
         {"path": "src/plist/src/plist/date.mojo", "sha256": "51abedb4c1d3eee77647af308e5308cb259e60ed83d1ae0b38cbac9b3452b37c"},
         {"path": "src/plist/src/plist/error.mojo", "sha256": "b6e61882448bcf71dc5478ba347c3165a569d5065b8edeb2ad17ebf55a62a8d3"},
         {"path": "src/plist/src/plist/read.mojo", "sha256": "ef3045a61a6ad19953521a4363994e30f46d44a93b5de85fb3718f5f447af5cf"},
@@ -265,7 +265,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "root": "src/plist/src/plist",
       "srcs": [
         {"path": "src/plist/src/plist/__init__.mojo", "sha256": "7def5896c98b54a1ddb1f6ccdea600f2a102ababe4464a1fc820b01037b315bf"},
-        {"path": "src/plist/src/plist/binary_read.mojo", "sha256": "84d459843a7f2c7ea0ed2c107b83e7ea6e27f42dc70ae7dd39ba3928598b3c45"},
+        {"path": "src/plist/src/plist/binary_read.mojo", "sha256": "b3a19e620dc61cfd0234636cd4874f99707cc48ec700fd61be6a4f1091442a28"},
         {"path": "src/plist/src/plist/date.mojo", "sha256": "51abedb4c1d3eee77647af308e5308cb259e60ed83d1ae0b38cbac9b3452b37c"},
         {"path": "src/plist/src/plist/error.mojo", "sha256": "b6e61882448bcf71dc5478ba347c3165a569d5065b8edeb2ad17ebf55a62a8d3"},
         {"path": "src/plist/src/plist/read.mojo", "sha256": "ef3045a61a6ad19953521a4363994e30f46d44a93b5de85fb3718f5f447af5cf"},
@@ -463,7 +463,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "root": "src/plist/src/plist",
       "srcs": [
         {"path": "src/plist/src/plist/__init__.mojo", "sha256": "7def5896c98b54a1ddb1f6ccdea600f2a102ababe4464a1fc820b01037b315bf"},
-        {"path": "src/plist/src/plist/binary_read.mojo", "sha256": "84d459843a7f2c7ea0ed2c107b83e7ea6e27f42dc70ae7dd39ba3928598b3c45"},
+        {"path": "src/plist/src/plist/binary_read.mojo", "sha256": "b3a19e620dc61cfd0234636cd4874f99707cc48ec700fd61be6a4f1091442a28"},
         {"path": "src/plist/src/plist/date.mojo", "sha256": "51abedb4c1d3eee77647af308e5308cb259e60ed83d1ae0b38cbac9b3452b37c"},
         {"path": "src/plist/src/plist/error.mojo", "sha256": "b6e61882448bcf71dc5478ba347c3165a569d5065b8edeb2ad17ebf55a62a8d3"},
         {"path": "src/plist/src/plist/read.mojo", "sha256": "ef3045a61a6ad19953521a4363994e30f46d44a93b5de85fb3718f5f447af5cf"},

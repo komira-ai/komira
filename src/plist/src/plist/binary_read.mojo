@@ -402,11 +402,19 @@ def _bad_string(at: Int, form: String) -> PlistError:
     )
 
 
+@no_inline
+def _decode_utf8(raw: List[UInt8]) raises -> String:
+    """`raw` as text; raises when it is not UTF-8. Kept out of line so the
+    `try:` body of `_utf8` holds one call, whose error flag is the branch
+    the branch-coverage classifier reads there."""
+    return String(StringSlice(from_utf8=Span(raw)))
+
+
 def _utf8(var raw: List[UInt8], at: Int) raises PlistError -> String:
     """The bytes of an ASCII-form string, which must be UTF-8 (the Rust crate
     reads them with `String::from_utf8`)."""
     try:
-        return String(StringSlice(from_utf8=Span(raw)))
+        return _decode_utf8(raw)
     except:
         raise _bad_string(at, "UTF-8")
 
