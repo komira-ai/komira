@@ -37,7 +37,7 @@ struct _Ctx(Movable, Deinitable):
 def _fire_count(ctx_raw: HookCtxPtr, worker_id: UInt16) raises -> None:
     # SAFETY: `ctx_raw` is the home `installable_hook_home` made for a `_Ctx`;
     # it stays live until the drop trampoline runs, after every fire.
-    var typed = ctx_raw.bitcast[_Ctx]()
+    var typed = ctx_raw.unsafe_bitcast[_Ctx]()
     typed[].hits += 1
     typed[].last_wid = Int(worker_id)
 
@@ -49,13 +49,13 @@ def _fire_raise(ctx_raw: HookCtxPtr, worker_id: UInt16) raises -> None:
 def _drop_ctx(ctx_raw: HookCtxPtr):
     # SAFETY: `ctx_raw` is the home `installable_hook_home` made for a `_Ctx`;
     # this is the only owner that frees it, once.
-    var owned = OwnedPointer[_Ctx](unsafe_from_raw_pointer=ctx_raw.bitcast[_Ctx]())
+    var owned = OwnedPointer[_Ctx](unsafe_from_raw_pointer=ctx_raw.unsafe_bitcast[_Ctx]())
     _ = owned^
 
 
 def _hits_of(hook: ErasedHook) -> Int:
     # SAFETY: the home behind `hook.ctx_raw` is a live `_Ctx` in these tests.
-    return hook.ctx_raw.bitcast[_Ctx]()[].hits
+    return hook.ctx_raw.unsafe_bitcast[_Ctx]()[].hits
 
 
 def test_home_keeps_the_consumed_context() raises:
@@ -65,7 +65,7 @@ def test_home_keeps_the_consumed_context() raises:
     ctx.last_wid = 3
     var raw = installable_hook_home(ctx^)
     # SAFETY: `raw` is the home just made for a `_Ctx`; read before the drop.
-    var typed = raw.bitcast[_Ctx]()
+    var typed = raw.unsafe_bitcast[_Ctx]()
     assert_equal(typed[].hits, 41)
     assert_equal(typed[].last_wid, 3)
     assert_equal(typed[].token[], 7)
@@ -82,11 +82,11 @@ def test_fire_runs_trampoline_once_per_call_with_worker_id() raises:
     hook.fire(5)
     assert_equal(_hits_of(hook), 1)
     # SAFETY: live `_Ctx` home, as above.
-    assert_equal(hook.ctx_raw.bitcast[_Ctx]()[].last_wid, 5)
+    assert_equal(hook.ctx_raw.unsafe_bitcast[_Ctx]()[].last_wid, 5)
     hook.fire(65535)
     hook.fire(0)
     assert_equal(_hits_of(hook), 3)
-    assert_equal(hook.ctx_raw.bitcast[_Ctx]()[].last_wid, 0)
+    assert_equal(hook.ctx_raw.unsafe_bitcast[_Ctx]()[].last_wid, 0)
     hook.drop()
 
 
