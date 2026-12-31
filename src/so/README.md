@@ -41,10 +41,11 @@ UDFs of a plan run on.
   arguments of `komira_ctx_new_with_options` into the engine's options.
 - `credentials.mojo`: `SessionCredentials`, the credential calls on values (a
   kind, a name, a field's bytes in; an id out, or a raise with a named error).
+- `engine_reactor.mojo`: `engine_reactor`, a reactor of the engine runtime on
+  the host's backend: the GCS and Azure clients are built with one, and a
+  session passes one to its store (the store leaves it untouched).
 - `credential_store.mojo`: `SessionSecretStore`, the `SecretStore` the values
   live in, wiped when replaced or dropped.
-- `session_reactor.mojo`: the engine runtime's reactor on the host's backend,
-  which a session passes to its store (the store leaves it untouched).
 - `sources.mojo`: what the source, render, SQL and plan calls do on values (a
   path, the bytes of a plan or SQL text in; bytes, text or the answer batches
   of `sql_result` and `plan_result` out, or a raise with the engine's message);

@@ -18,7 +18,9 @@
 #   * test_stores_through_the_trait_from_work_stealing_tasks: tasks on the
 #     worker threads of a `WorkStealingRuntime` resolve through the trait with
 #     each store, and finish with the value: no store starts a runtime, so
-#     none fails with `NestedRuntimeError`.
+#     none fails with `NestedRuntimeError`. This is the only case that catches
+#     a store that starts a runtime of its own: on an ordinary thread, as in
+#     the cases above, building a `BlockingRuntime` is not refused.
 #
 # A task of `WorkStealingRuntime` holds no `Reactor` (`StealableTask`'s rule),
 # so its step builds the one it hands in; a reactor is not a runtime, and

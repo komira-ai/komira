@@ -74,7 +74,7 @@ from so import (
     SessionSecretStore,
 )
 from sdk_exec.engine_context import EngineRuntime
-from so.session_reactor import session_reactor
+from so.engine_reactor import engine_reactor
 
 
 def _b(text: String) -> List[UInt8]:
@@ -440,7 +440,7 @@ def test_the_store_replaces_removes_and_compares() raises:
     assert_false(st.holds("a/1"), "a shared handle sees the removal")
     var message = String("")
     try:
-        var reactor = session_reactor()
+        var reactor = engine_reactor()
         _ = st.resolve[EngineRuntime]("a/1", reactor)
     except e:
         message = String(e)

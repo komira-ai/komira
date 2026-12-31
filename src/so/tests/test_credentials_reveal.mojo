@@ -70,7 +70,7 @@ from so import (
     SessionCredentials,
     SessionSecretStore,
 )
-from so.session_reactor import session_reactor
+from so.engine_reactor import engine_reactor
 
 comptime _Opener = S3ScanFs[FakeS3Connector, StaticCredsSource, FixedClock]
 comptime _RIGHT_KEY = "AKIDRIGHT"
@@ -103,7 +103,7 @@ def _seal_aws(mut c: SessionCredentials, name: String, key_id: String, secret: S
 def _reveal(c: SessionCredentials, name: String, field: Int32) raises -> String:
     """One field of a sealed credential, through its SecretCapability."""
     var consumer = _Text()
-    var reactor = session_reactor()
+    var reactor = engine_reactor()
     SecretCapability(c.node_id_of(name, field)).open_connection_for[
         SessionSecretStore, _Text, EngineRuntime
     ](c.secret_bindings(), c.secret_store(), consumer, reactor)
@@ -220,7 +220,7 @@ def test_a_node_the_session_never_bound_reveals_nothing() raises:
     var consumer = _Text()
     var raised = False
     try:
-        var reactor = session_reactor()
+        var reactor = engine_reactor()
         SecretCapability(1000).open_connection_for[
             SessionSecretStore, _Text, EngineRuntime
         ](c.secret_bindings(), c.secret_store(), consumer, reactor)
@@ -242,7 +242,7 @@ def test_a_field_dropped_by_a_reseal_reveals_nothing() raises:
     var consumer = _Text()
     var message = String("")
     try:
-        var reactor = session_reactor()
+        var reactor = engine_reactor()
         SecretCapability(node).open_connection_for[
             SessionSecretStore, _Text, EngineRuntime
         ](c.secret_bindings(), c.secret_store(), consumer, reactor)

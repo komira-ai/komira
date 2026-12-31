@@ -174,7 +174,7 @@ def test_unbound_node_raises_and_the_consumer_is_never_called() raises:
     with assert_raises():
         SecretCapability(_NODE_UNBOUND).open_connection_for[
             StaticSecretStore, _RecordingConsumer, _Blocking
-    ](bindings, store^, consumer, rt.reactor())
+        ](bindings, store^, consumer, rt.reactor())
 
     assert_equal(consumer.consume_count, 0, "the consumer was never called")
     assert_equal(probe.resolve_count(), 0, "the store was never consulted")
@@ -191,7 +191,7 @@ def test_removed_ref_raises_before_the_consumer_is_called() raises:
     with assert_raises():
         SecretCapability(_NODE_A).open_connection_for[
             StaticSecretStore, _RecordingConsumer, _Blocking
-    ](bindings, store^, consumer, rt.reactor())
+        ](bindings, store^, consumer, rt.reactor())
 
     assert_equal(consumer.consume_count, 0, "the consumer was never called")
     assert_equal(probe.resolve_count(), 1, "the store was consulted once")

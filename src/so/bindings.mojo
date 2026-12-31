@@ -95,7 +95,7 @@ from .credential_store import SessionSecretStore
 from .credentials import SessionCredentials, kind_label
 from .gcs_access import GcsAccess, gcs_endpoint_refusal
 from .session import Session
-from .session_reactor import session_reactor
+from .engine_reactor import engine_reactor
 from .status import (
     KOMIRA_BIND_SESSION,
     KOMIRA_CRED_AWS_KEYS,
@@ -260,7 +260,7 @@ def _reveal(c: SessionCredentials, name: String, field: Int32) raises -> String:
     """One field of the value sealed under `name`, through its
     `SecretCapability` over the session's secret store."""
     var consumer = _Revealed()
-    var reactor = session_reactor()
+    var reactor = engine_reactor()
     SecretCapability(c.node_id_of(name, field)).open_connection_for[
         SessionSecretStore, _Revealed, EngineRuntime
     ](c.secret_bindings(), c.secret_store(), consumer, reactor)
