@@ -49,7 +49,7 @@ mojo_adopted_library(
 )
 
 # The mopm package: `mopm pack` over `:lib`, the `.conda` a mopm registry serves
-# (`mojo-komira-ai.db-0.1.0-mojo1.1.0_0.conda`), which records async_rt, containers, json and uuid
+# (`mojo-komira-ai.db-0.1.0-mojo1.3.0_0.conda`), which records async_rt, containers, json and uuid
 # as dependencies (`mojo-komira-ai.async_rt >=0.1,<0.2`, `mojo-komira-ai.containers >=0.1,<0.2`,
 # `mojo-komira-ai.json >=0.1,<0.2` and `mojo-komira-ai.uuid >=0.1,<0.2`) and holds those packages'
 # files nowhere. `members` is the manifests of the path dependencies, staged at their repository
@@ -82,7 +82,7 @@ mojo_conda(
         "../trace": "//src/trace:mopm.toml",
         "../uuid": "//src/uuid:mopm.toml",
     },
-    mojo = "1.1.0",
+    mojo = "1.3.0",
     mopm = "toolchains//:mopm_0_0_173",
     package = "komira-ai/db",
     version = "0.1.0",

@@ -5,7 +5,7 @@ description = "The people and organizations of a login service, stored on any db
 license = "Apache-2.0"
 repository = "https://github.com/komira-ai/komira"
 readme = "README.md"
-mojo = ["1.1.0"]
+mojo = ["1.3.0"]
 
 [dependencies]
 "komira-ai/async_rt" = { path = "../async_rt", version = "0.1" }

@@ -48,7 +48,7 @@ mojo_adopted_library(
 )
 
 # The mopm package: `mopm pack` over `:lib`, the `.conda` a mopm registry serves
-# (`mojo-komira-ai.jwks-0.1.0-mojo1.1.0_0.conda`), which records crypto, encoding, json and
+# (`mojo-komira-ai.jwks-0.1.0-mojo1.3.0_0.conda`), which records crypto, encoding, json and
 # secret_store as dependencies (`mojo-komira-ai.crypto >=0.1,<0.2`, `mojo-komira-ai.encoding
 # >=0.1,<0.2`, `mojo-komira-ai.json >=0.1,<0.2` and `mojo-komira-ai.secret_store >=0.1,<0.2`) and
 # holds those packages' files nowhere. `members` is the manifests of the path dependencies, staged
@@ -68,7 +68,7 @@ mojo_conda(
         "../json": "//src/json:mopm.toml",
         "../secret_store": "//src/secret_store:mopm.toml",
     },
-    mojo = "1.1.0",
+    mojo = "1.3.0",
     mopm = "toolchains//:mopm_0_0_173",
     package = "komira-ai/jwks",
     version = "0.1.0",

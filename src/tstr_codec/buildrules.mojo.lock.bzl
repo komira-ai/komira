@@ -2,35 +2,35 @@
 # The unit graph of this package for the Mojo version of mopm-toolchain.toml: mopm's own output (docs/contract.md, section 12).
 SCHEMA = 1
 MOPM = {"version": "0.0.173", "origin": "builtin", "workspace_root": True}
-MOJO = "1.1.0"
-CLOSURE_SHA256 = "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6"
+MOJO = "1.3.0"
+CLOSURE_SHA256 = "e8ee6069fcb4d59e98b1d9476bb9fdedfc621731f93b00412c4e1963931f24f6"
 MANIFEST_SHA256 = {
-    "../awslc/mopm.toml": "9da42a790fa7c23f07220ff9eb8237874fca7c82273f3ada9f18f9a2b7a68eb5",
-    "../crypto/mopm.toml": "f09f78a76405d73b5fe57c0def70deee17d7e9074df08fe0c0d47e53d27833b0",
-    "../encoding/mopm.toml": "d9564875ec708dbd9ca97c063141eb88cb3e382ce7b1dfd1bc64a2a0917f8e35",
-    "mopm-toolchain.toml": "904973564ad1504a3a6192710a1aaf9eb8081b28bf96c1be93048e059e4d9e97",
-    "mopm.lock": "ed1cb0d572ce8b4fbe24198063cb224abd5d5d97a4840239950cbeb707ccd5b8",
-    "mopm.toml": "5508d54640e8d98aa399a1df55eb40cf3f97b3d0a964b55a98576a4130644d7e",
+    "../awslc/mopm.toml": "03f31f034fbd38b62bc6018dd662ff2688382d282826409151605be976a33d81",
+    "../crypto/mopm.toml": "5b5915b85318c96cd63917486a55bed9d0d929ad1c4110133a12ff3de6aca960",
+    "../encoding/mopm.toml": "b49409cabdf1a429e06440137ac703ee84d9bf5e3a613faf1f2fc6a78b932478",
+    "mopm-toolchain.toml": "07eb59f654a43049397303068c67ab4151fa51402907cb0c79cc10ad69ecc955",
+    "mopm.lock": "5852594a82fecb69c9a4f672c0dc47d8546f3c49169a69cd11ab30ffef174068",
+    "mopm.toml": "e80688ab5af7b35980fb95ffec9bcf84a370e39beac01826f505565f22b0b174",
 }
 GRAPH_JSON = r'''{
   "unit_graph": 6,
   "package": "komira-ai/tstr_codec@0.1.0",
-  "mojo": "1.1.0",
+  "mojo": "1.3.0",
   "toolchain": {
-    "mojo": "1.1.0",
+    "mojo": "1.3.0",
     "subdir": "linux-64",
     "cc_target": "x86_64-linux-gnu.2.34",
-    "closure_sha256": "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6",
+    "closure_sha256": "e8ee6069fcb4d59e98b1d9476bb9fdedfc621731f93b00412c4e1963931f24f6",
     "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-linux-x86_64-0.12.0.tar.xz", "sha256": "c7ae866b8a76a568e2d5cfd31fe89cdb629bdd161fdd5018b29a4a0a17045cad", "size": 45480516},
     "components": [
-      {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libgcc-16.2.0-ha9f2e26_7.conda", "sha256": "e031634c3a928f9594eba868bc46ef5230d6571a364a0c63215b06c4563bfcea", "size": 1058444},
-      {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libstdcxx-16.2.0-h934c35e_7.conda", "sha256": "fa7018298629fc429971fffd6ecba3d27a7b02e4e890d6a93ea01ffebe8cb745", "size": 6615436},
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-64/mojo-compiler-1.1.0-release.conda", "sha256": "1ff52b39a0d2a1bedb8c4705aadc460205ca62fc19f63426bc545e4b60a31aa0", "size": 69781261}
+      {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libgcc-16.2.0-ha9f2e26_8.conda", "sha256": "95d27d2942f5fc6e381bfd5e3113476aa67e92a79f74c482685fb423cc114618", "size": 1059928},
+      {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libstdcxx-16.2.0-h934c35e_8.conda", "sha256": "c5b1574a8f1a09ef5bd949726861969e096cd6196e28bb423776156c4dc2a399", "size": 6616511},
+      {"name": "mojo-compiler", "version": "1.3.0", "url": "https://conda.modular.com/max/linux-64/mojo-compiler-1.3.0-release.conda", "sha256": "447ca10a96813d70f8ae7e8cb6e5d0b43b426081456d1cd1b15eea78388448b4", "size": 55336156}
     ]
   },
   "units": [
     {
-      "id": "komira-ai/awslc@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/awslc@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/awslc",
       "import": "awslc",
       "version": "0.1.0",
@@ -44,13 +44,13 @@ GRAPH_JSON = r'''{
       "outputs": ["awslc.mojoc"]
     },
     {
-      "id": "komira-ai/crypto@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/crypto@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/crypto",
       "import": "crypto",
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/crypto/src/crypto",
-      "deps": ["komira-ai/awslc@0.1.0#mojo1.1.0/lib", "komira-ai/encoding@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/awslc@0.1.0#mojo1.3.0/lib", "komira-ai/encoding@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
         {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
@@ -60,7 +60,7 @@ GRAPH_JSON = r'''{
       "outputs": ["crypto.mojoc"]
     },
     {
-      "id": "komira-ai/encoding@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/encoding@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/encoding",
       "import": "encoding",
       "version": "0.1.0",
@@ -72,7 +72,7 @@ GRAPH_JSON = r'''{
       "outputs": ["encoding.mojoc"]
     },
     {
-      "id": "komira-ai/tstr_codec@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/tstr_codec@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/tstr_codec",
       "import": "tstr_codec",
       "version": "0.1.0",
@@ -83,9 +83,9 @@ GRAPH_JSON = r'''{
         {"path": "src/tstr_codec/src/tstr_codec/builder.mojo", "sha256": "31ba1aba6d41475861773d5e2f90c2aaa3ee1c3674be96a2ad23e243c590f5a7"},
         {"path": "src/tstr_codec/src/tstr_codec/digest.mojo", "sha256": "1fe74ead54860fffcbeff539d64e5e7db1d78e026fc17c5cb4ab091f3da3f51e"},
         {"path": "src/tstr_codec/src/tstr_codec/error.mojo", "sha256": "a426a849a1653c445298a9e9c9dad3fee3e015f8db6e319f26425d4a7cf8ee9a"},
-        {"path": "src/tstr_codec/src/tstr_codec/record.mojo", "sha256": "add13d4d64ff655dccf318552053f23aa4703d19465de71f370dd4d213677c97"}
+        {"path": "src/tstr_codec/src/tstr_codec/record.mojo", "sha256": "3f4409df1649a28b4649fc4039f10faa66f7bac8ce60a749956c28fde650a33c"}
       ],
-      "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/crypto@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
         {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
@@ -95,7 +95,7 @@ GRAPH_JSON = r'''{
       "outputs": ["tstr_codec.mojoc"]
     },
     {
-      "id": "komira-ai/tstr_codec@0.1.0#mojo1.1.0/test:src/tstr_codec/tests/test_build_fixture_tree.mojo",
+      "id": "komira-ai/tstr_codec@0.1.0#mojo1.3.0/test:src/tstr_codec/tests/test_build_fixture_tree.mojo",
       "package": "komira-ai/tstr_codec",
       "import": "tstr_codec",
       "version": "0.1.0",
@@ -103,7 +103,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/tstr_codec/tests/test_build_fixture_tree.mojo", "sha256": "95b44a9fa17ebc629de1341794627c6463dedc841dd875a44c9f99ad38843ae8"}
       ],
-      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
         {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
@@ -113,7 +113,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_build_fixture_tree.pass"]
     },
     {
-      "id": "komira-ai/tstr_codec@0.1.0#mojo1.1.0/test:src/tstr_codec/tests/test_build_refusals.mojo",
+      "id": "komira-ai/tstr_codec@0.1.0#mojo1.3.0/test:src/tstr_codec/tests/test_build_refusals.mojo",
       "package": "komira-ai/tstr_codec",
       "import": "tstr_codec",
       "version": "0.1.0",
@@ -121,7 +121,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/tstr_codec/tests/test_build_refusals.mojo", "sha256": "7ac5019fcc71cef53adc9274a1cf717e96e29bcb2f995a3b2307d3816b7da5fd"}
       ],
-      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
         {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
@@ -131,7 +131,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_build_refusals.pass"]
     },
     {
-      "id": "komira-ai/tstr_codec@0.1.0#mojo1.1.0/test:src/tstr_codec/tests/test_build_tree.mojo",
+      "id": "komira-ai/tstr_codec@0.1.0#mojo1.3.0/test:src/tstr_codec/tests/test_build_tree.mojo",
       "package": "komira-ai/tstr_codec",
       "import": "tstr_codec",
       "version": "0.1.0",
@@ -139,7 +139,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/tstr_codec/tests/test_build_tree.mojo", "sha256": "eafb7f0098b45a96b44cf734c0e7832d9d7432eaea0cbd41e4e57d9dc4154695"}
       ],
-      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
         {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
@@ -149,7 +149,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_build_tree.pass"]
     },
     {
-      "id": "komira-ai/tstr_codec@0.1.0#mojo1.1.0/test:src/tstr_codec/tests/test_golden_records.mojo",
+      "id": "komira-ai/tstr_codec@0.1.0#mojo1.3.0/test:src/tstr_codec/tests/test_golden_records.mojo",
       "package": "komira-ai/tstr_codec",
       "import": "tstr_codec",
       "version": "0.1.0",
@@ -157,7 +157,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/tstr_codec/tests/test_golden_records.mojo", "sha256": "ab2a36de930b601a0ee696d49bb32f6001b1304c02f59431905a81287994e895"}
       ],
-      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
         {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
@@ -167,7 +167,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_golden_records.pass"]
     },
     {
-      "id": "komira-ai/tstr_codec@0.1.0#mojo1.1.0/test:src/tstr_codec/tests/test_refusals.mojo",
+      "id": "komira-ai/tstr_codec@0.1.0#mojo1.3.0/test:src/tstr_codec/tests/test_refusals.mojo",
       "package": "komira-ai/tstr_codec",
       "import": "tstr_codec",
       "version": "0.1.0",
@@ -175,7 +175,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/tstr_codec/tests/test_refusals.mojo", "sha256": "fed63aae209a39c4b149d8c9d7a667aed7e4502241ebaa214fc6c9e0b6469c12"}
       ],
-      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
         {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
@@ -185,7 +185,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_refusals.pass"]
     },
     {
-      "id": "komira-ai/tstr_codec@0.1.0#mojo1.1.0/test:src/tstr_codec/tests/test_sorting_and_digest.mojo",
+      "id": "komira-ai/tstr_codec@0.1.0#mojo1.3.0/test:src/tstr_codec/tests/test_sorting_and_digest.mojo",
       "package": "komira-ai/tstr_codec",
       "import": "tstr_codec",
       "version": "0.1.0",
@@ -193,7 +193,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/tstr_codec/tests/test_sorting_and_digest.mojo", "sha256": "ae427784d391f1c2a2c3ec4f8cb5fb24ad928cfad64058c4379d71d554db9033"}
       ],
-      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
         {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
@@ -215,7 +215,7 @@ GRAPH_JSON = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libawslc.a"],
-      "key": "3e6e244f6efde6a917585b3cfa98bc67b043740d9e61c04ae28cf860c9726178"
+      "key": "949f4d5a6a7621edf1dc2984002be26453d6885cc4c91854fcb153ebcba8f2aa"
     },
     {
       "id": "native:komira-ai/crypto/komira_crypto_sha256_hw",
@@ -231,7 +231,7 @@ GRAPH_JSON = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_crypto_sha256_hw.a"],
-      "key": "7d08aae2ea9fb38f63b927bd3f84466caa0f82e5529fd70702dd3b1b3ffbc946"
+      "key": "49cb56dc4b308d52610b7b412363e186b68dd638b6bd88fd1215b5a2661c6d45"
     },
     {
       "id": "native:komira-ai/crypto/komira_sodium",
@@ -244,7 +244,7 @@ GRAPH_JSON = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_sodium.a"],
-      "key": "e79aa1e850a8feeeeff667580a7a56f90d8b0cf5338f95f83bcd824ef1c2cd1e"
+      "key": "d2d3562ef805b5e4fb5047d267be429cbcd6bdd4ec82994a1c6c8627cccfaba4"
     }
   ]
 }
@@ -253,22 +253,22 @@ GRAPH = json.decode(GRAPH_JSON)
 GRAPH_JSON_LINUX_AARCH64 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/tstr_codec@0.1.0",
-  "mojo": "1.1.0",
+  "mojo": "1.3.0",
   "toolchain": {
-    "mojo": "1.1.0",
+    "mojo": "1.3.0",
     "subdir": "linux-aarch64",
     "cc_target": "aarch64-linux-gnu.2.34",
-    "closure_sha256": "9178cc89625b91870bf333edfd63d3c363e1c1504abb62e69c9a4bcf71f7263a",
+    "closure_sha256": "6096bee35a69ca7546a281c0a5be8e367b38754b17fbb57c8a5c7a87f7614e3d",
     "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-linux-aarch64-0.12.0.tar.xz", "sha256": "754f1029484079b7e0ca3b913a0a2f2a6afd5a28990cb224fe8845e72f09de63", "size": 41849060},
     "components": [
-      {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libgcc-16.2.0-h205dda4_7.conda", "sha256": "eae7a3449d5a3b5351c5427137c076cc3fc826645c7bfc42dc10772b783826f1", "size": 627793},
-      {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libstdcxx-16.2.0-hef695bb_7.conda", "sha256": "b241a3acfa9cdb1359112864a1241225533c92642de3000d52ae65ef5d3a9786", "size": 6236630},
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.1.0-release.conda", "sha256": "6d764a80411401b0e04ef4c8e779d7b09564cb0011d382986aefe189378451d1", "size": 67816551}
+      {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libgcc-16.2.0-h205dda4_8.conda", "sha256": "23180b598e71bbd7d6ed41e39255bc22678ad049e456853004339a88ff761dad", "size": 630402},
+      {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libstdcxx-16.2.0-hef695bb_8.conda", "sha256": "3ab1c1b2a6ad2f78de01ac978846fc61afb2c3c945dd7030b8a3d60d4f7213d1", "size": 6245126},
+      {"name": "mojo-compiler", "version": "1.3.0", "url": "https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.3.0-release.conda", "sha256": "367565fb1ced310ab0c42cc6fb3a681eb5e7eb9304054229222bb643c67c2f74", "size": 54073926}
     ]
   },
   "units": [
     {
-      "id": "komira-ai/awslc@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/awslc@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/awslc",
       "import": "awslc",
       "version": "0.1.0",
@@ -282,13 +282,13 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["awslc.mojoc"]
     },
     {
-      "id": "komira-ai/crypto@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/crypto@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/crypto",
       "import": "crypto",
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/crypto/src/crypto",
-      "deps": ["komira-ai/awslc@0.1.0#mojo1.1.0/lib", "komira-ai/encoding@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/awslc@0.1.0#mojo1.3.0/lib", "komira-ai/encoding@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
         {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
@@ -298,7 +298,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["crypto.mojoc"]
     },
     {
-      "id": "komira-ai/encoding@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/encoding@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/encoding",
       "import": "encoding",
       "version": "0.1.0",
@@ -310,7 +310,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["encoding.mojoc"]
     },
     {
-      "id": "komira-ai/tstr_codec@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/tstr_codec@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/tstr_codec",
       "import": "tstr_codec",
       "version": "0.1.0",
@@ -321,9 +321,9 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"path": "src/tstr_codec/src/tstr_codec/builder.mojo", "sha256": "31ba1aba6d41475861773d5e2f90c2aaa3ee1c3674be96a2ad23e243c590f5a7"},
         {"path": "src/tstr_codec/src/tstr_codec/digest.mojo", "sha256": "1fe74ead54860fffcbeff539d64e5e7db1d78e026fc17c5cb4ab091f3da3f51e"},
         {"path": "src/tstr_codec/src/tstr_codec/error.mojo", "sha256": "a426a849a1653c445298a9e9c9dad3fee3e015f8db6e319f26425d4a7cf8ee9a"},
-        {"path": "src/tstr_codec/src/tstr_codec/record.mojo", "sha256": "add13d4d64ff655dccf318552053f23aa4703d19465de71f370dd4d213677c97"}
+        {"path": "src/tstr_codec/src/tstr_codec/record.mojo", "sha256": "3f4409df1649a28b4649fc4039f10faa66f7bac8ce60a749956c28fde650a33c"}
       ],
-      "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/crypto@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
         {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
@@ -333,7 +333,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["tstr_codec.mojoc"]
     },
     {
-      "id": "komira-ai/tstr_codec@0.1.0#mojo1.1.0/test:src/tstr_codec/tests/test_build_fixture_tree.mojo",
+      "id": "komira-ai/tstr_codec@0.1.0#mojo1.3.0/test:src/tstr_codec/tests/test_build_fixture_tree.mojo",
       "package": "komira-ai/tstr_codec",
       "import": "tstr_codec",
       "version": "0.1.0",
@@ -341,7 +341,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/tstr_codec/tests/test_build_fixture_tree.mojo", "sha256": "95b44a9fa17ebc629de1341794627c6463dedc841dd875a44c9f99ad38843ae8"}
       ],
-      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
         {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
@@ -351,7 +351,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_build_fixture_tree.pass"]
     },
     {
-      "id": "komira-ai/tstr_codec@0.1.0#mojo1.1.0/test:src/tstr_codec/tests/test_build_refusals.mojo",
+      "id": "komira-ai/tstr_codec@0.1.0#mojo1.3.0/test:src/tstr_codec/tests/test_build_refusals.mojo",
       "package": "komira-ai/tstr_codec",
       "import": "tstr_codec",
       "version": "0.1.0",
@@ -359,7 +359,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/tstr_codec/tests/test_build_refusals.mojo", "sha256": "7ac5019fcc71cef53adc9274a1cf717e96e29bcb2f995a3b2307d3816b7da5fd"}
       ],
-      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
         {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
@@ -369,7 +369,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_build_refusals.pass"]
     },
     {
-      "id": "komira-ai/tstr_codec@0.1.0#mojo1.1.0/test:src/tstr_codec/tests/test_build_tree.mojo",
+      "id": "komira-ai/tstr_codec@0.1.0#mojo1.3.0/test:src/tstr_codec/tests/test_build_tree.mojo",
       "package": "komira-ai/tstr_codec",
       "import": "tstr_codec",
       "version": "0.1.0",
@@ -377,7 +377,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/tstr_codec/tests/test_build_tree.mojo", "sha256": "eafb7f0098b45a96b44cf734c0e7832d9d7432eaea0cbd41e4e57d9dc4154695"}
       ],
-      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
         {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
@@ -387,7 +387,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_build_tree.pass"]
     },
     {
-      "id": "komira-ai/tstr_codec@0.1.0#mojo1.1.0/test:src/tstr_codec/tests/test_golden_records.mojo",
+      "id": "komira-ai/tstr_codec@0.1.0#mojo1.3.0/test:src/tstr_codec/tests/test_golden_records.mojo",
       "package": "komira-ai/tstr_codec",
       "import": "tstr_codec",
       "version": "0.1.0",
@@ -395,7 +395,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/tstr_codec/tests/test_golden_records.mojo", "sha256": "ab2a36de930b601a0ee696d49bb32f6001b1304c02f59431905a81287994e895"}
       ],
-      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
         {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
@@ -405,7 +405,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_golden_records.pass"]
     },
     {
-      "id": "komira-ai/tstr_codec@0.1.0#mojo1.1.0/test:src/tstr_codec/tests/test_refusals.mojo",
+      "id": "komira-ai/tstr_codec@0.1.0#mojo1.3.0/test:src/tstr_codec/tests/test_refusals.mojo",
       "package": "komira-ai/tstr_codec",
       "import": "tstr_codec",
       "version": "0.1.0",
@@ -413,7 +413,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/tstr_codec/tests/test_refusals.mojo", "sha256": "fed63aae209a39c4b149d8c9d7a667aed7e4502241ebaa214fc6c9e0b6469c12"}
       ],
-      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
         {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
@@ -423,7 +423,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_refusals.pass"]
     },
     {
-      "id": "komira-ai/tstr_codec@0.1.0#mojo1.1.0/test:src/tstr_codec/tests/test_sorting_and_digest.mojo",
+      "id": "komira-ai/tstr_codec@0.1.0#mojo1.3.0/test:src/tstr_codec/tests/test_sorting_and_digest.mojo",
       "package": "komira-ai/tstr_codec",
       "import": "tstr_codec",
       "version": "0.1.0",
@@ -431,7 +431,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/tstr_codec/tests/test_sorting_and_digest.mojo", "sha256": "ae427784d391f1c2a2c3ec4f8cb5fb24ad928cfad64058c4379d71d554db9033"}
       ],
-      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
         {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
@@ -453,7 +453,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libawslc.a"],
-      "key": "11847e8984bf6889920381b9387ae0ab1d7cab0cf65336d62981699b7b1294b6"
+      "key": "0ace14bf76f1b56928422c5b5785ff4d20ab7090d7d0164251afc578f4b96eca"
     },
     {
       "id": "native:komira-ai/crypto/komira_crypto_sha256_hw",
@@ -469,7 +469,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_crypto_sha256_hw.a"],
-      "key": "c2d83889ef64eecd175ab8c2403310ca9e9a7ad4d5d120b8700031a617669f96"
+      "key": "e3a7fb105756d8de0882da81b639cd7adb37db12e43c564bdc8c30e53f64275c"
     },
     {
       "id": "native:komira-ai/crypto/komira_sodium",
@@ -482,7 +482,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_sodium.a"],
-      "key": "47d72fd03dd45861b23dcdad57656446dc517e0d8a669cbfb4d2f4cc383665c1"
+      "key": "77d30633f8d38534d8eff5102e71a3e0d59b98b98580a6c42aefd102ba0f1955"
     }
   ]
 }
@@ -490,20 +490,20 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
 GRAPH_JSON_OSX_ARM64 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/tstr_codec@0.1.0",
-  "mojo": "1.1.0",
+  "mojo": "1.3.0",
   "toolchain": {
-    "mojo": "1.1.0",
+    "mojo": "1.3.0",
     "subdir": "osx-arm64",
     "cc_target": "aarch64-macos.11.0",
-    "closure_sha256": "be2708aa44a3f2af7a3baac8b5c0aa9b71c35c54d41c198327af54095a09871c",
+    "closure_sha256": "36e16866869e999b1c77f46a96f8fba4173d415f224a7e68abc61b920c5e654b",
     "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-macos-aarch64-0.12.0.tar.xz", "sha256": "294e224c14fd0822cfb15a35cf39aa14bd9967867999bf8bdfe3db7ddec2a27f", "size": 43447724},
     "components": [
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/osx-arm64/mojo-compiler-1.1.0-release.conda", "sha256": "6b0bac64c58040eed477c77a998ee685168b52f34256397867e85e1024d7f0a9", "size": 62368467}
+      {"name": "mojo-compiler", "version": "1.3.0", "url": "https://conda.modular.com/max/osx-arm64/mojo-compiler-1.3.0-release.conda", "sha256": "f9f65ca386c73f58d5fad58abb33f08ba2cbcff5d4d8b7360589f28be7c33307", "size": 59349113}
     ]
   },
   "units": [
     {
-      "id": "komira-ai/awslc@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/awslc@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/awslc",
       "import": "awslc",
       "version": "0.1.0",
@@ -517,13 +517,13 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["awslc.mojoc"]
     },
     {
-      "id": "komira-ai/crypto@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/crypto@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/crypto",
       "import": "crypto",
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/crypto/src/crypto",
-      "deps": ["komira-ai/awslc@0.1.0#mojo1.1.0/lib", "komira-ai/encoding@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/awslc@0.1.0#mojo1.3.0/lib", "komira-ai/encoding@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
         {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
@@ -533,7 +533,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["crypto.mojoc"]
     },
     {
-      "id": "komira-ai/encoding@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/encoding@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/encoding",
       "import": "encoding",
       "version": "0.1.0",
@@ -545,7 +545,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["encoding.mojoc"]
     },
     {
-      "id": "komira-ai/tstr_codec@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/tstr_codec@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/tstr_codec",
       "import": "tstr_codec",
       "version": "0.1.0",
@@ -556,9 +556,9 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"path": "src/tstr_codec/src/tstr_codec/builder.mojo", "sha256": "31ba1aba6d41475861773d5e2f90c2aaa3ee1c3674be96a2ad23e243c590f5a7"},
         {"path": "src/tstr_codec/src/tstr_codec/digest.mojo", "sha256": "1fe74ead54860fffcbeff539d64e5e7db1d78e026fc17c5cb4ab091f3da3f51e"},
         {"path": "src/tstr_codec/src/tstr_codec/error.mojo", "sha256": "a426a849a1653c445298a9e9c9dad3fee3e015f8db6e319f26425d4a7cf8ee9a"},
-        {"path": "src/tstr_codec/src/tstr_codec/record.mojo", "sha256": "add13d4d64ff655dccf318552053f23aa4703d19465de71f370dd4d213677c97"}
+        {"path": "src/tstr_codec/src/tstr_codec/record.mojo", "sha256": "3f4409df1649a28b4649fc4039f10faa66f7bac8ce60a749956c28fde650a33c"}
       ],
-      "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/crypto@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
         {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
@@ -568,7 +568,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["tstr_codec.mojoc"]
     },
     {
-      "id": "komira-ai/tstr_codec@0.1.0#mojo1.1.0/test:src/tstr_codec/tests/test_build_fixture_tree.mojo",
+      "id": "komira-ai/tstr_codec@0.1.0#mojo1.3.0/test:src/tstr_codec/tests/test_build_fixture_tree.mojo",
       "package": "komira-ai/tstr_codec",
       "import": "tstr_codec",
       "version": "0.1.0",
@@ -576,7 +576,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/tstr_codec/tests/test_build_fixture_tree.mojo", "sha256": "95b44a9fa17ebc629de1341794627c6463dedc841dd875a44c9f99ad38843ae8"}
       ],
-      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
         {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
@@ -586,7 +586,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_build_fixture_tree.pass"]
     },
     {
-      "id": "komira-ai/tstr_codec@0.1.0#mojo1.1.0/test:src/tstr_codec/tests/test_build_refusals.mojo",
+      "id": "komira-ai/tstr_codec@0.1.0#mojo1.3.0/test:src/tstr_codec/tests/test_build_refusals.mojo",
       "package": "komira-ai/tstr_codec",
       "import": "tstr_codec",
       "version": "0.1.0",
@@ -594,7 +594,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/tstr_codec/tests/test_build_refusals.mojo", "sha256": "7ac5019fcc71cef53adc9274a1cf717e96e29bcb2f995a3b2307d3816b7da5fd"}
       ],
-      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
         {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
@@ -604,7 +604,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_build_refusals.pass"]
     },
     {
-      "id": "komira-ai/tstr_codec@0.1.0#mojo1.1.0/test:src/tstr_codec/tests/test_build_tree.mojo",
+      "id": "komira-ai/tstr_codec@0.1.0#mojo1.3.0/test:src/tstr_codec/tests/test_build_tree.mojo",
       "package": "komira-ai/tstr_codec",
       "import": "tstr_codec",
       "version": "0.1.0",
@@ -612,7 +612,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/tstr_codec/tests/test_build_tree.mojo", "sha256": "eafb7f0098b45a96b44cf734c0e7832d9d7432eaea0cbd41e4e57d9dc4154695"}
       ],
-      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
         {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
@@ -622,7 +622,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_build_tree.pass"]
     },
     {
-      "id": "komira-ai/tstr_codec@0.1.0#mojo1.1.0/test:src/tstr_codec/tests/test_golden_records.mojo",
+      "id": "komira-ai/tstr_codec@0.1.0#mojo1.3.0/test:src/tstr_codec/tests/test_golden_records.mojo",
       "package": "komira-ai/tstr_codec",
       "import": "tstr_codec",
       "version": "0.1.0",
@@ -630,7 +630,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/tstr_codec/tests/test_golden_records.mojo", "sha256": "ab2a36de930b601a0ee696d49bb32f6001b1304c02f59431905a81287994e895"}
       ],
-      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
         {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
@@ -640,7 +640,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_golden_records.pass"]
     },
     {
-      "id": "komira-ai/tstr_codec@0.1.0#mojo1.1.0/test:src/tstr_codec/tests/test_refusals.mojo",
+      "id": "komira-ai/tstr_codec@0.1.0#mojo1.3.0/test:src/tstr_codec/tests/test_refusals.mojo",
       "package": "komira-ai/tstr_codec",
       "import": "tstr_codec",
       "version": "0.1.0",
@@ -648,7 +648,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/tstr_codec/tests/test_refusals.mojo", "sha256": "fed63aae209a39c4b149d8c9d7a667aed7e4502241ebaa214fc6c9e0b6469c12"}
       ],
-      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
         {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
@@ -658,7 +658,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_refusals.pass"]
     },
     {
-      "id": "komira-ai/tstr_codec@0.1.0#mojo1.1.0/test:src/tstr_codec/tests/test_sorting_and_digest.mojo",
+      "id": "komira-ai/tstr_codec@0.1.0#mojo1.3.0/test:src/tstr_codec/tests/test_sorting_and_digest.mojo",
       "package": "komira-ai/tstr_codec",
       "import": "tstr_codec",
       "version": "0.1.0",
@@ -666,7 +666,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/tstr_codec/tests/test_sorting_and_digest.mojo", "sha256": "ae427784d391f1c2a2c3ec4f8cb5fb24ad928cfad64058c4379d71d554db9033"}
       ],
-      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/tstr_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
         {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
@@ -688,7 +688,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libawslc.a"],
-      "key": "abbb3cd50ac2cdcad99abe9a44872c83c60eb5fd13b650d5b9c4b2d30845b965"
+      "key": "365752b95a0a40bbd0e2016f2d82d199486d4f235a454af5408aeefe768ec59d"
     },
     {
       "id": "native:komira-ai/crypto/komira_crypto_sha256_hw",
@@ -704,7 +704,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_crypto_sha256_hw.a"],
-      "key": "66b6cde934a029d47eeb1b042322e7b258f1ef55b2089692f485ed7b9b908a9c"
+      "key": "87b464130ba70ffb826d997bd4ba1d82d384b3b05247f5d93d6328aa0a642154"
     },
     {
       "id": "native:komira-ai/crypto/komira_sodium",
@@ -717,7 +717,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_sodium.a"],
-      "key": "b5e19f21cc18d52a5c53fbbf023e6981aada1447e301004798051f87484268cf"
+      "key": "64c53770d860a62bf7b73e6c2ff711cf0f00597eeac6024999cf66fbd7b8dcd6"
     }
   ]
 }
