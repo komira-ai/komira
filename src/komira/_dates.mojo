@@ -156,7 +156,7 @@ def trunc_div(a: WireExpr, k: Int64) -> WireExpr:
     return when1(inexact^, op_k(BinaryOp.BIN_ADD, q.copy(), 1), q^)
 
 
-def guard(var value: WireExpr, var missing: WireExpr, var ok: WireExpr, message: String) -> WireExpr:
+def `guard`(var value: WireExpr, var missing: WireExpr, var ok: WireExpr, message: String) -> WireExpr:
     """`value` where `missing` or `ok` holds, and the run-time refusal quoting
     `message` for any other row."""
     var conditions = List[WireExpr]()
@@ -209,7 +209,7 @@ def as_date(var days: WireExpr, checked: Bool) -> WireExpr:
             op_k(BinaryOp.BIN_GE, days.copy(), _INT32_MIN),
             op_k(BinaryOp.BIN_LE, days.copy(), _INT32_MAX),
         )
-        days = guard(days.copy(), is_null(days.copy()), fits^, "date out of range: a date32 holds a day count within int32")
+        days = `guard`(days.copy(), is_null(days.copy()), fits^, "date out of range: a date32 holds a day count within int32")
     return relabel(cast_to(days^, ARROW_INT32), ARROW_DATE32, DTypeCode._DT_INT32)
 
 

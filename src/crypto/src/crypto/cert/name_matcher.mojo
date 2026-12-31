@@ -48,7 +48,7 @@
 #
 # # Encapsulation invariants
 #
-#   * ZERO UnsafePointer in any public signature.
+#   * ZERO Pointer in any public signature.
 #   * ZERO wildcards / `unsafe_from_address` / `take_pointee`.
 #   * Pure-Mojo decoding consuming X509Certificate POD + asn1.mojo
 #     substrate.
@@ -476,7 +476,7 @@ def match_hostname(cert: X509Certificate, hostname: String) raises -> Bool:
         return False
     # A ':' is in an IPv6 literal and in no DNS name or dotted quad, so such
     # a hostname is never read as IPv4 ("2001:..." is no octet).
-    var is_address = hostname.find(":") >= 0
+    var is_address = hostname.find(":").or_else(-1) >= 0
     var address: List[UInt8]
     if is_address:
         address = _parse_ipv6_literal(hostname)

@@ -158,7 +158,7 @@ def _three_row_parquet(path: String) raises -> String:
     var bytes = write_record_batch_to_parquet_bytes(rbb.build(sb.build()))
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     return path
 
 
@@ -226,7 +226,7 @@ def _dir(name: String) raises -> String:
 def _write_text(path: String, text: String) raises:
     var fh = open(path, "w")
     fh.write(text)
-    fh.close()
+    fh^.close()
 
 
 def _i64_schema(name: String) -> Schema:
@@ -513,7 +513,7 @@ def test_make_date_of_a_null_literal_is_null() raises:
 def _read(path: String) raises -> List[UInt8]:
     var fh = open(path, "r")
     var bytes = fh.read_bytes()
-    fh.close()
+    fh^.close()
     return bytes^
 
 

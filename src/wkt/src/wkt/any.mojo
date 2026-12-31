@@ -197,7 +197,7 @@ struct Any(Proto3JsonWkt, Copyable, Movable):
 def _names_wkt(type_url: String) -> Bool:
     """True iff `type_url` names a `google.protobuf.*` well-known type whose
     JSON form inside an `Any` is the `"value"` member."""
-    var slash = type_url.rfind("/")
+    var slash = type_url.rfind("/").or_else(-1)
     var name = String(type_url[byte=slash + 1 :])
     if not name.startswith("google.protobuf."):
         return False

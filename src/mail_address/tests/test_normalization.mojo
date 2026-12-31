@@ -11,6 +11,7 @@ from mail_address import (
     Group,
     Mailbox,
     format_address_list,
+    format_mailbox_list,
     parse_addr_spec,
     parse_address_list,
     parse_mailbox,
@@ -102,6 +103,36 @@ def test_constructors_refuse() raises:
     assert_equal(msg, "mail_address.Syntax: AddrSpec: an empty local part at position 0")
 
 
+def test_address_accessors_and_mailbox_lists() raises:
+    var mailbox = Address(Mailbox(AddrSpec("a", "x.test")))
+    assert_false(mailbox.is_group())
+    assert_equal(len(mailbox.mailboxes()), 1)
+    assert_equal(mailbox.mailboxes()[0].format(), "a@x.test")
+    var msg = String("OK")
+    try:
+        _ = mailbox.group()
+    except e:
+        msg = String(e)
+    assert_equal(msg, "mail_address: Address.group: a mailbox")
+
+    var members = List[Mailbox]()
+    members.append(Mailbox(AddrSpec("b", "y.test")))
+    var group = Address(Group("G", members))
+    assert_true(group.is_group())
+    assert_equal(len(group.mailboxes()), 1)
+    msg = String("OK")
+    try:
+        _ = group.mailbox()
+    except e:
+        msg = String(e)
+    assert_equal(msg, "mail_address: Address.mailbox: a group")
+
+    var two = List[Mailbox]()
+    two.append(Mailbox(AddrSpec("a", "x.test")))
+    two.append(Mailbox("Bee", AddrSpec("b", "Y.test")))
+    assert_equal(format_mailbox_list(two), "a@x.test, Bee <b@y.test>")
+
+
 def main() raises:
     test_domain_is_lower_cased_local_part_kept()
     test_equality()
@@ -109,4 +140,5 @@ def main() raises:
     test_display_names()
     test_round_trip()
     test_constructors_refuse()
+    test_address_accessors_and_mailbox_lists()
     print("test_normalization: OK")

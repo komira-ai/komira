@@ -105,7 +105,7 @@ def _refused(v: String, want: String) raises:
     try:
         _ = s3_content_range_total(v)
     except e:
-        assert_true(String(e).find(want) >= 0, String(e))
+        assert_true(String(e).find(want).or_else(-1) >= 0, String(e))
         return
     raise Error("not refused: '" + v + "'")
 

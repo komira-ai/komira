@@ -40,7 +40,7 @@
 # arch branch is needed at the wrapper level.
 #
 # Encapsulation: this module's public API is pure SIMD-value-in,
-# SIMD-value-out (per-lane) or Int-out (mask). NO `UnsafePointer`, no
+# SIMD-value-out (per-lane) or Int-out (mask). NO `Pointer`, no
 # `Span`, no buffer mutation.
 #
 # Mojo gotchas:

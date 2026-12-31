@@ -42,6 +42,6 @@ def drain_record_batch_stream_table(
     # is valid until this returns. The origin is the untracked one the stream's
     # C callbacks take (`MutUntrackedOrigin`); `_drain_stream` keeps no copy of
     # the pointer, and the struct stays the caller's.
-    var ptr = UnsafePointer(to=stream).unsafe_origin_cast[MutUntrackedOrigin]()
+    var ptr = Pointer(to=stream).unsafe_origin_cast[MutUntrackedOrigin]()
     var batches = _drain_stream(ptr, schema)
     return Table.from_chunks(batches^, schema^)

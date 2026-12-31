@@ -173,6 +173,34 @@ def test_segment_bytes_is_zero_for_a_single_file_sink() raises:
     assert_equal(got, 0, "only the per-core mode has segments")
 
 
+def test_segment_archive_count_is_zero_until_a_segment_rotates() raises:
+    var tag = String("archives")
+    var per_core = LogSink.per_core_segments(_base(tag), 2, RotationPolicy.none())
+    per_core.write_line_core(0, String("line"))
+    var core0 = per_core.segment_archive_count(0)
+    var fallback = per_core.segment_archive_count(2)
+    var below = per_core.segment_archive_count(-1)
+    var above = per_core.segment_archive_count(3)
+    var single_tag = String("archives_single")
+    var single = LogSink.single_file(_base(single_tag), RotationPolicy.none())
+    single.write_line_core(0, String("line"))
+    var single_count = single.segment_archive_count(0)
+    _cleanup(tag)
+    _cleanup(single_tag)
+    assert_equal(core0, 0, "no rotation policy, no archive")
+    assert_equal(fallback, 0, "the fallback slot has none either")
+    assert_equal(below, 0, "segment_archive_count(-1) is 0")
+    assert_equal(above, 0, "segment_archive_count(num_segments) is 0")
+    assert_equal(single_count, 0, "only the per-core mode has segments")
+
+
+def test_engine_reports_idle_counters_and_its_fallback_ring() raises:
+    var eng = _trace_engine()
+    assert_equal(eng.segment_archive_count(0), 0, "the engine has no segments")
+    assert_equal(eng.ring(0).overflow_blocked_count(), Int64(0), "nothing blocked")
+    assert_equal(eng.fallback_ring_idx(), 1, "the backstop slot follows the workers")
+
+
 def test_stderr_sink_mode_puts_the_line_on_fd_2() raises:
     var path = _base("stderr_mode.txt")
     var fd = _open_fd(path)

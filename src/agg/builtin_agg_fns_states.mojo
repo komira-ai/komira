@@ -25,7 +25,7 @@
 #
 # Mojo discipline
 # ---------------
-# - No `UnsafePointer` in any signature.
+# - No `Pointer` in any signature.
 # - No wildcard origins.
 # - File < 1000 LOC.
 # - All structs are `@fieldwise_init` PodState/Movable+Copyable conformers.

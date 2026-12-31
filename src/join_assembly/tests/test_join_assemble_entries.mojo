@@ -123,7 +123,7 @@ def _resolve_raises(names: List[String], want: String) raises:
         _ = resolve_join_output_cols(left.schema, right.schema, names)
     except e:
         raised = True
-        assert_true(String(e).find(want) >= 0, "§A message: " + String(e))
+        assert_true(String(e).find(want).or_else(-1) >= 0, "§A message: " + String(e))
     assert_true(raised, "§A must refuse " + want)
 
 
@@ -238,7 +238,7 @@ def _window_refused(li: List[Int], ri: List[Int], lo: Int, cnt: Int) raises:
     except e:
         raised = True
         assert_true(
-            String(e).find("is outside the index lists") >= 0,
+            String(e).find("is outside the index lists").or_else(-1) >= 0,
             "§D message: " + String(e),
         )
     assert_true(
@@ -274,7 +274,7 @@ def test_e_short_right_list_on_the_default_window() raises:
     except e:
         raised = True
         assert_true(
-            String(e).find("must be GATHERED but the right index list holds only 9") >= 0,
+            String(e).find("must be GATHERED but the right index list holds only 9").or_else(-1) >= 0,
             "§E message: " + String(e),
         )
     assert_true(raised, "§E a short right list must raise")

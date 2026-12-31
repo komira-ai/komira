@@ -160,20 +160,20 @@ struct AwsEndpoint(Copyable, Movable):
         which a caller may have copied from a secret-bearing place.
         """
         var what = String("the endpoint URL from ") + setting
-        if has_control(url) or url.find(" ") >= 0:
+        if has_control(url) or url.find(" ").or_else(-1) >= 0:
             raise Error(what + " holds a space or a control byte")
-        var at = url.find("://")
+        var at = url.find("://").or_else(-1)
         if at <= 0:
             raise Error(what + " has no scheme (want http:// or https://)")
         var scheme = ascii_lower(sub(url, 0, at))
         if scheme != "http" and scheme != "https":
             raise Error(what + " has a scheme other than http or https")
         var rest = sub(url, at + 3, url.byte_length())
-        if rest.find("@") >= 0:
+        if rest.find("@").or_else(-1) >= 0:
             raise Error(what + " has user info; put credentials elsewhere")
-        if rest.find("?") >= 0 or rest.find("#") >= 0:
+        if rest.find("?").or_else(-1) >= 0 or rest.find("#").or_else(-1) >= 0:
             raise Error(what + " has a query or a fragment")
-        var slash = rest.find("/")
+        var slash = rest.find("/").or_else(-1)
         var authority = rest if slash < 0 else sub(rest, 0, slash)
         var path = String("") if slash < 0 else sub(
             rest, slash, rest.byte_length()
@@ -181,7 +181,7 @@ struct AwsEndpoint(Copyable, Movable):
         var port = 443 if scheme == "https" else 80
         var host: String
         if authority.startswith("["):
-            var close = authority.find("]")
+            var close = authority.find("]").or_else(-1)
             if close < 0:
                 raise Error(what + " has an unterminated IPv6 literal")
             host = sub(authority, 0, close + 1)
@@ -191,7 +191,7 @@ struct AwsEndpoint(Copyable, Movable):
                     raise Error(what + " has text after the IPv6 literal")
                 port = _parse_port(sub(tail, 1, tail.byte_length()), what)
         else:
-            var colon = authority.find(":")
+            var colon = authority.find(":").or_else(-1)
             if colon >= 0:
                 host = sub(authority, 0, colon)
                 port = _parse_port(
@@ -223,7 +223,7 @@ struct AwsEndpoint(Copyable, Movable):
         ("/?a" on "/proxy" is "/proxy?a")."""
         if self.base_path.byte_length() == 0:
             return uri
-        var q = uri.find("?")
+        var q = uri.find("?").or_else(-1)
         var path = uri if q < 0 else sub(uri, 0, q)
         var query = String("") if q < 0 else sub(uri, q, uri.byte_length())
         if path == "/":

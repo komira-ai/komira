@@ -14,7 +14,7 @@
 # names. We use AnyBool / AllBool to keep with the aggregate cell-naming
 # convention.
 #
-# Mojo discipline: no UnsafePointer in signatures, no wildcard origins,
+# Mojo discipline: no Pointer in signatures, no wildcard origins,
 # file < 1000 LOC.
 # =============================================================================
 

@@ -31,12 +31,13 @@
 # every copy.
 #
 # The loop now lives in `log.log_write`, once, tested once, reached by
-# CALLING. No `UnsafePointer` crosses this module's API or appears in it at
+# CALLING. No `Pointer` crosses this module's API or appears in it at
 # all: `write_line(String)` takes a String and returns nothing.
 # =============================================================================
 
 from atomic_alias import AtomicU8
-from std.memory import alloc, UnsafePointer, OwnedPointer
+from std.memory import Pointer, OwnedPointer
+from std.memory.alloc import unsafe_alloc
 
 from log.log_write import LogWriteLosses, write_log_line
 
@@ -79,7 +80,7 @@ struct StderrSink(Movable):
     var _losses: LogWriteLosses
 
     def __init__(out self):
-        var raw = alloc[AtomicU8](1)
+        var raw = unsafe_alloc[AtomicU8](1)
         raw[] = AtomicU8(UInt8(0))
         self._lock = OwnedPointer[AtomicU8](
             unsafe_from_raw_pointer=raw
@@ -100,7 +101,7 @@ struct StderrSink(Movable):
     def _release(mut self):
         # Release the lock (store 0) with the static `Atomic.store` form.
         AtomicU8.store(
-            UnsafePointer(to=self._lock[]).unsafe_bitcast[Scalar[DType.uint8]](), UInt8(0)
+            Pointer(to=self._lock[]).unsafe_bitcast[Scalar[DType.uint8]](), UInt8(0)
         )
 
     def write_line(mut self, line: String):

@@ -110,6 +110,6 @@ def append_query(location: String, param: String) -> String:
     separator wrong turns the finalizing `digest=` into part of a previous
     parameter's value, and the registry rejects the upload with a message that
     does not mention the real cause."""
-    if location.find(String("?")) >= 0:
+    if location.find(String("?")).or_else(-1) >= 0:
         return location + String("&") + param
     return location + String("?") + param

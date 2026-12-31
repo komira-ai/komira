@@ -32,7 +32,7 @@
 # RowBlock with a `col_scales` side-table; assert vs a SQL hand oracle. NO ctx,
 # NO read_csv, NO collect, NO materialize.
 #
-# Encapsulation: NO UnsafePointer / wildcard origins /
+# Encapsulation: NO Pointer / wildcard origins /
 # unsafe_from_address / take_pointee. Public eval surface + RowBlock public reads
 # only. `fn` style (match surrounding code).
 # =============================================================================

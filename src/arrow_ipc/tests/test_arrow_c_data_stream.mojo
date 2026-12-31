@@ -41,20 +41,20 @@ from arrow_ipc.c_data_stream import (
 )
 from byte_buffer.owned_aligned_buffer import OwnedAlignedBuffer
 from containers.slab import Slab
+from std.memory.alloc import unsafe_alloc
 from byte_buffer.heap_region import HeapRegion
-from std.memory import alloc
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a concrete origin.
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer (modular/mojo/proposals/non-null-pointer.md); `None` is the all-zero
     # (NULL) bit pattern. Origin `o` is concrete; the NULL sentinel is never
     # dereferenced (placeholder / explicit C-NULL arg).
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 
@@ -102,7 +102,7 @@ def _make_test_batch() raises -> RecordBatch:
     return rbb.build(_make_kv4_schema())
 
 
-def _is_null_ptr(p: UnsafePointer[NoneType, MutUntrackedOrigin]) -> Bool:
+def _is_null_ptr(p: Pointer[NoneType, MutUntrackedOrigin]) -> Bool:
     return p == _null_ptr[NoneType, MutUntrackedOrigin]()
 
 
@@ -180,7 +180,7 @@ def test_round_trip_primitive_string_bool() raises:
     var schema = _make_kv4_schema()
 
     var c_stream = CArrowArrayStream()
-    var stream_ptr = UnsafePointer(to=c_stream).unsafe_origin_cast[MutUntrackedOrigin]()
+    var stream_ptr = Pointer(to=c_stream).unsafe_origin_cast[MutUntrackedOrigin]()
     build_record_batch_stream(batches^, schema^, stream_ptr)
 
     assert_false(c_stream.is_released(), "stream live after export")
@@ -271,7 +271,7 @@ def test_c_data_decimal128_round_trip() raises:
     var schema2 = sb2.build()
 
     var c_stream = CArrowArrayStream()
-    var stream_ptr = UnsafePointer(to=c_stream).unsafe_origin_cast[MutUntrackedOrigin]()
+    var stream_ptr = Pointer(to=c_stream).unsafe_origin_cast[MutUntrackedOrigin]()
     build_record_batch_stream(batches^, schema2^, stream_ptr)
     assert_false(c_stream.is_released(), "stream live after export")
     var out_batches = drain_record_batch_stream(stream_ptr)
@@ -318,10 +318,10 @@ def test_release_callback_null_out() raises:
 
     THE STRUCT IS HEAP-ALLOCATED AND EVERY READ GOES THROUGH THE POINTER.
     A stack `var c_stream = CArrowArrayStream()` +
-    `UnsafePointer(to=c_stream).unsafe_origin_cast[MutExternalOrigin]()`,
+    `Pointer(to=c_stream).unsafe_origin_cast[MutExternalOrigin]()`,
     with the LOCAL read back after the pointer-based mutation, is the pattern
     `drain_record_batch_stream` documents as unsound ("Mojo does not extend
-    `c`'s lifetime through the UnsafePointer, so the compiler is free to
+    `c`'s lifetime through the Pointer, so the compiler is free to
     reuse the stack slot"), and the wildcard `MutExternalOrigin` cast severs
     lifetime tracking. Such a test reads a STALE `release` after
     `release_c_stream`: the writes land in the stack slot, the reads come
@@ -338,7 +338,7 @@ def test_release_callback_null_out() raises:
 
     # FFI carve-out (the production `drain_record_batch_stream` precedent):
     # heap storage so the struct outlives every pointer-based write + read.
-    var stream_ptr = alloc[CArrowArrayStream](1).unsafe_origin_cast[
+    var stream_ptr = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[
         MutUntrackedOrigin
     ]()
     stream_ptr.unsafe_write(CArrowArrayStream())
@@ -362,7 +362,7 @@ def test_release_callback_null_out() raises:
     assert_true(
         stream_ptr[].is_released(), "still released after second release call"
     )
-    stream_ptr.free()
+    stream_ptr.unsafe_free()
 
 
 def test_eof_protocol() raises:
@@ -374,20 +374,20 @@ def test_eof_protocol() raises:
     var schema = _make_kv4_schema()
 
     var c_stream = CArrowArrayStream()
-    var stream_ptr = UnsafePointer(to=c_stream).unsafe_origin_cast[MutUntrackedOrigin]()
+    var stream_ptr = Pointer(to=c_stream).unsafe_origin_cast[MutUntrackedOrigin]()
     build_record_batch_stream(batches^, schema^, stream_ptr)
 
     var arr1 = CArrowArray()
-    var arr1_ptr = UnsafePointer(to=arr1).unsafe_origin_cast[MutUntrackedOrigin]()
-    var rc1 = c_stream.get_next(stream_ptr.bitcast[NoneType](), arr1_ptr)
+    var arr1_ptr = Pointer(to=arr1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var rc1 = c_stream.get_next(stream_ptr.unsafe_bitcast[NoneType](), arr1_ptr)
     assert_equal(Int(rc1), 0, "get_next rc==0 for live chunk")
     assert_false(arr1.is_released(), "first chunk is live")
     assert_equal(Int(arr1.length), 4, "first chunk has 4 rows")
     assert_equal(Int(arr1.n_children), 4, "first chunk has 4 children")
 
     var arr2 = CArrowArray()
-    var arr2_ptr = UnsafePointer(to=arr2).unsafe_origin_cast[MutUntrackedOrigin]()
-    var rc2 = c_stream.get_next(stream_ptr.bitcast[NoneType](), arr2_ptr)
+    var arr2_ptr = Pointer(to=arr2).unsafe_origin_cast[MutUntrackedOrigin]()
+    var rc2 = c_stream.get_next(stream_ptr.unsafe_bitcast[NoneType](), arr2_ptr)
     assert_equal(Int(rc2), 0, "get_next rc==0 at EOF")
     assert_true(arr2.is_released(), "EOF chunk is released (release == NULL)")
 
@@ -408,7 +408,7 @@ def test_drain_null_pointer_raises() raises:
 def test_drain_already_released_raises() raises:
     """Draining an already-released stream raises."""
     var c_stream = CArrowArrayStream()  # zeroed -> release == NULL
-    var stream_ptr = UnsafePointer(to=c_stream).unsafe_origin_cast[MutUntrackedOrigin]()
+    var stream_ptr = Pointer(to=c_stream).unsafe_origin_cast[MutUntrackedOrigin]()
     assert_true(c_stream.is_released(), "zeroed stream is released")
     var raised = False
     try:
@@ -416,7 +416,7 @@ def test_drain_already_released_raises() raises:
     except e:
         raised = True
     assert_true(raised, "drain on released stream raises")
-    # Keep `c_stream` live across the call above — UnsafePointer(to=local)
+    # Keep `c_stream` live across the call above — Pointer(to=local)
     # does not extend the local's lifetime; a direct use after the
     # pointer-based call pins the stack slot so it isn't reused mid-call.
     assert_true(c_stream.is_released(), "still released after raise")
@@ -486,7 +486,7 @@ def test_extended_types_round_trip() raises:
     var schema2 = sb2.build()
 
     var c_stream = CArrowArrayStream()
-    var stream_ptr = UnsafePointer(to=c_stream).unsafe_origin_cast[MutUntrackedOrigin]()
+    var stream_ptr = Pointer(to=c_stream).unsafe_origin_cast[MutUntrackedOrigin]()
     build_record_batch_stream(batches^, schema2^, stream_ptr)
 
     var out_batches = drain_record_batch_stream(stream_ptr)

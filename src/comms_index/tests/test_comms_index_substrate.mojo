@@ -30,7 +30,7 @@
 # recovering the concrete input and payload types at the top of `process`.
 # =============================================================================
 
-from std.memory import ArcPointer, UnsafePointer
+from std.memory import ArcPointer, Pointer
 from std.testing import assert_equal, assert_true, assert_false
 
 from async_rt.cancellation.token import CancellationToken
@@ -465,8 +465,8 @@ struct _RaceWriter(SharedChunkWork):
         # SAFETY: the call site below instantiates the driver with
         # In=_RaceInput and P=_RaceResults; the bitcasts recover those concrete
         # types. Neither pointer escapes this function.
-        var ip = UnsafePointer(to=input).bitcast[_RaceInput]()
-        var pp = UnsafePointer(to=payload).bitcast[_RaceResults]()
+        var ip = Pointer(to=input).unsafe_bitcast[_RaceInput]()
+        var pp = Pointer(to=payload).unsafe_bitcast[_RaceResults]()
         # Each writer builds its OWN CommsIndex over a SHARED store handle (Arc
         # to one map) + the SAME prefix, so all writers contend on one
         # delta-log.

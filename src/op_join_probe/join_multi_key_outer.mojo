@@ -19,7 +19,7 @@
 # the build row (or -1), `probe_matches` the probe row (or -1).
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from arrow.primitive_array import PrimitiveArray
 from arrow.string_array import StringArray
@@ -95,22 +95,22 @@ def multi_key_probe_right_into(
     comptime bso = origin_of(builder._build_string_keys)
     comptime pdo = origin_of(probe_keys.dict_keys.value())
     comptime bdo = origin_of(builder._build_dict_keys)
-    var probe_ptrs = List[UnsafePointer[Scalar[DType.int64], po]]()
-    var build_ptrs = List[UnsafePointer[Scalar[DType.int64], bo]]()
+    var probe_ptrs = List[Pointer[Scalar[DType.int64], po]]()
+    var build_ptrs = List[Pointer[Scalar[DType.int64], bo]]()
     var is_string = List[Bool]()
-    var p_str_offs = List[UnsafePointer[Scalar[DType.int32], pso]]()
-    var p_str_data = List[UnsafePointer[Scalar[DType.uint8], pso]]()
-    var b_str_offs = List[UnsafePointer[Scalar[DType.int32], bso]]()
-    var b_str_data = List[UnsafePointer[Scalar[DType.uint8], bso]]()
+    var p_str_offs = List[Pointer[Scalar[DType.int32], pso]]()
+    var p_str_data = List[Pointer[Scalar[DType.uint8], pso]]()
+    var b_str_offs = List[Pointer[Scalar[DType.int32], bso]]()
+    var b_str_data = List[Pointer[Scalar[DType.uint8], bso]]()
     var is_same_dict = List[Bool]()
-    var p_dict_idx = List[UnsafePointer[Scalar[DType.int32], pdo]]()
-    var b_dict_idx = List[UnsafePointer[Scalar[DType.int32], bdo]]()
+    var p_dict_idx = List[Pointer[Scalar[DType.int32], pdo]]()
+    var b_dict_idx = List[Pointer[Scalar[DType.int32], bdo]]()
     for k in range(n_keys):
         ref pref = probe_keys.int_keys.value()[k]
         probe_ptrs.append(
             pref.view_ro()
                 ._unsafe_ptr()
-                .bitcast[Scalar[DType.int64]]()
+                .unsafe_bitcast[Scalar[DType.int64]]()
                 .unsafe_mut_cast[po.mut]()
                 .unsafe_origin_cast[po]()
         )
@@ -119,7 +119,7 @@ def multi_key_probe_right_into(
         build_ptrs.append(
             bref.view_ro()
                 ._unsafe_ptr()
-                .bitcast[Scalar[DType.int64]]()
+                .unsafe_bitcast[Scalar[DType.int64]]()
                 .unsafe_mut_cast[bo.mut]()
                 .unsafe_origin_cast[bo]()
         )
@@ -132,14 +132,14 @@ def multi_key_probe_right_into(
             p_str_offs.append(
                 pstr.offsets.view_ro()
                     ._unsafe_ptr()
-                    .bitcast[Scalar[DType.int32]]()
+                    .unsafe_bitcast[Scalar[DType.int32]]()
                     .unsafe_mut_cast[pso.mut]()
                     .unsafe_origin_cast[pso]()
             )
             p_str_data.append(
                 pstr.data.view_ro()
                     ._unsafe_ptr()
-                    .bitcast[Scalar[DType.uint8]]()
+                    .unsafe_bitcast[Scalar[DType.uint8]]()
                     .unsafe_mut_cast[pso.mut]()
                     .unsafe_origin_cast[pso]()
             )
@@ -148,14 +148,14 @@ def multi_key_probe_right_into(
             b_str_offs.append(
                 bstr.offsets.view_ro()
                     ._unsafe_ptr()
-                    .bitcast[Scalar[DType.int32]]()
+                    .unsafe_bitcast[Scalar[DType.int32]]()
                     .unsafe_mut_cast[bso.mut]()
                     .unsafe_origin_cast[bso]()
             )
             b_str_data.append(
                 bstr.data.view_ro()
                     ._unsafe_ptr()
-                    .bitcast[Scalar[DType.uint8]]()
+                    .unsafe_bitcast[Scalar[DType.uint8]]()
                     .unsafe_mut_cast[bso.mut]()
                     .unsafe_origin_cast[bso]()
             )
@@ -180,7 +180,7 @@ def multi_key_probe_right_into(
             p_dict_idx.append(
                 pdict.indices.view_ro()
                     ._unsafe_ptr()
-                    .bitcast[Scalar[DType.int32]]()
+                    .unsafe_bitcast[Scalar[DType.int32]]()
                     .unsafe_mut_cast[pdo.mut]()
                     .unsafe_origin_cast[pdo]()
             )
@@ -189,7 +189,7 @@ def multi_key_probe_right_into(
             b_dict_idx.append(
                 bdict.indices.view_ro()
                     ._unsafe_ptr()
-                    .bitcast[Scalar[DType.int32]]()
+                    .unsafe_bitcast[Scalar[DType.int32]]()
                     .unsafe_mut_cast[bdo.mut]()
                     .unsafe_origin_cast[bdo]()
             )
@@ -338,22 +338,22 @@ def multi_key_probe_full_into(
     comptime bso = origin_of(builder._build_string_keys)
     comptime pdo = origin_of(probe_keys.dict_keys.value())
     comptime bdo = origin_of(builder._build_dict_keys)
-    var probe_ptrs = List[UnsafePointer[Scalar[DType.int64], po]]()
-    var build_ptrs = List[UnsafePointer[Scalar[DType.int64], bo]]()
+    var probe_ptrs = List[Pointer[Scalar[DType.int64], po]]()
+    var build_ptrs = List[Pointer[Scalar[DType.int64], bo]]()
     var is_string = List[Bool]()
-    var p_str_offs = List[UnsafePointer[Scalar[DType.int32], pso]]()
-    var p_str_data = List[UnsafePointer[Scalar[DType.uint8], pso]]()
-    var b_str_offs = List[UnsafePointer[Scalar[DType.int32], bso]]()
-    var b_str_data = List[UnsafePointer[Scalar[DType.uint8], bso]]()
+    var p_str_offs = List[Pointer[Scalar[DType.int32], pso]]()
+    var p_str_data = List[Pointer[Scalar[DType.uint8], pso]]()
+    var b_str_offs = List[Pointer[Scalar[DType.int32], bso]]()
+    var b_str_data = List[Pointer[Scalar[DType.uint8], bso]]()
     var is_same_dict = List[Bool]()
-    var p_dict_idx = List[UnsafePointer[Scalar[DType.int32], pdo]]()
-    var b_dict_idx = List[UnsafePointer[Scalar[DType.int32], bdo]]()
+    var p_dict_idx = List[Pointer[Scalar[DType.int32], pdo]]()
+    var b_dict_idx = List[Pointer[Scalar[DType.int32], bdo]]()
     for k in range(n_keys):
         ref pref = probe_keys.int_keys.value()[k]
         probe_ptrs.append(
             pref.view_ro()
                 ._unsafe_ptr()
-                .bitcast[Scalar[DType.int64]]()
+                .unsafe_bitcast[Scalar[DType.int64]]()
                 .unsafe_mut_cast[po.mut]()
                 .unsafe_origin_cast[po]()
         )
@@ -362,7 +362,7 @@ def multi_key_probe_full_into(
         build_ptrs.append(
             bref.view_ro()
                 ._unsafe_ptr()
-                .bitcast[Scalar[DType.int64]]()
+                .unsafe_bitcast[Scalar[DType.int64]]()
                 .unsafe_mut_cast[bo.mut]()
                 .unsafe_origin_cast[bo]()
         )
@@ -375,14 +375,14 @@ def multi_key_probe_full_into(
             p_str_offs.append(
                 pstr.offsets.view_ro()
                     ._unsafe_ptr()
-                    .bitcast[Scalar[DType.int32]]()
+                    .unsafe_bitcast[Scalar[DType.int32]]()
                     .unsafe_mut_cast[pso.mut]()
                     .unsafe_origin_cast[pso]()
             )
             p_str_data.append(
                 pstr.data.view_ro()
                     ._unsafe_ptr()
-                    .bitcast[Scalar[DType.uint8]]()
+                    .unsafe_bitcast[Scalar[DType.uint8]]()
                     .unsafe_mut_cast[pso.mut]()
                     .unsafe_origin_cast[pso]()
             )
@@ -391,14 +391,14 @@ def multi_key_probe_full_into(
             b_str_offs.append(
                 bstr.offsets.view_ro()
                     ._unsafe_ptr()
-                    .bitcast[Scalar[DType.int32]]()
+                    .unsafe_bitcast[Scalar[DType.int32]]()
                     .unsafe_mut_cast[bso.mut]()
                     .unsafe_origin_cast[bso]()
             )
             b_str_data.append(
                 bstr.data.view_ro()
                     ._unsafe_ptr()
-                    .bitcast[Scalar[DType.uint8]]()
+                    .unsafe_bitcast[Scalar[DType.uint8]]()
                     .unsafe_mut_cast[bso.mut]()
                     .unsafe_origin_cast[bso]()
             )
@@ -423,7 +423,7 @@ def multi_key_probe_full_into(
             p_dict_idx.append(
                 pdict.indices.view_ro()
                     ._unsafe_ptr()
-                    .bitcast[Scalar[DType.int32]]()
+                    .unsafe_bitcast[Scalar[DType.int32]]()
                     .unsafe_mut_cast[pdo.mut]()
                     .unsafe_origin_cast[pdo]()
             )
@@ -432,7 +432,7 @@ def multi_key_probe_full_into(
             b_dict_idx.append(
                 bdict.indices.view_ro()
                     ._unsafe_ptr()
-                    .bitcast[Scalar[DType.int32]]()
+                    .unsafe_bitcast[Scalar[DType.int32]]()
                     .unsafe_mut_cast[bdo.mut]()
                     .unsafe_origin_cast[bdo]()
             )

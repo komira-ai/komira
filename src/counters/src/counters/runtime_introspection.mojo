@@ -52,7 +52,7 @@ from counters.trace_gates import (
 #
 # Wraps an explicit allocation site. Caller passes the byte count. The
 # alloc itself is NOT performed by this hook -- caller does the
-# `UnsafePointer[T].alloc(n)` and passes us `n * sizeof(T)`.
+# `Pointer[T].alloc(n)` and passes us `n * sizeof(T)`.
 #
 # Source location capture uses `std.reflection.call_location()`. The
 # hook is `@always_inline` so the location resolves to the caller's
@@ -62,7 +62,7 @@ from counters.trace_gates import (
 #
 #     from counters.runtime_introspection import trace_alloc
 #     # ... at the alloc site:
-#     var p = UnsafePointer[T].alloc(n)
+#     var p = Pointer[T].alloc(n)
 #     trace_alloc(n * sizeof[T]())
 #
 # OFF mode has zero overhead (the print AND the call_location() are

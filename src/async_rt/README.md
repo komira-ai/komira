@@ -1393,8 +1393,8 @@ struct Job(StealableTask):
             return TaskStep[Int].parked()  # the unlock before it wakes it
         if locked.kind() == WAIT_YIELD:
             return TaskStep[Int].yielded()
-        var guard = locked.take_value()
-        guard.set_data(guard.data() + self.sum)
+        var `guard` = locked.take_value()
+        `guard`.set_data(`guard`.data() + self.sum)
         return TaskStep[Int].done(self.sum)  # dropping the guard unlocks
 
 
@@ -1449,9 +1449,9 @@ def main() raises:
     # The test's thread takes the lock by hand too.
     var lock = total.lock()
     var held = lock.poll(io)
-    var guard = held.take_value()
-    assert_equal(guard.data(), 10)
-    _ = guard^
+    var `guard` = held.take_value()
+    assert_equal(`guard`.data(), 10)
+    _ = `guard`^
     _ = lock^
     _ = tx^
     _ = rt^

@@ -17,7 +17,7 @@
 #      other than END_HEADERS).
 #   5. Each frame's `stream_id` is the same (the request/response stream).
 #
-# Encapsulation: pure-functional. No UnsafePointer. No wildcard origin.
+# Encapsulation: pure-functional. No Pointer. No wildcard origin.
 # =============================================================================
 
 from http_core.codec.h2.frame import (

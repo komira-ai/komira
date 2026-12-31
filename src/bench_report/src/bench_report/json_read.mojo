@@ -113,11 +113,11 @@ comptime _GEOMEAN_END = "x over "
 
 def _geomean_figure(headline: String, at: String) -> String:
     """The figure the headline gives for the geomean (after `at`), or empty."""
-    var from_at = headline.find(at)
+    var from_at = headline.find(at).or_else(-1)
     if from_at < 0:
         return String("")
     from_at += at.byte_length()
-    var to_at = headline.find(String(_GEOMEAN_END), from_at)
+    var to_at = headline.find(String(_GEOMEAN_END), from_at).or_else(-1)
     if to_at < 0:
         return String("")
     return String(headline[byte=from_at:to_at])

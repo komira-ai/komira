@@ -81,7 +81,7 @@ def _table_path(name: String) raises -> String:
     )
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     return path^
 
 
@@ -92,10 +92,10 @@ def test_the_same_budget_without_a_spill_directory_is_refused_at_execute() raise
     assert_true(refusal.status != 0, "the query fit the budget without a spill")
     assert_equal(refusal.step, REFUSED_AT_EXECUTE)
     assert_true(
-        refusal.message.find("the grouped aggregation sink of segment") >= 0,
+        refusal.message.find("the grouped aggregation sink of segment").or_else(-1) >= 0,
         refusal.message,
     )
-    assert_true(refusal.message.find("was denied") >= 0)
+    assert_true(refusal.message.find("was denied").or_else(-1) >= 0)
     assert_true(
         refusal.message.startswith("execute: [Processor] MEMORY_BUDGET_EXCEEDED: "),
         refusal.message,

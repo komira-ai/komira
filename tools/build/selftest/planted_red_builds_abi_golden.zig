@@ -78,7 +78,7 @@ const ROWS = [_]lib.Row{
     .{
         .name = "abi_golden_named_type_wrong",
         .target = N ++ "named_wrong",
-        .text = "`CStr` is declared as `UnsafePointer[Int32]` and must be `UnsafePointer[UInt8]`",
+        .text = "`CStr` is declared as `Pointer[Int32]` and must be `Pointer[UInt8]`",
     },
 };
 

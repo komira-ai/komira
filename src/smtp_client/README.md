@@ -43,7 +43,7 @@ def main() raises:
 
 The same send against a scripted server, which runs with no network (this is the program the README gate runs):
 
-```mojo
+```mojo module
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from http_core.transport.scripted import ScriptedStream
@@ -65,6 +65,8 @@ def main() raises:
     b.add_to("Bob", AddrSpec("bob", "example.org"))
     b.set_subject("hello")
     b.set_text("a line\n.a line that starts with a dot\n")
+    b.set_date(1790000000)
+    b.set_message_id("m1", "example.com")
     var message = b.build()
 
     var script = String(
@@ -80,9 +82,13 @@ def main() raises:
         SmtpSecurity.plaintext(),
         String("client.example.com"),
     )
+    # one byte a read, so each reply is all the client has read when it
+    # sends the next command (a client refuses bytes it did not ask for)
+    var stream = ScriptedStream.from_read_script(server^)
+    stream.set_max_read_per_call(1)
     var session = SmtpSession[
         ScriptedStream, NoWaitHook, BlockingRuntime[NoopSink]
-    ].new(ScriptedStream.from_read_script(server^), NoWaitHook(), config)
+    ].new(stream^, NoWaitHook(), config)
     var recipients = List[String]()
     recipients.append(String("bob@example.org"))
     var result = send_via_session(

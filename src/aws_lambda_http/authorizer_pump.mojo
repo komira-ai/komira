@@ -62,7 +62,7 @@
 # forces the proxy loop's hand does not reach this one, and the channel choice
 # is free to follow the cacheability argument above instead.
 #
-# ENCAPSULATION: owned values across every boundary. No `UnsafePointer`; no
+# ENCAPSULATION: owned values across every boundary. No `Pointer`; no
 # wildcard origin.
 # =============================================================================
 

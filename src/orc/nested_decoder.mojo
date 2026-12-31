@@ -43,7 +43,7 @@
 # orc_reader's `_StreamLoc`.
 #
 # Encapsulation: consumes borrowed Span byte views + located stream spans;
-# returns an owned Arrow Column. No UnsafePointer crosses the module boundary.
+# returns an owned Arrow Column. No Pointer crosses the module boundary.
 # Recursion is over schema-tree INDICES (flat arena), never recursive structs.
 # =============================================================================
 

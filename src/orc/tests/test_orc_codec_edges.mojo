@@ -88,7 +88,7 @@ def test_stream_refusals() raises:
     # unchecked (assertions off). Built directly, since this test's own
     # slicing asserts start <= end.
     # SAFETY: the span is never read; decompress_stream refuses it first.
-    var inv = Span[UInt8, origin_of(d)](unsafe_ptr=d.unsafe_ptr(), length=-3)
+    var inv = Span(unsafe_ptr=d.unsafe_ptr(), length=-3)
     with assert_raises(contains="INVERTED_SPAN: stream span has negative length -3"):
         _ = decompress_stream(inv, ORC_COMPRESSION_NONE, 1024)
     with assert_raises(contains="UNKNOWN_CODEC: codec 'UNKNOWN' is not a recognized ORC CompressionKind"):

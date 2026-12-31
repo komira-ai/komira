@@ -176,21 +176,21 @@ struct StageFake(DuckDbTransport):
         if s.startswith(String("DESCRIBE ")):
             # the column types of a fetched query: four texts for the extension
             # state, one BIGINT for a count
-            if s.find(String("FROM duckdb_extensions()")) >= 0:
+            if s.find(String("FROM duckdb_extensions()")).or_else(-1) >= 0:
                 self._answer(
                     String('[{"column_name":"loaded","column_type":"VARCHAR"},')
                     + String('{"column_name":"install_mode","column_type":"VARCHAR"},')
                     + String('{"column_name":"installed_from","column_type":"VARCHAR"},')
                     + String('{"column_name":"extension_version","column_type":"VARCHAR"}]')
                 )
-            elif s.find(String("read_parquet(")) >= 0:
+            elif s.find(String("read_parquet(")).or_else(-1) >= 0:
                 self._answer(String('[{"column_name":"n","column_type":"BIGINT"}]'))
-        elif s.find(String("current_setting('threads')")) >= 0:
+        elif s.find(String("current_setting('threads')")).or_else(-1) >= 0:
             self._answer(
                 String('[{"threads":1,"memory_limit":"4.0 GiB","version":"v1.5.6",')
                 + String('"source_id":"069cc9f9b5","extra_0":"true"}]')
             )
-        elif s.find(String("FROM duckdb_extensions()")) >= 0:
+        elif s.find(String("FROM duckdb_extensions()")).or_else(-1) >= 0:
             var loaded = self.extension_loaded if self.load_seen else (String("true") if self.preloaded else String("false"))
             var version = self.extension_version if (self.load_seen or self.preloaded) else String("")
             self._answer(
@@ -198,10 +198,10 @@ struct StageFake(DuckDbTransport):
                 + String('","installed_from":"') + self.installed_from
                 + String('","extension_version":"') + version + String('"}]')
             )
-        elif s.find(String("read_parquet(")) >= 0:
+        elif s.find(String("read_parquet(")).or_else(-1) >= 0:
             var names = tpch_table_names()
             for i in range(len(names)):
-                if s.find(String("/") + names[i] + String(".parquet'")) >= 0:
+                if s.find(String("/") + names[i] + String(".parquet'")).or_else(-1) >= 0:
                     var n = _rows_of(names[i])
                     if names[i] == self.wrong_rows_table:
                         n += 1
@@ -210,14 +210,14 @@ struct StageFake(DuckDbTransport):
             self.load_seen = True
         elif s.startswith(String("COPY (SELECT * FROM ")):
             var from_at = String("COPY (SELECT * FROM ").byte_length()
-            var close = s.find(String(")"), from_at)
+            var close = s.find(String(")"), from_at).or_else(-1)
             var table = String(s[byte=from_at:close])
             if table == self.fail_table:
                 self.errors += String("Error: cannot write ") + table + String("\n")
                 return
-            var to_at = s.find(String(" TO '")) + 5
-            var path = String(s[byte=to_at:s.find(String("' ("), to_at)])
-            var dir_end = path.rfind(String("/"))
+            var to_at = s.find(String(" TO '")).or_else(-1) + 5
+            var path = String(s[byte=to_at:s.find(String("' ("), to_at).or_else(-1)])
+            var dir_end = path.rfind(String("/")).or_else(-1)
             if not exists(String(path[byte=0:dir_end])):
                 self.errors += String("IO Error: Cannot open file \"") + path + String("\"\n")
                 return
@@ -322,16 +322,16 @@ def test_generation_writes_the_manifest_layout() raises:
     assert_equal(g.extension_installed_from, String(""))
     assert_equal(g.settings.threads_readback, String("1"))
     var text = _sent_text(sent)
-    var at_threads = text.find(String("SET threads=1"))
-    var at_order = text.find(String("SET preserve_insertion_order='true'"))
-    var at_load = text.find(String("LOAD '/ext/tpch.duckdb_extension'"))
-    var at_gen = text.find(String("CALL dbgen(sf=1)"))
+    var at_threads = text.find(String("SET threads=1")).or_else(-1)
+    var at_order = text.find(String("SET preserve_insertion_order='true'")).or_else(-1)
+    var at_load = text.find(String("LOAD '/ext/tpch.duckdb_extension'")).or_else(-1)
+    var at_gen = text.find(String("CALL dbgen(sf=1)")).or_else(-1)
     assert_true(at_threads >= 0 and at_order >= 0)
     assert_true(at_load > at_threads and at_load > at_order)
     assert_true(at_gen > at_load)
     var last = at_gen
     for i in range(8):
-        var at = text.find(String("COPY (SELECT * FROM ") + names[i] + String(")"))
+        var at = text.find(String("COPY (SELECT * FROM ") + names[i] + String(")")).or_else(-1)
         assert_true(at > last, names[i] + " is copied out of manifest order")
         last = at
     var report = verify_dataset(manifest, d)
@@ -359,12 +359,12 @@ def test_the_report_prints_the_lines_to_record() raises:
     ext.append(check_extension_bytes(String("ext bytes").as_bytes(), fixture, String(_VERSION), String("linux_amd64")))
     var text = render_stage(manifest, report, g.rows, describe_generation(manifest, g), ext)
     assert_true(text.startswith(String("komira-bench-stage ") + String(STAGE_VERSION) + String("\n")))
-    assert_true(text.find(String("generated here: dbgen sf1, 1 thread, snappy, row groups of 122880 rows\n")) >= 0)
-    assert_true(text.find(String("duckdb v1.5.6 build 069cc9f9b5\n")) >= 0)
+    assert_true(text.find(String("generated here: dbgen sf1, 1 thread, snappy, row groups of 122880 rows\n")).or_else(-1) >= 0)
+    assert_true(text.find(String("duckdb v1.5.6 build 069cc9f9b5\n")).or_else(-1) >= 0)
     assert_true(
         text.find(
             String("tpch extension loaded=true version=v1.5.6 install_mode=NOT_INSTALLED installed_from='' loaded_by_path=/ext/tpch.duckdb_extension\n")
-        ) >= 0
+        ).or_else(-1) >= 0
     )
     var names = tpch_table_names()
     for i in range(8):
@@ -373,11 +373,11 @@ def test_the_report_prints_the_lines_to_record() raises:
             + String(_bytes_of(names[i]).byte_length()) + String(', "') + _hex(_bytes_of(names[i]))
             + String('", ') + String(_rows_of(names[i])) + String("))\n")
         )
-        assert_true(text.find(line) >= 0, "no record line for " + names[i])
+        assert_true(text.find(line).or_else(-1) >= 0, "no record line for " + names[i])
     assert_true(
-        text.find(String("PINNED tpch extension 1.5.6 linux_amd64 sha256 ") + _hex(String("ext bytes")) + String("\n")) >= 0
+        text.find(String("PINNED tpch extension 1.5.6 linux_amd64 sha256 ") + _hex(String("ext bytes")) + String("\n")).or_else(-1) >= 0
     )
-    assert_true(text.find(String("8 files: 0 verified, 8 unrecorded, 0 failed")) >= 0)
+    assert_true(text.find(String("8 files: 0 verified, 8 unrecorded, 0 failed")).or_else(-1) >= 0)
 
 
 def test_a_verified_file_gets_no_line() raises:
@@ -399,9 +399,9 @@ def test_a_verified_file_gets_no_line() raises:
     var report = verify_dataset(m, d)
     assert_equal(report.checks[0].status, FILE_VERIFIED)
     var text = render_stage(m, report, List[Int](), String(), List[ExtensionCheck]())
-    assert_false(text.find(String('RecordedFile("tpch/sf1/region.parquet"')) >= 0)
-    assert_true(text.find(String('RecordedFile("tpch/sf1/nation.parquet"')) >= 0)
-    assert_true(text.find(String(", 25))")) >= 0)
+    assert_false(text.find(String('RecordedFile("tpch/sf1/region.parquet"')).or_else(-1) >= 0)
+    assert_true(text.find(String('RecordedFile("tpch/sf1/nation.parquet"')).or_else(-1) >= 0)
+    assert_true(text.find(String(", 25))")).or_else(-1) >= 0)
 
 
 def test_a_partial_dataset_is_refused_and_left_alone() raises:
@@ -447,7 +447,7 @@ def test_an_extension_that_did_not_load_is_refused() raises:
     with assert_raises(contains="tpch extension is not loaded"):
         _ = generate_tpch(s, manifest, 1, d, String("/ext/e"), 4 * _GIB, String(_VERSION))
     assert_equal(tpch_state(manifest, d), TPCH_ABSENT)
-    assert_false(_sent_text(sent).find(String("CALL dbgen")) >= 0)
+    assert_false(_sent_text(sent).find(String("CALL dbgen")).or_else(-1) >= 0)
 
 
 def test_the_extension_file_check() raises:
@@ -458,8 +458,8 @@ def test_the_extension_file_check() raises:
     assert_equal(plain.status, EXT_UNRECORDED)
     assert_equal(plain.sha256, digest)
     assert_equal(plain.size, 17)
-    assert_true(plain.describe().find(String("no pin for the tpch extension of duckdb 1.5.6 linux_amd64")) >= 0)
-    assert_true(plain.describe().find(extension_pin_line(String("1.5.6"), String("linux_amd64"), digest, 17)) >= 0)
+    assert_true(plain.describe().find(String("no pin for the tpch extension of duckdb 1.5.6 linux_amd64")).or_else(-1) >= 0)
+    assert_true(plain.describe().find(extension_pin_line(String("1.5.6"), String("linux_amd64"), digest, 17)).or_else(-1) >= 0)
     var pins = List[ExtensionPin]()
     pins.append(ExtensionPin(String("1.5.6"), String("linux_amd64"), digest, 17))
     assert_equal(
@@ -529,7 +529,7 @@ def _refused_gz(name: String, data: List[UInt8], pins: List[ExtensionPin], platf
     try:
         _ = prepare_extension(d + "/ext.gz", d + "/private", String(_VERSION), platform, pins)
     except e:
-        raised = String(e).find(contains) >= 0
+        raised = String(e).find(contains).or_else(-1) >= 0
     assert_true(raised, name + ": not refused with '" + contains + "'")
     assert_false(exists(d + "/private"), name + ": a directory was made for a refused file")
 
@@ -591,8 +591,8 @@ def _refused(var fake: StageFake, contains: String, name: String) raises:
         raised = True
         message = String(e)
     assert_true(raised, "generation was not refused")
-    assert_true(message.find(contains) >= 0, "refusal was: " + message)
-    assert_false(_sent_text(sent).find(String("CALL dbgen")) >= 0)
+    assert_true(message.find(contains).or_else(-1) >= 0, "refusal was: " + message)
+    assert_false(_sent_text(sent).find(String("CALL dbgen")).or_else(-1) >= 0)
     assert_equal(tpch_state(manifest, d), TPCH_ABSENT)
 
 
@@ -608,9 +608,9 @@ def test_the_answers_of_the_real_cli_pass() raises:
     assert_equal(g.extension_version, String("v1.5.6"))
     assert_equal(len(g.rows), 8)
     var text = _sent_text(sent)
-    var at_before = text.find(String("FROM duckdb_extensions()"))
-    var at_load = text.find(String("LOAD '/ext/checked'"))
-    var at_after = text.find(String("FROM duckdb_extensions()"), at_load)
+    var at_before = text.find(String("FROM duckdb_extensions()")).or_else(-1)
+    var at_load = text.find(String("LOAD '/ext/checked'")).or_else(-1)
+    var at_after = text.find(String("FROM duckdb_extensions()"), at_load).or_else(-1)
     assert_true(at_before >= 0 and at_before < at_load and at_after > at_load)
 
 
@@ -674,9 +674,9 @@ def test_the_spill_directory_is_set_before_anything_runs() raises:
     var s = _session(sent, StageFake(sent))
     _ = generate_tpch(s, manifest, 1, d, String("/ext/e"), 4 * _GIB, String(_VERSION), String("/scratch/spill"))
     var text = _sent_text(sent)
-    var at_spill = text.find(String("SET temp_directory='/scratch/spill'"))
+    var at_spill = text.find(String("SET temp_directory='/scratch/spill'")).or_else(-1)
     assert_true(at_spill >= 0)
-    assert_true(text.find(String("LOAD '/ext/e'")) > at_spill)
+    assert_true(text.find(String("LOAD '/ext/e'")).or_else(-1) > at_spill)
 
 
 def test_duckdb_is_stopped_before_the_files_are_cleaned_up() raises:
@@ -688,7 +688,7 @@ def test_duckdb_is_stopped_before_the_files_are_cleaned_up() raises:
     with assert_raises(contains="cannot write orders"):
         _ = generate_tpch(s, manifest, 1, d, String("/ext/e"), 4 * _GIB, String(_VERSION))
     # at the moment DuckDB was stopped the first file was still there; afterwards nothing is
-    assert_true(_sent_text(sent).find(String("<killed present=1>")) >= 0)
+    assert_true(_sent_text(sent).find(String("<killed present=1>")).or_else(-1) >= 0)
     assert_equal(tpch_state(manifest, d), TPCH_ABSENT)
     assert_false(exists(d + "/tpch"), "the empty directories a failure left were not removed")
 

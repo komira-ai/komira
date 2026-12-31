@@ -57,7 +57,7 @@ def _nullable_codes() raises -> PrimitiveArray[I32]:
     var arr = PrimitiveArray[I32].allocate_nullable(_N)
     var p = arr._typed_ptr_mut()
     for i in range(_N):
-        p.store[width=1](i, Int32(i % 3))
+        p.unsafe_store[width=1](i, Int32(i % 3))
     arr._set_null(_NULL_BEFORE)
     arr._set_null(_NULL_INSIDE)
     return arr^

@@ -26,7 +26,7 @@
 # (term-frequency rank, not BM25). That is what lets a mixed set of L0 and
 # optimized splits merge with no lost or duplicated documents.
 #
-# This module has no UnsafePointer in any signature. It reuses the search
+# This module has no Pointer in any signature. It reuses the search
 # read primitives verbatim (FastFieldReader holds no Span field; the borrowed
 # region Spans are tied to the parsed SplitView's inner bytes origin). All
 # scratch is plain List storage.

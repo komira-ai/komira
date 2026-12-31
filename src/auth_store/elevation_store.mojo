@@ -112,12 +112,12 @@ struct ElevationStore[DB: Database](Movable):
     ) raises:
         """Apply `updates` to the elevation at `version` and move the version
         by one; ERR_ELEVATION_CONFLICT when another call moved it first."""
-        var guard = _key(session_id, org)
-        guard.append(Pred.eq(String("version"), DbValue.int8(version)))
+        var `guard` = _key(session_id, org)
+        `guard`.append(Pred.eq(String("version"), DbValue.int8(version)))
         var n = self._db.conditional_update[RT](
             reactor,
             String(ELEVATIONS),
-            Filter.all_of(guard^),
+            Filter.all_of(`guard`^),
             updates^,
             False,
             Optional[String](String("version")),

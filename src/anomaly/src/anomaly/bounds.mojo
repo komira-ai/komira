@@ -91,7 +91,7 @@
 # mean toward itself and inflates the scale, so the largest deviations are the
 # ones most able to hide. The ordering here is not a detail.
 #
-# Encapsulation: value types only, ZERO UnsafePointer, no wildcard origins.
+# Encapsulation: value types only, ZERO Pointer, no wildcard origins.
 # =============================================================================
 
 from std.math import isfinite, sqrt

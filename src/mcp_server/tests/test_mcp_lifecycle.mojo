@@ -327,6 +327,56 @@ def test_lists_refuse_a_cursor() raises:
     print("  test_lists_refuse_a_cursor: PASS")
 
 
+def test_params_must_be_objects_for_lists_and_reads() raises:
+    var s = _ready()
+    _expect(
+        s.handle('{"jsonrpc":"2.0","id":1,"method":"tools/list","params":[1]}'),
+        '{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"Invalid params","data":"params must be an object"}}',
+        "tools/list with positional params",
+    )
+    var no_params = '{"jsonrpc":"2.0","id":2,"error":{"code":-32602,"message":"Invalid params","data":"resources/read requires a params object"}}'
+    _expect(
+        s.handle('{"jsonrpc":"2.0","id":2,"method":"resources/read"}'),
+        no_params,
+        "resources/read without params",
+    )
+    _expect(
+        s.handle('{"jsonrpc":"2.0","id":2,"method":"resources/read","params":["mem://hi"]}'),
+        no_params,
+        "resources/read with positional params",
+    )
+    print("  test_params_must_be_objects_for_lists_and_reads: PASS")
+
+
+def test_empty_providers_answer_nothing() raises:
+    var tools = NoTools()
+    assert_false(tools.advertises_tools())
+    assert_equal(len(tools.list_tools()), 0)
+    assert_false(Bool(tools.call_tool("echo", JsonValue.empty_object())))
+    var resources = NoResources()
+    assert_false(resources.advertises_resources())
+    assert_equal(len(resources.list_resources()), 0)
+    assert_false(Bool(resources.read_resource("mem://hi")))
+    print("  test_empty_providers_answer_nothing: PASS")
+
+
+def test_tool_output_schema() raises:
+    var t = Tool("t", parse_json_value('{"type":"object"}'))
+    t.output_schema = parse_json_value('{"type":"object","properties":{}}')
+    assert_equal(
+        t.to_json().serialize(),
+        '{"name":"t","inputSchema":{"type":"object"},"outputSchema":{"type":"object","properties":{}}}',
+    )
+    t.output_schema = parse_json_value("[1]")
+    var msg = String("")
+    try:
+        _ = t.to_json()
+    except e:
+        msg = String(e)
+    assert_equal(msg, "McpError: Tool.output_schema must be a JSON object")
+    print("  test_tool_output_schema: PASS")
+
+
 def test_resource_errors_and_blob() raises:
     var s = _ready()
     _expect(
@@ -403,6 +453,9 @@ def main() raises:
     test_request_id_rules()
     test_tools_call_params_and_errors()
     test_lists_refuse_a_cursor()
+    test_params_must_be_objects_for_lists_and_reads()
+    test_empty_providers_answer_nothing()
+    test_tool_output_schema()
     test_resource_errors_and_blob()
     test_unadvertised_capability_is_method_not_found()
     test_value_checks()

@@ -173,7 +173,7 @@ def test_cross_with_a_residual_keeps_only_the_residual_above() raises:
     var out = _ecj(_and(_eq("a", "ra"), _gt("b", 1)), _cross(_t(), _r()))
     assert_equal(Int(out.tag), Int(PLAN_FILTER))
     var r = _render(out._filter.value()[].predicate)
-    assert_true(r.find("ColRef(b)") >= 0 and r.find("ColRef(ra)") < 0, r)
+    assert_true(r.find("ColRef(b)").or_else(-1) >= 0 and r.find("ColRef(ra)").or_else(-1) < 0, r)
     assert_true(_folded_join(out._filter.value()[].child[], "a|ra"))
 
 
@@ -281,7 +281,7 @@ def test_inner_join_gains_the_extra_equi_key() raises:
 def test_inner_join_fold_keeps_a_residual() raises:
     var out = _ecj(_and(_eq("b", "rb"), _gt("c", 1)), _inner_a_ra())
     assert_equal(Int(out.tag), Int(PLAN_FILTER))
-    assert_true(_render(out._filter.value()[].predicate).find("ColRef(c)") >= 0)
+    assert_true(_render(out._filter.value()[].predicate).find("ColRef(c)").or_else(-1) >= 0)
     assert_true(_folded_join(out._filter.value()[].child[], "a,b|ra,rb"))
 
 
@@ -319,7 +319,7 @@ def test_fold_through_a_cse_project_drops_the_filter() raises:
 def test_fold_through_a_cse_project_keeps_the_residual_above_it() raises:
     var out = _ecj(_and(_eq("a", "ra"), Expr.col_ref("_cse_0")), _cse_over_cross(True))
     assert_equal(Int(out.tag), Int(PLAN_FILTER))
-    assert_true(_render(out._filter.value()[].predicate).find("_cse_0") >= 0)
+    assert_true(_render(out._filter.value()[].predicate).find("_cse_0").or_else(-1) >= 0)
     ref p = out._filter.value()[].child[]
     assert_true(_folded_join(p._project.value()[].child[], "a|ra"))
 
@@ -484,10 +484,10 @@ def test_residual_split_keeps_both_sides_conjuncts_on_the_residual() raises:
     ref jd = out._join.value()[]
     assert_true(jd.has_residual())
     var kept = _render(jd.residual.value()[])
-    assert_true(kept.find("ColRef(b)") >= 0, kept)
+    assert_true(kept.find("ColRef(b)").or_else(-1) >= 0, kept)
     assert_equal(Int(jd.right[].tag), Int(PLAN_FILTER))
     var pushed = _render(jd.right[]._filter.value()[].predicate)
-    assert_true(pushed.find("ColRef(ra)") >= 0 and pushed.find("ColRef(rb)") >= 0, pushed)
+    assert_true(pushed.find("ColRef(ra)").or_else(-1) >= 0 and pushed.find("ColRef(rb)").or_else(-1) >= 0, pushed)
     assert_equal(Int(jd.left[].tag), Int(PLAN_SCAN))
     assert_equal(_keys(out), "a|ra")
 

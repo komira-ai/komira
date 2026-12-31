@@ -67,7 +67,7 @@
 # -----------------------------------------------------------------------------
 # Encapsulation discipline
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in any public signature.
+#   * ZERO Pointer in any public signature.
 #   * ZERO wildcard origins / `unsafe_from_address`.
 #   * `_core: ConsumeCore[Storage]` held BY VALUE (encapsulates its own
 #     substrate). The consumer is a stack value, not a byte-slab element.

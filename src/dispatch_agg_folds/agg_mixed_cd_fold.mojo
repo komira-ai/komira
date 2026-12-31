@@ -173,7 +173,7 @@
 # (`agg_scalar_fold`), the extended fold (`agg_extended_fold`) and the q16 CD
 # fold all stand on.
 #
-# Encapsulation (pointer rules): no `UnsafePointer` in any signature here,
+# Encapsulation (pointer rules): no `Pointer` in any signature here,
 # no wildcard origins, no `unsafe_from_address`, no partial-move-out-of-a-field.
 # The accumulators are plain `List` / `Set` / POD cells.
 # =============================================================================
@@ -800,7 +800,7 @@ def _mix_str_row_is_before(
     the three-argument overload above.
 
     Encapsulation: the spans are zero-copy borrows of the two arrays' own data
-    buffers, compiler-tracked through `get_span`'s origin. No `UnsafePointer`
+    buffers, compiler-tracked through `get_span`'s origin. No `Pointer`
     appears in this signature and none escapes this function."""
     var span_a = sa.get_span(a)
     var span_b = sb.get_span(b)
@@ -965,7 +965,7 @@ struct _MixFoldInputs(Movable):
     (`_mix_pack_row`), which is the one form that can address both.
 
     Encapsulation: plain `List` / `StringArray` / `_CDNativeKeyCol` members. No
-    `UnsafePointer`, no wildcard origin, no pointer field of any kind — the
+    `Pointer`, no wildcard origin, no pointer field of any kind — the
     `StringArray`s here are the fold's own handles (shared or decoded) and own
     or Arc-alias their buffers."""
 

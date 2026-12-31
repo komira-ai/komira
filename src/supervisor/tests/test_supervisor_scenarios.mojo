@@ -143,7 +143,7 @@ def _await_line(mut sup: Supervisor, want: String) raises:
         var c = sup.read_available(sup.stdout_fd())
         if c.text.byte_length() > 0:
             acc += c.text
-            if acc.find(want) >= 0:
+            if acc.find(want).or_else(-1) >= 0:
                 return
             continue
         if c.eof or c.error:

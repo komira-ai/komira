@@ -388,7 +388,7 @@ def _wire(e: Error) raises -> String:
     """The request head an echo answered with, lower-cased."""
     var text = String(e)
     var marker = String("failed: HTTP 400 ") + AWS_ECHO_CODE + " "
-    var at = text.find(marker)
+    var at = text.find(marker).or_else(-1)
     if at < 0:
         raise Error("not the echo's answer: " + text)
     return String(text[byte = at + marker.byte_length() : text.byte_length()]).lower()
@@ -406,7 +406,7 @@ def _check(wire: String, line: String, *wants: String) raises:
     all.append(String("/us-east-1/s3/aws4_request, signedheaders="))
     all.append(String("x-amz-content-sha256: "))
     for i in range(len(all)):
-        assert_true(wire.find(all[i].lower()) >= 0, all[i] + " is not in " + wire)
+        assert_true(wire.find(all[i].lower()).or_else(-1) >= 0, all[i] + " is not in " + wire)
 
 
 def test_put_object_on_the_wire() raises:

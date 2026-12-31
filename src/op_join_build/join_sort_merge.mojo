@@ -3,7 +3,7 @@
 # pre-sorted INT64 key columns, and the CROSS join's index pairs
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from arrow.primitive_array import PrimitiveArray
 
@@ -34,7 +34,7 @@ from arrow.primitive_array import PrimitiveArray
 @always_inline
 def _smj_key_load[
     _mut: Bool, o: Origin[mut=_mut], //
-](ptr: UnsafePointer[Scalar[DType.int64], o], idx: Int) -> Int64:
+](ptr: Pointer[Scalar[DType.int64], o], idx: Int) -> Int64:
     """Load a single key from a raw pointer. @always_inline avoids call overhead.
 
     SAFETY: Raw pointer for zero-overhead key access in the sort-merge join
@@ -83,9 +83,9 @@ def sort_merge_join_inner_into(
     # Origin-tied view of the key buffer (`view_ro`), bitcast to Int64.
     # The `_view` locals hold the borrows for the entire merge loop body.
     var left_view = left_keys.view_ro()
-    var left_ptr = left_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var left_ptr = left_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
     var right_view = right_keys.view_ro()
-    var right_ptr = right_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var right_ptr = right_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
 
     # A NULL key sorts as the DType-zero value among real keys; skip it.
     var l_has_nulls = left_null.__bool__()

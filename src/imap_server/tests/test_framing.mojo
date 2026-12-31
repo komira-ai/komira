@@ -190,7 +190,7 @@ def test_split_and_pipelined_input_agree() raises:
     _ = whole.take(id)
     var expected = whole.send(id, text)
     assert_true(expected.startswith("* CAPABILITY IMAP4rev1 STARTTLS\r\na1 OK CAPABILITY completed\r\n"))
-    assert_true(expected.find("a3 BAD Command not recognized\r\n") >= 0)
+    assert_true(expected.find("a3 BAD Command not recognized\r\n").or_else(-1) >= 0)
     assert_true(expected.endswith("* BYE imap.test logging out\r\na4 OK LOGOUT completed\r\n"))
     var sizes = List[Int]()
     sizes.append(1)
@@ -210,7 +210,7 @@ def test_bytes_after_logout_are_not_run() raises:
     var id = s.connect()
     _ = s.take(id)
     var r = s.send(id, String("a1 LOGOUT\r\na2 NOOP\r\n"))
-    assert_false(r.find("a2") >= 0)
+    assert_false(r.find("a2").or_else(-1) >= 0)
     assert_true(s.reg.is_closing(id))
     assert_equal(s.reg.state_of(id), IMAP_STATE_CLOSING)
 

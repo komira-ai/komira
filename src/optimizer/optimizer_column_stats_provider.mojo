@@ -38,7 +38,7 @@
 # TDOM ceiling.
 #
 # Encapsulation rule: the trait + structs are optimizer-internal. No
-# UnsafePointer crosses any boundary; the slab borrow is a typed
+# Pointer crosses any boundary; the slab borrow is a typed
 # `ref [origin] Slab[JoinRelation]`.
 # =============================================================================
 

@@ -296,14 +296,14 @@ struct _RecDb[D: Int](SqlDatabase):
         mut self,
         mut reactor: Reactor[RT.Sink],
         table: String,
-        guard: Filter,
+        `guard`: Filter,
         updates: List[DbColVal],
         coalesce: Bool,
         bump_version_col: Optional[String],
         now_cols: List[String],
     ) raises -> UInt64:
         return sql_op_conditional_update[RT, Self](
-            self, reactor, table, guard, updates, coalesce, bump_version_col, now_cols
+            self, reactor, table, `guard`, updates, coalesce, bump_version_col, now_cols
         )
 
     def delete_where[RT: Runtime](
@@ -613,12 +613,12 @@ def test_render_conditional_update_mixed_set() raises:
     u.append(DbColVal.raw_expr("version", "version + 1"))
     u.append(DbColVal.coalesce("progress", _i(5)))
     u.append(DbColVal.bind("msg", _t("m")))
-    var guard = Filter.all_of(
+    var `guard` = Filter.all_of(
         _p2(Pred.eq("id", _t("j1")), Pred.eq("phase", _t("PENDING")))
     )
     assert_equal(
         render_conditional_update[PgDb](
-            "jobs", guard, u, False, _no_bump(), _s("updated_at")
+            "jobs", `guard`, u, False, _no_bump(), _s("updated_at")
         ),
         String(
             "UPDATE jobs SET phase = $1, version = version + 1, progress ="

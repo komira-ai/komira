@@ -19,7 +19,7 @@
 #   - Other: returns -1; caller skips assertion (no platform-skip silent
 #     case is shipped — every supported test platform must succeed).
 #
-# Pointer discipline: ZERO new UnsafePointer in public sigs;
+# Pointer discipline: ZERO new Pointer in public sigs;
 # ZERO new wildcard origins; ZERO new unsafe_from_address. All FFI is
 # via external_call with concrete signatures.
 # =============================================================================

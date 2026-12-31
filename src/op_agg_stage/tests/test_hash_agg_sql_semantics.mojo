@@ -216,10 +216,10 @@ def test_int_sum_outside_int64_refuses_and_inside_answers() raises:
     except e:
         raised = True
         assert_true(
-            String(e).find("integer sum() overflowed INT64") >= 0,
+            String(e).find("integer sum() overflowed INT64").or_else(-1) >= 0,
             "the shared refusal: " + String(e),
         )
-        assert_true(String(e).find("agg0") >= 0, "names the column")
+        assert_true(String(e).find("agg0").or_else(-1) >= 0, "names the column")
     assert_true(raised, "SUM past INT64 must refuse, not wrap")
 
 

@@ -57,7 +57,7 @@
 #
 # ENCAPSULATION: the public surface is `register` (an Int and two Strings in)
 # and `reveal_for[Consumer]` (the reveal; a read-only `Span` reaches the
-# consumer, no value comes out). No UnsafePointer crosses any boundary; the
+# consumer, no value comes out). No Pointer crosses any boundary; the
 # reveal `Span`'s origin is the reveal-local `SecretValue` (escape is a compile
 # error); no wildcard origin. The registry OWNS its Slab and its `Store` by
 # value.

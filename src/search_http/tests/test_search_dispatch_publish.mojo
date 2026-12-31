@@ -263,7 +263,7 @@ def _events(log: ArcPointer[List[String]]) -> List[String]:
 
 def _first_index(events: List[String], infix: String, prefix: String = "") -> Int:
     for i in range(len(events)):
-        if events[i].find(infix) >= 0 and events[i].startswith(prefix):
+        if events[i].find(infix).or_else(-1) >= 0 and events[i].startswith(prefix):
             return i
     return -1
 
@@ -291,15 +291,15 @@ def test_split_is_put_before_the_catalog_is_written() raises:
     # One split put, and nothing but that put before the catalog.
     var puts = 0
     for i in range(len(ev)):
-        if ev[i].startswith("put ") and ev[i].find(".split") >= 0:
+        if ev[i].startswith("put ") and ev[i].find(".split").or_else(-1) >= 0:
             puts += 1
     assert_equal(puts, 1)
     assert_equal(put_at, 0)
     # The catalog write lands in this dispatcher's own sub-lineage.
     assert_true(
-        ev[meta_at].find("catalog/docs/meta/_lineage/" + d.shard_id()) >= 0
+        ev[meta_at].find("catalog/docs/meta/_lineage/" + d.shard_id()).or_else(-1) >= 0
     )
-    assert_true(ev[put_at].find("data/docs/splits/") >= 0)
+    assert_true(ev[put_at].find("data/docs/splits/").or_else(-1) >= 0)
 
 
 def test_failed_put_publishes_nothing() raises:
@@ -309,9 +309,9 @@ def test_failed_put_publishes_nothing() raises:
     var r = _post(d, String("/docs/_bulk"), _two_docs())
     assert_equal(r.status, Int32(500))
     var t = _text(r)
-    assert_true(t.find('"type":"internal_error"') >= 0)
-    assert_true(t.find("writing the split object") >= 0)
-    assert_false(t.find("SECRET-DETAIL") >= 0, "the store's text stays server-side")
+    assert_true(t.find('"type":"internal_error"').or_else(-1) >= 0)
+    assert_true(t.find("writing the split object").or_else(-1) >= 0)
+    assert_false(t.find("SECRET-DETAIL").or_else(-1) >= 0, "the store's text stays server-side")
     var ev = _events(log)
     assert_equal(_first_index(ev, String("catalog/")), -1)
     assert_equal(len(_split_keys(inner)), 0)
@@ -319,7 +319,7 @@ def test_failed_put_publishes_nothing() raises:
     var reader = _dispatcher(inner, log)
     r = _post(reader, String("/docs/_search"), _search_fox())
     assert_equal(r.status, Int32(200))
-    assert_true(_text(r).find('"total":{"value":0') >= 0)
+    assert_true(_text(r).find('"total":{"value":0').or_else(-1) >= 0)
 
 
 def test_failed_publish_leaves_only_an_unreferenced_object() raises:
@@ -329,8 +329,8 @@ def test_failed_publish_leaves_only_an_unreferenced_object() raises:
     var r = _post(d, String("/docs/_bulk"), _two_docs())
     assert_equal(r.status, Int32(500))
     var t = _text(r)
-    assert_true(t.find("publishing the split") >= 0)
-    assert_false(t.find("SECRET-DETAIL") >= 0)
+    assert_true(t.find("publishing the split").or_else(-1) >= 0)
+    assert_false(t.find("SECRET-DETAIL").or_else(-1) >= 0)
     var ev = _events(log)
     assert_true(_first_index(ev, String(".split"), String("put ")) >= 0)
     # The object is there, no catalog chunk is.
@@ -341,7 +341,7 @@ def test_failed_publish_leaves_only_an_unreferenced_object() raises:
     var reader = _dispatcher(inner, log)
     r = _post(reader, String("/docs/_search"), _search_fox())
     assert_equal(r.status, Int32(200))
-    assert_true(_text(r).find('"total":{"value":0') >= 0)
+    assert_true(_text(r).find('"total":{"value":0').or_else(-1) >= 0)
 
 
 def test_failed_split_read_is_500_without_the_store_text() raises:
@@ -353,9 +353,9 @@ def test_failed_split_read_is_500_without_the_store_text() raises:
     var r = _post(d, String("/docs/_search"), _search_fox())
     assert_equal(r.status, Int32(500))
     var t = _text(r)
-    assert_true(t.find('"type":"internal_error"') >= 0)
-    assert_true(t.find("reading a split object") >= 0)
-    assert_false(t.find("SECRET-DETAIL") >= 0)
+    assert_true(t.find('"type":"internal_error"').or_else(-1) >= 0)
+    assert_true(t.find("reading a split object").or_else(-1) >= 0)
+    assert_false(t.find("SECRET-DETAIL").or_else(-1) >= 0)
     # A request error stays a 400 on the same dispatcher.
     r = _post(d, String("/docs/_search"), String("{bad"))
     assert_equal(r.status, Int32(400))
@@ -370,9 +370,9 @@ def test_failed_catalog_read_is_500_without_the_store_text() raises:
     var r = _post(d, String("/docs/_search"), _search_fox())
     assert_equal(r.status, Int32(500))
     var t = _text(r)
-    assert_true(t.find('"type":"internal_error"') >= 0)
-    assert_true(t.find("reading the catalog") >= 0)
-    assert_false(t.find("SECRET-DETAIL") >= 0)
+    assert_true(t.find('"type":"internal_error"').or_else(-1) >= 0)
+    assert_true(t.find("reading the catalog").or_else(-1) >= 0)
+    assert_false(t.find("SECRET-DETAIL").or_else(-1) >= 0)
 
 
 def test_a_search_that_is_refused_early_reads_nothing_it_need_not() raises:
@@ -392,7 +392,7 @@ def test_a_search_that_is_refused_early_reads_nothing_it_need_not() raises:
     assert_equal(r.status, Int32(503))
     assert_true(len(reads[]) > 0, "the catalog was listed")
     for i in range(len(reads[])):
-        assert_false(reads[][i].find(".split") >= 0, "no split object was read")
+        assert_false(reads[][i].find(".split").or_else(-1) >= 0, "no split object was read")
 
 
 def _publish_raw_split(inner: Inner, key: String, bytes: List[UInt8]) raises:
@@ -433,19 +433,19 @@ def test_corrupt_split_object_is_500_without_engine_text() raises:
     var r = _post(d, String("/docs/_search"), _search_fox())
     assert_equal(r.status, Int32(500))
     var t = _text(r)
-    assert_true(t.find('"type":"internal_error"') >= 0)
-    assert_true(t.find("corrupt") < 0, "the engine's text stays server-side")
-    assert_true(t.find("magic") < 0)
+    assert_true(t.find('"type":"internal_error"').or_else(-1) >= 0)
+    assert_true(t.find("corrupt").or_else(-1) < 0, "the engine's text stays server-side")
+    assert_true(t.find("magic").or_else(-1) < 0)
     # The same split behind the fast-field gate (a sort) and next to a good one.
     var sorted = String('{"query":{"match":{"body":"fox"}},"sort":[{"n":"asc"}]}')
     r = _post(d, String("/docs/_search"), sorted)
     assert_equal(r.status, Int32(500))
-    assert_true(_text(r).find("magic") < 0)
+    assert_true(_text(r).find("magic").or_else(-1) < 0)
     var w = _dispatcher(inner, log, 0, 1000)
     _ = _post(w, String("/docs/_bulk"), _two_docs())
     r = _post(d, String("/docs/_search"), _search_fox())
     assert_equal(r.status, Int32(500))
-    assert_true(_text(r).find("magic") < 0)
+    assert_true(_text(r).find("magic").or_else(-1) < 0)
     # A request error is still the client's: 400.
     r = _post(d, String("/docs/_search"), String("{bad"))
     assert_equal(r.status, Int32(400))
@@ -486,8 +486,8 @@ def test_restart_and_second_worker_mint_new_keys() raises:
     assert_true(keys[1] != keys[2])
     # All three splits are live and none overwrote another.
     var r = _post(worker, String("/docs/_search"), _search_fox())
-    assert_true(_text(r).find('"total":{"value":3') >= 0)
-    assert_true(_text(r).find('"_shards":{"total":3') >= 0)
+    assert_true(_text(r).find('"total":{"value":3').or_else(-1) >= 0)
+    assert_true(_text(r).find('"_shards":{"total":3').or_else(-1) >= 0)
 
 
 def _hex_digit(c: UInt8) -> Int:
@@ -587,10 +587,10 @@ def test_l0_split_is_searched_alone_and_mixed() raises:
     var r = _post(d, String("/logs/_search"), q)
     assert_equal(r.status, Int32(200))
     var t = _text(r)
-    assert_true(t.find('"total":{"value":2,"relation":"eq"}') >= 0)
-    assert_true(t.find("alpha beta gamma") >= 0)
-    assert_true(t.find("alpha again") >= 0)
-    assert_false(t.find("delta") >= 0)
+    assert_true(t.find('"total":{"value":2,"relation":"eq"}').or_else(-1) >= 0)
+    assert_true(t.find("alpha beta gamma").or_else(-1) >= 0)
+    assert_true(t.find("alpha again").or_else(-1) >= 0)
+    assert_false(t.find("delta").or_else(-1) >= 0)
     # An L0 split next to a split the dispatcher wrote: both are searched and
     # merged, the ids are namespaced.
     r = _post(
@@ -601,9 +601,9 @@ def test_l0_split_is_searched_alone_and_mixed() raises:
     assert_equal(r.status, Int32(200))
     r = _post(d, String("/logs/_search"), q)
     t = _text(r)
-    assert_true(t.find('"total":{"value":3,"relation":"eq"}') >= 0)
-    assert_true(t.find('"_shards":{"total":2,"successful":2') >= 0)
-    assert_true(t.find("alpha from bulk") >= 0)
+    assert_true(t.find('"total":{"value":3,"relation":"eq"}').or_else(-1) >= 0)
+    assert_true(t.find('"_shards":{"total":2,"successful":2').or_else(-1) >= 0)
+    assert_true(t.find("alpha from bulk").or_else(-1) >= 0)
 
 
 def main() raises:

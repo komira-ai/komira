@@ -164,9 +164,9 @@ var text = config_json(spec)
 assert_true(text.startswith('{\n  "annotations": {\n    "org.example.job": "1"\n  },\n'))
 assert_true(text.endswith('  "root": {\n    "path": "/images/a/rootfs",\n    "readonly": true\n  }\n}\n'))
 # Each capability set in name order.
-assert_true(text.find('"bounding": [\n        "CAP_CHOWN",\n        "CAP_KILL"\n      ]') >= 0)
-assert_true(text.find('"fileMode": 438,') >= 0)
-assert_true(text.find('"valueTwo": 255') >= 0)
+assert_true(text.find('"bounding": [\n        "CAP_CHOWN",\n        "CAP_KILL"\n      ]').or_else(-1) >= 0)
+assert_true(text.find('"fileMode": 438,').or_else(-1) >= 0)
+assert_true(text.find('"valueTwo": 255').or_else(-1) >= 0)
 ```
 
 A map keeps each key once, in byte order, and the vocabularies read their

@@ -21,7 +21,7 @@
 #       Convenience wrapper accepting the input Span directly.
 #
 # Encapsulation discipline:
-#   - `Span[UInt8, _]` input, owned `Int64` return; no UnsafePointer in
+#   - `Span[UInt8, _]` input, owned `Int64` return; no Pointer in
 #     the public signature. The internal scan is a per-byte loop over
 #     Span indexing (Mojo lowers this without bounds-check overhead at
 #     -O3).

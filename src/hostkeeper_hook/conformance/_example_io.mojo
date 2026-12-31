@@ -278,7 +278,7 @@ struct _Decline(Copyable, Movable):
 
 def _parent(path: String) -> String:
     """`path` without its last part."""
-    var at = path.rfind("/")
+    var at = path.rfind("/").or_else(-1)
     if at <= 0:
         return String()
     return String(path[byte=0:at])
@@ -286,7 +286,7 @@ def _parent(path: String) -> String:
 
 def _file_name(path: String) -> String:
     """The last part of `path`."""
-    var at = path.rfind("/")
+    var at = path.rfind("/").or_else(-1)
     return String(path[byte = at + 1 :])
 
 

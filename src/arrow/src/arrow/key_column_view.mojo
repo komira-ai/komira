@@ -4,7 +4,7 @@
 #
 # A lifetime-parameterized view over an Arrow column's data buffer. State
 # structs hold these to reference borrowed key-column input WITHOUT
-# wildcard-origin `UnsafePointer[Scalar, ...]` fields.
+# wildcard-origin `Pointer[Scalar, ...]` fields.
 #
 # PROBLEM THE VIEW SOLVES
 # -----------------------
@@ -34,10 +34,10 @@
 #    Multi-key States carry one `KeyColumnView[dt_i, batch_origin]`
 #    per key column.
 #
-# 3) Internal storage: `UnsafePointer[Scalar[dtype], batch_origin]`
+# 3) Internal storage: `Pointer[Scalar[dtype], batch_origin]`
 #    The typed raw pointer is the cheapest representation for a 6M-row
 #    inner loop. Encapsulation rule: this field is PRIVATE; no
-#    UnsafePointer crosses the module boundary. Public methods return
+#    Pointer crosses the module boundary. Public methods return
 #    values (`Scalar[dtype]`) or references (`ref [self] Scalar[dtype]`).
 #
 # WHY WE DO NOT USE bare `Origin` (rather than `Origin[mut=False]`)
@@ -59,22 +59,22 @@
 # `Origin[mut=False]` and KeyColumnView composes cleanly.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a concrete origin (Mojo no longer
-    provides an `UnsafePointer[T, o]()` null constructor).
+    provides a `Pointer[T, o]()` null constructor).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the
     # bare pointer (Mojo's non-null pointer design); `None` is
     # the all-zero (NULL) bit pattern. Origin `o` is `Self.batch_origin`
     # (concrete, not a wildcard). The empty KeyColumnView (`_len == 0`)
     # never dereferences this pointer.
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 struct KeyColumnView[
@@ -91,7 +91,7 @@ struct KeyColumnView[
             cannot outlive the batch.
 
     Fields (all private):
-        _ptr: `UnsafePointer[Scalar[dtype], batch_origin]` -- internal
+        _ptr: `Pointer[Scalar[dtype], batch_origin]` -- internal
             typed pointer to the column's data buffer. Never escapes
             the module.
         _num_rows: Logical row count in the column.
@@ -123,7 +123,7 @@ struct KeyColumnView[
     # SAFETY: internal-only typed pointer. Origin parameter pins the
     # borrow to the caller's RecordBatch lifetime. Never exposed via
     # public API.
-    var _ptr: UnsafePointer[Scalar[Self.dtype], Self.batch_origin]
+    var _ptr: Pointer[Scalar[Self.dtype], Self.batch_origin]
     var _num_rows: Int
 
     # -------------------------------------------------------------------------
@@ -132,7 +132,7 @@ struct KeyColumnView[
 
     def __init__(
         out self,
-        ptr: UnsafePointer[Scalar[Self.dtype], Self.batch_origin],
+        ptr: Pointer[Scalar[Self.dtype], Self.batch_origin],
         num_rows: Int,
     ):
         """Construct a view over `num_rows` elements at `ptr`.
@@ -196,7 +196,7 @@ struct KeyColumnView[
         # SAFETY: internal pointer arithmetic bounded by caller's
         # row-loop precondition. `_ptr` is non-null when `_num_rows > 0`
         # and the parametric origin pins the batch lifetime.
-        return self._ptr.load(row)
+        return self._ptr.unsafe_load(row)
 
     @always_inline
     def get_ref(self, row: Int) -> ref [Self.batch_origin] Scalar[Self.dtype]:

@@ -214,30 +214,30 @@ def test_iceberg_file_based_table_two_commits() raises:
     var meta_bytes = writer.get_object(res2.metadata_json_key)
     var meta = _bytes_to_string(meta_bytes)
     assert_true(
-        meta.find('"format-version":2') >= 0, "format-version 2 present"
+        meta.find('"format-version":2').or_else(-1) >= 0, "format-version 2 present"
     )
-    assert_true(meta.find('"table-uuid"') >= 0, "table-uuid present")
+    assert_true(meta.find('"table-uuid"').or_else(-1) >= 0, "table-uuid present")
     assert_true(
-        meta.find('"current-schema-id":0') >= 0, "current-schema-id 0"
+        meta.find('"current-schema-id":0').or_else(-1) >= 0, "current-schema-id 0"
     )
-    assert_true(meta.find('"last-column-id":2') >= 0, "last-column-id 2")
+    assert_true(meta.find('"last-column-id":2').or_else(-1) >= 0, "last-column-id 2")
     assert_true(
-        meta.find('"schema.name-mapping.default"') >= 0,
+        meta.find('"schema.name-mapping.default"').or_else(-1) >= 0,
         "name-mapping property present (cross-engine read of field-id-less"
         " Parquet)",
     )
     # both snapshots present.
-    assert_true(meta.find('"snapshots":[') >= 0, "snapshots array present")
+    assert_true(meta.find('"snapshots":[').or_else(-1) >= 0, "snapshots array present")
     assert_true(
-        meta.find('"current-snapshot-id":' + String(res2.snapshot_id)) >= 0,
+        meta.find('"current-snapshot-id":' + String(res2.snapshot_id)).or_else(-1) >= 0,
         "current-snapshot-id == commit-2 snapshot",
     )
     # the schema's field-ids are stamped.
-    assert_true(meta.find('"id":1') >= 0, "field-id 1 present")
-    assert_true(meta.find('"id":2') >= 0, "field-id 2 present")
+    assert_true(meta.find('"id":1').or_else(-1) >= 0, "field-id 1 present")
+    assert_true(meta.find('"id":2').or_else(-1) >= 0, "field-id 2 present")
     # the name-mapping maps both columns.
     assert_true(
-        meta.find('schema.name-mapping.default') >= 0,
+        meta.find('schema.name-mapping.default').or_else(-1) >= 0,
         "name-mapping default present",
     )
 

@@ -7,7 +7,7 @@
 # runtime that cannot be built is a refused start (exit 2).
 # =============================================================================
 
-from std.sys import argv, exit
+from std.sys import argv, exit, stderr
 
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
@@ -27,6 +27,6 @@ def main():
         ref reactor = rt.reactor()
         status = run_entrypoint[BlockingRuntime[NoopSink]](args, reactor)
     except e:
-        print(String(e), file=FileDescriptor(2))
+        print(String(e), file=stderr)
         status = EXIT_REFUSED
     exit(status)

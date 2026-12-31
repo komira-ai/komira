@@ -65,7 +65,7 @@ def _bytes(s: String) -> List[UInt8]:
 
 
 def _contains(msg: String, want: String) raises:
-    assert_true(msg.find(want) >= 0, "'" + msg + "' lacks '" + want + "'")
+    assert_true(msg.find(want).or_else(-1) >= 0, "'" + msg + "' lacks '" + want + "'")
 
 
 # -----------------------------------------------------------------------------
