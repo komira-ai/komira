@@ -18,7 +18,10 @@ SetSubscriptionAttributes:
   over an `SNSEndpointConfig`;
 - `SNSClient`, which resolves each call's endpoint, signs it with SigV4
   (signing name `sns`) and sends it over the http_core `Connector` it
-  is given, retried as botocore's standard mode retries.
+  is given, retried as botocore's standard mode retries. Every send and
+  operation is generic over the caller's `Runtime`
+  (`client.create_topic[Rt](input, reactor)`) and takes the caller's
+  `Reactor[Rt.Sink]`.
 
 Publish and SNS's other operations are not generated. The package reads no
 environment.

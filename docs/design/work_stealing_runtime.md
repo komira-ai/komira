@@ -969,9 +969,9 @@ Each step is one pull request in this repository. Each lists its first tests fro
     - `secret_store` (EXISTS: `SecretStore.resolve` is generic over `[RT: Runtime]` and takes
       the caller's `Reactor[RT.Sink]`, the shape the stores of `gcp_secret_store`,
       `secrets_azure` and `secrets_conjur` took in their steps, so the three conform to it;
-      the in-memory stores leave the reactor untouched, and `aws_secret_store`'s does too
-      until `aws_core` takes its step; `komira_secret_store_conformance` resolves with each of
-      the three through the trait, from a task on `WorkStealingRuntime` among others)
+      the in-memory stores leave the reactor untouched, and `aws_secret_store`'s sends on it;
+      `komira_secret_store_conformance` resolves with each of the three through the trait,
+      from a task on `WorkStealingRuntime` among others)
 
     Once the step for `aws_core` has landed, the worker threads of `PerCoreAsyncRuntime` start
     setting the "drives a runtime" mark.

@@ -11,7 +11,9 @@ load("//functional/mojo_gcp_client:defs.bzl", "gen_check", "tests_check")
 # depend on a mojo_library of the komira cell; see that BUCK):
 # aws_core with its client half, whose `send_sigv4_signed_request`
 # and `send_sigv4_signed_request_with` are test doubles that answer with the
-# arguments they were given, http_core's Connector trait,
+# arguments they were given, async_rt's Reactor, Runtime and BlockingRuntime
+# (the client's sends and operations take the caller's runtime and reactor,
+# which the test builds), http_core's Connector trait,
 # http_client's HttpClientConfig, and retry's seams and loop.
 # Compiling the generated module against
 # them is what keeps the stubs in step with the import block the generator
@@ -25,7 +27,7 @@ load("//functional/mojo_gcp_client:defs.bzl", "gen_check", "tests_check")
 # `--pure-only`, so the generated module carries the signed-send surface, its
 # http_core and http_client imports, the constructor's
 # HttpClientConfig argument, the send over injected seams (`send_with`) with
-# its retry import, and the error builder that reads an error's code
+# its retry import, the runtime and reactor each send takes, and the error builder that reads an error's code
 # and message through aws_core. (Pure mode leaving all of that out is
 # the `absent` of ../mojo_aws_client's gen_check.)
 
@@ -39,6 +41,7 @@ mojo_aws_client(
     operations = ["GetLogEvents"],
     test_srcs = ["test_logs_client_send.mojo"],
     deps = [
+        "//functional/mojo_aws_client:async_rt",
         "//functional/mojo_aws_client:aws_core",
         "//functional/mojo_aws_client:http_client",
         "//functional/mojo_aws_client:http_core",
@@ -59,6 +62,8 @@ gen_check(
     gen = ":komira_aws_logs_client_gen",
     present = [
         "mode         : client",
+        "from async_rt.reactor.reactor import Reactor",
+        "from async_rt.runtime.runtime_trait import Runtime",
         "from http_client.client import HttpClientConfig",
         "from http_core.transport.io_stream import Connector",
         "send_sigv4_signed_request,",
@@ -69,8 +74,10 @@ gen_check(
         "var msg = info.message.copy()",
         "from retry import (",
         "    RetryLoop,",
+        "def send[RT: Runtime](mut self, var req: AwsRequest, mut reactor: Reactor[RT.Sink]) raises -> HttpResult:",
         "def send_with[",
-        "return send_sigv4_signed_request_with(",
+        "return send_sigv4_signed_request_with[RT](",
+        "var cred = self._creds_source.credentials[RT](reactor)",
     ],
 )
 

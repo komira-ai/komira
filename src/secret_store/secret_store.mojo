@@ -14,10 +14,8 @@
 # (docs/design/work_stealing_runtime.md, "A library never picks or starts a
 # runtime"). A store that sends a request sends it on that reactor; a store
 # that answers from memory or from its own process leaves it untouched. A
-# store does not start a runtime of its own (aws_secret_store's is the one
-# exception left: its aws_core client still drives its own `BlockingRuntime`
-# until aws_core takes its reactor from its caller). A synchronous program
-# passes the reactor of the `BlockingRuntime` it built.
+# store does not start a runtime of its own. A synchronous program passes the
+# reactor of the `BlockingRuntime` it built.
 #
 # `StaticSecretStore` lives beside the trait because a trait whose only
 # conformers live elsewhere could not be tested here at all.

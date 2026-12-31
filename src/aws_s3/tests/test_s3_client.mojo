@@ -3,7 +3,8 @@
 # endpoint (path style), signed and sent by aws_core over
 # http_client, and the answer parsed or raised. The connector is
 # http_core's ScriptedConnector, armed with the responses S3 gives
-# (the S3 API reference's examples): no socket, no network.
+# (the S3 API reference's examples): no socket, no network. Each test builds
+# a BlockingRuntime and passes its reactor to every call of the client.
 #
 # A client is given a connector FACTORY, a function that makes one
 # connector per call, so each row's answer is one factory below. A
@@ -30,6 +31,8 @@
 # connector, a fixed signing clock and a retry loop whose sleeper records,
 # the raw response answered, and a conditional PutObject not resent after a
 # 500 that an unconditional one is.
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_s3.aws_s3 import (
     S3AbortMultipartUploadRequest,
     S3DeleteObjectRequest,
@@ -69,6 +72,7 @@ from retry import (
 from std.testing import assert_equal, assert_false, assert_raises, assert_true
 
 
+comptime _Rt = BlockingRuntime[NoopSink]
 comptime _NS = 'xmlns="http://s3.amazonaws.com/doc/2006-03-01/"'
 comptime _UPLOAD_ID = "VXBsb2FkIElEIGZvciA2aWWpbmcncyBteS1tb3ZpZS5tMnRzIHVwbG9hZA"
 
@@ -262,6 +266,7 @@ def _mk_head_404() raises -> ScriptedConnector:
 
 
 def test_conditional_put_loses_the_race() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_412, _creds())
     var input = S3PutObjectRequest(String("lake"), String("manifest.json"))
     input.set_body(_bytes(String('{"v":2}')))
@@ -269,7 +274,7 @@ def test_conditional_put_loses_the_race() raises:
     # A 412 is the answer, not a fault: raised once, never retried, with
     # its code for the caller that turns it into "already exists".
     with assert_raises(contains="PutObject failed: HTTP 412 PreconditionFailed"):
-        _ = client.put_object(input)
+        _ = client.put_object[_Rt](input, rt.reactor())
 
 
 def test_plain_conditional_put_is_not_resent_after_a_500() raises:
@@ -277,19 +282,21 @@ def test_plain_conditional_put_is_not_resent_after_a_500() raises:
     # the If-Match off the request, so a 500 that S3 may have answered
     # having applied the write is returned as it is. Resent, the write
     # would come back 412 and read as a lost race.
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_500_then_412, _creds())
     var input = S3PutObjectRequest(String("lake"), String("manifest.json"))
     input.set_body(_bytes(String('{"v":2}')))
     input.set_if_match(String('"e1"'))
     with assert_raises(contains="PutObject failed: HTTP 500 InternalError"):
-        _ = client.put_object(input)
+        _ = client.put_object[_Rt](input, rt.reactor())
 
 
 def test_ranged_get_206() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_206, _creds())
     var input = S3GetObjectRequest(String("lake"), String("data/a.parquet"))
     input.set_range_(String("bytes=0-9"))
-    var out = client.get_object(input)
+    var out = client.get_object[_Rt](input, rt.reactor())
     assert_equal(out.content_range.value(), "bytes 0-9/52428800")
     assert_equal(out.content_length.value(), Int64(10))
     assert_equal(out.e_tag.value(), '"9b2cf535f27731c974343645a3985328"')
@@ -301,10 +308,11 @@ def test_ranged_get_206() raises:
 
 
 def test_list_two_pages() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var first = _client(_mk_page_1, _creds())
     var input = S3ListObjectsV2Request(String("lake"))
     input.set_prefix(String("data/"))
-    var page = first.list_objects_v2(input)
+    var page = first.list_objects_v2[_Rt](input, rt.reactor())
     assert_true(page.is_truncated.value())
     assert_equal(page.contents.value()[0].key.value(), "data/a.parquet")
     var token = page.next_continuation_token.value().copy()
@@ -312,7 +320,7 @@ def test_list_two_pages() raises:
     # The next page, asked for with the token the first one gave.
     var second = _client(_mk_page_2, first^.into_creds_source())
     input.set_continuation_token(token)
-    var last = second.list_objects_v2(input)
+    var last = second.list_objects_v2[_Rt](input, rt.reactor())
     assert_false(last.is_truncated.value())
     assert_false(Bool(last.next_continuation_token))
     assert_equal(last.contents.value()[0].key.value(), "data/b.parquet")
@@ -320,9 +328,11 @@ def test_list_two_pages() raises:
 
 
 def test_multipart_create_upload_complete() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var create = _client(_mk_create, _creds())
-    var started = create.create_multipart_upload(
-        S3CreateMultipartUploadRequest(String("lake"), String("big.bin"))
+    var started = create.create_multipart_upload[_Rt](
+        S3CreateMultipartUploadRequest(String("lake"), String("big.bin")),
+        rt.reactor(),
     )
     var upload_id = started.upload_id.value().copy()
     assert_equal(upload_id, _UPLOAD_ID)
@@ -331,7 +341,7 @@ def test_multipart_create_upload_complete() raises:
         String("lake"), String("big.bin"), Int32(1), upload_id
     )
     part_input.set_body(_bytes(String("part one")))
-    var uploaded = part.upload_part(part_input)
+    var uploaded = part.upload_part[_Rt](part_input, rt.reactor())
     assert_equal(uploaded.e_tag.value(), '"b54357faf0632cce46e942fa68356b38"')
     var parts = List[S3CompletedPart]()
     var p = S3CompletedPart()
@@ -345,26 +355,30 @@ def test_multipart_create_upload_complete() raises:
     )
     complete_input.set_multipart_upload(doc^)
     var complete = _client(_mk_complete, part^.into_creds_source())
-    var done = complete.complete_multipart_upload(complete_input)
+    var done = complete.complete_multipart_upload[_Rt](complete_input, rt.reactor())
     assert_equal(done.e_tag.value(), '"3858f62230ac3c915f300c664312c11f-1"')
     assert_equal(done.key.value(), "big.bin")
 
 
 def test_abort_of_a_gone_upload_is_404() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_abort_404, _creds())
     with assert_raises(contains="AbortMultipartUpload failed: HTTP 404 NoSuchUpload"):
-        _ = client.abort_multipart_upload(
+        _ = client.abort_multipart_upload[_Rt](
             S3AbortMultipartUploadRequest(
                 String("lake"), String("big.bin"), String(_UPLOAD_ID)
-            )
+            ),
+            rt.reactor(),
         )
 
 
 def test_head_404_has_no_body() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_head_404, _creds())
     with assert_raises(contains="HeadObject failed: HTTP 404 404"):
-        _ = client.head_object(
-            S3HeadObjectRequest(String("lake"), String("missing"))
+        _ = client.head_object[_Rt](
+            S3HeadObjectRequest(String("lake"), String("missing")),
+            rt.reactor(),
         )
 
 
@@ -410,12 +424,13 @@ def _check(wire: String, line: String, *wants: String) raises:
 
 
 def test_put_object_on_the_wire() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _echo()
     var input = S3PutObjectRequest(String("lake"), String("manifest.json"))
     input.set_body(_bytes(String('{"v":2}')))
     input.set_if_none_match(String("*"))
     try:
-        _ = client.put_object(input)
+        _ = client.put_object[_Rt](input, rt.reactor())
         raise Error("the echo answered PutObject with a success")
     except e:
         _check(
@@ -428,32 +443,36 @@ def test_put_object_on_the_wire() raises:
 
 
 def test_get_object_on_the_wire() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _echo()
     var input = S3GetObjectRequest(String("lake"), String("data/a.parquet"))
     input.set_range_(String("bytes=0-9"))
     try:
-        _ = client.get_object(input)
+        _ = client.get_object[_Rt](input, rt.reactor())
         raise Error("the echo answered GetObject with a success")
     except e:
         _check(_wire(e), "GET /lake/data/a.parquet HTTP/1.1", "range: bytes=0-9")
 
 
 def test_list_objects_v2_on_the_wire() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _echo()
     var input = S3ListObjectsV2Request(String("lake"))
     input.set_prefix(String("data/"))
     try:
-        _ = client.list_objects_v2(input)
+        _ = client.list_objects_v2[_Rt](input, rt.reactor())
         raise Error("the echo answered ListObjectsV2 with a success")
     except e:
         _check(_wire(e), "GET /lake?list-type=2&prefix=data%2F HTTP/1.1")
 
 
 def test_multipart_on_the_wire() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _echo()
     try:
-        _ = client.create_multipart_upload(
-            S3CreateMultipartUploadRequest(String("lake"), String("big.bin"))
+        _ = client.create_multipart_upload[_Rt](
+            S3CreateMultipartUploadRequest(String("lake"), String("big.bin")),
+            rt.reactor(),
         )
         raise Error("the echo answered CreateMultipartUpload with a success")
     except e:
@@ -461,7 +480,7 @@ def test_multipart_on_the_wire() raises:
     var part = S3UploadPartRequest(String("lake"), String("big.bin"), Int32(1), String("u1"))
     part.set_body(_bytes(String("part one")))
     try:
-        _ = client.upload_part(part)
+        _ = client.upload_part[_Rt](part, rt.reactor())
         raise Error("the echo answered UploadPart with a success")
     except e:
         _check(
@@ -470,15 +489,17 @@ def test_multipart_on_the_wire() raises:
             "x-amz-checksum-crc32: ",
         )
     try:
-        _ = client.complete_multipart_upload(
-            S3CompleteMultipartUploadRequest(String("lake"), String("big.bin"), String("u1"))
+        _ = client.complete_multipart_upload[_Rt](
+            S3CompleteMultipartUploadRequest(String("lake"), String("big.bin"), String("u1")),
+            rt.reactor(),
         )
         raise Error("the echo answered CompleteMultipartUpload with a success")
     except e:
         _check(_wire(e), "POST /lake/big.bin?uploadId=u1 HTTP/1.1")
     try:
-        _ = client.abort_multipart_upload(
-            S3AbortMultipartUploadRequest(String("lake"), String("big.bin"), String("u1"))
+        _ = client.abort_multipart_upload[_Rt](
+            S3AbortMultipartUploadRequest(String("lake"), String("big.bin"), String("u1")),
+            rt.reactor(),
         )
         raise Error("the echo answered AbortMultipartUpload with a success")
     except e:
@@ -486,18 +507,20 @@ def test_multipart_on_the_wire() raises:
 
 
 def test_copy_and_delete_on_the_wire() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _echo()
     try:
-        _ = client.copy_object(
+        _ = client.copy_object[_Rt](
             S3CopyObjectRequest(
                 String("lake"), s3_copy_source(String("lake"), String("a")), String("b")
-            )
+            ),
+            rt.reactor(),
         )
         raise Error("the echo answered CopyObject with a success")
     except e:
         _check(_wire(e), "PUT /lake/b HTTP/1.1", "x-amz-copy-source: lake/a")
     try:
-        _ = client.delete_object(S3DeleteObjectRequest(String("lake"), String("b")))
+        _ = client.delete_object[_Rt](S3DeleteObjectRequest(String("lake"), String("b")), rt.reactor())
         raise Error("the echo answered DeleteObject with a success")
     except e:
         _check(_wire(e), "DELETE /lake/b HTTP/1.1")
@@ -524,6 +547,7 @@ def test_verbs_over_injected_seams() raises:
     # `<op>_with` sends over the transport, signing clock and retry loop it
     # is given, never through the client's connector factory, and answers
     # the response as it came, so a caller reads a 206 or a 412 itself.
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var script = ScriptedConnector.with_stream(
         _answer(
             500,
@@ -549,21 +573,21 @@ def test_verbs_over_injected_seams() raises:
     put.set_body(_bytes(String("{}")))
     put.set_if_match(String('"e1"'))
     var loop = _loop()
-    var res = client.put_object_with(put, transport, clock, loop, budget)
+    var res = client.put_object_with[_Rt](put, transport, clock, loop, budget, rt.reactor())
     assert_equal(res.status, 500)
     assert_equal(len(loop.sleeper().slept), 0)
     # Unconditional, the same 500 is retried (the next answer is the 200).
     var put2 = S3PutObjectRequest(String("lake"), String("other.json"))
     put2.set_body(_bytes(String("{}")))
     var loop2 = _loop()
-    var res2 = client.put_object_with(put2, transport, clock, loop2, budget)
+    var res2 = client.put_object_with[_Rt](put2, transport, clock, loop2, budget, rt.reactor())
     assert_equal(res2.status, 200)
     assert_equal(res2.header(String("etag")), '"e2"')
     # A ranged GetObject answers the raw 206, which the parser reads.
     var get = S3GetObjectRequest(String("lake"), String("data/a.parquet"))
     get.set_range_(String("bytes=4-7"))
     var loop3 = _loop()
-    var res3 = client.get_object_with(get, transport, clock, loop3, budget)
+    var res3 = client.get_object_with[_Rt](get, transport, clock, loop3, budget, rt.reactor())
     assert_equal(res3.status, 206)
     assert_equal(res3.header(String("content-range")), "bytes 4-7/8")
     assert_equal(len(res3.body), 4)

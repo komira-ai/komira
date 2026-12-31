@@ -20,7 +20,8 @@ and RestoreSecret:
 - `SecretsManagerClient`, which resolves each call's endpoint, signs it with
   SigV4 (signing name `secretsmanager`) and sends it over the
   http_core `Connector` it is given, retried as botocore's standard
-  mode retries. Its errors carry the HTTP status, the error code and the
+  mode retries. Every send and operation takes the caller's runtime type
+  `RT` and its `Reactor[RT.Sink]`, and runs on that reactor. Its errors carry the HTTP status, the error code and the
   service's message, never the response body.
 
 A write's `ClientRequestToken` is filled by the client verb with a fresh UUID
