@@ -125,6 +125,7 @@ ROW_FIELDS = [
     "registered",  # True: a build key; False: reserved
     "remote_required",  # remote execution refuses to register without this row's property set
     "runtime_libs",  # what a built binary loads from the toolchain's lib/ (the loader's record)
+    "static_zig_triple",  # zig target of a static program's link and of its C libraries (`<arch>-linux-musl`), or `none(...)` on an os with no static program
     "target_cpu",  # the CPU every compile targets, whatever worker runs it
     "target_features",  # extra target features every compile enables
     "unpack_triple",  # zig target of the static tools that unpack archives (they only move bytes)
@@ -403,6 +404,9 @@ PLATFORMS = {
             "libgcc_s.so.1",
             "libstdc++.so.6",
         ],
+        # A static program (`mojo_binary(static = True)`) links against zig's
+        # musl, and so do the C libraries of its closure.
+        "static_zig_triple": "x86_64-linux-musl",
         # x86-64-v3 (AVX2, BMI2, FMA): built binaries and gated tests need a
         # worker, and a deployment host, that implements it.
         "target_cpu": "x86-64-v3",
@@ -533,6 +537,7 @@ PLATFORMS = {
             "libKGENCompilerRTShared.dylib",
             "libMSupportGlobals.dylib",
         ],
+        "static_zig_triple": none("a static program is a Linux ELF file"),
         # The first Apple silicon generation, so a built binary runs on every
         # Apple silicon Mac.
         "target_cpu": "apple-m1",
@@ -681,6 +686,7 @@ PLATFORMS = {
             "libgcc_s.so.1",
             "libstdc++.so.6",
         ],
+        "static_zig_triple": "aarch64-linux-musl",
         "target_cpu": "generic",
         "target_features": ["+outline-atomics"],
         "unpack_triple": "aarch64-linux-musl",
@@ -738,6 +744,20 @@ def _hex_refusal(name, field, v, n):
 def _pow2(v):
     return type(v) == "int" and v > 0 and v & (v - 1) == 0
 
+def _static_triple_refusals(name, row):
+    """The refusals of `static_zig_triple`: on Linux, the musl triple of the row's CPU, with no floor
+    (musl has no version a binary depends on); on another os, `none(reason)`."""
+    v = row["static_zig_triple"]
+    if row["os"] != "linux":
+        if type(v) != "dict" or "none" not in v or not v["none"]:
+            return ["row {}: `static_zig_triple` must be `none(reason)` on {}: a static program is a Linux ELF file".format(name, row["os"])]
+        return []
+    arch = row["zig_triple"].split("-")[0] if type(row["zig_triple"]) == "string" else ""
+    want = arch + "-linux-musl"
+    if v != want:
+        return ["row {}: `static_zig_triple` is {}, expected `{}`: the musl triple of its `zig_triple`'s CPU, with no floor".format(name, repr(v), want)]
+    return []
+
 def _shape_refusals(name, row):
     """The refusals of the fields that are not pins: applets, the sizes, features, the golden hash, the pool, the zig digest."""
     out = []
@@ -777,6 +797,7 @@ def _shape_refusals(name, row):
     pool = row["pool"]
     if type(pool) != "string" or not pool.startswith("pool=") or len(pool) <= len("pool="):
         out.append("row {}: `pool` must be `pool=<name>`: {}".format(name, repr(pool)))
+    out.extend(_static_triple_refusals(name, row))
     r = _hex_refusal(name, "zig_exe_sha256", row["zig_exe_sha256"], 64)
     if r:
         out.append(r)
@@ -940,6 +961,28 @@ def release_version(name, role):
 def setting_name(name):
     """The name of the `config_setting` of row `name` (`is_linux_x86_64`): both its os and its cpu constraint, declared in //tools/build/toolchains."""
     return "is_" + name.replace("-", "_")
+
+# The constraint a static program's closure is configured with (tools/build/mojo/static.bzl): the
+# prelude's `abi` setting at `musl`. No row's `constraints` hold it, so an ordinary target's
+# configuration does not change; a static program's deps are reconfigured with it added, and the
+# C/C++ toolchain then compiles for the row's `static_zig_triple`.
+STATIC_ABI = "prelude//abi/constraints:musl"
+
+def static_rows():
+    """The registered rows that have a `static_zig_triple` (the Linux rows), in registration order."""
+    return [n for n in registered_names() if type(PLATFORMS[n]["static_zig_triple"]) == "string"]
+
+def static_setting_name(name):
+    """The name of the `config_setting` of row `name` configured for a static program (`is_linux_x86_64_static`):
+    its os, its cpu and `STATIC_ABI`, declared in //tools/build/toolchains."""
+    return setting_name(name) + "_static"
+
+def static_triple(zig_triple):
+    """The `static_zig_triple` of the registered row whose `zig_triple` is `zig_triple`, or None when no row has one."""
+    for n in static_rows():
+        if PLATFORMS[n]["zig_triple"] == zig_triple:
+            return PLATFORMS[n]["static_zig_triple"]
+    return None
 
 def by_target_platform(role):
     """For `select()`: each registered row's `config_setting` (`setting_name`) -> `:<name of its pinned_file of role>`.

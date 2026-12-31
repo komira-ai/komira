@@ -150,7 +150,12 @@ platform, compiles for `aarch64-macos` at zig's generic arm64 CPU and writes the
 static archive, and its linker is a refusal (a link would write a linux
 program). It selects on macOS and arm64 together
 (`toolchains:is_macos_arm64`), so macOS on another CPU, or arm64 on another OS,
-is incompatible. `tools/build/ci/cases.bxl` holds the cases.
+is incompatible. For the closure of a static program (`mojo_binary(static =
+True)`, [../mojo/static.bzl](../mojo/static.bzl)) it compiles and links for the
+row's `static_zig_triple`, `x86_64-linux-musl`, at the same CPU: the
+configuration that static.bzl's transition makes, linux x86_64 with the
+prelude's `abi` at `musl`, is `toolchains:is_linux_x86_64_static`, which no
+ordinary target platform matches. `tools/build/ci/cases.bxl` holds the cases.
 
 Its compiles, gated tests and run checks run on macOS arm64 workers, the
 execution platform `komira//tools/build/platforms:darwin-arm64`.

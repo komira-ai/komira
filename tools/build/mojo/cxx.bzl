@@ -16,9 +16,13 @@ A build that reaches one fails with `cxx toolchain: <tool> is not provided`
 instead of searching the worker for it.
 
 zig's clang targets `target` (a glibc-versioned triple) and `target_cpu`
-whatever worker runs it, and compiles with `-g0` by default: debug info would
-record the action's working directory. The C++ standard library is zig's
-libc++, linked statically (see `komira//tools/build/toolchains:libcxx`).
+whatever worker runs it (or `static_target`, the platform row's musl triple,
+for the closure of a static program: the `static` attribute, set by a `select`
+on the static setting of the row in `komira_cxx_toolchains`, which matches
+only a configuration that tools/build/mojo/static.bzl's transition made), and
+compiles with `-g0` by default: debug info would record the action's working
+directory. The C++ standard library is zig's libc++, linked statically (see
+`komira//tools/build/toolchains:libcxx`).
 
 For a macOS arm64 target platform (the `macos` attribute, set by a `select` on
 the target platform in `komira_cxx_toolchains`) it targets `macos_target`
@@ -71,9 +75,12 @@ def _zig_cxx_toolchain_impl(ctx):
     cxx = _zig_tool(launcher, zig, "c++")
 
     # Flags every compile gets, before the target's own. A macOS arm64 target (`macos`)
-    # compiles for `macos_target` at zig's generic arm64 CPU; every other target is the
-    # linux one, as it was.
-    target = ctx.attrs.macos_target if ctx.attrs.macos else ctx.attrs.target
+    # compiles for `macos_target` at zig's generic arm64 CPU; the closure of a static program
+    # (`static`) for `static_target`, the row's musl triple, at the same CPU as the glibc
+    # build; every other target is the linux one, as it was.
+    if ctx.attrs.static and not ctx.attrs.static_target:
+        fail("{}: configured for a static program's closure, but `static_target` (the row's `static_zig_triple`) is not set".format(ctx.label.raw_target()))
+    target = ctx.attrs.macos_target if ctx.attrs.macos else (ctx.attrs.static_target if ctx.attrs.static else ctx.attrs.target)
     cpu = "generic" if ctx.attrs.macos else ctx.attrs.target_cpu.replace("-", "_")
     base = ["-target", target, "-mcpu=" + cpu, "-fPIC", "-g0"]
     c_info = CCompilerInfo(
@@ -191,6 +198,13 @@ zig_cxx_toolchain = rule(
         # zig target triple of a macOS arm64 target: its C is cross-compiled by the pinned zig
         # on the (linux) execution platform of this toolchain.
         "macos_target": attrs.string(default = "aarch64-macos"),
+        # True when the target platform is a static program's closure (a `select` in
+        # `komira_cxx_toolchains` on the row's static setting): the compile and the link then
+        # target `static_target` instead of `target`.
+        "static": attrs.bool(default = False),
+        # zig target triple of a static program's closure: the row's `static_zig_triple`
+        # (`x86_64-linux-musl`), zig's own musl, with no version floor.
+        "static_target": attrs.string(default = ""),
         # zig target triple, with the glibc floor, e.g. x86_64-linux-gnu.2.34.
         "target": attrs.string(),
         # e.g. x86-64-v3; passed to zig as -mcpu.

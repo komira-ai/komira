@@ -1,5 +1,5 @@
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64", "TOOL_EXEC", "tool_exec_name")
-load("@komira//tools/build/platforms:table.bzl", "by_target_platform", "constraints", "pinned_kwargs", "registered_names", "release_version", "row", "setting_name", "zig_strip_prefix")
+load("@komira//tools/build/platforms:table.bzl", "STATIC_ABI", "by_target_platform", "constraints", "pinned_kwargs", "registered_names", "release_version", "row", "setting_name", "static_setting_name", "zig_strip_prefix")
 load("@komira//tools/build/package:defs.bzl", "oci_base")
 load("@komira//tools/build/mojo:download.bzl", "pinned_file")
 load("@komira//tools/build/mojo:toolchain.bzl", "conda_closure", "mojo_runtime", "zig_dist", "zig_exe", "zig_test")
@@ -80,6 +80,17 @@ pinned_file(**pinned_kwargs("linux-arm64", "pixi", out = "pixi"))
     )
     for n in registered_names()
 ]
+
+# linux x86_64 as a static program's closure is configured (`STATIC_ABI` added by the transition of
+# tools/build/mojo/static.bzl), named by `static_setting_name`: the C/C++ toolchain compiles for the
+# row's `static_zig_triple` there, and s2n-tls takes its musl features. The one row the C/C++
+# toolchain builds Linux C for; linux-arm64's comes with its C toolchain (step 5 of
+# docs/design/static_mojo_programs.md).
+config_setting(
+    name = static_setting_name("linux-x86_64"),
+    constraint_values = constraints("linux-x86_64") + [STATIC_ABI],
+    visibility = ["PUBLIC"],
+)
 
 # The pixi of the target platform's row: the client's own unless
 # `--target-platforms` names another, so a Mac gets the macOS executable, a
