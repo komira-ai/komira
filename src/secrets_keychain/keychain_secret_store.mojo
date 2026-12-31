@@ -3,7 +3,7 @@
 #   keychain.
 # =============================================================================
 #
-# `resolve(secret_ref)` parses the handle (`service[/account]`), fetches the
+# `resolve[RT](secret_ref, reactor)` parses the handle (`service[/account]`), fetches the
 # entry through the backend `B`, and returns the bytes in a zeroizing
 # `SecretValue`. The backend's transient buffer is wiped before the call
 # returns, so no owned plaintext copy outlives the `SecretValue`.
@@ -14,11 +14,15 @@
 #
 # A miss raises with how to store the entry; a backend error raises with the
 # backend's reason; an empty service raises before any fetch. No error carries
-# the secret. The store's one field is the moved-in backend; the resolved value
+# the secret. It reads through its backend seam and sends nothing on the
+# reactor `resolve` takes, which it leaves untouched. The store's one field is the moved-in backend; the resolved value
 # is built in the frame and returned, never held in a field.
 #
 # For local runs only: the keychain is a developer's own credential store.
 # =============================================================================
+
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 
 from secret_store.secret_store import SecretStore
 from secret_store.secret_value import SecretValue
@@ -94,7 +98,7 @@ struct KeychainSecretStore[B: KeychainBackend](
     SecretStore, Movable, Deinitable
 ):
     """The local-dev OS-keychain `SecretStore` conformer.
-    `resolve(secret_ref)` parses `secret_ref` (`service[/account]`), fetches the
+    `resolve[RT](secret_ref, reactor)` parses `secret_ref` (`service[/account]`), fetches the
     value from the OS keychain via the backend `B`, and lands the bytes in a
     zeroizing `SecretValue`. A backend MISS (no such entry) or ERROR (keychain
     locked / CLI failed) RAISES (fail fast and loud). Parametric over the backend
@@ -119,9 +123,14 @@ struct KeychainSecretStore[B: KeychainBackend](
     # -------------------------------------------------------------------------
     # The SecretStore trait method — handle in, zeroizing value out.
     # -------------------------------------------------------------------------
-    def resolve(mut self, secret_ref: String) raises -> SecretValue:
+    def resolve[
+        RT: Runtime
+    ](
+        mut self, secret_ref: String, mut reactor: Reactor[RT.Sink]
+    ) raises -> SecretValue:
         """Resolve `secret_ref` (`service[/account]`) to its value by fetching the
-        OS keychain via the backend. A backend MISS RAISES (with guidance to
+        OS keychain via the backend. The reactor is the caller's; this store
+        sends nothing on it. A backend MISS RAISES (with guidance to
         store the secret locally); a backend ERROR RAISES (with the backend's
         NON-secret reason); an empty service RAISES. NEVER a silent stale / empty
         value. The backend's transient lookup buffer is WIPED before return; the
