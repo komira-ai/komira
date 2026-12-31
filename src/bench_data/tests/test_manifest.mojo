@@ -172,8 +172,8 @@ def test_find_manifest_by_name_and_scale() raises:
     try:
         _ = find_manifest("tpch", "sf2")
     except e:
-        assert_true(String(e).find("clickbench/full") >= 0, String(e))
-        assert_true(String(e).find("tpch/sf100") >= 0, String(e))
+        assert_true(String(e).find("clickbench/full").or_else(-1) >= 0, String(e))
+        assert_true(String(e).find("tpch/sf100").or_else(-1) >= 0, String(e))
 
 
 def test_validation_refuses_a_malformed_manifest() raises:

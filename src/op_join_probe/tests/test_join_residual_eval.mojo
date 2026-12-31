@@ -23,7 +23,7 @@ def _i64_arr(values: List[Int]) -> PrimitiveArray[DType.int64]:
     var arr = PrimitiveArray[DType.int64].allocate(n)
     var p = arr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, Scalar[DType.int64](values[i]))
+        p.unsafe_store[width=1](i, Scalar[DType.int64](values[i]))
     return arr^
 
 
@@ -76,7 +76,7 @@ def _col_at(batch: RecordBatch, name: String, row: Int) raises -> Int:
     var idx = batch.schema.column_index(name)
     ref col = batch.column_at(idx)
     var arr = col.as_primitive[DType.int64]()
-    return Int(arr._typed_ptr_ro().load[width=1](row))
+    return Int(arr._typed_ptr_ro().unsafe_load[width=1](row))
 
 
 def _is_null_at(batch: RecordBatch, name: String, row: Int) raises -> Bool:

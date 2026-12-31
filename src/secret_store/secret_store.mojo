@@ -33,7 +33,7 @@
 #
 # CUSTODY / ENCAPSULATION: the seam surface is value-typed — a `String`
 # (secret_ref, a NAME) in, a `SecretValue` (zeroizing) out, `raises` for an
-# unknown / unresolvable ref or an unreachable store. ZERO UnsafePointer
+# unknown / unresolvable ref or an unreachable store. ZERO Pointer
 # crosses the boundary; no wildcard origin; no unsafe_from_address. The resolved
 # `SecretValue` is move-only (NOT Copyable) — a single owner threads it to the
 # point of use, then it drops + wipes.
@@ -55,7 +55,7 @@ trait SecretStore(Movable, Deinitable):
     SECRET STORE. Handle in, value out. An unknown / unresolvable ref —
     or an unreachable store — RAISES (the resolver surfaces a clean
     `status=failed` / job failure; fail fast and loud, never a silent stale
-    value). No UnsafePointer crosses the boundary. The resolved value is
+    value). No Pointer crosses the boundary. The resolved value is
     a zeroizing, redacted-`Display` `SecretValue` (never logged, never in an
     error). A store that sends a request drives it on `reactor`, the reactor
     of the caller's runtime `RT`; it does not start a runtime of its own."""
@@ -162,4 +162,4 @@ struct StaticSecretStore(SecretStore, Movable):
                 String("SecretStore: no secret for secret_ref ") + secret_ref
             )
         ref bytes = self._p[].scripted[secret_ref]
-        return SecretValue(Span[UInt8, origin_of(bytes)](bytes))
+        return SecretValue(Span(bytes))

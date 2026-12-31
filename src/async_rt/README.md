@@ -841,8 +841,10 @@ reads the edge and wakes the task, and any worker may run its next step. A
 park that finds an edge came since the read refuses, and the step reads
 again. Each read that finds data spends one unit of the step's budget
 (`COOP_BUDGET`, 128); once it is spent, a read reports `IO_YIELD` and the
-step yields. A cancel ends a parked task; a full table refuses a
-registration by name:
+step yields. A listening socket's registration accepts the same way:
+`try_accept` gives the new descriptor (`accepted_fd`), non-blocking, and on
+EAGAIN the task parks with `park_read`. A cancel ends a parked task; a full
+table refuses a registration by name:
 
 ```mojo module
 from std.testing import assert_equal
@@ -936,6 +938,55 @@ def main() raises:
     _ = taken^  # drop a registration before its descriptor closes
     _ = pair^
     _ = quiet^
+```
+
+An accept, tried by hand with a `StepIo` of the caller's: an idle listener
+would block and spends no budget; once a client connects, `try_accept`
+gives the new descriptor, which the caller owns:
+
+```mojo module
+from std.testing import assert_equal, assert_true
+from async_rt.reactor.socket_io import try_io_connect
+from async_rt.reactor.socket_setup import (
+    inet_loopback_be,
+    sockaddr_in_bytes,
+    socket_tcp_nonblocking,
+)
+from async_rt.runtime.tcp_stream import TcpListener
+from async_rt.runtime.wake_primitives import cpu_pause
+from async_rt.work_stealing.shared_reactor import (
+    IO_READY,
+    IO_WOULD_BLOCK,
+    SharedReactor,
+)
+from async_rt.work_stealing.step_io import COOP_BUDGET, StepIo
+from libc.owned_fd import OwnedFd
+
+
+def main() raises:
+    var reactor = SharedReactor(max_registrations=2)
+    var listener = TcpListener.bind_loopback(UInt16(0), Int32(8))
+    var reg = reactor.register(listener.fd())
+    var io = StepIo()
+    var idle = reg.try_accept(io)
+    assert_equal(idle.kind(), IO_WOULD_BLOCK)  # a task would park_read here
+    assert_equal(idle.accepted_fd(), Int32(-1))
+    assert_equal(io.budget(), COOP_BUDGET)
+
+    var client = OwnedFd(socket_tcp_nonblocking())
+    var addr = sockaddr_in_bytes(inet_loopback_be(), listener.local_port())
+    _ = try_io_connect(client.raw(), Span[UInt8](addr))
+    while True:
+        var got = reg.try_accept(io)
+        if got.kind() == IO_READY:
+            var conn = OwnedFd(got.accepted_fd())  # the caller owns it
+            assert_true(conn.raw() >= 0)
+            break
+        io = StepIo()
+        cpu_pause()  # the connection is not queued yet
+    _ = reg^  # drop a registration before its descriptor closes
+    _ = listener^
+    _ = client^  # the client's end stays open until the accept is done
 ```
 
 A task waits for a deadline on a `Timer` of the shared reactor: it takes an
@@ -1235,7 +1286,12 @@ outcome on the `TaskJoin` that `spawn_with_task_join` gives; it receives from
 a `task_channel` (an mpsc channel) with `try_recv` and `park`, as a socket
 read does; `TaskNotify` has tokio's `Notify` semantics; `TaskMutex` hands its
 lock to the waits in the order they came. The notify and the mutex queue at
-most `max_waiters` waits, a size fixed when they are made:
+most `max_waiters` waits, a size fixed when they are made; past it
+`TaskNotify.notified()` and `TaskMutex.lock()` raise with
+`WaiterLimitError`'s message, `work-stealing runtime: waiter limit reached
+(max_waiters=N)`. A channel closes only on `close()`: a `TaskReceiver` whose
+senders are all dropped without one stays parked, so a program closes it
+from one sender when it sends its last value:
 
 ```mojo module
 from std.testing import assert_equal
@@ -1337,8 +1393,8 @@ struct Job(StealableTask):
             return TaskStep[Int].parked()  # the unlock before it wakes it
         if locked.kind() == WAIT_YIELD:
             return TaskStep[Int].yielded()
-        var guard = locked.take_value()
-        guard.set_data(guard.data() + self.sum)
+        var `guard` = locked.take_value()
+        `guard`.set_data(`guard`.data() + self.sum)
         return TaskStep[Int].done(self.sum)  # dropping the guard unlocks
 
 
@@ -1393,9 +1449,9 @@ def main() raises:
     # The test's thread takes the lock by hand too.
     var lock = total.lock()
     var held = lock.poll(io)
-    var guard = held.take_value()
-    assert_equal(guard.data(), 10)
-    _ = guard^
+    var `guard` = held.take_value()
+    assert_equal(`guard`.data(), 10)
+    _ = `guard`^
     _ = lock^
     _ = tx^
     _ = rt^

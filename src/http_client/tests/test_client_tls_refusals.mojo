@@ -159,7 +159,7 @@ def test_identity_files_are_refused_by_name_when_the_connector_is_made() raises:
         mismatched,
     )
     # The refusal names the files and never holds their bytes.
-    assert_true(mismatched.find("PRIVATE KEY") < 0, mismatched)
+    assert_true(mismatched.find("PRIVATE KEY").or_else(-1) < 0, mismatched)
     remove(cert)
     remove(key)
     remove(big)

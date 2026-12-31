@@ -22,7 +22,7 @@ directly via `from async_rt.<area>.<file> import <Type>`):
   - runtime/       PerCoreAsyncRuntime[S], Worker[S]
 
 Pointer discipline:
-  - ZERO UnsafePointer crossings of module boundaries (FFI internals only).
+  - ZERO Pointer crossings of module boundaries (FFI internals only).
   - ZERO wildcard origins on the public surface.
   - ArcPointer ONLY appears as encapsulated `_shared:`-prefixed internal field
     on a Movable wrapper struct (CancellationToken, channel endpoints,

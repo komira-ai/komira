@@ -34,7 +34,7 @@
 # -----------------------------------------------------------------------------
 # ENCAPSULATION / SAFETY (owner self-audit)
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in ANY public signature.
+#   * ZERO Pointer in ANY public signature.
 #   * ZERO wildcard origins, ZERO unsafe_from_address, ZERO take_pointee.
 #   * IndexCore transitively owns a Slab (via InvertedIndexBuilder), so it
 #     is MOVE-ONLY. The DocStoreBuilder it adds is all-POD List substrate. NO

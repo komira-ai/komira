@@ -186,7 +186,7 @@ def test_warmup_no_swap_in_first_5_batches() raises:
         fs.sel.set_len(0)
 
     # Inspect AdaptiveFilter state: should still be in WARMUP.
-    var cs = fs.conjunction_state.unsafe_ptr()
+    var cs = fs.conjunction_state.ptr()
     assert_equal(cs[].adaptive.current_phase(), ADAPTIVE_FILTER_PHASE_WARMUP)
     # Permutation should be identity [0, 1].
     var perm = cs[].adaptive.get_permutation()
@@ -221,7 +221,7 @@ def test_state_machine_advances_through_many_batches() raises:
         _ = exec.select_expression_adaptive(batch, fs)
         fs.sel.set_len(0)
 
-    var cs = fs.conjunction_state.unsafe_ptr()
+    var cs = fs.conjunction_state.ptr()
     # 200 calls should drive iteration_count past WARMUP threshold.
     assert_true(cs[].adaptive.total_iterations() >= UInt64(200))
     # Baseline must have moved off the sentinel (Float64(1e18)) after

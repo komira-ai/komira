@@ -294,7 +294,7 @@ def test_a_difference_in_only_the_float_minimum_is_found() raises:
     var v = compare_signatures(signature_of(_floats(a)), signature_of(_floats(b)))
     assert_false(v.identical)
     assert_equal(len(v.reasons), 1)
-    assert_true(v.reasons[0].find(String("minimum")) >= 0)
+    assert_true(v.reasons[0].find(String("minimum")).or_else(-1) >= 0)
 
 
 def test_equal_infinities_are_close_and_unequal_ones_are_not() raises:

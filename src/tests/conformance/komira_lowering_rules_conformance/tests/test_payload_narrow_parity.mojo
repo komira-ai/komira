@@ -73,13 +73,13 @@ def test_the_golden_rows_reach_every_outcome() raises:
     var nothing = False
     for i in range(len(golden)):
         var t = golden[i].text + " "
-        if t.find(":1:") >= 0:
+        if t.find(":1:").or_else(-1) >= 0:
             one = True
-        if t.find(":2:") >= 0:
+        if t.find(":2:").or_else(-1) >= 0:
             two = True
-        if t.find(":4:") >= 0:
+        if t.find(":4:").or_else(-1) >= 0:
             four = True
-        if t.find(": | ") >= 0 or t.endswith(": "):
+        if t.find(": | ").or_else(-1) >= 0 or t.endswith(": "):
             nothing = True
     assert_true(one and two and four and nothing)
 

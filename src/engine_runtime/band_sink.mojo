@@ -27,7 +27,7 @@
 #   * `drain(self, var combined, var out_schema) -> Slab[RecordBatch]` finalizes
 #     the combined partial to the output shape.
 #
-# No `UnsafePointer` appears in any signature; the band arrives as a safe
+# No `Pointer` appears in any signature; the band arrives as a safe
 # borrowed `BandView[o]`.
 # =============================================================================
 

@@ -7,6 +7,11 @@
 # request, returning the bare OAuth2 access token with no `Bearer ` prefix.
 # Everything about where the token comes from is this package's business.
 #
+# A call that may fetch takes the reactor of its caller's runtime `RT`
+# (`Reactor[RT.Sink]`), the one the request it authorizes runs on: nothing
+# here starts a runtime (docs/design/work_stealing_runtime.md, "A library
+# never picks or starts a runtime").
+#
 # The layering:
 #   * `AccessTokenFetcher` — ONE round trip to a token endpoint (the metadata
 #     server, a service-account JWT exchange, an authorized_user refresh).
@@ -29,6 +34,8 @@
 # token's LENGTH and expiry, never its bytes.
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from retry import MonotonicClock
 
 
@@ -45,10 +52,13 @@ trait GcpTokenSource(Movable, Deinitable):
 
     `access_token` returns the BARE token (no `Bearer ` prefix). It may raise
     when no token can be obtained; the generated client lets that propagate.
-    `Deinitable` is required because a generated client holds the source as a
-    field of a `Deinitable` struct."""
+    A source that fetches sends on `reactor`, the reactor of the caller's
+    runtime `RT`. `Deinitable` is required because a generated client holds
+    the source as a field of a `Deinitable` struct."""
 
-    def access_token(mut self) raises -> String:
+    def access_token[
+        RT: Runtime
+    ](mut self, mut reactor: Reactor[RT.Sink]) raises -> String:
         """A currently valid access token, without a `Bearer ` prefix."""
         ...
 
@@ -95,9 +105,12 @@ trait AccessTokenFetcher(Movable, Deinitable):
 
     `now_ms` is the caller's clock reading taken just before the request, so a
     relative `expires_in` from the endpoint lands on the same timeline the
-    cache compares against."""
+    cache compares against. A fetcher that sends does so on `reactor`, the
+    reactor of the caller's runtime `RT`."""
 
-    def fetch(mut self, now_ms: Int64) raises -> AccessToken:
+    def fetch[
+        RT: Runtime
+    ](mut self, now_ms: Int64, mut reactor: Reactor[RT.Sink]) raises -> AccessToken:
         """Fetch a fresh token. May raise on any endpoint or transport fault."""
         ...
 
@@ -137,11 +150,13 @@ struct CachingTokenSource[F: AccessTokenFetcher, K: MonotonicClock](
         self._has_cached = False
         self._fetches = 0
 
-    def access_token(mut self) raises -> String:
+    def access_token[
+        RT: Runtime
+    ](mut self, mut reactor: Reactor[RT.Sink]) raises -> String:
         var now = self._clock.now_ms()
         if self._has_cached and self._cached.is_fresh(now, self._refresh_before_ms):
             return self._cached.token.copy()
-        var fresh = self._fetcher.fetch(now)
+        var fresh = self._fetcher.fetch[RT](now, reactor)
         self._fetches += 1
         if not fresh.is_fresh(now, self._refresh_before_ms):
             # Drop any older token too: it was the reason we fetched.
@@ -185,5 +200,7 @@ struct StaticTokenSource(GcpTokenSource, Movable, Deinitable):
             raise Error("StaticTokenSource: the token is empty")
         self._token = token^
 
-    def access_token(mut self) raises -> String:
+    def access_token[
+        RT: Runtime
+    ](mut self, mut reactor: Reactor[RT.Sink]) raises -> String:
         return self._token.copy()

@@ -27,7 +27,7 @@
 # the typed payloads carried on those caps fields.
 #
 # Pointer discipline:
-#   * ZERO UnsafePointer in any public method signature.
+#   * ZERO Pointer in any public method signature.
 #   * Wrapper handles are Movable + Deinitable POD.
 # =============================================================================
 

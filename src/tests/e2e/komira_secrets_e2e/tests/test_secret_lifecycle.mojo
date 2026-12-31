@@ -77,7 +77,7 @@ def assert_uuid4(tok: String) raises:
         if i == 8 or i == 13 or i == 18 or i == 23:
             assert_equal(ch, "-", tok)
         else:
-            assert_true(hex.find(ch) >= 0, tok)
+            assert_true(hex.find(ch).or_else(-1) >= 0, tok)
     assert_equal(String(tok[byte=14:15]), "4", tok)
 
 
@@ -170,7 +170,7 @@ struct _Lifecycle(ClientLeg):
             text = String(e)
         self.errors.append(text.copy())
         assert_true(
-            text.find("SecretsManager.CreateSecret failed: HTTP 400 InvalidRequestException") >= 0,
+            text.find("SecretsManager.CreateSecret failed: HTTP 400 InvalidRequestException").or_else(-1) >= 0,
             text,
         )
         assert_true(secret_name_is_scheduled_for_deletion(text), text)
@@ -182,7 +182,7 @@ struct _Lifecycle(ClientLeg):
         except e:
             text = String(e)
         self.errors.append(text.copy())
-        assert_true(text.find("HTTP 400 InvalidRequestException") >= 0, text)
+        assert_true(text.find("HTTP 400 InvalidRequestException").or_else(-1) >= 0, text)
         var late = SecretsManagerPutSecretValueRequest(String(_NAME))
         late.secret_string = Optional[String](String(_V2))
         text = String("")
@@ -191,7 +191,7 @@ struct _Lifecycle(ClientLeg):
         except e:
             text = String(e)
         self.errors.append(text.copy())
-        assert_true(text.find("HTTP 400 InvalidRequestException") >= 0, text)
+        assert_true(text.find("HTTP 400 InvalidRequestException").or_else(-1) >= 0, text)
 
         var restored = client.restore_secret(SecretsManagerRestoreSecretRequest(String(_NAME)))
         assert_equal(restored.arn.value(), self.created_arn)

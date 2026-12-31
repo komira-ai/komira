@@ -18,7 +18,7 @@
 #     LocalSpawner.
 #
 # ZERO ArcPointer crossings; ZERO wildcard origins;
-# ZERO UnsafePointer in public sigs.
+# ZERO Pointer in public sigs.
 # =============================================================================
 
 from async_rt.cancellation.token import CancellationToken

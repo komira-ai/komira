@@ -138,7 +138,7 @@ def _write(name: String, rg_rows: List[Int], data_len: Int) raises -> String:
     var b = _bytes(rg_rows, data_len)
     var fh = open(path, "w")
     fh.write_bytes(Span(b))
-    fh.close()
+    fh^.close()
     return path^
 
 

@@ -37,7 +37,7 @@ def _refusal_of_bytes(doc: List[UInt8]) -> String:
 
 def _check(msg: String, needle: String, label: String) raises:
     assert_true(
-        msg.find(String("JsonError: ")) == 0 and msg.find(needle) >= 0,
+        msg.find(String("JsonError: ")).or_else(-1) == 0 and msg.find(needle).or_else(-1) >= 0,
         label + ": expected a refusal naming '" + needle + "', got: '" + msg + "'",
     )
 

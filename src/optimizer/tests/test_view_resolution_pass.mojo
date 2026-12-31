@@ -153,7 +153,7 @@ def test_unknown_name_raises_view_not_found() raises:
         _ = view_resolution_pass(_ref("typo"), reg.slab, reg.idx)
     except e:
         var msg = String(e)
-        raised = msg.find("ViewNotFound: 'typo'") >= 0
+        raised = msg.find("ViewNotFound: 'typo'").or_else(-1) >= 0
     assert_true(raised)
 
 def test_registered_name_with_an_empty_slot_raises() raises:
@@ -171,7 +171,7 @@ def test_registered_name_with_an_empty_slot_raises() raises:
     try:
         _ = view_resolution_pass(_ref("gone"), reg.slab, reg.idx)
     except e:
-        raised = String(e).find("ViewNotFound: 'gone'") >= 0
+        raised = String(e).find("ViewNotFound: 'gone'").or_else(-1) >= 0
     assert_true(raised)
 
 
@@ -212,10 +212,10 @@ def test_chain_of_sixteen_resolves_and_seventeen_raises() raises:
     except e:
         var msg = String(e)
         raised = (
-            msg.find("ViewRecursionLimitExceeded") >= 0
-            and msg.find("depth limit 16") >= 0
-            and msg.find("v0 -> v1 -> v2") >= 0
-            and msg.find("v15)") >= 0
+            msg.find("ViewRecursionLimitExceeded").or_else(-1) >= 0
+            and msg.find("depth limit 16").or_else(-1) >= 0
+            and msg.find("v0 -> v1 -> v2").or_else(-1) >= 0
+            and msg.find("v15)").or_else(-1) >= 0
         )
     assert_true(raised)
 
@@ -235,8 +235,8 @@ def test_cycle_raises_before_the_depth_limit() raises:
     except e:
         var msg = String(e)
         raised = (
-            msg.find("cycle detected resolving 'a'") >= 0
-            and msg.find("a -> b") >= 0
+            msg.find("cycle detected resolving 'a'").or_else(-1) >= 0
+            and msg.find("a -> b").or_else(-1) >= 0
         )
     assert_true(raised)
 

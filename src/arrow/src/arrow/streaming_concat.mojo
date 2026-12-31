@@ -9,7 +9,7 @@
 # =============================================================================
 
 from std.math import max
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.sys import size_of
 
 from arrow.arrow_types import ArrowType
@@ -83,7 +83,7 @@ def _arrow_type_byte_width(at: ArrowType) -> Int:
 
 
 def _concat_variable_width_batches[o: Origin[mut=True]](
-    rg_batches: UnsafePointer[Optional[RecordBatch], o],
+    rg_batches: Pointer[Optional[RecordBatch], o],
     num_rgs: Int,
     *,
     offset_promote_at: Int = ARROW_INT32_OFFSET_MAX,
@@ -203,7 +203,7 @@ def _concat_variable_width_batches[o: Origin[mut=True]](
 
 
 def _concat_string_columns_multi[o: Origin[mut=True]](
-    rg_batches: UnsafePointer[Optional[RecordBatch], o],
+    rg_batches: Pointer[Optional[RecordBatch], o],
     num_rgs: Int,
     col: Int,
     *,
@@ -271,11 +271,11 @@ def _concat_string_columns_multi[o: Origin[mut=True]](
         if rows > 0:
             var off = col_ref._offset
             # PERF-CRITICAL: origin-tied view-derived pointer, via
-            # `view_ro()._unsafe_ptr().bitcast[Scalar[DType.int32]]()`.
+            # `view_ro()._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()`.
             # Per-iteration view local bound from `Optional.value()` ref-chain;
             # released at iter end.
             var src_off_view = col_ref._offsets.value().view_ro()
-            var src_off = src_off_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+            var src_off = src_off_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
             var data_start = Int((src_off + off)[])
             var data_end = Int((src_off + off + rows)[])
             total_bytes += data_end - data_start
@@ -318,12 +318,12 @@ def _concat_string_columns_multi[o: Origin[mut=True]](
     off_buf.set_length(Int64(off_bytes))
 
     # PERF-CRITICAL: origin-tied view-derived pointer, via
-    # `view_mut()._unsafe_ptr().bitcast[Scalar[DType.int32]]()`. Function-
+    # `view_mut()._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()`. Function-
     # scope `out_off_view` local; NLL releases the &mut borrow at last use
     # of `out_off` so trailing `off_buf^` consume at the
     # `Column(...)` return site compiles.
     var out_off_view = off_buf.view_mut()
-    var out_off = out_off_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var out_off = out_off_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
 
     # Optional destination validity bitmap -- only allocated if ANY
     # source batch carried a validity bitmap.
@@ -350,10 +350,10 @@ def _concat_string_columns_multi[o: Origin[mut=True]](
         var off = col_ref._offset
         # PERF-CRITICAL: origin-tied view-derived pointer; offset-walk in
         # tight loop. §2.6 BANNED `_typed_ptr_ro[DType.int32]()`
-        # retired onto `view_ro()._unsafe_ptr().bitcast[Scalar[DType.int32]]()`.
+        # retired onto `view_ro()._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()`.
         # Per-iteration view local bound from `Optional.value()` ref-chain.
         var src_off_view = col_ref._offsets.value().view_ro()
-        var src_off = src_off_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+        var src_off = src_off_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
         var data_start = Int((src_off + off)[])
         var data_end = Int((src_off + off + rows)[])
         var data_len = data_end - data_start
@@ -437,7 +437,7 @@ def _concat_string_columns_multi[o: Origin[mut=True]](
 
 
 def _string_batch_byte_prefix[o: Origin[mut=True]](
-    rg_batches: UnsafePointer[Optional[RecordBatch], o],
+    rg_batches: Pointer[Optional[RecordBatch], o],
     num_rgs: Int,
     col: Int,
 ) raises -> List[Int]:
@@ -498,14 +498,14 @@ def _string_batch_byte_prefix[o: Origin[mut=True]](
         # of `_concat_string_columns_multi`). Per-iteration view local bound from
         # `Optional.value()`; released at iteration end.
         var src_off_view = col_ref._offsets.value().view_ro()
-        var src_off = src_off_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+        var src_off = src_off_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
         cursor += Int((src_off + off + rows)[]) - Int((src_off + off)[])
     prefix.append(cursor)
     return prefix^
 
 
 def _concat_string_column_into_range[o: Origin[mut=True]](
-    rg_batches: UnsafePointer[Optional[RecordBatch], o],
+    rg_batches: Pointer[Optional[RecordBatch], o],
     num_rgs: Int,
     col: Int,
     imm batch_row_offset: List[Int],
@@ -562,7 +562,7 @@ def _concat_string_column_into_range[o: Origin[mut=True]](
     # destination offsets buffer. Tiles write disjoint int32 slots of it (see
     # the disjointness note above), so the aliased `mut` is sound.
     var out_off_view = dst_off.view_mut()
-    var out_off = out_off_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var out_off = out_off_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
 
     for i in range(num_rgs):
         if not (rg_batches + i)[]:
@@ -583,7 +583,7 @@ def _concat_string_column_into_range[o: Origin[mut=True]](
         var off = col_ref._offset
 
         var src_off_view = col_ref._offsets.value().view_ro()
-        var src_off = src_off_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+        var src_off = src_off_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
         # `data_start` is the batch's own payload origin — honoured on EVERY
         # read, because a source batch may already be sliced (`_offset > 0`).
         var data_start = Int((src_off + off)[])
@@ -612,7 +612,7 @@ def _concat_string_column_into_range[o: Origin[mut=True]](
 
 
 def _concat_fixed_column_into_range[o: Origin[mut=True]](
-    rg_batches: UnsafePointer[Optional[RecordBatch], o],
+    rg_batches: Pointer[Optional[RecordBatch], o],
     num_rgs: Int,
     col: Int,
     width: Int,
@@ -702,7 +702,7 @@ def _concat_fixed_column_into_range[o: Origin[mut=True]](
 
 
 def _sum_fixed_null_count[o: Origin[mut=True]](
-    rg_batches: UnsafePointer[Optional[RecordBatch], o],
+    rg_batches: Pointer[Optional[RecordBatch], o],
     num_rgs: Int,
     col: Int,
 ) raises -> Int:
@@ -717,7 +717,7 @@ def _sum_fixed_null_count[o: Origin[mut=True]](
 
 
 def _build_fixed_validity[o: Origin[mut=True]](
-    rg_batches: UnsafePointer[Optional[RecordBatch], o],
+    rg_batches: Pointer[Optional[RecordBatch], o],
     num_rgs: Int,
     col: Int,
     total_rows: Int,
@@ -765,7 +765,7 @@ def _build_fixed_validity[o: Origin[mut=True]](
 
 
 def _concat_fixed_columns_multi[o: Origin[mut=True]](
-    rg_batches: UnsafePointer[Optional[RecordBatch], o],
+    rg_batches: Pointer[Optional[RecordBatch], o],
     num_rgs: Int,
     col: Int,
     at: ArrowType,
@@ -882,7 +882,7 @@ def _concat_fixed_columns_multi[o: Origin[mut=True]](
 
 
 def _concat_variable_width_batches_pairwise[o: Origin[mut=True]](
-    rg_batches: UnsafePointer[Optional[RecordBatch], o],
+    rg_batches: Pointer[Optional[RecordBatch], o],
     num_rgs: Int,
 ) raises -> RecordBatch:
     """Legacy pair-wise fold -- retained for BOOL / DICTIONARY columns
@@ -902,7 +902,7 @@ def _concat_variable_width_batches_pairwise[o: Origin[mut=True]](
 
 
 def _concat_slow_column_pairwise[o: Origin[mut=True]](
-    rg_batches: UnsafePointer[Optional[RecordBatch], o],
+    rg_batches: Pointer[Optional[RecordBatch], o],
     num_rgs: Int,
     col: Int,
 ) raises -> Column[HeapRegion]:

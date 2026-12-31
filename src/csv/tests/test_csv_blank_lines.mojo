@@ -135,12 +135,12 @@ def test_refusal_after_blank_lines_counts_lines_not_records() raises:
     var msg = _refusal(String("a,b\n1,2\n\n\n3\n"))
     assert_true(
         msg.find("CSV record 3 (line 5, byte offset 10) has 1 field but the"
-                 " header has 2") >= 0,
+                 " header has 2").or_else(-1) >= 0,
         msg,
     )
     var crlf = _refusal(String("a,b\r\n1,2\r\n\r\n3,4,5\r\n"))
     assert_true(
-        crlf.find("CSV record 3 (line 4, byte offset 12) has 3 fields") >= 0,
+        crlf.find("CSV record 3 (line 4, byte offset 12) has 3 fields").or_else(-1) >= 0,
         crlf,
     )
 

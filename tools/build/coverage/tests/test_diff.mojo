@@ -21,7 +21,7 @@ def _refused(text: String, want: String) raises:
         _ = parse_diff(text)
     except e:
         raised = True
-        assert_true(String(e).find(want) >= 0, String(e) + String(" lacks ") + want)
+        assert_true(String(e).find(want).or_else(-1) >= 0, String(e) + String(" lacks ") + want)
     assert_true(raised, String("accepted: ") + text)
 
 

@@ -293,7 +293,7 @@ def test_mapping() raises:
 def _until_of(rule: String, start: String) raises -> String:
     var body = (
         "BEGIN:VEVENT\r\nUID:u\r\n" + start + "\r\n"
-        + ("" if start.find("VALUE=DATE") >= 0 else "DURATION:PT30M\r\n")
+        + ("" if start.find("VALUE=DATE").or_else(-1) >= 0 else "DURATION:PT30M\r\n")
         + "RRULE:" + rule + "\r\nEND:VEVENT\r\n"
     )
     var got = _read(_ics(body))

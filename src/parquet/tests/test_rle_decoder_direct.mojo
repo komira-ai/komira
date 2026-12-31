@@ -57,7 +57,7 @@ def _level_section(body: List[UInt8], declared: Int) -> List[UInt8]:
 
 
 def _raises_with(msg: String, e: Error) -> Bool:
-    return String(e).find(msg) >= 0
+    return String(e).find(msg).or_else(-1) >= 0
 
 
 # -----------------------------------------------------------------------------

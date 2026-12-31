@@ -151,7 +151,7 @@ def test_t5_connect_json_unary_echo() raises:
     var req_str = String("{\"name\":\"alice\"}")
     var req_body = List[UInt8]()
     for i in range(req_str.byte_length()):
-        req_body.append(UInt8(ord(req_str[byte=i])))
+        req_body.append(req_str.as_bytes()[i])
 
     var result = svc.handle_request(
         String("/test.Service/Echo"),

@@ -18,6 +18,7 @@ from async_rt.cancellation.token import CancellationToken
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.runtime import PerCoreAsyncRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from gcp_core import GcpTokenSource
 from komira_gcp_firestore_listen.firestore import (
     FirestoreClient,
@@ -52,7 +53,9 @@ struct CountingTokenSource(GcpTokenSource, Movable, Deinitable):
     def __init__(out self):
         self.calls = 0
 
-    def access_token(mut self) raises -> String:
+    def access_token[R: Runtime](
+        mut self, mut reactor: Reactor[R.Sink]
+    ) raises -> String:
         self.calls += 1
         return String("token-") + String(self.calls)
 

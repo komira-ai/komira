@@ -515,7 +515,7 @@ call to return, then destroys the context.
 (`@komira-ai/komira-linux-x64-gnu`: the addon, `//src/so:libkomira[dist]` as it is at `native/`,
 and the wheel's licence files) and `:package_macos_arm64` (`@komira-ai/komira-darwin-arm64`: the
 same for macOS arm64, the Mach-O addon and libkomira's macOS directory, `libkomira.dylib` and the
-three Mojo runtime libraries) are the tarballs `npm pack` would write, by `npm_tarball`
+Mojo runtime libraries) are the tarballs `npm pack` would write, by `npm_tarball`
 ([tools/build/package/README.md](../tools/build/package/README.md#the-npm-packages)): byte for byte
 reproducible, read back by their `[check]`, and refused when a file is not one the manifest's `files`
 names, when a native library needs what the platform does not give (a Mojo runtime library missing
@@ -651,7 +651,7 @@ target platform they still stage the Linux library, which the Linux-executed nod
 | [`plan_tree.test.ts`](tests/plan_tree.test.ts) | the output field of each expression and plan node, decimal, interval and timestamp types among them, and the plan messages, against the engine's rules |
 | [`plan_wire.test.ts`](tests/plan_wire.test.ts) | the encoder's messages, field by field, against [`plan.proto`](../src/plan_proto/plan.proto) as written; the engine's plan goldens decode and re-encode byte for byte; protoc's rules of defaults, order, packing, negative integers and unknown fields; every malformed input refused by name |
 | [`default_session.test.ts`](tests/default_session.test.ts) | a worker thread makes a default session of its own, once for two calls, and the main thread's is untouched |
-| [`missing_runtime.test.ts`](tests/missing_runtime.test.ts) | a native directory of the real library with `libMSupportGlobals.so`, one of the three Mojo runtime libraries, left out (`//tools/build/package/libkomira:dist_without_msupport`) is a `LibraryLoadError`, no other class, whose message names the library it tried and the missing file |
+| [`missing_runtime.test.ts`](tests/missing_runtime.test.ts) | a native directory of the real library with `libMSupportGlobals.so`, one of the Mojo runtime libraries, left out (`//tools/build/package/libkomira:dist_without_msupport`) is a `LibraryLoadError`, no other class, whose message names the library it tried and the missing file |
 
 The addon's own tests:
 

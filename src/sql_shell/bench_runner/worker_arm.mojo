@@ -160,7 +160,7 @@ struct WorkerArm[T: DuckDbTransport](EngineArm):
     def _line(mut self) raises -> String:
         """The next line of the worker's output, without its newline."""
         while True:
-            var at = self._pending.find("\n", self._scanned)
+            var at = self._pending.find("\n", self._scanned).or_else(-1)
             if at >= 0:
                 self._scanned = 0
                 var line = String(self._pending[byte=0:at])

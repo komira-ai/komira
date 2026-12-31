@@ -265,15 +265,15 @@ def _root_of(data: List[UInt8]) -> List[UInt8]:
     return _sha(Span(pre))
 
 
-def _open(bytes: List[UInt8]) raises TstreeError -> TreeListL2[origin_of(bytes)]:
-    return TreeListL2[origin_of(bytes)].open(Span(bytes))
+def _open(bytes: List[UInt8]) raises TstreeError -> TreeListL2[type_of(Span(bytes)).origin]:
+    return TreeListL2[type_of(Span(bytes)).origin].open(Span(bytes))
 
 
 def _sidecar(
     bytes: List[UInt8], tree_id: TreeDigest
-) raises TstreeError -> TreeListL2[origin_of(bytes)]:
+) raises TstreeError -> TreeListL2[type_of(Span(bytes)).origin]:
     return open_sidecar(
-        Optional[Span[UInt8, origin_of(bytes)]](Span(bytes)), tree_id
+        Optional(Span(bytes)), tree_id
     )
 
 

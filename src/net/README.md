@@ -43,97 +43,105 @@ Names resolve to IPv4 only: no AAAA lookups, no SRV records, no caching.
 Literals parse without any lookup; a DNS name is `None` from the literal
 path:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_raises, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_raises, assert_true
 from net.dns import IpAddr, parse_ip_literal
 
-var ip = parse_ip_literal("192.0.2.10")
-assert_true(ip.__bool__())
-assert_true(ip.value().is_ipv4())
-assert_equal(ip.value().family, 2)
-assert_equal(ip.value().v4_be, 0x0A0200C0)  # bytes 192, 0, 2, 10 in memory order
 
-assert_equal(parse_ip_literal("localhost").value().v4_be, 0x0100007F)
-assert_equal(parse_ip_literal("").value().v4_be, 0x0100007F)
-assert_false(parse_ip_literal("db.example.com").__bool__())  # needs DNS
+def main() raises:
+    var ip = parse_ip_literal("192.0.2.10")
+    assert_true(ip.__bool__())
+    assert_true(ip.value().is_ipv4())
+    assert_equal(ip.value().family, 2)
+    assert_equal(ip.value().v4_be, 0x0A0200C0)  # bytes 192, 0, 2, 10 in memory order
 
-with assert_raises():
-    _ = parse_ip_literal("192.0.2")  # three octets
-with assert_raises():
-    _ = parse_ip_literal("192.0.2.256")  # octet out of range
-with assert_raises():
-    _ = parse_ip_literal("192..2.10")  # empty octet
-assert_equal(parse_ip_literal("192.0.2.10.").value().v4_be, 0x0A0200C0)  # trailing dot
+    assert_equal(parse_ip_literal("localhost").value().v4_be, 0x0100007F)
+    assert_equal(parse_ip_literal("").value().v4_be, 0x0100007F)
+    assert_false(parse_ip_literal("db.example.com").__bool__())  # needs DNS
+
+    with assert_raises():
+        _ = parse_ip_literal("192.0.2")  # three octets
+    with assert_raises():
+        _ = parse_ip_literal("192.0.2.256")  # octet out of range
+    with assert_raises():
+        _ = parse_ip_literal("192..2.10")  # empty octet
+    assert_equal(parse_ip_literal("192.0.2.10.").value().v4_be, 0x0A0200C0)  # trailing dot
 ```
 
 An IPv6 literal parses bare or in a URL's brackets; one that does not parse
 is refused. `IpAddr.from_v6` builds the same value from its 16 bytes:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_raises, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_raises, assert_true
 from net.dns import IpAddr, parse_ip_literal
 
-var v6 = parse_ip_literal("[2001:db8::1]").value()
-assert_true(v6.is_ipv6())
-assert_equal(Int(v6.v6[0]), 0x20)
-assert_equal(Int(v6.v6[15]), 1)
-assert_equal(Int(parse_ip_literal("::ffff:192.0.2.10").value().v6[12]), 192)
 
-var bytes = SIMD[DType.uint8, 16](0)
-bytes[0] = 0x20
-bytes[1] = 0x01
-bytes[2] = 0x0D
-bytes[3] = 0xB8
-bytes[15] = 1
-var built = IpAddr.from_v6(bytes)
-assert_true(built.is_ipv6())
-assert_false(built.is_ipv4())
-assert_equal(built.family, v6.family)
-for i in range(16):
-    assert_equal(Int(built.v6[i]), Int(v6.v6[i]))  # same as "[2001:db8::1]"
-assert_equal(built.v4_be, 0)
+def main() raises:
+    var v6 = parse_ip_literal("[2001:db8::1]").value()
+    assert_true(v6.is_ipv6())
+    assert_equal(Int(v6.v6[0]), 0x20)
+    assert_equal(Int(v6.v6[15]), 1)
+    assert_equal(Int(parse_ip_literal("::ffff:192.0.2.10").value().v6[12]), 192)
 
-with assert_raises():
-    _ = parse_ip_literal("1::2::3")  # two `::`
-with assert_raises():
-    _ = parse_ip_literal("fe80::1%eth0")  # a zone id
+    var bytes = SIMD[DType.uint8, 16](0)
+    bytes[0] = 0x20
+    bytes[1] = 0x01
+    bytes[2] = 0x0D
+    bytes[3] = 0xB8
+    bytes[15] = 1
+    var built = IpAddr.from_v6(bytes)
+    assert_true(built.is_ipv6())
+    assert_false(built.is_ipv4())
+    assert_equal(built.family, v6.family)
+    for i in range(16):
+        assert_equal(Int(built.v6[i]), Int(v6.v6[i]))  # same as "[2001:db8::1]"
+    assert_equal(built.v4_be, 0)
+
+    with assert_raises():
+        _ = parse_ip_literal("1::2::3")  # two `::`
+    with assert_raises():
+        _ = parse_ip_literal("fe80::1%eth0")  # a zone id
 ```
 
 A socket address in text, bound and dialled on IPv6 loopback:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_raises, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_raises, assert_true
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from net.dns import SockAddr
 from net.tcp import dial_tcp, listen_tcp, parse_sock_addr
 
-var at = parse_sock_addr("[::1]:0")
-assert_true(at.ip.is_ipv6())
-with assert_raises():
-    _ = parse_sock_addr("::1:80")  # an IPv6 address needs its brackets
 
-var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
-ref reactor = rt.reactor()
-var listener = listen_tcp(at, backlog=Int32(1))
-var client = dial_tcp[NoopSink](reactor, SockAddr(at.ip, listener.local_port()))
-var server = listener.accept[NoopSink](reactor)
-_ = server^
-_ = client^
-_ = listener^
-_ = rt^
+def main() raises:
+    var at = parse_sock_addr("[::1]:0")
+    assert_true(at.ip.is_ipv6())
+    with assert_raises():
+        _ = parse_sock_addr("::1:80")  # an IPv6 address needs its brackets
+
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var listener = listen_tcp(at, backlog=Int32(1))
+    var client = dial_tcp[NoopSink](reactor, SockAddr(at.ip, listener.local_port()))
+    var server = listener.accept[NoopSink](reactor)
+    _ = server^
+    _ = client^
+    _ = listener^
+    _ = rt^
 ```
 
 `resolve_host` on a literal returns it as the only target and does not call
 `getaddrinfo`:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from net.dns import resolve_host, resolve_host_be
 
-var targets = resolve_host("198.51.100.7", 8080)
-assert_equal(len(targets), 1)
-assert_equal(targets[0].port, 8080)
-assert_equal(targets[0].ip.v4_be, 0x076433C6)
-assert_equal(resolve_host_be("127.0.0.1", 5432), 0x0100007F)
+
+def main() raises:
+    var targets = resolve_host("198.51.100.7", 8080)
+    assert_equal(len(targets), 1)
+    assert_equal(targets[0].port, 8080)
+    assert_equal(targets[0].ip.v4_be, 0x076433C6)
+    assert_equal(resolve_host_be("127.0.0.1", 5432), 0x0100007F)
 ```

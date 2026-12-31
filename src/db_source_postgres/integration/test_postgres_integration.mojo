@@ -234,7 +234,8 @@ def _decimal_text(unscaled: I128, scale: Int) -> String:
     var negative = unscaled < 0
     var digits = String(-unscaled if negative else unscaled)
     while len(digits.as_bytes()) <= scale:
-        digits = "0" + digits
+        var padded = "0" + digits
+        digits = padded^
     var n = len(digits.as_bytes())
     var text = String("-") if negative else String("")
     if scale == 0:

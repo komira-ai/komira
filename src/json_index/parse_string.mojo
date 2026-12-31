@@ -32,7 +32,7 @@
 # Encapsulation:
 #   - `Span[UInt8, _]` input; owned `String` return. Internal byte
 #     construction uses `List[UInt8]` (Mojo's standard String-from-bytes
-#     ctor avoids UnsafePointer in the public path).
+#     ctor avoids Pointer in the public path).
 #
 # References:
 #   - RFC 8259 §7 (strings + escapes).

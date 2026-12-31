@@ -1655,13 +1655,13 @@ impl<'a> Emitter<'a> {
         self.line("return self._token_source");
         self.pop_indent();
         self.blank();
-        self.line("def _authorize(mut self, mut opts: CallOptions) raises:");
+        self.line("def _authorize[RT: Runtime](mut self, mut opts: CallOptions, mut reactor: Reactor[RT.Sink]) raises:");
         self.push_indent();
         self.line("\"\"\"The token hook: one token per call, set as the `authorization` entry");
         self.line("    of `opts.raw_metadata`. grpc sends that entry verbatim and once,");
         self.line("    so a replayed attempt carries the same header, not a second one. An");
         self.line("    empty token is refused rather than sent as `Bearer `.\"\"\"");
-        self.line("var bearer = self._token_source.access_token()");
+        self.line("var bearer = self._token_source.access_token[RT](reactor)");
         self.line("if bearer.byte_length() == 0:");
         self.push_indent();
         self.line("raise Error(\"the token source returned an empty access token\")");
@@ -1920,7 +1920,7 @@ impl<'a> Emitter<'a> {
     /// the token hook. Nothing for any other client.
     fn emit_authorize(&mut self) {
         if self.gcp {
-            self.line("self._authorize(opts)");
+            self.line("self._authorize[RT](opts, reactor)");
         }
     }
 
@@ -2504,11 +2504,11 @@ mod gcp_grpc_client_tests {
     #[test]
     fn every_method_runs_the_token_hook_first_and_owns_its_options() {
         let out = gcp(ProtocolMode::Grpc);
-        assert_eq!(out.matches("        self._authorize(opts)\n").count(), 4, "got:\n{out}");
+        assert_eq!(out.matches("        self._authorize[RT](opts, reactor)\n").count(), 4, "got:\n{out}");
         assert_eq!(out.matches("var opts: CallOptions").count(), 4, "got:\n{out}");
         // The hook comes before the request is encoded.
         let get = out.find("def get[RT: Runtime]").expect("get");
-        let hook = out[get..].find("self._authorize(opts)").expect("hook") + get;
+        let hook = out[get..].find("self._authorize[RT](opts, reactor)").expect("hook") + get;
         let enc = out[get..].find("var enc = PbEncoder()").expect("enc") + get;
         assert!(hook < enc, "got:\n{out}");
         assert!(
@@ -2583,7 +2583,7 @@ mod gcp_grpc_client_tests {
             .find("opts.raw_metadata.set(String(\"x-goog-request-params\"), _routing_hdr)")
             .expect("routing header")
             + get;
-        let hook = out[get..].find("self._authorize(opts)").expect("hook") + get;
+        let hook = out[get..].find("self._authorize[RT](opts, reactor)").expect("hook") + get;
         assert!(routing < hook, "got:\n{out}");
     }
 

@@ -67,7 +67,7 @@ def _fnv1a_prime() -> UInt64:
 
 def _hash_string(s: String) -> UInt64:
     """FNV-1a 64-bit hash over a String's bytes. Walks via `as_bytes()`
-    (no UnsafePointer in the public surface)."""
+    (no Pointer in the public surface)."""
     var h: UInt64 = _fnv1a_offset_basis()
     var prime: UInt64 = _fnv1a_prime()
     var b = s.as_bytes()

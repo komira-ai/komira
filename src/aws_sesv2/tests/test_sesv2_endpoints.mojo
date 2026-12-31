@@ -249,7 +249,7 @@ def _check_case(rules: EndpointRuleSet, tc: JsonValue, mut why: String) raises -
                     why = "a sigv4a endpoint was signed"
                     return False
                 except e:
-                    if String(e).find("sigv4a") < 0:
+                    if String(e).find("sigv4a").or_else(-1) < 0:
                         why = "signing refused with: " + String(e)
                         return False
             elif config.region:
@@ -265,7 +265,7 @@ def _check_case(rules: EndpointRuleSet, tc: JsonValue, mut why: String) raises -
                     why = "signed with no region"
                     return False
                 except e:
-                    if String(e).find("no signing region") < 0:
+                    if String(e).find("no signing region").or_else(-1) < 0:
                         why = "signing refused with: " + String(e)
                         return False
         except e:
@@ -278,7 +278,7 @@ def _check_case(rules: EndpointRuleSet, tc: JsonValue, mut why: String) raises -
         why = "endpoint " + got.url + ", expected the error '" + msg + "'"
         return False
     except e:
-        if String(e).find(msg) < 0:
+        if String(e).find(msg).or_else(-1) < 0:
             why = "raised '" + String(e) + "', expected '" + msg + "'"
             return False
     return True

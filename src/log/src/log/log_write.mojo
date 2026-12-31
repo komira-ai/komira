@@ -169,18 +169,18 @@ def log_write_read_errno() -> Int32:
 
     SAFETY: the libc helper returns a stable per-pthread `int*`. We read the
     Int32 at that address in this function body; no pointer escapes, so no
-    `UnsafePointer` crosses a module boundary.
+    `Pointer` crosses a module boundary.
     """
     comptime if CompilationTarget.is_macos():
         # Darwin / libSystem: `__error()` returns int*.
         var errno_ptr = external_call[
-            "__error", UnsafePointer[Int32, MutUntrackedOrigin]
+            "__error", Pointer[Int32, MutUntrackedOrigin]
         ]()
         return errno_ptr[]
     else:
         # Linux / glibc: `__errno_location()` returns int*.
         var errno_ptr = external_call[
-            "__errno_location", UnsafePointer[Int32, MutUntrackedOrigin]
+            "__errno_location", Pointer[Int32, MutUntrackedOrigin]
         ]()
         return errno_ptr[]
 

@@ -27,7 +27,7 @@
 #   `async_rt/runtime/worker.mojo` header.
 #
 # Pointer discipline:
-#   - ZERO `UnsafePointer` in any LocalSpawner public method signature.
+#   - ZERO `Pointer` in any LocalSpawner public method signature.
 #   - ZERO new `unsafe_from_address=Int(...)` sites.
 #   - The wildcard origins live ONLY on the per-spawn `_TaskEntry`
 #     (FFI-POD shape: byte ptr + fn-ptrs).
@@ -55,9 +55,9 @@
 from std.memory import (
     ArcPointer,
     OwnedPointer,
-    UnsafePointer,
-    alloc,
+    Pointer,
 )
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI64
 
 from async_rt.cancellation.token import CancellationToken
@@ -151,7 +151,7 @@ struct _InflightCounter(Movable, Deinitable):
     var _value: OwnedPointer[AtomicI64]
 
     def __init__(out self):
-        var raw = alloc[AtomicI64](1)
+        var raw = unsafe_alloc[AtomicI64](1)
         # SAFETY: fresh allocation we own; in-place init via Scalar ctor.
         raw[] = AtomicI64(Int64(0))
         self._value = OwnedPointer[AtomicI64](
@@ -357,7 +357,7 @@ struct LocalSpawner[
         """
         self._worker_senders = Slab[OwnedPointer[MpscSender[ErasedHandle]]]()
         self._worker_wake_handles = Slab[WorkerWakeHandle]()
-        var next_raw = alloc[AtomicI64](1)
+        var next_raw = unsafe_alloc[AtomicI64](1)
         # SAFETY: fresh allocation; init via Atomic ctor + raw assignment.
         next_raw[] = AtomicI64(Int64(0))
         self._next_worker = OwnedPointer[AtomicI64](
@@ -386,7 +386,7 @@ struct LocalSpawner[
         (consumed); the caller produces a per-producer clone via
         `WorkerWakeHandle.copy()`.
         """
-        var owned = OwnedPointer[MpscSender[ErasedHandle]](value=sender^)
+        var owned = OwnedPointer[MpscSender[ErasedHandle]](sender^)
         self._worker_senders.append(owned^)
         self._worker_wake_handles.append(wake_handle^)
 

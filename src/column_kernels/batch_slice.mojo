@@ -6,7 +6,7 @@
 # contiguous row range out of a batch.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.sys import size_of
 from std.math import max
 
@@ -479,7 +479,7 @@ def _split_into_morsel_slots[
     origin: Origin[mut=True]
 ](
     var batch: RecordBatch,
-    morsel_slots: UnsafePointer[RecordBatch, origin],
+    morsel_slots: Pointer[RecordBatch, origin],
     write_idx: Int,
     max_slots: Int,
     morsel_size: Int,

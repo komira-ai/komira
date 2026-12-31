@@ -151,7 +151,7 @@ def _register(
     )
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     ctx.register_parquet("t_" + name, path)
 
 

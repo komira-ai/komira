@@ -26,8 +26,8 @@ from std.builtin.swap import swap
 from std.memory import (
     ArcPointer,
     OwnedPointer,
-    alloc,
 )
+from std.memory.alloc import unsafe_alloc
 from std.sys.info import CompilationTarget
 from std.testing import (
     assert_equal,
@@ -115,11 +115,12 @@ comptime _HOUR_NS: Int64 = 3_600_000_000_000
 
 
 def _new_word() -> OwnedPointer[AtomicI32]:
-    var raw = alloc[AtomicI32](1)
+    var raw = unsafe_alloc[AtomicI32](1)
     # SAFETY: `raw` is a fresh allocation of one AtomicI32 that this function
     # alone holds; it is initialised once here and handed to the OwnedPointer,
-    # which frees it.
-    raw[] = AtomicI32(Int32(0))
+    # which frees it. The cell is zeroed through its Int32 storage, as
+    # AtomicI32 is not movable.
+    raw.unsafe_bitcast[Scalar[DType.int32]]().unsafe_write(Scalar[DType.int32](0))
     return OwnedPointer[AtomicI32](unsafe_from_raw_pointer=raw)
 
 

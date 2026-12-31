@@ -28,7 +28,6 @@
 
 from std.testing import TestSuite, assert_equal, assert_true, assert_false
 
-from std.memory import alloc
 
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field
@@ -44,21 +43,22 @@ from arrow_ipc.c_data_interface import (
     release_c_array,
     release_c_schema,
 )
+from std.memory.alloc import unsafe_alloc
 
 
-comptime _SchemaP = UnsafePointer[CArrowSchema, MutUntrackedOrigin]
-comptime _ArrayP = UnsafePointer[CArrowArray, MutUntrackedOrigin]
+comptime _SchemaP = Pointer[CArrowSchema, MutUntrackedOrigin]
+comptime _ArrayP = Pointer[CArrowArray, MutUntrackedOrigin]
 
 
 def _schema(name: String) -> _SchemaP:
-    var sp = alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var sp = unsafe_alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
     sp.unsafe_write(export_schema(Field(name, ArrowType.INT32, False)))
     return sp
 
 
 def _array(n: Int) -> _ArrayP:
     var arr = PrimitiveArray[DType.int32].allocate(n)
-    var ap = alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var ap = unsafe_alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
     ap.unsafe_write(export_primitive[DType.int32](arr))
     return ap
 
@@ -77,12 +77,12 @@ def test_schema_release_frees_metadata_children_and_dictionary() raises:
 
     var grandchild = _schema("grandchild")
     var last = _schema("last")
-    var last_kids = alloc[_SchemaP](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var last_kids = unsafe_alloc[_SchemaP](1).unsafe_origin_cast[MutUntrackedOrigin]()
     last_kids.unsafe_write(grandchild)
     last[].children = last_kids
     last[].n_children = 1
 
-    var kids = alloc[_SchemaP](3).unsafe_origin_cast[MutUntrackedOrigin]()
+    var kids = unsafe_alloc[_SchemaP](3).unsafe_origin_cast[MutUntrackedOrigin]()
     kids.unsafe_write(_schema("first"))
     (kids + 1).unsafe_write(_null_ptr[CArrowSchema, MutUntrackedOrigin]())
     (kids + 2).unsafe_write(last)
@@ -101,7 +101,7 @@ def test_schema_release_frees_metadata_children_and_dictionary() raises:
     # Idempotent: a second release frees nothing twice.
     release_c_schema(sp)
     assert_true(sp[].is_released())
-    sp.free()
+    sp.unsafe_free()
 
 
 def test_schema_release_with_children_count_but_no_array() raises:
@@ -112,19 +112,19 @@ def test_schema_release_with_children_count_but_no_array() raises:
     release_c_schema(sp)
     assert_true(sp[].is_released())
     assert_equal(sp[].n_children, 0)
-    sp.free()
+    sp.unsafe_free()
 
 
 def test_array_release_frees_children_and_dictionary() raises:
     var ap = _array(4)
     var grandchild = _array(1)
     var last = _array(2)
-    var last_kids = alloc[_ArrayP](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var last_kids = unsafe_alloc[_ArrayP](1).unsafe_origin_cast[MutUntrackedOrigin]()
     last_kids.unsafe_write(grandchild)
     last[].children = last_kids
     last[].n_children = 1
 
-    var kids = alloc[_ArrayP](3).unsafe_origin_cast[MutUntrackedOrigin]()
+    var kids = unsafe_alloc[_ArrayP](3).unsafe_origin_cast[MutUntrackedOrigin]()
     kids.unsafe_write(_array(3))
     (kids + 1).unsafe_write(_null_ptr[CArrowArray, MutUntrackedOrigin]())
     (kids + 2).unsafe_write(last)
@@ -141,7 +141,7 @@ def test_array_release_frees_children_and_dictionary() raises:
     assert_equal(ap[].n_buffers, 0)
     release_c_array(ap)
     assert_true(ap[].is_released())
-    ap.free()
+    ap.unsafe_free()
 
 
 def test_release_of_a_null_pointer_is_a_no_op() raises:
@@ -154,11 +154,11 @@ def test_release_of_a_null_pointer_is_a_no_op() raises:
 # ---------------------------------------------------------------------------
 
 
-def _packed(words: List[Int32]) -> UnsafePointer[Int8, MutUntrackedOrigin]:
+def _packed(words: List[Int32]) -> Pointer[Int8, MutUntrackedOrigin]:
     """Little-endian i32 words, one after another (no key or value bytes:
     every refusal below fires on the length word before any bytes are
     read)."""
-    var p = alloc[Int8](4 * len(words)).unsafe_origin_cast[MutUntrackedOrigin]()
+    var p = unsafe_alloc[Int8](4 * len(words)).unsafe_origin_cast[MutUntrackedOrigin]()
     for i in range(len(words)):
         var u = UInt32(Int(words[i]) & 0xFFFFFFFF)
         for b in range(4):
@@ -173,7 +173,7 @@ def _decode_error(var words: List[Int32]) -> String:
         _ = decode_metadata(p)
     except e:
         msg = String(e)
-    p.free()
+    p.unsafe_free()
     return msg
 
 
@@ -225,7 +225,7 @@ def test_decode_metadata_accepts_empty_key_and_value() raises:
     decodes to one empty pair."""
     var p = _packed(_w(1, 0, 0))
     var kv = decode_metadata(p)
-    p.free()
+    p.unsafe_free()
     assert_equal(len(kv[0]), 1)
     assert_equal(kv[0][0], String(""))
     assert_equal(kv[1][0], String(""))

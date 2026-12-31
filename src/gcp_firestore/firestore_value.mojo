@@ -59,7 +59,7 @@
 #                        RowCell arm, which would ripple into the delete-writer's
 #                        equality logic).
 #
-# ENCAPSULATION. ZERO UnsafePointer in any signature; ZERO wildcard
+# ENCAPSULATION. ZERO Pointer in any signature; ZERO wildcard
 # origins; ZERO unsafe_from_address. `FsValue` is a plain owned-field struct (an
 # Int type tag + a String scalar arm + a `List[FsValue]` for arrays + parallel
 # `List[String]`/`List[FsValue]` for map fields + a Float64 for the geo/double

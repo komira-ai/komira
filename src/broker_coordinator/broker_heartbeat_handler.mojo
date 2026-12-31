@@ -31,7 +31,7 @@
 #
 # ENCAPSULATION: value-typed surface (Pb* value in, Pb* value out). The
 # registry is a List of POD-ish value structs. The `ClusterAssignmentStore[Storage]`
-# is owned by value (moved in). ZERO UnsafePointer crosses any boundary; ZERO
+# is owned by value (moved in). ZERO Pointer crosses any boundary; ZERO
 # wildcard origin.
 # =============================================================================
 

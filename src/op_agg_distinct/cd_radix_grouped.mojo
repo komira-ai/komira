@@ -35,7 +35,7 @@
 from async_rt.runtime.sched_trace import SITE_CD_RADIX
 from std.builtin.swap import swap
 from std.collections import List
-from std.memory import OwnedPointer, Pointer, UnsafePointer
+from std.memory import OwnedPointer, Pointer
 
 from async_api.worker_pool_traits import KeepAlive, Segment
 
@@ -163,7 +163,7 @@ struct _CDGroupScatterTask[
         # the State's four read-only origins). Task `s == task_id` writes ONLY
         # `flats[s]` / `offs[s]`, slots of outer Lists sized before the
         # dispatch; every other field is a read-only shared borrow.
-        var sp = UnsafePointer(to=state).bitcast[
+        var sp = Pointer(to=state).unsafe_bitcast[
             _CDGroupScatterState[Self.br_o, Self.sl_o, Self.pt_o, Self.sh_o]
         ]()
         var s = Int(task_id)
@@ -245,7 +245,7 @@ struct _CDGroupedTask[
         # SAFETY: the bitcast restores the exact State type (the Task carries
         # the State's two read-only origins). Task `c == task_id` writes ONLY
         # `counts[c]`; `pool` / `cells` are read-only shared borrows.
-        var sp = UnsafePointer(to=state).bitcast[
+        var sp = Pointer(to=state).unsafe_bitcast[
             _CDGroupedState[Self.po_o, Self.ce_o]
         ]()
         var c = Int(task_id)

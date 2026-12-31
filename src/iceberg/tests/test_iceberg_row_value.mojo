@@ -116,8 +116,8 @@ def test_reconcile_accepts_a_matching_tag_and_refuses_the_rest() raises:
             )
         except e:
             raised = True
-            assert_true(String(e).find("order_id") >= 0, String(e))
-            assert_true(String(e).find("STRING-typed cell") >= 0, String(e))
+            assert_true(String(e).find("order_id").or_else(-1) >= 0, String(e))
+            assert_true(String(e).find("STRING-typed cell").or_else(-1) >= 0, String(e))
         assert_true(raised, "a string cell in a numeric column must be refused")
     # Any other mismatch names both types.
     var raised2 = False
@@ -125,8 +125,8 @@ def test_reconcile_accepts_a_matching_tag_and_refuses_the_rest() raises:
         reconcile_cell_type(make_double_cell(Float64(1.5)), ICE_T_LONG, String("n"))
     except e:
         raised2 = True
-        assert_true(String(e).find("double") >= 0, String(e))
-        assert_true(String(e).find("long") >= 0, String(e))
+        assert_true(String(e).find("double").or_else(-1) >= 0, String(e))
+        assert_true(String(e).find("long").or_else(-1) >= 0, String(e))
     assert_true(raised2)
 
 
@@ -150,9 +150,9 @@ def test_the_avro_data_file_round_trips_and_names_field_ids() raises:
     # The embedded schema carries the field ids, and a column name holding a
     # quote is escaped, so the schema is still valid Avro.
     var hdr = decode_ocf_header(Span(bytes))
-    assert_true(hdr.schema_json.find('"field-id":1') >= 0)
-    assert_true(hdr.schema_json.find('"field-id":2') >= 0)
-    assert_true(hdr.schema_json.find('"name":"we\\"ird"') >= 0)
+    assert_true(hdr.schema_json.find('"field-id":1').or_else(-1) >= 0)
+    assert_true(hdr.schema_json.find('"field-id":2').or_else(-1) >= 0)
+    assert_true(hdr.schema_json.find('"name":"we\\"ird"').or_else(-1) >= 0)
     # (Avro names are restricted; the parser's verdict on this one is not the
     # point, that the JSON stays well formed is.)
     assert_equal(len(col_types_of(schema)), 2)

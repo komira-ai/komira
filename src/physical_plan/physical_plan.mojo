@@ -5,7 +5,7 @@
 # This module is the home of the in-process PhysicalPlan IR shared between
 # the plan compiler (emitter) and the engine (consumer); neither is in this
 # tree. These structs are INERT data — no Arc, OwnedPointer, ArcPointer,
-# UnsafePointer, Atomic, callbacks, closures, or trait-object fields. The inert
+# Pointer, Atomic, callbacks, closures, or trait-object fields. The inert
 # constraint is enforced by a repository structural lint and the schema-drift
 # canary `PHYSICAL_PLAN_IR_VERSION` defined below.
 # =============================================================================

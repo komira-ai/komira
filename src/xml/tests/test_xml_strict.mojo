@@ -46,7 +46,7 @@ def _refused(doc: String, needle: String, what: String) -> Int:
         _ = parse_xml(doc)
     except e:
         var msg = String(e)
-        if msg.find(needle) < 0:
+        if msg.find(needle).or_else(-1) < 0:
             print("FAIL " + what + ": raised for another reason: " + msg)
             return 1
         return 0
@@ -88,7 +88,7 @@ def _bytes_refused(var src: List[UInt8], needle: String, what: String) -> Int:
         _drain(src^)
     except e:
         var msg = String(e)
-        if msg.find(needle) < 0:
+        if msg.find(needle).or_else(-1) < 0:
             print("FAIL " + what + ": raised for another reason: " + msg)
             return 1
         return 0

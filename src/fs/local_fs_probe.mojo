@@ -36,7 +36,7 @@ def _fs_errno_label(e: Int32) -> String:
     # synchronous call; the shim writes at most 32 bytes (NUL included) and
     # does not retain the pointer.
     var n = external_call["komira_fs_errno_name", Int64](
-        e, UnsafePointer(to=nb).bitcast[UInt8](), Int64(32)
+        e, Pointer(to=nb).unsafe_bitcast[UInt8](), Int64(32)
     )
     var name = List[UInt8]()
     for i in range(Int(n)):
@@ -58,7 +58,7 @@ def _local_fs_path_kind(path: String, follow: Bool) raises -> Int32:
     var rc = external_call["komira_fs_path_kind", Int32](
         p.as_c_string_span().ptr(),
         Int32(1) if follow else Int32(0),
-        UnsafePointer(to=kind),
+        Pointer(to=kind),
     )
     if rc != 0:
         if rc == _fs_enoent():

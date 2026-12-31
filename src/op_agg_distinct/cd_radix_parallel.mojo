@@ -48,7 +48,7 @@
 from async_rt.runtime.sched_trace import SITE_CD_RADIX
 from std.builtin.swap import swap
 from std.collections import List
-from std.memory import bitcast, OwnedPointer, Pointer, UnsafePointer
+from std.memory import bitcast, OwnedPointer, Pointer
 
 from async_api.worker_pool_traits import KeepAlive, Segment
 
@@ -235,7 +235,7 @@ struct _CDDedupTask(Segment):
         # `freepar`, released) by exactly this task, and `counts[p]` is
         # written by exactly this task; both outer Lists were sized before the
         # dispatch and are only element-assigned here.
-        var sp = UnsafePointer(to=state).bitcast[_CDDedupState]()
+        var sp = Pointer(to=state).unsafe_bitcast[_CDDedupState]()
         var p = Int(task_id)
         var cnt = _cd_dedup_count_serial(sp[].parts[][p], sp[].presize)
         sp[].counts[][p] = cnt
@@ -313,7 +313,7 @@ struct _CDScatterTask[
         # the State's two read-only origins). Task `s == task_id` writes ONLY
         # `matrix[s]`, a slot of an outer List sized before the dispatch;
         # `runs` / `slices` are read-only shared borrows.
-        var sp = UnsafePointer(to=state).bitcast[
+        var sp = Pointer(to=state).unsafe_bitcast[
             _CDScatterState[Self.ro, Self.slo]
         ]()
         var s = Int(task_id)
@@ -379,7 +379,7 @@ struct _CDDedupMultiTask(Segment):
         # `p == task_id` touches only column `matrix[*][p]` and `counts[p]`,
         # including the `freepar` release (a slot swap, never an append); the
         # outer and inner Lists were fully populated before the dispatch.
-        var sp = UnsafePointer(to=state).bitcast[_CDDedupMultiState]()
+        var sp = Pointer(to=state).unsafe_bitcast[_CDDedupMultiState]()
         var p = Int(task_id)
         var ns = sp[].ns
         var freepar = sp[].freepar

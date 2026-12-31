@@ -23,7 +23,7 @@
 #
 # Remediation: replace each wildcard with one of
 #   * a typed `ref [origin] T` return / parameter,
-#   * a private `UnsafePointer[T, concrete_origin]` field + `# SAFETY:`
+#   * a private `Pointer[T, concrete_origin]` field + `# SAFETY:`
 #     comment (inside a single struct only),
 #   * a byte-view (`ByteView` / `ByteViewMut`) + typed scalar reads/writes.
 #
@@ -289,7 +289,7 @@ def _concat_columns[
     RecordBatch owners keep their exclusivity distinct per Mojo's lifetime
     checker.
 
-    Inputs are borrowed as `ref [o] Column`, so no `UnsafePointer`
+    Inputs are borrowed as `ref [o] Column`, so no `Pointer`
     crosses the module boundary; the copy walks AlignedBuffers via
     origin-tied views.
 
@@ -664,7 +664,7 @@ def _arrow_type_byte_width(at: ArrowType) raises -> Int:
 # The helpers take `ref [o] Slab[RecordBatch]` so the caller retains
 # ownership of the batch slab across all N column folds. Per-batch
 # columns are accessed via `batches[i].column_at(col_idx)` which yields
-# a typed `ref [batches._bytes] Column`.
+# a typed `ref [type_of(Span(batches._bytes)).origin] Column`.
 
 
 def _concat_columns_nway_fixed_width[
@@ -1255,7 +1255,7 @@ def concat_record_batches_nway(
 
     # Drop all source batches.
     for b_idx in range(n_batches):
-        UnsafePointer(to=batches.get_mut_interior(b_idx)).unsafe_deinit_pointee()
+        Pointer(to=batches.get_mut_interior(b_idx)).unsafe_deinit_pointee()
     batches.set_len_unchecked(0)
     _ = batches^
 

@@ -30,7 +30,7 @@
 #
 # Encapsulation:
 #   - Public surface accepts/returns `Column` + `List[String]` + `ArrowType`
-#     + `Bool` — no `UnsafePointer` in any signature.
+#     + `Bool` — no `Pointer` in any signature.
 #   - Internal helpers (`_extract_one_row`, `_skip_value_at`,
 #     `_walk_to_segment`) accept `Span[UInt8, _]` (origin-poly view) +
 #     StructuralIndex.

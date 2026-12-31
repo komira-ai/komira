@@ -13,7 +13,8 @@ gRPC call). Nothing here writes or parses a Firestore wire byte.
     create, replace, delete, query and the two atomic conditional writes, with
     the typed errors (`is_not_found_error`, `is_already_exists_error`, ...),
     and production auth through gcp_core's Application Default
-    Credentials (`firestore_adc_token_source`, `firestore_cloud_client`).
+    Credentials (`firestore_adc_token_source`, `firestore_cloud_client`),
+    which take the reactor of the caller's runtime `RT`.
   * Where it dials (`firestore_endpoint`): the public endpoint or an emulator.
   * The stores a caller writes against: the key-value `DocumentStore`
     (`document_store`) and objectstore's `ConditionalWriteStore`

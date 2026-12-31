@@ -60,7 +60,7 @@ from iceberg import (
 
 
 def _has(s: String, needle: String) -> Bool:
-    return s.find(needle) >= 0
+    return s.find(needle).or_else(-1) >= 0
 
 
 def _contains(hay: List[UInt8], needle: List[UInt8]) -> Bool:
@@ -391,13 +391,13 @@ def _legal_avro_name(name: String) -> Bool:
 def _every_name_is_legal(js: String) raises -> Int:
     """Check every `"name":"..."` of an Avro schema; returns how many."""
     var n = 0
-    var at = js.find('"name":"')
+    var at = js.find('"name":"').or_else(-1)
     while at >= 0:
         var start = at + 8
-        var end = js.find('"', start)
+        var end = js.find('"', start).or_else(-1)
         assert_true(_legal_avro_name(String(js[byte=start:end])), "illegal Avro name in " + js)
         n += 1
-        at = js.find('"name":"', end)
+        at = js.find('"name":"', end).or_else(-1)
     return n
 
 

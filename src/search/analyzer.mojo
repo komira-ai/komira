@@ -23,7 +23,7 @@
 # -----------------------------------------------------------------------------
 # ENCAPSULATION / SAFETY (this module is the safety owner)
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in ANY public (or private) signature. The surface is
+#   * ZERO Pointer in ANY public (or private) signature. The surface is
 #     value structs (AnalyzerConfig / Token / AnalyzedField) + String / List +
 #     StringColumnView[origin] with a CONCRETE Origin[mut=False].
 #   * ZERO wildcard origins (MutAnyOrigin / ImmutAnyOrigin / MutExternalOrigin).
@@ -52,7 +52,7 @@
 #     must stay out of the hot loop.
 #   - To get a contiguous Span[UInt8, origin] over the cell I would have to
 #     reach into the column's private `_data: SharedAlignedBuffer`, whose
-#     internal `_ptr` is an UnsafePointer[UInt8, MutExternalOrigin] (a WILDCARD
+#     internal `_ptr` is a Pointer[UInt8, MutExternalOrigin] (a WILDCARD
 #     origin). Building a Span from it would surface a wildcard / sever the
 #     origin chain, which the safety rules forbid.
 # So the fallback applies: ONE String copy per cell (not per byte).
@@ -557,7 +557,7 @@ def _fold_latin_ext_a_into(mut out: List[UInt8], lead: UInt8, b2: UInt8) -> Bool
 #
 # `lowered` / `ws` are plain `List[UInt8]` held on the stack inside
 # `_analyze_bytes_resolved` (and reused across the cell's tokens) — NEVER a
-# byte-slab element. No wildcard origin, no UnsafePointer crosses any boundary.
+# byte-slab element. No wildcard origin, no Pointer crosses any boundary.
 
 
 @always_inline
@@ -611,12 +611,12 @@ def _simd_classify_into[
     var simd_end = (n // W) * W
     var i = 0
     while i < simd_end:
-        var v = src.load[width=W](i)
+        var v = src.unsafe_load[width=W](i)
         # ASCII-lowercase: is_upper lane-mask -> select(b + 32, b). Byte-identical
         # to _to_lower (A..Z -> a..z; every other byte unchanged, incl. >= 0x80).
         var is_upper = v.ge(upper_lo) & v.le(upper_hi)
         var lowered_v = is_upper.select(v + plus32, v)
-        lo_ptr.store[width=W](i, lowered_v)
+        lo_ptr.unsafe_store[width=W](i, lowered_v)
         # whitespace lane-mask (6-way OR of equality compares) -> 0/1 byte.
         var is_ws = (
             v.eq(ws_space)
@@ -626,7 +626,7 @@ def _simd_classify_into[
             | v.eq(ws_vt)
             | v.eq(ws_ff)
         )
-        ws_ptr.store[width=W](i, is_ws.select(one8, zero8))
+        ws_ptr.unsafe_store[width=W](i, is_ws.select(one8, zero8))
         # First non-ASCII (>= 0x80) byte in this chunk, if any (cold for OTLP).
         if first_nonascii == n:
             var nonascii = (v & high_bit).ne(zero8)

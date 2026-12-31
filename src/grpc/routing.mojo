@@ -19,7 +19,7 @@
 #      `opts.raw_metadata` under `x-goog-request-params`.
 #
 # This module is the matcher + joiner. It is a PURE string algorithm — NO
-# UnsafePointer, no pointers across boundaries (the encapsulation rule). The
+# Pointer, no pointers across boundaries (the encapsulation rule). The
 # path-template grammar mirrors `google.api.routing` (a subset of the
 # `google.api.http` template grammar used for routing):
 #

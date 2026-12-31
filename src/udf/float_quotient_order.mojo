@@ -89,7 +89,7 @@
 # (`stage_primitives.sort_buffer`), `partition_topn_hash_state._order_heap_key`
 # and `expr.expr_sortable_key._cmp_float64`.
 #
-# Mojo discipline: no UnsafePointer in any signature, no wildcard origins,
+# Mojo discipline: no Pointer in any signature, no wildcard origins,
 # file < 1000 LOC.
 # =============================================================================
 
@@ -276,7 +276,7 @@ def float_max_identity_f64() -> Float64:
 
 
 # The two seeds as RAW BITS, for the fixed-cell accumulators that initialise a
-# slot with one 8-byte store (`(ap + 16).bitcast[UInt64]()[] = ...`).
+# slot with one 8-byte store (`(ap + 16).unsafe_bitcast[UInt64]()[] = ...`).
 comptime FLOAT_MIN_SEED_BITS_F64: UInt64 = CANONICAL_NAN_BITS_F64
 comptime FLOAT_MAX_SEED_BITS_F64: UInt64 = UInt64(0xFFF0000000000000)  # -inf
 

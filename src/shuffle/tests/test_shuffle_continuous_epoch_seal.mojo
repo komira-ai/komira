@@ -292,7 +292,7 @@ def test_per_epoch_seal_blocks_on_absence() raises:
         raised_e1_absent = True
         var msg = String(e)
         assert_true(
-            msg.find(String("absent")) >= 0,
+            msg.find(String("absent")).or_else(-1) >= 0,
             "e1 absent-seal raise names the absence (per-epoch read_seal park)",
         )
     assert_true(

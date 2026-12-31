@@ -55,7 +55,7 @@
 #
 # Pointer discipline
 # ----------------------------------------------------------------------------
-#   * Public API: ZERO `UnsafePointer`, ZERO wildcard origins on any signature.
+#   * Public API: ZERO `Pointer`, ZERO wildcard origins on any signature.
 #   * Internal: a single `Reactor[S]` owned BY VALUE — no Slab, no OwnedPointer
 #     worker set, no `unsafe_from_address=Int`, no `take_pointee`, no
 #     ArcPointer. safe across destroy-recreate: the only field is a Movable `Reactor[S]` (its own

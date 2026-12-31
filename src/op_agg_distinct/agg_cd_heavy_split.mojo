@@ -57,7 +57,8 @@
 from atomic_alias import AtomicI64
 from std.collections import Dict
 from std.ffi import _Global
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 
 
 # Rows sampled to find heavy groups: evenly strided, so a group's share of the
@@ -201,7 +202,7 @@ def cd_pair_bucket(group_key_hash: Int, val: Int, num_workers: Int) -> Int:
 
 def _init_cd_heavy_counter() -> OwnedPointer[AtomicI64]:
     """`_Global` init_fn shared by the counters below."""
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](0))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 

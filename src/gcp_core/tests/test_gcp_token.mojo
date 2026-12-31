@@ -4,6 +4,10 @@
 
 from std.testing import assert_equal, assert_true, assert_false
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from gcp_core import (
     DEFAULT_REFRESH_BEFORE_MS,
     AccessToken,
@@ -13,6 +17,8 @@ from gcp_core import (
     StaticTokenSource,
 )
 from retry import ManualClock
+
+comptime _RT = BlockingRuntime[NoopSink]
 
 
 struct CountingFetcher(AccessTokenFetcher, Movable, Deinitable):
@@ -27,7 +33,9 @@ struct CountingFetcher(AccessTokenFetcher, Movable, Deinitable):
         self.calls = 0
         self.fail = False
 
-    def fetch(mut self, now_ms: Int64) raises -> AccessToken:
+    def fetch[
+        R: Runtime
+    ](mut self, now_ms: Int64, mut reactor: Reactor[R.Sink]) raises -> AccessToken:
         self.calls += 1
         if self.fail:
             raise Error("token endpoint unavailable")
@@ -36,66 +44,71 @@ struct CountingFetcher(AccessTokenFetcher, Movable, Deinitable):
         )
 
 
-def _bearer[T: GcpTokenSource](mut src: T) raises -> String:
+def _bearer[T: GcpTokenSource](mut src: T, mut reactor: Reactor[_RT.Sink]) raises -> String:
     """What a generated client does with a source: one call per request."""
-    return String("Bearer ") + src.access_token()
+    return String("Bearer ") + src.access_token[_RT](reactor)
 
 
 def test_token_is_cached_until_the_refresh_margin() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var src = CachingTokenSource(CountingFetcher(3600), ManualClock(0))
-    assert_equal(src.access_token(), "tok-1")
-    assert_equal(src.access_token(), "tok-1")
+    assert_equal(src.access_token[_RT](rt.reactor()), "tok-1")
+    assert_equal(src.access_token[_RT](rt.reactor()), "tok-1")
     # 3600 s lifetime, 225 s margin: still fresh 1 ms before the margin.
     src.clock().now = 3600_000 - DEFAULT_REFRESH_BEFORE_MS - 1
-    assert_equal(src.access_token(), "tok-1")
+    assert_equal(src.access_token[_RT](rt.reactor()), "tok-1")
     assert_equal(src.fetches(), 1)
     # At the margin it refreshes BEFORE expiry.
     src.clock().now = 3600_000 - DEFAULT_REFRESH_BEFORE_MS
-    assert_equal(src.access_token(), "tok-2")
+    assert_equal(src.access_token[_RT](rt.reactor()), "tok-2")
     assert_equal(src.fetches(), 2)
-    assert_equal(_bearer(src), "Bearer tok-2")
+    assert_equal(_bearer(src, rt.reactor()), "Bearer tok-2")
 
 
 def test_expired_token_is_refetched() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var src = CachingTokenSource(CountingFetcher(60), ManualClock(5_000), refresh_before_ms=0)
-    assert_equal(src.access_token(), "tok-1")
+    assert_equal(src.access_token[_RT](rt.reactor()), "tok-1")
     src.clock().now = 5_000 + 60_000
-    assert_equal(src.access_token(), "tok-2")
+    assert_equal(src.access_token[_RT](rt.reactor()), "tok-2")
 
 
 def test_short_lived_token_is_refused_not_looped() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     # 100 s lifetime is inside the 225 s margin: unusable.
     var src = CachingTokenSource(CountingFetcher(100), ManualClock(0))
     var raised = False
     try:
-        _ = src.access_token()
+        _ = src.access_token[_RT](rt.reactor())
     except e:
         raised = True
         var text = String(e)
-        assert_true(text.find("unusable access token (5 bytes") >= 0, text)
-        assert_false(text.find("tok-1") >= 0, text)
+        assert_true(text.find("unusable access token (5 bytes").or_else(-1) >= 0, text)
+        assert_false(text.find("tok-1").or_else(-1) >= 0, text)
     assert_true(raised)
     assert_equal(src.fetches(), 1)
 
 
 def test_fetch_failure_propagates_and_recovers() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var src = CachingTokenSource(CountingFetcher(3600), ManualClock(0))
     src.fetcher().fail = True
     var raised = False
     try:
-        _ = src.access_token()
+        _ = src.access_token[_RT](rt.reactor())
     except:
         raised = True
     assert_true(raised)
     src.fetcher().fail = False
-    assert_equal(src.access_token(), "tok-2")
+    assert_equal(src.access_token[_RT](rt.reactor()), "tok-2")
 
 
 def test_invalidate_forces_a_refetch() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var src = CachingTokenSource(CountingFetcher(3600), ManualClock(0))
-    assert_equal(src.access_token(), "tok-1")
+    assert_equal(src.access_token[_RT](rt.reactor()), "tok-1")
     src.invalidate()
-    assert_equal(src.access_token(), "tok-2")
+    assert_equal(src.access_token[_RT](rt.reactor()), "tok-2")
 
 
 def test_access_token_freshness_and_describe() raises:
@@ -107,12 +120,13 @@ def test_access_token_freshness_and_describe() raises:
     assert_false(AccessToken(String(), 99_999).is_fresh(0, 0))
     var d = t.describe(1000)
     assert_equal(d, "access token (11 bytes, expires in 10000 ms)")
-    assert_false(d.find("ya29") >= 0)
+    assert_false(d.find("ya29").or_else(-1) >= 0)
 
 
 def test_static_source_and_bad_margin() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var s = StaticTokenSource("emulator-token")
-    assert_equal(_bearer(s), "Bearer emulator-token")
+    assert_equal(_bearer(s, rt.reactor()), "Bearer emulator-token")
     var refused = 0
     try:
         _ = StaticTokenSource(String())

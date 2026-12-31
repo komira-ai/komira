@@ -16,6 +16,11 @@
 #     hostkeeper's Rust enroller makes for it (test_pki_rust_csr.mojo).
 #   * _OTHER_KEY_PKCS8_PEM: a P-256 key that is not the CA's.
 #   * _P384_SPKI_HEX: a P-384 public key (SubjectPublicKeyInfo).
+#   * _SERVER_TBS_HEX: the TBSCertificate a DNS-only server template gave
+#     before templates took IP addresses (the regression guard).
+#
+# IP addresses are the documentation ones: 192.0.2.7 (RFC 5737) and
+# 2001:db8::7 (RFC 3849).
 # =============================================================================
 
 from std.testing import assert_equal, assert_false, assert_true
@@ -30,6 +35,7 @@ from crypto.cert import (
     certificate_sign,
     chain_verify,
     csr_parse,
+    match_hostname,
     x509_basic_constraints,
     x509_extended_key_usage,
     x509_find_extension,
@@ -90,6 +96,21 @@ comptime _P384_SPKI_HEX = (
     "9792af87df11caaf2a93f3456c1afb87780dc746ec016b0b93baaa3f9035d873c23185ae"
     "c0709d919ed8b0d0ecbeab496d2799e93050ccb6f9ec4e91aa7ab1314ed23d3c3b9cd20a"
     "e146a97e2e4f7546ec8613e0"
+)
+
+# The TBSCertificate of `_server_template()` for the host key (DNS names
+# only), as certificate_sign wrote it before a template could name an IP
+# address.
+comptime _SERVER_TBS_HEX = (
+    "30820122a003020102020103300a06082a8648ce3d04030230153113301106035504030c"
+    "0a4578616d706c65204341301e170d3236313230313030303030305a170d323631323038"
+    "3030303030305a30163114301206035504030c0b636f6f7264696e61746f723059301306"
+    "072a8648ce3d020106082a8648ce3d030107034200040025f002a40419d47b0125dd46ba"
+    "b22bab77cb0db167c30df5c77c9ab5376583a0baa727c49b9c0db38a399c14564e4637fe"
+    "da185534ed8c7a3d5b148eaffdd9a3623060300c0603551d130101ff04023000300e0603"
+    "551d0f0101ff04040302078030130603551d25040c300a06082b06010505070301302b06"
+    "03551d11042430228213636f6f7264696e61746f722e6578616d706c65820b616c742e65"
+    "78616d706c65"
 )
 
 # Unix seconds.
@@ -602,6 +623,168 @@ def test_an_issuer_certificate_that_is_not_der_is_refused() raises:
     )
 
 
+# -----------------------------------------------------------------------------
+# IP addresses in the subjectAltName
+# -----------------------------------------------------------------------------
+
+
+def _ipv4() -> List[UInt8]:
+    """192.0.2.7 (RFC 5737 documentation range)."""
+    return [192, 0, 2, 7]
+
+
+def _ipv6() -> List[UInt8]:
+    """2001:db8::7 (RFC 3849 documentation range)."""
+    return [0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x07]
+
+
+def _ip_server_template() -> CertificateTemplate:
+    var t = _server_template()
+    t.ip_addresses.append(_ipv4())
+    t.ip_addresses.append(_ipv6())
+    return t^
+
+
+def _ip_server_certificate() raises -> X509Certificate:
+    var host = P256PrivateKey.from_pem(_HOST_KEY_PKCS8_PEM)
+    return x509_parse_certificate(
+        Span(_issue(_ip_server_template(), host.public_key_der()))
+    )
+
+
+def _bytes_of(text: String) -> List[UInt8]:
+    var bytes = text.as_bytes()
+    var out = List[UInt8]()
+    for i in range(len(bytes)):
+        out.append(bytes[i])
+    return out^
+
+
+def _alt_names_value(cert: X509Certificate) raises -> List[UInt8]:
+    var at = _extension(cert, [2, 5, 29, 17])
+    assert_true(at >= 0)
+    assert_false(cert.extensions[at].critical)
+    return cert.extensions[at].value.copy()
+
+
+def _bytes_error(t: CertificateTemplate) -> String:
+    try:
+        var key = P256PrivateKey.from_pem(_OTHER_KEY_PKCS8_PEM)
+        _ = certificate_self_sign(t, key)
+    except e:
+        return String(e)
+    return String("no error")
+
+
+def test_ip_addresses_parse_back_after_the_dns_names_in_order() raises:
+    var cert = _ip_server_certificate()
+    var names = x509_subject_alt_names(cert).value().copy()
+    assert_equal(len(names.uris), 0)
+    assert_equal(len(names.dns_names), 2)
+    assert_equal(names.dns_names[0], "coordinator.example")
+    assert_equal(names.dns_names[1], "alt.example")
+    assert_equal(len(names.ip_addresses), 2)
+    assert_equal(hex_lower(Span(names.ip_addresses[0])), "c0000207")
+    assert_equal(
+        hex_lower(Span(names.ip_addresses[1])), "20010db8000000000000000000000007"
+    )
+    assert_equal(names.other_names, 0)
+    var chain = List[X509Certificate]()
+    chain.append(cert^)
+    var anchors = List[X509Certificate]()
+    anchors.append(x509_parse_certificate(Span(_cert_der(_CA_CERT_PEM))))
+    assert_true(chain_verify(chain, anchors, _now()))
+
+
+def test_the_name_matcher_takes_each_ip_address_and_no_other() raises:
+    var cert = _ip_server_certificate()
+    assert_true(match_hostname(cert, "192.0.2.7"))
+    assert_true(match_hostname(cert, "2001:db8::7"))
+    assert_true(match_hostname(cert, "2001:DB8:0:0:0:0:0:7"))
+    assert_true(match_hostname(cert, "coordinator.example"))
+    assert_false(match_hostname(cert, "192.0.2.8"))
+    assert_false(match_hostname(cert, "2001:db8::8"))
+    # The IPv4-mapped form of 192.0.2.7 is another (16-byte) address.
+    assert_false(match_hostname(cert, "::ffff:192.0.2.7"))
+    # Text with a ':' that is not an IPv6 literal names no address.
+    assert_false(match_hostname(cert, "2001:db8::7%eth0"))
+    assert_false(match_hostname(cert, "[2001:db8::7]"))
+    assert_false(match_hostname(cert, "other.example"))
+
+
+def test_the_alt_names_are_the_uris_then_the_dns_names_then_the_ip_addresses() raises:
+    var t = _host_template()  # one URI and one DNS name
+    t.ip_addresses.append(_ipv4())
+    var host = P256PrivateKey.from_pem(_HOST_KEY_PKCS8_PEM)
+    var cert = x509_parse_certificate(Span(_issue(t, host.public_key_der())))
+    # GeneralNames: [6] the URI, [2] the DNS name, [7] the IPv4 address.
+    var want: List[UInt8] = [0x30, 0x2A, 0x86, 0x1A]
+    want.extend(_bytes_of(_HOST_ROLE_URI))
+    want.append(0x82)
+    want.append(0x06)
+    want.extend(_bytes_of("h-0001"))
+    want.append(0x87)
+    want.append(0x04)
+    want.extend(_ipv4())
+    assert_equal(hex_lower(Span(_alt_names_value(cert))), hex_lower(Span(want)))
+
+
+def test_a_template_with_ip_addresses_only_writes_them_alone() raises:
+    var t = CertificateTemplate(5, _DEC_01_2026, _DEC_08_2026, "address only")
+    t.ip_addresses.append(_ipv6())
+    var host = P256PrivateKey.from_pem(_HOST_KEY_PKCS8_PEM)
+    var cert = x509_parse_certificate(Span(_issue(t, host.public_key_der())))
+    var want: List[UInt8] = [0x30, 0x12, 0x87, 0x10]
+    want.extend(_ipv6())
+    assert_equal(hex_lower(Span(_alt_names_value(cert))), hex_lower(Span(want)))
+    assert_true(match_hostname(cert, "2001:db8::7"))
+    assert_false(match_hostname(cert, "192.0.2.7"))
+
+
+def test_a_template_with_no_names_writes_no_alt_names() raises:
+    var t = CertificateTemplate(6, _DEC_01_2026, _DEC_08_2026, "no names")
+    var host = P256PrivateKey.from_pem(_HOST_KEY_PKCS8_PEM)
+    var cert = x509_parse_certificate(Span(_issue(t, host.public_key_der())))
+    assert_equal(_extension(cert, [2, 5, 29, 17]), -1)
+    assert_false(Bool(x509_subject_alt_names(cert)))
+
+
+def test_an_ip_address_of_another_length_is_refused_before_signing() raises:
+    var lengths: List[Int] = [0, 3, 5, 15, 17]
+    for i in range(len(lengths)):
+        var n = lengths[i]
+        var t = _ip_server_template()
+        t.ip_addresses.append(List[UInt8](length=n, fill=7))
+        assert_equal(
+            _issue_error(t),
+            "BadField: certificate_sign: an IP address is "
+            + String(n)
+            + " bytes, not 4 (IPv4) or 16 (IPv6)",
+        )
+    # The first address out of range is refused, wherever it is in the list.
+    var t = CertificateTemplate(7, _DEC_01_2026, _DEC_08_2026, "five bytes")
+    t.ip_addresses.append(List[UInt8](length=5, fill=7))
+    t.ip_addresses.append(_ipv4())
+    assert_equal(
+        _bytes_error(t),
+        "BadField: certificate_self_sign: an IP address is 5 bytes, not 4"
+        " (IPv4) or 16 (IPv6)",
+    )
+
+
+def test_a_template_with_dns_names_only_is_the_certificate_main_issues() raises:
+    # The TBSCertificate of `_server_template()` for the host key, as this
+    # library wrote it before templates took IP addresses. The signature is
+    # not compared: an ECDSA signature takes a fresh nonce each time.
+    var host = P256PrivateKey.from_pem(_HOST_KEY_PKCS8_PEM)
+    var cert = x509_parse_certificate(
+        Span(_issue(_server_template(), host.public_key_der()))
+    )
+    assert_equal(hex_lower(Span(cert.tbs_raw)), _SERVER_TBS_HEX)
+    var ca = x509_parse_certificate(Span(_cert_der(_CA_CERT_PEM)))
+    assert_true(_verifies_under(cert, ca))
+
+
 def main() raises:
     test_certificate_issued_from_the_rust_csr_verifies_under_the_ca()
     test_issued_host_certificate_carries_the_san_and_eku()
@@ -620,3 +803,10 @@ def main() raises:
     test_a_self_signed_template_out_of_range_is_refused()
     test_a_subject_key_that_is_not_p256_or_not_der_is_refused()
     test_an_issuer_certificate_that_is_not_der_is_refused()
+    test_ip_addresses_parse_back_after_the_dns_names_in_order()
+    test_the_name_matcher_takes_each_ip_address_and_no_other()
+    test_the_alt_names_are_the_uris_then_the_dns_names_then_the_ip_addresses()
+    test_a_template_with_ip_addresses_only_writes_them_alone()
+    test_a_template_with_no_names_writes_no_alt_names()
+    test_an_ip_address_of_another_length_is_refused_before_signing()
+    test_a_template_with_dns_names_only_is_the_certificate_main_issues()

@@ -47,11 +47,12 @@
 # Pointer discipline:
 #   * ArcPointer encapsulated in `_chain` field (List of slots).
 #   * Public methods take/return value-typed `CancellationToken`.
-#   * No UnsafePointer in any public method signature.
+#   * No Pointer in any public method signature.
 #   * No wildcard origins.
 # =============================================================================
 
-from std.memory import ArcPointer, OwnedPointer, alloc
+from std.memory import ArcPointer, OwnedPointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicU8
 
 
@@ -71,7 +72,7 @@ struct _AtomicSlot(Movable, Deinitable):
     var _frozen: Bool
 
     def __init__(out self, frozen: Bool):
-        var raw = alloc[AtomicU8](1)
+        var raw = unsafe_alloc[AtomicU8](1)
         # SAFETY: raw is a fresh allocation we own. Atomic ctor accepts a
         # Scalar value. Ownership transfers to OwnedPointer.
         raw[] = AtomicU8(UInt8(0))
@@ -188,7 +189,7 @@ struct CancellationToken(Movable, Deinitable):
         # Write reason BEFORE flag (Release fence implicit via Atomic.store).
         self._chain[last_idx][]._reason = reason
         AtomicU8.store(
-            UnsafePointer(to=self._chain[last_idx][]._flag[])
+            Pointer(to=self._chain[last_idx][]._flag[])
             .unsafe_bitcast[Scalar[DType.uint8]](), UInt8(1),
         )
 

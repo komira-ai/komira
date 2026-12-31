@@ -69,7 +69,7 @@ def _jwk(kid: String, x: String) -> String:
 
 def _kid_of(hex_key: String) raises -> String:
     var raw = _hex(hex_key)
-    return kid_for_pubkey(Span[UInt8, origin_of(raw)](raw))
+    return kid_for_pubkey(Span(raw))
 
 
 def test_kid_vectors() raises:
@@ -78,7 +78,7 @@ def test_kid_vectors() raises:
     var zero = List[UInt8]()
     for _ in range(32):
         zero.append(0)
-    assert_equal(kid_for_pubkey(Span[UInt8, origin_of(zero)](zero)), KID_ZERO)
+    assert_equal(kid_for_pubkey(Span(zero)), KID_ZERO)
 
 
 def test_kid_is_full_unpadded_base64url() raises:
@@ -102,13 +102,13 @@ def test_kid_deterministic_and_bit_sensitive() raises:
     assert_equal(_kid_of(PUB_1), _kid_of(PUB_1))
     var base = _hex(PUB_1)
     var seen = List[String]()
-    seen.append(kid_for_pubkey(Span[UInt8, origin_of(base)](base)))
+    seen.append(kid_for_pubkey(Span(base)))
     # Flipping any one bit of the key, first byte to last, yields a new kid.
     for byte in [0, 15, 31]:
         for bit in range(8):
             var k = _hex(PUB_1)
             k[byte] = k[byte] ^ (UInt8(1) << UInt8(bit))
-            var kid = kid_for_pubkey(Span[UInt8, origin_of(k)](k))
+            var kid = kid_for_pubkey(Span(k))
             for j in range(len(seen)):
                 assert_false(kid == seen[j], String("kid collision"))
             seen.append(kid)
@@ -171,7 +171,7 @@ def test_render_two_keys_in_order() raises:
 def test_from_seed_rfc8037_vector() raises:
     var seed_bytes = _hex(SEED_1)
     var doc = jwks_json_from_seed(
-        SecretValue(Span[UInt8, origin_of(seed_bytes)](seed_bytes))
+        SecretValue(Span(seed_bytes))
     )
     assert_equal(doc, String('{"keys":[') + _jwk(KID_1, X_1) + String("]}"))
 
@@ -180,7 +180,7 @@ def test_from_seed_matches_public_derivation() raises:
     # Seed-derived equals the renderer over the public key alone.
     var seed_bytes = _hex(SEED_2)
     var doc = jwks_json_from_seed(
-        SecretValue(Span[UInt8, origin_of(seed_bytes)](seed_bytes))
+        SecretValue(Span(seed_bytes))
     )
     var keys = List[Tuple[String, Array[UInt8, 32]]]()
     keys.append((_kid_of(PUB_2), _key(PUB_2)))
@@ -190,7 +190,7 @@ def test_from_seed_matches_public_derivation() raises:
 def test_from_seed_never_publishes_the_seed() raises:
     var seed_bytes = _hex(SEED_1)
     var doc = jwks_json_from_seed(
-        SecretValue(Span[UInt8, origin_of(seed_bytes)](seed_bytes))
+        SecretValue(Span(seed_bytes))
     )
     assert_false(String('"d"') in doc, "a private d member was rendered")
     assert_false(String(D_1) in doc, "the seed's base64url was rendered")
@@ -205,7 +205,7 @@ def test_from_seed_refuses_short_seeds() raises:
         var raised = False
         try:
             _ = jwks_json_from_seed(
-                SecretValue(Span[UInt8, origin_of(short)](short))
+                SecretValue(Span(short))
             )
         except e:
             raised = True

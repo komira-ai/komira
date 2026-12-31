@@ -193,7 +193,7 @@ def test_a_refused_url_registers_no_table() raises:
     # A path with `://` after a slash is a path: it is read, and not found.
     var odd = test_tmpdir() + "/dir/a://b.parquet"
     var refused = _register_parquet(s, "u", odd)
-    assert_true(refused.find("STORAGE_URL_REFUSED") < 0, refused)
+    assert_true(refused.find("STORAGE_URL_REFUSED").or_else(-1) < 0, refused)
     assert_false(s.engine.catalog.has("u"))
 
 

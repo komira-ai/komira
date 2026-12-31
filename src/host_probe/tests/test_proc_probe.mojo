@@ -211,12 +211,12 @@ def test_basis_on_this_host_is_bounded_by_the_signals() raises:
 def test_cgroup_path_is_the_unified_line() raises:
     var rel = _cgroup_v2_self_rel_path()
     var raw = _read_small_file_to_string("/proc/self/cgroup")
-    var at = raw.find("0::")
+    var at = raw.find("0::").or_else(-1)
     if at < 0:
         assert_equal(rel, "")
     else:
         var rest = String(raw[byte = at + 3 :])
-        var nl = rest.find("\n")
+        var nl = rest.find("\n").or_else(-1)
         var want = rest if nl < 0 else String(rest[byte = 0:nl])
         assert_equal(rel, want)
 

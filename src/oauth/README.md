@@ -82,55 +82,59 @@ transport over its own HTTP client; tests use a scripted one.
 
 An issuer's metadata, read from where RFC 8414 puts it:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from oauth import authorization_server_metadata_url, parse_authorization_server_metadata
 
-var issuer = String("https://issuer.example/a")
-assert_equal(
-    authorization_server_metadata_url(issuer),
-    "https://issuer.example/.well-known/oauth-authorization-server/a",
-)
-var doc = String('{"issuer":"https://issuer.example/a",') + (
-    '"token_endpoint":"https://issuer.example/a/token",'
-) + '"jwks_uri":"https://issuer.example/a/jwks"}'
-var metadata = parse_authorization_server_metadata(doc, issuer)
-assert_equal(metadata.token_endpoint, "https://issuer.example/a/token")
-assert_equal(metadata.render(), doc)
+
+def main() raises:
+    var issuer = String("https://issuer.example/a")
+    assert_equal(
+        authorization_server_metadata_url(issuer),
+        "https://issuer.example/.well-known/oauth-authorization-server/a",
+    )
+    var doc = String('{"issuer":"https://issuer.example/a",') + (
+        '"token_endpoint":"https://issuer.example/a/token",'
+    ) + '"jwks_uri":"https://issuer.example/a/jwks"}'
+    var metadata = parse_authorization_server_metadata(doc, issuer)
+    assert_equal(metadata.token_endpoint, "https://issuer.example/a/token")
+    assert_equal(metadata.render(), doc)
 ```
 
 A registration record and a token request, as a token endpoint reads them:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from oauth import ClientCredentialsRequest, ClientMetadata, parse_client_credentials_request
 from oauth import parse_client_metadata, parse_token_response, render_token_response
 
-var types = List[String]()
-types.append("doc")
-var record = ClientMetadata.with_jwks_uri(
-    client_id="service-b",
-    client_name="",
-    signing_alg="EdDSA",
-    scope="read",
-    jwks_uri="https://service-b.example/keys.json",
-    resource_types=types,
-)
-var back = parse_client_metadata(record.render())
-assert_equal(back.token_endpoint_auth_signing_alg, "EdDSA")
-assert_equal(back.render(), record.render())
 
-var form = ClientCredentialsRequest(
-    client_assertion="aa.bb.cc", resource="https://pdp.example/v1", scope="read"
-).form()
-var parsed = parse_client_credentials_request(form)
-assert_true(parsed.ok())
-assert_equal(parsed.request.resource, "https://pdp.example/v1")
-var refused = parse_client_credentials_request("grant_type=password")
-assert_equal(refused.error, "unsupported_grant_type")
+def main() raises:
+    var types = List[String]()
+    types.append("doc")
+    var record = ClientMetadata.with_jwks_uri(
+        client_id="service-b",
+        client_name="",
+        signing_alg="EdDSA",
+        scope="read",
+        jwks_uri="https://service-b.example/keys.json",
+        resource_types=types,
+    )
+    var back = parse_client_metadata(record.render())
+    assert_equal(back.token_endpoint_auth_signing_alg, "EdDSA")
+    assert_equal(back.render(), record.render())
 
-var answer = parse_token_response(render_token_response("t.o.k", 300, "read"))
-assert_equal(answer.expires_in, 300)
+    var form = ClientCredentialsRequest(
+        client_assertion="aa.bb.cc", resource="https://pdp.example/v1", scope="read"
+    ).form()
+    var parsed = parse_client_credentials_request(form)
+    assert_true(parsed.ok())
+    assert_equal(parsed.request.resource, "https://pdp.example/v1")
+    var refused = parse_client_credentials_request("grant_type=password")
+    assert_equal(refused.error, "unsupported_grant_type")
+
+    var answer = parse_token_response(render_token_response("t.o.k", 300, "read"))
+    assert_equal(answer.expires_in, 300)
 ```
 
 A token for a client that authenticates with a secret, fetched once and then
@@ -190,25 +194,27 @@ def main() raises:
 A device authorization answer, and the answer a polling device gets while
 the person has not yet approved:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from oauth import DeviceAuthorizationResponse, parse_device_authorization_response
 from oauth import OAUTH_DEVICE_DEFAULT_INTERVAL_S, OAUTH_ERROR_AUTHORIZATION_PENDING
 from oauth import oauth_device_error_codes, oauth_error_code, render_oauth_error
 
-var reply = DeviceAuthorizationResponse(
-    device_code="0a1b",
-    user_code="WDJB-MJHT",
-    verification_uri="https://login.example/device",
-    verification_uri_complete="",
-    expires_in=300,
-)
-var read = parse_device_authorization_response(reply.render())
-assert_equal(read.user_code, "WDJB-MJHT")
-assert_equal(read.interval, OAUTH_DEVICE_DEFAULT_INTERVAL_S)
 
-var pending = render_oauth_error(OAUTH_ERROR_AUTHORIZATION_PENDING)
-assert_equal(pending, '{"error":"authorization_pending"}')
-assert_equal(oauth_error_code(pending), "authorization_pending")
-assert_equal(oauth_device_error_codes()[0], OAUTH_ERROR_AUTHORIZATION_PENDING)
+def main() raises:
+    var reply = DeviceAuthorizationResponse(
+        device_code="0a1b",
+        user_code="WDJB-MJHT",
+        verification_uri="https://login.example/device",
+        verification_uri_complete="",
+        expires_in=300,
+    )
+    var read = parse_device_authorization_response(reply.render())
+    assert_equal(read.user_code, "WDJB-MJHT")
+    assert_equal(read.interval, OAUTH_DEVICE_DEFAULT_INTERVAL_S)
+
+    var pending = render_oauth_error(OAUTH_ERROR_AUTHORIZATION_PENDING)
+    assert_equal(pending, '{"error":"authorization_pending"}')
+    assert_equal(oauth_error_code(pending), "authorization_pending")
+    assert_equal(oauth_device_error_codes()[0], OAUTH_ERROR_AUTHORIZATION_PENDING)
 ```

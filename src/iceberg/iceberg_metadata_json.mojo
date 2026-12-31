@@ -20,7 +20,7 @@
 # holds the current schema only.
 #
 # Encapsulation: every function takes owned/borrowed typed values and returns
-# an owned String. ZERO UnsafePointer; ZERO wildcard origins.
+# an owned String. ZERO Pointer; ZERO wildcard origins.
 # =============================================================================
 
 from .iceberg_types import (

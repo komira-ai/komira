@@ -19,7 +19,7 @@
 #
 # Encapsulation: the public API exposes only typed values — small
 # result structs, Int/Int64/UInt64/Float scalars, String, List, raised Error.
-# No UnsafePointer crosses the module boundary; the reader walks a
+# No Pointer crosses the module boundary; the reader walks a
 # `Span[UInt8, _]` view with pure index arithmetic.
 # =============================================================================
 
@@ -409,7 +409,7 @@ def pb_read_packed_fixed64(
 # loops (they are on a hot path).
 #
 # Encapsulation: PbFieldCursor holds an immutable Span view + an Int position.
-# No UnsafePointer field; the Span carries the origin. All accessors raise on
+# No Pointer field; the Span carries the origin. All accessors raise on
 # a malformed wire, a wire-type mismatch, OR a read that would cross the
 # cursor's own `[start, end)` window.
 #

@@ -123,7 +123,7 @@ def _decode_parquet(bytes: List[UInt8]) raises -> RecordBatch:
     # SAFETY: the view borrows `bytes`, which lives to the end of this function,
     # and `decode_parquet_file_from_bytes` returns a batch that owns its data,
     # so nothing borrowed from `bytes` escapes.
-    var file = ByteView[origin_of(bytes)](bytes.unsafe_ptr(), len(bytes))
+    var file = ByteView[type_of(Span(bytes)).origin](bytes.unsafe_ptr(), len(bytes))
     return decode_parquet_file_from_bytes(file)
 
 

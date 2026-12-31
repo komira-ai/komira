@@ -154,7 +154,7 @@ def test_a_name_held_by_a_deletion_is_recognised() raises:
         _ = exists.create_secret(SecretsManagerCreateSecretRequest(String("app/db")))
     except e:
         text = String(e)
-    assert_true(text.find("ResourceExistsException") >= 0, text)
+    assert_true(text.find("ResourceExistsException").or_else(-1) >= 0, text)
     assert_false(secret_name_is_scheduled_for_deletion(text), text)
 
 

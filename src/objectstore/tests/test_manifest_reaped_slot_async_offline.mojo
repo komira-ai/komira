@@ -78,11 +78,11 @@ def _body(tag: Int) -> List[UInt8]:
 
 def _mk[
     S: ConditionalWriteStore
-](var store: S, prefix: String, guard: Bool = True) -> CasManifestStore[S]:
+](var store: S, prefix: String, `guard`: Bool = True) -> CasManifestStore[S]:
     var m = CasManifestStore[S](
         store=store^, prefix=prefix.copy(), retry=RetryPolicy.fast_test()
     )
-    if guard:
+    if `guard`:
         m.enable_reaped_slot_guard()
     return m^
 
@@ -105,7 +105,7 @@ def _retire[
 
 
 def _durable_head_seq(store: _Store, prefix: String) raises -> Int64:
-    var r = _mk(store.clone(), prefix, guard=False)
+    var r = _mk(store.clone(), prefix, `guard`=False)
     return r.read_durable_head().chunk_seq
 
 
@@ -117,7 +117,7 @@ def _new_reactor() raises -> Reactor[NoopSink]:
 
 
 def _durable_head_seq_slow(store: _Slow, prefix: String) raises -> Int64:
-    var r = _mk(store.clone(), prefix, guard=False)
+    var r = _mk(store.clone(), prefix, `guard`=False)
     return r.read_durable_head().chunk_seq
 
 
@@ -387,7 +387,7 @@ def test_async_op_phase_branches() raises:
     try:
         _ = _drive(op4, w4, Int64(0), reactor)
     except e:
-        raised4 = String(e).find("simulated cas_put_take failure") >= 0
+        raised4 = String(e).find("simulated cas_put_take failure").or_else(-1) >= 0
     assert_true(raised4, "a non-412 take failure is raised, not swallowed")
 
     # `take` before the create and its check completed is refused.
@@ -399,7 +399,7 @@ def test_async_op_phase_branches() raises:
     try:
         _ = ope.take(ws)
     except e:
-        early = String(e).find("have not completed") >= 0
+        early = String(e).find("have not completed").or_else(-1) >= 0
     assert_true(early, "a guarded op is not takeable before its check")
     var idle = AsyncManifestAppendOp[_Slow]()
     assert_true(idle.poll[NoopSink](ws, reactor).is_error(), "poll when idle: ERR")
@@ -407,7 +407,7 @@ def test_async_op_phase_branches() raises:
     try:
         _ = idle.take(ws)
     except e:
-        idle_take = String(e).find("no create-CAS in flight") >= 0
+        idle_take = String(e).find("no create-CAS in flight").or_else(-1) >= 0
     assert_true(idle_take, "take when idle raises")
 
     # `apply_async_append_win`'s own guard (a direct caller cannot bypass it).
@@ -421,7 +421,7 @@ def test_async_op_phase_branches() raises:
     try:
         g.apply_async_append_win(Int64(3), Int64(30), _RPC, String("e"))
     except e:
-        need = String(e).find("needs the _LOG_START read") >= 0
+        need = String(e).find("needs the _LOG_START read").or_else(-1) >= 0
     assert_true(need, "guarded: no log-start value, no advance")
     var reaped = False
     try:
@@ -436,7 +436,7 @@ def test_async_op_phase_branches() raises:
     )
     g.apply_async_append_win(Int64(3), Int64(30), _RPC, String("e"), Int64(2))
     assert_equal(_durable_head_seq(dstore, dprefix), Int64(3), "a live win advances")
-    var u = _mk(dstore.clone(), String("rs/b-apply-u"), guard=False)
+    var u = _mk(dstore.clone(), String("rs/b-apply-u"), `guard`=False)
     u.apply_async_append_win(Int64(0), Int64(0), _RPC, String("e"))
     print("  PASS")
 

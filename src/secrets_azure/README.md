@@ -157,7 +157,7 @@ def main() raises:
     )
     var wire = String(unsafe_from_utf8=Span(req.request_bytes))
     assert_true(wire.startswith("GET /secrets/db-password/v1?api-version=7.4 HTTP/1.1\r\n"))
-    assert_true(wire.find("\r\nauthorization: Bearer tok\r\n") >= 0)
+    assert_true(wire.find("\r\nauthorization: Bearer tok\r\n").or_else(-1) >= 0)
 
     var sp = ServicePrincipalTokenSource[ScriptedConnector](
         entra_200, "tenant.example", "app-id", "app-secret"
