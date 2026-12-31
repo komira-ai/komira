@@ -565,8 +565,8 @@ def test_a_plan_writes_the_csv_dialect_copy_writes() raises:
     assert_equal(
         _count(run_sql(
             ctx,
-            "COPY (" + query + ") TO '" + d + "/sql_tree' (" + options
-            + ", PARTITION_BY (region))",
+            "COPY (" + query + ") TO '" + d + "/sql_tree' (FORMAT csv, "
+            + options + ", PARTITION_BY (region))",
         )),
         5,
     )
