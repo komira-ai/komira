@@ -6,8 +6,12 @@
 # arms one answer per request, in order.
 
 from std.memory import ArcPointer
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, FixedClock, StaticCredsSource
 from http_client.client import HttpClientConfig
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
@@ -29,8 +33,17 @@ from retry import Backoff, Jitter, RetryPolicy
 comptime _T0 = 1790000000
 comptime _MIB = 1024 * 1024
 comptime _PART = 5 * _MIB
-comptime _Store = S3Store[ScriptedConnector, StaticCredsSource, FixedClock]
-comptime _Streams = S3Streams[ScriptedConnector, FixedClock]
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+
+
+comptime _Store = S3Store[_RT, ScriptedConnector, StaticCredsSource, FixedClock]
+comptime _Streams = S3Streams[_RT, ScriptedConnector, FixedClock]
 
 
 def _config() raises -> S3Config:
@@ -60,7 +73,7 @@ def _mk_idle() raises -> ScriptedConnector:
 
 
 def _signer() raises -> _Store:
-    return _Store(_config(), _mk_idle, HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
+    return _Store(_config(), _mk_idle, _reactor, HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
 
 
 def _bytes(s: String) -> List[UInt8]:
@@ -106,7 +119,7 @@ def _streams(var c: ScriptedConnector, cap: Int = -1) raises -> _Streams:
     var http = HttpClientConfig.defaults()
     if cap > 0:
         http.max_response_body_bytes = cap
-    return _Streams(_config(), http, c^, FixedClock(_T0))
+    return _Streams(_config(), http, c^, _reactor(), FixedClock(_T0))
 
 
 def _one(var s: ScriptedStream) -> ScriptedConnector:
@@ -312,8 +325,8 @@ def _mk_truncated() raises -> ScriptedConnector:
 
 
 def test_a_truncated_page_without_a_token_is_malformed() raises:
-    var store = S3ConditionalStore[ScriptedConnector, StaticCredsSource, FixedClock](
-        "b", _config(), _mk_truncated, HttpClientConfig.defaults(), _creds(), FixedClock(_T0)
+    var store = S3ConditionalStore[_RT, ScriptedConnector, StaticCredsSource, FixedClock](
+        "b", _config(), _mk_truncated, _reactor, HttpClientConfig.defaults(), _creds(), FixedClock(_T0)
     )
     try:
         _ = store.list_page(Path.parse("p/"), None, 5)

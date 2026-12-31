@@ -19,7 +19,8 @@ resolves its endpoint, signs with SigV4 (signing name `lambda`) using the
 credentials source `S`, sends over the `http_core` `Connector` `C` it
 is given, retries as the AWS SDKs' standard mode does, and returns the
 decoded result or raises `<Operation> failed: HTTP <status> <code>
-<message>`.
+<message>`. Each call takes the caller's runtime type and its reactor:
+`client.invoke[Rt](input, rt.reactor())`.
 
 `Invoke`'s payload is the request body as given, and the function's answer
 is the response body. A function that ran and failed is not a failed call:
@@ -95,10 +96,15 @@ The second call shows a function that threw: `invoke` returns, with
 
 ```mojo module
 from std.testing import assert_equal, assert_raises, assert_true
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, StaticCredsSource
 from aws_lambda.aws_lambda import LambdaClient, LambdaEndpointConfig, LambdaGetFunctionRequest, LambdaInvocationRequest
 from http_client.client import HttpClientConfig
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
+
+
+comptime Rt = BlockingRuntime[NoopSink]
 
 
 def _answer(status: Int, reason: String, body: String, headers: String) -> ScriptedStream:
@@ -164,19 +170,20 @@ def _health_check() -> LambdaInvocationRequest:
 
 
 def main() raises:
+    var rt = Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _lambda(_ran)
-    var out = client.invoke(_health_check())
+    var out = client.invoke[Rt](_health_check(), rt.reactor())
     assert_equal(out.status_code.value(), Int32(200))
     assert_equal(out.executed_version.value(), "$LATEST")
     assert_equal(String(unsafe_from_utf8=Span(out.payload.value())), '{"statusCode":200,"body":"ok"}')
     assert_true(not out.function_error)
 
     var failed = _lambda(_threw)
-    var err = failed.invoke(_health_check())
+    var err = failed.invoke[Rt](_health_check(), rt.reactor())
     assert_equal(err.function_error.value(), "Unhandled")
     assert_equal(String(unsafe_from_utf8=Span(err.payload.value())), '{"errorMessage":"boom","errorType":"Error"}')
 
     var missing = _lambda(_not_found)
     with assert_raises(contains="GetFunction failed: HTTP 404 ResourceNotFoundException Function not found: jobs"):
-        _ = missing.get_function(LambdaGetFunctionRequest(String("jobs")))
+        _ = missing.get_function[Rt](LambdaGetFunctionRequest(String("jobs")), rt.reactor())
 ```

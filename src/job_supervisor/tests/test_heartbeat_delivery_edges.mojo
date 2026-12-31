@@ -29,6 +29,10 @@
 #       port: the error is the dial's, not the scheme refusal). Which
 #       transport each takes is read from the wire in
 #       test_s3_transport_first_byte.
+#   test_the_credential_transport_on_the_callers_reactor_dials_only_http_and_https
+#       The same through `S3CredentialTransport.send[RT]` on a reactor the
+#       test's `BlockingRuntime` holds: any other scheme refused with the
+#       exact message, http and https each dialled.
 # =============================================================================
 
 from std.ffi import external_call
@@ -249,6 +253,21 @@ def _dial_error(scheme: String) -> String:
     return String("<answered>")
 
 
+def _dial_error_on_reactor(scheme: String) -> String:
+    """`_dial_error` through `send[RT]`, on the reactor of a
+    `BlockingRuntime` this caller builds."""
+    var t = S3CredentialTransport()
+    var req = CredentialHttpRequest(
+        String("GET"), scheme, String("127.0.0.1"), 1, String("/credentials")
+    )
+    try:
+        var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+        _ = t.send[BlockingRuntime[NoopSink]](req, rt.reactor())
+    except e:
+        return String(e)
+    return String("<answered>")
+
+
 def test_the_credential_transport_dials_only_http_and_https() raises:
     var ftp = _dial_error(String("ftp"))
     assert_true(
@@ -266,6 +285,25 @@ def test_the_credential_transport_dials_only_http_and_https() raises:
     print("  test_the_credential_transport_dials_only_http_and_https: PASS")
 
 
+def test_the_credential_transport_on_the_callers_reactor_dials_only_http_and_https() raises:
+    assert_equal(
+        _dial_error_on_reactor(String("ftp")),
+        String(
+            "job supervisor credentials: a provider asked for scheme ftp, not"
+            " http or https"
+        ),
+    )
+    var http = _dial_error_on_reactor(String("http"))
+    assert_false(http.find(String("not http or https")).or_else(-1) >= 0, "http is dialled: " + http)
+    assert_false(http == String("<answered>"), "the closed port answers nothing")
+    var https = _dial_error_on_reactor(String("https"))
+    assert_false(
+        https.find(String("not http or https")).or_else(-1) >= 0, "https is dialled: " + https
+    )
+    assert_false(https == String("<answered>"))
+    print("  test_the_credential_transport_on_the_callers_reactor_dials_only_http_and_https: PASS")
+
+
 def main() raises:
     print("test_heartbeat_delivery_edges:")
     test_only_a_2xx_reply_is_read_for_its_directive()
@@ -273,4 +311,5 @@ def main() raises:
     test_a_beat_with_no_file_descriptor_left_fails_softly()
     test_the_auth_conformers_edges()
     test_the_credential_transport_dials_only_http_and_https()
+    test_the_credential_transport_on_the_callers_reactor_dials_only_http_and_https()
     print("test_heartbeat_delivery_edges: ALL PASS")

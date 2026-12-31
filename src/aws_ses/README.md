@@ -20,7 +20,8 @@ DeleteReceiptRule:
   over an `SESEndpointConfig` (the host is `email.<region>`);
 - `SESClient`, which resolves each call's endpoint, signs it with SigV4
   (signing name `ses`) and sends it over the http_core `Connector` it
-  is given.
+  is given, on the caller's runtime and reactor (each operation is called
+  as `<operation>[Rt](request, reactor)`).
 
 Sending, identities and configuration sets are `aws_sesv2`; the other
 classic SES operations are not generated. The package reads no environment.

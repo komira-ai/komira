@@ -19,8 +19,12 @@
 #    endpoint down the send fails with the named error, which holds none of
 #    the credential material (canary secret and token).
 from std.memory import ArcPointer
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import (
     AWS_CREDENTIAL_ADVISORY_REFRESH_SECONDS,
     AwsClock,
@@ -104,6 +108,15 @@ struct _Endpoint(CredentialTransport, Copyable, Movable, Deinitable):
         return CredentialHttpResponse(200, body)
 
 
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+
+
 comptime _Creds = SharedCredsSource[
     DefaultChainCredsSource[MapEnv, MapFiles, _Endpoint, _CredClock]
 ]
@@ -154,7 +167,7 @@ def _wire_of(e: Error) -> String:
     return String(e).lower()
 
 
-def _signed_with_fs(fs: S3Fs[AwsEchoConnector, _Creds, FixedClock]) raises -> String:
+def _signed_with_fs(fs: S3Fs[_RT, AwsEchoConnector, _Creds, FixedClock]) raises -> String:
     """The request `fs` sends, as it reached the wire."""
     var file = fs.open("data/a.parquet")
     try:
@@ -165,7 +178,7 @@ def _signed_with_fs(fs: S3Fs[AwsEchoConnector, _Creds, FixedClock]) raises -> St
 
 
 def _signed_with_store(
-    store: S3ConditionalStore[AwsEchoConnector, _Creds, FixedClock]
+    store: S3ConditionalStore[_RT, AwsEchoConnector, _Creds, FixedClock]
 ) raises -> String:
     try:
         _ = store.get(Path("data/a.bin"))
@@ -174,11 +187,12 @@ def _signed_with_store(
     raise Error("the echo answered with a success")
 
 
-def _fs(var creds: _Creds) raises -> S3Fs[AwsEchoConnector, _Creds, FixedClock]:
-    return S3Fs[AwsEchoConnector, _Creds, FixedClock](
+def _fs(var creds: _Creds) raises -> S3Fs[_RT, AwsEchoConnector, _Creds, FixedClock]:
+    return S3Fs[_RT, AwsEchoConnector, _Creds, FixedClock](
         "lake",
         _config(),
         _mk_echo,
+        _reactor,
         HttpClientConfig.defaults(),
         creds^,
         FixedClock(1790000000),
@@ -213,10 +227,11 @@ def test_s3fs_clone_signs_with_the_rotated_credential() raises:
 
 def test_conditional_store_clone_signs_with_the_rotated_credential() raises:
     var rig = _Rig()
-    var store = S3ConditionalStore[AwsEchoConnector, _Creds, FixedClock](
+    var store = S3ConditionalStore[_RT, AwsEchoConnector, _Creds, FixedClock](
         "lake",
         _config(),
         _mk_echo,
+        _reactor,
         HttpClientConfig.defaults(),
         rig.creds.copy(),
         FixedClock(1790000000),

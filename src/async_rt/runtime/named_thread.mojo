@@ -113,7 +113,7 @@ def _ffi_null() -> _FfiHandle:
     """A NULL opaque handle (the standard library has no null pointer
     constructor).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the
     # bare pointer; `None` is the all-zero NULL bit pattern.
     """
     var none: Optional[_FfiHandle] = None
