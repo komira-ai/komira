@@ -311,6 +311,62 @@ assert_equal(resp.body, '{"items":[]}')
 assert_equal(transport.calls[0].header_value, "Bearer t-1")
 ```
 
+`TlsHttpTransport` is the production conformer: public-CA TLS, a connector
+dialled per request, on the reactor of the caller's runtime `RT`. A library
+that sends through the seam stays generic over `RT` and passes its caller's
+reactor through, and a test drives the same code with
+`SharedScriptedTransport`, whose `share()` handle reads the recording after
+the transport was moved into the code under test:
+
+```mojo module
+from std.testing import assert_equal, assert_true
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
+from http_client.http_transport import (
+    HttpTransport,
+    PM_METHOD_POST,
+    SharedScriptedTransport,
+    TlsHttpTransport,
+)
+
+
+def create_item[
+    T: HttpTransport, //, RT: Runtime
+](mut transport: T, token: String, mut reactor: Reactor[RT.Sink]) raises -> Int:
+    """POST one item; the status the API answered."""
+    var resp = transport.request[RT](
+        PM_METHOD_POST,
+        String("https://api.example.com/v1/items"),
+        String("Authorization"),
+        String("Bearer ") + token,
+        String('{"name":"a"}'),
+        reactor,
+    )
+    return resp.status
+
+
+def create_item_over_tls[
+    RT: Runtime
+](token: String, mut reactor: Reactor[RT.Sink]) raises -> Int:
+    """The production composition: the same call over public-CA TLS."""
+    var transport = TlsHttpTransport.with_request_timeout(30_000_000)
+    return create_item[RT](transport, token, reactor)
+
+
+def main() raises:
+    var spy = SharedScriptedTransport()
+    spy.add(String("/v1/items"), 201, String('{"id":7}'))
+    var transport = spy.share()
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    assert_equal(create_item[BlockingRuntime[NoopSink]](transport, String("t-2"), reactor), 201)
+    assert_equal(spy.call_count(), 1)
+    assert_equal(spy.header_value_at(0), "Bearer t-2")
+    assert_true(spy.sent_header_value(String("Bearer t-2")))
+```
+
 A `SharedPool` that the clients of many tasks share. Each task's client is
 given a clone of the program's pool; a send on the work-stealing runtime
 counts its dial there:
