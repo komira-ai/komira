@@ -161,7 +161,7 @@ mojo_test(
     for name in _SAMPLE
 ]
 
-# Every library of komira but this one (libraries.bzl), each with its sources,
+# Every library of komira but those of LEFT_OUT (libraries.bzl), each with its sources,
 # its deps closure and the compiler's `mojo doc` JSON of it: the input of
 # every_komira_library_public_api_equals_index_definitions.
 [

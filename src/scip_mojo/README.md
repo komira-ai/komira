@@ -266,9 +266,8 @@ This package is built with buildrules' `mojo_package` and packaged for mopm as `
 | file | what |
 |---|---|
 | `mopm.toml` | the mopm manifest: name, version, the Mojo version, the dependencies and where the library and its tests are |
-| `mopm.lock` | the toolchain pins and the path dependencies (no registry is reached: every dependency is a sibling) |
+| `mopm.lock` | the toolchain pins and the path dependencies of the closure, as `mopm lock` writes them |
 | `mopm-toolchain.toml` | the exact mopm and Mojo versions the build uses |
-| `coverage_floor.txt` | `lines NN.NN` and `branches NN.NN`: the least line and branch coverage `:coverage` may measure; `:coverage_floor` fails when either falls below, and above it passes and prints a hint to raise the figure |
 | `buildrules.mojo.lock.bzl`, `buildrules.mojo.bzl` | written by `buildrules mojo sync` from the files above and from the manifests of the dependencies; `buildrules mojo check` fails when they are stale |
 
 `:lib` is the library file and exists only once every test of `tests/` has passed. After any change to a source, a test, or a manifest of this package or of a dependency, run `buildrules mojo sync`, commit what it writes, and build `komira//src/scip_mojo:lib` on the farm. A test file that the sync has not listed is not run: run the sync after adding one.
