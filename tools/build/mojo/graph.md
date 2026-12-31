@@ -52,8 +52,7 @@ other Mojo rules are in [README.md](README.md).
   `prebuilt_mojo_library`, a C library) contributes no `dep` line. The key holds no API JSON (`doc none`):
   nothing here hands the driver one.
 - **The snapshot.** `//tools/build/mojo/graph:repo` copies the `[graph]` of every library of
-  [`//src/scip_mojo:libraries.bzl`](../../../src/scip_mojo/libraries.bzl), and of `scip_markdown` and
-  `scip_mojo`, into one directory: `<package>/<name>/` holds the library's `files/`, `public.syms` and
+  [`//src/scip_mojo:libraries.bzl`](../../../src/scip_mojo/libraries.bzl) into one directory: `<package>/<name>/` holds the library's `files/`, `public.syms` and
   `graph.key`, and `<package>/<name>/tests/` those of its tests. `index.tsv` lists them: the line
   `graph_repo 1`, then one `<label>\t<directory>` line per graph, sorted. It is an output only. Nothing in
   the build reads it. A label listed twice, one with no `[graph]`, and two graphs that would take one
