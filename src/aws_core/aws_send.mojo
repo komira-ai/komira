@@ -154,7 +154,7 @@ trait AwsHttpTransport(Movable, Deinitable):
 
 struct _OnReactor[
     X: AwsHttpTransport,
-    RT: Runtime,
+    Rt: Runtime,
     xo: Origin[mut=True],
     ro: Origin[mut=True],
 ](AwsHttpTransport, Movable, Deinitable):
@@ -166,20 +166,21 @@ struct _OnReactor[
     # whose origins `xo` and `ro` are this struct's parameters, so the
     # borrow checker keeps the transport and the reactor alive, and not
     # used elsewhere, for as long as this value lives. Each is built and
-    # dropped inside one call of a `*_with[RT]` send.
+    # dropped inside one call of a `*_with[RT]` send, whose `origin_of(transport)` and
+    # `origin_of(reactor)` are `xo` and `ro`.
     var _transport: Pointer[Self.X, Self.xo]
-    var _reactor: Pointer[Reactor[Self.RT.Sink], Self.ro]
+    var _reactor: Pointer[Reactor[Self.Rt.Sink], Self.ro]
 
     def __init__(
         out self,
         ref [Self.xo] transport: Self.X,
-        ref [Self.ro] reactor: Reactor[Self.RT.Sink],
+        ref [Self.ro] reactor: Reactor[Self.Rt.Sink],
     ):
         self._transport = Pointer(to=transport)
         self._reactor = Pointer(to=reactor)
 
     def send(mut self, req: CredentialHttpRequest) raises -> HttpResult:
-        return self._transport[].send[Self.RT](req, self._reactor[])
+        return self._transport[].send[Self.Rt](req, self._reactor[])
 
 
 def _http_method(method: String) raises -> HttpMethod:
@@ -385,13 +386,24 @@ def _attempt_of(
     return None
 
 
+comptime _NESTED_RUNTIME_ERROR = "NestedRuntimeError"
+"""How the message of async_rt's `NestedRuntimeError` starts."""
+
+
 def _send_once[X: AwsHttpTransport](
     mut transport: X, req: CredentialHttpRequest, mut error: String
-) -> Optional[HttpResult]:
+) raises -> Optional[HttpResult]:
+    """One attempt: its response, or None with `error` set when none
+    arrived. A `NestedRuntimeError` (a send without a reactor on a thread
+    that drives a runtime) is raised at once: no attempt can run there, so
+    it is not retried as a transport failure."""
     try:
         return transport.send(req)
     except e:
-        error = String(e)
+        var message = String(e)
+        if message.startswith(_NESTED_RUNTIME_ERROR):
+            raise e^
+        error = message^
         return None
 
 

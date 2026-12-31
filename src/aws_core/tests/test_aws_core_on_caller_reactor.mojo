@@ -20,7 +20,8 @@
 #     503 exactly as their forms without a reactor are;
 #   * one buffered transport used by both forms, and a streamed body whose
 #     send ran on the caller's reactor read by the form without one, which
-#     is refused by name.
+#     is refused by name, also once a send without a reactor has run on the
+#     same transport.
 #
 # Every connector is a http_core `ScriptedConnector` (no socket); the retry
 # loop's clock and sleeper are injected, so nothing sleeps.
@@ -387,11 +388,14 @@ def test_one_transport_sends_on_the_callers_reactor_and_on_its_own() raises:
 def test_a_body_sent_on_the_callers_reactor_is_not_read_without_it() raises:
     """A streamed GET sent on the caller's reactor is answered; reading its
     body with the form that takes no reactor is refused by name, since the
-    connection waits on the caller's reactor."""
+    connection waits on the caller's reactor. After a send without a reactor
+    on the same transport it is still refused, and that second body is read
+    by the form without one."""
     var rt = _runtime()
+    var c = ScriptedConnector.with_stream(_answer(200, "OK", "body"))
+    c.arm_next(_answer(200, "OK", "second"))
     var transport = AwsStreamingTransport[ScriptedConnector](
-        HttpClientConfig.defaults(),
-        ScriptedConnector.with_stream(_answer(200, "OK", "body")),
+        HttpClientConfig.defaults(), c^
     )
     var clock = FixedClock(_NOW)
     var resp = send_sigv4_signed_streaming_request[_RT](
@@ -417,6 +421,19 @@ def test_a_body_sent_on_the_callers_reactor_is_not_read_without_it() raises:
     except e:
         got = String(e)
     assert_equal(got, String(AWS_STREAM_READ_ON_ITS_REACTOR))
+    # A send without a reactor: the transport now has a runtime of its own.
+    var own = transport.send(_request(), EmptyBody.new())
+    got = String("")
+    try:
+        _ = transport.next_piece(resp, window)
+    except e:
+        got = String(e)
+    assert_equal(got, String(AWS_STREAM_READ_ON_ITS_REACTOR))
+    var piece = transport.next_piece(own, window)
+    assert_true(Bool(piece), "the second body has a piece")
+    var bytes = piece.take()
+    assert_equal(len(bytes), 6)
+    window.give_back(bytes^)
 
 
 def main() raises:

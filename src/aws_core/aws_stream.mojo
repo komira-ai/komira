@@ -39,8 +39,9 @@
 # send (aws_send.mojo's module header). A body is read on the reactor its
 # send ran on: `next_piece` without a reactor refuses a body whose send ran
 # on the caller's (`AWS_STREAM_READ_ON_ITS_REACTOR`). Each call blocks its
-# thread until its bytes arrive. The request deadline of the caller's config (`request_timeout_us`) bounds
-# the whole exchange, the last piece of the body included.
+# thread until its bytes arrive. The request deadline of the caller's config
+# (`request_timeout_us`) bounds the whole exchange, the last piece of the body
+# included.
 # =============================================================================
 
 from async_rt.cancellation.token import CancellationToken
@@ -95,6 +96,9 @@ struct AwsStreamingResponse[S: IoStream](Movable, Deinitable):
     var status: Int
     var _head: HttpResult
     var _reader: Optional[BodyPieceReader[Self.S]]
+    # Whether the send ran on the caller's reactor (`send[RT]`), not the
+    # transport's own runtime: `next_piece` without a reactor refuses it.
+    var _on_callers_reactor: Bool
 
     def __init__(
         out self,
@@ -104,6 +108,7 @@ struct AwsStreamingResponse[S: IoStream](Movable, Deinitable):
         self.status = head.status
         self._head = head^
         self._reader = reader^
+        self._on_callers_reactor = False
 
     def header(self, name: String) -> String:
         """The first value of `name` (case-insensitive), "" when absent."""
@@ -185,6 +190,7 @@ struct AwsStreamingTransport[C: Connector](Movable, Deinitable):
             var resp = self.send[BlockingRuntime[NoopSink]](
                 req, body^, rt.reactor()
             )
+            resp._on_callers_reactor = False
             self._rt = rt^
             return resp^
         except e:
@@ -248,7 +254,9 @@ struct AwsStreamingTransport[C: Connector](Movable, Deinitable):
             var head = HttpResult(status, error_body^)
             for i in range(len(entries)):
                 head.add_header(entries[i].name.copy(), entries[i].value.copy())
-            return AwsStreamingResponse[Self.C.Stream](head^, reader^)
+            var out = AwsStreamingResponse[Self.C.Stream](head^, reader^)
+            out._on_callers_reactor = True
+            return out^
         except e:
             if not answered:
                 self._outcome = self._client.last_send_outcome()
@@ -260,9 +268,13 @@ struct AwsStreamingTransport[C: Connector](Movable, Deinitable):
         mut window: BodyPieceWindow,
     ) raises -> Optional[BodyPiece]:
         """`next_piece[RT]` on this transport's own `BlockingRuntime`, the
-        one `send` without a reactor ran on. Refuses, reading nothing, when
-        no such send has run (`AWS_STREAM_READ_ON_ITS_REACTOR`)."""
-        if not self._rt:
+        one `send` without a reactor ran on: None at once for an error
+        answer, whose body was read whole. Refuses, reading nothing, a body
+        whose send ran on the caller's reactor
+        (`AWS_STREAM_READ_ON_ITS_REACTOR`)."""
+        if not resp._reader:
+            return None
+        if resp._on_callers_reactor or not self._rt:
             raise Error(AWS_STREAM_READ_ON_ITS_REACTOR)
         var rt = self._rt.take()
         try:

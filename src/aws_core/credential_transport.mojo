@@ -139,7 +139,7 @@ trait CredentialTransport:
 
 struct _CredentialsOnReactor[
     X: CredentialTransport,
-    RT: Runtime,
+    Rt: Runtime,
     xo: Origin[mut=True],
     ro: Origin[mut=True],
 ](CredentialTransport, Movable, Deinitable):
@@ -152,14 +152,15 @@ struct _CredentialsOnReactor[
     # whose origins `xo` and `ro` are this struct's parameters, so the
     # borrow checker keeps the transport and the reactor alive, and not
     # used elsewhere, for as long as this value lives. Each is built and
-    # dropped inside one call of a source's `credentials[RT]`.
+    # dropped inside one call of a source's `credentials[RT]`, whose
+    # `origin_of(self.transport)` and `origin_of(reactor)` are `xo` and `ro`.
     var _transport: Pointer[Self.X, Self.xo]
-    var _reactor: Pointer[Reactor[Self.RT.Sink], Self.ro]
+    var _reactor: Pointer[Reactor[Self.Rt.Sink], Self.ro]
 
     def __init__(
         out self,
         ref [Self.xo] transport: Self.X,
-        ref [Self.ro] reactor: Reactor[Self.RT.Sink],
+        ref [Self.ro] reactor: Reactor[Self.Rt.Sink],
     ):
         self._transport = Pointer(to=transport)
         self._reactor = Pointer(to=reactor)
@@ -167,7 +168,7 @@ struct _CredentialsOnReactor[
     def send(
         mut self, req: CredentialHttpRequest
     ) raises -> CredentialHttpResponse:
-        return self._transport[].send[Self.RT](req, self._reactor[])
+        return self._transport[].send[Self.Rt](req, self._reactor[])
 
 
 def host_header(host: String, port: Int, scheme: String) -> String:

@@ -46,10 +46,10 @@ clients. It holds:
   `last_outcome` is how far that one attempt got.
 - Whose reactor a send runs on: each send, the streaming send and a
   credential source's `credentials` have a form that takes the caller's
-  runtime type and its reactor (`send_sigv4_signed_request[RT](...,
-  reactor)`, `credentials[RT](reactor)`), borrowed for the call, and starts
-  no runtime. A task passes a reactor of its step; a synchronous program
-  passes the reactor of the `BlockingRuntime` it built. The form without a
+  runtime type `RT` and its reactor, a `mut reactor: Reactor[RT.Sink]`
+  argument borrowed for the call, and starts no runtime. A task passes a
+  reactor of its step; a synchronous program passes the reactor of the
+  `BlockingRuntime` it built. The form without a
   reactor runs on a `BlockingRuntime` the transport builds at its first
   send, which raises `NestedRuntimeError` on a thread that drives a runtime.
 
