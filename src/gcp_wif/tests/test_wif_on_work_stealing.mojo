@@ -242,7 +242,7 @@ def _call(kind: Int) raises -> String:
     if kind == _MINT_REFUSED:
         answer = _http(String("403 Forbidden"), String(REFUSAL_BODY))
     var m = _minter(answer^, sts_cap, iam_cap)
-    var jwt = m.mint_jwt(String(SA), String(JWT_AUD))
+    var jwt = m.mint_jwt[_Rt](String(SA), String(JWT_AUD), reactor)
     var bearer = String("\r\nauthorization: Bearer ") + FEDERATED + "\r\n"
     return jwt + (
         String(" bearer federated") if bearer in _text(iam_cap) else String(

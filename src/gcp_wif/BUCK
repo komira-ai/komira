@@ -19,7 +19,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #                 account; an AccessTokenFetcher like sts's.
 #
 # Both legs send through http_client over the http_core
-# Connector the caller binds, and report a non-2xx answer through
+# Connector the caller binds, on the reactor of the caller's runtime (the
+# package starts no runtime), and report a non-2xx answer through
 # gcp_core's parse_gcp_status, which never echoes a body. Neither
 # service has a generated client in this repository, so the two REST calls
 # are written here. The package reads no environment: the AWS credential
@@ -56,6 +57,10 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # fetcher's scope on the form.
 # test_env_source_only scans the package's own
 # sources, staged as its data, for any environment read.
+# test_wif_on_work_stealing makes a mint, an external-account fetch and a
+# refused mint each from a task on a WorkStealingRuntime worker, whose thread
+# is marked as one that drives a runtime: each finishes with the call's own
+# answer or refusal, never NestedRuntimeError.
 mojo_library(
     name = "gcp_wif",
     # Top-level only, the same glob test_env_source_only is staged with: a

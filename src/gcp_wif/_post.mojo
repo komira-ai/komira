@@ -14,9 +14,7 @@
 # them), over http or https as the URL says.
 # =============================================================================
 
-from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
-from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
 from http_client.body import BytesBody, EmptyBody
 from http_client.client import HttpClient, build_request_with_body
@@ -60,11 +58,6 @@ def check_host(what: String, host: String) raises:
                 "gcp_wif: the " + what + " host holds a byte outside"
                 " [a-z0-9.-]"
             )
-
-
-def new_runtime() raises -> BlockingRuntime[NoopSink]:
-    """A current-thread runtime, for a caller that owns one."""
-    return BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
 
 
 def post[
