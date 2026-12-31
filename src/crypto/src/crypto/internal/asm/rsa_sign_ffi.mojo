@@ -27,7 +27,7 @@
 #
 # # Encapsulation discipline
 #
-#   * ZERO UnsafePointer in public sigs (function returns List[UInt8]).
+#   * ZERO Pointer in public sigs (function returns List[UInt8]).
 #   * Opaque AWS-LC handles (EVP_PKEY*, EVP_MD_CTX*) held via
 #     _FfiHandle — FFI-OPAQUE-HANDLE
 #     carve-out (precedent: rsa_ffi.mojo, p256_ffi.mojo).
@@ -36,7 +36,7 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from crypto.internal.asm.sha256_ffi import _evp_sha256
 
@@ -44,7 +44,7 @@ from crypto.internal.asm.sha256_ffi import _evp_sha256
 # -----------------------------------------------------------------------------
 # The package's FFI origin (FFI-BOUNDARY).
 #
-# Mojo 1.0.0b2 removed the `UnsafePointer[T]()` null constructor and
+# Mojo 1.0.0b2 removed the `Pointer[T]()` null constructor and
 # `Boolable`/`__bool__` (non-null-by-design; see
 # the Mojo non-null-pointer proposal). A wildcard origin such as
 # `MutExternalOrigin` is banned; this uses `StaticConstantOrigin`,
@@ -57,17 +57,17 @@ from crypto.internal.asm.sha256_ffi import _evp_sha256
 # the synchronous external_call (AWS-LC retains no pointer past the call).
 # -----------------------------------------------------------------------------
 comptime _FFI_ORIGIN = ImmStaticOrigin
-comptime _FfiHandle = UnsafePointer[NoneType, _FFI_ORIGIN]
-comptime _FfiByte = UnsafePointer[UInt8, _FFI_ORIGIN]
+comptime _FfiHandle = Pointer[NoneType, _FFI_ORIGIN]
+comptime _FfiByte = Pointer[UInt8, _FFI_ORIGIN]
 
 
 @always_inline
 def _ffi_null() -> _FfiHandle:
-    """A raw NULL opaque-handle (stands in for the removed `UnsafePointer[T]()`
+    """A raw NULL opaque-handle (stands in for the removed `Pointer[T]()`
     null ctor) for pre-declared-then-reassigned handle locals and explicit
     C-NULL arguments.
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the
     # bare pointer (the Mojo non-null-pointer proposal), and `None`
     # is the all-zero (NULL) bit pattern. We reinterpret an `Optional`-None
     # slot to obtain a raw NULL handle WITHOUT the removed null ctor and
@@ -75,7 +75,7 @@ def _ffi_null() -> _FfiHandle:
     # detect NULL via `Int(h) == 0` and AWS-LC free fns are NULL-safe.
     """
     var none: Optional[_FfiHandle] = None
-    return UnsafePointer(to=none).bitcast[_FfiHandle]()[]
+    return Pointer(to=none).unsafe_bitcast[_FfiHandle]()[]
 
 
 
@@ -153,9 +153,9 @@ def rsa_sha256_sign_ffi(
     # borrowed argument of this function).
     var key_data_ptr = _span_ptr_mut(pkcs8_der_key)
     var cbs = Array[UInt, 2](fill=UInt(0))
-    var cbs_ptr = UnsafePointer(to=cbs).unsafe_mut_cast[False]().unsafe_origin_cast[
+    var cbs_ptr = Pointer(to=cbs).unsafe_mut_cast[False]().unsafe_origin_cast[
         _FFI_ORIGIN
-    ]().bitcast[NoneType]()
+    ]().unsafe_bitcast[NoneType]()
     external_call[
         "komira_awslc_CBS_init",
         NoneType,
@@ -246,13 +246,13 @@ def rsa_sha256_sign_ffi(
         Int,
         _FfiHandle,  # ctx
         _FfiByte,     # sig (NULL → size query)
-        UnsafePointer[UInt, _FFI_ORIGIN],      # sig_len (in/out)
+        Pointer[UInt, _FFI_ORIGIN],      # sig_len (in/out)
         _FfiByte,     # data
         UInt,                                         # data_len
     ](
         ctx,
-        _ffi_null().bitcast[UInt8](),  # sig = NULL (size query)
-        UnsafePointer(to=sig_len).unsafe_mut_cast[False]().unsafe_origin_cast[_FFI_ORIGIN](),
+        _ffi_null().unsafe_bitcast[UInt8](),  # sig = NULL (size query)
+        Pointer(to=sig_len).unsafe_mut_cast[False]().unsafe_origin_cast[_FFI_ORIGIN](),
         msg_ptr,
         UInt(len(message)),
     )
@@ -287,13 +287,13 @@ def rsa_sha256_sign_ffi(
         Int,
         _FfiHandle,
         _FfiByte,
-        UnsafePointer[UInt, _FFI_ORIGIN],
+        Pointer[UInt, _FFI_ORIGIN],
         _FfiByte,
         UInt,
     ](
         ctx,
         sig_ptr,
-        UnsafePointer(to=sig_len).unsafe_mut_cast[False]().unsafe_origin_cast[_FFI_ORIGIN](),
+        Pointer(to=sig_len).unsafe_mut_cast[False]().unsafe_origin_cast[_FFI_ORIGIN](),
         msg_ptr,
         UInt(len(message)),
     )

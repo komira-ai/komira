@@ -46,7 +46,7 @@
 #     theta and get skipped. Proves the skipping does NOT change the result, over
 #     K=1/2/3, term-order swaps, and a tied-low-score group at the theta boundary.
 #
-# Encapsulation: ZERO UnsafePointer / wildcard / from_address / take_pointee.
+# Encapsulation: ZERO Pointer / wildcard / from_address / take_pointee.
 # =============================================================================
 
 from std.testing import (

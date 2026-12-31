@@ -12,7 +12,7 @@
 # THE COMPOSED CAPABILITY (authorize, then audit, at resolve). The registry owns
 # its `Store` by value as a MONOMORPH. The intended shape is a store that checks
 # the caller's authorization and records an audit entry around an inner
-# provider store, so the registry's `resolve(secret_ref)` runs both checks by
+# provider store, so the registry's `resolve[RT](secret_ref, reactor)` runs both checks by
 # construction, with no type erasure (no function pointer, no erased handle):
 # the concrete composed type is the `Store` type parameter, both checks fire
 # inside ONE `self._store.resolve` call, and the compiler sees the whole stack.
@@ -56,13 +56,15 @@
 # default; a MISSING SECRET has no benign default, so this raises.
 #
 # ENCAPSULATION: the public surface is `register` (an Int and two Strings in)
-# and `reveal_for[Consumer]` (the reveal; a read-only `Span` reaches the
-# consumer, no value comes out). No UnsafePointer crosses any boundary; the
+# and `reveal_for[Consumer, RT]` (the reveal; a read-only `Span` reaches the
+# consumer, no value comes out). No Pointer crosses any boundary; the
 # reveal `Span`'s origin is the reveal-local `SecretValue` (escape is a compile
 # error); no wildcard origin. The registry OWNS its Slab and its `Store` by
 # value.
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from containers.slab import Slab
 
 from secret_store.secret_store import SecretStore
@@ -178,14 +180,22 @@ struct SecretRegistry[Store: SecretStore](Movable, Deinitable):
     # reveal_for: THE CONNECTOR REVEAL SEAM.
     # =========================================================================
     def reveal_for[
-        Consumer: CredentialConsumer
-    ](mut self, node_id: Int, mut consumer: Consumer) raises:
-        """The connector reveal boundary. For the secret bound to `node_id`:
+        Consumer: CredentialConsumer, RT: Runtime
+    ](
+        mut self,
+        node_id: Int,
+        mut consumer: Consumer,
+        mut reactor: Reactor[RT.Sink],
+    ) raises:
+        """The connector reveal boundary. `reactor` is the per-core reactor of
+        the caller's runtime `RT`; the registry starts no runtime and hands the
+        reactor to the store, which sends on it only if it needs a request.
+        For the secret bound to `node_id`:
           1. `_index_for(node_id)` gives the binding's `secret_ref` (an UNBOUND
              node RAISES: fail-closed, never a silent local fallback; a missing
              secret is a wiring error, unlike an unbound file-system node's
              benign local-fs default);
-          2. `self._store.resolve(secret_ref)` gives a LOCAL `SecretValue`. A
+          2. `self._store.resolve[RT](secret_ref, reactor)` gives a LOCAL `SecretValue`. A
              composed store's authorization check and audit record fire HERE,
              inside this ONE call: a deny RAISES before any value is read (the
              inner provider is never reached), and the audit record is
@@ -231,7 +241,7 @@ struct SecretRegistry[Store: SecretStore](Movable, Deinitable):
         # (2) Resolve through the store: a composed store's checks fire inside
         # this ONE call. A deny, an unresolvable handle or an audit error RAISES
         # here; the LOCAL `value` is never bound and no secret is read.
-        var value = self._store.resolve(secret_ref)
+        var value = self._store.resolve[RT](secret_ref, reactor)
 
         # (3) + (4) The single reveal: take the scoped `Span` (origin = `value`,
         # the local) and hand it to the consumer entirely inside this method.

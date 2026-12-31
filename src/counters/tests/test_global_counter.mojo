@@ -18,7 +18,7 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.testing import TestSuite, assert_equal, assert_raises
 
 from counters.global_counter import GlobalCounter, GlobalCounterTable
@@ -143,17 +143,17 @@ def test_table_refuses_a_negative_slot_known_only_at_run_time() raises:
 
 comptime _WORKERS = 8
 comptime _PER_WORKER = 50000
-comptime _VoidPtr = UnsafePointer[NoneType, MutUntrackedOrigin]
+comptime _VoidPtr = Pointer[NoneType, MutUntrackedOrigin]
 
 
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a concrete origin, for pthread's NULL args.
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer and `None` is the all-zero (NULL) bit pattern. FFI NULL args only.
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 def _entry_hammer(arg: _VoidPtr) -> _VoidPtr:
@@ -193,7 +193,7 @@ def test_concurrent_increments_sum_exactly() raises:
     var rc = Int32(0)
     for i in range(_WORKERS):
         rc = external_call["pthread_create", Int32](
-            UnsafePointer(to=tids[i]).bitcast[UInt8](),  # pthread_t*
+            Pointer(to=tids[i]).unsafe_bitcast[UInt8](),  # pthread_t*
             _null_ptr[UInt8, MutUntrackedOrigin](),  # attr = NULL
             _entry_hammer,  # start_routine
             _null_ptr[NoneType, MutUntrackedOrigin](),  # arg = NULL

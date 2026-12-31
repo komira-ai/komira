@@ -20,7 +20,7 @@
 #      the codec name; decompression is `avro_codec.mojo`.
 #   5. Reads the 16-byte sync marker for block-boundary validation.
 #
-# Encapsulation: no UnsafePointer crosses any module boundary. The header is
+# Encapsulation: no Pointer crosses any module boundary. The header is
 # decoded out of a borrowed `Span[UInt8]` view of the file bytes; the result
 # is an owned OcfHeader value (owned String schema + Array sync marker).
 # =============================================================================

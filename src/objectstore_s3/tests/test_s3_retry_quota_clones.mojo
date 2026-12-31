@@ -25,6 +25,9 @@
 # wait 1 ms.
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import (
     AWS_RETRY_COST,
     AWS_RETRY_QUOTA_CAPACITY,
@@ -46,8 +49,13 @@ from objectstore_s3 import (
 from retry import Backoff, Jitter, RetryPolicy
 
 
-comptime _Fs = S3Fs[ScriptedConnector, StaticCredsSource, FixedClock]
-comptime _Cond = S3ConditionalStore[ScriptedConnector, StaticCredsSource, FixedClock]
+comptime _RT = BlockingRuntime[NoopSink]
+comptime _Fs = S3Fs[_RT, ScriptedConnector, StaticCredsSource, FixedClock]
+comptime _Cond = S3ConditionalStore[_RT, ScriptedConnector, StaticCredsSource, FixedClock]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK)
 
 comptime _SPENDING_READS = AWS_RETRY_QUOTA_CAPACITY // AWS_RETRY_COST
 """The failed reads, each retried once, that spend a full quota."""
@@ -130,7 +138,15 @@ def _mk_quota_script() raises -> ScriptedConnector:
 
 
 def test_an_s3fs_clone_retries_after_the_original_spent_its_quota() raises:
-    var fs = _Fs("lake", _config(), _mk_quota_script, HttpClientConfig.defaults(), _creds(), FixedClock(1790000000))
+    var fs = _Fs(
+        "lake",
+        _config(),
+        _mk_quota_script,
+        _reactor,
+        HttpClientConfig.defaults(),
+        _creds(),
+        FixedClock(1790000000),
+    )
     var file = fs.open("data/a.parquet")
     # A full quota: the 500 is retried.
     assert_equal(_buf_text(fs.read_at(file, 0, 4)), "abcd")
@@ -141,14 +157,14 @@ def test_an_s3fs_clone_retries_after_the_original_spent_its_quota() raises:
             _ = fs.read_at(file, 0, 4)
         except e:
             raised = String(e)
-        assert_true(raised.find("status=500") >= 0, "read " + String(i) + " got: " + raised)
+        assert_true(raised.find("status=500").or_else(-1) >= 0, "read " + String(i) + " got: " + raised)
     # Spent: the next 500 is not retried.
     var raised = String("")
     try:
         _ = fs.read_at(file, 0, 4)
     except e:
         raised = String(e)
-    assert_true(raised.find("status=500") >= 0, "the spent read got: " + raised)
+    assert_true(raised.find("status=500").or_else(-1) >= 0, "the spent read got: " + raised)
     # It made one attempt: the 206 after its 500 is still there.
     assert_equal(_buf_text(fs.read_at(file, 0, 4)), "abcd")
     # The clone's own quota is full: its 500 is retried.
@@ -158,7 +174,15 @@ def test_an_s3fs_clone_retries_after_the_original_spent_its_quota() raises:
 
 
 def test_an_s3_conditional_store_clone_retries_after_the_original_spent_its_quota() raises:
-    var store = _Cond("lake", _config(), _mk_quota_script, HttpClientConfig.defaults(), _creds(), FixedClock(1790000000))
+    var store = _Cond(
+        "lake",
+        _config(),
+        _mk_quota_script,
+        _reactor,
+        HttpClientConfig.defaults(),
+        _creds(),
+        FixedClock(1790000000),
+    )
     var path = Path.parse("data/a.parquet")
     assert_equal(_text(store.get_range(path, 0, 4)), "abcd")
     for i in range(_SPENDING_READS):
@@ -167,13 +191,13 @@ def test_an_s3_conditional_store_clone_retries_after_the_original_spent_its_quot
             _ = store.get_range(path, 0, 4)
         except e:
             raised = String(e)
-        assert_true(raised.find("status=500") >= 0, "read " + String(i) + " got: " + raised)
+        assert_true(raised.find("status=500").or_else(-1) >= 0, "read " + String(i) + " got: " + raised)
     var raised = String("")
     try:
         _ = store.get_range(path, 0, 4)
     except e:
         raised = String(e)
-    assert_true(raised.find("status=500") >= 0, "the spent read got: " + raised)
+    assert_true(raised.find("status=500").or_else(-1) >= 0, "the spent read got: " + raised)
     assert_equal(_text(store.get_range(path, 0, 4)), "abcd")
     var clone_store = store.clone()
     assert_equal(_text(clone_store.get_range(path, 0, 4)), "abcd")

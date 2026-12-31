@@ -11,7 +11,7 @@ built says another.
 NAMESPACE = "komira-ai"
 
 # The compiler the packages are built for (`mojo` of each package's `mojo_conda`).
-MOJO = "1.1.0"
+MOJO = "1.3.0"
 
 # The pinned mopm the e2e installs with. It must have `mopm add --overlay`; one that lacks it fails every
 # target of //release/readme_e2e/verify at its install step, naming the option. It is the mopm every package
@@ -61,6 +61,7 @@ PACKAGES = {
     "kafka_server": "0.1.0",
     "kg_mode": "0.1.0",
     "kg_spec": "0.1.0",
+    "komira": "0.1.0",
     "komira_error": "0.1.0",
     "libc": "0.1.0",
     "log": "0.1.0",
@@ -95,4 +96,20 @@ PACKAGES = {
     "wkt": "0.1.0",
     "xml": "0.1.0",
     "zlib": "0.1.0",
+}
+
+# The scenarios of a package, run after its README examples: {package: {scenario: (a Mojo program, the file of
+# what it prints to stdout)}}, each a path below release/readme_e2e/verify/, whose BUCK file passes them to the
+# package's target (tools/build/readme_e2e/README.md, "Scenarios"). One scenario per line, sorted by name.
+SCENARIOS = {
+    "komira": {
+        "lazyframe_glob": (
+            "scenarios/komira/lazyframe_glob.mojo",
+            "scenarios/komira/lazyframe_glob.expected",
+        ),
+        "lazyframe_one_file": (
+            "scenarios/komira/lazyframe_one_file.mojo",
+            "scenarios/komira/lazyframe_one_file.expected",
+        ),
+    },
 }

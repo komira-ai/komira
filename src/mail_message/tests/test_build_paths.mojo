@@ -28,7 +28,7 @@ def _builder() raises -> MessageBuilder:
 
 def _body_of(built: List[UInt8]) raises -> String:
     var text = _s(built)
-    var at = text.find("\r\n\r\n")
+    var at = text.find("\r\n\r\n").or_else(-1)
     return String(text[byte = at + 4 : text.byte_length()])
 
 
@@ -58,7 +58,7 @@ def test_html_only_and_line_breaks() raises:
     b.set_html("<p>a</p>\r\n<p>b</p>\n<p>c</p>\rend")
     var built = b.build()
     var text = _s(built)
-    assert_true(text.find("Content-Type: text/html; charset=utf-8\r\n") > 0, text)
+    assert_true(text.find("Content-Type: text/html; charset=utf-8\r\n").or_else(-1) > 0, text)
     assert_equal(_body_of(built), "<p>a</p>\r\n<p>b</p>\r\n<p>c</p>\r\nend\r\n")
     var m = parse_message(Span(built))
     assert_equal(m.html_part().value(), 0)
@@ -73,7 +73,7 @@ def test_line_over_998_is_quoted_printable() raises:
     b.set_text(line)
     var built = b.build()
     var text = _s(built)
-    assert_true(text.find("Content-Transfer-Encoding: quoted-printable\r\n") > 0)
+    assert_true(text.find("Content-Transfer-Encoding: quoted-printable\r\n").or_else(-1) > 0)
     var m = parse_message(Span(built))
     assert_equal(_s(m.decoded_body(0)), line + "\r\n")
 
@@ -88,7 +88,7 @@ def test_line_of_998_is_7bit() raises:
     b.set_text(line + "\nnext")
     var built = b.build()
     var text = _s(built)
-    assert_true(text.find("Content-Transfer-Encoding: 7bit\r\n") > 0, text)
+    assert_true(text.find("Content-Transfer-Encoding: 7bit\r\n").or_else(-1) > 0, text)
     assert_equal(_body_of(built), line + "\r\nnext\r\n")
 
 
@@ -102,7 +102,7 @@ def test_line_of_998_after_a_line_is_7bit() raises:
     b.set_text("a\n" + line)
     var built = b.build()
     var text = _s(built)
-    assert_true(text.find("Content-Transfer-Encoding: 7bit\r\n") > 0, text)
+    assert_true(text.find("Content-Transfer-Encoding: 7bit\r\n").or_else(-1) > 0, text)
     assert_equal(_body_of(built), "a\r\n" + line + "\r\n")
 
 
@@ -112,7 +112,7 @@ def test_boundary_held_by_a_part_is_changed() raises:
     b.set_html("<p>x</p>")
     var built = b.build()
     var text = _s(built)
-    assert_true(text.find('boundary="=_komira_0_1"') > 0, text)
+    assert_true(text.find('boundary="=_komira_0_1"').or_else(-1) > 0, text)
     var m = parse_message(Span(built))
     assert_equal(m.part_count(), 3)
     assert_equal(
@@ -133,9 +133,9 @@ def test_long_non_ascii_file_name_is_split_into_sections() raises:
     b.add_attachment(name, "application/pdf", Span(data))
     var built = b.build()
     var text = _s(built)
-    assert_true(text.find(" filename*0*=utf-8''%D0%BE") > 0, text)
-    assert_true(text.find(" filename*1*=") > 0, text)
-    assert_true(text.find(" name*0*=utf-8''") > 0, text)
+    assert_true(text.find(" filename*0*=utf-8''%D0%BE").or_else(-1) > 0, text)
+    assert_true(text.find(" filename*1*=").or_else(-1) > 0, text)
+    assert_true(text.find(" name*0*=utf-8''").or_else(-1) > 0, text)
     # Every section fits, so every line folds to 76.
     var start = 0
     for i in range(len(built)):
@@ -166,7 +166,7 @@ def test_section_ends_on_a_character_boundary() raises:
             assert_true(i - 1 - start <= 76, String("line of ") + String(i - 1 - start))
             start = i + 1
     var text = _s(built)
-    assert_true(text.find(" filename*1*=%C3%A9.txt") > 0, text)
+    assert_true(text.find(" filename*1*=%C3%A9.txt").or_else(-1) > 0, text)
     var m = parse_message(Span(built))
     assert_equal(m.part(m.attachments()[0]).filename().value(), name)
 
@@ -179,7 +179,7 @@ def test_ascii_file_names() raises:
     var built = b.build()
     var text = _s(built)
     assert_true(
-        text.find('Content-Disposition: attachment; filename="my \\"q\\" file.txt"\r\n') > 0,
+        text.find('Content-Disposition: attachment; filename="my \\"q\\" file.txt"\r\n').or_else(-1) > 0,
         text,
     )
     var m = parse_message(Span(built))
@@ -190,7 +190,7 @@ def test_display_name_that_looks_encoded_is_encoded() raises:
     var b = _builder()
     b.add_to("=?x?q?y?=", AddrSpec("t", "example.com"))
     var text = _s(b.build())
-    assert_true(text.find("To: =?UTF-8?B?PT94P3E/eT89?= <t@example.com>\r\n") > 0, text)
+    assert_true(text.find("To: =?UTF-8?B?PT94P3E/eT89?= <t@example.com>\r\n").or_else(-1) > 0, text)
 
 
 def test_file_name_that_looks_encoded_round_trips() raises:
@@ -203,7 +203,7 @@ def test_file_name_that_looks_encoded_round_trips() raises:
     var built = b.build()
     var text = _s(built)
     assert_true(
-        text.find(" filename*=utf-8''%3D%3FUTF-8%3FQ%3Fx%3F%3D\r\n") > 0, text
+        text.find(" filename*=utf-8''%3D%3FUTF-8%3FQ%3Fx%3F%3D\r\n").or_else(-1) > 0, text
     )
     var m = parse_message(Span(built))
     assert_equal(m.part(m.attachments()[0]).filename().value(), "=?UTF-8?Q?x?=")
@@ -222,7 +222,7 @@ def test_forwarded_message_is_7bit() raises:
         text.find(
             "Content-Disposition: attachment; filename=fwd.eml\r\n"
             + "Content-Transfer-Encoding: 7bit\r\n\r\nFrom: a@example.com\r\n"
-        )
+        ).or_else(-1)
         > 0,
         text,
     )
@@ -248,7 +248,7 @@ def test_other_message_subtype_is_7bit() raises:
             "Content-Type: message/partial\r\n"
             + "Content-Disposition: attachment\r\n"
             + "Content-Transfer-Encoding: 7bit\r\n\r\nid=x\r\n"
-        )
+        ).or_else(-1)
         > 0,
         text,
     )

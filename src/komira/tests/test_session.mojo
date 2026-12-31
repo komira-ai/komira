@@ -167,14 +167,14 @@ def test_a_session_with_options_runs_a_plan() raises:
     var dir = _scratch("options")
     var frame = scan_csv(_csv(dir, "n", "n\n41\n")).select(col("n") + 1)
     var session = Session(threads=2, memory_limit=1 << 30)
-    assert_equal(run_frame(session._lib, session._ctx, frame._scan, frame._verbs).table().value_i64(0, 0), 42)
+    assert_equal(run_frame(session._lib, session._ctx, frame._query.scan.value(), frame._query.verbs).table().value_i64(0, 0), 42)
     var only_threads = Session(threads=1)
-    assert_equal(run_frame(only_threads._lib, only_threads._ctx, frame._scan, frame._verbs).num_rows(), 1)
+    assert_equal(run_frame(only_threads._lib, only_threads._ctx, frame._query.scan.value(), frame._query.verbs).num_rows(), 1)
 
 
 def _run_refusal(session: Session, frame: LazyFrame) -> KomiraError:
     try:
-        _ = run_frame(session._lib, session._ctx, frame._scan, frame._verbs)
+        _ = run_frame(session._lib, session._ctx, frame._query.scan.value(), frame._query.verbs)
     except e:
         return e^
     return KomiraError(Stage.SETUP, "answered")
@@ -187,7 +187,7 @@ def test_a_session_answers_after_a_refusal() raises:
     assert_true(e.stage == Stage.BIND, String(e))
     assert_equal(e.status.value(), -3)
     var frame = scan_csv(_csv(dir, "n", "n\n2\n"))
-    assert_equal(run_frame(session._lib, session._ctx, frame._scan, frame._verbs).table().value_i64(0, 0), 2)
+    assert_equal(run_frame(session._lib, session._ctx, frame._query.scan.value(), frame._query.verbs).table().value_i64(0, 0), 2)
 
 
 def main() raises:

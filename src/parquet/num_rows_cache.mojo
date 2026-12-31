@@ -214,5 +214,5 @@ def _probe_file_size(path: String) raises -> Int:
     var f = FileHandle(path, "r")
     _ = f.seek(0, 2)  # SEEK_END
     var size = Int(f.seek(0, 1))  # SEEK_CUR = tell
-    f.close()
+    f^.close()
     return size

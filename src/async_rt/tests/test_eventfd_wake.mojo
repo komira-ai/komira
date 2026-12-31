@@ -16,7 +16,8 @@
 # under the eventfd wake mechanism; no new test code needed.
 # =============================================================================
 
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI64
 from std.testing import assert_equal, assert_true
 from std.sys.info import CompilationTarget
@@ -178,7 +179,7 @@ struct _WakeCounterState(KeepAlive, Movable, Deinitable):
     var counter: OwnedPointer[AtomicI64]
 
     def __init__(out self):
-        var raw = alloc[AtomicI64](1)
+        var raw = unsafe_alloc[AtomicI64](1)
         raw[] = AtomicI64(Int64(0))
         self.counter = OwnedPointer[AtomicI64](
             unsafe_from_raw_pointer=raw,
@@ -195,7 +196,7 @@ struct _WakeCountSegment(Segment, Deinitable):
     def execute[S: KeepAlive](
         mut self, mut state: S, worker_id: Int32, task_id: Int64
     ) raises:
-        var sp = UnsafePointer(to=state).bitcast[_WakeCounterState]()
+        var sp = Pointer(to=state).unsafe_bitcast[_WakeCounterState]()
         _ = sp[].counter[].fetch_add(Int64(1))
         _ = worker_id
         _ = task_id
@@ -403,7 +404,7 @@ def test_raii_drop_stress_no_explicit_shutdown() raises:
     Pre-fix: this exact shape (10 spawns + scope-exit RAII drop, looped
     50 times in-process) deterministically crashed inside
     libAsyncRTRuntimeGlobals.so within a few cycles. The crash was the
-    `_SpawnedTaskHeader.in_flight_ptr: UnsafePointer[..., MutExternalOrigin]`
+    `_SpawnedTaskHeader.in_flight_ptr: Pointer[..., MutExternalOrigin]`
     wildcard-origin field running afoul of the field-drop ordering
     teardown — without compiler lifetime tracking, the spawner's
     `_in_flight: OwnedPointer[Atomic[int64]]` could be freed in a state

@@ -206,7 +206,7 @@ def test_a_branch_arm_no_test_takes_is_below_the_held_branch() raises:
     assert_equal(a.packages[k].branch_found, 2)
     assert_equal(a.packages[k].branch_hit, 1)
     assert_equal(a.packages[k].branch_bp(), 5000)
-    assert_true(_kinds(a).find(String("Regression")) >= 0, _kinds(a))
+    assert_true(_kinds(a).find(String("Regression")).or_else(-1) >= 0, _kinds(a))
     assert_equal(a.conclusion, "failure")
 
 
@@ -219,11 +219,84 @@ def test_a_held_branch_with_no_branch_records_is_a_regression() raises:
         _two_tests(_hits(1, 1, 1, 1), _hits(1, 1, 1, 1)),
         List[Input](), _repo(), _held_line_and_branch(), _sources(), o,
     )
-    assert_true(_kinds(a).find(String("Regression")) >= 0, _kinds(a))
+    assert_true(_kinds(a).find(String("Regression")).or_else(-1) >= 0, _kinds(a))
     assert_equal(a.conclusion, "failure")
 
 
+# A mopm package whose library is its generator's output (`[targets] lib = { path = "generated/gp" }`,
+# the `*_proto` packages): the build writes the library into `src/gp/generated/gp/`, which the checkout
+# does not hold, and the package's reports name those files by that path, next to the test's own source.
+comptime GEN_PKG = "src/gp"
+comptime GEN_LIB = "src/gp/generated/gp/gp.mojo"
+comptime GEN_PART = "src/gp/generated/gp/_parts/m.mojo"
+comptime GEN_TEST = "src/gp/tests/test_a.mojo"
+comptime GEN_ORIGIN = "buck-out/v2/art/komira/x/src/gp/__test_a__cov__/test_a__cov.cobertura.xml"
+
+
+def _gen_repo() -> RepoFiles:
+    var l = List[String]()
+    l.append("src/gp/BUCK")
+    l.append("src/gp/mopm.toml")
+    l.append(GEN_TEST)
+    return repo_files_of(l)
+
+
+def _gen_sources() -> Sources:
+    var s = Sources(String(""))
+    s.texts[String(GEN_TEST)] = String("def main():\n    pass\n")
+    s.texts[String("src/gp/mopm.toml")] = String("[targets]\nlib = { path = \"generated/gp\" }\n")
+    return s^
+
+
+def _gen_inputs(extra: String) -> List[Input]:
+    """The package's one test: its line report (the two generated files, the test's source, and
+    `extra` when not empty) and its branch records of the generated library."""
+    var t = String("<?xml version=\"1.0\" ?>\n<coverage timestamp=\"0\">\n\t<sources>\n\t\t<source>.</source>\n\t</sources>\n")
+    t += String("\t<packages>\n\t\t<package name=\"\">\n\t\t\t<classes>\n")
+    t += _class(String(GEN_LIB), _hits(1, 0, 0, 1)) + _class(String(GEN_PART), _hits(1, 1, 1, 0)) + _class(String(GEN_TEST), _hits(1, 1, 1, 1))
+    if extra.byte_length() > 0:
+        t += _class(extra, _hits(1, 1, 1, 1))
+    t += String("\t\t\t</classes>\n\t\t</package>\n\t</packages>\n</coverage>\n")
+    var l = List[Input]()
+    l.append(Input(String(FORMAT_COBERTURA), String(""), String(GEN_ORIGIN), t))
+    var b = String("SF:") + String(GEN_LIB) + String("\nBRDA:2,5:br:0/1,0,1\nBRDA:2,5:br:0/1,1,0\nend_of_record\n")
+    l.append(Input(String(FORMAT_BRANCH_LCOV), String(""), String("buck-out/v2/art/komira/x/src/gp/__test_a__info__/test_a__info.info"), b))
+    return l^
+
+
+def test_a_generated_library_the_build_wrote_is_outside_the_repository() raises:
+    # The generated files are no file of the checkout: set aside as outside the repository, in
+    # no number and no finding, their line and branch records alike, in enforce mode too.
+    var o = Options()
+    o.mode = String("enforce")
+    var a = analyze(_gen_inputs(String("")), List[Input](), _gen_repo(), Held(), _gen_sources(), o)
+    assert_equal(a.ignored_files, 2)
+    assert_equal(a.excluded_test_files, 1)
+    assert_equal(len(a.generated_paths), 0)
+    assert_equal(a.package_index(String(GEN_PKG)), -1)
+    assert_equal(_kinds(a), "")
+    assert_equal(a.conclusion, "success")
+
+
+def test_a_missing_hand_written_file_beside_a_generated_library_is_still_unmapped() raises:
+    # A hand-written file of the package that the checkout lacks (a deleted file) is still an
+    # error, and the only path it names: the generated files are not among the unmapped.
+    var raised = False
+    try:
+        _ = analyze(_gen_inputs(String("src/gp/gone.mojo")), List[Input](), _gen_repo(), Held(), _gen_sources(), Options())
+    except e:
+        raised = True
+        assert_equal(
+            String(e),
+            String("unmapped paths (each names a repository directory but no repository file):\n  ")
+            + String(GEN_ORIGIN) + String(": src/gp/gone.mojo (looked for src/gp/gone.mojo)"),
+        )
+    assert_true(raised)
+
+
 def main() raises:
+    test_a_generated_library_the_build_wrote_is_outside_the_repository()
+    test_a_missing_hand_written_file_beside_a_generated_library_is_still_unmapped()
     test_per_test_branch_records_are_summed_and_count_library_sources_only()
     test_a_branch_arm_no_test_takes_is_below_the_held_branch()
     test_a_held_branch_with_no_branch_records_is_a_regression()

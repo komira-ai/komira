@@ -38,7 +38,7 @@ def _res(n: Int) raises -> Uuid:
     """A distinct resource id per `n`."""
     var d = String(n)
     while d.byte_length() < 12:
-        d = String("0") + d
+        d = String("0") + d.copy()
     return from_hyphenated(String("00000000-0000-4000-8000-") + d)
 
 

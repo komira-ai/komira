@@ -79,6 +79,8 @@ mojo_aws_client(
     ],
     visibility = ["PUBLIC"],
     deps = [
+        # The client's sends and operations take the caller's runtime and reactor.
+        "//src/async_rt:async_rt",
         "//src/aws_core:aws_core",
         "//src/http_client:http_client",
         "//src/http_core:http_core",

@@ -355,7 +355,7 @@ def test_eos_refusal_is_err_channel_then_commits() raises:
             body.copy(), Int64(-1), Int64(0), Int64(0), Int64(0), reactor
         )
     except e:
-        raised = String(e).find("negative record_count") >= 0
+        raised = String(e).find("negative record_count").or_else(-1) >= 0
     assert_true(raised, "a non-slot_reaped failure is raised as before")
     print("  PASS")
 
@@ -489,7 +489,7 @@ def _make_int64_batch(base_val: Int64, n: Int) raises -> RecordBatch:
     var arr = PrimitiveArray[DType.int64].allocate(n)
     var p = arr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, base_val + Int64(i))
+        p.unsafe_store[width=1](i, base_val + Int64(i))
     var col = Column.from_primitive[DType.int64](arr^)
     return RecordBatch.from_typed_columns_1(schema^, col^)
 
@@ -516,13 +516,13 @@ def test_produce_path_does_not_ack_below_log_start() raises:
     _ = win.produce[NoopSink](_make_int64_batch(Int64(0), 3), Int64(0), reactor)
     win.reconfigure_at_least_once()
     _ = win.force[NoopSink](Int64(100), reactor)
-    var guard = 0
-    while win.is_inflight() and guard < 256:
+    var `guard` = 0
+    while win.is_inflight() and `guard` < 256:
         var ready = reactor.poll_completions(-1)
         for k in range(len(ready)):
             if ready[k].op_id == win.parked_op_id():
                 _ = win.poll[NoopSink](reactor)
-        guard += 1
+        `guard` += 1
     assert_false(win.is_inflight(), "the flush finished")
     assert_false(win.has_error(), "no error: " + win.err_text())
     var outcomes = win.take_outcomes()

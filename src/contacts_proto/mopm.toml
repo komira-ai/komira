@@ -5,7 +5,7 @@ description = "The resources of a contacts service's JSON API (komira.contacts.v
 license = "Apache-2.0"
 repository = "https://github.com/komira-ai/komira"
 readme = "README.md"
-mojo = ["1.1.0"]
+mojo = ["1.3.0"]
 
 [dependencies]
 "komira-ai/proto_codec" = { path = "../proto_codec", version = "0.1" }
@@ -17,6 +17,6 @@ tests = ["tests"]
 # The library is protoc-gen-mojo's output for the `.proto` files, written by the build
 # (`:komira_contacts_proto_generated_gen`) and never committed: `out` is the whole library directory.
 [generated.contacts_proto]
-generator = "protoc-gen-mojo 1"
+generator = "protoc-gen-mojo 2"
 inputs = ["komira/contacts/v1/contacts.proto"]
 out = "generated/contacts_proto"

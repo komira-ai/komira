@@ -57,8 +57,8 @@ def _link(var target: String, var link: String) raises:
     # SAFETY: both NUL-terminated views are owned by locals held alive across
     # the synchronous syscall.
     var rc = external_call["symlink", Int32](
-        target.as_c_string_slice().unsafe_ptr(),
-        link.as_c_string_slice().unsafe_ptr(),
+        target.as_c_string_span().ptr(),
+        link.as_c_string_span().ptr(),
     )
     if Int(rc) != 0:
         raise Error("symlink " + link + " -> " + target + " failed")
@@ -102,7 +102,7 @@ def test_a_command_line_with_plans_runs_a_query_and_records_its_answer() raises:
     assert_equal(result.env.duckdb.pin, String("PINNED"))
     assert_equal(result.env.dataset_lock_sha256.byte_length(), 64)
     assert_true(exists(dir + "/cache/locks/tpch_sf1.lock"))
-    assert_true(Path(dir + "/out/arm.json").read_text().find("stored_plan") >= 0)
+    assert_true(Path(dir + "/out/arm.json").read_text().find("stored_plan").or_else(-1) >= 0)
     assert_equal(
         Path(dir + "/out/queries.sha256").read_text().split("\n")[0],
         String("tpch/q6 ") + _q6().sha256(),

@@ -55,7 +55,7 @@ def _refused(text: String, fragment: String) raises:
         _ = parse_bins(text, String("m.toml"))
     except e:
         raised = True
-        assert_true(String(e).find(fragment) >= 0, String(e) + String(" lacks ") + fragment)
+        assert_true(String(e).find(fragment).or_else(-1) >= 0, String(e) + String(" lacks ") + fragment)
         assert_true(String(e).startswith("m.toml:"), String(e))
     assert_true(raised, String("not refused: ") + text)
 

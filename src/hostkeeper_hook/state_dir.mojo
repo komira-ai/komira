@@ -249,10 +249,10 @@ def _octal4(mode: UInt32) -> String:
     var rest = Int(mode)
     var digits = String()
     while rest > 0:
-        digits = String(rest % 8) + digits
+        digits = String(rest % 8) + digits.copy()
         rest = rest // 8
     while digits.byte_length() < 4:
-        digits = "0" + digits
+        digits = "0" + digits.copy()
     return digits^
 
 

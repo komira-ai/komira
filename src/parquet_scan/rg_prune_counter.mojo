@@ -23,12 +23,13 @@
 
 from atomic_alias import AtomicI64
 from std.ffi import _Global
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 
 
 def _init_rg_prune_counter() -> OwnedPointer[AtomicI64]:
     """`_Global` init function: one zeroed counter per process."""
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     # SAFETY: `raw` is the one fresh allocation above; the scalar is written
     # in place before `OwnedPointer` takes ownership, and `raw` never leaves
     # this function. The write relies on `AtomicI64` holding exactly one

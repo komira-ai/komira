@@ -17,7 +17,7 @@
 #     while a byte is left. A grant that added first and rolled back on
 #     failure would over-grant for an instant and refuse a request that fits.
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from async_rt.ops.waker_sink import NoopSink
@@ -152,7 +152,7 @@ struct _Draw(Segment):
         # SAFETY: the test passes a `_Draws` as the dispatch state, so the
         # bitcast restores the type it was built with. Each task writes only
         # its own slot; the pool is atomic.
-        var sp = UnsafePointer(to=state).bitcast[_Draws]()
+        var sp = Pointer(to=state).unsafe_bitcast[_Draws]()
         var w = Int(task_id)
         var mine = 0
         while sp[].pool.try_acquire(1):

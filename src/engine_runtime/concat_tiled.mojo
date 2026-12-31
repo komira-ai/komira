@@ -22,7 +22,7 @@ from async_rt.runtime.sched_trace import (
 from std.time import perf_counter_ns
 from std.collections.optional import Optional
 from std.math import max
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from arrow.schema import (
     Field,
     RecordBatch,
@@ -168,12 +168,12 @@ def _concat_tiled(
 
     # -- Build work items + pre-alloc destination buffers -------------------
     # SAFETY: `owned_input` is a stack-rooted Slab live for this function body;
-    # `get_mut_interior(0)` produces a ref to slot 0 and `UnsafePointer(to=ref)`
+    # `get_mut_interior(0)` produces a ref to slot 0 and `Pointer(to=ref)`
     # lifts it to a pointer rooted at the slab's storage. Used ONLY for the
     # driver-side `_string_batch_byte_prefix` scans below (read-only) and never
     # escapes — the workers get their own pointer from the State.
     ref setup_slot0 = owned_input.get_mut_interior(0)
-    var setup_ptr = UnsafePointer(to=setup_slot0)
+    var setup_ptr = Pointer(to=setup_slot0)
 
     var fixed_bufs = Slab[OwnedAlignedBuffer].create(num_cols)
     var str_off_bufs = Slab[OwnedAlignedBuffer].create(num_cols)
@@ -252,7 +252,7 @@ def _concat_tiled(
             # [1, total_rows] and slot 0 is owned by nobody. Writing it here
             # keeps that partition exact instead of special-casing tile 0.
             var obuf_view = obuf.view_mut()
-            var obuf_p = obuf_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+            var obuf_p = obuf_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
             (obuf_p + 0)[] = Int32(0)
             str_off_bufs.append(obuf^)
             str_byte_prefix.append(prefix^)

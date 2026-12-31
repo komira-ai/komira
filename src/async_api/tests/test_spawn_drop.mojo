@@ -23,14 +23,15 @@
 
 from std.ffi import external_call
 from atomic_alias import AtomicI64
-from std.memory import alloc, ArcPointer, OwnedPointer
+from std.memory import ArcPointer, OwnedPointer
+from std.memory.alloc import unsafe_alloc
 from std.testing import assert_equal, assert_true
 
 from async_api.spawn_drop import spawn_drop
 
 
 def _new_counter() -> OwnedPointer[AtomicI64]:
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     # SAFETY: a fresh allocation we own; ownership moves to the OwnedPointer.
     raw[] = AtomicI64(Int64(0))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)

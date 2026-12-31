@@ -80,7 +80,7 @@
 # ENCAPSULATION
 # ---------------------------------------------------------------------------
 #
-# No `UnsafePointer`, no wildcard origin, no `unsafe_from_address`. The reader
+# No `Pointer`, no wildcard origin, no `unsafe_from_address`. The reader
 # holds its `ConsumeCore` and its pending frames by value. An engine holds the
 # reader erased (`ErasedSplitReader`), whose home is a typed allocation it
 # drops exactly once.

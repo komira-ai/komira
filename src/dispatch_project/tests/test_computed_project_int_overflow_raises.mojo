@@ -117,7 +117,7 @@ def _run(var e: Expr, var batch: RecordBatch, out_at: ArrowType) raises -> Strin
 
 def _raises(got: String, want: String) raises:
     assert_true(
-        got.find(want) >= 0,
+        got.find(want).or_else(-1) >= 0,
         String("want a raise containing `") + want + "`, got `" + got + "`",
     )
 

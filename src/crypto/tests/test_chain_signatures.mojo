@@ -287,7 +287,7 @@ def _link(leaf: List[UInt8], issuer: List[UInt8]) raises -> String:
 
 
 def _refused(got: String, needle: String, what: String) raises:
-    assert_true(got.find(needle) >= 0, what + ": got '" + got + "'")
+    assert_true(got.find(needle).or_else(-1) >= 0, what + ": got '" + got + "'")
 
 
 # -----------------------------------------------------------------------------

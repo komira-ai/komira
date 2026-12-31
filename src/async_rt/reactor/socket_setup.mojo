@@ -23,14 +23,17 @@
 #
 # Pointer discipline:
 #   - All public functions return typed scalars / Array.
-#   - UnsafePointer is INTERNAL TO THIS MODULE — confined to the FFI
+#   - Pointer is INTERNAL TO THIS MODULE — confined to the FFI
 #     thunks below.
 #   - NO wildcard origins on the public surface.
 #
-# Per: listener sockets are O_NONBLOCK by construction (Linux:
-# SOCK_NONBLOCK on the socket() flags arg; macOS: post-socket fcntl).
-# Accepted fds are made non-blocking by `try_io_accept` (Linux: accept4
-# SOCK_NONBLOCK; macOS: post-accept fcntl) — see `socket_io.mojo`.
+# Per: listener sockets are O_NONBLOCK and close-on-exec by construction
+# (Linux: SOCK_NONBLOCK | SOCK_CLOEXEC on the socket() type arg; macOS:
+# post-socket fcntl). Accepted fds are made non-blocking and close-on-exec
+# by `try_io_accept` (Linux: accept4 SOCK_NONBLOCK | SOCK_CLOEXEC; macOS:
+# post-accept fcntl) — see `socket_io.mojo`. Close-on-exec keeps a program
+# the process starts with exec from inheriting a listener (and holding its
+# port after the server exits) or a connection (and keeping it alive).
 # =============================================================================
 
 from std.sys.info import CompilationTarget
@@ -40,7 +43,7 @@ from std.ffi import external_call
 # (`try_send` passes MSG_NOSIGNAL per call); on macOS it is the ONLY thing
 # standing between a departed peer and process death. socket_io does not import
 # socket_setup, so this edge introduces no cycle.
-from .socket_io import set_nosigpipe
+from .socket_io import errno_get, set_nosigpipe
 
 
 # -----------------------------------------------------------------------------
@@ -267,9 +270,11 @@ def sockaddr_in6_bytes(
 
 
 def socket_tcp_nonblocking() raises -> Int32:
-    """Create an AF_INET TCP socket. The fd is non-blocking from birth on
-    Linux (SOCK_NONBLOCK in the type arg); macOS posts a follow-up fcntl
-    F_SETFL O_NONBLOCK call. Raises on syscall failure.
+    """Create an AF_INET TCP socket, non-blocking and close-on-exec. On
+    Linux the fd is both from birth (SOCK_NONBLOCK | SOCK_CLOEXEC in the
+    type arg); macOS posts follow-up fcntl F_SETFD FD_CLOEXEC and F_SETFL
+    O_NONBLOCK calls. Raises on syscall failure, and on macOS when
+    FD_CLOEXEC cannot be set (the fd is closed first).
 
     Returns the fd. Caller is responsible for close(fd) on cleanup.
     """
@@ -277,7 +282,7 @@ def socket_tcp_nonblocking() raises -> Int32:
 
 
 def socket_tcp6_nonblocking() raises -> Int32:
-    """Create an AF_INET6 TCP socket, non-blocking from birth as
+    """Create an AF_INET6 TCP socket, non-blocking and close-on-exec as
     `socket_tcp_nonblocking` makes its AF_INET one. IPV6_V6ONLY is left at
     the system's default. Raises on syscall failure.
 
@@ -289,17 +294,22 @@ def socket_tcp6_nonblocking() raises -> Int32:
 def _socket_stream_nonblocking(
     family: Int32, family_name: StaticString
 ) raises -> Int32:
-    """socket(family, SOCK_STREAM) made non-blocking, with SIGPIPE
-    suppressed on macOS. `family_name` names the family in the error."""
+    """socket(family, SOCK_STREAM) made non-blocking and close-on-exec,
+    with SIGPIPE suppressed on macOS. `family_name` names the family in the
+    error."""
     var fd: Int32
     comptime if CompilationTarget.is_linux():
+        # FFI-BOUNDARY: `komira_sock_cloexec` (reactor/_posix_shim.c) takes
+        # no argument and returns <sys/socket.h>'s SOCK_CLOEXEC; no pointer
+        # crosses.
+        var cloexec = external_call["komira_sock_cloexec", Int32]()
         fd = external_call["socket", Int32](
-            family, _SOCK_STREAM | _SOCK_NONBLOCK_LINUX, Int32(0),
+            family, _SOCK_STREAM | _SOCK_NONBLOCK_LINUX | cloexec, Int32(0),
         )
         if fd < Int32(0):
             raise Error(
                 String("socket(") + family_name
-                + ", SOCK_STREAM | SOCK_NONBLOCK) failed"
+                + ", SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC) failed"
             )
     else:
         # macOS: SOCK_NONBLOCK not available; post-socket fcntl via the
@@ -323,6 +333,17 @@ def _socket_stream_nonblocking(
         if fd < Int32(0):
             raise Error(
                 String("socket(") + family_name + ", SOCK_STREAM) failed"
+            )
+        # Close-on-exec: macOS has no SOCK_CLOEXEC, so FD_CLOEXEC is set
+        # through the non-variadic shim right after socket(). A socket that
+        # cannot be made close-on-exec is closed, never handed out.
+        if external_call["komira_fcntl_set_cloexec", Int32](fd) < Int32(0):
+            var err = errno_get()
+            close_fd(fd)
+            raise Error(
+                String("socket(") + family_name
+                + ", SOCK_STREAM): fcntl(F_SETFD, FD_CLOEXEC) failed (errno "
+                + String(Int(err)) + ")"
             )
         var rc = external_call["komira_fcntl_set_nonblock", Int32](fd)
         if rc < Int32(0):

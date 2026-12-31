@@ -34,13 +34,14 @@
 # =============================================================================
 # FFI-BOUNDARY: libc sysctl(3) (darwin sysctlbyname).
 # =============================================================================
-# The sole MutExternalOrigin in this file is the null-sentinel UnsafePointer
+# The sole MutExternalOrigin in this file is the null-sentinel Pointer
 # passed as the (newp, newlen=0) "no-write" argument to sysctlbyname, per
 # the POSIX sysctl ABI. Per-site SAFETY inline.
 # =============================================================================
 
 from std.ffi import external_call, c_int
-from std.memory import UnsafePointer, alloc
+from std.memory import Pointer
+from std.memory.alloc import unsafe_alloc
 from std.sys.info import CompilationTarget
 
 # The process-wide physical-core count (snapshot taken before any in-tree thread
@@ -55,15 +56,15 @@ comptime _FFI_ORIGIN = ImmStaticOrigin
 
 
 @always_inline
-def _ffi_null_byte() -> UnsafePointer[UInt8, _FFI_ORIGIN]:
+def _ffi_null_byte() -> Pointer[UInt8, _FFI_ORIGIN]:
     """Raw NULL byte pointer (replaces the b2-removed null ctor).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer; `None` is the all-zero NULL bit pattern. No removed null ctor, no
     # banned `unsafe_from_address=Int(0)`.
     """
-    var none: Optional[UnsafePointer[UInt8, _FFI_ORIGIN]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[UInt8, _FFI_ORIGIN]]()[]
+    var none: Optional[Pointer[UInt8, _FFI_ORIGIN]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[UInt8, _FFI_ORIGIN]]()[]
 
 
 # =============================================================================
@@ -206,7 +207,7 @@ def _sysctl_u64(var name: String) -> Int:
     callers should fall back to `num_physical_cores()`.
 
     SAFETY:
-      (a) `val_buf` and `len_buf` are heap-allocated via `alloc[UInt8]` and
+      (a) `val_buf` and `len_buf` are heap-allocated via `unsafe_alloc[UInt8]` and
           freed before return. Pointers stay valid for the full call.
       (b) Return value is read little-endian byte-by-byte from `val_buf`
           (no aliasing cast, no alignment trap on arm64).
@@ -214,8 +215,8 @@ def _sysctl_u64(var name: String) -> Int:
           referenced bytes; the pointer is valid until `name` drops at
           end-of-frame (after the call returns).
     """
-    var val_buf = alloc[UInt8](8)
-    var len_buf = alloc[UInt8](8)
+    var val_buf = unsafe_alloc[UInt8](8)
+    var len_buf = unsafe_alloc[UInt8](8)
     for i in range(8):
         val_buf[i] = 0
     len_buf[0] = 8
@@ -244,6 +245,6 @@ def _sysctl_u64(var name: String) -> Int:
         # Linux / other: existing fallback contract -- function returns 0
         # on probe failure; callers fall back to `num_physical_cores()`.
         result = 0
-    val_buf.free()
-    len_buf.free()
+    val_buf.unsafe_free()
+    len_buf.unsafe_free()
     return result

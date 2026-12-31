@@ -32,7 +32,7 @@
 # SPAN_CLOSE carries no arg-blob (n_args=0, arg_inline_len=0).
 #
 # Encapsulation: the `*` builders take TYPED scalars and return a POD
-# `LogEventRecord` by value. No `UnsafePointer` crosses any public API; the
+# `LogEventRecord` by value. No `Pointer` crosses any public API; the
 # parent/trace bytes live inline in the record's fixed `arg_blob`.
 # =============================================================================
 

@@ -22,7 +22,7 @@
 # They are written once here, so the one `SAFETY` argument covers all of them
 # and a counter module holds no pointer at all.
 #
-# THE SEALED API. No `UnsafePointer` appears in any signature, and none is
+# THE SEALED API. No `Pointer` appears in any signature, and none is
 # returned or stored. The allocation, the zeroing and the slot arithmetic are
 # private to this file.
 #
@@ -41,7 +41,8 @@
 
 from atomic_alias import AtomicI64
 from std.ffi import _Global
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from std.atomic import Ordering
 
 
@@ -56,7 +57,7 @@ def _init_cells[n: Int]() -> OwnedPointer[AtomicI64]:
     # BEFORE the pointer is wrapped, so no cell is ever read uninitialised.
     # `AtomicI64` is not movable by value, which is why the zero goes in by
     # `unsafe_write` rather than by constructing a value.
-    var raw = alloc[AtomicI64](n)
+    var raw = unsafe_alloc[AtomicI64](n)
     for i in range(n):
         (raw + i).unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(
             Scalar[DType.int64](0)
@@ -96,7 +97,7 @@ struct GlobalCounterTable[name: StaticString, n: Int]:
         # `_Global` API's own return type and stays inside this method. `gp[][]`
         # is cell 0 of the `n` cells `_init_cells` allocated; `_check` bounds
         # `slot`, so `base + slot` is inside that allocation.
-        var base = UnsafePointer(to=gp[][])
+        var base = Pointer(to=gp[][])
         _ = (base + slot)[].fetch_add[ordering=Ordering.RELAXED](
             Int64(delta)
         )
@@ -123,7 +124,7 @@ struct GlobalCounterTable[name: StaticString, n: Int]:
         Self._check(slot)
         var gp = Self._G.get_or_create_ptr()
         # SAFETY: see `add`.
-        var base = UnsafePointer(to=gp[][])
+        var base = Pointer(to=gp[][])
         return Int((base + slot)[].load[ordering=Ordering.RELAXED]())
 
     @staticmethod
@@ -132,7 +133,7 @@ struct GlobalCounterTable[name: StaticString, n: Int]:
         Self._check(slot)
         var gp = Self._G.get_or_create_ptr()
         # SAFETY: see `add`.
-        var base = UnsafePointer(to=gp[][])
+        var base = Pointer(to=gp[][])
         (base + slot)[].store[ordering=Ordering.RELAXED](
             Scalar[DType.int64](0)
         )
@@ -143,7 +144,7 @@ struct GlobalCounterTable[name: StaticString, n: Int]:
         writer running, as test and harness setup do."""
         var gp = Self._G.get_or_create_ptr()
         # SAFETY: see `add`; the loop stays below `n`.
-        var base = UnsafePointer(to=gp[][])
+        var base = Pointer(to=gp[][])
         for i in range(Self.n):
             (base + i)[].store[ordering=Ordering.RELAXED](
                 Scalar[DType.int64](0)

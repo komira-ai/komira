@@ -70,21 +70,21 @@ def _h(name: String, value: String) -> List[Header]:
 
 
 def _status(answer: String) -> String:
-    return String(answer[byte = 9 : answer.find("\r\n")])
+    return String(answer[byte = 9 : answer.find("\r\n").or_else(-1)])
 
 
 def _body(answer: String) -> String:
-    return String(answer[byte = answer.find("\r\n\r\n") + 4 :])
+    return String(answer[byte = answer.find("\r\n\r\n").or_else(-1) + 4 :])
 
 
 def _header(answer: String, name: String) -> String:
     """The value of header `name` (lower case) of `answer`, or "<none>"."""
-    var head = String(answer[byte = 0 : answer.find("\r\n\r\n")])
-    var at = head.find("\r\n" + name + ": ")
+    var head = String(answer[byte = 0 : answer.find("\r\n\r\n").or_else(-1)])
+    var at = head.find("\r\n" + name + ": ").or_else(-1)
     if at < 0:
         return String("<none>")
     var start = at + 4 + name.byte_length()
-    var end = head.find("\r\n", start)
+    var end = head.find("\r\n", start).or_else(-1)
     if end < 0:
         end = head.byte_length()
     return String(head[byte=start:end])
@@ -92,18 +92,18 @@ def _header(answer: String, name: String) -> String:
 
 def _code(answer: String) -> String:
     var b = _body(answer)
-    var at = b.find("<Code>")
+    var at = b.find("<Code>").or_else(-1)
     if at < 0:
         return String("<none>")
-    return String(b[byte = at + 6 : b.find("</Code>")])
+    return String(b[byte = at + 6 : b.find("</Code>").or_else(-1)])
 def _element(answer: String, name: String) -> String:
     """The text of the first element `name` of `answer`'s body."""
     var b = _body(answer)
-    var at = b.find("<" + name + ">")
+    var at = b.find("<" + name + ">").or_else(-1)
     if at < 0:
         return String("<none>")
     var start = at + name.byte_length() + 2
-    return String(b[byte = start : b.find("</" + name + ">", start)])
+    return String(b[byte = start : b.find("</" + name + ">", start).or_else(-1)])
 
 
 def _open(fake: _Fake, key: String) raises -> String:
@@ -229,7 +229,7 @@ def test_delete_objects_deletes_each_key_and_answers_each_outcome() raises:
     assert_true("<Deleted><Key>missing</Key></Deleted>" in body)
     assert_true("<Deleted><Key>b</Key></Deleted>" in body)
     assert_true("<Error><Key>../x</Key><Code>InvalidArgument</Code>" in body)
-    assert_true(body.find("<Key>a</Key>") < body.find("<Key>../x</Key>"))
+    assert_true(body.find("<Key>a</Key>").or_else(-1) < body.find("<Key>../x</Key>").or_else(-1))
     assert_equal(len(fake.store().list_with_delimiter(Path(String(""))).objects), 0)
     _ = _send(fake, "PUT", "/b/c", body="3")
     r = _delete(fake, "<Delete><Quiet>true</Quiet><Object><Key>c</Key></Object><Object><Key>a//b</Key></Object></Delete>")

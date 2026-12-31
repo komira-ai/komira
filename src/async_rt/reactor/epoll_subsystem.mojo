@@ -15,7 +15,7 @@
 #
 # Public API discipline (encapsulation rule):
 #   - All functions return TYPED SCALARS (Int32 / Int / void).
-#   - UnsafePointer is INTERNAL TO THIS MODULE only — confined to the FFI
+#   - Pointer is INTERNAL TO THIS MODULE only — confined to the FFI
 #     thunks below. Does NOT cross the module boundary. Each thunk carries
 #     a # SAFETY: comment per the the canonical shape.
 # =============================================================================
@@ -25,16 +25,16 @@ from std.ffi import external_call
 
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a concrete origin (replaces the b2-removed
     `_null_ptr[T, o]()` null ctor).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer (modular/mojo/proposals/non-null-pointer.md); `None` is the all-zero
     # (NULL) bit pattern. Used only for NULL syscall arguments below.
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 # -----------------------------------------------------------------------------
@@ -146,11 +146,11 @@ def _errno_read() -> Int32:
 
     SAFETY: `__errno_location()` returns a stable per-pthread int* address;
     we immediately dereference and read the Int32. No pointer escapes this
-    thunk; UnsafePointer never crosses the module boundary.
+    thunk; Pointer never crosses the module boundary.
     """
     comptime if CompilationTarget.is_linux():
         var errno_ptr = external_call[
-            "__errno_location", UnsafePointer[Int32, MutUntrackedOrigin],
+            "__errno_location", Pointer[Int32, MutUntrackedOrigin],
         ]()
         return errno_ptr[]
     else:
@@ -188,7 +188,7 @@ def epoll_ctl_add(epoll_fd: Int32, fd: Int32, events: UInt32, cookie: UInt64) ra
     comptime if CompilationTarget.is_linux():
         # SAFETY: ev is stack-local. The kernel reads only and does not retain
         # the pointer past the syscall return. Confined to this FFI thunk;
-        # UnsafePointer never crosses the module boundary. Layout is arch-aware
+        # Pointer never crosses the module boundary. Layout is arch-aware
         # (EPOLL_EVENT_SIZE / EPOLL_DATA_OFFSET) — see those constants.
         var ev = Array[UInt8, EPOLL_EVENT_SIZE](fill=UInt8(0))
         ev[0] = UInt8(events & UInt32(0xFF))
@@ -259,7 +259,7 @@ def epoll_ctl_mod(
     comptime if CompilationTarget.is_linux():
         # SAFETY: ev is stack-local. The kernel reads only and does not
         # retain the pointer past the syscall return. Confined to this
-        # FFI thunk; UnsafePointer never crosses the module boundary. Layout
+        # FFI thunk; Pointer never crosses the module boundary. Layout
         # is arch-aware (EPOLL_EVENT_SIZE / EPOLL_DATA_OFFSET).
         var ev = Array[UInt8, EPOLL_EVENT_SIZE](fill=UInt8(0))
         ev[0] = UInt8(events & UInt32(0xFF))
@@ -289,7 +289,7 @@ def epoll_wait_decode(
 
     SAFETY: raw is stack-local, kernel writes up to MAX_EVENTS_PER_WAIT *
     EPOLL_EVENT_SIZE bytes (arch-aware: 16 on arm64, 12 on x86) and returns the
-    count. UnsafePointer never crosses the module boundary.
+    count. Pointer never crosses the module boundary.
     """
     comptime if CompilationTarget.is_linux():
         var raw = Array[UInt8, MAX_EVENTS_PER_WAIT * EPOLL_EVENT_SIZE](
@@ -364,7 +364,7 @@ def epoll_wait_decode(
 # not have). HAZARD: one fd per idle stream — RLIMIT_NOFILE becomes the ceiling
 # on concurrent idle streams. See the Reactor.register_timer docstring.
 #
-# All functions return typed scalars; UnsafePointer is confined to the FFI
+# All functions return typed scalars; Pointer is confined to the FFI
 # thunks (struct itimerspec encode + the 8-byte drain read).
 
 comptime CLOCK_MONOTONIC: Int32 = Int32(1)
@@ -400,7 +400,7 @@ def timerfd_arm_relative(fd: Int32, deadline_ns: Int64) raises:
     SAFETY: `spec` is a stack-local struct itimerspec (4 × int64 = 32 bytes on
     Linux x86_64/aarch64: it_interval{tv_sec,tv_nsec}, it_value{tv_sec,tv_nsec}).
     The kernel reads it during the syscall and does not retain the pointer.
-    Confined to this thunk; no UnsafePointer crosses the module boundary.
+    Confined to this thunk; no Pointer crosses the module boundary.
     """
     comptime if CompilationTarget.is_linux():
         var ns = deadline_ns
@@ -435,7 +435,7 @@ def drain_timerfd(fd: Int32):
     silent on EAGAIN (NONBLOCK; not yet expired) or EBADF (closed).
 
     SAFETY: val is a stack-local 8-byte buffer; the libc helper writes 8 bytes
-    via the kernel (or -1/EAGAIN with no write). UnsafePointer never crosses the
+    via the kernel (or -1/EAGAIN with no write). Pointer never crosses the
     module boundary.
 
     Uses libc's `eventfd_read(int fd, uint64_t *value)` helper (glibc ≥ 2.7),
@@ -449,10 +449,10 @@ def drain_timerfd(fd: Int32):
     comptime if CompilationTarget.is_linux():
         if fd >= 0:
             var val: UInt64 = 0
-            var typed_ptr = UnsafePointer(to=val)
+            var typed_ptr = Pointer(to=val)
             # SAFETY: launder typed pointer through the FFI carve-out (matches
             # drain_eventfd). The kernel writes 8 bytes; val outlives the call.
-            var raw_ptr = UnsafePointer[UInt64, MutUntrackedOrigin](
+            var raw_ptr = Pointer[UInt64, MutUntrackedOrigin](
                 unsafe_from_address=Int(typed_ptr)
             )
             var rc = external_call["eventfd_read", Int32](fd, raw_ptr)
@@ -504,5 +504,5 @@ struct EpollSubsystem(Deinitable):
     def fd(self) -> Int32:
         """Underlying epoll fd. Used by Reactor for direct epoll_ctl /
         epoll_wait calls; the typed-scalar return preserves the
-        encapsulation rule (no UnsafePointer crosses)."""
+        encapsulation rule (no Pointer crosses)."""
         return self._epoll_fd

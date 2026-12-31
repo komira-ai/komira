@@ -59,8 +59,8 @@ def _refused(v: JsonValue, which: Int, expect: String) raises:
     except e:
         raised = True
         var m = String(e)
-        assert_true(m.find(expect) >= 0, m)
-        assert_true(m.find("SECRET") < 0, "the value is in the error: " + m)
+        assert_true(m.find(expect).or_else(-1) >= 0, m)
+        assert_true(m.find("SECRET").or_else(-1) < 0, "the value is in the error: " + m)
     assert_true(raised, "a wrong JSON kind was accepted: " + expect)
 
 
@@ -142,7 +142,7 @@ def test_timestamps() raises:
         _ = aws_ts_to_json(t, 7)
     except e:
         raised = True
-        assert_true(String(e).find("unknown AWS timestamp format") >= 0)
+        assert_true(String(e).find("unknown AWS timestamp format").or_else(-1) >= 0)
     assert_true(raised, "an unknown timestamp format was accepted")
 
 

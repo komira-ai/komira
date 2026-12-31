@@ -70,9 +70,9 @@ def test_witness_line_text() raises:
     join_key_share_note_shared()
     var line = join_probe_levers_line("unit")
     assert_true(line.startswith("[JOIN_PROBE_LEVERS] at=unit share=1"), line)
-    assert_true(line.find(" why=shared_all ") >= 0, line)
-    assert_true(line.find(" buf_reuse=0 ") >= 0, line)
-    assert_true(line.find(" defer_why=unreached") >= 0, line)
+    assert_true(line.find(" why=shared_all ").or_else(-1) >= 0, line)
+    assert_true(line.find(" buf_reuse=0 ").or_else(-1) >= 0, line)
+    assert_true(line.find(" defer_why=unreached").or_else(-1) >= 0, line)
     reset_join_probe_lever_counters()
 
 

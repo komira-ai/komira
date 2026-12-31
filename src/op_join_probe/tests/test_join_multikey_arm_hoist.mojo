@@ -61,7 +61,7 @@ def _i64_arr(imm values: List[Int64]) -> PrimitiveArray[I64]:
     var arr = PrimitiveArray[I64].allocate(len(values))
     var p = arr._typed_ptr_mut()
     for i in range(len(values)):
-        p.store[width=1](i, values[i])
+        p.unsafe_store[width=1](i, values[i])
     return arr^
 
 
@@ -69,7 +69,7 @@ def _i32_arr(imm values: List[Int32]) -> PrimitiveArray[I32]:
     var arr = PrimitiveArray[I32].allocate(len(values))
     var p = arr._typed_ptr_mut()
     for i in range(len(values)):
-        p.store[width=1](i, values[i])
+        p.unsafe_store[width=1](i, values[i])
     return arr^
 
 

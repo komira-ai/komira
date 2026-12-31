@@ -15,7 +15,9 @@ SetQueueAttributes, SendMessage, ReceiveMessage, DeleteMessage, DeleteQueue):
 - `SQSClient`, which resolves each call's endpoint, signs it with SigV4
   (signing name `sqs`) and sends it over the http_core `Connector` it
   is given, retrying throttles, 5xx answers and failed sends as botocore's
-  standard mode does.
+  standard mode does. Every send and operation is generic over the caller's
+  `Runtime` (`client.get_queue_url[Rt](input, reactor)`) and takes the
+  caller's `Reactor[Rt.Sink]`.
 
 SQS's other operations (the batch ones among them) are not generated. The
 package reads no environment: the region, the endpoint, the credentials and
@@ -144,10 +146,14 @@ def main() raises:
 
 The client, given a connector. Here it is http_core's
 `ScriptedConnector`, which answers from a canned HTTP response and opens no
-socket; a real program passes a TCP or TLS connector instead:
+socket; a real program passes a TCP or TLS connector instead. Each call takes
+the caller's runtime type and its reactor; this program builds a
+`BlockingRuntime` and passes `rt.reactor()`:
 
 ```mojo module
 from std.testing import assert_equal
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, StaticCredsSource
 from aws_sqs.aws_sqs import SQSClient, SQSEndpointConfig, SQSGetQueueUrlRequest
 from http_client.client import HttpClientConfig
@@ -166,7 +172,11 @@ def _sqs_answer() raises -> ScriptedConnector:
     return ScriptedConnector.with_stream(ScriptedStream.from_read_script(bytes^))
 
 
+comptime Rt = BlockingRuntime[NoopSink]
+
+
 def main() raises:
+    var rt = Rt.new(NoopSink(_placeholder=UInt8(0)))
     var config = SQSEndpointConfig()
     config.endpoint = Optional[String](String("http://localhost:9324"))
     var client = SQSClient[ScriptedConnector, StaticCredsSource](
@@ -178,7 +188,7 @@ def main() raises:
         String("us-east-1"),
         config^,
     )
-    var found = client.get_queue_url(SQSGetQueueUrlRequest(String("jobs")))
+    var found = client.get_queue_url[Rt](SQSGetQueueUrlRequest(String("jobs")), rt.reactor())
     assert_equal(found.queue_url.value(), "http://localhost:9324/000000000000/jobs")
 ```
 
@@ -187,6 +197,8 @@ does, with the new message's id and its body's MD5:
 
 ```mojo module
 from std.testing import assert_equal
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, StaticCredsSource
 from aws_sqs.aws_sqs import SQSClient, SQSEndpointConfig, SQSSendMessageRequest
 from http_client.client import HttpClientConfig
@@ -208,7 +220,11 @@ def _sent_answer() raises -> ScriptedConnector:
     return ScriptedConnector.with_stream(ScriptedStream.from_read_script(bytes^))
 
 
+comptime Rt = BlockingRuntime[NoopSink]
+
+
 def main() raises:
+    var rt = Rt.new(NoopSink(_placeholder=UInt8(0)))
     var dlq_config = SQSEndpointConfig()
     dlq_config.endpoint = Optional[String](String("http://localhost:9324"))
     var sender = SQSClient[ScriptedConnector, StaticCredsSource](
@@ -220,8 +236,9 @@ def main() raises:
         String("us-east-1"),
         dlq_config^,
     )
-    var sent_out = sender.send_message(
-        SQSSendMessageRequest(String("http://localhost:9324/000000000000/jobs-dlq"), String("hello"))
+    var sent_out = sender.send_message[Rt](
+        SQSSendMessageRequest(String("http://localhost:9324/000000000000/jobs-dlq"), String("hello")),
+        rt.reactor(),
     )
     assert_equal(sent_out.message_id.value(), "0f8c8a3e-0000-4000-8000-000000000007")
     assert_equal(sent_out.md5_of_message_body.value(), "5d41402abc4b2a76b9719d911017c592")

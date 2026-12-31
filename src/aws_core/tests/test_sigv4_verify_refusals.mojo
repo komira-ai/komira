@@ -169,7 +169,7 @@ def _auth(headers: List[Header]) -> String:
 
 def _signature_of(headers: List[Header]) -> String:
     var a = _auth(headers)
-    return String(a[byte = a.find("Signature=") + 10 :])
+    return String(a[byte = a.find("Signature=").or_else(-1) + 10 :])
 
 
 # -----------------------------------------------------------------------------
@@ -377,7 +377,7 @@ def test_malformed_query() raises:
     bad.append(target.replace("X-Amz-SignedHeaders=host", "X-Amz-SignedHeaders=HOST"))
     for i in range(len(bad)):
         assert_equal(_get(bad[i], _verify_ctx(_T0)), _MALFORMED_QUERY, msg=bad[i])
-    var cut = String(target[byte = 0 : target.find("&X-Amz-Signature=")])
+    var cut = String(target[byte = 0 : target.find("&X-Amz-Signature=").or_else(-1)])
     assert_equal(_get(cut, _verify_ctx(_T0)), _MALFORMED_QUERY)
 
 
@@ -455,7 +455,7 @@ def test_signature_that_is_not_the_secrets() raises:
         _MISMATCH,
     )
     var target = _presigned()
-    var psig = String(target[byte = target.find("X-Amz-Signature=") + 16 :])
+    var psig = String(target[byte = target.find("X-Amz-Signature=").or_else(-1) + 16 :])
     var other = target.replace(psig, String(psig[byte = 0:63]) + ("0" if psig.endswith("1") else "1"))
     assert_equal(_get(other, _verify_ctx(_T0)), _MISMATCH)
 
@@ -464,8 +464,8 @@ def test_refusal_holds_no_secret() raises:
     var headers = _header_signed()
     var text = _check(String("PUT"), String("/x"), headers, String(_PAYLOAD), _verify_ctx(_T0))
     assert_equal(text, _MISMATCH)
-    assert_true(text.find(_SECRET) < 0)
-    assert_true(text.find(_signature_of(headers)) < 0)
+    assert_true(text.find(_SECRET).or_else(-1) < 0)
+    assert_true(text.find(_signature_of(headers)).or_else(-1) < 0)
 
 
 def test_omitted_session_token_in_query() raises:

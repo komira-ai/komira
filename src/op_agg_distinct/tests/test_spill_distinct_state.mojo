@@ -34,7 +34,7 @@
 # resident, so rows fed after a spill come first and restored rows follow;
 # the dedup is what the multi-batch tests pin, not a global order.
 #
-# Encapsulation: tests use ONLY the public surface — no UnsafePointer, no
+# Encapsulation: tests use ONLY the public surface — no Pointer, no
 # wildcard origin, no unsafe_from_address.
 # =============================================================================
 

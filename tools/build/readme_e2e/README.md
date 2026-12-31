@@ -3,8 +3,9 @@
 The README e2e of a release: for each package moved to mopm, a check that acts as
 a **user of the packaged artifact**. A fresh project installs the package from the
 staged set of that release (the package's `.conda` and its closure, nothing else),
-and the package's README examples are compiled and run against the installed copy,
-with nothing from the source tree on the path. It tests what a user would download.
+and the package's README examples, then any scenarios of the release (programs with an
+expected output), are compiled and run against the installed copy, with nothing from the
+source tree on the path. It tests what a user would download.
 
 It sits between two steps of the release flow: *stage* (the set of `.conda` files
 that will be published) and *publish*. It differs from the README gate of
@@ -27,11 +28,23 @@ The phases:
 | phase | what it does | what fails it |
 |---|---|---|
 | `staged` | reads the staged set's `plan.json`: the package is an `upload` member at the release's version and names its README, which is there | a package the set lacks, a `skip` or `refuse` member, another version, no README |
-| `install` | a fresh project (a `mopm.toml` of its own, nothing else) runs `mopm add <namespace>/<name>@=<version> --overlay <staged set>`. The lock it writes (version 3) names the closure by full name; each locked file (the build for the release's compiler) must be the staged file byte for byte (sha256 and size, and the plan's), and each of the host's subdir (or `noarch`) is unpacked into the project's prefix (a release built for several platforms locks a package once per subdir; the other platforms' files are checked and not unpacked, as `mopm sync` installs only the host's, and a lock with no file for the host is refused), `lib/mojo/<name>.mojoc` (`<name>`, the import name, is the part of the full name after the slash) | mopm refusing the command, a closure the set does not hold, a file that is not the pinned one, a package built for another compiler, a lock that is not version 3 or names a package without a namespace |
-| `link` | only when a package of the closure declares a native library (in its `.mopm.json` or its lock entry): `mopm build --print-cmd --prefix <the unpacked closure>` prints the `mojo build` command mopm would run, and the linker words between `build` and `-o` are added to every compile below, less the `--push-state` and `--pop-state` pairs that bracket mopm's `--no-as-needed` (the toolchain's linker driver is zig's, which refuses them; a stock `mojo build` links through the system C driver). The e2e decides nothing about which library is linked or how: that is mopm's link plan. It only checks that the plan names every library the packages declare | mopm refusing the closure (a library the metadata names is not on disk: `refused (missing_file)`; two owners of one library), a command that is not a `mojo build ... -o` line, a declared library the command leaves out |
+| `install` | a fresh project (a `mopm.toml` of its own, nothing else) runs `mopm add <namespace>/<name>@=<version> --overlay <staged set>`. The lock it writes (version 3) names the closure by full name; each locked file (the build for the release's compiler) must be the staged file byte for byte (sha256 and size, and the plan's), and each of the host's subdir (or `noarch`) is unpacked into the project's prefix; a shared native library the package declares (its `.mopm.json` or its lock entry, `kind` `shared` or `both`) must be among the files unpacked, at `lib/<soname>` of the host (`libx.so`, or the `macos` name `libx.dylib` on osx-arm64) (a release built for several platforms locks a package once per subdir; the other platforms' files are checked and not unpacked, as `mopm sync` installs only the host's, and a lock with no file for the host is refused), `lib/mojo/<name>.mojoc` (`<name>`, the import name, is the part of the full name after the slash) | mopm refusing the command, a closure the set does not hold, a file that is not the pinned one, a package built for another compiler, a lock that is not version 3 or names a package without a namespace, a package that declares a shared native library and omits its file (the message names the package, the `.conda` and `lib/<soname>`) |
+| `link` | only when a package of the closure declares a native library (in its `.mopm.json` or its lock entry): `mopm build --print-cmd --prefix <the unpacked closure>` prints the `mojo build` command mopm would run, and the linker words between `build` and `-o` are added to every compile below, less the `--push-state` and `--pop-state` pairs that bracket mopm's `--no-as-needed` (the toolchain's linker driver is zig's, which refuses them; a stock `mojo build` links through the system C driver). The e2e decides nothing about which library is linked or how: that is mopm's link plan. It only checks that the plan names every library the packages declare, except a shared library of mode `load` (the package opens it itself, so mopm leaves it off the link line; the lock does not record the mode, so it is read from the `.mopm.json`) | mopm refusing the closure (a library the metadata names is not on disk: `refused (missing_file)`; two owners of one library), a command that is not a `mojo build ... -o` line, a declared library the command leaves out |
 | `readme` | the README *the staged set holds* is cut into one program per example by the README examples tool ([`readme_examples`](../readme_examples/BUCK)), with relative links refused as for a README that ships in its package | a refused README, a README with no ```` ```mojo ```` example (it would test nothing) |
 | `compile` | each program is built by the pinned Mojo compiler against the prefix's `lib/mojo` and nothing else (and, for a closure with native libraries, linked with the words of `link`) | an example that does not compile or link (an undefined native symbol) |
-| `run` | each program is run through the gate that runs every welded test | an example that fails when run |
+| `run` | each program is run through the gate that runs every welded test. A closure that ships a shared native library gives the gate `--lib-dir <prefix>/lib`, where the library was unpacked, so a program that opens it by its bare name (`dlopen("libx.so")`) or links it finds it | an example that fails when run |
+| `scenario` | each scenario of the rule (below) is compiled exactly as an example is, run through the same gate in an empty working directory with `--stdout <file>` (and the same `--lib-dir`), and what it printed is compared with the expected file byte for byte by the examples tool's compare ([`readme_examples:output`](../readme_examples/output.zig)) | a scenario that does not compile, that fails when run, or whose output differs (the verdict shows the first differing line and both texts) |
+
+### Scenarios
+
+The rule's optional attribute `scenarios` is `{name: (program, expected)}`: a Mojo program and the file
+holding what it must print to stdout. It exists for what a README example cannot hold: a program that
+checks its output byte for byte, or one longer than a README would want. The tool takes each as
+`--scenario NAME PROGRAM EXPECTED` (repeatable; `NAME` is letters, digits and underscores, once each);
+a release states them in `SCENARIOS` of [`packages.bzl`](../../../release/readme_e2e/packages.bzl), whose files sit
+below `release/readme_e2e/verify/scenarios/<package>/`. A scenario program is written against the installed package like
+a README example is: its working directory is empty, so it writes the files it reads. The `PASS` line then also
+says `and N scenario(s) printed what was expected`. Scenarios run in the order given, and the first to fail ends the run: the verdict names it, and the ones after it are not run.
 
 The target's output is a marker, written only after every phase passed, so a package
 that did not pass has no output and fails the build. The last line printed is the
@@ -233,7 +246,7 @@ answers the index of each staged member with 404 every time it is asked and neve
 refuses and remembers every other request, a member's index asked with another method, a trailing
 slash or a query included, and answers for no other host), and the native-library helpers
 ([`native.zig`](native.zig)): the shell words of mopm's printed command, the linker words in it, and the check that a plan
-names every library the packages declare (a longer name that merely ends the same way is not the library). It also holds `take`
+names every library the packages declare (a longer name that merely ends the same way is not the library, and one of mode `load` is not expected on it), a shared library's name on each host and the `load` mode kept from the metadata, the `--lib-dir` words (only for a closure that ships a shared library), and the fixture of a shared package. It also holds `take`
 ([`take.zig`](take.zig)): every file and directory of a set copied at its path with its bytes and
 nothing else, an empty set copied empty, a link to a file or a directory written as what it
 points at, and each refusal by its exact message (a link to nothing, a link back up past
@@ -270,15 +283,29 @@ line and what was and was not written.
 | `native` | a package that ships a static native library: the README calls a symbol only that archive defines, and it compiles and runs, because the compile took the archive from the command `mopm build --print-cmd` printed |
 | `native_dependency` | the same when the native belongs to a package the README's package needs |
 | `native_missing_archive` | the metadata declares a library and the package lacks the file: `link` fails with mopm's `refused (missing_file)` naming the archive; no example is compiled, no marker |
+| `native_shared`, `native_shared_link` | a package that ships a shared native library (mode `load`, and mode `link` named on mopm's command as `-L<prefix>/lib -l<name>`): the library is unpacked at `lib/<soname>`, and the example, which opens it by its bare name, runs only because the gate was given `--lib-dir <prefix>/lib` |
+| `native_shared_missing` | a package whose metadata declares a shared library its `.conda` omits fails `install`, naming the package, the file and `lib/<soname>`; no example is compiled, no marker |
+| `native_shared_load_unlinked`, `native_shared_unlinked` | a shared library of mode `load` is not on mopm's link line and that is not an omission; one of mode `link` that the command leaves out fails `link` naming the package and the library |
 | `native_unlinked` | a mopm whose command leaves the shipped library out: `link` fails naming the package and the library, before any example is compiled |
 | `native_undefined_symbol` | a README that calls a symbol the shipped archive does not define fails `compile` with the linker's message |
+| `scenario_passes` | a scenario whose program prints the expected text passes: the verdict says `1 scenario(s)`, and the marker holds it |
+| `scenario_differs` | a scenario whose output differs from the expected file fails `scenario`, showing the first differing line (`scenario hello stdout:2: expected "beta", printed "gamma"`) and both texts whole; no marker |
+| `scenario_trailing_line` | the compare is byte for byte: the expected file without the final line feed the program printed is a difference |
+| `scenario_compile_error`, `scenario_run_error` | a scenario that does not compile, and one that fails when run, fail `scenario` with the compiler's and the gate's message |
+| `scenario_missing_expected`, `scenario_missing_program` | an expected file, and a program, that is not there fails `scenario`, naming it |
+| `scenario_no_stdout` | a gate that exits 0 and leaves the `--stdout` file unwritten fails `scenario` (`left no stdout file`), and is not compared with an empty output |
+| `scenario_two_pass` | two scenarios of one run each keep their own stdout file and marker and are each held to their own expected file; the verdict counts 2 |
+| `scenario_first_differs` | the first scenario to differ is the one the verdict names, and the scenarios after it are not run |
+| `scenario_lib_dir`, `scenario_no_lib_dir` | a scenario that opens the shipped library by its bare name finds it through the `--lib-dir` of its run; a closure that ships none gives the gate no `--lib-dir` |
 | `usage` | a command line that is not one exits 2 with the usage |
 | `two_platforms` | a set with a linux-64 and an osx-arm64 build of each member (as `mopm stage` writes a release for two platforms): the lock holds both, and the install unpacks the linux-64 builds alone, so it passes with the host's `.mojoc` in the prefix |
 | `other_platform_tampered` | the osx-arm64 file of a member is not the plan's (lock from the plan's hashes): `install` refuses it, naming it, though it is never unpacked |
 | `other_platform_only` | a member built for osx-arm64 alone: `install` fails, saying the lock pins no file for linux-64, and nothing is unpacked |
 
-The fake mopm answers `build --print-cmd` for static natives only, in mopm's wording and shape; the fake
-compiler takes `-Xlinker <archive>` and refuses a `# NATIVE_CALL <symbol>` no linked archive defines. They are
+The fake mopm answers `build --print-cmd` for static natives (`-Xlinker <archive>`) and shared ones of mode `link`
+(`-L<prefix>/lib -l<name>`), in mopm's wording and shape; the fake compiler takes `-Xlinker <archive>` and refuses a
+`# NATIVE_CALL <symbol>` no linked archive defines. The fake gate "runs" a program by its comment lines: `# PRINT <text>`
+prints a line to the `--stdout` file, and `# NEEDS_LIB <file>` fails unless a `--lib-dir` holds the file. They are
 stand-ins of the printing, not of the plan: the plan is mopm's, and the target below runs it.
 
 The tests cell's `//functional/readme_e2e:fixture_native_e2e` runs the whole path with the real things: a

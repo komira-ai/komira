@@ -15,8 +15,21 @@ Every report path is mapped in this order:
    is dropped first.
 4. When the report was given as `PKGDIR=FILE`, a relative path that is not a
    repository file is tried as `PKGDIR/path` (kcov writes a test's own
-   sources relative to its package: `tests/test_x.mojo`). If that is not a
-   repository file, the path is unmapped (an error) when
+   sources relative to its package: `tests/test_x.mojo`). If that is a
+   repository file, it is that file; if it is a generated source (below), it
+   is outside the repository.
+4b. A path, not a repository file, that is a generated source is outside the
+   repository: it is under `<package>/generated/<name>/`, where `<package>`
+   is a directory holding a BUCK file (the top directory included) and
+   `<name>` is not empty, with a file name after it. That is the directory a
+   generated library's sources are written to by the build and that the
+   checkout never holds (`GENERATED_DIR` and `generated_target` in
+   tools/build/gen/defs.bzl; docs/design/generated_sources.md, "Coverage"):
+   generated code is not measured, so its records are set aside and counted
+   with the other files outside the repository. Nothing else is: a
+   misspelt `generated`, a file directly in `generated/`, a `generated/`
+   directory of a directory that holds no BUCK file, all stay unmapped.
+4c. With `PKGDIR`, a relative path that is neither is unmapped (an error) when
    `PKGDIR/<first segment>` is a repository directory, or when the path has
    no `/` (a source directly in the package) and `PKGDIR` is a repository
    directory.
@@ -65,7 +78,7 @@ struct RepoFiles(Copyable, Movable):
 
     def add(mut self, path: String):
         self.files[path] = True
-        var i = path.rfind("/")
+        var i = path.rfind("/").or_else(-1)
         var name = suffix(path, i + 1)
         if name == String("BUCK"):
             if i < 0:
@@ -77,7 +90,7 @@ struct RepoFiles(Copyable, Movable):
             if d in self.dirs:
                 break
             self.dirs[d] = True
-            i = d.rfind("/")
+            i = d.rfind("/").or_else(-1)
 
     def has_file(self, path: String) -> Bool:
         return path in self.files
@@ -171,6 +184,22 @@ def _buck_out(path: String) -> String:
     return String("")
 
 
+def generated_source(path: String, repo: RepoFiles) -> Bool:
+    """Whether `path` is under a package's generated directory
+    `<package>/generated/<name>/` (step 4b of the module header)."""
+    var segs = split_on(path, 47)
+    var n = len(segs)
+    if n < 3 or segs[n - 1].byte_length() == 0:
+        return False
+    # `package` is the directory above segment i: the segments before it.
+    var package = String("(root)")
+    for i in range(n - 2):
+        if segs[i] == String("generated") and segs[i + 1].byte_length() > 0 and repo.has_buck(package):
+            return True
+        package = segs[i].copy() if i == 0 else package + String("/") + segs[i]
+    return False
+
+
 def map_path(raw: String, pkgdir: String, prefixes: List[String], repo: RepoFiles) -> Mapped:
     """Where the report path `raw` (from a report given with `pkgdir`, or
     the empty string) lands; see the module header for the order."""
@@ -188,11 +217,17 @@ def map_path(raw: String, pkgdir: String, prefixes: List[String], repo: RepoFile
         var joined = pkgdir + String("/") + path
         if repo.has_file(joined):
             return Mapped(MAPPED, joined)
+        if generated_source(joined, repo):
+            return Mapped(OUTSIDE, joined)
+    if generated_source(path, repo):
+        return Mapped(OUTSIDE, path)
+    if pkgdir.byte_length() > 0:
+        var joined = pkgdir + String("/") + path
         if repo.has_dir(pkgdir + String("/") + first_segment(path)):
             return Mapped(UNMAPPED, joined)
-        if path.find("/") < 0 and repo.has_dir(pkgdir):
+        if path.find("/").or_else(-1) < 0 and repo.has_dir(pkgdir):
             return Mapped(UNMAPPED, joined)
-    if path.find("/") > 0 and repo.has_dir(first_segment(path)):
+    if path.find("/").or_else(-1) > 0 and repo.has_dir(first_segment(path)):
         return Mapped(UNMAPPED, path)
     return Mapped(OUTSIDE, path)
 
@@ -223,18 +258,18 @@ def generated_test_main(origin: String, path: String, repo: RepoFiles) -> Bool:
     """Whether `path`, which `map_path` left unmapped, is the generated main
     of the test whose report is `origin` (see the module header)."""
     var want = report_test_main(origin)
-    var i = path.rfind("/")
+    var i = path.rfind("/").or_else(-1)
     if want.byte_length() == 0 or i <= 0 or suffix(path, i + 1) != want:
         return False
     var d = substr(path, 0, i)
     if repo.has_dir(d):
         return False
-    var j = d.rfind("/")
+    var j = d.rfind("/").or_else(-1)
     while j > 0:
         d = substr(d, 0, j)
         if d in repo.buck_dirs:
             return True
-        j = d.rfind("/")
+        j = d.rfind("/").or_else(-1)
     return False
 
 
@@ -242,12 +277,12 @@ def package_of(path: String, repo: RepoFiles) raises -> String:
     """The nearest directory above the repository file `path` that holds a
     BUCK file; `(root)` when that is only the top directory; an error when
     there is none."""
-    var i = path.rfind("/")
+    var i = path.rfind("/").or_else(-1)
     while i > 0:
         var d = substr(path, 0, i)
         if d in repo.buck_dirs:
             return d
-        i = d.rfind("/")
+        i = d.rfind("/").or_else(-1)
     if repo.root_buck:
         return String("(root)")
     raise Error(String("no BUCK file in any directory above ") + path + String(", and none at the top"))

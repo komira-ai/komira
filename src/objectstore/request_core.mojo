@@ -17,7 +17,7 @@
 # real HTTP client trait replaces the stub.
 #
 # Encapsulation discipline:
-#   * ZERO UnsafePointer in any public surface.
+#   * ZERO Pointer in any public surface.
 #   * ZERO wildcard origins.
 # =============================================================================
 
@@ -51,7 +51,7 @@ struct RequestCore[Http: ObjectStoreHttpStub](Movable, Deinitable):
       var http: Http                  — the (signed, retried, layered)
                                         HTTP client handle; held as a
                                         VALUE (Movable) so no wildcard
-                                        origin / no UnsafePointer surface
+                                        origin / no Pointer surface
       var coalesce_policy: CoalescePolicy
                                       — the active coalescing policy
 

@@ -108,7 +108,9 @@ from sql_parquet_catalog.catalog_tables import register_parquet_table
 from komira_test_fake_azure import FakeAzureConnector
 from komira_test_fake_s3 import FakeS3Connector
 
-comptime _S3Opener = S3ScanFs[FakeS3Connector, StaticCredsSource, FixedClock]
+comptime _S3Opener = S3ScanFs[
+    PerCoreAsyncRuntime[NoopSink], FakeS3Connector, StaticCredsSource, FixedClock
+]
 
 
 # ---- the data: two files, the same bytes on disk and in each store ---------
@@ -149,7 +151,7 @@ def _write(dir: String, name: String, bytes: List[UInt8]) raises -> String:
     var path = dir + "/" + name
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     return path^
 
 
@@ -341,6 +343,7 @@ def _s3(mk: def () raises thin -> FakeS3Connector) raises -> _S3Opener:
     return _S3Opener(
         S3Config.custom_endpoint("us-east-1", "http://127.0.0.1:9000"),
         mk,
+        _reactor,
         HttpClientConfig.defaults(),
         StaticCredsSource(
             AwsCredential(
@@ -360,8 +363,8 @@ def _store(url: String) raises -> FsDescriptorPod:
     """The store of `<scheme>://<bucket>/...`: its scheme code as source_url
     maps the URL's prefix, and its bucket (container)."""
     var scheme = source_scheme_for_url(url)
-    var start = url.find("://") + 3
-    var end = url.find("/", start)
+    var start = url.find("://").or_else(-1) + 3
+    var end = url.find("/", start).or_else(-1)
     return FsDescriptorPod.cloud(scheme, String(url[byte=start:end]), 0)
 
 

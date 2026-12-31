@@ -39,7 +39,7 @@ def _columns() -> List[TableColumn]:
 
 
 def _has(text: String, part: String) -> Bool:
-    return text.find(part) >= 0
+    return text.find(part).or_else(-1) >= 0
 
 
 def test_json_strings_escape_quotes_and_backslashes() raises:

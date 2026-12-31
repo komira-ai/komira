@@ -29,7 +29,7 @@
 # It takes a `Schema`, not a `RecordBatch`: the evaluator takes the batch by
 # value, so a caller copies the schema before the call.
 #
-# No UnsafePointer anywhere in this module.
+# No Pointer anywhere in this module.
 # =============================================================================
 
 from std.collections import Optional

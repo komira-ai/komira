@@ -3,7 +3,7 @@
 # objectstore conformer for one S3 bucket
 # =============================================================================
 #
-# `S3ConditionalStore[C, T, K]` is S3 as objectstore's `RefinedStore`
+# `S3ConditionalStore[RT, C, T, K]` is S3 as objectstore's `RefinedStore`
 # (`CloneableConditionalWriteStore`, `ConditionalDeleteStore`, `CopyStore`,
 # `MultipartStore`, `PagedListStore`, `StreamingStore`) and
 # `RangeFetchStore`: bound to ONE bucket, the trait's `path` is the object
@@ -39,7 +39,7 @@
 #   abort_upload         -> AbortMultipartUpload (absent is NOT_FOUND)
 #
 # THE STREAMED VERBS run over a transport of their own, on a second
-# connector the factory makes, with the fixed pieces of
+# connector and a reactor of their own the factories make, with the fixed pieces of
 # `S3Config.streams`; both are made on the first streamed verb, so a store
 # that never streams takes neither.
 #
@@ -52,8 +52,14 @@
 # conformers share a store (its connection and HTTP client are not shared
 # between threads), and none shares a retry quota. A clone copies the
 # configuration, the caller's `HttpClientConfig`, the credential source and
-# the clock, so `T` and `K` are Copyable; the connector factory is a thin
-# function pointer (a code address, no heap).
+# the clock, so `T` and `K` are Copyable; the connector and reactor
+# factories are thin function pointers (code addresses, no heap).
+#
+# THE RUNTIME. `RT` is the caller's runtime and `mk_reactor` the factory of
+# its reactors, kept beside the connector factory (a thin function too): the
+# S3 store and the streams are each built with a reactor of their own from
+# it, on the first verb that needs them, and so is every clone's. Nothing
+# here builds or picks a runtime (store.mojo).
 #
 # CREDENTIALS THAT EXPIRE. A copy of `T` must not be a copy of a credential
 # that goes stale. `StaticCredsSource` is one fixed credential and fits keys
@@ -65,12 +71,14 @@
 # `ProcessCredsSource` is that source over the process's environment and
 # files.
 #
-# No UnsafePointer in any signature, no wildcard origin.
+# No Pointer in any signature, no wildcard origin.
 # =============================================================================
 
 from std.builtin.swap import swap
 from std.memory import ArcPointer
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from aws_core import AwsClock, AwsCredsSource
 from byte_buffer.byte_view import ByteView
 from http_client.client import HttpClientConfig
@@ -119,6 +127,7 @@ from .stream import S3Streams
 
 
 struct S3ConditionalStore[
+    RT: Runtime,
     C: Connector,
     T: AwsCredsSource & Copyable,
     K: AwsClock & Copyable & Deinitable,
@@ -138,9 +147,12 @@ struct S3ConditionalStore[
 ):
     """A `ConditionalWriteStore` over one S3 bucket (module header).
 
-        var store = S3ConditionalStore[KernelTcpConnector, ProcessCredsSource, SystemAwsClock](
+        var store = S3ConditionalStore[
+            MyRuntime, KernelTcpConnector, ProcessCredsSource, SystemAwsClock
+        ](
             "lake", S3Config.custom_endpoint("us-east-1", "http://127.0.0.1:9000"),
-            mk_connector, HttpClientConfig.defaults(), creds, SystemAwsClock(),
+            mk_connector, mk_reactor, HttpClientConfig.defaults(), creds,
+            SystemAwsClock(),
         )
         var meta = store.conditional_put(
             Path.parse("manifest/v1.json"), bytes,
@@ -152,12 +164,15 @@ struct S3ConditionalStore[
     var _bucket: String
     var _config: S3Config
     var _mk_connector: def () raises thin -> Self.C
+    # A code pointer as `_mk_connector`: the store and the streams each take
+    # one reactor of the caller's runtime from it (module header).
+    var _mk_reactor: def () raises thin -> Reactor[Self.RT.Sink]
     var _http_config: HttpClientConfig
     var _creds: Self.T
     var _clock: Self.K
-    var _store: ArcPointer[Optional[S3Store[Self.C, Self.T, Self.K]]]
+    var _store: ArcPointer[Optional[S3Store[Self.RT, Self.C, Self.T, Self.K]]]
     # The streamed verbs' transport and pieces, built on the first one.
-    var _streams: ArcPointer[Optional[S3Streams[Self.C, Self.K]]]
+    var _streams: ArcPointer[Optional[S3Streams[Self.RT, Self.C, Self.K]]]
     # The S3 Express sessions of a directory bucket, shared with clones.
     var _sessions: S3ExpressSessions
 
@@ -166,26 +181,30 @@ struct S3ConditionalStore[
         var bucket: String,
         var config: S3Config,
         mk_connector: def () raises thin -> Self.C,
+        mk_reactor: def () raises thin -> Reactor[Self.RT.Sink],
         http_config: HttpClientConfig,
         var creds: Self.T,
         var clock: Self.K,
         sessions: S3ExpressSessions = S3ExpressSessions(),
     ):
         """A store bound to `bucket`. Nothing is built or dialed here: the
-        S3 store is built on the first verb. `sessions` holds the S3 Express
+        S3 store is built on the first verb, with a connector from
+        `mk_connector` and a reactor of the caller's runtime `RT` from
+        `mk_reactor`. `sessions` holds the S3 Express
         sessions of a directory bucket, shared with every holder of a copy
         of the handle."""
         self._bucket = bucket^
         self._config = config^
         self._mk_connector = mk_connector
+        self._mk_reactor = mk_reactor
         self._http_config = http_config.copy()
         self._creds = creds^
         self._clock = clock^
-        self._store = ArcPointer[Optional[S3Store[Self.C, Self.T, Self.K]]](
-            Optional[S3Store[Self.C, Self.T, Self.K]](None)
+        self._store = ArcPointer[Optional[S3Store[Self.RT, Self.C, Self.T, Self.K]]](
+            Optional[S3Store[Self.RT, Self.C, Self.T, Self.K]](None)
         )
-        self._streams = ArcPointer[Optional[S3Streams[Self.C, Self.K]]](
-            Optional[S3Streams[Self.C, Self.K]](None)
+        self._streams = ArcPointer[Optional[S3Streams[Self.RT, Self.C, Self.K]]](
+            Optional[S3Streams[Self.RT, Self.C, Self.K]](None)
         )
         self._sessions = sessions.copy()
 
@@ -194,15 +213,18 @@ struct S3ConditionalStore[
         var bucket: String,
         var config: S3Config,
         mk_connector: def () raises thin -> Self.C,
+        mk_reactor: def () raises thin -> Reactor[Self.RT.Sink],
         http_config: HttpClientConfig,
         var creds: Self.T,
         var clock: Self.K,
         sessions: S3ExpressSessions = S3ExpressSessions(),
     ) raises -> Self:
         """A store whose S3 store is built now, so a failure to build it (a
-        bad endpoint, a connector that cannot be made) raises here rather
+        bad endpoint, a connector or a reactor that cannot be made) raises here rather
         than on the first verb."""
-        var s = Self(bucket^, config^, mk_connector, http_config, creds^, clock^, sessions)
+        var s = Self(
+            bucket^, config^, mk_connector, mk_reactor, http_config, creds^, clock^, sessions
+        )
         s._build_if_absent()
         return s^
 
@@ -214,6 +236,7 @@ struct S3ConditionalStore[
             self._bucket.copy(),
             self._config.copy(),
             self._mk_connector,
+            self._mk_reactor,
             self._http_config,
             self._creds.copy(),
             self._clock.copy(),
@@ -227,10 +250,11 @@ struct S3ConditionalStore[
     def _build_if_absent(self) raises:
         ref slot = self._store[]
         if not slot:
-            slot = Optional[S3Store[Self.C, Self.T, Self.K]](
-                S3Store[Self.C, Self.T, Self.K](
+            slot = Optional[S3Store[Self.RT, Self.C, Self.T, Self.K]](
+                S3Store[Self.RT, Self.C, Self.T, Self.K](
                     self._config.copy(),
                     self._mk_connector,
+                    self._mk_reactor,
                     self._http_config,
                     self._creds.copy(),
                     self._clock.copy(),
@@ -242,9 +266,13 @@ struct S3ConditionalStore[
         self._build_if_absent()
         ref slot = self._streams[]
         if not slot:
-            slot = Optional[S3Streams[Self.C, Self.K]](
-                S3Streams[Self.C, Self.K](
-                    self._config, self._http_config, self._mk_connector(), self._clock.copy()
+            slot = Optional[S3Streams[Self.RT, Self.C, Self.K]](
+                S3Streams[Self.RT, Self.C, Self.K](
+                    self._config,
+                    self._http_config,
+                    self._mk_connector(),
+                    self._mk_reactor(),
+                    self._clock.copy(),
                 )
             )
 

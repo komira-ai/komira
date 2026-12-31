@@ -37,7 +37,7 @@
 # reindex.
 #
 # ── ENCAPSULATION ───────────────────────────────────────────────────
-# ZERO UnsafePointer in any signature; ZERO wildcard origin; ZERO
+# ZERO Pointer in any signature; ZERO wildcard origin; ZERO
 # unsafe_from_address. The public surface is `insert(op_id, idx)` /
 # `lookup(op_id) -> Int (or -1)` / `remove(op_id)` / `update(op_id, idx)` /
 # `len()` / `clear()` — typed scalars only. Mojo 1.0.0b1.

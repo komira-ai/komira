@@ -25,8 +25,12 @@ load("//functional/mojo_gcp_client:defs.bzl", "gen_check", "tests_check")
 # module imports in either mode, with the real core's signatures (bodies as
 # bytes, AwsResponse, HttpResult, AwsErrorInfo, and the
 # `send_sigv4_signed_request` and `send_sigv4_signed_request_with` of
-# komira//src/aws_core/aws_send.mojo;
+# komira//src/aws_core/aws_send.mojo, each taking the caller's runtime and
+# reactor, and `AwsCredsSource.credentials` with a reactor;
 # its docstring says which are implemented);
+# stub/async_rt is the `Reactor` and `Runtime` those take and the
+# `BlockingRuntime` and `NoopSink` a client-mode test builds its reactor
+# from;
 # stub/http_core is the Connector trait client-mode code names;
 # stub/http_client the HttpClientConfig a client-mode constructor
 # takes and its send hands on; stub/retry is the retry seams and loop
@@ -40,6 +44,21 @@ load("//functional/mojo_gcp_client:defs.bzl", "gen_check", "tests_check")
 # package tests the rule.
 
 _LOGS = botocore_model("logs")
+
+mojo_library(
+    name = "async_rt",
+    srcs = [
+        "stub/async_rt/__init__.mojo",
+        "stub/async_rt/ops/__init__.mojo",
+        "stub/async_rt/ops/waker_sink.mojo",
+        "stub/async_rt/reactor/__init__.mojo",
+        "stub/async_rt/reactor/reactor.mojo",
+        "stub/async_rt/runtime/__init__.mojo",
+        "stub/async_rt/runtime/blocking_runtime.mojo",
+        "stub/async_rt/runtime/runtime_trait.mojo",
+    ],
+    visibility = ["//functional/aws_client_mode:"],
+)
 
 mojo_library(
     name = "json",
@@ -87,6 +106,7 @@ mojo_library(
         "//negative/mojo_aws_client:",
     ],
     deps = [
+        ":async_rt",
         ":http_client",
         ":http_core",
         ":json",

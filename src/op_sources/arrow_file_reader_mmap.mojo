@@ -760,7 +760,7 @@ def is_arrow1_file_format_path(path: String) -> Bool:
     try:
         var fh = FileHandle(path, "r")
         var head = fh.read_bytes(8)
-        fh.close()
+        fh^.close()
         if len(head) < 8:
             return False
         return (

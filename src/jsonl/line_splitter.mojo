@@ -22,7 +22,7 @@
 #
 # Pointer discipline:
 #   - Public API takes `Span[UInt8, _]` (origin-poly). No
-#     `UnsafePointer` in any public signature.
+#     `Pointer` in any public signature.
 #   - All scanning is byte-indexed; no pointer arithmetic crosses a
 #     module boundary.
 # =============================================================================

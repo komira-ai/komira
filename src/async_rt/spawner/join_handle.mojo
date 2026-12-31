@@ -35,7 +35,8 @@
 # built around this.
 # =============================================================================
 
-from std.memory import ArcPointer, OwnedPointer, alloc
+from std.memory import ArcPointer, OwnedPointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI32
 
 from async_rt.cancellation.token import CancellationToken
@@ -81,7 +82,7 @@ struct _SpawnSlot[
     var _err: String
 
     def __init__(out self):
-        var raw = alloc[AtomicI32](1)
+        var raw = unsafe_alloc[AtomicI32](1)
         # SAFETY: raw is a fresh allocation we own. Atomic ctor accepts a
         # Scalar value. Ownership transfers to OwnedPointer.
         raw[] = AtomicI32(_SLOT_PENDING)
@@ -212,7 +213,7 @@ struct JoinHandle[
                 # Token cancelled (probably by JoinHandle drop or scope
                 # cancel). Mark slot cancelled + raise.
                 AtomicI32.store(
-                    UnsafePointer(to=self._shared_slot[]._wake_word[]).unsafe_bitcast[Scalar[DType.int32]](),
+                    Pointer(to=self._shared_slot[]._wake_word[]).unsafe_bitcast[Scalar[DType.int32]](),
                     _SLOT_CANCELLED,
                 )
                 raise Error("CancelledError: " + self._token.reason())
@@ -244,7 +245,7 @@ struct JoinHandle[
         self._token.cancel(String("JoinHandle.cancel"))
         # Also bump wake-word so any current wait_on_address returns.
         AtomicI32.store(
-            UnsafePointer(to=self._shared_slot[]._wake_word[]).unsafe_bitcast[Scalar[DType.int32]](), _SLOT_CANCELLED,
+            Pointer(to=self._shared_slot[]._wake_word[]).unsafe_bitcast[Scalar[DType.int32]](), _SLOT_CANCELLED,
         )
         _ = wake_one_by_address(self._shared_slot[]._wake_word[])
 
@@ -274,7 +275,7 @@ struct JoinHandle[
             self._token.cancel(String("JoinHandle dropped without join"))
             # Bump wake-word so any active joiner returns.
             AtomicI32.store(
-                UnsafePointer(to=self._shared_slot[]._wake_word[]).unsafe_bitcast[Scalar[DType.int32]](), _SLOT_CANCELLED,
+                Pointer(to=self._shared_slot[]._wake_word[]).unsafe_bitcast[Scalar[DType.int32]](), _SLOT_CANCELLED,
             )
             _ = wake_one_by_address(self._shared_slot[]._wake_word[])
 
@@ -303,7 +304,7 @@ def complete_slot[
     """
     slot[]._result = Optional[T](value)
     AtomicI32.store(
-        UnsafePointer(to=slot[]._wake_word[]).unsafe_bitcast[Scalar[DType.int32]](), _SLOT_READY,
+        Pointer(to=slot[]._wake_word[]).unsafe_bitcast[Scalar[DType.int32]](), _SLOT_READY,
     )
     _ = wake_one_by_address(slot[]._wake_word[])
 
@@ -314,7 +315,7 @@ def complete_slot_err[
     """Producer-side: publish an error + wake the joiner."""
     slot[]._err = err
     AtomicI32.store(
-        UnsafePointer(to=slot[]._wake_word[]).unsafe_bitcast[Scalar[DType.int32]](), _SLOT_ERR,
+        Pointer(to=slot[]._wake_word[]).unsafe_bitcast[Scalar[DType.int32]](), _SLOT_ERR,
     )
     _ = wake_one_by_address(slot[]._wake_word[])
 
@@ -325,7 +326,7 @@ def cancel_slot[
     """Producer-side: mark slot cancelled (rarely needed; usually the
     JoinHandle's __del__ cancels via its own path)."""
     AtomicI32.store(
-        UnsafePointer(to=slot[]._wake_word[]).unsafe_bitcast[Scalar[DType.int32]](), _SLOT_CANCELLED,
+        Pointer(to=slot[]._wake_word[]).unsafe_bitcast[Scalar[DType.int32]](), _SLOT_CANCELLED,
     )
     _ = wake_one_by_address(slot[]._wake_word[])
 

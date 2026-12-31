@@ -23,7 +23,7 @@
 # (WINDOW), the engine relies on a different path (the SortMerge sink
 # guarantees order).
 #
-# Mojo discipline: no UnsafePointer in signatures, no wildcard origins,
+# Mojo discipline: no Pointer in signatures, no wildcard origins,
 # file < 1000 LOC.
 # =============================================================================
 

@@ -321,7 +321,7 @@ def _query(query: String, name: String) raises -> String:
     var parts = query.split("&")
     for i in range(len(parts)):
         var p = String(parts[i])
-        var eq = p.find("=")
+        var eq = p.find("=").or_else(-1)
         var k = p if eq < 0 else _sub(p, 0, eq)
         if k == name:
             return unquote_plus(String("") if eq < 0 else _sub(p, eq + 1, p.byte_length()))
@@ -336,11 +336,11 @@ def _xml_text(s: String, tag: String) -> String:
     """The text of the first `<tag>` element of `s`, "" when absent, with
     the quote entities decoded."""
     var open_tag = String("<") + tag + ">"
-    var a = s.find(open_tag)
+    var a = s.find(open_tag).or_else(-1)
     if a < 0:
         return String("")
     a += open_tag.byte_length()
-    var b = s.find(String("</") + tag + ">", a)
+    var b = s.find(String("</") + tag + ">", a).or_else(-1)
     if b < 0:
         return String("")
     return _sub(s, a, b).replace("&quot;", '"').replace("&#34;", '"')

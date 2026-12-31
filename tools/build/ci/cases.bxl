@@ -38,6 +38,10 @@
 #   libkomira_tests
 #                  a release of libkomira runs every package that names it
 #                  in `lib_dirs` (libkomira_tests_cases.bxl).
+#   mapped         a change to Markdown or to a check's data list under a
+#                  WIDEN row, or to a README's waivers, selects what reads
+#                  it, and a file that can change how every target builds
+#                  still widens (mapped_cases.bxl).
 #
 # Each case names what it proves.
 
@@ -49,6 +53,7 @@ load(":docs_readmes_cases.bzl", "docblocks_only_cases", "docs_readmes_cases")
 load(":heavy_cases.bzl", "heavy_cases")
 load(":lib_dirs_cases.bxl", "lib_dirs_cases")
 load(":libkomira_tests_cases.bxl", "libkomira_tests_cases")
+load(":mapped_cases.bxl", "mapped_cases")
 load(":python_platform_cases.bzl", "python_platform_cases")
 load(":root_marker_cases.bxl", "root_marker_cases")
 load(":runtime_choice_known_cases.bxl", "runtime_choice_known_cases")
@@ -430,7 +435,7 @@ def _shipped_config_cases():
         ["src/a/held_marker"],
         _keep,
         ["B:src/a/held_marker:1:line"],
-        ["affected: AFFECTED: 1 file(s), 4 target(s), 0 left out (EXCLUDED), 0 left out (HEAVY)"],
+        ["affected: AFFECTED: 1 file(s), 4 target(s), 0 left out (EXCLUDED), 0 left out (HEAVY)", "affected: left out of the pull request's set (the change owns nothing of them, rules.bzl HEAVY): komira//src/so:libkomira_compile_threads_probe"],
         "",
         ["k//src/a:a", "k//src/a:a_test", "k//src/b:b", "k//src/c:c"],
     )
@@ -439,7 +444,7 @@ def _shipped_config_cases():
         ["src/b/b.mojo"],
         _keep,
         [],
-        ["affected: AFFECTED: 1 file(s), 2 target(s), 0 left out (EXCLUDED), 0 left out (HEAVY)"],
+        ["affected: AFFECTED: 1 file(s), 2 target(s), 0 left out (EXCLUDED), 0 left out (HEAVY)", "affected: left out of the pull request's set (the change owns nothing of them, rules.bzl HEAVY): komira//src/so:libkomira_compile_threads_probe"],
         "",
         ["k//src/b:b", "k//src/c:c"],
     )
@@ -448,16 +453,25 @@ def _shipped_config_cases():
         ["src/b/b.mojo"],
         lambda targets: [],
         [],
-        ["affected: WIDENED: every target reached is left out of the aggregate (rules.bzl EXCLUDED)"],
+        ["affected: WIDENED: every target reached is left out of the aggregate (rules.bzl EXCLUDED)", "affected: left out of the pull request's set (the change owns nothing of them, rules.bzl HEAVY): komira//src/so:libkomira_compile_threads_probe"],
         "",
-        ["komira//ci:pr"],
+        ["komira//ci:pr_default"],
     )
     case(
-        "a build-system file widens to komira//ci:pr, naming the row",
+        "a build-system file no HEAVY row owns widens to komira//ci:pr_default, naming the row and the heavy check it leaves out",
         ["tools/build/mojo/defs.bzl"],
         _keep,
         [],
-        ["affected: WIDENED: 'tools/build/mojo/defs.bzl' matches widen rule tools/build/**: the Mojo rules, platforms, toolchains and build tooling are loaded by every target"],
+        ["affected: WIDENED: 'tools/build/mojo/defs.bzl' matches widen rule tools/build/**: the Mojo rules, platforms, toolchains and build tooling are loaded by every target", "affected: left out of the pull request's set (the change owns nothing of them, rules.bzl HEAVY): komira//src/so:libkomira_compile_threads_probe"],
+        "",
+        ["komira//ci:pr_default"],
+    )
+    case(
+        "a build-system file a HEAVY row owns widens to komira//ci:pr, the heavy check included",
+        ["tools/build/mojo/compile.bzl"],
+        _keep,
+        [],
+        ["affected: WIDENED: 'tools/build/mojo/compile.bzl' matches widen rule tools/build/**: the Mojo rules, platforms, toolchains and build tooling are loaded by every target"],
         "",
         ["komira//ci:pr"],
     )
@@ -839,6 +853,7 @@ def _run(ctx):
     failures += runtime_choice_known_cases(ctx)
     failures += lib_dirs_cases(ctx)
     failures += libkomira_tests_cases(ctx)
+    failures += mapped_cases(ctx)
     if failures:
         fail("{} case(s) failed:\n  ".format(len(failures)) + "\n  ".join(failures))
     ctx.output.print("cases: table and real cases all passed")

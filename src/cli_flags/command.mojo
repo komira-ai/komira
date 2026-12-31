@@ -197,7 +197,7 @@ struct Command(Copyable, Movable):
         """Read the flag at `args[i]` into `out`; the index of the next
         argument."""
         var arg = args[i].copy()
-        var eq = arg.find("=")
+        var eq = arg.find("=").or_else(-1)
         var name = String(arg[byte=2:]) if eq < 0 else String(arg[byte=2:eq])
         var j = self._find_flag(name)
         if j < 0:

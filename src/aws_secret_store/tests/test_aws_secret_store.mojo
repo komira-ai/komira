@@ -8,6 +8,10 @@
 # connector factory that raises "dialled" (`_no_dial`), so a refusal that
 # leaked a send would raise that instead. No test talks to the service.
 #
+# Every resolve runs as a synchronous program calls it: on the reactor of a
+# `BlockingRuntime` the test built (`_resolve`). The store passes that reactor
+# to its client, which drives the call on it.
+#
 # What each test catches:
 #   * test_handle_grammar: a selector mapped to the wrong field, a second
 #     selector or an unknown one accepted, an empty SecretId or value
@@ -29,6 +33,8 @@
 
 from std.testing import assert_equal, assert_false, assert_raises, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, StaticCredsSource
 from aws_secretsmanager.aws_secretsmanager import (
     SecretsManagerClient,
@@ -40,6 +46,9 @@ from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from secret_store import SecretStore, SecretValue
 
 from aws_secret_store import AwsSecretsManagerStore, parse_aws_secret_ref
+
+
+comptime _Blocking = BlockingRuntime[NoopSink]
 
 
 def _bytes(s: String) -> List[UInt8]:
@@ -136,7 +145,10 @@ def _text(v: SecretValue) -> String:
 
 
 def _resolve[S: SecretStore](mut store: S, secret_ref: String) raises -> SecretValue:
-    return store.resolve(secret_ref)
+    """`store.resolve` as a synchronous program calls it: on the reactor of
+    the `BlockingRuntime` it built. The store passes that reactor to its client."""
+    var rt = _Blocking.new(NoopSink(_placeholder=UInt8(0)))
+    return store.resolve[_Blocking](secret_ref, rt.reactor())
 
 
 def test_handle_grammar() raises:
@@ -186,8 +198,8 @@ def test_handle_grammar() raises:
             _ = parse_aws_secret_ref(refused[i])
         except e:
             text = String(e)
-        assert_true(text.find(why[i]) >= 0, text)
-        assert_false(text.find("canary-zz9") >= 0, text)
+        assert_true(text.find(why[i]).or_else(-1) >= 0, text)
+        assert_false(text.find("canary-zz9").or_else(-1) >= 0, text)
     print("  test_handle_grammar PASS")
 
 
@@ -210,7 +222,7 @@ def test_resolve_neither_member() raises:
     with assert_raises(
         contains="resolve of secret_ref app/none failed: the answer holds neither a SecretString nor a SecretBinary"
     ):
-        _ = store.resolve(String("app/none"))
+        _ = _resolve(store, String("app/none"))
     print("  test_resolve_neither_member PASS")
 
 
@@ -218,7 +230,7 @@ def test_resolve_error_names_the_handle() raises:
     var store = AwsSecretsManagerStore(_client(_missing_answer))
     var text = String("")
     try:
-        _ = store.resolve(String("app/gone"))
+        _ = _resolve(store, String("app/gone"))
     except e:
         text = String(e)
     assert_true(
@@ -228,12 +240,12 @@ def test_resolve_error_names_the_handle() raises:
         ),
         text,
     )
-    assert_false(text.find("leak-canary-71") >= 0, text)
+    assert_false(text.find("leak-canary-71").or_else(-1) >= 0, text)
     # A handle outside the grammar is refused before any send.
     var none = AwsSecretsManagerStore(_client(_no_dial))
     text = String("")
     try:
-        _ = none.resolve(String("app/db?stage=x"))
+        _ = _resolve(none, String("app/db?stage=x"))
     except e:
         text = String(e)
     assert_true(text.startswith("AwsSecretsManagerStore: secret_ref's selector"), text)
@@ -335,8 +347,8 @@ def test_handle_shapes() raises:
     assert_equal(len(refused), len(why))
     for i in range(len(refused)):
         var text = _refusal(refused[i])
-        assert_true(text.find(why[i]) >= 0, String(i) + ": " + text)
-        assert_false(text.find("canary") >= 0, text)
+        assert_true(text.find(why[i]).or_else(-1) >= 0, String(i) + ": " + text)
+        assert_false(text.find("canary").or_else(-1) >= 0, text)
     print("  test_handle_shapes PASS")
 
 
@@ -365,19 +377,19 @@ def test_resolve_value_over_max_raises_without_value() raises:
     var text = String("")
     var s = AwsSecretsManagerStore(_client(_long_string_answer))
     try:
-        _ = s.resolve(String("app/db"))
+        _ = _resolve(s, String("app/db"))
     except e:
         text = String(e)
     assert_true(text.startswith("AwsSecretsManagerStore: resolve of secret_ref app/db failed:"), text)
-    assert_false(text.find("LLLLLLLL") >= 0, text)
+    assert_false(text.find("LLLLLLLL").or_else(-1) >= 0, text)
     text = String("")
     var b = AwsSecretsManagerStore(_client(_long_binary_answer))
     try:
-        _ = b.resolve(String("app/blob"))
+        _ = _resolve(b, String("app/blob"))
     except e:
         text = String(e)
     assert_true(text.startswith("AwsSecretsManagerStore: resolve of secret_ref app/blob failed:"), text)
-    assert_false(text.find("AAAAAAAA") >= 0, text)
+    assert_false(text.find("AAAAAAAA").or_else(-1) >= 0, text)
     print("  test_resolve_value_over_max_raises_without_value PASS")
 
 

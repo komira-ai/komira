@@ -90,7 +90,7 @@
 #     `SelectivityTracker` (`bloom_filter.rs:44-164`) is the guard B.i missed.
 #
 # Mojo discipline:
-#   * No `UnsafePointer` in the public signature -- takes `var RecordBatch`,
+#   * No `Pointer` in the public signature -- takes `var RecordBatch`,
 #     a `String` key name, and an `ArcPointer[DynamicJoinFilter]` (the exact
 #     shape `materialize_parquet_collect`'s `dyn_filter_arc` param uses).
 #   * The internal per-row pointer read is `Column._data._typed_ptr_ro[T]()`
@@ -210,11 +210,11 @@ def apply_dyn_filter_int64(
     # the only consumers; the `_ = key_col` keepalive at the tail pins
     # the borrow chain past the last read.
     # R3.2c.28: replace BANNED `_typed_ptr_ro[DType.int64]()` with
-    # `view_ro()._unsafe_ptr().bitcast[Scalar[DType.int64]]()`. Function-
+    # `view_ro()._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()`. Function-
     # scope `key_view` keeps the borrow alive across both per-loop
     # consumers (sample-pass + remainder-pass).
     var key_view = key_col._data.view_ro()
-    var key_data = key_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var key_data = key_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
     var col_offset = key_col._offset
 
     # Cost guard 2: selectivity sample. Probe the first `min(nrows, _SAMPLE_ROWS)`

@@ -32,7 +32,9 @@
 
 from std.testing import assert_equal, assert_false, assert_true
 
-from async_rt.reactor.reactor import Reactor
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
 from libc.posix import _read_env
 from http_core.transport.io_stream import (
@@ -54,7 +56,13 @@ from komira_test_s3_adapter import (
 
 comptime _ENDPOINT = "http://127.0.0.1:9000"
 comptime _BUCKET = "kt-adapter-bucket-7f3a"
-comptime Scripted = MinioObjectStore[ScriptedConnector]
+comptime _RT = BlockingRuntime[NoopSink]
+comptime Scripted = MinioObjectStore[_RT, ScriptedConnector]
+
+
+def _mock_reactor() raises -> Reactor[NoopSink]:
+    """A reactor that opens no descriptor: both connectors have no socket."""
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK)
 
 
 # =============================================================================
@@ -177,7 +185,7 @@ def _mk_denied() raises -> ScriptedConnector:
 
 
 def _bound(mk: def () raises thin -> ScriptedConnector) raises -> Scripted:
-    var s = Scripted(mk)
+    var s = Scripted(mk, _mock_reactor)
     s.bind(_target())
     return s^
 
@@ -277,7 +285,7 @@ struct RecordingConnector(Connector, Movable, Deinitable):
         _ = host^
 
 
-comptime Recorded = MinioObjectStore[RecordingConnector]
+comptime Recorded = MinioObjectStore[_RT, RecordingConnector]
 
 
 def _log_path(name: String) raises -> String:
@@ -333,7 +341,7 @@ def _rec_delete() raises -> RecordingConnector:
 
 
 def _request_line(wire: String) -> String:
-    var end = wire.find("\r\n")
+    var end = wire.find("\r\n").or_else(-1)
     if end < 0:
         return wire
     return String(wire[byte=0:end])
@@ -354,8 +362,8 @@ def _check_signed(wire: String, what: String) raises:
         String("\r\nx-amz-date: "),
     ]
     for i in range(len(wants)):
-        assert_true(w.find(wants[i]) >= 0, what + ": " + wants[i] + " is not in " + wire)
-    assert_true(w.find("otherkey") < 0, what + ": signed with the [other] key: " + wire)
+        assert_true(w.find(wants[i]).or_else(-1) >= 0, what + ": " + wants[i] + " is not in " + wire)
+    assert_true(w.find("otherkey").or_else(-1) < 0, what + ": signed with the [other] key: " + wire)
 
 
 # =============================================================================
@@ -387,7 +395,7 @@ def test_credential_is_the_default_profile() raises:
     try:
         _ = read_credential_file(bad)
     except e:
-        raised = String(e).find("no default profile") >= 0 and String(e).find(bad) < 0
+        raised = String(e).find("no default profile").or_else(-1) >= 0 and String(e).find(bad).or_else(-1) < 0
     assert_true(raised, "a file without a default profile must be refused, saying so")
     var half = _tmp(String("adapter-credentials-nosecret"))
     _write(half, String("[default]\naws_access_key_id = K\n"))
@@ -396,8 +404,8 @@ def test_credential_is_the_default_profile() raises:
         _ = read_credential_file(half)
     except e:
         raised = (
-            String(e).find("default profile has no key pair") >= 0
-            and String(e).find(half) < 0
+            String(e).find("default profile has no key pair").or_else(-1) >= 0
+            and String(e).find(half).or_else(-1) < 0
         )
     assert_true(raised, "a default profile without a secret must be refused")
     var missing = _tmp(String("adapter-credentials-missing"))
@@ -405,7 +413,7 @@ def test_credential_is_the_default_profile() raises:
     try:
         _ = read_credential_file(missing)
     except e:
-        raised = String(e).find("cannot read") >= 0 and String(e).find(missing) < 0
+        raised = String(e).find("cannot read").or_else(-1) >= 0 and String(e).find(missing).or_else(-1) < 0
     assert_true(raised, "a missing file must be refused without its path")
     print("  test_credential_is_the_default_profile: PASS")
 
@@ -426,44 +434,44 @@ def test_create_bucket_answers() raises:
     assert_false(create_bucket_status_ok(409, Span(empty)), "an empty 409 body")
 
     # Over the wire: 200 and 409 owned return, 409 exists and 403 raise.
-    var ca = Scripted(_mk_ok_empty)
+    var ca = Scripted(_mk_ok_empty, _mock_reactor)
     ca.bind(_target())
     ca.create_bucket_if_absent()
-    var cb = Scripted(_mk_owned)
+    var cb = Scripted(_mk_owned, _mock_reactor)
     cb.bind(_target())
     cb.create_bucket_if_absent()
-    var cu = Scripted(_mk_owned_not_utf8)
+    var cu = Scripted(_mk_owned_not_utf8, _mock_reactor)
     cu.bind(_target())
     cu.create_bucket_if_absent()
 
     # CONTROL: the refusals raise, with the status and without the bucket.
-    var cc = Scripted(_mk_exists)
+    var cc = Scripted(_mk_exists, _mock_reactor)
     cc.bind(_target())
     var raised = False
     try:
         cc.create_bucket_if_absent()
     except e:
-        raised = String(e).find("status 409") >= 0 and String(e).find(_BUCKET) < 0
+        raised = String(e).find("status 409").or_else(-1) >= 0 and String(e).find(_BUCKET).or_else(-1) < 0
     assert_true(raised, "BucketAlreadyExists must raise")
-    var cd = Scripted(_mk_denied)
+    var cd = Scripted(_mk_denied, _mock_reactor)
     cd.bind(_target())
     raised = False
     try:
         cd.create_bucket_if_absent()
     except e:
-        raised = String(e).find("status 403") >= 0 and String(e).find(_BUCKET) < 0
+        raised = String(e).find("status 403").or_else(-1) >= 0 and String(e).find(_BUCKET).or_else(-1) < 0
     assert_true(raised, "a 403 CreateBucket must raise")
 
     # A transport failure names the operation and not the bucket.
-    var ce = Scripted(_mk_unarmed)
+    var ce = Scripted(_mk_unarmed, _mock_reactor)
     ce.bind(_target())
     var msg = String("")
     try:
         ce.create_bucket_if_absent()
     except e:
         msg = String(e)
-    assert_true(msg.find("CreateBucket: ") >= 0, "a failed dial must name CreateBucket: " + msg)
-    assert_true(msg.find(_BUCKET) < 0, "the bucket leaked: " + msg)
+    assert_true(msg.find("CreateBucket: ").or_else(-1) >= 0, "a failed dial must name CreateBucket: " + msg)
+    assert_true(msg.find(_BUCKET).or_else(-1) < 0, "the bucket leaked: " + msg)
     print("  test_create_bucket_answers: PASS")
 
 
@@ -471,18 +479,18 @@ def test_create_bucket_answers() raises:
 # ARM 3: binding.
 # =============================================================================
 def test_binding_is_required_and_once() raises:
-    var s = Scripted(_mk_get)
+    var s = Scripted(_mk_get, _mock_reactor)
     var raised = False
     try:
         _ = s.get(String("k"))
     except e:
-        raised = String(e).find("not bound") >= 0
+        raised = String(e).find("not bound").or_else(-1) >= 0
     assert_true(raised, "an unbound get must raise")
     raised = False
     try:
         s.create_bucket_if_absent()
     except e:
-        raised = String(e).find("not bound") >= 0
+        raised = String(e).find("not bound").or_else(-1) >= 0
     assert_true(raised, "an unbound create must raise")
 
     # CONTROL: bound once works; a second bind raises.
@@ -492,7 +500,7 @@ def test_binding_is_required_and_once() raises:
     try:
         s.bind(_target())
     except e:
-        raised = String(e).find("bind called twice") >= 0
+        raised = String(e).find("bind called twice").or_else(-1) >= 0
     assert_true(raised, "a second bind must raise")
     print("  test_binding_is_required_and_once: PASS")
 
@@ -531,9 +539,9 @@ def test_the_verbs() raises:
         putter.put(String("run/a"), Span(body))
     except e:
         msg = String(e)
-    assert_true(msg.find("PutObject") >= 0, "a 403 PutObject must raise: " + msg)
-    assert_true(msg.find(_BUCKET) < 0, "the bucket leaked: " + msg)
-    assert_true(msg.find(_ENDPOINT) < 0, "the endpoint leaked: " + msg)
+    assert_true(msg.find("PutObject").or_else(-1) >= 0, "a 403 PutObject must raise: " + msg)
+    assert_true(msg.find(_BUCKET).or_else(-1) < 0, "the bucket leaked: " + msg)
+    assert_true(msg.find(_ENDPOINT).or_else(-1) < 0, "the endpoint leaked: " + msg)
 
     var bad_list = _bound(_mk_denied)
     var none = List[String]()
@@ -542,8 +550,8 @@ def test_the_verbs() raises:
         bad_list.list_keys(String("run/"), none)
     except e:
         msg = String(e)
-    assert_true(msg.find("ListObjectsV2") >= 0, "a 403 list must raise: " + msg)
-    assert_true(msg.find(_BUCKET) < 0, "the bucket leaked: " + msg)
+    assert_true(msg.find("ListObjectsV2").or_else(-1) >= 0, "a 403 list must raise: " + msg)
+    assert_true(msg.find(_BUCKET).or_else(-1) < 0, "the bucket leaked: " + msg)
     print("  test_the_verbs: PASS")
 
 
@@ -552,7 +560,7 @@ def test_the_verbs() raises:
 # =============================================================================
 def test_the_wire() raises:
     _ = _fresh_log(String("create"))
-    var c = Recorded(_rec_create)
+    var c = Recorded(_rec_create, _mock_reactor)
     c.bind(_target())
     c.create_bucket_if_absent()
     var w = _read_log(String("create"))
@@ -560,7 +568,7 @@ def test_the_wire() raises:
     _check_signed(w, String("CreateBucket"))
 
     _ = _fresh_log(String("put"))
-    var p = Recorded(_rec_put)
+    var p = Recorded(_rec_put, _mock_reactor)
     p.bind(_target())
     var body = _bytes(String("payload-7"))
     p.put(String("run/a"), Span(body))
@@ -570,7 +578,7 @@ def test_the_wire() raises:
     _check_signed(w, String("PutObject"))
 
     _ = _fresh_log(String("get"))
-    var g = Recorded(_rec_get)
+    var g = Recorded(_rec_get, _mock_reactor)
     g.bind(_target())
     assert_equal(_text(g.get(String("run/b/c"))), String("BODY"))
     w = _read_log(String("get"))
@@ -578,19 +586,19 @@ def test_the_wire() raises:
     _check_signed(w, String("GetObject"))
 
     _ = _fresh_log(String("list"))
-    var l = Recorded(_rec_list)
+    var l = Recorded(_rec_list, _mock_reactor)
     l.bind(_target())
     var keys = List[String]()
     l.list_keys(String("run/"), keys)
     assert_equal(len(keys), 0)
     var line = _request_line(_read_log(String("list")))
     assert_true(line.startswith(String("GET /") + _BUCKET + "?"), "not a path-style list: " + line)
-    assert_true(line.find("list-type=2") >= 0, "not ListObjectsV2: " + line)
-    assert_true(line.lower().find("prefix=run%2f") >= 0, "the prefix is lost: " + line)
+    assert_true(line.find("list-type=2").or_else(-1) >= 0, "not ListObjectsV2: " + line)
+    assert_true(line.lower().find("prefix=run%2f").or_else(-1) >= 0, "the prefix is lost: " + line)
     _check_signed(_read_log(String("list")), String("ListObjectsV2"))
 
     _ = _fresh_log(String("delete"))
-    var d = Recorded(_rec_delete)
+    var d = Recorded(_rec_delete, _mock_reactor)
     d.bind(_target())
     var gone: List[String] = [String("run/a")]
     var failed = List[String]()
@@ -603,7 +611,7 @@ def test_the_wire() raises:
     # CONTROL: a store that never sent leaves its log empty, so a log read
     # above is that verb's request and not a leftover.
     _ = _fresh_log(String("create"))
-    var idle = Recorded(_rec_create)
+    var idle = Recorded(_rec_create, _mock_reactor)
     idle.bind(_target())
     assert_equal(_read_log(String("create")).byte_length(), 0)
     print("  test_the_wire: PASS")

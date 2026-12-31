@@ -1,3 +1,4 @@
+load("@komira//tools/build/mojo:cxx.bzl", "staged_files")
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 load("@komira//tools/build/native:shared.bzl", "native_shared_library")
 
@@ -22,6 +23,7 @@ mojo_library(
     native = ":komira_http_core_native",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
     deps = [
+        ":komira_http_core_peer_chain",
         "//src/async_rt:async_rt",
         "//src/clock:clock",
         "//src/containers:containers",
@@ -53,6 +55,7 @@ mojo_library(
         "tests/test_L1_tls_partial_send_resumption.mojo",
         "tests/test_L1_tls_reactor_mapping.mojo",
         "tests/test_L1_tls_s2n_shim_coverage.mojo",
+        "tests/test_L1_tls_server_cert_chain.mojo",
         "tests/test_L1_tls_session_resumption.mojo",
         "tests/test_L1_tls_smoke.mojo",
         "tests/test_L2_chunked_response_encoding.mojo",
@@ -194,7 +197,7 @@ mojo_library(
             "tests/fixtures/tls/leaf_key.pem",
         ],
     },
-    # The README's ServerTls examples run with the test certificates they read
+    # The README's TLS examples run with the test certificates they read
     # (tools/build/mojo/README.md, "README examples").
     readme_data = [
         "tests/fixtures/tls/client_cert.pem",
@@ -223,6 +226,23 @@ export_file(name = "tests/fixtures/tls/other_leaf_key.pem", visibility = ["PUBLI
 export_file(name = "tests/fixtures/tls/root_ca.pem", visibility = ["PUBLIC"])
 export_file(name = "tests/fixtures/smoke_cert.pem", visibility = ["PUBLIC"])
 
+# The certificates the peer of an s2n-tls connection sent, as it sent them,
+# which no call of s2n's API gives (native/komira_http_core_peer_chain.c):
+# built on s2n-tls's private headers and linked into the library's shared
+# library with libs2n.
+staged_files(
+    name = "peer_chain_files",
+    srcs = ["native/komira_http_core_peer_chain.c"],
+)
+
+cxx_library(
+    name = "komira_http_core_peer_chain",
+    srcs = [":peer_chain_files[native/komira_http_core_peer_chain.c]"],
+    compiler_flags = ["-std=gnu99", "-O2"],
+    deps = ["//third_party/s2n-tls:private_headers"],
+    visibility = ["PUBLIC"],
+)
+
 # libkomira_http_core_native.so.1: the C this library owns, as its own
 # shared library exporting the names its callers call
 # (tools/build/native/README.md, "Each library's shared library"). Built and
@@ -230,6 +250,7 @@ export_file(name = "tests/fixtures/smoke_cert.pem", visibility = ["PUBLIC"])
 native_shared_library(
     name = "komira_http_core_native",
     archives = [
+        ":komira_http_core_peer_chain",
         "//third_party/s2n-tls:s2n",
     ],
     callers = [

@@ -44,7 +44,7 @@
 #
 # POINTER DISCIPLINE: every field is a value —
 # UInt8 / UInt32 / Int / UInt64 / String / List / Schema / Optional[TableStats].
-# NO OwnedPointer, NO ArcPointer, NO UnsafePointer, NO wildcard origin, NO
+# NO OwnedPointer, NO ArcPointer, NO Pointer, NO wildcard origin, NO
 # fn-ptr. That is not a style preference: it is the definition of the type.
 # =============================================================================
 

@@ -31,7 +31,7 @@ from std.os.path import exists
 from std.testing import assert_equal, assert_false, assert_true
 
 from async_rt.ops.waker_sink import NoopSink
-from async_rt.reactor.reactor import Reactor
+from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
 from libc.posix import _read_env
@@ -63,6 +63,12 @@ from job_supervisor.job_supervisor_state import FailureReport
 
 comptime _RT = BlockingRuntime[NoopSink]
 comptime _ENDPOINT = "http://127.0.0.1:9000"
+
+
+def _mock_reactor() raises -> Reactor[NoopSink]:
+    """A reactor that opens no descriptor: the scripted connectors have no
+    socket."""
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK)
 
 
 # =============================================================================
@@ -162,7 +168,7 @@ def test_download_verifies_then_writes() raises:
     try:
         _ = download_binary(bad, store)
     except e:
-        refused = String(e).find(String("SHA-256 mismatch")) >= 0
+        refused = String(e).find(String("SHA-256 mismatch")).or_else(-1) >= 0
     assert_true(refused, "a digest mismatch must be refused, naming it")
     assert_false(exists(bad_path), "a refused binary is never written")
     print("  test_download_verifies_then_writes: PASS")
@@ -187,12 +193,12 @@ def test_terminal_writes_land_under_the_prefix() raises:
     var fr = FailureReport(Optional[Int32](Int32(3)), None, tail^, None)
     assert_true(upload_crash_report(cfg, store, fr), "crash report written")
     var cr = _text(store.get(Path.parse(String("logs/run-1/crash_report.json"))))
-    assert_true(cr.find(String('"job_name":"j"')) >= 0, cr)
-    assert_true(cr.find(String('"instance_name":"instance-1"')) >= 0, cr)
-    assert_true(cr.find(String('"exit_code":3')) >= 0, cr)
-    assert_true(cr.find(String('bad \\"quote\\"')) >= 0, "escaped: " + cr)
+    assert_true(cr.find(String('"job_name":"j"')).or_else(-1) >= 0, cr)
+    assert_true(cr.find(String('"instance_name":"instance-1"')).or_else(-1) >= 0, cr)
+    assert_true(cr.find(String('"exit_code":3')).or_else(-1) >= 0, cr)
+    assert_true(cr.find(String('bad \\"quote\\"')).or_else(-1) >= 0, "escaped: " + cr)
     # CONTROL: no signal key when no signal killed the job.
-    assert_false(cr.find(String('"signal"')) >= 0, cr)
+    assert_false(cr.find(String('"signal"')).or_else(-1) >= 0, cr)
     print("  test_terminal_writes_land_under_the_prefix: PASS")
 
 
@@ -253,7 +259,7 @@ def test_run_fetches_runs_reports_and_writes() raises:
         phases[][len(phases[]) - 1], String("COMPLETED"), "the last is terminal"
     )
     var logs = _text(reader.get(Path.parse(String("logs/run-1/logs.txt"))))
-    assert_true(logs.find(String("RUN_MARKER_42")) >= 0, "logs.txt: " + logs)
+    assert_true(logs.find(String("RUN_MARKER_42")).or_else(-1) >= 0, "logs.txt: " + logs)
     # The stream wrote at least one chunk (8-byte chunks), and chunk 0 starts
     # the job's stdout.
     var c0 = _text(reader.get(Path.parse(String("logs/run-1/chunks/0.log"))))
@@ -326,7 +332,7 @@ def test_run_writes_the_record_and_honours_cancel() raises:
             None, None, reactor,
         )
     except e:
-        refused = String(e).find(String("no binary store")) >= 0
+        refused = String(e).find(String("no binary store")).or_else(-1) >= 0
     assert_true(refused, "a --binary-key with no binary store must be refused")
     print("  test_run_writes_the_record_and_honours_cancel: PASS")
 
@@ -376,14 +382,22 @@ def test_the_s3_store_verbs() raises:
         String("AWS_SECRET_ACCESS_KEY"),
         String("wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"),
     )
-    var store = make_s3_store[ScriptedConnector](
-        _mk_get_ok, String("bin"), String("us-east-1"), Optional[String](String(_ENDPOINT))
+    var store = make_s3_store[_RT, ScriptedConnector](
+        _mk_get_ok,
+        _mock_reactor,
+        String("bin"),
+        String("us-east-1"),
+        Optional[String](String(_ENDPOINT)),
     )
     assert_equal(_text(store.get(Path.parse(String("job/binary")))), String("BODY"))
 
     # CONTROL: a 403 on PUT is an error the caller sees.
-    var denied = make_s3_store[ScriptedConnector](
-        _mk_put_denied, String("logs"), String("us-east-1"), Optional[String](String(_ENDPOINT))
+    var denied = make_s3_store[_RT, ScriptedConnector](
+        _mk_put_denied,
+        _mock_reactor,
+        String("logs"),
+        String("us-east-1"),
+        Optional[String](String(_ENDPOINT)),
     )
     var raised = False
     try:

@@ -532,6 +532,21 @@ int komira_set_nosigpipe(int fd) {
 #endif
 }
 
+// ---------------------------------------------------------------------------
+// komira_sock_cloexec -- the type flag that makes socket(2) and accept4(2)
+// open their descriptor close-on-exec, so a program the process starts with
+// exec does not inherit it: SOCK_CLOEXEC from <sys/socket.h> on Linux. macOS
+// has no such flag (its callers set FD_CLOEXEC with
+// `komira_fcntl_set_cloexec` right after the call) and gets 0. No arguments.
+// ---------------------------------------------------------------------------
+int komira_sock_cloexec(void) {
+#if defined(__linux__)
+    return SOCK_CLOEXEC;
+#else
+    return 0;
+#endif
+}
+
 // =============================================================================
 // Mach / Darwin probes for leak-detection tests.
 // =============================================================================

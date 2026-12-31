@@ -30,13 +30,13 @@
 # # Public API — Span-based
 #
 # `insert_serialized` / `contains_serialized` accept `Span[UInt8, ...]`
-# (NOT `UnsafePointer[UInt8]`) because no UnsafePointer
+# (NOT `Pointer[UInt8]`) because no Pointer
 # appears in a public signature. The Span carries the origin; ByteHashSet borrow-checks
 # the input through Span.
 #
 # # Encapsulation invariants
 #
-#   - NO UnsafePointer in any public method signature.
+#   - NO Pointer in any public method signature.
 #   - NO wildcard origins.
 #   - Internal `memcmp` on `self.payload_slab.unsafe_ptr() + start` is
 #     gated with a `# SAFETY:` block.
@@ -96,7 +96,7 @@ struct ByteHashSet(Movable):
       - `hashes`: List[UInt64], n_used entries.
 
     Encapsulation: `insert_serialized` / `contains_serialized` accept
-    `Span[UInt8, ...]` rather than `UnsafePointer[UInt8]`. The internal
+    `Span[UInt8, ...]` rather than `Pointer[UInt8]`. The internal
     `_row_equal` helper uses `memcmp` via `unsafe_ptr() + offset` and is
     gated with a SAFETY block.
 
@@ -203,7 +203,7 @@ struct ByteHashSet(Movable):
         """Return a COPY of row i's bytes for the SDK-emitted deserializer
         at finalize/drain time. Returns a new `List[UInt8]` (the copy
         keeps the public API encapsulation-clean — no Span / origin
-        gymnastics, no UnsafePointer in the surface).
+        gymnastics, no Pointer in the surface).
 
         Phase 1 correctness-first: the copy adds an O(row_width) cost
         per finalize call. A future polish slot can swap in a borrowed-

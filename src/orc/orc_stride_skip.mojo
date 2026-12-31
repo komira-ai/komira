@@ -23,7 +23,7 @@
 # work via the ROW_INDEX positions[] seek table is not implemented yet.
 #
 # Encapsulation: public API takes a borrowed Span + a borrowed Expr and returns
-# an owned result. No UnsafePointer crosses the module boundary; stride stats
+# an owned result. No Pointer crosses the module boundary; stride stats
 # are small POD lists.
 # =============================================================================
 

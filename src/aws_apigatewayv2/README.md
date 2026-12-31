@@ -20,7 +20,9 @@ names: the host is `apigateway.<region>` and the signing name `apigateway`.
 endpoint, signs with SigV4 using the credentials source `S`, sends over the
 `http_core` `Connector` `C` it is given, retries as the AWS SDKs'
 standard mode does, and returns the decoded result or raises
-`<Operation> failed: HTTP <status> <code> <message>`.
+`<Operation> failed: HTTP <status> <code> <message>`. Each call takes the
+caller's runtime type and its reactor:
+`client.create_api[Rt](input, rt.reactor())`.
 
 The package reads no environment variable and no credential file. It
 manages the API's configuration; it does not serve HTTP traffic.
@@ -86,10 +88,15 @@ memory. A real program passes a connector that dials the network instead.
 
 ```mojo module
 from std.testing import assert_equal, assert_raises
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_apigatewayv2.aws_apigatewayv2 import ApiGatewayV2Client, ApiGatewayV2CreateApiRequest, ApiGatewayV2EndpointConfig, ApiGatewayV2GetApiRequest
 from aws_core import AwsCredential, StaticCredsSource
 from http_client.client import HttpClientConfig
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
+
+
+comptime Rt = BlockingRuntime[NoopSink]
 
 
 def _answer(status: Int, reason: String, body: String, headers: String) -> ScriptedStream:
@@ -141,12 +148,13 @@ def _apigw(mk: def () raises thin -> ScriptedConnector) raises -> ApiGatewayV2Cl
 
 
 def main() raises:
+    var rt = Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _apigw(_created)
-    var out = client.create_api(ApiGatewayV2CreateApiRequest(String("jobs-edge"), String("HTTP")))
+    var out = client.create_api[Rt](ApiGatewayV2CreateApiRequest(String("jobs-edge"), String("HTTP")), rt.reactor())
     assert_equal(out.api_id.value(), "a1b2c3d4e5")
     assert_equal(out.api_endpoint.value(), "https://a1b2c3d4e5.execute-api.us-east-1.amazonaws.com")
 
     var missing = _apigw(_not_found)
     with assert_raises(contains="GetApi failed: HTTP 404 NotFoundException Invalid API identifier specified 123456789012:gone"):
-        _ = missing.get_api(ApiGatewayV2GetApiRequest(String("gone")))
+        _ = missing.get_api[Rt](ApiGatewayV2GetApiRequest(String("gone")), rt.reactor())
 ```

@@ -36,7 +36,7 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import ArcPointer, UnsafePointer
+from std.memory import ArcPointer, Pointer
 from std.sys.info import CompilationTarget
 
 from clock import MonotonicClock
@@ -66,7 +66,7 @@ comptime _FFI_ORIGIN = ImmStaticOrigin
 # free its stack frame, before the new thread has given `_Handoff.started`,
 # and the thread reads and writes the handoff only up to giving it
 # (`_thread_entry`). Neither side keeps the address after that.
-comptime _FfiHandle = UnsafePointer[NoneType, _FFI_ORIGIN]
+comptime _FfiHandle = Pointer[NoneType, _FFI_ORIGIN]
 
 
 trait ThreadBody(Movable, Deinitable):
@@ -113,11 +113,11 @@ def _ffi_null() -> _FfiHandle:
     """A NULL opaque handle (the standard library has no null pointer
     constructor).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the
     # bare pointer; `None` is the all-zero NULL bit pattern.
     """
     var none: Optional[_FfiHandle] = None
-    return UnsafePointer(to=none).bitcast[_FfiHandle]()[]
+    return Pointer(to=none).unsafe_bitcast[_FfiHandle]()[]
 
 
 def _thread_self() -> UInt64:
@@ -135,11 +135,11 @@ def _name_this_thread(name: String):
     comptime if CompilationTarget.is_macos():
         # macOS names only the calling thread.
         _ = external_call["pthread_setname_np", Int32](
-            c_name.as_c_string_slice().unsafe_ptr()
+            c_name.as_c_string_span().ptr()
         )
     else:
         _ = external_call["pthread_setname_np", Int32](
-            _thread_self(), c_name.as_c_string_slice().unsafe_ptr()
+            _thread_self(), c_name.as_c_string_span().ptr()
         )
 
 
@@ -173,7 +173,7 @@ def _thread_entry[B: ThreadBody](arg: _FfiHandle) -> _FfiHandle:
     # before it returns; this thread reads and writes the handoff only up to
     # giving it, and never after.
     """
-    var handoff = arg.bitcast[_Handoff[B]]().unsafe_mut_cast[True]()
+    var handoff = arg.unsafe_bitcast[_Handoff[B]]().unsafe_mut_cast[True]()
     var cell = handoff[].cell.take()
     _name_this_thread(cell[].name)
     handoff[].started.notify()
@@ -227,13 +227,13 @@ struct NamedThread[B: ThreadBody](Movable, Deinitable):
         # thread reaches `handoff` through `arg` only until it gives
         # `started`, and this call does not return before it has taken that.
         var arg = (
-            UnsafePointer(to=handoff)
-            .bitcast[NoneType]()
+            Pointer(to=handoff)
+            .unsafe_bitcast[NoneType]()
             .unsafe_mut_cast[False]()
             .unsafe_origin_cast[_FFI_ORIGIN]()
         )
         var rc = external_call["komira_pthread_create_sized", Int32](
-            UnsafePointer(to=tid).bitcast[UInt8](),
+            Pointer(to=tid).unsafe_bitcast[UInt8](),
             _thread_entry[Self.B],
             arg,
             _THREAD_STACK_BYTES,

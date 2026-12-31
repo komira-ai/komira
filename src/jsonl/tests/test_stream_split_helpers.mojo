@@ -186,7 +186,7 @@ def test_index_error_other_than_unterminated() raises:
         # accepts, over a 1-byte buffer. `build_structural_index` checks
         # the length first and raises before reading any byte, so no byte
         # past `one` is touched; `one` outlives the call.
-        var big = Span[UInt8, origin_of(one)](
+        var big = Span(
             unsafe_ptr=one.unsafe_ptr(), length=MAX_STRUCTURAL_INDEX_BYTES + 1
         )
         _ = build_jsonl_index(big, Span(before), 0)

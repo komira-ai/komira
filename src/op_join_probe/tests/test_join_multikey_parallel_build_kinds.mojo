@@ -91,7 +91,7 @@ def _i64_arr(imm values: List[Int64]) -> PrimitiveArray[I64]:
     var arr = PrimitiveArray[I64].allocate(len(values))
     var p = arr._typed_ptr_mut()
     for i in range(len(values)):
-        p.store[width=1](i, values[i])
+        p.unsafe_store[width=1](i, values[i])
     return arr^
 
 
@@ -391,7 +391,7 @@ def _string_array(
             bm.set(i)
             var len_i = values[i].byte_length()
             if len_i > 0:
-                var src = ByteView(values[i].unsafe_ptr().bitcast[UInt8](), len_i)
+                var src = ByteView(values[i].unsafe_ptr().unsafe_bitcast[UInt8](), len_i)
                 data.view_range_mut(off, len_i).copy_from_view_at(0, src)
             off += len_i
         offsets.set_typed[Int32](i + 1, Int32(off))
@@ -418,10 +418,10 @@ def _dict_column(
         if nulls[i]:
             null_count += 1
             idx.validity.value().clear(i)
-            p.store[width=1](i, Scalar[DType.int32](0))
+            p.unsafe_store[width=1](i, Scalar[DType.int32](0))
         else:
             idx.validity.value().set(i)
-            p.store[width=1](i, Scalar[DType.int32](indices[i]))
+            p.unsafe_store[width=1](i, Scalar[DType.int32](indices[i]))
     idx.null_count = null_count
     var dict_arr = StringDictionaryArray.from_parts(
         idx^, StringArray.from_strings(dictionary)
@@ -560,7 +560,7 @@ def test_a_cancelled_token_raises_and_leaves_a_usable_pool() raises:
     except e:
         raised = True
         assert_true(
-            String(e).find("ancel") >= 0,
+            String(e).find("ancel").or_else(-1) >= 0,
             "the error does not name the cancellation: " + String(e),
         )
     assert_true(raised, "a cancelled build returned a table")

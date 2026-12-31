@@ -520,16 +520,16 @@ struct DirectoryStore[DB: Database](Movable):
         var invite = found.take()
         if normalize_email(email) != invite.email:
             return Optional[Invite]()
-        var guard = List[Pred]()
-        guard.append(Pred.eq(String("id"), _uuid(invite.id)))
-        guard.append(Pred.eq(String("status"), DbValue.int8(Int64(INVITE_PENDING))))
-        guard.append(Pred.eq(String("version"), DbValue.int8(invite.version)))
+        var `guard` = List[Pred]()
+        `guard`.append(Pred.eq(String("id"), _uuid(invite.id)))
+        `guard`.append(Pred.eq(String("status"), DbValue.int8(Int64(INVITE_PENDING))))
+        `guard`.append(Pred.eq(String("version"), DbValue.int8(invite.version)))
         var updates = List[DbColVal]()
         updates.append(DbColVal.bind(String("status"), DbValue.int8(Int64(INVITE_REDEEMED))))
         var n = self._db.conditional_update[RT](
             reactor,
             String(INVITES),
-            Filter.all_of(guard^),
+            Filter.all_of(`guard`^),
             updates^,
             False,
             Optional[String](String("version")),
@@ -547,16 +547,16 @@ struct DirectoryStore[DB: Database](Movable):
         `id` in `org`: unknown, another organization's, redeemed or already
         revoked. It reads no time, so an expired invite that is still
         pending is revoked too."""
-        var guard = List[Pred]()
-        guard.append(Pred.eq(String("id"), _uuid(id)))
-        guard.append(Pred.eq(String("org"), _uuid(org)))
-        guard.append(Pred.eq(String("status"), DbValue.int8(Int64(INVITE_PENDING))))
+        var `guard` = List[Pred]()
+        `guard`.append(Pred.eq(String("id"), _uuid(id)))
+        `guard`.append(Pred.eq(String("org"), _uuid(org)))
+        `guard`.append(Pred.eq(String("status"), DbValue.int8(Int64(INVITE_PENDING))))
         var updates = List[DbColVal]()
         updates.append(DbColVal.bind(String("status"), DbValue.int8(Int64(INVITE_REVOKED))))
         var n = self._db.conditional_update[RT](
             reactor,
             String(INVITES),
-            Filter.all_of(guard^),
+            Filter.all_of(`guard`^),
             updates^,
             False,
             Optional[String](String("version")),
@@ -596,15 +596,15 @@ struct DirectoryStore[DB: Database](Movable):
                 if not self._move_version[RT](reactor, org, s.version):
                     self._db.rollback[RT](reactor)
                     continue
-                var guard = _key(org, user_id)
-                guard.append(Pred.eq(String("role_int"), DbValue.int8(Int64(old.to_int()))))
+                var `guard` = _key(org, user_id)
+                `guard`.append(Pred.eq(String("role_int"), DbValue.int8(Int64(old.to_int()))))
                 var updates = List[DbColVal]()
                 updates.append(DbColVal.bind(String("role_int"), DbValue.int8(Int64(role.to_int()))))
                 updates.append(DbColVal.bind(String("updated_at"), DbValue.int8(now_us)))
                 var n = self._db.conditional_update[RT](
                     reactor,
                     String(MEMBERSHIPS),
-                    Filter.all_of(guard^),
+                    Filter.all_of(`guard`^),
                     updates^,
                     False,
                     Optional[String](),
@@ -642,9 +642,9 @@ struct DirectoryStore[DB: Database](Movable):
                 if not self._move_version[RT](reactor, org, s.version):
                     self._db.rollback[RT](reactor)
                     continue
-                var guard = _key(org, user_id)
-                guard.append(Pred.eq(String("role_int"), DbValue.int8(Int64(old.to_int()))))
-                var n = self._db.delete_where[RT](reactor, String(MEMBERSHIPS), Filter.all_of(guard^))
+                var `guard` = _key(org, user_id)
+                `guard`.append(Pred.eq(String("role_int"), DbValue.int8(Int64(old.to_int()))))
+                var n = self._db.delete_where[RT](reactor, String(MEMBERSHIPS), Filter.all_of(`guard`^))
                 if n != 1:
                     self._db.rollback[RT](reactor)
                     continue
@@ -684,15 +684,15 @@ struct DirectoryStore[DB: Database](Movable):
     ](mut self, mut reactor: Reactor[RT.Sink], org: Uuid, seen: Int64) raises -> Bool:
         """Step 4: the organization's version from `seen` to `seen + 1`.
         False when another call moved it first."""
-        var guard = List[Pred]()
-        guard.append(Pred.eq(String("id"), _uuid(org)))
-        guard.append(Pred.eq(String("version"), DbValue.int8(seen)))
+        var `guard` = List[Pred]()
+        `guard`.append(Pred.eq(String("id"), _uuid(org)))
+        `guard`.append(Pred.eq(String("version"), DbValue.int8(seen)))
         var updates = List[DbColVal]()
         updates.append(DbColVal.bind(String("version"), DbValue.int8(seen + 1)))
         var n = self._db.conditional_update[RT](
             reactor,
             String(ORGANIZATIONS),
-            Filter.all_of(guard^),
+            Filter.all_of(`guard`^),
             updates^,
             False,
             Optional[String](),

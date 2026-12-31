@@ -12,7 +12,7 @@
 # -----------------------------------------------------------------------------
 # Encapsulation / stale-reuse discipline (the repository pointer rules)
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in any signature (the whole surface is
+#   * ZERO Pointer in any signature (the whole surface is
 #     value / List[UInt8] / POD).
 #   * ZERO wildcard origins / `unsafe_from_address` / `take_pointee`.
 #   * `RowVersion` / `WriteOp` / `CommitChunk` are POD-of-owned-bytes STACK

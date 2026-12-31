@@ -35,7 +35,7 @@
 # =============================================================================
 
 from atomic_alias import AtomicI8, AtomicI32
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from containers.slab import Slab
 
@@ -159,11 +159,11 @@ struct PipelineExecution(
 
         int8 convention: 1 = cancelled, 0 = running.
         """
-        # SAFETY: Atomic.store on an inline Atomic field. `UnsafePointer(to=...)`
+        # SAFETY: Atomic.store on an inline Atomic field. `Pointer(to=...)`
         # against the inline field is a pattern validated by
         # semi_join.mojo:918 and spike Repro 1.
         AtomicI8.store(
-            UnsafePointer(to=self._cancel_flag)
+            Pointer(to=self._cancel_flag)
             .unsafe_bitcast[Scalar[DType.int8]](),
             Int8(1),
         )
@@ -181,7 +181,7 @@ struct PipelineExecution(
         """Mark the pipeline as panicked. Separate from cancel -- panic
         indicates a worker thread encountered an unrecoverable fault."""
         AtomicI8.store(
-            UnsafePointer(to=self._panic_flag)
+            Pointer(to=self._panic_flag)
             .unsafe_bitcast[Scalar[DType.int8]](),
             Int8(1),
         )
@@ -207,7 +207,7 @@ struct PipelineExecution(
         """
         var expected = Int32(-1)
         var won = AtomicI32.compare_exchange(
-            UnsafePointer(to=self._error_slot)
+            Pointer(to=self._error_slot)
             .unsafe_bitcast[Scalar[DType.int32]](),
             expected,
             Int32(0),
@@ -234,7 +234,7 @@ struct PipelineExecution(
             return None
         var expected = slot
         var reset = AtomicI32.compare_exchange(
-            UnsafePointer(to=self._error_slot)
+            Pointer(to=self._error_slot)
             .unsafe_bitcast[Scalar[DType.int32]](),
             expected,
             Int32(-1),

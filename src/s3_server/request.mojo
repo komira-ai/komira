@@ -98,7 +98,7 @@ struct S3Query(Copyable, Movable):
             var pair = String(piece)
             if pair.byte_length() == 0:
                 continue
-            var eq = pair.find("=")
+            var eq = pair.find("=").or_else(-1)
             if eq < 0:
                 self.names.append(percent_decode(pair))
                 self.values.append(String(""))
@@ -148,7 +148,7 @@ def _host_bucket(host: String, domains: List[String]) -> Optional[String]:
     var h = host.lower()
     if h.startswith("["):
         return Optional[String]()
-    var colon = h.rfind(":")
+    var colon = h.rfind(":").or_else(-1)
     if colon >= 0:
         var h_cut = String(h[byte=0:colon])
         h = h_cut^
@@ -180,7 +180,7 @@ def resolve_target(path: String, host: String, domains: List[String]) raises S3E
         return S3Target(kind, hosted.value(), rest^)
     if rest.byte_length() == 0:
         return S3Target(TARGET_ROOT, String(""), String(""))
-    var slash = rest.find("/")
+    var slash = rest.find("/").or_else(-1)
     if slash < 0:
         return S3Target(TARGET_BUCKET, rest^, String(""))
     var key = String(rest[byte = slash + 1 :])

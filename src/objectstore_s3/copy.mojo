@@ -47,15 +47,19 @@ from aws_s3.aws_s3 import (
     resolve_copy_object_endpoint,
     resolve_upload_part_copy_endpoint,
 )
+from async_rt.runtime.runtime_trait import Runtime
 from http_core.transport.io_stream import Connector
 from objectstore.types import ObjectMeta, StoreError
 
 from .errors import s3_malformed
-from .store import S3Store, S3UploadedPart, S3_MAX_PART_NUMBER, _failed
+from .store import S3Store
+from .store_types import S3UploadedPart, S3_MAX_PART_NUMBER, _failed
 
 
-def _copy_object[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitable](
-    mut store: S3Store[C, T, K],
+def _copy_object[
+    RT: Runtime, C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitable
+](
+    mut store: S3Store[RT, C, T, K],
     bucket: String,
     source: String,
     source_etag: String,
@@ -104,8 +108,10 @@ def _copy_object[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinit
         raise e^
 
 
-def _copy_whole[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitable](
-    mut store: S3Store[C, T, K],
+def _copy_whole[
+    RT: Runtime, C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitable
+](
+    mut store: S3Store[RT, C, T, K],
     bucket: String,
     source: String,
     source_etag: String,
@@ -130,8 +136,10 @@ def _copy_whole[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinita
     return out.copy_object_result.value().e_tag.value().copy()
 
 
-def _copy_part[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitable](
-    mut store: S3Store[C, T, K],
+def _copy_part[
+    RT: Runtime, C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitable
+](
+    mut store: S3Store[RT, C, T, K],
     bucket: String,
     dest: String,
     upload: String,

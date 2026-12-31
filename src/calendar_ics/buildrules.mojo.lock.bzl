@@ -2,36 +2,36 @@
 # The unit graph of this package for the Mojo version of mopm-toolchain.toml: mopm's own output (docs/contract.md, section 12).
 SCHEMA = 1
 MOPM = {"version": "0.0.173", "origin": "builtin", "workspace_root": True}
-MOJO = "1.1.0"
-CLOSURE_SHA256 = "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6"
+MOJO = "1.3.0"
+CLOSURE_SHA256 = "e8ee6069fcb4d59e98b1d9476bb9fdedfc621731f93b00412c4e1963931f24f6"
 MANIFEST_SHA256 = {
-    "../calendar/mopm.toml": "5f7480c92bab56cb2590171fe94cbf538a6364f93c34fd56f048308a11a526cd",
-    "../calendar_proto/mopm.toml": "bab70ffc03c57b6f5d7c9cd83d97753fd8ccdcfa0e5a86c80a58970de406ab8e",
-    "../content_line/mopm.toml": "20be6acb9dd4b0373fecc7eee68085d23b54f44c626bd3ad42a3599f289a97ec",
-    "../datetime/mopm.toml": "e6f1de668b2838cb2fd2c6bf0b6ca84fbce036b8ea8db30633c64939e8c1def1",
-    "../encoding/mopm.toml": "d9564875ec708dbd9ca97c063141eb88cb3e382ce7b1dfd1bc64a2a0917f8e35",
-    "../json/mopm.toml": "7cca5a2e36734233b459f459c5834d170f268d72fabafdc92b3b0f346f95b782",
-    "../proto_codec/mopm.toml": "9d56540c1e449147ed357c8aa714104e44bd722518f2de54dede11cec3670db2",
-    "../protobuf/mopm.toml": "5c1a88816f25acb6410d0d6f3bea7107813cbf510b876b10d196954d439b9dbe",
-    "../wkt/mopm.toml": "838c056439be3c137b5e078f7f7f7d55f631891b3d0eb6403a9afeb566f8b887",
-    "mopm-toolchain.toml": "904973564ad1504a3a6192710a1aaf9eb8081b28bf96c1be93048e059e4d9e97",
-    "mopm.lock": "b3c9edb75defed6e2d452dc653e01a3b0950d704926ede9d570f57a877c7836d",
-    "mopm.toml": "d42f394833f6c8bcb30dc1024a786800ad784931a96d4a9e7f6a09953fc6dbb6",
+    "../calendar/mopm.toml": "b61866055e266639c9bec20908d2a0ed35d2bb27966105d08bdcc8f45ef2a8d3",
+    "../calendar_proto/mopm.toml": "5ccca76b7e172b44e2d068fbd3b1f33185b39edf7280036f1ce1e9709755c730",
+    "../content_line/mopm.toml": "10cbc0bf1b309f0f87785991a6f44a876418dad968dc27d00b9b5717e16a7402",
+    "../datetime/mopm.toml": "fbd6957e8244b1670c9fb9bd2828e632a8d1a45ed79fa310ec384801628c4c6b",
+    "../encoding/mopm.toml": "b49409cabdf1a429e06440137ac703ee84d9bf5e3a613faf1f2fc6a78b932478",
+    "../json/mopm.toml": "9ab99334e5eddfc68e4e96ff855ad4d6ad7986294b4cbb1e0a2cb70c61476626",
+    "../proto_codec/mopm.toml": "b23f5c81b6ac96e9ec9bd1169964c5dbf4315c22a358b2b6e5e0e6139fe1a5aa",
+    "../protobuf/mopm.toml": "c559a670e9d669231750af7a5ef62d6ae5ab7817fc99cfffbf04310bbb5c8474",
+    "../wkt/mopm.toml": "f2b0ca12c3f7a41a3c41745ae453f4629f2131659f2e22e9398af0464a955994",
+    "mopm-toolchain.toml": "07eb59f654a43049397303068c67ab4151fa51402907cb0c79cc10ad69ecc955",
+    "mopm.lock": "4b2d926376ca458ba118a6417cd84b5873aa89c84c8fc908805fe585f6402ef9",
+    "mopm.toml": "a496efb4eae646458597ff73bfed2186b17306642383c82e62e64931c955c65c",
 }
 GRAPH_JSON = r'''{
   "unit_graph": 8,
   "package": "komira-ai/calendar_ics@0.1.0",
-  "mojo": "1.1.0",
+  "mojo": "1.3.0",
   "toolchain": {
-    "mojo": "1.1.0",
+    "mojo": "1.3.0",
     "subdir": "linux-64",
     "cc_target": "x86_64-linux-gnu.2.34",
-    "closure_sha256": "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6",
+    "closure_sha256": "e8ee6069fcb4d59e98b1d9476bb9fdedfc621731f93b00412c4e1963931f24f6",
     "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-linux-x86_64-0.12.0.tar.xz", "sha256": "c7ae866b8a76a568e2d5cfd31fe89cdb629bdd161fdd5018b29a4a0a17045cad", "size": 45480516},
     "components": [
-      {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libgcc-16.2.0-ha9f2e26_7.conda", "sha256": "e031634c3a928f9594eba868bc46ef5230d6571a364a0c63215b06c4563bfcea", "size": 1058444},
-      {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libstdcxx-16.2.0-h934c35e_7.conda", "sha256": "fa7018298629fc429971fffd6ecba3d27a7b02e4e890d6a93ea01ffebe8cb745", "size": 6615436},
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-64/mojo-compiler-1.1.0-release.conda", "sha256": "1ff52b39a0d2a1bedb8c4705aadc460205ca62fc19f63426bc545e4b60a31aa0", "size": 69781261}
+      {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libgcc-16.2.0-ha9f2e26_8.conda", "sha256": "95d27d2942f5fc6e381bfd5e3113476aa67e92a79f74c482685fb423cc114618", "size": 1059928},
+      {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libstdcxx-16.2.0-h934c35e_8.conda", "sha256": "c5b1574a8f1a09ef5bd949726861969e096cd6196e28bb423776156c4dc2a399", "size": 6616511},
+      {"name": "mojo-compiler", "version": "1.3.0", "url": "https://conda.modular.com/max/linux-64/mojo-compiler-1.3.0-release.conda", "sha256": "447ca10a96813d70f8ae7e8cb6e5d0b43b426081456d1cd1b15eea78388448b4", "size": 55336156}
     ]
   },
   "units": [
@@ -41,25 +41,25 @@ GRAPH_JSON = r'''{
       "import": "calendar_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/calendar_proto/generated/calendar_proto",
       "deps": [],
       "natives": []
     },
     {
-      "id": "komira-ai/calendar@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/calendar@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/calendar",
       "import": "calendar",
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/calendar/src/calendar",
-      "deps": ["komira-ai/calendar_proto@0.1.0#mojo1.1.0/lib", "komira-ai/datetime@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/calendar_proto@0.1.0#mojo1.3.0/lib", "komira-ai/datetime@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["calendar.mojoc"]
     },
     {
-      "id": "komira-ai/calendar_ics@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/calendar_ics",
       "import": "calendar_ics",
       "version": "0.1.0",
@@ -67,38 +67,38 @@ GRAPH_JSON = r'''{
       "root": "src/calendar_ics/src/calendar_ics",
       "srcs": [
         {"path": "src/calendar_ics/src/calendar_ics/__init__.mojo", "sha256": "ecacef237e9bfd43db5b934b93abe19fb044c16b6b2d12e71cbf2aecb8bc3c9f"},
-        {"path": "src/calendar_ics/src/calendar_ics/props.mojo", "sha256": "3fdae050d9b2c200a2f77ba36a32edfa3a909d7fe7c04c17618130834904c89a"},
+        {"path": "src/calendar_ics/src/calendar_ics/props.mojo", "sha256": "331d23281b77dcb42afbbfd85c46285c6c2ac5140e10e77e3341f9b32984da0d"},
         {"path": "src/calendar_ics/src/calendar_ics/read.mojo", "sha256": "7d5e9cb53f64cec289d16db5f7195131991425805928c0ac8b17fb27b06693c1"},
         {"path": "src/calendar_ics/src/calendar_ics/read_event.mojo", "sha256": "a46201e76abb99bcedb661181a58663ce9d0c5a71ec0b799490c3b49adda5883"},
         {"path": "src/calendar_ics/src/calendar_ics/report.mojo", "sha256": "835deeff3ab86cf280510e4f261f52e888dff1ffafb43e862c054651bf942256"},
-        {"path": "src/calendar_ics/src/calendar_ics/rrule.mojo", "sha256": "12fe7214592424d490b269c85919dd7506858c458a3ccdc9ab01973d3c8463ae"},
+        {"path": "src/calendar_ics/src/calendar_ics/rrule.mojo", "sha256": "93ebe76b56692ccd10d27fd4bfaf5555c18d70389ea8638d3e469178adebfd56"},
         {"path": "src/calendar_ics/src/calendar_ics/tree.mojo", "sha256": "caf6b199c8aa57017802fc11edf76639e075f42569eeab75f13939fcc8157c57"},
-        {"path": "src/calendar_ics/src/calendar_ics/values.mojo", "sha256": "d941a72bf069c44113b0491f597dec71ef100aaf1df8a81233cca5450bc3a381"},
+        {"path": "src/calendar_ics/src/calendar_ics/values.mojo", "sha256": "d0b2c7874eb8dc15d6f5b744de25765b8def6ba716216a36361841dba6c4c7a7"},
         {"path": "src/calendar_ics/src/calendar_ics/vtimezone.mojo", "sha256": "97713b6a969b4e7140844021fd56c0cafc0e967e5406952aaa7761830c3de3be"},
         {"path": "src/calendar_ics/src/calendar_ics/write.mojo", "sha256": "284d92cf18b9a34dbd350b9ff6b57a00d69d87458ff512b53a9cabc49c603459"},
         {"path": "src/calendar_ics/src/calendar_ics/zones.mojo", "sha256": "ca3f3f60432b8eaf5ceca16dedfe8c0a6f3e822f45abd88f636ac7d31cd6fde1"}
       ],
-      "deps": ["komira-ai/calendar@0.1.0#mojo1.1.0/lib", "komira-ai/calendar_proto@0.1.0#mojo1.1.0/lib", "komira-ai/content_line@0.1.0#mojo1.1.0/lib", "komira-ai/datetime@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/calendar@0.1.0#mojo1.3.0/lib", "komira-ai/calendar_proto@0.1.0#mojo1.3.0/lib", "komira-ai/content_line@0.1.0#mojo1.3.0/lib", "komira-ai/datetime@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["calendar_ics.mojoc"]
     },
     {
-      "id": "komira-ai/calendar_ics@0.1.0#mojo1.1.0/test:src/calendar_ics/tests/test_read.mojo",
+      "id": "komira-ai/calendar_ics@0.1.0#mojo1.3.0/test:src/calendar_ics/tests/test_read.mojo",
       "package": "komira-ai/calendar_ics",
       "import": "calendar_ics",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/calendar_ics/tests/test_read.mojo", "sha256": "da1780c0e95e636e7f09ef43276168f4135e586a72c0323dfa9e49eaf7843498"}
+        {"path": "src/calendar_ics/tests/test_read.mojo", "sha256": "286ce464958ca75cf11bb4c5d33318cdc95c0167504c36a1af44fc323d645dad"}
       ],
-      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.1.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_read.pass"]
     },
     {
-      "id": "komira-ai/calendar_ics@0.1.0#mojo1.1.0/test:src/calendar_ics/tests/test_read_cases.mojo",
+      "id": "komira-ai/calendar_ics@0.1.0#mojo1.3.0/test:src/calendar_ics/tests/test_read_cases.mojo",
       "package": "komira-ai/calendar_ics",
       "import": "calendar_ics",
       "version": "0.1.0",
@@ -106,13 +106,13 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/calendar_ics/tests/test_read_cases.mojo", "sha256": "f025b027bf6522423edfd308398cf508df41c6494ed9b9dba486231bb5b88507"}
       ],
-      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.1.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_read_cases.pass"]
     },
     {
-      "id": "komira-ai/calendar_ics@0.1.0#mojo1.1.0/test:src/calendar_ics/tests/test_read_edges.mojo",
+      "id": "komira-ai/calendar_ics@0.1.0#mojo1.3.0/test:src/calendar_ics/tests/test_read_edges.mojo",
       "package": "komira-ai/calendar_ics",
       "import": "calendar_ics",
       "version": "0.1.0",
@@ -120,27 +120,27 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/calendar_ics/tests/test_read_edges.mojo", "sha256": "ba8f6619c02627cefd60910e78929d0ebc72964623c4094676c3d5b9c74ec4b6"}
       ],
-      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.1.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_read_edges.pass"]
     },
     {
-      "id": "komira-ai/calendar_ics@0.1.0#mojo1.1.0/test:src/calendar_ics/tests/test_round_trip_edges.mojo",
+      "id": "komira-ai/calendar_ics@0.1.0#mojo1.3.0/test:src/calendar_ics/tests/test_round_trip_edges.mojo",
       "package": "komira-ai/calendar_ics",
       "import": "calendar_ics",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/calendar_ics/tests/test_round_trip_edges.mojo", "sha256": "49afdf0a5610578f1154afd60c5395a0bc8f02ef4b1d2ee863d210403c107eda"}
+        {"path": "src/calendar_ics/tests/test_round_trip_edges.mojo", "sha256": "40e156cd6f6e8f3a0c2df15392155ae928f126121a395ae4e3f0fcd9295b71e9"}
       ],
-      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.1.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_round_trip_edges.pass"]
     },
     {
-      "id": "komira-ai/calendar_ics@0.1.0#mojo1.1.0/test:src/calendar_ics/tests/test_rrule.mojo",
+      "id": "komira-ai/calendar_ics@0.1.0#mojo1.3.0/test:src/calendar_ics/tests/test_rrule.mojo",
       "package": "komira-ai/calendar_ics",
       "import": "calendar_ics",
       "version": "0.1.0",
@@ -148,13 +148,13 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/calendar_ics/tests/test_rrule.mojo", "sha256": "a0e4e737c4f2424aacf09263e9403cf3ad42f44f75fafc99b3c188c59b481218"}
       ],
-      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.1.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_rrule.pass"]
     },
     {
-      "id": "komira-ai/calendar_ics@0.1.0#mojo1.1.0/test:src/calendar_ics/tests/test_values.mojo",
+      "id": "komira-ai/calendar_ics@0.1.0#mojo1.3.0/test:src/calendar_ics/tests/test_values.mojo",
       "package": "komira-ai/calendar_ics",
       "import": "calendar_ics",
       "version": "0.1.0",
@@ -162,40 +162,40 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/calendar_ics/tests/test_values.mojo", "sha256": "ff6852e21e3b8f3130718f80eec9fc51a130aa5eb2ea5edfeac6b9b90030ec76"}
       ],
-      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.1.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_values.pass"]
     },
     {
-      "id": "komira-ai/calendar_ics@0.1.0#mojo1.1.0/test:src/calendar_ics/tests/test_write.mojo",
+      "id": "komira-ai/calendar_ics@0.1.0#mojo1.3.0/test:src/calendar_ics/tests/test_write.mojo",
       "package": "komira-ai/calendar_ics",
       "import": "calendar_ics",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/calendar_ics/tests/test_write.mojo", "sha256": "7d033f842c394cc33cf8f5c2ea8560682094ba067a44cd4a7e5b808f7837c381"}
+        {"path": "src/calendar_ics/tests/test_write.mojo", "sha256": "4212ae5d84b8ce70cbf6ca1c5e3b870bd81c98f1bd6300a7556a145d3bac62d2"}
       ],
-      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.1.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_write.pass"]
     },
     {
-      "id": "komira-ai/calendar_proto@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/calendar_proto@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/calendar_proto",
       "import": "calendar_proto",
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/calendar_proto/generated/calendar_proto",
       "generated": ["generate:komira-ai/calendar_proto/calendar_proto"],
-      "deps": ["komira-ai/proto_codec@0.1.0#mojo1.1.0/lib", "komira-ai/wkt@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/proto_codec@0.1.0#mojo1.3.0/lib", "komira-ai/wkt@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["calendar_proto.mojoc"]
     },
     {
-      "id": "komira-ai/content_line@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/content_line@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/content_line",
       "import": "content_line",
       "version": "0.1.0",
@@ -207,7 +207,7 @@ GRAPH_JSON = r'''{
       "outputs": ["content_line.mojoc"]
     },
     {
-      "id": "komira-ai/datetime@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/datetime@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/datetime",
       "import": "datetime",
       "version": "0.1.0",
@@ -219,7 +219,7 @@ GRAPH_JSON = r'''{
       "outputs": ["datetime.mojoc"]
     },
     {
-      "id": "komira-ai/encoding@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/encoding@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/encoding",
       "import": "encoding",
       "version": "0.1.0",
@@ -231,7 +231,7 @@ GRAPH_JSON = r'''{
       "outputs": ["encoding.mojoc"]
     },
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/json@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -243,19 +243,19 @@ GRAPH_JSON = r'''{
       "outputs": ["json.mojoc"]
     },
     {
-      "id": "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/proto_codec",
       "import": "proto_codec",
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/proto_codec/src/proto_codec",
-      "deps": ["komira-ai/encoding@0.1.0#mojo1.1.0/lib", "komira-ai/json@0.1.0#mojo1.1.0/lib", "komira-ai/protobuf@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/encoding@0.1.0#mojo1.3.0/lib", "komira-ai/json@0.1.0#mojo1.3.0/lib", "komira-ai/protobuf@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["proto_codec.mojoc"]
     },
     {
-      "id": "komira-ai/protobuf@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/protobuf@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/protobuf",
       "import": "protobuf",
       "version": "0.1.0",
@@ -267,13 +267,13 @@ GRAPH_JSON = r'''{
       "outputs": ["protobuf.mojoc"]
     },
     {
-      "id": "komira-ai/wkt@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/wkt@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/wkt",
       "import": "wkt",
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/wkt/src/wkt",
-      "deps": ["komira-ai/datetime@0.1.0#mojo1.1.0/lib", "komira-ai/encoding@0.1.0#mojo1.1.0/lib", "komira-ai/json@0.1.0#mojo1.1.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/datetime@0.1.0#mojo1.3.0/lib", "komira-ai/encoding@0.1.0#mojo1.3.0/lib", "komira-ai/json@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["wkt.mojoc"]
@@ -285,17 +285,17 @@ GRAPH = json.decode(GRAPH_JSON)
 GRAPH_JSON_LINUX_AARCH64 = r'''{
   "unit_graph": 8,
   "package": "komira-ai/calendar_ics@0.1.0",
-  "mojo": "1.1.0",
+  "mojo": "1.3.0",
   "toolchain": {
-    "mojo": "1.1.0",
+    "mojo": "1.3.0",
     "subdir": "linux-aarch64",
     "cc_target": "aarch64-linux-gnu.2.34",
-    "closure_sha256": "9178cc89625b91870bf333edfd63d3c363e1c1504abb62e69c9a4bcf71f7263a",
+    "closure_sha256": "6096bee35a69ca7546a281c0a5be8e367b38754b17fbb57c8a5c7a87f7614e3d",
     "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-linux-aarch64-0.12.0.tar.xz", "sha256": "754f1029484079b7e0ca3b913a0a2f2a6afd5a28990cb224fe8845e72f09de63", "size": 41849060},
     "components": [
-      {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libgcc-16.2.0-h205dda4_7.conda", "sha256": "eae7a3449d5a3b5351c5427137c076cc3fc826645c7bfc42dc10772b783826f1", "size": 627793},
-      {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libstdcxx-16.2.0-hef695bb_7.conda", "sha256": "b241a3acfa9cdb1359112864a1241225533c92642de3000d52ae65ef5d3a9786", "size": 6236630},
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.1.0-release.conda", "sha256": "6d764a80411401b0e04ef4c8e779d7b09564cb0011d382986aefe189378451d1", "size": 67816551}
+      {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libgcc-16.2.0-h205dda4_8.conda", "sha256": "23180b598e71bbd7d6ed41e39255bc22678ad049e456853004339a88ff761dad", "size": 630402},
+      {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libstdcxx-16.2.0-hef695bb_8.conda", "sha256": "3ab1c1b2a6ad2f78de01ac978846fc61afb2c3c945dd7030b8a3d60d4f7213d1", "size": 6245126},
+      {"name": "mojo-compiler", "version": "1.3.0", "url": "https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.3.0-release.conda", "sha256": "367565fb1ced310ab0c42cc6fb3a681eb5e7eb9304054229222bb643c67c2f74", "size": 54073926}
     ]
   },
   "units": [
@@ -305,25 +305,25 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "import": "calendar_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/calendar_proto/generated/calendar_proto",
       "deps": [],
       "natives": []
     },
     {
-      "id": "komira-ai/calendar@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/calendar@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/calendar",
       "import": "calendar",
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/calendar/src/calendar",
-      "deps": ["komira-ai/calendar_proto@0.1.0#mojo1.1.0/lib", "komira-ai/datetime@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/calendar_proto@0.1.0#mojo1.3.0/lib", "komira-ai/datetime@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["calendar.mojoc"]
     },
     {
-      "id": "komira-ai/calendar_ics@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/calendar_ics",
       "import": "calendar_ics",
       "version": "0.1.0",
@@ -331,38 +331,38 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "root": "src/calendar_ics/src/calendar_ics",
       "srcs": [
         {"path": "src/calendar_ics/src/calendar_ics/__init__.mojo", "sha256": "ecacef237e9bfd43db5b934b93abe19fb044c16b6b2d12e71cbf2aecb8bc3c9f"},
-        {"path": "src/calendar_ics/src/calendar_ics/props.mojo", "sha256": "3fdae050d9b2c200a2f77ba36a32edfa3a909d7fe7c04c17618130834904c89a"},
+        {"path": "src/calendar_ics/src/calendar_ics/props.mojo", "sha256": "331d23281b77dcb42afbbfd85c46285c6c2ac5140e10e77e3341f9b32984da0d"},
         {"path": "src/calendar_ics/src/calendar_ics/read.mojo", "sha256": "7d5e9cb53f64cec289d16db5f7195131991425805928c0ac8b17fb27b06693c1"},
         {"path": "src/calendar_ics/src/calendar_ics/read_event.mojo", "sha256": "a46201e76abb99bcedb661181a58663ce9d0c5a71ec0b799490c3b49adda5883"},
         {"path": "src/calendar_ics/src/calendar_ics/report.mojo", "sha256": "835deeff3ab86cf280510e4f261f52e888dff1ffafb43e862c054651bf942256"},
-        {"path": "src/calendar_ics/src/calendar_ics/rrule.mojo", "sha256": "12fe7214592424d490b269c85919dd7506858c458a3ccdc9ab01973d3c8463ae"},
+        {"path": "src/calendar_ics/src/calendar_ics/rrule.mojo", "sha256": "93ebe76b56692ccd10d27fd4bfaf5555c18d70389ea8638d3e469178adebfd56"},
         {"path": "src/calendar_ics/src/calendar_ics/tree.mojo", "sha256": "caf6b199c8aa57017802fc11edf76639e075f42569eeab75f13939fcc8157c57"},
-        {"path": "src/calendar_ics/src/calendar_ics/values.mojo", "sha256": "d941a72bf069c44113b0491f597dec71ef100aaf1df8a81233cca5450bc3a381"},
+        {"path": "src/calendar_ics/src/calendar_ics/values.mojo", "sha256": "d0b2c7874eb8dc15d6f5b744de25765b8def6ba716216a36361841dba6c4c7a7"},
         {"path": "src/calendar_ics/src/calendar_ics/vtimezone.mojo", "sha256": "97713b6a969b4e7140844021fd56c0cafc0e967e5406952aaa7761830c3de3be"},
         {"path": "src/calendar_ics/src/calendar_ics/write.mojo", "sha256": "284d92cf18b9a34dbd350b9ff6b57a00d69d87458ff512b53a9cabc49c603459"},
         {"path": "src/calendar_ics/src/calendar_ics/zones.mojo", "sha256": "ca3f3f60432b8eaf5ceca16dedfe8c0a6f3e822f45abd88f636ac7d31cd6fde1"}
       ],
-      "deps": ["komira-ai/calendar@0.1.0#mojo1.1.0/lib", "komira-ai/calendar_proto@0.1.0#mojo1.1.0/lib", "komira-ai/content_line@0.1.0#mojo1.1.0/lib", "komira-ai/datetime@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/calendar@0.1.0#mojo1.3.0/lib", "komira-ai/calendar_proto@0.1.0#mojo1.3.0/lib", "komira-ai/content_line@0.1.0#mojo1.3.0/lib", "komira-ai/datetime@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["calendar_ics.mojoc"]
     },
     {
-      "id": "komira-ai/calendar_ics@0.1.0#mojo1.1.0/test:src/calendar_ics/tests/test_read.mojo",
+      "id": "komira-ai/calendar_ics@0.1.0#mojo1.3.0/test:src/calendar_ics/tests/test_read.mojo",
       "package": "komira-ai/calendar_ics",
       "import": "calendar_ics",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/calendar_ics/tests/test_read.mojo", "sha256": "da1780c0e95e636e7f09ef43276168f4135e586a72c0323dfa9e49eaf7843498"}
+        {"path": "src/calendar_ics/tests/test_read.mojo", "sha256": "286ce464958ca75cf11bb4c5d33318cdc95c0167504c36a1af44fc323d645dad"}
       ],
-      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.1.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_read.pass"]
     },
     {
-      "id": "komira-ai/calendar_ics@0.1.0#mojo1.1.0/test:src/calendar_ics/tests/test_read_cases.mojo",
+      "id": "komira-ai/calendar_ics@0.1.0#mojo1.3.0/test:src/calendar_ics/tests/test_read_cases.mojo",
       "package": "komira-ai/calendar_ics",
       "import": "calendar_ics",
       "version": "0.1.0",
@@ -370,13 +370,13 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/calendar_ics/tests/test_read_cases.mojo", "sha256": "f025b027bf6522423edfd308398cf508df41c6494ed9b9dba486231bb5b88507"}
       ],
-      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.1.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_read_cases.pass"]
     },
     {
-      "id": "komira-ai/calendar_ics@0.1.0#mojo1.1.0/test:src/calendar_ics/tests/test_read_edges.mojo",
+      "id": "komira-ai/calendar_ics@0.1.0#mojo1.3.0/test:src/calendar_ics/tests/test_read_edges.mojo",
       "package": "komira-ai/calendar_ics",
       "import": "calendar_ics",
       "version": "0.1.0",
@@ -384,27 +384,27 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/calendar_ics/tests/test_read_edges.mojo", "sha256": "ba8f6619c02627cefd60910e78929d0ebc72964623c4094676c3d5b9c74ec4b6"}
       ],
-      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.1.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_read_edges.pass"]
     },
     {
-      "id": "komira-ai/calendar_ics@0.1.0#mojo1.1.0/test:src/calendar_ics/tests/test_round_trip_edges.mojo",
+      "id": "komira-ai/calendar_ics@0.1.0#mojo1.3.0/test:src/calendar_ics/tests/test_round_trip_edges.mojo",
       "package": "komira-ai/calendar_ics",
       "import": "calendar_ics",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/calendar_ics/tests/test_round_trip_edges.mojo", "sha256": "49afdf0a5610578f1154afd60c5395a0bc8f02ef4b1d2ee863d210403c107eda"}
+        {"path": "src/calendar_ics/tests/test_round_trip_edges.mojo", "sha256": "40e156cd6f6e8f3a0c2df15392155ae928f126121a395ae4e3f0fcd9295b71e9"}
       ],
-      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.1.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_round_trip_edges.pass"]
     },
     {
-      "id": "komira-ai/calendar_ics@0.1.0#mojo1.1.0/test:src/calendar_ics/tests/test_rrule.mojo",
+      "id": "komira-ai/calendar_ics@0.1.0#mojo1.3.0/test:src/calendar_ics/tests/test_rrule.mojo",
       "package": "komira-ai/calendar_ics",
       "import": "calendar_ics",
       "version": "0.1.0",
@@ -412,13 +412,13 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/calendar_ics/tests/test_rrule.mojo", "sha256": "a0e4e737c4f2424aacf09263e9403cf3ad42f44f75fafc99b3c188c59b481218"}
       ],
-      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.1.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_rrule.pass"]
     },
     {
-      "id": "komira-ai/calendar_ics@0.1.0#mojo1.1.0/test:src/calendar_ics/tests/test_values.mojo",
+      "id": "komira-ai/calendar_ics@0.1.0#mojo1.3.0/test:src/calendar_ics/tests/test_values.mojo",
       "package": "komira-ai/calendar_ics",
       "import": "calendar_ics",
       "version": "0.1.0",
@@ -426,40 +426,40 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/calendar_ics/tests/test_values.mojo", "sha256": "ff6852e21e3b8f3130718f80eec9fc51a130aa5eb2ea5edfeac6b9b90030ec76"}
       ],
-      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.1.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_values.pass"]
     },
     {
-      "id": "komira-ai/calendar_ics@0.1.0#mojo1.1.0/test:src/calendar_ics/tests/test_write.mojo",
+      "id": "komira-ai/calendar_ics@0.1.0#mojo1.3.0/test:src/calendar_ics/tests/test_write.mojo",
       "package": "komira-ai/calendar_ics",
       "import": "calendar_ics",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/calendar_ics/tests/test_write.mojo", "sha256": "7d033f842c394cc33cf8f5c2ea8560682094ba067a44cd4a7e5b808f7837c381"}
+        {"path": "src/calendar_ics/tests/test_write.mojo", "sha256": "4212ae5d84b8ce70cbf6ca1c5e3b870bd81c98f1bd6300a7556a145d3bac62d2"}
       ],
-      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.1.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_write.pass"]
     },
     {
-      "id": "komira-ai/calendar_proto@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/calendar_proto@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/calendar_proto",
       "import": "calendar_proto",
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/calendar_proto/generated/calendar_proto",
       "generated": ["generate:komira-ai/calendar_proto/calendar_proto"],
-      "deps": ["komira-ai/proto_codec@0.1.0#mojo1.1.0/lib", "komira-ai/wkt@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/proto_codec@0.1.0#mojo1.3.0/lib", "komira-ai/wkt@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["calendar_proto.mojoc"]
     },
     {
-      "id": "komira-ai/content_line@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/content_line@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/content_line",
       "import": "content_line",
       "version": "0.1.0",
@@ -471,7 +471,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["content_line.mojoc"]
     },
     {
-      "id": "komira-ai/datetime@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/datetime@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/datetime",
       "import": "datetime",
       "version": "0.1.0",
@@ -483,7 +483,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["datetime.mojoc"]
     },
     {
-      "id": "komira-ai/encoding@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/encoding@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/encoding",
       "import": "encoding",
       "version": "0.1.0",
@@ -495,7 +495,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["encoding.mojoc"]
     },
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/json@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -507,19 +507,19 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["json.mojoc"]
     },
     {
-      "id": "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/proto_codec",
       "import": "proto_codec",
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/proto_codec/src/proto_codec",
-      "deps": ["komira-ai/encoding@0.1.0#mojo1.1.0/lib", "komira-ai/json@0.1.0#mojo1.1.0/lib", "komira-ai/protobuf@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/encoding@0.1.0#mojo1.3.0/lib", "komira-ai/json@0.1.0#mojo1.3.0/lib", "komira-ai/protobuf@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["proto_codec.mojoc"]
     },
     {
-      "id": "komira-ai/protobuf@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/protobuf@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/protobuf",
       "import": "protobuf",
       "version": "0.1.0",
@@ -531,13 +531,13 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["protobuf.mojoc"]
     },
     {
-      "id": "komira-ai/wkt@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/wkt@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/wkt",
       "import": "wkt",
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/wkt/src/wkt",
-      "deps": ["komira-ai/datetime@0.1.0#mojo1.1.0/lib", "komira-ai/encoding@0.1.0#mojo1.1.0/lib", "komira-ai/json@0.1.0#mojo1.1.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/datetime@0.1.0#mojo1.3.0/lib", "komira-ai/encoding@0.1.0#mojo1.3.0/lib", "komira-ai/json@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["wkt.mojoc"]
@@ -548,15 +548,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
 GRAPH_JSON_OSX_ARM64 = r'''{
   "unit_graph": 8,
   "package": "komira-ai/calendar_ics@0.1.0",
-  "mojo": "1.1.0",
+  "mojo": "1.3.0",
   "toolchain": {
-    "mojo": "1.1.0",
+    "mojo": "1.3.0",
     "subdir": "osx-arm64",
     "cc_target": "aarch64-macos.11.0",
-    "closure_sha256": "be2708aa44a3f2af7a3baac8b5c0aa9b71c35c54d41c198327af54095a09871c",
+    "closure_sha256": "36e16866869e999b1c77f46a96f8fba4173d415f224a7e68abc61b920c5e654b",
     "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-macos-aarch64-0.12.0.tar.xz", "sha256": "294e224c14fd0822cfb15a35cf39aa14bd9967867999bf8bdfe3db7ddec2a27f", "size": 43447724},
     "components": [
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/osx-arm64/mojo-compiler-1.1.0-release.conda", "sha256": "6b0bac64c58040eed477c77a998ee685168b52f34256397867e85e1024d7f0a9", "size": 62368467}
+      {"name": "mojo-compiler", "version": "1.3.0", "url": "https://conda.modular.com/max/osx-arm64/mojo-compiler-1.3.0-release.conda", "sha256": "f9f65ca386c73f58d5fad58abb33f08ba2cbcff5d4d8b7360589f28be7c33307", "size": 59349113}
     ]
   },
   "units": [
@@ -566,25 +566,25 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "import": "calendar_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/calendar_proto/generated/calendar_proto",
       "deps": [],
       "natives": []
     },
     {
-      "id": "komira-ai/calendar@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/calendar@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/calendar",
       "import": "calendar",
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/calendar/src/calendar",
-      "deps": ["komira-ai/calendar_proto@0.1.0#mojo1.1.0/lib", "komira-ai/datetime@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/calendar_proto@0.1.0#mojo1.3.0/lib", "komira-ai/datetime@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["calendar.mojoc"]
     },
     {
-      "id": "komira-ai/calendar_ics@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/calendar_ics",
       "import": "calendar_ics",
       "version": "0.1.0",
@@ -592,38 +592,38 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "root": "src/calendar_ics/src/calendar_ics",
       "srcs": [
         {"path": "src/calendar_ics/src/calendar_ics/__init__.mojo", "sha256": "ecacef237e9bfd43db5b934b93abe19fb044c16b6b2d12e71cbf2aecb8bc3c9f"},
-        {"path": "src/calendar_ics/src/calendar_ics/props.mojo", "sha256": "3fdae050d9b2c200a2f77ba36a32edfa3a909d7fe7c04c17618130834904c89a"},
+        {"path": "src/calendar_ics/src/calendar_ics/props.mojo", "sha256": "331d23281b77dcb42afbbfd85c46285c6c2ac5140e10e77e3341f9b32984da0d"},
         {"path": "src/calendar_ics/src/calendar_ics/read.mojo", "sha256": "7d5e9cb53f64cec289d16db5f7195131991425805928c0ac8b17fb27b06693c1"},
         {"path": "src/calendar_ics/src/calendar_ics/read_event.mojo", "sha256": "a46201e76abb99bcedb661181a58663ce9d0c5a71ec0b799490c3b49adda5883"},
         {"path": "src/calendar_ics/src/calendar_ics/report.mojo", "sha256": "835deeff3ab86cf280510e4f261f52e888dff1ffafb43e862c054651bf942256"},
-        {"path": "src/calendar_ics/src/calendar_ics/rrule.mojo", "sha256": "12fe7214592424d490b269c85919dd7506858c458a3ccdc9ab01973d3c8463ae"},
+        {"path": "src/calendar_ics/src/calendar_ics/rrule.mojo", "sha256": "93ebe76b56692ccd10d27fd4bfaf5555c18d70389ea8638d3e469178adebfd56"},
         {"path": "src/calendar_ics/src/calendar_ics/tree.mojo", "sha256": "caf6b199c8aa57017802fc11edf76639e075f42569eeab75f13939fcc8157c57"},
-        {"path": "src/calendar_ics/src/calendar_ics/values.mojo", "sha256": "d941a72bf069c44113b0491f597dec71ef100aaf1df8a81233cca5450bc3a381"},
+        {"path": "src/calendar_ics/src/calendar_ics/values.mojo", "sha256": "d0b2c7874eb8dc15d6f5b744de25765b8def6ba716216a36361841dba6c4c7a7"},
         {"path": "src/calendar_ics/src/calendar_ics/vtimezone.mojo", "sha256": "97713b6a969b4e7140844021fd56c0cafc0e967e5406952aaa7761830c3de3be"},
         {"path": "src/calendar_ics/src/calendar_ics/write.mojo", "sha256": "284d92cf18b9a34dbd350b9ff6b57a00d69d87458ff512b53a9cabc49c603459"},
         {"path": "src/calendar_ics/src/calendar_ics/zones.mojo", "sha256": "ca3f3f60432b8eaf5ceca16dedfe8c0a6f3e822f45abd88f636ac7d31cd6fde1"}
       ],
-      "deps": ["komira-ai/calendar@0.1.0#mojo1.1.0/lib", "komira-ai/calendar_proto@0.1.0#mojo1.1.0/lib", "komira-ai/content_line@0.1.0#mojo1.1.0/lib", "komira-ai/datetime@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/calendar@0.1.0#mojo1.3.0/lib", "komira-ai/calendar_proto@0.1.0#mojo1.3.0/lib", "komira-ai/content_line@0.1.0#mojo1.3.0/lib", "komira-ai/datetime@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["calendar_ics.mojoc"]
     },
     {
-      "id": "komira-ai/calendar_ics@0.1.0#mojo1.1.0/test:src/calendar_ics/tests/test_read.mojo",
+      "id": "komira-ai/calendar_ics@0.1.0#mojo1.3.0/test:src/calendar_ics/tests/test_read.mojo",
       "package": "komira-ai/calendar_ics",
       "import": "calendar_ics",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/calendar_ics/tests/test_read.mojo", "sha256": "da1780c0e95e636e7f09ef43276168f4135e586a72c0323dfa9e49eaf7843498"}
+        {"path": "src/calendar_ics/tests/test_read.mojo", "sha256": "286ce464958ca75cf11bb4c5d33318cdc95c0167504c36a1af44fc323d645dad"}
       ],
-      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.1.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_read.pass"]
     },
     {
-      "id": "komira-ai/calendar_ics@0.1.0#mojo1.1.0/test:src/calendar_ics/tests/test_read_cases.mojo",
+      "id": "komira-ai/calendar_ics@0.1.0#mojo1.3.0/test:src/calendar_ics/tests/test_read_cases.mojo",
       "package": "komira-ai/calendar_ics",
       "import": "calendar_ics",
       "version": "0.1.0",
@@ -631,13 +631,13 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/calendar_ics/tests/test_read_cases.mojo", "sha256": "f025b027bf6522423edfd308398cf508df41c6494ed9b9dba486231bb5b88507"}
       ],
-      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.1.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_read_cases.pass"]
     },
     {
-      "id": "komira-ai/calendar_ics@0.1.0#mojo1.1.0/test:src/calendar_ics/tests/test_read_edges.mojo",
+      "id": "komira-ai/calendar_ics@0.1.0#mojo1.3.0/test:src/calendar_ics/tests/test_read_edges.mojo",
       "package": "komira-ai/calendar_ics",
       "import": "calendar_ics",
       "version": "0.1.0",
@@ -645,27 +645,27 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/calendar_ics/tests/test_read_edges.mojo", "sha256": "ba8f6619c02627cefd60910e78929d0ebc72964623c4094676c3d5b9c74ec4b6"}
       ],
-      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.1.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_read_edges.pass"]
     },
     {
-      "id": "komira-ai/calendar_ics@0.1.0#mojo1.1.0/test:src/calendar_ics/tests/test_round_trip_edges.mojo",
+      "id": "komira-ai/calendar_ics@0.1.0#mojo1.3.0/test:src/calendar_ics/tests/test_round_trip_edges.mojo",
       "package": "komira-ai/calendar_ics",
       "import": "calendar_ics",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/calendar_ics/tests/test_round_trip_edges.mojo", "sha256": "49afdf0a5610578f1154afd60c5395a0bc8f02ef4b1d2ee863d210403c107eda"}
+        {"path": "src/calendar_ics/tests/test_round_trip_edges.mojo", "sha256": "40e156cd6f6e8f3a0c2df15392155ae928f126121a395ae4e3f0fcd9295b71e9"}
       ],
-      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.1.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_round_trip_edges.pass"]
     },
     {
-      "id": "komira-ai/calendar_ics@0.1.0#mojo1.1.0/test:src/calendar_ics/tests/test_rrule.mojo",
+      "id": "komira-ai/calendar_ics@0.1.0#mojo1.3.0/test:src/calendar_ics/tests/test_rrule.mojo",
       "package": "komira-ai/calendar_ics",
       "import": "calendar_ics",
       "version": "0.1.0",
@@ -673,13 +673,13 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/calendar_ics/tests/test_rrule.mojo", "sha256": "a0e4e737c4f2424aacf09263e9403cf3ad42f44f75fafc99b3c188c59b481218"}
       ],
-      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.1.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_rrule.pass"]
     },
     {
-      "id": "komira-ai/calendar_ics@0.1.0#mojo1.1.0/test:src/calendar_ics/tests/test_values.mojo",
+      "id": "komira-ai/calendar_ics@0.1.0#mojo1.3.0/test:src/calendar_ics/tests/test_values.mojo",
       "package": "komira-ai/calendar_ics",
       "import": "calendar_ics",
       "version": "0.1.0",
@@ -687,40 +687,40 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/calendar_ics/tests/test_values.mojo", "sha256": "ff6852e21e3b8f3130718f80eec9fc51a130aa5eb2ea5edfeac6b9b90030ec76"}
       ],
-      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.1.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_values.pass"]
     },
     {
-      "id": "komira-ai/calendar_ics@0.1.0#mojo1.1.0/test:src/calendar_ics/tests/test_write.mojo",
+      "id": "komira-ai/calendar_ics@0.1.0#mojo1.3.0/test:src/calendar_ics/tests/test_write.mojo",
       "package": "komira-ai/calendar_ics",
       "import": "calendar_ics",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/calendar_ics/tests/test_write.mojo", "sha256": "7d033f842c394cc33cf8f5c2ea8560682094ba067a44cd4a7e5b808f7837c381"}
+        {"path": "src/calendar_ics/tests/test_write.mojo", "sha256": "4212ae5d84b8ce70cbf6ca1c5e3b870bd81c98f1bd6300a7556a145d3bac62d2"}
       ],
-      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.1.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_write.pass"]
     },
     {
-      "id": "komira-ai/calendar_proto@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/calendar_proto@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/calendar_proto",
       "import": "calendar_proto",
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/calendar_proto/generated/calendar_proto",
       "generated": ["generate:komira-ai/calendar_proto/calendar_proto"],
-      "deps": ["komira-ai/proto_codec@0.1.0#mojo1.1.0/lib", "komira-ai/wkt@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/proto_codec@0.1.0#mojo1.3.0/lib", "komira-ai/wkt@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["calendar_proto.mojoc"]
     },
     {
-      "id": "komira-ai/content_line@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/content_line@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/content_line",
       "import": "content_line",
       "version": "0.1.0",
@@ -732,7 +732,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["content_line.mojoc"]
     },
     {
-      "id": "komira-ai/datetime@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/datetime@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/datetime",
       "import": "datetime",
       "version": "0.1.0",
@@ -744,7 +744,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["datetime.mojoc"]
     },
     {
-      "id": "komira-ai/encoding@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/encoding@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/encoding",
       "import": "encoding",
       "version": "0.1.0",
@@ -756,7 +756,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["encoding.mojoc"]
     },
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/json@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -768,19 +768,19 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["json.mojoc"]
     },
     {
-      "id": "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/proto_codec",
       "import": "proto_codec",
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/proto_codec/src/proto_codec",
-      "deps": ["komira-ai/encoding@0.1.0#mojo1.1.0/lib", "komira-ai/json@0.1.0#mojo1.1.0/lib", "komira-ai/protobuf@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/encoding@0.1.0#mojo1.3.0/lib", "komira-ai/json@0.1.0#mojo1.3.0/lib", "komira-ai/protobuf@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["proto_codec.mojoc"]
     },
     {
-      "id": "komira-ai/protobuf@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/protobuf@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/protobuf",
       "import": "protobuf",
       "version": "0.1.0",
@@ -792,13 +792,13 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["protobuf.mojoc"]
     },
     {
-      "id": "komira-ai/wkt@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/wkt@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/wkt",
       "import": "wkt",
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/wkt/src/wkt",
-      "deps": ["komira-ai/datetime@0.1.0#mojo1.1.0/lib", "komira-ai/encoding@0.1.0#mojo1.1.0/lib", "komira-ai/json@0.1.0#mojo1.1.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/datetime@0.1.0#mojo1.3.0/lib", "komira-ai/encoding@0.1.0#mojo1.3.0/lib", "komira-ai/json@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["wkt.mojoc"]

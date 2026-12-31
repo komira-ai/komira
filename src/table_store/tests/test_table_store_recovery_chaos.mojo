@@ -40,7 +40,7 @@
 #        equals the committed-so-far history exactly (multi-version time-travel
 #        + tombstones).
 #
-# Encapsulation / stale-reuse: ZERO UnsafePointer in any signature; ZERO wildcard
+# Encapsulation / stale-reuse: ZERO Pointer in any signature; ZERO wildcard
 # origins / unsafe_from_address / take_pointee. The forged WAL states are
 # written through the store's typed `conditional_put` / `chunk_key` /
 # `encode_chunk` surface; the reference history is plain owned Lists.

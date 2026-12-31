@@ -10,10 +10,10 @@
 #   validity bitmap: optional, 1 bit per element (1=valid, 0=null).
 #
 # Memory is managed by MmapAlignedBuffer (offsets, data) and Bitmap (validity).
-# UnsafePointer usage is contained in those primitives.
+# Pointer usage is contained in those primitives.
 # =============================================================================
 
-from std.memory import alloc, unsafe_memcpy
+from std.memory import unsafe_memcpy
 from std.sys import size_of
 
 from byte_buffer.byte_view import ByteView
@@ -158,7 +158,7 @@ struct StringArray[K: MemoryRegion = HeapRegion](Movable, Sized):
         strdrain_note_from_strings(num_strings, total_bytes)
 
         # Allocate offsets buffer (N+1 entries of Int32)
-        # Migrated `_unsafe_data_ptr().bitcast[Int32]()` writes to
+        # Migrated `_unsafe_data_ptr().unsafe_bitcast[Int32]()` writes to
         # `set_typed[Int32]` and per-string memcpy to
         # `view_range_mut(..).copy_from_view_at(0, src_view)`.
         comptime int32_size = size_of[Int32]()
@@ -175,9 +175,9 @@ struct StringArray[K: MemoryRegion = HeapRegion](Movable, Sized):
             var s_len = s.byte_length()
             if s_len > 0:
                 # `s` is alive through this loop iteration; view is tied
-                # to its origin via the UnsafePointer bitcast source.
+                # to its origin via the Pointer bitcast source.
                 var src_view = ByteView(
-                    s.unsafe_ptr().bitcast[UInt8](), s_len
+                    s.unsafe_ptr().unsafe_bitcast[UInt8](), s_len
                 )
                 data_buf.view_range_mut(offset, s_len).copy_from_view_at(
                     0, src_view
@@ -287,7 +287,7 @@ struct StringArray[K: MemoryRegion = HeapRegion](Movable, Sized):
                 var s_len = s.byte_length()
                 if s_len > 0:
                     var src_view = ByteView(
-                        s.unsafe_ptr().bitcast[UInt8](), s_len
+                        s.unsafe_ptr().unsafe_bitcast[UInt8](), s_len
                     )
                     data_buf.view_range_mut(offset, s_len).copy_from_view_at(
                         0, src_view

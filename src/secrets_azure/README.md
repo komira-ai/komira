@@ -51,10 +51,11 @@ reactor (`mut reactor: Reactor[RT.Sink]`) from its caller and starts no
 runtime of its own
 ([work_stealing_runtime.md](https://github.com/komira-ai/komira/blob/main/docs/design/work_stealing_runtime.md),
 "A library never picks or starts a runtime"). A synchronous program passes the
-reactor of the `BlockingRuntime` it built, as the example below does. So the
-store does not conform to `SecretStore` (see
+reactor of the `BlockingRuntime` it built, as the example below does. The
+store conforms to `SecretStore` (see
 [secret_store](https://github.com/komira-ai/komira/blob/main/src/secret_store/__init__.mojo)),
-whose `resolve(secret_ref)` takes no reactor; it returns the same zeroizing
+whose `resolve[RT](secret_ref, reactor)` takes the caller's reactor too, so
+code generic over `[S: SecretStore]` takes it; it returns a zeroizing
 `SecretValue`.
 
 ## API
@@ -156,7 +157,7 @@ def main() raises:
     )
     var wire = String(unsafe_from_utf8=Span(req.request_bytes))
     assert_true(wire.startswith("GET /secrets/db-password/v1?api-version=7.4 HTTP/1.1\r\n"))
-    assert_true(wire.find("\r\nauthorization: Bearer tok\r\n") >= 0)
+    assert_true(wire.find("\r\nauthorization: Bearer tok\r\n").or_else(-1) >= 0)
 
     var sp = ServicePrincipalTokenSource[ScriptedConnector](
         entra_200, "tenant.example", "app-id", "app-secret"

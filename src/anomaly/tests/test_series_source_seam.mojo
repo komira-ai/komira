@@ -152,7 +152,7 @@ def test_one_unreadable_series_does_not_sink_the_sweep() raises:
     assert_equal(report.total, 2, "and the other two were still evaluated")
     assert_equal(report.anomaly, 1, "including the one that fires")
     assert_true(
-        report.render().find(String("load_failures=1")) >= 0,
+        report.render().find(String("load_failures=1")).or_else(-1) >= 0,
         String("the census line must carry it; got ") + report.render(),
     )
 

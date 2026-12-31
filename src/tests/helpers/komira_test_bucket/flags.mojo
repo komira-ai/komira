@@ -233,7 +233,7 @@ struct TestStoreFlags(Copyable, Movable):
         for a in args:
             if not _in_family(a):
                 continue
-            var eq = a.find("=")
+            var eq = a.find("=").or_else(-1)
             var name = a if eq < 0 else String(a[byte=0:eq])
             if (
                 name != FLAG_S3_ENDPOINT

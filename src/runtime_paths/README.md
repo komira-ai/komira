@@ -34,32 +34,36 @@ go stale.
 
 ## The layout, from the executable
 
-```mojo
+```mojo module
 from runtime_paths import data_path, executable_path, install_root, share_dir
 from std.testing import assert_equal, assert_true
 
-var exe = executable_path()
-assert_true(exe.startswith("/"))
-var root = install_root()
-assert_true(exe.startswith(root + "/"))  # <root>/<dir>/<program>
-assert_equal(share_dir(), root + "/share")
-assert_equal(data_path("config/settings.txt"), root + "/share/config/settings.txt")
+
+def main() raises:
+    var exe = executable_path()
+    assert_true(exe.startswith("/"))
+    var root = install_root()
+    assert_true(exe.startswith(root + "/"))  # <root>/<dir>/<program>
+    assert_equal(share_dir(), root + "/share")
+    assert_equal(data_path("config/settings.txt"), root + "/share/config/settings.txt")
 ```
 
 ## Paths that are refused
 
-```mojo
+```mojo module
 from runtime_paths import data_path
 from std.testing import assert_equal
 
-var refused_paths: List[String] = ["", "/etc/passwd", "../outside.txt", "a/./b.txt", "a//b.txt"]
-for bad in refused_paths:
-    var refused = False
-    try:
-        _ = data_path(bad)
-    except e:
-        refused = "data path must" in String(e)
-    assert_equal(refused, True, "data_path accepted '" + bad + "'")
+
+def main() raises:
+    var refused_paths: List[String] = ["", "/etc/passwd", "../outside.txt", "a/./b.txt", "a//b.txt"]
+    for bad in refused_paths:
+        var refused = False
+        try:
+            _ = data_path(bad)
+        except e:
+            refused = "data path must" in String(e)
+        assert_equal(refused, True, "data_path accepted '" + bad + "'")
 ```
 
 ## Build files
@@ -87,7 +91,7 @@ the test has passed. After any change to a source, a test, `mopm.toml`, `mopm.lo
 `buildrules mojo sync`, commit what it writes, and build `komira//src/runtime_paths:lib` on the farm.
 
 `:conda` is buildrules' `mojo_conda` over `:lib`: the `.conda` of the mopm package
-(`mojo-komira-ai.runtime_paths-0.1.0-mojo1.1.0_0.conda`), which therefore exists only once the test has passed.
+(`mojo-komira-ai.runtime_paths-0.1.0-mojo1.3.0_0.conda`), which therefore exists only once the test has passed.
 Publishing it (`mopm publish`) uploads, so it is a step of a CI job that takes that file, not a build action.
 
 `:runtime_paths` is `:lib` as komira's Mojo rules take it (`mojo_adopted_library`). It also compiles and runs

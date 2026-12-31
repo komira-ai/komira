@@ -134,6 +134,34 @@ test "12a true from the return too: refused" {
     _ = try c.refused("try, true from the return too", "src/pkg/t.mojo:56:30: a br at 'read_uleb128(' in a try body that is not a raising call's error flag", try e.text());
 }
 
+// 12a'. Mojo 1.3.0 gives the error check of an inlined raising callee the
+// callee's own comparison (`%20`, the callee's `if x == 7`) in place of the
+// one-valued phi of it Mojo 1.1.0 wrote: the br at `inl(` (8,17) tests it
+// directly. The output is the golden's, byte for byte (8,17 a `try`
+// decision, the callee's `if` at 44,5 the callee's own). Catches: such a test
+// refused as no error flag.
+test "12a an inlined callee's own comparison as the error flag: the golden" {
+    var c = try h.Case.init("");
+    defer c.deinit();
+    var e = try h.Ir.of(c.a(), h.try_ll);
+    try e.subExact("  br i1 %24, label %90, label %25, !dbg !413, !prof !484", "  br i1 %20, label %90, label %25, !dbg !413, !prof !484");
+    const r = try c.run(try e.text());
+    try r.exits(0);
+    try r.golden(h.try_golden, "a callee's comparison tested at its call changed the output");
+}
+
+// The same comparison of code inlined at another call: no evidence that it
+// is this call's error check, refused as the phi of such code is. Catches: the
+// inlined-at check dropped for the bare comparison.
+test "12a an inlined callee's comparison inlined elsewhere: refused" {
+    var c = try h.Case.init("");
+    defer c.deinit();
+    var e = try h.Ir.of(c.a(), h.try_ll);
+    try e.subExact("  br i1 %24, label %90, label %25, !dbg !413, !prof !484", "  br i1 %20, label %90, label %25, !dbg !413, !prof !484");
+    try e.subStart("!414 = !DILocation(line: 44, column: 10, scope: !409, inlinedAt: !413)", "!414 = !DILocation(line: 44, column: 10, scope: !409, inlinedAt: !421)");
+    _ = try c.refused("try, a bare comparison of code inlined elsewhere", "src/pkg/t.mojo:8:17: a br at 'inl(' in a try body that is not a raising call's error flag", try e.text());
+}
+
 // 12b. Brackets that do not balance in a measured file: which lines are
 // continuations cannot be told, so whether a call is in a `try:` body
 // cannot either; refused once, naming the file and the line. Kills: the

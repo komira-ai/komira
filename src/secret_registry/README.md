@@ -5,8 +5,8 @@ the boundary where a connector receives a secret's bytes.
 
 - `SecretRegistry[Store]` owns a `SecretStore` (from `secret_store`)
   by value and binds `node_id -> (name_handle, secret_ref)` with `register`.
-  `reveal_for(node_id, consumer)` resolves the bound handle through the store,
-  passes the value's bytes to `consumer.consume` as a `Span` tied to a local
+  `reveal_for[Consumer, RT](node_id, consumer, reactor)` resolves the bound handle through the store
+  on the caller's reactor, passes the value's bytes to `consumer.consume` as a `Span` tied to a local
   `SecretValue`, and drops the value (which wipes it) before returning. Every
   reveal calls the store again: the registry keeps no resolved values, so a
   rotated secret is seen on the next reveal. An unbound `node_id` raises before
@@ -27,6 +27,8 @@ unbound node refused:
 
 <!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_raises, assert_true -->
 ```mojo module
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from secret_registry import CredentialConsumer, SecretRegistry
 from secret_store import StaticSecretStore
 
@@ -45,7 +47,11 @@ struct LengthConsumer(CredentialConsumer, Movable):
         self.first = secret[0]
 
 
+comptime _Blocking = BlockingRuntime[NoopSink]
+
+
 def main() raises:
+    var rt = _Blocking.new(NoopSink(_placeholder=UInt8(0)))
     var store = StaticSecretStore()
     store.put("ref-pg", "s3cr3t")
     var probe = store.share()  # a second handle onto the same scripted store
@@ -56,17 +62,17 @@ def main() raises:
     assert_false(reg.has_binding(8))
 
     var seen = LengthConsumer()
-    reg.reveal_for(7, seen)
+    reg.reveal_for[LengthConsumer, _Blocking](7, seen, rt.reactor())
     assert_equal(seen.length, 6)
     assert_equal(seen.first, UInt8(ord("s")))
 
     probe.put("ref-pg", "rotated-secret")  # nothing is cached: the next reveal sees it
-    reg.reveal_for(7, seen)
+    reg.reveal_for[LengthConsumer, _Blocking](7, seen, rt.reactor())
     assert_equal(seen.length, 14)
     assert_equal(probe.resolve_count(), 2)
 
     with assert_raises(contains="no secret binding for node_id 8"):
-        reg.reveal_for(8, seen)
+        reg.reveal_for[LengthConsumer, _Blocking](8, seen, rt.reactor())
     assert_equal(probe.resolve_count(), 2)  # refused before the store was asked
 ```
 

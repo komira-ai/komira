@@ -151,6 +151,21 @@ prefixed_archive_check(
     prefix = THIRD_PARTY_OWNERS["third_party/s2n-tls"].prefix,
 )
 
+# s2n-tls's private headers, with the defines libs2n is compiled with, for
+# komira's C that reads a field no call of s2n's API gives: compiled against
+# these, it sees each struct as libs2n does. Its one user is http_core's
+# native/komira_http_core_peer_chain.c (the certificates a peer sent, as it
+# sent them), linked into the same shared library as libs2n.
+cxx_library(
+    name = "private_headers",
+    exported_headers = {k: ":src[{}]".format(v) for k, v in PRIVATE_HEADERS.items()} |
+                       {h: ":src[{}]".format(h) for h in PUBLIC_HEADERS},
+    exported_preprocessor_flags = _DEFINES,
+    header_namespace = "",
+    exported_deps = [":s2n"],
+    visibility = ["//src/http_core/..."],
+)
+
 # libs2n as its users take it: every global symbol is komira_s2n_* (C
 # callers that include <s2n.h> get the renamed names), on top of :crypto's
 # komira_awslc_*, and :s2n_symbols gates every build holding it.

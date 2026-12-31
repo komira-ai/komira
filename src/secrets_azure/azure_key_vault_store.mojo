@@ -28,9 +28,9 @@
 #
 # The connector factory is a non-capturing `def () thin -> C`.
 #
-# The store does not conform to `SecretStore` (secret_store): that trait's
-# `resolve(secret_ref)` takes no reactor, and this store's call needs the
-# caller's.
+# The store conforms to `SecretStore` (secret_store): that trait's
+# `resolve[RT](secret_ref, reactor)` takes the caller's reactor, as this
+# store's call does.
 # =============================================================================
 
 from async_rt.reactor.reactor import Reactor
@@ -44,6 +44,7 @@ from http_client.url import Url
 from http_core.codec.types import HTTP_METHOD_GET, HttpMethod
 from http_core.transport.io_stream import Connector
 
+from secret_store.secret_store import SecretStore
 from secret_store.secret_value import SecretValue
 
 from secrets_azure.azure_token_source import AzureTokenSource
@@ -192,7 +193,7 @@ def build_kv_request_headers(var token: String) raises -> HeaderMap:
 # §1 — AzureKeyVaultStore[C, T] — the store.
 # =============================================================================
 struct AzureKeyVaultStore[C: Connector, T: AzureTokenSource](
-    Movable, Deinitable
+    SecretStore, Movable, Deinitable
 ):
     """The Azure Key Vault secret store.
     `resolve[RT](secret_ref, reactor)` GETs
@@ -206,7 +207,7 @@ struct AzureKeyVaultStore[C: Connector, T: AzureTokenSource](
 
     Fields are a `def () thin -> C` fn-ptr (a code pointer, no heap), the
     moved-in token source `T` and an optional dial host. No wildcard-origin
-    field, no UnsafePointer field; no secret is ever a struct field (the
+    field, no Pointer field; no secret is ever a struct field (the
     resolved value is built in the frame and returned)."""
 
     # The connector factory — a `thin` (non-raising, non-capturing) fn-ptr.

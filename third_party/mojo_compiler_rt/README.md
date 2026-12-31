@@ -21,9 +21,12 @@ pinned zig for `x86_64-linux-musl` and archived. It needs only the C library.
 
 ## Each entry point
 
-The pinned tag is `mojo/v1.1.0`. The functions marked "copied" follow Modular's
-code at that tag; the file header of `static_rt.c` carries Modular's notice and
-says what was changed.
+The pinned tag is `mojo/v1.3.0`, the one `entries.tsv` is read at. The functions
+marked "copied" follow Modular's code of `System.cpp`, `Memory.cpp` and
+`Support/lib/AlignedAlloc.cpp` at `mojo/v1.1.0`, which the file header of
+`static_rt.c` names with Modular's notice and what was changed; the code of those
+functions is the same at `mojo/v1.3.0`, where `System.cpp` differs only in
+`KGEN_CompilerRT_PrintStackTraceOnFault`, which `static_rt.c` does not copy.
 
 | entry point | in `static_rt.c` | what differs from Modular's library |
 |---|---|---|

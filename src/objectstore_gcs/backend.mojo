@@ -37,7 +37,7 @@
 # depend on which backend they run over. `errors.gcs_store_error_kind_from_
 # message` reads the kind back.
 #
-# Encapsulation: no UnsafePointer in any signature; the carriers are flat
+# Encapsulation: no Pointer in any signature; the carriers are flat
 # value types holding owned String / List fields.
 # =============================================================================
 

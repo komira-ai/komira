@@ -44,7 +44,7 @@ extracted unmodified as that target's files.
   `libgcc_s.so.1`): not in the wheel, taken from the host. `NOTICE` says so.
   The wheel is tagged `manylinux_2_35` and the library checks bound the
   `GLIBCXX_` and `CXXABI_` versions the carried files need (3.4.30 and
-  1.3.11).
+  1.3.13).
 - **System libraries** the loader takes from the host: `libc.so.6`,
   `libpthread.so.0`, `ld-linux-x86-64.so.2` (glibc; the wheel tag
   `manylinux_2_35` is its floor: `libAsyncRTRuntimeGlobals.so` needs

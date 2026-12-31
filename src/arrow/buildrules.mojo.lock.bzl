@@ -2,37 +2,37 @@
 # The unit graph of this package for the Mojo version of mopm-toolchain.toml: mopm's own output (docs/contract.md, section 12).
 SCHEMA = 1
 MOPM = {"version": "0.0.173", "origin": "builtin", "workspace_root": True}
-MOJO = "1.1.0"
-CLOSURE_SHA256 = "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6"
+MOJO = "1.3.0"
+CLOSURE_SHA256 = "e8ee6069fcb4d59e98b1d9476bb9fdedfc621731f93b00412c4e1963931f24f6"
 MANIFEST_SHA256 = {
-    "../atomic_alias/mopm.toml": "397daeb6e28dc079575eeb7efc7155ab0afc5eecf3a9c888e95201b1fe5e3f7c",
-    "../byte_buffer/mopm.toml": "43fce007d05165ba2517a11df3a02876e0e1618ce26daf4e8b24300e870f87dc",
-    "../compression/mopm.toml": "d31801681163388686fc1b8767f8d00ff063f3f14a1381fd1e2a8a91a0b6fe1e",
-    "../containers/mopm.toml": "2bfb7cf9fa4b3adb0e6bac637fa6da32c6376c6e72b1f4ed06a0ca88459f9eac",
-    "../counters/mopm.toml": "4fb8dfe5d097f1b5a2798bf4446d778322bc74a3a6c28a5383cabff1420bef83",
-    "../host_probe/mopm.toml": "420afc534dca76710fb278af369b7829eeea599e7959ad95c8d07316f3c9f33a",
-    "../libc/mopm.toml": "bc5c467a2fd816dfac9fd4112b6cc9ccb34dd7802f6896e48c184eac420dc1db",
-    "../lz4/mopm.toml": "04e9190c6b2a76ac7c5880572cd9f3258f2e967c6438aa08510ac93a09c70eb1",
-    "../simd_ops/mopm.toml": "247b0195039f9478b16cf99fc3e4c13adeebd7c6a468301a2e0c372d63a6420d",
-    "../zlib/mopm.toml": "6a2a4d4ca529acbbdd6e47cbd6582e38d4eb9ea2e0c43dba73238362bf48d55a",
-    "mopm-toolchain.toml": "904973564ad1504a3a6192710a1aaf9eb8081b28bf96c1be93048e059e4d9e97",
-    "mopm.lock": "71c40ab769fb60165112932289dc95a4f81221abb284a9bc197dc07b082c0484",
-    "mopm.toml": "5a237d8b7e4215d2e27cffa8842be334eadb836a2212be8ff4c0b9ff213df8ef",
+    "../atomic_alias/mopm.toml": "a8c09daefd6e2b34131a448996203cb145ae63c420070e44a7d52dd133a1b0a2",
+    "../byte_buffer/mopm.toml": "c0ed4e0503de004c07eb5c5396be774b127f97145b279a4503bec2d76f544a66",
+    "../compression/mopm.toml": "9adb7593646681ff82eb171a50555abae6c163db113594656d9f54af7f82b57c",
+    "../containers/mopm.toml": "75c3a389c31eaa4bf2d8e3c8fbb25902d32a6009992cf0c3c5aefa1ce348ae9c",
+    "../counters/mopm.toml": "a4acec607c5077f72a4fdf46230978c3ee8a6f28afa2dda6cd3ddde4130d06de",
+    "../host_probe/mopm.toml": "3e148b689267a1dc0b83c6b52f0250b8cb0735830b10fa0027da5ce535be50ac",
+    "../libc/mopm.toml": "881ef47772fb349f2d3d4f037bd892385edd1c8125fd81a81338569ab49f62a9",
+    "../lz4/mopm.toml": "8a8386c11e8111d8808f7b15b06389c33682f875f1580b47d08270b40eeac822",
+    "../simd_ops/mopm.toml": "6d59dc0d339b1c89dd56d1b8530399dfe3147e31f759ff5d9041ee0d909e6a08",
+    "../zlib/mopm.toml": "10b9567b689ba69a4687500edf33e7fa7d09b3dacad854bad5b1960f18d57e90",
+    "mopm-toolchain.toml": "07eb59f654a43049397303068c67ab4151fa51402907cb0c79cc10ad69ecc955",
+    "mopm.lock": "ddb2a17cebed18f3203cb821131827f2cd1ce4d24d9e5b67eec8ce1683b18343",
+    "mopm.toml": "1fbc27d22f2d350ea359da4c883603a5f353a00e67a63d7b5338cf2938d6dfb8",
 }
 GRAPH_JSON = r'''{
   "unit_graph": 6,
   "package": "komira-ai/arrow@0.1.0",
-  "mojo": "1.1.0",
+  "mojo": "1.3.0",
   "toolchain": {
-    "mojo": "1.1.0",
+    "mojo": "1.3.0",
     "subdir": "linux-64",
     "cc_target": "x86_64-linux-gnu.2.34",
-    "closure_sha256": "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6",
+    "closure_sha256": "e8ee6069fcb4d59e98b1d9476bb9fdedfc621731f93b00412c4e1963931f24f6",
     "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-linux-x86_64-0.12.0.tar.xz", "sha256": "c7ae866b8a76a568e2d5cfd31fe89cdb629bdd161fdd5018b29a4a0a17045cad", "size": 45480516},
     "components": [
-      {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libgcc-16.2.0-ha9f2e26_7.conda", "sha256": "e031634c3a928f9594eba868bc46ef5230d6571a364a0c63215b06c4563bfcea", "size": 1058444},
-      {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libstdcxx-16.2.0-h934c35e_7.conda", "sha256": "fa7018298629fc429971fffd6ecba3d27a7b02e4e890d6a93ea01ffebe8cb745", "size": 6615436},
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-64/mojo-compiler-1.1.0-release.conda", "sha256": "1ff52b39a0d2a1bedb8c4705aadc460205ca62fc19f63426bc545e4b60a31aa0", "size": 69781261}
+      {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libgcc-16.2.0-ha9f2e26_8.conda", "sha256": "95d27d2942f5fc6e381bfd5e3113476aa67e92a79f74c482685fb423cc114618", "size": 1059928},
+      {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libstdcxx-16.2.0-h934c35e_8.conda", "sha256": "c5b1574a8f1a09ef5bd949726861969e096cd6196e28bb423776156c4dc2a399", "size": 6616511},
+      {"name": "mojo-compiler", "version": "1.3.0", "url": "https://conda.modular.com/max/linux-64/mojo-compiler-1.3.0-release.conda", "sha256": "447ca10a96813d70f8ae7e8cb6e5d0b43b426081456d1cd1b15eea78388448b4", "size": 55336156}
     ]
   },
   "system_libs": [
@@ -42,7 +42,7 @@ GRAPH_JSON = r'''{
   ],
   "units": [
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -51,63 +51,63 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/src/arrow/__init__.mojo", "sha256": "2a530a965dff332a08f058b146ea97c4e6f77dfd6effaa928804a1a5158a55fa"},
         {"path": "src/arrow/src/arrow/arrow_types.mojo", "sha256": "c2f879121b0eadbcdedba05173ae22c9db0ccdcdaa66b09f23dedcd10eb3f746"},
-        {"path": "src/arrow/src/arrow/band_view.mojo", "sha256": "46bfe62b471e25b64845d81c9d860bb6d39181f9d0daf3b6b3ddf836c7271afd"},
+        {"path": "src/arrow/src/arrow/band_view.mojo", "sha256": "88154f7772fdb2993084b3a7cbeb6980fd874ffe7415afae58550cd15a3630f9"},
         {"path": "src/arrow/src/arrow/batch_format.mojo", "sha256": "ab5a564cb4259e5f89777d63d5384a49fa1f2ed81b99e5d836ceda7653a8e9b1"},
-        {"path": "src/arrow/src/arrow/batch_view.mojo", "sha256": "2f9ba556c9cb89fa2eda0312530255ffe7b4e501a607db6a38ee9d173d3251c3"},
-        {"path": "src/arrow/src/arrow/binary_array.mojo", "sha256": "9528c580ab6ed295b2428d7bf2931d2be7a91f7e05e0b3f12b6b76a6b7d56c47"},
-        {"path": "src/arrow/src/arrow/bitmap.mojo", "sha256": "48b6b02777ef8a0ba869b6c95bd31b65a3e239e8d65b240cf3f09e079f6dfd07"},
+        {"path": "src/arrow/src/arrow/batch_view.mojo", "sha256": "9c189bdbbbed3dcd139186ef50e67937b96e4f633befc05b757858f0772a3381"},
+        {"path": "src/arrow/src/arrow/binary_array.mojo", "sha256": "661d149ae5dbbabe6f5954f58f962a2d16f6925c307940fd67e7b1cf0df23426"},
+        {"path": "src/arrow/src/arrow/bitmap.mojo", "sha256": "3536c601eb86c8d160282e2e22eb92873655dfb6a7b6d865f20bb882de9f13ef"},
         {"path": "src/arrow/src/arrow/bitmap_ops.mojo", "sha256": "e1ea568578a6200135fd18ea1f1b8de84a5e0b7f15a3df0c1cba93415e0b1004"},
         {"path": "src/arrow/src/arrow/boolean_array.mojo", "sha256": "5d0b68c6af6352d1c5b7cf1b4f95cc46f1f0407274571415feb0cd225d064c17"},
-        {"path": "src/arrow/src/arrow/bound_schema.mojo", "sha256": "aba26fc1c0d1e0a04026476830995cc05ed7bd973567c9a1ef6c0d0aca8af4da"},
-        {"path": "src/arrow/src/arrow/chunk_typed.mojo", "sha256": "c3ac2dd20bbb965c8fe28b08f646c8f20638b85dc227cb688fc3dc38f4633fad"},
-        {"path": "src/arrow/src/arrow/column.mojo", "sha256": "1014cfac051e99613d37ddecc456649fa14a52685628f199cb24b193aa9f88c0"},
-        {"path": "src/arrow/src/arrow/column_builder.mojo", "sha256": "8d92f6678359e4b993a08ddc955c6930a271caccc2ab0de78d9ffad1f74f94c8"},
-        {"path": "src/arrow/src/arrow/column_native.mojo", "sha256": "30ddf2a067922bdf55c3d6b2f1deadb050a6d30c66acf932dbec8ca9e97ebe51"},
+        {"path": "src/arrow/src/arrow/bound_schema.mojo", "sha256": "812cef9d8b6323fc64e5bc3c97807ed40649530d8f5bede9fefd5fd2f2ee1662"},
+        {"path": "src/arrow/src/arrow/chunk_typed.mojo", "sha256": "9472c99fd5f86f46b452326bc27ed36666a285d970529018e3ecd35d1d69e0e4"},
+        {"path": "src/arrow/src/arrow/column.mojo", "sha256": "22db0ab72d346dc81bef8f4b6f3b808e61d9c50c80891e310ebe9fe30175544e"},
+        {"path": "src/arrow/src/arrow/column_builder.mojo", "sha256": "cc30a930f19254b06791bdbe6351f339b40f30a0b5a1a171b15138bbfb5cb31d"},
+        {"path": "src/arrow/src/arrow/column_native.mojo", "sha256": "66f7b2d1e4bacdcad7cb1aff547026969ecd7327a72b51438a5ed4fe5349014e"},
         {"path": "src/arrow/src/arrow/column_native_nested.mojo", "sha256": "381c25ed14e28b2dd7edb1175f47452ab246b51c2d533fda64fbfdd0e7e657be"},
-        {"path": "src/arrow/src/arrow/concat.mojo", "sha256": "92094651357e9c8cfa3184d2435b32b3495b0048077943d4b1636efe1444b761"},
+        {"path": "src/arrow/src/arrow/concat.mojo", "sha256": "14f3aeca7a196fd11b6a1e17e897cacfb738e6c5a14f45396af9d5532b0dbdb5"},
         {"path": "src/arrow/src/arrow/concat_dict.mojo", "sha256": "640267b9a11d60e5dc68233c3189645b343b520271e8bbd41e2fef095b3f3387"},
         {"path": "src/arrow/src/arrow/copy_column_ref.mojo", "sha256": "34a200881f68e73c10df93310ab1421cdc621384e8516e1fdc523e632c71686e"},
-        {"path": "src/arrow/src/arrow/csv_emit.mojo", "sha256": "15f1a7932972fc24599e9390999353ea0ba3c0543e8211af15ba257d9cbad08a"},
+        {"path": "src/arrow/src/arrow/csv_emit.mojo", "sha256": "cf4c5fa9595a970eb1a6620e5573d44be32b1fc0bc61b60092aa99760197401d"},
         {"path": "src/arrow/src/arrow/decimal256_array.mojo", "sha256": "eb9be51e9304229e33fb223e4330d8eab929976318d63474319ce78e96d495af"},
-        {"path": "src/arrow/src/arrow/decimal_array.mojo", "sha256": "ef360f07d3f820a0b1c0210184e4886a2279e6353813c2cb59d121166c326723"},
-        {"path": "src/arrow/src/arrow/dict_code_bounds.mojo", "sha256": "3a17b80d1815157886a9821eb811e975a207d0dd11ab30c967eac8dad6886915"},
-        {"path": "src/arrow/src/arrow/dict_interner.mojo", "sha256": "984d32a636f63db58a578aa7da00fb6b138b6b5e7d6ba9bd30c7d348ffad624a"},
+        {"path": "src/arrow/src/arrow/decimal_array.mojo", "sha256": "bcff3c8536230db6518c26b7f6ae2316e8f5b1dcfbc18326139fa049defa43bb"},
+        {"path": "src/arrow/src/arrow/dict_code_bounds.mojo", "sha256": "9f49a7d97e479e1be8c4deff1191671567b33458946298a470c1c5001bc8e294"},
+        {"path": "src/arrow/src/arrow/dict_interner.mojo", "sha256": "5067a04a73c44b17e2073b85a043e11339789162263988fea7126df66db811c2"},
         {"path": "src/arrow/src/arrow/dictionary_array.mojo", "sha256": "af71c04a2dceb029c613fe773e14cec8a4cb14221bf4586e091de4c65b5cf554"},
         {"path": "src/arrow/src/arrow/dictionary_merge.mojo", "sha256": "a3c72eed6003cb9f6ade16fb7811de7793c62e0f5239a6e90825a90b8b96100c"},
         {"path": "src/arrow/src/arrow/dtype_sentinel.mojo", "sha256": "0a0a1f5f905dd61c1fc64dcb8b4046a5f45b8474661f47ea3e417c7e56d820c6"},
         {"path": "src/arrow/src/arrow/formats.mojo", "sha256": "64de8b998a8845591ef344385f30bacea402a02753e294b571a361256c2d7c13"},
         {"path": "src/arrow/src/arrow/interval_mdn_array.mojo", "sha256": "5a5b44680726914706c6dd849123410824172958a41750ed35c9cc3cea475531"},
-        {"path": "src/arrow/src/arrow/key_column_view.mojo", "sha256": "4a96531ab2b15e8eb905a75ed7d5c9674c36bca726b8ccf56566abb403346dda"},
-        {"path": "src/arrow/src/arrow/large_binary_array.mojo", "sha256": "c03025fb3b7f530d4fd367dce63bb7bc8daf178df39067e83c01c0c0c7b47406"},
-        {"path": "src/arrow/src/arrow/large_string_array.mojo", "sha256": "f4fb21591fbc8841ea2de2940ba2cbe6b746f34f603b1cc708b05ef5e0ede5c0"},
-        {"path": "src/arrow/src/arrow/list_array.mojo", "sha256": "497d5044446e190496ddec1cd3d321e10ebb1f88a45168b34022bf28a578b509"},
-        {"path": "src/arrow/src/arrow/map_array.mojo", "sha256": "cec977cfa8881e42ec17330aaa56a7b63628ae68bc0ccb64ade0448d1cbd0d5f"},
-        {"path": "src/arrow/src/arrow/morsel_view.mojo", "sha256": "b9bcecb29cecd4af5178b54b885e1c445575cdb12f2287866c3e913e2c691e11"},
-        {"path": "src/arrow/src/arrow/multi_column_builder.mojo", "sha256": "68fa7ec4b88d30f54dfbc4e4ed006758873ba7e42d3a570053636fd790125336"},
+        {"path": "src/arrow/src/arrow/key_column_view.mojo", "sha256": "361c8c7b7e49d351b21d7a4f3c220052aaaccf6ce7c66e005f8a4720c0922958"},
+        {"path": "src/arrow/src/arrow/large_binary_array.mojo", "sha256": "04dd0fffdc3b32df4292f13e8cbdc3943232681aaea549521eb55c424bb727db"},
+        {"path": "src/arrow/src/arrow/large_string_array.mojo", "sha256": "49ab488859769a8583b8212f5350366fb668f04c0c444f195304a6956209bf7e"},
+        {"path": "src/arrow/src/arrow/list_array.mojo", "sha256": "9e46a4419b3c4d7b5d0c7754a232537019f94db09c0ef80738d1bef564f26cbd"},
+        {"path": "src/arrow/src/arrow/map_array.mojo", "sha256": "1f673e499810eb42c7bac46b26db454152c626a029518c4bc53e926b542caea5"},
+        {"path": "src/arrow/src/arrow/morsel_view.mojo", "sha256": "f7a9ed27ff1f7930d02ad7e6a50bbe6276796f402ef974705f6923e5571e4d04"},
+        {"path": "src/arrow/src/arrow/multi_column_builder.mojo", "sha256": "85681082913ff54df07889611385f95a571d1339abc410f02f7e1d1df0bdd8d7"},
         {"path": "src/arrow/src/arrow/offset_overflow.mojo", "sha256": "7579869e21a1ed6130e5fb52b58f49d41c3cfb88d446301eeea7cfe06b3f83c6"},
         {"path": "src/arrow/src/arrow/parallel_work.mojo", "sha256": "14a80072ff28ffc672a486e1209495b7b9715db5b43c802bd71466b970b5cd79"},
-        {"path": "src/arrow/src/arrow/primitive_array.mojo", "sha256": "6f78a56483c4ca8253e9bbb95cc09a22cd93c6a49258ac170e7911b2030544f8"},
-        {"path": "src/arrow/src/arrow/quote_styles.mojo", "sha256": "9d74e14939018e0c1cf2aff2b9d371cb7f6d89613e15954496be00330523aaee"},
-        {"path": "src/arrow/src/arrow/record_batch.mojo", "sha256": "9de75f151fce4901c34699a91508903f52fdb27a110a79fa6d7f9aa70e7dc933"},
-        {"path": "src/arrow/src/arrow/schema.mojo", "sha256": "2907f750603c0eab9bad2184acdfddbea85af806d68f591383fe97def427d0e8"},
+        {"path": "src/arrow/src/arrow/primitive_array.mojo", "sha256": "edc1917f2c6e0ee5bb8604d49c4138b8243b1cd993fd24a6d13e4f39e60fae36"},
+        {"path": "src/arrow/src/arrow/quote_styles.mojo", "sha256": "35cf4c831d25aa4e6c6950b1362d2d0c37338da43241a6e0a91e69c9cf016e6f"},
+        {"path": "src/arrow/src/arrow/record_batch.mojo", "sha256": "1e39ade42d1fd93ec3341891187a0d730c0b2ff2a8ac8e604ad1a74a43f00f97"},
+        {"path": "src/arrow/src/arrow/schema.mojo", "sha256": "8bb3072fa264cb41af744c53b234e0539f76d087ed232ce4041c7c679cc5957e"},
         {"path": "src/arrow/src/arrow/schema_identity.mojo", "sha256": "0289ef3a5b645506ddad9510962fb46b6d5e9725426bd13afde667bea43f6fed"},
         {"path": "src/arrow/src/arrow/selection_column.mojo", "sha256": "4f78323aaf1c98e7e3c953726f0b54a2e3044b14a67927cb210de65ef4eefd90"},
         {"path": "src/arrow/src/arrow/selection_vector.mojo", "sha256": "4fe44e02bcf7dfa4fe92a5f5b03d8ed891fc3631b1f12af0676490eba77e670f"},
-        {"path": "src/arrow/src/arrow/selection_vector_row.mojo", "sha256": "1049e805ad82d49ddb572fff033dc16d64e760932dac1b353d6eb3aa734fab76"},
+        {"path": "src/arrow/src/arrow/selection_vector_row.mojo", "sha256": "cb12036b9bf6cda95d61ccf1df60936035052c273de65df42fa085bb984be675"},
         {"path": "src/arrow/src/arrow/serde_format.mojo", "sha256": "a1394a7bcd51602b129c309bdcacf8f3140fc77bb9475c8d366a656a3424a228"},
         {"path": "src/arrow/src/arrow/serde_format_options.mojo", "sha256": "af4948a89d04890b888a423439f5c07f12e47413cb749b3458bba3f8bba52b38"},
-        {"path": "src/arrow/src/arrow/streaming_concat.mojo", "sha256": "e70fb4b77772c58e9f8a43d2091979e7356acb7a58bb71b95ed87b644d88e8d7"},
-        {"path": "src/arrow/src/arrow/string_array.mojo", "sha256": "7acbc070aee94c466d611cc229b7f62ee8182a9884ed319cf833b1ec9dc865e0"},
-        {"path": "src/arrow/src/arrow/string_builder.mojo", "sha256": "0c370c439bd3312fb98f3e35eefbe579a8bc0addc5ae7cf6aed0a455cd98e36a"},
-        {"path": "src/arrow/src/arrow/string_column_view.mojo", "sha256": "b8015c2033789cb8c8d99365d1a3ef7ea1dccd2e28dd115c413fe3ba3bffe920"},
-        {"path": "src/arrow/src/arrow/struct_array.mojo", "sha256": "d5b5a62f060e0f4b31c986da9a845327bad7573f3cd8f36b86f771761f43fbfb"},
-        {"path": "src/arrow/src/arrow/table.mojo", "sha256": "638dff9b7fbcff986c955874109542434fc57ebe511de4e1947477e8500f8041"},
-        {"path": "src/arrow/src/arrow/union_array.mojo", "sha256": "f3db72e01191b10f0a5b0b22c906c635d4c7cb3f3db0d08d8d13795c25a7f3ba"},
-        {"path": "src/arrow/src/arrow/untyped_multi_column_sink.mojo", "sha256": "f0331417982062618ae6b905fac34ef29f34934fc918391383ea95e124472971"},
+        {"path": "src/arrow/src/arrow/streaming_concat.mojo", "sha256": "a52d72bbca4ffa054734515e3e06bd22d8311c7af173be23814604df440c4cb5"},
+        {"path": "src/arrow/src/arrow/string_array.mojo", "sha256": "6e5f71b4b0e02476367efdfaa81c895d4966c829efd2b7d10a7b428a1455efea"},
+        {"path": "src/arrow/src/arrow/string_builder.mojo", "sha256": "055785088d1a93755904e1aa5f795f76433966acd3a1bb50849c638e7ff215b7"},
+        {"path": "src/arrow/src/arrow/string_column_view.mojo", "sha256": "30bd5751b6e80f1faf67dce5b5b1d7a83fb0b347705d751eb85348fc1fdd5571"},
+        {"path": "src/arrow/src/arrow/struct_array.mojo", "sha256": "f35a01cf16effa228b741791274bab61e85a2421b8b5a6ec54c557a6f042b53c"},
+        {"path": "src/arrow/src/arrow/table.mojo", "sha256": "861712f7baab540ab00bf19e834a9602d33e6d914e1a6b755351c0f47af9f477"},
+        {"path": "src/arrow/src/arrow/union_array.mojo", "sha256": "f6d721e3f68633a89a0af1b89f7e05bdb9a8d50ce5cfee28dc26c6d37773a19c"},
+        {"path": "src/arrow/src/arrow/untyped_multi_column_sink.mojo", "sha256": "ffb2ceef9aaab07ca51fd3cf450b84c633f76b1c840643f80114b04a6171128d"},
         {"path": "src/arrow/src/arrow/varlen_width_guard.mojo", "sha256": "b3d9eb405e7e717dcf023b73172e5ec20a498787192684138adcad180950e132"},
         {"path": "src/arrow/src/arrow/write_target.mojo", "sha256": "f8bf2e7973237fedaee5c72f0b49065de995f918184e66c0afdce3675d8a289b"}
       ],
-      "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib", "komira-ai/byte_buffer@0.1.0#mojo1.1.0/lib", "komira-ai/compression@0.1.0#mojo1.1.0/lib", "komira-ai/containers@0.1.0#mojo1.1.0/lib", "komira-ai/counters@0.1.0#mojo1.1.0/lib", "komira-ai/simd_ops@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.3.0/lib", "komira-ai/byte_buffer@0.1.0#mojo1.3.0/lib", "komira-ai/compression@0.1.0#mojo1.3.0/lib", "komira-ai/containers@0.1.0#mojo1.3.0/lib", "komira-ai/counters@0.1.0#mojo1.3.0/lib", "komira-ai/simd_ops@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -119,7 +119,7 @@ GRAPH_JSON = r'''{
       "outputs": ["arrow.mojoc"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_arrow_coverage_g_nested.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_arrow_coverage_g_nested.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -127,7 +127,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_arrow_coverage_g_nested.mojo", "sha256": "d8f3f4f238c3c6ccd401faff0e106c2fd14aa71ee880abb03c5485b067e2b8f9"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -140,7 +140,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_arrow_coverage_g_nested.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_arrow_coverage_h_union.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_arrow_coverage_h_union.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -148,7 +148,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_arrow_coverage_h_union.mojo", "sha256": "a8d7c6ed78c043c470885497b959031bc8ee11c53d8c0fa5db3a7c7e0b4d12ad"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -161,7 +161,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_arrow_coverage_h_union.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_arrow_field_param_round_trip.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_arrow_field_param_round_trip.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -169,7 +169,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_arrow_field_param_round_trip.mojo", "sha256": "8cd6e3d7bd18177e6f16b88aee422b7eed230b297ab6172dbdcda7658f3f3e71"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -182,15 +182,15 @@ GRAPH_JSON = r'''{
       "outputs": ["test_arrow_field_param_round_trip.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_arrow_offset_overflow.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_arrow_offset_overflow.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_arrow_offset_overflow.mojo", "sha256": "575c3794236b6dea10c5d4a8ac80d930d5b8c608a6369e83d41c112baa29b194"}
+        {"path": "src/arrow/tests/test_arrow_offset_overflow.mojo", "sha256": "0cbfe8c522b1db580240042c6bcf5f70f36286a7c6754d50c46f930b876be4b1"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -203,7 +203,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_arrow_offset_overflow.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_arrow_table.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_arrow_table.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -211,7 +211,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_arrow_table.mojo", "sha256": "4e62d6cbab72a0b3a9c405dfd0d4ca3fb83367f86bf9d04190ca27386448c605"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -224,7 +224,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_arrow_table.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_arrow_table_accessors.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_arrow_table_accessors.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -232,7 +232,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_arrow_table_accessors.mojo", "sha256": "23913edde95b3e58798b97e3af4168dc6833fbe8bfd0c28052921d9de5cd5933"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -245,7 +245,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_arrow_table_accessors.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_arrow_types.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_arrow_types.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -253,7 +253,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_arrow_types.mojo", "sha256": "10c1ea1ec99d448698e1c2137760c657d93f82f9abc203d664caeb384aaa837e"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -266,7 +266,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_arrow_types.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_arrow_types_enum_round_trip.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_arrow_types_enum_round_trip.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -274,7 +274,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_arrow_types_enum_round_trip.mojo", "sha256": "7c91e2c7f7424a4a96d8267d66151f50fec97e32effc21aac555bc56b5cd2b39"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -287,7 +287,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_arrow_types_enum_round_trip.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_as_primitive_sliced_column_byte_equiv.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_as_primitive_sliced_column_byte_equiv.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -295,7 +295,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_as_primitive_sliced_column_byte_equiv.mojo", "sha256": "cf1b495c39b194a24da8b58c8cb3c5ceb23911571ebfd7897b0a72824dc0990e"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -308,7 +308,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_as_primitive_sliced_column_byte_equiv.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_b5_segfault.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_b5_segfault.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -316,7 +316,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_b5_segfault.mojo", "sha256": "11688fd34f025afba4942926c793a5f93e8593210137289b979438e016d771e6"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -329,15 +329,15 @@ GRAPH_JSON = r'''{
       "outputs": ["test_b5_segfault.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_band_view_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_band_view_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_band_view_behaviour.mojo", "sha256": "4254847dbe4e371e655b27171d4d823b5d2d3487386f389c578016821cbefd1e"}
+        {"path": "src/arrow/tests/test_band_view_behaviour.mojo", "sha256": "ee8187c75f104829d476941c87ad50319e8efaba60b22b4b73e2b3cde454b760"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -350,7 +350,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_band_view_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_batch_view.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_batch_view.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -358,7 +358,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_batch_view.mojo", "sha256": "cead1dd24dad04c0853ba429ddf8746e0eca7001ca410be70d69c3617d001636"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -371,7 +371,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_batch_view.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_batch_view_u3_extensions.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_batch_view_u3_extensions.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -379,7 +379,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_batch_view_u3_extensions.mojo", "sha256": "509270cd11a5c954b05a1c025213834316347192f905f3927f72e7551b20b783"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -392,7 +392,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_batch_view_u3_extensions.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_bitmap.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_bitmap.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -400,7 +400,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_bitmap.mojo", "sha256": "2ace54ae175558864de6141391aaa4ede1d49aa2e8c4906a01ef7eb35711feb7"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -413,15 +413,15 @@ GRAPH_JSON = r'''{
       "outputs": ["test_bitmap.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_bitmap_ops.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_bitmap_ops.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_bitmap_ops.mojo", "sha256": "57b4f5363c370c63be3ed80e762a14cf6374fe011a4b59ec2126c5b5316d06a5"}
+        {"path": "src/arrow/tests/test_bitmap_ops.mojo", "sha256": "d4d19ec572f9a628afb8ed9a828d35d8b51c1d66032c3eddd5f8688f64ee1592"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -434,7 +434,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_bitmap_ops.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_bool_is_not_a_fixed_byte_width.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_bool_is_not_a_fixed_byte_width.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -442,7 +442,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_bool_is_not_a_fixed_byte_width.mojo", "sha256": "08ae7e3fb21aeeafe474da1bab095e1bf339478516ff1a042cc319cf2b7a4a9c"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -455,7 +455,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_bool_is_not_a_fixed_byte_width.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_boolean_array.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_boolean_array.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -463,7 +463,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_boolean_array.mojo", "sha256": "9de84cdf593f1a3f2313364cb5f4f97ec86effee99ce4f34704a30a5ba8879ac"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -476,7 +476,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_boolean_array.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_bound_schema.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_bound_schema.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -484,7 +484,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_bound_schema.mojo", "sha256": "8263c3d2dc9ac19ae4a873c3235585f92a9213d7f93f5540592e1b64e126506a"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -497,7 +497,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_bound_schema.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_chunk_typed_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_chunk_typed_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -505,7 +505,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_chunk_typed_behaviour.mojo", "sha256": "af0ae78a5c2129fa1dd9b4300aed8837b1bad2a9f77dbe5f0a92e4e729395b43"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -518,7 +518,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_chunk_typed_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_col_scalar_type_complete.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_col_scalar_type_complete.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -526,7 +526,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_col_scalar_type_complete.mojo", "sha256": "fb6ae6673f5896106108d4a6039dc8beefa1f78ceb1b4cff1437d33ea5eeb2d6"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -539,7 +539,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_col_scalar_type_complete.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_column_accessors_refuse_offset.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_column_accessors_refuse_offset.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -547,7 +547,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_column_accessors_refuse_offset.mojo", "sha256": "48ff0e30e07f9a02786db2d7ba78e24d44544722f2d281222e5889ccee4ddc3c"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -560,7 +560,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_column_accessors_refuse_offset.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_column_binary.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_column_binary.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -568,7 +568,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_column_binary.mojo", "sha256": "2b4a9d2971469fd45ec690a631a875fcdeaf3236b76463919e3ca2424fcf7c5d"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -581,7 +581,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_column_binary.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_column_builder.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_column_builder.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -589,7 +589,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_column_builder.mojo", "sha256": "ad33cd8e68ae92aa89e98e64c1cf49bb1858111d99a7998f29926bf6214ba87e"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -602,15 +602,15 @@ GRAPH_JSON = r'''{
       "outputs": ["test_column_builder.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_column_move.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_column_move.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_column_move.mojo", "sha256": "5e4098b6bd989b26372e3ddef329d3ba98e83589190a4c3a1cb973a5368f0830"}
+        {"path": "src/arrow/tests/test_column_move.mojo", "sha256": "7c504ec627fefaf0423d603a76f951caf6079bbcc977b9a3a8b746810ce80015"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -623,7 +623,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_column_move.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_column_native.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_column_native.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -631,7 +631,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_column_native.mojo", "sha256": "dae05ec477baf579c5b680f2e23c6a848166740683057dc8456f6332129ee5f2"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -644,15 +644,15 @@ GRAPH_JSON = r'''{
       "outputs": ["test_column_native.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_concat_dictionary_inputs.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_concat_dictionary_inputs.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_concat_dictionary_inputs.mojo", "sha256": "707a6ac06f1feff7af17795197f5bbe7027608c879eab64a2112810099ca3924"}
+        {"path": "src/arrow/tests/test_concat_dictionary_inputs.mojo", "sha256": "8017fda4592b30ec001b70e48365157b6e387a5b8dbec41cf3bf48c6542b72e1"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -665,15 +665,15 @@ GRAPH_JSON = r'''{
       "outputs": ["test_concat_dictionary_inputs.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_concat_dictionary_merge_inputs.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_concat_dictionary_merge_inputs.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_concat_dictionary_merge_inputs.mojo", "sha256": "9bf4d8df3174c5be4cca5741bb18ab378789f46902d9275f4f46f40487a22f5c"}
+        {"path": "src/arrow/tests/test_concat_dictionary_merge_inputs.mojo", "sha256": "9af699da8ac8041736e8ae90b67f113153eb90804f6a6bf7038b380560571661"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -686,15 +686,15 @@ GRAPH_JSON = r'''{
       "outputs": ["test_concat_dictionary_merge_inputs.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_concat_nway_arms.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_concat_nway_arms.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_concat_nway_arms.mojo", "sha256": "a5e55f0d451f6885a1a8ea41c39ef7bab3b543d599ee26153ed8bc2cc16613fe"}
+        {"path": "src/arrow/tests/test_concat_nway_arms.mojo", "sha256": "235faea5d1b62f8582df403e5cfcd8a588028ef8768afd58ee4ed85f14429072"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -707,7 +707,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_concat_nway_arms.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_concat_nway_correctness.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_concat_nway_correctness.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -715,7 +715,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_concat_nway_correctness.mojo", "sha256": "77b0d26171eb0380f77c12eab4440e604a1b1c2802ed93ec7fc076edb5bad6be"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -728,7 +728,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_concat_nway_correctness.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_concat_pairwise_arms.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_concat_pairwise_arms.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -736,7 +736,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_concat_pairwise_arms.mojo", "sha256": "ff6d67525da40eb652750c713e0de25997fa1bbb4c6761e36ba08f9d523e53bd"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -749,7 +749,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_concat_pairwise_arms.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_concat_sliced_inputs.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_concat_sliced_inputs.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -757,7 +757,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_concat_sliced_inputs.mojo", "sha256": "7b3ba589b4169b1a7201ea57378d3bd50e0c601ee66f1a1a2788fce2815d669a"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -770,7 +770,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_concat_sliced_inputs.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_copy_column_ref_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_copy_column_ref_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -778,7 +778,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_copy_column_ref_behaviour.mojo", "sha256": "2b961f957877401c3cff9d027cab24319976caa7d92bdfabb9665f0ea8ffe20d"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -791,15 +791,15 @@ GRAPH_JSON = r'''{
       "outputs": ["test_copy_column_ref_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_csv_emit.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_csv_emit.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_csv_emit.mojo", "sha256": "96e1391bd7eddaff08f7deea07c35b8144a98992b59d74ebdedb7d180eef697e"}
+        {"path": "src/arrow/tests/test_csv_emit.mojo", "sha256": "73daabc825b4ab5feb2c5577d9f48feb3e8888c2d5ffc1e3a144fbf4791a97dd"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -812,7 +812,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_csv_emit.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_decimal256_array_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_decimal256_array_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -820,7 +820,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_decimal256_array_behaviour.mojo", "sha256": "feea8265fa7e355e00dd2d01ee1d771660aad760c3b8f9ff92c9572988eb7fee"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -833,15 +833,15 @@ GRAPH_JSON = r'''{
       "outputs": ["test_decimal256_array_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_dict_concat_adversarial.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_dict_concat_adversarial.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_dict_concat_adversarial.mojo", "sha256": "842c1e865e7efca2ccf4eb8f394d43c00a267d905ee9d8bca072fdc1fa5f6eb2"}
+        {"path": "src/arrow/tests/test_dict_concat_adversarial.mojo", "sha256": "e107da08b21b01a63d992365a982511776dc58cd3d33bb31f98003638ad54da4"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -854,15 +854,15 @@ GRAPH_JSON = r'''{
       "outputs": ["test_dict_concat_adversarial.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_dict_concat_probe_bound.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_dict_concat_probe_bound.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_dict_concat_probe_bound.mojo", "sha256": "2763850542d8324f260b3d585ff7a16fd29da00c24192379413c1d6eee083b0d"}
+        {"path": "src/arrow/tests/test_dict_concat_probe_bound.mojo", "sha256": "b8d0d04ef6a05c2725eae3104798c9ef66381a9eceed7cc176ee1e3c0b00e8a8"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -875,15 +875,15 @@ GRAPH_JSON = r'''{
       "outputs": ["test_dict_concat_probe_bound.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_dict_merge.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_dict_merge.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_dict_merge.mojo", "sha256": "d1cd0984b0cc1cf2a4b2212677b9c959c08c0e38a84891cce718ab25926f6d63"}
+        {"path": "src/arrow/tests/test_dict_merge.mojo", "sha256": "8037997d97dd30bae92039b97908d074bbfdccadfac6224fc8aa8db5782ceebd"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -896,15 +896,15 @@ GRAPH_JSON = r'''{
       "outputs": ["test_dict_merge.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_dict_merge_offsets.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_dict_merge_offsets.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_dict_merge_offsets.mojo", "sha256": "61d10f3f7ac03a226f76158835213eee5db504a8e7ede6189c658236e0cc56d6"}
+        {"path": "src/arrow/tests/test_dict_merge_offsets.mojo", "sha256": "a40f7771fb458c72411829222b643edd33d3483bd93826e4c22acdd8a6f157d7"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -917,7 +917,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_dict_merge_offsets.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_dictionary_temporal.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_dictionary_temporal.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -925,7 +925,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_dictionary_temporal.mojo", "sha256": "f225087f5b72e3f67c081e78e39c4c9f68d97d9616d6af2598bad18c5c0226c3"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -938,15 +938,15 @@ GRAPH_JSON = r'''{
       "outputs": ["test_dictionary_temporal.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_fixed_array.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_fixed_array.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_fixed_array.mojo", "sha256": "f878befb1793d4fcba5f7467e2e5081a636642842783e0867b98057bbb5d5857"}
+        {"path": "src/arrow/tests/test_fixed_array.mojo", "sha256": "1acc6383ef05bb3dfa78185a01869cd7288eb89cf9b173cc5fb19103649be0ff"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -959,7 +959,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_fixed_array.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_interval_mdn_array_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_interval_mdn_array_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -967,7 +967,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_interval_mdn_array_behaviour.mojo", "sha256": "2e702a11fa7be80161bb7887dd2512ca58947b8c0cbe134b05eb98b36eaaf25f"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -980,15 +980,15 @@ GRAPH_JSON = r'''{
       "outputs": ["test_interval_mdn_array_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_key_column_view.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_key_column_view.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_key_column_view.mojo", "sha256": "3350e2cf4f1fb5081254885f336fb2df1f2b78e33ef07ce3dc804072856e2494"}
+        {"path": "src/arrow/tests/test_key_column_view.mojo", "sha256": "f9fcbce1eec62b022f6fbed0ece96266ec6f31549b313892d2715a7f632deb55"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1001,7 +1001,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_key_column_view.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_large_arrays.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_large_arrays.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -1009,7 +1009,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_large_arrays.mojo", "sha256": "0db1951c0da355c9c681b3d475fc5f41af1e62d020aa1bed4657610aa1135978"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1022,15 +1022,15 @@ GRAPH_JSON = r'''{
       "outputs": ["test_large_arrays.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_multi_way_concat.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_multi_way_concat.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_multi_way_concat.mojo", "sha256": "bf70a4d8bf55cddc1a2936e3bf8833f083ee43cbbb3bcc6926c18a9ac5cfb712"}
+        {"path": "src/arrow/tests/test_multi_way_concat.mojo", "sha256": "d784dac41c4c0e5e629c3cef09d04a74100c6ed532bbab96c908a702c8bb8065"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1043,15 +1043,15 @@ GRAPH_JSON = r'''{
       "outputs": ["test_multi_way_concat.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_mutable_array.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_mutable_array.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_mutable_array.mojo", "sha256": "99e7c8e648aa8951edd9f62778cbe51ebd21f4cc8f5c228badecc3c4ee8a5768"}
+        {"path": "src/arrow/tests/test_mutable_array.mojo", "sha256": "44bd4cf2c224dc6eff15f920abd96f2211e98bb9a2a1c8a15ccbe0b58279dbdd"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1064,7 +1064,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_mutable_array.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_nary_foundation.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_nary_foundation.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -1072,7 +1072,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_nary_foundation.mojo", "sha256": "71063a5a77e040a182c4f25511a9dde50e4652863524f165e23bc161b7d10ffa"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1085,7 +1085,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_nary_foundation.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_nested_arrays.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_nested_arrays.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -1093,7 +1093,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_nested_arrays.mojo", "sha256": "6599272ea1ab7036b60bd5e0a54a97cdc0f7ee40f9bbe7c76a7f165552584000"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1106,15 +1106,15 @@ GRAPH_JSON = r'''{
       "outputs": ["test_nested_arrays.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_numeric_dict_flat_offset_validity.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_numeric_dict_flat_offset_validity.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_numeric_dict_flat_offset_validity.mojo", "sha256": "8bd6f630cbd19778a4490113d3c8470b308a259dba4f8561fd9fece7a659cded"}
+        {"path": "src/arrow/tests/test_numeric_dict_flat_offset_validity.mojo", "sha256": "5108857afc642aa643827d586b3b1728b089ea566c7a421dc14d19c98a330e8a"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1127,7 +1127,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_numeric_dict_flat_offset_validity.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_p0_arrow_spec_fixes.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_p0_arrow_spec_fixes.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -1135,7 +1135,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_p0_arrow_spec_fixes.mojo", "sha256": "dec4d027916a5f94041a53040196a199292dee936e97cbd57d689e5f37e7eaaa"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1148,7 +1148,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_p0_arrow_spec_fixes.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_parallel_work.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_parallel_work.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -1156,7 +1156,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_parallel_work.mojo", "sha256": "0bd2308dac1544d3ff18faf83bcaa8294c9936f53d1ae374b047a16ca40e8766"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1169,15 +1169,15 @@ GRAPH_JSON = r'''{
       "outputs": ["test_parallel_work.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_parallel_work_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_parallel_work_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_parallel_work_behaviour.mojo", "sha256": "a6a823f333f19db3bf7f2213c961e2fd575c69e067a7052c8bcca49948719835"}
+        {"path": "src/arrow/tests/test_parallel_work_behaviour.mojo", "sha256": "b069dba9fef8a376144e25e0a7e2d70e46c67e94f0a65f2c6689df2b325dcc8f"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1190,15 +1190,15 @@ GRAPH_JSON = r'''{
       "outputs": ["test_parallel_work_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_phase4_asof_right_takeover.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_phase4_asof_right_takeover.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_phase4_asof_right_takeover.mojo", "sha256": "412436eeb952b4cf9fd320fb227617e1bcb0332a8cd9c5075f7a00ac2b9d8ae6"}
+        {"path": "src/arrow/tests/test_phase4_asof_right_takeover.mojo", "sha256": "3b134a4bdf65d45cffc128ad81b573b66ed5a46504566ff17f9eca5c76c90f1f"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1211,15 +1211,15 @@ GRAPH_JSON = r'''{
       "outputs": ["test_phase4_asof_right_takeover.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_poc_partition_row_view.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_poc_partition_row_view.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_poc_partition_row_view.mojo", "sha256": "a561b0de054bc4bc0b4ed5bde8411bf8f2687a63b9ed27b479a93203f392292e"}
+        {"path": "src/arrow/tests/test_poc_partition_row_view.mojo", "sha256": "85ef4ed777e21932d2a570d51a11982d1c77253fdc5279ba949de85c6fb5a054"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1232,7 +1232,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_poc_partition_row_view.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_primitive_array.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_primitive_array.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -1240,7 +1240,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_primitive_array.mojo", "sha256": "c09c0e66762c3e929a2cf35986a5d7d1ddde5e5788ba688587765372d30a4639"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1253,7 +1253,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_primitive_array.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_quick_wins_arrow.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_quick_wins_arrow.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -1261,7 +1261,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_quick_wins_arrow.mojo", "sha256": "49a2f29b86d469b5dbe3c2bba9e8ae46f7f6bbfc277d25cc774ccfded8e4ec18"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1274,7 +1274,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_quick_wins_arrow.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_quote_styles_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_quote_styles_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -1282,7 +1282,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_quote_styles_behaviour.mojo", "sha256": "f37e0c0f8de0cfcb5201d90406e1221088852cbef4c21de5876f683ce4886f5e"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1295,15 +1295,15 @@ GRAPH_JSON = r'''{
       "outputs": ["test_quote_styles_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_record_batch_arms.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_record_batch_arms.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_record_batch_arms.mojo", "sha256": "c5d5ed421c08f11d68dce4630fa1eb3c9a67f83ad8cf9e8b083bdb2d73191e05"}
+        {"path": "src/arrow/tests/test_record_batch_arms.mojo", "sha256": "a696c6a00db11c1c7285003fda397026deace1476376295cdf45e818179eed41"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1316,7 +1316,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_record_batch_arms.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_record_batch_builder_string_type.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_record_batch_builder_string_type.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -1324,7 +1324,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_record_batch_builder_string_type.mojo", "sha256": "b873ea2bb244a855b765c3c62628db9f61eabe9291f5d33b1112544d199075d5"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1337,7 +1337,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_record_batch_builder_string_type.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_schema_copy.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_schema_copy.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -1345,7 +1345,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_schema_copy.mojo", "sha256": "4cd91cd76295367e65f9f81a2db48f6b10fe1cb2fc4211b929757c90810a51e4"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1358,7 +1358,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_schema_copy.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_schema_identity_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_schema_identity_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -1366,7 +1366,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_schema_identity_behaviour.mojo", "sha256": "79251a8192998fa235eaea5d578a75101e4bd2ec0afa18f479a4c2977d06b924"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1379,7 +1379,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_schema_identity_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_schema_recordbatch.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_schema_recordbatch.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -1387,7 +1387,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_schema_recordbatch.mojo", "sha256": "6b3cf2fe93af68fb9f3f992eb6b4a4f01960eea66d56fff1c0956004bfc83a24"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1400,7 +1400,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_schema_recordbatch.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_selection_column_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_selection_column_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -1408,7 +1408,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_selection_column_behaviour.mojo", "sha256": "71de083173df3b34a25b3ead5de766415c679ebefe75f1b2728391e027b929a7"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1421,7 +1421,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_selection_column_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_selection_vector_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_selection_vector_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -1429,7 +1429,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_selection_vector_behaviour.mojo", "sha256": "affe5bc65e67feaf9748b48826ea028b74371311b8822117d6fc2b44cc0ce628"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1442,7 +1442,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_selection_vector_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_selection_vector_row_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_selection_vector_row_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -1450,7 +1450,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_selection_vector_row_behaviour.mojo", "sha256": "394a048d6b45cb429f9f1e055ea5d58a75ce2e4f9678396b81a9696f5212e762"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1463,7 +1463,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_selection_vector_row_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_serde_format_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_serde_format_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -1471,7 +1471,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_serde_format_behaviour.mojo", "sha256": "d88bcd2d8b6fd2977548b0cb2711e2ebf15d746388f3c458fe6a6e069d29fde7"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1484,7 +1484,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_serde_format_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_serde_format_v23.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_serde_format_v23.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -1492,7 +1492,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_serde_format_v23.mojo", "sha256": "a0fa1b89e9945ec36f929e3012a71bfa10d73f13cd94c82528cc279721d2293d"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1505,7 +1505,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_serde_format_v23.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_shared_aligned_buffer_elaboration.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_shared_aligned_buffer_elaboration.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -1513,7 +1513,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_shared_aligned_buffer_elaboration.mojo", "sha256": "420823f97eb75e4d37c318ab81fc4a56f83d3052db9ce52ffa864a427de04bc8"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1526,7 +1526,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_shared_aligned_buffer_elaboration.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_string_array.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_string_array.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -1534,7 +1534,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_string_array.mojo", "sha256": "9020adef8879fbd9c5afb0b164ce0ba743578825e6587a487fb17deb0c8f06fc"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1547,7 +1547,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_string_array.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_string_column_slot.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_string_column_slot.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -1555,7 +1555,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_string_column_slot.mojo", "sha256": "f0fa786848db65c402442944adf52b394567344fa9519b4fd5e8a99c28e408c6"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1568,7 +1568,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_string_column_slot.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_string_column_view.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_string_column_view.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -1576,7 +1576,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_string_column_view.mojo", "sha256": "c389289d0dda604d02165620ca8b3022adcc79c9032096012aadfbee633110c7"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1589,7 +1589,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_string_column_view.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_table_to_record_batch.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_table_to_record_batch.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -1597,7 +1597,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_table_to_record_batch.mojo", "sha256": "7d0baccaccefafbeaea48f69a10e17fc2880b053727bceb3b35a326622825de7"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1610,7 +1610,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_table_to_record_batch.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_untyped_multi_column_sink.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_untyped_multi_column_sink.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -1618,7 +1618,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_untyped_multi_column_sink.mojo", "sha256": "14ce2ee28df1638c0717690fa78f55d0115329c650768988c1706a0781ebccb3"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1631,7 +1631,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_untyped_multi_column_sink.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_write_target.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_write_target.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -1639,7 +1639,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_write_target.mojo", "sha256": "81d32939c86526dd8a478236b7671f5527b4a8ff9e3dd522c834b28fc3e799b0"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1652,7 +1652,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_write_target.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_write_target_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_write_target_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -1660,7 +1660,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_write_target_behaviour.mojo", "sha256": "179582122937745d1309c76339604769f93dce76b2c038904c16bc77064baba4"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1673,7 +1673,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_write_target_behaviour.pass"]
     },
     {
-      "id": "komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/atomic_alias@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/atomic_alias",
       "import": "atomic_alias",
       "version": "0.1.0",
@@ -1685,13 +1685,13 @@ GRAPH_JSON = r'''{
       "outputs": ["atomic_alias.mojoc"]
     },
     {
-      "id": "komira-ai/byte_buffer@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/byte_buffer@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/byte_buffer",
       "import": "byte_buffer",
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/byte_buffer/src/byte_buffer",
-      "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib", "komira-ai/host_probe@0.1.0#mojo1.1.0/lib", "komira-ai/libc@0.1.0#mojo1.1.0/lib", "komira-ai/simd_ops@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.3.0/lib", "komira-ai/host_probe@0.1.0#mojo1.3.0/lib", "komira-ai/libc@0.1.0#mojo1.3.0/lib", "komira-ai/simd_ops@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -1699,13 +1699,13 @@ GRAPH_JSON = r'''{
       "outputs": ["byte_buffer.mojoc"]
     },
     {
-      "id": "komira-ai/compression@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/compression@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/compression",
       "import": "compression",
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/compression/src/compression",
-      "deps": ["komira-ai/lz4@0.1.0#mojo1.1.0/lib", "komira-ai/zlib@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/lz4@0.1.0#mojo1.3.0/lib", "komira-ai/zlib@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
@@ -1716,31 +1716,31 @@ GRAPH_JSON = r'''{
       "outputs": ["compression.mojoc"]
     },
     {
-      "id": "komira-ai/containers@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/containers@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/containers",
       "import": "containers",
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/containers/src/containers",
-      "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["containers.mojoc"]
     },
     {
-      "id": "komira-ai/counters@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/counters@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/counters",
       "import": "counters",
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/counters/src/counters",
-      "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["counters.mojoc"]
     },
     {
-      "id": "komira-ai/host_probe@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/host_probe@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/host_probe",
       "import": "host_probe",
       "version": "0.1.0",
@@ -1752,7 +1752,7 @@ GRAPH_JSON = r'''{
       "outputs": ["host_probe.mojoc"]
     },
     {
-      "id": "komira-ai/libc@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/libc@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/libc",
       "import": "libc",
       "version": "0.1.0",
@@ -1766,7 +1766,7 @@ GRAPH_JSON = r'''{
       "outputs": ["libc.mojoc"]
     },
     {
-      "id": "komira-ai/lz4@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/lz4@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/lz4",
       "import": "lz4",
       "version": "0.1.0",
@@ -1780,7 +1780,7 @@ GRAPH_JSON = r'''{
       "outputs": ["lz4.mojoc"]
     },
     {
-      "id": "komira-ai/simd_ops@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/simd_ops@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/simd_ops",
       "import": "simd_ops",
       "version": "0.1.0",
@@ -1792,7 +1792,7 @@ GRAPH_JSON = r'''{
       "outputs": ["simd_ops.mojoc"]
     },
     {
-      "id": "komira-ai/zlib@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/zlib@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/zlib",
       "import": "zlib",
       "version": "0.1.0",
@@ -1814,7 +1814,7 @@ GRAPH_JSON = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_zstd.a"],
-      "key": "bec5b12972fb12c202df71367ca4e2e62bd8e96cab4e99656d014cc56ca00178"
+      "key": "02a139e82bd37fd3bb72c400bcf6294f3aa7bbfaa11cd3f0ca969d7b14a9f38a"
     },
     {
       "id": "native:komira-ai/compression/snappy",
@@ -1827,7 +1827,7 @@ GRAPH_JSON = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libsnappy.a"],
-      "key": "d39d1172848d732c8dbf3330bd028a3babba5bf4426af5106408bf3907f41394"
+      "key": "ad71c67be575672797749dcca5ca7ffca85148ad9859b3bb8b2900d9b6be50a0"
     },
     {
       "id": "native:komira-ai/libc/komira_libc_posix",
@@ -1840,12 +1840,12 @@ GRAPH_JSON = r'''{
         {"path": "src/libc/native/komira_libc_at.c", "sha256": "2b680c833d69601227b73968df38c528db2d5ef7f7d9503b3c28355992a80475"},
         {"path": "src/libc/native/komira_libc_datagram.c", "sha256": "07aa90bd54b4fa2b62d9dd2d4498835065aa56ebb2baa5a78f4d2595ba99da5a"},
         {"path": "src/libc/native/komira_libc_host.c", "sha256": "5ed49efed20a6b94036b814f5a7ecf1e6f5e8c5a10552c416aeba4a3ba3eb313"},
-        {"path": "src/libc/native/komira_libc_posix.c", "sha256": "2feffefd09cf01ec5de7884ebbee274c45ab56bf29c224f7bcdc6acc169f68c8"}
+        {"path": "src/libc/native/komira_libc_posix.c", "sha256": "cb24aad56b0eacaaf7a34528e4cbaff6c461060f796cbf6b4fea437ef07c366c"}
       ],
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_libc_posix.a"],
-      "key": "57b5b78e75a8d3ca68cd2b4c56fdb82455fc2cbc432f541697f02b661b9b1525"
+      "key": "2f623d60181b3f37208330cadf977a9fab6a4c3fa92fc796c967f38aea5f974b"
     },
     {
       "id": "native:komira-ai/lz4/komira_lz4",
@@ -1858,7 +1858,7 @@ GRAPH_JSON = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_lz4.a"],
-      "key": "846e76c5def60aa34665ecd0b69bbe3b588c94313f8559d29ffff9e1275a05fd"
+      "key": "0b76230ee508e663c7f03fdecba65f65737863618e21512025663f266627bcef"
     }
   ]
 }
@@ -1867,17 +1867,17 @@ GRAPH = json.decode(GRAPH_JSON)
 GRAPH_JSON_LINUX_AARCH64 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/arrow@0.1.0",
-  "mojo": "1.1.0",
+  "mojo": "1.3.0",
   "toolchain": {
-    "mojo": "1.1.0",
+    "mojo": "1.3.0",
     "subdir": "linux-aarch64",
     "cc_target": "aarch64-linux-gnu.2.34",
-    "closure_sha256": "9178cc89625b91870bf333edfd63d3c363e1c1504abb62e69c9a4bcf71f7263a",
+    "closure_sha256": "6096bee35a69ca7546a281c0a5be8e367b38754b17fbb57c8a5c7a87f7614e3d",
     "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-linux-aarch64-0.12.0.tar.xz", "sha256": "754f1029484079b7e0ca3b913a0a2f2a6afd5a28990cb224fe8845e72f09de63", "size": 41849060},
     "components": [
-      {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libgcc-16.2.0-h205dda4_7.conda", "sha256": "eae7a3449d5a3b5351c5427137c076cc3fc826645c7bfc42dc10772b783826f1", "size": 627793},
-      {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libstdcxx-16.2.0-hef695bb_7.conda", "sha256": "b241a3acfa9cdb1359112864a1241225533c92642de3000d52ae65ef5d3a9786", "size": 6236630},
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.1.0-release.conda", "sha256": "6d764a80411401b0e04ef4c8e779d7b09564cb0011d382986aefe189378451d1", "size": 67816551}
+      {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libgcc-16.2.0-h205dda4_8.conda", "sha256": "23180b598e71bbd7d6ed41e39255bc22678ad049e456853004339a88ff761dad", "size": 630402},
+      {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libstdcxx-16.2.0-hef695bb_8.conda", "sha256": "3ab1c1b2a6ad2f78de01ac978846fc61afb2c3c945dd7030b8a3d60d4f7213d1", "size": 6245126},
+      {"name": "mojo-compiler", "version": "1.3.0", "url": "https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.3.0-release.conda", "sha256": "367565fb1ced310ab0c42cc6fb3a681eb5e7eb9304054229222bb643c67c2f74", "size": 54073926}
     ]
   },
   "system_libs": [
@@ -1887,7 +1887,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
   ],
   "units": [
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -1896,63 +1896,63 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/src/arrow/__init__.mojo", "sha256": "2a530a965dff332a08f058b146ea97c4e6f77dfd6effaa928804a1a5158a55fa"},
         {"path": "src/arrow/src/arrow/arrow_types.mojo", "sha256": "c2f879121b0eadbcdedba05173ae22c9db0ccdcdaa66b09f23dedcd10eb3f746"},
-        {"path": "src/arrow/src/arrow/band_view.mojo", "sha256": "46bfe62b471e25b64845d81c9d860bb6d39181f9d0daf3b6b3ddf836c7271afd"},
+        {"path": "src/arrow/src/arrow/band_view.mojo", "sha256": "88154f7772fdb2993084b3a7cbeb6980fd874ffe7415afae58550cd15a3630f9"},
         {"path": "src/arrow/src/arrow/batch_format.mojo", "sha256": "ab5a564cb4259e5f89777d63d5384a49fa1f2ed81b99e5d836ceda7653a8e9b1"},
-        {"path": "src/arrow/src/arrow/batch_view.mojo", "sha256": "2f9ba556c9cb89fa2eda0312530255ffe7b4e501a607db6a38ee9d173d3251c3"},
-        {"path": "src/arrow/src/arrow/binary_array.mojo", "sha256": "9528c580ab6ed295b2428d7bf2931d2be7a91f7e05e0b3f12b6b76a6b7d56c47"},
-        {"path": "src/arrow/src/arrow/bitmap.mojo", "sha256": "48b6b02777ef8a0ba869b6c95bd31b65a3e239e8d65b240cf3f09e079f6dfd07"},
+        {"path": "src/arrow/src/arrow/batch_view.mojo", "sha256": "9c189bdbbbed3dcd139186ef50e67937b96e4f633befc05b757858f0772a3381"},
+        {"path": "src/arrow/src/arrow/binary_array.mojo", "sha256": "661d149ae5dbbabe6f5954f58f962a2d16f6925c307940fd67e7b1cf0df23426"},
+        {"path": "src/arrow/src/arrow/bitmap.mojo", "sha256": "3536c601eb86c8d160282e2e22eb92873655dfb6a7b6d865f20bb882de9f13ef"},
         {"path": "src/arrow/src/arrow/bitmap_ops.mojo", "sha256": "e1ea568578a6200135fd18ea1f1b8de84a5e0b7f15a3df0c1cba93415e0b1004"},
         {"path": "src/arrow/src/arrow/boolean_array.mojo", "sha256": "5d0b68c6af6352d1c5b7cf1b4f95cc46f1f0407274571415feb0cd225d064c17"},
-        {"path": "src/arrow/src/arrow/bound_schema.mojo", "sha256": "aba26fc1c0d1e0a04026476830995cc05ed7bd973567c9a1ef6c0d0aca8af4da"},
-        {"path": "src/arrow/src/arrow/chunk_typed.mojo", "sha256": "c3ac2dd20bbb965c8fe28b08f646c8f20638b85dc227cb688fc3dc38f4633fad"},
-        {"path": "src/arrow/src/arrow/column.mojo", "sha256": "1014cfac051e99613d37ddecc456649fa14a52685628f199cb24b193aa9f88c0"},
-        {"path": "src/arrow/src/arrow/column_builder.mojo", "sha256": "8d92f6678359e4b993a08ddc955c6930a271caccc2ab0de78d9ffad1f74f94c8"},
-        {"path": "src/arrow/src/arrow/column_native.mojo", "sha256": "30ddf2a067922bdf55c3d6b2f1deadb050a6d30c66acf932dbec8ca9e97ebe51"},
+        {"path": "src/arrow/src/arrow/bound_schema.mojo", "sha256": "812cef9d8b6323fc64e5bc3c97807ed40649530d8f5bede9fefd5fd2f2ee1662"},
+        {"path": "src/arrow/src/arrow/chunk_typed.mojo", "sha256": "9472c99fd5f86f46b452326bc27ed36666a285d970529018e3ecd35d1d69e0e4"},
+        {"path": "src/arrow/src/arrow/column.mojo", "sha256": "22db0ab72d346dc81bef8f4b6f3b808e61d9c50c80891e310ebe9fe30175544e"},
+        {"path": "src/arrow/src/arrow/column_builder.mojo", "sha256": "cc30a930f19254b06791bdbe6351f339b40f30a0b5a1a171b15138bbfb5cb31d"},
+        {"path": "src/arrow/src/arrow/column_native.mojo", "sha256": "66f7b2d1e4bacdcad7cb1aff547026969ecd7327a72b51438a5ed4fe5349014e"},
         {"path": "src/arrow/src/arrow/column_native_nested.mojo", "sha256": "381c25ed14e28b2dd7edb1175f47452ab246b51c2d533fda64fbfdd0e7e657be"},
-        {"path": "src/arrow/src/arrow/concat.mojo", "sha256": "92094651357e9c8cfa3184d2435b32b3495b0048077943d4b1636efe1444b761"},
+        {"path": "src/arrow/src/arrow/concat.mojo", "sha256": "14f3aeca7a196fd11b6a1e17e897cacfb738e6c5a14f45396af9d5532b0dbdb5"},
         {"path": "src/arrow/src/arrow/concat_dict.mojo", "sha256": "640267b9a11d60e5dc68233c3189645b343b520271e8bbd41e2fef095b3f3387"},
         {"path": "src/arrow/src/arrow/copy_column_ref.mojo", "sha256": "34a200881f68e73c10df93310ab1421cdc621384e8516e1fdc523e632c71686e"},
-        {"path": "src/arrow/src/arrow/csv_emit.mojo", "sha256": "15f1a7932972fc24599e9390999353ea0ba3c0543e8211af15ba257d9cbad08a"},
+        {"path": "src/arrow/src/arrow/csv_emit.mojo", "sha256": "cf4c5fa9595a970eb1a6620e5573d44be32b1fc0bc61b60092aa99760197401d"},
         {"path": "src/arrow/src/arrow/decimal256_array.mojo", "sha256": "eb9be51e9304229e33fb223e4330d8eab929976318d63474319ce78e96d495af"},
-        {"path": "src/arrow/src/arrow/decimal_array.mojo", "sha256": "ef360f07d3f820a0b1c0210184e4886a2279e6353813c2cb59d121166c326723"},
-        {"path": "src/arrow/src/arrow/dict_code_bounds.mojo", "sha256": "3a17b80d1815157886a9821eb811e975a207d0dd11ab30c967eac8dad6886915"},
-        {"path": "src/arrow/src/arrow/dict_interner.mojo", "sha256": "984d32a636f63db58a578aa7da00fb6b138b6b5e7d6ba9bd30c7d348ffad624a"},
+        {"path": "src/arrow/src/arrow/decimal_array.mojo", "sha256": "bcff3c8536230db6518c26b7f6ae2316e8f5b1dcfbc18326139fa049defa43bb"},
+        {"path": "src/arrow/src/arrow/dict_code_bounds.mojo", "sha256": "9f49a7d97e479e1be8c4deff1191671567b33458946298a470c1c5001bc8e294"},
+        {"path": "src/arrow/src/arrow/dict_interner.mojo", "sha256": "5067a04a73c44b17e2073b85a043e11339789162263988fea7126df66db811c2"},
         {"path": "src/arrow/src/arrow/dictionary_array.mojo", "sha256": "af71c04a2dceb029c613fe773e14cec8a4cb14221bf4586e091de4c65b5cf554"},
         {"path": "src/arrow/src/arrow/dictionary_merge.mojo", "sha256": "a3c72eed6003cb9f6ade16fb7811de7793c62e0f5239a6e90825a90b8b96100c"},
         {"path": "src/arrow/src/arrow/dtype_sentinel.mojo", "sha256": "0a0a1f5f905dd61c1fc64dcb8b4046a5f45b8474661f47ea3e417c7e56d820c6"},
         {"path": "src/arrow/src/arrow/formats.mojo", "sha256": "64de8b998a8845591ef344385f30bacea402a02753e294b571a361256c2d7c13"},
         {"path": "src/arrow/src/arrow/interval_mdn_array.mojo", "sha256": "5a5b44680726914706c6dd849123410824172958a41750ed35c9cc3cea475531"},
-        {"path": "src/arrow/src/arrow/key_column_view.mojo", "sha256": "4a96531ab2b15e8eb905a75ed7d5c9674c36bca726b8ccf56566abb403346dda"},
-        {"path": "src/arrow/src/arrow/large_binary_array.mojo", "sha256": "c03025fb3b7f530d4fd367dce63bb7bc8daf178df39067e83c01c0c0c7b47406"},
-        {"path": "src/arrow/src/arrow/large_string_array.mojo", "sha256": "f4fb21591fbc8841ea2de2940ba2cbe6b746f34f603b1cc708b05ef5e0ede5c0"},
-        {"path": "src/arrow/src/arrow/list_array.mojo", "sha256": "497d5044446e190496ddec1cd3d321e10ebb1f88a45168b34022bf28a578b509"},
-        {"path": "src/arrow/src/arrow/map_array.mojo", "sha256": "cec977cfa8881e42ec17330aaa56a7b63628ae68bc0ccb64ade0448d1cbd0d5f"},
-        {"path": "src/arrow/src/arrow/morsel_view.mojo", "sha256": "b9bcecb29cecd4af5178b54b885e1c445575cdb12f2287866c3e913e2c691e11"},
-        {"path": "src/arrow/src/arrow/multi_column_builder.mojo", "sha256": "68fa7ec4b88d30f54dfbc4e4ed006758873ba7e42d3a570053636fd790125336"},
+        {"path": "src/arrow/src/arrow/key_column_view.mojo", "sha256": "361c8c7b7e49d351b21d7a4f3c220052aaaccf6ce7c66e005f8a4720c0922958"},
+        {"path": "src/arrow/src/arrow/large_binary_array.mojo", "sha256": "04dd0fffdc3b32df4292f13e8cbdc3943232681aaea549521eb55c424bb727db"},
+        {"path": "src/arrow/src/arrow/large_string_array.mojo", "sha256": "49ab488859769a8583b8212f5350366fb668f04c0c444f195304a6956209bf7e"},
+        {"path": "src/arrow/src/arrow/list_array.mojo", "sha256": "9e46a4419b3c4d7b5d0c7754a232537019f94db09c0ef80738d1bef564f26cbd"},
+        {"path": "src/arrow/src/arrow/map_array.mojo", "sha256": "1f673e499810eb42c7bac46b26db454152c626a029518c4bc53e926b542caea5"},
+        {"path": "src/arrow/src/arrow/morsel_view.mojo", "sha256": "f7a9ed27ff1f7930d02ad7e6a50bbe6276796f402ef974705f6923e5571e4d04"},
+        {"path": "src/arrow/src/arrow/multi_column_builder.mojo", "sha256": "85681082913ff54df07889611385f95a571d1339abc410f02f7e1d1df0bdd8d7"},
         {"path": "src/arrow/src/arrow/offset_overflow.mojo", "sha256": "7579869e21a1ed6130e5fb52b58f49d41c3cfb88d446301eeea7cfe06b3f83c6"},
         {"path": "src/arrow/src/arrow/parallel_work.mojo", "sha256": "14a80072ff28ffc672a486e1209495b7b9715db5b43c802bd71466b970b5cd79"},
-        {"path": "src/arrow/src/arrow/primitive_array.mojo", "sha256": "6f78a56483c4ca8253e9bbb95cc09a22cd93c6a49258ac170e7911b2030544f8"},
-        {"path": "src/arrow/src/arrow/quote_styles.mojo", "sha256": "9d74e14939018e0c1cf2aff2b9d371cb7f6d89613e15954496be00330523aaee"},
-        {"path": "src/arrow/src/arrow/record_batch.mojo", "sha256": "9de75f151fce4901c34699a91508903f52fdb27a110a79fa6d7f9aa70e7dc933"},
-        {"path": "src/arrow/src/arrow/schema.mojo", "sha256": "2907f750603c0eab9bad2184acdfddbea85af806d68f591383fe97def427d0e8"},
+        {"path": "src/arrow/src/arrow/primitive_array.mojo", "sha256": "edc1917f2c6e0ee5bb8604d49c4138b8243b1cd993fd24a6d13e4f39e60fae36"},
+        {"path": "src/arrow/src/arrow/quote_styles.mojo", "sha256": "35cf4c831d25aa4e6c6950b1362d2d0c37338da43241a6e0a91e69c9cf016e6f"},
+        {"path": "src/arrow/src/arrow/record_batch.mojo", "sha256": "1e39ade42d1fd93ec3341891187a0d730c0b2ff2a8ac8e604ad1a74a43f00f97"},
+        {"path": "src/arrow/src/arrow/schema.mojo", "sha256": "8bb3072fa264cb41af744c53b234e0539f76d087ed232ce4041c7c679cc5957e"},
         {"path": "src/arrow/src/arrow/schema_identity.mojo", "sha256": "0289ef3a5b645506ddad9510962fb46b6d5e9725426bd13afde667bea43f6fed"},
         {"path": "src/arrow/src/arrow/selection_column.mojo", "sha256": "4f78323aaf1c98e7e3c953726f0b54a2e3044b14a67927cb210de65ef4eefd90"},
         {"path": "src/arrow/src/arrow/selection_vector.mojo", "sha256": "4fe44e02bcf7dfa4fe92a5f5b03d8ed891fc3631b1f12af0676490eba77e670f"},
-        {"path": "src/arrow/src/arrow/selection_vector_row.mojo", "sha256": "1049e805ad82d49ddb572fff033dc16d64e760932dac1b353d6eb3aa734fab76"},
+        {"path": "src/arrow/src/arrow/selection_vector_row.mojo", "sha256": "cb12036b9bf6cda95d61ccf1df60936035052c273de65df42fa085bb984be675"},
         {"path": "src/arrow/src/arrow/serde_format.mojo", "sha256": "a1394a7bcd51602b129c309bdcacf8f3140fc77bb9475c8d366a656a3424a228"},
         {"path": "src/arrow/src/arrow/serde_format_options.mojo", "sha256": "af4948a89d04890b888a423439f5c07f12e47413cb749b3458bba3f8bba52b38"},
-        {"path": "src/arrow/src/arrow/streaming_concat.mojo", "sha256": "e70fb4b77772c58e9f8a43d2091979e7356acb7a58bb71b95ed87b644d88e8d7"},
-        {"path": "src/arrow/src/arrow/string_array.mojo", "sha256": "7acbc070aee94c466d611cc229b7f62ee8182a9884ed319cf833b1ec9dc865e0"},
-        {"path": "src/arrow/src/arrow/string_builder.mojo", "sha256": "0c370c439bd3312fb98f3e35eefbe579a8bc0addc5ae7cf6aed0a455cd98e36a"},
-        {"path": "src/arrow/src/arrow/string_column_view.mojo", "sha256": "b8015c2033789cb8c8d99365d1a3ef7ea1dccd2e28dd115c413fe3ba3bffe920"},
-        {"path": "src/arrow/src/arrow/struct_array.mojo", "sha256": "d5b5a62f060e0f4b31c986da9a845327bad7573f3cd8f36b86f771761f43fbfb"},
-        {"path": "src/arrow/src/arrow/table.mojo", "sha256": "638dff9b7fbcff986c955874109542434fc57ebe511de4e1947477e8500f8041"},
-        {"path": "src/arrow/src/arrow/union_array.mojo", "sha256": "f3db72e01191b10f0a5b0b22c906c635d4c7cb3f3db0d08d8d13795c25a7f3ba"},
-        {"path": "src/arrow/src/arrow/untyped_multi_column_sink.mojo", "sha256": "f0331417982062618ae6b905fac34ef29f34934fc918391383ea95e124472971"},
+        {"path": "src/arrow/src/arrow/streaming_concat.mojo", "sha256": "a52d72bbca4ffa054734515e3e06bd22d8311c7af173be23814604df440c4cb5"},
+        {"path": "src/arrow/src/arrow/string_array.mojo", "sha256": "6e5f71b4b0e02476367efdfaa81c895d4966c829efd2b7d10a7b428a1455efea"},
+        {"path": "src/arrow/src/arrow/string_builder.mojo", "sha256": "055785088d1a93755904e1aa5f795f76433966acd3a1bb50849c638e7ff215b7"},
+        {"path": "src/arrow/src/arrow/string_column_view.mojo", "sha256": "30bd5751b6e80f1faf67dce5b5b1d7a83fb0b347705d751eb85348fc1fdd5571"},
+        {"path": "src/arrow/src/arrow/struct_array.mojo", "sha256": "f35a01cf16effa228b741791274bab61e85a2421b8b5a6ec54c557a6f042b53c"},
+        {"path": "src/arrow/src/arrow/table.mojo", "sha256": "861712f7baab540ab00bf19e834a9602d33e6d914e1a6b755351c0f47af9f477"},
+        {"path": "src/arrow/src/arrow/union_array.mojo", "sha256": "f6d721e3f68633a89a0af1b89f7e05bdb9a8d50ce5cfee28dc26c6d37773a19c"},
+        {"path": "src/arrow/src/arrow/untyped_multi_column_sink.mojo", "sha256": "ffb2ceef9aaab07ca51fd3cf450b84c633f76b1c840643f80114b04a6171128d"},
         {"path": "src/arrow/src/arrow/varlen_width_guard.mojo", "sha256": "b3d9eb405e7e717dcf023b73172e5ec20a498787192684138adcad180950e132"},
         {"path": "src/arrow/src/arrow/write_target.mojo", "sha256": "f8bf2e7973237fedaee5c72f0b49065de995f918184e66c0afdce3675d8a289b"}
       ],
-      "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib", "komira-ai/byte_buffer@0.1.0#mojo1.1.0/lib", "komira-ai/compression@0.1.0#mojo1.1.0/lib", "komira-ai/containers@0.1.0#mojo1.1.0/lib", "komira-ai/counters@0.1.0#mojo1.1.0/lib", "komira-ai/simd_ops@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.3.0/lib", "komira-ai/byte_buffer@0.1.0#mojo1.3.0/lib", "komira-ai/compression@0.1.0#mojo1.3.0/lib", "komira-ai/containers@0.1.0#mojo1.3.0/lib", "komira-ai/counters@0.1.0#mojo1.3.0/lib", "komira-ai/simd_ops@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1964,7 +1964,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["arrow.mojoc"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_arrow_coverage_g_nested.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_arrow_coverage_g_nested.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -1972,7 +1972,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_arrow_coverage_g_nested.mojo", "sha256": "d8f3f4f238c3c6ccd401faff0e106c2fd14aa71ee880abb03c5485b067e2b8f9"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -1985,7 +1985,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_arrow_coverage_g_nested.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_arrow_coverage_h_union.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_arrow_coverage_h_union.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -1993,7 +1993,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_arrow_coverage_h_union.mojo", "sha256": "a8d7c6ed78c043c470885497b959031bc8ee11c53d8c0fa5db3a7c7e0b4d12ad"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2006,7 +2006,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_arrow_coverage_h_union.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_arrow_field_param_round_trip.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_arrow_field_param_round_trip.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -2014,7 +2014,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_arrow_field_param_round_trip.mojo", "sha256": "8cd6e3d7bd18177e6f16b88aee422b7eed230b297ab6172dbdcda7658f3f3e71"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2027,15 +2027,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_arrow_field_param_round_trip.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_arrow_offset_overflow.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_arrow_offset_overflow.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_arrow_offset_overflow.mojo", "sha256": "575c3794236b6dea10c5d4a8ac80d930d5b8c608a6369e83d41c112baa29b194"}
+        {"path": "src/arrow/tests/test_arrow_offset_overflow.mojo", "sha256": "0cbfe8c522b1db580240042c6bcf5f70f36286a7c6754d50c46f930b876be4b1"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2048,7 +2048,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_arrow_offset_overflow.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_arrow_table.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_arrow_table.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -2056,7 +2056,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_arrow_table.mojo", "sha256": "4e62d6cbab72a0b3a9c405dfd0d4ca3fb83367f86bf9d04190ca27386448c605"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2069,7 +2069,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_arrow_table.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_arrow_table_accessors.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_arrow_table_accessors.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -2077,7 +2077,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_arrow_table_accessors.mojo", "sha256": "23913edde95b3e58798b97e3af4168dc6833fbe8bfd0c28052921d9de5cd5933"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2090,7 +2090,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_arrow_table_accessors.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_arrow_types.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_arrow_types.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -2098,7 +2098,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_arrow_types.mojo", "sha256": "10c1ea1ec99d448698e1c2137760c657d93f82f9abc203d664caeb384aaa837e"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2111,7 +2111,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_arrow_types.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_arrow_types_enum_round_trip.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_arrow_types_enum_round_trip.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -2119,7 +2119,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_arrow_types_enum_round_trip.mojo", "sha256": "7c91e2c7f7424a4a96d8267d66151f50fec97e32effc21aac555bc56b5cd2b39"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2132,7 +2132,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_arrow_types_enum_round_trip.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_as_primitive_sliced_column_byte_equiv.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_as_primitive_sliced_column_byte_equiv.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -2140,7 +2140,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_as_primitive_sliced_column_byte_equiv.mojo", "sha256": "cf1b495c39b194a24da8b58c8cb3c5ceb23911571ebfd7897b0a72824dc0990e"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2153,7 +2153,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_as_primitive_sliced_column_byte_equiv.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_b5_segfault.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_b5_segfault.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -2161,7 +2161,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_b5_segfault.mojo", "sha256": "11688fd34f025afba4942926c793a5f93e8593210137289b979438e016d771e6"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2174,15 +2174,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_b5_segfault.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_band_view_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_band_view_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_band_view_behaviour.mojo", "sha256": "4254847dbe4e371e655b27171d4d823b5d2d3487386f389c578016821cbefd1e"}
+        {"path": "src/arrow/tests/test_band_view_behaviour.mojo", "sha256": "ee8187c75f104829d476941c87ad50319e8efaba60b22b4b73e2b3cde454b760"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2195,7 +2195,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_band_view_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_batch_view.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_batch_view.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -2203,7 +2203,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_batch_view.mojo", "sha256": "cead1dd24dad04c0853ba429ddf8746e0eca7001ca410be70d69c3617d001636"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2216,7 +2216,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_batch_view.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_batch_view_u3_extensions.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_batch_view_u3_extensions.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -2224,7 +2224,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_batch_view_u3_extensions.mojo", "sha256": "509270cd11a5c954b05a1c025213834316347192f905f3927f72e7551b20b783"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2237,7 +2237,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_batch_view_u3_extensions.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_bitmap.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_bitmap.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -2245,7 +2245,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_bitmap.mojo", "sha256": "2ace54ae175558864de6141391aaa4ede1d49aa2e8c4906a01ef7eb35711feb7"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2258,15 +2258,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_bitmap.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_bitmap_ops.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_bitmap_ops.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_bitmap_ops.mojo", "sha256": "57b4f5363c370c63be3ed80e762a14cf6374fe011a4b59ec2126c5b5316d06a5"}
+        {"path": "src/arrow/tests/test_bitmap_ops.mojo", "sha256": "d4d19ec572f9a628afb8ed9a828d35d8b51c1d66032c3eddd5f8688f64ee1592"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2279,7 +2279,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_bitmap_ops.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_bool_is_not_a_fixed_byte_width.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_bool_is_not_a_fixed_byte_width.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -2287,7 +2287,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_bool_is_not_a_fixed_byte_width.mojo", "sha256": "08ae7e3fb21aeeafe474da1bab095e1bf339478516ff1a042cc319cf2b7a4a9c"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2300,7 +2300,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_bool_is_not_a_fixed_byte_width.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_boolean_array.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_boolean_array.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -2308,7 +2308,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_boolean_array.mojo", "sha256": "9de84cdf593f1a3f2313364cb5f4f97ec86effee99ce4f34704a30a5ba8879ac"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2321,7 +2321,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_boolean_array.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_bound_schema.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_bound_schema.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -2329,7 +2329,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_bound_schema.mojo", "sha256": "8263c3d2dc9ac19ae4a873c3235585f92a9213d7f93f5540592e1b64e126506a"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2342,7 +2342,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_bound_schema.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_chunk_typed_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_chunk_typed_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -2350,7 +2350,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_chunk_typed_behaviour.mojo", "sha256": "af0ae78a5c2129fa1dd9b4300aed8837b1bad2a9f77dbe5f0a92e4e729395b43"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2363,7 +2363,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_chunk_typed_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_col_scalar_type_complete.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_col_scalar_type_complete.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -2371,7 +2371,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_col_scalar_type_complete.mojo", "sha256": "fb6ae6673f5896106108d4a6039dc8beefa1f78ceb1b4cff1437d33ea5eeb2d6"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2384,7 +2384,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_col_scalar_type_complete.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_column_accessors_refuse_offset.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_column_accessors_refuse_offset.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -2392,7 +2392,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_column_accessors_refuse_offset.mojo", "sha256": "48ff0e30e07f9a02786db2d7ba78e24d44544722f2d281222e5889ccee4ddc3c"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2405,7 +2405,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_column_accessors_refuse_offset.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_column_binary.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_column_binary.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -2413,7 +2413,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_column_binary.mojo", "sha256": "2b4a9d2971469fd45ec690a631a875fcdeaf3236b76463919e3ca2424fcf7c5d"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2426,7 +2426,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_column_binary.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_column_builder.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_column_builder.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -2434,7 +2434,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_column_builder.mojo", "sha256": "ad33cd8e68ae92aa89e98e64c1cf49bb1858111d99a7998f29926bf6214ba87e"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2447,15 +2447,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_column_builder.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_column_move.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_column_move.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_column_move.mojo", "sha256": "5e4098b6bd989b26372e3ddef329d3ba98e83589190a4c3a1cb973a5368f0830"}
+        {"path": "src/arrow/tests/test_column_move.mojo", "sha256": "7c504ec627fefaf0423d603a76f951caf6079bbcc977b9a3a8b746810ce80015"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2468,7 +2468,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_column_move.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_column_native.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_column_native.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -2476,7 +2476,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_column_native.mojo", "sha256": "dae05ec477baf579c5b680f2e23c6a848166740683057dc8456f6332129ee5f2"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2489,15 +2489,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_column_native.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_concat_dictionary_inputs.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_concat_dictionary_inputs.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_concat_dictionary_inputs.mojo", "sha256": "707a6ac06f1feff7af17795197f5bbe7027608c879eab64a2112810099ca3924"}
+        {"path": "src/arrow/tests/test_concat_dictionary_inputs.mojo", "sha256": "8017fda4592b30ec001b70e48365157b6e387a5b8dbec41cf3bf48c6542b72e1"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2510,15 +2510,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_concat_dictionary_inputs.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_concat_dictionary_merge_inputs.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_concat_dictionary_merge_inputs.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_concat_dictionary_merge_inputs.mojo", "sha256": "9bf4d8df3174c5be4cca5741bb18ab378789f46902d9275f4f46f40487a22f5c"}
+        {"path": "src/arrow/tests/test_concat_dictionary_merge_inputs.mojo", "sha256": "9af699da8ac8041736e8ae90b67f113153eb90804f6a6bf7038b380560571661"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2531,15 +2531,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_concat_dictionary_merge_inputs.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_concat_nway_arms.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_concat_nway_arms.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_concat_nway_arms.mojo", "sha256": "a5e55f0d451f6885a1a8ea41c39ef7bab3b543d599ee26153ed8bc2cc16613fe"}
+        {"path": "src/arrow/tests/test_concat_nway_arms.mojo", "sha256": "235faea5d1b62f8582df403e5cfcd8a588028ef8768afd58ee4ed85f14429072"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2552,7 +2552,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_concat_nway_arms.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_concat_nway_correctness.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_concat_nway_correctness.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -2560,7 +2560,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_concat_nway_correctness.mojo", "sha256": "77b0d26171eb0380f77c12eab4440e604a1b1c2802ed93ec7fc076edb5bad6be"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2573,7 +2573,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_concat_nway_correctness.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_concat_pairwise_arms.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_concat_pairwise_arms.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -2581,7 +2581,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_concat_pairwise_arms.mojo", "sha256": "ff6d67525da40eb652750c713e0de25997fa1bbb4c6761e36ba08f9d523e53bd"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2594,7 +2594,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_concat_pairwise_arms.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_concat_sliced_inputs.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_concat_sliced_inputs.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -2602,7 +2602,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_concat_sliced_inputs.mojo", "sha256": "7b3ba589b4169b1a7201ea57378d3bd50e0c601ee66f1a1a2788fce2815d669a"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2615,7 +2615,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_concat_sliced_inputs.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_copy_column_ref_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_copy_column_ref_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -2623,7 +2623,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_copy_column_ref_behaviour.mojo", "sha256": "2b961f957877401c3cff9d027cab24319976caa7d92bdfabb9665f0ea8ffe20d"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2636,15 +2636,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_copy_column_ref_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_csv_emit.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_csv_emit.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_csv_emit.mojo", "sha256": "96e1391bd7eddaff08f7deea07c35b8144a98992b59d74ebdedb7d180eef697e"}
+        {"path": "src/arrow/tests/test_csv_emit.mojo", "sha256": "73daabc825b4ab5feb2c5577d9f48feb3e8888c2d5ffc1e3a144fbf4791a97dd"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2657,7 +2657,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_csv_emit.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_decimal256_array_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_decimal256_array_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -2665,7 +2665,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_decimal256_array_behaviour.mojo", "sha256": "feea8265fa7e355e00dd2d01ee1d771660aad760c3b8f9ff92c9572988eb7fee"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2678,15 +2678,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_decimal256_array_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_dict_concat_adversarial.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_dict_concat_adversarial.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_dict_concat_adversarial.mojo", "sha256": "842c1e865e7efca2ccf4eb8f394d43c00a267d905ee9d8bca072fdc1fa5f6eb2"}
+        {"path": "src/arrow/tests/test_dict_concat_adversarial.mojo", "sha256": "e107da08b21b01a63d992365a982511776dc58cd3d33bb31f98003638ad54da4"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2699,15 +2699,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_dict_concat_adversarial.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_dict_concat_probe_bound.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_dict_concat_probe_bound.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_dict_concat_probe_bound.mojo", "sha256": "2763850542d8324f260b3d585ff7a16fd29da00c24192379413c1d6eee083b0d"}
+        {"path": "src/arrow/tests/test_dict_concat_probe_bound.mojo", "sha256": "b8d0d04ef6a05c2725eae3104798c9ef66381a9eceed7cc176ee1e3c0b00e8a8"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2720,15 +2720,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_dict_concat_probe_bound.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_dict_merge.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_dict_merge.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_dict_merge.mojo", "sha256": "d1cd0984b0cc1cf2a4b2212677b9c959c08c0e38a84891cce718ab25926f6d63"}
+        {"path": "src/arrow/tests/test_dict_merge.mojo", "sha256": "8037997d97dd30bae92039b97908d074bbfdccadfac6224fc8aa8db5782ceebd"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2741,15 +2741,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_dict_merge.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_dict_merge_offsets.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_dict_merge_offsets.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_dict_merge_offsets.mojo", "sha256": "61d10f3f7ac03a226f76158835213eee5db504a8e7ede6189c658236e0cc56d6"}
+        {"path": "src/arrow/tests/test_dict_merge_offsets.mojo", "sha256": "a40f7771fb458c72411829222b643edd33d3483bd93826e4c22acdd8a6f157d7"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2762,7 +2762,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_dict_merge_offsets.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_dictionary_temporal.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_dictionary_temporal.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -2770,7 +2770,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_dictionary_temporal.mojo", "sha256": "f225087f5b72e3f67c081e78e39c4c9f68d97d9616d6af2598bad18c5c0226c3"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2783,15 +2783,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_dictionary_temporal.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_fixed_array.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_fixed_array.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_fixed_array.mojo", "sha256": "f878befb1793d4fcba5f7467e2e5081a636642842783e0867b98057bbb5d5857"}
+        {"path": "src/arrow/tests/test_fixed_array.mojo", "sha256": "1acc6383ef05bb3dfa78185a01869cd7288eb89cf9b173cc5fb19103649be0ff"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2804,7 +2804,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_fixed_array.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_interval_mdn_array_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_interval_mdn_array_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -2812,7 +2812,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_interval_mdn_array_behaviour.mojo", "sha256": "2e702a11fa7be80161bb7887dd2512ca58947b8c0cbe134b05eb98b36eaaf25f"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2825,15 +2825,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_interval_mdn_array_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_key_column_view.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_key_column_view.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_key_column_view.mojo", "sha256": "3350e2cf4f1fb5081254885f336fb2df1f2b78e33ef07ce3dc804072856e2494"}
+        {"path": "src/arrow/tests/test_key_column_view.mojo", "sha256": "f9fcbce1eec62b022f6fbed0ece96266ec6f31549b313892d2715a7f632deb55"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2846,7 +2846,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_key_column_view.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_large_arrays.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_large_arrays.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -2854,7 +2854,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_large_arrays.mojo", "sha256": "0db1951c0da355c9c681b3d475fc5f41af1e62d020aa1bed4657610aa1135978"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2867,15 +2867,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_large_arrays.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_multi_way_concat.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_multi_way_concat.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_multi_way_concat.mojo", "sha256": "bf70a4d8bf55cddc1a2936e3bf8833f083ee43cbbb3bcc6926c18a9ac5cfb712"}
+        {"path": "src/arrow/tests/test_multi_way_concat.mojo", "sha256": "d784dac41c4c0e5e629c3cef09d04a74100c6ed532bbab96c908a702c8bb8065"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2888,15 +2888,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_multi_way_concat.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_mutable_array.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_mutable_array.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_mutable_array.mojo", "sha256": "99e7c8e648aa8951edd9f62778cbe51ebd21f4cc8f5c228badecc3c4ee8a5768"}
+        {"path": "src/arrow/tests/test_mutable_array.mojo", "sha256": "44bd4cf2c224dc6eff15f920abd96f2211e98bb9a2a1c8a15ccbe0b58279dbdd"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2909,7 +2909,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_mutable_array.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_nary_foundation.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_nary_foundation.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -2917,7 +2917,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_nary_foundation.mojo", "sha256": "71063a5a77e040a182c4f25511a9dde50e4652863524f165e23bc161b7d10ffa"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2930,7 +2930,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_nary_foundation.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_nested_arrays.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_nested_arrays.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -2938,7 +2938,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_nested_arrays.mojo", "sha256": "6599272ea1ab7036b60bd5e0a54a97cdc0f7ee40f9bbe7c76a7f165552584000"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2951,15 +2951,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_nested_arrays.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_numeric_dict_flat_offset_validity.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_numeric_dict_flat_offset_validity.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_numeric_dict_flat_offset_validity.mojo", "sha256": "8bd6f630cbd19778a4490113d3c8470b308a259dba4f8561fd9fece7a659cded"}
+        {"path": "src/arrow/tests/test_numeric_dict_flat_offset_validity.mojo", "sha256": "5108857afc642aa643827d586b3b1728b089ea566c7a421dc14d19c98a330e8a"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2972,7 +2972,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_numeric_dict_flat_offset_validity.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_p0_arrow_spec_fixes.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_p0_arrow_spec_fixes.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -2980,7 +2980,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_p0_arrow_spec_fixes.mojo", "sha256": "dec4d027916a5f94041a53040196a199292dee936e97cbd57d689e5f37e7eaaa"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -2993,7 +2993,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_p0_arrow_spec_fixes.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_parallel_work.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_parallel_work.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -3001,7 +3001,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_parallel_work.mojo", "sha256": "0bd2308dac1544d3ff18faf83bcaa8294c9936f53d1ae374b047a16ca40e8766"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3014,15 +3014,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_parallel_work.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_parallel_work_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_parallel_work_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_parallel_work_behaviour.mojo", "sha256": "a6a823f333f19db3bf7f2213c961e2fd575c69e067a7052c8bcca49948719835"}
+        {"path": "src/arrow/tests/test_parallel_work_behaviour.mojo", "sha256": "b069dba9fef8a376144e25e0a7e2d70e46c67e94f0a65f2c6689df2b325dcc8f"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3035,15 +3035,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_parallel_work_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_phase4_asof_right_takeover.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_phase4_asof_right_takeover.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_phase4_asof_right_takeover.mojo", "sha256": "412436eeb952b4cf9fd320fb227617e1bcb0332a8cd9c5075f7a00ac2b9d8ae6"}
+        {"path": "src/arrow/tests/test_phase4_asof_right_takeover.mojo", "sha256": "3b134a4bdf65d45cffc128ad81b573b66ed5a46504566ff17f9eca5c76c90f1f"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3056,15 +3056,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_phase4_asof_right_takeover.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_poc_partition_row_view.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_poc_partition_row_view.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_poc_partition_row_view.mojo", "sha256": "a561b0de054bc4bc0b4ed5bde8411bf8f2687a63b9ed27b479a93203f392292e"}
+        {"path": "src/arrow/tests/test_poc_partition_row_view.mojo", "sha256": "85ef4ed777e21932d2a570d51a11982d1c77253fdc5279ba949de85c6fb5a054"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3077,7 +3077,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_poc_partition_row_view.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_primitive_array.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_primitive_array.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -3085,7 +3085,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_primitive_array.mojo", "sha256": "c09c0e66762c3e929a2cf35986a5d7d1ddde5e5788ba688587765372d30a4639"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3098,7 +3098,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_primitive_array.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_quick_wins_arrow.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_quick_wins_arrow.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -3106,7 +3106,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_quick_wins_arrow.mojo", "sha256": "49a2f29b86d469b5dbe3c2bba9e8ae46f7f6bbfc277d25cc774ccfded8e4ec18"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3119,7 +3119,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_quick_wins_arrow.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_quote_styles_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_quote_styles_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -3127,7 +3127,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_quote_styles_behaviour.mojo", "sha256": "f37e0c0f8de0cfcb5201d90406e1221088852cbef4c21de5876f683ce4886f5e"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3140,15 +3140,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_quote_styles_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_record_batch_arms.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_record_batch_arms.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_record_batch_arms.mojo", "sha256": "c5d5ed421c08f11d68dce4630fa1eb3c9a67f83ad8cf9e8b083bdb2d73191e05"}
+        {"path": "src/arrow/tests/test_record_batch_arms.mojo", "sha256": "a696c6a00db11c1c7285003fda397026deace1476376295cdf45e818179eed41"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3161,7 +3161,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_record_batch_arms.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_record_batch_builder_string_type.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_record_batch_builder_string_type.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -3169,7 +3169,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_record_batch_builder_string_type.mojo", "sha256": "b873ea2bb244a855b765c3c62628db9f61eabe9291f5d33b1112544d199075d5"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3182,7 +3182,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_record_batch_builder_string_type.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_schema_copy.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_schema_copy.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -3190,7 +3190,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_schema_copy.mojo", "sha256": "4cd91cd76295367e65f9f81a2db48f6b10fe1cb2fc4211b929757c90810a51e4"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3203,7 +3203,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_schema_copy.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_schema_identity_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_schema_identity_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -3211,7 +3211,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_schema_identity_behaviour.mojo", "sha256": "79251a8192998fa235eaea5d578a75101e4bd2ec0afa18f479a4c2977d06b924"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3224,7 +3224,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_schema_identity_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_schema_recordbatch.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_schema_recordbatch.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -3232,7 +3232,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_schema_recordbatch.mojo", "sha256": "6b3cf2fe93af68fb9f3f992eb6b4a4f01960eea66d56fff1c0956004bfc83a24"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3245,7 +3245,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_schema_recordbatch.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_selection_column_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_selection_column_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -3253,7 +3253,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_selection_column_behaviour.mojo", "sha256": "71de083173df3b34a25b3ead5de766415c679ebefe75f1b2728391e027b929a7"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3266,7 +3266,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_selection_column_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_selection_vector_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_selection_vector_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -3274,7 +3274,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_selection_vector_behaviour.mojo", "sha256": "affe5bc65e67feaf9748b48826ea028b74371311b8822117d6fc2b44cc0ce628"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3287,7 +3287,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_selection_vector_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_selection_vector_row_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_selection_vector_row_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -3295,7 +3295,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_selection_vector_row_behaviour.mojo", "sha256": "394a048d6b45cb429f9f1e055ea5d58a75ce2e4f9678396b81a9696f5212e762"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3308,7 +3308,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_selection_vector_row_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_serde_format_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_serde_format_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -3316,7 +3316,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_serde_format_behaviour.mojo", "sha256": "d88bcd2d8b6fd2977548b0cb2711e2ebf15d746388f3c458fe6a6e069d29fde7"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3329,7 +3329,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_serde_format_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_serde_format_v23.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_serde_format_v23.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -3337,7 +3337,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_serde_format_v23.mojo", "sha256": "a0fa1b89e9945ec36f929e3012a71bfa10d73f13cd94c82528cc279721d2293d"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3350,7 +3350,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_serde_format_v23.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_shared_aligned_buffer_elaboration.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_shared_aligned_buffer_elaboration.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -3358,7 +3358,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_shared_aligned_buffer_elaboration.mojo", "sha256": "420823f97eb75e4d37c318ab81fc4a56f83d3052db9ce52ffa864a427de04bc8"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3371,7 +3371,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_shared_aligned_buffer_elaboration.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_string_array.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_string_array.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -3379,7 +3379,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_string_array.mojo", "sha256": "9020adef8879fbd9c5afb0b164ce0ba743578825e6587a487fb17deb0c8f06fc"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3392,7 +3392,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_string_array.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_string_column_slot.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_string_column_slot.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -3400,7 +3400,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_string_column_slot.mojo", "sha256": "f0fa786848db65c402442944adf52b394567344fa9519b4fd5e8a99c28e408c6"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3413,7 +3413,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_string_column_slot.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_string_column_view.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_string_column_view.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -3421,7 +3421,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_string_column_view.mojo", "sha256": "c389289d0dda604d02165620ca8b3022adcc79c9032096012aadfbee633110c7"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3434,7 +3434,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_string_column_view.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_table_to_record_batch.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_table_to_record_batch.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -3442,7 +3442,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_table_to_record_batch.mojo", "sha256": "7d0baccaccefafbeaea48f69a10e17fc2880b053727bceb3b35a326622825de7"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3455,7 +3455,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_table_to_record_batch.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_untyped_multi_column_sink.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_untyped_multi_column_sink.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -3463,7 +3463,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_untyped_multi_column_sink.mojo", "sha256": "14ce2ee28df1638c0717690fa78f55d0115329c650768988c1706a0781ebccb3"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3476,7 +3476,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_untyped_multi_column_sink.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_write_target.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_write_target.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -3484,7 +3484,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_write_target.mojo", "sha256": "81d32939c86526dd8a478236b7671f5527b4a8ff9e3dd522c834b28fc3e799b0"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3497,7 +3497,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_write_target.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_write_target_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_write_target_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -3505,7 +3505,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_write_target_behaviour.mojo", "sha256": "179582122937745d1309c76339604769f93dce76b2c038904c16bc77064baba4"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3518,7 +3518,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_write_target_behaviour.pass"]
     },
     {
-      "id": "komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/atomic_alias@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/atomic_alias",
       "import": "atomic_alias",
       "version": "0.1.0",
@@ -3530,13 +3530,13 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["atomic_alias.mojoc"]
     },
     {
-      "id": "komira-ai/byte_buffer@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/byte_buffer@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/byte_buffer",
       "import": "byte_buffer",
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/byte_buffer/src/byte_buffer",
-      "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib", "komira-ai/host_probe@0.1.0#mojo1.1.0/lib", "komira-ai/libc@0.1.0#mojo1.1.0/lib", "komira-ai/simd_ops@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.3.0/lib", "komira-ai/host_probe@0.1.0#mojo1.3.0/lib", "komira-ai/libc@0.1.0#mojo1.3.0/lib", "komira-ai/simd_ops@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -3544,13 +3544,13 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["byte_buffer.mojoc"]
     },
     {
-      "id": "komira-ai/compression@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/compression@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/compression",
       "import": "compression",
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/compression/src/compression",
-      "deps": ["komira-ai/lz4@0.1.0#mojo1.1.0/lib", "komira-ai/zlib@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/lz4@0.1.0#mojo1.3.0/lib", "komira-ai/zlib@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
@@ -3561,31 +3561,31 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["compression.mojoc"]
     },
     {
-      "id": "komira-ai/containers@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/containers@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/containers",
       "import": "containers",
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/containers/src/containers",
-      "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["containers.mojoc"]
     },
     {
-      "id": "komira-ai/counters@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/counters@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/counters",
       "import": "counters",
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/counters/src/counters",
-      "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["counters.mojoc"]
     },
     {
-      "id": "komira-ai/host_probe@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/host_probe@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/host_probe",
       "import": "host_probe",
       "version": "0.1.0",
@@ -3597,7 +3597,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["host_probe.mojoc"]
     },
     {
-      "id": "komira-ai/libc@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/libc@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/libc",
       "import": "libc",
       "version": "0.1.0",
@@ -3611,7 +3611,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["libc.mojoc"]
     },
     {
-      "id": "komira-ai/lz4@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/lz4@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/lz4",
       "import": "lz4",
       "version": "0.1.0",
@@ -3625,7 +3625,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["lz4.mojoc"]
     },
     {
-      "id": "komira-ai/simd_ops@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/simd_ops@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/simd_ops",
       "import": "simd_ops",
       "version": "0.1.0",
@@ -3637,7 +3637,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["simd_ops.mojoc"]
     },
     {
-      "id": "komira-ai/zlib@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/zlib@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/zlib",
       "import": "zlib",
       "version": "0.1.0",
@@ -3659,7 +3659,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_zstd.a"],
-      "key": "3b058ef8e773a8c7ce6040e0b5239c47192e9cf5560a04845c7cd34871b23258"
+      "key": "36fe4f7759816cbcf71e75f7e4eb617e68e7fdccb0f6eb20b8fd67b69ed50f24"
     },
     {
       "id": "native:komira-ai/compression/snappy",
@@ -3672,7 +3672,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libsnappy.a"],
-      "key": "f9fc6561af281f91d97c6e5260cbe0b7631a4158ded2e7007bf5fcab4544e166"
+      "key": "8836a6c6050bd98d5ddfaf5d759e304c6be45db41564fb73590d03e705db3af2"
     },
     {
       "id": "native:komira-ai/libc/komira_libc_posix",
@@ -3685,12 +3685,12 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"path": "src/libc/native/komira_libc_at.c", "sha256": "2b680c833d69601227b73968df38c528db2d5ef7f7d9503b3c28355992a80475"},
         {"path": "src/libc/native/komira_libc_datagram.c", "sha256": "07aa90bd54b4fa2b62d9dd2d4498835065aa56ebb2baa5a78f4d2595ba99da5a"},
         {"path": "src/libc/native/komira_libc_host.c", "sha256": "5ed49efed20a6b94036b814f5a7ecf1e6f5e8c5a10552c416aeba4a3ba3eb313"},
-        {"path": "src/libc/native/komira_libc_posix.c", "sha256": "2feffefd09cf01ec5de7884ebbee274c45ab56bf29c224f7bcdc6acc169f68c8"}
+        {"path": "src/libc/native/komira_libc_posix.c", "sha256": "cb24aad56b0eacaaf7a34528e4cbaff6c461060f796cbf6b4fea437ef07c366c"}
       ],
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_libc_posix.a"],
-      "key": "ee5df40446b958182af553a6c05475fcab868c2e605f7d0f344b4f595a104a07"
+      "key": "d44c2cb64f69fee1f2c10b1fe1e3f95bcf6290fc090d477a4cc08bd53489966b"
     },
     {
       "id": "native:komira-ai/lz4/komira_lz4",
@@ -3703,7 +3703,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_lz4.a"],
-      "key": "d3bf9e851344032be341ae9d4d30d4e31f01716c7d72024376cd661a48d7f1b9"
+      "key": "a57c259e7b69ab8be71ee5d09378cd422beb8fb7073c1c5c8be8221688d79893"
     }
   ]
 }
@@ -3711,15 +3711,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
 GRAPH_JSON_OSX_ARM64 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/arrow@0.1.0",
-  "mojo": "1.1.0",
+  "mojo": "1.3.0",
   "toolchain": {
-    "mojo": "1.1.0",
+    "mojo": "1.3.0",
     "subdir": "osx-arm64",
     "cc_target": "aarch64-macos.11.0",
-    "closure_sha256": "be2708aa44a3f2af7a3baac8b5c0aa9b71c35c54d41c198327af54095a09871c",
+    "closure_sha256": "36e16866869e999b1c77f46a96f8fba4173d415f224a7e68abc61b920c5e654b",
     "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-macos-aarch64-0.12.0.tar.xz", "sha256": "294e224c14fd0822cfb15a35cf39aa14bd9967867999bf8bdfe3db7ddec2a27f", "size": 43447724},
     "components": [
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/osx-arm64/mojo-compiler-1.1.0-release.conda", "sha256": "6b0bac64c58040eed477c77a998ee685168b52f34256397867e85e1024d7f0a9", "size": 62368467}
+      {"name": "mojo-compiler", "version": "1.3.0", "url": "https://conda.modular.com/max/osx-arm64/mojo-compiler-1.3.0-release.conda", "sha256": "f9f65ca386c73f58d5fad58abb33f08ba2cbcff5d4d8b7360589f28be7c33307", "size": 59349113}
     ]
   },
   "system_libs": [
@@ -3729,7 +3729,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
   ],
   "units": [
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -3738,63 +3738,63 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/src/arrow/__init__.mojo", "sha256": "2a530a965dff332a08f058b146ea97c4e6f77dfd6effaa928804a1a5158a55fa"},
         {"path": "src/arrow/src/arrow/arrow_types.mojo", "sha256": "c2f879121b0eadbcdedba05173ae22c9db0ccdcdaa66b09f23dedcd10eb3f746"},
-        {"path": "src/arrow/src/arrow/band_view.mojo", "sha256": "46bfe62b471e25b64845d81c9d860bb6d39181f9d0daf3b6b3ddf836c7271afd"},
+        {"path": "src/arrow/src/arrow/band_view.mojo", "sha256": "88154f7772fdb2993084b3a7cbeb6980fd874ffe7415afae58550cd15a3630f9"},
         {"path": "src/arrow/src/arrow/batch_format.mojo", "sha256": "ab5a564cb4259e5f89777d63d5384a49fa1f2ed81b99e5d836ceda7653a8e9b1"},
-        {"path": "src/arrow/src/arrow/batch_view.mojo", "sha256": "2f9ba556c9cb89fa2eda0312530255ffe7b4e501a607db6a38ee9d173d3251c3"},
-        {"path": "src/arrow/src/arrow/binary_array.mojo", "sha256": "9528c580ab6ed295b2428d7bf2931d2be7a91f7e05e0b3f12b6b76a6b7d56c47"},
-        {"path": "src/arrow/src/arrow/bitmap.mojo", "sha256": "48b6b02777ef8a0ba869b6c95bd31b65a3e239e8d65b240cf3f09e079f6dfd07"},
+        {"path": "src/arrow/src/arrow/batch_view.mojo", "sha256": "9c189bdbbbed3dcd139186ef50e67937b96e4f633befc05b757858f0772a3381"},
+        {"path": "src/arrow/src/arrow/binary_array.mojo", "sha256": "661d149ae5dbbabe6f5954f58f962a2d16f6925c307940fd67e7b1cf0df23426"},
+        {"path": "src/arrow/src/arrow/bitmap.mojo", "sha256": "3536c601eb86c8d160282e2e22eb92873655dfb6a7b6d865f20bb882de9f13ef"},
         {"path": "src/arrow/src/arrow/bitmap_ops.mojo", "sha256": "e1ea568578a6200135fd18ea1f1b8de84a5e0b7f15a3df0c1cba93415e0b1004"},
         {"path": "src/arrow/src/arrow/boolean_array.mojo", "sha256": "5d0b68c6af6352d1c5b7cf1b4f95cc46f1f0407274571415feb0cd225d064c17"},
-        {"path": "src/arrow/src/arrow/bound_schema.mojo", "sha256": "aba26fc1c0d1e0a04026476830995cc05ed7bd973567c9a1ef6c0d0aca8af4da"},
-        {"path": "src/arrow/src/arrow/chunk_typed.mojo", "sha256": "c3ac2dd20bbb965c8fe28b08f646c8f20638b85dc227cb688fc3dc38f4633fad"},
-        {"path": "src/arrow/src/arrow/column.mojo", "sha256": "1014cfac051e99613d37ddecc456649fa14a52685628f199cb24b193aa9f88c0"},
-        {"path": "src/arrow/src/arrow/column_builder.mojo", "sha256": "8d92f6678359e4b993a08ddc955c6930a271caccc2ab0de78d9ffad1f74f94c8"},
-        {"path": "src/arrow/src/arrow/column_native.mojo", "sha256": "30ddf2a067922bdf55c3d6b2f1deadb050a6d30c66acf932dbec8ca9e97ebe51"},
+        {"path": "src/arrow/src/arrow/bound_schema.mojo", "sha256": "812cef9d8b6323fc64e5bc3c97807ed40649530d8f5bede9fefd5fd2f2ee1662"},
+        {"path": "src/arrow/src/arrow/chunk_typed.mojo", "sha256": "9472c99fd5f86f46b452326bc27ed36666a285d970529018e3ecd35d1d69e0e4"},
+        {"path": "src/arrow/src/arrow/column.mojo", "sha256": "22db0ab72d346dc81bef8f4b6f3b808e61d9c50c80891e310ebe9fe30175544e"},
+        {"path": "src/arrow/src/arrow/column_builder.mojo", "sha256": "cc30a930f19254b06791bdbe6351f339b40f30a0b5a1a171b15138bbfb5cb31d"},
+        {"path": "src/arrow/src/arrow/column_native.mojo", "sha256": "66f7b2d1e4bacdcad7cb1aff547026969ecd7327a72b51438a5ed4fe5349014e"},
         {"path": "src/arrow/src/arrow/column_native_nested.mojo", "sha256": "381c25ed14e28b2dd7edb1175f47452ab246b51c2d533fda64fbfdd0e7e657be"},
-        {"path": "src/arrow/src/arrow/concat.mojo", "sha256": "92094651357e9c8cfa3184d2435b32b3495b0048077943d4b1636efe1444b761"},
+        {"path": "src/arrow/src/arrow/concat.mojo", "sha256": "14f3aeca7a196fd11b6a1e17e897cacfb738e6c5a14f45396af9d5532b0dbdb5"},
         {"path": "src/arrow/src/arrow/concat_dict.mojo", "sha256": "640267b9a11d60e5dc68233c3189645b343b520271e8bbd41e2fef095b3f3387"},
         {"path": "src/arrow/src/arrow/copy_column_ref.mojo", "sha256": "34a200881f68e73c10df93310ab1421cdc621384e8516e1fdc523e632c71686e"},
-        {"path": "src/arrow/src/arrow/csv_emit.mojo", "sha256": "15f1a7932972fc24599e9390999353ea0ba3c0543e8211af15ba257d9cbad08a"},
+        {"path": "src/arrow/src/arrow/csv_emit.mojo", "sha256": "cf4c5fa9595a970eb1a6620e5573d44be32b1fc0bc61b60092aa99760197401d"},
         {"path": "src/arrow/src/arrow/decimal256_array.mojo", "sha256": "eb9be51e9304229e33fb223e4330d8eab929976318d63474319ce78e96d495af"},
-        {"path": "src/arrow/src/arrow/decimal_array.mojo", "sha256": "ef360f07d3f820a0b1c0210184e4886a2279e6353813c2cb59d121166c326723"},
-        {"path": "src/arrow/src/arrow/dict_code_bounds.mojo", "sha256": "3a17b80d1815157886a9821eb811e975a207d0dd11ab30c967eac8dad6886915"},
-        {"path": "src/arrow/src/arrow/dict_interner.mojo", "sha256": "984d32a636f63db58a578aa7da00fb6b138b6b5e7d6ba9bd30c7d348ffad624a"},
+        {"path": "src/arrow/src/arrow/decimal_array.mojo", "sha256": "bcff3c8536230db6518c26b7f6ae2316e8f5b1dcfbc18326139fa049defa43bb"},
+        {"path": "src/arrow/src/arrow/dict_code_bounds.mojo", "sha256": "9f49a7d97e479e1be8c4deff1191671567b33458946298a470c1c5001bc8e294"},
+        {"path": "src/arrow/src/arrow/dict_interner.mojo", "sha256": "5067a04a73c44b17e2073b85a043e11339789162263988fea7126df66db811c2"},
         {"path": "src/arrow/src/arrow/dictionary_array.mojo", "sha256": "af71c04a2dceb029c613fe773e14cec8a4cb14221bf4586e091de4c65b5cf554"},
         {"path": "src/arrow/src/arrow/dictionary_merge.mojo", "sha256": "a3c72eed6003cb9f6ade16fb7811de7793c62e0f5239a6e90825a90b8b96100c"},
         {"path": "src/arrow/src/arrow/dtype_sentinel.mojo", "sha256": "0a0a1f5f905dd61c1fc64dcb8b4046a5f45b8474661f47ea3e417c7e56d820c6"},
         {"path": "src/arrow/src/arrow/formats.mojo", "sha256": "64de8b998a8845591ef344385f30bacea402a02753e294b571a361256c2d7c13"},
         {"path": "src/arrow/src/arrow/interval_mdn_array.mojo", "sha256": "5a5b44680726914706c6dd849123410824172958a41750ed35c9cc3cea475531"},
-        {"path": "src/arrow/src/arrow/key_column_view.mojo", "sha256": "4a96531ab2b15e8eb905a75ed7d5c9674c36bca726b8ccf56566abb403346dda"},
-        {"path": "src/arrow/src/arrow/large_binary_array.mojo", "sha256": "c03025fb3b7f530d4fd367dce63bb7bc8daf178df39067e83c01c0c0c7b47406"},
-        {"path": "src/arrow/src/arrow/large_string_array.mojo", "sha256": "f4fb21591fbc8841ea2de2940ba2cbe6b746f34f603b1cc708b05ef5e0ede5c0"},
-        {"path": "src/arrow/src/arrow/list_array.mojo", "sha256": "497d5044446e190496ddec1cd3d321e10ebb1f88a45168b34022bf28a578b509"},
-        {"path": "src/arrow/src/arrow/map_array.mojo", "sha256": "cec977cfa8881e42ec17330aaa56a7b63628ae68bc0ccb64ade0448d1cbd0d5f"},
-        {"path": "src/arrow/src/arrow/morsel_view.mojo", "sha256": "b9bcecb29cecd4af5178b54b885e1c445575cdb12f2287866c3e913e2c691e11"},
-        {"path": "src/arrow/src/arrow/multi_column_builder.mojo", "sha256": "68fa7ec4b88d30f54dfbc4e4ed006758873ba7e42d3a570053636fd790125336"},
+        {"path": "src/arrow/src/arrow/key_column_view.mojo", "sha256": "361c8c7b7e49d351b21d7a4f3c220052aaaccf6ce7c66e005f8a4720c0922958"},
+        {"path": "src/arrow/src/arrow/large_binary_array.mojo", "sha256": "04dd0fffdc3b32df4292f13e8cbdc3943232681aaea549521eb55c424bb727db"},
+        {"path": "src/arrow/src/arrow/large_string_array.mojo", "sha256": "49ab488859769a8583b8212f5350366fb668f04c0c444f195304a6956209bf7e"},
+        {"path": "src/arrow/src/arrow/list_array.mojo", "sha256": "9e46a4419b3c4d7b5d0c7754a232537019f94db09c0ef80738d1bef564f26cbd"},
+        {"path": "src/arrow/src/arrow/map_array.mojo", "sha256": "1f673e499810eb42c7bac46b26db454152c626a029518c4bc53e926b542caea5"},
+        {"path": "src/arrow/src/arrow/morsel_view.mojo", "sha256": "f7a9ed27ff1f7930d02ad7e6a50bbe6276796f402ef974705f6923e5571e4d04"},
+        {"path": "src/arrow/src/arrow/multi_column_builder.mojo", "sha256": "85681082913ff54df07889611385f95a571d1339abc410f02f7e1d1df0bdd8d7"},
         {"path": "src/arrow/src/arrow/offset_overflow.mojo", "sha256": "7579869e21a1ed6130e5fb52b58f49d41c3cfb88d446301eeea7cfe06b3f83c6"},
         {"path": "src/arrow/src/arrow/parallel_work.mojo", "sha256": "14a80072ff28ffc672a486e1209495b7b9715db5b43c802bd71466b970b5cd79"},
-        {"path": "src/arrow/src/arrow/primitive_array.mojo", "sha256": "6f78a56483c4ca8253e9bbb95cc09a22cd93c6a49258ac170e7911b2030544f8"},
-        {"path": "src/arrow/src/arrow/quote_styles.mojo", "sha256": "9d74e14939018e0c1cf2aff2b9d371cb7f6d89613e15954496be00330523aaee"},
-        {"path": "src/arrow/src/arrow/record_batch.mojo", "sha256": "9de75f151fce4901c34699a91508903f52fdb27a110a79fa6d7f9aa70e7dc933"},
-        {"path": "src/arrow/src/arrow/schema.mojo", "sha256": "2907f750603c0eab9bad2184acdfddbea85af806d68f591383fe97def427d0e8"},
+        {"path": "src/arrow/src/arrow/primitive_array.mojo", "sha256": "edc1917f2c6e0ee5bb8604d49c4138b8243b1cd993fd24a6d13e4f39e60fae36"},
+        {"path": "src/arrow/src/arrow/quote_styles.mojo", "sha256": "35cf4c831d25aa4e6c6950b1362d2d0c37338da43241a6e0a91e69c9cf016e6f"},
+        {"path": "src/arrow/src/arrow/record_batch.mojo", "sha256": "1e39ade42d1fd93ec3341891187a0d730c0b2ff2a8ac8e604ad1a74a43f00f97"},
+        {"path": "src/arrow/src/arrow/schema.mojo", "sha256": "8bb3072fa264cb41af744c53b234e0539f76d087ed232ce4041c7c679cc5957e"},
         {"path": "src/arrow/src/arrow/schema_identity.mojo", "sha256": "0289ef3a5b645506ddad9510962fb46b6d5e9725426bd13afde667bea43f6fed"},
         {"path": "src/arrow/src/arrow/selection_column.mojo", "sha256": "4f78323aaf1c98e7e3c953726f0b54a2e3044b14a67927cb210de65ef4eefd90"},
         {"path": "src/arrow/src/arrow/selection_vector.mojo", "sha256": "4fe44e02bcf7dfa4fe92a5f5b03d8ed891fc3631b1f12af0676490eba77e670f"},
-        {"path": "src/arrow/src/arrow/selection_vector_row.mojo", "sha256": "1049e805ad82d49ddb572fff033dc16d64e760932dac1b353d6eb3aa734fab76"},
+        {"path": "src/arrow/src/arrow/selection_vector_row.mojo", "sha256": "cb12036b9bf6cda95d61ccf1df60936035052c273de65df42fa085bb984be675"},
         {"path": "src/arrow/src/arrow/serde_format.mojo", "sha256": "a1394a7bcd51602b129c309bdcacf8f3140fc77bb9475c8d366a656a3424a228"},
         {"path": "src/arrow/src/arrow/serde_format_options.mojo", "sha256": "af4948a89d04890b888a423439f5c07f12e47413cb749b3458bba3f8bba52b38"},
-        {"path": "src/arrow/src/arrow/streaming_concat.mojo", "sha256": "e70fb4b77772c58e9f8a43d2091979e7356acb7a58bb71b95ed87b644d88e8d7"},
-        {"path": "src/arrow/src/arrow/string_array.mojo", "sha256": "7acbc070aee94c466d611cc229b7f62ee8182a9884ed319cf833b1ec9dc865e0"},
-        {"path": "src/arrow/src/arrow/string_builder.mojo", "sha256": "0c370c439bd3312fb98f3e35eefbe579a8bc0addc5ae7cf6aed0a455cd98e36a"},
-        {"path": "src/arrow/src/arrow/string_column_view.mojo", "sha256": "b8015c2033789cb8c8d99365d1a3ef7ea1dccd2e28dd115c413fe3ba3bffe920"},
-        {"path": "src/arrow/src/arrow/struct_array.mojo", "sha256": "d5b5a62f060e0f4b31c986da9a845327bad7573f3cd8f36b86f771761f43fbfb"},
-        {"path": "src/arrow/src/arrow/table.mojo", "sha256": "638dff9b7fbcff986c955874109542434fc57ebe511de4e1947477e8500f8041"},
-        {"path": "src/arrow/src/arrow/union_array.mojo", "sha256": "f3db72e01191b10f0a5b0b22c906c635d4c7cb3f3db0d08d8d13795c25a7f3ba"},
-        {"path": "src/arrow/src/arrow/untyped_multi_column_sink.mojo", "sha256": "f0331417982062618ae6b905fac34ef29f34934fc918391383ea95e124472971"},
+        {"path": "src/arrow/src/arrow/streaming_concat.mojo", "sha256": "a52d72bbca4ffa054734515e3e06bd22d8311c7af173be23814604df440c4cb5"},
+        {"path": "src/arrow/src/arrow/string_array.mojo", "sha256": "6e5f71b4b0e02476367efdfaa81c895d4966c829efd2b7d10a7b428a1455efea"},
+        {"path": "src/arrow/src/arrow/string_builder.mojo", "sha256": "055785088d1a93755904e1aa5f795f76433966acd3a1bb50849c638e7ff215b7"},
+        {"path": "src/arrow/src/arrow/string_column_view.mojo", "sha256": "30bd5751b6e80f1faf67dce5b5b1d7a83fb0b347705d751eb85348fc1fdd5571"},
+        {"path": "src/arrow/src/arrow/struct_array.mojo", "sha256": "f35a01cf16effa228b741791274bab61e85a2421b8b5a6ec54c557a6f042b53c"},
+        {"path": "src/arrow/src/arrow/table.mojo", "sha256": "861712f7baab540ab00bf19e834a9602d33e6d914e1a6b755351c0f47af9f477"},
+        {"path": "src/arrow/src/arrow/union_array.mojo", "sha256": "f6d721e3f68633a89a0af1b89f7e05bdb9a8d50ce5cfee28dc26c6d37773a19c"},
+        {"path": "src/arrow/src/arrow/untyped_multi_column_sink.mojo", "sha256": "ffb2ceef9aaab07ca51fd3cf450b84c633f76b1c840643f80114b04a6171128d"},
         {"path": "src/arrow/src/arrow/varlen_width_guard.mojo", "sha256": "b3d9eb405e7e717dcf023b73172e5ec20a498787192684138adcad180950e132"},
         {"path": "src/arrow/src/arrow/write_target.mojo", "sha256": "f8bf2e7973237fedaee5c72f0b49065de995f918184e66c0afdce3675d8a289b"}
       ],
-      "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib", "komira-ai/byte_buffer@0.1.0#mojo1.1.0/lib", "komira-ai/compression@0.1.0#mojo1.1.0/lib", "komira-ai/containers@0.1.0#mojo1.1.0/lib", "komira-ai/counters@0.1.0#mojo1.1.0/lib", "komira-ai/simd_ops@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.3.0/lib", "komira-ai/byte_buffer@0.1.0#mojo1.3.0/lib", "komira-ai/compression@0.1.0#mojo1.3.0/lib", "komira-ai/containers@0.1.0#mojo1.3.0/lib", "komira-ai/counters@0.1.0#mojo1.3.0/lib", "komira-ai/simd_ops@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3806,7 +3806,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["arrow.mojoc"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_arrow_coverage_g_nested.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_arrow_coverage_g_nested.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -3814,7 +3814,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_arrow_coverage_g_nested.mojo", "sha256": "d8f3f4f238c3c6ccd401faff0e106c2fd14aa71ee880abb03c5485b067e2b8f9"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3827,7 +3827,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_arrow_coverage_g_nested.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_arrow_coverage_h_union.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_arrow_coverage_h_union.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -3835,7 +3835,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_arrow_coverage_h_union.mojo", "sha256": "a8d7c6ed78c043c470885497b959031bc8ee11c53d8c0fa5db3a7c7e0b4d12ad"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3848,7 +3848,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_arrow_coverage_h_union.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_arrow_field_param_round_trip.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_arrow_field_param_round_trip.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -3856,7 +3856,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_arrow_field_param_round_trip.mojo", "sha256": "8cd6e3d7bd18177e6f16b88aee422b7eed230b297ab6172dbdcda7658f3f3e71"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3869,15 +3869,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_arrow_field_param_round_trip.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_arrow_offset_overflow.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_arrow_offset_overflow.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_arrow_offset_overflow.mojo", "sha256": "575c3794236b6dea10c5d4a8ac80d930d5b8c608a6369e83d41c112baa29b194"}
+        {"path": "src/arrow/tests/test_arrow_offset_overflow.mojo", "sha256": "0cbfe8c522b1db580240042c6bcf5f70f36286a7c6754d50c46f930b876be4b1"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3890,7 +3890,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_arrow_offset_overflow.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_arrow_table.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_arrow_table.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -3898,7 +3898,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_arrow_table.mojo", "sha256": "4e62d6cbab72a0b3a9c405dfd0d4ca3fb83367f86bf9d04190ca27386448c605"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3911,7 +3911,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_arrow_table.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_arrow_table_accessors.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_arrow_table_accessors.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -3919,7 +3919,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_arrow_table_accessors.mojo", "sha256": "23913edde95b3e58798b97e3af4168dc6833fbe8bfd0c28052921d9de5cd5933"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3932,7 +3932,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_arrow_table_accessors.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_arrow_types.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_arrow_types.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -3940,7 +3940,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_arrow_types.mojo", "sha256": "10c1ea1ec99d448698e1c2137760c657d93f82f9abc203d664caeb384aaa837e"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3953,7 +3953,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_arrow_types.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_arrow_types_enum_round_trip.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_arrow_types_enum_round_trip.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -3961,7 +3961,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_arrow_types_enum_round_trip.mojo", "sha256": "7c91e2c7f7424a4a96d8267d66151f50fec97e32effc21aac555bc56b5cd2b39"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3974,7 +3974,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_arrow_types_enum_round_trip.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_as_primitive_sliced_column_byte_equiv.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_as_primitive_sliced_column_byte_equiv.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -3982,7 +3982,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_as_primitive_sliced_column_byte_equiv.mojo", "sha256": "cf1b495c39b194a24da8b58c8cb3c5ceb23911571ebfd7897b0a72824dc0990e"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -3995,7 +3995,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_as_primitive_sliced_column_byte_equiv.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_b5_segfault.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_b5_segfault.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -4003,7 +4003,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_b5_segfault.mojo", "sha256": "11688fd34f025afba4942926c793a5f93e8593210137289b979438e016d771e6"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4016,15 +4016,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_b5_segfault.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_band_view_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_band_view_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_band_view_behaviour.mojo", "sha256": "4254847dbe4e371e655b27171d4d823b5d2d3487386f389c578016821cbefd1e"}
+        {"path": "src/arrow/tests/test_band_view_behaviour.mojo", "sha256": "ee8187c75f104829d476941c87ad50319e8efaba60b22b4b73e2b3cde454b760"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4037,7 +4037,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_band_view_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_batch_view.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_batch_view.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -4045,7 +4045,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_batch_view.mojo", "sha256": "cead1dd24dad04c0853ba429ddf8746e0eca7001ca410be70d69c3617d001636"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4058,7 +4058,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_batch_view.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_batch_view_u3_extensions.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_batch_view_u3_extensions.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -4066,7 +4066,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_batch_view_u3_extensions.mojo", "sha256": "509270cd11a5c954b05a1c025213834316347192f905f3927f72e7551b20b783"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4079,7 +4079,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_batch_view_u3_extensions.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_bitmap.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_bitmap.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -4087,7 +4087,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_bitmap.mojo", "sha256": "2ace54ae175558864de6141391aaa4ede1d49aa2e8c4906a01ef7eb35711feb7"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4100,15 +4100,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_bitmap.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_bitmap_ops.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_bitmap_ops.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_bitmap_ops.mojo", "sha256": "57b4f5363c370c63be3ed80e762a14cf6374fe011a4b59ec2126c5b5316d06a5"}
+        {"path": "src/arrow/tests/test_bitmap_ops.mojo", "sha256": "d4d19ec572f9a628afb8ed9a828d35d8b51c1d66032c3eddd5f8688f64ee1592"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4121,7 +4121,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_bitmap_ops.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_bool_is_not_a_fixed_byte_width.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_bool_is_not_a_fixed_byte_width.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -4129,7 +4129,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_bool_is_not_a_fixed_byte_width.mojo", "sha256": "08ae7e3fb21aeeafe474da1bab095e1bf339478516ff1a042cc319cf2b7a4a9c"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4142,7 +4142,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_bool_is_not_a_fixed_byte_width.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_boolean_array.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_boolean_array.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -4150,7 +4150,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_boolean_array.mojo", "sha256": "9de84cdf593f1a3f2313364cb5f4f97ec86effee99ce4f34704a30a5ba8879ac"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4163,7 +4163,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_boolean_array.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_bound_schema.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_bound_schema.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -4171,7 +4171,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_bound_schema.mojo", "sha256": "8263c3d2dc9ac19ae4a873c3235585f92a9213d7f93f5540592e1b64e126506a"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4184,7 +4184,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_bound_schema.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_chunk_typed_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_chunk_typed_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -4192,7 +4192,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_chunk_typed_behaviour.mojo", "sha256": "af0ae78a5c2129fa1dd9b4300aed8837b1bad2a9f77dbe5f0a92e4e729395b43"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4205,7 +4205,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_chunk_typed_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_col_scalar_type_complete.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_col_scalar_type_complete.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -4213,7 +4213,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_col_scalar_type_complete.mojo", "sha256": "fb6ae6673f5896106108d4a6039dc8beefa1f78ceb1b4cff1437d33ea5eeb2d6"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4226,7 +4226,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_col_scalar_type_complete.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_column_accessors_refuse_offset.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_column_accessors_refuse_offset.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -4234,7 +4234,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_column_accessors_refuse_offset.mojo", "sha256": "48ff0e30e07f9a02786db2d7ba78e24d44544722f2d281222e5889ccee4ddc3c"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4247,7 +4247,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_column_accessors_refuse_offset.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_column_binary.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_column_binary.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -4255,7 +4255,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_column_binary.mojo", "sha256": "2b4a9d2971469fd45ec690a631a875fcdeaf3236b76463919e3ca2424fcf7c5d"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4268,7 +4268,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_column_binary.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_column_builder.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_column_builder.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -4276,7 +4276,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_column_builder.mojo", "sha256": "ad33cd8e68ae92aa89e98e64c1cf49bb1858111d99a7998f29926bf6214ba87e"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4289,15 +4289,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_column_builder.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_column_move.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_column_move.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_column_move.mojo", "sha256": "5e4098b6bd989b26372e3ddef329d3ba98e83589190a4c3a1cb973a5368f0830"}
+        {"path": "src/arrow/tests/test_column_move.mojo", "sha256": "7c504ec627fefaf0423d603a76f951caf6079bbcc977b9a3a8b746810ce80015"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4310,7 +4310,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_column_move.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_column_native.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_column_native.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -4318,7 +4318,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_column_native.mojo", "sha256": "dae05ec477baf579c5b680f2e23c6a848166740683057dc8456f6332129ee5f2"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4331,15 +4331,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_column_native.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_concat_dictionary_inputs.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_concat_dictionary_inputs.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_concat_dictionary_inputs.mojo", "sha256": "707a6ac06f1feff7af17795197f5bbe7027608c879eab64a2112810099ca3924"}
+        {"path": "src/arrow/tests/test_concat_dictionary_inputs.mojo", "sha256": "8017fda4592b30ec001b70e48365157b6e387a5b8dbec41cf3bf48c6542b72e1"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4352,15 +4352,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_concat_dictionary_inputs.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_concat_dictionary_merge_inputs.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_concat_dictionary_merge_inputs.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_concat_dictionary_merge_inputs.mojo", "sha256": "9bf4d8df3174c5be4cca5741bb18ab378789f46902d9275f4f46f40487a22f5c"}
+        {"path": "src/arrow/tests/test_concat_dictionary_merge_inputs.mojo", "sha256": "9af699da8ac8041736e8ae90b67f113153eb90804f6a6bf7038b380560571661"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4373,15 +4373,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_concat_dictionary_merge_inputs.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_concat_nway_arms.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_concat_nway_arms.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_concat_nway_arms.mojo", "sha256": "a5e55f0d451f6885a1a8ea41c39ef7bab3b543d599ee26153ed8bc2cc16613fe"}
+        {"path": "src/arrow/tests/test_concat_nway_arms.mojo", "sha256": "235faea5d1b62f8582df403e5cfcd8a588028ef8768afd58ee4ed85f14429072"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4394,7 +4394,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_concat_nway_arms.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_concat_nway_correctness.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_concat_nway_correctness.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -4402,7 +4402,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_concat_nway_correctness.mojo", "sha256": "77b0d26171eb0380f77c12eab4440e604a1b1c2802ed93ec7fc076edb5bad6be"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4415,7 +4415,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_concat_nway_correctness.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_concat_pairwise_arms.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_concat_pairwise_arms.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -4423,7 +4423,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_concat_pairwise_arms.mojo", "sha256": "ff6d67525da40eb652750c713e0de25997fa1bbb4c6761e36ba08f9d523e53bd"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4436,7 +4436,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_concat_pairwise_arms.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_concat_sliced_inputs.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_concat_sliced_inputs.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -4444,7 +4444,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_concat_sliced_inputs.mojo", "sha256": "7b3ba589b4169b1a7201ea57378d3bd50e0c601ee66f1a1a2788fce2815d669a"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4457,7 +4457,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_concat_sliced_inputs.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_copy_column_ref_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_copy_column_ref_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -4465,7 +4465,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_copy_column_ref_behaviour.mojo", "sha256": "2b961f957877401c3cff9d027cab24319976caa7d92bdfabb9665f0ea8ffe20d"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4478,15 +4478,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_copy_column_ref_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_csv_emit.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_csv_emit.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_csv_emit.mojo", "sha256": "96e1391bd7eddaff08f7deea07c35b8144a98992b59d74ebdedb7d180eef697e"}
+        {"path": "src/arrow/tests/test_csv_emit.mojo", "sha256": "73daabc825b4ab5feb2c5577d9f48feb3e8888c2d5ffc1e3a144fbf4791a97dd"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4499,7 +4499,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_csv_emit.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_decimal256_array_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_decimal256_array_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -4507,7 +4507,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_decimal256_array_behaviour.mojo", "sha256": "feea8265fa7e355e00dd2d01ee1d771660aad760c3b8f9ff92c9572988eb7fee"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4520,15 +4520,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_decimal256_array_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_dict_concat_adversarial.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_dict_concat_adversarial.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_dict_concat_adversarial.mojo", "sha256": "842c1e865e7efca2ccf4eb8f394d43c00a267d905ee9d8bca072fdc1fa5f6eb2"}
+        {"path": "src/arrow/tests/test_dict_concat_adversarial.mojo", "sha256": "e107da08b21b01a63d992365a982511776dc58cd3d33bb31f98003638ad54da4"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4541,15 +4541,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_dict_concat_adversarial.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_dict_concat_probe_bound.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_dict_concat_probe_bound.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_dict_concat_probe_bound.mojo", "sha256": "2763850542d8324f260b3d585ff7a16fd29da00c24192379413c1d6eee083b0d"}
+        {"path": "src/arrow/tests/test_dict_concat_probe_bound.mojo", "sha256": "b8d0d04ef6a05c2725eae3104798c9ef66381a9eceed7cc176ee1e3c0b00e8a8"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4562,15 +4562,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_dict_concat_probe_bound.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_dict_merge.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_dict_merge.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_dict_merge.mojo", "sha256": "d1cd0984b0cc1cf2a4b2212677b9c959c08c0e38a84891cce718ab25926f6d63"}
+        {"path": "src/arrow/tests/test_dict_merge.mojo", "sha256": "8037997d97dd30bae92039b97908d074bbfdccadfac6224fc8aa8db5782ceebd"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4583,15 +4583,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_dict_merge.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_dict_merge_offsets.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_dict_merge_offsets.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_dict_merge_offsets.mojo", "sha256": "61d10f3f7ac03a226f76158835213eee5db504a8e7ede6189c658236e0cc56d6"}
+        {"path": "src/arrow/tests/test_dict_merge_offsets.mojo", "sha256": "a40f7771fb458c72411829222b643edd33d3483bd93826e4c22acdd8a6f157d7"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4604,7 +4604,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_dict_merge_offsets.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_dictionary_temporal.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_dictionary_temporal.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -4612,7 +4612,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_dictionary_temporal.mojo", "sha256": "f225087f5b72e3f67c081e78e39c4c9f68d97d9616d6af2598bad18c5c0226c3"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4625,15 +4625,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_dictionary_temporal.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_fixed_array.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_fixed_array.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_fixed_array.mojo", "sha256": "f878befb1793d4fcba5f7467e2e5081a636642842783e0867b98057bbb5d5857"}
+        {"path": "src/arrow/tests/test_fixed_array.mojo", "sha256": "1acc6383ef05bb3dfa78185a01869cd7288eb89cf9b173cc5fb19103649be0ff"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4646,7 +4646,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_fixed_array.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_interval_mdn_array_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_interval_mdn_array_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -4654,7 +4654,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_interval_mdn_array_behaviour.mojo", "sha256": "2e702a11fa7be80161bb7887dd2512ca58947b8c0cbe134b05eb98b36eaaf25f"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4667,15 +4667,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_interval_mdn_array_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_key_column_view.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_key_column_view.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_key_column_view.mojo", "sha256": "3350e2cf4f1fb5081254885f336fb2df1f2b78e33ef07ce3dc804072856e2494"}
+        {"path": "src/arrow/tests/test_key_column_view.mojo", "sha256": "f9fcbce1eec62b022f6fbed0ece96266ec6f31549b313892d2715a7f632deb55"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4688,7 +4688,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_key_column_view.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_large_arrays.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_large_arrays.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -4696,7 +4696,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_large_arrays.mojo", "sha256": "0db1951c0da355c9c681b3d475fc5f41af1e62d020aa1bed4657610aa1135978"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4709,15 +4709,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_large_arrays.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_multi_way_concat.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_multi_way_concat.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_multi_way_concat.mojo", "sha256": "bf70a4d8bf55cddc1a2936e3bf8833f083ee43cbbb3bcc6926c18a9ac5cfb712"}
+        {"path": "src/arrow/tests/test_multi_way_concat.mojo", "sha256": "d784dac41c4c0e5e629c3cef09d04a74100c6ed532bbab96c908a702c8bb8065"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4730,15 +4730,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_multi_way_concat.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_mutable_array.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_mutable_array.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_mutable_array.mojo", "sha256": "99e7c8e648aa8951edd9f62778cbe51ebd21f4cc8f5c228badecc3c4ee8a5768"}
+        {"path": "src/arrow/tests/test_mutable_array.mojo", "sha256": "44bd4cf2c224dc6eff15f920abd96f2211e98bb9a2a1c8a15ccbe0b58279dbdd"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4751,7 +4751,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_mutable_array.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_nary_foundation.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_nary_foundation.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -4759,7 +4759,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_nary_foundation.mojo", "sha256": "71063a5a77e040a182c4f25511a9dde50e4652863524f165e23bc161b7d10ffa"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4772,7 +4772,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_nary_foundation.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_nested_arrays.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_nested_arrays.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -4780,7 +4780,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_nested_arrays.mojo", "sha256": "6599272ea1ab7036b60bd5e0a54a97cdc0f7ee40f9bbe7c76a7f165552584000"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4793,15 +4793,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_nested_arrays.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_numeric_dict_flat_offset_validity.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_numeric_dict_flat_offset_validity.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_numeric_dict_flat_offset_validity.mojo", "sha256": "8bd6f630cbd19778a4490113d3c8470b308a259dba4f8561fd9fece7a659cded"}
+        {"path": "src/arrow/tests/test_numeric_dict_flat_offset_validity.mojo", "sha256": "5108857afc642aa643827d586b3b1728b089ea566c7a421dc14d19c98a330e8a"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4814,7 +4814,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_numeric_dict_flat_offset_validity.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_p0_arrow_spec_fixes.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_p0_arrow_spec_fixes.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -4822,7 +4822,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_p0_arrow_spec_fixes.mojo", "sha256": "dec4d027916a5f94041a53040196a199292dee936e97cbd57d689e5f37e7eaaa"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4835,7 +4835,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_p0_arrow_spec_fixes.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_parallel_work.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_parallel_work.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -4843,7 +4843,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_parallel_work.mojo", "sha256": "0bd2308dac1544d3ff18faf83bcaa8294c9936f53d1ae374b047a16ca40e8766"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4856,15 +4856,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_parallel_work.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_parallel_work_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_parallel_work_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_parallel_work_behaviour.mojo", "sha256": "a6a823f333f19db3bf7f2213c961e2fd575c69e067a7052c8bcca49948719835"}
+        {"path": "src/arrow/tests/test_parallel_work_behaviour.mojo", "sha256": "b069dba9fef8a376144e25e0a7e2d70e46c67e94f0a65f2c6689df2b325dcc8f"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4877,15 +4877,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_parallel_work_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_phase4_asof_right_takeover.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_phase4_asof_right_takeover.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_phase4_asof_right_takeover.mojo", "sha256": "412436eeb952b4cf9fd320fb227617e1bcb0332a8cd9c5075f7a00ac2b9d8ae6"}
+        {"path": "src/arrow/tests/test_phase4_asof_right_takeover.mojo", "sha256": "3b134a4bdf65d45cffc128ad81b573b66ed5a46504566ff17f9eca5c76c90f1f"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4898,15 +4898,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_phase4_asof_right_takeover.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_poc_partition_row_view.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_poc_partition_row_view.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_poc_partition_row_view.mojo", "sha256": "a561b0de054bc4bc0b4ed5bde8411bf8f2687a63b9ed27b479a93203f392292e"}
+        {"path": "src/arrow/tests/test_poc_partition_row_view.mojo", "sha256": "85ef4ed777e21932d2a570d51a11982d1c77253fdc5279ba949de85c6fb5a054"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4919,7 +4919,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_poc_partition_row_view.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_primitive_array.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_primitive_array.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -4927,7 +4927,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_primitive_array.mojo", "sha256": "c09c0e66762c3e929a2cf35986a5d7d1ddde5e5788ba688587765372d30a4639"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4940,7 +4940,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_primitive_array.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_quick_wins_arrow.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_quick_wins_arrow.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -4948,7 +4948,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_quick_wins_arrow.mojo", "sha256": "49a2f29b86d469b5dbe3c2bba9e8ae46f7f6bbfc277d25cc774ccfded8e4ec18"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4961,7 +4961,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_quick_wins_arrow.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_quote_styles_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_quote_styles_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -4969,7 +4969,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_quote_styles_behaviour.mojo", "sha256": "f37e0c0f8de0cfcb5201d90406e1221088852cbef4c21de5876f683ce4886f5e"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -4982,15 +4982,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_quote_styles_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_record_batch_arms.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_record_batch_arms.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/arrow/tests/test_record_batch_arms.mojo", "sha256": "c5d5ed421c08f11d68dce4630fa1eb3c9a67f83ad8cf9e8b083bdb2d73191e05"}
+        {"path": "src/arrow/tests/test_record_batch_arms.mojo", "sha256": "a696c6a00db11c1c7285003fda397026deace1476376295cdf45e818179eed41"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -5003,7 +5003,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_record_batch_arms.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_record_batch_builder_string_type.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_record_batch_builder_string_type.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -5011,7 +5011,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_record_batch_builder_string_type.mojo", "sha256": "b873ea2bb244a855b765c3c62628db9f61eabe9291f5d33b1112544d199075d5"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -5024,7 +5024,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_record_batch_builder_string_type.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_schema_copy.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_schema_copy.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -5032,7 +5032,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_schema_copy.mojo", "sha256": "4cd91cd76295367e65f9f81a2db48f6b10fe1cb2fc4211b929757c90810a51e4"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -5045,7 +5045,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_schema_copy.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_schema_identity_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_schema_identity_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -5053,7 +5053,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_schema_identity_behaviour.mojo", "sha256": "79251a8192998fa235eaea5d578a75101e4bd2ec0afa18f479a4c2977d06b924"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -5066,7 +5066,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_schema_identity_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_schema_recordbatch.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_schema_recordbatch.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -5074,7 +5074,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_schema_recordbatch.mojo", "sha256": "6b3cf2fe93af68fb9f3f992eb6b4a4f01960eea66d56fff1c0956004bfc83a24"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -5087,7 +5087,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_schema_recordbatch.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_selection_column_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_selection_column_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -5095,7 +5095,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_selection_column_behaviour.mojo", "sha256": "71de083173df3b34a25b3ead5de766415c679ebefe75f1b2728391e027b929a7"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -5108,7 +5108,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_selection_column_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_selection_vector_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_selection_vector_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -5116,7 +5116,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_selection_vector_behaviour.mojo", "sha256": "affe5bc65e67feaf9748b48826ea028b74371311b8822117d6fc2b44cc0ce628"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -5129,7 +5129,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_selection_vector_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_selection_vector_row_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_selection_vector_row_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -5137,7 +5137,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_selection_vector_row_behaviour.mojo", "sha256": "394a048d6b45cb429f9f1e055ea5d58a75ce2e4f9678396b81a9696f5212e762"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -5150,7 +5150,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_selection_vector_row_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_serde_format_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_serde_format_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -5158,7 +5158,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_serde_format_behaviour.mojo", "sha256": "d88bcd2d8b6fd2977548b0cb2711e2ebf15d746388f3c458fe6a6e069d29fde7"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -5171,7 +5171,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_serde_format_behaviour.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_serde_format_v23.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_serde_format_v23.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -5179,7 +5179,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_serde_format_v23.mojo", "sha256": "a0fa1b89e9945ec36f929e3012a71bfa10d73f13cd94c82528cc279721d2293d"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -5192,7 +5192,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_serde_format_v23.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_shared_aligned_buffer_elaboration.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_shared_aligned_buffer_elaboration.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -5200,7 +5200,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_shared_aligned_buffer_elaboration.mojo", "sha256": "420823f97eb75e4d37c318ab81fc4a56f83d3052db9ce52ffa864a427de04bc8"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -5213,7 +5213,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_shared_aligned_buffer_elaboration.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_string_array.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_string_array.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -5221,7 +5221,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_string_array.mojo", "sha256": "9020adef8879fbd9c5afb0b164ce0ba743578825e6587a487fb17deb0c8f06fc"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -5234,7 +5234,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_string_array.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_string_column_slot.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_string_column_slot.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -5242,7 +5242,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_string_column_slot.mojo", "sha256": "f0fa786848db65c402442944adf52b394567344fa9519b4fd5e8a99c28e408c6"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -5255,7 +5255,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_string_column_slot.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_string_column_view.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_string_column_view.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -5263,7 +5263,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_string_column_view.mojo", "sha256": "c389289d0dda604d02165620ca8b3022adcc79c9032096012aadfbee633110c7"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -5276,7 +5276,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_string_column_view.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_table_to_record_batch.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_table_to_record_batch.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -5284,7 +5284,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_table_to_record_batch.mojo", "sha256": "7d0baccaccefafbeaea48f69a10e17fc2880b053727bceb3b35a326622825de7"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -5297,7 +5297,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_table_to_record_batch.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_untyped_multi_column_sink.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_untyped_multi_column_sink.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -5305,7 +5305,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_untyped_multi_column_sink.mojo", "sha256": "14ce2ee28df1638c0717690fa78f55d0115329c650768988c1706a0781ebccb3"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -5318,7 +5318,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_untyped_multi_column_sink.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_write_target.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_write_target.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -5326,7 +5326,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_write_target.mojo", "sha256": "81d32939c86526dd8a478236b7671f5527b4a8ff9e3dd522c834b28fc3e799b0"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -5339,7 +5339,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_write_target.pass"]
     },
     {
-      "id": "komira-ai/arrow@0.1.0#mojo1.1.0/test:src/arrow/tests/test_write_target_behaviour.mojo",
+      "id": "komira-ai/arrow@0.1.0#mojo1.3.0/test:src/arrow/tests/test_write_target_behaviour.mojo",
       "package": "komira-ai/arrow",
       "import": "arrow",
       "version": "0.1.0",
@@ -5347,7 +5347,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/arrow/tests/test_write_target_behaviour.mojo", "sha256": "179582122937745d1309c76339604769f93dce76b2c038904c16bc77064baba4"}
       ],
-      "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
@@ -5360,7 +5360,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_write_target_behaviour.pass"]
     },
     {
-      "id": "komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/atomic_alias@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/atomic_alias",
       "import": "atomic_alias",
       "version": "0.1.0",
@@ -5372,13 +5372,13 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["atomic_alias.mojoc"]
     },
     {
-      "id": "komira-ai/byte_buffer@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/byte_buffer@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/byte_buffer",
       "import": "byte_buffer",
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/byte_buffer/src/byte_buffer",
-      "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib", "komira-ai/host_probe@0.1.0#mojo1.1.0/lib", "komira-ai/libc@0.1.0#mojo1.1.0/lib", "komira-ai/simd_ops@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.3.0/lib", "komira-ai/host_probe@0.1.0#mojo1.3.0/lib", "komira-ai/libc@0.1.0#mojo1.3.0/lib", "komira-ai/simd_ops@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -5386,13 +5386,13 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["byte_buffer.mojoc"]
     },
     {
-      "id": "komira-ai/compression@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/compression@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/compression",
       "import": "compression",
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/compression/src/compression",
-      "deps": ["komira-ai/lz4@0.1.0#mojo1.1.0/lib", "komira-ai/zlib@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/lz4@0.1.0#mojo1.3.0/lib", "komira-ai/zlib@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
@@ -5403,31 +5403,31 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["compression.mojoc"]
     },
     {
-      "id": "komira-ai/containers@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/containers@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/containers",
       "import": "containers",
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/containers/src/containers",
-      "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["containers.mojoc"]
     },
     {
-      "id": "komira-ai/counters@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/counters@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/counters",
       "import": "counters",
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/counters/src/counters",
-      "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["counters.mojoc"]
     },
     {
-      "id": "komira-ai/host_probe@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/host_probe@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/host_probe",
       "import": "host_probe",
       "version": "0.1.0",
@@ -5439,7 +5439,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["host_probe.mojoc"]
     },
     {
-      "id": "komira-ai/libc@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/libc@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/libc",
       "import": "libc",
       "version": "0.1.0",
@@ -5453,7 +5453,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["libc.mojoc"]
     },
     {
-      "id": "komira-ai/lz4@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/lz4@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/lz4",
       "import": "lz4",
       "version": "0.1.0",
@@ -5467,7 +5467,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["lz4.mojoc"]
     },
     {
-      "id": "komira-ai/simd_ops@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/simd_ops@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/simd_ops",
       "import": "simd_ops",
       "version": "0.1.0",
@@ -5479,7 +5479,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["simd_ops.mojoc"]
     },
     {
-      "id": "komira-ai/zlib@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/zlib@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/zlib",
       "import": "zlib",
       "version": "0.1.0",
@@ -5501,7 +5501,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_zstd.a"],
-      "key": "c88fcb7c620f61ff93e638e43d24fef7dc860b95e86cde2d336138bc41c51bd8"
+      "key": "37b19b5a4c4cf79f26b4db93b67db1cbe6f859ce4b303866a8f2f0e11aaa21db"
     },
     {
       "id": "native:komira-ai/compression/snappy",
@@ -5514,7 +5514,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libsnappy.a"],
-      "key": "a1417991a5537860584bec79addcb0bb3143c89ce56528e2c3cc79f135e38202"
+      "key": "8f8b82db5b03fe1692336329e0a9745f7d8b8310843e2a8fb82f5db13dd56dd7"
     },
     {
       "id": "native:komira-ai/libc/komira_libc_posix",
@@ -5527,12 +5527,12 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"path": "src/libc/native/komira_libc_at.c", "sha256": "2b680c833d69601227b73968df38c528db2d5ef7f7d9503b3c28355992a80475"},
         {"path": "src/libc/native/komira_libc_datagram.c", "sha256": "07aa90bd54b4fa2b62d9dd2d4498835065aa56ebb2baa5a78f4d2595ba99da5a"},
         {"path": "src/libc/native/komira_libc_host.c", "sha256": "5ed49efed20a6b94036b814f5a7ecf1e6f5e8c5a10552c416aeba4a3ba3eb313"},
-        {"path": "src/libc/native/komira_libc_posix.c", "sha256": "2feffefd09cf01ec5de7884ebbee274c45ab56bf29c224f7bcdc6acc169f68c8"}
+        {"path": "src/libc/native/komira_libc_posix.c", "sha256": "cb24aad56b0eacaaf7a34528e4cbaff6c461060f796cbf6b4fea437ef07c366c"}
       ],
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_libc_posix.a"],
-      "key": "6508fba2f503efbf332c692948bd1d6cb457899ff6f2e430431ba882c430a778"
+      "key": "b5fd9e997662e24665a7546887ae9db4ce1a47ee6737fde8a677c3bd69bb010e"
     },
     {
       "id": "native:komira-ai/lz4/komira_lz4",
@@ -5545,7 +5545,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_lz4.a"],
-      "key": "572c6c288386f0781f408237f1bc29aa61bf8d07b5de8f68213bb7f62a82e2bb"
+      "key": "db81eb6de69bc798164b30949d2e0ae4f61e8b9504ed908d6fe18904ad815f48"
     }
   ]
 }

@@ -269,7 +269,7 @@ def test_01_marquee_the_metrics_artifact_is_series_then_time_sorted() raises:
         + String("/data/")
     )
     assert_true(
-        e.object_key.find(want_prefix) == 0,
+        e.object_key.find(want_prefix).or_else(-1) == 0,
         String("1: key '")
         + e.object_key
         + String("' must start with the computed partition prefix '")
@@ -526,7 +526,7 @@ def test_05_a_midnight_straddle_splits_into_two_partitions() raises:
             "5: an entry's [min,max] must not cross a day boundary",
         )
         assert_true(
-            e.object_key.find(String("/") + own_day + String("/")) > 0,
+            e.object_key.find(String("/") + own_day + String("/")).or_else(-1) > 0,
             String("5: the key must carry the entry's own day: ") + e.object_key,
         )
     assert_equal(total_rows, Int64(3), "5: every row landed exactly once")
@@ -610,7 +610,7 @@ def test_07_a_batch_missing_a_key_column_is_refused_loudly() raises:
     except e:
         raised = True
         assert_true(
-            String(e).find(METRIC_SERIES_COLUMN) >= 0,
+            String(e).find(METRIC_SERIES_COLUMN).or_else(-1) >= 0,
             "7: the error must NAME the missing column",
         )
     assert_true(raised, "7: a batch with no series_id column is REFUSED")

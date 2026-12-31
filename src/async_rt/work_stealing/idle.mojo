@@ -51,8 +51,8 @@
 from std.memory import (
     ArcPointer,
     OwnedPointer,
-    alloc,
 )
+from std.memory.alloc import unsafe_alloc
 
 from atomic_alias import (
     AtomicI32,
@@ -81,7 +81,7 @@ def _unparked(state: UInt64) -> Int:
 
 
 def _new_i32(value: Int32) -> OwnedPointer[AtomicI32]:
-    var raw = alloc[AtomicI32](1)
+    var raw = unsafe_alloc[AtomicI32](1)
     # SAFETY: `raw` is a fresh allocation of one AtomicI32 that this function
     # alone holds; it is initialised once here and handed to the OwnedPointer,
     # which frees it.
@@ -111,7 +111,7 @@ struct _Idle(Movable, Deinitable):
         """`workers` workers, none parked and none searching."""
         self.workers = workers
         self.reactor = reactor^
-        var raw = alloc[AtomicU64](1)
+        var raw = unsafe_alloc[AtomicU64](1)
         # SAFETY: `raw` is a fresh allocation of one AtomicU64 that only this
         # constructor holds; it is initialised once and handed to the
         # OwnedPointer, which frees it with the idle state.
@@ -123,7 +123,7 @@ struct _Idle(Movable, Deinitable):
         for _ in range(workers):
             self.words.append(_new_i32(Int32(0)))
         self.shutdown = _new_i32(Int32(0))
-        var peak = alloc[AtomicI64](1)
+        var peak = unsafe_alloc[AtomicI64](1)
         # SAFETY: as `raw` above: a fresh allocation of one AtomicI64 that
         # only this constructor holds, handed to the OwnedPointer.
         peak[] = AtomicI64(Int64(0))

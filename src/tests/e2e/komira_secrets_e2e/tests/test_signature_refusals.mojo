@@ -29,6 +29,8 @@
 
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_secretsmanager.aws_secretsmanager import (
     SecretsManagerCreateSecretRequest,
 )
@@ -127,6 +129,9 @@ def test_the_verifier_against_the_suite() raises:
     print("  test_the_verifier_against_the_suite PASS")
 
 
+comptime _RT = BlockingRuntime[NoopSink]
+
+
 struct _WrongKey(ClientLeg):
     var port: UInt16
     var refused: String
@@ -138,15 +143,17 @@ struct _WrongKey(ClientLeg):
         self.created_version = String("")
 
     def run(mut self) raises:
+        var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+        ref reactor = rt.reactor()
         var create = SecretsManagerCreateSecretRequest(String(_NAME))
         create.secret_string = Optional[String](String(_VALUE))
         var wrong = loopback_client(self.port, String(WRONG_SECRET_ACCESS_KEY))
         try:
-            _ = wrong.create_secret(create)
+            _ = wrong.create_secret[_RT](create, reactor)
         except e:
             self.refused = String(e)
         var right = loopback_client(self.port, String(EXAMPLE_SECRET_ACCESS_KEY))
-        self.created_version = right.create_secret(create).version_id.value()
+        self.created_version = right.create_secret[_RT](create, reactor).version_id.value()
 
 
 def test_a_wrong_key_is_refused_over_the_wire() raises:
@@ -159,7 +166,7 @@ def test_a_wrong_key_is_refused_over_the_wire() raises:
         leg.refused.find(
             "SecretsManager.CreateSecret failed: HTTP 400 InvalidSignatureException"
             " The request signature we calculated does not match"
-        ) >= 0,
+        ).or_else(-1) >= 0,
         leg.refused,
     )
     assert_equal(len(f.log), 2)

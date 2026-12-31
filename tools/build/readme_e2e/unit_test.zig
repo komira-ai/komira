@@ -301,6 +301,11 @@ test "a command line that is not one is refused with exit 2 and the usage" {
     try expectUsage(&.{ "assemble", "--out", "o", "--member", "a", "1.0.0", "c", "r" }, "--mojo is required");
     try expectUsage(&.{ "assemble", "--out", "o", "--out", "p" }, "--out is given twice");
     try expectUsage(&.{ "assemble", "--bogus", "x" }, "unknown argument --bogus");
+    try expectUsage(&.{ "verify", "--scenario", "a", "p" }, "--scenario takes NAME PROGRAM EXPECTED");
+    try expectUsage(&.{ "verify", "--scenario", "a-b", "p", "e" }, "--scenario name 'a-b' is not letters, digits and underscores");
+    try expectUsage(&.{ "verify", "--scenario", "", "p", "e" }, "--scenario name '' is not letters, digits and underscores");
+    try expectUsage(&.{ "verify", "--scenario", "a", "", "e" }, "--scenario a names an empty file");
+    try expectUsage(&.{ "verify", "--scenario", "a", "p", "e", "--scenario", "a", "q", "f" }, "--scenario a is given twice");
     try expectUsage(&.{"take"}, "--staged is required");
     try expectUsage(&.{ "take", "--staged", "s" }, "--out is required");
     try expectUsage(&.{ "take", "--out", "o" }, "--staged is required");
@@ -515,13 +520,130 @@ test "collect: the declarations of a lock entry and of metadata, once each" {
     var why: []const u8 = "";
     const meta = try plan.parseMetadata(a, "{\"name\":\"p\",\"native\":[{\"id\":\"x\",\"soname\":\"libx.a\",\"kind\":\"static\",\"static_file\":\"../libx.a\"}]}", &why);
     var out: std.ArrayList(native.Native) = .empty;
-    try native.collect(a, "p", meta.native, &out, &why);
-    try native.collect(a, "p", meta.native, &out, &why);
+    try native.collect(a, "p", meta.native, false, &out, &why);
+    try native.collect(a, "p", meta.native, false, &out, &why);
     try std.testing.expectEqual(@as(usize, 1), out.items.len);
     try std.testing.expectEqualStrings("static", out.items[0].kind);
     const bad = try plan.parseMetadata(a, "{\"name\":\"p\",\"native\":[{\"id\":\"x\"}]}", &why);
-    try std.testing.expectError(error.Invalid, native.collect(a, "p", bad.native, &out, &why));
+    try std.testing.expectError(error.Invalid, native.collect(a, "p", bad.native, false, &out, &why));
     try std.testing.expect(std.mem.indexOf(u8, why, "names no soname") != null);
+}
+
+const komira_meta =
+    \\{"name":"p","native":[{"file":"../libk.so","id":"k","kind":"shared","macos":{"file":"../libk.dylib","soname":"libk.dylib"},"mode":"load","soname":"libk.so"}]}
+;
+const komira_lock =
+    \\{"name":"p","native":[{"id":"k","soname":"libk.so","sha256":"00"}]}
+;
+
+test "collect: a shared library is named for its host, and the metadata's load mode is kept over the lock entry" {
+    var ar = arena();
+    defer ar.deinit();
+    const a = ar.allocator();
+    var why: []const u8 = "";
+    const meta = try plan.parseMetadata(a, komira_meta, &why);
+    const lock = try plan.parseMetadata(a, komira_lock, &why);
+    var linux: std.ArrayList(native.Native) = .empty;
+    try native.collect(a, "p", lock.native, false, &linux, &why);
+    try std.testing.expectEqualStrings("link", linux.items[0].mode);
+    try native.collect(a, "p", meta.native, false, &linux, &why);
+    try std.testing.expectEqual(@as(usize, 1), linux.items.len);
+    try std.testing.expectEqualStrings("libk.so", linux.items[0].soname);
+    try std.testing.expectEqualStrings("load", linux.items[0].mode);
+    try std.testing.expect(linux.items[0].isShared());
+    // On macOS the lock entry of osx-arm64 already names libk.dylib, and the metadata names it in `macos`.
+    const mac_lock = try plan.parseMetadata(a, "{\"name\":\"p\",\"native\":[{\"id\":\"k\",\"soname\":\"libk.dylib\"}]}", &why);
+    var mac: std.ArrayList(native.Native) = .empty;
+    try native.collect(a, "p", mac_lock.native, true, &mac, &why);
+    try native.collect(a, "p", meta.native, true, &mac, &why);
+    try std.testing.expectEqual(@as(usize, 1), mac.items.len);
+    try std.testing.expectEqualStrings("libk.dylib", mac.items[0].soname);
+    try std.testing.expectEqualStrings("load", mac.items[0].mode);
+}
+
+test "collect: a static library whose lock entry states no kind stays static once merged with its metadata" {
+    var ar = arena();
+    defer ar.deinit();
+    const a = ar.allocator();
+    var why: []const u8 = "";
+    const lock = try plan.parseMetadata(a, "{\"name\":\"p\",\"native\":[{\"id\":\"x\",\"soname\":\"libx.a\",\"sha256\":\"00\"}]}", &why);
+    const meta = try plan.parseMetadata(a, "{\"name\":\"p\",\"native\":[{\"id\":\"x\",\"soname\":\"libx.a\",\"kind\":\"static\",\"static_file\":\"../libx.a\"}]}", &why);
+    var out: std.ArrayList(native.Native) = .empty;
+    try native.collect(a, "p", lock.native, false, &out, &why);
+    try std.testing.expectEqualStrings("static", out.items[0].kind);
+    try std.testing.expect(!out.items[0].isShared());
+    try native.collect(a, "p", meta.native, false, &out, &why);
+    try std.testing.expectEqual(@as(usize, 1), out.items.len);
+    try std.testing.expectEqualStrings("static", out.items[0].kind);
+    try std.testing.expect(!out.items[0].isShared());
+    // No --lib-dir for a closure of archives only.
+    try std.testing.expectEqual(@as(usize, 0), (try native.libDirWords(a, out.items, "/w/prefix")).len);
+}
+
+test "collect: a kind the metadata states wins over the one read from the lock entry's soname" {
+    var ar = arena();
+    defer ar.deinit();
+    const a = ar.allocator();
+    var why: []const u8 = "";
+    const lock = try plan.parseMetadata(a, "{\"name\":\"p\",\"native\":[{\"id\":\"x\",\"soname\":\"libx.so\"}]}", &why);
+    const meta = try plan.parseMetadata(a, "{\"name\":\"p\",\"native\":[{\"id\":\"x\",\"soname\":\"libx.so\",\"kind\":\"both\"}]}", &why);
+    var out: std.ArrayList(native.Native) = .empty;
+    try native.collect(a, "p", lock.native, false, &out, &why);
+    try std.testing.expectEqualStrings("shared", out.items[0].kind);
+    try native.collect(a, "p", meta.native, false, &out, &why);
+    try std.testing.expectEqual(@as(usize, 1), out.items.len);
+    try std.testing.expectEqualStrings("both", out.items[0].kind);
+    try std.testing.expect(out.items[0].isShared());
+}
+
+test "unlinked: a shared library of mode load is not on mopm's link line and is not left out, one of mode link is" {
+    var ar = arena();
+    defer ar.deinit();
+    const a = ar.allocator();
+    const natives = [_]native.Native{
+        .{ .package = "p", .soname = "libk.so", .mode = "load" },
+        .{ .package = "p", .soname = "libj.so" },
+    };
+    const left = try native.unlinked(a, &natives, &.{ "-L/e/lib", "-lk" });
+    try std.testing.expectEqual(@as(usize, 1), left.len);
+    try std.testing.expectEqualStrings("p ships the native library libj.so (shared) and mopm's link command does not link it", left[0]);
+    try std.testing.expectEqual(@as(usize, 0), (try native.unlinked(a, &natives, &.{ "-L/e/lib", "-lj" })).len);
+}
+
+test "the gate is given <prefix>/lib when the closure ships a shared library, and nothing for static ones or none" {
+    var ar = arena();
+    defer ar.deinit();
+    const a = ar.allocator();
+    try std.testing.expectEqual(@as(usize, 0), (try native.libDirWords(a, &.{}, "/w/prefix")).len);
+    const static_only = [_]native.Native{.{ .package = "p", .soname = "libx.a", .kind = "static" }};
+    try std.testing.expectEqual(@as(usize, 0), (try native.libDirWords(a, &static_only, "/w/prefix")).len);
+    const mixed = [_]native.Native{
+        .{ .package = "p", .soname = "libx.a", .kind = "static" },
+        .{ .package = "q", .soname = "libk.so", .mode = "load" },
+        .{ .package = "r", .soname = "libj.so" },
+    };
+    const lib_words = try native.libDirWords(a, &mixed, "/w/prefix");
+    try std.testing.expectEqual(@as(usize, 2), lib_words.len);
+    try std.testing.expectEqualStrings("--lib-dir", lib_words[0]);
+    try std.testing.expectEqualStrings("/w/prefix/lib", lib_words[1]);
+}
+
+test "a package with a shared native holds its library at lib/<soname> and declares it in the metadata, with its mode and macOS name" {
+    var ar = arena();
+    defer ar.deinit();
+    const a = ar.allocator();
+    const shared = [_]fix.Shared{.{ .soname = "libk.so", .bytes = "shared", .macos = "libk.dylib" }};
+    const bytes = try fix.packageShared(a, "example/nat", "1.0.0", "mojo1.0.0_0", "mojoc", &.{}, &.{}, &shared);
+    var why: []const u8 = "";
+    const files = try conda.read(a, bytes, &why);
+    try std.testing.expectEqualStrings("shared", conda.find(files, "lib/libk.so").?);
+    try std.testing.expect(conda.find(files, "lib/libk.dylib") == null);
+    try std.testing.expectEqualStrings(
+        "{\"deps\":[],\"name\":\"example/nat\",\"native\":[{\"file\":\"../libk.so\",\"id\":\"k\",\"kind\":\"shared\",\"macos\":{\"file\":\"../libk.dylib\",\"soname\":\"libk.dylib\"},\"mode\":\"load\",\"soname\":\"libk.so\"}],\"schema\":2,\"version\":\"1.0.0\"}",
+        conda.find(files, "lib/mojo/nat.mopm.json").?,
+    );
+    const bare = try fix.packageShared(a, "example/nat", "1.0.0", "mojo1.0.0_0", "mojoc", &.{}, &.{}, &.{.{ .soname = "libk.so", .bytes = "shared", .ship = false }});
+    try std.testing.expect(conda.find(try conda.read(a, bare, &why), "lib/libk.so") == null);
 }
 
 test "a package with a static native holds its archive at lib/<soname>, declared by the metadata" {

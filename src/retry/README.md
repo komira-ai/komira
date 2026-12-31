@@ -109,40 +109,44 @@ random source. It advances the clock itself, by the time a send takes and by
 each wait the loop asked for, and then reads `loop.sleeper().slept`. With no
 jitter the waits are exactly the backoff caps:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from retry import Backoff, Jitter, ManualClock, RecordingSleeper, RetryLoop, RetryPolicy, SplitMix64Rng, Verdict
 
-var policy = RetryPolicy(
-    Backoff(initial_ms=100, multiplier=2.0, max_ms=1000, jitter=Jitter.band(0)),
-    max_attempts=4,
-)
-var loop = RetryLoop[ManualClock, RecordingSleeper, SplitMix64Rng](
-    policy^, ManualClock(), RecordingSleeper(), SplitMix64Rng(1)
-)
-loop.start()
-while True:
-    loop.clock().advance(10)  # the send took 10 ms and failed
-    var d = loop.after_failure(Verdict.transient("503"))
-    if not d.retry:
-        break
-    loop.clock().advance(d.delay_ms)
-assert_equal(loop.attempts(), 4)
-assert_equal(loop.sleeper().slept, [Int64(100), 200, 400])
+
+def main() raises:
+    var policy = RetryPolicy(
+        Backoff(initial_ms=100, multiplier=2.0, max_ms=1000, jitter=Jitter.band(0)),
+        max_attempts=4,
+    )
+    var loop = RetryLoop[ManualClock, RecordingSleeper, SplitMix64Rng](
+        policy^, ManualClock(), RecordingSleeper(), SplitMix64Rng(1)
+    )
+    loop.start()
+    while True:
+        loop.clock().advance(10)  # the send took 10 ms and failed
+        var d = loop.after_failure(Verdict.transient("503"))
+        if not d.retry:
+            break
+        loop.clock().advance(d.delay_ms)
+    assert_equal(loop.attempts(), 4)
+    assert_equal(loop.sleeper().slept, [Int64(100), 200, 400])
 ```
 
 A bad setting is refused when it is built, naming the setting:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from retry import Backoff
 
-var message = String()
-try:
-    _ = Backoff(initial_ms=100, multiplier=0.5)
-except e:
-    message = String(e)
-assert_equal(message, "Backoff: multiplier must be >= 1, got 0.5")
+
+def main() raises:
+    var message = String()
+    try:
+        _ = Backoff(initial_ms=100, multiplier=0.5)
+    except e:
+        message = String(e)
+    assert_equal(message, "Backoff: multiplier must be >= 1, got 0.5")
 ```
 
 ## Clock
@@ -192,7 +196,7 @@ writes, and build `komira//src/retry:lib` on the farm. (The sync writes the tool
 run: run the sync after adding one.
 
 `:conda` is buildrules' `mojo_conda` over `:lib`: the `.conda` of the mopm package
-(`mojo-komira-ai.retry-0.1.0-mojo1.1.0_0.conda`), which therefore exists only once the tests have passed.
+(`mojo-komira-ai.retry-0.1.0-mojo1.3.0_0.conda`), which therefore exists only once the tests have passed.
 Publishing it (`mopm publish`) uploads, so it is a step of a CI job that takes that file, not a build action.
 
 `:retry` is `:lib` as komira's Mojo rules take it (`mojo_adopted_library`). It also compiles and runs the

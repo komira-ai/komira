@@ -12,7 +12,7 @@
 # `MultiKeyHashJoinBuilder.probe_inner_into`; only their order differs.
 # =============================================================================
 
-from std.memory import unsafe_memcpy, UnsafePointer
+from std.memory import unsafe_memcpy, Pointer
 
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.local_dispatcher import LocalDispatcher
@@ -72,8 +72,8 @@ struct _MKMergeWork[o_b: MutOrigin, o_p: MutOrigin](SharedChunkWork):
     # SAFETY: raw destination pointers with CONCRETE mutable origins pinned to the
     # caller's two output lists. Written only within this module, only inside the
     # disjoint range the prefix scan assigned this chunk, and never escaping.
-    var dst_build: UnsafePointer[Int, Self.o_b]
-    var dst_probe: UnsafePointer[Int, Self.o_p]
+    var dst_build: Pointer[Int, Self.o_b]
+    var dst_probe: Pointer[Int, Self.o_p]
 
     def process[
         In: Deinitable, P: Movable & Deinitable
@@ -84,8 +84,8 @@ struct _MKMergeWork[o_b: MutOrigin, o_p: MutOrigin](SharedChunkWork):
         # SAFETY: the driver instantiates this with In=List[Int] (the borrowed
         # exclusive prefix scan) and P=_MKMergeSrc at the one dispatch site in
         # `_run_mk_merge_wave` below.
-        var ip = UnsafePointer(to=input).bitcast[List[Int]]()
-        var pp = UnsafePointer(to=payload).bitcast[_MKMergeSrc]()
+        var ip = Pointer(to=input).unsafe_bitcast[List[Int]]()
+        var pp = Pointer(to=payload).unsafe_bitcast[_MKMergeSrc]()
         var off = ip[][chunk_id]
         var n = ip[][chunk_id + 1] - off
 
@@ -121,8 +121,8 @@ struct _MKMergeWork[o_b: MutOrigin, o_p: MutOrigin](SharedChunkWork):
 def _run_mk_merge_wave[
     o_b: MutOrigin, o_p: MutOrigin, disp_o: Origin[mut=True],
 ](
-    dst_build: UnsafePointer[Int, o_b],
-    dst_probe: UnsafePointer[Int, o_p],
+    dst_build: Pointer[Int, o_b],
+    dst_probe: Pointer[Int, o_p],
     imm dst_off: List[Int],
     var src: _MKMergeSrc,
     n_chunks: Int,

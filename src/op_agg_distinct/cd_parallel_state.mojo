@@ -43,7 +43,8 @@
 # in DuckDB's order (NaN above +inf).
 # =============================================================================
 
-from std.memory import alloc, OwnedPointer, UnsafePointer
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from std.time import perf_counter_ns
 
 from agg_api.agg_column_ptrs import (
@@ -250,7 +251,7 @@ struct _PerWorkerCDState(Movable):
 def _owned[T: Movable](var v: T) -> OwnedPointer[T]:
     """`v` moved behind an `OwnedPointer`, so its address is stable while the
     dispatch state that holds it is passed around."""
-    var raw = alloc[T](1)
+    var raw = unsafe_alloc[T](1)
     raw.unsafe_write(v^)
     return OwnedPointer[T](unsafe_from_raw_pointer=raw)
 
@@ -280,10 +281,10 @@ struct _CDParallelState[batch_origin: ImmOrigin](KeepAlive):
     var key_is_i32: OwnedPointer[List[Bool]]
     var key_offsets: OwnedPointer[List[Int]]
     var key_ptrs_i32: OwnedPointer[
-        List[UnsafePointer[Scalar[DType.int32], Self.batch_origin]]
+        List[Pointer[Scalar[DType.int32], Self.batch_origin]]
     ]
     var key_ptrs_i64: OwnedPointer[
-        List[UnsafePointer[Scalar[DType.int64], Self.batch_origin]]
+        List[Pointer[Scalar[DType.int64], Self.batch_origin]]
     ]
     var key_valid: OwnedPointer[ValidityLanes[Self.batch_origin]]
     var keys_nullable: Bool
@@ -313,8 +314,8 @@ struct _CDParallelState[batch_origin: ImmOrigin](KeepAlive):
         var key_is_string: List[Bool],
         var key_is_i32: List[Bool],
         var key_offsets: List[Int],
-        var key_ptrs_i32: List[UnsafePointer[Scalar[DType.int32], Self.batch_origin]],
-        var key_ptrs_i64: List[UnsafePointer[Scalar[DType.int64], Self.batch_origin]],
+        var key_ptrs_i32: List[Pointer[Scalar[DType.int32], Self.batch_origin]],
+        var key_ptrs_i64: List[Pointer[Scalar[DType.int64], Self.batch_origin]],
         var key_valid: ValidityLanes[Self.batch_origin],
         var val_ptrs: TypedColumnPtrs[Self.batch_origin],
         var is_cd: List[Bool],
@@ -601,7 +602,7 @@ struct _CDParallelTask[batch_origin: ImmOrigin](Segment):
         # `run_with_state[_CDParallelState[bo], _CDParallelTask[bo]]`, so the
         # bitcast recovers the concrete state type; disjointness and liveness
         # are the state's docstring.
-        var sp = UnsafePointer(to=state).bitcast[
+        var sp = Pointer(to=state).unsafe_bitcast[
             _CDParallelState[Self.batch_origin]
         ]()
         try:

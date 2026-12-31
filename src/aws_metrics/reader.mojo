@@ -1,6 +1,6 @@
 # =============================================================================
-# aws_metrics/reader.mojo: CloudWatchMetricsReader, a MetricsReader over
-#   GetMetricData.
+# aws_metrics/reader.mojo: CloudWatchMetricsReader, a reader of CloudWatch
+#   GetMetricData on its caller's reactor.
 # =============================================================================
 #
 # ONE READER READS ONE NAMESPACE, WITH FIXED DIMENSIONS. The reader is built
@@ -49,10 +49,28 @@
 # scripted connector, a fixed clock and a static credential. Each call is
 # signed and retried by aws_core (`send_sigv4_signed_request_with`).
 #
-# Encapsulation: value types and owned type parameters. No pointer. Reads no
-# environment: the region and endpoint are the caller's.
+# THE RUNTIME IS THE CALLER'S. A read takes the caller's runtime as the type
+# parameter `RT` and the reactor the caller drives, `Reactor[RT.Sink]`, and
+# hands both to the credential source and to aws_core's send, which take the
+# same two. The reader starts no runtime and holds none
+# (docs/design/work_stealing_runtime.md, "A library never picks or starts a
+# runtime"): a synchronous caller passes the reactor of the runtime its
+# program built, and code on a runtime's worker passes the reactor it was
+# handed.
+#
+# NOT A `MetricsReader`. That trait's `read(q)` takes no reactor, and a reader
+# that does no I/O of its own cannot answer it. The reader keeps the trait's
+# contract (`refusal`, then `read`: the limits, `truncated`, the newest points
+# kept, a fault raised and never an empty page) with the reactor added to
+# `read`, so it does not plug into metrics_reader's route.
+#
+# Encapsulation: value types and owned type parameters; the reactor is
+# borrowed for one read. No pointer. Reads no environment: the region and
+# endpoint are the caller's.
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from aws_core import (
     AwsClock,
     AwsCredsSource,
@@ -70,7 +88,6 @@ from metrics_reader import (
     MetricsLabel,
     MetricsPage,
     MetricsQuery,
-    MetricsReader,
     MetricsSample,
     MetricsSeriesData,
 )
@@ -144,9 +161,10 @@ struct CloudWatchMetricsReader[
     X: AwsHttpTransport,
     K: AwsClock & Movable & Deinitable,
     P: AwsCredsSource,
-](MetricsReader, Movable, Deinitable):
-    """A `MetricsReader` over CloudWatch GetMetricData for one namespace and
-    a fixed set of dimensions (module header)."""
+](Movable, Deinitable):
+    """A reader of CloudWatch GetMetricData for one namespace and a fixed
+    set of dimensions, with `MetricsReader`'s contract and each read on its
+    caller's reactor (module header)."""
 
     var _transport: Self.X
     var _clock: Self.K
@@ -185,6 +203,9 @@ struct CloudWatchMetricsReader[
         self._max_pages = n if n >= 1 else 1
 
     def refusal(self, q: MetricsQuery) -> String:
+        """The empty string when the reader can send `q`, else one sentence
+        naming what the caller can change (`MetricsReader.refusal`). Reads
+        nothing."""
         if q.metric.byte_length() == 0:
             return String("name a CloudWatch metric")
         if q.aggregation.is_raw():
@@ -233,7 +254,13 @@ struct CloudWatchMetricsReader[
             return String("more dimensions than a CloudWatch metric has")
         return String("")
 
-    def read(mut self, q: MetricsQuery) raises -> MetricsPage:
+    def read[
+        RT: Runtime
+    ](mut self, q: MetricsQuery, mut reactor: Reactor[RT.Sink]) raises -> MetricsPage:
+        """Answer `q` (`MetricsReader.read`'s contract), each call on
+        `reactor`, the reactor of the caller's runtime `RT`. Raises
+        `CloudWatch: <the refusal>` before any call for a query `refusal`
+        does not accept, and the error of a non-2xx answer."""
         var why = self.refusal(q)
         if why.byte_length() > 0:
             raise Error(String("CloudWatch: ") + why)
@@ -289,7 +316,7 @@ struct CloudWatchMetricsReader[
             var body = build_get_metric_data_body(
                 stat, start_s, end_s, max_datapoints, token
             )
-            var res = self._send(body)
+            var res = self._send[RT](body, reactor)
             calls += 1
             if res.status < 200 or res.status >= 300:
                 raise get_metric_data_error(res)
@@ -340,7 +367,10 @@ struct CloudWatchMetricsReader[
             out.append(series^)
         return MetricsPage(out^, truncated, calls)
 
-    def _send(mut self, body: String) raises -> HttpResult:
+    def _send[
+        RT: Runtime
+    ](mut self, body: String, mut reactor: Reactor[RT.Sink]) raises -> HttpResult:
+        """One signed call on the caller's reactor."""
         var extra = List[Header]()
         extra.append(Header(String("X-Amz-Target"), String(GET_METRIC_DATA_TARGET)))
         # The model declares `awsQueryCompatible` (test_cloudwatch_model
@@ -351,9 +381,9 @@ struct CloudWatchMetricsReader[
         extra.append(Header(String("x-amzn-query-mode"), String("true")))
         var bytes = List[UInt8]()
         bytes.extend(Span(body.as_bytes()))
-        var cred = self._creds.credentials()
+        var cred = self._creds.credentials[RT](reactor)
         var loop = system_retry_loop(aws_standard_retry_policy())
-        return send_sigv4_signed_request_with(
+        return send_sigv4_signed_request_with[RT](
             self._transport,
             self._clock,
             loop,
@@ -367,4 +397,5 @@ struct CloudWatchMetricsReader[
             String(CLOUDWATCH_JSON_CONTENT_TYPE),
             bytes,
             extra,
+            reactor,
         )

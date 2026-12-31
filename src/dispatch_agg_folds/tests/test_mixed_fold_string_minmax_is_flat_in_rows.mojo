@@ -77,7 +77,7 @@
 # the fold and §1's flatness assertion and §3 both go RED; §2 stays green by
 # construction, because staging never changes an answer.
 #
-# Encapsulation (pointer rules): the ONE `UnsafePointer` here is the
+# Encapsulation (pointer rules): the ONE `Pointer` here is the
 #   `getrusage` FFI scratch buffer in `_peak_rss_units`, module-internal, never
 #   in a public signature, with its own SAFETY comment. No wildcard-origin
 #   FIELD, no `unsafe_from_address`, no `take_pointee`.
@@ -86,7 +86,8 @@
 from std.collections import List, Optional
 from std.ffi import external_call
 from std.time import perf_counter_ns
-from std.memory import UnsafePointer, alloc
+from std.memory import Pointer
+from std.memory.alloc import unsafe_alloc
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
@@ -138,7 +139,7 @@ def _peak_rss_units() -> Int:
     # on both platforms) owned for the duration of this call, written only by
     # the kernel, read at ONE fixed offset, and freed before return. The pointer
     # does not escape and appears in no signature.
-    var buf = alloc[UInt8](256)
+    var buf = unsafe_alloc[UInt8](256)
     for i in range(256):
         buf[i] = UInt8(0)
     var rc = external_call["getrusage", Int32](

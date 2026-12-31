@@ -60,8 +60,9 @@ zig_exe(
 
 # ---- Unpacked by remote actions ----------------------------------------------------
 
-# bin/lld of the pinned Mojo package, and the C++ runtime it loads through its
-# DT_RPATH $ORIGIN/../lib.
+# bin/lld of the pinned Mojo package, and the libraries it loads through its
+# DT_RPATH $ORIGIN/../lib: the package's own libLLVM.so and libLLVMSupport.so
+# (libLLVM.so needs libLLVMSupport.so, found next to it) and the C++ runtime.
 llvm_branch_unpack(
     name = "lld24",
     exec_compatible_with = LINUX_X86_64,
@@ -69,6 +70,8 @@ llvm_branch_unpack(
     conda_payload = _CONDA_PAYLOAD,
     members = {
         "bin/lld": "mojo/bin/lld",
+        "lib/libLLVM.so": "mojo/lib/libLLVM.so",
+        "lib/libLLVMSupport.so": "mojo/lib/libLLVMSupport.so",
         "lib/libgcc_s.so.1": "libgcc/lib/libgcc_s.so.1",
         "lib/libstdc++.so.6": "libstdcxx/lib/libstdc++.so.6",
     },

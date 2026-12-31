@@ -29,8 +29,8 @@ The order-preserving encoding: a signed integer becomes big-endian with its
 sign bit flipped, so -1 sorts before 1 byte by byte; a descending key inverts
 every byte; `-0.0` and `+0.0` encode alike:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from row_format.arrow_row import arrow_row_compare, encode_f64_to_bytes, encode_i64_to_bytes
 
 def as_list(a: Array[UInt8, 8]) -> List[UInt8]:
@@ -39,27 +39,29 @@ def as_list(a: Array[UInt8, 8]) -> List[UInt8]:
         out.append(a[i])
     return out^
 
-var one = as_list(encode_i64_to_bytes(1, asc=True))
-var minus_one = as_list(encode_i64_to_bytes(-1, asc=True))
-assert_equal(one, [0x80, 0, 0, 0, 0, 0, 0, 1])
-assert_equal(minus_one, [0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF])
-assert_equal(arrow_row_compare(minus_one, one), -1)
 
-var one_desc = as_list(encode_i64_to_bytes(1, asc=False))
-var minus_one_desc = as_list(encode_i64_to_bytes(-1, asc=False))
-assert_equal(arrow_row_compare(minus_one_desc, one_desc), 1)
+def main() raises:
+    var one = as_list(encode_i64_to_bytes(1, asc=True))
+    var minus_one = as_list(encode_i64_to_bytes(-1, asc=True))
+    assert_equal(one, [0x80, 0, 0, 0, 0, 0, 0, 1])
+    assert_equal(minus_one, [0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF])
+    assert_equal(arrow_row_compare(minus_one, one), -1)
 
-assert_equal(as_list(encode_f64_to_bytes(-0.0, asc=True)), as_list(encode_f64_to_bytes(0.0, asc=True)))
-var big = as_list(encode_f64_to_bytes(1e308, asc=True))
-var nan = as_list(encode_f64_to_bytes(Float64(0) / Float64(0), asc=True))
-assert_true(arrow_row_compare(big, nan) < 0)
+    var one_desc = as_list(encode_i64_to_bytes(1, asc=False))
+    var minus_one_desc = as_list(encode_i64_to_bytes(-1, asc=False))
+    assert_equal(arrow_row_compare(minus_one_desc, one_desc), 1)
+
+    assert_equal(as_list(encode_f64_to_bytes(-0.0, asc=True)), as_list(encode_f64_to_bytes(0.0, asc=True)))
+    var big = as_list(encode_f64_to_bytes(1e308, asc=True))
+    var nan = as_list(encode_f64_to_bytes(Float64(0) / Float64(0), asc=True))
+    assert_true(arrow_row_compare(big, nan) < 0)
 ```
 
 Sorting an Arrow batch of `(key, payload)` rows by the key, descending, with
 `RowSortBuffer`:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from arrow.arrow_types import ArrowType
 from arrow.batch_view import BatchView
 from arrow.column import Column
@@ -69,37 +71,39 @@ from arrow.schema import Field, SchemaBuilder
 from row_format.row_block import COL_FIXED, DT_I64, ColDescriptor, RowLayout
 from row_format.row_sort import SORT_DESC, RowSortBuffer
 
-var sb = SchemaBuilder()
-sb.add_field(Field("k", ArrowType.INT64, False))
-sb.add_field(Field("p", ArrowType.INT64, False))
-var keys: List[Int64] = [30, 10, 50, 20, 40]
-var pays: List[Int64] = [300, 100, 500, 200, 400]
-var rbb = RecordBatchBuilder.with_capacity(2)
-rbb.add_column(Column.from_primitive[DType.int64](PrimitiveArray[DType.int64].from_list(keys)))
-rbb.add_column(Column.from_primitive[DType.int64](PrimitiveArray[DType.int64].from_list(pays)))
-var batch = rbb.build(sb.build())
 
-# One 8-byte key cell at offset 0, one 8-byte payload cell at offset 8.
-var layout = RowLayout()
-layout.add_key_col(ColDescriptor(kind=COL_FIXED, dtype_tag=DT_I64, fixed_width=UInt16(8), offset_in_row=UInt16(0)))
-layout.add_payload_col(ColDescriptor(kind=COL_FIXED, dtype_tag=DT_I64, fixed_width=UInt16(8), offset_in_row=UInt16(8)))
-layout.set_fixed_row_stride(16)
+def main() raises:
+    var sb = SchemaBuilder()
+    sb.add_field(Field("k", ArrowType.INT64, False))
+    sb.add_field(Field("p", ArrowType.INT64, False))
+    var keys: List[Int64] = [30, 10, 50, 20, 40]
+    var pays: List[Int64] = [300, 100, 500, 200, 400]
+    var rbb = RecordBatchBuilder.with_capacity(2)
+    rbb.add_column(Column.from_primitive[DType.int64](PrimitiveArray[DType.int64].from_list(keys)))
+    rbb.add_column(Column.from_primitive[DType.int64](PrimitiveArray[DType.int64].from_list(pays)))
+    var batch = rbb.build(sb.build())
 
-var buf = RowSortBuffer(8, layout.fixed_row_stride)
-buf.add_key_direction(SORT_DESC)
-var key_cols: List[Int] = [0]
-var payload_cols: List[Int] = [1]
-buf.feed_batch(BatchView(batch), key_cols, payload_cols, layout)
-buf.finalize_sort(layout)
+    # One 8-byte key cell at offset 0, one 8-byte payload cell at offset 8.
+    var layout = RowLayout()
+    layout.add_key_col(ColDescriptor(kind=COL_FIXED, dtype_tag=DT_I64, fixed_width=UInt16(8), offset_in_row=UInt16(0)))
+    layout.add_payload_col(ColDescriptor(kind=COL_FIXED, dtype_tag=DT_I64, fixed_width=UInt16(8), offset_in_row=UInt16(8)))
+    layout.set_fixed_row_stride(16)
 
-var key_names: List[String] = ["k"]
-var payload_names: List[String] = ["p"]
-var sorted = buf.emit_to_record_batch(layout, key_names, payload_names)
-assert_true(sorted)
-var out = sorted.take()
-var k = out.column_as_primitive_int64(0)
-var p = out.column_as_primitive_int64(1)
-for i in range(5):
-    assert_equal(k.get(i), Int64(50 - 10 * i))
-    assert_equal(p.get(i), Int64(500 - 100 * i))
+    var buf = RowSortBuffer(8, layout.fixed_row_stride)
+    buf.add_key_direction(SORT_DESC)
+    var key_cols: List[Int] = [0]
+    var payload_cols: List[Int] = [1]
+    buf.feed_batch(BatchView(batch), key_cols, payload_cols, layout)
+    buf.finalize_sort(layout)
+
+    var key_names: List[String] = ["k"]
+    var payload_names: List[String] = ["p"]
+    var sorted = buf.emit_to_record_batch(layout, key_names, payload_names)
+    assert_true(sorted)
+    var out = sorted.take()
+    var k = out.column_as_primitive_int64(0)
+    var p = out.column_as_primitive_int64(1)
+    for i in range(5):
+        assert_equal(k.get(i), Int64(50 - 10 * i))
+        assert_equal(p.get(i), Int64(500 - 100 * i))
 ```

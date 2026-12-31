@@ -69,7 +69,7 @@ def _source_refusal(session: Session, path: String) -> KomiraError:
 
 def _run_refusal(session: Session, frame: LazyFrame) -> KomiraError:
     try:
-        _ = run_frame(session._lib, session._ctx, frame._scan, frame._verbs)
+        _ = run_frame(session._lib, session._ctx, frame._query.scan.value(), frame._query.verbs)
     except e:
         return e^
     return KomiraError(Stage.SETUP, "answered")
@@ -106,7 +106,7 @@ def test_a_missing_file_is_refused_at_bind() raises:
     assert_true(e.stage == Stage.BIND, String(e))
     assert_equal(e.step.value(), "bind")
     assert_equal(e.status.value(), -3)
-    assert_true(String(e).find(dir + "/absent.parquet") >= 0, String(e))
+    assert_true(String(e).find(dir + "/absent.parquet").or_else(-1) >= 0, String(e))
 
 
 def test_a_glob_that_matches_nothing_is_refused() raises:
@@ -121,12 +121,12 @@ def test_a_scheme_the_library_does_not_read_is_refused() raises:
     var e = _collect_refusal(scan_csv("http://example.com/trips.csv"))
     assert_true(e.stage == Stage.BIND, String(e))
     assert_equal(e.code.value(), "STORAGE_URL_REFUSED")
-    assert_true(String(e).find("'http://'") >= 0, String(e))
+    assert_true(String(e).find("'http://'").or_else(-1) >= 0, String(e))
     var session = Session()
     e = _source_refusal(session, "http://example.com/trips.parquet")
     assert_true(e.stage == Stage.BIND, String(e))
     assert_equal(e.code.value(), "STORAGE_URL_REFUSED")
-    assert_true(String(e).find("'http://'") >= 0, String(e))
+    assert_true(String(e).find("'http://'").or_else(-1) >= 0, String(e))
 
 
 def test_a_plan_that_cannot_be_lowered_is_physical_plan() raises:
@@ -135,7 +135,7 @@ def test_a_plan_that_cannot_be_lowered_is_physical_plan() raises:
     scan_csv(_csv(dir, "gone", "city\nLyon\n")).sink_parquet(path)
     var frame = scan_parquet(path)
     var session = Session()
-    var plan = _plan_bytes(session._lib, session._ctx, frame._scan, frame._verbs, None)
+    var plan = _plan_bytes(session._lib, session._ctx, frame._query.scan.value(), frame._query.verbs, None)
     remove(path)
     var e = _plan_refusal(session, plan)
     assert_true(e.stage == Stage.PHYSICAL_PLAN, String(e))

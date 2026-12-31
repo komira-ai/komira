@@ -129,7 +129,7 @@ def _file(name: String, blocks: List[List[UInt8]]) raises -> _Bloomed:
     var path = test_tmpdir() + "/" + name
     var fh = open(path, "w")
     fh.write_bytes(Span(out))
-    fh.close()
+    fh^.close()
     return _Bloomed(path^, offsets^, lengths^)
 
 
@@ -246,7 +246,7 @@ def test_load_returns_none_for_every_unusable_filter() raises:
     try:
         _ = load_bloom_filter(reader, _meta(f.offsets[0], 1 << 30))
     except e:
-        raised = String(e).find("out of bounds") >= 0
+        raised = String(e).find("out of bounds").or_else(-1) >= 0
     assert_true(raised)
 
 

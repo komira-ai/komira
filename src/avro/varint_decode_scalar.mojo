@@ -14,7 +14,7 @@
 # behind the same `AvroByteReader` cursor surface.
 #
 # Encapsulation: every reader operates on a borrowed `Span[UInt8, _]` view of
-# a (decompressed) block payload. No UnsafePointer crosses any module
+# a (decompressed) block payload. No Pointer crosses any module
 # boundary. Position threading is explicit via the `AvroByteReader` cursor
 # (like the OCF header's `VarintRead`/`StringRead` named-result discipline:
 # heterogeneous tuple returns are awkward in Mojo, so the cursor
@@ -190,7 +190,7 @@ struct AvroByteReader[origin: Origin[mut=False]]:
         # for [p, p+8). bitcast stays inside this module (no pointer escapes).
         var bits = (
             self.data.unsafe_ptr() + p
-        ).bitcast[UInt64]()[]
+        ).unsafe_bitcast[UInt64]()[]
         self.pos = p + 8
         return bitcast[DType.float64, 1](bits)
 
@@ -237,7 +237,7 @@ struct AvroByteReader[origin: Origin[mut=False]]:
     # the slice directly into its Arrow data buffer (one memcpy), avoiding both
     # the per-byte concat AND the intermediate List[String] / String-per-row.
     # The returned Span is borrowed from the reader's payload view (no copy,
-    # no UnsafePointer crosses the boundary — Span is the safe view type).
+    # no Pointer crosses the boundary — Span is the safe view type).
     # -------------------------------------------------------------------------
     @always_inline
     def read_string_span(mut self) raises -> Span[UInt8, Self.origin]:
@@ -255,7 +255,7 @@ struct AvroByteReader[origin: Origin[mut=False]]:
     # WITHOUT materializing a List[UInt8]. Twin of `read_string_span`; the
     # columnar BinaryAcc copies the slice straight into its Arrow data buffer
     # (one memcpy/value), avoiding the per-value List[UInt8] heap alloc + drop
-    # that `read_bytes` paid. Span is the safe view type — no UnsafePointer
+    # that `read_bytes` paid. Span is the safe view type — no Pointer
     # crosses the module boundary.
     # -------------------------------------------------------------------------
     @always_inline

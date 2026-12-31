@@ -30,7 +30,6 @@
 
 from std.testing import TestSuite, assert_equal, assert_true
 
-from std.memory import alloc
 
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
@@ -53,6 +52,7 @@ from byte_buffer.heap_region import HeapRegion
 from byte_buffer.owned_aligned_buffer import OwnedAlignedBuffer
 from containers.slab import Slab
 from komira_test_rss.rss import resident_kib
+from std.memory.alloc import unsafe_alloc
 
 comptime _KIDS = 64
 comptime _SCHEMA_ROUNDS = 30
@@ -158,7 +158,7 @@ def test_a_refused_child_array_frees_its_siblings() raises:
     assert_true(g < _BOUND_BYTES, "array builder grew by " + String(g))
 
 
-def _refused_stream() raises -> UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]:
+def _refused_stream() raises -> Pointer[CArrowArrayStream, MutUntrackedOrigin]:
     """A stream of `_KIDS` INT64 columns with 2 KiB names, then a dictionary
     column whose Field declares INT8 indices over a Column holding 4-byte
     ones, which `get_schema` refuses after building the other columns."""
@@ -183,18 +183,18 @@ def _refused_stream() raises -> UnsafePointer[CArrowArrayStream, MutUntrackedOri
     b._num_rows = 1
     var bs = Slab[RecordBatch].with_capacity(1)
     bs.append(b^)
-    var sp = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var sp = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
     sp.unsafe_write(CArrowArrayStream())
     build_record_batch_stream(bs^, schema^, sp)
     return sp
 
 
-def _get_schema_rc(sp: UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]) -> Int:
-    var sb = alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
+def _get_schema_rc(sp: Pointer[CArrowArrayStream, MutUntrackedOrigin]) -> Int:
+    var sb = unsafe_alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
     sb.unsafe_write(CArrowSchema())
-    var rc = Int(sp[].get_schema(sp.bitcast[NoneType](), sb))
+    var rc = Int(sp[].get_schema(sp.unsafe_bitcast[NoneType](), sb))
     release_c_schema(sb)
-    sb.free()
+    sb.unsafe_free()
     return rc
 
 
@@ -206,7 +206,7 @@ def test_a_refused_root_schema_frees_the_columns_before_it() raises:
         _ = _get_schema_rc(sp)
     var g = _resident_bytes() - before
     release_c_stream(sp)
-    sp.free()
+    sp.unsafe_free()
     assert_true(g < _BOUND_BYTES, "root schema builder grew by " + String(g))
 
 

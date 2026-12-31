@@ -493,7 +493,7 @@ def main() raises:
     var last = String("")
     for i in range(len(L.names)):
         var row = L.names[i]
-        var dot = row.find(".")
+        var dot = row.find(".").or_else(-1)
         var enum_name = String(row[byte=0:dot])
         var value = String(row[byte = dot + 1 : row.byte_length()])
         if enum_name != last:
@@ -549,6 +549,9 @@ StringFnN.STRFNN_TRANSLATE 11
 StringFnN.STRFNN_JARO 12
 StringFnN.STRFNN_JARO_WINKLER 13
 StringFnN.STRFNN_JACCARD 14
+StringFnN.STRFNN_TRIM 15
+StringFnN.STRFNN_LTRIM 16
+StringFnN.STRFNN_RTRIM 17
 ColSide.COL_SIDE_WIRE_UNSPECIFIED 0
 ColSide.COL_SIDE_NONE 1
 ColSide.COL_SIDE_LEFT 2

@@ -128,8 +128,8 @@ def test_a_refused_query_is_listed_with_its_refusal_and_has_no_plan() raises:
     assert_true(Bool(planned[0].entry.refusal))
     var refusal = planned[0].entry.refusal.value().copy()
     assert_true(refusal.startswith("bind: "), refusal)
-    assert_true(refusal.find("unknown column 'no_such_column'") >= 0, refusal)
-    assert_true(refusal.find("\n") < 0, refusal)
+    assert_true(refusal.find("unknown column 'no_such_column'").or_else(-1) >= 0, refusal)
+    assert_true(refusal.find("\n").or_else(-1) < 0, refusal)
     var plans = test_tmpdir() + "/writer_refused/plans"
     write_plans(plans, planned^)
     var index = Path(plans + "/plans.tsv").read_text()
@@ -146,7 +146,7 @@ def test_a_plan_holds_the_placeholder_path_and_no_path_of_the_machine() raises:
     ref bytes = planned[0].bytes
     var shown = String(plan_from_bytes(bytes.copy()))
     var scan = String('Scan(path="') + placeholder_path(String("x")) + String('"')
-    assert_true(shown.find(scan) >= 0)
+    assert_true(shown.find(scan).or_else(-1) >= 0)
     assert_equal(len(shown.split('Scan(path="')), 2)
     var real = List[String]()
     real.append(test_tmpdir() + "/writer_paths")

@@ -139,7 +139,7 @@ def test_tag_on_other_digest_is_refused_before_any_send() raises:
     var pusher = _pusher(reg^)
     var r = pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r, PUSH_REFUSED)
-    assert_true(r.detail.find(other) >= 0 and r.detail.find(layout.manifest_digest) >= 0, "names both digests: " + r.detail)
+    assert_true(r.detail.find(other).or_else(-1) >= 0 and r.detail.find(layout.manifest_digest).or_else(-1) >= 0, "names both digests: " + r.detail)
     ref seen = pusher.transport()
     assert_equal(seen.count_calls(HTTP_METHOD_PUT, String("")), 0)
     assert_equal(seen.count_calls(HTTP_METHOD_POST, String("")), 0)
@@ -157,7 +157,7 @@ def _race_refusal(status: Int, name: String) raises:
     var pusher = _pusher(reg^)
     var r = pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r, PUSH_REFUSED)
-    assert_true(r.detail.find(other) >= 0, "names the other digest: " + r.detail)
+    assert_true(r.detail.find(other).or_else(-1) >= 0, "names the other digest: " + r.detail)
     assert_equal(pusher.transport().tag_digest(_REPO, _TAG), other)
     print("  " + name + ": PASS")
 

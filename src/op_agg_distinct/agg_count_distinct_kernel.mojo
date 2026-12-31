@@ -24,7 +24,7 @@
 # =============================================================================
 
 from async_rt.runtime.sched_trace import SITE_COUNT_DISTINCT
-from std.memory import OwnedPointer, Pointer, UnsafePointer
+from std.memory import OwnedPointer, Pointer
 
 from async_api.worker_pool_traits import KeepAlive, Segment
 
@@ -79,7 +79,7 @@ struct _CdUnionTask[so: Origin[mut=False]](Segment):
         # SAFETY: the bitcast restores the exact State type (the Task carries
         # the State's read-only origin). Task `p` reads `others[w][p]` for
         # every `w`, inserts only into `acc[p]` and writes only `counts[p]`.
-        var sp = UnsafePointer(to=state).bitcast[_CdUnionState[Self.so]]()
+        var sp = Pointer(to=state).unsafe_bitcast[_CdUnionState[Self.so]]()
         var p = Int(task_id)
         for w in range(sp[].num_others):
             ref src = sp[].others[][w][p]

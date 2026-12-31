@@ -49,7 +49,7 @@ from log.engine.span_drain import (
 def _field_int(json: String, key: String) -> Int:
     """Extract a decimal `"<key>":N` value from a flat OTLP JSON line."""
     var needle = String("\"") + key + String("\":")
-    var pos = json.find(needle)
+    var pos = json.find(needle).or_else(-1)
     if pos < 0:
         return -1
     var b = json.as_bytes()
@@ -69,7 +69,7 @@ def _field_int(json: String, key: String) -> Int:
 def _field_str(json: String, key: String) -> String:
     """Extract a `"<key>":"<value>"` string value from a flat OTLP JSON line."""
     var needle = String("\"") + key + String("\":\"")
-    var pos = json.find(needle)
+    var pos = json.find(needle).or_else(-1)
     if pos < 0:
         return String("")
     var b = json.as_bytes()
@@ -82,7 +82,7 @@ def _field_str(json: String, key: String) -> String:
 
 
 def _has(s: String, needle: String) -> Bool:
-    return s.find(needle) >= 0
+    return s.find(needle).or_else(-1) >= 0
 
 
 def _all_filter() -> EnvFilter:

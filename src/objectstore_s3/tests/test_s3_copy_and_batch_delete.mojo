@@ -6,6 +6,9 @@
 
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, FixedClock, StaticCredsSource
 from http_client.client import HttpClientConfig
 from komira_test_fake_s3 import FakeS3Connector
@@ -25,7 +28,14 @@ from retry import Backoff, Jitter, RetryPolicy
 
 comptime _T0 = 1790000000
 comptime _MIB = 1024 * 1024
-comptime _Cond = S3ConditionalStore[FakeS3Connector, StaticCredsSource, FixedClock]
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK)
+
+
+comptime _Cond = S3ConditionalStore[_RT, FakeS3Connector, StaticCredsSource, FixedClock]
 
 
 def _config(copy_part_bytes: Int = 5 * 1024 * 1024 * 1024) raises -> S3Config:
@@ -71,7 +81,7 @@ def _store(
     bucket: String, mk: def () raises thin -> FakeS3Connector, copy_part_bytes: Int = 5 * 1024 * 1024 * 1024
 ) raises -> _Cond:
     return _Cond.built(
-        bucket, _config(copy_part_bytes), mk, HttpClientConfig.defaults(), _creds(), FixedClock(_T0)
+        bucket, _config(copy_part_bytes), mk, _reactor, HttpClientConfig.defaults(), _creds(), FixedClock(_T0)
     )
 
 
@@ -144,7 +154,7 @@ def test_a_copy_of_a_source_of_another_etag_is_precondition_and_writes_nothing()
         raise Error("a copy under a stale ETag was made")
     except e:
         assert_equal(_kind(e), STORE_ERR_PRECONDITION)
-        assert_true(String(e).find("CopyObject s3://copy-stale/src") >= 0, String(e))
+        assert_true(String(e).find("CopyObject s3://copy-stale/src").or_else(-1) >= 0, String(e))
     try:
         _ = store.head(Path.parse("dst"))
         raise Error("a refused copy wrote its destination")
@@ -159,7 +169,7 @@ def test_a_copy_of_no_source_is_not_found_naming_the_source() raises:
         raise Error("a copy of no source was made")
     except e:
         assert_equal(_kind(e), STORE_ERR_NOT_FOUND)
-        assert_true(String(e).find("s3://copy-absent/nothing/here") >= 0, String(e))
+        assert_true(String(e).find("s3://copy-absent/nothing/here").or_else(-1) >= 0, String(e))
 
 
 def test_a_source_larger_than_one_copy_request_is_copied_in_parts() raises:
@@ -176,7 +186,7 @@ def test_a_source_larger_than_one_copy_request_is_copied_in_parts() raises:
     assert_true(_same(store.get(Path.parse("copy")), data), "the copy is not the source")
     var writes = _writes(store)
     assert_true(writes.startswith("created=1 open=0 "), writes)
-    assert_true(writes.find(" completed=1 aborted=0 ") >= 0, writes)
+    assert_true(writes.find(" completed=1 aborted=0 ").or_else(-1) >= 0, writes)
 
 
 def test_a_source_of_one_copy_request_past_the_fakes_limit_is_refused() raises:
@@ -242,7 +252,7 @@ def test_a_source_replaced_during_a_copy_in_parts_aborts_the_upload() raises:
         )
     var writes = _writes(store)
     assert_true(writes.startswith("created=1 open=0 "), writes)
-    assert_true(writes.find(" completed=0 aborted=1 ") >= 0, writes)
+    assert_true(writes.find(" completed=0 aborted=1 ").or_else(-1) >= 0, writes)
     try:
         _ = store.head(Path.parse("copy"))
         raise Error("an aborted copy wrote its destination")

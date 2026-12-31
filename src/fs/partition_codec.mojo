@@ -32,7 +32,7 @@
 #       VARCHAR per DuckDB's candidate order; conflict falls to VARCHAR.
 #
 # Pointer discipline:
-#   * NO UnsafePointer anywhere — pure String/byte/List logic.
+#   * NO Pointer anywhere — pure String/byte/List logic.
 #   * safe across destroy-recreate by construction: every function is pure (no struct fields,
 #     no byte-slab storage, no wildcard origins).
 #

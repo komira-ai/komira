@@ -453,7 +453,7 @@ def test_a_file_that_is_not_orc_is_refused_naming_it() raises:
     var path = test_tmpdir() + "/not_orc.orc"
     var fh = open(path, "w")
     fh.write("this is plain text, long enough to hold a postscript, not ORC")
-    fh.close()
+    fh^.close()
     with assert_raises(contains="the ORC file '" + path + "' cannot be read"):
         _ = _source(path, _schema("id", ArrowType.INT64))
 

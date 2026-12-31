@@ -203,16 +203,15 @@ pub const Fn = struct {
     // ---- a String's lifetime (README.md, "String lifetime") ---------------
 
     /// A load of field 2 of a `{ ptr, i64, i64 }` (a String's capacity and
-    /// flags word).
+    /// flags word), the String on its own or a field of a struct (Mojo 1.3.0
+    /// addresses it from the struct holding it: README.md, "String
+    /// lifetime").
     fn flagsLoad(self: *const Fn, v: []const u8) bool {
         const r = after(self.body(v) orelse return false, "load i64, ptr ") orelse return false;
         const p = operand(r);
         if (r.len != p.len and !std.mem.startsWith(u8, r[p.len..], ", align ")) return false;
-        var g = after(self.body(p) orelse return false, "getelementptr ") orelse return false;
-        if (after(g, "inbounds ")) |x| g = x;
-        const q = after(g, "{ ptr, i64, i64 }, ptr ") orelse return false;
-        const base = operand(q);
-        return std.mem.eql(u8, q[base.len..], ", i32 0, i32 2");
+        const g = after(self.body(p) orelse return false, "getelementptr ") orelse return false;
+        return flagsAddress(after(g, "inbounds ") orelse g);
     }
 
     /// The flags word: such a load, or a web of `phi i64` (an inlined
@@ -338,7 +337,8 @@ pub const Fn = struct {
     /// (its location's inlinedAt chain holds `dbg`: the callee's test of
     /// its own `raise`), one at least such a value or a constant arriving
     /// from a block of that callee's code (its branch's location inlined at
-    /// `dbg`: the callee's raise path and its return).
+    /// `dbg`: the callee's raise path and its return). A bare `icmp` of that
+    /// callee's code is such a value on its own (Mojo 1.3.0 drops the phi).
     pub fn errorFlag(self: *const Fn, cond: []const u8, dbg: u32, ctx: anytype) bool {
         return self.errorFlagAt(cond, dbg, ctx, 0);
     }
@@ -346,7 +346,11 @@ pub const Fn = struct {
     fn errorFlagAt(self: *const Fn, v: []const u8, dbg: u32, ctx: anytype, depth: usize) bool {
         if (depth > 16) return false;
         if (self.raisingFlag(v, dbg, true)) return true;
-        const r = after(self.body(v) orelse return false, "phi i1 ") orelse return false;
+        const b = self.body(v) orelse return false;
+        // Mojo 1.3.0 tests the callee's own comparison at the call, where
+        // Mojo 1.1.0 carried it through a one-valued `phi i1`: the same
+        // evidence, a value of the callee's code inlined at `dbg`.
+        const r = after(b, "phi i1 ") orelse return after(b, "icmp ") != null and ctx.inlinedAt(self.dbgOf(v) orelse return false, dbg);
         var some = false;
         var value = false; // a non-constant incoming value
         // Constants-only: each constant from a callee block must say what
@@ -469,6 +473,51 @@ pub const Fn = struct {
         return true;
     }
 };
+
+/// Whether the `getelementptr` operands `g` (`<struct type>, ptr %P, i32 0,
+/// i32 <field>...`) address field 2 of a `{ ptr, i64, i64 }`: the constant
+/// field numbers walked from the outer type, the last step out of exactly
+/// that struct. A first index other than 0, an index that is no constant,
+/// and a step into anything but a struct are none.
+fn flagsAddress(g: []const u8) bool {
+    var ty = g[0..typeEnd(g)];
+    const rest = after(g[ty.len..], ", ptr ") orelse return false;
+    var it = std.mem.splitSequence(u8, rest, ", ");
+    _ = it.next(); // the base pointer
+    if (!std.mem.eql(u8, it.next() orelse return false, "i32 0")) return false;
+    var flags = false;
+    while (it.next()) |i| {
+        const n = std.fmt.parseInt(usize, after(i, "i32 ") orelse return false, 10) catch return false;
+        flags = n == 2 and std.mem.eql(u8, ty, "{ ptr, i64, i64 }");
+        ty = fieldType(ty, n) orelse return false;
+    }
+    return flags;
+}
+
+/// The length of the type at the start of `s`: up to the first ',' or
+/// closing bracket outside its own brackets, or all of `s`.
+fn typeEnd(s: []const u8) usize {
+    var depth: usize = 0;
+    for (s, 0..) |ch, i| switch (ch) {
+        '{', '[', '<', '(' => depth += 1,
+        '}', ']', '>', ')' => {
+            if (depth == 0) return i;
+            depth -= 1;
+        },
+        ',' => if (depth == 0) return i,
+        else => {},
+    };
+    return s.len;
+}
+
+/// The type of field `n` of the struct type `ty` (`{ A, B }`), or null.
+fn fieldType(ty: []const u8, n: usize) ?[]const u8 {
+    var rest = after(ty, "{ ") orelse return null;
+    for (0..n) |_| {
+        rest = after(rest[typeEnd(rest)..], ", ") orelse return null;
+    }
+    return std.mem.trimRight(u8, rest[0..typeEnd(rest)], " ");
+}
 
 /// A lifetime marker or a `nop` asm: no write a reload could miss.
 fn marker(t: []const u8) bool {

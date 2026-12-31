@@ -36,7 +36,7 @@
 # dir-scan-Hive shape (`is_dir_scan_hive()`), so the two passes never both
 # fire on one scan.
 #
-# Mojo discipline: no UnsafePointer crosses a module boundary; the in-place
+# Mojo discipline: no Pointer crosses a module boundary; the in-place
 # rewrite mutates through `Optional[OwnedPointer[...]]` ref-mutation (same
 # shape as `partition_prune_scans_inplace`).
 # =============================================================================

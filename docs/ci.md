@@ -195,7 +195,7 @@ repository variables (Settings > Secrets and variables > Actions > Variables):
 | `FARM_INSTANCE` | its instance name |
 | `FARM_LINUX_X86_64_PROPERTIES` | the worker property set of the linux x86_64 actions |
 | `FARM_DARWIN_ARM64_PROPERTIES`, `FARM_DARWIN_MACOS_HOSTS`, `FARM_MACOS_LIBRARY_DIRS` | the macOS arm64 worker property set, the host identities of those workers, and the directories a macOS test run searches for a library (the last is optional): the `darwin-properties`, `darwin-macos-hosts` and `macos-library-dirs` inputs, passed by the job `release-macos` of `release-macos.yml`, by the job `build-macos-arm64` of `pypi.yml`, by the job `build-macos-arm64` of `npm.yml` and by the job `mopm-stage` of `release.yml` (which also passes `darwin-config-file`, so that only its step `build the packages`, the build of `//release:mopm_release_artifacts`, sees them: [the mopm jobs](#the-mopm-jobs)), and by no other job |
-| `FARM_DARWIN_ARM64_LOOPBACK_PROPERTIES` | the pairs a macOS job adds to the macOS worker property set to bind Unix sockets below its directory (optional): the `darwin-loopback-properties` input of farm-connect, written as `[komira_re] darwin_arm64_loopback_properties`, passed by the job `release-macos` of `release-macos.yml` only; without it a Mojo library with `access = ["loopback"]` fails analysis for macOS, naming the key (tools/build/mojo/access.bzl) |
+| `FARM_DARWIN_ARM64_LOOPBACK_PROPERTIES` | the pairs a macOS job adds to the macOS worker property set to bind Unix sockets below its directory (optional): the `darwin-loopback-properties` input of farm-connect, written as `[komira_re] darwin_arm64_loopback_properties`, passed by every step that passes `darwin-properties` (`//:farm_connect_cases` refuses a farm-connect step that passes the one without the other); without it a Mojo library with `access = ["loopback"]` fails analysis for macOS, naming the key (tools/build/mojo/access.bzl) |
 | `FARM_TLS` | `true` when the service serves REAPI over TLS; unset or empty means `false`. Each workflow passes it as farm-connect's `tls`, so the address and its transport change together |
 
 Variables are not masked, and a job's logs are public. The action masks the
@@ -856,7 +856,8 @@ osx-arm64, in the same group and at the same version: a member of the plan has o
 platform. [`//release:mopm_artifacts`](../release/mopm_artifacts.bzl)
 builds each package's `:lib` (the `.mojoc`, which exists only once the tests
 passed) into `linux-64/komira-ai/<name>.mojoc`, and each declared native's
-archive into `linux-64/komira-ai/<name>.native/lib<id>.a`;
+archive into `linux-64/komira-ai/<name>.native/lib<id>.a`, or, for a shared native (komira's `libkomira`,
+read from the package's unit graph), the library file into `lib<id>.so`;
 [`//release:mopm_darwin_libs`](../release/darwin_libs.bzl) does the same under `osx-arm64/`, built
 for darwin-arm64; and `//release:mopm_release_artifacts` merges the two into one directory (its rule
 configures the macOS half for darwin-arm64 through a transition, so one build of it, for Linux,
@@ -867,7 +868,7 @@ steps (a documentation-only push does not start the workflow, so it publishes no
 
 | job | when | what it does |
 |---|---|---|
-| `mopm-stage` | every push to `main`, and a manual run (which sends nothing either) | on the farm (environment `build`, the farm's tailnet token only; it reads no registry token). **Build:** the one mopm the README e2e installs with (`toolchains//:mopm_0_0_173`, `MOPM` of `packages.bzl`) and `//release:mopm_release_artifacts`, the packages of both platforms: its osx-arm64 half compiles and runs its welded tests on the farm's macOS workers. The job's farm connection writes the macOS keys to a buckconfig of their own (`darwin-config-file`), which this build alone names with `--config-file`, so no other step of the job configures a macOS platform; it also passes `-c komira_release.mac_tree=true`, without which the target is incompatible (release/BUCK, limit `release-mac-tree`), so that a Linux graph query of `//...` skips it; a red macOS build fails the step, and nothing is staged. **Version:** `release_beta_version --workspace-root src --version 0.1.<run number>` gives every member the version of this run (below, "The version of every release"). **Stage:** `mopm stage --workspace-root src --artifacts <built> --compiler 1.1.0 --out release/staged_set --registry prod` packs every member from its built `.mojoc`, asks the registry (a read, no token) which versions it holds and writes the staged set S (`plan.json`, each `.conda`, each README: mopm's `spec/staged-set.md`). A version the registry holds with other bytes, or has yanked, fails the step. **Whole:** `release_staged_verify expect` holds the plan of S to every package on every platform the release builds (below). **Try:** `./buck2 build -c komira_release.staged=stage -c komira_release.beta_version=0.1.<run number> //release/readme_e2e/verify:all` on the farm: every package's README examples are compiled and run as a user of the `.conda` files of S (see the e2e's [README](../tools/build/readme_e2e/README.md)); every locked file of both platforms is checked against the plan, and the linux-64 ones, the farm's, are installed and run. Then `mopm publish --staged S --registry prod --dry-run`: the plan is validated and every file hashed against it, nothing is sent and no token is read. It uploads S and that mopm as the workflow artifact `mopm-staged-<sha>`, kept 7 days, for the beta and prod jobs: a rerun of a failed beta or prod job on a later day still downloads it. |
+| `mopm-stage` | every push to `main`, and a manual run (which sends nothing either) | on the farm (environment `build`, the farm's tailnet token only; it reads no registry token). **Build:** the one mopm the README e2e installs with (`toolchains//:mopm_0_0_173`, `MOPM` of `packages.bzl`) and `//release:mopm_release_artifacts`, the packages of both platforms: its osx-arm64 half compiles and runs its welded tests on the farm's macOS workers. The job's farm connection writes the macOS keys to a buckconfig of their own (`darwin-config-file`), which this build alone names with `--config-file`, so no other step of the job configures a macOS platform; it also passes `-c komira_release.mac_tree=true`, without which the target is incompatible (release/BUCK, limit `release-mac-tree`), so that a Linux graph query of `//...` skips it; a red macOS build fails the step, and nothing is staged. **Version:** `release_beta_version --workspace-root src --version 0.1.<run number>` gives every member the version of this run (below, "The version of every release"). **Stage:** `mopm stage --workspace-root src --artifacts <built> --compiler 1.3.0 --out release/staged_set --registry prod` packs every member from its built `.mojoc`, asks the registry (a read, no token) which versions it holds and writes the staged set S (`plan.json`, each `.conda`, each README: mopm's `spec/staged-set.md`). A version the registry holds with other bytes, or has yanked, fails the step. **Whole:** `release_staged_verify expect` holds the plan of S to every package on every platform the release builds (below). **Try:** `./buck2 build -c komira_release.staged=stage -c komira_release.beta_version=0.1.<run number> //release/readme_e2e/verify:all` on the farm: every package's README examples are compiled and run as a user of the `.conda` files of S (see the e2e's [README](../tools/build/readme_e2e/README.md)); every locked file of both platforms is checked against the plan, and the linux-64 ones, the farm's, are installed and run. Then `mopm publish --staged S --registry prod --dry-run`: the plan is validated and every file hashed against it, nothing is sent and no token is read. It uploads S and that mopm as the workflow artifact `mopm-staged-<sha>`, kept 7 days, for the beta and prod jobs: a rerun of a failed beta or prod job on a later day still downloads it. |
 | `beta-stage` | after `release` and `mopm-stage`, **only on a push to `main`** (a manual run skips all five beta jobs and all seven prod jobs before they start; there is no other switch) | in the environment `beta`, with `contents: read` and `id-token: write`, no farm and no secret. It downloads the set `mopm-stage` kept and runs `mopm publish --staged S --registry beta --oidc --no-commit`: the beta registry opens a group, holds every file in quarantine, and nothing is visible. It keeps the directory, now with `state.json` (the beta group), as the artifact `mopm-beta-staged-<sha>`, kept 7 days, even when the step failed. |
 | `beta-test` | after `beta-stage`, on a push to `main` | as `prod-test` below, on the directory `beta-stage` kept: environment `build`, **no registry identity and no secret**, `release_staged_verify verify` of every file against `plan.json`, then the README e2e on the farm on the files that matched. |
 | `beta-commit` | after `beta-test`, on a push to `main` | in the environment `beta`: `mopm publish --staged S --registry beta --oidc` on the directory with its `state.json`, after a fresh OIDC exchange: the beta group is committed and the job waits until it is visible. It keeps `plan.json`, `state.json` and `report.json` as `mopm-beta-committed-<sha>`. |
@@ -878,7 +879,7 @@ steps (a documentation-only push does not start the workflow, so it publishes no
 | `prod-commit` | after `prod-test`, on a push to `main` | in the environment `prod`, with `contents: read` and `id-token: write`. The same command without `--no-commit`, on the same directory with its `state.json`, after a fresh OIDC exchange: the same group is committed and the job waits until it is visible. It keeps `plan.json`, `state.json` and `report.json` as `mopm-prod-committed-<sha>`. |
 | `prod-abort` | after `prod-stage`, `prod-test` and `prod-commit`, when one of them failed or the run was cancelled, on a push to `main` and with a `prod-stage` that was not skipped | in the environment `prod`, same permissions: `mopm publish --staged S --registry prod --oidc --abort` ends the open group and gives its place back. |
 | `prod-smoke` | after `prod-commit`, on a push to `main` | no environment, no identity, no secret, no farm: `release_staged_verify smoke` downloads the published files from the prod channel and compares each with the plan. On a difference it prints the `mopm yank --group <id> ...` command for a human and fails; it yanks nothing. |
-| `prod-add` | after `prod-commit` and `prod-smoke`, on a push to `main` | no environment, no identity, no secret, no farm (a farm action has no network): `release_staged_verify add` makes a fresh project with the mopm `mopm-stage` built, sets its Mojo to the one this release was built for, runs `mopm add komira-ai/<name> --registry prod` for `json`, `uuid` and every package that ships a native archive (`async_api`, `awslc`, `compression`, `crypto`, `libc`, `log`, `metrics`) and then `mopm sync`, and checks the lock and the installed files against the plan. It yanks nothing. |
+| `prod-add` | after `prod-commit` and `prod-smoke`, on a push to `main` | no environment, no identity, no secret, no farm (a farm action has no network): `release_staged_verify add` makes a fresh project with the mopm `mopm-stage` built, sets its Mojo to the one this release was built for, runs `mopm add komira-ai/<name> --registry prod` for `json`, `uuid` and every package that ships a native (`async_api`, `awslc`, `compression`, `crypto`, `komira`, `libc`, `log`, `lz4`, `metrics`) and then `mopm sync`, and checks the lock and the installed files against the plan. It yanks nothing. |
 | `prod-served-readmes` | after `prod-commit`, on a push to `main` | in the environment `build` (the farm's; `id-token: write` for the tailnet join only), with **no registry identity and no secret**. `release_staged_verify served --stage prod` downloads, on the runner, every file of the plan from the prod channel and every member's README from the prod API at this run's version, checks them against the plan of the set `mopm-stage` kept (sha256 and size; each README byte for byte), writes `release/staged_set` from what matched, and runs `-c komira_release.staged=stage -c komira_release.beta_version=0.1.<run number> //release/readme_e2e/verify:all` on that set on the farm ([below](#the-readme-e2e-on-what-the-registry-serves)). |
 
 **The staged set is the whole set.** `mopm stage` packs one `.conda` per subdir a member has a library in,
@@ -1018,9 +1019,9 @@ would be handed two files for one name.
    names two Mojo versions, or a `mopm.toml` without exactly one such line, is refused before `mopm add` runs.
    Then `mopm add komira-ai/<name> --registry prod` for packages of
    [`packages.bzl`](../release/readme_e2e/packages.bzl): a library with no dependency (`json`), one with
-   dependencies (`uuid`: `atomic_alias`, `awslc`, `clock`), and every package that ships a native archive
+   dependencies (`uuid`: `atomic_alias`, `awslc`, `clock`), and every package that ships a native
    (the keys of `RELEASE_NATIVES` in [`release/BUCK`](../release/BUCK): `async_api`, `awslc`, `compression`,
-   `crypto`, `libc`, `log`, `metrics`), each by its own name; then
+   `crypto`, `komira`, `libc`, `log`, `lz4`, `metrics`), each by its own name; then
    `mopm sync --registry prod --cache <its own directory>`. `//tools/build/ci:prod_add_set_cases` fails the
    build when a package of `RELEASE_NATIVES` is not in that list or a name of the list is no package of
    `packages.bzl`, so a native package that joins the release is added from prod from its first release
@@ -1065,7 +1066,7 @@ the full names under the namespace's channel at this run's version and install e
   resolved from the index.
 - A package's own unit tests are not in the `.conda`: they ran when its `.mojoc` was built.
 - Native libraries are loaded as the packages say: `prod-add` installs every package that ships a native
-  archive, and its static library, from the registry, but no job builds or runs a program against what it
+  (a static archive, or komira's shared `libkomira`), from the registry, but no job builds or runs a program against what it
   installed.
 - A plan member that is not an `upload` (a version the registry already holds) makes the README e2e and
   `release_staged_verify` refuse the set; a release publishes only a set of new versions, which is why every
@@ -1623,8 +1624,8 @@ GitHub-hosted runner `macos-15` (Apple silicon, free for public repositories), o
 empty environment gives a package that imports, reports the version and the ABI version, and runs the quickstart (the same program and expected output, with `<cwd>`
 substituted, and no data file).
 The wheel is self-contained: `komira/_lib/libkomira.dylib`, the UDF runtime `komira/_lib/libkomira_udf_python.dylib`
-beside it and, in `komira/_lib/lib/`, the three Mojo runtime libraries (`libAsyncRTRuntimeGlobals.dylib`,
-`libKGENCompilerRTShared.dylib`, `libMSupportGlobals.dylib`); it depends on no package of Modular's.
+beside it and, in `komira/_lib/lib/`, the Mojo runtime libraries (`libAsyncRTRuntimeGlobals.so`,
+`libKGENCompilerRTShared.dylib`, `libLLVMSupport.dylib`, `libMSupportGlobals.dylib`); it depends on no package of Modular's.
 
 **What ran where.** The build, the stamp, the wheel's own install test
 (`//python:wheel_install_test`, which installs the wheel into an empty environment and loads `libkomira`) and the
@@ -1735,12 +1736,12 @@ wheel read back` builds two checks of the finished file: `//python:wheel_libs_ma
 loads from `komira/_lib/libkomira.dylib` and from the UDF runtime libkomira opens by path
 (`komira/_lib/libkomira_udf_python.dylib`) as dyld does, through each library's own LC_RPATH, so every
 `@rpath` and `@loader_path` load is a member of the wheel and every Mach-O member is loaded (nothing
-points at a build path, a home directory, Homebrew or conda), and the three Mojo runtime dylibs carry the
+points at a build path, a home directory, Homebrew or conda), and the Mojo runtime libraries carry the
 darwin toolchain's bytes; `//python:wheel_same_macos_arm64` holds it to the Linux wheel of the same stamp:
 the same Python files, METADATA (so the same Requires-Python and classifiers) and licence files byte for
 byte, WHEEL differing only in its Tag's platform part (both `py3-none`), and the files only one wheel has
-are its native libraries: `libkomira.dylib`, `libkomira_udf_python.dylib` and the three runtime dylibs on macOS;
-`libkomira.so`, `libkomira_udf_python.so` and the three runtime `.so` files on Linux (the native owners are linked into `libkomira.so`).
+are its native libraries: `libkomira.dylib`, `libkomira_udf_python.dylib` and the runtime libraries on macOS;
+`libkomira.so`, `libkomira_udf_python.so` and the runtime `.so` files on Linux (the native owners are linked into `libkomira.so`).
 
 **What the macOS wheel takes from the host, before the merge.** The libraries libkomira opens at run time
 with `dlopen` are in neither wheel. `//tools/build/package/libkomira:dist_opens`, a Linux target of the pull
@@ -1971,7 +1972,7 @@ Linux x86_64 worker and one macOS arm64 worker, on Node.js 24.
 ### The macOS package in npm.yml
 
 `@komira-ai/komira-darwin-arm64` (`//node:package_macos_arm64`: the Mach-O addon and libkomira's macOS
-directory, `libkomira.dylib` and the three Mojo runtime libraries, as the macOS arm64 wheel carries them) is
+directory, `libkomira.dylib` and the Mojo runtime libraries, as the macOS arm64 wheel carries them) is
 built for darwin-arm64 by the job `build-macos-arm64`, on the farm's macOS workers, never by a pull request
 (rule B9). The job runs beside `test`, after `build`, whose stamp it takes, so both sets carry one version.
 farm-connect passes it the macOS worker set and hosts (`FARM_DARWIN_ARM64_PROPERTIES`,
@@ -2391,7 +2392,7 @@ A failing lint prints `Validation for <target> failed:` and its findings.
 ## A cold build of the Linux check set
 
 How long the farm takes when nothing is cached: the Linux set that `pr / check` builds when a change
-is built as the aggregate (`//ci:pr`; `//ci:pr_default` is the same set while `HEAVY` is empty), and
+is built as the aggregate (`//ci:pr`; `//ci:pr_default` is the same set less the roots of `HEAVY`), and
 the smaller set of `//src/arrow:arrow` and `//src/bench:bench`. A cold measurement is a sanctioned
 use of `--no-remote-cache` (B2), never a step of CI. Run it from a fresh worktree at the commit to
 measure, when the farm's queue is quiet:

@@ -66,7 +66,7 @@ def _load_fixture(path: String) raises -> SharedAlignedBuffer[HeapRegion]:
     var file_size = Int(f.seek(0, 1))  # SEEK_CUR == tell
     _ = f.seek(0, 0)  # rewind
     var raw = f.read_bytes(file_size)
-    f.close()
+    f^.close()
 
     var out = SharedAlignedBuffer[HeapRegion].heap_owned(file_size)
     for i in range(file_size):
